@@ -1,6 +1,5 @@
 import Foundation
 import MeeshySDK
-import os
 
 /// Ce dont la page plein écran d'une humeur a besoin : l'humeur elle-même et
 /// le profil de son auteur (avatar, bannière). Chaque donnée a deux portes —
@@ -49,14 +48,7 @@ struct MoodSpotlightSource: MoodSpotlightSourcing {
     }
 
     func recordView(statusId: String) async {
-        do {
-            _ = try await posts.recordSocialEvents(
-                [.view(postId: statusId, durationMs: nil, surface: .detail)],
-                credential: .account
-            )
-        } catch {
-            Logger.moodSpotlight.error("Mood view not registered: \(error.localizedDescription, privacy: .public)")
-        }
+        await EngagementFlushTrigger.record([.view(postId: statusId, durationMs: nil, surface: .detail)])
     }
 
     private static func entries<T>(in result: CacheResult<[T]>) -> [T] {

@@ -1,4 +1,3 @@
-import { COMPOSE_CONFIDENCE_FLOOR } from './compose-language';
 import type { DetectedLanguage } from './compose-language';
 
 /**
@@ -21,9 +20,9 @@ import type { DetectedLanguage } from './compose-language';
  * un `'la'` français qui se compterait aussi pour l'italien). Le verdict est
  * la langue au PLUS de coups, à condition d'en compter au moins DEUX ; en
  * dessous, ou en cas d'égalité, ou sous le plancher de confiance
- * (`COMPOSE_CONFIDENCE_FLOOR`), la fonction rend `null` — SILENCIEUSE quand
- * elle doute, jamais un verdict hasardeux qui verrouillerait la pastille sur
- * une langue fausse.
+ * (`LATIN_CONFIDENCE_FLOOR`), la fonction rend `null` — SILENCIEUSE quand
+ * elle doute, jamais un verdict hasardeux qui poserait une question pour
+ * rien.
  *
  * LA DISCIPLINE DES TABLES (revue-correction #5828) — **un mot PARTAGÉ se
  * déclare dans CHAQUE langue qui l'emploie.** La déduplication ci-dessous ne
@@ -159,6 +158,8 @@ const HAN = /[一-鿿]/g;
 /** Minimum de caractères d'une écriture pour trancher — un seul caractère
  * isolé (glyphe mal classé, symbole) ne suffit pas. */
 const SCRIPT_MIN_CHARS = 2;
+/** Sous cette part des mots reconnus, le détecteur se tait. */
+const LATIN_CONFIDENCE_FLOOR = 0.86;
 
 function detectByScript(text: string): DetectedLanguage | null {
   if (countInRange(text, HANGUL) >= SCRIPT_MIN_CHARS) return { language: 'ko', confidence: 1 };
@@ -199,7 +200,7 @@ function detectByStopwordsLatin(text: string): DetectedLanguage | null {
   if (runnerUp === bestCount) return null; // égalité ⇒ doute, jamais un verdict au hasard.
 
   const confidence = bestCount / total;
-  if (confidence < COMPOSE_CONFIDENCE_FLOOR) return null;
+  if (confidence < LATIN_CONFIDENCE_FLOOR) return null;
   return { language: best, confidence };
 }
 

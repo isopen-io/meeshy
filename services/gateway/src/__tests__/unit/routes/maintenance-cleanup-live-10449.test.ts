@@ -30,7 +30,8 @@ jest.mock('../../../services/attachments', () => ({
 }));
 
 jest.mock('../../../services/StatusService', () => ({
-  StatusService: jest.fn().mockImplementation(() => ({})),
+  ...(jest.requireActual('../../../services/StatusService') as object),
+  statusServiceFor: () => ({}),
 }));
 
 import { maintenanceRoutes } from '../../../routes/maintenance';

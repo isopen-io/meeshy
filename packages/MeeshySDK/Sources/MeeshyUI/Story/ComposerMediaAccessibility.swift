@@ -31,10 +31,16 @@ public nonisolated struct ComposerMediaAccessibility: Equatable, Sendable {
     /// `false` = la story part seule, ce que tout appelant historique publie.
     public let alsoAsReel: Bool
 
+    /// L'auteur permet de garder le RENDU de sa publication (#22821) — le même porteur, pour la même raison.
+    /// `nil` = refus.
+    public let allowKeeping: Bool?
+
     public init(mediaAlt: [String: String]?,
                 mediaCaption: [String: String]? = nil,
                 allowSoundExtraction: Bool?,
-                alsoAsReel: Bool = false) {
+                alsoAsReel: Bool = false,
+                allowKeeping: Bool? = nil) {
+        self.allowKeeping = allowKeeping
         self.mediaAlt = mediaAlt
         self.mediaCaption = mediaCaption
         self.allowSoundExtraction = allowSoundExtraction
@@ -44,7 +50,15 @@ public nonisolated struct ComposerMediaAccessibility: Equatable, Sendable {
     /// La même charge, le réel décidé par le GESTE — jamais par la collecte.
     public func carryingAlsoAsReel(_ alsoAsReel: Bool) -> ComposerMediaAccessibility {
         ComposerMediaAccessibility(mediaAlt: mediaAlt, mediaCaption: mediaCaption,
-                                   allowSoundExtraction: allowSoundExtraction, alsoAsReel: alsoAsReel)
+                                   allowSoundExtraction: allowSoundExtraction, alsoAsReel: alsoAsReel,
+                                   allowKeeping: allowKeeping)
+    }
+
+    /// La même charge, la permission de garder le rendu telle que le composer la tient.
+    public func allowingKeeping(_ allowed: Bool) -> ComposerMediaAccessibility {
+        ComposerMediaAccessibility(mediaAlt: mediaAlt, mediaCaption: mediaCaption,
+                                   allowSoundExtraction: allowSoundExtraction, alsoAsReel: alsoAsReel,
+                                   allowKeeping: allowed ? true : nil)
     }
 
     /// L'auteur n'a rien saisi ni rien basculé. Distinct d'un dictionnaire vide

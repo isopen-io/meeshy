@@ -152,8 +152,16 @@
  * `public/sw-retired-caches.js` purge à l'activation ce qu'un worker
  * précédent y a rangé.
  */
+/**
+ * ## MY KERNEL EN SORT (#21489, #24420)
+ *
+ * `/me/kernel/*` porte les clés enveloppées du coffre, ses manifestes et ses
+ * parts scellés. Rien n'y est en clair, mais une copie de sept jours sur le
+ * disque offrirait à qui vole l'appareil de quoi essayer des codes sans la
+ * passerelle, et survivrait à la destruction du coffre.
+ */
 export const API_RESPONSE_CACHE_PATTERN =
-  /^https?:\/\/[^/]+\/api\/(?!v1\/admin(?:[/?#]|$))(?!(?:v1\/)?attachments\/)(?!(?:v1\/)?static\/)(?!v1\/auth\/sessions(?:[/?#]|$))(?!v1\/world\/participants(?:[/?#]|$))(?!v1\/relations\/locations(?:[/?#]|$))(?!v1\/e2ee(?:[/?#]|$))/;
+  /^https?:\/\/[^/]+\/api\/(?!v1\/admin(?:[/?#]|$))(?!(?:v1\/)?attachments\/)(?!(?:v1\/)?static\/)(?!v1\/auth\/sessions(?:[/?#]|$))(?!v1\/world\/participants(?:[/?#]|$))(?!v1\/relations\/locations(?:[/?#]|$))(?!v1\/e2ee(?:[/?#]|$))(?!v1\/me\/kernel(?:[/?#]|$))/;
 
 /**
  * LA ROUTE DE FLUX DES MÉDIAS — le COMPLÉMENT du motif ci-dessus sur `/api/`.

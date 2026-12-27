@@ -47,7 +47,6 @@ class RefusedDeletionSurvivesRetentionTest {
 
     private fun MessageCollaboratorHarness.repository(api: MessageApi, queue: OutboxRepository) = MessageRepository(
         api,
-        mockk(relaxed = true),
         database,
         database.messageDao(),
         database.syncMetaDao(),

@@ -13,6 +13,7 @@
 import { TOGETHER_MEDIA_KINDS, TOGETHER_SESSION_TTL_SECONDS, type TogetherMediaKind, type TogetherPlayback } from '@meeshy/shared/types/together';
 import { createHash, createHmac } from 'node:crypto';
 import type { CacheStore } from '../CacheStore';
+import { withCacheLock } from '../phoneReachability/phoneReachabilityStore';
 import { SECRETS_AT_REST_KEY_ENV, hasValidSecretsKey, isSealedSecret, openSecret, sealSecret } from '../../utils/secret-at-rest';
 
 export type TogetherSession = {
@@ -29,10 +30,14 @@ export type TogetherSession = {
   readonly expiresAt: number;
 };
 
-export type TogetherCache = Pick<CacheStore, 'get' | 'set' | 'del'>;
+export type TogetherCache = Pick<CacheStore, 'get' | 'set' | 'del' | 'setnx'>;
 
 const sessionKey = (sessionId: string): string => `together:session:${sessionId}`;
 const contextOf = (sessionId: string): string => `Together.session:${sessionId}`;
+
+/** Sérialise, à travers la flotte, les gestes qui réécrivent UNE séance. LÈVE quand le verrou reste pris. */
+export const withTogetherLock = <T>(cache: TogetherCache, sessionId: string, run: () => Promise<T>): Promise<T> =>
+  withCacheLock(cache, `together:lock:${sessionId}`, run);
 
 const endedKey = (sessionId: string): string => `together:ended:${sessionId}`;
 

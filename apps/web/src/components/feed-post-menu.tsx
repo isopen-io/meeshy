@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, type ReactNode } from 'react';
 
 import type { EditPostOutcome } from '@/lib/api/publication-actions';
 import type { PublicationImageRequest } from '@/lib/export/publication-image-store';
+import { hasOtherLanguages } from '@/lib/feed/content-translation';
 import type { FeedCardModel } from '@/lib/feed/card-model';
 import type { ReportReason } from '@/lib/api/reports';
 import type { DraftStore } from '@/lib/send/draft-store';
@@ -11,9 +12,11 @@ import { postMenuEntries } from '@/lib/feed/publication-menu';
 import { translate } from '@/lib/i18n-catalog';
 import { isSceneExportCatalogLoaded, loadSceneExportCatalog } from '@/lib/i18n-scene-export-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { postLinkOf } from '@/lib/kernel/kernel-kept';
 import { placePopover, placePopoverVertical } from '@/lib/view/popover';
 import { LAYER_MOTION_MS } from '@/lib/view/dialog-exit';
 import { useRovingMenu } from '@/lib/view/roving-menu';
+import { useKernelLinkDoor } from '@/lib/view/use-kernel-link-door';
 
 import { GlyphSvg } from './glyph';
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
@@ -84,11 +87,13 @@ const DISC_SIZE = 34;
 
 export function FeedPostMenu({
   postId,
+  postType = 'POST',
   authorId,
   authorName,
   text,
   originalText,
   originalLanguage,
+  canTranslate = false,
   bookmarked,
   commentsDisabled = false,
   studioEditable = false,
@@ -105,6 +110,8 @@ export function FeedPostMenu({
   face,
 }: {
   readonly postId: string;
+  /** Le genre servi, écrit dans le lien que « Ajouter au Kernel » garde (#26059). */
+  readonly postType?: string;
   readonly authorId: string | undefined;
   readonly authorName: string;
   readonly text: string | undefined;
@@ -115,6 +122,8 @@ export function FeedPostMenu({
   readonly originalText: string | undefined;
   /** La langue de `originalText` — le `lang` du champ d'édition. */
   readonly originalLanguage: string | undefined;
+  /** « Traduire » (#26315) — la carte porte un texte qu'on peut lire dans une autre langue. */
+  readonly canTranslate?: boolean;
   readonly bookmarked: boolean;
   /** LE RÉGLAGE PROPRE de la publication (#16541) — « Désactiver » ou « Réactiver les commentaires ». */
   readonly commentsDisabled?: boolean;
@@ -149,14 +158,18 @@ export function FeedPostMenu({
      qu'ils sont là. */
   const [, setExportLabelsReady] = useState(false);
   const [imageRequest, setImageRequest] = useState<PublicationImageRequest | null>(null);
+  const { door, prepare } = useKernelLinkDoor();
+  const link = postLinkOf({ id: postId, type: postType });
   const labelsLoaded = isSceneExportCatalogLoaded(currentInterfaceLanguage());
   const entries = postMenuEntries({
     viewerId: menu.viewerId,
     authorId,
     isDetail,
     hasText: text !== undefined && text.trim() !== '',
+    canTranslate,
     canShare: onShare !== undefined,
     canSave: onGesture !== undefined,
+    canKeep: door !== null && link !== null,
     viewerIsAdministrator: menu.viewerIsAdministrator === true,
     viewerModerates: menu.viewerModerates === true && menu.onRemove !== undefined,
     canSaveScene: sceneExport?.scene !== undefined && labelsLoaded,
@@ -207,7 +220,10 @@ export function FeedPostMenu({
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          if (!open) measure();
+          if (!open) {
+            measure();
+            prepare();
+          }
           if (!open && (sceneExport?.scene !== undefined || imaging !== undefined)) {
             void Promise.all([loadSceneExportCatalog(currentInterfaceLanguage()), imaging === undefined ? null : import('@/lib/export/publication-image')]).then(
               ([, module]) => {
@@ -259,6 +275,7 @@ export function FeedPostMenu({
             studioEditable={studioEditable}
             sceneExport={sceneExport}
             imageRequest={imageRequest}
+            keep={door === null || link === null ? null : { label: door.label, run: () => door.keep(link, authorName) }}
             menu={menu}
             onShare={onShare}
             onGesture={onGesture}
@@ -319,11 +336,13 @@ export function ModelPostMenu({
   return (
     <FeedPostMenu
       postId={model.id}
+      postType={model.otherType ?? (model.isReel ? 'REEL' : 'POST')}
       authorId={model.author.id}
       authorName={model.author.name}
       text={model.text?.full}
       originalText={model.text?.original}
       originalLanguage={model.text?.originalLanguage}
+      canTranslate={(!model.isReel || model.text !== undefined) && hasOtherLanguages(model.translatable, menu.viewerId !== null)}
       bookmarked={model.viewer.bookmarked}
       commentsDisabled={model.commentsDisabled === true}
       studioEditable={model.repostOf === undefined && (model.scene !== undefined || model.media.length > 0)}

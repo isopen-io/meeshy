@@ -56,7 +56,7 @@ jest.mock('@meeshy/shared/prisma/client', () => {
       createMany: jest.fn(),
     },
     notificationPreference: { findUnique: jest.fn() },
-    user: { findUnique: jest.fn(), findMany: jest.fn() },
+    user: { findUnique: jest.fn(), findMany: jest.fn(), findRaw: jest.fn(async () => []) },
     userPreferences: { findUnique: jest.fn() },
     post: { findUnique: jest.fn(), findFirst: jest.fn() },
     postComment: { findMany: jest.fn() },
@@ -117,7 +117,7 @@ describe('NotificationService — une troncature de fan-out est nommée et consi
 
     prisma = new PrismaClient();
     service = new NotificationService(prisma);
-    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as any, new Map());
+    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as any);
 
     prisma.userPreferences.findUnique.mockImplementation(({ where }: { where: { userId: string } }) =>
       Promise.resolve(where.userId === AUTHOR_ID ? ENTOURAGE_FRIEND : null)

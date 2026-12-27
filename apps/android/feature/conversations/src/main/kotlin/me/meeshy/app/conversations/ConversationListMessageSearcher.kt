@@ -32,7 +32,7 @@ internal object NoListMessageSearch : ListMessageSearchSource {
 internal class ConversationListMessageSearcher(
     private val scope: CoroutineScope,
     private val source: ListMessageSearchSource,
-    private val readerPrism: () -> List<String>,
+    private val readerPrism: (conversationId: String) -> List<String>,
     private val conversations: () -> List<ApiConversation>,
     private val isConcealed: (conversationId: String) -> Boolean = { false },
 ) {
@@ -56,8 +56,7 @@ internal class ConversationListMessageSearcher(
 
     private suspend fun search(query: String) {
         _state.update { it.started(query) }
-        val prism = readerPrism()
-        val local = visible(ListMessageSearch.hitsOf(source.local(query), prism))
+        val local = visible(ListMessageSearch.hitsOf(source.local(query), readerPrism))
         _state.update { it.withLocal(query, local, remotePending = true) }
         val targets = ListMessageSearch.remoteTargets(conversations().filterNot { isConcealed(it.id) })
         val remote = source.remote(query, targets)
@@ -65,7 +64,7 @@ internal class ConversationListMessageSearcher(
             _state.update { it.withLocal(query, local, remotePending = false) }
             return
         }
-        val served = visible(remote.served + ListMessageSearch.hitsOf(remote.messages, prism))
+        val served = visible(remote.served + ListMessageSearch.hitsOf(remote.messages, readerPrism))
         _state.update { it.withRemote(query, local, served, remote.failed) }
     }
 

@@ -54,6 +54,7 @@ jest.mock('../../../../services/achievements/CerclesAchievements', () => ({
 
 import { registerCreateConversationRoute } from '../../../../routes/conversations/core-lifecycle';
 import * as rateLimiter from '../../../../utils/rate-limiter';
+import { sharedParticipations } from '../../../helpers/direct-pair-world';
 import {
   COMMUNITY_ADDITION_BUDGET,
   COMMUNITY_ADDITION_BUDGET_CODE,
@@ -98,6 +99,7 @@ function prismaDouble(monde: Monde) {
     },
     conversation: {
       findFirst: jest.fn<any>().mockResolvedValue(null),
+      findMany: jest.fn<any>().mockResolvedValue([]),
       create: jest.fn<any>(async () => ({ id: CONV_ID, type: 'group', title: 'Salon', createdAt: new Date(), participants: [] })),
       update: jest.fn<any>().mockResolvedValue({ id: CONV_ID }),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
@@ -297,6 +299,46 @@ describe('#20464 — POST /conversations dans une communauté débite le budget 
     expect(b.prisma.conversation.create).toHaveBeenCalledTimes(1);
   });
 
+  it('#20699 — dix créations qui lèvent en synchrone après le plan ne ferment pas la onzième entrée de la même cible', async () => {
+    const b = banc();
+    const cible = personne(42);
+    // Jet synchrone : l'argument `prisma.conversation.create(...)` lève avant
+    // que `givenBackOnFailure` ne soit appelé — le débit doit se rendre quand même.
+    b.prisma.conversation.create.mockImplementation(() => {
+      throw new Error('base indisponible');
+    });
+    for (let i = 0; i < COMMUNITY_ADDITION_BUDGET.targetPerDay; i += 1) {
+      expect((await b.creer(acteur(1000 + i), [cible])).status).toBe(500);
+    }
+    expect(b.prisma.conversation.create).toHaveBeenCalledTimes(COMMUNITY_ADDITION_BUDGET.targetPerDay);
+    expect(b.prisma.communityMember.createMany).not.toHaveBeenCalled();
+
+    b.prisma.conversation.create.mockImplementation(async () => ({ id: CONV_ID, type: 'group', title: 'Salon', createdAt: new Date(), participants: [] }));
+    const onzieme = await b.creer(acteur(2000), [cible]);
+    expect(onzieme.status).not.toBe(429);
+    expect(b.prisma.conversation.create).toHaveBeenCalledTimes(COMMUNITY_ADDITION_BUDGET.targetPerDay + 1);
+    expect(b.prisma.communityMember.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('#20699 — dix admissions qui lèvent après la création du salon ne ferment pas la onzième entrée de la même cible', async () => {
+    const b = banc();
+    const cible = personne(43);
+    // Le salon est créé, mais `applyCommunityAdmission` lève : le débit ne
+    // doit être gardé que si l'admission a été écrite, pas si le salon l'a été.
+    b.prisma.communityMember.createMany.mockRejectedValue(new Error('base indisponible'));
+    for (let i = 0; i < COMMUNITY_ADDITION_BUDGET.targetPerDay; i += 1) {
+      expect((await b.creer(acteur(3000 + i), [cible])).status).toBe(500);
+    }
+    expect(b.prisma.conversation.create).toHaveBeenCalledTimes(COMMUNITY_ADDITION_BUDGET.targetPerDay);
+    expect(b.prisma.communityMember.createMany).toHaveBeenCalledTimes(COMMUNITY_ADDITION_BUDGET.targetPerDay);
+
+    b.prisma.communityMember.createMany.mockResolvedValue({ count: 0 });
+    const onzieme = await b.creer(acteur(4000), [cible]);
+    expect(onzieme.status).not.toBe(429);
+    expect(b.prisma.conversation.create).toHaveBeenCalledTimes(COMMUNITY_ADDITION_BUDGET.targetPerDay + 1);
+    expect(b.prisma.communityMember.createMany).toHaveBeenCalledTimes(COMMUNITY_ADDITION_BUDGET.targetPerDay + 1);
+  });
+
   it('#20740 — un tête-à-tête vers un compte bloqué est une tentative non ajoutable : elle coûte à l’acteur, jamais à la paire', async () => {
     const b = banc();
     const moi = acteur(9);
@@ -317,6 +359,8 @@ describe('#20464 — POST /conversations dans une communauté débite le budget 
     const moi = acteur(10);
     const cible = personne(10);
     b.prisma.conversation.findFirst.mockResolvedValue({ id: CONV_ID, type: 'direct', title: null, participants: [] } as never);
+    b.prisma.conversation.findMany.mockResolvedValue([{ id: CONV_ID }]);
+    b.prisma.participant.findMany.mockImplementation(sharedParticipations(CONV_ID));
     for (let i = 0; i < COMMUNITY_ADDITION_BUDGET.pairPerDay + 1; i += 1) {
       expect((await b.creer(moi, [cible], 'direct').catch(() => ({ status: 500 }))).status).not.toBe(429);
     }

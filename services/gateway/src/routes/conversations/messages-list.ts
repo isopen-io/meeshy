@@ -48,6 +48,7 @@ import type { PaginationMeta } from '../../utils/pagination';
 import { getPresenceVisibilityService } from '../../services/PresenceVisibilityService';
 import { presenceMissingEntryPolicy, viewerFromRequest } from '../users/presence-gate';
 import { logger } from './messages-shared';
+import { logAudioDiagnostic } from './messages-audio-diagnostic';
 import { withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
 import { withNoticeUsernames } from '../../services/messaging/noticeUsernames';
 import { withCallSummaryParticipantNames } from '../../services/calls/callSummaryParticipantNames';
@@ -90,6 +91,7 @@ import {
   withQuotedMessages,
 } from './ephemeralReaderDeadlines';
 import { loadViewOnceReaderStates, projectViewOnceForReader } from '../../services/messaging/viewOnceAudience';
+import { idAmong } from '../../services/conversations/memberConversations';
 import { cursorRawWindow, keepOnlyWindowRows } from './cursorRawWindow';
 import { isLapsedForReader, projectEphemeralTombstonePage, type TombstoneRow } from './ephemeralTombstone';
 import {
@@ -151,7 +153,7 @@ export function registerMessagesListRoute(
               type: 'object',
               description: 'Pagination metadata',
               properties: {
-                total: { type: 'integer', description: 'Total number of messages in conversation' },
+                total: { type: 'integer', description: 'Total number of messages in conversation; absent with `total=false`' },
                 offset: { type: 'integer', description: 'Current offset' },
                 limit: { type: 'integer', description: 'Page size limit' },
                 hasMore: { type: 'boolean', description: 'Whether more messages are available' }
@@ -213,6 +215,7 @@ export function registerMessagesListRoute(
         parentId,
         q,
         kinds,
+        total: totalStr,
         include_translations: includeTranslationsStr = 'true',
         include_replies: includeRepliesStr = 'true',
         languages: languagesStr
@@ -458,14 +461,10 @@ export function registerMessagesListRoute(
       const searchTerm = vue.searchTerm;
       const searchMode = searchTerm !== undefined;
       if (searchTerm !== undefined) {
-        whereClause.id = {
-          in: await resolveSearchMessageIds(prisma, {
-            base: whereClause,
-            hiding: personalHiding,
-            term: searchTerm,
-            wanted: offset + limit + 1
-          })
-        };
+        const found = await resolveSearchMessageIds(prisma, { conversationId, base: whereClause, hiding: personalHiding, term: searchTerm, wanted: offset + limit + 1 });
+        // Seule la page part vers la base : une liste `in` coûte comme son carré. `after` sert les plus anciens.
+        const first = before ? 0 : offset;
+        whereClause.id = idAmong(afterMode ? found.slice(-(limit + 1)) : found.slice(first, first + limit + 1));
       }
 
       const messageSelect: Prisma.MessageSelect = buildMessageListSelect({ includeTranslations, includeReplies });
@@ -474,12 +473,16 @@ export function registerMessagesListRoute(
       // Évite le problème N+1 séquentiel (count -> messages -> user)
       const shouldFetchUserPrefs = authRequest.authContext.isAuthenticated && !isAnonymousUser;
 
+      // Une lecture par curseur ne compte jamais ; la première page non plus quand le client renonce au total (#26651).
+      const cursorRead = Boolean(before) || isAroundMode || afterMode || searchMode;
+      const uncounted = cursorRead || totalStr === 'false';
+
       t0 = performance.now();
       const personalWhereClause = applyPersonalHistoryHiding(whereClause, personalHiding);
 
       const [totalCount, rawMessages, userPrefs] = await Promise.all([
-        // 1. Compter le total des messages (pour pagination) - skip when using cursor, around, or forward watermark
-        (before || isAroundMode || afterMode || searchMode)
+        // 1. Compter le total des messages (pour pagination)
+        uncounted
           ? Promise.resolve(0)
           : prisma.message.count({
               where: applyPersonalHistoryHiding(
@@ -514,14 +517,14 @@ export function registerMessagesListRoute(
           // n'est pas défini, et la pagination par `offset` de la première page
           // pouvait resservir ou sauter une ligne entre deux requêtes.
           orderBy: totalMessageOrderBy(afterMode ? { createdAt: 'asc' } : vue.orderBy),
-          // Cursor reads (before / after): fetch limit+1 to MEASURE hasMore
+          // Uncounted reads: fetch limit+1 to MEASURE hasMore
           // without an extra COUNT query. The probe row is trimmed before
           // returning to the client. `after` was sized to `limit` and inferred
           // hasMore from `length === limit`, which cannot tell an exactly-full
           // FINAL page from a truncated one — every backfill that landed on the
           // boundary claimed more and cost the client a round trip to disprove.
-          take: (before || isAroundMode || afterMode || searchMode) ? limit + 1 : limit,
-          skip: (before || isAroundMode || afterMode) ? 0 : offset
+          take: uncounted ? limit + 1 : limit,
+          skip: cursorRead ? 0 : offset
         })),
         // 3. Récupérer les préférences linguistiques (si authentifié)
         shouldFetchUserPrefs
@@ -573,68 +576,7 @@ export function registerMessagesListRoute(
         ? resolveUserLanguage(userPrefs, { deviceLocale: userPrefs.deviceLocale ?? undefined })
         : 'fr';
 
-      // DEBUG: Log détaillé pour vérifier les transcriptions audio
-      // Diagnostic audio verbeux (par message + par attachment) : coûteux sur ce
-      // hot-path (GET messages). Gardé derrière LOG_AUDIO_DIAG=true — OFF par
-      // défaut en prod. La boucle entière est court-circuitée quand désactivé.
-      if (process.env.LOG_AUDIO_DIAG === 'true' && messages.length > 0) {
-        logger.debug(`audio-diag: loading ${messages.length} messages for conversation ${conversationId}`);
-
-        // Compter les messages avec attachments audio
-        let audioAttachmentCount = 0;
-        let audioWithTranscriptionCount = 0;
-        let audioWithTranslatedAudiosCount = 0;
-
-        messages.forEach((msg) => {
-          if (msg.attachments && msg.attachments.length > 0) {
-            msg.attachments.forEach((att) => {
-              // Vérifier si c'est un audio
-              if (att.mimeType && att.mimeType.startsWith('audio/')) {
-                audioAttachmentCount++;
-
-                // Vérifier si l'audio a une transcription
-                if (att.transcription) {
-                  audioWithTranscriptionCount++;
-                  const rawTranscriptionText = att.transcription.text || att.transcription.transcribedText || '';
-                  const transcriptionText = rawTranscriptionText ? `${rawTranscriptionText.substring(0, 50)}...` : '(vide)';
-
-                  // Vérifier speakerAnalysis AVANT nettoyage
-                  let speakerAnalysisInfo = '';
-                  if (att.transcription.speakerAnalysis) {
-                    const speakers = att.transcription.speakerAnalysis.speakers || [];
-                    const withVoiceChars = speakers.filter((s) => s.voiceCharacteristics).length;
-                    speakerAnalysisInfo = ` | speakerAnalysis: ${speakers.length} speaker(s), voiceChars: ${withVoiceChars}/${speakers.length}`;
-                    if (withVoiceChars > 0) {
-                      const firstSpeaker = speakers.find((s) => s.voiceCharacteristics);
-                      speakerAnalysisInfo += `, firstSpeaker: sid=${firstSpeaker.sid}, pitch=${firstSpeaker.voiceCharacteristics.pitch?.mean_hz}Hz, gender=${firstSpeaker.voiceCharacteristics.classification?.estimated_gender}`;
-                    }
-                  } else {
-                    speakerAnalysisInfo = ' | ⚠️ AUCUN speakerAnalysis';
-                  }
-
-                  logger.debug(`audio-diag: msg=${msg.id} attachmentId=${att.id} text="${transcriptionText}" lang=${att.transcription.language} confidence=${att.transcription.confidence} source=${att.transcription.source} model=${att.transcription.model} durationMs=${att.transcription.durationMs || att.transcription.audioDurationMs} segments=${att.transcription.segments?.length || 0} speakerCount=${att.transcription.speakerCount} hasTranslations=${!!att.translations}${speakerAnalysisInfo}`);
-                } else {
-                  logger.debug(`audio-diag: msg=${msg.id} attachmentId=${att.id} no-transcription mimeType=${att.mimeType}`);
-                }
-
-                // Vérifier les traductions audio (champ V2: translations au lieu de translatedAudios)
-                if (att.translations && typeof att.translations === 'object' && Object.keys(att.translations).length > 0) {
-                  audioWithTranslatedAudiosCount++;
-                  const langs = Object.keys(att.translations);
-                  const translationsInfo = langs.map(lang => {
-                    const trans = att.translations[lang];
-                    return `${lang}(url="${trans?.url || '⚠️ VIDE'}", cloned=${trans?.cloned}, segments=${trans?.segments?.length || 0})`;
-                  }).join(', ');
-                  logger.info(`🌍 [CONVERSATIONS] Message ${msg.id} - Audio traductions: attachmentId=${att.id}, ${langs.length} traduction(s) [${translationsInfo}]`);
-                }
-              }
-            });
-          }
-        });
-
-        const transcriptionRate = audioAttachmentCount > 0 ? `${(audioWithTranscriptionCount / audioAttachmentCount * 100).toFixed(1)}%` : '0%';
-        logger.info(`📊 [CONVERSATIONS] Statistiques audio: totalMessages=${messages.length}, audioAttachments=${audioAttachmentCount}, audioWithTranscription=${audioWithTranscriptionCount}, audioWithTranslatedAudios=${audioWithTranslatedAudiosCount}, transcriptionRate=${transcriptionRate}`);
-      }
+      logAudioDiagnostic(conversationId, messages);
 
       // #7451 — les échéances d'éphémère de CETTE page, POUR CE LECTEUR.
       // Chargées avant toute autre passe parce qu'elles décident ce qui reste
@@ -837,9 +779,9 @@ export function registerMessagesListRoute(
       timings.markAsReceived = performance.now() - t0; // ~0 : dispatch non-bloquant désormais
 
       // Construire les métadonnées de cursor pagination
-      // Cursor reads (before / after) fetched limit+1 rows. More than `limit`
+      // Uncounted reads fetched limit+1 rows. More than `limit`
       // back means the probe row exists and there IS more; trim it away.
-      const isProbedRead = Boolean(before) || afterMode || searchMode;
+      const isProbedRead = uncounted && !isAroundMode;
       let cursorHasMore: boolean;
       if (isProbedRead) {
         // #22315 — la MESURE sur la lecture brute, et ce qui se SERT est la
@@ -910,7 +852,7 @@ export function registerMessagesListRoute(
         data: unknown[];
         cursorPagination: typeof cursorPaginationMeta;
         meta: { userLanguage: string; mentionedUsers: MentionedUser[] };
-        pagination?: PaginationMeta;
+        pagination?: Omit<PaginationMeta, 'total'> & { total?: number };
         hasNewer?: boolean;
       } = {
         success: true,
@@ -923,16 +865,19 @@ export function registerMessagesListRoute(
         }
       };
 
-      if (!before && !isAroundMode && !afterMode && !searchMode) {
-        responsePayload.pagination = buildPaginationMeta(totalCount, offset, limit, messages.length);
+      if (!cursorRead) {
+        responsePayload.pagination = uncounted
+          ? { offset, limit, hasMore: cursorHasMore }
+          : buildPaginationMeta(totalCount, offset, limit, messages.length);
       }
 
-      // Add around-specific pagination info
+      // Add around-specific pagination info — « y a-t-il encore ? » lit UNE ligne, jamais un décompte du fil (#26651).
       if (isAroundMode) {
         const firstMsg = mappedMessages[0];
         const lastMsg = mappedMessages[mappedMessages.length - 1];
         if (firstMsg) {
-          const olderCount = await prisma.message.count({
+          const older = await prisma.message.findFirst({
+            select: { id: true },
             where: applyPersonalHistoryHiding(
               applyHistoryFloor(
                 { conversationId, deletedAt: null, createdAt: { lt: new Date(firstMsg.createdAt) } },
@@ -941,7 +886,7 @@ export function registerMessagesListRoute(
               personalHiding
             )
           });
-          responsePayload.cursorPagination.hasMore = olderCount > 0;
+          responsePayload.cursorPagination.hasMore = older !== null;
         }
         if (lastMsg) {
           // #3893 point 4 : seul agrégat de cette route sans le plancher
@@ -950,8 +895,9 @@ export function registerMessagesListRoute(
           // plancher), mais c'est le seul des quatre agrégats à ne pas passer
           // par `applyHistoryFloor`, sur une route dont le commentaire dit
           // explicitement « un seul oubli suffirait ». Même patron que
-          // `olderCount` ci-dessus.
-          const newerCount = await prisma.message.count({
+          // `older` ci-dessus.
+          const newer = await prisma.message.findFirst({
+            select: { id: true },
             where: applyPersonalHistoryHiding(
               applyHistoryFloor(
                 { conversationId, deletedAt: null, createdAt: { gt: new Date(lastMsg.createdAt) } },
@@ -960,7 +906,7 @@ export function registerMessagesListRoute(
               personalHiding
             )
           });
-          responsePayload.hasNewer = newerCount > 0;
+          responsePayload.hasNewer = newer !== null;
         }
       }
 

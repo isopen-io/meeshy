@@ -5,7 +5,7 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { globalGhostSparedAmong, type VeilDb } from '../bloodLocation/bloodLocationVeil';
-import type { PairAccessDb } from '../relations/pairAccess';
+import { PAIR_PERSON_SELECT, pairPersonOf, type PairAccessDb, type PairPerson } from '../relations/pairAccess';
 
 export type SharedLocationAccountsDb = PairAccessDb & VeilDb & Pick<PrismaClient, 'user'>;
 
@@ -16,15 +16,38 @@ export type AccountStates = {
   readonly ghost: ReadonlySet<string>;
 };
 
+type AccountRow = {
+  readonly id: string;
+  readonly isActive: boolean;
+  readonly deactivatedAt: Date | null;
+  readonly deletedAt: Date | null;
+  readonly locationGhostAt: Date | null;
+};
+
+const statesOf = (rows: readonly AccountRow[]): AccountStates => ({
+  usable: new Set(rows.filter((row) => row.isActive !== false && !row.deactivatedAt && !row.deletedAt).map((row) => row.id)),
+  ghost: new Set(rows.filter((row) => row.locationGhostAt != null).map((row) => row.id)),
+});
+
 export async function accountStates(prisma: SharedLocationAccountsDb, ids: readonly string[]): Promise<AccountStates> {
   const rows = await prisma.user.findMany({
     where: { id: { in: [...new Set(ids)] } },
     select: { id: true, isActive: true, deactivatedAt: true, deletedAt: true, locationGhostAt: true },
   });
-  return {
-    usable: new Set(rows.filter((row) => row.isActive !== false && !row.deactivatedAt && !row.deletedAt).map((row) => row.id)),
-    ghost: new Set(rows.filter((row) => row.locationGhostAt != null).map((row) => row.id)),
-  };
+  return statesOf(rows);
+}
+
+/** Les mêmes états, et les personnes que la loi juge pour ce même éventail, en UNE lecture (#26479). La loi garde son verdict, plus strict. */
+export async function accountStatesForLaw(
+  prisma: SharedLocationAccountsDb,
+  ids: readonly string[],
+  now: Date,
+): Promise<{ readonly states: AccountStates; readonly people: ReadonlyMap<string, PairPerson> }> {
+  const rows = await prisma.user.findMany({
+    where: { id: { in: [...new Set(ids)] } },
+    select: { ...PAIR_PERSON_SELECT, locationGhostAt: true },
+  });
+  return { states: statesOf(rows), people: new Map(rows.map((row) => [row.id, pairPersonOf(row, now)])) };
 }
 
 /** Les paires, en minuscules, que le fantôme global n'atteint pas. Lu sans condition sur le fantôme. */

@@ -35,6 +35,7 @@ import {
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { flooredAudience, flooredTarget } from '../../socketio/flooredAudience';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
+import { unsetOrNull, type UnsetOrNull } from '../../utils/prisma-unset';
 
 type PollRow = {
   readonly id: string;
@@ -66,7 +67,7 @@ export type PollPrisma = {
   readonly poll: {
     create(args: { data: PollCreateData }): Promise<PollRow>;
     findUnique(args: { where: { messageId: string } }): Promise<PollRow | null>;
-    updateMany(args: { where: { id: string; closedAt: null }; data: { closedAt: Date } }): Promise<{ count: number }>;
+    updateMany(args: { where: { id: string } & UnsetOrNull<'closedAt'>; data: { closedAt: Date } }): Promise<{ count: number }>;
   };
   readonly pollVote: {
     findMany(args: { where: { pollId: string }; select: { participantId: true; optionIds: true } }): Promise<PollVoteRecord[]>;
@@ -194,7 +195,7 @@ const votesOf = (deps: PollDeps, poll: PollRecord): Promise<PollVoteRecord[]> =>
 
 /** Pose `closedAt` si personne ne l'a posé avant ; seule l'écriture gagnante annonce la fermeture. */
 async function closeOnce(deps: PollDeps, poll: PollRecord, closedAt: Date): Promise<PollRecord> {
-  const { count } = await deps.prisma.poll.updateMany({ where: { id: poll.id, closedAt: null }, data: { closedAt } });
+  const { count } = await deps.prisma.poll.updateMany({ where: { id: poll.id, ...unsetOrNull('closedAt') }, data: { closedAt } });
   const closed = { ...poll, closedAt: poll.closedAt ?? closedAt };
   if (count === 1) await deps.emit.closed(closed, async () => tallyPoll(closed, await votesOf(deps, closed)));
   return closed;

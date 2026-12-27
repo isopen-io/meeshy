@@ -5,6 +5,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
@@ -48,7 +49,7 @@ function fakePrisma(blocks: BlockLists) {
     },
     postComment: { findMany: jest.fn(async () => []) },
     postReaction: { findMany: jest.fn(async () => []) },
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn(async ({ where }: { where: UserWhere }) => {
         if (where.blockedUserIds) {
           return Object.keys(blocks)
@@ -60,7 +61,7 @@ function fakePrisma(blocks: BlockLists) {
         return [PEOPLE[AMI], PEOPLE[BLOQUE]].filter((p) => !notIn.includes(p.id));
       }),
       findUnique: jest.fn(async ({ where }: { where: { id: string } }) => ({ blockedUserIds: blockedOf(where.id) })),
-    },
+    }),
     userPreferences: { findMany: jest.fn(async () => []) },
     userPreference: { findMany: jest.fn(async () => []) },
   } as never;

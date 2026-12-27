@@ -27,7 +27,7 @@ final class OriginalLandingReloadTests: XCTestCase {
 
     func test_finishedDownloadOfTheOriginal_handsTheContentALandedToken() {
         let fileUrl = "2025/10/x/landing-\(UUID().uuidString).jpg"
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
         let recorder = Recorder()
         let window = host(OriginalLandingReload(fileUrl: fileUrl, center: center) { landed in
             let _ = recorder.landedValues.append(landed)
@@ -48,7 +48,7 @@ final class OriginalLandingReloadTests: XCTestCase {
 
     func test_failedDownload_keepsTheContentWaiting() {
         let fileUrl = "2025/10/x/landing-\(UUID().uuidString).jpg"
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
         let recorder = Recorder()
         let window = host(OriginalLandingReload(fileUrl: fileUrl, center: center) { landed in
             let _ = recorder.landedValues.append(landed)

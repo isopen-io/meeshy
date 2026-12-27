@@ -1,3 +1,4 @@
+import { translateFaithfully } from './faithful-line';
 import { generationBudget } from './generation-budget';
 import { NLLB_CODES } from './nllb-codes';
 import type { DeviceTranslationPair } from './target';
@@ -47,7 +48,7 @@ export type LineModel = {
 const translateLine = async (model: LineModel, line: string): Promise<string> => {
   const text = line.trim();
   if (text === '') return line;
-  const translated = await model.generate(text, generationBudget(model.countTokens(text)));
+  const translated = await translateFaithfully(text, (part) => model.generate(part, generationBudget(model.countTokens(part))));
   return line.replace(text, () => translated);
 };
 

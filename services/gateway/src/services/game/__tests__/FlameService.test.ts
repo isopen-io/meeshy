@@ -270,6 +270,48 @@ describe('writeStreak — la Veilleuse offerte arrive dans la réserve du compte
   });
 });
 
+describe('un compte créé avant la Flamme, dont les compteurs de série sont ABSENTS du document (#26460)', () => {
+  it('le premier geste écrit la série, le lendemain la fait monter', async () => {
+    const db = fakeGameDb();
+    seedUser(db, {});
+
+    const first = await writeStreak(db.prisma, USER, NOW);
+    const next = await writeStreak(db.prisma, USER, new Date('2026-10-06T12:00:00Z'));
+
+    expect([first?.plan.streak, next?.plan.streak]).toEqual([1, 2]);
+    expect(db.user.rows[0]).toMatchObject({ currentStreakDays: 2, longestStreakDays: 2 });
+  });
+
+  it('cinq gestes simultanés n’écrivent la série qu’une fois', async () => {
+    const db = fakeGameDb();
+    seedUser(db, {});
+
+    const written = await Promise.all(Array.from({ length: 5 }, () => writeStreak(db.prisma, USER, NOW)));
+
+    expect(written.filter((one) => one !== null)).toHaveLength(1);
+    expect(db.user.rows[0]).toMatchObject({ currentStreakDays: 1, longestStreakDays: 1 });
+  });
+
+  it('une série commencée entre la lecture et l’écriture n’est pas écrasée', async () => {
+    const db = fakeGameDb();
+    seedUser(db, {});
+    const beaten = { currentStreakDays: 7, longestStreakDays: 9, lastStreakDate: new Date('2026-10-05T00:00:00Z') };
+    const raced = {
+      user: {
+        findUnique: async (args: Parameters<typeof db.user.findUnique>[0]) => {
+          const read = await db.user.findUnique(args);
+          Object.assign(db.user.rows[0]!, beaten);
+          return read;
+        },
+        updateMany: db.user.updateMany.bind(db.user),
+      },
+    } as unknown as Parameters<typeof writeStreak>[0];
+
+    expect(await writeStreak(raced, USER, NOW)).toBeNull();
+    expect(db.user.rows[0]).toMatchObject(beaten);
+  });
+});
+
 describe('FlameService.relightByEffort — deux rêves complets rallument la Flamme sans payer (#20455)', () => {
   const act = (db: FakeGameDb, dayKey: string, slot: number, done = true) =>
     db.dailyMission.rows.push({

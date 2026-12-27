@@ -194,7 +194,7 @@ describe('#19946 — le repli de panne et le clair gardé ont chacun leur budget
  */
 describe('#19946 — un chemin de destruction au plafond ne peut pas se taire', () => {
   const services = join(__dirname, '../../../services');
-  const source = ['RedisDeliveryQueue.ts', 'deliveryQueueHeapSlice.ts']
+  const source = ['RedisDeliveryQueue.ts', 'deliveryQueueScripts.ts', 'deliveryQueueHeapSlice.ts']
     .map((file) => readFileSync(join(services, file), 'utf8'))
     .join('\n');
   const count = (pattern: RegExp) => (source.match(pattern) ?? []).length;

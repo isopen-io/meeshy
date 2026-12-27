@@ -22,6 +22,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -117,13 +118,14 @@ function doublePrisma(etat: {
       ),
     },
     // #16894 — les deux lectures du blocage (`getBlockRelatedUserIds`) : personne ici.
-    user: { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) },
+    user: withBlockRawRead({ findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) }),
     communityMember: { findMany: jest.fn(async () => []) },
     post: {
       findMany: jest.fn(async ({ where, take }: any) => {
         const trouves = etat.posts.filter((p) => correspond(p, where));
         return typeof take === 'number' ? trouves.slice(0, take) : trouves;
       }),
+      aggregateRaw: jest.fn(async () => []),
     },
     postReaction: { findMany: parLecteur(etat.reactions ?? []) },
     postBookmark: { findMany: parLecteur(etat.bookmarks ?? []) },
@@ -238,8 +240,8 @@ describe('scope=hashtag — l’état du LECTEUR sur chaque publication (#7396)'
 
     const servie = parId(res.json().data).get(AIMEE) as Record<string, unknown>;
     const ajoutees = Object.keys(servie).filter((cle) => !(cle in publication(AIMEE))).sort();
-    // `rankingSource` (#10501) dit le classement de la page, pas une donnée de personne.
-    expect(ajoutees).toEqual(['currentUserReactions', 'isBookmarkedByMe', 'isLikedByMe', 'isRepostedByMe', 'mentions', 'rankingSource', 'viewerPoints']);
+    // `rankingSource` (#10501) dit le classement de la page, pas une donnée de personne ; `comments`, l'aperçu servi à tous, se lit à part (#26460).
+    expect(ajoutees).toEqual(['comments', 'currentUserReactions', 'isBookmarkedByMe', 'isLikedByMe', 'isRepostedByMe', 'mentions', 'rankingSource', 'viewerPoints']);
     expect(servie.currentUserReactions).toEqual(['❤️']);
     await app.close();
   });

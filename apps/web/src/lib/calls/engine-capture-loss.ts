@@ -40,7 +40,7 @@ export type EngineCaptureLossDeps = {
 };
 
 export type EngineCaptureLoss = {
-  /** Écoute les pistes du flux courant (une fois chacune) et reprend un micro déjà mort que l'utilisateur vient de rouvrir. */
+  /** Écoute les pistes du flux courant (une fois chacune) et traite une piste déjà morte : micro repris, caméra éteinte. */
   readonly watch: () => void;
 };
 
@@ -133,6 +133,8 @@ export function createEngineCaptureLoss(deps: EngineCaptureLossDeps): EngineCapt
       listen(cameraSourceOf(track));
     }
     if (deps.read()?.micMuted === false && stream.getAudioTracks().some(ended)) void recoverMicrophone();
+    /* #26344 — l'écran dit la caméra allumée dès le geste : une piste morte avant d'être écoutée se perd ici. */
+    if (!sharing && deps.read()?.cameraOn === true && stream.getVideoTracks().some((track) => ended(track) || ended(cameraSourceOf(track)))) void loseCamera();
   };
 
   return { watch };

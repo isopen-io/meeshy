@@ -7,6 +7,7 @@
 
 import { describe, it, expect, jest, beforeAll, afterAll } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
+import { servingRowRelations } from '../../helpers/row-relations-double';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -104,7 +105,7 @@ async function buildApp(prismaOverrides: any = {}, authenticated = true): Promis
   };
 
   const prisma = makePrisma(prismaOverrides);
-  registerSearchRoutes(app, prisma as any, requiredAuth);
+  registerSearchRoutes(app, servingRowRelations(prisma) as any, requiredAuth);
   await app.ready();
   return app;
 }

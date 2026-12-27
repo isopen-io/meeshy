@@ -29,14 +29,14 @@ const service = (metadata: Record<string, unknown>) => {
     },
     reaction: {
       findFirst: jest.fn(async () => null),
-      upsert: jest.fn(async () => ({ id: 'r1', messageId: MESSAGE, participantId: PARTICIPANT, emoji: '👍', createdAt: new Date(), updatedAt: new Date() })),
+      create: jest.fn(async () => ({ id: 'r1', messageId: MESSAGE, participantId: PARTICIPANT, emoji: '👍', createdAt: new Date(), updatedAt: new Date() })),
       findMany: jest.fn(async () => []),
       count: jest.fn(async () => 1),
       groupBy: jest.fn(async () => [{ emoji: '👍', _count: { emoji: 1 } }]),
     },
     conversation: { update: jest.fn(async () => ({})), updateMany: jest.fn(async () => ({ count: 1 })) },
     participant: { findMany: jest.fn(async () => []) },
-    $transaction: jest.fn(),
+    $runCommandRaw: jest.fn(async () => ({ ok: 1 })),
   };
   return new ReactionService(prisma as unknown as PrismaClient);
 };

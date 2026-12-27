@@ -24,6 +24,9 @@ import me.meeshy.sdk.model.call.CallTranslatedSegmentRef
 import me.meeshy.sdk.model.call.CaptionsMode
 import me.meeshy.sdk.model.call.DataChannelCodec
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.translation.TranslationDisplaySettings
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -35,6 +38,19 @@ class CallCaptionsViewModelTest {
     }
     private val info = CallSessionInfo(callId = "call-1", config = CallConfig.EMPTY.copy(peerId = "peer", peerName = "Ada", conversationId = "conv-1"))
     private val labels = CallCaptionLabels(me = "Moi", unknown = "Inconnu")
+
+    /** Le journal suit le réglage du lecteur : ces témoins lisent celui d'une personne qui a choisi la traduction. */
+    @Before
+    fun readsInTheirLanguage() {
+        TranslationDisplaySettings.adoptInterfaceLanguage("fr")
+        TranslationDisplaySettings.adoptAccount("translated")
+    }
+
+    @After
+    fun forgetsTheSetting() {
+        TranslationDisplaySettings.reset()
+        TranslationDisplaySettings.adoptInterfaceLanguage(null)
+    }
 
     private fun runViewModel(
         door: CallMicrophoneDoor = CallMicrophoneDoor(),
@@ -179,6 +195,22 @@ class CallCaptionsViewModelTest {
             takeBack()
 
             assertThat(door.open()).isFalse()
+        }
+    }
+
+    @Test
+    fun `without the automatic translation, the journal opens on the original and the translation stays one touch away`() {
+        TranslationDisplaySettings.reset()
+        runViewModel { viewModel ->
+            viewModel.advance()
+            relayed.tryEmit(relay("w1", "How are you?", "Comment vas-tu ?"))
+
+            assertThat(viewModel.journalView.value.showsOriginal).isTrue()
+            val line = viewModel.journalLines(viewModel.state.value, viewModel.journalView.value, labels).single()
+            assertThat(line.text).isEqualTo("How are you?")
+            viewModel.setJournalShowsOriginal(false)
+            assertThat(viewModel.journalLines(viewModel.state.value, viewModel.journalView.value, labels).single().text)
+                .isEqualTo("Comment vas-tu ?")
         }
     }
 }

@@ -126,7 +126,8 @@ struct PublisherShopsPanel: View {
 
 /// **Une boutique d'un créateur** : ses packs, chacun avec de trois à sept exemples puis
 /// Télécharger, ou Supprimer s'il est déjà téléchargé. Le geste est optimiste et revient en
-/// arrière en le disant ; la boutique s'ouvre sur ce qu'elle a déjà lu.
+/// arrière en le disant ; la boutique s'ouvre sur ce qu'elle a déjà lu. Une boutique longue se
+/// cherche par le nom de ses packs (#26352).
 struct PublisherShopPage: View {
     let publisher: PackPublisherRef
     let kind: PublisherShopKind
@@ -135,51 +136,21 @@ struct PublisherShopPage: View {
     var language: String = "fr"
     let onRoute: (PackShowcaseRoute) -> Void
 
+    @State private var query = ""
+
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: MeeshySpacing.md) {
-                if store.state.failure != nil {
-                    Text(String(localized: "sticker.shop.failed", defaultValue: "Le pack n’a pas pu changer d’état. Réessaie.",
-                                bundle: .module))
-                        .font(MeeshyFont.relative(13, weight: .medium))
-                        .foregroundStyle(MeeshyColors.error)
-                }
-                content
+                PublisherShopPackList(kind: kind, query: $query, model: model, store: store,
+                                      language: language, onRoute: onRoute)
             }
             .padding(MeeshySpacing.lg)
         }
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle(kind.title)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: publisher.slug) { if store.state.sections == nil { await store.load() } }
         .onDisappear { store.dismissFailure() }
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        let items = PublisherShopCatalog.items(of: kind, in: store.state)
-        if store.state.sections == nil, store.loadFailed {
-            PublisherShopRetry { Task { await store.load() } }
-        } else if store.state.sections == nil {
-            ForEach(0..<3, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                    .fill(Color.primary.opacity(0.05))
-                    .frame(height: 140)
-            }
-            .accessibilityHidden(true)
-        } else if items.isEmpty {
-            Text(String(localized: "shop.empty", defaultValue: "Rien à découvrir ici pour l’instant.", bundle: .module))
-                .font(MeeshyFont.relative(13))
-                .foregroundStyle(.secondary)
-        } else {
-            ForEach(items) { item in
-                PublisherShopPackCard(item: item, row: UnifiedShopView.row(item.pack, language: language,
-                                                                           balance: store.state.balance),
-                                      busy: store.state.pending.contains(PackShopState.key(item.domain, item.pack.slug)),
-                                      model: model,
-                                      onOpen: { onRoute(.pack(PackDetailTarget(domain: item.domain, slug: item.pack.slug))) },
-                                      onToggle: { Task { await store.tap(domain: item.domain, slug: item.pack.slug) } })
-            }
-        }
     }
 }
 

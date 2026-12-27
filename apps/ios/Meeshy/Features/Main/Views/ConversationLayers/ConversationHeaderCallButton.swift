@@ -162,12 +162,17 @@ struct ConversationHeaderCallButton: View {
         .accessibilityLabel(String(localized: "call.header.rejoin.a11y", defaultValue: "Appel en cours, toucher pour rejoindre", bundle: .main))
     }
 
-    /// Réconcilie avec le serveur à chaque ouverture : l'état local ne sait pas
+    /// Réconcilie avec le serveur à l'ouverture : l'état local ne sait pas
     /// distinguer « aucun appel » de « appel actif dont cette session s'est
     /// perdue ». Sauté quand la pile locale sait déjà (inutile de frapper le
-    /// réseau, et une course pourrait contredire l'état local).
+    /// réseau, et une course pourrait contredire l'état local), et quand la
+    /// ligne de la liste, à jour, dit qu'aucun appel n'est en cours (#26649).
     private func reconcileActiveCall() async {
         guard CallHeaderPresentation.shouldReconcile(snapshot: snapshot) else { return }
+        guard await ActiveCallProbe().isNeeded(in: conversationId) else {
+            reconciledActiveCall = nil
+            return
+        }
         // try? aplatit throws + Optional (SE-0230) : une erreur réseau et
         // « aucun appel » donnent nil — réconciliation silencieuse, jamais une erreur.
         let session = try? await ActiveCallService.shared.activeCall(conversationId: conversationId)
@@ -228,6 +233,7 @@ struct CallHeaderDurationLabel: View {
 private struct CallHeaderPillGlass: ViewModifier {
     func body(content: Content) -> some View {
         content
+            .modifier(DiscGlyphScale())
             .foregroundStyle(MeeshyColors.success)
             .padding(.horizontal, MeeshySpacing.smPlus)
             .padding(.vertical, MeeshySpacing.xs)

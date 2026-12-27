@@ -234,7 +234,7 @@ extension ConversationMediaGalleryView {
                 .disabled(saveCoordinator.isProcessing)
                 .accessibilityValue(saveStateAccessibilityValue)
                 // Le flux vit DANS le plein écran : une sheet sous un `fullScreenCover` ne se présente pas (iOS 16).
-                .mediaSaveFlow(saveCoordinator)
+                .mediaSaveFlow(saveCoordinator).environment(\.composerPanelTint, Color(hex: accentColor))
             } fallback: { GalleryPlaybackOnlyMenu(isActiveTrack: currentAttachmentIsActiveTrack, manager: videoManager) }
         } else if currentAttachmentIsActiveTrack {
             GalleryPlaybackOnlyMenu(isActiveTrack: true, manager: videoManager)
@@ -322,7 +322,7 @@ extension ConversationMediaGalleryView {
             suggestedFileName: attachment.originalName.isEmpty ? nil : attachment.originalName,
             attachmentId: attachment.id.isEmpty ? nil : attachment.id,
             mimeType: attachment.mimeType.isEmpty ? nil : attachment.mimeType
-        )
+        ).from(senderInfoMap[attachment.id]?.senderName, at: senderInfoMap[attachment.id]?.sentAt)
     }
 
     // MARK: - Ce que le menu DIT

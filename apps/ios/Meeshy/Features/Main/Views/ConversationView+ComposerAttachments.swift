@@ -65,7 +65,7 @@ extension ConversationView {
     private func kernelKeepAction(for attachment: MessageAttachment) -> (() -> Void)? {
         KernelPendingKeep.file(type: attachment.type, at: composerState.pendingMediaFiles[attachment.id], originalName: attachment.originalName,
                                mimeType: attachment.mimeType, viewerIsRegistered: menuAuthority.viewer.isRegistered,
-                               kernelAvailable: KernelEntryAvailability.isAvailable()).map { file in { kernelKeepFiles = [file] } }
+                               kernelAvailable: KernelEntryAvailability.isAvailable(), isFromPublication: composerState.isFromPublication(attachment.id)).map { file in { kernelKeepFiles = [file] } }
     }
 
     /// Removes a staged attachment: drops it from the tray, deletes its temp

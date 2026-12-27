@@ -208,33 +208,31 @@ public extension View {
 struct AvatarBadgeCenterPlacement: ViewModifier {
     let center: CGPoint
     let footprint: CGFloat
-    @Environment(\.layoutDirection) private var layoutDirection
 
     func body(content: Content) -> some View {
         content
             .frame(width: footprint, height: footprint)
-            .offset(x: (center.x - footprint / 2) * AvatarBadgeMirror.sign(layoutDirection),
-                    y: center.y - footprint / 2)
+            .padding(AvatarBadgeShift.insets(x: center.x - footprint / 2, y: center.y - footprint / 2))
     }
 }
 
 struct AvatarBadgeCornerPlacement: ViewModifier {
     let corner: AvatarBadgeCorner
     let layout: AvatarBadgeLayout
-    @Environment(\.layoutDirection) private var layoutDirection
 
     func body(content: Content) -> some View {
         content
             .frame(width: layout.footprint, height: layout.footprint, alignment: corner.alignment)
-            .offset(x: layout.overhang(at: corner).width * AvatarBadgeMirror.sign(layoutDirection),
-                    y: layout.overhang(at: corner).height)
+            .padding(AvatarBadgeShift.insets(x: layout.overhang(at: corner).width, y: layout.overhang(at: corner).height))
     }
 }
 
-/// Le miroir RTL d'un décalage horizontal : un alignement se mire tout seul, un `offset` jamais.
-nonisolated enum AvatarBadgeMirror {
-    static func sign(_ direction: LayoutDirection) -> CGFloat {
-        direction == .rightToLeft ? -1 : 1
+/// Le décalage d'un badge, dit en marges de DÉBUT et de FIN de ligne : elles se mirent d'elles-mêmes en lecture de droite
+/// à gauche, et leur somme nulle laisse la boîte à la taille de l'empreinte. Un `offset` retourné à la main laissait le
+/// badge du côté gauche-à-droite (`ConversationPeekOverlayTests.test_face_mirrorsInRightToLeft`).
+nonisolated enum AvatarBadgeShift {
+    static func insets(x: CGFloat, y: CGFloat) -> EdgeInsets {
+        EdgeInsets(top: y, leading: x, bottom: -y, trailing: -x)
     }
 }
 

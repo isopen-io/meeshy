@@ -119,6 +119,24 @@ final class ListingViewabilityTests: XCTestCase {
         ])
     }
 
+    /// #26655 — la page du FIL est notée comme les autres : sans elle, une carte du fil partait sans son listing.
+    func test_feedPageReader_notesThePageItServes_onTheFeed() async throws {
+        let ledger = ListingContextLedger()
+        let api = MockAPIClientForApp()
+        let page: PaginatedAPIResponse<[APIPost]> = JSONStub.decode("""
+        {"success":true,"pagination":null,"error":null,"meta":{"feedRequestId":"fr_feed"},"data":[
+          {"id":"p1","type":"POST","content":"x","createdAt":"2026-01-15T12:00:00.000Z","rankingSource":"for_you",
+           "author":{"id":"a1","username":"alice"}}]}
+        """)
+        api.stub("/posts/feed", result: page)
+
+        let served = try await FeedPageReader(api: api, listings: ledger).page(cursor: nil, limit: 20)
+
+        XCTAssertEqual(served.data.map(\.id), ["p1"])
+        XCTAssertEqual(ledger.listing(on: .feed, postId: "p1", position: 0),
+                       SocialListing(feedRequestId: "fr_feed", position: 0, rankingSource: .forYou))
+    }
+
     func test_recordListed_twiceInTheSameListing_countsTwoImpressions_withTwoEventIds() async {
         let listing = makeListing()
 

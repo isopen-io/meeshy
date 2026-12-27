@@ -6,11 +6,9 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import javax.inject.Singleton
-import me.meeshy.sdk.model.ObjectIdGuard
 import me.meeshy.sdk.model.analytics.ContentSurface
 import me.meeshy.sdk.model.analytics.ImpressionSource
-import me.meeshy.sdk.post.FeedEngagementRepository
-import me.meeshy.sdk.post.ImpressionBatcher
+import me.meeshy.sdk.post.ReaderEvents
 
 /** Une impression par slide de story affichée — chaque visionnage compte, contrairement à la vue (une par story). */
 public fun interface StorySlideImpressions {
@@ -23,23 +21,17 @@ public fun interface StorySlideImpressions {
 
 /**
  * Les impressions de slides partent groupées par `POST /social/events` (source `story`, surface `story`), comme
- * `recordStoryImpression` d'iOS (C3, #10399). Le groupeur est partagé et survit au lecteur : sa fenêtre part même
- * quand on vient de le fermer. Un identifiant local (story encore en file de publication) n'est jamais compté.
+ * `recordStoryImpression` d'iOS (C3, #10399), dans la MÊME file que les vues ([ReaderEvents], #26654) : la vue d'une
+ * slide emporte son impression. La file est partagée et survit au lecteur : elle part même quand on vient de le fermer.
+ * Un identifiant local (story encore en file de publication) n'est jamais compté.
  */
 @Singleton
 public class BatchedStorySlideImpressions @Inject constructor(
-    engagement: FeedEngagementRepository,
+    private val events: ReaderEvents,
 ) : StorySlideImpressions {
 
-    private val batcher = ImpressionBatcher(
-        source = ImpressionSource.STORY,
-        surface = ContentSurface.STORY,
-        deliver = engagement::deliver,
-    )
-
-    override fun record(storyId: String) {
-        if (ObjectIdGuard.isValid(storyId)) batcher.record(storyId)
-    }
+    override fun record(storyId: String) =
+        events.impression(storyId, ImpressionSource.STORY, ContentSurface.STORY)
 }
 
 @Module

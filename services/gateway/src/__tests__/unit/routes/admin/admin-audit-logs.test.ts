@@ -259,7 +259,7 @@ describe('GET /admin/audit-logs — les filtres deviennent un where', () => {
   it.each([
     ['un code d’action en minuscules', '?action=ban_user'],
     ['un code d’action avec une virgule vide', '?action=BAN_USER,'],
-    ['un genre de cible hors liste', '?entity=Message'],
+    ['un genre de cible hors liste', '?entity=Messsage'],
     ['un userId qui n’est pas un ObjectId', '?userId=abc'],
     ['un adminId qui n’est pas un ObjectId', '?adminId=zzzzzzzzzzzzzzzzzzzzzzzz'],
     ['une date illisible', '?createdAfter=demain'],

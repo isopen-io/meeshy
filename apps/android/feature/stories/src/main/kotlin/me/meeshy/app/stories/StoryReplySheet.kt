@@ -3,8 +3,10 @@ package me.meeshy.app.stories
 import me.meeshy.sdk.mention.MentionAutocompleteState
 import me.meeshy.sdk.model.MentionCandidate
 import me.meeshy.sdk.model.composer.ComposerConfiguration
+import me.meeshy.sdk.translation.ComposeLanguageDraft
 import me.meeshy.ui.component.composer.LocalUniversalComposer
 import me.meeshy.ui.component.composer.UniversalComposerSpec
+import me.meeshy.ui.component.composer.speaking
 import me.meeshy.ui.component.message.MeeshyMentionSuggestions
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -121,6 +123,7 @@ fun StoryReplySheet(
                 onChange = viewModel::onTextChange,
                 onMentionSelected = viewModel::onMentionSelected,
                 onSend = { viewModel.send(quote.storyId, quote.authorId) },
+                language = viewModel.language,
             )
         }
     }
@@ -181,6 +184,7 @@ private fun ReplyField(
     onChange: (String) -> Unit,
     onMentionSelected: (MentionCandidate) -> Unit,
     onSend: () -> Unit,
+    language: ComposeLanguageDraft,
 ) {
     val accent = hexColor(accentHex)
     val composer = LocalUniversalComposer.current ?: return
@@ -194,7 +198,7 @@ private fun ReplyField(
             onSend = onSend,
             accentColor = accent,
             topSlot = { MeeshyMentionSuggestions(mention = mention, onSelect = onMentionSelected, accentColor = accent) },
-        ),
+        ).speaking(language, onSend),
         Modifier,
     )
 }

@@ -44,7 +44,7 @@ class StoryCacheTolerantReadTest {
     fun tearDown() = db.close()
 
     private fun repository() = StoryRepository(
-        mockk(relaxed = true), db, db.storyDao(), db.syncMetaDao(), OutboxRepository(db, db.outboxDao()), mockk(relaxed = true),
+        mockk(relaxed = true), db, db.storyDao(), db.syncMetaDao(), OutboxRepository(db, db.outboxDao()),
     )
 
     private fun row(id: String, payload: String) = StoryEntity(id = id, payload = payload, createdAt = 1L, cachedAt = 1L)

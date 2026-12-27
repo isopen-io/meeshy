@@ -161,6 +161,7 @@ function makePrisma(opts: PrismaOpts = {}) {
       findMany: opts.messageError
         ? jest.fn().mockRejectedValue(opts.messageError)
         : jest.fn().mockResolvedValue(opts.messagesResult !== undefined ? opts.messagesResult : [makeMessage()]),
+      count: jest.fn().mockResolvedValue(opts.messagesResult !== undefined ? opts.messagesResult.length : 1),
     },
     // #3633 — sections ajoutées (posts, stories, comments, reactions, media,
     // voiceProfile, sessions). Ce fichier ne teste QUE profile/messages/contacts ;

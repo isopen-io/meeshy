@@ -232,36 +232,4 @@ describe('UnlockAccountsJob', () => {
       expect(args.where.AND[1].lockedUntil).toHaveProperty('lte');
     });
   });
-
-  // ─── setInterval() ──────────────────────────────────────────────────────
-
-  describe('setInterval()', () => {
-    it('throws when hours < 1', () => {
-      const prisma = makePrisma();
-      const job = new UnlockAccountsJob(prisma as any);
-
-      expect(() => job.setInterval(0)).toThrow('at least 1 hour');
-    });
-
-    it('changes the interval when job is not running', () => {
-      const prisma = makePrisma();
-      const job = new UnlockAccountsJob(prisma as any);
-
-      expect(() => job.setInterval(48)).not.toThrow();
-    });
-
-    it('restarts the job with the new interval when already running', async () => {
-      const prisma = makePrisma();
-      const job = new UnlockAccountsJob(prisma as any);
-
-      job.start();
-      await Promise.resolve();
-      const callsBefore = prisma.spies.findMany.mock.calls.length;
-
-      job.setInterval(12); // stop + start with 12h interval
-      await Promise.resolve();
-      expect(prisma.spies.findMany.mock.calls.length).toBeGreaterThan(callsBefore);
-      job.stop();
-    });
-  });
 });

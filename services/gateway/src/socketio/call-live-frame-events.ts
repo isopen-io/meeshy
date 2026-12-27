@@ -5,6 +5,7 @@ import { readClientCapabilities, type ClientCapability } from '@meeshy/shared/ut
 import type { MeeshyIOServer, MeeshySocket } from './typed-socket';
 import { SOCKET_RATE_LIMITS, type SocketRateLimiter } from '../utils/socket-rate-limiter';
 import { ACCEPTED, gatedCallControl, refused } from './call-control-gate';
+import { clusterRoomSockets } from './call-room-sockets';
 
 /**
  * `call:frame-select` (#9214, #11279) — le cadre en direct d'un appel.
@@ -41,9 +42,9 @@ export type CallLiveFrameEventDeps = {
 };
 
 /** Les sockets de la room de l'appel, sur tous les nœuds, avec ce que chacune annonce. */
-export function callRoomRecipients(io: Pick<MeeshyIOServer, 'in'>): CallLiveFrameEventDeps['groupRecipients'] {
+export function callRoomRecipients(io: Pick<MeeshyIOServer, 'in' | 'local'>): CallLiveFrameEventDeps['groupRecipients'] {
   return async (callId) =>
-    (await io.in(ROOMS.call(callId)).fetchSockets()).map((member) => ({
+    (await clusterRoomSockets(io, ROOMS.call(callId))).sockets.map((member) => ({
       socketId: member.id,
       capabilities: readClientCapabilities(member.handshake.auth),
       emit: (payload) => {

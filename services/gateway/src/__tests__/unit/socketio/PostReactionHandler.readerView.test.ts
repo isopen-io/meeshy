@@ -85,7 +85,7 @@ describe('post:reaction-add — la vue du lecteur', () => {
 
     await handler.handleAddReaction(socket as never, { postId: POST_ID, emoji: '👍' }, jest.fn());
 
-    expect(postView.create).toHaveBeenCalledWith({ data: { postId: POST_ID, userId: READER, duration: undefined } });
+    expect(postView.create).toHaveBeenCalledWith({ data: { id: expect.stringMatching(/^[0-9a-f]{24}$/), postId: POST_ID, userId: READER, duration: undefined } });
   });
 
   it('la réaction de l\'auteur sur son propre post ne crée aucune vue', async () => {

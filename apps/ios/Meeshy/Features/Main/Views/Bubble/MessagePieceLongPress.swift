@@ -88,6 +88,8 @@ enum MessagePressClaim {
         case wand
         /// Le bouton lecture ou la puce de vitesse : tenir puis glisser règle l'écoute (#25948).
         case playback
+        /// « Voir en français » : son appui long ouvre la feuille de traduction (#26314).
+        case translation
     }
 
     static func claim(_ claimant: Claimant = .piece, at now: Date = Date()) {

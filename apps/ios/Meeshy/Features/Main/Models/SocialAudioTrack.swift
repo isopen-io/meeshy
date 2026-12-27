@@ -133,17 +133,10 @@ nonisolated enum SocialAudioTrack {
 
 extension SocialAudioTrack {
 
-    /// **Le prisme du LECTEUR**, lu là où le fil le lit déjà
-    /// (`ThemedMessageBubble` : `ConversationLanguagePreferences(user:).resolved`).
-    ///
-    /// Le nom du type dit « Conversation » et c'est un reste d'histoire : ce
-    /// qu'il calcule est l'ordre `systemLanguage > regionalLanguage >
-    /// customDestinationLanguage > deviceLocale`, qui n'a rien de propre au fil.
-    /// En introduire une seconde lecture ici ferait diverger deux prismes pour
-    /// un seul lecteur.
+    /// Les langues qu'une voix sociale prend d'elle-même : aucune par défaut, l'original se joue (#26310).
     @MainActor
     static func readerLanguages() -> [String] {
-        ConversationLanguagePreferences(user: AuthManager.shared.currentUser).resolved
+        ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .voice)
     }
 
     /// **L'élection à l'OUVERTURE du plein écran audio** (#4926).
@@ -267,6 +260,11 @@ struct SocialVoiceSelection {
     /// La langue servie : le choix s'il existe, sinon l'élection.
     var servedLanguage: String? {
         choices.wrappedValue[media.id] ?? electedLanguage
+    }
+
+    /// Le choix gardé par l'hôte, l'original nommé par sa langue ; `nil` tant que rien n'a été choisi.
+    func chosenLanguage(original: String?) -> String? {
+        choices.wrappedValue[media.id].flatMap { $0 == SocialAudioTrack.originalSentinel ? original : $0 }
     }
 
     /// La piste que la voix joue pour la langue servie.

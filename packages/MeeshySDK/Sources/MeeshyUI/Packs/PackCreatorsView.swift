@@ -7,7 +7,11 @@ import MeeshySDK
 /// achievements. Toucher un créateur ouvre sa fiche, d'où s'ouvrent ses boutiques ; la fiche d'un
 /// pack s'empile au-dessus. La liste vient de la vitrine unique, servie depuis son dernier contenu
 /// connu (rien n'attend le réseau quand elle a déjà été lue).
-public struct PackCreatorsView: View {
+///
+/// **Un seul créateur : pas de liste** (#26352). Ses boutiques paraissent ici même, stickers d'abord ;
+/// la liste revient d'elle-même dès qu'un second créateur signe un pack (`PackShopLanding`). Une
+/// porte qui nomme les stickers arrive dans sa boutique de stickers, ou garde la vitrine de l'hôte.
+public struct PackCreatorsView<Vitrine: View>: View {
     @StateObject private var store: PackShopStore
     @StateObject private var showcase: PackShowcaseModel
     @State private var opened: PackPublisherRef?
@@ -15,24 +19,37 @@ public struct PackCreatorsView: View {
     private let usageText: ((FrameUsage) -> String)?
     private let rankName: ((GloryRank) -> String)?
     private let onEarnMeeshes: (() -> Void)?
+    private let designs: (any PackElementDesignProviding)?
+    private let door: PackShopDoor
+    private let inset: CGFloat
+    private let vitrine: Vitrine
 
+    /// `door` : par où l'on entre (sans domaine, ou en nommant les stickers). `inset` : la marge de la page,
+    /// que la vitrine de l'hôte ne reçoit pas — elle porte la sienne. `vitrine` : ce que montre une porte
+    /// qui garde sa vitrine filtrée, quand aucun créateur seul n'y répond.
     @MainActor
     public init(language: String = "fr", usageText: ((FrameUsage) -> String)? = nil,
                 rankName: ((GloryRank) -> String)? = nil, store: PackShopStore? = nil,
-                designs: (any PackElementDesignProviding)? = nil, onEarnMeeshes: (() -> Void)? = nil) {
+                designs: (any PackElementDesignProviding)? = nil, onEarnMeeshes: (() -> Void)? = nil,
+                door: PackShopDoor = PackShopDoor(), inset: CGFloat = 0,
+                @ViewBuilder vitrine: () -> Vitrine) {
         self.language = language
         self.usageText = usageText
         self.rankName = rankName
         self.onEarnMeeshes = onEarnMeeshes
+        self.designs = designs
+        self.door = door
+        self.inset = inset
+        self.vitrine = vitrine()
         _store = StateObject(wrappedValue: store ?? PackShopStore())
         _showcase = StateObject(wrappedValue: PackShowcaseModel(designs: designs, language: language))
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-            content
+        VStack(alignment: .leading, spacing: 0) {
+            page
         }
-        .task { await store.load() }
+        .task { if PackShopLanding.readsCreators(door) { await store.load() } }
         .packShowcase(showcase) { context(for: $0) }
         .sheet(item: $opened) { publisher in
             PackDetailStack(model: showcase, root: .publisher(publisher)) { context(for: $0) }
@@ -40,32 +57,61 @@ public struct PackCreatorsView: View {
     }
 
     @ViewBuilder
-    private var content: some View {
-        if store.state.sections == nil, store.loadFailed {
-            PublisherShopRetry { Task { await store.load() } }
-        } else if store.state.sections == nil {
-            ForEach(0..<3, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                    .fill(Color.primary.opacity(0.06))
-                    .frame(height: 72)
+    private var page: some View {
+        switch PackShopLanding.resolve(door: door, state: store.state, loadFailed: store.loadFailed) {
+        case .vitrine:
+            vitrine
+        case .unavailable:
+            framed { PublisherShopRetry { Task { await store.load() } } }
+        case .loading:
+            framed {
+                ForEach(0..<3, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: MeeshyRadius.md)
+                        .fill(Color.primary.opacity(0.06))
+                        .frame(height: 72)
+                }
+                .accessibilityHidden(true)
             }
-            .accessibilityHidden(true)
-        } else {
-            let creators = PublisherDirectory.entries(in: store.state)
-            if creators.isEmpty {
-                Text(String(localized: "shop.empty", defaultValue: "Rien à découvrir ici pour l’instant.", bundle: .module))
-                    .font(MeeshyFont.relative(13))
-                    .foregroundStyle(.secondary)
+        case .creatorShops(let creator, let opening):
+            framed {
+                PublisherShopsBrowser(creator: creator, opening: opening, language: language, usageText: usageText,
+                                      rankName: rankName, designs: designs, onEarnMeeshes: onEarnMeeshes)
             }
-            ForEach(creators) { creator in
-                row(creator)
+        case .creators(let creators):
+            framed {
+                if creators.isEmpty {
+                    Text(String(localized: "shop.empty", defaultValue: "Rien à découvrir ici pour l’instant.", bundle: .module))
+                        .font(MeeshyFont.relative(13))
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(creators) { creator in
+                    PackCreatorRow(creator: creator) { opened = creator.publisher }
+                }
             }
         }
     }
 
-    private func row(_ creator: PublisherDirectoryEntry) -> some View {
+    private func framed<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+            content()
+        }
+        .padding(.horizontal, inset)
+    }
+
+    private func context(for domain: PackDomain) -> PackShowcaseContext {
+        PackShowcaseContext.reading(store, domain: domain, language: language, usageText: usageText,
+                                    rankName: rankName, onEarnMeeshes: onEarnMeeshes)
+    }
+}
+
+/// Un créateur dans la liste : son nom, sa vérification, les boutiques qu'il remplit.
+struct PackCreatorRow: View {
+    let creator: PublisherDirectoryEntry
+    let onOpen: () -> Void
+
+    var body: some View {
         Button {
-            opened = creator.publisher
+            onOpen()
         } label: {
             HStack(spacing: MeeshySpacing.md) {
                 Image(systemName: creator.publisher.official ? "sparkles" : "paintpalette")
@@ -116,17 +162,5 @@ public struct PackCreatorsView: View {
         let verified = String(localized: "shop.publisher.verified", defaultValue: "éditeur vérifié", bundle: .module)
         let name = creator.publisher.verified ? creator.publisher.name + ", " + verified : creator.publisher.name
         return name + ", " + shopsLine(creator.shops)
-    }
-
-    private func context(for domain: PackDomain) -> PackShowcaseContext {
-        let balance = store.state.balance
-        let rows = (store.state.packs(in: domain) ?? []).map {
-            UnifiedShopView.row($0, language: language, usageText: usageText, rankName: rankName, balance: balance)
-        }
-        let prefix = "\(domain.rawValue)."
-        let pending = Set(store.state.pending.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) })
-        return PackShowcaseContext(rows: rows, pending: pending, wearer: .current,
-                                   onToggle: { slug in Task { await store.tap(domain: domain, slug: slug) } },
-                                   catalogue: store.state, language: language, onEarnMeeshes: onEarnMeeshes)
     }
 }

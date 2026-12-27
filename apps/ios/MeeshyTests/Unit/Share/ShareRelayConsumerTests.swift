@@ -158,7 +158,8 @@ final class ShareRelayConsumerTests: XCTestCase {
             try ShareRelayHandoff(shareId: "cid_k", createdAt: Date(timeIntervalSince1970: 1_000), text: "note", media: [],
                                   conversationIds: [], ownerUserId: "alice", destination: .kernel).write(in: dir)
             let sut = ShareRelayConsumer(directory: { dir }, mediaRoot: { media }, pendingSends: { nil },
-                                         now: { Date(timeIntervalSince1970: 2_000) }, currentUserId: { "alice" })
+                                         now: { Date(timeIntervalSince1970: 2_000) }, currentUserId: { "alice" },
+                                         kernelKeep: MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { "alice" }))
             sut.consumeNext()
             let relay = try XCTUnwrap(sut.presentable())
             sut.markPresented(relay.shareId)
@@ -174,6 +175,39 @@ final class ShareRelayConsumerTests: XCTestCase {
             XCTAssertNil(sut.pending)
             XCTAssertEqual(ShareRelayConsumer.liveShareIds(in: dir), signsOut ? ["cid_k"] : [])
         }
+    }
+
+    /// #26230 — chaque pièce gardée quitte la fiche et le disque ; ce qui manque reste, et la dernière solde tout.
+    func test_aKeptPiece_leavesTheRelay_andTheRestStays() throws {
+        let dir = try directory(), media = try directory()
+        let copies = media.appendingPathComponent("cid_k", isDirectory: true)
+        try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: true)
+        let names = ["a.jpg", "b.jpg"]
+        for name in names { try Data(name.utf8).write(to: copies.appendingPathComponent(name)) }
+        try ShareRelayHandoff(shareId: "cid_k", createdAt: Date(timeIntervalSince1970: 1_000), text: "note",
+                              media: names.map { .init(relPath: "cid_k/\($0)", mime: "image/jpeg", bytes: 5) },
+                              conversationIds: [], ownerUserId: "alice", destination: .kernel).write(in: dir)
+        let sut = ShareRelayConsumer(directory: { dir }, mediaRoot: { media }, pendingSends: { nil },
+                                     now: { Date(timeIntervalSince1970: 2_000) }, currentUserId: { "alice" }, isHeld: { _ in false })
+        func release(_ id: String) {
+            var item = KernelIncoming.fromSharedText("x", at: Date(timeIntervalSince1970: 1_000))
+            item.sharedPiece = KernelSharedPiece(shareId: "cid_k", id: id)
+            sut.released(item)
+        }
+
+        release("cid_k/a.jpg")
+        release(ShareRelayHandoff.textPiece)
+
+        let left = try XCTUnwrap(ShareRelayHandoff.read(shareId: "cid_k", in: dir))
+        XCTAssertEqual(left.media.map(\.relPath), ["cid_k/b.jpg"])
+        XCTAssertNil(left.text)
+        XCTAssertEqual(left.ownerUserId, "alice")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: copies.path), ["b.jpg"])
+
+        release("cid_k/b.jpg")
+
+        XCTAssertEqual(ShareRelayConsumer.liveShareIds(in: dir), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copies.path))
     }
 
     /// Une fiche écrite avant ce champ se relit sans lui (rétrocompatibilité).

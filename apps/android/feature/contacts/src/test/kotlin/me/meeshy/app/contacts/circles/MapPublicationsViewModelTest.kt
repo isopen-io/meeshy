@@ -28,6 +28,7 @@ import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.NearbyMapPost
+import me.meeshy.sdk.translation.TranslationDisplaySettings
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -40,7 +41,10 @@ class MapPublicationsViewModelTest {
 
     @Before fun setUp() { Dispatchers.setMain(dispatcher) }
 
-    @After fun tearDown() { Dispatchers.resetMain() }
+    @After fun tearDown() {
+        Dispatchers.resetMain()
+        TranslationDisplaySettings.reset()
+    }
 
     private val street = checkNotNull(SharedLocationBounds.of(2.34, 48.845, 2.36, 48.855))
     private val country = checkNotNull(SharedLocationBounds.of(-4.0, 42.0, 8.0, 51.0))
@@ -143,14 +147,14 @@ class MapPublicationsViewModelTest {
         assertThat(vm.state.value.cells).hasSize(1)
     }
 
-    @Test
-    fun `la ligne d'une publication se lit dans la langue du lecteur`() = scope.runTest {
-        val served = ApiPost(
-            id = "p1",
-            content = "Hello",
-            originalLanguage = "en",
-            translations = mapOf("fr" to ApiPostTranslationEntry(text = "Bonjour")),
-        )
+    private fun greeting() = ApiPost(
+        id = "p1",
+        content = "Hello",
+        originalLanguage = "en",
+        translations = mapOf("fr" to ApiPostTranslationEntry(text = "Bonjour")),
+    )
+
+    private fun TestScope.previewsOf(served: ApiPost): Map<String, String> {
         val reader = object : LanguageResolver.ContentLanguagePreferences {
             override val systemLanguage: String? = "fr"
             override val regionalLanguage: String? = null
@@ -164,11 +168,21 @@ class MapPublicationsViewModelTest {
             calmMillis = 0L,
             preferences = { reader },
         )
-
         vm.frameChanged(street)
         advanceUntilIdle()
+        return vm.state.value.previews
+    }
 
-        assertThat(vm.state.value.previews).containsExactly("p1", "Bonjour")
+    @Test
+    fun `la ligne d'une publication montre l'original par defaut`() = scope.runTest {
+        assertThat(previewsOf(greeting())).containsExactly("p1", "Hello")
+    }
+
+    @Test
+    fun `la ligne d'une publication se lit dans la langue du lecteur qui a choisi la traduction automatique`() = scope.runTest {
+        TranslationDisplaySettings.adoptAccount("translated")
+
+        assertThat(previewsOf(greeting())).containsExactly("p1", "Bonjour")
     }
 
     @Test

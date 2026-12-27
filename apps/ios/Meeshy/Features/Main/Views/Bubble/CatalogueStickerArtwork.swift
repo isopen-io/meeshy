@@ -168,6 +168,43 @@ struct CatalogueStickerStill: View {
     }
 }
 
+/// **Ce qui tient la place du film d'un sticker du catalogue SANS image jointe, dans un fil (#26351)** : son image
+/// de repos, celle de la mémoire dès l'`init`, sinon celle du disque. Le repli de l'hôte (l'emoji) ne paraît
+/// qu'une fois le disque relu sans rien y trouver : un sticker déjà joué sur l'appareil ne montre plus son emoji
+/// avant son dessin, et la place reste réservée pendant la relecture.
+struct CatalogueRestStill<Fallback: View>: View {
+    let templateId: String
+    let fallback: () -> Fallback
+
+    @State private var image: UIImage?
+    @State private var hasReadTheDisk = false
+
+    init(templateId: String, @ViewBuilder fallback: @escaping () -> Fallback) {
+        self.templateId = templateId
+        self.fallback = fallback
+        _image = State(initialValue: StickerStillShelf.shared.still(for: CatalogueStickerMemory.key(templateId: templateId)))
+    }
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFit()
+            } else if hasReadTheDisk {
+                fallback()
+            } else {
+                Color.clear
+            }
+        }
+        .task(id: templateId) {
+            let key = CatalogueStickerMemory.key(templateId: templateId)
+            let restored = await StickerStillShelf.shared.restore(key)
+            guard !Task.isCancelled else { return }
+            image = restored
+            hasReadTheDisk = true
+        }
+    }
+}
+
 /// Quand le film d'un sticker du catalogue se monte — la règle, pure.
 nonisolated enum CatalogueStickerFilmRule {
 

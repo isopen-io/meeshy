@@ -17,7 +17,7 @@ import { OPEN_HISTORY_READER, openHistoryPrisma } from '../../helpers/open-histo
 import { describe, it, expect, afterAll } from '@jest/globals';
 import Fastify from 'fastify';
 import { messageSchema } from '@meeshy/shared/types/api-schemas';
-import { admitAttachmentReply } from '../../../services/messaging/attachmentReplySnapshot';
+import { admitAttachmentReply } from '../../../services/messaging/attachmentReplyAdmission';
 import { servedQuotedMessage } from '../../../services/messaging/servedQuotedMessage';
 
 const CONVERSATION = '507f1f77bcf86cd799439aaa';

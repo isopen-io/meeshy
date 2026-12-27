@@ -6,7 +6,7 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect, jest } from '@jest/globals';
 
 import {
   CAPTURE_FRAME_MEASURE_MIN_ACCOUNTS,
@@ -59,6 +59,20 @@ describe('measureCaptureFramePacks — l’agrégat', () => {
   it('dit combien de comptes distincts ont touché au moins une ambiance — un total, jamais une liste, retenu lui aussi sous le seuil', () => {
     expect(measureCaptureFramePacks([...removed('jovial', 6), ...removed('morbide', 6)]).accounts).toBe(6);
     expect(measureCaptureFramePacks(removed('jovial', CAPTURE_FRAME_MEASURE_MIN_ACCOUNTS - 1)).accounts).toBeNull();
+  });
+
+  it('dix fois plus de comptes ne coûte que dix fois plus d’ajouts : l’ensemble des comptes n’est pas recopié à chaque ligne', () => {
+    const additions = (accounts: number): number => {
+      const spy = jest.spyOn(Set.prototype, 'add');
+      try {
+        expect(measureCaptureFramePacks(removed('jovial', accounts)).cells).toEqual([{ slug: 'jovial', state: 'removed', accounts }]);
+        return spy.mock.calls.length;
+      } finally {
+        spy.mockRestore();
+      }
+    };
+
+    expect(additions(1000)).toBeLessThanOrEqual(additions(100) * 10);
   });
 });
 

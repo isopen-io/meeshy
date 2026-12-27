@@ -4,7 +4,6 @@
     <string name="reels_action_repost">Repartager</string>
     <string name="reels_action_send">Envoyer</string>
     <string name="reels_author_profile">Profil de l\'auteur</string>
-    <string name="reels_caption_translated">Traduction disponible</string>
     <plurals name="reels_comments_count">
         <item quantity="one">%1$d commentaire</item>
         <item quantity="many">%1$d commentaires</item>

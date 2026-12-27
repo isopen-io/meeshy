@@ -25,7 +25,10 @@ import { composingPostOf, postCommentImagingOf, storyCommentSupportOf } from '@/
 import { commentInteractionOf, commentNegativeOf, interactionOf } from '@/lib/telemetry/card-context';
 import { commentTapOf } from '@/lib/telemetry/content-taps';
 import { readingTelemetry } from '@/lib/view/reading-telemetry';
+import { readComment } from '@/lib/comments/comment-prism';
+import { chosenLanguages } from '@/lib/feed/content-translation';
 import { resolveFeedText } from '@/lib/feed/text';
+import { standingLanguageOf } from '@/lib/translation/standing-language';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
@@ -40,7 +43,7 @@ import { useMinute } from '@/lib/view/use-minute';
 import { useServedGlobalRole } from '@/lib/view/use-admin-access';
 import { commentScaleFlagsOf } from '@/lib/view/comment-text-scale';
 import { useCommentsClosed } from '@/lib/view/use-comments-closed';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { useViewer } from '@/lib/view/use-viewer';
 import type { CommentImageRequest } from '@/routes/comment-image-sheet';
 
@@ -109,7 +112,7 @@ export function CommentThread({
 }: CommentThreadProps) {
   const language = currentInterfaceLanguage();
   const online = useOnline();
-  const reader = useReaderLanguages();
+  const displayLanguages = useDisplayLanguages();
   const minute = useMinute();
   const viewer = useViewer();
   const query = useComments(postId, { enabled });
@@ -192,16 +195,18 @@ export function CommentThread({
    * texte que le lecteur y lit (le Prisme des commentaires, `resolveFeedText`).
    */
   const [imaging, setImaging] = useState<CommentImageRequest | null>(null);
+  const languagesOf = (comment: PostComment) =>
+    chosenLanguages(standingLanguageOf(readComment(comment)), comment.originalLanguage, displayLanguages);
   const servedOf = (comment: PostComment) => ({
     comment,
-    servedText: resolveFeedText({ preferredLanguages: reader.languages, originalLanguage: comment.originalLanguage, translations: comment.translations, content: comment.content }).text,
+    servedText: resolveFeedText({ preferredLanguages: languagesOf(comment), originalLanguage: comment.originalLanguage, translations: comment.translations, content: comment.content }).text,
   });
   const rootOf = (comment: PostComment): PostComment | undefined =>
     typeof comment.parentId === 'string' ? comments.find((candidate) => candidate.id === comment.parentId) : undefined;
   /* Un vocal part dans la piste de son texte servi ; la rangée qui montre l'ORIGINAL garde son vocal original (`readerLanguages: null`). */
   const imageRequestOf = (comment: PostComment, servedText: string, showsOriginal = false, quick = false): CommentImageRequest => {
     const root = rootOf(comment);
-    return { comment, servedText, parent: root === undefined ? null : servedOf(root), readerLanguages: showsOriginal ? null : reader.languages, ...(quick ? { quick } : {}) };
+    return { comment, servedText, parent: root === undefined ? null : servedOf(root), readerLanguages: showsOriginal ? null : languagesOf(comment), ...(quick ? { quick } : {}) };
   };
   /**
    * « IMAGER » UN COMMENTAIRE DE POST (#9687, jumelle de #9686) — l'atelier
@@ -219,7 +224,7 @@ export function CommentThread({
   const viewerOfCard = { id: viewer.id ?? '', displayName: viewer.displayName };
   const imageComposed = (post: FeedPost, comment: PostComment, servedText: string, showsOriginal: boolean, quick: boolean) => {
     const root = rootOf(comment);
-    const composition = { post, thread: root === undefined ? [] : [root], readerLanguages: reader.languages, viewer: viewerOfCard };
+    const composition = { post, thread: root === undefined ? [] : [root], readerLanguages: displayLanguages, viewer: viewerOfCard };
     const request: CommentImageRequest = { ...imageRequestOf(comment, servedText, showsOriginal, quick), composition };
     setImaging(request);
     if (root === undefined) return;
@@ -230,7 +235,7 @@ export function CommentThread({
   /* `composed` : la carte composée ; `alone` : le fil n'est pas chargé, la carte du commentaire seul (`null` côté menu : sa propre règle). */
   const postImagingOf = (post: FeedPost, comment: PostComment, servedText: string) => {
     const root = rootOf(comment);
-    return postCommentImagingOf({ post, target: comment, targetText: servedText, thread: root === undefined ? [] : [root], readerLanguages: reader.languages, viewer: viewerOfCard });
+    return postCommentImagingOf({ post, target: comment, targetText: servedText, thread: root === undefined ? [] : [root], readerLanguages: displayLanguages, viewer: viewerOfCard });
   };
   const postImageableOf = (comment: PostComment, servedText: string): boolean | null => {
     const post = composingPost;
@@ -291,6 +296,7 @@ export function CommentThread({
       readonly sticker?: CommentStickerSend;
       readonly pieces?: readonly PendingAttachment[];
       readonly effectFlags?: number;
+      readonly spoken: string;
     }): Promise<CommentComposerResult> => {
       const target = replyTarget;
       const sending = commentAction({
@@ -307,12 +313,7 @@ export function CommentThread({
           ...(viewer.handle === null ? {} : { username: viewer.handle }),
           ...(viewer.avatar === undefined ? {} : { avatar: viewer.avatar }),
         },
-        /* La langue d'INTERFACE est la meilleure approximation de la langue
-           d'écriture que ce client ait — la passerelle la détecte à défaut
-           (`CreateCommentSchema.originalLanguage`, « optional — when omitted
-           the translation pipeline detects the language »). L'envoyer évite
-           une détection sur un texte court, où elle se trompe le plus. */
-        originalLanguage: language,
+        originalLanguage: outgoing.spoken,
       });
       /* DÉPLIÉE APRÈS la pose optimiste (synchrone, avant le premier appel
          réseau) : la racine s'ouvre sur une caisse qui porte déjà la réponse. */
@@ -326,7 +327,7 @@ export function CommentThread({
         ? { ok: true, ...(result.notice === undefined ? {} : { message: result.notice }) }
         : { ok: false, message: result.message, ...(result.dailyLimit === undefined ? {} : { dailyLimit: result.dailyLimit }) };
     },
-    [postId, viewer.id, viewer.displayName, viewer.handle, viewer.avatar, language, replyTarget],
+    [postId, viewer.id, viewer.displayName, viewer.handle, viewer.avatar, replyTarget],
   );
 
   const onSend = useCallback(
@@ -339,13 +340,13 @@ export function CommentThread({
          échec le REND, texte et pièces, que le composeur soit encore là ou non. */
       keepDraft({ text: '', pending: [] });
       const uploaded = pending.length === 0 ? { ok: true as const, media: [] } : await uploadCommentMedia(pending, uploadMedia, { report, ...(scope === null ? {} : { owner: scope }) });
-      const result: CommentComposerResult = uploaded.ok ? await deliver({ content, media: uploaded.media, pieces: pending, ...commentScaleFlagsOf(sent) }) : { ok: false, message: 'comments.media.upload_failed' };
+      const result: CommentComposerResult = uploaded.ok ? await deliver({ content, media: uploaded.media, pieces: pending, spoken: sent?.language ?? language, ...commentScaleFlagsOf(sent) }) : { ok: false, message: 'comments.media.upload_failed' };
       /* Montées puis REFUSÉES pour de bon : ces pièces ne sont plus tenues pour « déjà sur le serveur ». */
       if (!result.ok && uploaded.ok) forgetUploadedCommentMedia(pending);
       if (!result.ok) keepDraft({ text: content, pending });
       return result;
     },
-    [uploadMedia, deliver, keepDraft],
+    [uploadMedia, deliver, keepDraft, language],
   );
 
   /**
@@ -355,10 +356,10 @@ export function CommentThread({
    * l'image au premier rang.
    */
   const onSendSticker = useCallback(
-    async ({ file, sticker }: PickedSticker, content: string): Promise<CommentComposerResult> => {
+    async ({ file, sticker }: PickedSticker, content: string, spoken: string): Promise<CommentComposerResult> => {
       const picture = await uploadMedia(file);
       if (!picture.ok) return { ok: false, message: 'comments.media.upload_failed' };
-      return deliver({ content, media: [], sticker: { sticker, picture: picture.data } });
+      return deliver({ content, media: [], sticker: { sticker, picture: picture.data }, spoken });
     },
     [uploadMedia, deliver],
   );
@@ -486,7 +487,7 @@ export function CommentThread({
           }
         : undefined,
     /* `comments` et le prisme du lecteur : « Imager » cite la racine et lit ses réponses dans CE texte-là, jamais celui d’un rendu passé. */
-    [canWrite, closed, moderates, viewerId, postId, language, runGesture, failures, busy, mentionSource, comments, reader.languages, viewer.displayName, composingPost, waiting, replay],
+    [canWrite, closed, moderates, viewerId, postId, language, runGesture, failures, busy, mentionSource, comments, displayLanguages, viewer.displayName, composingPost, waiting, replay],
   );
 
   const renderReplies = useCallback(
@@ -497,13 +498,13 @@ export function CommentThread({
         expanded={expanded.has(comment.id)}
         onToggle={() => toggleReplies(comment.id)}
         language={language}
-        preferredLanguages={reader.languages}
+        preferredLanguages={displayLanguages}
         locale={language}
         now={now}
         {...(gestures === undefined ? {} : { gestures })}
       />
     ),
-    [postId, expanded, toggleReplies, language, reader.languages, now, gestures],
+    [postId, expanded, toggleReplies, language, displayLanguages, now, gestures],
   );
 
   /* LES TAPS D'IDENTITÉ DES RANGÉES (#10502) — un écouteur pour tout le fil. */
@@ -553,6 +554,7 @@ export function CommentThread({
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-3" hidden={listHidden} data-comment-thread-list="">
         <CommentList
+          postId={postId}
           comments={comments}
           state={{
             loading: query.isPending,
@@ -563,7 +565,7 @@ export function CommentThread({
             retrying: query.isFetching,
           }}
           language={language}
-          preferredLanguages={reader.languages}
+          preferredLanguages={displayLanguages}
           locale={language}
           now={now}
           onRetry={() => void query.refetch()}

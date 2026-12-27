@@ -14,11 +14,15 @@ import me.meeshy.sdk.model.motion.MotionEmitterSettingsBody
 import me.meeshy.sdk.model.motion.MotionEmitterSettingsWire
 import me.meeshy.sdk.model.motion.MotionPersonSettingsBody
 import me.meeshy.sdk.model.motion.MotionPersonSettingsWire
+import me.meeshy.sdk.model.relation.OwnSettingsDomain
+import me.meeshy.sdk.model.relation.PersonSettingsDomain
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.MotionApi
-import me.meeshy.sdk.net.api.RelationsApi
 import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.LeveledSettings
+import me.meeshy.sdk.relation.OwnSettingsReader
+import me.meeshy.sdk.relation.PersonSettingsReader
 import me.meeshy.sdk.session.PerAccountCache
 
 /** Ce que je partage à une personne, avec le niveau qui décide si on peut le régler. */
@@ -44,9 +48,8 @@ interface MotionSettingsGateway {
 internal class MotionSettingsCalls(
     val emitter: suspend () -> NetworkResult<MotionEmitterSettingsWire>,
     val setEmitter: suspend (MotionEmitterSettingsBody) -> NetworkResult<MotionEmitterSettingsWire>,
-    val person: suspend (String) -> NetworkResult<MotionPersonSettingsWire>,
+    val person: suspend (String) -> LeveledSettings<MotionPersonSettingsWire>?,
     val setPerson: suspend (String, MotionPersonSettingsBody) -> NetworkResult<MotionPersonSettingsWire>,
-    val level: suspend (String) -> String?,
 )
 
 /**
@@ -60,15 +63,14 @@ class MotionSettingsRepository internal constructor(
 ) : MotionSettingsGateway, PerAccountCache {
 
     @Inject
-    constructor(api: MotionApi, relations: RelationsApi) : this(
+    constructor(api: MotionApi, settings: PersonSettingsReader, own: OwnSettingsReader) : this(
         MotionSettingsCalls(
-            emitter = { apiCall { api.emitterSettings() } },
+            emitter = { own.read(OwnSettingsDomain.MOTION, MotionEmitterSettingsWire.serializer()) { api.emitterSettings() } },
             setEmitter = { body -> apiCall { api.setEmitterSettings(body) } },
-            person = { userId -> apiCall { api.personSettings(userId) } },
-            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
-            level = { userId ->
-                (apiCall { relations.byUserId(userId) } as? NetworkResult.Success)?.data?.let { it.accessLevel ?: it.effectiveLevel }
+            person = { userId ->
+                settings.read(userId, PersonSettingsDomain.MOTION, MotionPersonSettingsWire.serializer()) { api.personSettings(userId) }
             },
+            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
         ),
     )
 
@@ -90,8 +92,8 @@ class MotionSettingsRepository internal constructor(
     }
 
     override suspend fun personSettings(userId: String): MotionPersonSettings? {
-        val wire = calls.person(userId).getOrNull() ?: return null
-        return MotionPersonSettings(RelationLevel.of(calls.level(userId)), wire.shared)
+        val (level, wire) = calls.person(userId) ?: return null
+        return MotionPersonSettings(level, wire.shared)
     }
 
     override suspend fun setShared(userId: String, shared: Boolean): Boolean =

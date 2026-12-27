@@ -14,6 +14,8 @@ data class StatusComposerDraftSnapshot(
     val text: String = "",
     val visibility: String = "PUBLIC",
     val updatedAtMillis: Long = 0L,
+    /** La langue choisie à la pastille (#26317) ; `null` : celle de l'interface. */
+    val language: String? = null,
 ) {
     /** Something an author would want back: a mood picked or words written. */
     val isWorthRestoring: Boolean

@@ -12,3 +12,5 @@ export const loadMontageMode = () => import('./call-montage-mode');
 export const loadFrameStudio = () => import('@/lib/calls/frames/frame-studio');
 export const loadPeopleSheet = () => import('./call-people-sheet');
 export const loadLiveFrameLayer = () => import('./call-live-frame-layer');
+/* Le catalogue d'enregistrement, lu par le choix « Enregistrer » quand il est scellé : son `import()` vit ici, pour ne pas allonger la liste de préchargement de `call_overlay`. */
+export const loadRecordingCatalog = () => import('@/lib/i18n-call-recording-catalog');

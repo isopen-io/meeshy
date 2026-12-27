@@ -12,7 +12,7 @@ import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { processMediaObjectStores } from '../storage/objects/mediaObjectStoreFactory';
 import { rollbackKernelDeposits } from './kernel-deposit-rollback';
 import { kernelDepositsEnabled } from './kernel-deposit-store';
-import { removeKernelFiles } from './kernel-effects';
+import { removeKernelFiles } from './kernel-refused-files';
 
 async function main(): Promise<number> {
   const prisma = new PrismaClient();
@@ -20,7 +20,7 @@ async function main(): Promise<number> {
     const { store } = processMediaObjectStores();
     const { erased, remaining } = await rollbackKernelDeposits(prisma, {
       enabled: kernelDepositsEnabled(),
-      removeFiles: (keys) => removeKernelFiles(store, keys),
+      removeFiles: (keys) => removeKernelFiles(store, keys, prisma),
     });
     console.log(JSON.stringify({ erased, remaining }));
     if (remaining > 0) console.error(`✗ ${remaining} élément(s) déposé(s) : une passerelle d'avant les cacherait. Corriger en avançant.`);

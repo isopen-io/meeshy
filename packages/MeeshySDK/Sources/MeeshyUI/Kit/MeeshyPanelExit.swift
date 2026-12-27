@@ -37,6 +37,7 @@ public struct MeeshyPanelExitButton: View {
             Image(systemName: "xmark")
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
                 .foregroundStyle(tint)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }

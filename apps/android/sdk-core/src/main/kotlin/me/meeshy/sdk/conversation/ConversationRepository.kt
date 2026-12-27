@@ -305,6 +305,16 @@ class ConversationRepository @Inject constructor(
     suspend fun getById(id: String): NetworkResult<ApiConversation> =
         apiCall { conversationApi.getById(id) }
 
+    /**
+     * Le salon est-il celui d'une communauté ouverte ? Ce seul champ est demandé, sans les participants ni leur présence
+     * (#26658) ; une passerelle qui en refuse le nom est relue en entier. Une fiche qui le tait n'est pas ouverte.
+     */
+    suspend fun isInOpenCommunity(id: String): NetworkResult<Boolean> {
+        val narrow = apiCall { conversationApi.getById(id, fields = "openCommunity") }
+        val served = if ((narrow as? NetworkResult.Failure)?.error?.httpStatus == HTTP_BAD_REQUEST) getById(id) else narrow
+        return served.map { it.openCommunity == true }
+    }
+
     /** One cached conversation by id (Room read, no network), or null when never cached or undecodable. */
     suspend fun cachedById(id: String): ApiConversation? =
         conversationDao.find(id)?.let {
@@ -895,6 +905,10 @@ class ConversationRepository @Inject constructor(
     suspend fun setMentionsOnlyOptimistic(id: String, mentionsOnly: Boolean): Boolean =
         updatePreferencesOptimistic(id) { it.copy(mentionsOnly = mentionsOnly) }
 
+    /** Ce que la conversation montre par défaut : `inherit`, `translated` ou `original` (#26314). */
+    suspend fun setTranslationDisplayOptimistic(id: String, display: String): Boolean =
+        updatePreferencesOptimistic(id) { it.copy(translationDisplay = display) }
+
     /**
      * Optimistic drag-to-category (re)assignment (parity iOS
      * `ConversationOptionsViewModel.setCategory`): the cached `categoryId` mutates
@@ -1021,6 +1035,7 @@ class ConversationRepository @Inject constructor(
                         isMuted = snapshot.isMuted,
                         isArchived = snapshot.isArchived,
                         mentionsOnly = snapshot.mentionsOnly,
+                        translationDisplay = snapshot.translationDisplay,
                         categoryId = snapshot.categoryId,
                         customName = snapshot.customName,
                         reaction = snapshot.reaction,
@@ -1064,6 +1079,9 @@ class ConversationRepository @Inject constructor(
 
         /** #18926 — a badge written on this device during a list sweep: the page built before keeps it. */
         private val UNREAD_FACET: Set<ConversationLiveFacet> = setOf(ConversationLiveFacet.UNREAD)
+
+        /** A gateway older than the requested column refuses the read (`UNKNOWN_FIELD`). */
+        private const val HTTP_BAD_REQUEST: Int = 400
 
         /** [ApiError.code] of a call that never reached the server (airplane mode, DNS, timeout). */
         private const val OFFLINE_ERROR_CODE: String = "NETWORK"

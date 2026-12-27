@@ -15,7 +15,7 @@
         { "catalog": "app", "iosKey": "about.link.partners", "androidName": "about_link_partners", "status": "adopted" },
         { "catalog": "app", "iosKey": "support.help.rate", "androidName": "support_help_rate", "status": "adopted" },
         { "catalog": "app", "iosKey": "support.a11y.opens", "androidName": "support_a11y_opens", "status": "adopted" },
-        { "androidName": "about_link_hint", "status": "android-only" }
+        { "androidName": "about_a11y_link_hint", "status": "android-only" }
       ]
     }
   }

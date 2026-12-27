@@ -3,7 +3,7 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { refreshNowPlayingAfter } from '../nowPlaying/nowPlayingDeps';
-import { refreshBatteryAfter } from '../battery/batteryDeps';
+import { refreshDeviceStateAfter } from '../deviceState/deviceStateRelays';
 import { refreshSharedLocationAfter } from '../sharedLocation/sharedLocationDeps';
 import { refreshInactivityServedAfter } from '../inactivityCheck/inactivityDeps';
 
@@ -22,7 +22,7 @@ export type BloodBundleRefreshDeps = {
 export async function refreshBloodBundleRelays(deps: BloodBundleRefreshDeps, pair: { readonly userA: string; readonly userB: string }): Promise<void> {
   const relay = (what: string) => ({ prisma: deps.prisma, io: deps.io, report: (error: unknown) => deps.report(what, error) });
   await refreshNowPlayingAfter(relay('Now playing'), pair);
-  await refreshBatteryAfter(relay('Battery'), pair);
+  await refreshDeviceStateAfter(relay('Battery'), pair);
   await refreshSharedLocationAfter(relay('Shared location'), pair);
   await refreshInactivityServedAfter(relay('Inactivity'), pair.userA);
 }

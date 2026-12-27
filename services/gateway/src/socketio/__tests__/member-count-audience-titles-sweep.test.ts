@@ -11,6 +11,7 @@ import {
   sweepFanoutCallers,
   callersMissingTitles,
   FROZEN_CALLERS_MISSING_TITLES,
+  FROZEN_CALLERS_READING_EVERY_ACCOUNT,
 } from './member-count-audience-titles-sweep';
 
 describe('#23832 — les titres qui ouvrent l’effectif entier, chez chaque appelant du fanout', () => {
@@ -42,5 +43,11 @@ describe('#23832 — les titres qui ouvrent l’effectif entier, chez chaque app
     const callers = sweepFanoutCallers();
     expect(callers.every((c) => c.namesConversationTitle)).toBe(true);
     expect(callers.every((c) => c.namesPlatformTitle)).toBe(true);
+  });
+
+  // Demandé par la relation `user`, le rôle de plateforme coûtait 1,1 s dans un groupe de 5 000 membres :
+  // l'équipe se lit une fois, `withPlatformTitles` la répartit.
+  it('aucun nouvel appelant ne charge le compte de chaque membre pour en lire le rôle (#26473)', () => {
+    expect(sweepFanoutCallers().filter((c) => c.readsEveryAccount).map((c) => c.file)).toEqual([...FROZEN_CALLERS_READING_EVERY_ACCOUNT]);
   });
 });

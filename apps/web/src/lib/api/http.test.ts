@@ -74,6 +74,16 @@ describe('createHttpTransport — priorité réseau (#21151)', () => {
   });
 });
 
+describe('createHttpTransport — lecture sans copie (#26059)', () => {
+  test('`cache` demandé ⇒ transmis à fetch ; sinon, aucun', async () => {
+    const { impl, calls } = fakeFetch({ status: 200, body: { success: true, data: {} } });
+    const transport = createHttpTransport({ base: '', fetchImpl: impl });
+    await transport.request({ method: 'GET', path: '/api/v1/posts/p1', cache: 'no-store' });
+    await transport.request({ method: 'GET', path: '/api/v1/conversations' });
+    expect(calls.map((call) => call.init.cache)).toEqual(['no-store', undefined]);
+  });
+});
+
 describe('createHttpTransport — les deux régimes d’identité (APIClient.swift:480-483)', () => {
   test('crédential enregistré ⇒ Authorization Bearer, PAS de X-Session-Token', async () => {
     const { impl, calls } = fakeFetch({ status: 200, body: { success: true, data: {} } });
@@ -321,6 +331,18 @@ describe('createHttpTransport — le champ d’un refus (#5555, T1)', () => {
       expect('limit' in result).toBe(false);
     });
   }
+
+  test('l’en-tête Retry-After vaut quand le corps n’en dit rien ; illisible, il se tait (#26657)', async () => {
+    const answered = async (header: string, body: unknown) => {
+      const impl = (async () => new Response(JSON.stringify(body), { status: 503, headers: { 'Retry-After': header } })) as unknown as typeof fetch;
+      const result = await createHttpTransport({ base: '', fetchImpl: impl }).request({ method: 'GET', path: '/x' });
+      if (result.ok) throw new Error('échec attendu');
+      return result.retryAfter;
+    };
+    expect(await answered('5', { success: false, error: 'absent' })).toBe(5);
+    expect(await answered('5', { success: false, error: 'limite', retryAfter: 40 })).toBe(40);
+    expect(await answered('Sun, 27 Dec 2026 10:00:00 GMT', { success: false, error: 'absent' })).toBeUndefined();
+  });
 
   test('un corps sans retryAfter rend un échec SANS la clé', async () => {
     const { impl } = fakeFetch({

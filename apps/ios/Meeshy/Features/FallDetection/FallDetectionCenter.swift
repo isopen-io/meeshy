@@ -30,6 +30,7 @@ final class FallDetectionCenter: ObservableObject {
     @Published private(set) var isDetectionBlocked = false
 
     private let service: FallDetectionServiceProviding
+    private let states: CircleStateSource<FallState>
     private let source: FallSampleSourcing
     private let viewerId: () -> String?
     private let displayName: @Sendable @concurrent (String) async -> String?
@@ -41,6 +42,7 @@ final class FallDetectionCenter: ObservableObject {
     /// Avance à chaque changement de compte : un rattrapage, une annonce ou une livraison partis sous un compte ne
     /// s'appliquent jamais à un autre.
     private var accountGeneration = 0
+    private var consentFreshness = OwnConsentFreshness()
     private var cancellables = Set<AnyCancellable>()
 
     nonisolated deinit {}
@@ -56,11 +58,13 @@ final class FallDetectionCenter: ObservableObject {
         detectedEvents: AnyPublisher<FallDetected, Never> = FallEvents.detected,
         clearedEvents: AnyPublisher<FallCleared, Never> = FallEvents.cleared,
         connected: AnyPublisher<Bool, Never>,
-        cacheOwner: FallCacheOwnerStoring = UserDefaultsFallCacheOwner()
+        cacheOwner: FallCacheOwnerStoring = UserDefaultsFallCacheOwner(),
+        states: CircleStateSource<FallState>? = nil
     ) {
         self.store = store
         self.announcer = announcer
         self.service = service
+        self.states = states ?? .unit { try await service.snapshot() }
         self.source = source
         self.viewerId = viewerId
         self.displayName = displayName
@@ -77,6 +81,9 @@ final class FallDetectionCenter: ObservableObject {
             .removeDuplicates()
             .filter { $0 }
             .relay(through: lane) { [weak self] _ in await self?.reconnected() }
+            .store(in: &cancellables)
+        self.states.opened
+            .relay(through: lane) { [weak self] _ in await self?.catchUp() }
             .store(in: &cancellables)
         lane.store(in: &cancellables)
     }
@@ -113,7 +120,7 @@ final class FallDetectionCenter: ObservableObject {
     func catchUp() async {
         let generation = accountGeneration
         let viewer = viewerId()
-        guard let items = try? await service.snapshot(), generation == accountGeneration, viewer == viewerId() else { return }
+        guard let items = try? await states.read(), generation == accountGeneration, viewer == viewerId() else { return }
         store.reconcile(with: items.filter { $0.userId != viewer })
     }
 
@@ -130,14 +137,15 @@ final class FallDetectionCenter: ObservableObject {
     /// pour toujours.
     private func reconnected() async {
         await catchUp()
-        guard viewerId() != nil else { return }
+        guard viewerId() != nil, isDetectionBlocked || consentFreshness.isStale(at: now()) else { return }
         await resumeIfConsented()
     }
 
     // MARK: - L'émetteur
 
-    /// Observe les chutes SEULEMENT si l'accord porte sur le texte en vigueur. Appelé à l'ouverture de la session et à
-    /// chaque reconnexion. Un refus EXPLICITE (accord absent, 403) coupe ; une panne réseau laisse l'état tel quel.
+    /// Observe les chutes SEULEMENT si l'accord porte sur le texte en vigueur. Appelé à l'ouverture de la session, et à
+    /// une reconnexion quand la dernière lecture a vieilli ou que la détection est inactive. Un refus EXPLICITE (accord
+    /// absent, 403) coupe ; une panne réseau laisse l'état tel quel.
     func resumeIfConsented() async {
         let generation = accountGeneration
         let settings: FallConsentSettings
@@ -150,6 +158,7 @@ final class FallDetectionCenter: ObservableObject {
             return
         }
         guard generation == accountGeneration else { return }
+        consentFreshness.noteRead(at: now())
         guard settings.isConsented else { return stopObserving() }
         let ready = await source.authorizationReady()
         guard generation == accountGeneration else { return }
@@ -216,6 +225,7 @@ final class FallDetectionCenter: ObservableObject {
             case .retryLater:
                 return false
             case .stopObserving:
+                consentFreshness.forget()
                 stopObserving()
                 return false
             }
@@ -253,6 +263,7 @@ final class FallDetectionCenter: ObservableObject {
         account = userId
         guard previous != userId else { return }
         accountGeneration += 1
+        consentFreshness.forget()
         if userId == nil || previous != nil || cacheOwner.owner != userId {
             store.reset()
         }
@@ -278,7 +289,10 @@ extension FallDetectionCenter {
         source: HealthKitFallSource(),
         viewerId: { AuthManager.shared.currentUser?.id },
         displayName: { userId in await BatteryCenter.cachedDisplayName(of: userId) },
-        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher()
+        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher(),
+        states: CircleStatesCatchUp.shared.source(.falls, from: { $0.falls }, unit: {
+            try await FallDetectionService.shared.snapshot()
+        })
     )
 
     private static var accountWatch: AnyCancellable?

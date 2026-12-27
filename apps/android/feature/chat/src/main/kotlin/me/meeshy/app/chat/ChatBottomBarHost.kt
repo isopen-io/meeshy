@@ -14,11 +14,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.remember
 import me.meeshy.feature.chat.R
+import me.meeshy.app.chat.suggestedreplies.SuggestedRepliesRowHost
+import me.meeshy.sdk.model.composer.PendingAttachmentType
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.composer.ComposeLanguageQuestionSheet
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.motion.meeshyContentTransform
 import me.meeshy.ui.theme.MeeshyMotion
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +33,7 @@ import me.meeshy.sdk.composer.ComposerAffordances
 import me.meeshy.sdk.model.composer.ComposerToolbarLaw
 import me.meeshy.sdk.model.composer.ComposerTrayPresenter
 import me.meeshy.sdk.model.composer.PendingPlace
+import me.meeshy.ui.component.composer.LocalComposerStickerReferenceSend
 
 /**
  * Bottom bar layer. The multi-selection bar (#13294) REPLACES the composer while the mode is open
@@ -48,7 +53,10 @@ internal fun ChatBottomBarHost(host: ChatHostContext) {
         },
         label = "composer-or-selection",
     ) { selecting ->
-        if (selecting) ChatSelectionBar(host) else ChatComposerDock(host)
+        if (selecting) return@AnimatedContent ChatSelectionBar(host)
+        val sendReference = host.actions.sendStickerReference
+            .takeIf { StickerReferenceAdmission.admits(LocalChatSignalClearance.current, host.state.isEndToEnd) }
+        CompositionLocalProvider(LocalComposerStickerReferenceSend provides sendReference) { ChatComposerDock(host) }
     }
 }
 
@@ -145,6 +153,14 @@ private fun ChatComposerDock(host: ChatHostContext) {
             accentColor = accentColor,
             onSelect = actions.onMentionSelected,
         )
+        SuggestedRepliesRowHost(
+            controller = host.suggestedReplies,
+            composerEmpty = composerText.text.isEmpty() && pending.isEmpty && state.clipboardContent == null &&
+                host.pendingPlace == null && !state.isEditing,
+            writable = host.composerClosure == null,
+            accentColor = accentColor,
+            onInsert = actions.insertSuggestedReply,
+        )
         PasteAwareClipboardScope(onPaste = actions.notePastedText) { ChatComposer(
             draft = composerText.text,
             draftRevision = composerText.revision,
@@ -162,6 +178,8 @@ private fun ChatComposerDock(host: ChatHostContext) {
             },
             pollPage = if (polls != null && pollOffered) { { current, onSent -> PollComposePage(current, polls, accentColor, onSent) } } else null,
             onPickUris = actions.stagePendingUris,
+            joinedPieces = rememberJoinedPieces(pending.items, actions),
+            onKernelPick = actions.receiveKernelPiece,
             isEditing = state.isEditing,
             affordances = if (host.composerClosure != null) ComposerAffordances.CLOSED else state.composerAffordances,
             closure = host.composerClosure,
@@ -201,6 +219,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
             foldable = true,
             panelLink = host.chrome.composerPanel,
             pendingAttachmentCount = pending.items.size,
+            audioAttached = pending.items.any { it.type == PendingAttachmentType.AUDIO },
             pendingPreparing = pending.hasPreparing,
             clipboardContent = state.clipboardContent,
             languageCode = state.composerLanguageCode,
@@ -219,6 +238,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
             startsMinimized = actions.composerMinimized?.value ?: false,
             onMinimizedChange = actions.setComposerMinimized,
         ) }
+        ComposeLanguageQuestionSheet(state.languageQuestion, actions.answerLanguageQuestion, actions.dismissLanguageQuestion)
     }
 }
 

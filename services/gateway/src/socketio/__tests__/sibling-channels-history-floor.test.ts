@@ -75,7 +75,7 @@ describe('le plancher des canaux frères de l’enrichissement (#18623)', () => 
   function seedFloor(options: { lawFails?: boolean } = {}): void {
     // Le double rend le SUPERSET : `conversationId` pour le routage du
     // handler, `createdAt` pour la loi du plancher. Même ligne, deux lectures.
-    prisma.message.findUnique = jest.fn(async () => ({ conversationId: CONV, createdAt: ECRIT })) as never;
+    prisma.message.findUnique = jest.fn(async () => ({ conversationId: CONV, createdAt: ECRIT, attachments: [{ isViewOnce: false, isBlurred: false, effectFlags: 0 }] })) as never;
     // La pièce est absente : `_broadcastAttachmentUpdated` sort tôt, et le
     // témoin ne mesure que les deux canaux frères.
     prisma.messageAttachment.findUnique = jest.fn(async () => null) as never;

@@ -14,9 +14,6 @@ import type { TranslationCompletedEvent } from '../zmq-translation/types';
 import { translationTargetId, translationTargetNamespace } from '../zmq-translation/utils/zmq-helpers';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { ZMQSingleton } from '../ZmqSingleton';
-import { announceProfileChanged } from '../notifications/profile-changed';
-import { getCacheStore } from '../CacheStore';
-import { guardedTimeout } from '../../utils/guarded-timer';
 import { bioSourceHash } from './bioTranslation';
 
 const log = enhancedLogger.child({ module: 'BioTranslationService' });
@@ -38,6 +35,7 @@ export type DeclenchementBio = {
 
 export class BioTranslationService {
   private static _shared: BioTranslationService | null = null;
+  private static _annonce: AnnonceBio | null = null;
 
   private constructor(
     private readonly prisma: PrismaClient,
@@ -45,22 +43,24 @@ export class BioTranslationService {
     private annonce: AnnonceBio | null,
   ) {}
 
-  static init(prisma: PrismaClient, zmqClient: ZmqTraduction, annonce: AnnonceBio | null = null): BioTranslationService {
+  static init(prisma: PrismaClient, zmqClient: ZmqTraduction, annonce: AnnonceBio | null = BioTranslationService._annonce): BioTranslationService {
     const instance = new BioTranslationService(prisma, zmqClient, annonce);
     instance.ecouter();
     BioTranslationService._shared = instance;
     return instance;
   }
 
+  /** L'annonce du processus, branchée une fois au démarrage : le service déjà créé la reçoit, celui qui le sera aussi. */
+  static announceThrough(annonce: AnnonceBio): void {
+    BioTranslationService._annonce = annonce;
+    if (BioTranslationService._shared) BioTranslationService._shared.annonce = annonce;
+  }
+
   /** Le service du processus, sur le client ZMQ partagé ; `null` tant que le translator n'est pas joignable. */
-  static maybeShared(prisma: PrismaClient, annonce: AnnonceBio | null = null): BioTranslationService | null {
-    const actuel = BioTranslationService._shared;
-    if (actuel) {
-      if (annonce) actuel.annonce = annonce;
-      return actuel;
-    }
+  static maybeShared(prisma: PrismaClient): BioTranslationService | null {
+    if (BioTranslationService._shared) return BioTranslationService._shared;
     const zmqClient = ZMQSingleton.getInstanceSync();
-    return zmqClient ? BioTranslationService.init(prisma, zmqClient, annonce) : null;
+    return zmqClient ? BioTranslationService.init(prisma, zmqClient) : null;
   }
 
   async trigger({ userId, bio, source, targets }: DeclenchementBio): Promise<void> {
@@ -168,18 +168,10 @@ export function coalescingBioAnnounce(deps: BioAnnounceDeps): AnnonceBio {
   };
 }
 
-/** Le service de la passerelle, son annonce branchée sur le signal « fiche modifiée » (#19384), regroupée par sujet. */
+/** Le service de la passerelle ; son annonce se branche à part (`announceTranslatedBios`), car elle sert la fiche, qui demande des traductions ici. */
 export function startBioTranslation(
-  fastify: FastifyInstance,
+  fastify: Pick<FastifyInstance, 'prisma'>,
   prisma: PrismaClient = fastify.prisma,
 ): BioTranslationService | null {
-  return BioTranslationService.maybeShared(prisma, coalescingBioAnnounce({
-    claim: (key, ttlSeconds) => getCacheStore().setnx(key, '1', ttlSeconds),
-    announce: (userId) => {
-      void announceProfileChanged(fastify, { userId }).catch(() => undefined);
-    },
-    later: (run, ms) => {
-      guardedTimeout({ name: 'bio-translation-announce', afterMs: ms, logger: log, run }).unref();
-    },
-  }));
+  return BioTranslationService.maybeShared(prisma);
 }

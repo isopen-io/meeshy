@@ -13,8 +13,6 @@ class MessageDeleteConfirmationTest {
             isPending = false,
             isFailed = false,
             isOutgoing = isOutgoing,
-            isTranslated = false,
-            isShowingOriginal = false,
             isStarred = false,
             canEdit = false,
             canDeleteForEveryone = canDeleteForEveryone,

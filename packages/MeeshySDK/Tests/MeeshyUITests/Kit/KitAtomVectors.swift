@@ -32,10 +32,13 @@ enum KitAtomVectors {
             .joined(separator: "\n")
     }
 
-    /// La table d'une langue du catalogue du SDK.
+    /// La table d'une langue du catalogue du SDK : le code tel quel (« pt-BR », dont SwiftPM peut
+    /// écrire le dossier en minuscules), sinon sa langue seule (« fr_FR » → « fr »).
     static func lproj(_ code: String, bundle: Bundle) throws -> Bundle {
         let language = Locale(identifier: code).language.languageCode?.identifier ?? code
-        let path = try #require(bundle.path(forResource: language, ofType: "lproj"), "\(language).lproj absent")
+        let path = try #require([code, code.lowercased(), language].lazy
+                                    .compactMap { bundle.path(forResource: $0, ofType: "lproj") }.first,
+                                "\(code).lproj absent")
         return try #require(Bundle(path: path))
     }
 }

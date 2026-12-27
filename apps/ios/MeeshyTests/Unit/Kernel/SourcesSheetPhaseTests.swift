@@ -40,6 +40,13 @@ final class SourcesSheetPhaseTests: XCTestCase {
         XCTAssertNotNil(recipe(of: offline))
     }
 
+    /// #22601 — un serveur sans la route : relancer n'aboutirait jamais.
+    func test_absentRoute_neverOffersToRetry() throws {
+        let absent = try XCTUnwrap(block(SourcesBlockPlan.resolve(phase: SourcesPhase<Int>.absent)))
+        XCTAssertEqual(absent.primary, .browseFiles)
+        XCTAssertNil(absent.secondary)
+    }
+
     /// La pellicule a sa porte dans le (+) : la feuille n'en a plus (#22001), le vide ne mène qu'aux Fichiers.
     func test_emptyResult_leadsToFilesOnly() throws {
         let empty = try XCTUnwrap(block(SourcesBlockPlan.resolve(phase: SourcesPhase<Int>.loaded([]))))
@@ -89,7 +96,7 @@ final class SourcesSheetPhaseTests: XCTestCase {
     }
 
     func test_everyBlockTheLawCanRender_isAcceptedByTheRecipe() {
-        let phases: [SourcesPhase<Int>] = [.loading, .loaded([]), .loaded([1]), .failed(isOffline: true), .failed(isOffline: false)]
+        let phases: [SourcesPhase<Int>] = [.loading, .loaded([]), .loaded([1]), .failed(isOffline: true), .failed(isOffline: false), .absent]
         let queries: [String?] = [nil, "", "facture"]
         for phase in phases {
             for query in queries {

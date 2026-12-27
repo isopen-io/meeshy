@@ -12,10 +12,11 @@ import { MeeshyNote } from '../meeshy-note';
 import { CONTENTS_B, MEESHY_KIT_ATOMS_B } from './atoms-b';
 import { CONTENTS_C, MEESHY_KIT_ASSEMBLIES_A } from './atoms-c';
 import { CONTENTS_D, MEESHY_KIT_ASSEMBLIES_B } from './atoms-d';
+import { contentK58, entryK58 } from './k58';
 
 /**
  * LES ATOMES DU PROFIL AU CATALOGUE (#18874, #18875, chantier #18857 ; les assemblages sont dans `atoms-c.tsx`) — K26, K33, K35, K37,
- * K38 (atome `MeeshySkeleton`), K40, K41, K42, K45, K46, K51, K53, K55, K57. Ils ne sont PAS dans `MeeshyKitCatalog.entries` : cette liste est égale, clé
+ * K38 (atome `MeeshySkeleton`), K40, K41, K42, K45, K46, K51, K53, K55, K57, K58. Ils ne sont PAS dans `MeeshyKitCatalog.entries` : cette liste est égale, clé
  * pour clé, au registre `.claude/workflows/meeshy-kit-planche.lots.json`, qui n'a pas encore
  * ces numéros (un fichier de la chaîne outillage, pas du web). Ils vivent ici, à part, et
  * `MeeshyKitCatalog.atoms` / `atomContent` les rendent ; leur entrée dans le registre, avec
@@ -202,6 +203,7 @@ export const MEESHY_KIT_ATOMS: readonly MeeshyKitAtom[] = [
   { entry: entryK46, file: 'meeshy-note.tsx' },
   { entry: entryK55, file: 'meeshy-key-hint.tsx' },
   { entry: entryK57, file: 'meeshy-delete-dot.tsx' },
+  { entry: entryK58, file: 'meeshy-translation-sheet.tsx' },
   ...MEESHY_KIT_ATOMS_B,
   ...MEESHY_KIT_ASSEMBLIES_A,
   ...MEESHY_KIT_ASSEMBLIES_B,
@@ -216,6 +218,7 @@ const CONTENTS: Readonly<Record<string, (state: MeeshyKitCatalogState) => ReactN
   K46: contentK46,
   K55: contentK55,
   K57: contentK57,
+  K58: contentK58,
   ...CONTENTS_B,
   ...CONTENTS_C,
   ...CONTENTS_D,

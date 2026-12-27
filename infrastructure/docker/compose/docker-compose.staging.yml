@@ -362,7 +362,7 @@ services:
     environment:
       - GATEWAY_DRAIN_MS=20000
       - DATABASE_TYPE=${DATABASE_TYPE:-MONGODB}
-      - DATABASE_URL=mongodb://database-staging:27017/${MONGODB_DATABASE:-meeshy}?replicaSet=rs0&directConnection=true
+      - DATABASE_URL=mongodb://database-staging:27017/${MONGODB_DATABASE:-meeshy}?replicaSet=rs0&directConnection=true&serverSelectionTimeoutMS=3000
       - REDIS_URL=redis://redis-staging:6379
       - TRANSLATOR_URL=http://translator-staging:8000
       - ZMQ_PUSH_URL=tcp://translator-staging:5555
@@ -460,10 +460,6 @@ services:
       # World Wide (#10000) : le staging seme le salon public ; WORLD_ADMIN_EMAILS designe ses administrateurs par adresse verifiee.
       - WORLD_SEED_ENABLED=${WORLD_SEED_ENABLED:-true}
       - WORLD_ADMIN_EMAILS=${WORLD_ADMIN_EMAILS:-}
-      # Packs d'EXEMPLE (#10157, demande porteur 2026-10-11) : le registre
-      # packages/shared/design/packs/samples/ n'est lu QUE sous la valeur exacte 1.
-      # Staging seulement — JAMAIS en production (rien de fictif devant les utilisateurs).
-      - PACK_SAMPLES=1
       - ADMIN_SYSTEM_LANGUAGE=${ADMIN_SYSTEM_LANGUAGE}
       - ADMIN_REGIONAL_LANGUAGE=${ADMIN_REGIONAL_LANGUAGE}
       - ADMIN_CUSTOM_DESTINATION_LANGUAGE=${ADMIN_CUSTOM_DESTINATION_LANGUAGE}
@@ -849,7 +845,7 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
-      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-claude-sonnet-5-5}
+      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-claude-haiku-5-5}
       - ZMQ_HOST=0.0.0.0
       - ZMQ_PULL_PORT=5560
       - ZMQ_PUB_PORT=5561

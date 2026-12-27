@@ -47,3 +47,26 @@ describe('le cache des octets Lottie', () => {
     expect(b.calls.count).toBe(2);
   });
 });
+
+describe('les octets déjà chargés se lisent sans attendre (#26350)', () => {
+  const bytes = new Uint8Array([1, 2, 3]);
+
+  test('une clé chargée rend ses octets à `peek` ; une clé inconnue, en cours ou en échec ne rend rien', async () => {
+    const cached = createLottieBytesCache(4);
+    expect(cached.peek('a')).toBeUndefined();
+    const pending = cached('a', async () => bytes)();
+    expect(cached.peek('a')).toBeUndefined();
+    await pending;
+    expect(cached.peek('a')).toBe(bytes);
+    await cached('b', async () => null)();
+    expect(cached.peek('b')).toBeUndefined();
+  });
+
+  test('une clé sortie du cache n’est plus servie par `peek`', async () => {
+    const cached = createLottieBytesCache(1);
+    await cached('a', async () => bytes)();
+    await cached('b', async () => bytes)();
+    expect(cached.peek('a')).toBeUndefined();
+    expect(cached.peek('b')).toBe(bytes);
+  });
+});

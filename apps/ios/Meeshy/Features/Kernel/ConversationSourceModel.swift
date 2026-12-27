@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MeeshySDK
 
@@ -116,31 +117,64 @@ final class ConversationSourceMemo {
 /// même requête se peint tout de suite, sans squelette ; un cache frais ne relit pas la passerelle ; un cache vieilli
 /// se relit en silence ; hors ligne, ce qui est servi reste. Une réponse ne s'écrit que pour la requête encore
 /// demandée.
+///
+/// Rien d'une conversation verrouillée ne se montre (#26286), d'où que la ligne vienne : réseau, disque ou mémoire. Le
+/// serveur ne connaît pas les verrous de l'appareil : quand il en sert, on tourne les pages jusqu'à remplir la liste.
 @MainActor
 final class ConversationSourceModel: ObservableObject {
     nonisolated deinit {}
-    typealias Fetch = @concurrent @Sendable ([URLQueryItem]) async throws -> [ConversationSourceView.Item]
+    typealias Item = ConversationSourceView.Item
+    typealias Fetch = @concurrent @Sendable ([URLQueryItem]) async throws -> [Item]
+    typealias FetchPage = @concurrent @Sendable ([URLQueryItem]) async throws -> ServedPage
 
-    @Published private(set) var phase: SourcesPhase<ConversationSourceView.Item> = .loaded([])
+    nonisolated struct ServedPage: Sendable {
+        let items: [Item]
+        /// Le curseur de la page suivante ; `nil` à la dernière.
+        let next: String?
+    }
+
+    /// Au-delà, on s'arrête : une recherche ne lit pas mille pages.
+    static let mostPages = 20
+
+    @Published private(set) var phase: SourcesPhase<Item> = .loaded([])
+    /// Ce qui a été servi ; `phase` en est la part que les verrous laissent voir.
+    private var held: SourcesPhase<Item> = .loaded([]) { didSet { expose() } }
+    private var last: (query: String, family: MeeshySpaceFilter)?
+    /// Une réponse demandée sous d'autres verrous ne s'écrit pas.
+    private var lockChanges = 0
+    private var lockWatch: AnyCancellable?
     private var servedKey: String?
     private var requestedKey: String?
-    private let fetch: Fetch
+    private let fetchPage: FetchPage
+    private let locks: () -> ConversationContentLocks
     private let store: any ConversationSourcePersisting
     private let owner: () -> String?
     private let memo: ConversationSourceMemo?
 
-    init(fetch: @escaping Fetch = { items in
-            let response: APIResponse<ConversationSourceView.Page> = try await APIClient.shared.request(
+    init(fetchPage: @escaping FetchPage = { items in
+            let response: PaginatedAPIResponse<ConversationSourceView.Page> = try await APIClient.shared.request(
                 AttachmentsEndpoint.search, queryItems: items)
-            return response.data.attachments
+            return ServedPage(items: response.data.attachments,
+                              next: response.pagination?.hasMore == true ? response.pagination?.nextCursor : nil)
          },
          store: any ConversationSourcePersisting = ConversationSourceStore.shared,
          owner: @escaping () -> String? = { AuthManager.shared.currentUser?.id },
-         memo: ConversationSourceMemo? = nil) {
-        self.fetch = fetch
+         memo: ConversationSourceMemo? = nil,
+         locks: @escaping () -> ConversationContentLocks = { ConversationLockManager.shared.contentLocks },
+         notificationCenter: NotificationCenter = .default) {
+        self.fetchPage = fetchPage
         self.store = store
         self.owner = owner
         self.memo = memo
+        self.locks = locks
+        lockWatch = notificationCenter.publisher(for: .conversationContentLocksDidChange)
+            .sink { [weak self] _ in self?.locksChanged() }
+    }
+
+    /// Une source d'une seule page.
+    convenience init(fetch: @escaping Fetch, store: any ConversationSourcePersisting, owner: @escaping () -> String?,
+                     memo: ConversationSourceMemo? = nil) {
+        self.init(fetchPage: { ServedPage(items: try await fetch($0), next: nil) }, store: store, owner: owner, memo: memo)
     }
 
     /// Le modèle d'une vue qui (re)monte (#23181) : la dernière liste de la famille se sert AVANT le premier rendu ;
@@ -148,18 +182,38 @@ final class ConversationSourceModel: ObservableObject {
     static func primed(family: MeeshySpaceFilter,
                        store: any ConversationSourcePersisting = ConversationSourceStore.shared,
                        owner: @escaping () -> String? = { AuthManager.shared.currentUser?.id },
-                       memo: ConversationSourceMemo = .shared) -> ConversationSourceModel {
-        let model = ConversationSourceModel(store: store, owner: owner, memo: memo)
+                       memo: ConversationSourceMemo = .shared,
+                       locks: @escaping () -> ConversationContentLocks = { ConversationLockManager.shared.contentLocks }) -> ConversationSourceModel {
+        let model = ConversationSourceModel(store: store, owner: owner, memo: memo, locks: locks)
         guard ConversationSourceQuery.searches(query: "", family: family) else { return model }
         let key = owner().flatMap { $0.isEmpty ? nil : ConversationSourceKey(owner: $0, family: family, query: "") }
         if let key, let kept = memo.items(for: key) {
-            model.phase = .loaded(kept)
+            model.held = .loaded(kept)
             model.servedKey = family.rawValue + "|"
         } else {
-            model.phase = .initial
+            model.held = .initial
         }
         return model
     }
+
+    /// Une liste que les verrous vident n'a pas encore répondu : le squelette attend la relecture, jamais « Rien de ce genre ».
+    private func expose() {
+        guard case .loaded(let items) = held, !items.isEmpty else { return phase = held }
+        let current = locks()
+        let visible = items.filter { !current.hides($0.conversationId) }
+        phase = visible.isEmpty ? .initial : .loaded(visible)
+    }
+
+    /// Ce qu'on vient de verrouiller part tout de suite ; la passerelle se relit ensuite.
+    private func locksChanged() {
+        lockChanges += 1
+        expose()
+        guard let last else { return }
+        Task { await search(query: last.query, family: last.family, debounced: false, rereads: true) }
+    }
+
+    /// Le verrou se relit au toucher : ce qu'on emporte sort de l'écran.
+    func mayTake(_ item: Item) -> Bool { !locks().hides(item.conversationId) }
 
     /// La liste montrée répond à CETTE recherche : la seule qui permette de dire qu'elle n'a rien trouvé.
     func answers(query: String, family: MeeshySpaceFilter) -> Bool {
@@ -167,22 +221,26 @@ final class ConversationSourceModel: ObservableObject {
         return servedKey == family.rawValue + "|" + query.trimmingCharacters(in: .whitespaces)
     }
 
-    func search(query: String, family: MeeshySpaceFilter, debounced: Bool) async {
+    /// `rereads` : même un cache frais ne dispense pas de la passerelle.
+    func search(query: String, family: MeeshySpaceFilter, debounced: Bool, rereads: Bool = false) async {
         let needle = query.trimmingCharacters(in: .whitespaces)
         let key = family.rawValue + "|" + needle
         requestedKey = key
-        guard ConversationSourceQuery.searches(query: query, family: family) else { phase = .loaded([]); servedKey = nil; return }
+        last = (query, family)
+        guard ConversationSourceQuery.searches(query: query, family: family) else { held = .loaded([]); servedKey = nil; return }
+        // Verrous pas encore lus : rien ne se montre ni ne se conclut ; leur lecture relance la recherche.
+        guard locks().isKnown else { held = .initial; return }
         let sameFamily = servedKey?.hasPrefix(family.rawValue + "|") ?? false
         let cacheKey = owner().flatMap { $0.isEmpty ? nil : ConversationSourceKey(owner: $0, family: family, query: needle) }
         if phase.items.isEmpty || !sameFamily {
             if let cacheKey, let kept = memo?.items(for: cacheKey) {
-                phase = .loaded(kept)
+                held = .loaded(kept)
                 servedKey = key
             } else {
-                phase = .initial
+                held = .initial
             }
         }
-        if let cacheKey, await serveCache(cacheKey, answering: key) == .fresh { return }
+        if let cacheKey, await serveCache(cacheKey, answering: key) == .fresh, !rereads { return }
         if debounced, !(await cancellableSleep(for: .milliseconds(300))) { return }
         await revalidate(query: query, family: family, key: key, cacheKey: cacheKey)
     }
@@ -194,12 +252,13 @@ final class ConversationSourceModel: ObservableObject {
         guard !Task.isCancelled, requestedKey == key else { return .other }
         switch cached {
         case .fresh(let items, _) where !items.isEmpty:
-            phase = .loaded(items)
+            held = .loaded(items)
             servedKey = key
             memo?.keep(items, for: cacheKey)
-            return .fresh
+            // Un verrou posé depuis en cache une part : la suite se demande à la passerelle.
+            return phase.items.count == items.count ? .fresh : .other
         case .stale(let items, _) where !items.isEmpty:
-            phase = .loaded(items)
+            held = .loaded(items)
             servedKey = key
             memo?.keep(items, for: cacheKey)
             return .other
@@ -210,14 +269,44 @@ final class ConversationSourceModel: ObservableObject {
 
     private func revalidate(query: String, family: MeeshySpaceFilter, key: String, cacheKey: ConversationSourceKey?) async {
         let items = ConversationSourceQuery.items(query: query, family: family)
-        let fetch = fetch
-        guard let next = await SourcesFetch.outcome(previous: phase, keepsServed: servedKey == key, { try await fetch(items) }),
-              requestedKey == key else { return }
-        phase = next
+        let change = lockChanges
+        guard let next = await SourcesFetch.outcome(previous: phase, keepsServed: servedKey == key, { try await openItems(items) }),
+              requestedKey == key, change == lockChanges else { return }
+        held = next
         guard case .loaded(let served) = next else { return }
         servedKey = key
         guard let cacheKey else { return }
         memo?.keep(served, for: cacheKey)
         await store.save(served, for: cacheKey)
+    }
+
+    private struct TooManyPages: Error {}
+
+    /// Une page de la passerelle, sans ce qui est verrouillé ; s'il en manque, les suivantes, jusqu'à une liste pleine ou
+    /// la dernière page. Ce qui a déjà été trouvé reste si une page suivante échoue ; rien trouvé n'est pas « rien ».
+    private func openItems(_ query: [URLQueryItem]) async throws -> [Item] {
+        let current = locks()
+        let first = try await fetchPage(query)
+        var open = first.items.filter { !current.hides($0.conversationId) }
+        guard open.count < first.items.count else { return open }
+        var next = first.next
+        var asked = 1
+        while let cursor = next, open.count < ConversationSourceQuery.limit {
+            guard asked < Self.mostPages else {
+                if open.isEmpty { throw TooManyPages() }
+                break
+            }
+            do {
+                try Task.checkCancellation()
+                let page = try await fetchPage(query + [URLQueryItem(name: "cursor", value: cursor)])
+                open += page.items.filter { !current.hides($0.conversationId) }
+                next = page.next
+                asked += 1
+            } catch {
+                if open.isEmpty || Task.isCancelled { throw error }
+                break
+            }
+        }
+        return open
     }
 }

@@ -29,7 +29,7 @@ NULL REIBUNG
 • Widgets, Siri, Teilen aus jeder App
 
 PRIVAT VON GRUND AUF
-• Direktnachrichten Ende-zu-Ende-verschlüsselt
+• Ende-zu-Ende-Verschlüsselung, wählbar pro Unterhaltung
 • Die Sprachtranskription kann direkt auf deinem Gerät laufen
 • Sperre sensible Unterhaltungen mit Face ID
 • Deine Daten gehören dir: exportiere oder lösche sie, wann du willst. Null Werbung.

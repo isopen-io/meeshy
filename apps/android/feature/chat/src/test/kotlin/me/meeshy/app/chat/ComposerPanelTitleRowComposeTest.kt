@@ -129,6 +129,8 @@ class ComposerPanelTitleRowComposeTest {
 
     private fun select() = compose.onNodeWithText(string(R.string.composer_recent_select))
 
+    private fun density() = compose.onNodeWithContentDescription(string(R.string.composer_gallery_moreImages))
+
     private fun waitForPhotos() = compose.waitUntil(5_000) {
         compose.onAllNodesWithText(string(R.string.composer_recent_select)).fetchSemanticsNodes().isNotEmpty()
     }
@@ -161,6 +163,18 @@ class ComposerPanelTitleRowComposeTest {
         compose.waitForIdle()
 
         compose.onNodeWithText(string(R.string.composer_recent_cancelSelection)).assertExists()
+    }
+
+    @Test
+    fun `la densité des photos attend une sélection`() {
+        openPanel(photos = true)
+        waitForPhotos()
+        density().assertDoesNotExist()
+
+        select().performClick()
+        compose.waitForIdle()
+
+        density().assertExists()
     }
 
     @Test

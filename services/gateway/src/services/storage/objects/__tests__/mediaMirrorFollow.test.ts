@@ -80,7 +80,7 @@ async function setup(diskFiles: Record<string, string>, rows: ReadonlyArray<{ id
       return rows.slice(start, start + take);
     },
   };
-  return { root, local: new LocalObjectStore(root), sources: [source], stateFile: path.join(root, '.media-mirror', 'state.json') };
+  return { root, local: new LocalObjectStore(root), sources: [source], sweepSources: [source], stateFile: path.join(root, '.media-mirror', 'state.json') };
 }
 
 const OLD = new Date('2026-10-01T00:00:00Z');
@@ -105,6 +105,17 @@ describe('followMediaMirrorOnce — un passage du miroir continu', () => {
 
     expect(bucket.objects.has('2026/09/u9/purged.jpg')).toBe(true);
     expect(next.lastSweepAt).toEqual(lastSweepAt);
+  });
+
+  it('balaie avec ses propres sources : ce que le miroir ne recopie pas reste au seau (#26476)', async () => {
+    const env = await setup({ '2026/10/u1/a.jpg': 'aaa', 'kernel/v1/i1/0': 'k' }, [{ id: '1', filePath: '2026/10/u1/a.jpg' }]);
+    const kernel: MirrorRowSource = { name: 'kernelItem', page: async (after) => (after === null ? [{ id: '1', storageKey: 'kernel/v1/i1' }] : []) };
+    const bucket = memoryBucket({ '2026/10/u1/a.jpg': { bytes: 'aaa', lastModified: OLD }, 'kernel/v1/i1/0': { bytes: 'k', lastModified: OLD }, '2026/09/u9/purged.jpg': { bytes: 'x', lastModified: OLD } });
+
+    await followMediaMirrorOnce({ ...env, sweepSources: [...env.sources, kernel], mirror: bucket, uploadRoot: env.root, apply: true, now: NOW, lastSweepAt: null, log: () => undefined });
+
+    expect([...bucket.objects.keys()].sort()).toEqual(['2026/10/u1/a.jpg', 'kernel/v1/i1/0']);
+    expect(bucket.objects.get('kernel/v1/i1/0')!.lastModified).toEqual(OLD);
   });
 
   it('à blanc : n’écrit ni n’efface rien', async () => {

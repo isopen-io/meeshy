@@ -65,6 +65,8 @@ final class PollComposeViewModel: ObservableObject {
     private let service: PollServiceProviding
     private let clientMessageId: String
     private let mayCreate: () -> Bool
+    /// Le sondage est parti : le fil le sait sans attendre son message.
+    private let onSent: () -> Void
     private let now: () -> Date
 
     /// `mayCreate` est relu à l'envoi : faux, la question ne quitte pas l'appareil.
@@ -74,6 +76,7 @@ final class PollComposeViewModel: ObservableObject {
         service: PollServiceProviding,
         clientMessageId: String = ClientMessageId.generate(),
         mayCreate: @escaping () -> Bool,
+        onSent: @escaping () -> Void = {},
         now: @escaping () -> Date = { Date() }
     ) {
         self.conversationId = conversationId
@@ -81,6 +84,7 @@ final class PollComposeViewModel: ObservableObject {
         self.service = service
         self.clientMessageId = clientMessageId
         self.mayCreate = mayCreate
+        self.onSent = onSent
         self.now = now
     }
 
@@ -132,6 +136,7 @@ final class PollComposeViewModel: ObservableObject {
         defer { isSending = false }
         do {
             _ = try await service.create(conversationId: conversationId, request: request)
+            onSent()
             return true
         } catch {
             failure = PollComposeFailure.of(error)

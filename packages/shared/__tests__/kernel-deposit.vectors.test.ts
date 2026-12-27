@@ -101,7 +101,7 @@ describe('les vecteurs du dépôt sans code', () => {
   });
 
   it('chaque sceau s’ouvre, quelle que soit la plateforme qui l’a posé', () => {
-    expect(vectors.depositSeal.map(({ sealedBy }) => sealedBy)).toEqual(expect.arrayContaining(['node', 'hpke-js']));
+    expect(vectors.depositSeal.map(({ sealedBy }) => sealedBy)).toEqual(expect.arrayContaining(['node', 'hpke-js', 'ios', 'android']));
     for (const { sealedBy, privateKeyHex, sealed, dekHex, info, aad, ...scope } of vectors.depositSeal) {
       expect([kernelDepositSealAad(scope), KERNEL_DEPOSIT_INFO]).toEqual([aad, info]);
       expect(openHpke(privateKeyHex, bytesOf(sealed), utf8(info), utf8(aad)), sealedBy).toBe(dekHex);

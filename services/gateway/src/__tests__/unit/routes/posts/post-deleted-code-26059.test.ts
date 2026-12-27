@@ -7,6 +7,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { findFirstIn, type MongoDocument } from '../../../helpers/mongo-where';
@@ -58,12 +59,12 @@ async function read({ rows = [publication()], viewer = READER, blocked, mentione
   const pair = blocked === 'by-author' ? [AUTHOR, READER] : [READER, AUTHOR];
   const findFirst = jest.fn<any>(postReads ?? findFirstIn([...rows]));
   const prisma = {
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn<any>(async () => (blocked === 'by-author' ? [{ id: AUTHOR }] : [])),
       findUnique: jest.fn<any>(async () => ({ blockedUserIds: blocked === 'by-reader' ? [AUTHOR] : [] })),
       findFirst: jest.fn<any>(async ({ where }: any) =>
         blocked && (where?.OR ?? []).some((c: any) => c?.id === pair[0] && c?.blockedUserIds?.has === pair[1]) ? { id: 'x' } : null),
-    },
+    }),
     participant: { findMany: jest.fn<any>(async () => []) },
     friendRequest: { findMany: jest.fn<any>(async () => []) },
     communityMember: { findMany: jest.fn<any>(async () => []) },

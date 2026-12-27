@@ -3,7 +3,7 @@ import XCTest
 
 /// `translationPickerLanguages` is the SSOT for the 18-language picker set
 /// previously copied byte-for-byte across three app-side message-detail
-/// views (`MessageDetailSheet`, `MessageLanguageDetailView`,
+/// views (`MessageDetailSheet`, `MessageTranscriptionDetailView`,
 /// `MessageTranscriptionDetailView`), each with its own `languageName(for:)`.
 @MainActor
 final class LanguageDisplayTests: XCTestCase {

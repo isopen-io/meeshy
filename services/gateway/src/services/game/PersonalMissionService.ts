@@ -72,7 +72,7 @@ export class PersonalMissionService {
   async ensure(userId: string, now: Date = new Date(), day?: MissionDay): Promise<DailyMission | null> {
     const today = day ?? (await this.deps.missions.ensureToday(userId, now));
     if (!today.unlocked) return null;
-    const existing = await this.personalRow(userId, today.dayKey);
+    const existing = today.personal ?? (await this.personalRow(userId, today.dayKey));
     if (existing && (existing.completedAt !== null || isMissionStillPossible({ ...existing, difficulty: existing.difficulty as MissionDifficulty }))) return existing;
 
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: USER_SELECT });

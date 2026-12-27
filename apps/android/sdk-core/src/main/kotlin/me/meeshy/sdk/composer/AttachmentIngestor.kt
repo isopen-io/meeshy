@@ -5,6 +5,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -34,6 +36,9 @@ data class IngestedFile(
 interface AttachmentIngesting {
     suspend fun describe(uri: Uri): AttachmentSourceInfo
     suspend fun ingest(uri: Uri, id: String, info: AttachmentSourceInfo): IngestedFile?
+
+    /** La même copie, qui dit la part faite (0 à 1) quand la source annonce sa taille (#23875). */
+    suspend fun ingest(uri: Uri, id: String, info: AttachmentSourceInfo, onProgress: (Float) -> Unit): IngestedFile? = ingest(uri, id, info)
     suspend fun ingestBytes(bytes: ByteArray, id: String, fileName: String?, mimeType: String): IngestedFile?
     suspend fun readBytes(path: String): ByteArray?
 
@@ -73,12 +78,14 @@ class AttachmentIngestor @Inject constructor(
         )
     }
 
-    override suspend fun ingest(uri: Uri, id: String, info: AttachmentSourceInfo): IngestedFile? =
+    override suspend fun ingest(uri: Uri, id: String, info: AttachmentSourceInfo): IngestedFile? = ingest(uri, id, info) {}
+
+    override suspend fun ingest(uri: Uri, id: String, info: AttachmentSourceInfo, onProgress: (Float) -> Unit): IngestedFile? =
         withContext(ioDispatcher) {
             val target = targetFile(id, info.fileName)
             val copied = runCatching {
                 val input = context.contentResolver.openInputStream(uri) ?: return@runCatching false
-                input.use { source -> target.outputStream().use { source.copyTo(it) } }
+                input.use { source -> target.outputStream().use { copy(source, it, info.sizeBytes, onProgress) } }
                 true
             }.getOrDefault(false)
             if (!copied) {
@@ -111,6 +118,18 @@ class AttachmentIngestor @Inject constructor(
     override suspend fun delete(paths: Collection<String>) {
         if (paths.isEmpty()) return
         withContext(ioDispatcher) { paths.forEach { runCatching { File(it).delete() } } }
+    }
+
+    private fun copy(source: InputStream, target: OutputStream, total: Long, onProgress: (Float) -> Unit) {
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var done = 0L
+        while (true) {
+            val read = source.read(buffer)
+            if (read < 0) return
+            target.write(buffer, 0, read)
+            done += read
+            if (total > 0) onProgress((done.toFloat() / total).coerceAtMost(1f))
+        }
     }
 
     private suspend fun finish(target: File, id: String, mimeType: String): IngestedFile {

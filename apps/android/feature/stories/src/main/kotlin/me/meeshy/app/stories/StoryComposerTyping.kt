@@ -81,7 +81,7 @@ internal fun rememberStoryTyping(
         )
         postText -> StoryTypingSlot(
             surface = TypingSurface.Keyboard,
-            bar = { PostTextTypingBar(state.postText, viewModel::onPostTextChange, onDone = { onMorePanel(null) }) },
+            bar = { PostTextTypingBar(state.postText, viewModel, onDone = { onMorePanel(null) }) },
             options = {},
             onKeyboardRaised = {},
             keyboard = keyboard,
@@ -100,7 +100,7 @@ private fun CaptionTypingBar(state: StoryComposerUiState, viewModel: StoryCompos
     val used = state.editorText.length
     val notice = ComposerLimitNotice.visibleAt(used, StoryComposerDraft.MAX_CHARS)
     LimitReachedHaptic(used, StoryComposerDraft.MAX_CHARS)
-    HostedTypingBar(state.editorText, viewModel::onTextChange, stringResource(R.string.stories_composer_text_caption), onDone) {
+    HostedTypingBar(state.editorText, viewModel::onTextChange, viewModel, stringResource(R.string.stories_composer_text_caption), onDone) {
         notice?.let { kind ->
             Text(
                 text = stringResource(kind.captionRes()),
@@ -117,9 +117,9 @@ private fun CaptionTypingBar(state: StoryComposerUiState, viewModel: StoryCompos
 
 /** « Texte du post » (#13863) collé au clavier : tronqué au plafond du serveur, son compteur n'apparaît qu'à l'approche. */
 @Composable
-private fun PostTextTypingBar(text: String, onTextChange: (String) -> Unit, onDone: () -> Unit) {
+private fun PostTextTypingBar(text: String, viewModel: StoryComposerViewModel, onDone: () -> Unit) {
     LimitReachedHaptic(ComposerPostTextPolicy.length(text), ComposerPostTextPolicy.CONTENT_LIMIT)
-    HostedTypingBar(text, onTextChange, formatLabel(ComposerFormatLabel.POST_TEXT), onDone) { PostTextCounter(text) }
+    HostedTypingBar(text, viewModel::onPostTextChange, viewModel, formatLabel(ComposerFormatLabel.POST_TEXT), onDone) { PostTextCounter(text) }
 }
 
 /** Le champ collé au clavier et OK, sous ce que [header] a à dire ; le clavier monte dès que la fenêtre a rendu le focus. */
@@ -127,6 +127,7 @@ private fun PostTextTypingBar(text: String, onTextChange: (String) -> Unit, onDo
 private fun HostedTypingBar(
     text: String,
     onTextChange: (String) -> Unit,
+    viewModel: StoryComposerViewModel,
     label: String,
     onDone: () -> Unit,
     header: @Composable () -> Unit,
@@ -158,6 +159,7 @@ private fun HostedTypingBar(
                         .semantics { contentDescription = label },
                 )
             }
+            if (text.isNotBlank()) StoryTypingLanguagePill(viewModel)
         }
     }
     val windowFocused = LocalWindowInfo.current.isWindowFocused

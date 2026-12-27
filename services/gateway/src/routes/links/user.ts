@@ -25,6 +25,7 @@ import {
 } from '../../utils/sparse-fieldset';
 import { apiPath } from '@meeshy/shared/api/prefix';
 import { refuserCommeIntrouvable } from '../conversations/utils/access-control';
+import { memberCountsServedToAccount } from '../sync/conversation-member-counts';
 import { isConversationClosed } from '../../services/messaging/conversationWriteAdmission';
 
 import { PARTICIPATION_VIVANTE } from '../conversations/utils/access-control';
@@ -172,10 +173,7 @@ const COLONNES_LIEN = {
   // `closedAt`/`isActive` du conteneur : jamais servis tels quels, ils
   // n'alimentent que `inactiveReason` ci-dessous (§ #3740). Le chargement est
   // gratuit — c'est la MÊME jointure que `conversationTitle` exige déjà.
-  //
-  // `memberCount` (#19283) : la colonne DÉNORMALISÉE du conteneur, chargée par
-  // la même jointure — « Mène à Studio · 8 membres » sans lire un seul membre.
-  conversation: { select: { id: true, title: true, type: true, description: true, closedAt: true, isActive: true, memberCount: true } },
+  conversation: { select: { id: true, title: true, type: true, description: true, closedAt: true, isActive: true } },
   creator: {
     select: { id: true, username: true, firstName: true, lastName: true, displayName: true, avatar: true },
   },
@@ -251,7 +249,6 @@ type LinkRow = {
     description?: string | null;
     closedAt?: Date | null;
     isActive?: boolean;
-    memberCount?: number;
   } | null;
   creator?: {
     id: string;
@@ -418,7 +415,8 @@ export async function registerUserRoutes(fastify: FastifyInstance) {
                       title: { type: 'string', nullable: true },
                       type: { type: 'string' },
                       description: { type: 'string', nullable: true },
-                      memberCount: { type: 'integer', description: 'Members of the conversation the link leads to (#19283)' }
+                      memberCount: { type: 'integer', description: 'Members of the conversation the link leads to (#19283)' },
+                      memberCountCapped: { type: 'boolean', description: 'True when memberCount is the display cap: show it as "199+"' }
                     }
                   },
                   creator: {
@@ -625,7 +623,8 @@ export async function registerUserRoutes(fastify: FastifyInstance) {
       // de LIGNE déclaré (`LinkRow`) : le type est stable, et il dit la vérité
       // sur ce qui peut manquer, au lieu de promettre des colonnes que la
       // projection ne demande plus.
-      const select = selectForFields(linkPlan, clesServies(expand, requestedFields));
+      const served = clesServies(expand, requestedFields);
+      const select = selectForFields(linkPlan, served);
 
       // #4351 / #4175 — le `count()` ne part QUE si la réponse va servir un
       // `total`. Il partait sur CHAQUE appel, curseur compris, pour alimenter
@@ -647,7 +646,11 @@ export async function registerUserRoutes(fastify: FastifyInstance) {
         includeSet.has('summary') ? computeShareLinksSummary(fastify, where) : Promise.resolve(null),
       ]);
 
-      const mapped: LinkItem[] = (links as unknown as LinkRow[]).map((l) => {
+      const rows = links as unknown as LinkRow[];
+      const membersOf = served.has('conversation')
+        ? await memberCountsServedToAccount(fastify.prisma, userId, rows.flatMap((l) => l.conversation?.id ?? []))
+        : null;
+      const mapped: LinkItem[] = rows.map((l) => {
         const enriched: LinkItem = { ...mapBaseLinkItem(l) };
         if (expand.has('conversation') && l.conversation) {
           enriched.conversation = {
@@ -655,7 +658,7 @@ export async function registerUserRoutes(fastify: FastifyInstance) {
             title: l.conversation.title,
             type: l.conversation.type,
             description: l.conversation.description ?? null,
-            memberCount: l.conversation.memberCount ?? 0,
+            ...(l.conversation.id ? membersOf?.(l.conversation.id) : undefined),
           };
         }
         if (expand.has('creator')) {

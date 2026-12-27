@@ -102,6 +102,21 @@ describe('foldClickStatsFacet — clicksByPlace et countryCount', () => {
     expect(agrege.clicksByPlace).toEqual([{ country: 'PT', city: null, count: 2 }]);
   });
 
+  it('dix fois plus de lieux ne coûte que dix fois plus d’écritures : la table n’est pas recopiée à chaque ligne', () => {
+    const ecritures = (lieux: number): number => {
+      const place = Array.from({ length: lieux }, (_, i) => ligne(`P${i % 180}`, `Ville ${i}`, CLICK_CITY_K_ANONYMITY));
+      const espion = jest.spyOn(Map.prototype, 'set');
+      try {
+        expect(foldClickStatsFacet({ place }).clicksByPlace).toHaveLength(lieux);
+        return espion.mock.calls.length;
+      } finally {
+        espion.mockRestore();
+      }
+    };
+
+    expect(ecritures(1000)).toBeLessThanOrEqual(ecritures(100) * 10);
+  });
+
   it('rend des listes vides sur une facette absente', () => {
     const agrege = foldClickStatsFacet(undefined);
 

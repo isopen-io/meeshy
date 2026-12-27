@@ -200,7 +200,22 @@ const CallMontageMode = lazy(loadMontageMode);
 const loadFrameStudio = () => loadRelay().then((relay) => relay.loadFrameStudio());
 const loadPanels = once(() => import('./call-control-panels'));
 const CallReactionPalette = lazy(() => loadPanels().then((module) => ({ default: module.CallReactionPalette })));
-const CallRecordChoice = lazy(() => loadPanels().then((module) => ({ default: module.CallRecordChoice })));
+/* Le choix « Enregistrer » lit `callRecording.sealed` quand l'enregistrement est scellé : son catalogue vient avec lui, chargé par le relais comme pour la couche d'enregistrement (`call-stage-layer.tsx`), et l'écran le remet au panneau — le chunk des panneaux n'importe pas le catalogue. */
+const loadRecordChoice = once(() =>
+  Promise.all([
+    loadPanels(),
+    loadRelay().then((relay) => relay.loadRecordingCatalog()).then(async (catalog) => {
+      await catalog.loadCallRecordingCatalog(currentInterfaceLanguage());
+      return catalog;
+    }),
+  ]).then(([module, catalog]) => {
+    const SealedChoice = (props: Omit<Parameters<typeof module.CallRecordChoice>[0], 'sealed'>) => (
+      <module.CallRecordChoice {...props} sealed={(language) => catalog.translateCallRecording(language, 'callRecording.sealed')} />
+    );
+    return { default: SealedChoice };
+  }),
+);
+const CallRecordChoice = lazy(loadRecordChoice);
 const loadPeople = once(() => loadRelay().then((relay) => relay.loadPeopleSheet()));
 const CallPeopleSheet = lazy(() => loadPeople().then((module) => ({ default: module.CallPeopleSheet })));
 const loadJournal = once(() => import('./call-journal-panel'));

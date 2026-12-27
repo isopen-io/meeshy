@@ -9,6 +9,7 @@ import { FastifyRequest, FastifyReply } from 'fastify';
 import { z, ZodError } from 'zod';
 import { logger } from '../utils/logger.js';
 import { redactReaderFileUrl } from '../utils/redact-reader-file-url';
+import { sendError } from '../utils/response';
 
 /**
  * Creates a validation middleware for Fastify routes
@@ -52,14 +53,13 @@ export function createValidationMiddleware(schema: z.ZodType<any>) {
           errors
         });
 
-        return reply.status(400).send({
-          success: false,
-          error: {
-            code: 'VALIDATION_ERROR',
-            message: 'Request validation failed',
-            details: errors
-          }
+        const [first] = errors;
+        sendError(reply, 400, 'Request validation failed', {
+          code: 'VALIDATION_ERROR',
+          message: first ? `${first.field}: ${first.message}` : undefined,
+          violations: errors.map(({ field, message }) => ({ path: field, message }))
         });
+        return reply;
       }
 
       // Re-throw non-Zod errors

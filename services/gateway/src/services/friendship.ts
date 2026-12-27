@@ -195,23 +195,87 @@ export async function accordsEntre(prisma: RelationLevelDb, viewerId: string, ta
   return served.userLowId === viewerId ? { byViewer: low, byTarget: high } : { byViewer: high, byTarget: low };
 }
 
+/** Au-delà, la base ne reçoit plus la liste : Prisma traduit `in` en une disjonction, dont le coût dépasse le linéaire. */
+const LISTE_ENVOYEE_MAX = 50;
+
+/** Relire un lien du sujet coûte environ dix fois moins qu'envoyer un candidat (mesuré, #26459). */
+const LIENS_LUS_PAR_CANDIDAT = 10;
+
+/**
+ * Les lignes qui relient le sujet à l'un des `autres`, et elles seules. Liste longue : on lit les
+ * liens du SUJET, et on trie ici. S'il en a plus que `LIENS_LUS_PAR_CANDIDAT` par candidat, la
+ * requête précise redevient la moins chère — et la lecture coupée ne sert à rien d'autre.
+ */
+async function lireParmi<T>(
+  autres: ReadonlyArray<string>,
+  lecture: {
+    readonly precise: () => Promise<T[]>;
+    readonly duSujet: (take: number) => Promise<T[]>;
+    readonly autreDe: (ligne: T) => string;
+  }
+): Promise<T[]> {
+  if (autres.length <= LISTE_ENVOYEE_MAX) return lecture.precise();
+  const plafond = autres.length * LIENS_LUS_PAR_CANDIDAT;
+  const liens = await lecture.duSujet(plafond);
+  if (liens.length >= plafond) return lecture.precise();
+  const voulus = new Set(autres);
+  return liens.filter((ligne) => voulus.has(lecture.autreDe(ligne)));
+}
+
 async function lignesParmi(
   prisma: Pick<PrismaClient, 'userRelation'>,
   sujet: string,
   autres: ReadonlyArray<string>
 ): Promise<ReadonlyMap<string, UserRelationRow>> {
   if (autres.length === 0) return new Map();
-  const lignes: UserRelationRow[] = await prisma.userRelation.findMany({
-    where: {
-      OR: [
-        { userLowId: sujet, userHighId: { in: [...autres] } },
-        { userHighId: sujet, userLowId: { in: [...autres] } },
-      ],
-    },
-    select: LINK_SELECT,
+  const lignes = await lireParmi<UserRelationRow>(autres, {
+    precise: () => prisma.userRelation.findMany({
+      where: {
+        OR: [
+          { userLowId: sujet, userHighId: { in: [...autres] } },
+          { userHighId: sujet, userLowId: { in: [...autres] } },
+        ],
+      },
+      select: LINK_SELECT,
+    }),
+    duSujet: (take) => prisma.userRelation.findMany({
+      where: { OR: [{ userLowId: sujet }, { userHighId: sujet }] },
+      select: LINK_SELECT,
+      take,
+    }),
+    autreDe: (ligne) => otherSide(ligne, sujet),
   });
 
   return new Map(lignes.map((ligne) => [otherSide(ligne, sujet), ligne]));
+}
+
+/** Les demandes ACCEPTÉES entre `sujet` et l'un des `autres`, dans un sens comme dans l'autre. */
+async function demandesAccepteesParmi(
+  prisma: Pick<PrismaClient, 'friendRequest'>,
+  sujet: string,
+  autres: ReadonlyArray<string>
+): Promise<Acceptance[]> {
+  if (autres.length === 0) return [];
+  return lireParmi<Acceptance>(autres, {
+    precise: () => prisma.friendRequest.findMany({
+      where: {
+        status: 'accepted',
+        OR: [
+          { senderId: sujet, receiverId: { in: [...autres] } },
+          { senderId: { in: [...autres] }, receiverId: sujet },
+        ],
+      },
+      select: ACCEPTANCE_SELECT,
+    }),
+    duSujet: (take) => prisma.friendRequest.findMany({
+      where: { status: 'accepted', OR: [{ senderId: sujet }, { receiverId: sujet }] },
+      select: ACCEPTANCE_SELECT,
+      // L'ordre de l'index : sans lui, la base lit toutes les demandes avant d'appliquer `take`.
+      orderBy: { createdAt: 'desc' },
+      take,
+    }),
+    autreDe: (demande) => otherParty(demande, sujet),
+  });
 }
 
 const acceptationsParAutre = (sujet: string, demandes: ReadonlyArray<Acceptance>): ReadonlyMap<string, Date | null> =>
@@ -234,20 +298,7 @@ export async function niveauxParmi(
   if (!sujet || autres.length === 0) return new Map();
 
   const lues = await lignesParmi(prisma, sujet, autres);
-  const aRapprocher = autres.filter((id) => needsAcceptance(lues.get(id)));
-  const demandes: Acceptance[] =
-    aRapprocher.length === 0
-      ? []
-      : await prisma.friendRequest.findMany({
-          where: {
-            status: 'accepted',
-            OR: [
-              { senderId: sujet, receiverId: { in: aRapprocher } },
-              { senderId: { in: aRapprocher }, receiverId: sujet },
-            ],
-          },
-          select: ACCEPTANCE_SELECT,
-        });
+  const demandes = await demandesAccepteesParmi(prisma, sujet, autres.filter((id) => needsAcceptance(lues.get(id))));
   const acceptations = acceptationsParAutre(sujet, demandes);
 
   return new Map(autres.map((id) => [id, servedLevel(lues.get(id) ?? null, sujet, id, acceptations.get(id))]));
@@ -287,16 +338,7 @@ export async function amisDepuisParmi(
   const autres = [...new Set(candidats)].filter((id) => id && id !== sujet);
   if (!sujet || autres.length === 0) return new Map();
 
-  const demandes: Acceptance[] = await prisma.friendRequest.findMany({
-    where: {
-      status: 'accepted',
-      OR: [
-        { senderId: sujet, receiverId: { in: autres } },
-        { senderId: { in: autres }, receiverId: sujet },
-      ],
-    },
-    select: ACCEPTANCE_SELECT,
-  });
+  const demandes = await demandesAccepteesParmi(prisma, sujet, autres);
 
   return demandes.reduce((parAutre, demande) => {
     const autre = otherParty(demande, sujet);
@@ -319,19 +361,7 @@ export async function accordsDonnesParmi(
   const autres = [...new Set(candidats)].filter((id) => id && id !== sujet);
   if (!sujet || autres.length === 0) return new Map();
 
-  const [lues, demandes]: [ReadonlyMap<string, UserRelationRow>, Acceptance[]] = await Promise.all([
-    lignesParmi(prisma, sujet, autres),
-    prisma.friendRequest.findMany({
-      where: {
-        status: 'accepted',
-        OR: [
-          { senderId: sujet, receiverId: { in: autres } },
-          { senderId: { in: autres }, receiverId: sujet },
-        ],
-      },
-      select: ACCEPTANCE_SELECT,
-    }),
-  ]);
+  const [lues, demandes] = await Promise.all([lignesParmi(prisma, sujet, autres), demandesAccepteesParmi(prisma, sujet, autres)]);
   const acceptations = acceptationsParAutre(sujet, demandes);
 
   return new Map(
@@ -425,6 +455,33 @@ export async function amisAcceptes(
 
   const tous = lastSeenPerId([...viaLignes, ...recuperes]).sort(newestFirst);
   return tous.slice(0, options.limit).map((f) => f.id);
+}
+
+/**
+ * Les comptes à qui la présence de `sujet` a pu être montrée, ou l'inverse : un accord d'au moins
+ * `FRIEND` d'un côté, aujourd'hui ou dans l'historique du lien, ou une demande acceptée. Ce sont des
+ * CANDIDATS, jamais une audience : la loi juge chaque paire ensuite.
+ */
+export async function amisPresentsOuPasses(prisma: RelationLevelDb, sujet: string): Promise<string[]> {
+  if (!sujet) return [];
+  const [lignes, demandes] = await Promise.all([
+    prisma.userRelation.findMany({
+      where: { OR: [{ userLowId: sujet }, { userHighId: sujet }] },
+      select: LINK_SELECT,
+    }),
+    prisma.friendRequest.findMany({
+      where: { status: 'accepted', OR: [{ senderId: sujet }, { receiverId: sujet }] },
+      select: ACCEPTANCE_SELECT,
+    }),
+  ]);
+  const amiUnJour = (ligne: (typeof lignes)[number]): boolean =>
+    [ligne.grantedByLow, ligne.grantedByHigh, ...ligne.transitions.map((passage) => passage.from)]
+      .some((niveau) => isFriendLevel(parseRelationLevel(niveau)));
+  const ids = [
+    ...lignes.filter(amiUnJour).map((ligne) => otherSide(ligne, sujet)),
+    ...demandes.map((demande) => otherParty(demande, sujet)),
+  ];
+  return [...new Set(ids)].filter((id) => id && id !== sujet);
 }
 
 /** Un compte lié à `sujet`, et le NIVEAU EFFECTIF de ce lien. */

@@ -116,9 +116,9 @@ function createParticipant(overrides: Record<string, unknown> = {}) {
     language: 'en',
     permissions: { canSendMessages: true, canSendFiles: true, canSendImages: true },
     joinedAt: new Date('2026-01-01'),
-    isOnline: true,
+    isOnline: false, // l'activité d'un inscrit vit sur son compte (#26479)
     isActive: true,
-    lastActiveAt: new Date('2026-01-02'),
+    lastActiveAt: new Date('2026-01-01'),
     user: {
       id: VALID_USER_ID,
       username: 'testuser',
@@ -334,7 +334,7 @@ describe('registerParticipantsRoutes', () => {
 
       expect(mockPrisma.participant.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ isOnline: true }),
+          where: expect.objectContaining({ userId: { in: [expect.any(String)] } }),
         })
       );
     });
@@ -348,7 +348,7 @@ describe('registerParticipantsRoutes', () => {
       await route.handler(createGetRequest({ query: { onlineOnly: 'false' } }), reply);
 
       const callArgs = mockPrisma.participant.findMany.mock.calls[0][0];
-      expect(callArgs.where.isOnline).toBeUndefined();
+      expect(callArgs.where.userId).toBeUndefined();
     });
 
     it('should filter by role (lowercased)', async () => {
@@ -948,7 +948,7 @@ describe('registerParticipantsRoutes', () => {
           where: expect.objectContaining({
             conversationId: VALID_CONV_ID,
             isActive: true,
-            isOnline: true,
+            userId: { in: [expect.any(String)] },
             role: 'moderator',
             displayName: { contains: 'bob', mode: 'insensitive' },
           }),
@@ -975,13 +975,13 @@ describe('registerParticipantsRoutes', () => {
       createParticipant({
         id: TARGET_PARTICIPANT_ID,
         userId: TARGET_USER_ID,
-        isOnline: true,
-        lastActiveAt: LAST_SEEN,
-        user: { ...createParticipant().user, id: TARGET_USER_ID, username: 'bob' },
+        isOnline: false,
+        lastActiveAt: new Date('2026-01-01'),
+        user: { ...createParticipant().user, id: TARGET_USER_ID, username: 'bob', lastActiveAt: LAST_SEEN },
         ...over,
       });
     const anonymousRow = () =>
-      otherRow({ id: 'anon-part', userId: null, type: 'anonymous', displayName: 'Anon', user: null });
+      otherRow({ id: 'anon-part', userId: null, type: 'anonymous', displayName: 'Anon', user: null, isOnline: true, lastActiveAt: LAST_SEEN });
 
     async function list(viewer: { role: string } | 'anonymous', rows: unknown[] = [otherRow()]) {
       const route = getRoute(mockFastify, 'GET', '/participants');
@@ -1115,22 +1115,22 @@ describe('registerParticipantsRoutes', () => {
     const THIRD_PARTICIPANT_ID = '61f100000000000000000009';
     const friendsOfViewer: ReadonlySet<string> = new Set([FRIEND_USER_ID, SECOND_FRIEND_USER_ID]);
 
-    const row = (id: string, userId: string, over: Record<string, unknown> = {}) =>
+    type Presence = { readonly isOnline?: boolean };
+    const row = (id: string, userId: string, account: Presence = {}) =>
       createParticipant({
         id,
         userId,
-        isOnline: true,
-        user: { ...createParticipant().user, id: userId, username: `u-${id.slice(-2)}` },
-        ...over,
+        user: { ...createParticipant().user, id: userId, username: `u-${id.slice(-2)}`, ...account },
       });
-    const selfRow = () => createParticipant({ isOnline: true });
-    const friendRow = (over: Record<string, unknown> = {}) => row(FRIEND_PARTICIPANT_ID, FRIEND_USER_ID, over);
+    const selfRow = () => createParticipant();
+    const friendRow = (account: Presence = {}) => row(FRIEND_PARTICIPANT_ID, FRIEND_USER_ID, account);
     const strangerRow = () => row(STRANGER_PARTICIPANT_ID, STRANGER_USER_ID);
 
     type ViewerSpec = { role: string } | 'anonymous';
     const served = (reply: any) => reply.send.mock.calls.at(-1)?.[0]?.data as Array<{ id: string; isOnline: boolean }>;
     const servedIds = (reply: any) => served(reply).map((d) => d.id);
-    const findManyWhere = () => mockPrisma.participant.findMany.mock.calls[0][0].where;
+    const findManyWhere = () => mockPrisma.participant.findMany.mock.calls.at(-1)[0].where;
+    const askedAccounts = () => mockPrisma.user.findMany.mock.calls.flatMap(([args]: any[]) => args.where.id.in);
 
     // Le rang de CONVERSATION choisit le chemin : `admin` exempte du top-99
     // (sélection en BASE, `where`), `member` y soumet un USER ou un anonyme
@@ -1153,8 +1153,8 @@ describe('registerParticipantsRoutes', () => {
         userId: viewer === 'anonymous' ? null : VALID_USER_ID,
       });
       mockPrisma.participant.findMany.mockResolvedValue(rows);
+      mockPrisma.user.findMany.mockImplementation(async ({ where }: any) => rows.flatMap(({ user }: any) => (user.isOnline === where.isOnline && where.id.in.includes(user.id) ? [{ id: user.id }] : [])));
       const reply = createMockReply();
-
       await route.handler({ params: { id: VALID_CONV_ID }, query, authContext: viewerAuthContext(viewer) }, reply);
 
       return reply;
@@ -1178,11 +1178,9 @@ describe('registerParticipantsRoutes', () => {
       const reply = await listUnrestricted({ role: 'USER' }, [selfRow(), friendRow(), strangerRow()]);
 
       expect(mockAcceptedFriendIds).toHaveBeenCalledWith(VALID_USER_ID);
-      expect(findManyWhere().isOnline).toBe(true);
-      expect(findManyWhere().userId).toEqual({
-        in: expect.arrayContaining([VALID_USER_ID, FRIEND_USER_ID, SECOND_FRIEND_USER_ID]),
-      });
-      expect(findManyWhere().userId.in).toHaveLength(3);
+      expect(askedAccounts()).toEqual(expect.arrayContaining([VALID_USER_ID, FRIEND_USER_ID, SECOND_FRIEND_USER_ID]));
+      expect(askedAccounts()).toHaveLength(3);
+      expect(findManyWhere().userId).toEqual({ in: [VALID_USER_ID, FRIEND_USER_ID] });
       expect(servedIds(reply)).toEqual([PARTICIPANT_ID, FRIEND_PARTICIPANT_ID]);
     });
 
@@ -1191,7 +1189,7 @@ describe('registerParticipantsRoutes', () => {
         friendRow(),
         row(SECOND_FRIEND_PARTICIPANT_ID, SECOND_FRIEND_USER_ID, { isOnline: false }),
       ]);
-
+      expect(findManyWhere().userId).toEqual({ in: [FRIEND_USER_ID] });
       expect(servedIds(reply)).toEqual([FRIEND_PARTICIPANT_ID]);
     });
 
@@ -1199,8 +1197,7 @@ describe('registerParticipantsRoutes', () => {
       const reply = await listUnrestricted({ role }, [selfRow(), friendRow(), strangerRow()]);
 
       expect(mockAcceptedFriendIds).not.toHaveBeenCalled();
-      expect(findManyWhere().isOnline).toBe(true);
-      expect(findManyWhere().userId).toBeUndefined();
+      expect(findManyWhere().OR).toEqual([{ userId: { in: [VALID_USER_ID, FRIEND_USER_ID, STRANGER_USER_ID] } }, { type: 'anonymous', isOnline: true }]);
       expect(servedIds(reply)).toEqual([PARTICIPANT_ID, FRIEND_PARTICIPANT_ID, STRANGER_PARTICIPANT_ID]);
       expect(served(reply).every((d) => d.isOnline === true)).toBe(true);
     });
@@ -1209,7 +1206,7 @@ describe('registerParticipantsRoutes', () => {
       const reply = await listUnrestricted({ role }, [selfRow(), friendRow(), strangerRow()]);
 
       expect(mockAcceptedFriendIds).toHaveBeenCalledWith(VALID_USER_ID);
-      expect(findManyWhere().userId).toEqual({ in: expect.arrayContaining([VALID_USER_ID, FRIEND_USER_ID]) });
+      expect(findManyWhere().userId).toEqual({ in: [VALID_USER_ID, FRIEND_USER_ID] });
       expect(servedIds(reply)).toEqual([PARTICIPANT_ID, FRIEND_PARTICIPANT_ID]);
     });
 
@@ -1271,7 +1268,7 @@ describe('registerParticipantsRoutes', () => {
 
       expect(mockAcceptedFriendIds).not.toHaveBeenCalled();
       expect(findManyWhere().userId).toBeUndefined();
-      expect(findManyWhere().isOnline).toBeUndefined();
+      expect(mockPrisma.user.findMany).not.toHaveBeenCalled();
       expect(servedIds(reply)).toEqual([PARTICIPANT_ID, STRANGER_PARTICIPANT_ID]);
       expect(served(reply).map((d) => d.isOnline)).toEqual([true, false]);
     });
@@ -1930,7 +1927,7 @@ describe('registerParticipantsRoutes', () => {
 
       await route.handler(request, reply);
 
-      expect(io.to).toHaveBeenCalledWith(`conversation:${VALID_CONV_ID}`);
+      expect(io.to.mock.calls.flat(2)).toContain(`conversation:${VALID_CONV_ID}`);
       expect(io._emit).toHaveBeenCalledWith('conversation:participant-left', expect.objectContaining({
         conversationId: VALID_CONV_ID,
         userId: TARGET_USER_ID,

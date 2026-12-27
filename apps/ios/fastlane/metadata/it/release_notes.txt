@@ -5,4 +5,5 @@ Meeshy 1.3.1: gli avatar portano alle storie e ai profili, e i commenti si leggo
 • Commenti: il testo si legge subito sotto l'autore, le reazioni e «Rispondi» stanno su una sola riga, e l'icona di traduzione apre la scelta della lingua del commento.
 • Storie: la barra delle storie sposta in fondo quelle già viste e mostra ogni cornice per intero.
 • Conversazioni: un filo più compatto; durante lo scorrimento, una bacchetta accanto al nome dell'autore propone «Crea immagine», «Rispondi» e «Inoltra».
+• Pannello per aggiungere: contatti, sticker, emoji, posizione e sondaggi si scelgono in un unico posto. Ingrandiscilo per cercare; una croce lo chiude.
 • Correzioni: la visualizzazione dei post nel feed non fa più chiudere l'app, e altri difetti sono corretti.

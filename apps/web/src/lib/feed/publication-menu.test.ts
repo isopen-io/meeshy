@@ -33,6 +33,12 @@ describe('postMenuEntries', () => {
     expect(postMenuEntries({ ...base, viewerId: null, viewerIsAdministrator: true })).not.toContain('views');
   });
 
+  test('« Ajouter au Kernel » (#26059) : sous Enregistrer, sur la mienne comme sur celle d’un autre ; jamais pour un invité', () => {
+    expect(postMenuEntries({ ...base, canKeep: true })).toEqual(['open', 'copyText', 'share', 'save', 'keep', 'report']);
+    expect(postMenuEntries({ ...base, authorId: 'u-me', canKeep: true })).toContain('keep');
+    expect(postMenuEntries({ ...base, viewerId: null, canKeep: true })).not.toContain('keep');
+  });
+
   test('sans texte, rien à copier ; sur la fiche, rien à ouvrir', () => {
     expect(postMenuEntries({ ...base, hasText: false, isDetail: true })).toEqual(['share', 'save', 'report']);
   });

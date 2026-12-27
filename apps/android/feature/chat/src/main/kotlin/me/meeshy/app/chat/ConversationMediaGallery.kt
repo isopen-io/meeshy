@@ -35,6 +35,11 @@ public data class GalleryPage(
      */
     val isProtected: Boolean = false,
     /**
+     * La page peut-elle entrer au Kernel ? La même chose que sortir de Meeshy, sauf pour une photo chiffrée OUVERTE ici, qui
+     * ne s'enregistre ni ne se partage mais que le coffre rescelle ([MessageExitOffer.mayBeKept], #24618).
+     */
+    val mayBeKept: Boolean = !isProtected,
+    /**
      * Une pièce qui disparaît (vue unique, flou, flamme — #9574) : la visionneuse, fenêtre à part, s'exclut des
      * captures et ne copie rien dans le cache disque d'images tant qu'elle la montre.
      */
@@ -42,6 +47,8 @@ public data class GalleryPage(
     /** Le message qui porte la pièce et la pièce elle-même : les actions du plein écran s'y appliquent (#21926). */
     val messageId: String? = null,
     val attachmentId: String? = null,
+    /** La pièce vient d'une vue unique : fermer la visionneuse consomme son message (#26446). */
+    val isViewOnce: Boolean = false,
 )
 
 /**
@@ -99,8 +106,14 @@ public data class ConversationGallery(
     /** Per page, whether the piece may leave Meeshy (save, share) — false for a protected one. */
     val exportable: List<Boolean> get() = pages.map { !it.isProtected }
 
+    /** Per page, whether the piece may enter the Kernel ([GalleryPage.mayBeKept]). */
+    val keepable: List<Boolean> get() = pages.map { it.mayBeKept }
+
     /** Android ne protège qu'une fenêtre entière : une seule page qui disparaît ferme celle de la visionneuse. */
     val shieldsCapture: Boolean get() = pages.any { it.shieldsCapture }
+
+    /** Les vues uniques que cette visionneuse a montrées : sa fermeture les consomme. */
+    val viewOnceMessageIds: Set<String> get() = pages.filter { it.isViewOnce }.mapNotNullTo(LinkedHashSet()) { it.messageId }
 
     /** True when the conversation carries no showable image — nothing to open. */
     val isEmpty: Boolean get() = pages.isEmpty()
@@ -181,9 +194,11 @@ public object ConversationMediaGallery {
                         createdAtIso = createdAtIso,
                         alt = it.alt,
                         isProtected = isProtected || !message.exitOffer.offers(MessageExit.SAVE),
+                        mayBeKept = !isProtected && message.exitOffer.mayBeKept,
                         shieldsCapture = isProtected || message.exitOffer.capture.shieldsCapture(),
                         messageId = message.messageId,
                         attachmentId = it.attachmentId,
+                        isViewOnce = message.isViewOnce,
                     ),
                 )
             }

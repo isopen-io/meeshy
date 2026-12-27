@@ -112,7 +112,7 @@ function reactionPrisma(encryptionMode: string | null, participantIds: readonly 
     reaction: {
       findFirst: jest.fn<any>().mockResolvedValue(null),
       count: jest.fn<any>().mockResolvedValue(0),
-      upsert: jest.fn<any>(),
+      create: jest.fn<any>(),
       groupBy: jest.fn<any>().mockResolvedValue([]),
     },
   };
@@ -126,7 +126,7 @@ describe('une réaction en clair (#13142)', () => {
     const refusal = await service.addReaction({ messageId: MESSAGE_ID, participantId: PARTICIPANT_ID, emoji: '🙈' }).catch((error: unknown) => error);
 
     expect(refusal).toBeInstanceOf(E2eeSignalChannelRequiredError);
-    expect(prisma.reaction.upsert).not.toHaveBeenCalled();
+    expect(prisma.reaction.create).not.toHaveBeenCalled();
     expect(prisma.reaction.findFirst).not.toHaveBeenCalled();
   });
 
@@ -137,6 +137,6 @@ describe('une réaction en clair (#13142)', () => {
     const refusal = await service.addReaction({ messageId: MESSAGE_ID, participantId: PARTICIPANT_ID, emoji: '🙈' }).catch((error: unknown) => error);
 
     expect(refusal).not.toBeInstanceOf(E2eeSignalChannelRequiredError);
-    expect(prisma.reaction.upsert).not.toHaveBeenCalled();
+    expect(prisma.reaction.create).not.toHaveBeenCalled();
   });
 });

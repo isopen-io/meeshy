@@ -171,6 +171,11 @@ nonisolated enum RecentMediaBandLaw {
     static func shows(selectionActive: Bool, expanded: Bool) -> Bool {
         selectionActive || expanded
     }
+
+    /// Ce qui se tient à droite de la recherche prend la place de la densité : la bande garde UNE rangée (#26511).
+    static func showsDensity(selectionActive: Bool, hasVerb: Bool) -> Bool {
+        !selectionActive && !hasVerb
+    }
 }
 
 // ============================================================================

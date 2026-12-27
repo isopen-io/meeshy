@@ -5,7 +5,8 @@ import os
 import UIKit
 
 extension KernelDepositPinStoring {
-    /// Lit, change et écrit l'épingle d'un compte d'un seul geste : personne n'écrit entre les deux.
+    /// Lit, change et écrit l'épingle d'un compte d'un seul geste : personne n'écrit entre les deux. Rend ce qui fait foi ensuite :
+    /// l'épingle changée, ou la stricte si le trousseau l'a refusée.
     @MainActor @discardableResult
     func edit(_ account: String, _ change: (inout KernelDepositPin) -> Void) -> KernelDepositPin {
         let before = pin(for: account) ?? KernelDepositPin()
@@ -14,10 +15,11 @@ extension KernelDepositPinStoring {
         guard pin != before else { return pin }
         do {
             try save(pin, for: account)
+            return pin
         } catch {
             Logger.e2ee.error("kernel deposit: pin not saved: \(error.localizedDescription, privacy: .public)")
+            return self.pin(for: account) ?? pin
         }
-        return pin
     }
 }
 
@@ -44,6 +46,8 @@ final class KernelDepositor {
         var error: (any Error)?
         /// L'élément coupé est peut-être déjà gardé : sa validation est partie, la réponse s'est perdue.
         var isUnsure = false
+        /// Comptés avec les gardés, sans être partis : ce lot tenait déjà le même contenu.
+        var twins: Set<UUID> = []
     }
 
     private let status: @Sendable @concurrent () async throws -> KernelStatus
@@ -78,12 +82,15 @@ final class KernelDepositor {
 
     // MARK: - La porte
 
-    /// L'épingle d'abord : sans clé d'ici, ou le code exigé, la passerelle n'est même pas interrogée.
+    /// L'épingle d'abord : sans clé d'ici, ou le code exigé, la passerelle n'est même pas interrogée. Un état en mémoire ne sert que s'il
+    /// laisse ajouter ; s'il mène au code, il se relit.
     func decide(_ batch: KernelKeepBatch) async -> KernelDepositGate.Decision {
         guard let account = account() else { return .code(.neverOpenedHere) }
         let first = decide(batch, for: account, status: nil)
         guard first == .code(.statusUnknown) else { return first }
-        return decide(batch, for: account, status: await currentStatus(for: account))
+        if let reading, reading.account == account, !reading.isStale, now().timeIntervalSince(reading.date) < Self.freshness,
+           case .deposit(let pin) = decide(batch, for: account, status: reading.status) { return .deposit(pin) }
+        return decide(batch, for: account, status: await readStatus(for: account))
     }
 
     private func decide(_ batch: KernelKeepBatch, for account: String, status: KernelStatus?) -> KernelDepositGate.Decision {
@@ -92,8 +99,7 @@ final class KernelDepositor {
     }
 
     /// Une lecture, bornée. Sans réponse, le dernier état connu ; sans lui, rien.
-    private func currentStatus(for account: String) async -> KernelStatus? {
-        if let reading, reading.account == account, !reading.isStale, now().timeIntervalSince(reading.date) < Self.freshness { return reading.status }
+    private func readStatus(for account: String) async -> KernelStatus? {
         let read = Task { [weak self, status] in
             guard let served = try? await status(), let self, !Task.isCancelled else { return }
             learn(served, for: account)
@@ -111,19 +117,31 @@ final class KernelDepositor {
 
     // MARK: - Envoyer
 
-    /// Les éléments l'un après l'autre, jusqu'au premier qui résiste.
-    func deposit(_ items: [KernelIncoming], under pin: KernelDepositPin, for account: String) async -> Ending {
+    /// Les éléments l'un après l'autre, jusqu'au premier qui résiste. Le même contenu deux fois dans ce lot ne part qu'une fois (#26486) ;
+    /// ce que le Kernel tient déjà ne se dit pas à qui n'a pas donné le code.
+    func deposit(_ items: [KernelIncoming], under pin: KernelDepositPin, for account: String,
+                 kept: @MainActor (KernelIncoming) -> Void = { _ in }) async -> Ending {
         var ending = Ending()
+        var sent: [KernelCategory: Set<KernelObject>] = [:]
         for item in items {
             let isCommitSent = OSAllocatedUnfairLock(initialState: item.mayBeKept)
             do {
                 try await stays(account)()
+                let item = try await item.identified(goOn: stays(account))
+                if !item.mayBeKept, let object = item.object, sent[item.category]?.contains(object) == true {
+                    ending.kept += 1
+                    ending.twins.insert(item.id)
+                    kept(item)
+                    continue
+                }
                 let job = try await Self.job(item, under: pin, box: box)
                 _ = try await sender.send(job, KernelDepositSender.Steps(
                     goOn: stays(account),
                     started: { _ in isCommitSent.withLock { $0 = false } },
                     mayCommit: { isCommitSent.withLock { $0 = true }; return true }))
                 ending.kept += 1
+                if let object = item.object { sent[item.category, default: []].insert(object) }
+                kept(item)
             } catch {
                 ending.error = error
                 ending.isUnsure = isCommitSent.withLock { $0 } && (item.mayBeKept || KernelDepositObstacle.leavesADoubt(error))

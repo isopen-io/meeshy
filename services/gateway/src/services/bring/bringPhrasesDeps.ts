@@ -39,8 +39,8 @@ export function bringPhraseDepsOf(fastify: FastifyInstance): BringPhraseDeps {
 }
 
 /** La suppression d'un message décompte ses compteurs : une ligne de Bring doit donc y être entrée. */
-const countMessage = ({ prisma }: FastifyInstance, { conversationId, author, content, language }: WrittenBringMessage): Promise<void> =>
-  conversationMessageStatsService.onNewMessage(prisma, conversationId, statsAuthorKey(author.id, author.userId), content, [], language, 'text');
+const countMessage = ({ prisma }: FastifyInstance, { conversationId, author, content, language, messageId }: WrittenBringMessage): Promise<void> =>
+  conversationMessageStatsService.onNewMessage(prisma, conversationId, statsAuthorKey(author.id, author.userId), content, [], language, 'text', messageId);
 
 /**
  * Répondre lit la conversation, comme tout envoi (`MessagingService`) ; mais depuis l'écran de sonnerie, seul le

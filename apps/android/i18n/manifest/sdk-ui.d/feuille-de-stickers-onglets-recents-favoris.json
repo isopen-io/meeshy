@@ -11,11 +11,6 @@
         },
         {
           "catalog": "ui",
-          "iosKey": "sticker.sheet.favorites.empty",
-          "status": "adopted"
-        },
-        {
-          "catalog": "ui",
           "iosKey": "sticker.sheet.pin",
           "status": "adopted"
         },
@@ -26,27 +21,12 @@
         },
         {
           "catalog": "ui",
-          "iosKey": "sticker.sheet.recents.empty",
-          "status": "adopted"
-        },
-        {
-          "catalog": "ui",
           "iosKey": "sticker.sheet.search.clear",
           "status": "adopted"
         },
         {
           "catalog": "ui",
-          "iosKey": "sticker.sheet.search.empty",
-          "status": "adopted"
-        },
-        {
-          "catalog": "ui",
           "iosKey": "sticker.sheet.search.prompt",
-          "status": "adopted"
-        },
-        {
-          "catalog": "ui",
-          "iosKey": "sticker.sheet.tab.custom",
           "status": "adopted"
         },
         {
@@ -57,11 +37,6 @@
         {
           "catalog": "ui",
           "iosKey": "sticker.sheet.tab.recents",
-          "status": "adopted"
-        },
-        {
-          "catalog": "ui",
-          "iosKey": "sticker.sheet.tab.search",
           "status": "adopted"
         },
         {
@@ -82,11 +57,6 @@
         {
           "catalog": "ui",
           "iosKey": "story.sticker.title",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "sticker.sheet.shopMore",
           "status": "adopted"
         }
       ]

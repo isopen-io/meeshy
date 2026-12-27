@@ -6,16 +6,21 @@ import me.meeshy.sdk.model.ApiAuthor
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostMedia
 import me.meeshy.sdk.model.ApiPostTranslationEntry
-import me.meeshy.sdk.model.card.PostCommentCardMediaKind
 import me.meeshy.sdk.model.MosaicLayoutMode
 import me.meeshy.sdk.model.StoryAudioPlayerObject
 import me.meeshy.sdk.model.StoryEffects
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.StoryTextObject
+import me.meeshy.sdk.model.card.PostCommentCardMediaKind
 import me.meeshy.sdk.theme.DynamicColorGenerator
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 class PostImagingTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private object Prefs : LanguageResolver.ContentLanguagePreferences {
         override val systemLanguage: String? = "fr"

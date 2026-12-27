@@ -1,16 +1,20 @@
-import { describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { loadTranslationSheetCatalog } from '@/lib/i18n-translation-sheet-catalog';
 import { kitMount } from '@/test-support/kit-mount';
 
 import { MeeshyKitCatalog } from './catalog';
 
 const { mount } = kitMount();
+beforeAll(async () => {
+  await loadTranslationSheetCatalog('fr');
+});
 
 describe('les atomes du profil au catalogue du kit', () => {
-  test('trente et une entrées, dans l’ordre des numéros de la planche, chacune avec ses états', () => {
+  test('trente-deux entrées, dans l’ordre des numéros de la planche, chacune avec ses états', () => {
     expect(MeeshyKitCatalog.atoms.map((entry) => `${entry.key} ${entry.name}`)).toEqual([
       'K26 MeeshyMotion',
       'K27 MeeshyLivingBanner',
@@ -43,6 +47,7 @@ describe('les atomes du profil au catalogue du kit', () => {
       'K54 MeeshyMapTrace',
       'K55 MeeshyKeyHint',
       'K57 MeeshyDeleteDot',
+      'K58 MeeshyTranslationSheet',
     ]);
     for (const entry of MeeshyKitCatalog.atoms) expect(entry.states.length).toBeGreaterThan(0);
   });

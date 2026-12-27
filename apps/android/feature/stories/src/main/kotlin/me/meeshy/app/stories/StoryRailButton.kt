@@ -65,7 +65,7 @@ internal fun StoryRailButton(
     tint: Color = MeeshyPalette.White,
     outline: Color? = null,
     scale: Float = 1f,
-    scrubKind: StoryScrubKind? = null,
+    scrubs: Boolean = false,
     onScrubEvent: (StoryScrubEvent) -> Unit = {},
     onBounds: (Rect) -> Unit = {},
     onTap: () -> Unit,
@@ -103,13 +103,13 @@ internal fun StoryRailButton(
                         onTap = { if (!scrubStartedThisGesture) onTap() },
                     )
                 }
-                .pointerInput(scrubKind) {
-                    if (scrubKind == null) return@pointerInput
+                .pointerInput(scrubs) {
+                    if (!scrubs) return@pointerInput
                     detectDragGesturesAfterLongPress(
                         onDragStart = { offset: Offset ->
                             scrubStartedThisGesture = true
                             val root = coords?.localToRoot(offset) ?: offset
-                            onScrubEvent(StoryScrubEvent.Started(scrubKind, root))
+                            onScrubEvent(StoryScrubEvent.Started(root))
                         },
                         onDrag = { change, _ ->
                             change.consume()

@@ -24,7 +24,6 @@ import me.meeshy.sdk.model.composer.RecentMediaCachingWindow
 internal class RecentMediaThumbnails(
     context: Context,
     private val scope: CoroutineScope,
-    private val columns: Int = RecentMediaSource.COLUMN_COUNT,
 ) {
     private val resolver: ContentResolver = context.applicationContext.contentResolver
     private val cache = object : LruCache<String, Bitmap>(CACHE_BYTES) {
@@ -43,16 +42,17 @@ internal class RecentMediaThumbnails(
         return bitmap
     }
 
-    fun cacheAround(assetId: String, items: List<RecentMediaItem>, pixelSide: Int) {
+    fun cacheAround(rank: Int, items: List<RecentMediaItem>, pixelSide: Int, columns: Int) {
         if (pixelSide <= 0) return
         if (pixelSide != windowPixelSide) {
             cancelAll()
             windowPixelSide = pixelSide
         }
-        val window = RecentMediaCachingWindow.ids(assetId, items.map { it.id }, columns)
+        val near = RecentMediaCachingWindow.around(rank, items, columns)
+        val window = near.map { it.id }
         val delta = RecentMediaCachingWindow.delta(windowIds, window)
         windowIds = window
-        val byId = items.associateBy { it.id }
+        val byId = near.associateBy { it.id }
         delta.stop.forEach { inFlight.remove(it)?.cancel() }
         delta.start.mapNotNull { byId[it] }.forEach { item ->
             if (peek(item, pixelSide) != null) return@forEach

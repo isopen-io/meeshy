@@ -61,7 +61,7 @@ struct MessageTranscriptionDetailView: View {
                     .foregroundStyle(langColor)
                     .accessibilityHidden(true)
 
-                Text(MessageLanguageDetailView.languageName(for: transcription.language))
+                Text((LanguageDisplay.from(code: transcription.language)?.name ?? transcription.language.uppercased()))
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(theme.textPrimary)
 
@@ -95,7 +95,7 @@ struct MessageTranscriptionDetailView: View {
             .accessibilityLabel(transcriptionBannerA11yLabel(transcription))
 
             // Full text
-            Text(transcription.text)
+            Text(transcription.text).modifier(SpokenLanguage(transcription.language))
                 .font(.subheadline)
                 .foregroundStyle(theme.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -282,6 +282,7 @@ struct MessageTranscriptionDetailView: View {
 
                     if !audio.transcription.isEmpty {
                         Text(audio.transcription)
+                            .modifier(SpokenLanguage(audio.targetLanguage))
                             .font(.footnote)
                             .foregroundStyle(theme.textSecondary)
                             .lineLimit(4)
@@ -326,7 +327,7 @@ struct MessageTranscriptionDetailView: View {
     /// — remplace le rendu ambigu « 0:12 » pour VoiceOver. Zéro chaîne à traduire.
     private func transcriptionBannerA11yLabel(_ transcription: MessageTranscription) -> String {
         var parts: [String] = [
-            String(format: String(localized: "a11y.transcription.in-language", defaultValue: "Transcription en %@", bundle: .main), MessageLanguageDetailView.languageName(for: transcription.language))
+            String(format: String(localized: "a11y.transcription.in-language", defaultValue: "Transcription en %@", bundle: .main), (LanguageDisplay.from(code: transcription.language)?.name ?? transcription.language.uppercased()))
         ]
         if let conf = transcription.confidence {
             parts.append(String(format: String(localized: "a11y.transcription.confidence", defaultValue: "confiance %d %%", bundle: .main), Int((conf * 100).rounded())))

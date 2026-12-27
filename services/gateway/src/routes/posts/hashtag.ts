@@ -4,7 +4,8 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { z } from 'zod';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { sendSuccess, sendUnauthorized, sendBadRequest } from '../../utils/response';
-import { postInclude, NOT_DELETED, type PostPayload } from '../../services/posts/postIncludes';
+import { NOT_DELETED } from '../../services/posts/postIncludes';
+import { postListSelect, withTopComments, type ListedPost } from '../../services/posts/topComments';
 import { withMentions } from '../../services/posts/postReferences';
 import { separatedIdsOf, snapshotAuthorNotSeparated } from '../../services/posts/separatedCompanions';
 import { readerSeparatedFrom } from '../../services/posts/separatedReader';
@@ -13,8 +14,7 @@ import { wireReaderFromRequest, type WireReader } from '../../services/posts/sto
 import { hoistLocationDeep } from '../../services/location/sharedPlace';
 import { getCommunityCoMemberIds, getReadableCommunityIds } from '../../services/posts/communityVisibility';
 import { depreciee } from '../../utils/deprecation';
-import { rankedListingPage } from '../../services/social/listingContext';
-import { sendSurfaceSuccess } from '../identity-ref-surfaces';
+import { sendListingPage } from './listing-response';
 
 /**
  * GET /posts/hashtag/:tag + GET /hashtags/trending — recherche et tendances
@@ -108,7 +108,7 @@ export async function chargerPostsParHashtag(
   const TAILLE_LOT = Math.max(limit * 4, 20);
   const LOTS_MAX = 5;
 
-  const servis: Array<{ readonly post: PostPayload; readonly decalageApres: number }> = [];
+  const servis: Array<{ readonly post: ListedPost; readonly decalageApres: number }> = [];
   let decalage = cursor;
   let lotsLus = 0;
   let restentDesLiens = true;
@@ -142,7 +142,7 @@ export async function chargerPostsParHashtag(
           { visibility: 'COMMUNITY', communityId: { in: readableCommunityIds } },
         ],
       },
-      select: postInclude,
+      select: postListSelect,
     });
     const postsById = new Map(posts.map((post) => [post.id, post]));
 
@@ -168,7 +168,7 @@ export async function chargerPostsParHashtag(
     ? null
     : String(pageComplete && page.length > 0 ? page[page.length - 1].decalageApres : decalage);
 
-  const avecEtat = await withViewerPostState(prisma, viewerUserId, page.map((s) => s.post));
+  const avecEtat = await withViewerPostState(prisma, viewerUserId, await withTopComments(prisma, page.map((s) => s.post)));
 
   return {
     data: avecEtat.map((post) => withMentions(hoistLocationDeep(post), served)),
@@ -219,8 +219,7 @@ export function registerHashtagRoutes(
       wireReaderFromRequest(request as UnifiedAuthRequest),
     );
 
-    const page = rankedListingPage(resultat, 'hashtag');
-    return await sendSurfaceSuccess(fastify, request, reply, 'feed', page.data, { pagination: page.pagination, meta: page.meta });
+    return await sendListingPage({ fastify, request, reply, scope: 'hashtag', items: resultat.data, pagination: resultat.pagination });
   });
 
   fastify.get('/hashtags/trending', {

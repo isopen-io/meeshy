@@ -102,6 +102,9 @@ export const conversationUserPreferencesSelect = {
   // aucun client ne lit `readingMode` via CETTE route, `GET
   // /user-preferences/conversations/:id` reste l'unique surface qui l'expose.
   readingMode: true,
+  // #26312 — ce que la conversation montre d'elle-même : la ligne de liste en a
+  // besoin pour choisir l'original ou la traduction de son aperçu.
+  translationDisplay: true,
   // #10631 — le fond et l'accent PERSONNELS du lecteur. Servi au lecteur SEUL
   // (le `where: { userId: viewerId }, take: 1` de l'appelant), et DÉCLARÉ dans
   // le schema wire (`userPreferences`, api-schemas/conversation.ts), sinon
@@ -275,7 +278,10 @@ export const conversationDetailInclude = {
           // #10713 — chargé, jamais servi tel quel : composé en `profileDecor`.
           equippedAvatarRing: true,
           // #15717 — l'état du COMPTE : composé en `accountClosed`, jamais servi tel quel.
-          isActive: true
+          isActive: true,
+          // #26479 — l'activité du COMPTE : lue par `participantActivity`, jamais servie tel quel.
+          isOnline: true,
+          lastActiveAt: true
         }
       }
     }

@@ -22,7 +22,13 @@ import { ciDemandsRedisServer as inCi } from './redis-server-suite';
 
 const { PrismaClient } = require(path.resolve(__dirname, '../../../../../packages/shared/prisma/client/index.js')) as typeof import('@meeshy/shared/prisma/client');
 
-export const realPrisma = (url: string) => new PrismaClient({ datasources: { db: { url } }, log: [] });
+/**
+ * Prisma ferme une transaction au bout de 5 s ; une machine de CI chargée s'est figée 11,8 s, et l'envoi testé a rendu
+ * une panne. Ces suites prouvent ce que deux écritures simultanées laissent en base, pas la vitesse de la machine.
+ */
+const PATIENT = { timeout: 60_000, maxWait: 60_000 } as const;
+
+export const realPrisma = (url: string) => new PrismaClient({ datasources: { db: { url } }, log: [], transactionOptions: PATIENT });
 
 export type MongodSuiteVerdict = { readonly kind: 'run' } | { readonly kind: 'skip' | 'fail'; readonly reason: string };
 
@@ -99,3 +105,29 @@ export async function startReplicaSet(): Promise<ReplicaSet> {
   }
   return { url: (database) => `mongodb://127.0.0.1:${port}/${database}?replicaSet=rs0`, stop };
 }
+
+type ProfiledCount = 'docsExamined' | 'nreturned';
+
+const countedBy = (count: ProfiledCount) => async (
+  prisma: Pick<ReturnType<typeof realPrisma>, '$runCommandRaw'>,
+  run: () => Promise<unknown>,
+): Promise<Readonly<Record<string, number>>> => {
+  await prisma.$runCommandRaw({ profile: 0 });
+  await prisma.$runCommandRaw({ drop: 'system.profile' }).catch(() => undefined);
+  await prisma.$runCommandRaw({ profile: 2 });
+  await run();
+  await prisma.$runCommandRaw({ profile: 0 });
+  const { cursor } = await prisma.$runCommandRaw({ find: 'system.profile', projection: { ns: 1, [count]: 1 }, batchSize: 5_000 }) as unknown as {
+    readonly cursor: { readonly firstBatch: ReadonlyArray<{ readonly ns: string } & { readonly [name in ProfiledCount]?: number }> };
+  };
+  return cursor.firstBatch.reduce<Record<string, number>>((total, operation) => {
+    const collection = operation.ns.slice(operation.ns.indexOf('.') + 1);
+    return { ...total, [collection]: (total[collection] ?? 0) + (operation[count] ?? 0) };
+  }, {});
+};
+
+/** Les documents que MongoDB examine pendant `run`, par collection : le coût d'une lecture, que la machine soit chargée ou non. */
+export const examinedBy = countedBy('docsExamined');
+
+/** Les documents que MongoDB REND pendant `run`, par collection : ce que le processus reçoit et décode. */
+export const returnedBy = countedBy('nreturned');

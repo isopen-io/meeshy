@@ -57,8 +57,9 @@ export function useThreadReadingMode(params: {
    * n'en lit que `.id`, ici même. */
   readonly conversation: Conversation | undefined;
   readonly isAnonymous: boolean;
+  readonly nothingToSummarize?: boolean;
 }): ThreadReadingModeState {
-  const { store, scope, conversation, isAnonymous } = params;
+  const { store, scope, conversation, isAnonymous, nothingToSummarize = false } = params;
 
   const [openedAt] = useState(() => new Date());
   /**
@@ -92,8 +93,9 @@ export function useThreadReadingMode(params: {
         // (`ConversationView.swift:569`) — MÊME champ que celui affiché par
         // l'en-tête (« N participants »).
         memberCount: conversation?.memberCount ?? null,
+        nothingToSummarize,
       }),
-    [conversation, lastOpenedAt, openedAt, stickyMode, isAnonymous],
+    [conversation, lastOpenedAt, openedAt, stickyMode, isAnonymous, nothingToSummarize],
   );
   const readingCapabilities = useMemo(
     () =>

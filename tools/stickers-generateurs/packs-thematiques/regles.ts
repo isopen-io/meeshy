@@ -46,7 +46,7 @@ export const FAIT_MAIN: Readonly<Record<string, string>> = {
   lieu: 'main-lieux', distance: 'main-lieux', monument: 'main-lieux',
   meteo: 'main-meteo', temperature: 'main-meteo', saison: 'main-meteo',
   fetes: 'main-fetes', evenement: 'main-fetes', fete: 'main-fetes',
-  mois: 'main-calendrier', journee: 'main-calendrier',
+  mois: 'main-calendrier', jour: 'main-calendrier', journee: 'main-calendrier',
 };
 
 /** Moqueurs : la catégorie nomme le thème ; moquerie et mort de rire se partagent encore par style (`s`). */

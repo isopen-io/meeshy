@@ -31,6 +31,7 @@ struct BubbleFooter: View, Equatable {
     @Environment(\.bubbleSenderMoodTap) private var senderMoodTap
     @Environment(\.bubbleSkin) private var skin
     @Environment(\.pendingUploadProgress) private var pendingUpload
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     static func == (lhs: BubbleFooter, rhs: BubbleFooter) -> Bool {
         lhs.model == rhs.model && lhs.style == rhs.style && lhs.isDark == rhs.isDark
@@ -124,7 +125,7 @@ struct BubbleFooter: View, Equatable {
                             .font(.footnote.weight(.semibold))
                             .lineLimit(1)
                         roleBadge(sender.role)
-                        metaLeading
+                        if !markTakesItsLine { metaLeading }
                         Spacer(minLength: 4)
                         metaTrailing
                     }
@@ -134,6 +135,15 @@ struct BubbleFooter: View, Equatable {
                             .foregroundStyle(metaColor.opacity(MeeshyOpacity.intense))
                             .lineLimit(1)
                     }
+                    if markTakesItsLine { metaLeading }
+                }
+            }
+        } else if markTakesItsLine {
+            VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+                metaLeading
+                HStack(spacing: MeeshySpacing.xs) {
+                    Spacer(minLength: 4)
+                    metaTrailing
                 }
             }
         } else {
@@ -144,6 +154,10 @@ struct BubbleFooter: View, Equatable {
             }
         }
     }
+
+    /// Aux tailles d'accessibilité, la marque prend sa ligne : à côté de l'heure et des coches, son verbe se coupait
+    /// (#26430).
+    private var markTakesItsLine: Bool { typeSize.isAccessibilitySize && model.translation != .none }
 
     // MARK: - Overlay style (image / carousel / video)
 
@@ -167,36 +181,17 @@ struct BubbleFooter: View, Equatable {
 
     // MARK: - Shared element groups
 
-    /// Leading affordances: translate controller + language flags.
-    ///
-    /// **Ordre voulu** : le bouton translate `🌐` vient TOUJOURS EN PREMIER
-    /// (position stable), suivi des drapeaux disponibles à sa droite. Cette
-    /// disposition garantit qu'un utilisateur retrouve le contrôleur exactement
-    /// au même endroit, qu'une traduction existe déjà ou non — il peut donc
-    /// systématiquement demander une autre langue sans devoir repérer un
-    /// bouton qui se déplace selon le nombre de drapeaux. Avant ce changement
-    /// les drapeaux occupaient le leading et poussaient le translate, ce qui
-    /// rendait l'affordance instable.
+    /// « Voir en français », « Voir l'original » (#26314) : la même place, que la version existe déjà ou qu'elle se demande.
     @ViewBuilder
     private var metaLeading: some View {
-        // #7599 / #7620 — l'icône n'est la porte vers la demande que là où
-        // AUCUN drapeau ne dit déjà la traduction. La règle est celle du
-        // MODÈLE : la vue ne la redécide pas à partir du seul rappel.
-        if model.showsTranslateGlyph, let onTranslate = actions.onTranslate {
-            Button(action: { onTranslate() }) {
-                Image(systemName: "translate")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(MeeshyColors.indigo400)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "bubble.footer.translation.request", defaultValue: "Demander la traduction", bundle: .main))
-        }
-        if !model.flags.isEmpty {
-            HStack(spacing: MeeshySpacing.xxs) {
-                ForEach(model.flags, id: \.code) { flag in
-                    footerFlagPill(flag)
-                }
-            }
+        if let onToggle = actions.onToggleTranslation {
+            TranslationActionMark(
+                action: model.translation, listens: model.listensToTranslation, tint: model.isMe ? skin.ink(MeeshyOpacity.intense) : readColor,
+                statusInk: model.isMe ? skin.sentInk.color : nil,
+                onToggle: onToggle, onExplore: actions.onExploreTranslation
+            )
+            // La bulle est un seul élément : ses actions nommées disent ce geste (`TranslationAccessibilityActions`).
+            .accessibilityHidden(true)
         }
     }
 
@@ -296,22 +291,6 @@ struct BubbleFooter: View, Equatable {
             } else {
                 check
             }
-        }
-    }
-
-    /// Le pied de bulle sert la MÊME puce que le fil, le détail, les
-    /// commentaires, la story et les reels — `LanguageFlagChip`, en registre
-    /// `.compact`.
-    ///
-    /// Ce que le registre préserve de la version qui vivait ici : un `Button`
-    /// (et non un `onTapGesture`, dont le tap serait avalé par le
-    /// `.simultaneousGesture(LongPressGesture(0.35))` que `BubbleSwipeContainer`
-    /// pose sur la bulle), un `contentShape` À L'INTÉRIEUR du label, et la cible
-    /// de 22 pt qui tient même quand le drapeau est inactif — sans soulignement,
-    /// le `VStack` retomberait à ~12 pt.
-    private func footerFlagPill(_ flag: FooterFlag) -> some View {
-        LanguageFlagChip(code: flag.code, isActive: flag.isActive, metrics: .compact) {
-            actions.onFlagTap?(flag.code)
         }
     }
 

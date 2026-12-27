@@ -14,6 +14,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -81,10 +82,10 @@ async function buildApp(blocks: Blocks, opts: { readonly blocksRead?: 'ok' | 'th
   if (opts.blocksRead === 'throws') findUnique.mockRejectedValue(new Error('mongo down'));
   const prisma = {
     post: { findFirst: jest.fn<any>(async () => null) },
-    user: {
+    user: withBlockRawRead({
       findUnique,
       findMany: jest.fn<any>(async () => blocks.blockers.map((id) => ({ id }))),
-    },
+    }),
   } as unknown as Parameters<typeof registerCoreRoutes>[1];
   const auth = async (req: FastifyRequest) => {
     (req as unknown as { authContext: unknown }).authContext = {

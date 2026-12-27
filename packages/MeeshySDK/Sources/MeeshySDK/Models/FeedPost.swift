@@ -121,6 +121,9 @@ public struct FeedPost: Identifiable, Sendable {
     /// celui que le menu ⋯ bascule. La règle effective, qui compte aussi la
     /// publication republiée, est `commentsClosed`.
     public var commentsDisabled: Bool = false
+    /// L'auteur permet de garder le RENDU de CE post (#22821). `false` par défaut, et toujours sur une
+    /// republication, dont la permission se lit sur `repost.allowKeeping`.
+    public var allowKeeping: Bool = false
 
     /// Story canvas payload (`StoryEffects`) when this post is a story. `nil`
     /// for normal posts. Mirrors `RepostContent.storyEffects`. Carried on the
@@ -264,7 +267,7 @@ extension FeedPost: Codable {
         case originalLanguage, translations, translatedContent
         case storyEffects, storyEffectsUndecodable, audioUrl, location, mentions
         case visibility, visibilityUserIds, trackedLinkMap, viewerPoints, authorRing
-        case commentsDisabled, copiesEphemeralSource
+        case commentsDisabled, copiesEphemeralSource, allowKeeping
     }
 
     public init(from decoder: Decoder) throws {
@@ -327,6 +330,7 @@ extension FeedPost: Codable {
         viewerPoints = try? c.decodeIfPresent(Int.self, forKey: .viewerPoints)
         authorRing = try? c.decodeIfPresent(ServedProfileDecorItem.self, forKey: .authorRing)
         commentsDisabled = (try? c.decodeIfPresent(Bool.self, forKey: .commentsDisabled)) ?? false
+        allowKeeping = (try? c.decodeIfPresent(Bool.self, forKey: .allowKeeping)) ?? false
         copiesEphemeralSource = (try? c.decodeIfPresent(Bool.self, forKey: .copiesEphemeralSource)) ?? false
         let stableId = authorId.isEmpty ? author : authorId
         authorColor = DynamicColorGenerator.colorForPost(authorId: stableId, type: type, originalLanguage: originalLanguage)
@@ -378,6 +382,7 @@ extension FeedPost: Codable {
         try c.encodeIfPresent(viewerPoints, forKey: .viewerPoints)
         try c.encodeIfPresent(authorRing, forKey: .authorRing)
         if commentsDisabled { try c.encode(commentsDisabled, forKey: .commentsDisabled) }
+        if allowKeeping { try c.encode(allowKeeping, forKey: .allowKeeping) }
         if copiesEphemeralSource { try c.encode(true, forKey: .copiesEphemeralSource) }
     }
 }

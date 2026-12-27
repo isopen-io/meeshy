@@ -103,6 +103,7 @@ class KernelDepositorTest {
         val item = incoming()
         rig.gateway.uploadsToDrop = 1
         assertThat(rig.deposit(item)).isEqualTo(KernelDepositOutcome.Stopped(KernelProblem.GENERIC))
+        assertThat(item.mayBeKept).isFalse()
         val seal = rig.gateway.items.single().depositSeal
 
         assertThat(rig.deposit(item)).isEqualTo(KernelDepositOutcome.Kept)
@@ -118,10 +119,12 @@ class KernelDepositorTest {
         val item = incoming()
         rig.gateway.commitAnswersToDrop = 1
         assertThat(rig.deposit(item)).isEqualTo(KernelDepositOutcome.Stopped(KernelProblem.GENERIC))
+        assertThat(item.mayBeKept).isTrue()
         rig.gateway.tape.clear()
 
         assertThat(rig.deposit(item)).isEqualTo(KernelDepositOutcome.Kept)
 
+        assertThat(item.mayBeKept).isFalse()
         assertThat(rig.gateway.tape).containsExactly("POST me/kernel/deposits $BODY")
         assertThat(rig.gateway.items).hasSize(1)
     }

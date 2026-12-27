@@ -3,6 +3,8 @@ import { ACTIVE_MEMBER_LISTING_LIMIT } from '@meeshy/shared/utils/member-visibil
 import { getPresenceVisibilityService, type PresenceViewer } from '../../services/PresenceVisibilityService';
 import { isGlobalAdmin } from '@meeshy/shared/types/role-types';
 import { presenceFor } from '../users/presence-gate';
+import { participantActivity } from '@meeshy/shared/utils/participant-helpers';
+import { onlineAccountsWhere, onlineMembersWhere } from '../../services/conversations/onlineMembers';
 import { participantListUserSelect } from './utils/participant-projection';
 import { sliceByIdCursor } from '../../utils/pagination';
 
@@ -54,10 +56,16 @@ export async function onlineOnlyScope(prisma: PrismaClient, viewer: PresenceView
 const withinOnlineOnlyScope = (scope: OnlineOnlyScope, userId: string | null | undefined): boolean =>
   scope === 'everyone' || (!!userId && scope.has(userId));
 
-export const onlineOnlyWhere = (scope: OnlineOnlyScope) => ({
-  isOnline: true,
-  ...(scope === 'everyone' ? {} : { userId: { in: [...scope] } })
-});
+/** La clause « en ligne », posée sur les seuls comptes que le lecteur a le droit de connaître. */
+export const onlineOnlyWhere = (prisma: PrismaClient, conversationId: string, scope: OnlineOnlyScope) =>
+  scope === 'everyone' ? onlineMembersWhere(prisma, conversationId) : onlineAccountsWhere(prisma, [...scope]);
+
+/** Le compte imbriqué sans son activité : elle ne sort que par la porte, au niveau du participant. */
+export function withoutAccountActivity<U extends object>(user: U | null | undefined): Omit<U, 'isOnline' | 'lastActiveAt'> | null {
+  if (!user) return null;
+  const { isOnline: _online, lastActiveAt: _lastSeen, ...account } = user as U & { isOnline?: unknown; lastActiveAt?: unknown };
+  return account;
+}
 
 /**
  * Une page filtrée « en ligne » ne contient que ce qu'elle SERT en ligne.
@@ -146,7 +154,7 @@ export async function loadMostActiveParticipants(options: {
   const searchTerm = filters.search?.trim().toLowerCase() ?? '';
   const filtered = ordered.filter(
     (p) =>
-      (!filters.onlineOnly || (p.isOnline && withinOnlineOnlyScope(filters.onlineOnly, p.userId))) &&
+      (!filters.onlineOnly || (participantActivity(p).isOnline && withinOnlineOnlyScope(filters.onlineOnly, p.userId))) &&
       (!filters.role || (p.role ?? '').toLowerCase() === filters.role.toLowerCase()) &&
       (!searchTerm || (p.displayName ?? '').toLowerCase().includes(searchTerm))
   );
@@ -157,6 +165,10 @@ export async function loadMostActiveParticipants(options: {
   const { page, hasMore, nextCursor } = sliceByIdCursor(filtered, cursor, pageLimit);
   return { participants: page, hasMore, nextCursor };
 }
+
+type AccountActivity = { isOnline: boolean | null; lastActiveAt: Date | null };
+/** Une participation à servir. Le compte y est requis : c'est lui qui dit l'activité d'un inscrit (#26479). */
+export type ServedParticipation = AccountActivity & { userId: string | null; user: AccountActivity | null };
 
 /**
  * La PORTE DE PRÉSENCE posée sur des lignes de participation DÉJÀ lues, avant
@@ -178,21 +190,23 @@ export async function loadMostActiveParticipants(options: {
  * une unité nommée, pas dans une fermeture que la prochaine sortie oubliera.
  */
 export async function gateParticipantsPresence<
-  P extends { userId: string | null; isOnline: boolean | null; lastActiveAt: Date | null }
+  P extends ServedParticipation
 >(
   deps: { readonly prisma: PrismaClient; readonly viewer: PresenceViewer },
   participants: readonly P[]
-): Promise<P[]> {
+): Promise<(Omit<P, 'user'> & { user: Omit<NonNullable<P['user']>, 'isOnline' | 'lastActiveAt'> | null })[]> {
   const vis = await getPresenceVisibilityService(deps.prisma).resolveForTargets(
     deps.viewer,
     participants.map((p) => p.userId).filter((uid): uid is string => !!uid)
   );
   return participants.map((p) => {
     const prefs = presenceFor(deps.viewer, vis, p.userId);
+    const activity = participantActivity(p);
     return {
       ...p,
-      isOnline: prefs.showOnline ? p.isOnline : false,
-      lastActiveAt: prefs.showLastSeenTimestamp ? p.lastActiveAt : null,
+      user: withoutAccountActivity(p.user),
+      isOnline: prefs.showOnline ? activity.isOnline : false,
+      lastActiveAt: prefs.showLastSeenTimestamp ? activity.lastActiveAt : null,
     };
   });
 }

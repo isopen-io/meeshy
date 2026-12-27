@@ -30,7 +30,7 @@ import type { PostEngagementSnapshot } from '@meeshy/shared/types/engagement-sca
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { enhancedLogger } from '../../utils/logger-enhanced';
-import { withRetry } from '../MessageMediaConsumptionService';
+import { withRetry } from '../../utils/write-conflict-retry';
 import { creditLivesInPublicationMemory, loadViewerPostPoints } from './viewerPostPoints';
 
 const log = enhancedLogger.child({ module: 'PostPointsRecorder' });

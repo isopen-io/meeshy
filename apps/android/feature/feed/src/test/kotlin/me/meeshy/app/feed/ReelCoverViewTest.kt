@@ -89,8 +89,7 @@ class ReelCoverViewTest {
         val opened = mutableListOf<String>()
         val details = mutableListOf<String>()
         val embed = RepostEmbedPresentation(
-            id = "orig", authorName = "Origen", authorAvatarUrl = null, createdAtIso = null, content = "",
-            isTranslated = false, previewImageUrl = null, extraMediaCount = 0, likeCount = 0, moodEmoji = null,
+            id = "orig", authorName = "Origen", authorAvatarUrl = null, createdAtIso = null, content = "", previewImageUrl = null, extraMediaCount = 0, likeCount = 0, moodEmoji = null,
             isQuote = false, isStory = false, isReel = true, reelCover = ReelCover.Backdrop(isVideo = false),
         )
         compose.setContent { MeeshyTheme { RepostEmbedCell(embed = embed, onOpen = { details += it }, onOpenReel = { opened += it }) } }

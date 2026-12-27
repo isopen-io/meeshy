@@ -15,6 +15,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { CallInitiatedEvent } from '@meeshy/shared/types/video-call';
 import { callInviteDependencies } from '../../../socketio/call-invite-events';
 import type { CallInvitationLifecycle } from '../../../socketio/call-invite-lifecycle';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 const INVITER = '507f1f77bcf86cd799439201';
 const INVITEE = '507f1f77bcf86cd799439202';
@@ -38,9 +39,9 @@ const harness = () => {
     user: { findMany: jest.fn<any>().mockResolvedValue([]) },
     pushToken: { findMany: jest.fn<any>().mockResolvedValue([]) },
   } as unknown as PrismaClient;
-  const io = {
+  const io = withLocalRooms({
     in: jest.fn(() => ({ fetchSockets: jest.fn(async () => []) })),
-  };
+  });
   const deps = callInviteDependencies({
     io: io as never,
     prisma,

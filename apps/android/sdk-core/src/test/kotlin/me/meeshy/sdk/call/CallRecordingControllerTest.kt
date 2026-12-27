@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.call.CallRecordingKind
 import me.meeshy.sdk.model.call.CallRecordingNotice
 import me.meeshy.sdk.model.call.CallRecordingPhase
+import me.meeshy.sdk.model.call.CallRecordingRegime
 import me.meeshy.sdk.model.call.CallRecordingRefusal
 import me.meeshy.sdk.model.call.CallRecordingRequested
 import me.meeshy.sdk.model.call.CallRecordingRules
@@ -109,7 +110,7 @@ class CallRecordingControllerTest {
         val capturer: FakeCapturer = FakeCapturer(),
         val uploader: FakeUploader = FakeUploader(),
         val linker: CallRecordingApi = mockk(),
-        endToEnd: Boolean = false,
+        var endToEnd: Boolean? = false,
         val encryptionGate: CompletableDeferred<Unit>? = null,
     ) {
         var now = 0L
@@ -117,7 +118,7 @@ class CallRecordingControllerTest {
         val controller = CallRecordingController(
             signals, capturer, uploader, linker, { "me" },
             object : CallRecordingEncryptionGate {
-                override suspend fun isEndToEnd(conversationId: String?): Boolean {
+                override suspend fun isEndToEnd(conversationId: String?): Boolean? {
                     encryptionGate?.await()
                     return endToEnd
                 }
@@ -129,7 +130,7 @@ class CallRecordingControllerTest {
     }
 
     private fun TestScope.rig(
-        endToEnd: Boolean = false,
+        endToEnd: Boolean? = false,
         encryptionGate: CompletableDeferred<Unit>? = null,
         build: Rig.() -> Unit = {},
     ) = Rig(scope = this, endToEnd = endToEnd, encryptionGate = encryptionGate).also { build(it) }
@@ -183,6 +184,137 @@ class CallRecordingControllerTest {
         assertThat(rig.controller.state.value.phase).isEqualTo(CallRecordingPhase.Idle)
         assertThat(rig.controller.state.value.notice).isEqualTo(CallRecordingNotice.EndToEndRefused)
         assertThat(rig.signals.requests).isEmpty()
+    }
+
+    @Test
+    fun `an unreadable regime refuses like an end to end one and nothing reaches the gateway`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = rig(endToEnd = null)
+        rig.controller.request(CallRecordingKind.VIDEO)
+        assertThat(rig.controller.state.value.phase).isEqualTo(CallRecordingPhase.Idle)
+        assertThat(rig.controller.state.value.notice).isEqualTo(CallRecordingNotice.EndToEndRefused)
+        assertThat(rig.controller.regime.value).isEqualTo(CallRecordingRegime.Refused)
+        assertThat(rig.signals.requests).isEmpty()
+    }
+
+    @Test
+    fun `verifying the regime says refused before any tap, without asking the gateway`() = runTest(UnconfinedTestDispatcher()) {
+        listOf(true, null).forEach { sealed ->
+            val rig = rig(endToEnd = sealed)
+            rig.controller.verifyRegime()
+            assertThat(rig.controller.regime.value).isEqualTo(CallRecordingRegime.Refused)
+            assertThat(rig.controller.state.value.notice).isNull()
+            assertThat(rig.signals.requests).isEmpty()
+        }
+    }
+
+    @Test
+    fun `a clear conversation opens once read, and is unread until then`() = runTest(UnconfinedTestDispatcher()) {
+        val read = CompletableDeferred<Unit>()
+        val rig = rig(encryptionGate = read)
+        rig.controller.verifyRegime()
+        assertThat(rig.controller.regime.value).isEqualTo(CallRecordingRegime.Unread)
+
+        read.complete(Unit)
+
+        assertThat(rig.controller.regime.value).isEqualTo(CallRecordingRegime.Open)
+    }
+
+    @Test
+    fun `the regime of the conversation left behind is not offered for the new one`() = runTest(UnconfinedTestDispatcher()) {
+        var conversation = "conv"
+        val gates = mapOf("conv" to CompletableDeferred(Unit), "group" to CompletableDeferred<Unit>())
+        val controller = CallRecordingController(
+            FakeSignals(), FakeCapturer(), FakeUploader(), mockk(), { "me" },
+            object : CallRecordingEncryptionGate {
+                override suspend fun isEndToEnd(conversationId: String?): Boolean {
+                    gates.getValue(conversationId!!).await()
+                    return false
+                }
+            },
+            backgroundScope, {}, { File(System.getProperty("java.io.tmpdir")!!) },
+        )
+        controller.host = object : CallRecordingHost {
+            override val recordingCallId = "c1"
+            override val isEstablished = true
+            override val conversationId: String get() = conversation
+        }
+        controller.verifyRegime()
+        assertThat(controller.regime.value).isEqualTo(CallRecordingRegime.Open)
+
+        conversation = "group"
+        controller.verifyRegime()
+
+        assertThat(controller.regime.value).isEqualTo(CallRecordingRegime.Unread)
+    }
+
+    @Test
+    fun `the end of the call forgets the regime that was read`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = rig()
+        rig.controller.verifyRegime()
+
+        rig.controller.callEnded()
+
+        assertThat(rig.controller.regime.value).isEqualTo(CallRecordingRegime.Unread)
+    }
+
+    @Test
+    fun `the end of a call without conversation forgets its refusal too`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig(scope = this, host = FakeHost(conversationId = null), endToEnd = null)
+        rig.controller.verifyRegime()
+        assertThat(rig.controller.regime.value).isEqualTo(CallRecordingRegime.Refused)
+
+        rig.controller.callEnded()
+
+        assertThat(rig.controller.regime.value).isEqualTo(CallRecordingRegime.Unread)
+    }
+
+    @Test
+    fun `a clear answer that comes back after a newer sealed one does not reopen the panel`() = runTest(UnconfinedTestDispatcher()) {
+        val slow = CompletableDeferred<Unit>()
+        val answers = ArrayDeque(listOf<Pair<CompletableDeferred<Unit>?, Boolean?>>(slow to false, null to true))
+        val controller = CallRecordingController(
+            FakeSignals(), FakeCapturer(), FakeUploader(), mockk(), { "me" },
+            object : CallRecordingEncryptionGate {
+                override suspend fun isEndToEnd(conversationId: String?): Boolean? {
+                    val (gate, answer) = answers.removeFirst()
+                    gate?.await()
+                    return answer
+                }
+            },
+            backgroundScope, {}, { File(System.getProperty("java.io.tmpdir")!!) },
+        ).also { it.host = FakeHost() }
+        controller.request(CallRecordingKind.AUDIO)
+        controller.verifyRegime()
+        assertThat(controller.regime.value).isEqualTo(CallRecordingRegime.Refused)
+
+        slow.complete(Unit)
+
+        assertThat(controller.regime.value).isEqualTo(CallRecordingRegime.Refused)
+    }
+
+    @Test
+    fun `a read started before the call ended says nothing about the next call`() = runTest(UnconfinedTestDispatcher()) {
+        val slow = CompletableDeferred<Unit>()
+        val answers = ArrayDeque(listOf<Pair<CompletableDeferred<Unit>?, Boolean?>>(slow to false, null to null))
+        val controller = CallRecordingController(
+            FakeSignals(), FakeCapturer(), FakeUploader(), mockk(), { "me" },
+            object : CallRecordingEncryptionGate {
+                override suspend fun isEndToEnd(conversationId: String?): Boolean? {
+                    val (gate, answer) = answers.removeFirst()
+                    gate?.await()
+                    return answer
+                }
+            },
+            backgroundScope, {}, { File(System.getProperty("java.io.tmpdir")!!) },
+        ).also { it.host = FakeHost() }
+        controller.request(CallRecordingKind.AUDIO)
+        controller.callEnded()
+        controller.verifyRegime()
+        assertThat(controller.regime.value).isEqualTo(CallRecordingRegime.Refused)
+
+        slow.complete(Unit)
+
+        assertThat(controller.regime.value).isEqualTo(CallRecordingRegime.Refused)
     }
 
     @Test

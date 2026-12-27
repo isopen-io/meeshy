@@ -61,6 +61,7 @@ jest.mock('../utils/zmq-helpers', () => ({
 
 // ─── Mock crypto (stable UUIDs in tests) ──────────────────────────────────────
 jest.mock('crypto', () => ({
+  ...(jest.requireActual('crypto') as object),
   randomUUID: jest.fn().mockReturnValue('test-uuid-fixed'),
 }));
 

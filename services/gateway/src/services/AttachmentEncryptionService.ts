@@ -398,7 +398,7 @@ class AttachmentKeyVault {
     try {
       const result = await this.prisma.serverEncryptionKey.updateMany({
         where: {
-          expiresAt: { lt: new Date() },
+          expiresAt: { not: null, lt: new Date() },
           isActive: true,
         },
         data: { isActive: false },

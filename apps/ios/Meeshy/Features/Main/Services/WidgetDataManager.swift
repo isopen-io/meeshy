@@ -188,7 +188,7 @@ final class WidgetDataManager: NotificationWidgetSink {
     /// l'expéditeur. `AuthManager.shared` est un singleton `@MainActor` — la
     /// fermeture est un seam de test, pas une indirection de confort : le
     /// bundle de tests publie dans une suite jetable sans compte connecté.
-    private let preferredContentLanguagesProvider: @MainActor () -> [String]
+    private let preferredContentLanguagesProvider: @MainActor (String) -> [String]
 
     /// Même autorité de présence que la liste de conversations
     /// (`ConversationListView` → `PresenceManager.presenceState(for:)`), et
@@ -219,8 +219,8 @@ final class WidgetDataManager: NotificationWidgetSink {
     init(
         suiteName: String,
         stagingDirectories: [URL]? = nil,
-        preferredContentLanguages: @escaping @MainActor () -> [String] = {
-            ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+        preferredContentLanguages: @escaping @MainActor (String) -> [String] = {
+            ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: $0)
         },
         presenceState: @escaping @MainActor (String) -> PresenceState? = {
             PresenceManager.shared.knownPresenceState(for: $0)
@@ -363,10 +363,6 @@ final class WidgetDataManager: NotificationWidgetSink {
 
     func publishConversations(_ conversations: [MeeshyConversation]) {
         lastPublishedConversations = conversations
-        // Résolu UNE fois par publication : le prisme est une propriété du
-        // lecteur, pas de la conversation, et le relire par ligne ferait 50
-        // reconstructions de tableau pour un résultat identique.
-        let preferredLanguages = preferredContentLanguagesProvider()
         let lockedIds = contentLocksProvider()
         let widgetConversations = conversations
             .sorted { ($0.userState.isPinned ? 0 : 1, $0.lastMessageAt) < ($1.userState.isPinned ? 0 : 1, $1.lastMessageAt) }
@@ -384,7 +380,7 @@ final class WidgetDataManager: NotificationWidgetSink {
                     contactAvatar: conv.type == .group ? "person.3.fill" : "person.circle.fill",
                     lastMessage: hidesContent(of: conv.id, lockedIds: lockedIds)
                         ? ConversationLockedPreviewLine.label
-                        : formatLastMessage(conv, preferredLanguages: preferredLanguages),
+                        : formatLastMessage(conv, preferredLanguages: preferredContentLanguagesProvider(conv.id)),
                     timestamp: conv.lastMessageAt,
                     isUnread: conv.userState.unreadCount > 0,
                     isPinned: conv.userState.isPinned,

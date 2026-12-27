@@ -209,6 +209,13 @@ final class ReadingModeController: ObservableObject {
         ReadingModeSelectionChange.post(conversationId: conversationId)
     }
 
+    /// Le Résumé n'a rien à résumer : le fil s'ouvre, sans rien écrire dans les préférences du lecteur (#26569).
+    func leaveEmptySummary() {
+        guard mode == .summary else { return }
+        decision = Self.landing(decision)
+        mode = decision.mode
+    }
+
     /// Le choix est-il celui de l'orchestrateur (« Automatique ») plutôt
     /// qu'un mode figé par le lecteur ?
     var isAuto: Bool {

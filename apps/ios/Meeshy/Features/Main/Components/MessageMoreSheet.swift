@@ -1,5 +1,4 @@
 import SwiftUI
-import Combine
 import MeeshySDK
 import MeeshyUI
 
@@ -13,7 +12,6 @@ struct MessageMoreSheet: View {
     let conversationId: String
     let sections: [MoreSection]
     var initialItem: MoreItem? = nil
-    var textTranslations: [MessageTranslation] = []
     var transcription: MessageTranscription? = nil
     var translatedAudios: [MessageTranslatedAudio] = []
     var editRevisions: [EditRevision] = []
@@ -39,16 +37,9 @@ struct MessageMoreSheet: View {
     var onImagine: (() -> Void)? = nil
     /// Ajout d'une réaction depuis la vue « Réactions » de « Plus… » (voir + ajouter).
     var onReact: ((String) -> Void)? = nil
-    var onSelectTranslation: ((MessageTranslation?) -> Void)? = nil
-    var onSelectAudioLanguage: ((String?) -> Void)? = nil
+    /// « Traduire » : la feuille de traduction s'ouvre une fois celle-ci partie (#26314).
+    var onTranslate: (() -> Void)? = nil
     var onReport: ((String, String?) -> Void)? = nil
-    /// See `MessageLanguageDetailView` — ViewModel-owned in-flight state so
-    /// the "Traduire" loader survives this sheet being dismissed/reopened.
-    var translatingTextLanguages: Set<String> = []
-    var translatingAudioLanguages: Set<String> = []
-    var translationRequestFailedPublisher: AnyPublisher<ConversationViewModel.TranslationRequestFailure, Never>? = nil
-    var onRequestTextTranslation: ((_ targetLanguage: String, _ sourceLanguage: String) -> Void)? = nil
-    var onRequestAudioTranslation: ((_ targetLanguage: String, _ attachmentId: String) -> Void)? = nil
     /// Chiffrée de bout en bout (#11214) : la feuille DIT pourquoi la
     /// traduction et la transcription par le serveur n'y figurent pas.
     var serverFeaturesAbsent: Bool = false
@@ -65,6 +56,7 @@ struct MessageMoreSheet: View {
     @State private var showDeleteMediaConfirm = false
     /// L'atelier « Imager » s'ouvre quand cette feuille est PARTIE, pas après un délai deviné (#25966).
     @State private var opensImager = false
+    @State private var opensTranslation = false
 
     private var theme: ThemeManager { ThemeManager.shared }
     private var isDark: Bool { colorScheme == .dark }
@@ -115,9 +107,9 @@ struct MessageMoreSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .onDisappear {
-            guard opensImager else { return }
-            opensImager = false
-            onImagine?()
+            if opensImager { onImagine?() }
+            if opensTranslation { onTranslate?() }
+            (opensImager, opensTranslation) = (false, false)
         }
         .onAppear {
             if let initialItem, isExploration(initialItem) { selectedItem = initialItem }
@@ -172,7 +164,7 @@ struct MessageMoreSheet: View {
     // MARK: - Close Button (Liquid Glass, haut-droite)
 
     /// Bouton de fermeture en cercle Liquid Glass, aligné en HAUT À DROITE —
-    /// même chrome que le « X » des vues de détail (`MessageLanguageDetailView`,
+    /// même chrome que le « X » des vues de détail (`MessageTranscriptionDetailView`,
     /// composer story) et le « Close » du sheet réactions. Glyphe nu dans un
     /// cercle verre. Remplace l'ancienne capsule « Annuler » du bas. Ferme la feuille.
     private var closeButton: some View {
@@ -292,6 +284,9 @@ struct MessageMoreSheet: View {
         } else if item == .imager {
             opensImager = true
             dismiss()
+        } else if item == .language {
+            opensTranslation = true
+            dismiss()
         } else if item == .forward || item == .keepInKernel {
             // La feuille d'envoi (#25346) ou celle du Kernel (#26055) se présente APRÈS la fermeture de
             // celle-ci : deux feuilles ne se présentent pas à la fois.
@@ -386,8 +381,8 @@ struct MessageMoreSheet: View {
         // `pinSticker`/`unpinSticker` FONT et ferment, comme leurs voisins :
         // épingler une décoration n'ouvre rien à explorer.
         case .reply, .forward, .thread, .media, .pin, .unpin, .star, .unstar,
-             .pinSticker, .unpinSticker, .delete, .edit, .copy, .imager, .keepInKernel: return false
-        case .views, .reactions, .language, .transcription, .sentiment, .history, .report: return true
+             .pinSticker, .unpinSticker, .delete, .edit, .copy, .imager, .keepInKernel, .language: return false
+        case .views, .reactions, .transcription, .sentiment, .history, .report: return true
         }
     }
 
@@ -460,13 +455,6 @@ struct MessageMoreSheet: View {
     @ViewBuilder
     private func destination(for item: MoreItem) -> some View {
         switch item {
-        case .language:
-            MessageLanguageDetailView(message: message,
-                textTranslations: textTranslations, transcription: transcription, translatedAudios: translatedAudios,
-                onSelectTranslation: onSelectTranslation, onSelectAudioLanguage: onSelectAudioLanguage,
-                translatingTextLanguages: translatingTextLanguages, translatingAudioLanguages: translatingAudioLanguages,
-                translationRequestFailedPublisher: translationRequestFailedPublisher,
-                onRequestTextTranslation: onRequestTextTranslation, onRequestAudioTranslation: onRequestAudioTranslation)
         case .views:
             MessageViewsDetailView(message: message, contactColor: contactColor, conversationId: conversationId)
         case .reactions:
@@ -481,7 +469,7 @@ struct MessageMoreSheet: View {
         case .report:
             MessageReportDetailView(onReport: { onReport?($0, $1); dismiss() }, onDismiss: { dismiss() })
         case .reply, .forward, .thread, .media, .pin, .unpin, .star, .unstar,
-             .pinSticker, .unpinSticker, .delete, .edit, .copy, .imager, .keepInKernel:
+             .pinSticker, .unpinSticker, .delete, .edit, .copy, .imager, .keepInKernel, .language:
             EmptyView()
         }
     }

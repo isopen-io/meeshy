@@ -32,7 +32,7 @@ import { OPEN_HISTORY_READER, openHistoryPrisma } from '../../../__tests__/helpe
 import { describe, it, expect } from '@jest/globals';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { admitAttachmentReply } from '../attachmentReplySnapshot';
+import { admitAttachmentReply } from '../attachmentReplyAdmission';
 
 const CONVERSATION = '507f1f77bcf86cd799439011';
 const MESSAGE = '507f1f77bcf86cd799439022';
@@ -137,8 +137,11 @@ describe('une citation dont l’identifiant est malformé (#22270)', () => {
 describe('les trois transports d’envoi citent la loi de citation (#22270)', () => {
   const source = (relative: string): string => readFileSync(join(__dirname, '../../..', relative), 'utf8');
 
-  it('la route REST appelle `admitAttachmentReply`', () => {
-    expect(source('routes/conversations/messages-send.ts')).toContain('await admitAttachmentReply(prisma, {');
+  it('la route REST hérite de la loi en remettant la citation à `handleMessage` (#26466)', () => {
+    const route = source('routes/conversations/messages-send.ts');
+    expect(route).toMatch(/const messageRequest = \{[^}]*\breplyToId,/);
+    expect(route).toMatch(/^\s+attachmentReplyTo,$/m);
+    expect(route).toContain('messagingService.handleMessage(');
   });
 
   it('le pipeline socket l’appelle aussi — `MessagingService.handleMessage`', () => {

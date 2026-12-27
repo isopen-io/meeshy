@@ -90,7 +90,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
 }
 
 // Double Socket.IO chaînable : `to()` se rend lui-même, donc
-// `io.to(a).to(b).emit(e, p)` enregistre les DEUX rooms dans `to.mock.calls` et
+// `io.to([a, b]).emit(e, p)` enregistre les DEUX rooms dans `to.mock.calls` et
 // l'émission unique dans `emit.mock.calls` — la forme exacte
 // qu'`emitToConversationParticipants` produit.
 function makeMockIO() {
@@ -106,7 +106,7 @@ function makeMockIO() {
 /** Les rooms nommées pour un événement donné, dans l'ordre du chaînage. */
 function roomsFor(io: ReturnType<typeof makeMockIO>, event: string): string[] {
   return io.emit.mock.calls.some(([e]: any[]) => e === event)
-    ? io.to.mock.calls.map(([room]: any[]) => room as string)
+    ? (io.to.mock.calls.flat(2) as string[])
     : [];
 }
 

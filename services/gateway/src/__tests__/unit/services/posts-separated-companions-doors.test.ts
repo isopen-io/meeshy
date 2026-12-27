@@ -6,10 +6,12 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import { PostFeedService } from '../../../services/PostFeedService';
 import { chargerPostsParHashtag } from '../../../routes/posts/hashtag';
 import { chargerPostsProches } from '../../../routes/posts/nearby';
+import { topCommentsDouble } from '../../helpers/top-comments-double';
 
 const VIEWER = '507f1f77bcf86cd799439001';
 const AUTHOR = '507f1f77bcf86cd799439002';
@@ -34,19 +36,21 @@ const servedPost = (id: string) => ({
   repostOf: { id: `src-${id}`, content: 'source bloquée', author: person(BLOCKER), postMentions: [] },
 });
 
-function prismaServing(posts: unknown[]) {
+function prismaServing(posts: ReturnType<typeof servedPost>[]) {
+  const { aggregateRaw, postComment } = topCommentsDouble(() => posts);
   return {
-    post: { findMany: jest.fn<any>(async () => posts) },
+    post: { findMany: jest.fn<any>(async () => posts), aggregateRaw },
+    postComment,
     postReaction: { findMany: jest.fn<any>(async () => []) },
     postBookmark: { findMany: jest.fn<any>(async () => []) },
     community: { findFirst: jest.fn<any>(async () => ({ isPrivate: false, createdBy: 'creator-1' })) },
     communityMember: { findFirst: jest.fn<any>(async () => ({ id: 'm1' })), findMany: jest.fn<any>(async () => []) },
     hashtag: { findUnique: jest.fn<any>(async () => ({ id: 'h1' })) },
     postHashtag: { findMany: jest.fn<any>(async () => [{ postId: 'p1' }]) },
-    user: {
+    user: withBlockRawRead({
       findUnique: jest.fn<any>(async () => ({ blockedUserIds: [BLOCKED] })),
       findMany: jest.fn<any>(async () => [{ id: BLOCKER }]),
-    },
+    }),
   };
 }
 
@@ -104,7 +108,7 @@ describe('#16894 — ce qui voyage avec un post, par porte', () => {
 
   it('les favoris : une lecture du blocage pour le filtre ET le post servi', async () => {
     const prisma = {
-      ...prismaServing([]),
+      ...prismaServing([servedPost('p1')]),
       friendRequest: { findMany: jest.fn<any>(async () => []) },
       participant: { findMany: jest.fn<any>(async () => []) },
       userRelation: { findMany: jest.fn<any>(async () => []), findUnique: jest.fn<any>(async () => null) },

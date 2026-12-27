@@ -12,16 +12,19 @@ import {
   ONBOARDING_QUERY_KEY,
   ONBOARDING_STEPS,
   onboardingQueryOptions,
+  onboardingStaleTime,
+  rereadsOnboardingOnMount,
   type OnboardingDeps,
   type OnboardingState,
   type OnboardingStepId,
 } from '@/lib/api/onboarding';
+import { sincePageOpened } from '@/lib/api/page-age';
 import { MY_PROFILE_QUERY_KEY, type MyProfile, type ProfileImageKind } from '@/lib/api/profile';
 import { appProfileActionDeps } from '@/lib/api/profile-action-deps';
 import { performProfileEdit } from '@/lib/api/profile-actions';
 import { retrySendAction, sendAction } from '@/lib/api/query';
 import { appQueryClient } from '@/lib/api/query-client';
-import { fetchEngagementProgress, loadEngagementProgress } from '@/lib/api/engagement';
+import { ambientEngagementQueryOptions, fetchEngagementProgress, loadEngagementProgress } from '@/lib/api/engagement';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
 import { translate } from '@/lib/i18n-catalog';
@@ -129,6 +132,8 @@ export type OnboardingScreenDeps = {
    * « +N » en sont des écarts (#7908) : aucun barème local ne les chiffre.
    */
   readonly readScore: () => Promise<number | null>;
+  /** Le score à l'ENTRÉE du parcours : celui que la page a déjà lu, s'il y en a un. */
+  readonly readEntryScore: () => Promise<number | null>;
   /** L'échelonnement de la relecture après un geste (`credit.ts`) ; les témoins passent `[0]`. */
   readonly creditDelays?: readonly number[];
   /** Renvoie le lien de vérification à l'adresse du compte (#7907) — `true` quand il est parti. */
@@ -186,6 +191,16 @@ export const defaultOnboardingScreenDeps: OnboardingScreenDeps = {
     if (!result.ok) return null;
     const { level, streak, badgesEarned } = result.data;
     return { points: level.value, level: level.level, streakDays: streak.currentDays, badges: badgesEarned };
+  },
+  /* À l'ENTRÉE, le score est celui que la barre du joueur vient de lire : même requête, même cache (#26652). Après un
+     geste, le crédit s'écrit derrière l'accusé : seule une lecture neuve le voit bouger. */
+  readEntryScore: async () => {
+    if (apiDeps.source === 'fixtures') return null;
+    try {
+      return (await appQueryClient.fetchQuery({ ...ambientEngagementQueryOptions(apiDeps), staleTime: sincePageOpened(), retry: false })).level.value;
+    } catch {
+      return null;
+    }
   },
   readScore: async () => {
     if (apiDeps.source === 'fixtures') return null;
@@ -306,8 +321,9 @@ export function OnboardingJourney({
   const viewerKey = viewer.id ?? 'anonyme';
   /* Relu à CHAQUE ouverture (#7910) : le cache persisté ouvre l'écran tout de
      suite, mais ce qui a changé ailleurs — une demande acceptée, l'adresse
-     vérifiée — doit rattraper la carte, pas attendre cinq minutes. */
-  const query = useQuery({ ...onboardingQueryOptions(deps.api), refetchOnMount: 'always' }, deps.queryClient);
+     vérifiée — doit rattraper la carte, pas attendre cinq minutes. L'état que
+     l'atterrissage vient de lire, ou un parcours fini, ne repart pas (#26652). */
+  const query = useQuery({ ...onboardingQueryOptions(deps.api), staleTime: onboardingStaleTime, refetchOnMount: rereadsOnboardingOnMount }, deps.queryClient);
   const state = query.data;
 
   const [progress, setProgressState] = useState<JourneyProgress>(() => deps.progress.read(viewerKey));
@@ -372,10 +388,10 @@ export function OnboardingJourney({
     [deps.readScore, deps.creditDelays, setProgress, celebrate],
   );
   const syncScore = useCallback(() => {
-    void deps.readScore().then((score) => {
+    void deps.readEntryScore().then((score) => {
       if (score !== null && alive.current) setProgress((current) => withScore(current, score));
     });
-  }, [deps.readScore, setProgress]);
+  }, [deps.readEntryScore, setProgress]);
 
   /* « Montre-toi » (#17237) ne se propose pas à un compte qui a DÉJÀ photo ET
      bannière — miroir d'iOS (`hasProfileImages`), filet face à une passerelle

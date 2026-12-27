@@ -3,11 +3,13 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { Prisma } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { SecuritySanitizer } from '../../utils/sanitize';
-import { sendSuccess, sendInternalError, sendNotFound, sendBadRequest } from '../../utils/response';
+import { sendSuccess, sendInternalError, sendNotFound, sendBadRequest, sendConflict } from '../../utils/response';
 import { BroadcastTranslationService } from '../../services/admin/broadcast-translation.service';
 import { broadcastTargetLanguages } from '../../jobs/broadcast-recipients';
 import { BroadcastSenderJob } from '../../jobs/broadcast-sender';
 import { BroadcastInAppSenderJob } from '../../jobs/broadcast-inapp-sender';
+import { claimEmailSend, claimInAppSend, isPreparable, markReadyUnlessStarted } from '../../jobs/broadcast-lifecycle';
+import { servedBroadcast } from '../../jobs/broadcast-progress';
 import { EmailService } from '../../services/EmailService';
 import { activityWindow, buildBroadcastRecipientFilter, emailChannelRecipientConstraint, resolveSystemLanguageVariants, type BroadcastTargeting } from '../../jobs/broadcast-recipients';
 import { normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
@@ -225,7 +227,7 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
         },
       });
 
-      return sendSuccess(reply, broadcast, { statusCode: 201 });
+      return sendSuccess(reply, servedBroadcast(broadcast), { statusCode: 201 });
     } catch (error: unknown) {
       logger.error('Error creating broadcast');
       return sendInternalError(reply, 'Erreur lors de la creation du broadcast');
@@ -260,7 +262,7 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
       ]);
 
       return sendSuccess(reply, {
-        ...broadcast,
+        ...servedBroadcast(broadcast),
         createdBy: people.get(broadcast.createdById) ?? null,
         sentBy: broadcast.sentById ? (people.get(broadcast.sentById) ?? null) : null,
         inAppSentBy: broadcast.inAppSentById ? (people.get(broadcast.inAppSentById) ?? null) : null,
@@ -324,7 +326,7 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
       );
       await tracerDiffusion(request, 'UPDATE_BROADCAST', id, { name: broadcast.name }, changes);
 
-      return sendSuccess(reply, broadcast);
+      return sendSuccess(reply, servedBroadcast(broadcast));
     } catch (error: unknown) {
       logger.error('Error updating broadcast');
       return sendInternalError(reply, 'Erreur lors de la mise a jour du broadcast');
@@ -447,18 +449,17 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
       );
 
       // Save translations to broadcast, set status = READY
-      const updatedBroadcast = await fastify.prisma.adminBroadcast.update({
-        where: { id },
-        data: {
-          translatedSubjects: translations.subjects,
-          translatedBodies: translations.bodies,
-          targetLanguages,
-          totalRecipients: recipientCount,
-          // Une diffusion déjà SENT ou SENDING ne REVIENT pas à READY : la
-          // préparation rafraîchit ses traductions, pas son histoire.
-          ...(broadcast.status === 'DRAFT' || broadcast.status === 'READY' ? { status: 'READY' } : {}),
-        },
-      });
+      // Une diffusion déjà SENT ou SENDING ne REVIENT pas à READY : la
+      // préparation rafraîchit ses traductions, pas son histoire. Le statut se
+      // relit à l'ÉCRITURE, la traduction ayant pu durer plus que l'attente de l'admin.
+      const refreshed = {
+        translatedSubjects: translations.subjects,
+        translatedBodies: translations.bodies,
+        targetLanguages,
+        totalRecipients: recipientCount,
+      };
+      const updatedBroadcast = (isPreparable(broadcast.status) ? await markReadyUnlessStarted(fastify.prisma, id, refreshed) : null)
+        ?? (await fastify.prisma.adminBroadcast.update({ where: { id }, data: refreshed }));
       await tracerDiffusion(request, 'PREVIEW_BROADCAST', id, {
         name: broadcast.name,
         emailRecipients: recipientCount,
@@ -479,7 +480,7 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
           count: g._count,
         })),
         translations,
-        broadcast: updatedBroadcast,
+        broadcast: servedBroadcast(updatedBroadcast),
       });
     } catch (error: unknown) {
       logger.error('Error previewing broadcast');
@@ -512,34 +513,18 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
         return sendBadRequest(reply, 'Le broadcast doit etre en statut READY pour etre envoye. Lancez d\'abord la preview.');
       }
 
-      // Update status to SENDING
-      await fastify.prisma.adminBroadcast.update({
-        where: { id },
-        data: {
-          status: 'SENDING',
-          sentById: adminId,
-          sentAt: new Date(),
-        },
-      });
+      const runId = await claimEmailSend(fastify.prisma, { broadcastId: id, adminId });
+      if (runId === null) {
+        return sendConflict(reply, 'Cette diffusion est deja partie', { code: 'BROADCAST_ALREADY_SENT' });
+      }
 
-      // Audit log
-      await fastify.prisma.adminAuditLog.create({
-        data: {
-          adminId,
-          userId: adminId,
-          action: 'SEND_BROADCAST',
-          entity: 'Broadcast',
-          entityId: id,
-          metadata: JSON.stringify({ name: broadcast.name, subject: broadcast.subject }),
-          ipAddress: request.ip,
-          userAgent: request.headers['user-agent'],
-        },
-      });
+      // Réservé, l'envoi part de toute façon : le journal ne l'arrête pas.
+      await tracerDiffusion(request, 'SEND_BROADCAST', id, { name: broadcast.name, subject: broadcast.subject });
 
       // Launch BroadcastSenderJob fire-and-forget
       const emailService = new EmailService();
       const job = new BroadcastSenderJob(fastify.prisma, emailService);
-      job.execute(id).catch((err: unknown) => {
+      job.execute(id, runId).catch((err: unknown) => {
         logger.error(`Broadcast job failed for id=${id}: ${err instanceof Error ? err.message : 'Unknown error'}`);
       });
 
@@ -573,26 +558,15 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
         return sendBadRequest(reply, 'Les traductions doivent etre pretes (READY ou SENT). Lancez d\'abord la preview.');
       }
 
-      await fastify.prisma.adminBroadcast.update({
-        where: { id },
-        data: { inAppSentById: adminId, inAppSentAt: new Date(), inAppCompletedAt: null, inAppSentCount: 0, inAppFailedCount: 0 },
-      });
+      const runId = await claimInAppSend(fastify.prisma, { broadcastId: id, adminId });
+      if (runId === null) {
+        return sendConflict(reply, 'Une diffusion in-app est deja en cours', { code: 'BROADCAST_INAPP_RUNNING' });
+      }
 
-      await fastify.prisma.adminAuditLog.create({
-        data: {
-          adminId,
-          userId: adminId,
-          action: 'SEND_BROADCAST_INAPP',
-          entity: 'Broadcast',
-          entityId: id,
-          metadata: JSON.stringify({ name: broadcast.name, subject: broadcast.subject }),
-          ipAddress: request.ip,
-          userAgent: request.headers['user-agent'],
-        },
-      });
+      await tracerDiffusion(request, 'SEND_BROADCAST_INAPP', id, { name: broadcast.name, subject: broadcast.subject });
 
       const job = new BroadcastInAppSenderJob(fastify.prisma, fastify.notificationService);
-      job.execute(id).catch((err: unknown) => {
+      job.execute(id, runId).catch((err: unknown) => {
         logger.error(`In-app broadcast job failed for id=${id}: ${err instanceof Error ? err.message : 'Unknown error'}`);
       });
 
@@ -604,7 +578,7 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
   });
 
   // =========================================================================
-  // DELETE /:id - Delete broadcast (DRAFT or READY only)
+  // DELETE /:id - Delete broadcast (DRAFT, READY or FAILED only)
   // =========================================================================
 
   fastify.delete('/:id', {
@@ -624,8 +598,8 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
         return sendNotFound(reply, 'Broadcast non trouve');
       }
 
-      if (!['DRAFT', 'READY'].includes(broadcast.status)) {
-        return sendBadRequest(reply, 'Seuls les broadcasts en statut DRAFT ou READY peuvent etre supprimes');
+      if (!['DRAFT', 'READY', 'FAILED'].includes(broadcast.status)) {
+        return sendBadRequest(reply, 'Seuls les broadcasts en statut DRAFT, READY ou FAILED peuvent etre supprimes');
       }
 
       // Audit log before deletion
@@ -636,7 +610,7 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
           action: 'DELETE_BROADCAST',
           entity: 'Broadcast',
           entityId: id,
-          metadata: JSON.stringify({ name: broadcast.name, subject: broadcast.subject, status: broadcast.status }),
+          metadata: JSON.stringify({ name: broadcast.name, subject: broadcast.subject, status: broadcast.status, sentCount: broadcast.sentCount }),
           ipAddress: request.ip,
           userAgent: request.headers['user-agent'],
         },
@@ -646,7 +620,9 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
         where: { id },
       });
 
-      return sendSuccess(reply, undefined, { message: 'Broadcast supprime' });
+      return sendSuccess(reply, undefined, {
+        message: broadcast.status === 'FAILED' ? 'Broadcast supprime. Des personnes ont peut-etre deja recu cet envoi.' : 'Broadcast supprime',
+      });
     } catch (error: unknown) {
       logger.error('Error deleting broadcast');
       return sendInternalError(reply, 'Erreur lors de la suppression du broadcast');

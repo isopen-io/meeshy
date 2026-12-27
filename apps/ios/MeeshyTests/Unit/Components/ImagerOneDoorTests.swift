@@ -36,8 +36,11 @@ final class ImagerOneDoorTests: XCTestCase {
             return known
         }
 
-        func resolvedMetadata(for urlString: String) async -> LinkMetadata? {
+        private(set) var readings: [LinkPreviewReading] = []
+
+        func resolvedMetadata(for urlString: String, reading: LinkPreviewReading) async -> LinkMetadata? {
             asked.append(urlString)
+            readings.append(reading)
             return resolved
         }
 
@@ -88,6 +91,7 @@ final class ImagerOneDoorTests: XCTestCase {
         let (sut, _, sites) = makeSUT()
         let glimpse = await sut.resolved(Self.site, isEndToEndEncrypted: false)
         XCTAssertEqual(sites.asked, [Self.site])
+        XCTAssertEqual(sites.readings, [.throughMeeshy], "un échange en clair : le site n'apprend rien de l'appareil")
         XCTAssertNil(glimpse.content)
         XCTAssertTrue(glimpse.settled)
     }

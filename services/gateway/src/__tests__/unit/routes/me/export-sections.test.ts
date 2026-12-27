@@ -79,6 +79,10 @@ describe('resolveExportPage', () => {
     expect(resolveExportPage({ limit: '-5', offset: '-1' })).toEqual({ limit: 1, offset: 0 });
   });
 
+  it('atteint les lignes au-delà de la 100 000e : une archive ne s’arrête pas à la borne d’une liste défilante (#26460)', () => {
+    expect(resolveExportPage({ offset: '110000' }).offset).toBe(110_000);
+  });
+
   it('falls back to defaults on unparsable (garbage) values', () => {
     expect(resolveExportPage({ limit: 'not-a-number', offset: 'nope' })).toEqual({ limit: 500, offset: 0 });
   });

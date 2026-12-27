@@ -8,6 +8,7 @@ final class MockMessageSocket: MessageSocketProviding, @unchecked Sendable {
     // MARK: - State
 
     var isConnected: Bool = false
+    var marksDeliveredItself = false
     var connectionState: ConnectionState = .disconnected
     var activeConversationId: String?
 
@@ -54,7 +55,6 @@ final class MockMessageSocket: MessageSocketProviding, @unchecked Sendable {
     let audioTranslationCompleted = PassthroughSubject<AudioTranslationEvent, Never>()
     let audioTranslationFailed = PassthroughSubject<AudioTranslationFailedEvent, Never>()
     let didReconnect = PassthroughSubject<Void, Never>()
-    let connectionRTT = PassthroughSubject<Double, Never>()
     let notificationReceived = PassthroughSubject<SocketNotificationEvent, Never>()
     let conversationNew = PassthroughSubject<ConversationNewEvent, Never>()
     let notificationRead = PassthroughSubject<NotificationReadEvent, Never>()
@@ -106,7 +106,6 @@ final class MockMessageSocket: MessageSocketProviding, @unchecked Sendable {
     var leaveConversationIds: [String] = []
     var typingStartConversationIds: [String] = []
     var typingStopConversationIds: [String] = []
-    var translationRequests: [(messageId: String, targetLanguage: String)] = []
     var liveLocationStartPayloads: [LiveLocationStartPayload] = []
     var liveLocationUpdatePayloads: [LiveLocationUpdatePayload] = []
     var liveLocationStopConversationIds: [String] = []
@@ -201,10 +200,6 @@ final class MockMessageSocket: MessageSocketProviding, @unchecked Sendable {
 
     func emitTypingStop(conversationId: String) {
         typingStopConversationIds.append(conversationId)
-    }
-
-    func requestTranslation(messageId: String, targetLanguage: String) {
-        translationRequests.append((messageId, targetLanguage))
     }
 
     func emitLiveLocationStart(payload: LiveLocationStartPayload) {
@@ -377,7 +372,6 @@ final class MockMessageSocket: MessageSocketProviding, @unchecked Sendable {
         leaveConversationIds.removeAll()
         typingStartConversationIds.removeAll()
         typingStopConversationIds.removeAll()
-        translationRequests.removeAll()
         liveLocationStartPayloads.removeAll()
         liveLocationUpdatePayloads.removeAll()
         liveLocationStopConversationIds.removeAll()

@@ -17,6 +17,12 @@ nonisolated enum LocationAskPermission: Sendable, Equatable {
 protocol LocationAskPositionReading: AnyObject {
     var permission: LocationAskPermission { get }
     func readPosition() async -> LocationAskPosition?
+    /// La dernière position connue de l'appareil si elle a au plus cet âge : rien n'est demandé, rien n'est attendu.
+    func knownPosition(within age: TimeInterval) -> LocationAskPosition?
+}
+
+extension LocationAskPositionReading {
+    func knownPosition(within age: TimeInterval) -> LocationAskPosition? { nil }
 }
 
 /// La lecture réelle, en précision MAXIMALE (la décision du porteur est « exacte »). Elle vit sur le fil principal, où
@@ -64,6 +70,12 @@ final class LocationAskPositionReader: NSObject, LocationAskPositionReading {
             }
         }
         return location.flatMap(Self.position(of:))
+    }
+
+    func knownPosition(within age: TimeInterval) -> LocationAskPosition? {
+        guard permission == .granted, let known = manager.location, known.horizontalAccuracy >= 0,
+              Date().timeIntervalSince(known.timestamp) <= age else { return nil }
+        return Self.position(of: known)
     }
 
     nonisolated static func isUsable(_ location: CLLocation, now: Date) -> Bool {

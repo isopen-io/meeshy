@@ -19,7 +19,8 @@ extension ConversationListViewModel {
             stillOwner: { [weak self] in
                 guard let self, !userId.isEmpty else { return false }
                 return self.currentUserId == userId
-            }
+            },
+            languages: ReaderPrism.requestedLanguages()
         ))
     }
 
@@ -42,14 +43,13 @@ extension ConversationListViewModel {
         }
     }
 
-    /// Retour au premier plan : re-trie la liste en mémoire (retour instantané),
-    /// joue le delta sync (les messages reçus via APNs en arrière-plan remontent
-    /// la liste), puis précharge les premières sur ces lignes à jour (#10572).
-    /// Distinct de `handleForegroundReturn()`, qui ne rafraîchit que les stories.
+    /// L'app redevient active : re-tri en mémoire, relecture du cache, préchargement — sans delta (#26647). Un passage
+    /// inactif → actif (centre de contrôle, Face ID) n'a coupé aucun socket ; un vrai retour est rattrapé par sa
+    /// reconnexion (`ResumeListCatchUp`), qui revient par `conversationsDidChange`. Les stories ont `handleForegroundReturn()`.
     func handleForegroundReactivation() {
         setConversations(conversations)
         Task { [weak self] in
-            await self?.refresh()
+            await self?.reloadFromCache()
             self?.prefetchTopConversationMessages()
         }
     }

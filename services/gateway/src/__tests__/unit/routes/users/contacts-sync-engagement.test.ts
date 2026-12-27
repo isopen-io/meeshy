@@ -6,6 +6,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyRequest } from 'fastify';
 
@@ -39,10 +40,10 @@ async function synchroniser(contacts: unknown[]) {
   app.decorate('prisma', {
     userPreferences: { findMany: jest.fn<any>(async () => []) },
     userPreference: { findMany: jest.fn<any>(async () => []) },
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn<any>().mockResolvedValue([]),
       findUnique: jest.fn<any>().mockResolvedValue({ blockedUserIds: [] }),
-    },
+    }),
     userContact: {
       upsert: jest.fn<any>().mockImplementation(async (args: unknown) => args),
       findMany: jest.fn<any>().mockResolvedValue([]),

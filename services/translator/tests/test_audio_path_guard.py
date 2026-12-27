@@ -23,6 +23,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from fixtures.real_recording import REAL_RECORDING
 from utils.audio_path_guard import (
     AUDIO_PATH_REJECTED,
     ROOTS_ENV,
@@ -49,7 +50,7 @@ def outside(tmp_path):
 
 def _inside(root: Path, name: str = "voice.wav") -> Path:
     audio = root / name
-    audio.write_bytes(b"RIFF0000WAVE")
+    audio.write_bytes(REAL_RECORDING)
     return audio
 
 
@@ -304,7 +305,7 @@ async def test_transcription_still_reads_a_path_under_the_root(root, transcripti
 async def test_transcription_binary_mode_ignores_a_hostile_path_it_does_not_read(root, outside, transcription):
     await transcription.handler._handle_transcription_only_request(
         {"taskId": "t-bin-18628", "messageId": "m1", "attachmentId": "a1",
-         "_audioBinary": b"RIFF0000WAVE", "audioPath": str(outside)}
+         "_audioBinary": REAL_RECORDING, "audioPath": str(outside)}
     )
 
     assert len(transcription.service.calls) == 1

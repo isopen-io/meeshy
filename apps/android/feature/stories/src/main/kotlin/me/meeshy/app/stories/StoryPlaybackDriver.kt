@@ -18,8 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
-import coil.imageLoader
-import coil.request.ImageRequest
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.scene.PrimaryVideoStatus
 import me.meeshy.sdk.model.scene.SceneReadinessKind
@@ -64,10 +62,10 @@ internal fun storyPlaybackCauses(
 ): StoryPlaybackCauses = StoryPlaybackCauses(
     explicitPause = state.isPaused || cover.groupIntro,
     reacting = rail.reactionBarVisible || rail.showFullEmojiPicker || rail.reactionFlight != null,
-    gestureInFlight = dragging || rail.scrubKind != null,
+    gestureInFlight = dragging || rail.scrubbing,
     coveredByScreen = !foreground,
     interrupted = interrupted,
-    engaged = cover.sheet || cover.menu || cover.dialog || cover.composing || cover.reading || rail.languageBarVisible,
+    engaged = cover.sheet || cover.menu || cover.dialog || cover.composing || cover.reading,
     fullscreen = fullscreen,
 )
 

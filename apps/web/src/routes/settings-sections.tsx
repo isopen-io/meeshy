@@ -12,7 +12,7 @@ import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import { GroupedSection, RowIcon, SECTION_BRAND_INK, SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import type { DeviceTranslationSetting } from '@/lib/device-translation/use-device-translation-setting';
 import { translate } from '@/lib/i18n-catalog';
-import { isDeviceTranslationCatalogLoaded, loadDeviceTranslationCatalog, translateDeviceTranslation } from '@/lib/i18n-device-translation-catalog';
+import { translateDeviceTranslation } from '@/lib/i18n-device-translation-catalog';
 import { isLicencesCatalogLoaded, loadLicencesCatalog, translateLicences } from '@/lib/i18n-licences-catalog';
 import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 import { appInstitutionalHref } from '@/lib/institutional-href';
@@ -20,12 +20,14 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { ThemePreference } from '@/lib/scheme';
 import { PROFILE_LANGUAGES_SECTION, SECTION_FOCUS_PARAM } from '@/lib/view/use-section-focus';
 import { PROFILE_TAB_PARAM } from '@/lib/profile/tabs';
-import { MEDIA_PANEL, NOTIFICATIONS_PANEL, PACKS_SEGMENT_PARAM, PACKS_SHOP_SEGMENT, PANEL_PARAM, PRIVACY_PANEL, VOICE_PANEL } from '@/lib/settings/panels';
+import { AGENT_PANEL, MEDIA_PANEL, NOTIFICATIONS_PANEL, PACKS_SEGMENT_PARAM, PACKS_SHOP_SEGMENT, PANEL_PARAM, PRIVACY_PANEL, VOICE_PANEL } from '@/lib/settings/panels';
+import { isAgentCatalogLoaded, translateAgent } from '@/lib/i18n-agent-catalog';
 import { isVoiceRightsCatalogLoaded, translateVoiceRights } from '@/lib/i18n-voice-rights-catalog';
 import { initialsOf } from '@/lib/view/conversation';
 import { Link } from '@/routes/route-table';
 import { loadLicencesPanel, loadPacksPanel, loadSecurityPanel, loadVoletsPanel } from '@/routes/settings-panel-modules';
 import { Chevron, IconOf, OfflineFade, ROW_LINK, RowText, SECTION_ICON, upper, type IconSpec, type SettingsKey } from '@/routes/settings-row-parts';
+import { useDeviceTranslationCatalog } from '@/routes/settings-auto-translation';
 import { SettingsSwitch } from '@/routes/settings-switch';
 import { useMyRing } from '@/lib/profile-decor/my-ring';
 import { impact } from '@/lib/view/haptics';
@@ -249,21 +251,7 @@ function ShopRow({ language }: { readonly language: InterfaceLanguage }) {
 /* LA TRADUCTION SUR L'APPAREIL (#9898) — offerte partout : tout navigateur a un Worker, et le consentement est local.
    Ses libellés vivent hors du catalogue d'interface (`i18n-device-translation-catalog.ts`) : la rangée les attend. */
 function DeviceTranslationRow({ language, toggle }: { readonly language: InterfaceLanguage; readonly toggle: DeviceTranslationSetting }) {
-  const [, setLoadedLanguage] = useState<InterfaceLanguage | null>(null);
-  useEffect(() => {
-    if (isDeviceTranslationCatalogLoaded(language)) return undefined;
-    let live = true;
-    loadDeviceTranslationCatalog(language).then(
-      () => {
-        if (live) setLoadedLanguage(language);
-      },
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [language]);
-  if (!isDeviceTranslationCatalogLoaded(language)) return null;
+  if (!useDeviceTranslationCatalog(language)) return null;
   return (
     <LocalToggleRow
       setting="deviceTranslation"
@@ -320,6 +308,7 @@ export function AppearanceSection({
   interfaceChoice,
   onInterfaceLanguage,
   primaryLanguage,
+  autoTranslation = null,
 }: {
   readonly language: InterfaceLanguage;
   readonly theme: ThemePreference;
@@ -327,6 +316,8 @@ export function AppearanceSection({
   readonly interfaceChoice: InterfaceLanguage | null;
   readonly onInterfaceLanguage: (choice: InterfaceLanguage | null) => void;
   readonly primaryLanguage: string | null;
+  /** « Traduire automatiquement » (#26314), quand la personne a un compte. */
+  readonly autoTranslation?: ReactNode;
 }) {
   const themeLabel = translate(language, 'settings.theme');
   const current = THEME_CHOICES.find((choice) => choice.preference === theme) ?? THEME_CHOICES[0];
@@ -390,6 +381,7 @@ export function AppearanceSection({
         )}
         <Chevron />
       </Link>
+      {autoTranslation}
       <ShopRow language={language} />
     </GroupedSection>
   );
@@ -581,6 +573,7 @@ const panelTitle = (language: InterfaceLanguage, panel: string | null): string |
   if (panel === PRIVACY_PANEL) return translate(language, 'settings.privacy.title');
   if (panel === VOICE_PANEL && isVoiceRightsCatalogLoaded(language)) return translateVoiceRights(language, 'voiceRights.title');
   if (panel === MEDIA_PANEL) return translate(language, 'settings.media');
+  if (panel === AGENT_PANEL && isAgentCatalogLoaded(language)) return translateAgent(language, 'agent.title');
   return undefined;
 };
 

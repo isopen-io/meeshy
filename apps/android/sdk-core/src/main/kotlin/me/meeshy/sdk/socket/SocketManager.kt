@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.meeshy.core.common.IoDispatcher
 import me.meeshy.sdk.call.CallActivityGate
@@ -69,8 +70,8 @@ internal fun SocketLinkState.toConnectionState(): SocketConnectionState = when (
  *
  * Les reconnexions sont PILOTÉES par l'app (miroir de `MessageSocketManager`, iOS) : une coupure décidée par la
  * passerelle ([SocketDisconnectPolicy]) ou une reconstruction sans transport arme l'échelle
- * [SocketReconnectBackoff] (1 s -> 60 s, jitter 0,8-1,2), remise à zéro à la connexion et au retour du réseau ; un
- * battement toutes les 30 s alimente [connectionRTT] ; l'ancien transport est retiré proprement
+ * [SocketReconnectBackoff] (1 s -> 60 s, jitter 0,8-1,2), remise à zéro à la connexion et au retour du réseau ;
+ * [connectionRTT] ne se mesure que tant qu'on l'observe ; l'ancien transport est retiré proprement
  * ([SocketTransportRetirement]) ; [suspendForBackground] / [resumeFromBackground] servent l'arrière-plan.
  */
 @Singleton
@@ -121,7 +122,9 @@ class SocketManager internal constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val lock = Any()
-    private val heartbeat = SocketHeartbeat(scope, heartbeatIntervalMs, nowEpochMs)
+    private val _connectionRTT = MutableStateFlow<Double?>(null)
+    private val heartbeat =
+        SocketHeartbeat(scope, _connectionRTT.subscriptionCount.map { it > 0 }, heartbeatIntervalMs, nowEpochMs)
     private val retirement = SocketTransportRetirement(scope, retirementGraceMs)
     private var backoff = SocketReconnectBackoff()
     private var reconnectJob: Job? = null
@@ -156,7 +159,6 @@ class SocketManager internal constructor(
     private val _connected = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 1)
     private val _disconnected = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 1)
     private val _didReconnect = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 1)
-    private val _connectionRTT = MutableStateFlow<Double?>(null)
     private val _socketErrors = MutableSharedFlow<String>(replay = 0, extraBufferCapacity = 8)
     private val _serverErrors = MutableSharedFlow<SocketServerError>(replay = 0, extraBufferCapacity = 8)
     private val _sessionRevocations = MutableSharedFlow<SocketSessionRevocation>(replay = 0, extraBufferCapacity = 8)
@@ -167,8 +169,16 @@ class SocketManager internal constructor(
     /** Une connexion qui SUIT une précédente (coupure, retour d'arrière-plan, rotation) : rattraper les manqués. */
     val didReconnect: SharedFlow<Unit> = _didReconnect.asSharedFlow()
 
-    /** Dernier aller-retour mesuré par le battement (ms), `null` tant qu'aucun accusé n'est arrivé. */
+    /**
+     * Dernier aller-retour mesuré (ms), `null` tant qu'aucun accusé n'est arrivé. La mesure ne se prend que pendant
+     * qu'un lecteur COLLECTE ce flux (#26648) : le lire une fois rend la dernière valeur, sans battement.
+     */
     val connectionRTT: StateFlow<Double?> = _connectionRTT.asStateFlow()
+
+    private val _serverCapabilities = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Les capacités annoncées par la passerelle de LA connexion courante ; vide pour une passerelle qui n'en annonce pas. */
+    val serverCapabilities: StateFlow<Set<String>> = _serverCapabilities.asStateFlow()
 
     /** Événement `error` du serveur : exposé, jamais cause de déconnexion. */
     val socketErrors: SharedFlow<String> = _socketErrors.asSharedFlow()
@@ -255,6 +265,7 @@ class SocketManager internal constructor(
             if (_socket === socket) updateLink { it.transportLost() }
         }
         socket.on(EVENT_HEARTBEAT_ACK) { args -> onHeartbeatAck(args) }
+        socket.on(EVENT_AUTHENTICATED) { args -> if (_socket === socket) onAuthenticated(args) }
         socket.on(EVENT_TOKEN_EXPIRED) { onTokenExpired(presented) }
         socket.on(EVENT_SESSION_REVOKED) { args ->
             // Une socket déjà remplacée ou fermée ne parle plus au nom de la session : sa révocation tardive n'est pas livrée.
@@ -272,6 +283,7 @@ class SocketManager internal constructor(
 
     private fun onTransportConnected(socket: RealtimeSocket) {
         if (_socket !== socket) return
+        _serverCapabilities.value = emptySet()
         var wasReconnect = false
         synchronized(lock) {
             reconnectJob?.cancel()
@@ -301,6 +313,12 @@ class SocketManager internal constructor(
                 socket.emit(EVENT_HEARTBEAT, JSONObject().put("clientTime", clientTimeMs))
             }
         }
+    }
+
+    private fun onAuthenticated(args: Array<Any>) {
+        val announced = (args.firstOrNull() as? JSONObject)?.optJSONArray("capabilities")
+        _serverCapabilities.value =
+            announced?.let { tokens -> (0 until tokens.length()).map(tokens::optString).toSet() }.orEmpty()
     }
 
     private fun onHeartbeatAck(args: Array<Any>) {
@@ -565,6 +583,7 @@ class SocketManager internal constructor(
         private const val EVENT_TOKEN_EXPIRED = SocketEventNames.AUTH_TOKEN_EXPIRED
         private const val EVENT_SESSION_REVOKED = SocketEventNames.AUTH_SESSION_REVOKED
         private const val EVENT_ERROR = "error"
+        private const val EVENT_AUTHENTICATED = "authenticated"
         private const val EVENT_HEARTBEAT = "heartbeat"
         private const val EVENT_HEARTBEAT_ACK = SocketEventNames.HEARTBEAT_ACK
 

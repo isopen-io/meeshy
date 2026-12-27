@@ -13,8 +13,6 @@
     <string name="stories_comments_overlay_editing">Kommentar wird bearbeitet</string>
     <string name="stories_comments_overlay_like">Gefällt mir</string>
     <string name="stories_comments_overlay_unlike">Gefällt mir nicht mehr</string>
-    <string name="stories_comments_overlay_show_original">Original anzeigen</string>
-    <string name="stories_comments_overlay_show_translated">Übersetzung anzeigen</string>
     <string name="stories_comments_overlay_show_replies">Antworten anzeigen</string>
     <string name="stories_comments_overlay_hide_replies">Antworten ausblenden</string>
     <string name="stories_comments_overlay_more_replies">Weitere Antworten laden</string>

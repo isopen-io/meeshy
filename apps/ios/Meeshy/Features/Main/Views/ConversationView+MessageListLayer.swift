@@ -298,11 +298,7 @@ struct ConversationMessageListLayer: View {
                 overlayState.moreSheetInitialItem = .reactions
                 overlayState.detailSheetMessage = msg
             },
-            onShowTranslationDetail: { messageId in
-                guard let msg = viewModel.messages.first(where: { $0.id == messageId }) else { return }
-                overlayState.moreSheetInitialItem = .language
-                overlayState.detailSheetMessage = msg
-            },
+            onShowTranslationDetail: { overlayState.translationSheetMessageId = $0 },
             onFocalTapLocation: { place, messageId in
                 focalFullscreenPlace = actions.focalPlace(place, messageId)
             },
@@ -315,9 +311,6 @@ struct ConversationMessageListLayer: View {
                 // un média, lecture sur place pour un texte. On arme, on ne
                 // détruit pas (#7500) : `openViewOnce` en tient la règle.
                 completion(actions.openViewOnce(messageId))
-            },
-            onRequestTranslation: { messageId, targetLang in
-                MessageSocketManager.shared.requestTranslation(messageId: messageId, targetLanguage: targetLang)
             },
             onContentNudged: { adoptContentNudge($0) }
         ).equatable()
@@ -339,8 +332,8 @@ struct ConversationMessageListLayer: View {
         // l'écran par le bord, exactement comme en haut. La réserve du
         // composeur est portée par `bottomInset` (le contrôleur la
         // compose dans `contentInset.top`), compensée de
-        // `safeAreaBottom` au site d'appel. Le fil court aussi DERRIÈRE le clavier (#26168, `keyboardCover`).
-        .ignoresSafeArea(.container, edges: .top).ignoresSafeArea(.all, edges: .bottom)
+        // `safeAreaBottom` au site d'appel. Le fil court aussi DERRIÈRE le clavier (#26168, `keyboardCover`), flouté sous lui.
+        .ignoresSafeArea(.container, edges: .top).ignoresSafeArea(.all, edges: .bottom).overlay { MeeshyKeyboardUnderlay(cover: insets.keyboard) }
     }
 
     /// Anneau story d'un avatar de bulle (conversations de groupe) → story de

@@ -558,6 +558,8 @@ public data class ConversationPrefsPayload(
     val isMuted: Boolean,
     val isArchived: Boolean,
     val mentionsOnly: Boolean,
+    /** `null` = aucun choix connu : la passerelle garde le sien. « Comme le réglage général » part en toutes lettres. */
+    val translationDisplay: String? = null,
     /**
      * The conversation's assigned user category (`null` = uncategorized), carried
      * so a drag-to-category reassignment persists through the same snapshot lane.
@@ -628,6 +630,7 @@ public data class ConversationPrefsPrevious(
     val isMuted: Boolean = false,
     val isArchived: Boolean = false,
     val mentionsOnly: Boolean = false,
+    val translationDisplay: String? = null,
     val categoryId: String? = null,
     val customName: String? = null,
     val reaction: String? = null,

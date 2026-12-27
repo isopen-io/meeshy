@@ -54,7 +54,7 @@ final class SocketCompressionSourceGuardTests: XCTestCase {
             }
     }
 
-    // MARK: - Les trois blocs réels
+    // MARK: - Le bloc réel, unique
 
     func test_socketTransportFactoryConfigBlock_declaresCompressOption() throws {
         let source = try sdkSource("Sources/MeeshySDK/Sockets/SocketTransportFactory.swift")
@@ -62,8 +62,8 @@ final class SocketCompressionSourceGuardTests: XCTestCase {
 
         XCTAssertEqual(
             blocks.count, 1,
-            "SocketTransportFactory est la configuration UNIQUE des deux poignées de main de la socket de " +
-            "message (inscrit + invité, #16750) — un bloc de plus doit faire rougir cette garde tant qu'il " +
+            "SocketTransportFactory est la configuration UNIQUE de toutes les poignées de main (inscrit, invité " +
+            "— #16750 —, sociale — #26648) : un bloc de plus doit faire rougir cette garde tant qu'il " +
             "n'est pas couvert"
         )
         for (index, block) in blocks.enumerated() {
@@ -88,18 +88,26 @@ final class SocketCompressionSourceGuardTests: XCTestCase {
         )
     }
 
-    func test_socialSocketManagerConfigBlock_declaresCompressOption() throws {
+    /// #26648 — la socket sociale passe par la même fabrique : une copie chez elle perdrait la compression, le
+    /// WebSocket d'abord ou la vérification du serveur sans que rien ne le dise.
+    func test_socialSocketManager_buildsNoSocketManagerConfigurationOfItsOwn() throws {
         let source = try sdkSource("Sources/MeeshySDK/Sockets/SocialSocketManager.swift")
-        let blocks = socketManagerConfigBlocks(in: source)
 
         XCTAssertEqual(
-            blocks.count, 1,
-            "SocialSocketManager ne construit qu'un SocketManager — un second bloc doit être couvert avant de passer"
+            socketManagerConfigBlocks(in: source).count, 0,
+            "SocialSocketManager passe par `SocketTransportFactory`, comme MessageSocketManager"
         )
-        XCTAssertTrue(
-            blocks[0].contains(".compress"),
-            "La socket sociale porte le même JSON répétitif que la socket messages : elle doit négocier permessage-deflate"
-        )
+        XCTAssertTrue(source.contains("SocketTransportFactory.make("))
+    }
+
+    /// Un WebSocket forcé sans vérificateur accepterait n'importe quel certificat (`SocketServerTrust`).
+    func test_socketTransportFactoryConfigBlock_verifiesTheServerOnBothTransports() throws {
+        let source = try sdkSource("Sources/MeeshySDK/Sockets/SocketTransportFactory.swift")
+        let block = try XCTUnwrap(socketManagerConfigBlocks(in: source).first)
+
+        XCTAssertTrue(block.contains(".forceWebsockets(mode == .webSocket)"))
+        XCTAssertTrue(block.contains(".security(SocketServerTrust())"))
+        XCTAssertTrue(block.contains(".sessionDelegate(CertificatePinningDelegate())"))
     }
 
     // MARK: - Contre-épreuves du découpage (la garde vise le BLOC, pas le fichier)

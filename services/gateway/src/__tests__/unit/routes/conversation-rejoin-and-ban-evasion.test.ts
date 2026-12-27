@@ -157,17 +157,11 @@ function rowsMatching(rows: any[], where: any) {
 function buildPrisma(rows: any[]) {
   const prisma: any = {
     conversation: {
-      findUnique: jest.fn<any>(async (args: any) => ({
+      findUnique: jest.fn<any>(async () => ({
         id: CONV_ID,
         type: 'group',
         title: 'Test',
         createdAt: new Date('2025-01-01'),
-        participants: rowsMatching(rows, args?.include?.participants?.where).map((row) => ({
-          id: row.id,
-          userId: row.userId,
-          role: row.role,
-          user: { id: row.userId, username: 'u', role: 'USER' },
-        })),
       })),
       update: jest.fn<any>().mockResolvedValue({ id: CONV_ID }),
     },

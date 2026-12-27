@@ -1,5 +1,9 @@
 package me.meeshy.app.chat.fileviewer
 
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -10,6 +14,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import com.google.common.truth.Truth.assertThat
+import me.meeshy.feature.chat.R
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -52,6 +60,23 @@ class DocumentFullSheetStatesTest {
 
         compose.onNode(hasContentDescription("Download document")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Share")).assertIsDisplayed()
+    }
+
+    @Test
+    fun `la fiche offre Ajouter au Kernel quand la loi du porteur le permet, et seulement alors`() {
+        var kept = 0
+        var keep by mutableStateOf<(() -> Unit)?>({ kept++ })
+        compose.setContent {
+            MeeshyTheme { DocumentViewerSheet(request(), isPdf = false, accent = Color.Blue, onKeepInKernel = keep, onDismiss = {}) }
+        }
+        val label = ApplicationProvider.getApplicationContext<Context>().getString(R.string.chat_action_keep_in_kernel)
+
+        compose.onNode(hasContentDescription(label)).performClick()
+        assertThat(kept).isEqualTo(1)
+
+        keep = null
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription(label)).assertDoesNotExist()
     }
 
     @Test

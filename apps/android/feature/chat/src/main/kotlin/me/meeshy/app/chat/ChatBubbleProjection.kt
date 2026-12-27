@@ -30,7 +30,7 @@ internal data class BubbleInputs(
     val result: CacheResult<List<LocalMessage>>,
     val user: MeeshyUser?,
     val ownReactions: Map<String, Set<String>>,
-    val showingOriginal: Set<String>,
+    val reading: ChatReading,
     val recipientCount: Int,
 )
 
@@ -45,20 +45,19 @@ internal fun ChatUiState.applyResult(
     result: CacheResult<List<LocalMessage>>,
     currentUser: MeeshyUser?,
     ownReactions: Map<String, Set<String>>,
-    showingOriginal: Set<String>,
     mediaBaseUrl: String,
     recipientCount: Int,
     hidden: LocallyHiddenMessages,
     starredIds: Set<String>,
-    activeLanguageOverride: Map<String, String>,
+    reading: ChatReading,
     showReadReceipts: Boolean,
     isOffline: Boolean,
     bubbleMemo: BubbleMemoCache,
 ): ChatUiState = applyProjection(
     result,
     result.projectBubbles(
-        currentUser, ownReactions, showingOriginal, mediaBaseUrl, recipientCount, hidden, starredIds,
-        activeLanguageOverride, showReadReceipts, isOffline, bubbleMemo,
+        currentUser, ownReactions, mediaBaseUrl, recipientCount, hidden, starredIds,
+        reading, showReadReceipts, isOffline, bubbleMemo,
     ),
     ownReactions,
 )
@@ -71,18 +70,17 @@ internal fun ChatUiState.applyResult(
 internal fun CacheResult<List<LocalMessage>>.projectBubbles(
     currentUser: MeeshyUser?,
     ownReactions: Map<String, Set<String>>,
-    showingOriginal: Set<String>,
     mediaBaseUrl: String,
     recipientCount: Int,
     hidden: LocallyHiddenMessages,
     starredIds: Set<String>,
-    activeLanguageOverride: Map<String, String>,
+    reading: ChatReading,
     showReadReceipts: Boolean,
     isOffline: Boolean,
     bubbleMemo: BubbleMemoCache,
 ): List<BubbleContent>? = windowOrNull()?.toBubbles(
-    currentUser, ownReactions, showingOriginal, mediaBaseUrl, recipientCount, hidden, starredIds,
-    activeLanguageOverride, showReadReceipts, isOffline, bubbleMemo,
+    currentUser, ownReactions, mediaBaseUrl, recipientCount, hidden, starredIds,
+    reading, showReadReceipts, isOffline, bubbleMemo,
 )
 
 /** Pose sur l'écran des bulles déjà projetées ([projectBubbles]) : léger, sur le fil principal. */
@@ -143,12 +141,11 @@ internal fun ChatUiState.applyProjection(
 private fun List<LocalMessage>.toBubbles(
     currentUser: MeeshyUser?,
     ownReactions: Map<String, Set<String>>,
-    showingOriginal: Set<String>,
     mediaBaseUrl: String,
     recipientCount: Int,
     hidden: LocallyHiddenMessages,
     starredIds: Set<String>,
-    activeLanguageOverride: Map<String, String>,
+    reading: ChatReading,
     showReadReceipts: Boolean,
     isOffline: Boolean,
     bubbleMemo: BubbleMemoCache,
@@ -171,18 +168,18 @@ private fun List<LocalMessage>.toBubbles(
     // #5189 — drop cache entries for messages no longer in the visible window
     // (hidden, or paged out) before they'd otherwise sit unused forever.
     bubbleMemo.retain(visible.mapTo(mutableSetOf()) { it.message.id })
-    // #24663 / #24664 — l'en-tête, l'identité et les drapeaux d'une suite se posent sur le membre qui peut les porter.
+    // #24663 / #24664 — l'en-tête, l'identité et le geste de traduction d'une suite se posent sur le membre qui peut les porter.
     return ChatGroupBearers.elect(visible.map { local ->
         val inputs = rowInputs[local.message.id] ?: ChatRowInputs.Standalone
         bubbleMemo.build(
-            local = local,
+            local = reading.read(local),
             currentUser = currentUser,
             // iOS : l'identité de l'auteur ferme la suite (pied de la DERNIÈRE bulle).
             showSenderName = inputs.isLastInGroup,
             ownReactions = ownReactions[local.message.id] ?: MessageReactionRows.mine(local.message, currentUser?.id),
             recipientCount = recipientCount,
-            showOriginal = local.message.id in showingOriginal,
-            activeLanguageCode = activeLanguageOverride[local.message.id],
+            activeLanguageCode = reading.choices[local.message.id],
+            translationOffer = reading.offerFor(local.message),
             mediaBaseUrl = mediaBaseUrl,
             showReadReceipts = showReadReceipts,
             isOffline = isOffline,

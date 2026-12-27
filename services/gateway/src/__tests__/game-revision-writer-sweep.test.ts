@@ -117,6 +117,7 @@ const WRITERS: Readonly<Record<string, Engraving>> = {
   'services/game/LeagueService.ts': { kind: 'dette', issue: '#10918', what: 'appartenance à une ligue' },
   'services/game/LeagueSettlement.ts': { kind: 'dette', issue: '#10918', what: 'clôture de semaine, pour chaque membre' },
   'services/game/SeasonService.ts': { kind: 'dette', issue: '#10918', what: 'saisons' },
+  'services/game/SeasonSettlement.ts': { kind: 'dette', issue: '#10918', what: 'date de règlement d’une saison, sortie de SeasonService' },
   'services/game/TrophyService.ts': { kind: 'dette', issue: '#10918', what: 'trophées' },
 };
 

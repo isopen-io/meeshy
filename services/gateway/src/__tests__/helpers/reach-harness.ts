@@ -1,13 +1,14 @@
 /**
  * La VRAIE porte `POST /social/events` montée sur un Prisma en mémoire qui tient
  * la loi de MongoDB (`reach-prisma.ts`) — partagée par les témoins de portée
- * (#10483). La vue d'un compte passe par `creditPostView`, le crédit réel.
+ * (#10483). La vue d'un compte passe par le VRAI `recordView` : le double qui
+ * appelait `creditPostView` à sa place cachait que `recordView` avalait l'échec
+ * d'écriture (#26475).
  */
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 import { makeReachPrisma, type ReachGuest, type ReachPost, type ReachWorld } from './reach-prisma';
 import { registerSocialEventRoutes, type SocialEventsDeps } from '../../routes/social/events';
-import { creditPostView } from '../../services/posts/postViewCredit';
-import type { ViewContext } from '../../services/posts/viewProvenance';
+import { recordView } from '../../services/posts/postReach';
 import { resetCacheStore } from '../../services/CacheStore';
 
 export const REACH_GUEST: ReachGuest = {
@@ -44,9 +45,8 @@ export async function reachHarness(
   };
 
   const postService = {
-    recordView: async (postId: string, userId: string, durationMs?: number, context: ViewContext = {}) =>
-      creditPostView(fake.prisma as never, { postId, userId, durationMs, ...context }),
-    getPostById: async () => null,
+    recordView: async (postId: string, userId: string, durationMs?: number, context: Parameters<typeof recordView>[4] = {}) =>
+      recordView({ prisma: fake.prisma as never, visibilityFilter: async () => ({}) }, postId, userId, durationMs, context),
     recordMediaDownloads: async () => null,
     recordEngagementBatch: async () => 0,
   } as unknown as SocialEventsDeps['postService'];

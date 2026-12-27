@@ -100,6 +100,14 @@ describe('le binaire du pont est celui que la construction a consigné (#17114)'
     );
   });
 
+  test('chaque paquet AGPL du web est nommé par le README et par NOTICE, avec sa recette', () => {
+    const texts = ['README.md', 'NOTICE'].map((file) => readFileSync(join(REPO, file), 'utf8'));
+    for (const name of ['libsignal-wasm', 'libsignal-hpke-wasm']) {
+      expect(readFileSync(join(REPO, 'packages', name, 'Cargo.toml'), 'utf8')).toContain('license = "AGPL-3.0-only"');
+      for (const text of texts) for (const path of [`packages/${name}/\``, `packages/${name}/build.sh\``]) expect(text).toContain(path);
+    }
+  });
+
   test('la construction est épinglée : chaîne Rust du dépôt et wasm-bindgen exact', () => {
     expect(manifest.rustToolchain).toBe(readFileSync(join(REPO, 'packages', 'libsignal-wasm', 'rust-toolchain'), 'utf8').trim());
     expect(cargo).toContain(`wasm-bindgen = "=${manifest.wasmBindgen}"`);

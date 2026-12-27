@@ -28,6 +28,7 @@ const USER_ID = 'aaaaaaaaaaaaaaaaaaaa0123';
 
 const socketWith = (auth: Record<string, unknown>, join: jest.Mock): Socket => ({
   id: 'socket-123',
+  connected: true,
   handshake: { auth, headers: {} },
   emit: jest.fn(),
   join,

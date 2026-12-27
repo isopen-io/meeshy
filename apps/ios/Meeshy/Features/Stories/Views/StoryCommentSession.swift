@@ -56,7 +56,7 @@ final class StoryCommentSession: ObservableObject {
         store: CommentThreadStore = .cache,
         transport: CommentSendTransport = .live,
         preferredLanguages: @escaping @MainActor () -> [String] = {
-            ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+            ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment)
         },
         deliverHeart: @escaping @MainActor (Bool, String, String, String) async -> Bool = {
             await CommentHeartTransport.deliver(wasLiked: $0, commentId: $1, postId: $2, emoji: $3)

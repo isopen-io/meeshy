@@ -230,7 +230,8 @@ describe('la FORME des charges socket — ce qu\'iOS EXIGE, ce que le contrat D�
       ...new Set(named.filter((route) => swift.resolveType(route.typeName)?.customDecoder).map((route) => route.typeName as string)),
     ].sort();
 
-    expect(silentRaw).toEqual(['auth:session-revoked', 'auth:token-expired', 'heartbeat:ack', 'talkie:chunk']);
+    // `authenticated` (#26650) : iOS n'en lit que `capabilities`, tolérant — absent ou illisible, il garde son accusé.
+    expect(silentRaw).toEqual(['auth:session-revoked', 'auth:token-expired', 'authenticated', 'talkie:chunk']);
     // 34 le 2026-11-18 : InactivityAlertRaised et InactivityAlertCleared (#18738), décodeurs TOLÉRANTS comme ceux du téléphone injoignable.
     // 36 le 2026-11-19 : PhoneCallStarted et PhoneCallEnded (#18753), décodeurs TOLÉRANTS sur le modèle de l'inactivité.
     // 38 le 2026-11-19 : FallDetected et FallCleared (#18748), décodeurs TOLÉRANTS (annonce et raison inconnues tues).

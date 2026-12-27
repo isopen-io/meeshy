@@ -68,7 +68,7 @@ function createMockPrisma(opts: PrismaOpts) {
       ]),
       findFirst: userFindFirst,
     },
-    participant: { findFirst: jest.fn(async () => null) },
+    participant: { findFirst: jest.fn(async () => null), findMany: jest.fn(async () => []) },
     notification: { create: jest.fn(async () => ({})) },
   } as unknown as PrismaClient;
 

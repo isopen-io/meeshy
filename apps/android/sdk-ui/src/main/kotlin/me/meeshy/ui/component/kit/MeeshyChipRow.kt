@@ -47,6 +47,8 @@ import me.meeshy.ui.theme.MeeshySpacing
  * - [chipLabel] remplace le titre (un nom de police peint dans sa police) ; l'encre est celle que la recette donne à
  *   l'état de la puce.
  * - [inset] : la marge de début et de fin DANS le défilement, la rangée court jusqu'aux bords de la feuille.
+ * - [glidingSelection] : en choix simple d'une rangée qui défile, la pastille de la courante voyage d'une puce à l'autre
+ *   (`glidingSelection()` d'iOS) ; ailleurs, la puce bascule sur place.
  * - [pressedChip] fige une puce « pressée » : l'instantané et le catalogue ne tiennent pas un doigt sur l'écran.
  *
  * Optimisée : les puces ne se recomposent que si leur état change, l'appui se joue en phase de dessin, l'estompe ne lit le
@@ -76,6 +78,7 @@ public fun <T> MeeshyChipRow(
     enabled: Boolean = true,
     onAction: ((tapped: T) -> Unit)? = null,
     pressedChip: T? = null,
+    glidingSelection: Boolean = false,
     chipLabel: (@Composable (chip: MeeshyChip<T>, ink: Color) -> Unit)? = null,
 ) {
     if (chips.isEmpty()) return
@@ -102,6 +105,8 @@ public fun <T> MeeshyChipRow(
     val groupModifier = modifier
         .then(if (mode == MeeshyChipRowMode.Single || mode == MeeshyChipRowMode.SingleOrNone) Modifier.selectableGroup() else Modifier)
         .semantics { contentDescription = label }
+    val glides = layout == MeeshyChipRowLayout.Scroll && MeeshyChipRowRule.selectionGlides(glidingSelection, mode)
+    val glide = rememberChipGlide(glides, chips, selection)
     val cell: @Composable (MeeshyChip<T>, Modifier) -> Unit = { chip, cellModifier ->
         MeeshyChipCell(
             chip = chip,
@@ -115,12 +120,13 @@ public fun <T> MeeshyChipRow(
             forcedPressed = pressedChip != null && pressedChip == chip.id,
             onActivate = activate,
             modifier = cellModifier,
+            glide = glide,
             chipLabel = chipLabel,
         )
     }
 
     when (layout) {
-        MeeshyChipRowLayout.Scroll -> ScrollingChips(groupModifier, chips, selection, inset, revealsSelection, cell)
+        MeeshyChipRowLayout.Scroll -> ScrollingChips(groupModifier, chips, selection, inset, revealsSelection, pillModifier(glide, chips, selection, surface, enabled), cell)
         MeeshyChipRowLayout.Wrap -> FlowRow(
             modifier = groupModifier.padding(horizontal = inset),
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
@@ -143,6 +149,7 @@ private fun <T> ScrollingChips(
     selection: Set<T>,
     inset: Dp,
     revealsSelection: Boolean,
+    pill: Modifier,
     cell: @Composable (MeeshyChip<T>, Modifier) -> Unit,
 ) {
     val scroll = rememberScrollState()
@@ -178,7 +185,8 @@ private fun <T> ScrollingChips(
             .fadingEdges(fades, isRightToLeft)
             .onSizeChanged { geometry.viewportPx = it.width }
             .horizontalScroll(scroll)
-            .padding(horizontal = inset),
+            .padding(horizontal = inset)
+            .then(pill),
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
     ) {
         chips.forEach { chip ->

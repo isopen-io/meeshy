@@ -50,6 +50,7 @@ import { NotificationDigestJob } from '../../../jobs/notification-digest';
 import { BroadcastInAppSenderJob } from '../../../jobs/broadcast-inapp-sender';
 import { BroadcastSenderJob } from '../../../jobs/broadcast-sender';
 import { MaintenanceService } from '../../../services/MaintenanceService';
+import { withRawBroadcastWrites } from '../../helpers/broadcast-raw-writes';
 
 /** Les quatre colonnes SANS lesquelles la descente du Prisme est impossible. */
 const PRISM_COLUMNS = [
@@ -103,15 +104,12 @@ describe('digest de réengagement — la langue de l\'e-mail descend le Prisme',
 
     const prisma = {
       notification: {
-        findMany: jest.fn<any>().mockImplementation((args: any) =>
-          args?.select?.userId && !args?.orderBy
-            ? Promise.resolve([{ userId: 'user-1', delivery: { emailSent: false } }])
-            : Promise.resolve(pending)
-        ),
-        update: jest.fn<any>().mockResolvedValue({}),
+        findMany: jest.fn<any>().mockResolvedValue(pending),
       },
+      $runCommandRaw: jest.fn<any>().mockResolvedValue({ ok: 1 }),
       userPreferences: { findFirst: jest.fn<any>().mockResolvedValue(null) },
       user: {
+        findMany: jest.fn<any>().mockResolvedValue([{ id: 'user-1' }]),
         findUnique: jest.fn<any>().mockResolvedValue({
           email: 'lector@example.test',
           displayName: 'Lector',
@@ -209,7 +207,7 @@ describe('diffusion admin in-app — le sujet/corps descend le Prisme', () => {
           targeting: {},
           ...broadcast,
         }),
-        update: jest.fn<any>().mockResolvedValue({}),
+        updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
       },
       user: {
         count: jest.fn<any>().mockResolvedValue(1),
@@ -222,7 +220,7 @@ describe('diffusion admin in-app — le sujet/corps descend le Prisme', () => {
     const createSystemNotification = jest.fn<any>().mockResolvedValue({ id: 'n-1' });
 
     return {
-      job: new BroadcastInAppSenderJob(prisma, { createSystemNotification } as any),
+      job: new BroadcastInAppSenderJob(withRawBroadcastWrites(prisma) as any, { createSystemNotification } as any),
       prisma,
       createSystemNotification,
     };
@@ -301,7 +299,7 @@ describe('diffusion admin e-mail — le sujet/corps descend le Prisme', () => {
           translatedBodies: { es: 'Cuerpo ES', pt: 'Corpo PT', de: 'Inhalt DE' },
           targeting: {},
         }),
-        update: jest.fn<any>().mockResolvedValue({}),
+        updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
       },
       user: {
         count: jest.fn<any>().mockResolvedValue(1),
@@ -315,13 +313,13 @@ describe('diffusion admin e-mail — le sujet/corps descend le Prisme', () => {
           }])
           .mockResolvedValue([]),
       },
-      userPreferences: { findUnique: jest.fn<any>().mockResolvedValue(null) },
+      userPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
     } as any;
 
     const sendBroadcastEmail = jest.fn<any>().mockResolvedValue({ success: true });
 
     return {
-      job: new BroadcastSenderJob(prisma, { sendBroadcastEmail } as any),
+      job: new BroadcastSenderJob(withRawBroadcastWrites(prisma) as any, { sendBroadcastEmail } as any),
       prisma,
       sendBroadcastEmail,
     };

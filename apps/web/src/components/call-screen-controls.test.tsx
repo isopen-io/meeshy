@@ -10,6 +10,7 @@ import { callPlaqueStore, clearPlaques } from '@/lib/calls/call-plaque-store';
 import type { CallModeration } from '@/lib/calls/call-moderation';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
+import { loadCallRecordingCatalog, translateCallRecording } from '@/lib/i18n-call-recording-catalog';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { callRoundDiameter, callRoundTone } from '@/test-support/call-round';
 
@@ -28,12 +29,16 @@ import { CallScreen, loadColdCallViews } from './call-screen';
 
 const GLYPHS = { more: '…', mute: 'm', remove: 'r' };
 
+/* La phrase « scellé », comme l'écran la remet au panneau après chargement du catalogue d'enregistrement. */
+const sealed = (language: Parameters<typeof translateCallRecording>[0]): string => translateCallRecording(language, 'callRecording.sealed');
+
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 /* Les rangées d'actions vivent dans leur chunk (`call-control-actions.tsx`) : un premier rendu en amorce le chargement, et les témoins lisent ensuite l'écran comme l'utilisateur, le chunk arrivé. */
 beforeAll(async () => {
   await loadPillMotion();
   await loadCallControlsCatalog('fr');
+  await loadCallRecordingCatalog('fr');
   await loadColdCallViews();
   renderToStaticMarkup(<CallScreen call={call()} canShare initiallyExpanded />);
   await import('./call-control-actions');
@@ -214,7 +219,7 @@ describe('les panneaux « Réagir » et « Enregistrer »', () => {
   });
 
   test('G3.2 — « Enregistrer l’appel » : titre centré, phrase d’accord, deux puces larges Audio | Vidéo, sans légende de rangée ni détail', () => {
-    const view = mount(<CallRecordChoice Button={CallButton} id="r" closeGlyph="x" language="fr" onClose={() => undefined} request={() => undefined} allowed videoAvailable />);
+    const view = mount(<CallRecordChoice Button={CallButton} id="r" closeGlyph="x" language="fr" onClose={() => undefined} request={() => undefined} allowed videoAvailable sealed={sealed} />);
     const group = view.find('[data-call-record-choice]');
     const title = group?.querySelector('h2');
     expect(title?.textContent).toBe('Enregistrer l’appel');
@@ -229,7 +234,7 @@ describe('les panneaux « Réagir » et « Enregistrer »', () => {
   });
 
   test('G3.6 — ‹ Retour et Fermer sont des disques de verre de 44 px, comme les boutons de la pilule', () => {
-    const view = mount(<CallRecordChoice Button={CallButton} id="r" closeGlyph="x" language="fr" onClose={() => undefined} back={{ label: 'Retour', onPress: () => undefined }} request={() => undefined} allowed videoAvailable />);
+    const view = mount(<CallRecordChoice Button={CallButton} id="r" closeGlyph="x" language="fr" onClose={() => undefined} back={{ label: 'Retour', onPress: () => undefined }} request={() => undefined} allowed videoAvailable sealed={sealed} />);
     for (const selector of ['[data-panel-back]', '[data-panel-close]']) {
       const button = view.find(selector);
       expect(callRoundTone(button)).toBe('disc');
@@ -241,19 +246,19 @@ describe('les panneaux « Réagir » et « Enregistrer »', () => {
   test('« Vidéo » lance aussitôt la demande d’accord puis referme l’option ; sans canevas filmable, elle n’est pas offerte', () => {
     const asked: string[] = [];
     const closed: string[] = [];
-    const view = mount(<CallRecordChoice Button={CallButton} id="r" closeGlyph="x" language="fr" onClose={() => closed.push('x')} request={(kind) => asked.push(kind)} allowed videoAvailable />);
+    const view = mount(<CallRecordChoice Button={CallButton} id="r" closeGlyph="x" language="fr" onClose={() => closed.push('x')} request={(kind) => asked.push(kind)} allowed videoAvailable sealed={sealed} />);
     view.press('[data-call-record-kind="video"]');
     view.press('[data-call-record-kind="audio"]');
     expect(asked).toEqual(['video', 'audio']);
     expect(closed).toHaveLength(2);
     view.done();
-    const bare = mount(<CallRecordChoice Button={CallButton} id="r" closeGlyph="x" language="fr" onClose={() => undefined} request={(kind) => asked.push(kind)} allowed videoAvailable={false} />);
+    const bare = mount(<CallRecordChoice Button={CallButton} id="r" closeGlyph="x" language="fr" onClose={() => undefined} request={(kind) => asked.push(kind)} allowed videoAvailable={false} sealed={sealed} />);
     expect(bare.find('[data-call-record-kind="video"]')?.hasAttribute('disabled')).toBe(true);
     bare.done();
   });
 
   test('#12963 — conversation chiffrée de bout en bout : aucune puce, et la phrase dit pourquoi', () => {
-    const view = mount(<CallRecordChoice Button={CallButton} id="r" closeGlyph="x" language="fr" onClose={() => undefined} request={() => undefined} allowed={false} videoAvailable />);
+    const view = mount(<CallRecordChoice Button={CallButton} id="r" closeGlyph="x" language="fr" onClose={() => undefined} request={() => undefined} allowed={false} videoAvailable sealed={sealed} />);
     expect(view.find('[data-call-record-kind]')).toBeNull();
     expect(view.find('[data-call-record-consent]')?.textContent).toContain('chiffrement de bout en bout');
     view.done();

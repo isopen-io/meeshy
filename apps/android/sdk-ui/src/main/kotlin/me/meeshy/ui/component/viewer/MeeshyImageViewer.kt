@@ -93,9 +93,14 @@ public fun MeeshyImageViewer(
     altTexts: List<String?> = emptyList(),
     /**
      * Per page, whether the piece may leave Meeshy (save, share). A page past the end of this list
-     * may leave; a `false` page (view-once, blurred) gets no ⋯ menu at all.
+     * may leave; a `false` page (view-once, blurred) offers neither, and has no ⋯ menu unless it is [keepable].
      */
     exportable: List<Boolean> = emptyList(),
+    /**
+     * Per page, whether the piece may be kept in the Kernel: by default, what may leave. A photo opened from an end-to-end
+     * message is keepable without being exportable (#24618).
+     */
+    keepable: List<Boolean> = exportable,
     onImageSaved: ((Result<Unit>) -> Unit)? = null,
     /** Un contenu protégé : fenêtre exclue des captures, aucune copie dans le cache disque d'images. */
     secure: Boolean = false,
@@ -154,9 +159,9 @@ public fun MeeshyImageViewer(
         val offer = remember(actions, page) { actions?.offer(page) ?: AudioFullscreenOffer.None }
         val canSave = ImageViewerExit.Save in exits
         val railActions = if (actions == null) emptyList() else MediaGalleryActions.rail(offer, canSave = canSave)
-        val pageExportable = ImageViewerExits.isExportable(exportable, page)
-        val keepRequest = remember(actions, page, kernelOffered, pageExportable) {
-            actions?.takeIf { kernelOffered && pageExportable }?.kernelKeepRequest(page)
+        val pageKeepable = keepable.getOrElse(page) { true }
+        val keepRequest = remember(actions, page, kernelOffered, pageKeepable) {
+            actions?.takeIf { kernelOffered && pageKeepable }?.kernelKeepRequest(page)
         }
         val menuEntries = MediaGalleryActions.menu(
             offer,

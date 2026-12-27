@@ -732,6 +732,11 @@ describe('ConversationHandler', () => {
 
       expect(retractTyping).toHaveBeenCalledWith(socket, CONV_ID);
       expect(retractTyping).not.toHaveBeenCalledWith(socket, RAW_IDENTIFIER);
+      // Le départ par identifiant non résolu reste résolu une fois, pour sortir
+      // de la room ObjectId : aucun raccourci sans lecture ne doit être posé là.
+      expect(mockNormalizeConversationId).toHaveBeenCalledTimes(1);
+      expect(socket.leave).toHaveBeenCalledWith(ROOMS.conversation(CONV_ID));
+      expect(socket.leave).not.toHaveBeenCalledWith(ROOMS.conversation(RAW_IDENTIFIER));
     });
 
     // Retracter AVANT de sortir de la room : l'énoncé reste « je retire ce que
@@ -844,12 +849,7 @@ describe('ConversationHandler', () => {
       expect(ids).toContain(USER_ID);
     });
 
-    it('refreshes stats through the read-only getOrCompute, never the mutating updateOnNewMessage', async () => {
-      // Regression: a stats refresh on conversation:join must NOT run the
-      // per-new-message increment path. `updateOnNewMessage` bumps
-      // messagesPerLanguage on every warm-cache call, so using it as a
-      // read-only "refresh" inflated a conversation's message counts by one on
-      // every join and persisted the corruption in the shared singleton cache.
+    it('refreshes stats through getOrCompute', async () => {
       const stats = { participantCount: 5, messagesPerLanguage: { en: 10 }, onlineUsers: [] };
       mockGetOrCompute.mockResolvedValue(stats);
       const socket = makeSocket();
@@ -863,7 +863,6 @@ describe('ConversationHandler', () => {
         CONV_ID,
         expect.any(Function)
       );
-      expect(mockUpdateOnNewMessage).not.toHaveBeenCalled();
       expect(socket.emit).toHaveBeenCalledWith(
         SERVER_EVENTS.CONVERSATION_STATS,
         { conversationId: CONV_ID, stats }

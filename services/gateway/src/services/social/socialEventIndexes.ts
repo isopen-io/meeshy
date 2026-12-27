@@ -16,7 +16,7 @@
 export type IndexSpec = {
   readonly collection: string;
   readonly name: string;
-  readonly key: Readonly<Record<string, 1 | -1>>;
+  readonly key: Readonly<Record<string, 1 | -1 | '2dsphere'>>;
   readonly unique?: boolean;
   readonly expireAfterSeconds?: number;
   readonly partialFilterExpression?: Readonly<Record<string, unknown>>;
@@ -121,11 +121,24 @@ export type BootIndexOutcome =
 
 /** 85 IndexOptionsConflict, 86 IndexKeySpecsConflict — tels que Prisma les rend dans P2010. */
 const INDEX_CONFLICT = /Error code (85|86)\b[^:]*/;
+/**
+ * Le 85 qui n'est pas un conflit : même clé, mêmes options, autre NOM — celui
+ * que `prisma db push` donne à une déclaration `@@index`. L'index demandé
+ * existe. Des options différentes rendent une autre phrase (« with a different
+ * name **and options** »), relevée sur MongoDB 8.0.40 (#26452).
+ */
+const SAME_INDEX_OTHER_NAME = /Error code 85\b[^:]*: Index already exists with a different name: /;
 
-const conflictReason = (error: unknown): string | null => {
+const refusalText = (error: unknown): string => {
   const meta = (error as { meta?: { message?: unknown } } | null)?.meta;
-  const text = `${typeof meta?.message === 'string' ? meta.message : ''} ${error instanceof Error ? error.message : ''}`;
-  return INDEX_CONFLICT.exec(text)?.[0] ?? null;
+  return `${typeof meta?.message === 'string' ? meta.message : ''} ${error instanceof Error ? error.message : ''}`;
+};
+
+const outcomeOfRefusal = (error: unknown): BootIndexOutcome | null => {
+  const text = refusalText(error);
+  if (SAME_INDEX_OTHER_NAME.test(text)) return { outcome: 'present' };
+  const reason = INDEX_CONFLICT.exec(text)?.[0];
+  return reason === undefined ? null : { outcome: 'conflict', reason };
 };
 
 type CreateIndexesReply = { readonly numIndexesBefore?: unknown; readonly numIndexesAfter?: unknown };
@@ -170,9 +183,9 @@ export async function ensureIndexesByCommand(
       const reply = await prisma.$runCommandRaw({ createIndexes: spec.collection, indexes: [createIndexSpec(spec)] }) as CreateIndexesReply;
       outcomes[spec.name] = { outcome: Number(reply.numIndexesAfter) > Number(reply.numIndexesBefore) ? 'created' : 'present' };
     } catch (error) {
-      const reason = conflictReason(error);
-      if (reason === null) throw error;
-      outcomes[spec.name] = { outcome: 'conflict', reason };
+      const refusal = outcomeOfRefusal(error);
+      if (refusal === null) throw error;
+      outcomes[spec.name] = refusal;
     }
   }
   return outcomes;

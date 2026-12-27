@@ -23,6 +23,7 @@ import ffmpeg from 'fluent-ffmpeg';
 import { promises as fs } from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { MEDIA_INPUT_OPTIONS } from '../attachments/media-input';
 
 /** DejaVu est installée dans l'image Docker du gateway pour ce lot — voir le Dockerfile. */
 export const WATERMARK_FONT_FILE =
@@ -149,6 +150,9 @@ function drawTextPosition(corner: WatermarkCorner): { x: string; y: string } {
   return { x, y };
 }
 
+/** Le nom de travail finit par `.tmp` : ffmpeg n'y lirait aucun conteneur. */
+const CONTAINER_OF_EXTENSION: Readonly<Record<string, string>> = { '.mov': 'mov', '.webm': 'webm' };
+
 export type FfmpegCommandFactory = (input: string) => ffmpeg.FfmpegCommand;
 
 /**
@@ -187,10 +191,12 @@ export async function applyVideoWatermark(params: {
   await writeAtomically(destPath, (tmpPath) =>
     new Promise<void>((resolve, reject) => {
       ffmpegFactory(sourcePath)
+        .inputOptions([...MEDIA_INPUT_OPTIONS])
         .videoFilters(drawtext)
         .outputOptions('-c:a', 'copy')
         .on('error', (err: Error) => reject(err))
         .on('end', () => resolve())
+        .toFormat(CONTAINER_OF_EXTENSION[path.extname(destPath)] ?? 'mp4')
         .save(tmpPath);
     }),
   );

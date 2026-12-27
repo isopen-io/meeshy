@@ -8,9 +8,13 @@ import me.meeshy.sdk.model.translation.SharedTranslationInner
 import me.meeshy.sdk.model.translation.SharedTranslationKdf
 import me.meeshy.sdk.model.translation.SharedTranslationKeySource
 import me.meeshy.sdk.model.translation.SharedTranslationSeal
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 class SharedTranslationDeltasTest {
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private val conversationId = "64b7f0c2a1b2c3d4e5f60718"
     private val messageId = "64b7f0c2a1b2c3d4e5f60719"

@@ -11,7 +11,9 @@
 import Redis from 'ioredis';
 import { createAdapter } from '@socket.io/redis-adapter';
 import type { Server as SocketIOServer } from 'socket.io';
+import { declaredGatewayInstances } from '../services/gatewayInstanceCensus';
 import { enhancedLogger } from '../utils/logger-enhanced';
+import { outageSafeCommands } from './redis-adapter-outage';
 
 const logger = enhancedLogger.child({ module: 'SocketIORedisAdapter' });
 
@@ -50,10 +52,10 @@ export type SocketIORedisAdapterHandle = {
  */
 const FIRE_AND_FORGET_COMMANDS: ReadonlySet<PropertyKey> = new Set(['publish', 'subscribe', 'psubscribe', 'unsubscribe', 'punsubscribe']);
 
-function withObservedCommands(client: Redis, role: 'pub' | 'sub'): Redis {
+function withObservedCommands(client: Redis, role: 'pub' | 'sub', overrides: object = {}): Redis {
   return new Proxy(client, {
     get(target, property) {
-      const value: unknown = Reflect.get(target, property, target);
+      const value: unknown = Reflect.has(overrides, property) ? Reflect.get(overrides, property) : Reflect.get(target, property, target);
       if (!FIRE_AND_FORGET_COMMANDS.has(property) || typeof value !== 'function') return value;
       return (...args: unknown[]) => {
         const result: unknown = value.apply(target, args);
@@ -68,8 +70,10 @@ function withObservedCommands(client: Redis, role: 'pub' | 'sub'): Redis {
 
 /**
  * Attaches the Redis pub/sub adapter to `io` when a Redis URL is configured.
- * Returns `null` when no URL is available — the caller keeps the default
- * single-process adapter, so horizontal scaling is opt-in via REDIS_URL.
+ * Returns `null` when no URL is available, or when the deployment DECLARES a
+ * single instance (`GATEWAY_INSTANCES=1`): the caller keeps the default
+ * single-process adapter, and Redis leaves the broadcast path. Undeclared, the
+ * adapter is attached as before; the instance census reports a wrong claim.
  */
 export function attachSocketIORedisAdapter(
   io: SocketIOServer,
@@ -81,6 +85,11 @@ export function attachSocketIORedisAdapter(
     logger.warn(
       'REDIS_URL not set — Socket.IO keeps its in-memory adapter; events broadcast on this instance will NOT reach other gateway instances'
     );
+    return null;
+  }
+
+  if (declaredGatewayInstances(process.env) === 1) {
+    logger.info('A single gateway instance is declared — Socket.IO keeps its in-memory adapter');
     return null;
   }
 
@@ -96,7 +105,11 @@ export function attachSocketIORedisAdapter(
   pubClient.on('error', (err) => logger.error('Socket.IO Redis adapter pub client error', { err }));
   subClient.on('error', (err) => logger.error('Socket.IO Redis adapter sub client error', { err }));
 
-  io.adapter(createAdapter(withObservedCommands(pubClient, 'pub'), withObservedCommands(subClient, 'sub')));
+  const relay = outageSafeCommands(
+    { publish: (channel, payload) => pubClient.publish(channel, payload), call: (command, args) => pubClient.call(command, [...args]) },
+    logger
+  );
+  io.adapter(createAdapter(withObservedCommands(pubClient, 'pub', relay), withObservedCommands(subClient, 'sub')));
   clusterAdapterServers.add(io);
   logger.info('Socket.IO Redis adapter attached — broadcasts now fan out across gateway instances sharing this Redis');
 

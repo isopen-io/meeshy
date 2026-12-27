@@ -3,6 +3,7 @@ package me.meeshy.sdk.model.conversationlist
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiTextTranslation
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /**
  * Les cinq états que l'aperçu d'appui long sait DIRE (miroir de `ConversationPreviewPhase`, iOS) :
@@ -23,7 +24,10 @@ enum class ConversationPreviewIntent(val reach: Int) {
     /** Une fois par conversation : cache, puis réseau si le cache manque ou a vieilli (SWR). */
     Ensure(1),
 
-    /** L'aperçu s'ouvre : ce qui est servi reste à l'écran et le réseau revalide en silence. */
+    /**
+     * L'aperçu s'ouvre : ce qui est servi reste à l'écran, et le réseau revalide en silence ce que la fenêtre de fraîcheur
+     * du fil ne couvre pas (#26651).
+     */
     Open(2),
 }
 
@@ -51,11 +55,22 @@ object ConversationPreviewLaw {
     fun mustWaitThenRerun(running: ConversationPreviewIntent, requested: ConversationPreviewIntent): Boolean =
         running.reach < requested.reach
 
-    fun needsNetwork(intent: ConversationPreviewIntent, cache: PreviewCacheReading): Boolean = when (intent) {
+    /**
+     * Un cache frais non vide dispense de relire, à l'ouverture de l'aperçu comme à celle du fil : le fil vient d'être lu
+     * ou préchargé, et le direct le tient. Sauf quand l'aperçu montre déjà une page du réseau ([held]) : ce cache ne la
+     * remplace pas ([mayPublishCache]), seule une nouvelle lecture la met à jour.
+     */
+    fun needsNetwork(
+        intent: ConversationPreviewIntent,
+        cache: PreviewCacheReading,
+        held: ConversationPreviewProvenance? = null,
+    ): Boolean = when (intent) {
         ConversationPreviewIntent.Prefetch -> false
-        ConversationPreviewIntent.Open -> true
-        ConversationPreviewIntent.Ensure -> (cache as? PreviewCacheReading.Fresh)?.hasMessages != true
+        ConversationPreviewIntent.Open -> !isCurrent(cache) || held == ConversationPreviewProvenance.Network
+        ConversationPreviewIntent.Ensure -> !isCurrent(cache)
     }
+
+    private fun isCurrent(cache: PreviewCacheReading): Boolean = (cache as? PreviewCacheReading.Fresh)?.hasMessages == true
 
     /** `Prefetch` s'arrête dès que quelque chose est servi ; `Ensure`, dès que c'est À JOUR. */
     fun isSettled(intent: ConversationPreviewIntent, held: ConversationPreviewProvenance?): Boolean = when (intent) {
@@ -96,7 +111,7 @@ data class ConversationPreviewSnapshot(
             val served = kept.mapNotNull { message ->
                 if (message.isCiphertext) return@mapNotNull null
                 val candidates = message.translations.filter { it.isEncrypted != true }
-                LanguageResolver.preferredTranslation(candidates, prefs, message.originalLanguage)
+                LanguageResolver.preferredTranslation(candidates, prefs, message.originalLanguage, ContentKind.MESSAGE, message.conversationId)
                     ?.let { message.id to it }
             }.toMap()
             return ConversationPreviewSnapshot(kept, served)

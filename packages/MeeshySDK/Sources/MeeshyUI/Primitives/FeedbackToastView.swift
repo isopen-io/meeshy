@@ -31,6 +31,9 @@ public enum FeedbackToastType {
 // MARK: - FeedbackToast Data
 
 public struct FeedbackToast: Equatable {
+    /// Où la pilule se pose : sortie du haut de l'écran, ou au-dessus de la barre du bas (#22979).
+    public enum Placement: Equatable, Sendable { case top, aboveBar }
+
     public let id: UUID
     public let message: String
     public let type: FeedbackToastType
@@ -39,15 +42,17 @@ public struct FeedbackToast: Equatable {
     /// Le verbe que le toucher accomplit, écrit dans le toast (« Ouvrir ») ;
     /// `nil`, un chevron suffit.
     public let actionLabel: String?
+    public let placement: Placement
 
     public init(message: String, type: FeedbackToastType, icon: String? = nil, isTappable: Bool = false,
-                actionLabel: String? = nil) {
+                actionLabel: String? = nil, placement: Placement = .top) {
         self.id = UUID()
         self.message = message
         self.type = type
         self.icon = icon ?? type.defaultIcon
         self.isTappable = isTappable || actionLabel != nil
         self.actionLabel = actionLabel
+        self.placement = placement
     }
 
     /// Ce que VoiceOver lit : le message, puis le verbe du toucher s'il en a un.
@@ -64,9 +69,21 @@ public struct FeedbackToast: Equatable {
 
 public struct FeedbackToastView: View {
     let toast: FeedbackToast
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     public init(toast: FeedbackToast) {
         self.toast = toast
+    }
+
+    /// Aux tailles d'accessibilité, le verbe passe SOUS le message : côte à côte, chacun coupait ses mots (#26542).
+    private var stacksAction: Bool { toast.actionLabel != nil && dynamicTypeSize.isAccessibilitySize }
+
+    /// Un toast qui porte un geste se lit en entier ; un message seul garde ses deux lignes, sauf au très grand texte.
+    private var messageLines: Int? { toast.actionLabel != nil || dynamicTypeSize.isAccessibilitySize ? nil : 2 }
+
+    private var wording: AnyLayout {
+        stacksAction ? AnyLayout(VStackLayout(alignment: .leading, spacing: MeeshySpacing.xs))
+            : AnyLayout(HStackLayout(spacing: MeeshySpacing.sm))
     }
 
     public var body: some View {
@@ -75,17 +92,21 @@ public struct FeedbackToastView: View {
                 .meeshyScaledFont(MeeshyFont.headlineSize, weight: .semibold)
                 .foregroundStyle(Color.white)
 
-            Text(toast.message)
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                .foregroundStyle(Color.white)
-                .lineLimit(2)
-
-            if let action = toast.actionLabel {
-                Spacer()
-                Text(action)
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .bold))
+            wording {
+                Text(toast.message)
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
                     .foregroundStyle(Color.white)
-            } else if toast.isTappable {
+                    .lineLimit(messageLines)
+
+                if let action = toast.actionLabel {
+                    if !stacksAction { Spacer() }
+                    Text(action)
+                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .bold))
+                        .foregroundStyle(Color.white)
+                }
+            }
+
+            if toast.actionLabel == nil, toast.isTappable {
                 Spacer()
                 Image(systemName: "chevron.forward")
                     .meeshyScaledFont(MeeshyIconSize.xxs, weight: .bold)
@@ -95,8 +116,9 @@ public struct FeedbackToastView: View {
         .padding(.horizontal, MeeshySpacing.xl)
         .padding(.vertical, MeeshySpacing.md)
         .background(
-            Capsule()
-                .fill(toast.type.color.opacity(MeeshyOpacity.intense))
+            // Opaque : posée sur une barre de recherche ou un fil, la pilule en laissait lire les mots sous les siens (#26542).
+            RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .circular)
+                .fill(toast.type.color)
                 .shadow(
                     color: toast.type.color.opacity(MeeshyOpacity.medium),
                     radius: MeeshyShadow.medium.radius,

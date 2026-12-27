@@ -26,15 +26,14 @@ import me.meeshy.core.common.DefaultDispatcher
 import me.meeshy.sdk.model.motion.MotionEvent
 import me.meeshy.sdk.model.motion.MotionRoster
 import me.meeshy.sdk.model.motion.MotionRosterSnapshot
+import me.meeshy.sdk.model.motion.MotionSnapshotWire
 import me.meeshy.sdk.model.motion.MotionState
-import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.model.relation.RelativeStateKind
 import me.meeshy.sdk.net.api.MotionApi
-import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.RelativeStatesReader
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MotionSocketEventsManager
-import me.meeshy.sdk.socket.SocketConnectionState
-import me.meeshy.sdk.socket.SocketManager
 
 /** Ce que l'interface lit des modes de déplacement des Sangs qui me les partagent. */
 interface MotionStore {
@@ -109,15 +108,15 @@ class MotionRepository internal constructor(
         @ApplicationContext context: Context,
         api: MotionApi,
         sockets: MotionSocketEventsManager,
-        socketManager: SocketManager,
+        states: RelativeStatesReader,
         sessionRepository: SessionRepository,
         json: Json,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : this(
         MotionSources(
             events = sockets.events,
-            connected = socketManager.connectionState.map { it == SocketConnectionState.CONNECTED },
-            snapshot = { (apiCall { api.snapshot() } as? NetworkResult.Success)?.data?.served(json) },
+            connected = states.catchUps(RelativeStateKind.MOTION),
+            snapshot = { states.read(RelativeStateKind.MOTION, MotionSnapshotWire.serializer()) { api.snapshot() }?.served(json) },
             viewerId = { sessionRepository.currentUserId },
             cache = FileMotionRosterCache(context, json),
             now = System::currentTimeMillis,

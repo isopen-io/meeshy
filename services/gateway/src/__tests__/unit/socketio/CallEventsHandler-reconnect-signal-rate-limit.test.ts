@@ -56,6 +56,7 @@ import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { validateSocketEvent } from '../../../middleware/validation';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withCallRoster } from '../../helpers/call-roster-double';
 
 const USER_ID = 'user-reconnect-abc';
 const CALL_ID = '507f1f77bcf86cd799439011';
@@ -111,7 +112,7 @@ describe('CallEventsHandler — reconnect/ICE-refresh rate limiting', () => {
       const callService = makeCallService();
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.RECONNECTING]({ callId: CALL_ID, participantId: 'participant-1', attempt: 1 });
@@ -132,7 +133,7 @@ describe('CallEventsHandler — reconnect/ICE-refresh rate limiting', () => {
       const callService = makeCallService();
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.RECONNECTING]({ callId: CALL_ID, participantId: 'participant-1', attempt: 1 });
@@ -147,7 +148,7 @@ describe('CallEventsHandler — reconnect/ICE-refresh rate limiting', () => {
       const callService = makeCallService();
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.RECONNECTED]({ callId: CALL_ID, participantId: 'participant-1' });
@@ -168,7 +169,7 @@ describe('CallEventsHandler — reconnect/ICE-refresh rate limiting', () => {
       const callService = makeCallService();
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.RECONNECTED]({ callId: CALL_ID, participantId: 'participant-1' });
@@ -183,7 +184,7 @@ describe('CallEventsHandler — reconnect/ICE-refresh rate limiting', () => {
       const callService = makeCallService();
       const { socket, io, handlers } = makeSocket({ inCallRoom: true });
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.REQUEST_ICE_SERVERS]({ callId: CALL_ID });
@@ -204,7 +205,7 @@ describe('CallEventsHandler — reconnect/ICE-refresh rate limiting', () => {
       const callService = makeCallService();
       const { socket, io, handlers } = makeSocket({ inCallRoom: true });
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.REQUEST_ICE_SERVERS]({ callId: CALL_ID });

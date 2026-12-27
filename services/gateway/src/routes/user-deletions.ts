@@ -357,6 +357,7 @@ export default async function userDeletionsRoutes(
         }
       },
       400: errorResponseSchema,
+      401: errorResponseSchema,
       403: errorResponseSchema,
       404: errorResponseSchema,
       500: errorResponseSchema,
@@ -774,16 +775,9 @@ export default async function userDeletionsRoutes(
           return sendBadRequest(reply, 'Maximum 100 messages can be deleted at once');
         }
 
-        // Verify user can access these messages (they belong to conversations user is member of)
+        // `idsOpenedByHistory` tient l'appartenance : une lecture par conversation. La joindre ici la ferait refaire par message.
         const found = await prisma.message.findMany({
-          where: {
-            id: { in: messageIds },
-            conversation: {
-              participants: {
-                some: { userId, isActive: true },
-              },
-            },
-          },
+          where: { id: { in: messageIds } },
           select: { id: true, conversationId: true, createdAt: true },
         });
         const openedIds = await idsOpenedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), found);

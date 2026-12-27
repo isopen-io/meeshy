@@ -42,7 +42,7 @@ class ReelPostCardLayoutTest {
             MeeshyTheme {
               Box(Modifier.width(240.dp)) {
                 PostCard(
-                    post = post, onLike = {}, onBookmark = {}, onFlagTap = {}, onClick = {}, onOpenPost = {},
+                    post = post, onLike = {}, onBookmark = {}, onClick = {}, onOpenPost = {},
                     onOpenReel = { opened += it }, onImageTap = {},
                 )
               }
@@ -91,8 +91,7 @@ class ReelPostCardLayoutTest {
     @Test
     fun `un reel republie est signe de son auteur d origine et ouvre le reel cite`() {
         val quoted = RepostEmbedPresentation(
-            id = "orig", authorName = "Origen", authorAvatarUrl = null, createdAtIso = null, content = "",
-            isTranslated = false, previewImageUrl = null, extraMediaCount = 0, likeCount = 0, moodEmoji = null,
+            id = "orig", authorName = "Origen", authorAvatarUrl = null, createdAtIso = null, content = "", previewImageUrl = null, extraMediaCount = 0, likeCount = 0, moodEmoji = null,
             isQuote = false, isStory = false, isReel = true, reelCover = ReelCover.Backdrop(isVideo = false),
         )
         val opened = mutableListOf<String>()
@@ -111,7 +110,7 @@ class ReelPostCardLayoutTest {
                 CompositionLocalProvider(LocalReelSceneRenderer provides { _, _, _, _, modifier -> Box(modifier.testTag("scene")) }) {
                     Box(Modifier.width(240.dp)) {
                         PostCard(
-                            post = composed, onLike = {}, onBookmark = {}, onFlagTap = {}, onClick = {}, onOpenPost = {},
+                            post = composed, onLike = {}, onBookmark = {}, onClick = {}, onOpenPost = {},
                             onOpenReel = {}, onImageTap = {},
                         )
                     }

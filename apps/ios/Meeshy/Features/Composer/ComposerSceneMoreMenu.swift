@@ -66,6 +66,8 @@ struct ComposerSceneMoreMenuItems: View {
     let onTimeline: () -> Void
     var soundReuseAllowed = true
     var commentsDisabled = false
+    /// L'état de la coche « Autoriser à garder dans le Kernel » (#22821).
+    var keepingAllowed = false
 
     var body: some View {
         ForEach(entries, id: \.self) { entree in item(entree) }
@@ -83,6 +85,9 @@ struct ComposerSceneMoreMenuItems: View {
         case .commentsOff:
             Toggle(isOn: Binding(get: { commentsDisabled }, set: { _ in onEntry(entree) })) { libelle }
                 .accessibilityHint(ComposerMoreMenuCopy.commentsOffHint)
+        case .allowKeeping:
+            Toggle(isOn: Binding(get: { keepingAllowed }, set: { _ in onEntry(entree) })) { libelle }
+                .accessibilityHint(KeepingPermission.Copy.hint)
         default:
             Button(role: entree.isDestructive ? .destructive : nil) { onEntry(entree) } label: { libelle }
         }

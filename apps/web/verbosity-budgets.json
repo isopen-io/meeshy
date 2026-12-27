@@ -105,8 +105,8 @@
       "firstScreen": 28
     },
     "c-conversation": {
-      "total": 128,
-      "firstScreen": 97
+      "total": 134,
+      "firstScreen": 102
     },
     "calls": {
       "total": 48,
@@ -173,7 +173,7 @@
       "firstScreen": 91
     },
     "feed": {
-      "total": 368,
+      "total": 380,
       "firstScreen": 27
     },
     "forgot-password": {
@@ -187,6 +187,10 @@
     "home": {
       "total": 297,
       "firstScreen": 78
+    },
+    "kernel": {
+      "total": 10,
+      "firstScreen": 10
     },
     "links": {
       "total": 45,
@@ -204,9 +208,21 @@
       "total": 18,
       "firstScreen": 18
     },
+    "links-communities-community": {
+      "total": 25,
+      "firstScreen": 25
+    },
     "links-share": {
       "total": 56,
       "firstScreen": 56
+    },
+    "links-share-link": {
+      "total": 152,
+      "firstScreen": 63
+    },
+    "links-share-link-arrivals": {
+      "total": 317,
+      "firstScreen": 118
     },
     "links-share-new": {
       "total": 84,
@@ -215,6 +231,10 @@
     "links-tracking": {
       "total": 55,
       "firstScreen": 55
+    },
+    "links-tracking-token": {
+      "total": 122,
+      "firstScreen": 52
     },
     "links-tracking-new": {
       "total": 37,
@@ -313,23 +333,23 @@
       "firstScreen": 18
     },
     "positions-person": {
-      "total": 32,
-      "firstScreen": 32
+      "total": 34,
+      "firstScreen": 34
     },
     "positions-search": {
       "total": 10,
       "firstScreen": 10
     },
     "post-post": {
-      "total": 70,
-      "firstScreen": 70
+      "total": 75,
+      "firstScreen": 75
     },
     "privacy": {
       "total": 2125,
       "firstScreen": 70
     },
     "reels": {
-      "total": 103,
+      "total": 112,
       "firstScreen": 15
     },
     "reset-password": {
@@ -337,7 +357,7 @@
       "firstScreen": 27
     },
     "settings": {
-      "total": 51,
+      "total": 69,
       "firstScreen": 32
     },
     "settings-appareils-chiffres": {
@@ -393,11 +413,11 @@
       "firstScreen": 10
     },
     "story-post": {
-      "total": 13,
-      "firstScreen": 13
+      "total": 16,
+      "firstScreen": 16
     },
     "terms": {
-      "total": 1789,
+      "total": 1910,
       "firstScreen": 97
     },
     "u-username": {
@@ -437,10 +457,6 @@
     "hashtag-tag": "route paramétrée sans identifiant de fixture désigné",
     "l-token": "route paramétrée sans identifiant de fixture désigné",
     "l-token-expired": "route paramétrée sans identifiant de fixture désigné",
-    "links-communities-community": "route paramétrée sans identifiant de fixture désigné",
-    "links-share-link": "route paramétrée sans identifiant de fixture désigné",
-    "links-share-link-arrivals": "route paramétrée sans identifiant de fixture désigné",
-    "links-tracking-token": "route paramétrée sans identifiant de fixture désigné",
     "me-progression-concept-concept": "route paramétrée sans identifiant de fixture désigné",
     "me-progression-ligue-semaine": "route paramétrée sans identifiant de fixture désigné",
     "me-progression-saison-saison": "route paramétrée sans identifiant de fixture désigné",
@@ -659,15 +675,15 @@
     },
     "c-conversation": {
       "de": {
-        "total": 136,
-        "firstScreen": 104
+        "total": 128,
+        "firstScreen": 97
       },
       "a": {
-        "total": 137,
-        "firstScreen": 104
+        "total": 134,
+        "firstScreen": 102
       },
-      "motif": "Le vocal dit son avancement par un pourcentage à 12 h de l'anneau du bouton lecture (« 0 % », deux signes que le relevé compte pour deux mots) et son temps sur l'onde ; la vitesse, elle, ne vient plus qu'avec l'écoute : un mot de plus, un repère et le geste qui ouvre le plein écran, pas de la prose. Relèvement précédent (#18392, 103 → 104 au premier écran) : la citation d'un média coule nom et libellé sur une ligne au lieu de trois étages",
-      "issue": 21529
+      "motif": "L'original s'affiche par défaut : « Voir en français » dit en toutes lettres, sous un message que le lecteur ne lit pas, le geste que portaient les drapeaux",
+      "issue": 26314
     },
     "me-progression-ligue": {
       "de": {
@@ -755,15 +771,15 @@
     },
     "settings": {
       "de": {
-        "total": 53,
-        "firstScreen": 36
-      },
-      "a": {
-        "total": 57,
+        "total": 51,
         "firstScreen": 32
       },
-      "motif": "« Enregistrer dans la galerie » quitte le volet Confidentialité pour la section Médias de l'accueil, là où MediaDownloadSettingsView.swift:84-96 la pose : quatre mots qui changent de place, aucun texte d'explication ajouté",
-      "issue": 21807
+      "a": {
+        "total": 69,
+        "firstScreen": 32
+      },
+      "motif": "« Traduire automatiquement en français » et sa phrase : le choix de lire traduit est volontaire et éteint par défaut, la personne doit savoir ce qu'il fait avant de l'activer ; une rangée, sous le premier écran",
+      "issue": 26314
     },
     "home": {
       "de": {
@@ -827,15 +843,15 @@
     },
     "terms": {
       "de": {
-        "total": 1587,
-        "firstScreen": 97
-      },
-      "a": {
         "total": 1789,
         "firstScreen": 97
       },
-      "motif": "Les CGU (§ « My Kernel », version 2026-12-23) disent ce que le coffre garde, ce que Meeshy en voit (nombre, taille, date, dossier, ouvertures et codes faux), qu'un code oublié ne se rend pas, que la copie survit à l'original et quand tout s'efface pour toujours (dixième code faux d'affilée, mot de passe du compte) (#26055, #26100, #26124). L'application ne le répète pas au moment de l'usage : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Mesuré par la CI sur `dev` 82f91fed : 1789 mots. Relèvement précédent (#25220, 1318 → 1588) : Les CGU (§ « Cercle de Sang », version 2026-12-20) disent ce qu'on accepte en entrant dans un cercle de Sang : toute ouverture et tout partage avec les personnes de ce cercle, le mode fantôme qui n'y retient aucune trace (remise, lecture, vues de stories, présence dans la conversation, frappe, médias consultés), la position masquée qu'un Sang ne reçoit que sur accord, la façon d'en sortir (redescendre de cercle, bloquer) et l'interdit d'y pousser quelqu'un (directives porteur des 2026-12-20 et 2026-12-21, #25217, #25220). Ces partages ne s'annoncent par aucun avertissement dans l'application : ce sont donc les conditions qui les disent, une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Mesuré par le gate sur `dev` d1d49818 : 1588 mots. Relèvement précédent (#24976, 1196 → 1318) : Les CGU (§ « Position partagée avec vos amis », version 2026-12-19) disent ce que garde l'appareil d'un ami quand un partage de position s'arrête — la dernière position reçue, à la précision donnée, 7 jours, sur son appareil seulement — et ce qui l'efface jusqu'au prochain partage : mode fantôme, blocage, fin d'amitié, descente de cercle (décisions porteur 2026-12-19, #24954 et #24979). Le partageur n'en est pas prévenu au moment de l'usage, ce sont donc les conditions qui le disent : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#24033, 900 → 1196) : Les CGU (§ « Âge minimum », version 2026-12-15) disent que de 13 à 17 ans l'usage se fait avec l'accord du représentant légal, que l'âge n'est pas contrôlé à l'inscription (on le déclare en créant un compte), et lient la page « Mineurs sur Meeshy » (décision porteur 2026-12-15, #24011) : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Le relèvement part du budget de la base (900) et cumule celui de #24003 (900 → 1131), pas encore fusionné. Relèvement de la même branche (#24003) : Les CGU (§ « Inscription et connexion », version 2026-12-15) portent ce que les écrans d'inscription et de connexion épurés ne disent plus (directive porteur 2026-12-15, #23995) : à quoi sert le numéro, la preuve de l'adresse et son délai de grâce, le mot de passe facultatif et le compte créé par une adresse saisie à la connexion, la session gardée et ses plafonds ; une information contractuelle due à l'utilisateur (RGPD art. 13), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#23190, 734 → 900) : Les CGU (§ « Services tiers intégrés », version 2026-12-10) disent une fois pour toutes ce qu'un service tiers intégré reçoit, KLIPY pour les GIF et les stickers, y compris en conversation chiffrée, information que l'app ne répète plus au moment de l'usage (décision porteur 2026-12-10) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 606 → 734) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 587 → 630) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 26055
+      "a": {
+        "total": 1910,
+        "firstScreen": 97
+      },
+      "motif": "Les CGU (§ « Vocaux et voix », version 2026-12-24) disent ce qu'accepte une personne qui transmet un audio : ses destinataires peuvent en demander la transcription et la traduction, et l'accord de clonage de la voix couvre la traduction avec elle (décision porteur 2026-12-24, #26309). L'application ne le répète pas à chaque demande : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Mesuré : 1910 mots. Relèvement précédent (#26055, 1587 → 1789) : Les CGU (§ « My Kernel », version 2026-12-23) disent ce que le coffre garde, ce que Meeshy en voit (nombre, taille, date, dossier, ouvertures et codes faux), qu'un code oublié ne se rend pas, que la copie survit à l'original et quand tout s'efface pour toujours (dixième code faux d'affilée, mot de passe du compte) (#26055, #26100, #26124). L'application ne le répète pas au moment de l'usage : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Mesuré par la CI sur `dev` 82f91fed : 1789 mots. Relèvement précédent (#25220, 1318 → 1588) : Les CGU (§ « Cercle de Sang », version 2026-12-20) disent ce qu'on accepte en entrant dans un cercle de Sang : toute ouverture et tout partage avec les personnes de ce cercle, le mode fantôme qui n'y retient aucune trace (remise, lecture, vues de stories, présence dans la conversation, frappe, médias consultés), la position masquée qu'un Sang ne reçoit que sur accord, la façon d'en sortir (redescendre de cercle, bloquer) et l'interdit d'y pousser quelqu'un (directives porteur des 2026-12-20 et 2026-12-21, #25217, #25220). Ces partages ne s'annoncent par aucun avertissement dans l'application : ce sont donc les conditions qui les disent, une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Mesuré par le gate sur `dev` d1d49818 : 1588 mots. Relèvement précédent (#24976, 1196 → 1318) : Les CGU (§ « Position partagée avec vos amis », version 2026-12-19) disent ce que garde l'appareil d'un ami quand un partage de position s'arrête — la dernière position reçue, à la précision donnée, 7 jours, sur son appareil seulement — et ce qui l'efface jusqu'au prochain partage : mode fantôme, blocage, fin d'amitié, descente de cercle (décisions porteur 2026-12-19, #24954 et #24979). Le partageur n'en est pas prévenu au moment de l'usage, ce sont donc les conditions qui le disent : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#24033, 900 → 1196) : Les CGU (§ « Âge minimum », version 2026-12-15) disent que de 13 à 17 ans l'usage se fait avec l'accord du représentant légal, que l'âge n'est pas contrôlé à l'inscription (on le déclare en créant un compte), et lient la page « Mineurs sur Meeshy » (décision porteur 2026-12-15, #24011) : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Le relèvement part du budget de la base (900) et cumule celui de #24003 (900 → 1131), pas encore fusionné. Relèvement de la même branche (#24003) : Les CGU (§ « Inscription et connexion », version 2026-12-15) portent ce que les écrans d'inscription et de connexion épurés ne disent plus (directive porteur 2026-12-15, #23995) : à quoi sert le numéro, la preuve de l'adresse et son délai de grâce, le mot de passe facultatif et le compte créé par une adresse saisie à la connexion, la session gardée et ses plafonds ; une information contractuelle due à l'utilisateur (RGPD art. 13), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#23190, 734 → 900) : Les CGU (§ « Services tiers intégrés », version 2026-12-10) disent une fois pour toutes ce qu'un service tiers intégré reçoit, KLIPY pour les GIF et les stickers, y compris en conversation chiffrée, information que l'app ne répète plus au moment de l'usage (décision porteur 2026-12-10) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 606 → 734) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 587 → 630) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 26309
     },
     "chats": {
       "de": {
@@ -887,15 +903,15 @@
     },
     "feed": {
       "de": {
-        "total": 371,
-        "firstScreen": 29
+        "total": 368,
+        "firstScreen": 27
       },
       "a": {
-        "total": 372,
-        "firstScreen": 30
+        "total": 380,
+        "firstScreen": 27
       },
-      "motif": "La pastille de coin du bouton Amis montre l'icône du cercle qui m'attend (« 🤝 » pour une demande d'ami), à la place de la flamme dessinée, que le relevé ne lisait pas : un signe de repère dans l'en-tête, pas de la prose. Relèvement précédent (#21765, 360 → 371) : La carte d'un réel nomme son auteur par son @pseudo sous le nom, comme la rangée d'identité de ReelPage sur iOS : « @ » et l'identifiant, deux mots qui sont un repère de personne, pas de la prose. Le carrousel d'une publication monte toutes ses pages, comme la pagination de PostMediaCarousel sur iOS : la page suivante glisse avec sa légende au lieu d'apparaître après le geste ; les neuf mots sont les légendes des pages 2 et 3, atteintes par le balayage, et le premier écran ne bouge pas. Relèvement précédent (#21529, 357 → 360) : Le son d'une publication quitte le lecteur natif du navigateur, muet pour le relevé, pour le lecteur du fil : le pourcentage à 12 h de l'anneau (« 0 % ») et la durée sur l'onde, trois mots qui sont des repères d'écoute ; le premier écran ne bouge pas",
-      "issue": 22738
+      "motif": "Une publication s'affiche dans sa langue d'origine, et « Original · Voir en français » mène à sa traduction (directive porteur 2026-12-24, #26310) : le seul accès à la traduction, pas de la prose. Le reste de l'écart est le texte d'origine, dont le nombre de mots diffère de sa traduction ; le premier écran ne bouge pas. Relèvement précédent (#22738, 371 → 372) : La pastille de coin du bouton Amis montre l'icône du cercle qui m'attend (« 🤝 » pour une demande d'ami), à la place de la flamme dessinée, que le relevé ne lisait pas : un signe de repère dans l'en-tête, pas de la prose. Relèvement précédent (#21765, 360 → 371) : La carte d'un réel nomme son auteur par son @pseudo sous le nom, comme la rangée d'identité de ReelPage sur iOS : « @ » et l'identifiant, deux mots qui sont un repère de personne, pas de la prose. Le carrousel d'une publication monte toutes ses pages, comme la pagination de PostMediaCarousel sur iOS : la page suivante glisse avec sa légende au lieu d'apparaître après le geste ; les neuf mots sont les légendes des pages 2 et 3, atteintes par le balayage, et le premier écran ne bouge pas. Relèvement précédent (#21529, 357 → 360) : Le son d'une publication quitte le lecteur natif du navigateur, muet pour le relevé, pour le lecteur du fil : le pourcentage à 12 h de l'anneau (« 0 % ») et la durée sur l'onde, trois mots qui sont des repères d'écoute ; le premier écran ne bouge pas",
+      "issue": 26310
     },
     "settings-notifications-volet": {
       "de": {
@@ -1011,11 +1027,11 @@
         "firstScreen": 32
       },
       "a": {
-        "total": 37,
-        "firstScreen": 37
+        "total": 34,
+        "firstScreen": 34
       },
-      "motif": "#25271 : la plaque d'une personne porte sa ligne de signaux sous « où · quand » — malaise et depuis quand, dispo pour un appel, pas du jour, vu il y a —, chacun ouvert par le cercle, comme la plaque d'iOS (UnifiedMapPersonCard) — demande du porteur : la plaque indique ces informations ; des valeurs courtes, pas de la prose",
-      "issue": 25271
+      "motif": "#26591 : les boutons de la plaque passent par le kit (K32 dense), et une action du kit porte toujours son mot sous son disque — l'itinéraire, qui n'était qu'un glyphe, dit « Itinéraire », comme la plaque d'iOS (UnifiedMapPersonCard) ; un mot par action, pas de la prose. Relèvement précédent (#25271, 32 → 37) : #25271 : la plaque d'une personne porte sa ligne de signaux sous « où · quand » — malaise et depuis quand, dispo pour un appel, pas du jour, vu il y a —, chacun ouvert par le cercle, comme la plaque d'iOS (UnifiedMapPersonCard) — demande du porteur : la plaque indique ces informations ; des valeurs courtes, pas de la prose",
+      "issue": 26591
     },
     "me-progression-tableau-de-bord": {
       "de": {
@@ -1040,6 +1056,42 @@
       },
       "motif": "Chaque story dit, comme MyStoryActionBar.swift:63, son nombre de réactions et de commentaires à côté de ses vues : deux chiffres qui comptent pour deux mots, la date gardant la forme longue d'iOS",
       "issue": 21852
+    },
+    "post-post": {
+      "de": {
+        "total": 70,
+        "firstScreen": 70
+      },
+      "a": {
+        "total": 75,
+        "firstScreen": 75
+      },
+      "motif": "Une publication s'affiche dans sa langue d'origine, et « Original · Voir en français » mène à sa traduction (directive porteur 2026-12-24, #26310) : le seul accès à la traduction, pas de la prose. Cinq mots, dans la seule carte de la vue.",
+      "issue": 26310
+    },
+    "reels": {
+      "de": {
+        "total": 103,
+        "firstScreen": 15
+      },
+      "a": {
+        "total": 112,
+        "firstScreen": 15
+      },
+      "motif": "Une publication s'affiche dans sa langue d'origine, et « Original · Voir en français » mène à sa traduction (directive porteur 2026-12-24, #26310) : le seul accès à la traduction, pas de la prose. Le reste de l'écart est le texte d'origine des légendes ; le premier écran ne bouge pas.",
+      "issue": 26310
+    },
+    "story-post": {
+      "de": {
+        "total": 13,
+        "firstScreen": 13
+      },
+      "a": {
+        "total": 16,
+        "firstScreen": 16
+      },
+      "motif": "Une story s'affiche dans sa langue d'origine, et « Voir en français » mène à sa traduction (directive porteur 2026-12-24, #26310) : trois mots, le seul accès à la traduction, pas de la prose.",
+      "issue": 26310
     }
   }
 }

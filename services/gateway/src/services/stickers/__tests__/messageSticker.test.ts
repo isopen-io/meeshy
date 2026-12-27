@@ -7,7 +7,7 @@
  * première qui tombe nomme la règle perdue.
  */
 import { parseMessageSticker, stickerFromMetadata, hoistStickerOnto, writableMessageSticker, markAdmittedSticker, carriesStickerReference } from '../messageSticker';
-import { previewStickerOf } from '../../../routes/conversations/utils/last-message-media';
+import { previewStickerOf } from '../../conversations/last-message-media';
 import { MESSAGE_STICKER_ANIMATIONS } from '@meeshy/shared/types/message-sticker';
 
 describe('parseMessageSticker', () => {

@@ -25,6 +25,7 @@ const jour = (n: number): Date => new Date(CREATED.getTime() + n * DAY_MS);
 const socketDe = (): Socket =>
   ({
     id: 'socket-8238',
+    connected: true,
     handshake: { auth: { token: 'jwt' }, headers: {} },
     emit: jest.fn(),
     join: jest.fn(),

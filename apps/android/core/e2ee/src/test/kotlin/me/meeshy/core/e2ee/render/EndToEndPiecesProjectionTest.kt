@@ -5,6 +5,7 @@ import java.util.Base64
 import kotlinx.serialization.json.Json
 import me.meeshy.core.e2ee.content.E2eeAttachmentKind
 import me.meeshy.core.e2ee.content.E2eeAttachmentPointer
+import me.meeshy.core.e2ee.content.E2eeAttachmentProtection
 import me.meeshy.core.e2ee.content.E2eeAttachmentThumbnail
 import me.meeshy.core.e2ee.content.E2eeAttachmentTranscript
 import me.meeshy.core.e2ee.content.E2eeContent
@@ -15,6 +16,7 @@ import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiMessageSender
 import me.meeshy.sdk.model.MessageExit
 import me.meeshy.sdk.model.exitOffer
+import me.meeshy.sdk.model.piece.PieceClearAddress
 import me.meeshy.sdk.model.piece.PieceSealing
 import org.junit.Test
 
@@ -27,11 +29,17 @@ class EndToEndPiecesProjectionTest {
     private val fallback = "Regarde\nPièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir."
     private val addresses = EndToEndPieceAddresses { id, _, _, _ -> "content://test/$id" }
 
-    private fun pointer(id: String = photoId, scheme: String = "client-v1", key: String = this.key, poster: Boolean = false) = E2eeAttachmentPointer(
+    private fun pointer(
+        id: String = photoId,
+        scheme: String = "client-v1",
+        key: String = this.key,
+        poster: Boolean = false,
+        protection: E2eeAttachmentProtection? = null,
+    ) = E2eeAttachmentPointer(
         contentType = "image/jpeg", digest = digest, fileName = "plage.jpg", height = 3, id = id, key = key,
         kind = E2eeAttachmentKind.IMAGE, scheme = scheme, size = 12, width = 4, durationMs = 900,
         thumbnail = if (poster) E2eeAttachmentThumbnail("image/webp", digest, posterId, this.key, 5) else null,
-        transcript = E2eeAttachmentTranscript("fr", "la mer"),
+        transcript = E2eeAttachmentTranscript("fr", "la mer"), protection = protection,
     )
 
     private fun blob(id: String) = ApiMessageAttachment(
@@ -99,6 +107,34 @@ class EndToEndPiecesProjectionTest {
         assertThat(message.location?.name).isEqualTo("Quai")
         assertThat(message.location?.latitude).isEqualTo(48.5)
         assertThat(message.content).isEmpty()
+    }
+
+    private val open = E2eeAttachmentProtection(effectFlags = 0, isBlurred = false, isViewOnce = false)
+
+    private fun mayBeKept(message: ApiMessage) = PieceClearAddress.isOpenedHere(message.attachments.single(), message)
+
+    /** #26446 — un serveur compromis tait la vue unique ou le flou : le contenu scellé les garde. */
+    @Test
+    fun whatTheServerHides_staysProtected() {
+        val once = shown(content(pointer(protection = open.copy(isViewOnce = true))), photoId)
+        assertThat(once.attachments.single().isViewOnce).isTrue()
+        assertThat(once.attachments.single().maxViewOnceCount).isEqualTo(1)
+        assertThat(mayBeKept(once)).isFalse()
+        val blurred = shown(content(pointer(protection = open.copy(isBlurred = true))), photoId)
+        assertThat(blurred.attachments.single().isBlurred).isTrue()
+        assertThat(mayBeKept(blurred)).isFalse()
+    }
+
+    /** #26446 — une protection inconnue (client antérieur, #9223) laisse lire la pièce, jamais la garder. */
+    @Test
+    fun onlyAPieceWhoseProtectionIsKnown_mayBeKept() {
+        assertThat(mayBeKept(shown(content(pointer(protection = open)), photoId))).isTrue()
+        val older = shown(content(pointer()), photoId)
+        assertThat(older.attachments.single().fileUrl).isEqualTo("content://test/$photoId")
+        assertThat(older.attachments.single().isBlurred).isFalse()
+        assertThat(mayBeKept(older)).isFalse()
+        assertThat(older.exitOffer().offers(MessageExit.COPY)).isTrue()
+        assertThat(Json.encodeToString(ApiMessageAttachment.serializer(), older.attachments.single())).doesNotContain("sealedProtectionUnknown")
     }
 
     /** Ouverte, une pièce se montre dans Meeshy et n'en sort pas ; la légende se copie. Et la marque ne s'écrit jamais. */

@@ -77,9 +77,7 @@ extension UniversalComposerBar {
     private func fieldTextArea(leadingDoor: Bool) -> some View {
         ZStack(alignment: .leading) {
             if text.isEmpty {
-                Text(fieldPlaceholder)
-                    .font(MeeshyFont.relative(ComposerBarMetrics.placeholderSize))
-                    .lineLimit(1)
+                ComposerFieldHint(text: fieldPlaceholder)
                     .foregroundColor(placeholderColor)
                     .padding(.leading, leadingDoor ? 2 : 16)
                     .padding(.trailing, MeeshySpacing.xs)
@@ -166,7 +164,9 @@ extension UniversalComposerBar {
 
     /// Arrêter et envoyer tout de suite : relâcher le micro, ou Envoyer pendant la prise. Le texte part AVEC
     /// l'audio et les images (I8) : il est poussé à l'hôte avant l'envoi, et le champ suit ce que l'hôte a vidé.
+    /// Une question de langue sur ce texte range d'abord la prise dans le plateau : elle partira avec la réponse.
     func sendRecording() {
+        guard !holdsForLanguage() else { return stopRecordingToAttachment() }
         onAnyInteraction?()
         textBinding?.wrappedValue = text
         onSendRecording()

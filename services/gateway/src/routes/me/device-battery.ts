@@ -11,12 +11,21 @@ import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendInternalError, sendSuccess } from '../../utils/response';
 import { errorResponses, relationLimiter } from '../relations/shared';
+import { oncePerServer } from '../../utils/aggregate-blocks';
+import type { DeviceSettingsBlock } from './device-settings-block';
 import { sendBatteryAck } from '../relations/battery';
 
 const envelope = (data: Record<string, unknown>) => ({ type: 'object', properties: { success: { type: 'boolean' }, data } }) as const;
 /** La session NOMMÉE par le JWT, que le middleware unifié pose sur la requête. */
 const sessionIdOfRequest = (request: FastifyRequest): string | null => (request as UnifiedAuthRequest).authContext?.sessionId ?? null;
 const emitterSettingsSchema = { type: 'object', properties: { sharingEnabled: { type: 'boolean' } } } as const;
+
+/** Ce que `GET /me/device/battery/settings` sert, tel que `GET /me/device/settings` le réunit (#26646). */
+export const batterySettingsBlock = oncePerServer((fastify): DeviceSettingsBlock => ({
+  schema: emitterSettingsSchema,
+  limiter: relationLimiter(fastify, 'me:battery:s', 30),
+  read: ({ prisma, userId }) => readBatteryEmitterSettings(prisma, userId),
+}));
 
 /**
  * La batterie côté ÉMETTEUR (#14147) : le relevé par REST — la MÊME charge et la MÊME porte que
@@ -27,7 +36,8 @@ const emitterSettingsSchema = { type: 'object', properties: { sharingEnabled: { 
  */
 export default async function deviceBatteryMeRoutes(fastify: FastifyInstance): Promise<void> {
   const reports = relationLimiter(fastify, 'me:battery:w', 12);
-  const settingsLimiter = relationLimiter(fastify, 'me:battery:s', 30);
+  const served = batterySettingsBlock(fastify);
+  const settingsLimiter = served.limiter;
   const relayOf = () => batteryRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
 
   fastify.post('/device/battery', {
@@ -66,7 +76,7 @@ export default async function deviceBatteryMeRoutes(fastify: FastifyInstance): P
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await readBatteryEmitterSettings(fastify.prisma, request.user!.userId));
+      return sendSuccess(reply, await served.read({ prisma: fastify.prisma, userId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Battery settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

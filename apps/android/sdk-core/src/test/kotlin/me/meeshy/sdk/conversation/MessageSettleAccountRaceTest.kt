@@ -71,7 +71,6 @@ class MessageSettleAccountRaceTest {
 
     private fun repository(api: MessageApi, erasures: PlaintextErasureLedger = this.erasures) = MessageRepository(
         api,
-        mockk(relaxed = true),
         db,
         db.messageDao(),
         db.syncMetaDao(),

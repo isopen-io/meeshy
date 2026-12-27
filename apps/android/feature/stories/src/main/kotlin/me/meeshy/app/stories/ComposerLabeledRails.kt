@@ -66,6 +66,7 @@ internal data class LeadingRailModel(
     val cameraServed: Boolean = false,
     val writesPostText: Boolean = false,
     val postText: String = "",
+    val keepingAllowed: Boolean = false,
 )
 
 /**
@@ -111,6 +112,7 @@ private fun LeadingRailTools(
         ComposerMoreMenu(
             entries = overflow,
             animated = rail.animated,
+            keepingAllowed = rail.keepingAllowed,
             exportEnabled = rail.exportEnabled,
             anchor = { expanded, open ->
                 LabeledRailItem(MeeshyIcons.MoreHorizontal, stringResource(SceneChromeName.RAIL_MORE.label), open, active = expanded || rail.openEntry in overflow)

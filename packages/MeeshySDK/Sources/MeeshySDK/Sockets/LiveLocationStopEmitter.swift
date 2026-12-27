@@ -37,8 +37,7 @@ import SocketIO
 ///
 /// Le passage à `true` a UN SEUL site d'écriture, et il arrive APRÈS le re-join des
 /// rooms : le manager le pose dans le `Task { @MainActor }` qui suit la boucle de
-/// jonction. Le flux vu par la passerelle reste donc cohérent — la même propriété
-/// que `flushBufferedTranslationRequests` obtient par sa position dans le récepteur.
+/// jonction. Le flux vu par la passerelle reste donc cohérent.
 /// Et `@Published` publiant dans son `willSet`, le rejeu part dans le même tour que
 /// l'assignation : aucun `receive(on:)`, qui le repousserait d'un tour sans rien
 /// rendre de plus (on y est déjà).

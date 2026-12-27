@@ -40,6 +40,8 @@ import me.meeshy.ui.theme.MeeshySpacing
 internal class ComposerPanelSearches {
     private val texts = mutableStateMapOf<ComposerDrawerTab, String>()
     private val everywhere = mutableStateMapOf<ComposerDrawerTab, Unit>()
+    private val searchable = mutableStateMapOf<ComposerDrawerTab, Unit>()
+    private val prompts = mutableStateMapOf<ComposerDrawerTab, String>()
 
     fun text(tab: ComposerDrawerTab): String = texts[tab].orEmpty()
 
@@ -62,6 +64,9 @@ internal class ComposerPanelSearches {
 
     fun isEverywhere(tab: ComposerDrawerTab): Boolean = tab in everywhere && !ComposerPanelQuery(text(tab)).isEmpty
 
+    /** L'onglet dont la page a de quoi chercher : un Kernel fermé ou vide n'a pas de champ (#24444). */
+    fun isSearchable(tab: ComposerDrawerTab): Boolean = tab in searchable
+
     fun reset() {
         texts.clear()
         everywhere.clear()
@@ -73,6 +78,8 @@ internal class ComposerPanelSearches {
         isEverywhere = { isEverywhere(tab) },
         onWrite = { write(tab, it) },
         onEverywhere = { if (it) searchEverywhere(tab) else leaveEverywhere(tab) },
+        onSearchable = { if (it) searchable[tab] = Unit else searchable.remove(tab) },
+        onPrompt = { if (it == null) prompts.remove(tab) else prompts[tab] = it },
         nothing = { outcome, filterName ->
             when (outcome) {
                 ComposerPanelSearchOutcome.ELSEWHERE -> ComposerPanelFoundElsewhere(filterName, tint) { searchEverywhere(tab) }
@@ -83,23 +90,29 @@ internal class ComposerPanelSearches {
     )
 
     fun field(tab: ComposerDrawerTab, label: String): MeeshyAddPanelSearch =
-        MeeshyAddPanelSearch(label = label, text = { text(tab) }, onChange = { write(tab, it) })
+        MeeshyAddPanelSearch(label = prompts[tab] ?: label, text = { text(tab) }, onChange = { write(tab, it) })
 }
 
 @Composable
 internal fun ComposerPanelSearches.rememberPageSearch(tab: ComposerDrawerTab, tint: Color): ComposerPanelPageSearch =
     remember(this, tab, tint) { pageSearch(tab, tint) }
 
-/** Les champs des onglets dont l'hôte sert la page ([pages]) : Contact donne le sien ([contact]) dès qu'il a quelqu'un à montrer. */
+/** Les champs des onglets dont l'hôte sert la page ([pages]) ; Contact et Meeshy donnent le leur dès qu'ils ont quoi chercher. */
 @Composable
-internal fun ComposerPanelSearches.fields(contact: MeeshyAddPanelSearch?, pages: Set<ComposerDrawerTab>): Map<ComposerDrawerTab, MeeshyAddPanelSearch> {
+internal fun ComposerPanelSearches.fields(
+    contact: MeeshyAddPanelSearch?,
+    files: MeeshyAddPanelSearch?,
+    pages: Set<ComposerDrawerTab>,
+): Map<ComposerDrawerTab, MeeshyAddPanelSearch> {
     val prompts = mapOf(
         ComposerDrawerTab.Stickers to stringResource(UiR.string.sticker_sheet_search_prompt),
         ComposerDrawerTab.Emoji to stringResource(UiR.string.emoji_search),
         ComposerDrawerTab.Location to stringResource(R.string.location_search_placeholder),
+        ComposerDrawerTab.Kernel to stringResource(R.string.kernel_search),
+        ComposerDrawerTab.Gallery to stringResource(R.string.composer_gallery_search_placeholder),
     )
-    val fields = prompts.filterKeys { it in pages }.mapValues { (tab, prompt) -> field(tab, prompt) }
-    return if (contact == null) fields else fields + (ComposerDrawerTab.Contact to contact)
+    return prompts.filterKeys { it in pages }.mapValues { (tab, prompt) -> field(tab, prompt) } +
+        listOfNotNull(contact?.let { ComposerDrawerTab.Contact to it }, files?.let { ComposerDrawerTab.Meeshy to it })
 }
 
 /** La place du panneau : le champ s'ouvre au-dessus de la hauteur où le (+) l'ouvre. */

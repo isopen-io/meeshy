@@ -18,7 +18,8 @@ private final class FakeRegistrar: SocketEventRegistering {
 
 /// La table `[SocketInboundRoute]` est LE contrat entrant des deux sockets : ce que la passerelle émet, ce que le client
 /// écoute, vers quel canal il le livre. Les relevés figés ci-dessous sont les noms que `origin/dev` inscrivait avant la
-/// table (relevé des `.on("…")` des sources, commentaires exclus) : aucun événement perdu, aucun ajouté.
+/// table (relevé des `.on("…")` des sources, commentaires exclus) : aucun événement perdu, aucun ajouté. `heartbeat:ack`
+/// en est sorti avec le battement applicatif qu'il accusait (#26648).
 final class SocketInboundRouteTableTests: XCTestCase {
 
     private static let messageEventsOfDev: Set<String> = [
@@ -26,7 +27,7 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "attachment-status:updated", "attachment:deleted", "attachment:reaction-added", "attachment:reaction-removed",
         "audio:transcription-failed", "audio:transcription-ready", "audio:translation-failed",
         "audio:translation-ready", "audio:translations-completed", "audio:translations-progressive",
-        "auth:session-revoked", "auth:token-expired", "battery:ask-answered", "battery:asked", "battery:changed", "battery:cleared", "battery:pull-requested",
+        "auth:session-revoked", "auth:token-expired", "authenticated", "battery:ask-answered", "battery:asked", "battery:changed", "battery:cleared", "battery:pull-requested",
         "blood-distance:cleared", "blood-distance:updated",
         "bring:ring", "bring:stopped", "call-availability:cleared", "call-availability:updated", "call:already-answered", "call:conversation-changed", "call:ended", "call:error",
         "call:force-leave", "call:frame-selected", "call:ice-servers-refreshed", "call:initiated",
@@ -42,7 +43,7 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "conversation:participant-unbanned", "conversation:restored", "conversation:stats",
         "conversation:unread-updated", "conversation:updated", "e2ee:envelope", "e2ee:live-location-point", "engagement:conversation-updated",
         "engagement:post-updated", "fall:cleared", "fall:detected", "friend-request:cancelled", "friend-request:rejected", "game:missions-updated", "game:updated", "group-challenge:progressed",
-        "heartbeat:ack", "inactivity:alert", "inactivity:cleared", "local-time:cleared", "local-time:updated", "location:ask-answered", "location:asked", "location:live-started", "location:live-stopped", "location:live-updated",
+        "inactivity:alert", "inactivity:cleared", "local-time:cleared", "local-time:updated", "location:ask-answered", "location:asked", "location:live-started", "location:live-stopped", "location:live-updated",
         "kernel:state",
         "location:share-changed", "location:share-ended", "location:share-forgotten", "location:share-own-changed",
         "mention:created", "message:attachment-updated", "message:cited-post-withdrawn", "message:consumed",
@@ -61,7 +62,7 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "sleep:cleared", "sleep:updated",
         "talkie:chunk", "talkie:ended", "talkie:incoming",
         "together:ended", "together:invited", "together:started", "together:synced",
-        "translation:failed", "typing:start", "typing:stop", "unwell:cleared", "unwell:declared", "user:preferences-reordered",
+        "translation:failed", "translation:request-updated", "typing:start", "typing:stop", "unwell:cleared", "unwell:declared", "user:preferences-reordered",
         "user:identity-updated", "user:preferences-updated", "user:status", "user:updated", "viewing:activity", "viewing:snapshot",
         "viewing:start", "viewing:stop"
     ]
@@ -337,6 +338,19 @@ final class SocketInboundRouteTableTests: XCTestCase {
 
         await expectOneValue(from: SharedTranslationSocketChannel.events, where: { $0.id == "st-route" }) {
             registrar.deliver("message:translation-shared", payload)
+        }
+    }
+
+    func test_translationRequestUpdated_reachesItsChannel() async {
+        let registrar = installed(MessageSocketRoutes.all(for: .shared))
+        let payload: [String: Any] = [
+            "target": ["kind": "message", "id": "m-route"], "sourceLanguage": "es", "targetLanguage": "fr",
+            "contentVersion": "v1", "engine": "meeshy", "stages": [["kind": "text", "state": "ready"]], "state": "ready",
+            "failure": NSNull(), "requestedAt": "2026-12-24T08:15:30.000Z", "updatedAt": "2026-12-24T08:15:31.000Z",
+        ]
+
+        await expectOneValue(from: MessageSocketManager.shared.translationRequestUpdated, where: { $0.target.id == "m-route" && $0.state == .ready }) {
+            registrar.deliver("translation:request-updated", payload)
         }
     }
 

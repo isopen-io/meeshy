@@ -464,7 +464,7 @@ struct MyStoriesView: View {
     /// aller-retour réseau pour l'ouvrir.
     func openComments(for story: StoryItem) {
         guard !isResolvingComments else { return }
-        let preferred = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+        let preferred = ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)
         let cached = StoryService.shared.cachedPost(id: story.id)
         if MyStoriesCommentsResolver.shouldUseCache(cachedPost: cached), let cached {
             commentTarget = MyStoriesCommentTarget(post: cached.toFeedPost(preferredLanguages: preferred))

@@ -2,6 +2,7 @@
  * « Est dans la conversation » (#8892) — le pair qui a l'écran de la
  * conversation ouvert et au premier plan porte un point couleur primaire.
  */
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 
 import { ConversationViewingHandler, MAX_PENDING_OPENINGS } from '../ConversationViewingHandler';
@@ -68,7 +69,7 @@ function makeWorld({
         return found ? { id: `p-${found.userId}`, displayName: found.userId, nickname: null } : null;
       }),
     },
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn<any>().mockImplementation(async ({ where }: any) =>
         Object.keys(blocks)
           .filter(id => (blocks[id] ?? []).includes(where.blockedUserIds.has))
@@ -77,7 +78,7 @@ function makeWorld({
       findUnique: jest.fn<any>().mockImplementation(async ({ where }: any) => ({
         blockedUserIds: blocks[where.id] ?? [],
       })),
-    },
+    }),
   };
   const privacyPreferencesService = {
     shouldShowOnlineStatus: jest.fn<any>().mockImplementation(async (userId: string) => !hidesOnlineStatus.includes(userId)),
@@ -264,6 +265,80 @@ describe('ConversationViewingHandler — quitter la conversation', () => {
     await handler.handleStop(alice.socket, { conversationId: CONV });
 
     expect(emissions).toEqual([]);
+  });
+
+  it('un arrêt sur des identifiants inventés ne lit pas la base', async () => {
+    const { handler, emissions, connect, prisma } = makeWorld();
+    const alice = connect(ALICE, 's-alice');
+    await handler.handleStart(alice.socket, { conversationId: CONV });
+
+    prisma.conversation.findUnique.mockClear();
+    for (let i = 0; i < 50; i++) {
+      await handler.handleStop(alice.socket, { conversationId: `invente-26267-${i}` });
+    }
+
+    expect(prisma.conversation.findUnique).not.toHaveBeenCalled();
+    expect(stopsFor(emissions)).toEqual([]);
+
+    await handler.handleStop(alice.socket, { conversationId: CONV });
+
+    expect(stopsFor(emissions).map(e => e.data)).toEqual([{ userId: ALICE, conversationId: CONV }]);
+  });
+
+  it('ouvert par l’identifiant lisible, il se ferme par ce même nom', async () => {
+    const { handler, emissions, connect, prisma } = makeWorld();
+    const alice = connect(ALICE, 's-alice');
+    prisma.conversation.findUnique.mockResolvedValue({ id: CONV, identifier: 'amis-26267' });
+
+    await handler.handleStart(alice.socket, { conversationId: 'amis-26267' });
+    await handler.handleStop(alice.socket, { conversationId: 'amis-26267' });
+
+    expect(prisma.conversation.findUnique).toHaveBeenCalledTimes(1);
+    expect(startsFor(emissions).map(e => e.data)).toEqual([{ userId: ALICE, conversationId: CONV }]);
+    expect(stopsFor(emissions).map(e => e.data)).toEqual([{ userId: ALICE, conversationId: CONV }]);
+  });
+
+  it('un arrêt sur une ouverture en attente libère l’attente sans lire la base', async () => {
+    const { handler, emissions, arrive, prisma } = makeWorld();
+    const alice = arrive('s-alice');
+    prisma.conversation.findUnique.mockResolvedValue({ id: CONV, identifier: 'attente-26267' });
+
+    await handler.handleStart(alice.socket, { conversationId: 'attente-26267' });
+    await handler.handleStop(alice.socket, { conversationId: 'attente-26267' });
+
+    expect(prisma.conversation.findUnique).not.toHaveBeenCalled();
+
+    alice.authenticate(ALICE);
+    await handler.afterAuthentication(alice.socket);
+
+    expect(startsFor(emissions)).toEqual([]);
+  });
+
+  it('un arrêt en majuscules referme l’ouverture et ne lit pas la base', async () => {
+    const { handler, emissions, connect, prisma } = makeWorld();
+    const alice = connect(ALICE, 's-alice');
+
+    await handler.handleStart(alice.socket, { conversationId: CONV.toUpperCase() });
+    await handler.handleStop(alice.socket, { conversationId: CONV.toUpperCase() });
+
+    expect(prisma.conversation.findUnique).not.toHaveBeenCalled();
+    expect(startsFor(emissions).map(e => e.data)).toEqual([{ userId: ALICE, conversationId: CONV }]);
+    expect(stopsFor(emissions).map(e => e.data)).toEqual([{ userId: ALICE, conversationId: CONV }]);
+  });
+
+  it('un payload invalide ne lit pas la base et ne retire rien', async () => {
+    const { handler, emissions, connect, prisma } = makeWorld();
+    const alice = connect(ALICE, 's-alice');
+    await handler.handleStart(alice.socket, { conversationId: CONV });
+
+    await handler.handleStop(alice.socket, { conversationId: '' });
+
+    expect(prisma.conversation.findUnique).not.toHaveBeenCalled();
+    expect(stopsFor(emissions)).toEqual([]);
+
+    await handler.handleStop(alice.socket, { conversationId: CONV });
+
+    expect(stopsFor(emissions).map(e => e.data)).toEqual([{ userId: ALICE, conversationId: CONV }]);
   });
 
   it('passer en arrière-plan retire l’utilisateur de toutes les conversations ouvertes', async () => {

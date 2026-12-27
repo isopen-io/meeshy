@@ -22,6 +22,7 @@
  * @jest-environment node
  */
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { aggregateUnreadOver } from '../../helpers/unread-aggregate-double';
 
 const CONV_LIVE = '507f1f77bcf86cd799439012';
 const CONV_BANNED = '507f1f77bcf86cd799439013';
@@ -56,6 +57,7 @@ function prismaWith(rows: readonly Record<string, unknown>[]) {
     userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
     message: {
       findMany: jest.fn<any>().mockResolvedValue(WINDOW_ROWS),
+      aggregateRaw: jest.fn<any>(aggregateUnreadOver(async () => WINDOW_ROWS)),
       count: jest.fn<any>().mockResolvedValue(7),
     },
   };

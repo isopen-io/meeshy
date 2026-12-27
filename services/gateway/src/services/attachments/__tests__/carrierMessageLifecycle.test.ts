@@ -11,6 +11,7 @@ import {
   CARRIER_DEADLINE_COLUMNS,
   CARRIER_LIFECYCLE_SELECT,
 } from '../carrierMessageLifecycle';
+import { matchesMongoWhere, type MongoDocument } from '../../../__tests__/helpers/mongo-where';
 
 const NOW = new Date('2026-08-12T12:00:00.000Z');
 const EARLIER = new Date('2026-08-12T11:59:00.000Z');
@@ -136,14 +137,14 @@ describe('carrierMessageStillServesWhere — la forme requête', () => {
     expect(carrierMessageStillServesWhere(NOW)).toMatchObject({ deletedAt: null });
   });
 
-  it('borne CHAQUE échéance déclarée : absente, ou dans le futur', () => {
-    const where = carrierMessageStillServesWhere(NOW);
+  it.each(CARRIER_DEADLINE_COLUMNS.map((column) => [column]))('%s : la requête et le prédicat rendent le même verdict, colonne absente comprise', (column) => {
+    const ordinary = { deletedAt: null };
+    const documents = [ordinary, { ...ordinary, [column]: null }, { ...ordinary, [column]: new Date(NOW.getTime() + 1) }, { ...ordinary, [column]: new Date(NOW.getTime() - 1) }];
 
-    for (const column of CARRIER_DEADLINE_COLUMNS) {
-      expect(where.AND).toContainEqual({
-        OR: [{ [column]: null }, { [column]: { gt: NOW } }],
-      });
-    }
+    const listed = documents.map((document) => matchesMongoWhere(document, carrierMessageStillServesWhere(NOW) as MongoDocument));
+
+    expect(listed).toEqual([true, true, true, false]);
+    expect(listed).toEqual(documents.map((document) => carrierMessageStillServesBytes(document as Parameters<typeof carrierMessageStillServesBytes>[0], NOW)));
   });
 
   it('borne EXACTEMENT ces échéances et le fait de purge — ni plus, ni moins', () => {

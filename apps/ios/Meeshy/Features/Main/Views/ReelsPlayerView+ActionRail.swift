@@ -190,6 +190,8 @@ struct ReelMoreOptionsMenu: View {
     /// Flux « Enregistrer en local » sur le média du réel (coordinateur possédé
     /// par `ReelsPlayerView`, seul habilité à présenter la sheet de destination).
     var onSaveMedia: () -> Void
+    /// « Ajouter au Kernel » (#26059) : le lien du réel. `nil` : l'entrée n'existe pas.
+    var onKeepInKernel: (() -> Void)?
 
     private var isOwnReel: Bool {
         guard let me = AuthManager.shared.currentUser?.id else { return false }
@@ -218,6 +220,14 @@ struct ReelMoreOptionsMenu: View {
         } label: {
             Label(String(localized: "feed.post.copy_text", defaultValue: "Copier le texte", bundle: .main), systemImage: "doc.on.doc")
         }
+        if TranslatableContent(post: reel).hasText {
+            // La page du réel porte sa feuille de traduction : elle s'ouvre par l'adresse du contenu.
+            Button {
+                TranslationRequestCenter.shared.sheetContentId = reel.id
+            } label: {
+                Label(String(localized: "action.translate", defaultValue: "Traduire", bundle: .main), systemImage: "translate")
+            }
+        }
         // « Envoyer » est au rail (`reels.action.send`) : le ⋯ ne le redit pas (#25982).
         if canSaveMedia {
             Button {
@@ -226,11 +236,13 @@ struct ReelMoreOptionsMenu: View {
                 Label(String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main), systemImage: FullscreenChromeSymbol.save)
             }
         }
+        KernelKeepMenuButton(action: onKeepInKernel)
         if CommentSettingsToggle.isOffered(authorId: reel.authorId) {
             CommentSettingsMenuItem(commentsDisabled: reel.commentsDisabled) {
                 Task { await viewModel.toggleComments(reel.id) }
             }
         }
+        KeepingPermissionMenuItem.offered(for: reel)
         if isOwnReel {
             Button {
                 Task { await viewModel.pinPost(reel.id) }

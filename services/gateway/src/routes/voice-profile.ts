@@ -86,7 +86,8 @@ export async function voiceProfileRoutes(fastify: FastifyInstance) {
                 voiceRecordingConsentAt: {
                   type: 'string',
                   format: 'date-time',
-                  description: 'Timestamp of voice recording consent'
+                  nullable: true,
+                  description: 'Timestamp of voice recording consent (null once withdrawn)'
                 },
                 voiceCloningEnabledAt: {
                   type: 'string',
@@ -215,32 +216,27 @@ export async function voiceProfileRoutes(fastify: FastifyInstance) {
   /**
    * POST /register - Register new voice profile
    * Requires minimum 10 seconds of audio
-   * Supports both multipart/form-data (file upload) and JSON body (base64)
+   * L'audio voyage en base64, dans un corps JSON.
    */
   fastify.post('/register', {
     preHandler: authMiddleware,
     schema: {
-      description: 'Register a new voice profile for the authenticated user. Requires minimum 10 seconds of clear audio for quality analysis. Supports file upload (multipart/form-data) or base64 (JSON). User must have voice recording consent enabled before registration. The audio is analyzed to extract voice characteristics, quality score, and acoustic fingerprint. Profile expires after 90 days (60 days for minors).',
+      description: 'Register a new voice profile for the authenticated user. Requires minimum 10 seconds of clear audio for quality analysis. The audio is sent as base64 in a JSON body. User must have voice recording consent enabled before registration. The audio is analyzed to extract voice characteristics, quality score, and acoustic fingerprint. Profile expires after 90 days (60 days for minors).',
       tags: ['voice-profile'],
       summary: 'Register new voice profile',
-      consumes: ['multipart/form-data', 'application/json'],
+      consumes: ['application/json'],
       body: {
         type: 'object',
         properties: {
-          file: {
-            type: 'string',
-            format: 'binary',
-            description: 'Audio file via multipart/form-data. Must contain at least 10 seconds of clear speech.'
-          },
           audioData: {
             type: 'string',
             minLength: 100,
-            description: 'Base64 encoded audio data (alternative to file upload). Must contain at least 10 seconds of clear speech for accurate voice profiling.'
+            description: 'Base64 encoded audio data. Must contain at least 10 seconds of clear speech for accurate voice profiling.'
           },
           audioFormat: {
             type: 'string',
             enum: ['wav', 'mp3', 'ogg', 'webm', 'm4a'],
-            description: 'Audio format of the provided data. Required for base64, auto-detected for file upload. WAV is recommended for best quality.'
+            description: 'Audio format of the provided data. WAV is recommended for best quality.'
           },
           includeTranscription: {
             type: 'boolean',
@@ -420,66 +416,7 @@ export async function voiceProfileRoutes(fastify: FastifyInstance) {
       return sendUnauthorized(reply, 'Authentication required');
     }
 
-    let registerRequest: RegisterProfileRequest;
-
-    // Check if request is multipart/form-data
-    const contentType = request.headers['content-type'] || '';
-    const isMultipart = contentType.includes('multipart/form-data');
-
-    if (isMultipart) {
-      // Mode: File upload via multipart/form-data
-      let audioData: string | undefined;
-      let audioFormat: string | undefined;
-      let includeTranscription = false;
-      let browserTranscription: any = null;
-      let voiceCloningSettings: any = null;
-
-      const parts = request.parts();
-      for await (const part of parts) {
-        if (part.type === 'file' && (part.fieldname === 'file' || part.fieldname === 'audioData')) {
-          // Read file buffer and convert to base64
-          const buffer = await part.toBuffer();
-          audioData = buffer.toString('base64');
-          // Extract format from filename or mimetype
-          const filename = part.filename || '';
-          const ext = filename.split('.').pop()?.toLowerCase();
-          audioFormat = ext || part.mimetype?.split('/').pop() || 'wav';
-          logger.debug('File upload', { filename, audioFormat, sizeKB: (buffer.length / 1024).toFixed(1) });
-        } else if (part.type === 'field') {
-          // Parse form fields
-          const value = part.value as string;
-          switch (part.fieldname) {
-            case 'audioFormat':
-              audioFormat = value;
-              break;
-            case 'includeTranscription':
-              includeTranscription = value === 'true' || value === '1';
-              break;
-            case 'browserTranscription':
-              try { browserTranscription = JSON.parse(value); } catch {}
-              break;
-            case 'voiceCloningSettings':
-              try { voiceCloningSettings = JSON.parse(value); } catch {}
-              break;
-          }
-        }
-      }
-
-      if (!audioData || !audioFormat) {
-        return sendBadRequest(reply, 'Audio file is required');
-      }
-
-      registerRequest = {
-        audioData,
-        audioFormat: audioFormat as 'wav' | 'mp3' | 'ogg' | 'webm' | 'm4a',
-        includeTranscription,
-        browserTranscription,
-        voiceCloningSettings
-      };
-    } else {
-      // Mode: JSON body
-      registerRequest = request.body as RegisterProfileRequest;
-    }
+    const registerRequest = request.body as RegisterProfileRequest;
 
     // Validate required fields
     if (!registerRequest.audioData || !registerRequest.audioFormat) {

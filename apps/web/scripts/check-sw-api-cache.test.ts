@@ -10,6 +10,7 @@ import {
   auditFraicheurDuSeauMedias,
   auditHorsLigneDuSeauApi,
   auditIdentiteDuSeauApi,
+  auditLectureSansCopie,
   auditRoutage,
   auditSeauApi,
   auditSeauMedias,
@@ -400,5 +401,22 @@ describe('#9478 — le seau `medias` respecte la fraîcheur déclarée par la pa
       AUTOUR(SEAU_MEDIAS_AVEC('async({response:s})=>protege(s)?null:s', String(mediaCacheFreshnessPlugin.cachedResponseWillBeUsed))),
     );
     expect(violations.join('\n')).toContain('NON AUTONOME');
+  });
+});
+
+describe('une lecture `no-store` ne touche aucun seau (#26059)', () => {
+  const SANS_COPIE = `s.registerRoute(({request:s})=>"no-store"===s.cache,new s.NetworkOnly,"GET")`;
+
+  test('sa route passe avant les seaux', () => {
+    expect(auditLectureSansCopie(AUTOUR(SANS_COPIE, SEAU_MEDIAS(), SEAU_API(MATCHER_JUSTE)))).toEqual([]);
+  });
+
+  test('absente, posée après un seau, ou qui prend tout : le gate le dit', () => {
+    const fautifs = [
+      AUTOUR(SEAU_MEDIAS(), SEAU_API(MATCHER_JUSTE)),
+      AUTOUR(SEAU_MEDIAS(), SANS_COPIE, SEAU_API(MATCHER_JUSTE)),
+      AUTOUR(`s.registerRoute(()=>!0,new s.NetworkOnly,"GET")`, SEAU_MEDIAS(), SEAU_API(MATCHER_JUSTE)),
+    ];
+    expect(fautifs.map((source) => auditLectureSansCopie(source).length)).toEqual([1, 1, 1]);
   });
 });

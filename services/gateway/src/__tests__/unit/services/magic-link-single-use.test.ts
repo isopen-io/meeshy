@@ -92,7 +92,7 @@ const validation: MagicLinkValidation = { token: 'raw-token', requestContext, co
 const cache = { get: jest.fn(), set: jest.fn(), del: jest.fn() } as any;
 
 function makeService(prisma: unknown) {
-  return new MagicLinkService(prisma as never, cache, { sendMagicLinkEmail: jest.fn() } as any, { lookup: jest.fn() } as any);
+  return new MagicLinkService(prisma as never, cache);
 }
 
 describe('validateMagicLink — un lien ne s’ouvre qu’une fois (#10475)', () => {

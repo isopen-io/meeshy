@@ -199,10 +199,6 @@ export const IDENTITY_AVATAR_SIZE = 26;
 export const IDENTITY_CHIP_HEIGHT = 34;
 export const IDENTITY_NAME_SIZE = 13.5;
 
-/** `FocalMetrics.FocusStrip.flagLimitPlain` / `.flagLimitMagnified`. */
-export const FLAG_LIMIT_PLAIN = 3;
-export const FLAG_LIMIT_MAGNIFIED = 5;
-
 /*
  * `FocalMetrics.FocusStrip.overhang` / `.identityOverhang` ont quitté ce
  * fichier avec #8506 : la bande basse et l'identité ne chevauchent plus les

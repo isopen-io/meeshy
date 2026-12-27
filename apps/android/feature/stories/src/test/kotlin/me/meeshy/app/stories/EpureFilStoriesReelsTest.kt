@@ -4,14 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -24,7 +22,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import org.w3c.dom.Element
 
 /**
@@ -52,7 +49,6 @@ class StoryRailNoLegendTest {
 
     private val viewerPlan = StoryRailPlan.resolve(
         isOwnStory = false,
-        hasTranslatableContent = false,
         canReply = true,
         canCompose = false,
         commentCount = 0,
@@ -67,14 +63,11 @@ class StoryRailNoLegendTest {
                         plan = viewerPlan,
                         reactionCount = 0,
                         hasReacted = false,
-                        languageBadgeCode = null,
                         heartBouncePulse = 0,
                         onTapHeart = {},
-                        onTapLanguage = {},
                         onTapReply = {},
                         onScrubEvent = {},
                         onHeartBounds = {},
-                        onLanguageBounds = {},
                         counts = counts,
                     )
                 }
@@ -191,35 +184,5 @@ class StoriesEpureStringsContractTest {
         assertThat(french["my_stories_queue_empty_title"]).isEqualTo("Aucune publication en cours ou en échec")
         assertThat(french["story_sentinel_body"]).isEqualTo("Mettez l'application à jour pour la voir.")
         assertThat(french["story_place_denied"]).isEqualTo("Position désactivée. Cherchez un lieu par son nom.")
-    }
-}
-
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h900dp")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class StoryLanguageOriginalHintTest {
-
-    @get:Rule
-    val compose = createComposeRule()
-
-    @Test
-    fun `the Prism sentence sits under Original, on the full width, never cut`() {
-        compose.setContent { MeeshyTheme { OriginalRow(selected = false, onClick = {}) } }
-        val label = compose.onNodeWithText("Original", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val hint = compose.onNodeWithText("Each text in its own language", useUnmergedTree = true).fetchSemanticsNode()
-        assertThat(hint.boundsInRoot.top).isAtLeast(label.bottom - 1f)
-        assertThat(hint.layoutInfo.width).isGreaterThan((150 * 1.0).toInt())
-        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-        hint.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-        assertThat(layouts.single().hasVisualOverflow).isFalse()
-    }
-
-    @Test
-    fun `the screen reader hears the Prism sentence with Original`() {
-        compose.setContent { MeeshyTheme { OriginalRow(selected = false, onClick = {}) } }
-        val row = compose.onNode(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNode().config
-        val spoken = (row.getOrNull(SemanticsProperties.ContentDescription) ?: row.getOrNull(SemanticsProperties.Text)?.map { it.text }).orEmpty()
-        assertThat(spoken.joinToString(" ")).contains("Original")
-        assertThat(spoken.joinToString(" ")).contains("Each text in its own language")
     }
 }

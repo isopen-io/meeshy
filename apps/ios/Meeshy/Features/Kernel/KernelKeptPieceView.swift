@@ -74,7 +74,7 @@ struct KernelKeptPieceView: View {
     }
 
     private var file: some View {
-        MeeshyPersonRow(title: piece.name ?? KernelKeptCopy.kind("file"),
+        MeeshyPersonRow(title: piece.chosenName ?? KernelKeptCopy.kind("file"),
                         subtitle: phase == .failed ? KernelViewerCopy.failed : size.flatMap { $0 > 0 ? MediaFormat.bytes(Int64($0)) : nil },
                         showsDivider: false, onPress: open) {
             if phase == .loading {
@@ -130,7 +130,7 @@ struct KernelKeptPieceSheet: View {
         NavigationStack {
             KernelContentView(data: data, manifest: KernelManifest(name: piece.name ?? "", mimeType: piece.mimeType, plainSize: data.count))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .navigationTitle(piece.name ?? "")
+                .navigationTitle(piece.chosenName ?? "")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {

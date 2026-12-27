@@ -13,6 +13,7 @@ import { createTypingStore } from '@/lib/api/typing-store';
 import { conversationStore } from '@/lib/conversation-store';
 import type { SocketClient, SocketHandler } from '@/lib/net/socket';
 import { createOutboxStore } from '@/lib/send/outbox-store';
+import { withAutomaticTranslation } from '@/test-support/automatic-translation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { navigate, Router } from './route-table';
@@ -47,6 +48,8 @@ import { navigate, Router } from './route-table';
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
+withAutomaticTranslation();
 
 beforeAll(() => {
   ensureHappyDomRegistered({ url: 'http://localhost/feed' });

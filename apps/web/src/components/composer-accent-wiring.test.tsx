@@ -52,7 +52,7 @@ describe('Composer — l’accent substitué de la rangée haute est CÂBLÉ (#6
     document.body.appendChild(container);
     root = createRoot(container);
     act(() => {
-      root.render(<Composer onSend={onSend} preferred={['fr']} />);
+      root.render(<Composer onSend={onSend} />);
     });
     openComposerTools(container);
     return container;
@@ -191,7 +191,12 @@ describe('Composer — l’accent substitué de la rangée haute est CÂBLÉ (#6
 
   test('#9121 — la pastille de langue lit `--composer-icon`, comme sur iOS (`languageSelectorPill` → `iconTint`)', () => {
     const el = mount(() => {});
-    act(() => el.querySelector<HTMLTextAreaElement>('textarea')!.focus());
+    const field = el.querySelector<HTMLTextAreaElement>('textarea')!;
+    act(() => field.focus());
+    act(() => {
+      field.value = 'Oui';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     const capsule = el.querySelector<HTMLElement>('[data-composer-language] > span')!;
     expect(capsule.className).toContain('text-[var(--composer-icon,var(--color-ios-ink))]');
   });

@@ -60,7 +60,6 @@ class MessageRepositoryEndToEndRegimeTest {
 
     private fun MessageCollaboratorHarness.repository(api: MessageApi, ledger: InMemoryEndToEndRegimeLedger) = MessageRepository(
         api,
-        mockk(relaxed = true),
         database,
         database.messageDao(),
         database.syncMetaDao(),
@@ -84,6 +83,20 @@ class MessageRepositoryEndToEndRegimeTest {
     }
 
     @Test
+    fun `le prechargement de la liste scelle le tete-a-tete servi e2ee sans que le fil soit ouvert`() = runHarnessTest { harness ->
+        val ledger = InMemoryEndToEndRegimeLedger(account)
+        harness.cacheDirect()
+        val api = mockk<MessageApi> {
+            coEvery { listConditional(DIRECT, any()) } returns
+                retrofit2.Response.success(ApiResponse(success = true, data = listOf(sealed("m1", T2))))
+        }
+
+        ThreadPreloadReader(harness.repository(api, ledger)).preload(DIRECT)
+
+        assertThat(ledger.isSealed(DIRECT)).isTrue()
+    }
+
+    @Test
     fun `une page d historique servie e2ee scelle le tete-a-tete`() = runHarnessTest { harness ->
         val ledger = InMemoryEndToEndRegimeLedger(account)
         harness.cacheDirect()
@@ -99,21 +112,22 @@ class MessageRepositoryEndToEndRegimeTest {
     }
 
     @Test
-    fun `Hilt injecte le registre des regimes au depot et au prechargement - le constructeur injecte refuse un registre nul`() = runHarnessTest { harness ->
-        listOf(MessageRepository::class.java, RoomMessagePrefetchStore::class.java).forEach { type ->
-            val injected = type.declaredConstructors.single { it.isAnnotationPresent(Inject::class.java) }
-            assertThat(injected.parameterTypes.toList()).contains(EndToEndRegimeKeeper::class.java)
-            val arguments = injected.parameterTypes.map { parameter ->
-                when (parameter) {
-                    EndToEndRegimeKeeper::class.java, AccountFence::class.java -> null
-                    MeeshyDatabase::class.java -> harness.database
-                    MessageDao::class.java -> harness.database.messageDao()
-                    else -> mockkClass(parameter.kotlin, relaxed = true)
-                }
+    fun `Hilt injecte le registre des regimes au depot, que le prechargement traverse - le constructeur injecte refuse un registre nul`() = runHarnessTest { harness ->
+        val injected = MessageRepository::class.java.declaredConstructors.single { it.isAnnotationPresent(Inject::class.java) }
+        assertThat(injected.parameterTypes.toList()).contains(EndToEndRegimeKeeper::class.java)
+        val arguments = injected.parameterTypes.map { parameter ->
+            when (parameter) {
+                EndToEndRegimeKeeper::class.java, AccountFence::class.java -> null
+                MeeshyDatabase::class.java -> harness.database
+                MessageDao::class.java -> harness.database.messageDao()
+                else -> mockkClass(parameter.kotlin, relaxed = true)
             }
-            val refused = runCatching { injected.newInstance(*arguments.toTypedArray()) }.exceptionOrNull()
-            assertThat((refused as? InvocationTargetException)?.targetException).isInstanceOf(NullPointerException::class.java)
         }
+        val refused = runCatching { injected.newInstance(*arguments.toTypedArray()) }.exceptionOrNull()
+        assertThat((refused as? InvocationTargetException)?.targetException).isInstanceOf(NullPointerException::class.java)
+
+        val preload = ThreadPreloadReader::class.java.declaredConstructors.single { it.isAnnotationPresent(Inject::class.java) }
+        assertThat(preload.parameterTypes.toList()).containsExactly(MessageRepository::class.java)
     }
 
     private companion object {

@@ -8,6 +8,7 @@ import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { ReachabilityBusyError } from '../../services/phoneReachability/phoneReachabilityStore';
 import { sendBadRequest, sendError, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
+import { itemsOf, type PersonSettingsParams, type RelationBlocks } from './blocks';
 import { errorResponses, otherUserOf, relationLimiter, userIdParams } from './shared';
 import { bloodLockFieldsOf, bloodLockResponseProperties } from './blood-lock';
 
@@ -33,10 +34,13 @@ const unwellErrors = { ...errorResponses, 403: errorResponseSchema, 503: errorRe
  * « JE NE ME SENS PAS BIEN » de mes Sangs (#18749) : le rattrapage des états en cours, et l'exclusion
  * d'une personne du mien. Le direct passe par `unwell:declared` / `unwell:cleared`.
  */
-export function registerRelationUnwell(fastify: FastifyInstance): void {
+export function registerRelationUnwell(fastify: FastifyInstance): RelationBlocks {
   const reads = relationLimiter(fastify, 'rel:unwell:r', 120);
   const writes = relationLimiter(fastify, 'rel:unwell:w', 30);
   const relayOf = () => unwellRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
+  const states = ({ readerId }: { readonly readerId: string }) => unwellSnapshotFor(relayOf(), readerId);
+  const personSettings = async ({ prisma, ownerId, otherId, now }: PersonSettingsParams) =>
+    ({ ...(await readUnwellPersonSettings(prisma, { ownerId, otherId, now })), ...(await unwellLockFieldsOf(prisma, ownerId, otherId)) });
 
   fastify.get('/unwell', {
     onRequest: [fastify.authenticate],
@@ -45,12 +49,12 @@ export function registerRelationUnwell(fastify: FastifyInstance): void {
       description: 'Which of my Blood links currently declared they do not feel well, since when (to the minute) and until when it is served.',
       tags: ['relations'],
       summary: 'Unwell states of my links',
-      response: { 200: envelope({ type: 'object', properties: { items: { type: 'array', items: unwellStateResponseSchema } } }), ...unwellErrors },
+      response: { 200: envelope(itemsOf(unwellStateResponseSchema)), ...unwellErrors },
       security: [{ bearerAuth: [] }],
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await unwellSnapshotFor(relayOf(), request.user!.userId));
+      return sendSuccess(reply, await states({ readerId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Unwell snapshot error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -72,7 +76,7 @@ export function registerRelationUnwell(fastify: FastifyInstance): void {
     const otherId = otherUserOf(request, reply);
     if (!otherId) return reply;
     try {
-      return sendSuccess(reply, { ...(await readUnwellPersonSettings(fastify.prisma, { ownerId: request.user!.userId, otherId, now: new Date() })), ...(await unwellLockFieldsOf(fastify.prisma, request.user!.userId, otherId)) });
+      return sendSuccess(reply, await personSettings({ prisma: fastify.prisma, ownerId: request.user!.userId, otherId, now: new Date() }));
     } catch (error) {
       logError(fastify.log, 'Unwell settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -115,4 +119,9 @@ export function registerRelationUnwell(fastify: FastifyInstance): void {
       return sendInternalError(reply, 'Erreur interne du serveur');
     }
   });
+
+  return {
+    states: { schema: itemsOf(unwellStateResponseSchema), limiter: reads, read: states },
+    personSettings: { schema: personSettingsSchema, limiter: reads, read: personSettings },
+  };
 }

@@ -135,7 +135,7 @@ import { pageÀInstantFigé } from './instant.mjs';
  */
 export async function checkRowIdentityAndLabel({ browser, BASE, CAPTURES, setScheme, expect }) {
   for (const scheme of ['dark', 'light']) {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 390, height: 844 } });
     await setScheme(context, scheme);
     const page = await pageÀInstantFigé(context);
     await page.goto(`${BASE}/c/c-deploiement`, { waitUntil: 'load' });
@@ -248,18 +248,11 @@ export async function checkRowIdentityAndLabel({ browser, BASE, CAPTURES, setSch
     // n'est dans le DOM que si la fenêtre virtualisée l'y tient — d'où le
     // défilement RÉEL, la même primitive que `electRow` (`lib/scroll-row.mjs`).
     await scrollRowIntoView(page, 'm1');
-    /* VISÉE PAR SON MARQUEUR (#7141) — la pastille lit désormais le catalogue
-       d'interface, donc son `aria-label` suit la langue du LECTEUR. Épingler le
-       texte français le faisait disparaître sous toute autre locale : en
-       intégration continue, ce gate rendait « m1 porte la pastille du Prisme »
-       en échec alors que la pastille était là, correcte, en anglais.
-       `data-prism-toggle` ne change avec aucune langue. */
-    /* LE DRAPEAU PORTE LE GESTE (#7599) — la pastille 🌐 se tait devant les
-       drapeaux. `m1` (original `en`, servi `fr`) porte UN drapeau : `en`, puis,
-       une fois l'anglais servi, `fr`. Le premier drapeau bascule donc, et le
-       premier drapeau suivant ramène. */
-    const pastille = page.locator('main li [data-row="m1"] button[data-prism-flag]').first();
-    expect((await pastille.count()) > 0, `m1 porte son drapeau de langue (${scheme})`);
+    /* LA MARQUE PORTE LE GESTE (#26314) : `m1` (original `en`) se lit en
+       français, puis de nouveau en anglais, au même endroit. Visée par sa
+       classe : son libellé suit la langue de l'interface (#7141). */
+    const mark = page.locator('main li [data-row="m1"] .message-translation button').first();
+    expect((await mark.count()) > 0, `m1 porte son action de traduction (${scheme})`);
     const snapshotM1 = () =>
       page.evaluate(() => {
         const row = document.querySelector('main li [data-row="m1"]');
@@ -273,14 +266,14 @@ export async function checkRowIdentityAndLabel({ browser, BASE, CAPTURES, setSch
         };
       });
     const beforeM1 = await snapshotM1();
-    await pastille.click();
+    await mark.click();
     await page.waitForTimeout(200);
     const afterM1 = await snapshotM1();
     expect(
       afterM1.ariaLabel !== beforeM1.ariaLabel && afterM1.text !== null && afterM1.ariaLabel.includes(afterM1.text),
       `le libellé suit le texte SERVI quand la langue imposée change (${beforeM1.lang} → ${afterM1.lang}, ${scheme})`,
     );
-    await pastille.click();
+    await mark.click();
     await page.waitForTimeout(200);
 
     // --- c : présence SERVIE ⇒ pastille (m1 en ligne, m4 « away ») ; et

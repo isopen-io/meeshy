@@ -5,4 +5,5 @@ Meeshy 1.3.1 — avatars lead to stories and profiles, and comments are easier t
 • Comments: the text reads right under its author, reactions and "Reply" fit on a single line, and the translate icon lets you pick the comment's language.
 • Stories: the stories bar moves the ones you've seen to the end and shows every frame in full.
 • Conversations: a more compact thread; while you scroll, a wand next to the author's name offers "Picture it", "Reply" and "Forward".
+• Add panel: contacts, stickers, emoji, location and polls are all picked in one place. Expand it to search; a cross closes it.
 • Fixes: showing posts in the feed no longer crashes the app, and other bugs are fixed.

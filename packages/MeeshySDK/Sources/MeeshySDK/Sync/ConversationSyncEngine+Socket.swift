@@ -187,7 +187,7 @@ extension ConversationSyncEngine {
         let preferredLanguages = await currentPreferredLanguages()
         let isMe = apiMessage.senderId == userId
         let msg = apiMessage.toMessage(
-            currentUserId: userId, currentUsername: username, currentUserDisplayName: displayName, preferredLanguages: preferredLanguages)
+            currentUserId: userId, currentUsername: username, currentUserDisplayName: displayName, preferredLanguages: await MessagePersistenceActor.readerPrism(in: apiMessage.conversationId))
         await cache.messages.upsert(item: msg, for: msg.conversationId) { existing, new in
             // Le plafond de la politique (600) ne s'appliquait qu'à `save` : une conversation active jamais
             // ouverte gagnait chaque message reçu, et chaque ajout recopiait et ré-encodait tout le tableau.
@@ -280,9 +280,15 @@ extension ConversationSyncEngine {
 
         // Auto mark-as-received for messages from other users — coalescé par
         // conversation (voir `OpenConversationLedger.markAsReceivedTasks`).
-        if !isMe {
+        if !isMe, awaitsReceipt(msg) {
             scheduleMarkAsReceived(for: msg.conversationId)
         }
+    }
+
+    /// #26650 — un message livré par une passerelle qui marque elle-même la remise n'attend rien de cet appareil.
+    /// Un avis système, si : elle ne le marque pas.
+    private func awaitsReceipt(_ message: MeeshyMessage) -> Bool {
+        message.messageSource == .system || !messageSocket.marksDeliveredItself
     }
 
     /// Ouvre (ou rejoint) la fenêtre de coalescence d'une conversation. Le
@@ -317,7 +323,7 @@ extension ConversationSyncEngine {
     private func handleEditedMessage(_ apiMessage: APIMessage) async {
         let userId = await currentUserId(); let username = await currentUsername()
         let displayName = await currentUserDisplayName()
-        let preferredLanguages = await currentPreferredLanguages()
+        let preferredLanguages = await MessagePersistenceActor.readerPrism(in: apiMessage.conversationId)
         let msg = apiMessage.toMessage(
             currentUserId: userId, currentUsername: username, currentUserDisplayName: displayName, preferredLanguages: preferredLanguages)
         await cache.messages.upsertPatch(for: msg.conversationId, itemId: msg.id) { existing in

@@ -101,7 +101,7 @@ describe('NotificationService — la messagerie d’appel manqué', () => {
     jest.clearAllMocks();
     prisma = new PrismaClient();
     service = new NotificationService(prisma as any);
-    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as any, new Map());
+    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as any);
     sendToUser = jest.fn().mockResolvedValue(undefined);
     service.setPushNotificationService({ sendToUser } as any);
     prisma.userPreferences.findUnique.mockResolvedValue({ notification: { systemLanguage: 'fr' } });

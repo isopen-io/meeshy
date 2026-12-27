@@ -39,7 +39,7 @@ class KernelPageMotionTest {
     )
 
     private val actions = KernelSettingsActions(
-        changeVaultCode = { true },
+        changeVaultCode = { _, _ -> true },
         setOwnCode = { _, _ -> true },
         removeOwnCode = { true },
         attempts = { KernelAttemptsRead.Rows(emptyList()) },

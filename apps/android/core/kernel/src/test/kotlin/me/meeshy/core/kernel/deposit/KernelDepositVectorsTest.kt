@@ -87,7 +87,7 @@ class KernelDepositVectorsTest {
     @Test
     fun `chaque sceau, d'ou qu'il vienne, rend la meme cle d'element`() {
         val rows = vectors.rows("depositSeal")
-        assertThat(rows.map { it.text("sealedBy") }).containsAtLeast("node", "hpke-js")
+        assertThat(rows.map { it.text("sealedBy") }).containsAtLeast("node", "hpke-js", "ios", "android")
         rows.forEach { row ->
             assertWithMessage(row.text("sealedBy")).that(
                 KernelDepositBox.open(row.text("sealed"), row.text("privateKeyHex").hexBytes(), row.scope().sealAad(row.text("clientItemId"))).hex(),
@@ -148,5 +148,27 @@ class KernelDepositVectorsTest {
         assertThat(KernelDepositBox.open(sealed, pair.privateKey, scope.sealAad("item-1"))).isEqualTo(dek)
         refused("autre élément") { KernelDepositBox.open(sealed, pair.privateKey, scope.sealAad("item-2")) }
         assertThat(KernelCrypto.sealBound(pair.privateKey, KernelCrypto.randomKey(), scope.privateKeyAad).length).isEqualTo(80)
+    }
+
+    @Test
+    fun `ce que cet appareil scelle s'ouvre hors de libsignal, avec la cle, le texte et le contexte communs`() {
+        val cfrg = vectors.group("cfrg")
+        val official = byteArrayOf(1) + cfrg.text("encHex").hexBytes() + cfrg.group("first").text("ctHex").hexBytes()
+        assertThat(HpkeReference.open(official, cfrg.text("privateKeyHex").hexBytes(), cfrg.text("infoHex").hexBytes(), cfrg.group("first").text("aadHex").hexBytes()).hex())
+            .isEqualTo(cfrg.group("first").text("ptHex"))
+
+        val row = vectors.rows("depositSeal").first()
+        val privateKey = row.text("privateKeyHex").hexBytes()
+        fun opens(sealed: String, aad: String = row.text("aad")) =
+            HpkeReference.open(KernelBase64Url.decode(sealed)!!, privateKey, row.text("info").encodeToByteArray(), aad.encodeToByteArray()).hex()
+        vectors.rows("depositSeal").forEach { assertWithMessage(it.text("sealedBy")).that(opens(it.text("sealed"))).isEqualTo(row.text("dekHex")) }
+
+        val ours = KernelDepositBox.seal(row.text("dekHex").hexBytes(), KernelBase64Url.decode(row.text("publicKey"))!!, row.scope().sealAad(row.text("clientItemId")))
+        val octets = KernelBase64Url.decode(ours)!!
+        assertWithMessage("type, clé d'encapsulation, clé scellée et sa marque").that(octets.size).isEqualTo(1 + 32 + 32 + 16)
+        assertThat(octets.first()).isEqualTo(1)
+        assertThat(ours.length).isEqualTo(108)
+        assertThat(opens(ours)).isEqualTo(row.text("dekHex"))
+        assertThat(runCatching { opens(ours, aad = "autre") }.isFailure).isTrue()
     }
 }

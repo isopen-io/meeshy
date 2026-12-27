@@ -33,8 +33,8 @@ class PostDetailSnackbarPlacementTest {
         compose.setContent {
             MeeshyTheme {
                 PostDetailContent(
-                    post = feedPostPresentation(id = "p1"), isReposted = false, secondaryTranslation = null,
-                    detailLanguageStrip = emptyList(), translatingCodes = emptySet(), onFlagTap = {}, onSelectLanguage = {},
+                    source = feedPostPresentation(id = "p1"), isReposted = false,
+                   
                     onOpenPost = {}, onOpenReel = {}, onOpenProfile = null, onOpenHashtag = {}, onOpenViewers = null,
                     onRepost = {}, onQuote = {}, onLike = {}, quickEmojis = emptyList(), onReact = {}, onBookmark = {},
                     onCommentNotice = {},

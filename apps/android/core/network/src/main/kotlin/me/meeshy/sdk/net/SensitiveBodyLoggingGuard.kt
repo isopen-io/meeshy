@@ -139,6 +139,8 @@ class SensitiveBodyLoggingGuard(
             "/users/me/contacts/match",
             "/users/me/contacts/sync",
             "/contacts/resolve",
+            // api-path: inspection, pas emission — la reponse porte les cles des services tiers (#22989).
+            "/integrations",
         )
 
         /**

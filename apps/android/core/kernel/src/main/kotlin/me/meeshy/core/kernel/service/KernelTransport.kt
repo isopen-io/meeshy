@@ -25,7 +25,8 @@ public class KernelRequest(
     override fun toString(): String = "KernelRequest($method $path)"
 }
 
-public class KernelResponse(public val status: Int, public val body: ByteArray)
+/** [date] : l'en-tête `Date` servi, d'après lequel une échéance se lit en heure de l'appareil (#24587). */
+public class KernelResponse(public val status: Int, public val body: ByteArray, public val date: String? = null)
 
 /**
  * Les routes que le Kernel appelle, gabarits du manifeste de la passerelle. Un témoin de `:sdk-core` les confronte
@@ -34,12 +35,15 @@ public class KernelResponse(public val status: Int, public val body: ByteArray)
 public enum class KernelRoute(public val template: String) {
     STATUS("me/kernel"),
     SETUP_START("me/kernel/setup/start"),
+    SETUP_TRIAL("me/kernel/setup/trial"),
     SETUP_FINISH("me/kernel/setup/finish"),
     UNLOCK_START("me/kernel/unlock/start"),
     UNLOCK_FINISH("me/kernel/unlock/finish"),
     UNLOCK_ABORT("me/kernel/unlock/abort"),
     LOCK("me/kernel/lock"),
+    ALERT_POSITION("me/kernel/alert-position"),
     CODE_START("me/kernel/code/start"),
+    CODE_TRIAL("me/kernel/code/trial"),
     CODE_FINISH("me/kernel/code/finish"),
     FOLDERS("me/kernel/folders"),
     ITEMS("me/kernel/items"),

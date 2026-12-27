@@ -70,6 +70,9 @@ export function messageProtectionWhereExclusion(): Record<string, unknown> {
   };
 }
 
+/** La même exclusion en langage Mongo, où `expiresAt: null` répond aussi pour un champ absent. */
+export const MESSAGE_PROTECTION_MATCH = { isViewOnce: false, isBlurred: false, isEncrypted: false, expiresAt: null } as const;
+
 export function messageIsProtected(message: ProtectionMessageColumns | null): boolean {
   if (!message) return true;
   return (

@@ -35,10 +35,12 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, beforeAll, afterAll, beforeEach, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fs from 'fs';
 import path from 'path';
+import { withFriendRequestPassage } from '../../helpers/friend-request-passage';
 
 // ─── Mocks — identiques à ceux de friends-routes.test.ts ─────────────────────
 
@@ -101,7 +103,7 @@ const DB_CONVERSATION = {
 
 function makePrisma() {
   return {
-    user: { findUnique: jest.fn().mockResolvedValue(DB_USER), findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
+    user: withBlockRawRead({ findUnique: jest.fn().mockResolvedValue(DB_USER), findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) }),
     // #19362 — le réglage « accepter les demandes » de la cible, lu à l'envoi.
     userPreferences: { findMany: jest.fn(async () => []) },
     userPreference: { findMany: jest.fn(async () => []) },
@@ -133,6 +135,7 @@ function makePrisma() {
     },
     pairInteractionDay: { findMany: jest.fn().mockResolvedValue([]) },
     notification: { findMany: jest.fn().mockResolvedValue([]), update: jest.fn().mockResolvedValue({}) },
+    participant: { findMany: jest.fn().mockResolvedValue([]) },
     conversation: {
       findFirst: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue(DB_CONVERSATION),
@@ -143,7 +146,7 @@ function makePrisma() {
 async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
 
-  app.decorate('prisma', makePrisma() as unknown);
+  app.decorate('prisma', withFriendRequestPassage(makePrisma()) as unknown);
   app.decorate('notificationService', null);
   app.decorate('socialEvents', null);
   app.decorate('authenticate', async (req: FastifyRequest, reply: FastifyReply) => {

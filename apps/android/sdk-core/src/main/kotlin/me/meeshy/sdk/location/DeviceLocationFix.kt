@@ -33,9 +33,7 @@ suspend fun Context.awaitFreshLocationFix(timeoutMs: Long = 12_000): MeeshyLocat
     val manager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
     val providers = manager.enabledFixProviders()
     if (providers.isEmpty()) return null
-    val known = providers.mapNotNull { provider ->
-        runCatching { manager.getLastKnownLocation(provider) }.getOrNull()?.let { KnownFix(it.toCoordinate(), it.ageMillis()) }
-    }
+    val known = manager.knownFixes(providers)
     DeviceFixPolicy.immediate(known)?.let { return it }
 
     val arrived = CompletableDeferred<Location>()
@@ -57,6 +55,20 @@ suspend fun Context.awaitFreshLocationFix(timeoutMs: Long = 12_000): MeeshyLocat
         manager.removeUpdates(listener)
     }
     return fresh?.toCoordinate() ?: DeviceFixPolicy.fallback(known)
+}
+
+/**
+ * La plus récente des positions déjà connues depuis [maxAgeMillis] au plus, sans rien demander à l'appareil : ni autorisation, ni
+ * relevé, ni attente. `null` sans autorisation accordée, ou quand aucune n'est assez récente.
+ */
+fun Context.recentKnownLocation(maxAgeMillis: Long): MeeshyLocationCoordinate? {
+    val manager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+    return DeviceFixPolicy.latest(manager.knownFixes(manager.enabledFixProviders()), maxAgeMillis)
+}
+
+@SuppressLint("MissingPermission")
+private fun LocationManager.knownFixes(providers: List<String>): List<KnownFix> = providers.mapNotNull { provider ->
+    runCatching { getLastKnownLocation(provider) }.getOrNull()?.let { KnownFix(it.toCoordinate(), it.ageMillis()) }
 }
 
 /** Les fournisseurs qui peuvent répondre maintenant : GPS et réseau, dans cet ordre. */

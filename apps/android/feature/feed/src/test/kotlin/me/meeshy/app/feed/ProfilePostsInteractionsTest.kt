@@ -17,13 +17,13 @@ import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.feedback.FeedbackToastCenter
 import me.meeshy.sdk.model.ApiAuthor
 import me.meeshy.sdk.model.ApiPost
+import me.meeshy.sdk.model.ApiPostTranslationEntry
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.SocketPostLikedData
 import me.meeshy.sdk.model.SocketPostRepostedData
+import me.meeshy.sdk.model.SocketPostTranslationUpdatedData
 import me.meeshy.sdk.model.SocketPostUnlikedData
 import me.meeshy.sdk.model.report.ReportReason
-import me.meeshy.sdk.model.ApiPostTranslationEntry
-import me.meeshy.sdk.model.SocketPostTranslationUpdatedData
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
@@ -33,13 +33,18 @@ import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.post.UserPostsCacheRepository
 import me.meeshy.sdk.report.ReportRepository
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.translation.AutomaticTranslationRule
 import me.meeshy.sdk.user.UserRepository
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfilePostsInteractionsTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())

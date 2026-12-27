@@ -15,6 +15,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { sharedParticipations } from '../../helpers/direct-pair-world';
 
 const CREATOR_ID = '507f1f77bcf86cd799439001';
 const OTHER_ID = '507f1f77bcf86cd799439002';
@@ -80,9 +81,11 @@ function createMockPrisma(opts: PrismaOpts) {
     return null;
   });
 
+  const existing = opts.existingDirect ? [EXISTING_DM_ID] : [];
   const prisma = {
     conversation: {
       findFirst: conversationFindFirst,
+      findMany: jest.fn(async () => existing.map((id) => ({ id }))),
       create: conversationCreate,
       // Rouvrir un tête-à-tête sans mode le chiffre au repos (2026-11-01).
       updateMany: jest.fn(async () => ({ count: 1 })),
@@ -94,7 +97,7 @@ function createMockPrisma(opts: PrismaOpts) {
       ]),
       findFirst: jest.fn(async () => null), // no block
     },
-    participant: { findFirst: jest.fn(async () => null) },
+    participant: { findFirst: jest.fn(async () => null), findMany: jest.fn(sharedParticipations(...existing)) },
     notification: { create: jest.fn(async () => ({})) },
   } as unknown as PrismaClient;
 

@@ -24,11 +24,9 @@ struct CommentLibraryDoor: ViewModifier {
     @State private var items: [PhotosPickerItem] = []
     /// Vrai pendant que `items` est amorcé par la présélection : l'écho de cet amorçage n'est pas une confirmation.
     @State private var priming = false
-    @State private var inlineLibrary = ComposerInlineLibrary()
 
     func body(content: Content) -> some View {
         content
-            .environment(\.composerInlineLibrary, inlineLibrary.serving(limit: MAX_POST_MEDIA, prepare: preselection, receive: ingest))
             // `photoLibrary: .shared()` est requis pour la présélection : un `PhotosPickerItem(itemIdentifier:)` ne
             // retrouve son asset que sur la photothèque partagée. Le plafond du choix est celui de l'envoi (#6578).
             .photosPicker(isPresented: $isPresented, selection: $items, maxSelectionCount: MAX_POST_MEDIA,
@@ -78,7 +76,7 @@ struct CommentLibraryDoor: ViewModifier {
         ingest(picked)
     }
 
-    /// Le choix confirmé, par la feuille ou par la photothèque montée dans le panneau.
+    /// Le choix confirmé.
     private func ingest(_ picked: [PhotosPickerItem]) {
         let identifiers = picked.map(\.itemIdentifier)
         let deselected = library.deselected(returned: identifiers, liveAttachmentIds: attachments.map(\.id))

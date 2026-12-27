@@ -9,7 +9,8 @@
  */
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 
-import type { ServerEmitIOWithRooms } from './serverEmit';
+import { evictAccountFromCallRoom, type CallRoomLeaveIO } from './call-room-sockets';
+import type { ServerEmitIO } from './serverEmit';
 
 export const CALL_REMOVED_REASON = 'removed';
 
@@ -18,9 +19,7 @@ export type CallRemovalNotice = {
   readonly personalRoomKey: string;
 };
 
-export async function noticeRemovedFromCall(io: ServerEmitIOWithRooms, notice: CallRemovalNotice): Promise<void> {
-  const personalRoom = ROOMS.user(notice.personalRoomKey);
-  io.to(personalRoom).emit(SERVER_EVENTS.CALL_FORCE_LEAVE, { callId: notice.callId, reason: CALL_REMOVED_REASON });
-  const sockets = await io.in(personalRoom).fetchSockets();
-  await Promise.all(sockets.map((socket) => socket.leave(ROOMS.call(notice.callId))));
+export async function noticeRemovedFromCall(io: ServerEmitIO & CallRoomLeaveIO, notice: CallRemovalNotice): Promise<void> {
+  io.to(ROOMS.user(notice.personalRoomKey)).emit(SERVER_EVENTS.CALL_FORCE_LEAVE, { callId: notice.callId, reason: CALL_REMOVED_REASON });
+  evictAccountFromCallRoom(io, notice.callId, notice.personalRoomKey);
 }

@@ -91,6 +91,7 @@ jest.mock('../../../utils/logger-enhanced.js', () => ({
 }));
 
 import { AttachmentService } from '../../../services/attachments';
+import { designatedPieces } from '../../helpers/designated-pieces';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -144,6 +145,7 @@ function makeAttachmentRow(overrides: Record<string, any> = {}) {
 
 function makePrisma(overrides: Record<string, any> = {}) {
   return {
+    message: { aggregateRaw: designatedPieces([ATTACH_ID]) },
     messageAttachment: {
       create: (jest.fn() as jest.Mock<any>).mockResolvedValue({}),
       findUnique: (jest.fn() as jest.Mock<any>).mockResolvedValue(null),
@@ -660,18 +662,6 @@ describe('AttachmentService — direct-access methods', () => {
       );
     });
 
-    it('applies limit and offset', async () => {
-      const prisma = makePrisma();
-      (prisma.messageAttachment.findMany as jest.Mock<any>).mockResolvedValue([]);
-      const svc = new AttachmentService(prisma as PrismaClient);
-
-      await svc.getConversationAttachments(CONV_ID, { limit: 10, offset: 20 });
-
-      expect(prisma.messageAttachment.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ take: 10, skip: 20 })
-      );
-    });
-
     it('maps attachment rows to the Attachment shape — sans les deux colonnes lourdes', async () => {
       // #4887 : la liste ne les charge plus — l'absence EST le contrat.
       const prisma = makePrisma();
@@ -959,11 +949,11 @@ describe('AttachmentService — direct-access methods', () => {
     });
 
     it('uploadMultiple delegates to uploadProcessor', async () => {
-      mockUploadProcessor.uploadMultiple.mockResolvedValue([]);
+      mockUploadProcessor.uploadMultiple.mockResolvedValue({ uploaded: [], failed: [] });
       const svc = new AttachmentService(makePrisma() as PrismaClient);
       const result = await svc.uploadMultiple([], USER_ID);
       expect(mockUploadProcessor.uploadMultiple).toHaveBeenCalledWith([], USER_ID, false, undefined, undefined);
-      expect(result).toEqual([]);
+      expect(result).toEqual({ uploaded: [], failed: [] });
     });
 
     it('createTextAttachment delegates to uploadProcessor', async () => {

@@ -58,12 +58,16 @@ export function AvatarMenu({
   name,
   onClose,
   onOpenDetails,
+  onOpenPhoto,
+  onWrite,
 }: {
   readonly entries: readonly AvatarMenuEntry[];
   readonly anchor: HTMLElement;
   readonly name: string;
   readonly onClose: () => void;
   readonly onOpenDetails?: (() => void) | undefined;
+  readonly onOpenPhoto?: (() => void) | undefined;
+  readonly onWrite?: (() => void) | undefined;
 }) {
   const language = currentInterfaceLanguage();
   const roving = useRovingMenu({
@@ -109,6 +113,12 @@ export function AvatarMenu({
       case 'story':
         navigate(href('story', { post: entry.post }));
         return;
+      case 'photo':
+        onOpenPhoto?.();
+        return;
+      case 'write':
+        onWrite?.();
+        return;
       case 'details':
         onOpenDetails?.();
         return;
@@ -121,6 +131,10 @@ export function AvatarMenu({
         return translate(language, 'avatar.menu.view_profile');
       case 'story':
         return translate(language, 'avatar.menu.view_story');
+      case 'photo':
+        return translate(language, 'avatar.menu.view_photo');
+      case 'write':
+        return translate(language, 'avatar.menu.write');
       case 'details':
         return translate(language, 'avatar.menu.conversation_details');
     }
@@ -132,6 +146,10 @@ export function AvatarMenu({
         return 'user' as const;
       case 'story':
         return 'fillPlay' as const;
+      case 'photo':
+        return 'image' as const;
+      case 'write':
+        return 'envelopeOpen' as const;
       case 'details':
         return 'users' as const;
     }
@@ -151,8 +169,12 @@ export function AvatarMenu({
   /* DANS le `<dialog>` qui porte l'avatar, s'il y en a un : une feuille
      modale (`sheet.tsx`, `showModal()`) rend INERTE tout ce qui vit hors
      d'elle — un menu posé sur `document.body` y serait peint sous la couche
-     du dessus et ne recevrait aucun toucher. */
-  const host = anchor.closest('dialog') ?? document.body;
+     du dessus et ne recevrait aucun toucher. Sinon, dans la racine de
+     montage de l'ancre (le plus haut ancêtre sous `body`) : le menu reste
+     dans l'arbre de l'écran qui l'a ouvert, jamais perdu hors de lui. */
+  let root: Element = anchor;
+  while (root.parentElement !== null && root.parentElement !== document.body) root = root.parentElement;
+  const host = anchor.closest('dialog') ?? (root === anchor ? document.body : root);
 
   return createPortal(
     <div
@@ -221,11 +243,15 @@ export function AvatarMenuTrigger({
   entries,
   name,
   onOpenDetails,
+  onOpenPhoto,
+  onWrite,
   children,
 }: {
   readonly entries: readonly AvatarMenuEntry[];
   readonly name: string;
   readonly onOpenDetails?: (() => void) | undefined;
+  readonly onOpenPhoto?: (() => void) | undefined;
+  readonly onWrite?: (() => void) | undefined;
   readonly children: ReactNode;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -265,7 +291,7 @@ export function AvatarMenuTrigger({
         {children}
       </span>
       {anchor === null ? null : (
-        <AvatarMenu entries={entries} anchor={anchor} name={name} onClose={() => setAnchor(null)} onOpenDetails={onOpenDetails} />
+        <AvatarMenu entries={entries} anchor={anchor} name={name} onClose={() => setAnchor(null)} onOpenDetails={onOpenDetails} onOpenPhoto={onOpenPhoto} onWrite={onWrite} />
       )}
     </>
   );

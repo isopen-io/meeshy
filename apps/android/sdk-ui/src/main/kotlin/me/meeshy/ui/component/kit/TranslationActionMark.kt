@@ -1,0 +1,103 @@
+package me.meeshy.ui.component.kit
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import me.meeshy.sdk.translation.TranslationAction
+import me.meeshy.sdk.translation.TranslationRequest
+
+/**
+ * **Ce que la marque dit d'une action de la loi, et ce que fait un toucher** (#26426). Miroir de `TranslationMarkReading`
+ * (iOS) et de `translationMarkOf` / `translationMarkTap` (`apps/web/src/lib/view/translation-mark-words.ts`).
+ */
+internal data class TranslationMarkReading(
+    val status: MeeshyTranslationMarkStatus,
+    val isShowingOriginal: Boolean,
+    val tap: Tap,
+    /** `null` : la marque dit elle-même « Voir l'original ». */
+    val verb: String?,
+) {
+    sealed interface Tap {
+        /** La langue à montrer, ou à demander quand elle manque ; `null` : l'original. */
+        data class Show(val language: String?) : Tap
+        data object Explore : Tap
+
+        /** Une demande qui court ou qui attend le réseau ne repart pas d'un toucher. */
+        data object Nothing : Tap
+    }
+
+    companion object {
+        /** [spoken] : le nom d'une langue, dans celle de l'interface. `null` : rien à proposer. */
+        fun of(action: TranslationAction, words: MeeshyTranslationMarkWords, spoken: (String) -> String): TranslationMarkReading? =
+            when (action) {
+                TranslationAction.None -> null
+                TranslationAction.ShowOriginal ->
+                    TranslationMarkReading(MeeshyTranslationMarkStatus.Ready, isShowingOriginal = false, tap = Tap.Show(null), verb = null)
+                is TranslationAction.Translate -> of(action, words, spoken)
+            }
+
+        private fun of(
+            action: TranslationAction.Translate,
+            words: MeeshyTranslationMarkWords,
+            spoken: (String) -> String,
+        ): TranslationMarkReading {
+            fun reading(status: MeeshyTranslationMarkStatus, tap: Tap, verb: String) =
+                TranslationMarkReading(status, isShowingOriginal = true, tap = tap, verb = verb)
+            val show = Tap.Show(action.language)
+            return when (action.state) {
+                TranslationAction.State.READY, TranslationAction.State.REQUEST ->
+                    reading(MeeshyTranslationMarkStatus.Ready, show, words.see(spoken(action.language)))
+                TranslationAction.State.PENDING ->
+                    reading(MeeshyTranslationMarkStatus.Pending(action.progress?.toFloat()), Tap.Nothing, running(action.stage, words))
+                TranslationAction.State.WAITING -> reading(MeeshyTranslationMarkStatus.Waiting, Tap.Nothing, words.waiting)
+                TranslationAction.State.FAILED -> reading(MeeshyTranslationMarkStatus.Failed, show, words.retry)
+                TranslationAction.State.UNAVAILABLE ->
+                    reading(MeeshyTranslationMarkStatus.Unavailable, Tap.Explore, words.unavailable(spoken(action.language)))
+            }
+        }
+
+        private fun running(stage: TranslationRequest.StageKind?, words: MeeshyTranslationMarkWords): String = when (stage) {
+            TranslationRequest.StageKind.TRANSCRIPTION -> words.transcribing
+            TranslationRequest.StageKind.VOICE -> words.voicing
+            TranslationRequest.StageKind.TEXT, null -> words.pending
+        }
+    }
+}
+
+/**
+ * **L'action de traduction d'un contenu** (#26314) : la marque du kit (K51), dite par son verbe. Un toucher montre la
+ * langue proposée ([onToggle] reçoit son code), rend l'original (`null`), relance un échec ou ouvre la feuille d'une langue
+ * indisponible ; l'appui long ouvre la feuille dans tous les états. [statusInk] : l'encre des états sur une couleur ou un
+ * média ; `null` : celle du texte, et celle d'un échec. Jumeau iOS : `TranslationActionMark`.
+ */
+@Composable
+public fun TranslationActionMark(
+    action: TranslationAction,
+    onToggle: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color? = null,
+    statusInk: Color? = null,
+    onExplore: (() -> Unit)? = null,
+) {
+    val locale = LocalConfiguration.current.locales[0]
+    val words = rememberTranslationMarkWords()
+    val reading = TranslationMarkReading.of(action, words) { MeeshyTranslationSheetMetrics.spokenLanguage(it, locale) } ?: return
+    MeeshyTranslationMark(
+        modifier = modifier,
+        density = MeeshyTranslationMarkDensity.Action,
+        isShowingOriginal = reading.isShowingOriginal,
+        tint = tint,
+        status = reading.status,
+        statusInk = statusInk,
+        onToggle = {
+            when (val tap = reading.tap) {
+                is TranslationMarkReading.Tap.Show -> onToggle(tap.language)
+                TranslationMarkReading.Tap.Explore -> onExplore?.invoke()
+                TranslationMarkReading.Tap.Nothing -> Unit
+            }
+        },
+        verb = reading.verb,
+        onExplore = onExplore,
+    )
+}

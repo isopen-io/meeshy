@@ -1,5 +1,7 @@
 package me.meeshy.app.feed
 
+import me.meeshy.sdk.translation.ComposeLanguageDraft
+import me.meeshy.ui.component.composer.speaking
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.sdk.mention.MentionAutocompleteState
 import me.meeshy.sdk.model.MentionCandidate
@@ -152,6 +154,7 @@ private fun MoodSpotlightBody(
                     onChange = viewModel::onReplyChange,
                     onMentionSelected = viewModel::onMentionSelected,
                     onSend = { haptics.medium(); viewModel.sendReply() },
+                    language = viewModel.language,
                 )
             }
         }
@@ -242,6 +245,7 @@ internal fun MoodReplyComposer(
     onChange: (String) -> Unit,
     onMentionSelected: (MentionCandidate) -> Unit,
     onSend: () -> Unit,
+    language: ComposeLanguageDraft,
 ) {
     val composer = LocalUniversalComposer.current ?: return
     MeeshyTheme(darkTheme = true) {
@@ -254,7 +258,7 @@ internal fun MoodReplyComposer(
                 onDraftChange = onChange,
                 onSend = onSend,
                 topSlot = { MeeshyMentionSuggestions(mention = mention, onSelect = onMentionSelected) },
-            ),
+            ).speaking(language, onSend),
             Modifier,
         )
     }

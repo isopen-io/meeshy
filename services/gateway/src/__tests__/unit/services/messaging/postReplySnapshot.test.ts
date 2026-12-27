@@ -13,6 +13,7 @@ import {
   buildPostReplyTo,
   normalizePostReplyTo,
   postReplyToFromMetadata,
+  POST_REPLY_SNAPSHOT_SELECT,
   type PostReplySnapshotablePost,
 } from '../../../../services/messaging/postReplySnapshot';
 
@@ -64,6 +65,14 @@ describe('buildPostReplyTo — STORY', () => {
     expect(buildPostReplyTo(makePost({ content: 'x'.repeat(200) })).previewText).toHaveLength(80);
   });
 
+  it('retire les espaces du bord avant de tronquer', () => {
+    expect(buildPostReplyTo(makePost({ content: '  bonjour  ' })).previewText).toBe('bonjour');
+  });
+
+  it('n’a pas de vignette quand le premier média n’en a pas', () => {
+    expect(buildPostReplyTo(makePost({ media: [{ thumbnailUrl: null }] })).thumbnailUrl).toBeNull();
+  });
+
   it('tolère compteurs/contenu/média absents (defaults sûrs)', () => {
     const snap = buildPostReplyTo(
       makePost({ content: null, reactionCount: null, commentCount: null, shareCount: null, media: [] })
@@ -103,6 +112,28 @@ describe('normalizePostReplyTo — relecture depuis le Json persisté', () => {
     expect(normalizePostReplyTo('nope')).toBeNull();
     expect(normalizePostReplyTo({})).toBeNull();
     expect(normalizePostReplyTo({ type: 'STORY' })).toBeNull(); // pas d'id
+    expect(normalizePostReplyTo({ id: 123, type: 'STORY' })).toBeNull();
+  });
+
+  it('complète un snapshot réduit à son identifiant', () => {
+    expect(normalizePostReplyTo({ id: 'post-1' })).toEqual({
+      id: 'post-1',
+      type: 'POST',
+      moodEmoji: null,
+      previewText: '',
+      thumbnailUrl: null,
+      reactionCount: 0,
+      commentCount: 0,
+      shareCount: 0,
+      createdAt: new Date(0).toISOString(),
+      authorId: null,
+      authorName: '',
+    });
+  });
+
+  it('rend la date et les compteurs persistés tels quels', () => {
+    const persisted = { id: 'post-1', createdAt: '2024-05-01T00:00:00.000Z', reactionCount: 10, commentCount: 2, shareCount: 1 };
+    expect(normalizePostReplyTo(persisted)).toMatchObject(persisted);
   });
 });
 
@@ -116,6 +147,27 @@ describe('postReplyToFromMetadata — lecture depuis le blob metadata', () => {
     expect(postReplyToFromMetadata({ callSummary: { direction: 'incoming' } })).toBeNull();
     expect(postReplyToFromMetadata(null)).toBeNull();
     expect(postReplyToFromMetadata({})).toBeNull();
+    expect(postReplyToFromMetadata('illisible')).toBeNull();
+    expect(postReplyToFromMetadata({ postReplyTo: null })).toBeNull();
+    expect(postReplyToFromMetadata({ postReplyTo: { type: 'POST' } })).toBeNull();
+  });
+});
+
+describe('POST_REPLY_SNAPSHOT_SELECT', () => {
+  it('charge tout ce que le snapshot gèle, et ne se modifie pas', () => {
+    expect(Object.isFrozen(POST_REPLY_SNAPSHOT_SELECT)).toBe(true);
+    expect(POST_REPLY_SNAPSHOT_SELECT).toMatchObject({
+      id: true,
+      type: true,
+      content: true,
+      moodEmoji: true,
+      reactionCount: true,
+      commentCount: true,
+      shareCount: true,
+      createdAt: true,
+      media: { select: { thumbnailUrl: true } },
+      author: { select: { id: true, username: true, displayName: true } },
+    });
   });
 });
 

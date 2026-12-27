@@ -9,7 +9,7 @@
  *   Redis, jamais `KEYS`, qui bloque le serveur à l'échelle ;
  * - le verrou court qui sérialise les pas d'épisode d'un émetteur (relevé, signe de vie, balayage).
  *
- * Tout vit `BATTERY_CONFIG.stateTtlSeconds` (24 h) au plus : AUCUN historique.
+ * Tout vit `BATTERY_CONFIG.stateTtlSeconds` (24 h) au plus, compté depuis le relevé : AUCUN historique.
  */
 import { BATTERY_CONFIG, BATTERY_PHASES, type BatteryPhase } from '@meeshy/shared/types/battery';
 import type { BatteryEpisodeState, BatteryReading } from '@meeshy/shared/utils/battery-episode';
@@ -80,9 +80,19 @@ function parseRecord(raw: string): BatteryRecord | null {
   };
 }
 
+/**
+ * L'état vit 24 h depuis son RELEVÉ, pas depuis sa dernière écriture (#26479) : ni une connexion, ni un
+ * lecteur qui entre ou sort ne prolongent un vieux niveau. `now` absent : 24 h depuis l'écriture.
+ */
+const lifeOf = (record: BatteryRecord, now: number | undefined): number => {
+  const measuredAt = Date.parse(record.episode.lastReading?.measuredAt ?? '');
+  if (now === undefined || Number.isNaN(measuredAt)) return TTL;
+  return Math.min(TTL, Math.max(1, Math.ceil((measuredAt - now) / 1000) + TTL));
+};
+
 /** Sans clé de scellement dans un environnement servi, LÈVE : rien n'est rangé en clair. */
-export async function storeBatteryRecord(cache: BatteryCache, userId: string, record: BatteryRecord): Promise<void> {
-  await cache.set(stateKey(userId), sealSecret(JSON.stringify(record), contextOf(userId)), TTL);
+export async function storeBatteryRecord(cache: BatteryCache, userId: string, record: BatteryRecord, now?: number): Promise<void> {
+  await cache.set(stateKey(userId), sealSecret(JSON.stringify(record), contextOf(userId)), lifeOf(record, now));
 }
 
 /** L'épisode courant, ou `null` (absent, expiré, illisible, scellé pour un autre compte). */

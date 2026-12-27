@@ -43,7 +43,7 @@ const graph = () =>
     relations: [link(ACQ, 'ACQUAINTANCE'), link(FRI, 'FRIEND'), link(CLS, 'CLOSE'), link(BLD, 'BLOOD')],
   }).prisma;
 
-const roomsOf = (io: { to: jest.Mock }): string[] => [...new Set(io.to.mock.calls.map((call) => String(call[0])))].sort();
+const roomsOf = (io: { to: jest.Mock }): string[] => [...new Set(io.to.mock.calls.flat(2).map(String))].sort();
 const feeds = (...ids: string[]): string[] => ids.map((id) => ROOMS.feed(id)).sort();
 
 const makeIo = () => {

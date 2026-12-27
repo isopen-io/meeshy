@@ -32,7 +32,9 @@ final class ConversationViewModelOpeningSeedTests: XCTestCase {
             reactionService: MockReactionService(),
             reportService: MockReportService(),
             messageSocket: MockMessageSocket(),
-            dependencies: ConversationDependencies(persistence: MessagePersistenceActor(dbWriter: pool))
+            dependencies: ConversationDependencies(
+                persistence: MessagePersistenceActor(dbWriter: pool), encryptedEra: ConversationEncryptedEra(memory: EndToEndRegimeMemory(defaults: nil))
+            )
         )
     }
 

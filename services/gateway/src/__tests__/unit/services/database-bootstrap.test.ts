@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
-import { bootstrapDatabase, type DatabaseBootstrapSteps } from '../../../services/database-bootstrap';
+import { bootstrapDatabase, openDatabase, type DatabaseBootstrapSteps } from '../../../services/database-bootstrap';
 
 const STEP_NAMES = [
   'ensurePostGeoIndex',
@@ -115,5 +115,92 @@ describe('bootstrapDatabase — ce qui vit hors de la porte du seed (#6581)', ()
 
     expect(order.indexOf('ensureWorldConversation')).toBeGreaterThan(order.indexOf('initializeDatabase'));
     expect(order.indexOf('ensureWorldConversation')).toBeGreaterThan(order.indexOf('ensureSeedAccountsVerified'));
+  });
+});
+
+/**
+ * #26452 — la séquence s'arrêtait à la première levée. Prouvé sur une MongoDB
+ * réelle : un conflit de nom sur l'index du carnet d'adresses suffisait à ne
+ * jamais poser l'index unique du dédoublonnage d'envoi, deux lignes plus bas.
+ */
+describe('bootstrapDatabase — une étape en échec n’emporte pas les autres (#26452)', () => {
+  const failing = (shouldInitialize: boolean, ...names: ReadonlyArray<keyof DatabaseBootstrapSteps>) => {
+    const { steps, order } = makeSteps(shouldInitialize);
+    names.forEach((name) => (steps[name] as jest.Mock<any>).mockRejectedValue(new Error(`${name} refusé`)));
+    return { steps, order };
+  };
+
+  it('pose l’index du dédoublonnage d’envoi quand celui du carnet échoue', async () => {
+    const { steps, order } = failing(false, 'ensureContactDeltaIndex');
+
+    await expect(bootstrapDatabase(steps)).rejects.toThrow();
+
+    expect(order).toEqual([
+      'ensurePostGeoIndex',
+      'ensureFriendRequestIndexes',
+      'ensureMessageDedupIndexes',
+      'shouldInitialize',
+      'ensureSeedAccountsVerified',
+      'ensureWorldConversation',
+    ]);
+  });
+
+  it('nomme CHAQUE étape en échec, pas la première seulement', async () => {
+    const { steps } = failing(false, 'ensurePostGeoIndex', 'ensureMessageDedupIndexes');
+
+    await expect(bootstrapDatabase(steps)).rejects.toThrow(
+      /ensurePostGeoIndex.*ensurePostGeoIndex refusé.*ensureMessageDedupIndexes.*ensureMessageDedupIndexes refusé/s,
+    );
+  });
+
+  it('n’ensemence pas une base dont l’état n’a pas pu être lu', async () => {
+    const { steps, order } = failing(true, 'shouldInitialize');
+
+    await expect(bootstrapDatabase(steps)).rejects.toThrow('shouldInitialize refusé');
+
+    expect(order).not.toContain('initializeDatabase');
+  });
+});
+
+describe('openDatabase — ce que le démarrage fait d’un échec (#26452)', () => {
+  const recorder = () => {
+    const lines: Array<{ level: string; text: string }> = [];
+    const write = (level: string) => (message: string, error?: unknown) =>
+      void lines.push({ level, text: `${message} ${error instanceof Error ? error.message : ''}` });
+    return { lines, logger: { info: write('info'), error: write('error') } };
+  };
+  const down = async () => { throw new Error('Server selection timeout'); };
+  const up = async () => undefined;
+
+  it('en production, une base injoignable empêche le démarrage — le conteneur redémarre et réessaie', async () => {
+    const { steps, order } = makeSteps(false);
+
+    await expect(openDatabase({ probe: down, steps, logger: recorder().logger, required: true }))
+      .rejects.toThrow('Server selection timeout');
+
+    expect(order).toEqual([]);
+  });
+
+  it('en développement, la passerelle continue sans base et le dit', async () => {
+    const { steps, order } = makeSteps(false);
+    const { lines, logger } = recorder();
+
+    await openDatabase({ probe: down, steps, logger, required: false });
+
+    expect(order).toEqual([]);
+    expect(lines.filter(({ level }) => level === 'error').map(({ text }) => text).join('\n')).toContain('Server selection timeout');
+  });
+
+  it('un index manquant ne coupe pas le service, et n’est jamais annoncé comme une base injoignable', async () => {
+    const { steps } = makeSteps(false);
+    (steps.ensureContactDeltaIndex as jest.Mock<any>).mockRejectedValue(new Error('IndexOptionsConflict'));
+    const { lines, logger } = recorder();
+
+    await openDatabase({ probe: up, steps, logger, required: true });
+
+    const errors = lines.filter(({ level }) => level === 'error').map(({ text }) => text).join('\n');
+    expect(errors).toContain('ensureContactDeltaIndex');
+    expect(errors).toContain('IndexOptionsConflict');
+    expect(errors).not.toMatch(/injoignable|connection failed/i);
   });
 });

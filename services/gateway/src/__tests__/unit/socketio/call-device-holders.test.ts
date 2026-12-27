@@ -19,6 +19,7 @@ import {
 } from '../../../socketio/call-device-holders';
 import { RedisCacheStore } from '../../../services/CacheStore';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 const CALL_ID = 'call-1';
 const USER_ID = 'callee-1';
@@ -26,7 +27,7 @@ const CALLER_ID = 'caller-1';
 
 type FetchSockets = () => Promise<ReadonlyArray<{ readonly id: string }>>;
 
-const ioListing = (fetchSockets: FetchSockets) => ({ in: () => ({ fetchSockets }) }) as never;
+const ioListing = (fetchSockets: FetchSockets) => withLocalRooms({ in: () => ({ fetchSockets }) }) as never;
 const present = (...ids: string[]): FetchSockets => async () => ids.map((id) => ({ id }));
 
 const claim = (socketId: string, overrides: Partial<{ io: never; onRing: boolean; userId: string }> = {}) => ({

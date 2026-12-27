@@ -26,7 +26,8 @@ class PostDetailViewModelTestCase: XCTestCase {
             postService: postService,
             languageProvider: languageProvider,
             offlineQueue: offlineQueue,
-            socialSocket: socialSocket
+            socialSocket: socialSocket,
+            audience: postService
         )
         return (sut, postService)
     }

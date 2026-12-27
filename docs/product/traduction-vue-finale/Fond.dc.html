@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>L'envoi et l'arrière-plan</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#4338CA}a:hover{color:#312E81}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#EEF2FF;color:#3730A3;padding:1px 5px;border-radius:5px}
+button{font-family:inherit;cursor:pointer}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E0E7FF;border-radius:14px;background:#FFFFFF}
+.t th,.t td{padding:13px 18px;border-bottom:1px solid #E0E7FF;text-align:left;vertical-align:top;font-size:15px;line-height:1.45}
+.t thead th{background:#EEF2FF;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#3730A3}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="width:1440px;min-height:2440px;box-sizing:border-box;padding:72px 80px;background:#F7F7FB;font-family:Inter,system-ui,sans-serif;color:#1E1B4B;display:flex;flex-direction:column;gap:40px">
+  <div style="display:flex;flex-direction:column;gap:16px;max-width:1180px">
+    <div style="font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#4F46E5">Proposition · le champ de saisie, la passerelle, le traducteur</div>
+    <h1 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:48px;line-height:1.1;font-weight:700">Derrière l'écran : ce que le serveur prépare. L'envoi et le signal de qualité viennent d'être posés.</h1>
+    <p style="margin:0;font-size:18px;line-height:1.55;color:#374151">Le geste de lecture est posé. Ce qui reste se joue avant lui, quand on écrit, et sous lui, dans ce que le serveur a préparé ou non au moment où l'on touche la marque.</p>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:18px">
+    <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;line-height:1.2">1 · À l'envoi : fait par #26408, une langue détectée se demande</h2>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px">
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;align-items:center;gap:10px"><span style="background:#E5E7EB;color:#374151;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px">AVANT #26408</span><span style="font-size:15px;font-weight:600">La pastille change seule</span></div>
+        <div style="background:#FAFAFF;border:1px solid #E0E7FF;border-radius:24px;padding:16px 14px;display:flex;flex-direction:column;gap:10px">
+          <div style="height:40px;border-radius:12px;background:#EEF0FB;display:flex;align-items:center;gap:10px;padding:0 12px"><span style="width:22px;height:22px;border-radius:999px;background:#C7D2FE"></span><span style="width:22px;height:22px;border-radius:999px;background:#C7D2FE"></span><span style="width:22px;height:22px;border-radius:999px;background:#C7D2FE"></span><span style="width:22px;height:22px;border-radius:999px;background:#C7D2FE"></span><span style="font-size:12px;color:#4B5563">emojis du texte</span></div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <div style="flex:1;min-height:40px;border-radius:20px;background:#FFFFFF;border:1px solid #E0E7FF;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 14px;font-size:14.5px;line-height:1.3"><span style="flex:1">Nos vemos mañana a las diez</span><span style="background:#4F46E5;color:#FFFFFF;font-size:11.5px;font-weight:700;padding:4px 8px;border-radius:999px">ES</span></div>
+            <div style="width:40px;height:40px;border-radius:999px;background:#4F46E5;flex:none;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg></div>
+          </div>
+        </div>
+        <p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Avant #26408 : pendant la frappe, dès 0,86 de confiance, la langue détectée remplaçait celle d'envoi (<code>ComposerLanguageResolver</code>). On ne le remarquait qu'en regardant la pastille.</p>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;align-items:center;gap:10px"><span style="background:#4F46E5;color:#FFFFFF;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px">PROPOSÉ LE 24</span><span style="font-size:15px;font-weight:600">Une question, dans la bande</span></div>
+        <div style="background:#FAFAFF;border:1px solid #C7D2FE;border-radius:24px;padding:16px 14px;display:flex;flex-direction:column;gap:10px">
+          <div style="border-radius:12px;background:#FFFFFF;border:1px solid #C7D2FE;display:flex;flex-direction:column;gap:8px;padding:10px 12px">
+            <div style="font-size:13.5px;font-weight:600;line-height:1.3">Ce message semble être en espagnol.</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" style="min-height:36px;padding:0 12px;border:0;border-radius:10px;background:#4F46E5;color:#FFFFFF;font-size:13px;font-weight:700">Envoyer en espagnol</button><button type="button" style="min-height:36px;padding:0 12px;border:1px solid #C7D2FE;border-radius:10px;background:#FFFFFF;color:#1E1B4B;font-size:13px;font-weight:700">Garder le français</button></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <div style="flex:1;min-height:40px;border-radius:20px;background:#FFFFFF;border:1px solid #E0E7FF;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 14px;font-size:14.5px;line-height:1.3"><span style="flex:1">Nos vemos mañana a las diez</span><span style="background:#EEF0FB;color:#1E1B4B;font-size:11.5px;font-weight:700;padding:4px 8px;border-radius:999px">FR</span></div>
+            <div style="width:40px;height:40px;border-radius:999px;background:#4F46E5;flex:none;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg></div>
+          </div>
+        </div>
+        <p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Ce que proposait la planche du 24. #26408 a choisi autrement, et c'est tranché (D7) : la question se pose au moment d'envoyer, une fois par brouillon, et l'envoi attend la réponse.</p>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><h3 style="margin:0;font-size:17px;line-height:1.3">La loi a ses hôtes</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151"><code>ComposeLanguageQuestion</code> existe en TypeScript, en Swift et en Kotlin : 0,9 de confiance, douze lettres au moins (six en chinois, japonais, coréen ou thaï), une fois par brouillon, jamais si la langue a été choisie à la main. Depuis #26408, les trois clients l'appellent à l'envoi.</p></div>
+        <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><h3 style="margin:0;font-size:17px;line-height:1.3">L'écart est fermé</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">C'était le dernier endroit d'iOS où une détection changeait quelque chose sans le dire. Une langue reconnue pose maintenant une question, et ne change rien tant qu'on n'a pas répondu.</p></div>
+        <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><h3 style="margin:0;font-size:17px;line-height:1.3">L'ordre de la bande</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Pour l'offre de la planche 3 : mentions, détail d'une protection, offre de traduire la conversation, emojis du texte. Une seule chose à la fois, comme aujourd'hui.</p></div>
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;line-height:1.2">2 · Le geste est immédiat quand le serveur a préparé la bonne langue</h2>
+    <div style="display:flex;align-items:stretch;gap:10px">
+      <div style="flex:1;background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:18px;font-size:15px;line-height:1.45"><b>1 · Envoi</b><br><span style="color:#374151">Le message part avec sa langue d'origine.</span></div>
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#6366F1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="align-self:center;flex:none"><path d="M6 3l6 6-6 6"/></svg>
+      <div style="flex:1;background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:18px;font-size:15px;line-height:1.45"><b>2 · Préparation</b><br><span style="color:#374151">La passerelle fait traduire vers quatre langues du profil de chaque membre : système, régionale, personnalisée, celle du téléphone.</span></div>
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#6366F1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="align-self:center;flex:none"><path d="M6 3l6 6-6 6"/></svg>
+      <div style="flex:1;background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:18px;font-size:15px;line-height:1.45"><b>3 · Rangement</b><br><span style="color:#374151">Les versions restent avec le message et arrivent sur l'appareil, qui les garde sans les montrer.</span></div>
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#6366F1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="align-self:center;flex:none"><path d="M6 3l6 6-6 6"/></svg>
+      <div style="flex:1;background:#FEF3C7;border:1px solid #FCD34D;border-radius:14px;padding:18px;font-size:15px;line-height:1.45"><b style="color:#92400E">4 · Le geste</b><br><span style="color:#374151">Il vise la langue de l'interface. Si elle est l'une des quatre, le texte change tout de suite. Sinon il faut demander et attendre.</span></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px">
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><h3 style="margin:0;font-size:17px;line-height:1.3">Quand ça ne coïncide pas</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Une langue d'app choisie à la main, ou un téléphone réglé dans une langue qui n'est pas l'une des sept de l'interface. Le serveur ne reçoit la langue du geste (<code>translationLanguage</code>) que lorsqu'on touche au réglage « Traduire automatiquement », et ne s'en sert que pour les notifications.</p></div>
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><h3 style="margin:0;font-size:17px;line-height:1.3">Ce que la personne voit alors</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Chaque geste passe par « Traduction en cours… ». Et l'automatique ne traduit rien de lui-même : il montre ce qui est prêt et laisse sa marque au reste, puisqu'il ne demande rien au serveur.</p></div>
+      <div style="background:#EEF2FF;border:1px solid #C7D2FE;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><h3 style="margin:0;font-size:17px;line-height:1.3">Recommandé, à décider dans #26322</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">L'app publie sa langue d'interface au compte à chaque changement, et la passerelle l'ajoute aux langues qu'elle prépare (<code>ConversationLanguages.ts</code>). Le Prisme ne change pas ; il reçoit une langue de plus.</p></div>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px">
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;line-height:1.2">3 · Le signal de qualité : fait par #26408</h2>
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:10px">
+        <p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Aucune paire ne passe en automatique sans l'accord du porteur (#26321). Pour donner cet accord, il faut savoir quelles paires traduisent bien : c'est ce que #26408 commence à mesurer.</p>
+        <p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">« Traduction incorrecte » de K58 est branchée sur les trois clients, vers <code>POST /translation-quality</code> : la paire de langues, le moteur et le type de contenu, jamais le texte, avec des compteurs par paire. Un jeu d'essai de 72 messages complète la mesure. Côté traducteur, le score de confiance d'un texte reste une valeur fixe (0,95, ou 0,99 sur un chemin de <code>translation_processor.py</code>).</p>
+        <p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151"><b>Reste :</b> compter les traductions affichées automatiquement (#26417) et voir la qualité par paire depuis l'administration (#26418). Rien à ajouter depuis ces planches.</p>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;line-height:1.2">4 · La doc que lisent les agents iOS</h2>
+      <div style="background:#FFFFFF;border:1px solid #FECACA;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:10px">
+        <p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Le paragraphe « Prisme Linguistique » d'<code>apps/ios/CLAUDE.md</code> n'avait pas bougé depuis le 21 décembre. Il affirmait encore que le contenu s'affiche toujours dans la traduction préférée, décrit la bande de drapeaux sous le texte, et nomme une vue supprimée comme seul point d'entrée des traductions.</p>
+        <p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Dans un dépôt où des sessions d'agents codent en lisant ce fichier, une consigne périmée finit par être appliquée : la prochaine session iOS peut « corriger » le code pour le ramener à la doc. La directive racine dit le contraire, mais elle est plus loin du code.</p>
+        <p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151"><b>En cours avec #26423 :</b> ce paragraphe est réécrit dans le même lot que ces planches : la porte, la marque, la feuille, le registre, les deux réglages, et les deux pièges de la directive.</p>
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;line-height:1.2">Une demande, en chiffres</h2>
+    <table class="t">
+      <thead><tr><th scope="col" style="width:44%">Ce qui est borné</th><th scope="col" style="width:16%">Valeur</th><th scope="col" style="width:40%">Où</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Annonces regroupées en une seule</th><td>0,4 s</td><td><code>TranslationAnnouncer.grouping</code></td></tr>
+        <tr><th scope="row">Délai laissé au serveur pour livrer la version avant de la relire</th><td>0,8 s</td><td><code>SocialTranslation.arrivalGrace</code></td></tr>
+        <tr><th scope="row">Écart minimal entre deux relances du registre</th><td>15 s</td><td><code>TranslationRequestCenter.syncInterval</code></td></tr>
+        <tr><th scope="row">Silence de l'appareil avant de rendre la main à Meeshy</th><td>45 s</td><td><code>TranslationRequestCenter.deviceSilence</code></td></tr>
+        <tr><th scope="row">Silence au-delà duquel une demande est tenue pour échouée</th><td>30 min</td><td><code>TranslationRequest.maximumSilence</code></td></tr>
+        <tr><th scope="row">Demandes gardées sur l'appareil, par compte</th><td>200</td><td><code>TranslationRequestLedger.maximumEntries</code></td></tr>
+        <tr><th scope="row">Demandes gardées par le serveur</th><td>7 jours</td><td><code>TranslationRequestService.ts</code></td></tr>
+      </tbody>
+    </table>
+    <p style="margin:0;font-size:13px;line-height:1.5;color:#4B5563">Un dernier écart de vocabulaire : la loi d'annonce et #25336 parlent de la pastille, seule porteuse des signaux d'état ; iOS annonce une traduction finie par un bandeau éphémère (<code>FeedbackToastManager</code>). Choisir un seul porteur, ou corriger le commentaire de la loi.</p>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2440}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

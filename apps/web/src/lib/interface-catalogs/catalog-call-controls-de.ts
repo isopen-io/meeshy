@@ -66,7 +66,6 @@ const de = {
   'callControls.error.gone': '{name} ist nicht mehr im Anruf',
   'callControls.record.title': 'Anruf aufnehmen',
   'callControls.record.consent': 'Alle müssen zustimmen. Die Aufnahme endet, sobald jemand beitritt.',
-  'callControls.record.sealed': 'Keine Aufnahme: Ende-zu-Ende-Verschlüsselung aktiv oder nicht geprüft',
   'callControls.record.audio': 'Audio',
   'callControls.record.video': 'Video',
   'callControls.capture': 'Aufnahme',

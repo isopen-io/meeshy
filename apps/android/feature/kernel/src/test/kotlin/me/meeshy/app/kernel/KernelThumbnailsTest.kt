@@ -78,4 +78,43 @@ class KernelThumbnailsTest {
 
         assertErased(thumbnails, bitmaps, "photo-1", "photo-2", "film-1")
     }
+
+    @Test
+    fun `a thumbnail the budget pushes out is erased, not merely released`() {
+        val thumbnails = KernelThumbnails(budgetBytes = TWO_THUMBNAILS)
+
+        val bitmaps = loaded(thumbnails)
+
+        assertErased(thumbnails, bitmaps, "photo-1")
+        assertKept(thumbnails, bitmaps, "photo-2", "film-1")
+    }
+
+    @Test
+    fun `a thumbnail pushed out while a tile shows it stays intact until the last tile leaves`() {
+        val thumbnails = KernelThumbnails(budgetBytes = TWO_THUMBNAILS)
+        repeat(2) { thumbnails.shown("photo-1") }
+        val bitmaps = loaded(thumbnails)
+        assertKept(thumbnails, bitmaps, "photo-1", "photo-2", "film-1")
+
+        thumbnails.hidden("photo-1")
+        assertKept(thumbnails, bitmaps, "photo-1")
+
+        thumbnails.hidden("photo-1")
+        assertErased(thumbnails, bitmaps, "photo-1")
+    }
+
+    @Test
+    fun `clearing erases a thumbnail already pushed out while a tile still shows it`() {
+        val thumbnails = KernelThumbnails(budgetBytes = TWO_THUMBNAILS)
+        thumbnails.shown("photo-1")
+        val bitmaps = loaded(thumbnails)
+
+        thumbnails.clear()
+
+        assertErased(thumbnails, bitmaps, "photo-1", "photo-2", "film-1")
+    }
+
+    private companion object {
+        const val TWO_THUMBNAILS = 2 * 8 * 8 * 4
+    }
 }

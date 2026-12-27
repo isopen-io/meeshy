@@ -34,7 +34,7 @@ class FeedPostOptionsMenuSemanticsTest {
                 Box(Modifier.width(360.dp)) {
                     PostCard(
                         post = feedPostPresentation(),
-                        onLike = {}, onBookmark = {}, onFlagTap = {}, onClick = { opened++ },
+                        onLike = {}, onBookmark = {}, onClick = { opened++ },
                         onOpenPost = {}, onOpenReel = {}, onImageTap = {}, isOwn = isOwn,
                         onShare = {}, onPin = {}, onReport = {}, onDelete = {},
                     )

@@ -48,6 +48,7 @@ jest.mock('../../../../services/personalHistoryFilter', () => ({
 }));
 
 import { registerMetadataRoutes } from '../../../../routes/attachments/metadata';
+import { designatedPieces } from '../../../helpers/designated-pieces';
 import { togetherPlayableAttachmentWhere } from '../../../../services/together/togetherGate';
 import { carrierMessageStillServesWhere } from '../../../../services/attachments/carrierMessageLifecycle';
 
@@ -122,7 +123,7 @@ describe('AttachmentService.getConversationAttachments — le filtre de pièce n
 
   const run = async (attachmentFilter: Record<string, unknown>) => {
     const findMany = jest.fn(async () => []) as jest.Mock<any>;
-    const service = new AttachmentService({ messageAttachment: { findMany } } as unknown as PrismaClient);
+    const service = new AttachmentService({ message: { aggregateRaw: designatedPieces(['p-1']) }, messageAttachment: { findMany } } as unknown as PrismaClient);
     await service.getConversationAttachments(CONVERSATION_ID, { type: 'video', attachmentFilter, now: NOW });
     return (findMany.mock.calls[0]?.[0] as { where: Record<string, unknown> }).where;
   };

@@ -7,8 +7,9 @@ import XCTest
 /// `RootView.swift` et `iPadRootView.swift` (écouteurs, les deux racines) ;
 /// `ConversationListView.swift` (rail « moi ») et `ProfileUserPostsList.swift`
 /// (tuile Stories du profil), tous deux émetteurs. Le correctif introduit
-/// `Notification.Name.openMyStories` (déclarée UNE fois, `RootView.swift` —
-/// l'une des deux racines qui observent ce nom, même patron que
+/// `Notification.Name.openMyStories` (déclarée UNE fois,
+/// `RootView+OpenMyStories.swift`, à côté de `RootView`, l'une des deux racines
+/// qui observent ce nom, même patron que
 /// `Router.meeshyNavigateToConversation`) ; les quatre sites d'usage la
 /// consomment désormais par le membre statique, jamais par la chaîne.
 ///
@@ -39,7 +40,9 @@ final class LentilleOpenMyStoriesLiteralGuardTests: XCTestCase {
         "Meeshy/Features/Profile/Views/ProfileUserPostsList.swift",
         // Les écouteurs des deux racines vivent dans leurs couches (#5837).
         "Meeshy/Features/Main/Views/RootLayers/RootViewLayers.swift",
-        "Meeshy/Features/Main/Views/RootLayers/iPadRootViewLayers.swift"
+        "Meeshy/Features/Main/Views/RootLayers/iPadRootViewLayers.swift",
+        // Le domicile de la constante.
+        "Meeshy/Features/Main/Views/RootView+OpenMyStories.swift"
     ]
 
     private func sources() throws -> [(name: String, code: String)] {
@@ -63,8 +66,8 @@ final class LentilleOpenMyStoriesLiteralGuardTests: XCTestCase {
     func test_guardActuallyLoadsAllFourFiles_neverSilentlyEmpty() throws {
         let loaded = try sources()
         XCTAssertEqual(
-            loaded.count, 6,
-            "cette garde doit charger EXACTEMENT les 6 fichiers (4 re-prouvés par R-j + les 2 couches) — un chemin " +
+            loaded.count, 7,
+            "cette garde doit charger EXACTEMENT les 7 fichiers (4 re-prouvés par R-j + les 2 couches + le domicile) — un chemin " +
             "manquant ferait passer la suite au vert sans avoir rien vérifié (leçon 257)."
         )
         for file in loaded {
@@ -78,7 +81,7 @@ final class LentilleOpenMyStoriesLiteralGuardTests: XCTestCase {
         for source in try sources() {
             let stripped = AppSourceGuard.stripComments(source.code)
             // La déclaration du domicile (`static let openMyStories = …`,
-            // RootView.swift) est le SEUL usage légitime du motif : retirée
+            // RootView+OpenMyStories.swift) est le SEUL usage légitime du motif : retirée
             // avant comptage — le témoin suivant garantit par ailleurs
             // qu'elle existe exactement une fois (leçon du run #99 : ce
             // témoin comptait sa propre déclaration comme une violation).
@@ -92,7 +95,7 @@ final class LentilleOpenMyStoriesLiteralGuardTests: XCTestCase {
                 "\(source.name) contient \(count) occurrence(s) de " +
                 "`Notification.Name(\"openMyStories\")` hors déclaration du domicile — le " +
                 "littéral doit passer EXCLUSIVEMENT par la constante partagée `.openMyStories` " +
-                "(extension déclarée dans `RootView.swift`), jamais recopié en dur (garde R-j)."
+                "(extension déclarée dans `RootView+OpenMyStories.swift`), jamais recopié en dur (garde R-j)."
             )
         }
     }
@@ -100,7 +103,7 @@ final class LentilleOpenMyStoriesLiteralGuardTests: XCTestCase {
     /// La chaîne brute `"openMyStories"` elle-même ne doit apparaître qu'une
     /// SEULE fois dans tout le périmètre gardé — celle de la déclaration de
     /// la constante (`static let openMyStories = Notification.Name("openMyStories")`,
-    /// `RootView.swift`). Ce témoin est plus strict que le précédent : il
+    /// `RootView+OpenMyStories.swift`). Ce témoin est plus strict que le précédent : il
     /// attrape aussi une éventuelle réintroduction sous une forme qui
     /// contournerait le motif exact `Notification.Name("openMyStories")`
     /// (espace différent, retour à la ligne entre parenthèses, etc.).
@@ -111,7 +114,7 @@ final class LentilleOpenMyStoriesLiteralGuardTests: XCTestCase {
             let stripped = AppSourceGuard.stripComments(source.code)
             let count = occurrences(of: "\"openMyStories\"", in: stripped)
             totalOccurrences += count
-            if source.name.hasSuffix("RootView.swift") && !source.name.contains("iPad") {
+            if source.name.hasSuffix("/RootView+OpenMyStories.swift") {
                 declarationSiteCount = occurrences(
                     of: "static let openMyStories = Notification.Name(\"openMyStories\")",
                     in: stripped
@@ -121,13 +124,13 @@ final class LentilleOpenMyStoriesLiteralGuardTests: XCTestCase {
         XCTAssertEqual(
             totalOccurrences, 1,
             "la chaîne brute « openMyStories » doit apparaître EXACTEMENT une fois dans tout le " +
-            "périmètre des 4 fichiers gardés — celle de la déclaration de la constante. Trouvé " +
+            "périmètre des fichiers gardés — celle de la déclaration de la constante. Trouvé " +
             "\(totalOccurrences) occurrence(s) : un site recopie encore le littéral (R-j)."
         )
         XCTAssertEqual(
             declarationSiteCount, 1,
             "la déclaration `static let openMyStories = Notification.Name(\"openMyStories\")` " +
-            "doit exister, EXACTEMENT une fois, dans `RootView.swift` — introuvable ou dupliquée."
+            "doit exister, EXACTEMENT une fois, dans `RootView+OpenMyStories.swift` — introuvable ou dupliquée."
         )
     }
 

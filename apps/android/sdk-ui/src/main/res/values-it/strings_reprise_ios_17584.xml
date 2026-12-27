@@ -2,11 +2,6 @@
 <resources>
     <string name="talkie_info_a11y">Quando usare il walkie-talkie?</string>
     <string name="talkie_send_e2ee">Non disponibile in una conversazione cifrata.</string>
-    <string name="voiceProfile_age_birthDate">Data di nascita</string>
-    <string name="voiceProfile_age_description">La clonazione vocale è riservata alle persone dai 18 anni in su.</string>
-    <string name="voiceProfile_age_title">Verifica dell\'età</string>
-    <string name="voiceProfile_age_tooYoungError">Devi avere almeno 18 anni per usare la clonazione vocale.</string>
-    <string name="voiceProfile_age_verify">Verifica</string>
     <string name="voiceProfile_complete_description">Le tue traduzioni audio useranno d\'ora in poi la tua voce clonata.</string>
     <string name="voiceProfile_complete_finish">Termina</string>
     <string name="voiceProfile_complete_title">Profilo vocale creato!</string>

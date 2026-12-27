@@ -40,6 +40,7 @@ const TARGET_USER_ID  = '507f1f77bcf86cd799439022';
 async function buildApp(prismaOverrides: Record<string, any> = {}): Promise<FastifyInstance> {
   const prisma = {
     user: {
+      findRaw: jest.fn(async () => []),
       findMany: jest.fn(async () => []),
       findFirst: jest.fn<any>().mockResolvedValue({
         id: TARGET_USER_ID,
@@ -152,6 +153,7 @@ describe('GET /users/:userId/stats — achievements unlocked when counts exceed 
     const oldDate = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000);
     const app = await buildApp({
       user: {
+        findRaw: jest.fn(async () => []),
         findMany: jest.fn(async () => []),
         findFirst: jest.fn<any>().mockResolvedValue({
           id: TARGET_USER_ID,

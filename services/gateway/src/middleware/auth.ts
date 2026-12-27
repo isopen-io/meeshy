@@ -84,6 +84,12 @@ export type UnifiedAuthContext = {
   readonly hasFullAccess: boolean;
   readonly canSendMessages: boolean;
 
+  /**
+   * Un jeton de compte a été envoyé et REFUSÉ (expiré, invalide, session révoquée) sur une route facultative, qui sert
+   * alors un visiteur (#26161). Jamais posé pour une panne de lecture : la session n'est pas en cause.
+   */
+  readonly credentialRefused?: boolean;
+
   /** @deprecated Use userId + type checks instead */
   readonly registeredUser?: RegisteredUser;
   /** @deprecated Use participantId + permissions instead */
@@ -165,6 +171,8 @@ export async function findTrustedSession(
  * précisément côté serveur, sans faire classer ce refus comme une erreur
  * JWT « inattendue » dans le bloc `catch` de `createRegisteredUserContext`.
  */
+class CredentialRefusedError extends Error {}
+
 class SessionRevokedError extends Error {
   constructor(message: string) {
     super(message);
@@ -486,8 +494,9 @@ export class AuthMiddleware {
         // « inattendue » : c'est une garde qui vient de fonctionner.
       } else {
         authLogger.error('Unexpected JWT error', { error });
+        throw new Error('Invalid JWT token');
       }
-      throw new Error('Invalid JWT token');
+      throw new CredentialRefusedError('Invalid JWT token');
     }
   }
 
@@ -803,7 +812,10 @@ export function createUnifiedAuthMiddleware(
       }
 
       const fallbackMiddleware = new AuthMiddleware(prisma);
-      (request as UnifiedAuthRequest).authContext = await fallbackMiddleware.createAuthContext();
+      const visitor = await fallbackMiddleware.createAuthContext();
+      (request as UnifiedAuthRequest).authContext = error instanceof CredentialRefusedError
+        ? { ...visitor, credentialRefused: true }
+        : visitor;
     }
   };
 

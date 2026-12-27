@@ -98,7 +98,7 @@ describe('les chaînes d’un pack, par langue', () => {
   });
 });
 
-describe('le pack d’EXEMPLE du staging se lit entier', () => {
+describe('le pack d’EXEMPLE, jeu d’essai du format qu’aucun registre servi ne lit (#26352), se lit entier', () => {
   const design = resolve(__dirname, '../../design/packs/samples');
   const assets = resolve(__dirname, '../../../../services/gateway/assets/packs');
   const registry = JSON.parse(readFileSync(resolve(design, 'glory-frame.json'), 'utf8')) as unknown;

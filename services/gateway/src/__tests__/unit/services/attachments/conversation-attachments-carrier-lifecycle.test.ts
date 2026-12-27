@@ -31,6 +31,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
 }));
 
 import { AttachmentService } from '../../../../services/attachments';
+import { designatedPieces } from '../../../helpers/designated-pieces';
 
 const CONVERSATION_ID = '507f1f77bcf86cd799439022';
 
@@ -43,9 +44,9 @@ const CONVERSATION_ID = '507f1f77bcf86cd799439022';
  */
 const NOW = new Date('2026-10-03T12:00:00.000Z');
 
-function makeService() {
+function makeService(designated: readonly string[] = ['p-1']) {
   const findMany = jest.fn(async () => []) as jest.Mock<any>;
-  const prisma = { messageAttachment: { findMany } } as unknown as PrismaClient;
+  const prisma = { message: { aggregateRaw: designatedPieces(designated) }, messageAttachment: { findMany } } as unknown as PrismaClient;
   return { service: new AttachmentService(prisma), findMany };
 }
 
@@ -84,17 +85,19 @@ describe('AttachmentService.getConversationAttachments — le cycle de vie du po
   });
 
   /**
-   * L'exclusion entre dans le `where`, PAS dans une boucle après coup — même
-   * forme que l'opt-out d'accusés de lecture (#3907). La galerie pagine : un
-   * filtrage post-requête ferait rétrécir la page sans corriger ce qui la
-   * borne.
+   * La galerie pagine : une pièce que le `where` écarte laisse sa place à la
+   * suivante, elle ne raccourcit pas la page, même quand la première fenêtre
+   * de candidates est toute écartée.
    */
-  it('laisse la pagination au `where` : le `take`/`skip` demandé est intact', async () => {
-    const { service, findMany } = makeService();
+  it('une pièce écartée ne raccourcit pas la page, et le rang demandé compte les seules pièces servies', async () => {
+    const ids = Array.from({ length: 400 }, (_, n) => `p-${n}`);
+    const { service, findMany } = makeService(ids);
+    const alive = (id: string) => Number(id.slice(2)) >= 130;
+    findMany.mockImplementation(async ({ where }: any) => where.id.in.filter(alive).map((id: string) => ({ id, createdAt: NOW })));
 
-    await service.getConversationAttachments(CONVERSATION_ID, { limit: 25, offset: 50, now: NOW });
+    const page = await service.getConversationAttachments(CONVERSATION_ID, { limit: 25, offset: 50, now: NOW });
 
-    expect(findMany.mock.calls[0]?.[0]).toMatchObject({ take: 25, skip: 50 });
+    expect(page.map(({ id }) => id)).toEqual(ids.slice(180, 205));
   });
 
   /** Le filtre de l'appelant survit à l'ajout — la garde borne, elle ne remplace pas. */

@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.presence.ConversationPeekers
+import me.meeshy.sdk.model.presence.PeekingJournal
 import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,7 +46,7 @@ class ConversationPeekingBindingTest {
             every { reporter.announced } returns announced
             every { appState.foreground } returns foreground
             every { rooms.left } returns left
-            binding = ConversationPeekingBinding(socket, reporter, appState, rooms, { "me" }, StandardTestDispatcher(scheduler))
+            binding = ConversationPeekingBinding(socket, reporter, appState, rooms, { "me" }, StandardTestDispatcher(scheduler), { scheduler.currentTime })
         }
 
         fun receive(event: String, json: String) = callbacks.getValue(event)(arrayOf(JSONObject(json)))
@@ -187,6 +188,72 @@ class ConversationPeekingBindingTest {
         runCurrent()
         h.peek("peeking:start", "u2")
         assertThat(h.on()).containsExactly("u2")
+        h.binding.detach()
+    }
+
+    private fun Harness.lines(conversation: String = "c1") =
+        binding.journal.value.episodesIn(conversation).map { it.startedAtMillis to it.endedAtMillis }
+
+    @Test
+    fun `le journal date le debut et l'arret, un renouvellement n'y ajoute rien`() = runTest {
+        val h = attached()
+        h.peek("peeking:start", "u1")
+        advanceTimeBy(10_000)
+        h.peek("peeking:start", "u1")
+        advanceTimeBy(5_000)
+        h.peek("peeking:stop", "u1")
+
+        assertThat(h.lines()).containsExactly(0L to 15_000L)
+        h.binding.detach()
+    }
+
+    @Test
+    fun `un silence de 45 secondes ferme l'epiage`() = runTest {
+        val h = attached()
+        h.peek("peeking:start", "u1")
+        runCurrent()
+        advanceTimeBy(45_001)
+        runCurrent()
+
+        assertThat(h.lines()).containsExactly(0L to 45_000L)
+        h.binding.detach()
+    }
+
+    @Test
+    fun `une coupure ferme l'epiage, la reannonce rapide le rouvre, la tardive en ouvre un autre`() = runTest {
+        val h = attached()
+        h.peek("peeking:start", "u1")
+        advanceTimeBy(1_000)
+        h.link.value = SocketConnectionState.DISCONNECTED
+        h.disconnected.tryEmit(Unit)
+        runCurrent()
+        assertThat(h.lines()).containsExactly(0L to 1_000L)
+
+        h.link.value = SocketConnectionState.CONNECTED
+        advanceTimeBy(20_000)
+        h.receive("peeking:snapshot", """{"conversationId":"c1","userIds":["u1"]}""")
+        assertThat(h.lines()).containsExactly(0L to null)
+
+        h.link.value = SocketConnectionState.DISCONNECTED
+        runCurrent()
+        h.link.value = SocketConnectionState.CONNECTED
+        advanceTimeBy(45_001)
+        h.peek("peeking:start", "u1")
+        assertThat(h.lines()).containsExactly(66_001L to null, 0L to 21_000L).inOrder()
+        h.binding.detach()
+    }
+
+    @Test
+    fun `quitter le compte efface le journal, le suivant n'en voit rien`() = runTest {
+        val h = attached()
+        h.peek("peeking:start", "u1")
+        h.peek("peeking:stop", "u1")
+        h.binding.detach()
+        assertThat(h.binding.journal.value).isEqualTo(PeekingJournal())
+
+        h.binding.attach()
+        runCurrent()
+        assertThat(h.lines()).isEmpty()
         h.binding.detach()
     }
 }

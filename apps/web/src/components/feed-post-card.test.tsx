@@ -580,11 +580,11 @@ describe('FeedPostCard — l’auteur d’un RÉEL mène à son profil', () => {
     expect(theirs).not.toContain('data-feed-post-reach');
   });
 
-  test('la légende traduite d’un réel porte la pastille du Prisme', () => {
+  test('la légende d’un réel porte l’action de traduction', () => {
     const html = renderToStaticMarkup(
       <FeedPostCard model={modelOf(reel({ content: 'Golden hour', originalLanguage: 'en', translations: { fr: { text: 'L’heure dorée' } } }))} />,
     );
     expect(html).toContain('L’heure dorée');
-    expect(html).toMatch(/data-reel-caption-prism[\s\S]*data-prism-toggle/);
+    expect(html).toMatch(/data-reel-caption-translation[\s\S]*data-kit-translation-mark/);
   });
 });

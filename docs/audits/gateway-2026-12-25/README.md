@@ -1,0 +1,77 @@
+# Relecture de la passerelle, 25 décembre 2026
+
+Compte rendu daté. **L'état d'une tâche se lit dans son issue GitHub, pas ici.** Code relu : `services/gateway` sur `dev` (`baf8d7802`). Correctifs fusionnés dans `dev` par #26498 (`764e3b84028`), avec les cinq autres PR alors ouvertes, puis par #26503 et la PR qui porte cette version du compte rendu.
+
+## Le verdict
+
+La passerelle est solide sur ses règles : elles sont écrites, testées et souvent bien pensées. Elle est fragile sur trois points.
+
+1. **Elle travaille beaucoup trop par geste.** Un message envoyé dans un groupe de 300 personnes déclenchait 7 968 commandes à la base, contre 2 168 aujourd'hui.
+2. **Elle perd du travail sans le dire.** Des alertes, des purges et des relances échouent sans trace ni nouvel essai.
+3. **La même règle vit à plusieurs endroits.** Les copies divergent, et chaque correction en oublie une.
+
+Aucune réécriture n'est nécessaire. Les corrections se font une par une, sans casser les applications installées.
+
+## Ce qui est corrigé
+
+| Gravité | Corrigées | En partie | À faire | Total |
+|---|---:|---:|---:|---:|
+| critique | 13 | 0 | 1 | 14 |
+| majeur | 88 | 7 | 1 | 96 |
+| mineur | 63 | 9 | 0 | 72 |
+| **Total** | **164** | **16** | **2** | **182** |
+
+Les plus visibles pour une personne qui utilise Meeshy :
+
+- la liste et la recherche de conversations ne relisent plus toute la plateforme ;
+- un raccroché, une réaction ou un message en attente ne se perd plus quand deux gestes tombent ensemble ;
+- une alerte SOS ou d'inactivité que personne n'a reçue repart ;
+- partager ou modifier une publication regardée n'échoue plus ;
+- le nombre de membres et les compteurs de statistiques sont justes.
+
+**Ce qui n'a presque pas bougé** : les fonctions très longues (72 dépassent 400 lignes, contre 73). Le plan pour les découper est dans `architecture-cible.md`.
+
+Mesures avant et après : `mesures.md`.
+
+## Ce qui reste, dans l'ordre
+
+9 fiches critiques ou majeures restent ouvertes, en tout ou partie, et 9 mineures. Les critiques d'abord :
+
+- [social-2](fiches/social.md) (#10021) : Une étape de purge d'un compte supprimé qui échoue n'est jamais rejouée
+
+Puis les majeures rapides (effort S), le meilleur rapport gain/temps :
+
+- [temps-reel-6](fiches/temps-reel.md) (#26458) : L'agent ne reçoit jamais les nouveaux messages : son client est donné au gestionnaire après la construction de MessageHandler, qui garde `null`
+- [social-9](fiches/social.md) (#26460) : L'export RGPD des messages est coupé à 10 000 sans le dire, et aucun paramètre ne permet d'obtenir le reste.
+- [plateforme-4](fiches/plateforme.md) (#26468) : Aucun délai de sélection MongoDB n'est posé : pendant une coupure, chaque requête occupe la passerelle et le client 30 secondes
+- [services-medias-complet-3](fiches/services-medias-complet.md) (#26457) : « Supprimer pour moi » sur plusieurs messages joint tous les membres de la conversation pour chaque message : 0,9 à 1,5 seconde de base
+
+Une fiche par constat : `index-des-fiches.md`. Chaque fiche donne la preuve, les étapes, le code avant et après, le test qui doit échouer d'abord, et pourquoi la solution est meilleure.
+
+## Comment appliquer une fiche
+
+Lire `appliquer-une-fiche.md` : dix minutes, une fiche à la fois, un commit par fiche.
+
+## Ce qui attend une décision du porteur
+
+`decisions-du-porteur.md`.
+
+## Couverture et limites
+
+Trois passes ont lu les fichiers de production de la passerelle : seize domaines, puis les 40 % de lignes jamais ouvertes aux deux premières. Un constat réfuté n'a pas de fiche.
+
+
+- Chaque constat a été relu par un second agent chargé de le réfuter.
+- Les volumes de mesure sont synthétiques : ils montrent comment un coût grandit, pas ce que vit la production.
+- Les scripts de migration et de réparation de données ont été écrits, jamais exécutés sur le staging ni sur la production.
+- Les constats de sécurité ne figurent pas dans ce dossier, qui est public.
+
+## Les fichiers
+
+| Fichier | À quoi il sert |
+|---|---|
+| `architecture-cible.md` | Où chaque règle doit vivre, et dans quel ordre y aller |
+| `mesures.md` | Les chiffres, avant et après |
+| `index-des-fiches.md` et `fiches/` | Un constat, une solution, une preuve |
+| `appliquer-une-fiche.md` | Le mode d'emploi pour un agent moins expérimenté |
+| `decisions-du-porteur.md` | Les choix que le code ne peut pas trancher |

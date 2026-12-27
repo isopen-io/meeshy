@@ -327,6 +327,92 @@ final class FriendshipCacheTests: XCTestCase {
         XCTAssertNil(sut.pendingReceivedRequestId(from: "ami"), "acceptée, elle quitte « À répondre »")
     }
 
+    // MARK: - Un seul flux de pages au lancement (#26653)
+
+    func test_hydrate_knowingWhoReads_sortsBothDirectionsFromOneRead() async {
+        let sut = makeSUT()
+        let service = ThrowingFriendService()
+        service.receivedResult = .success([makeRequest(id: "r-in", senderId: "carol", receiverId: "me", status: "pending")])
+        service.sentResult = .success([
+            makeRequest(id: "r-out", senderId: "me", receiverId: "dan", status: "pending"),
+            makeRequest(id: "r-ami", senderId: "me", receiverId: "eve", status: "accepted"),
+        ])
+
+        await sut.hydrate(friendService: service, viewerId: "me", seedSource: { @Sendable in nil })
+
+        XCTAssertEqual(service.reads, ["any"])
+        XCTAssertEqual(sut.status(for: "carol"), .pendingReceived(requestId: "r-in"))
+        XCTAssertEqual(sut.status(for: "dan"), .pendingSent(requestId: "r-out"))
+        XCTAssertEqual(sut.status(for: "eve"), .friend)
+        XCTAssertTrue(sut.isHydrated)
+    }
+
+    /// Une ligne dont je ne suis ni l'un ni l'autre bout inverserait une demande : le sens se redemande à la passerelle.
+    func test_hydrate_aLineThatIsNotMine_asksTheGatewayForEachDirection() async {
+        let sut = makeSUT()
+        let service = ThrowingFriendService()
+        service.receivedResult = .success([makeRequest(id: "r-in", senderId: "carol", receiverId: "me", status: "pending")])
+        service.sentResult = .success([])
+
+        await sut.hydrate(friendService: service, viewerId: "un-autre", seedSource: { @Sendable in nil })
+
+        XCTAssertEqual(service.reads.sorted(), ["any", "received", "sent"])
+        XCTAssertEqual(sut.status(for: "carol"), .pendingReceived(requestId: "r-in"))
+    }
+
+    func test_pendingRequests_followsTheCursor_soABusyAccountLosesNone() async throws {
+        let service = PagedFriendService(pages: [
+            [makeRequest(id: "r1", senderId: "a", receiverId: "me", status: "pending")],
+            [makeRequest(id: "r2", senderId: "me", receiverId: "b", status: "pending")],
+        ])
+
+        let requests = try await service.pendingRequests()
+
+        XCTAssertEqual(requests.map(\.id), ["r1", "r2"])
+        XCTAssertEqual(service.asked, ["any pending -", "any pending 1"])
+        let sorted = try XCTUnwrap(FriendRequestsByDirection(requests, viewerId: "me"))
+        XCTAssertEqual(sorted.received.map(\.id), ["r1"])
+        XCTAssertEqual(sorted.sent.map(\.id), ["r2"])
+        XCTAssertNil(FriendRequestsByDirection(requests, viewerId: "personne"))
+    }
+}
+
+/// Une passerelle qui sert une page par curseur : le curseur est le rang de la page suivante.
+private final class PagedFriendService: FriendServiceProviding, @unchecked Sendable {
+    private let pages: [[FriendRequest]]
+    private(set) var asked: [String] = []
+
+    init(pages: [[FriendRequest]]) { self.pages = pages }
+
+    func friendRequests(
+        direction: FriendRequestDirection, status: String?, q: String?, cursor: String?, limit: Int
+    ) async throws -> PaginatedAPIResponse<[FriendRequest]> {
+        asked.append("\(direction.rawValue) \(status ?? "-") \(cursor ?? "-")")
+        let rank = cursor.flatMap(Int.init) ?? 0
+        let next = rank + 1 < pages.count ? String(rank + 1) : nil
+        return PaginatedAPIResponse(
+            success: true, data: pages[rank],
+            pagination: CursorPagination(nextCursor: next, hasMore: next != nil, limit: limit), error: nil
+        )
+    }
+
+    func receivedRequests(offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[FriendRequest]> {
+        throw MeeshyError.network(.noConnection)
+    }
+    func sentRequests(offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[FriendRequest]> {
+        throw MeeshyError.network(.noConnection)
+    }
+    func allFriendRequests(status: String?, offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[FriendRequest]> {
+        throw MeeshyError.network(.noConnection)
+    }
+    func sendFriendRequest(receiverId: String, message: String?) async throws -> FriendRequest {
+        throw MeeshyError.network(.noConnection)
+    }
+    func respond(requestId: String, accepted: Bool) async throws -> FriendRequest {
+        throw MeeshyError.network(.noConnection)
+    }
+    func deleteRequest(requestId: String) async throws {}
+    func sendEmailInvitation(email: String) async throws {}
 }
 
 
@@ -335,8 +421,11 @@ final class FriendshipCacheTests: XCTestCase {
 private final class ThrowingFriendService: FriendServiceProviding, @unchecked Sendable {
     var receivedResult: Result<[FriendRequest], Error> = .failure(MeeshyError.network(.noConnection))
     var sentResult: Result<[FriendRequest], Error> = .failure(MeeshyError.network(.noConnection))
+    private let readLog = Locked<[String]>([])
+    var reads: [String] { readLog.read { $0 } }
 
     func receivedRequests(offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[FriendRequest]> {
+        readLog.mutate { $0.append("received") }
         let items = try receivedResult.get()
         return OffsetPaginatedAPIResponse(
             success: true, data: items,
@@ -345,6 +434,7 @@ private final class ThrowingFriendService: FriendServiceProviding, @unchecked Se
         )
     }
     func sentRequests(offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[FriendRequest]> {
+        readLog.mutate { $0.append("sent") }
         let items = try sentResult.get()
         return OffsetPaginatedAPIResponse(
             success: true, data: items,
@@ -353,7 +443,13 @@ private final class ThrowingFriendService: FriendServiceProviding, @unchecked Se
         )
     }
     func allFriendRequests(status: String?, offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[FriendRequest]> {
-        throw MeeshyError.network(.noConnection)
+        readLog.mutate { $0.append("any") }
+        let items = try sentResult.get() + receivedResult.get()
+        return OffsetPaginatedAPIResponse(
+            success: true, data: items,
+            pagination: OffsetPagination(total: items.count, hasMore: false, limit: limit, offset: 0),
+            error: nil
+        )
     }
     func sendFriendRequest(receiverId: String, message: String?) async throws -> FriendRequest {
         throw MeeshyError.network(.noConnection)

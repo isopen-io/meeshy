@@ -40,6 +40,7 @@ jest.mock('../../../../services/CacheStore', () => ({
 
 import { reportRoutes } from '../../../../routes/admin/reports';
 import { analyticsRoutes } from '../../../../routes/admin/analytics';
+import { answeringRankings } from '../../../helpers/ranked-rows';
 import { messagesRoutes } from '../../../../routes/admin/messages';
 import { updateUserRoleSchema, updateUserStatusSchema } from '../../../../routes/admin/types';
 
@@ -108,7 +109,7 @@ function makePrismaForMessages({
   // d'UN `$facet` MongoDB, plus d'un `findMany` sur toute la fenêtre.
   statsFacet = [{ daily: [], length: [{ _id: null, avg: 5 }] }],
   messagesWithTranslations = 5,
-  topSenders = [{ senderId: 'p1', _count: { id: 5 } }],
+  topSenders = [['p1', 5]],
   participants = [],
   messagesWithAttachments = 2,
   totalReactions = 3,
@@ -126,13 +127,12 @@ function makePrismaForMessages({
         .mockResolvedValueOnce(messagesWithAttachments)
         // for trends:
         .mockResolvedValue(10),
-      groupBy: jest.fn<any>()
-        .mockResolvedValueOnce(groupByTypeResult)
-        .mockResolvedValueOnce(topSenders),
+      groupBy: jest.fn<any>().mockResolvedValueOnce(groupByTypeResult),
       findMany: jest.fn<any>()
         .mockResolvedValue(findManyResult),
       aggregateRaw: jest.fn<any>().mockResolvedValue(statsFacet),
     },
+    ranked: topSenders,
     participant: {
       findMany: jest.fn<any>().mockResolvedValue(participants),
     },
@@ -178,9 +178,9 @@ function buildAnalyticsApp(prisma: any, authContext = makeAuthContext()) {
   return app;
 }
 
-function buildMessagesApp(prisma: any, authContext = makeAuthContext()) {
+function buildMessagesApp({ ranked = [], message, ...prisma }: any, authContext = makeAuthContext()) {
   const app = Fastify({ logger: false });
-  app.decorate('prisma', prisma);
+  app.decorate('prisma', { user: { findMany: async () => [] }, ...prisma, message: { ...message, aggregateRaw: answeringRankings(message?.aggregateRaw, ranked) } } as any);
   app.decorate('authenticate', async (request: any) => {
     request.authContext = authContext;
   });
@@ -1586,18 +1586,14 @@ describe('Admin messages routes', () => {
             .mockResolvedValueOnce(40)   // messagesWithTranslations
             .mockResolvedValueOnce(10),  // messagesWithAttachments
           groupBy: jest.fn<any>()
-            .mockResolvedValueOnce([{ messageType: 'text', _count: { id: 100 } }])
-            .mockResolvedValueOnce([{ senderId: 'p1', _count: { id: 50 } }]),
+            .mockResolvedValueOnce([{ messageType: 'text', _count: { id: 100 } }]),
           findMany: jest.fn<any>().mockResolvedValue([
             { createdAt: new Date(), content: 'hello world' },
           ]),
           aggregateRaw: jest.fn<any>().mockResolvedValue([{ daily: [], length: [] }]),
         },
-        participant: {
-          findMany: jest.fn<any>().mockResolvedValue([
-            { id: 'p1', userId: 'u1', user: { username: 'testuser', displayName: 'Test User' } },
-          ]),
-        },
+        ranked: [['u1', 50]],
+        user: { findMany: jest.fn<any>().mockResolvedValue([{ id: 'u1', username: 'testuser', displayName: 'Test User' }]) },
       };
       app = buildMessagesApp(prisma);
       await app.ready();
@@ -1623,7 +1619,7 @@ describe('Admin messages routes', () => {
             .mockResolvedValueOnce(20).mockResolvedValueOnce(1).mockResolvedValueOnce(0)
             .mockResolvedValueOnce(5).mockResolvedValueOnce(3),
           groupBy: jest.fn<any>()
-            .mockResolvedValueOnce([]).mockResolvedValueOnce([]),
+            .mockResolvedValueOnce([]),
           findMany: jest.fn<any>().mockResolvedValue([]),
           aggregateRaw: jest.fn<any>().mockResolvedValue([{ daily: [], length: [] }]),
         },
@@ -1645,7 +1641,7 @@ describe('Admin messages routes', () => {
             .mockResolvedValueOnce(50).mockResolvedValueOnce(2).mockResolvedValueOnce(1)
             .mockResolvedValueOnce(20).mockResolvedValueOnce(8),
           groupBy: jest.fn<any>()
-            .mockResolvedValueOnce([]).mockResolvedValueOnce([]),
+            .mockResolvedValueOnce([]),
           findMany: jest.fn<any>().mockResolvedValue([]),
           aggregateRaw: jest.fn<any>().mockResolvedValue([{ daily: [], length: [] }]),
         },
@@ -1667,7 +1663,7 @@ describe('Admin messages routes', () => {
             .mockResolvedValueOnce(500).mockResolvedValueOnce(20).mockResolvedValueOnce(10)
             .mockResolvedValueOnce(200).mockResolvedValueOnce(50),
           groupBy: jest.fn<any>()
-            .mockResolvedValueOnce([]).mockResolvedValueOnce([]),
+            .mockResolvedValueOnce([]),
           findMany: jest.fn<any>().mockResolvedValue([]),
           aggregateRaw: jest.fn<any>().mockResolvedValue([{ daily: [], length: [] }]),
         },
@@ -1692,7 +1688,7 @@ describe('Admin messages routes', () => {
             .mockResolvedValueOnce(0)   // messagesWithTranslations
             .mockResolvedValueOnce(0),  // messagesWithAttachments
           groupBy: jest.fn<any>()
-            .mockResolvedValueOnce([]).mockResolvedValueOnce([]),
+            .mockResolvedValueOnce([]),
           findMany: jest.fn<any>().mockResolvedValue([]),
           aggregateRaw: jest.fn<any>().mockResolvedValue([{ daily: [], length: [] }]),
         },
@@ -1709,27 +1705,19 @@ describe('Admin messages routes', () => {
       expect(body.data.averageLength).toBe(0);
     });
 
-    it('maps participant data to topSenders with username/displayName', async () => {
+    it('names the top senders with username/displayName', async () => {
       const prisma: any = {
         message: {
           count: jest.fn<any>()
             .mockResolvedValueOnce(10).mockResolvedValueOnce(0).mockResolvedValueOnce(0)
             .mockResolvedValueOnce(5).mockResolvedValueOnce(2),
           groupBy: jest.fn<any>()
-            .mockResolvedValueOnce([{ messageType: 'text', _count: { id: 10 } }])
-            .mockResolvedValueOnce([{ senderId: 'participant-id-1', _count: { id: 7 } }]),
+            .mockResolvedValueOnce([{ messageType: 'text', _count: { id: 10 } }]),
           findMany: jest.fn<any>().mockResolvedValue([]),
           aggregateRaw: jest.fn<any>().mockResolvedValue([{ daily: [], length: [] }]),
         },
-        participant: {
-          findMany: jest.fn<any>().mockResolvedValue([
-            {
-              id: 'participant-id-1',
-              userId: 'user-real-id',
-              user: { username: 'cooluser', displayName: 'Cool User' },
-            },
-          ]),
-        },
+        ranked: [['user-real-id', 7]],
+        user: { findMany: jest.fn<any>().mockResolvedValue([{ id: 'user-real-id', username: 'cooluser', displayName: 'Cool User' }]) },
       };
       app = buildMessagesApp(prisma);
       await app.ready();
@@ -1742,24 +1730,19 @@ describe('Admin messages routes', () => {
       expect(topSender.displayName).toBe('Cool User');
     });
 
-    it('falls back to senderId when participant not found in participantMap', async () => {
-      // Covers branch: participant?.userId || sender.senderId (line 186)
-      // and: participant?.user?.username || 'Unknown' (line 187)
+    it('keeps the ranked id when neither an account nor a participation carries it', async () => {
       const prisma: any = {
         message: {
           count: jest.fn<any>()
             .mockResolvedValueOnce(5).mockResolvedValueOnce(0).mockResolvedValueOnce(0)
             .mockResolvedValueOnce(2).mockResolvedValueOnce(1),
           groupBy: jest.fn<any>()
-            .mockResolvedValueOnce([{ messageType: 'text', _count: { id: 5 } }])
-            .mockResolvedValueOnce([{ senderId: 'unknown-participant-id', _count: { id: 5 } }]),
+            .mockResolvedValueOnce([{ messageType: 'text', _count: { id: 5 } }]),
           findMany: jest.fn<any>().mockResolvedValue([]),
           aggregateRaw: jest.fn<any>().mockResolvedValue([{ daily: [], length: [] }]),
         },
-        participant: {
-          // returns empty — participant not found in map
-          findMany: jest.fn<any>().mockResolvedValue([]),
-        },
+        ranked: [['unknown-participant-id', 5]],
+        participant: { findMany: jest.fn<any>().mockResolvedValue([]) },
       };
       app = buildMessagesApp(prisma);
       await app.ready();
@@ -1769,7 +1752,7 @@ describe('Admin messages routes', () => {
       const body = JSON.parse(res.body);
       const sender = body.data.topSenders[0];
       expect(sender.username).toBe('Unknown');
-      expect(sender.userId).toBe('unknown-participant-id'); // falls back to senderId
+      expect(sender.userId).toBe('unknown-participant-id');
     });
 
     it('handles messages with null content (covers content?.length || 0 branch)', async () => {
@@ -1780,8 +1763,7 @@ describe('Admin messages routes', () => {
             .mockResolvedValueOnce(3).mockResolvedValueOnce(0).mockResolvedValueOnce(0)
             .mockResolvedValueOnce(0).mockResolvedValueOnce(0),
           groupBy: jest.fn<any>()
-            .mockResolvedValueOnce([{ messageType: 'text', _count: { id: 3 } }])
-            .mockResolvedValueOnce([]),
+            .mockResolvedValueOnce([{ messageType: 'text', _count: { id: 3 } }]),
           findMany: jest.fn<any>(),
           // `$facet.length` VIDE : c'est ce que MongoDB rend quand aucun
           // message de la fenêtre n'a de contenu non vide — le `$match { len:
@@ -1813,7 +1795,7 @@ describe('Admin messages routes', () => {
             .mockResolvedValueOnce(1).mockResolvedValueOnce(0).mockResolvedValueOnce(0)
             .mockResolvedValueOnce(0).mockResolvedValueOnce(0),
           groupBy: jest.fn<any>()
-            .mockResolvedValueOnce([]).mockResolvedValueOnce([]),
+            .mockResolvedValueOnce([]),
           findMany: jest.fn<any>(),
           // Une tranche que Mongo rend HORS de la fenêtre affichée : le
           // dépouillement ne la reporte nulle part, exactement comme la boucle

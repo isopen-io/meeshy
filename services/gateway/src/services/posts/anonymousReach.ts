@@ -1,9 +1,10 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { incrementPostCounters } from './postCounters';
-import { readServableToAnonymous, type AnonymousPostBatchPrisma } from '../../routes/posts/anonymousPostGate';
+import { incrementPostCounters, writePostCounters } from './postCounters';
+import { readServableToAnonymous, type AnonymousPostBatchPrisma } from './anonymousPostGate';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { errorIdentity } from '../../utils/error-identity';
 import { isExitOfCountedOpen, noteCountedOpen, sharedViewOpenLedger, type ViewOpenLedger } from './viewOpenLedger';
+import { readerViewId } from './readerView';
 import { viewBreakdowns, viewProvenanceRow, type ViewContext } from './viewProvenance';
 import { creditOpens } from './contentOpens';
 
@@ -53,7 +54,9 @@ const boundedDuration = (durationMs: number | undefined): number | undefined =>
 
 /**
  * Compte UNE vue d'un lecteur sur un post. `true` quand c'est sa PREMIÈRE
- * (création de la ligne) — elle seule monte les compteurs de vues uniques.
+ * (création de la ligne) — elle seule monte les compteurs de vues uniques. Si le
+ * compteur échoue, la ligne de cette première vue est retirée et l'erreur
+ * remonte (#26475) : le renvoi reste une première vue.
  */
 async function creditView(
   prisma: ReachPrisma,
@@ -65,13 +68,22 @@ async function creditView(
   const view = { postId: params.postId, readerId: params.readerKey, durationMs: params.durationMs };
   const first = await openOnce(prisma, params);
   if (!first && (await isExitOfCountedOpen(params.ledger, view))) return false;
-  await incrementPostCounters(prisma, [params.postId], {
-    viewCount: { increment: 1 },
-    anonymousViewCount: { increment: 1 },
-    postOpenCount: { increment: 1 },
-    ...(first ? { uniqueViewCount: { increment: 1 }, anonymousUniqueViewCount: { increment: 1 } } : {}),
-    breakdowns: viewBreakdowns(params.context),
-  });
+  try {
+    await incrementPostCounters(prisma, [params.postId], {
+      viewCount: { increment: 1 },
+      anonymousViewCount: { increment: 1 },
+      postOpenCount: { increment: 1 },
+      ...(first ? { uniqueViewCount: { increment: 1 }, anonymousUniqueViewCount: { increment: 1 } } : {}),
+      breakdowns: viewBreakdowns(params.context),
+    });
+  } catch (error) {
+    if (first) {
+      await prisma.anonymousPostOpen.deleteMany({ where: { postId: params.postId, sessionKey: params.readerKey } })
+        .catch((undone: unknown) =>
+          log.warn('uncounted first anonymous view: row not removed', { postId: params.postId, error: errorIdentity(undone) }));
+    }
+    throw error;
+  }
   await noteCountedOpen(params.ledger, view);
   return first;
 }
@@ -88,6 +100,7 @@ async function openOnce(
   try {
     await prisma.anonymousPostOpen.create({
       data: {
+        id: readerViewId('AnonymousPostOpen', postId, readerKey),
         postId,
         sessionKey: readerKey,
         ...(durationMs !== undefined ? { durationMs } : {}),
@@ -124,16 +137,21 @@ async function servableRoots(prisma: ReachPrisma, servable: ServableMap, now: Da
  * Crédite les vues d'un lecteur sur des posts DÉJÀ gardés (`servable` vient de
  * `readServableToAnonymous`) — chaque occurrence compte. Rend le nombre de
  * vues comptées sur les posts affichés ; le crédit de la racine n'y entre
- * jamais.
+ * jamais, et son échec non plus : la vue qui l'amène a déjà compté.
+ *
+ * Une vue qui échoue n'arrête pas les suivantes ; `onCounted` et `onFailed`
+ * disent laquelle a compté, pour que l'appelant sache quoi faire renvoyer.
  */
-export async function creditAnonymousViews(
+export async function creditAnonymousViews<View extends AnonymousViewInput>(
   prisma: ReachPrisma,
   params: {
     readonly readerKey: string;
-    readonly views: readonly AnonymousViewInput[];
+    readonly views: readonly View[];
     readonly servable: ServableMap;
     readonly now?: Date;
     readonly ledger?: ViewOpenLedger;
+    readonly onCounted?: (view: View) => void;
+    readonly onFailed?: (error: unknown) => void;
   },
 ): Promise<number> {
   const now = params.now ?? new Date();
@@ -147,19 +165,21 @@ export async function creditAnonymousViews(
   for (const view of views) {
     const durationMs = boundedDuration(view.durationMs);
     const context: ViewContext = { surface: view.surface, provenance: view.provenance, origin: view.origin };
+    const credit = (postId: string) =>
+      creditView(prisma, { postId, readerKey: params.readerKey, durationMs, now, ledger, context });
     try {
-      await creditView(prisma, { postId: view.postId, readerKey: params.readerKey, durationMs, now, ledger, context });
-      counted += 1;
-      const root = params.servable.get(view.postId) ?? null;
-      if (root !== null && roots.has(root)) {
-        await creditView(prisma, { postId: root, readerKey: params.readerKey, durationMs, now, ledger, context });
-      }
+      await credit(view.postId);
     } catch (error) {
-      log.warn('anonymous view not recorded', {
-        postId: view.postId,
-        error: errorIdentity(error),
-      });
+      log.warn('anonymous view not recorded', { postId: view.postId, error: errorIdentity(error) });
+      params.onFailed?.(error);
+      continue;
     }
+    counted += 1;
+    params.onCounted?.(view);
+    const root = params.servable.get(view.postId) ?? null;
+    if (root === null || !roots.has(root)) continue;
+    await credit(root).catch((error: unknown) =>
+      log.warn('anonymous root view not credited', { postId: view.postId, error: errorIdentity(error) }));
   }
   return counted;
 }
@@ -223,11 +243,11 @@ export async function creditAnonymousImpressions(
   const anonymousImpression = (increment: number) =>
     ({ impressionCount: { increment }, anonymousImpressionCount: { increment } });
 
-  await Promise.all([
-    ...byIncrement(countById(listed)).map(([increment, ids]) =>
-      incrementPostCounters(prisma, ids, anonymousImpression(increment))),
-    ...byIncrement(rootCredits).map(([increment, ids]) =>
-      incrementPostCounters(prisma, ids, anonymousImpression(increment), { liveOnly: true })),
+  await writePostCounters(prisma, [
+    ...byIncrement(countById(listed)).map(([increment, postIds]) =>
+      ({ postIds, increments: anonymousImpression(increment) })),
+    ...byIncrement(rootCredits).map(([increment, postIds]) =>
+      ({ postIds, increments: anonymousImpression(increment), scope: { liveOnly: true } })),
   ]);
   return listed.length;
 }

@@ -80,6 +80,128 @@ final class ConversationPeekersStoreTests: XCTestCase {
         XCTAssertEqual(sut.usersByConversation, [:])
     }
 
+    // MARK: - Le journal de la session (#26295)
+
+    func test_journal_followsWhoIsShown_neverMe() {
+        let clock = Clock()
+        let sut = makeSUT(clock: clock)
+
+        sut.apply(started("nour"))
+        sut.apply(started("moi"))
+        clock.now += 10
+        sut.apply(started("nour"))
+        clock.now += 10
+        sut.apply(stopped("nour"))
+
+        let sessions = sut.journal.sessions(in: "c")
+        XCTAssertEqual(sessions.map(\.userId), ["nour"], "un renouvellement ne crée rien, je n'y suis pas")
+        XCTAssertEqual(sessions.map(\.startedAt), [Date(timeIntervalSince1970: 1_000)])
+        XCTAssertEqual(sessions.map(\.endedAt), [clock.now])
+    }
+
+    func test_journal_realArrival_closesThePeek() {
+        let sut = makeSUT()
+        sut.apply(started("nour"))
+
+        sut.noteViewing(.arrived(ConversationViewingChange(userId: "nour", conversationId: "c")))
+
+        XCTAssertEqual(sut.journal.sessions(in: "c").map(\.isOngoing), [false])
+    }
+
+    func test_journal_silence_closesAtTheDeadline_evenWhenTheAppWakesLater() {
+        let clock = Clock()
+        let sut = makeSUT(clock: clock)
+        sut.apply(started("nour"))
+
+        clock.now += 3_600
+        sut.expireSilent()
+
+        XCTAssertEqual(sut.journal.sessions(in: "c").map(\.endedAt),
+                       [Date(timeIntervalSince1970: 1_000 + ConversationPeekingTiming.clientExpiry)])
+    }
+
+    func test_linkLost_hidesTheEyes_keepsTheJournal_andResumesTheSamePeek() {
+        let clock = Clock()
+        let sut = makeSUT(clock: clock)
+        sut.apply(started("nour"))
+
+        clock.now += 5
+        sut.noteLinkLost()
+        XCTAssertEqual(sut.users(in: "c"), [])
+        XCTAssertEqual(sut.journal.sessions(in: "c").map(\.endedAt), [clock.now])
+
+        clock.now += 5
+        sut.noteViewing(.sessionStarted)
+        sut.apply(.snapshot(ConversationPeekingSnapshot(conversationId: "c", userIds: ["nour"])))
+        XCTAssertEqual(sut.journal.sessions(in: "c").map(\.isOngoing), [true])
+    }
+
+    func test_newSocketSession_withoutAnnouncedCut_resumesToo() {
+        let clock = Clock()
+        let sut = makeSUT(clock: clock)
+        sut.apply(started("nour"))
+
+        sut.noteViewing(.sessionStarted)
+        clock.now += 2
+        sut.apply(started("nour"))
+
+        XCTAssertEqual(sut.journal.sessions(in: "c").map(\.isOngoing), [true])
+    }
+
+    func test_clear_erasesTheJournal_evenWhenNobodyPeeksAnymore() {
+        let sut = makeSUT()
+        sut.apply(started("nour"))
+        sut.apply(stopped("nour"))
+
+        sut.clear()
+
+        XCTAssertEqual(sut.journal, ConversationPeekJournal())
+    }
+
+    func test_anotherAccount_neverReadsThePreviousJournal() {
+        var me = "moi"
+        let sut = ConversationPeekersStore(events: Empty().eraseToAnyPublisher(), viewerId: { me }, now: { Date() })
+        sut.apply(started("nour"))
+        sut.apply(stopped("nour"))
+
+        me = "autre"
+        sut.apply(started("lin", "d"))
+
+        XCTAssertEqual(sut.journal.conversationIds, ["d"])
+    }
+
+    // MARK: - Ce que lisent la modale et l'en-tête
+
+    func test_readings_followOneConversation_peekersInOrderOfArrival() {
+        let clock = Clock()
+        let sut = makeSUT(clock: clock)
+        var received: [[String]] = []
+        let watch = sut.readings(of: "c").sink { received.append($0.peekers) }
+        defer { watch.cancel() }
+
+        sut.apply(started("zoe"))
+        clock.now += 1
+        sut.apply(started("awa"))
+        sut.apply(started("lin", "d"))
+
+        XCTAssertEqual(received.first, [])
+        XCTAssertEqual(received.last, ["zoe", "awa"])
+        XCTAssertEqual(sut.reading(of: "c").peekers, ["zoe", "awa"])
+    }
+
+    func test_headerLine_namesOneOrTwo_thenCounts() {
+        XCTAssertNil(ConversationPeekWording.headerLine(names: []))
+        XCTAssertEqual(ConversationPeekWording.headerLine(names: ["Awa"]), ConversationPeekWording.one(named: "Awa"))
+        XCTAssertEqual(ConversationPeekWording.headerLine(names: [nil]), ConversationPeekWording.someone)
+
+        let two = ConversationPeekWording.headerLine(names: ["Awa", "Kofi"]) ?? ""
+        XCTAssertTrue(two.contains("Awa") && two.contains("Kofi"))
+
+        let unknown = ConversationPeekWording.headerLine(names: ["Awa", nil]) ?? ""
+        XCTAssertFalse(unknown.isEmpty || unknown.contains("Awa") || unknown.contains("conversation.peek"))
+        XCTAssertNotEqual(ConversationPeekWording.headerLine(names: ["a", "b", "c", "d"]), unknown)
+    }
+
     func test_renewal_republishesNothing() {
         let sut = makeSUT()
         var published = 0
@@ -136,6 +258,8 @@ final class ConversationPeekersStoreTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let surfaces: [(path: String, sites: Int)] = [
             ("apps/ios/Meeshy/Features/Main/Views/ConversationRowAvatar.swift", 1),
+            ("apps/ios/Meeshy/Features/Main/Views/ConversationPeekDoors.swift", 1),
+            ("apps/ios/Meeshy/Features/Main/Views/ConversationPeekersSheet.swift", 1),
             ("apps/ios/Meeshy/Features/Main/Views/ConversationListHelpers.swift", 1),
             ("apps/ios/Meeshy/Features/Main/Components/MessageSearchResultRow.swift", 1),
             ("apps/ios/Meeshy/Features/Share/ShareRecipientRow.swift", 2),

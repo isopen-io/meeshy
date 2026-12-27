@@ -20,24 +20,45 @@ struct KernelKeepLine: Identifiable {
         thumbnail = item.thumbnail
         symbol = KernelCategoryLabel.icon(item.category)
         title = item.name
+        subtitle = item.provenance?.line()
         folder = KernelCategoryLabel.title(item.category)
         folderSymbol = KernelCategoryLabel.icon(item.category)
-        spoken = "\(item.name), \(KernelKeepCopy.filedIn(item.category))"
+        spoken = "\([item.name, subtitle].compactMap { $0 }.joined(separator: ", ")), \(KernelKeepCopy.filedIn(item.category))"
         hasPreview = true
     }
 
-    /// Un message se garde entier : une seule ligne, quel que soit le nombre de ses fichiers.
+    /// Un message se garde entier : une seule ligne, quel que soit le nombre de ses fichiers. D'une publication ou d'une communauté, le lien.
     init(_ parcel: KernelKeptParcel) {
+        let when = parcel.date.map { KernelProvenance(author: nil, date: $0).line() }
+        guard parcel.subject == .message else {
+            let kind = KernelBookmarkCopy.kind(parcel.messageType)
+            id = parcel.messageId
+            thumbnail = nil
+            symbol = KernelBookmarkCopy.symbol(parcel.messageType)
+            title = parcel.author.isEmpty ? kind : parcel.author
+            subtitle = Self.joined(when, parcel.excerpt ?? (parcel.author.isEmpty ? nil : kind))
+            folder = KernelBookmarkCopy.folder(parcel.subject)
+            folderSymbol = "link"
+            spoken = [title, when, kind, parcel.excerpt].compactMap { $0 }.joined(separator: ", ") + ". " + KernelBookmarkCopy.linkOnly
+            hasPreview = false
+            return
+        }
         let excerpt = parcel.excerpt ?? KernelKeptCopy.kind(parcel.messageType)
         id = parcel.messageId
         thumbnail = parcel.thumbnail
         symbol = KernelKeptCopy.symbol(parcel.messageType)
         title = parcel.author
-        subtitle = excerpt
+        subtitle = Self.joined(when, excerpt)
         folder = KernelKeptCopy.folder
         folderSymbol = "bubble.left.fill"
-        spoken = "\(parcel.author), \(excerpt). \(KernelKeptCopy.goesTo(parcel.shape))"
+        spoken = "\([parcel.author, when, excerpt].compactMap { $0 }.joined(separator: ", ")). \(KernelKeptCopy.goesTo(parcel.shape))"
         hasPreview = parcel.reading != nil
+    }
+
+    /// La date d'abord : un long extrait se coupe, elle non.
+    private static func joined(_ when: String?, _ what: String?) -> String? {
+        let parts = [when, what].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     static func lines(items: [KernelIncoming], message: KernelKeptParcel?) -> [KernelKeepLine] {
@@ -101,8 +122,9 @@ struct KernelKeepListLayout {
 /// décidée avant de se montrer : les touches ne bougent pas.
 struct KernelKeepList: View {
     let lines: [KernelKeepLine]
-    /// Le dossier d'un fichier du message a son propre code : gardé dans un message, c'est celui du Kernel qui l'ouvre.
-    let opensWithKernelCode: Bool
+    /// Ce qu'il faut savoir avant de garder, à lire en entier : le code qui ouvrira les fichiers d'un message, ou le fait
+    /// qu'une publication ne laisse que son lien.
+    let note: String?
     let available: CGSize
     /// Ce que le pavé prend hors de ses touches ; `nil` tant qu'aucun n'est à l'écran.
     let chrome: CGFloat?
@@ -120,7 +142,7 @@ struct KernelKeepList: View {
     private var counted: CGFloat { lines.count > 1 ? countHeight : 0 }
 
     private var layout: KernelKeepListLayout {
-        KernelKeepListLayout(caption: counted, row: row, content: counted + row * CGFloat(lines.count) + noteHeight, showsAll: opensWithKernelCode)
+        KernelKeepListLayout(caption: counted, row: row, content: counted + row * CGFloat(lines.count) + noteHeight, showsAll: note != nil)
     }
 
     var body: some View {
@@ -147,8 +169,8 @@ struct KernelKeepList: View {
     private var rows: some View {
         VStack(spacing: 0) {
             ForEach(lines) { line($0).frame(height: row) }
-            if opensWithKernelCode {
-                MeeshyNote(KernelKeptCopy.opensWithKernelCode, form: .band, kind: .security)
+            if let note {
+                MeeshyNote(note, form: .band, kind: .security)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, MeeshySpacing.xs)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { noteHeight = $0 }

@@ -5,6 +5,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -76,7 +77,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
     // préférences de confidentialité ; aucun document ⇒ personne ne se cache.
     userPreferences: { findMany: jest.fn<any>(async () => []) },
     userPreference: { findMany: jest.fn<any>(async () => []) },
-    user: {
+    user: withBlockRawRead({
       findFirst: jest.fn<any>().mockResolvedValue(null),
       // `computeUserStats` relit `createdAt` par `findUnique`, DANS le même
       // `Promise.all` que les comptages : sans cette surface, l'accès lève
@@ -84,7 +85,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
       findUnique: jest.fn<any>().mockResolvedValue({ createdAt: new Date('2020-01-01') }),
       findMany:  jest.fn<any>().mockResolvedValue([]),
       count:     jest.fn<any>().mockResolvedValue(0),
-    },
+    }),
     message: {
       count:   jest.fn<any>().mockResolvedValue(0),
       groupBy: jest.fn<any>().mockResolvedValue([]),

@@ -41,6 +41,8 @@ public struct UserPreferencesConversationUpdatedSocketEvent: Decodable, Sendable
         public let readingMode: String
         /// Fond + accent personnels (#10631) — additif : absent d'un ancien serveur.
         public let appearance: ConversationAppearance?
+        /// Additif (#26312) : absent d'un ancien serveur.
+        public let translationDisplay: String?
 
         public init(
             isPinned: Bool, isMuted: Bool, mentionsOnly: Bool, isArchived: Bool,
@@ -48,8 +50,10 @@ public struct UserPreferencesConversationUpdatedSocketEvent: Decodable, Sendable
             customName: String?, reaction: String?,
             deletedForUserAt: Date?, clearHistoryBefore: Date?,
             readingMode: String = "auto",
-            appearance: ConversationAppearance? = nil
+            appearance: ConversationAppearance? = nil,
+            translationDisplay: String? = nil
         ) {
+            self.translationDisplay = translationDisplay
             self.appearance = appearance
             self.isPinned = isPinned; self.isMuted = isMuted
             self.mentionsOnly = mentionsOnly; self.isArchived = isArchived

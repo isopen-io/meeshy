@@ -227,8 +227,8 @@ export const PLAFOND_ADMINS = 500
  *
  * Le seul résidu tient en une phrase : il faudrait que les administrateurs
  * ACTUELS de CETTE conversation aient collectivement enregistré 2 000
- * changements de rang avant la promotion de celui qui devait gagner. Le
- * `where` filtre déjà sur ces comptes-là et sur ce fil-là. `scripts/
+ * changements de rang, tous fils confondus, avant la promotion de celui qui
+ * devait gagner ; l'élection retomberait alors sur l'ancienneté. `scripts/
  * mesure-succession-plafonds.ts` compte les deux grandeurs en production.
  */
 export const PLAFOND_TRACES = 2000
@@ -305,13 +305,7 @@ export async function resoudreSuccessionDuCreateur(
     where: {
       userId: { in: identifiantsAdmins },
       type: { in: [...TYPES_DE_CHANGEMENT_DE_RANG] },
-      // Cadré sur CETTE conversation par la BASE, pas seulement en JavaScript :
-      // sans ce filtre, la requête ramène tout l'historique de rang de ces
-      // comptes sur TOUS leurs fils pour n'en garder qu'une poignée. Le
-      // prédicat `memeConversation` reste appliqué ensuite — il coûte un
-      // parcours et couvre les lignes anciennes dont le `context` n'a pas la
-      // forme attendue.
-      context: { path: ['conversationId'], equals: conversationId },
+      // Prisma ne filtre pas un chemin de `Json` sur MongoDB : `memeConversation` cadre le fil ci-dessous.
     },
     select: { userId: true, createdAt: true, context: true, metadata: true },
     orderBy: { createdAt: 'asc' },

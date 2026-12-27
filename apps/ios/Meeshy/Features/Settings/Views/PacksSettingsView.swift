@@ -50,9 +50,12 @@ struct PacksSettingsView: View {
     @State private var page: PacksPage
     private let focusedPack: String?
     private let leadsToMinting: Bool
-    /// La Boutique ouverte sans domaine s'ouvre par ses CRÉATEURS (#24017) ; un domaine demandé (lien
-    /// profond, « Plus dans la boutique », fonds d'une conversation) garde sa vitrine filtrée.
-    private let browsesCreators: Bool
+    /// Par où l'on entre : sans rien nommer, par un domaine (lien profond, fonds d'une conversation), par un pack.
+    private let door: PackShopDoor
+    /// La Boutique ouverte sans domaine s'ouvre par ses CRÉATEURS (#24017) — par les boutiques du seul
+    /// créateur quand il n'y en a qu'un, et la porte des stickers arrive alors chez lui (#26352). Tout autre
+    /// domaine demandé, et tout pack mis en avant, garde sa vitrine filtrée.
+    private var browsesCreators: Bool { PackShopLanding.readsCreators(door) }
     private var theme: ThemeManager { ThemeManager.shared }
 
     /// `initialDomain` ouvre la vitrine FILTRÉE (lien profond `meeshy://settings/packs?domaine=…`,
@@ -64,7 +67,7 @@ struct PacksSettingsView: View {
     init(initialDomain: PackDomain? = nil, focusedPack: String? = nil, initialPage: PacksPage = .shop,
          leadsToMinting: Bool = true) {
         self.leadsToMinting = leadsToMinting
-        self.browsesCreators = initialDomain == nil && focusedPack == nil
+        self.door = PackShopDoor(domain: initialDomain, pack: focusedPack)
         let opened = initialDomain.flatMap { PackDomain.allCases.contains($0) ? $0 : nil } ?? .sticker
         _domain = State(initialValue: opened)
         _page = State(initialValue: initialPage)
@@ -83,6 +86,7 @@ struct PacksSettingsView: View {
                 backgroundColor: theme.backgroundPrimary,
                 content: { content }
             )
+            .scrollDismissesKeyboard(.interactively)
         }
         .packOwnerProfile(PackOwnerProfileContext(
             presence: { PresenceManager.shared.knownPresenceState(for: $0) },
@@ -101,8 +105,7 @@ struct PacksSettingsView: View {
             case .shop where browsesCreators:
                 PackCreatorsView(language: PackShopScreen.language, usageText: FrameUsageCopy.text,
                                  rankName: GameCopy.rankName, designs: GameFramePackElementDesigns(),
-                                 onEarnMeeshes: earnMeeshesAction)
-                    .padding(.horizontal, MeeshySpacing.lg)
+                                 onEarnMeeshes: earnMeeshesAction, door: door, inset: MeeshySpacing.lg) { shop }
             case .shop: shop
             case .mine:
                 MyPacksView(language: PackShopScreen.language, usageText: FrameUsageCopy.text,

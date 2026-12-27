@@ -4,6 +4,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import { withMentions } from '../postReferences';
 import { readerSeparatedFrom } from '../separatedReader';
@@ -95,10 +96,10 @@ describe('withMentions — ce qu’un blocage retire du post servi', () => {
 
 describe('readerSeparatedFrom — le blocage dans les deux sens', () => {
   const prismaWith = (blockedByReader: string[], blockersOfReader: string[]) => ({
-    user: {
+    user: withBlockRawRead({
       findUnique: jest.fn<any>(async () => ({ blockedUserIds: blockedByReader })),
       findMany: jest.fn<any>(async () => blockersOfReader.map((id) => ({ id }))),
-    },
+    }),
   });
 
   it('porte ceux que le lecteur a bloqués ET ceux qui l’ont bloqué, et garde le reste du lecteur', async () => {
@@ -115,7 +116,7 @@ describe('readerSeparatedFrom — le blocage dans les deux sens', () => {
   });
 
   it('une lecture qui échoue fait échouer la requête (on ne sert pas sans savoir quoi taire)', async () => {
-    const prisma = { user: { findUnique: jest.fn<any>(async () => { throw new Error('down'); }), findMany: jest.fn<any>(async () => []) } };
+    const prisma = { user: withBlockRawRead({ findUnique: jest.fn<any>(async () => { throw new Error('down'); }), findMany: jest.fn<any>(async () => []) }) };
     await expect(readerSeparatedFrom(prisma as never, READER, undefined)).rejects.toThrow('down');
   });
 });

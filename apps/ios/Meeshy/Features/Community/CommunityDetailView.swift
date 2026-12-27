@@ -12,6 +12,8 @@ struct CommunityDetailView: View {
     var onDismiss: (() -> Void)?
 
     @State private var showsReport = false
+    /// « Ajouter au Kernel » (#26059) : une communauté se garde par son lien, rien de son contenu ne sort.
+    @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
 
     init(communityId: String,
          arrivesThroughLink: Bool = false,
@@ -42,6 +44,12 @@ struct CommunityDetailView: View {
             onInvite: onInvite,
             onDismiss: onDismiss,
             onReport: { showsReport = true },
+            hostAction: { community in
+                KernelCommunityMark(community).keepAction(coordinator: kernelKeep).map {
+                    CommunityHostAction(title: MessageActionVerb.keepInKernel.label,
+                                        systemImage: MessageActionVerb.keepInKernel.symbol, perform: $0)
+                }
+            },
             settingsSheet: { community, actions in
                 CommunitySettingsView(
                     community: community,
@@ -57,6 +65,7 @@ struct CommunityDetailView: View {
                 CommunityPostsTab(communityId: viewModel.communityId, canPublish: viewModel.mayPublish)
             }
         )
+        .mediaSaveFlow(kernelKeep)
         .sheet(isPresented: $showsReport) {
             ReportMessageSheet(
                 accentColor: reportAccent,

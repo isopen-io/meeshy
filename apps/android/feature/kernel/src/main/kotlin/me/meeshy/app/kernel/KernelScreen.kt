@@ -20,7 +20,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,8 +30,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.screen.KernelSettingsPage
-import me.meeshy.core.kernel.screen.KernelUnlockLaw
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelFeed
 import me.meeshy.core.kernel.vault.KernelLibraryState
@@ -67,15 +66,26 @@ internal val NO_FAILURE = KernelLockInfo(
  * La fenêtre est protégée des captures tant qu'il est à l'écran ([KernelSecureWindow]).
  */
 @Composable
-fun KernelScreen(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel: KernelViewModel = hiltViewModel()) {
+fun KernelScreen(
+    onClose: () -> Unit,
+    onCreatePassword: () -> Unit,
+    onOpenLink: (KernelKeptLink.Target) -> Unit = {},
+    viewModel: KernelViewModel = hiltViewModel(),
+) {
     KernelSecureWindow()
     var closed by remember { mutableStateOf(false) }
-    DisposableEffect(viewModel) { onDispose { if (!closed) viewModel.screenLeft() } }
+    val isRecreating = rememberIsRecreating()
+    DisposableEffect(viewModel) { onDispose { if (!closed) viewModel.screenLeft(isRecreating()) } }
     val host by viewModel.host.collectAsStateWithLifecycle()
     val leave = {
         closed = true
         viewModel.leave()
         onClose()
+    }
+    val openLink: (KernelKeptLink.Target) -> Unit = {
+        closed = true
+        viewModel.leave()
+        onOpenLink(it)
     }
     MeeshyBackground {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
@@ -84,7 +94,7 @@ fun KernelScreen(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel: K
                 when (val current = host) {
                     KernelHost.Probing -> KernelLoading(stringResource(R.string.kernel_loading))
                     KernelHost.Unavailable -> KernelMessage(stringResource(R.string.kernel_unavailable))
-                    is KernelHost.Ready -> KernelVaultContent(current.vault, viewModel, leave, onCreatePassword)
+                    is KernelHost.Ready -> KernelVaultContent(current.vault, viewModel, leave, onCreatePassword, openLink = openLink)
                 }
             }
         }
@@ -92,13 +102,22 @@ fun KernelScreen(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel: K
 }
 
 @Composable
-private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, leave: () -> Unit, createPassword: () -> Unit) {
+internal fun KernelVaultContent(
+    vault: KernelVault,
+    viewModel: KernelViewModel,
+    leave: () -> Unit,
+    createPassword: () -> Unit,
+    pick: KernelPick? = null,
+    openLink: (KernelKeptLink.Target) -> Unit = {},
+) {
     val state by vault.state.collectAsStateWithLifecycle()
     val library by vault.library.state.collectAsStateWithLifecycle()
-    var settingUp by rememberSaveable { mutableStateOf(false) }
+    val kept by vault.kept.state.collectAsStateWithLifecycle()
+    var settingUp by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf<KernelSettingsPage?>(null) }
     val homeState = rememberSaveableStateHolder()
     val thumbnails = remember(state.epoch) { KernelThumbnails() }
+    val bookmarks = remember(state.epoch) { viewModel.liveBookmarks() }
     KernelThumbnailRetention(thumbnails, state.openedCategories, library)
     LaunchedEffect(state.phase) {
         if (state.phase != KernelPhase.Open) {
@@ -109,27 +128,38 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
     val flow = remember(viewModel) {
         KernelFlowActions(
             create = viewModel::create,
-            unlock = { code -> viewModel.unlock(code, null, KernelUnlockLaw.warmsRecents(null)) },
+            unlock = { attempt -> viewModel.unlock(attempt, category = null) },
             destroy = viewModel::destroy,
             createPassword = createPassword,
             pauseElapsed = viewModel::pauseElapsed,
             retry = viewModel::retry,
             leave = leave,
+            accountHasPassword = viewModel::accountHasPassword,
         )
     }
     KernelVaultFlow(vault, state, settingUp, onSettingUp = { settingUp = it }, actions = flow) { requestDestroy ->
-        val facts = homeFacts(vault, state, library)
-        val actions = remember(viewModel) {
+        val facts = homeFacts(vault, state, library).copy(kept = KernelHomeKept(kept, bookmarks).takeIf { vault.kept.isAvailable })
+        val actions = remember(viewModel, vault) {
             KernelHomeActions(
                 decodeEverything = viewModel::decodeEverything,
                 read = { entry, progress -> viewModel.content(entry, progress) },
-                unlockCategory = { code, category -> viewModel.unlock(code, category, KernelUnlockLaw.warmsRecents(category)) },
+                unlockCategory = viewModel::unlock,
                 delete = { viewModel.delete(it) },
-                discardUnreadable = { viewModel.discardUnreadable(it) },
+                discardUnreadable = viewModel::discardUnreadable,
                 categoryEntered = viewModel::categoryEntered,
                 categoryLeft = viewModel::categoryLeft,
+                codePadShown = vault::codePadShown,
                 openSettings = { settings = KernelSettingsPage.Main },
                 exit = leave,
+                kept = KernelKeptActions(
+                    reload = viewModel::reloadKept,
+                    loadMore = viewModel::loadMoreKept,
+                    delete = { viewModel.deleteKept(it) },
+                    open = viewModel::openKept,
+                    bytes = viewModel::keptBytes,
+                    languages = viewModel::readerLanguages,
+                ),
+                openLink = openLink,
             )
         }
         val settingsActions = remember(viewModel, requestDestroy) {
@@ -140,6 +170,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
                 attempts = viewModel::attempts,
                 requestDestroy = requestDestroy,
                 setCodeOnAdd = viewModel::setCodeOnAdd,
+                setAlertPosition = viewModel::setAlertPosition,
             )
         }
         val reduce = LocalReduceMotion.current
@@ -151,7 +182,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
             modifier = Modifier.fillMaxSize(),
         ) { page ->
             if (page == null) {
-                homeState.SaveableStateProvider(HOME_STATE) { KernelHome(facts, thumbnails, actions) }
+                homeState.SaveableStateProvider(HOME_STATE) { KernelHome(facts, thumbnails, actions, pick) }
             } else {
                 KernelSettings(
                     page = page,
@@ -160,6 +191,8 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
                         isWorking = state.isWorking,
                         problem = state.lastError,
                         codeOnAdd = vault.deposits.requiresCode.takeIf { vault.deposits.isAvailable },
+                        alertPosition = state.status?.alertPosition,
+                        codeKind = state.status?.codeKind,
                     ),
                     actions = settingsActions,
                     onPage = { next -> settings = next?.takeIf { vault.isOpen } },
@@ -180,6 +213,7 @@ private fun homeFacts(vault: KernelVault, state: KernelVaultState, library: Kern
         isWorking = state.isWorking,
         statusReads = state.statusReads,
         discardable = KernelCategory.entries.filterTo(HashSet()) { vault.library.discardable(it).isNotEmpty() },
+        door = state.door,
     )
 }
 

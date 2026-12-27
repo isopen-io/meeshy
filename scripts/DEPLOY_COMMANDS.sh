@@ -36,7 +36,6 @@ npm install \
   isomorphic-dompurify \
   ioredis \
   pino \
-  pino-pretty \
   zod
 
 if [ $? -eq 0 ]; then

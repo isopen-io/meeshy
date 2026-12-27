@@ -41,9 +41,16 @@ nonisolated enum LivingSummaryAssembly {
         let now: Date
     }
 
+    /// Que des avis (« X vient d'arriver ») : personne n'a rien écrit, il n'y a rien à résumer (#26569).
+    /// Une fenêtre encore vide n'en est pas une : ses messages arrivent.
+    static func hasNothingToSummarize(_ messages: [MeeshyMessage]) -> Bool {
+        !messages.isEmpty && messages.allSatisfy { $0.messageSource == .system }
+    }
+
     @MainActor
     static func makeViewModel(_ input: Input) -> LivingSummaryViewModel {
-        let episodeInputs = input.messages.map(episodeInput)
+        // Les épisodes comptent les mêmes messages que l'en-tête : ceux que quelqu'un a écrits.
+        let episodeInputs = input.messages.map(episodeInput).filter { !$0.isSystem }
         let episodes = EpisodeSegmenter.segment(messages: episodeInputs, calendar: input.calendar, locale: input.locale)
 
         let digestInputs = input.messages.map { digestInput($0, viewerUsername: input.viewerUsername) }

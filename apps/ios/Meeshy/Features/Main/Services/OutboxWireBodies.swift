@@ -436,6 +436,9 @@ nonisolated struct CreatePostBody: Encodable {
     /// protecteur. `OutboxDispatcher.dispatchCreatePost` le pose toujours explicitement.
     var originPosition: PostOriginPosition? = nil
 
+    /// L'auteur permet de garder le RENDU (#22821) ; `nil` OMET la clé : refus.
+    var allowKeeping: Bool? = nil
+
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         if let content, !content.isEmpty { try container.encode(content, forKey: .content) }
@@ -486,6 +489,9 @@ nonisolated struct CreatePostBody: Encodable {
         if let commentsDisabled {
             try container.encode(commentsDisabled, forKey: .commentsDisabled)
         }
+        if let allowKeeping {
+            try container.encode(allowKeeping, forKey: .allowKeeping)
+        }
         if let communityId, !communityId.isEmpty {
             try container.encode(communityId, forKey: .communityId)
         }
@@ -502,6 +508,7 @@ nonisolated struct CreatePostBody: Encodable {
         case mediaAlt
         case allowSoundExtraction
         case commentsDisabled
+        case allowKeeping
         case communityId
         case originPosition
     }

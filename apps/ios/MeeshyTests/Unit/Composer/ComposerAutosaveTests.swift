@@ -438,6 +438,20 @@ final class ComposerAutosaveTests: XCTestCase {
         XCTAssertTrue(relu.commentsDisabled)
     }
 
+    /// #22821 — la permission de garder le rendu suit le brouillon ; absente, elle vaut refus.
+    func test_save_thenLoad_keepsTheKeepingPermission_andWritesNothingWhenRefused() throws {
+        let store = makeStore()
+        let compte = makeAccount()
+        var etat = makeState(format: .story)
+        XCTAssertNil(ComposerAutosaveCodec.write(from: etat).snapshot.allowKeeping)
+        etat.allowKeeping = true
+
+        store.save(ComposerAutosaveCodec.write(from: etat), account: compte, slot: .creation)
+        let relu = try XCTUnwrap(ComposerAutosaveCodec.state(from: XCTUnwrap(store.load(account: compte, slot: .creation))))
+
+        XCTAssertTrue(relu.allowKeeping)
+    }
+
     func test_save_thenLoad_withoutCommentClosure_staysOpen_andWritesNoKey() throws {
         let store = makeStore()
         let compte = makeAccount()

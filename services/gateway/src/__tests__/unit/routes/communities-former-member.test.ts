@@ -107,6 +107,7 @@ function communityMatches(row: Row, where: unknown): boolean {
     if (key === 'OR') return (value as unknown[]).some((clause) => communityMatches(row, clause));
     if (key === 'AND') return (value as unknown[]).every((clause) => communityMatches(row, clause));
     if (key === 'members') return membersOf(row.id as string, (value as Row).some).length > 0;
+    if (isObject(value) && Array.isArray(value.in)) return value.in.includes(row[key]);
     if (isObject(value)) return true;
     return row[key] === value;
   });
@@ -139,6 +140,7 @@ function makePrisma() {
       count: jest.fn<any>(async (args: { where?: Row }) => read(args).length),
       findFirst: jest.fn<any>(async (args: { where?: Row; include?: Row; select?: Row }) => read(args)[0] ?? null),
     },
+    communityMember: { findMany: jest.fn<any>(async (args: { where?: Row }) => MEMBERSHIPS.filter((m) => memberMatches(m, args.where))) },
     conversation: {
       findMany: jest.fn<any>().mockResolvedValue([]),
       count: jest.fn<any>().mockResolvedValue(0),
@@ -183,6 +185,17 @@ describe('GET /communities — la liste de mes communautés', () => {
     expect(ids).not.toContain(LEFT_PRIVATE);
     expect(ids).toContain(STILL_PRIVATE);
     expect(ids).toContain(OWN);
+    await app.close();
+  });
+
+  it('part de mes adhésions : la recherche ne joint pas les membres de toutes les communautés', async () => {
+    const app = await build();
+    await app.inject({ method: 'GET', url: '/communities' });
+
+    const { community, communityMember } = (app as any).prisma;
+    expect(JSON.stringify(community.findMany.mock.calls[0][0].where)).not.toContain('"some"');
+    expect(community.count.mock.calls[0][0].where).toEqual(community.findMany.mock.calls[0][0].where);
+    expect(communityMember.findMany).toHaveBeenCalledTimes(1);
     await app.close();
   });
 

@@ -243,8 +243,8 @@ extension MeeshyApp {
                 voipRegister: { VoIPPushManager.shared.register() },
                 requestPushPermission: requestPushPermissionIfNeeded
             )
-            await NotificationToastManager.shared.refreshUnreadCount()
             await NotificationCoordinator.shared.syncNow()
+            await NotificationToastManager.shared.awaitUnreadCount()
         }
     }
 

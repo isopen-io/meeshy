@@ -29,7 +29,6 @@ describe('Composer — le brouillon restaure texte ET langue (#6175)', () => {
     const html = renderToStaticMarkup(
       <Composer
         onSend={() => {}}
-        preferred={['fr', 'en']}
         draft={{ text: 'Hallo, wie geht es dir?', language: 'de', protection: {} }}
       />,
     );
@@ -37,7 +36,7 @@ describe('Composer — le brouillon restaure texte ET langue (#6175)', () => {
   });
 
   test('sans brouillon, le champ est vide', () => {
-    const html = renderToStaticMarkup(<Composer onSend={() => {}} preferred={['en', 'fr']} />);
+    const html = renderToStaticMarkup(<Composer onSend={() => {}} />);
     expect(html).not.toContain('Hallo');
   });
 
@@ -76,7 +75,6 @@ describe('Composer — le brouillon restaure texte ET langue (#6175)', () => {
         root.render(
           <Composer
             onSend={() => {}}
-            preferred={['fr']}
             draft={{ text: 'reprise', language: 'de', protection: {} }}
             onDraftChange={onDraftChange}
           />,
@@ -97,7 +95,6 @@ describe('Composer — le brouillon restaure texte ET langue (#6175)', () => {
             onSend={(p) => {
               sentLanguage = p.language;
             }}
-            preferred={['fr']}
             draft={{ text: 'reprise', language: 'de', protection: {} }}
           />,
         );
@@ -145,7 +142,6 @@ describe('Composer — le brouillon restaure texte ET langue (#6175)', () => {
             onSend={(p) => {
               sent = p;
             }}
-            preferred={['fr']}
             {...(draftText === null ? {} : { draft: { text: draftText, language: 'fr', protection: {} } })}
           />,
         );
@@ -254,7 +250,7 @@ describe('useComposerDraft + Composer — la graine atteint le PREMIER montage, 
     // anticipé sur le squelette) — le témoin reproduit exactement cette
     // asymétrie, jamais un Composer monté à vide « en attendant ».
     if (conversationId === undefined) return null;
-    return <Composer onSend={() => {}} preferred={['fr']} draft={initial} onDraftChange={report} />;
+    return <Composer onSend={() => {}} draft={initial} onDraftChange={report} />;
   }
 
   // Le magasin PARTAGÉ entre les deux rendus (motif `use-persisted-mode.test.tsx`,

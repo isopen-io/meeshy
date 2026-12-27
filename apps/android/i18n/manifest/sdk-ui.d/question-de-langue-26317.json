@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "composeLanguage.askMessage",
+          "androidName": "compose_language_ask_message",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composeLanguage.askText",
+          "androidName": "compose_language_ask_text",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composeLanguage.send",
+          "androidName": "compose_language_send",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composeLanguage.publish",
+          "androidName": "compose_language_publish",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composeLanguage.keep",
+          "androidName": "compose_language_keep",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composeLanguage.keepElided",
+          "androidName": "compose_language_keep_elided",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composeLanguage.dismiss",
+          "androidName": "compose_language_dismiss",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "a11y.composer.language",
+          "androidName": "composer_language",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "a11y.composer.language.hint",
+          "androidName": "composer_language_hint",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

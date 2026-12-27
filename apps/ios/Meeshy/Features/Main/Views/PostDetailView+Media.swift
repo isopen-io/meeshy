@@ -31,7 +31,7 @@ extension PostDetailView {
     /// en sortir doit en sortir.
     static func captionServings(for post: FeedPost) -> [String: SocialMediaCaptionServing] {
         SocialMediaCaption.serving(for: post.media, carrier: .from(post: post),
-                                   preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
+                                   preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post))
     }
 
     struct DetailMediaAuthor {
@@ -132,8 +132,7 @@ extension PostDetailView {
             let resolvedOwner = owner ?? displayPost.map(DetailMediaAuthor.init(post:))
             // Prisme AUDIO (#4926, #24125) — même valeur qu'en carte : le même
             // vocal ne peut pas se jouer dans deux langues selon l'écran.
-            let voice = SocialVoiceSelection(media: media, carrierOriginalLanguage: resolvedOwner?.originalLanguage,
-                                             choices: $chosenAudioLanguages)
+            let voice = SocialVoiceSelection(media: media, carrierOriginalLanguage: resolvedOwner?.originalLanguage, choices: $chosenAudioLanguages)
             AudioAvailabilityResolver(attachment: audioAttachment, autoDownload: true) { availability, onDownload in
                 CoordinatedAudioPlayer(
                     attachmentId: audioAttachment.id,
@@ -177,6 +176,7 @@ extension PostDetailView {
                 }
             }
             .modifier(MediaZoomSource(id: MediaZoomLaw.id(.audio, audioAttachment.id), cornerRadius: MeeshyRadius.smPlus))
+            .modifier(SocialVoiceTranslated(voice: voice, place: .post(postId: resolvedOwner?.id ?? audioAttachment.id, commentId: nil), tint: Color(hex: accentColor)))
         case .document:
             HStack(spacing: MeeshySpacing.mdPlus) {
                 ZStack {

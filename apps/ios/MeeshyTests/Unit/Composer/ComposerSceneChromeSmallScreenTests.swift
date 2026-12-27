@@ -308,6 +308,7 @@ final class ComposerSceneChromeSmallScreenTests: XCTestCase {
         }
         .modifier(ComposerScrollEdgeCue())
         .frame(width: size.width, height: size.height)
+        .background(Color.white) // le blanc attendu ne vient pas de l'apparence du simulateur
         .ignoresSafeArea()
         let screen = RenderedScreen(rail, size: size)
         defer { screen.dismount() }

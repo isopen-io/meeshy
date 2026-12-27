@@ -33,9 +33,9 @@ jest.mock('../../../../services/nowPlaying/nowPlayingDeps', () => ({
   captureNowPlayingBefore: async () => new Map(),
   refreshNowPlayingAfter: async () => undefined,
 }));
-jest.mock('../../../../services/battery/batteryDeps', () => ({
-  captureBatteryBefore: async () => new Map(),
-  refreshBatteryAfter: async () => undefined,
+jest.mock('../../../../services/deviceState/deviceStateRelays', () => ({
+  captureDeviceStateBefore: async () => new Map(),
+  refreshDeviceStateAfter: async () => undefined,
 }));
 jest.mock('../../../../services/sharedLocation/sharedLocationDeps', () => ({
   ...(jest.requireActual('../../../../services/sharedLocation/sharedLocationDeps') as object),

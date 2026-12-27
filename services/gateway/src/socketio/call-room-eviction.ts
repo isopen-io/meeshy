@@ -24,6 +24,7 @@ export type StaleSameUserEviction = {
  * reconnect) leaves stale sockets of the SAME user in the call room: every
  * targeted signal would fan out to N sockets. Last join wins: our own older
  * sockets are evicted. Best-effort — an eviction failure never fails the join.
+ * Lecture LOCALE : `getUserId` ne connaît que les sockets de ce nœud (#26465).
  *
  * Returns the room as it stands after the eviction, so the caller announces
  * the join without listing the room a second time (#9087) — `null` when the
@@ -34,7 +35,7 @@ export async function evictStaleSameUserSockets(
 ): Promise<ReadonlyArray<CallRoomSocket> | null> {
   const room = ROOMS.call(input.callId);
   try {
-    const roomSockets = await input.io.in(room).fetchSockets();
+    const roomSockets = await input.io.local.in(room).fetchSockets();
     const stale = roomSockets.filter((s) => s.id !== input.socketId && input.getUserId(s.id) === input.userId);
     await input.takeOver?.(input, stale.map((s) => s.id));
     stale.forEach((s) => {

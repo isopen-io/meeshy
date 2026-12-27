@@ -127,12 +127,12 @@ function makeWorld(members: Member[]): World {
 async function buildApp(world: World): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
   app.decorate('prisma', world.prisma as unknown);
-  const broadcast = (room: string) => ({
-    to: (next: string) => broadcast(next),
-    except: (_room: string) => broadcast(room),
-    emit: (event: string, payload: unknown) => world.emitted.push({ room, event, payload }),
+  const broadcast = (rooms: string | string[]) => ({
+    to: (next: string | string[]) => broadcast(next),
+    except: (_room: string | string[]) => broadcast(rooms),
+    emit: (event: string, payload: unknown) => world.emitted.push(...[rooms].flat().map((room) => ({ room, event, payload }))),
   });
-  const io = { to: (room: string) => broadcast(room) };
+  const io = { to: (rooms: string | string[]) => broadcast(rooms) };
   app.decorate('socketIOHandler', { getManager: () => ({ broadcastMessage: jest.fn(async () => undefined), getIO: () => io }) } as unknown);
   await app.register(encryptionRoutes);
   await app.ready();

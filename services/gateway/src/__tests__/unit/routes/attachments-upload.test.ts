@@ -235,7 +235,7 @@ describe('POST /attachments/upload — not authenticated (no authContext)', () =
 describe('POST /attachments/upload — no files', () => {
   let app: FastifyInstance;
   beforeAll(async () => {
-    mockUploadMultiple.mockResolvedValue([]);
+    mockUploadMultiple.mockResolvedValue({ uploaded: [{ id: 'att-0' }], failed: [] });
     app = await buildApp();
   });
   afterAll(async () => { await app.close(); });
@@ -254,7 +254,7 @@ describe('POST /attachments/upload — no files', () => {
 describe('POST /attachments/upload — authenticated success', () => {
   let app: FastifyInstance;
   beforeAll(async () => {
-    mockUploadMultiple.mockResolvedValue([{ id: 'att-1', fileUrl: 'http://example.com/f.jpg' }]);
+    mockUploadMultiple.mockResolvedValue({ uploaded: [{ id: 'att-1', fileUrl: 'http://example.com/f.jpg' }], failed: [] });
     app = await buildApp();
   });
   afterAll(async () => { await app.close(); });
@@ -294,7 +294,7 @@ describe('POST /attachments/upload — authenticated success', () => {
 describe('POST /attachments/upload — with metadata field', () => {
   let app: FastifyInstance;
   beforeAll(async () => {
-    mockUploadMultiple.mockResolvedValue([{ id: 'att-2' }]);
+    mockUploadMultiple.mockResolvedValue({ uploaded: [{ id: 'att-2' }], failed: [] });
     app = await buildApp();
   });
   afterAll(async () => { await app.close(); });
@@ -321,7 +321,7 @@ describe('POST /attachments/upload — with metadata field', () => {
 describe('POST /attachments/upload — invalid metadata JSON', () => {
   let app: FastifyInstance;
   beforeAll(async () => {
-    mockUploadMultiple.mockResolvedValue([{ id: 'att-3' }]);
+    mockUploadMultiple.mockResolvedValue({ uploaded: [{ id: 'att-3' }], failed: [] });
     app = await buildApp();
   });
   afterAll(async () => { await app.close(); });
@@ -343,7 +343,7 @@ describe('POST /attachments/upload — invalid metadata JSON', () => {
 describe('POST /attachments/upload — non-metadata field ignored', () => {
   let app: FastifyInstance;
   beforeAll(async () => {
-    mockUploadMultiple.mockResolvedValue([{ id: 'att-extra' }]);
+    mockUploadMultiple.mockResolvedValue({ uploaded: [{ id: 'att-extra' }], failed: [] });
     app = await buildApp();
   });
   afterAll(async () => { await app.close(); });
@@ -399,7 +399,7 @@ describe('POST /attachments/upload — service error', () => {
 describe('POST /attachments/upload — anonymous, non-image file allowed', () => {
   let app: FastifyInstance;
   beforeAll(async () => {
-    mockUploadMultiple.mockResolvedValue([{ id: 'att-anon-pdf' }]);
+    mockUploadMultiple.mockResolvedValue({ uploaded: [{ id: 'att-anon-pdf' }], failed: [] });
     app = await buildApp({
       authenticated: false,
       isAnonymous: true,
@@ -495,7 +495,7 @@ describe('POST /attachments/upload — anonymous, non-image file upload blocked'
 describe('POST /attachments/upload — anonymous voice message allowed even when files and images are blocked', () => {
   let app: FastifyInstance;
   beforeAll(async () => {
-    mockUploadMultiple.mockResolvedValue([{ id: 'att-anon-voice' }]);
+    mockUploadMultiple.mockResolvedValue({ uploaded: [{ id: 'att-anon-voice' }], failed: [] });
     app = await buildApp({
       authenticated: false,
       isAnonymous: true,
@@ -522,7 +522,7 @@ describe('POST /attachments/upload — un invité de World Wide ne fait pas pass
   let app: FastifyInstance;
   let prisma: ReturnType<typeof makePrisma>;
   beforeAll(async () => {
-    mockUploadMultiple.mockResolvedValue([{ id: 'att-world-guest' }]);
+    mockUploadMultiple.mockResolvedValue({ uploaded: [{ id: 'att-world-guest' }], failed: [] });
     prisma = makePrisma(WORLD_LINK);
     app = await buildApp({ authenticated: false, isAnonymous: true, participantId: 'part-world', prisma });
   });
@@ -546,7 +546,7 @@ describe('POST /attachments/upload — un invité de World Wide ne fait pas pass
 describe('POST /attachments/upload — anonymous voice message allowed regardless of audio subtype', () => {
   let app: FastifyInstance;
   beforeAll(async () => {
-    mockUploadMultiple.mockResolvedValue([{ id: 'att-anon-voice' }]);
+    mockUploadMultiple.mockResolvedValue({ uploaded: [{ id: 'att-anon-voice' }], failed: [] });
     app = await buildApp({
       authenticated: false,
       isAnonymous: true,
@@ -669,7 +669,7 @@ describe('POST /attachments/upload — round 1 sécurité : l\'exemption se mér
       prisma: makePrisma({ allowAnonymousFiles: false, allowAnonymousImages: false }),
     });
     try {
-      mockUploadMultiple.mockResolvedValue([{ id: 'att-anon-voice-round1' }]);
+      mockUploadMultiple.mockResolvedValue({ uploaded: [{ id: 'att-anon-voice-round1' }], failed: [] });
       const res = await app.inject({
         method: 'POST',
         url: '/attachments/upload',
@@ -716,7 +716,7 @@ describe('POST /attachments/upload — round 2 sécurité : casse du Content-Typ
       prisma: makePrisma({ allowAnonymousFiles: false, allowAnonymousImages: false }),
     });
     try {
-      mockUploadMultiple.mockResolvedValue([{ id: 'att-anon-voice-uppercase' }]);
+      mockUploadMultiple.mockResolvedValue({ uploaded: [{ id: 'att-anon-voice-uppercase' }], failed: [] });
       const res = await app.inject({
         method: 'POST',
         url: '/attachments/upload',
@@ -733,7 +733,7 @@ describe('POST /attachments/upload — round 2 sécurité : casse du Content-Typ
 describe('POST /attachments/upload — anonymous without participantId', () => {
   let app: FastifyInstance;
   beforeAll(async () => {
-    mockUploadMultiple.mockResolvedValue([{ id: 'att-anon' }]);
+    mockUploadMultiple.mockResolvedValue({ uploaded: [{ id: 'att-anon' }], failed: [] });
     app = await buildApp({ authenticated: false, isAnonymous: true, participantId: null });
   });
   afterAll(async () => { await app.close(); });

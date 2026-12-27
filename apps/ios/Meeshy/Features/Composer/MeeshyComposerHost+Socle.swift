@@ -284,6 +284,7 @@ extension MeeshyComposerHost {
         // La frise ouverte rend ses pistes à la slide AVANT l'envoi :
         // sinon un timing réglé à l'instant partirait sans elle.
         if viewModel.timelineIsOpen { viewModel.closeTimelinePanel() }
+        guard !ComposerHostLanguage(host: self).holds({ performSoclePublish(choice) }) else { return }
         guard choice.legs.count == 1 else { return publishEachFormat(choice) }
         switch ComposerPublishMenuRule.dispatch(choice: choice) {
         case .storyScene(let format, let alsoAsReel): publishStoryScene(as: format, alsoAsReel: alsoAsReel)
@@ -318,7 +319,8 @@ extension MeeshyComposerHost {
             composerReferences,
             accessibilityCarryingComposerCaptions(.empty, slides: viewModel.slides)
                 .carryingAlsoAsReel(ComposerPublishMenuRule.publishedAlsoAsReel(requested: alsoAsReel,
-                                                                                served: format.postType)),
+                                                                                served: format.postType))
+                .allowingKeeping(allowKeepingChoice),
             format.postType
         )
         isPublishingDocument = false
@@ -714,7 +716,8 @@ extension MeeshyComposerHost {
         // brouillon NUL est une anomalie, et un refus muet est pire qu'une donnée
         // perdue : il se dit.
         guard canPublishDocument(as: choice.format) else { return }
-        guard let draft = documentDraft(for: choice) else {
+        guard settled != nil || !ComposerHostLanguage(host: self).holds({ publishDocument(choice) }) else { return }
+        guard let draft = documentDraft(for: choice)?.allowingKeeping(allowKeepingChoice) else {
             FeedbackToastManager.shared.showError(ComposerDocumentCopy.publishError)
             settled?(false)
             return

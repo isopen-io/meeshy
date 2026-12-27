@@ -80,6 +80,12 @@ internal class KernelWireGateway : KernelTransport {
     /** Les codes `HTTP code` que la prochaine requête de ce chemin reçoit. */
     val refusals = mutableMapOf<String, Pair<Int, String>>()
 
+    /** Joué pendant qu'une page d'éléments, déjà lue côté passerelle, est encore en vol. */
+    var whileListing: suspend () -> Unit = {}
+
+    /** Une requête partie attend ici sa réponse ; lever, c'est une coupure. */
+    var beforeAnswer: suspend (KernelRequest) -> Unit = {}
+
     var lastOrigin: String? = null
         private set
 
@@ -90,9 +96,10 @@ internal class KernelWireGateway : KernelTransport {
     override suspend fun send(request: KernelRequest): KernelResponse {
         val body = request.json?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
         tape += line(request, body)
+        beforeAnswer(request)
         return try {
             refusals.remove(request.path)?.let { (status, code) -> refuse(status, code) }
-            answer(request, body)
+            answer(request, body).also { if (request.path == "me/kernel/items" && request.method == "GET") whileListing() }
         } catch (refused: Refused) {
             KernelResponse(refused.status, refused.body.toString().encodeToByteArray())
         }
@@ -111,10 +118,10 @@ internal class KernelWireGateway : KernelTransport {
         val path = request.path.removePrefix("me/kernel").trim('/').split('/')
         return when ("${request.method} ${path.first()}") {
             "GET " -> ok(status())
-            "POST setup" -> ok(if (path[1] == "start") buildJsonObject { put("registrationResponse", "r"); put("epoch", EPOCH) } else found(body))
+            "POST setup" -> ok(when (path[1]) { "start" -> buildJsonObject { put("registrationResponse", "r"); put("epoch", EPOCH) }; "trial" -> tried(body, body.text("wrappedMasterKey")); else -> found(body) })
             "POST unlock" -> ok(if (path[1] == "start") started(body) else granted(logins.getValue(body.text("loginId")), request.session))
             "POST lock" -> ok(JsonObject(emptyMap())).also { sessions.remove(request.session); opened.remove(request.session) }
-            "POST code" -> ok(if (path[1] == "start") buildJsonObject { put("registrationResponse", "r") } else recoded(body))
+            "POST code" -> ok(when (path[1]) { "start" -> buildJsonObject { put("registrationResponse", "r") }; "trial" -> tried(body, body.text("wrappedKey")); else -> recoded(body) })
             "POST folders" -> ok(buildJsonObject { put("wrappedKey", wrappedKeys.getOrPut(body.text("folder")) { body.text("wrappedKey") }) })
             "GET items" -> items(request, path)
             "POST items" -> ok(if (path.size == 1) created(body) else committed(path[1]))
@@ -170,6 +177,14 @@ internal class KernelWireGateway : KernelTransport {
         wrappedMasterKey = body.text("wrappedMasterKey")
         body.getValue("categories").jsonArray.forEach { wrappedKeys[it.jsonObject.text("category")] = it.jsonObject.text("wrappedKey") }
         return granted("VAULT", session = null)
+    }
+
+    /** L'ouverture d'essai (#26067) : ce qui est reçu revient tel quel, et rien n'est posé. */
+    private fun tried(body: JsonObject, wrappedKey: String): JsonObject = buildJsonObject {
+        put("wrappedKey", wrappedKey)
+        put("loginResponse", body.text("registrationRecord"))
+        put("trialToken", "essai")
+        body["categories"]?.let { put("categories", it) }
     }
 
     private fun started(body: JsonObject): JsonObject = buildJsonObject {
@@ -349,7 +364,7 @@ internal class KernelWireGateway : KernelTransport {
             val folder = request.query.toMap().getValue("category")
             envelope { put("data", JsonArray(kept(folder).asReversed().map(::row))) }
         }
-        2 -> ok(row(items.first { it.id == path[1] }))
+        2 -> ok(row(items.firstOrNull { it.id == path[1] } ?: refuse(400, "INVALID_INPUT", "not-found")))
         else -> KernelResponse(200, parts.getValue(path[1] to path[3].toInt()))
     }
 

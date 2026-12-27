@@ -64,7 +64,7 @@ describe('#10782 — les journaux de lecture ne recopient pas le message Prisma'
 
   it('recordView : nom et code, jamais le userId', async () => {
     warn.mockClear();
-    await recordView(reachDeps() as never, POST, USER);
+    await expect(recordView(reachDeps() as never, POST, USER)).rejects.toMatchObject({ code: 'P2010' });
     expectNoIdentifier(USER);
   });
 

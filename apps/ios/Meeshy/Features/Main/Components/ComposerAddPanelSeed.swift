@@ -1,5 +1,6 @@
 import Foundation
 import MeeshySDK
+import MeeshyUI
 
 /// **La graine du panneau d'ajout** (#22700, planche `panneau-d-ajout-vue-finale`,
 /// décision 6) : ce qu'un hôte déclare au panneau, sous la barre
@@ -199,6 +200,12 @@ nonisolated extension ComposerAddPanelSeed {
         }
         seed.initialTab = tab
         return seed
+    }
+
+    /// La couleur que la publication portera une fois en ligne (`FeedPost.authorColor`) ; la marque sans compte.
+    static func accentColor(of format: ComposerFormat, authorId: String?, language: String) -> String {
+        guard let authorId else { return MeeshyColors.brandPrimaryHex }
+        return DynamicColorGenerator.colorForPost(authorId: authorId, type: format.postType.rawValue, originalLanguage: language)
     }
 
     /// **Sans graine** : l'hôte n'a rien déclaré, ses portes décident seules.

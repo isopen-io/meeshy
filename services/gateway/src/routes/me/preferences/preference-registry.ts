@@ -184,6 +184,9 @@ export const PREFERENCE_REGISTRY: Readonly<Record<PreferenceCategory, Preference
   application: {
     schema: ApplicationPreferenceSchema,
     defaults: APPLICATION_PREFERENCE_DEFAULTS,
+    // #26312 — une app d'avant ce réglage remplace le bloc entier sans le nommer :
+    // la traduction automatique choisie ailleurs ne s'éteint pas, ni ne s'allume.
+    keptWhenUnnamed: ['translationDisplay', 'translationLanguage'],
   },
 };
 
@@ -260,21 +263,6 @@ export async function readJsonPreferenceColumn(
 
   const document = row?.[category];
   return isEmptyDocument(document) ? null : (document as PreferenceDocument);
-}
-
-/**
- * L'état complet d'UNE catégorie : ses défauts, comblés par le stocké.
- * La projection que servent le `GET` d'un alias et la base de fusion du `PATCH`.
- */
-export async function resolveCompleteCategory(
-  prisma: PrismaClient,
-  userId: string,
-  category: PreferenceCategory
-): Promise<PreferenceDocument> {
-  return resolveComplete(
-    PREFERENCE_REGISTRY[category].defaults,
-    await readStoredCategory(prisma, userId, category)
-  );
 }
 
 /**

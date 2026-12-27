@@ -8,10 +8,19 @@ import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendInternalError, sendSuccess } from '../../utils/response';
 import { errorResponses, relationLimiter } from '../relations/shared';
+import { oncePerServer } from '../../utils/aggregate-blocks';
+import type { DeviceSettingsBlock } from './device-settings-block';
 
 const envelope = (data: Record<string, unknown>) => ({ type: 'object', properties: { success: { type: 'boolean' }, data } }) as const;
 const sessionIdOfRequest = (request: FastifyRequest): string | null => (request as UnifiedAuthRequest).authContext?.sessionId ?? null;
 const settingsSchema = { type: 'object', properties: { delayHours: { type: 'integer', enum: [...INACTIVITY_DELAY_HOURS], nullable: true } } } as const;
+
+/** Ce que `GET /me/wellness/settings` sert, tel que `GET /me/device/settings` le réunit (#26646). */
+export const wellnessSettingsBlock = oncePerServer((fastify): DeviceSettingsBlock => ({
+  schema: settingsSchema,
+  limiter: relationLimiter(fastify, 'me:well:s', 30),
+  read: ({ prisma, userId }) => readInactivitySettings(prisma, userId),
+}));
 
 /**
  * La vérification d'inactivité côté PERSONNE (#18738) : la réponse « Je vais bien » à « Tout va
@@ -20,7 +29,8 @@ const settingsSchema = { type: 'object', properties: { delayHours: { type: 'inte
  */
 export default async function wellnessMeRoutes(fastify: FastifyInstance): Promise<void> {
   const ok = relationLimiter(fastify, 'me:well:o', 12);
-  const settingsLimiter = relationLimiter(fastify, 'me:well:s', 30);
+  const served = wellnessSettingsBlock(fastify);
+  const settingsLimiter = served.limiter;
   const relayOf = () => inactivityRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
 
   fastify.post('/wellness/ok', {
@@ -55,7 +65,7 @@ export default async function wellnessMeRoutes(fastify: FastifyInstance): Promis
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await readInactivitySettings(fastify.prisma, request.user!.userId));
+      return sendSuccess(reply, await served.read({ prisma: fastify.prisma, userId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Inactivity settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

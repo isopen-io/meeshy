@@ -14,7 +14,7 @@ import me.meeshy.sdk.session.commitOrWrite
 interface StarredSource {
     suspend fun message(messageId: String): ApiMessage?
     suspend fun conversation(conversationId: String): ApiConversation?
-    suspend fun readerPrism(): List<String>
+    suspend fun readerPrism(conversationId: String?): List<String>
 }
 
 /**
@@ -44,7 +44,7 @@ class StarredMessagesSync(
             message = message,
             conversationName = conversation?.let(conversationName),
             conversationAccentColor = conversation?.let(conversationAccent),
-            preferredLanguages = source.readerPrism(),
+            preferredLanguages = source.readerPrism(event.conversationId),
             mediaStrings = null,
             nowMillis = isoToEpochMillisOrNull(event.starredAt) ?: nowMillis(),
         )
@@ -59,7 +59,7 @@ class StarredMessagesSync(
 
     suspend fun onEdited(message: ApiMessage, ticket: AccountTicket?) {
         if (!store.starred.value.isStarred(message.id)) return
-        val preview = StarredSnapshotFactory.preview(message, source.readerPrism(), mediaStrings = null)
+        val preview = StarredSnapshotFactory.preview(message, source.readerPrism(message.conversationId), mediaStrings = null)
         fence.commitOrWrite(ticket) { store.updatePreview(message.id, preview) }
     }
 

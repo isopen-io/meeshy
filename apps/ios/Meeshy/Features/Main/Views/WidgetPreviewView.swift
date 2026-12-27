@@ -31,7 +31,7 @@ struct WidgetPreviewView: View {
     /// B1 (Prisme Linguistique) — prisme du lecteur, même autorité que
     /// `ConversationListView` et que `WidgetDataManager`.
     private var preferredContentLanguages: [String] {
-        ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+        ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message)
     }
 
     private var recentConversations: [Conversation] {

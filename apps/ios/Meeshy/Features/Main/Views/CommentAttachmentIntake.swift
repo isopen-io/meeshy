@@ -147,7 +147,6 @@ enum CommentAttachmentIntake {
         let outcome = CommentAttachmentLimit.admitting(candidates.compactMap { $0.media }, into: staged, limit: limit)
         discard(foreign + outcome.evicted + outcome.refused)
         if !foreign.isEmpty { ComposerIngestFeedback.showFailure(names: foreign.map(\.name)) }
-        if !outcome.refused.isEmpty { HapticFeedback.warning() }
         guard !outcome.accepted.isEmpty else { return [] }
         let zone = outcome.staged
         withAnimation(MeeshyMotion.animation(.morph, reduce: false)) { staged = zone }

@@ -755,6 +755,12 @@ jobs:
       - name: Scheduled dev verdict guard
         run: node scripts/ci/check-verdict-planifie.mjs --self-test && node scripts/ci/check-verdict-planifie.mjs
 
+      # #26557 — un `@@index` n'arrive en base que par sa migration, jouée à la main.
+      # Un index neuf du schéma sans fichier de migration rougit ici ; la dette
+      # antérieure (`index-sans-migration.json`) ne peut que rétrécir.
+      - name: Declared index has its migration guard
+        run: bash infrastructure/scripts/meeshy-deploy-staging.sh --self-test && node scripts/ci/index-du-schema.mjs --self-test && node scripts/ci/index-du-schema.mjs --migrations
+
       - name: Web navigator zone read-set guard
         run: node scripts/ci/check-web-navigateur-read-set.mjs --self-test && node scripts/ci/check-web-navigateur-read-set.mjs
 
@@ -1091,6 +1097,17 @@ jobs:
           cd apps/web
           node scripts/check-sticker-envelope.mjs --self-test
           node scripts/check-sticker-envelope.mjs
+
+      # #26368 — UN STICKER S'OUVRE SUR SON DESSIN COMPLET. Une `<img>` de SVG
+      # démarre ses animations au temps zéro : un geste qui part de l'invisible
+      # donnait une case vide à chaque affichage. Chaque dessin du catalogue
+      # est rendu tel qu'il s'ouvre, puis au repos, et les deux se comparent.
+      - name: Gate première image des stickers (catalogue)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
+        run: |
+          cd apps/web
+          node scripts/check-sticker-first-image.mjs --self-test
+          node scripts/check-sticker-first-image.mjs
 
       # #6277 / #6133 — aucun disque flottant ne recouvre, au repos, un texte de
       # carte du Flux, un libellé du plateau ni un contrôle du chrome

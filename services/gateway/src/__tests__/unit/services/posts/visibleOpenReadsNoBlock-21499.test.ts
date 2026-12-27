@@ -69,13 +69,14 @@ function fauxPrisma(base: Base) {
     if (model === 'postMention' && method === 'findUnique') return base.reference;
     if (model === 'user' && method === 'findUnique') return { blockedUserIds: [] };
     if (method === 'count') return 0;
-    if (method.startsWith('findMany')) return [];
+    if (method.startsWith('findMany') || method === 'findRaw') return [];
     if (method === 'updateMany' || method === 'createMany') return { count: 0 };
     if (method === 'upsert' || method === 'create' || method === 'update') return {};
     return null;
   };
   const prisma = new Proxy({}, {
     get: (_t, model: string) => {
+      if (model === '$runCommandRaw') return async () => ({ ok: 1 });
       if (!models.has(model)) models.set(model, new Map());
       const methods = models.get(model)!;
       return new Proxy({}, {

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.ApiAuthor
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostComment
@@ -22,6 +23,7 @@ import me.meeshy.sdk.model.card.PostCommentCardViewer
 import me.meeshy.sdk.model.displayContent
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.model.socialAudioChoice
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /**
  * Monte l'atelier « Imagine » sur la carte d'un commentaire (#13922). Le moteur de carte vit dans le module des
@@ -123,7 +125,7 @@ internal object CommentCardReading {
         carrierLanguage: String?,
         preferences: LanguageResolver.ContentLanguagePreferences,
     ): PostCommentCardMedia {
-        val served = piece.socialAudioChoice(surface, carrierLanguage, ReaderPrism.resolve(preferences))
+        val served = piece.socialAudioChoice(surface, carrierLanguage, ReaderPrism.displayed(preferences, ContentKind.VOICE))
         val track = served?.servedLanguage?.takeIf { it != served.originalLanguage }
             ?.let { code -> piece.translations.orEmpty().entries.firstOrNull { it.key.equals(code, ignoreCase = true) }?.value }
         val segments = if (track != null) track.segments else piece.transcription?.segments

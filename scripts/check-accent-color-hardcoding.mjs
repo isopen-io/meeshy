@@ -486,7 +486,7 @@ const REFERENCE_LITERAL_COLOR_COUNT = 164;
 // là où `Color(hex: accentColor)` (admis) se posait sur sa propre teinte. Contraste relevé sur les pixels de la
 // capsule, accent indigo : 3,69 -> 5,32 en clair, 2,87 -> 6,28 en sombre ; le témoin tient 4,5:1 pour cinq accents.
 // Valeur MESURÉE le 2026-12-24 sur un EXPORT (`git archive`) de la tête de dev plus ce lot, dev nu mesurant 367.
-const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 368;
+const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 360;
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';

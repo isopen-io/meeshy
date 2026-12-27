@@ -179,6 +179,15 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         XCTAssertEqual(ComposerAddPanelSeed.scene(governedBy: .story, opening: .gallery), .scene(opening: .gallery))
     }
 
+    /// #23088 — une scène se compose à la couleur que sa publication portera dans le fil.
+    func test_accentColor_isTheColourThePublicationWillCarry() {
+        for (format, type) in [(ComposerFormat.post, "POST"), (.reel, "REEL"), (.story, "STORY"), (.status, "STATUS")] {
+            let published = FeedPost(author: "Awa", authorId: "u1", type: type, content: "", originalLanguage: "fr")
+            XCTAssertEqual(ComposerAddPanelSeed.accentColor(of: format, authorId: "u1", language: "fr"), published.authorColor, type)
+        }
+        XCTAssertEqual(ComposerAddPanelSeed.accentColor(of: .story, authorId: nil, language: "fr"), MeeshyColors.brandPrimaryHex)
+    }
+
     func test_seed_profileQuick_offersMediaFilesEmojiOnly() {
         XCTAssertEqual(ComposerAddPanelSeed.profileQuick.offeredTabs, [.gallery, .meeshy])
     }

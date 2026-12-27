@@ -38,6 +38,7 @@ jest.mock('sharp', () => {
 // ffmpeg mock: when .pipe(stream) is called it synchronously writes fake
 // PNG data and ends the stream so extractVideoFrame resolves.
 let ffmpegChain: {
+  inputOptions: jest.Mock<any>;
   seekInput: jest.Mock<any>;
   frames: jest.Mock<any>;
   outputFormat: jest.Mock<any>;
@@ -49,6 +50,7 @@ let capturedErrorHandler: (() => void) | undefined;
 
 jest.mock('fluent-ffmpeg', () => {
   ffmpegChain = {
+    inputOptions: jest.fn<any>().mockReturnThis(),
     seekInput: jest.fn<any>().mockReturnThis(),
     frames: jest.fn<any>().mockReturnThis(),
     outputFormat: jest.fn<any>().mockReturnThis(),

@@ -176,7 +176,6 @@ describe('#19688 — une rentrée ne rallume pas une ligne bannie dans sa fenêt
       conversation: {
         findUnique: jest.fn(async () => ({
           ...LIVE_CONVERSATION,
-          participants: [{ id: 'p-actor', userId: ACTOR_ID, role: 'admin', displayName: 'Ana', user: { id: ACTOR_ID, username: 'ana', role: 'USER' } }],
         })),
         update: jest.fn(async () => undefined),
       },
@@ -187,7 +186,9 @@ describe('#19688 — une rentrée ne rallume pas une ligne bannie dans sa fenêt
       },
       participant: {
         findMany: race.decisionRead,
-        findFirst: jest.fn(race.findFirst),
+        // La porte lit la ligne de l'inviteur, puis l'admission celle de l'invité, sur la course.
+        findFirst: jest.fn(async (args: { where: MongoDocument }) =>
+          args.where.userId === ACTOR_ID ? { id: 'p-actor', userId: ACTOR_ID, role: 'admin', displayName: 'Ana' } : race.findFirst(args)),
         count: jest.fn(async () => 0),
         update: jest.fn(race.update),
         create: jest.fn(async () => { throw new Error('aucune ligne ne doit être CRÉÉE sur un rejoin'); }),

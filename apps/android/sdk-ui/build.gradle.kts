@@ -37,6 +37,7 @@ android {
     sourceSets {
         getByName("test") {
             java.srcDir(rootProject.file("test-support/compose-robolectric/kotlin"))
+            java.srcDir(rootProject.file("test-support/translation/kotlin"))
             resources.srcDir(rootProject.file("test-support/compose-robolectric/resources"))
         }
     }

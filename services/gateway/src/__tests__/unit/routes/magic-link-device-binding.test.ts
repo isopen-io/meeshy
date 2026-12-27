@@ -11,7 +11,6 @@ import Fastify, { FastifyInstance } from 'fastify';
 
 // ─── Mock dependencies BEFORE importing the route file ───────────────────────
 
-const mockRequestMagicLink = jest.fn() as jest.Mock<any>;
 const mockValidateMagicLink = jest.fn() as jest.Mock<any>;
 
 jest.mock('../../../services/auth/email-verification-watch', () => ({
@@ -19,7 +18,6 @@ jest.mock('../../../services/auth/email-verification-watch', () => ({
 }));
 jest.mock('../../../services/MagicLinkService', () => ({
   MagicLinkService: jest.fn().mockImplementation(() => ({
-    requestMagicLink: (...args: unknown[]) => mockRequestMagicLink(...args),
     validateMagicLink: (...args: unknown[]) => mockValidateMagicLink(...args),
   })),
 }));

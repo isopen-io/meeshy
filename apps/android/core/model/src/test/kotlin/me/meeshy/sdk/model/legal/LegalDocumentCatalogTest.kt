@@ -25,6 +25,7 @@ class LegalDocumentCatalogTest {
                 LegalSectionKey.TOS_CONTENT,
                 LegalSectionKey.TOS_BLOOD_CIRCLE,
                 LegalSectionKey.TOS_KERNEL,
+                LegalSectionKey.TOS_VOICE,
                 LegalSectionKey.TOS_THIRD_PARTY_SERVICES,
                 LegalSectionKey.TOS_ACCOUNT_TERMINATION,
                 LegalSectionKey.TOS_DISCLAIMER,
@@ -99,7 +100,7 @@ class LegalDocumentCatalogLanguagesTest {
                 val document = LegalDocumentCatalog.document(kind, language)
                 assertThat(document.sections.map { it.key })
                     .containsExactlyElementsIn(LegalDocumentCatalog.sections(kind)).inOrder()
-                assertThat(document.lastUpdated).isEqualTo(LegalDate(2026, 12, 23))
+                assertThat(document.lastUpdated).isEqualTo(LegalDate(2026, 12, 24))
             }
         }
     }

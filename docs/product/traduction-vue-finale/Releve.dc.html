@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Relevé iOS après le pull</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#4338CA}a:hover{color:#312E81}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#EEF2FF;color:#3730A3;padding:1px 5px;border-radius:5px}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E0E7FF;border-radius:14px;background:#FFFFFF}
+.t th,.t td{padding:13px 18px;border-bottom:1px solid #E0E7FF;text-align:left;vertical-align:top;font-size:15px;line-height:1.45}
+.t thead th{background:#EEF2FF;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#3730A3}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="width:1440px;min-height:1780px;box-sizing:border-box;padding:72px 80px;background:#F7F7FB;font-family:Inter,system-ui,sans-serif;color:#1E1B4B;display:flex;flex-direction:column;gap:36px">
+  <div style="display:flex;flex-direction:column;gap:16px;max-width:1180px">
+    <div style="font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#4F46E5">Relevé · app iOS sur dev 2680c146 avec #26408</div>
+    <h1 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:48px;line-height:1.1;font-weight:700">Quatorze surfaces relues : huit tiennent, six s'ajustent.</h1>
+    <p style="margin:0;font-size:18px;line-height:1.55;color:#374151">Chaque ligne dit ce que le code fait au 25 décembre, après #26408. « Tient » veut dire que la surface suit la directive et que je n'y changerais rien.</p>
+  </div>
+
+  <table class="t">
+    <thead><tr><th scope="col" style="width:17%">Surface</th><th scope="col" style="width:38%">Ce que fait dev</th><th scope="col" style="width:11%">Verdict</th><th scope="col" style="width:34%">À mieux faire</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Bulle de conversation</th><td>La marque au bord de début du pied (<code>BubbleFooter</code>). Chaque bulle traduisible porte la sienne ; un toucher change ce seul message.</td><td><span style="background:#FEF3C7;color:#92400E;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">S'AJUSTE</span></td><td>Une marque par suite, comme la bulle du web, celle d'Android et la lecture Script. Planche 3, #26424.</td></tr>
+      <tr><th scope="row">Lecture Script et Focal</th><td>Une marque pour la suite, portée par son dernier message traduisible ; le toucher vaut pour toute la suite.</td><td><span style="background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">TIENT</span></td><td>C'est le modèle à suivre pour la bulle.</td></tr>
+      <tr><th scope="row">Message vocal</th><td>La marque sur sa propre rangée sous les vocaux (<code>AudioStackView</code>). La piste jouée suit la langue affichée. La rangée de puces de langue du lecteur est retirée.</td><td><span style="background:#FEF3C7;color:#92400E;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">S'AJUSTE</span></td><td>Le verbe reste « Voir en français », et rien ne dit qu'on écoute une voix de synthèse. Planche 5.</td></tr>
+      <tr><th scope="row">Publication, carte et détail</th><td>Dans la ligne méta de l'en-tête, au-dessus du texte, à l'encre atténuée.</td><td><span style="background:#FEF3C7;color:#92400E;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">S'AJUSTE</span></td><td>Le web la pose sous le texte. Choisir une seule place pour les trois plateformes. Planche 5.</td></tr>
+      <tr><th scope="row">Commentaire</th><td>Sous le nom de l'auteur, après l'heure, donc au-dessus du texte.</td><td><span style="background:#FEF3C7;color:#92400E;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">S'AJUSTE</span></td><td>Même écart que la publication : le web la pose sous le texte. Planche 5.</td></tr>
+      <tr><th scope="row">Réel</th><td>Dans la rangée méta, à côté de la date, à l'encre du chrome média ; la feuille s'ouvre en sombre.</td><td><span style="background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">TIENT</span></td><td><br></td></tr>
+      <tr><th scope="row">Légende d'un média</th><td>Entre la légende et « voir moins », à l'encre blanche ombrée de la légende.</td><td><span style="background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">TIENT</span></td><td><br></td></tr>
+      <tr><th scope="row">Écran audio plein écran</th><td>La marque et la feuille unique.</td><td><span style="background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">TIENT</span></td><td><br></td></tr>
+      <tr><th scope="row">Story</th><td>La marque à l'encre du chrome média et la feuille unique, depuis #26408 (<code>StoryViewerView+Translation</code>). La rangée de drapeaux et sa feuille sont retirées.</td><td><span style="background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">TIENT</span></td><td><br></td></tr>
+      <tr><th scope="row">Aperçu de la liste des conversations</th><td>L'original par défaut. La traduction quand l'automatique est allumé, sans aucun signe.</td><td><span style="background:#FEF3C7;color:#92400E;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">S'AJUSTE</span></td><td>Le glyphe seul de K51 devant un aperçu traduit, comme le fait déjà l'aperçu des commentaires. Planche 5.</td></tr>
+      <tr><th scope="row">Notification</th><td>Le serveur écrit l'original, ou la langue choisie quand l'automatique est allumé (<code>recipient-prism.ts</code>).</td><td><span style="background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">TIENT</span></td><td><br></td></tr>
+      <tr><th scope="row">Recherche, widget, extension de notification</th><td>Passent par la même porte que le fil.</td><td><span style="background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">TIENT</span></td><td><br></td></tr>
+      <tr><th scope="row">Réglages</th><td>« Traduire automatiquement en français » dans Réglages. Par conversation, un menu à trois choix dans l'onglet Options de la fiche.</td><td><span style="background:#FEF3C7;color:#92400E;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">S'AJUSTE</span></td><td>Le réglage de conversation est à quatre gestes du fil, et rien n'y mène. Planche 3.</td></tr>
+      <tr><th scope="row">Champ de saisie</th><td>Une langue reconnue pose une question à l'envoi, une fois par brouillon, et ne change rien tant qu'on n'a pas répondu (<code>ComposeLanguageGate</code>, #26408).</td><td><span style="background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">TIENT</span></td><td><br></td></tr>
+    </tbody>
+  </table>
+
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px">
+    <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><h2 style="margin:0;font-size:17px;line-height:1.3">Ce que la marque décide seule</h2><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Rien. L'action vient de la loi (<code>TranslationAction.resolve</code>) : aucune marque sur un contenu écrit dans la langue de l'interface ou dans une langue du profil, ni quand la langue d'origine est inconnue, ni quand aucun moteur n'a le droit de traduire.</p></div>
+    <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><h2 style="margin:0;font-size:17px;line-height:1.3">Où mène le geste</h2><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">À la langue de l'interface, toujours. Les langues du profil ne servent qu'à décider qu'un contenu se lit déjà, et à l'ordre du mode automatique. Les autres langues passent par l'appui long et la feuille.</p></div>
+    <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><h2 style="margin:0;font-size:17px;line-height:1.3">Ce que l'automatique montre</h2><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Ce qui est déjà prêt, dans l'ordre interface puis profil. Un contenu sans version prête reste en original avec sa marque : l'automatique ne demande rien au serveur de lui-même, seul l'appareil comble ce qu'il sait traduire. La planche 7 dit pourquoi ça compte.</p></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1780}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

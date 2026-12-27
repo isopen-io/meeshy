@@ -25,7 +25,7 @@
  */
 
 import type { ParticipantPermissions } from '@meeshy/shared/types/participant';
-import { callerParticipantWhere, type CallerParticipantIdentity } from '../../routes/conversations/utils/access-control';
+import { callerParticipantWhere, type CallerParticipantIdentity } from '../access/conversationAccess';
 import { resolveParticipantRights, type ParticipantRightsOverride } from '../participantRights';
 import {
   admitDerivedConversationWrite,

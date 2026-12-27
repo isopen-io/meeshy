@@ -433,12 +433,17 @@ private fun CallConnectedPanel(
     journalListDp: Float?,
 ) {
     when (panel) {
-        CallScreenPanel.Record -> CallRecordingKindPanel(
-            onPick = { kind ->
-                recording.onEvent(CallRecordingUiEvent.Pick(kind))
-                chrome.close()
-            },
-        )
+        CallScreenPanel.Record -> {
+            val recordingState by recording.state.collectAsStateWithLifecycle()
+            CallRecordingKindPanel(
+                regime = recordingState.regime,
+                onPick = { kind ->
+                    recording.onEvent(CallRecordingUiEvent.Pick(kind))
+                    chrome.close()
+                },
+                onOpen = { recording.onEvent(CallRecordingUiEvent.PanelOpened) },
+            )
+        }
         CallScreenPanel.React -> CallReactionsPanel(onReact = reactions::react)
         CallScreenPanel.Journal -> CallJournalPanel(
             onClose = chrome::close,

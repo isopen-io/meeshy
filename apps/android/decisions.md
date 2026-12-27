@@ -4,6 +4,7 @@ Key architectural choices for the native Android rebuild, each with context,
 rejected alternatives, and consequences. Companion: `ARCHITECTURE.md`.
 
 Format: every record is dated; status is `accepted` unless noted.
+Newer records may live one per file under `decisions/` (#7711).
 
 ---
 
@@ -1205,7 +1206,7 @@ iOS : `KnownPeopleCache`, `IdentityRefResolver`, `ConversationIdentityHydrator`.
 - **Rien de réduit n'atteint Room** : la page se complète AVANT écriture (`ConversationIdentities.hydrate`). Une personne non
   résolue (route d'identités en échec, `429 IDENTITY_LOOKUP_BUDGET_EXCEEDED`, `503 IDENTITY_LOOKUP_BUDGET_UNAVAILABLE`, absente)
   fait relire la MÊME page sans l'étiquette, servie entière (#23296). Ces deux refus ne sont jamais rejoués par
-  `RetryInterceptor` (`RetryDecision.NEVER_REPLAYED_IDENTITY_BUDGET_CODES`).
+  la couche de rejeu (`RetryDecision.NEVER_REPLAYED_IDENTITY_BUDGET_CODES`).
 - **Résolution** : `IdentityRefResolver`, lots de 100, une requête en vol par identifiant partagée entre appelants concurrents,
   cache intact sur échec.
 - **Drapeau** : `IdentityRefAnnouncement` (`SharedPreferences` `meeshy_flags`, clé `identity_ref`), actif par défaut comme
@@ -1592,3 +1593,26 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 **Écarté.** Un `LocalConversationPeekers` lu par `MeeshyAvatar` lui-même : l'atome ne sait pas si l'avatar est celui d'une conversation ou d'une personne, et 👀 serait apparu sur des profils.
 
 **Preuve.** `ConversationPeekingTest`, `PeekingReporterLawTest`, `SocketEventsPeekingTest`, `AvatarBadgeLayoutTest` (`:core:model`) ; `ConversationPeekingBindingTest`, `ConversationPeekingReporterTest`, `ConversationPeekEntryTest` (`:sdk-core`) ; `ConversationPeekSurfacesTest` (`:sdk-ui`) ; `ConversationRowRecompositionTest`, `ConversationPeekViewModelTest` (`:feature:conversations`).
+
+## ADR-055 — Toucher 👀 dit qui épie ; l'historique d'une conversation privée vit dans la mémoire du téléphone (2026-12-24, #26295, suite d'ADR-054)
+
+**Décision.**
+- **Le journal est dérivé, jamais reçu.** `PeekingJournal` compare ce que l'écran montrait avant et après chaque événement, à l'horloge du téléphone : un renouvellement ne change rien, donc n'écrit rien. Il tient en mémoire (50 épiages par conversation, 200 conversations) ; ni disque, ni réseau, ni champ de contrat.
+- **`SessionEnded` devient deux événements.** `LinkLost` (notre socket coupe) ferme les épiages et laisse la même ligne se rouvrir si la personne revient dans les 45 s ; `AccountLeft` (déconnexion, changement de compte) efface tout.
+- **👀 est un bouton là où l'hôte le demande** (`onTap` de `AvatarPeekBadge` et `ConversationPeekOverlay`) : la liste et l'en-tête. Ailleurs il reste un signe, sans zone ni geste.
+- **48 dp centrés sur 👀, partagés avec le visage au plus proche des deux centres.** Sur un avatar de 44 dp, cette zone couvre le centre du visage ; la donner entière à 👀 volerait le profil. Le doigt posé n'est pas consommé : l'appui long et le balayage restent à l'avatar et à la ligne.
+- **La feuille vit au niveau de l'écran** (`ConversationListDialog.Peekers`, `ChatHeaderHost`) : une ligne qui remonte dans la liste, ou un en-tête qui se replie, ne la ferme pas.
+
+**Écarté.** Un historique servi par la passerelle (il deviendrait une trace de surveillance) ; un `combinedClickable` sur 👀, qui consomme le doigt posé et retire l'appui long à l'avatar.
+
+**Preuve.** `PeekingJournalTest`, `ConversationPeekSubjectTest`, `ConversationPeekingTest`, `AvatarBadgeLayoutTest` (`:core:model`) ; `ConversationPeekingBindingTest` (`:sdk-core`) ; `ConversationPeekersSheetTest` (`:sdk-ui`) ; `ChatHeaderPeekTest`, `ChatHeaderAvatarDoorTest` (`:feature:chat`) ; `ConversationRowAvatarTest`, `ConversationListDialogsTest` (`:feature:conversations`).
+
+---
+
+## Une décision, un fichier (#7711)
+
+- [Ce que plusieurs écrans demandent ensemble se lit une fois (2026-12-27, #26644, #26646, #26652, #26653, #26654, #26655, #26656, #26659, #26661)](decisions/2026-12-27-ce-que-plusieurs-ecrans-demandent-ensemble-se-lit-une-fois-26644.md)
+- [Ouvrir l'app et une conversation ne redemande que ce qui a bougé (2026-12-27, #26647, #26648, #26649, #26651, #26657, #26660)](decisions/2026-12-27-ouvrir-l-app-et-une-conversation-ne-redemande-que-ce-qui-a-bouge-26651.md)
+- [L'écran de l'agent Meeshy tient la dernière intention, et finit ses gestes même fermé (2026-12-26, #24284, #24282)](decisions/2026-12-26-l-ecran-de-l-agent-meeshy-tient-la-derniere-intention-et-finit-ses-gestes-24284.md)
+- [« Ajouter au Kernel » lit un média de l'appareil par plages ; un média du réseau, du cache ou d'une autre app reste borné par la mémoire (2026-12-25, #24620)](decisions/2026-12-25-un-media-du-reseau-se-garde-borne-par-la-memoire-celui-de-l-appareil-par-plages-24620.md)
+- [Les fiches de la carte posent leurs boutons par le kit : K32 dense en rangée, ⋯ en disque K02 (2026-12-26, #26590)](decisions/2026-12-26-les-fiches-de-la-carte-posent-leurs-boutons-par-le-kit-26590.md)

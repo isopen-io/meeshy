@@ -1,4 +1,4 @@
-import { Suspense, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand';
 
@@ -17,8 +17,11 @@ import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
 import { returnToOrigin } from '@/lib/view/header-back';
 import { useMentionSource } from '@/lib/view/mention-source';
 import { moodPublishStep } from '@/lib/view/mood-bare-publish';
+import { useComposeLanguage } from '@/lib/view/use-compose-language';
+import { useComposeLanguageQuestion } from '@/lib/view/use-compose-language-question';
 import { useMentionField } from '@/lib/view/use-mention-field';
 import { ComposerEmojiSheet } from '@/components/composer-sheets-lazy';
+import { ComposeLanguageControl } from '@/components/compose-language-control';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Glyph } from '@/components/glyph';
 import { MentionFieldPanel } from '@/components/mention-suggestions';
@@ -312,6 +315,10 @@ export default function StatusComposeScreen() {
   const noteRef = useRef<HTMLInputElement>(null);
   const mentionSource = useMentionSource(DIRECTORY);
   const mention = useMentionField({ text: note, fieldRef: noteRef, onText: setNote, source: mentionSource });
+  const compose = useComposeLanguage();
+  const { ask, question: languageQuestion } = useComposeLanguageQuestion(compose, 'publication');
+  const { setText: hearNote } = compose;
+  useEffect(() => hearNote(note), [note, hearNote]);
   const [enVol, setEnVol] = useState(false);
   const [refus, setRefus] = useState(false);
   const [feuille, setFeuille] = useState(false);
@@ -340,10 +347,10 @@ export default function StatusComposeScreen() {
       setDemande(true);
       return;
     }
-    void publier();
+    ask(note, (spoken) => void publier(spoken));
   };
 
-  const publier = async () => {
+  const publier = async (spoken: string) => {
     if (selection === undefined || viewerId === undefined || enVol) return;
     setDemande(false);
     setEnVol(true);
@@ -351,6 +358,7 @@ export default function StatusComposeScreen() {
     const out = await performMoodPost({
       moodEmoji: selection,
       note,
+      language: spoken,
       deps: {
         source: apiDeps.source,
         transport: apiDeps.transport,
@@ -422,6 +430,7 @@ export default function StatusComposeScreen() {
             />
           </label>
           <MentionFieldPanel field={mention} language={language} placement="below" />
+          {note.trim() === '' ? null : <ComposeLanguageControl compose={compose} />}
         </div>
 
         {/* LES DEUX ÉTATS DESSINÉS — hors ligne AVANT le geste (on ne promet
@@ -434,6 +443,7 @@ export default function StatusComposeScreen() {
         {refus ? <MoodRefusal language={language} /> : null}
       </div>
 
+      {languageQuestion}
       {question ? (
         <MoodBareQuestion
           language={language}
@@ -442,7 +452,7 @@ export default function StatusComposeScreen() {
             noteRef.current?.focus();
           }}
           onPublish={() => {
-            void publier();
+            void publier(compose.language);
           }}
         />
       ) : null}

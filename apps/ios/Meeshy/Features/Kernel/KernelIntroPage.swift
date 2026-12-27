@@ -90,13 +90,19 @@ enum KernelIntroCopy {
         }
     }
 
-    static func body(_ page: KernelIntroPage, alertsByMail: Bool,
-                     keepsMessages: Bool = KernelKeptAvailability.shared.verdict() == .served) -> String {
+    /// Une conversation entière ne se garde pas encore : la présentation dit « Messages », pas « Conversations ».
+    static func kept(_ folder: KernelKeptShelf.Folder) -> String {
+        folder == .conversations ? String(localized: "settings.data.export.content.messages", defaultValue: "Messages") : KernelKeptLabel.title(folder)
+    }
+
+    static func body(_ page: KernelIntroPage, alertsByMail: Bool, keepsMessages: Bool) -> String {
         let attempts = KernelAttemptPolicy.destroyAt
         switch page {
+        case .purpose where keepsMessages:
+            return String(localized: "kernel.intro.purpose.body.kept", defaultValue: "Garde photos, vidéos, sons, documents, messages, publications et communautés.")
         case .purpose: return KernelSetupCopy.welcomeBody
         case .adding where keepsMessages:
-            return String(localized: "kernel.intro.adding.body.messages", defaultValue: "Appui long sur un message, un média ou un fichier, puis « \(MessageActionVerb.keepInKernel.label) ».")
+            return String(localized: "kernel.intro.adding.body.messages", defaultValue: "Message ou fichier : appui long. Publication, communauté : menu. Puis « \(MessageActionVerb.keepInKernel.label) ».")
         case .adding:
             return String(localized: "kernel.intro.adding.body", defaultValue: "Appui long sur une photo, une vidéo, un son ou un fichier, puis « \(MessageActionVerb.keepInKernel.label) ».")
         case .privacy:

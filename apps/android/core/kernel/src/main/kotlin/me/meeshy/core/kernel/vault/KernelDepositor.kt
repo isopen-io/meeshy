@@ -63,29 +63,56 @@ public class KernelDepositor(
     private val crypto: CoroutineDispatcher = Dispatchers.Default,
 ) {
     /** Un nouvel essai avec la même instance reprend le même élément. */
-    public suspend fun deposit(incoming: KernelIncoming, pin: KernelDepositPin): KernelDepositOutcome = try {
-        send(Media(incoming, clock()), pin)
-        KernelDepositOutcome.Kept
-    } catch (_: CancellationException) {
-        currentCoroutineContext().ensureActive()
-        KernelDepositOutcome.Stopped(KernelProblem.GENERIC)
-    } catch (error: Exception) {
-        failure(error)
+    public suspend fun deposit(incoming: KernelIncoming, pin: KernelDepositPin): KernelDepositOutcome {
+        val wasDoubtful = incoming.mayBeKept
+        return try {
+            val plain = incoming.hold() ?: throw CancellationException("released")
+            try {
+                send(Media(incoming, plain, clock()), pin)
+            } finally {
+                plain.letGo()
+            }
+            incoming.mayBeKept = false
+            KernelDepositOutcome.Kept
+        } catch (_: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            KernelDepositOutcome.Stopped(KernelProblem.GENERIC)
+        } catch (error: Exception) {
+            if (!wasDoubtful && !leavesADoubt(error)) incoming.mayBeKept = false
+            failure(error)
+        }
     }
 
-    /** On ne gardera pas [items] : ce qui était parti sans être validé se retire. Au mieux — la passerelle efface seule ce qui reste en plan. */
-    public suspend fun abandon(items: List<KernelIncoming>) {
-        items.forEach { withdraw(it.provenance) }
+    /**
+     * On ne gardera pas [items] : ce qui était parti sans être validé se retire. Au mieux — la passerelle efface seule ce
+     * qui reste en plan. Rend ceux dont on ne sait toujours pas s'ils sont gardés.
+     */
+    public suspend fun abandon(items: List<KernelIncoming>): List<KernelIncoming> = items.filter { item ->
+        if (withdraw(item.provenance)) item.mayBeKept = false
+        item.mayBeKept
     }
 
-    private class Media(private val incoming: KernelIncoming, private val now: Long) : KernelDepositItem {
+    private class Media(
+        private val incoming: KernelIncoming,
+        private val plain: KernelIncoming.Plain,
+        private val now: Long,
+    ) : KernelDepositItem {
         override val clientItemId get() = incoming.clientItemId
         override val folder get() = incoming.category.name
-        override val source get() = incoming.source
+        override val source get() = plain.source
         override val itemKey get() = incoming.itemKey
         override var provenance by incoming::provenance
 
-        override fun sealManifest(dek: ByteArray): String = KernelCrypto.sealManifest(incoming.manifest(now), dek)
+        override fun sealManifest(dek: ByteArray): String = KernelCrypto.sealManifest(incoming.manifest(plain, now), dek)
+
+        /** La passerelle vient de dire où en est l'élément : le doute d'un essai précédent est levé. */
+        override fun started(started: KernelDepositStarted) {
+            incoming.mayBeKept = false
+        }
+
+        override suspend fun beforeKept(commits: Boolean) {
+            if (commits) incoming.mayBeKept = true
+        }
     }
 
     /** Rend l'identifiant de l'élément gardé. Un jeton mort se redemande UNE fois, avec le même sceau. */
@@ -154,6 +181,14 @@ public class KernelDepositor(
         } catch (_: Exception) {
             false
         }
+    }
+
+    /** Une validation partie, puis cette erreur : la passerelle a-t-elle pu garder l'élément ? Un refus qu'elle a écrit dit non. */
+    private fun leavesADoubt(error: Exception): Boolean = when (error) {
+        is KernelServiceError.Server -> error.status >= 500
+        is KernelServiceError.Unavailable -> true
+        is KernelServiceError -> false
+        else -> true
     }
 
     internal fun failure(error: Exception): KernelDepositOutcome.Failure = when (error) {

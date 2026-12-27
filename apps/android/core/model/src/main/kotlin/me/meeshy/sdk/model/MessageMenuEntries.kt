@@ -32,8 +32,6 @@ object MessageMenuEntries {
         val isSealed: Boolean = false,
         val conversationIsEndToEnd: Boolean = false,
         val hasText: Boolean = false,
-        /** Le Prisme sert déjà une traduction : « Explorer les langues » tient la place de « Traduire ». */
-        val isTranslated: Boolean = false,
         /** Les actions du TYPE, lues sur [MessageActionPolicy.kindActionsOf]. */
         val kindActions: List<MessageActionPolicy.Action> = emptyList(),
         /** Le premier lien du texte, cible d'« Ouvrir » et de « Copier le lien ». */
@@ -47,6 +45,8 @@ object MessageMenuEntries {
          * sans lui, « Ajouter au Kernel » n'existe pas. Une pièce scellée n'a pas d'adresse, donc pas de verbe.
          */
         val offersKernel: Boolean = false,
+        /** Le Kernel est là, le serveur garde des messages, et celui-ci peut l'être ENTIER (#26055, iOS `keepsWholeMessage`). */
+        val keepsWholeMessage: Boolean = false,
     ) {
         private val showsNothing: Boolean get() = isGone || isViewOnce
 
@@ -100,9 +100,9 @@ object MessageMenuEntries {
     /** La feuille du fil ne s'ouvre que sur un fil vivant : un contrôle existe s'il a un effet. */
     private fun Facts.offersThread(): Boolean = !isGone && !isViewOnce && isLive && hasThread
 
-    /** Sans traduction servie : « Traduire » ouvre l'explorateur des langues, qui demande au serveur. */
+    /** « Traduire » ouvre la feuille de traduction, d'un texte comme d'un vocal. */
     private fun Facts.offersTranslate(): Boolean =
-        showsContent && isLive && !isNotice && hasText && !isTranslated && !conversationIsEndToEnd
+        showsContent && isLive && !isNotice && (hasText || Piece.AUDIO in pieces) && !conversationIsEndToEnd
 
     /** iOS : EXACTEMENT une pièce, photo ou vidéo, vers la galerie. */
     private fun Facts.offersSaveMedia(): Boolean {
@@ -111,11 +111,17 @@ object MessageMenuEntries {
     }
 
     /**
-     * « Ajouter au Kernel » (G1 à G3, loi 9) : la MÊME garde qu'« Enregistrer » — contenu montré, message accusé, sortie
-     * `SAVE` permise — pour EXACTEMENT une pièce, photo, vidéo, document ou son, et seulement si le Kernel est là.
+     * « Ajouter au Kernel » (G1 à G3, loi 9) : la garde d'« Enregistrer » — contenu montré, message accusé, loi de sortie
+     * ([MessageExitOffer.mayBeKept], qui admet en plus une pièce chiffrée ouverte ici) — pour le message ENTIER quand le
+     * serveur en garde (#26055), sinon pour EXACTEMENT une pièce, photo, vidéo, document ou son, et seulement si le Kernel est là.
      */
     private fun Facts.offersKeepInKernel(): Boolean =
-        offersKernel && pieces.size == 1 && showsContent && isLive && exits.offers(MessageExit.SAVE)
+        showsContent && isLive && exits.mayBeKept && (keepsWholeMessage || keepsOnePiece())
+
+    private fun Facts.keepsOnePiece(): Boolean = offersKernel && pieces.size == 1
+
+    /** Garder un message entier cède sa place avant tout geste quotidien ; sa seule pièce garde la sienne, après « Enregistrer ». */
+    fun kernelYields(facts: Facts): Boolean = facts.keepsWholeMessage && !facts.keepsOnePiece()
 
     private fun Facts.offersTranscription(): Boolean = showsContent && hasTimebasedMedia && !conversationIsEndToEnd
 

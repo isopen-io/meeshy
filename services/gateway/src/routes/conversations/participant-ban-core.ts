@@ -23,6 +23,7 @@ import { communityMemberAnnouncerOverIO } from '../../services/community-member-
 import { givenBackOnFailure, hostedCommunityAdmissionBudget } from '../../services/conversations/communitySalonAdmissionBudget'
 import type { CommunityAdmissionBudget } from '../../services/conversations/memberAdmission'
 import { emitConversationMemberCountEvent } from '../../socketio/emitConversationMemberCount'
+import { withPlatformTitles } from '../../socketio/withPlatformTitles'
 import { endConversationMembership } from '../../socketio/endConversationMembership'
 import { resolveTargetParticipant, identifyTarget } from './utils/target-participant'
 import { participantActionRefusal } from './utils/participant-authority'
@@ -30,6 +31,7 @@ import { accorder, refuser, type VerdictDeGeste } from './utils/participant-gest
 import type { PasserelleSocketDeConversation } from './utils/participant-geste-socket'
 import { postConversationNotice, noticeActor, noticeDelivery } from '../../services/conversations/conversationNotice'
 import { announceConversationLanguageChange } from '../../services/message-translation/conversationLanguageChanges'
+import { noteConversationReturned } from '../../services/conversations/conversationReturned'
 import { guestShareLinkId } from '../../services/shareLinkReadGate'
 import { releaseAgentRoleFor } from '../../services/conversations/releaseAgentRole'
 
@@ -267,13 +269,13 @@ export async function bannirParticipant(
     // Effectif APRÈS le bannissement, et rooms personnelles des membres
     // restants : la room de conversation seule n'atteignait pas l'écran de
     // LISTE, qui rend pourtant cet effectif.
-    const remaining = await prisma.participant.findMany({
+    const remaining = await withPlatformTitles(prisma, await prisma.participant.findMany({
       where: { conversationId: id, isActive: true },
-      // `role` et `user.role` en plus : les deux titres qui ouvrent
+      // `role`, puis le rôle de plateforme : les deux titres qui ouvrent
       // l'effectif ENTIER (`canViewExactMemberCount`), que le fanout doit
       // connaître PAR DESTINATAIRE.
-      select: { id: true, userId: true, role: true, user: { select: { role: true } } },
-    })
+      select: { id: true, userId: true, role: true },
+    }))
 
     // Le banni ferme la chaîne. La room de conversation ne l'atteint que
     // s'il a le FIL ouvert ; sur l'écran de liste — hors de cette room —
@@ -513,6 +515,7 @@ export async function leverBannissementDeParticipant(
   const served = salonRefusal || closedAfterWrite ? liftBanOnly() : unban
   invalidateParticipantLookup(targetParticipant.id, id)
   if (served.membershipRestored) {
+    await noteConversationReturned(prisma, id)
     announceConversationLanguageChange({ kind: 'arrival', conversationId: id, language: targetParticipant.language, readerUserId: targetParticipant.userId })
     // #23438 — la paire redevient chiffrée pour la porte du talkie : sa voix en clair s'arrête.
     await cutClearTalkieOnEndToEndReturn(prisma, { conversationId: id, conversation: currentParticipant.conversation, returningUserId: targetParticipant.userId, sealedBefore })
@@ -563,13 +566,13 @@ export async function leverBannissementDeParticipant(
     // cible est de nouveau active et figure donc dans ce compte ET dans
     // l'audience — elle apprend ainsi son retour sur sa propre ligne de
     // liste, ce que la room de conversation ne pouvait pas lui dire.
-    const remaining = await prisma.participant.findMany({
+    const remaining = await withPlatformTitles(prisma, await prisma.participant.findMany({
       where: { conversationId: id, isActive: true },
-      // `role` et `user.role` en plus : les deux titres qui ouvrent
+      // `role`, puis le rôle de plateforme : les deux titres qui ouvrent
       // l'effectif ENTIER (`canViewExactMemberCount`), que le fanout doit
       // connaître PAR DESTINATAIRE.
-      select: { id: true, userId: true, role: true, user: { select: { role: true } } },
-    })
+      select: { id: true, userId: true, role: true },
+    }))
 
     emitConversationMemberCountEvent({
       io,

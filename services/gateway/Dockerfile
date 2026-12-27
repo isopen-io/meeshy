@@ -251,8 +251,8 @@ WORKDIR /app
 # Le magasin adressé par contenu des packs officiels (#10157, L5) — servi par
 # `GET /api/v1/pack-assets/:file` depuis `/app/assets/packs`. Couche DÉDIÉE et
 # PRÉCOCE : ces fichiers changent rarement, leur couche se réutilise d'une
-# construction à l'autre. Les fichiers du registre d'EXEMPLES y sont aussi, mais
-# ne sont servis que sous `PACK_SAMPLES=1` (staging seulement).
+# construction à l'autre. Les fichiers des jeux d'essai d'EXEMPLE y sont aussi :
+# aucun registre lu ne les nomme, donc aucun n'est servi (#26352).
 COPY --chown=gateway:nodejs services/gateway/assets/ ./assets/
 
 # Copy production node_modules from prod-deps

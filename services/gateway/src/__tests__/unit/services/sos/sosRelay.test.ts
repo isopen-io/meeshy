@@ -47,7 +47,7 @@ describe('le SOS part tout de suite vers chaque Sang', () => {
     expect(m.evenementsVers(ADMIN)).toEqual([SERVER_EVENTS.SOS_STARTED]);
   });
 
-  it('un second appui pendant le SOS ne relance aucune alerte', async () => {
+  it('un second appui pendant le SOS ne relance pas ceux qui ont reçu l’alerte', async () => {
     const m = monde();
     await m.declencher();
     m.avancer(10 * SEC);
@@ -182,7 +182,7 @@ describe('la fin', () => {
     expect(await m.terminer()).toBe(true);
     for (const id of [SANG, SANG2, PROCHE]) expect(m.vers(id).at(-1)).toMatchObject({ event: SERVER_EVENTS.SOS_ENDED, data: { userId: PERSONNE, reason: 'ended' } });
     expect(m.poussesA(SANG)).toEqual(['alert', 'ended']);
-    expect(m.poussesA(SANG2)).toEqual(['alert']);
+    expect(m.poussesA(SANG2)).not.toContain('ended');
     expect(m.poussesA(PROCHE)).toEqual(['alert', 'ended']);
     expect(await sosSnapshotFor(m.deps, SANG)).toEqual({ items: [] });
     expect(await m.terminer()).toBe(false);

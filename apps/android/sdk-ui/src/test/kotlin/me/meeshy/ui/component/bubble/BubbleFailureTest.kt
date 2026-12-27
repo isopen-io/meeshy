@@ -15,6 +15,15 @@ class BubbleFailureTest {
     }
 
     @Test
+    fun `#26549 une piece du Kernel coupee en route se dit sur la bulle et se renvoie a la main`() {
+        val failure = BubbleFailure.of(content(isOnlineOnly = true))
+
+        assertThat(failure).isEqualTo(BubbleFailure.ONLINE_ONLY)
+        assertThat(failure.removes).isFalse()
+        assertThat(failure.explains).isTrue()
+    }
+
+    @Test
     fun `un lieu non retirable et un media perdu se retirent, un echec ordinaire se renvoie`() {
         assertThat(BubbleFailure.of(content(isLocationRefused = true)).removes).isTrue()
         assertThat(BubbleFailure.of(content(isMediaLost = true)).removes).isTrue()
@@ -27,6 +36,7 @@ private fun content(
     isAttachmentRightRefused: Boolean = false,
     isLocationRefused: Boolean = false,
     isMediaLost: Boolean = false,
+    isOnlineOnly: Boolean = false,
 ) = BubbleContent(
     messageId = "m",
     text = "salut",
@@ -41,4 +51,5 @@ private fun content(
     isLocationRefused = isLocationRefused,
     isMediaLost = isMediaLost,
     isAttachmentRightRefused = isAttachmentRightRefused,
+    isOnlineOnly = isOnlineOnly,
 )

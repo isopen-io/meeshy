@@ -22,6 +22,7 @@ fun MoodComposerContent(
     val initial = seed ?: return
     StatusComposerSheet(
         initialDraft = initial,
+        languageOf = viewModel::moodLanguage,
         onPublish = { request ->
             viewModel.setStatus(
                 emoji = request.emoji,
@@ -32,6 +33,7 @@ fun MoodComposerContent(
                 viaUsername = request.viaUsername,
                 visibilityUserIds = request.visibilityUserIds,
                 mentions = request.mentions,
+                originalLanguage = request.originalLanguage,
             )
             drafts.discard()
             onClose()

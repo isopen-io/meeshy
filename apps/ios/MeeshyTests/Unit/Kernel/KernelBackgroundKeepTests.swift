@@ -33,11 +33,25 @@ final class KernelBackgroundKeepTests: XCTestCase {
         XCTAssertEqual(revoked, ["session-1"])
     }
 
+    /// #24641 — personne ne regarde pendant une garde : chaque dossier touché se relit une fois, et l'état une fois, à la fin.
+    func test_keep_severalMedia_rereadsEachFolderAndTheStatusOnce() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel(forKeeping: true)
+        phone.gateway.forgetTape()
+
+        await phone.keeper.keep([.photo("a.jpg"), .photo("b.jpg"), .photo("c.jpg"), .photo("d.pdf", in: .document)], from: 0, with: model).value
+
+        XCTAssertEqual(phone.gateway.items.filter { $0.state == "COMMITTED" }.count, 4)
+        let tape = phone.gateway.tape
+        XCTAssertEqual(tape.filter { $0 == "GET /me/kernel/items" }.count, 2, "un dossier d'images, un de documents")
+        XCTAssertEqual(tape.filter { $0 == "GET /me/kernel" }.count, 1)
+    }
+
     func test_keep_severalMedia_saysHowManyWereKept() async throws {
         let (model, _) = try await openedModel()
         let (keeper, announcer, _) = makeKeeper()
 
-        await keeper.keep([photo("a.jpg"), photo("b.jpg")], from: 0, with: model).value
+        await keeper.keep([photo("a.jpg"), photo("b.jpg", filledWith: 4)], from: 0, with: model).value
 
         XCTAssertEqual(announcer.keptToasts.map(\.message), [KernelKeepCopy.kept(count: 2)])
     }
@@ -93,6 +107,26 @@ final class KernelBackgroundKeepTests: XCTestCase {
             XCTAssertTrue(retried.batches.isEmpty, exit.name)
             XCTAssertEqual(announcer.withdrawals, 1, exit.name)
         }
+    }
+
+    /// #26230 — le partage qui tient une copie sur le disque l'oublie quand la pièce est gardée, jamais avant.
+    func test_keep_releasesEachPieceOnlyOnceItIsKept() async throws {
+        let (model, service) = try await openedModel()
+        var released: [String] = []
+        let (keeper, _, _) = makeKeeper(released: { released.append($0.name) })
+        var shared = photo("plage.jpg")
+        shared.sharedPiece = KernelSharedPiece(shareId: "cid_k", id: "cid_k/plage.jpg")
+        await service.hold(.uploadPart)
+
+        let keeping = keeper.keep([shared], from: 0, with: model)
+        await service.untilWaiting(at: .uploadPart)
+        XCTAssertEqual(released, [])
+        XCTAssertTrue(keeper.holds(share: "cid_k"))
+        await service.release(.uploadPart)
+        await keeping.value
+
+        XCTAssertEqual(released, ["plage.jpg"])
+        XCTAssertFalse(keeper.holds(share: "cid_k"))
     }
 
     func test_keep_resumesFromWhatTheSheetAlreadyKept() async throws {
@@ -391,6 +425,7 @@ final class KernelBackgroundKeepTests: XCTestCase {
         var keptToasts: [FeedbackToast] = []
         var stops: [(message: String, retry: () -> Void)] = []
         var refusals: [String] = []
+        func adding() {}
         func kept(_ toast: FeedbackToast) { keptToasts.append(toast) }
         func stopped(_ message: String, retry: @escaping () -> Void) { stops.append((message, retry)) }
         func refused(_ message: String) { refusals.append(message) }
@@ -405,18 +440,19 @@ final class KernelBackgroundKeepTests: XCTestCase {
     }
 
     private func makeKeeper(center: NotificationCenter = NotificationCenter(),
-                            accounts: PassthroughSubject<String?, Never> = PassthroughSubject())
+                            accounts: PassthroughSubject<String?, Never> = PassthroughSubject(),
+                            released: @escaping @MainActor (KernelIncoming) -> Void = { _ in })
         -> (KernelBackgroundKeep, RecordingAnnouncer, RetryRecorder) {
         let announcer = RecordingAnnouncer()
         let retried = RetryRecorder()
         let keeper = KernelBackgroundKeep(announcer: announcer, retry: { retried.batches.append($0) }, center: center,
                                           owner: { "compte-a" }, accounts: accounts.eraseToAnyPublisher(),
-                                          sessionEnding: nil)
+                                          sessionEnding: nil, released: released)
         return (keeper, announcer, retried)
     }
 
-    private func photo(_ name: String) -> KernelIncoming {
-        KernelIncoming(data: Data(repeating: 3, count: 32), name: name, mimeType: "image/jpeg", category: .image, source: "conversation")
+    private func photo(_ name: String, filledWith byte: UInt8 = 3) -> KernelIncoming {
+        KernelIncoming(data: Data(repeating: byte, count: 32), name: name, mimeType: "image/jpeg", category: .image, source: "conversation")
     }
 
     private func unopenedModel() throws -> (KernelVaultModel, MockKernelService, SymmetricKey) {

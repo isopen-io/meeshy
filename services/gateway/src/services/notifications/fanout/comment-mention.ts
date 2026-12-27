@@ -8,6 +8,7 @@ import { filterPostConsumers } from '../../posts/postAudience';
 import { commentContentSynthesis } from '../content-synthesis';
 import type { FanoutDependencies } from './dependencies';
 import { mentionReceivers } from './entourage';
+import { settleFanOut } from '../notificationFanOutBudget';
 
 export type CommentMentionFanoutParams = {
   commentId: string;
@@ -110,7 +111,7 @@ export async function createCommentMentionNotificationsBatch(
     avatar: commenter.avatar,
   };
 
-  const tasks: Array<Promise<unknown>> = [];
+  const tasks: Array<() => Promise<unknown>> = [];
 
   for (const userId of linked) {
     if (userId === params.commenterId) continue;
@@ -126,7 +127,7 @@ export async function createCommentMentionNotificationsBatch(
       continue;
     }
 
-    tasks.push(
+    tasks.push(() =>
       deps.createNotification({
         userId,
         type: 'user_mentioned',
@@ -152,5 +153,5 @@ export async function createCommentMentionNotificationsBatch(
 
   // createNotification ne rejette jamais (catch interne + log du userId
   // exact) : attendre les tasks suffit, pas de gestion rejected ici.
-  await Promise.allSettled(tasks);
+  await settleFanOut(tasks);
 }

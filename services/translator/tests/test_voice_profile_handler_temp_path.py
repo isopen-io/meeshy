@@ -18,13 +18,14 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
+from fixtures.real_recording import REAL_RECORDING
 from services.voice_profile_handler import (  # noqa: E402
     MIN_PROFILE_AUDIO_DURATION_MS,
     VoiceProfileHandler,
 )
 
 OBJECT_ID = "65a1f0c2b3d4e5f6a7b8c9d0"
-AUDIO_BYTES = b"RIFF\x24\x00\x00\x00WAVEfmt fake-audio"
+AUDIO_BYTES = REAL_RECORDING
 AUDIO_B64 = base64.b64encode(AUDIO_BYTES).decode()
 
 

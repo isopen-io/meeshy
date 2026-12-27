@@ -47,7 +47,7 @@ export type SendDeps = ConversationsDeps & {
   readonly transfer?: SendTransfer;
 };
 
-export type ResumableUploader = (params: PendingProvenance & {
+export type ResumableUploader = (params: PendingProvenance & Pick<PendingAttachment, 'memoryOnly'> & {
   readonly file: File;
   readonly signal?: AbortSignal;
   readonly onProgress?: (fraction: number) => void;
@@ -249,7 +249,9 @@ async function uploadPhase(params: {
     (e) => e.message.clientMessageId === message.clientMessageId,
   );
   const upload = entry?.upload;
-  if (upload === undefined) {
+  if (upload?.attachmentIds !== undefined) return upload.attachmentIds;
+  const places = message.attachments?.length ?? 0;
+  if (upload === undefined || upload.files.length === 0 || upload.files.length < places) {
     /**
      * L'ENTRÉE NE PORTE PLUS SA PHASE D'UPLOAD, MAIS LE MESSAGE DÉCLARE DES
      * PIÈCES (revue-correction #5668) — rendre `[]` enverrait le message
@@ -257,9 +259,10 @@ async function uploadPhase(params: {
      * enregistrerait un message vide, et personne ne verrait jamais l'écart.
      * La direction de l'erreur se choisit par le COÛT DE RÉPARATION
      * (`tasks/lessons.md`) : un « Réessayer » de trop se rejoue, une pièce
-     * perdue en silence ne se répare pas.
+     * perdue en silence ne se répare pas. Le TYPE déclaré vaut pièce : il n'est
+     * posé que depuis une sélection (`messageTypeOfPending`).
      */
-    if ((message.attachments?.length ?? 0) > 0) {
+    if (places > 0 || declaredAttachmentType(message.messageType) !== undefined) {
       deps.outbox
         .getState()
         .markFailed(conversationId, message.clientMessageId, {
@@ -272,9 +275,6 @@ async function uploadPhase(params: {
     }
     return [];
   }
-  if (upload.attachmentIds !== undefined) return upload.attachmentIds;
-  if (upload.files.length === 0) return [];
-
   const uploaded = await cancellableUpload(message.clientMessageId, async (signal) =>
     uploadPending({
       deps,

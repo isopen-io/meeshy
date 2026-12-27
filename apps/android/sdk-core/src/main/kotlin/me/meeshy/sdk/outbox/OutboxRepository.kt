@@ -282,12 +282,18 @@ class OutboxRepository @Inject constructor(
     /** Whether any row still waits for delivery (`PENDING` or `INFLIGHT`) — the network gate's « is there work ». */
     suspend fun hasWork(): Boolean = outboxDao.hasWork()
 
-    /** A permanent (non-retryable) failure — exhaust immediately, ignoring the attempt count. */
+    /**
+     * A permanent (non-retryable) failure — exhaust immediately, ignoring the attempt count. The state and its [reason] land
+     * TOGETHER: who watches the queue never sees one without the other.
+     */
     suspend fun markExhausted(cmid: String, reason: String) {
-        val row = outboxDao.find(cmid) ?: return
-        outboxDao.updateState(cmid, OutboxState.EXHAUSTED.name, row.attempts, now())
-        outboxDao.recordError(cmid, reason, now())
-        emit(OutboxOutcome.Exhausted(cmid, reason))
+        val isMarked = database.withTransaction {
+            val row = outboxDao.find(cmid) ?: return@withTransaction false
+            outboxDao.updateState(cmid, OutboxState.EXHAUSTED.name, row.attempts, now())
+            outboxDao.recordError(cmid, reason, now())
+            true
+        }
+        if (isMarked) emit(OutboxOutcome.Exhausted(cmid, reason))
     }
 
     /**
@@ -402,15 +408,18 @@ class OutboxRepository @Inject constructor(
      * Revives an `EXHAUSTED` row for a user-initiated retry: back to `PENDING`
      * with a fresh attempt budget and a clean schedule. An ownerless row (queued before
      * authorship existed) is adopted by the signed-in account. Returns `false` when the row no longer exists.
+     *
+     * The row shows as `PENDING` only once ALL of this is done, the old outcome forgotten included: a watcher may fail it
+     * again at once ([me.meeshy.sdk.media.HeldUploadGuard]), and nothing of that new failure is erased afterwards.
      */
-    suspend fun retry(cmid: String): Boolean {
-        if (outboxDao.find(cmid) == null) return false
+    suspend fun retry(cmid: String): Boolean = database.withTransaction {
+        if (outboxDao.find(cmid) == null) return@withTransaction false
         val at = now()
         outboxDao.updateState(cmid, OutboxState.PENDING.name, 0, at)
         outboxDao.resetSchedule(cmid)
         ownerSource.currentOwnerId()?.let { outboxDao.claimIfOwnerless(cmid, it, at) }
         registry.forget(cmid)
-        return true
+        true
     }
 
     /**
@@ -514,16 +523,16 @@ class OutboxRepository @Inject constructor(
      * [retry] for a row that waits on prerequisites (a publication behind its uploads, #13417):
      * every EXHAUSTED prerequisite is revived first, otherwise the revived row would meet the
      * same dead dependency and be cascade-exhausted on the very next pass. A prerequisite that
-     * is gone (delivered) or still queued is left as it is.
+     * is gone (delivered) or still queued is left as it is. They all come back TOGETHER, in one transaction.
      *
      * @return `false` when [cmid] no longer exists.
      */
-    suspend fun retryWithPrerequisites(cmid: String): Boolean {
-        val row = outboxDao.find(cmid) ?: return false
+    suspend fun retryWithPrerequisites(cmid: String): Boolean = database.withTransaction {
+        val row = outboxDao.find(cmid) ?: return@withTransaction false
         OutboxDependencyKey.decode(row.dependsOn)
             .filter { outboxDao.find(it)?.stateEnum == OutboxState.EXHAUSTED }
             .forEach { retry(it) }
-        return retry(cmid)
+        retry(cmid)
     }
 
     /**

@@ -13,7 +13,7 @@ import net from 'node:net';
 jest.mock('../../../utils/logger-enhanced.js', () => ({
   enhancedLogger: { child: () => ({ error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() }) },
 }));
-const mockUploadMultiple = jest.fn<any>().mockResolvedValue([{ id: 'att-1' }]);
+const mockUploadMultiple = jest.fn<any>().mockResolvedValue({ uploaded: [{ id: 'att-1' }], failed: [] });
 jest.mock('../../../services/attachments', () => ({
   AttachmentService: jest.fn().mockImplementation(() => ({
     uploadMultiple: (...a: any[]) => mockUploadMultiple(...a),

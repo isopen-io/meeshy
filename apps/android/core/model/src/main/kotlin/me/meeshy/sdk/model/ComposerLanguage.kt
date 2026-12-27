@@ -1,25 +1,21 @@
 package me.meeshy.sdk.model
 
+import me.meeshy.sdk.lang.LanguageCodeNormalizer
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.translation.TranslationDisplaySettings
 
-/**
- * Pure SSOT for the source language a new piece of content is composed in — port of iOS
- * `ComposerModels.swift`'s `DefaultComposerLanguage.resolve()` + `ComposerLanguageFlag.label(for:)`.
- *
- * iOS deliberately keeps [DEFAULT] a constant, never device-locale-driven (see the Prisme
- * Linguistique section of the root `CLAUDE.md`): a composer always starts in French, and only a
- * manual override (a language-picker affordance) or a composer wired for live-typing detection
- * (chat's `ComposeLanguageDetector`) changes it in flight. The Feed post composer does neither —
- * it only offers the manual picker, exactly mirroring iOS `FeedComposerSheet.composerLanguage`.
- */
+/** La langue dans laquelle un contenu créé part (#26317), partout où l'auteur n'en a pas choisi une autre. */
 public object ComposerLanguage {
 
-    /** The language a composer starts in, absent any user choice. Reuses the same Prisme fallback. */
+    /** Tant que l'application n'a pas dit sa langue. */
     public val DEFAULT: String = LanguageResolver.FALLBACK_LANGUAGE
 
-    /**
-     * The compact flag glyph for [code] — the catalogue's flag when [code] is known, else the
-     * uppercased raw code (never blank input crashes; an empty [code] yields an empty string).
-     */
+    /** La langue de l'interface : ni la langue de contenu du profil, ni une détection. */
+    public fun current(): String = resolve(TranslationDisplaySettings.interfaceLanguage.value)
+
+    public fun resolve(interfaceLanguage: String?): String =
+        LanguageCodeNormalizer.normalize(interfaceLanguage)?.takeIf { it in LanguageData.supportedCodeSet } ?: DEFAULT
+
+    /** Le drapeau de [code] au catalogue, sinon son code en capitales. */
     public fun flag(code: String): String = LanguageData.info(code)?.flag ?: code.uppercase()
 }

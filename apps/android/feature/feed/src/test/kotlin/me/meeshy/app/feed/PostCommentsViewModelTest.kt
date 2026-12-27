@@ -18,30 +18,37 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.mention.MentionSearch
 import me.meeshy.sdk.model.ApiAuthor
+import me.meeshy.sdk.model.ApiCommentRepliesPreview
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.ApiPostTranslationEntry
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MentionCandidate
-import me.meeshy.sdk.model.mention.MentionContext
 import me.meeshy.sdk.model.SocketCommentAddedData
-import me.meeshy.sdk.model.SocketCommentUpdatedData
 import me.meeshy.sdk.model.SocketCommentDeletedData
 import me.meeshy.sdk.model.SocketCommentReactionUpdateData
 import me.meeshy.sdk.model.SocketCommentTranslationUpdatedData
+import me.meeshy.sdk.model.SocketCommentUpdatedData
+import me.meeshy.sdk.model.mention.MentionContext
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.net.PagedResult
 import me.meeshy.sdk.post.InMemoryUnsentCommentStore
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.post.UnsentCommentStore
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
+import me.meeshy.sdk.translation.AutomaticTranslationRule
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PostCommentsViewModelTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule(java.util.Locale.JAPANESE)
 
     private val dispatcher = UnconfinedTestDispatcher()
 
@@ -117,8 +124,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `loadInitial populates the comment list`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("a"), comment("b")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("a"), comment("b")))
 
         val vm = viewModel()
 
@@ -132,14 +139,14 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `loadInitial forwards the route postId`() = runTest {
-        coEvery { repository.getComments("p42", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p42", null, any()) } returns servedPage(emptyList())
         viewModel(postId = "p42")
-        coVerify(exactly = 1) { repository.getComments("p42", null, any()) }
+        coVerify(exactly = 1) { repository.commentPage("p42", null, any()) }
     }
 
     @Test
     fun `opening the sheet joins its realtime room`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(emptyList())
 
         viewModel()
 
@@ -161,19 +168,19 @@ class PostCommentsViewModelTest {
             assertThat(s.isEmpty).isTrue()
             assertThat(s.showSkeleton).isFalse()
         }
-        coVerify(exactly = 0) { repository.getComments(any(), any(), any()) }
+        coVerify(exactly = 0) { repository.commentPage(any(), any(), any()) }
     }
 
     @Test
     fun `cold load shows a skeleton until comments arrive`() = runTest {
-        val gate = CompletableDeferred<NetworkResult<List<ApiPostComment>>>()
-        coEvery { repository.getComments("p1", null, any()) } coAnswers { gate.await() }
+        val gate = CompletableDeferred<NetworkResult<PagedResult<List<ApiPostComment>>>>()
+        coEvery { repository.commentPage("p1", null, any()) } coAnswers { gate.await() }
 
         val vm = viewModel()
 
         vm.state.test {
             assertThat(awaitItem().showSkeleton).isTrue()
-            gate.complete(NetworkResult.Success(listOf(comment("a"))))
+            gate.complete(servedPage(listOf(comment("a"))))
             val settled = awaitItem()
             assertThat(settled.showSkeleton).isFalse()
             assertThat(settled.comments).hasSize(1)
@@ -182,7 +189,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `empty result settles to the empty state`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(emptyList())
         val vm = viewModel()
         vm.state.test {
             val s = awaitItem()
@@ -193,7 +200,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `failure surfaces an error and no skeleton`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
+        coEvery { repository.commentPage("p1", null, any()) } returns
             NetworkResult.Failure(ApiError(message = "boom"))
         val vm = viewModel()
         vm.state.test {
@@ -205,36 +212,74 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `loadInitial is guarded after the first load`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("a")))
         val vm = viewModel()
         vm.loadInitial()
-        coVerify(exactly = 1) { repository.getComments("p1", null, any()) }
+        coVerify(exactly = 1) { repository.commentPage("p1", null, any()) }
     }
 
     @Test
-    fun `a full page enables load-more with the last id as cursor`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(page(20))
+    fun `load-more asks for the page after the served cursor and appends it without a duplicate`() = runTest {
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(page(20), nextCursor = "served-20")
+        coEvery { repository.commentPage("p1", "served-20", any()) } returns servedPage(listOf(comment("s20"), comment("x")))
         val vm = viewModel()
-        vm.state.test {
-            assertThat(awaitItem().canLoadMore).isTrue()
-        }
-        coEvery { repository.getComments("p1", "s20", any()) } returns NetworkResult.Success(listOf(comment("x")))
+        assertThat(vm.state.value.canLoadMore).isTrue()
         vm.loadMore()
-        coVerify(exactly = 1) { repository.getComments("p1", "s20", any()) }
+        assertThat(vm.state.value.comments.map { it.id }).containsExactlyElementsIn((1..20).map { "s$it" } + "x").inOrder()
+        assertThat(vm.state.value.canLoadMore).isFalse()
+        coVerify(exactly = 1) { repository.commentPage("p1", "served-20", any()) }
+        coVerify(exactly = 0) { repository.commentPage("p1", "s20", any()) }
     }
 
     @Test
-    fun `a short page does not enable load-more`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(page(3))
+    fun `a full page the gateway says is the last one does not enable load-more`() = runTest {
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(page(20))
         val vm = viewModel()
-        vm.state.test { assertThat(awaitItem().canLoadMore).isFalse() }
+        assertThat(vm.state.value.canLoadMore).isFalse()
         vm.loadMore()
-        coVerify(exactly = 0) { repository.getComments("p1", "s3", any()) }
+        coVerify(exactly = 1) { repository.commentPage(any(), any(), any()) }
+    }
+
+    @Test
+    fun `replies served with the page are previewed without a request, and expanding reads the rest`() = runTest {
+        val preview = ApiCommentRepliesPreview(listOf(reply("r1", "c1"), reply("r2", "c1")), hasMore = true, nextCursor = "after-r2")
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("c1").copy(replyCount = 3, repliesPreview = preview)))
+        coEvery { repository.replyPage("p1", "c1", "after-r2", any()) } returns servedPage(listOf(reply("r3", "c1")))
+        val vm = viewModel()
+        val folded = vm.state.value.replyThreads.getValue("c1")
+        assertThat(folded.isPreview).isTrue()
+        assertThat(folded.replies.map { it.id }).containsExactly("r1", "r2").inOrder()
+        assertThat(folded.hiddenReplyCount).isEqualTo(1)
+        coVerify(exactly = 0) { repository.replyPage(any(), any(), any(), any()) }
+
+        vm.toggleReplies("c1")
+
+        val open = vm.state.value.replyThreads.getValue("c1")
+        assertThat(open.replies.map { it.id }).containsExactly("r1", "r2", "r3").inOrder()
+        assertThat(open.canLoadMore).isFalse()
+        coVerify(exactly = 1) { repository.replyPage(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a long reply thread reads its next page at the served cursor`() = runTest {
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("c1").copy(replyCount = 21)))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns servedPage((1..20).map { reply("r$it", "c1") }, nextCursor = "after-r20")
+        coEvery { repository.replyPage("p1", "c1", "after-r20", any()) } returns servedPage(listOf(reply("r21", "c1")))
+        val vm = viewModel()
+        vm.toggleReplies("c1")
+        assertThat(vm.state.value.replyThreads.getValue("c1").canLoadMore).isTrue()
+        assertThat(vm.state.value.replyThreads.getValue("c1").hiddenReplyCount).isEqualTo(1)
+
+        vm.loadMoreReplies("c1")
+
+        assertThat(vm.state.value.replyThreads.getValue("c1").replies).hasSize(21)
+        assertThat(vm.state.value.replyThreads.getValue("c1").canLoadMore).isFalse()
+        coVerify(exactly = 1) { repository.replyPage("p1", "c1", "after-r20", any()) }
     }
 
     @Test
     fun `submit optimistically prepends then confirms with the server row`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("a")))
         coEvery { repository.addComment("p1", "Bonjour", any(), any(), any(), any()) } returns
             NetworkResult.Success(comment("real", content = "Bonjour"))
         val vm = viewModel()
@@ -250,7 +295,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `submit rolls back the optimistic row on failure and surfaces an error`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("a")))
         coEvery { repository.addComment("p1", any(), any(), any(), any(), any()) } returns
             NetworkResult.Failure(ApiError(message = "nope"))
         val vm = viewModel()
@@ -264,7 +309,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a photo joined to a comment uploads as a comment and leaves with its id, even without text`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(emptyList())
         coEvery { uploader.upload(any()) } returns NetworkResult.Success(listOf(uploadedMedia("m1")))
         coEvery { repository.addComment("p1", "", any(), any(), any(), any(), listOf("m1")) } returns
             NetworkResult.Success(comment("real", content = ""))
@@ -278,7 +323,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a retouched piece replaces the old one in place and uploads again, and a failed upload leaves the tray`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(emptyList())
         coEvery { uploader.upload(any()) } returnsMany listOf(
             NetworkResult.Success(listOf(uploadedMedia("m1"))),
             NetworkResult.Success(listOf(uploadedMedia("m2"))),
@@ -296,7 +341,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `submit is inert for blank content`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(emptyList())
         val vm = viewModel()
         vm.compose("   ")
         coVerify(exactly = 0) { repository.addComment(any(), any(), any(), any(), any(), any()) }
@@ -314,8 +359,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a loaded like from the server seeds the liked state`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(likedComment("a"), comment("b")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(likedComment("a"), comment("b")))
         val vm = viewModel()
         vm.state.test {
             val s = awaitItem()
@@ -326,7 +371,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `toggleLike optimistically likes an unliked comment and calls likeComment`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("a")))
         coEvery { repository.likeComment("p1", "a") } returns NetworkResult.Success(Unit)
         val vm = viewModel()
         vm.toggleLike("a")
@@ -340,7 +385,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `toggleLike optimistically unlikes a liked comment and calls unlikeComment`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(likedComment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(likedComment("a")))
         coEvery { repository.unlikeComment("p1", "a") } returns NetworkResult.Success(Unit)
         val vm = viewModel()
         vm.toggleLike("a")
@@ -354,7 +399,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `toggleLike rolls back the optimistic like when the network fails`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("a")))
         coEvery { repository.likeComment("p1", "a") } returns NetworkResult.Failure(ApiError(message = "nope"))
         val vm = viewModel()
         vm.toggleLike("a")
@@ -365,7 +410,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `toggleLike guards a double tap so only one network call fires`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("a")))
         val gate = CompletableDeferred<NetworkResult<Unit>>()
         coEvery { repository.likeComment("p1", "a") } coAnswers { gate.await() }
         val vm = viewModel()
@@ -385,7 +430,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `toggleLike is inert for a blank commentId`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("a")))
         val vm = viewModel()
         vm.toggleLike("  ")
         coVerify(exactly = 0) { repository.likeComment(any(), any()) }
@@ -398,10 +443,10 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `toggleReplies expands the thread and loads its replies under the parent`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(reply("r1", "c1"), reply("r2", "c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("c1")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(reply("r1", "c1"), reply("r2", "c1")))
         val vm = viewModel()
         vm.toggleReplies("c1")
         vm.state.test {
@@ -410,16 +455,16 @@ class PostCommentsViewModelTest {
             assertThat(thread.isLoading).isFalse()
             assertThat(thread.replies.map { it.id }).containsExactly("r1", "r2").inOrder()
         }
-        coVerify(exactly = 1) { repository.getCommentReplies("p1", "c1", null, any()) }
+        coVerify(exactly = 1) { repository.replyPage("p1", "c1", null, any()) }
     }
 
     @Test
     fun `collapsing an expanded thread falls back to its reply preview`() = runTest {
         // Collapse no longer hides the thread outright — it drops back to the loaded preview
         // (iOS keeps `repliesMap` populated after a collapse). "Hide replies" ⇒ show the taste.
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(reply("r1", "c1"), reply("r2", "c1"), reply("r3", "c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("c1")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(reply("r1", "c1"), reply("r2", "c1"), reply("r3", "c1")))
         val vm = viewModel()
         vm.toggleReplies("c1") // expand + load
         vm.toggleReplies("c1") // collapse → preview
@@ -434,9 +479,9 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `re-expanding a loaded thread does not refetch the replies`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(reply("r1", "c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("c1")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(reply("r1", "c1")))
         val vm = viewModel()
         vm.toggleReplies("c1") // expand + load
         vm.toggleReplies("c1") // collapse
@@ -445,13 +490,13 @@ class PostCommentsViewModelTest {
             val thread = awaitItem().replyThreads.getValue("c1")
             assertThat(thread.replies.map { it.id }).containsExactly("r1")
         }
-        coVerify(exactly = 1) { repository.getCommentReplies("p1", "c1", null, any()) }
+        coVerify(exactly = 1) { repository.replyPage("p1", "c1", null, any()) }
     }
 
     @Test
     fun `a reply-load failure collapses the thread`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("c1")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
             NetworkResult.Failure(ApiError(message = "boom"))
         val vm = viewModel()
         vm.toggleReplies("c1")
@@ -462,36 +507,36 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `toggleReplies guards a double tap so only one reply fetch fires`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("c1")))
-        val gate = CompletableDeferred<NetworkResult<List<ApiPostComment>>>()
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } coAnswers { gate.await() }
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("c1")))
+        val gate = CompletableDeferred<NetworkResult<PagedResult<List<ApiPostComment>>>>()
+        coEvery { repository.replyPage("p1", "c1", null, any()) } coAnswers { gate.await() }
         val vm = viewModel()
         vm.toggleReplies("c1") // expand + begin load
         vm.toggleReplies("c1") // collapse
         vm.toggleReplies("c1") // re-expand while load still in flight → must not refetch
-        gate.complete(NetworkResult.Success(listOf(reply("r1", "c1"))))
-        coVerify(exactly = 1) { repository.getCommentReplies("p1", "c1", null, any()) }
+        gate.complete(servedPage(listOf(reply("r1", "c1"))))
+        coVerify(exactly = 1) { repository.replyPage("p1", "c1", null, any()) }
     }
 
     @Test
     fun `toggleReplies is inert for a blank commentId`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("c1")))
         val vm = viewModel()
         vm.toggleReplies("  ")
-        coVerify(exactly = 0) { repository.getCommentReplies(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.replyPage(any(), any(), any(), any()) }
     }
 
     @Test
     fun `toggleReplies is inert for a blank postId`() = runTest {
         val vm = viewModel(postId = null)
         vm.toggleReplies("c1")
-        coVerify(exactly = 0) { repository.getCommentReplies(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.replyPage(any(), any(), any(), any()) }
     }
 
     @Test
     fun `a reply mixed into the top-level page is not rendered as a top-level comment`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("c1"), reply("r1", "c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("c1"), reply("r1", "c1")))
         val vm = viewModel()
         vm.state.test {
             assertThat(awaitItem().comments.map { it.id }).containsExactly("c1")
@@ -500,9 +545,9 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `toggleLike likes a loaded reply row`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(reply("r1", "c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("c1")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(reply("r1", "c1")))
         coEvery { repository.likeComment("p1", "r1") } returns NetworkResult.Success(Unit)
         val vm = viewModel()
         vm.toggleReplies("c1")
@@ -526,8 +571,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `beginReply targets a top-level comment with its author name`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(authored("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(authored("c1")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns servedPage(emptyList())
         val vm = viewModel()
         vm.beginReply("c1")
         vm.state.test {
@@ -539,9 +584,9 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `beginReply on a reply row targets the root parent for flat 2-level threading`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(authored("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(authored("r1", parentId = "c1", name = "Bob")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(authored("c1")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(authored("r1", parentId = "c1", name = "Bob")))
         val vm = viewModel()
         vm.toggleReplies("c1")
         vm.beginReply("r1")
@@ -554,9 +599,9 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `beginReply remembers the targeted comment id for the scroll anchor`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(authored("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(authored("r1", parentId = "c1", name = "Bob")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(authored("c1")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(authored("r1", parentId = "c1", name = "Bob")))
         val vm = viewModel()
         vm.toggleReplies("c1")
         vm.beginReply("r1")
@@ -565,33 +610,33 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `beginReply expands and loads the parent thread for context`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(authored("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(reply("r1", "c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(authored("c1")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(reply("r1", "c1")))
         val vm = viewModel()
         vm.beginReply("c1")
         vm.state.test {
             assertThat(awaitItem().replyThreads).containsKey("c1")
         }
-        coVerify(exactly = 1) { repository.getCommentReplies("p1", "c1", null, any()) }
+        coVerify(exactly = 1) { repository.replyPage("p1", "c1", null, any()) }
     }
 
     @Test
     fun `beginReply does not refetch an already-loaded thread`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(authored("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(reply("r1", "c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(authored("c1")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(reply("r1", "c1")))
         val vm = viewModel()
         vm.toggleReplies("c1")
         vm.beginReply("c1")
-        coVerify(exactly = 1) { repository.getCommentReplies("p1", "c1", null, any()) }
+        coVerify(exactly = 1) { repository.replyPage("p1", "c1", null, any()) }
     }
 
     @Test
     fun `beginReply on a reply row prefills the composer with the author's handle`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(authored("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(authored("r1", parentId = "c1", name = "Bob")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(authored("c1")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(authored("r1", parentId = "c1", name = "Bob")))
         val vm = viewModel()
         vm.toggleReplies("c1")
 
@@ -602,8 +647,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `beginReply on a top-level comment does not prefill a mention`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(authored("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(authored("c1")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns servedPage(emptyList())
         val vm = viewModel()
 
         vm.beginReply("c1")
@@ -613,9 +658,9 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `beginReply on a new reply-to-reply target replaces the previous prefill`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(authored("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(authored("c1")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(
                 listOf(
                     authored("r1", parentId = "c1", name = "Bob"),
                     authored("r2", parentId = "c1", name = "Carol"),
@@ -632,7 +677,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `beginReply is inert for a blank commentId`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(authored("c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(authored("c1")))
         val vm = viewModel()
         vm.beginReply("  ")
         vm.state.test { assertThat(awaitItem().replyTarget).isNull() }
@@ -643,13 +688,13 @@ class PostCommentsViewModelTest {
         val vm = viewModel(postId = null)
         vm.beginReply("c1")
         vm.state.test { assertThat(awaitItem().replyTarget).isNull() }
-        coVerify(exactly = 0) { repository.getCommentReplies(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.replyPage(any(), any(), any(), any()) }
     }
 
     @Test
     fun `cancelReply clears the reply target`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(authored("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(authored("c1")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns servedPage(emptyList())
         val vm = viewModel()
         vm.beginReply("c1")
         vm.cancelReply()
@@ -658,8 +703,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `submit with a reply target sends a reply under the parent and clears the target`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(authored("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(authored("c1")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns servedPage(emptyList())
         coEvery { repository.addComment("p1", "Salut", "c1", any(), any(), any()) } returns
             NetworkResult.Success(reply("real", "c1", content = "Salut"))
         val vm = viewModel()
@@ -676,8 +721,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a reply appears optimistically in the parent thread before the server confirms`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(authored("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(authored("c1")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns servedPage(emptyList())
         val gate = CompletableDeferred<NetworkResult<ApiPostComment>>()
         coEvery { repository.addComment("p1", "Hey", "c1", any(), any(), any()) } coAnswers { gate.await() }
         val vm = viewModel()
@@ -696,9 +741,9 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `sending a reply bumps the parent reply count optimistically`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(authored("c1").copy(replyCount = 2)))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(authored("c1").copy(replyCount = 2)))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns servedPage(emptyList())
         coEvery { repository.addComment("p1", "Hey", "c1", any(), any(), any()) } returns
             NetworkResult.Success(reply("real", "c1"))
         val vm = viewModel()
@@ -711,9 +756,9 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a reply send failure rolls back the optimistic reply and its count and surfaces an error`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(authored("c1").copy(replyCount = 2)))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(authored("c1").copy(replyCount = 2)))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns servedPage(emptyList())
         coEvery { repository.addComment("p1", "Hey", "c1", any(), any(), any()) } returns
             NetworkResult.Failure(ApiError(message = "nope"))
         val vm = viewModel()
@@ -729,7 +774,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `submit with no reply target still posts a top-level comment`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("a")))
         coEvery { repository.addComment("p1", "Top", null, any(), any(), any()) } returns
             NetworkResult.Success(comment("real", content = "Top"))
         val vm = viewModel()
@@ -746,10 +791,10 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `previews auto-load for a comment that has replies without a tap`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(withReplies("c1", 3)))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(reply("r1", "c1"), reply("r2", "c1"), reply("r3", "c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(withReplies("c1", 3)))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(reply("r1", "c1"), reply("r2", "c1"), reply("r3", "c1")))
         val vm = viewModel()
         vm.state.test {
             val thread = awaitItem().replyThreads.getValue("c1")
@@ -758,40 +803,40 @@ class PostCommentsViewModelTest {
             assertThat(thread.replies.map { it.id }).containsExactly("r1", "r2").inOrder()
             assertThat(thread.hiddenReplyCount).isEqualTo(1)
         }
-        coVerify(exactly = 1) { repository.getCommentReplies("p1", "c1", null, any()) }
+        coVerify(exactly = 1) { repository.replyPage("p1", "c1", null, any()) }
     }
 
     @Test
     fun `no preview is loaded for a comment with zero replies`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(withReplies("c1", 0)))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(withReplies("c1", 0)))
         val vm = viewModel()
         vm.state.test {
             assertThat(awaitItem().replyThreads).doesNotContainKey("c1")
         }
-        coVerify(exactly = 0) { repository.getCommentReplies(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.replyPage(any(), any(), any(), any()) }
     }
 
     @Test
     fun `preview preloading is capped to the first five comments with replies`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success((1..6).map { withReplies("c$it", 2) })
-        coEvery { repository.getCommentReplies("p1", any(), null, any()) } returns
-            NetworkResult.Success(listOf(reply("x", "p")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage((1..6).map { withReplies("c$it", 2) })
+        coEvery { repository.replyPage("p1", any(), null, any()) } returns
+            servedPage(listOf(reply("x", "p")))
         val vm = viewModel()
         vm.state.test {
             val threads = awaitItem().replyThreads
             assertThat(threads.keys).containsExactly("c1", "c2", "c3", "c4", "c5")
         }
-        coVerify(exactly = 0) { repository.getCommentReplies("p1", "c6", null, any()) }
+        coVerify(exactly = 0) { repository.replyPage("p1", "c6", null, any()) }
     }
 
     @Test
     fun `expanding a previewed thread shows every reply without refetching`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(withReplies("c1", 3)))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(reply("r1", "c1"), reply("r2", "c1"), reply("r3", "c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(withReplies("c1", 3)))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(reply("r1", "c1"), reply("r2", "c1"), reply("r3", "c1")))
         val vm = viewModel()
         vm.toggleReplies("c1") // preview already loaded → this only expands, no second fetch
         vm.state.test {
@@ -799,15 +844,15 @@ class PostCommentsViewModelTest {
             assertThat(thread.isExpanded).isTrue()
             assertThat(thread.replies.map { it.id }).containsExactly("r1", "r2", "r3").inOrder()
         }
-        coVerify(exactly = 1) { repository.getCommentReplies("p1", "c1", null, any()) }
+        coVerify(exactly = 1) { repository.replyPage("p1", "c1", null, any()) }
     }
 
     @Test
     fun `a preloaded comment whose replies came back empty shows no preview rows`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(withReplies("c1", 2)))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(withReplies("c1", 2)))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(emptyList())
         val vm = viewModel()
         vm.state.test {
             val thread = awaitItem().replyThreads.getValue("c1")
@@ -821,8 +866,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a live top-level comment for this post appears at the top`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("a"), comment("b")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("a"), comment("b")))
         val vm = viewModel()
         assertThat(vm.state.value.comments.map { it.id }).containsExactly("a", "b").inOrder()
 
@@ -833,8 +878,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a live comment for a different post is ignored`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("a")))
         val vm = viewModel()
 
         commentAdded.tryEmit(SocketCommentAddedData(postId = "other", comment = comment("x")))
@@ -853,8 +898,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a duplicate live comment does not double-render`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("a")))
         val vm = viewModel()
 
         commentAdded.tryEmit(SocketCommentAddedData(postId = "p1", comment = comment("a")))
@@ -864,10 +909,10 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a live reply into a previewed thread appears and bumps the parent reply count`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(withReplies("c1", 1)))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(reply("r1", "c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(withReplies("c1", 1)))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(reply("r1", "c1")))
         val vm = viewModel()
         // Auto-preview has loaded c1's replies (collapsed preview) — the thread is visible.
         assertThat(vm.state.value.replyThreads.getValue("c1").replies.map { it.id })
@@ -883,8 +928,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a live reply into an unloaded thread bumps the count without a visible row`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(withReplies("c1", 0)))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(withReplies("c1", 0)))
         val vm = viewModel()
 
         commentAdded.tryEmit(SocketCommentAddedData(postId = "p1", comment = reply("live", "c1")))
@@ -898,8 +943,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a live deleted top-level comment vanishes from the thread`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("a"), comment("b"), comment("c")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("a"), comment("b"), comment("c")))
         val vm = viewModel()
         assertThat(vm.state.value.comments.map { it.id }).containsExactly("a", "b", "c").inOrder()
 
@@ -910,8 +955,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a delete for a different post is ignored`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("a"), comment("b")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("a"), comment("b")))
         val vm = viewModel()
 
         commentDeleted.tryEmit(SocketCommentDeletedData(postId = "other", commentId = "b"))
@@ -930,8 +975,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a delete for an unknown comment is a no-op`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("a")))
         val vm = viewModel()
 
         commentDeleted.tryEmit(SocketCommentDeletedData(postId = "p1", commentId = "ghost"))
@@ -941,10 +986,10 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `deleting a top-level comment purges its previewed reply thread`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(withReplies("c1", 1)))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(reply("r1", "c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(withReplies("c1", 1)))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(reply("r1", "c1")))
         val vm = viewModel()
         assertThat(vm.state.value.replyThreads).containsKey("c1")
 
@@ -957,10 +1002,10 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a live deleted reply vanishes and decrements its parent's reply count`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(withReplies("c1", 2)))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(reply("r1", "c1"), reply("r2", "c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(withReplies("c1", 2)))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(reply("r1", "c1"), reply("r2", "c1")))
         val vm = viewModel()
         vm.toggleReplies("c1") // expand so both replies are visible
         assertThat(vm.state.value.replyThreads.getValue("c1").replies.map { it.id })
@@ -977,8 +1022,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `deleteComment optimistically removes a top-level comment and calls the repository`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("a"), comment("b")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("a"), comment("b")))
         coEvery { repository.deleteComment("p1", "a") } returns NetworkResult.Success(Unit)
         val vm = viewModel()
 
@@ -990,10 +1035,10 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `deleteComment optimistically removes a reply and decrements its parent's reply count`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(withReplies("c1", 2)))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(reply("r1", "c1"), reply("r2", "c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(withReplies("c1", 2)))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(reply("r1", "c1"), reply("r2", "c1")))
         coEvery { repository.deleteComment("p1", "r1") } returns NetworkResult.Success(Unit)
         val vm = viewModel()
         vm.toggleReplies("c1")
@@ -1008,8 +1053,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `deleteComment rolls back and surfaces an error on failure`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("a"), comment("b")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("a"), comment("b")))
         coEvery { repository.deleteComment("p1", "a") } returns NetworkResult.Failure(ApiError(message = "nope"))
         val vm = viewModel()
 
@@ -1031,7 +1076,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `deleteComment is inert for a blank commentId`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("a")))
         val vm = viewModel()
 
         vm.deleteComment("  ")
@@ -1041,7 +1086,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `deleteComment is a no-op for an unknown comment id`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("a")))
         val vm = viewModel()
 
         vm.deleteComment("ghost")
@@ -1057,8 +1102,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `an own live heart reaction lights the comment's heart`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("a")))
         val vm = viewModel(user = MeeshyUser(id = "me", username = "me"))
         assertThat(vm.state.value.comments.single { it.id == "a" }.isLiked).isFalse()
 
@@ -1069,8 +1114,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a third-party live heart reaction bumps the comment's like count`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("a").copy(likeCount = 4)))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("a").copy(likeCount = 4)))
         val vm = viewModel(user = MeeshyUser(id = "me", username = "me"))
         assertThat(vm.state.value.comments.single { it.id == "a" }.likeCount).isEqualTo(4)
 
@@ -1083,8 +1128,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a third-party live heart un-reaction drops the comment's like count`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("a").copy(likeCount = 4)))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("a").copy(likeCount = 4)))
         val vm = viewModel(user = MeeshyUser(id = "me", username = "me"))
         commentReactionAdded.tryEmit(reaction("a", userId = "stranger"))
         assertThat(vm.state.value.comments.single { it.id == "a" }.likeCount).isEqualTo(5)
@@ -1096,8 +1141,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a live reaction for a different post is ignored`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("a").copy(likeCount = 4)))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("a").copy(likeCount = 4)))
         val vm = viewModel()
 
         commentReactionAdded.tryEmit(reaction("a", userId = "stranger", postId = "other"))
@@ -1107,8 +1152,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a live non-heart reaction is ignored`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("a").copy(likeCount = 4)))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("a").copy(likeCount = 4)))
         val vm = viewModel()
 
         commentReactionAdded.tryEmit(reaction("a", userId = "stranger", emoji = "🔥"))
@@ -1137,8 +1182,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `the mention directory resolves display names from top-level comment authors`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(
                 listOf(
                     mentionComment("a", "alice", "Alice Wonder"),
                     mentionComment("b", "bob", "bob"),
@@ -1154,10 +1199,10 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `the mention directory also covers loaded reply authors`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(mentionComment("c1", "alice", "Alice Wonder")))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(mentionComment("r1", "carol", "Carol Q", parentId = "c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(mentionComment("c1", "alice", "Alice Wonder")))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(mentionComment("r1", "carol", "Carol Q", parentId = "c1")))
         val vm = viewModel()
 
         vm.toggleReplies("c1")
@@ -1182,70 +1227,6 @@ class PostCommentsViewModelTest {
     private fun contentOf(vm: PostCommentsViewModel, id: String): String? =
         vm.state.value.comments.firstOrNull { it.id == id }?.content
 
-    @Test
-    fun `onCommentFlagTap switches a comment to the tapped language`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(translated("c1")))
-        val vm = viewModel(user = MeeshyUser(id = "me", username = "me", systemLanguage = "en"))
-        // Default Prisme resolution for an en viewer is the English translation.
-        assertThat(contentOf(vm, "c1")).isEqualTo("Hello")
-
-        vm.onCommentFlagTap("c1", "fr") // switch to the original
-
-        assertThat(contentOf(vm, "c1")).isEqualTo("Bonjour")
-    }
-
-    @Test
-    fun `onCommentFlagTap on the active language reverts to the Prisme default`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(translated("c1")))
-        val vm = viewModel(user = MeeshyUser(id = "me", username = "me", systemLanguage = "en"))
-
-        vm.onCommentFlagTap("c1", "fr")
-        assertThat(contentOf(vm, "c1")).isEqualTo("Bonjour")
-
-        vm.onCommentFlagTap("c1", "fr") // tapping the active language reverts
-        assertThat(contentOf(vm, "c1")).isEqualTo("Hello")
-    }
-
-    @Test
-    fun `onCommentFlagTap switches only the tapped comment`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(translated("c1"), translated("c2")))
-        val vm = viewModel(user = MeeshyUser(id = "me", username = "me", systemLanguage = "en"))
-
-        vm.onCommentFlagTap("c1", "es")
-
-        assertThat(contentOf(vm, "c1")).isEqualTo("Hola")
-        assertThat(contentOf(vm, "c2")).isEqualTo("Hello") // untouched
-    }
-
-    @Test
-    fun `onCommentFlagTap into a content-less language requests it and leaves the display until it lands`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(translated("c1")))
-        coEvery { repository.translateComment(any(), "de") } returns null // translation not yet available
-        val vm = viewModel(user = MeeshyUser(id = "me", username = "me", systemLanguage = "en"))
-
-        vm.onCommentFlagTap("c1", "de") // no German content yet — the on-demand request arm
-
-        // The display stays on the Prisme default until a translation actually lands.
-        assertThat(contentOf(vm, "c1")).isEqualTo("Hello")
-        coVerify(exactly = 1) { repository.translateComment(any(), "de") }
-    }
-
-    @Test
-    fun `onCommentFlagTap ignores a blank or unknown comment id`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(translated("c1")))
-        val vm = viewModel(user = MeeshyUser(id = "me", username = "me", systemLanguage = "en"))
-
-        vm.onCommentFlagTap("", "es")
-        vm.onCommentFlagTap("ghost", "es")
-
-        assertThat(contentOf(vm, "c1")).isEqualTo("Hello")
-    }
-
     // --- On-demand comment translation (request arm of the flag strip) ---
 
     /** A fr comment translated to en only — a bilingual (en/es) reader sees es as a translatable chip. */
@@ -1258,81 +1239,6 @@ class PostCommentsViewModelTest {
     )
 
     private fun bilingual() = MeeshyUser(id = "me", username = "me", systemLanguage = "en", regionalLanguage = "es")
-
-    @Test
-    fun `onCommentFlagTap on a translatable language requests it and switches to the merged translation`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(frEnOnly("c1")))
-        coEvery { repository.translateComment(any(), "es") } returns
-            frEnOnly("c1").copy(
-                translations = mapOf(
-                    "en" to ApiPostTranslationEntry(text = "Hello"),
-                    "es" to ApiPostTranslationEntry(text = "Hola"),
-                ),
-            )
-        val vm = viewModel(user = bilingual())
-        assertThat(contentOf(vm, "c1")).isEqualTo("Hello")
-
-        vm.onCommentFlagTap("c1", "es")
-
-        assertThat(contentOf(vm, "c1")).isEqualTo("Hola")
-        assertThat(vm.state.value.translatingLanguages).isEmpty()
-        coVerify(exactly = 1) { repository.translateComment(any(), "es") }
-    }
-
-    @Test
-    fun `a failed on-demand comment translation leaves the display unchanged`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(frEnOnly("c1")))
-        coEvery { repository.translateComment(any(), "es") } returns null
-        val vm = viewModel(user = bilingual())
-
-        vm.onCommentFlagTap("c1", "es")
-
-        assertThat(contentOf(vm, "c1")).isEqualTo("Hello")
-        assertThat(vm.state.value.translatingLanguages).isEmpty()
-        coVerify(exactly = 1) { repository.translateComment(any(), "es") }
-    }
-
-    @Test
-    fun `a second in-flight translation tap does not fire a duplicate request`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(frEnOnly("c1")))
-        val gate = CompletableDeferred<ApiPostComment?>()
-        coEvery { repository.translateComment(any(), "es") } coAnswers { gate.await() }
-        val vm = viewModel(user = bilingual())
-
-        vm.onCommentFlagTap("c1", "es")
-        assertThat(vm.state.value.translatingLanguages).contains("c1|es")
-        vm.onCommentFlagTap("c1", "es") // ignored while the first is in flight
-
-        gate.complete(null)
-        coVerify(exactly = 1) { repository.translateComment(any(), "es") }
-        assertThat(vm.state.value.translatingLanguages).isEmpty()
-    }
-
-    @Test
-    fun `onCommentFlagTap translates a reply on demand too`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("c1").copy(replyCount = 1)))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(frEnOnly("r1", parentId = "c1")))
-        coEvery { repository.translateComment(any(), "es") } returns
-            frEnOnly("r1", parentId = "c1").copy(
-                translations = mapOf(
-                    "en" to ApiPostTranslationEntry(text = "Hello"),
-                    "es" to ApiPostTranslationEntry(text = "Hola"),
-                ),
-            )
-        val vm = viewModel(user = bilingual())
-        vm.toggleReplies("c1")
-        assertThat(replyContentOf(vm, "c1", "r1")).isEqualTo("Hello")
-
-        vm.onCommentFlagTap("r1", "es")
-
-        assertThat(replyContentOf(vm, "c1", "r1")).isEqualTo("Hola")
-        coVerify(exactly = 1) { repository.translateComment(any(), "es") }
-    }
 
     private fun replyContentOf(vm: PostCommentsViewModel, parentId: String, replyId: String): String? =
         vm.state.value.replyThreads[parentId]?.replies?.firstOrNull { it.id == replyId }?.content
@@ -1350,8 +1256,8 @@ class PostCommentsViewModelTest {
     @Test
     fun `a pushed comment translation repaints a top-level comment in the reader's language with no tap`() = runTest {
         // An es reader on a fr comment translated to en only: the Prisme falls back to the original.
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(frEnOnly("c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(frEnOnly("c1")))
         val vm = viewModel(user = MeeshyUser(id = "me", username = "me", systemLanguage = "es"))
         assertThat(contentOf(vm, "c1")).isEqualTo("Bonjour")
 
@@ -1362,10 +1268,10 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a pushed comment translation repaints a loaded reply too`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("c1").copy(replyCount = 1)))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(frEnOnly("r1", parentId = "c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("c1").copy(replyCount = 1)))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(frEnOnly("r1", parentId = "c1")))
         val vm = viewModel(user = MeeshyUser(id = "me", username = "me", systemLanguage = "es"))
         vm.toggleReplies("c1")
         assertThat(replyContentOf(vm, "c1", "r1")).isEqualTo("Bonjour")
@@ -1377,8 +1283,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a pushed comment translation for another post is ignored`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(frEnOnly("c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(frEnOnly("c1")))
         val vm = viewModel(user = MeeshyUser(id = "me", username = "me", systemLanguage = "es"))
 
         commentTranslationUpdated.emit(translationUpdated("c1", "es", "Hola", postId = "other"))
@@ -1388,8 +1294,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a pushed translation for an unknown comment is inert`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(frEnOnly("c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(frEnOnly("c1")))
         val vm = viewModel(user = MeeshyUser(id = "me", username = "me", systemLanguage = "es"))
 
         commentTranslationUpdated.emit(translationUpdated("ghost", "es", "Hola"))
@@ -1404,23 +1310,23 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a pushed comment edit repaints a top-level comment in place with no refetch`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("c1", content = "original")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("c1", content = "original")))
         val vm = viewModel()
         assertThat(contentOf(vm, "c1")).isEqualTo("original")
 
         commentUpdated.emit(commentUpdatedEvent(comment("c1", content = "edited")))
 
         assertThat(contentOf(vm, "c1")).isEqualTo("edited")
-        coVerify(exactly = 1) { repository.getComments("p1", null, any()) } // no refetch
+        coVerify(exactly = 1) { repository.commentPage("p1", null, any()) } // no refetch
     }
 
     @Test
     fun `a pushed comment edit repaints a loaded reply in place`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("c1").copy(replyCount = 1)))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("r1", content = "original", parentId = "c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("c1").copy(replyCount = 1)))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns
+            servedPage(listOf(comment("r1", content = "original", parentId = "c1")))
         val vm = viewModel()
         vm.toggleReplies("c1")
         assertThat(replyContentOf(vm, "c1", "r1")).isEqualTo("original")
@@ -1432,8 +1338,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a pushed comment edit for another post is ignored`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("c1", content = "original")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("c1", content = "original")))
         val vm = viewModel()
 
         commentUpdated.emit(commentUpdatedEvent(comment("c1", content = "edited"), postId = "other"))
@@ -1443,8 +1349,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a pushed edit for an unknown comment is inert`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("c1", content = "original")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("c1", content = "original")))
         val vm = viewModel()
 
         commentUpdated.emit(commentUpdatedEvent(comment("ghost", content = "edited")))
@@ -1456,7 +1362,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `onDraftChange stores plain text without opening the panel`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(authored("c1")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(authored("c1")))
         val vm = viewModel()
         vm.onDraftChange("hello world")
         vm.state.test {
@@ -1468,8 +1374,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `typing an at-fragment opens the panel with matching thread authors`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(authored("c1", name = "Alice"), authored("c2", name = "Bob")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(authored("c1", name = "Alice"), authored("c2", name = "Bob")))
         val vm = viewModel()
         vm.onDraftChange("hey @al")
         vm.state.test {
@@ -1481,8 +1387,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a bare at shows the whole thread roster`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(authored("c1", name = "Alice"), authored("c2", name = "Bob")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(authored("c1", name = "Alice"), authored("c2", name = "Bob")))
         val vm = viewModel()
         vm.onDraftChange("@")
         vm.state.test {
@@ -1493,8 +1399,8 @@ class PostCommentsViewModelTest {
     @Test
     fun `the roster excludes the current user`() = runTest {
         val mine = ApiPostComment(id = "c0", content = "hi", author = ApiAuthor(id = "me", username = "me", displayName = "Me"))
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(mine, authored("c1", name = "Alice")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(mine, authored("c1", name = "Alice")))
         val vm = viewModel(user = MeeshyUser(id = "me", username = "me"))
         vm.onDraftChange("@")
         vm.state.test {
@@ -1504,7 +1410,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `selecting a candidate inserts the handle and dismisses the panel`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(authored("c1", name = "Alice")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(authored("c1", name = "Alice")))
         val vm = viewModel()
         vm.onDraftChange("hey @al")
         val candidate = vm.state.value.mention.suggestions.single()
@@ -1518,7 +1424,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `submitting clears the draft and the mention panel`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(authored("c1", name = "Alice")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(authored("c1", name = "Alice")))
         coEvery { repository.addComment("p1", "hi @alice", any(), any(), any(), any()) } returns
             NetworkResult.Success(comment("real", content = "hi @alice"))
         val vm = viewModel()
@@ -1535,7 +1441,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a realtime comment landing preserves the half-typed draft`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(authored("c1", name = "Alice")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(authored("c1", name = "Alice")))
         val vm = viewModel()
         vm.onDraftChange("hey @al")
         commentAdded.tryEmit(SocketCommentAddedData(postId = "p1", comment = authored("c2", name = "Bob")))
@@ -1550,8 +1456,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a two-character at-fragment with a local match stays on the thread roster`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(authored("c1", name = "Alice")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(authored("c1", name = "Alice")))
         val remote = FakeMentionSearch(default = listOf(MentionCandidate(id = "u9", username = "alex")))
         val vm = viewModel(mentionSearch = remote)
         vm.onDraftChange("hey @al")
@@ -1563,8 +1469,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a three-character at-fragment merges the post suggestions below the local roster`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(authored("c1", name = "Alice")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(authored("c1", name = "Alice")))
         val remote = FakeMentionSearch(
             default = listOf(MentionCandidate(id = "u9", username = "alex", displayName = "Alex R")),
         )
@@ -1580,8 +1486,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a single-character at-fragment never fires a directory lookup`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(authored("c1", name = "Alice"), authored("c2", name = "Bob")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(authored("c1", name = "Alice"), authored("c2", name = "Bob")))
         val remote = FakeMentionSearch(default = listOf(MentionCandidate(id = "u9", username = "alex")))
         val vm = viewModel(mentionSearch = remote)
         vm.onDraftChange("hey @a")
@@ -1593,8 +1499,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `directory results never offer the signed-in user`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(authored("c1", name = "Alice")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(authored("c1", name = "Alice")))
         val remote = FakeMentionSearch(
             default = listOf(
                 MentionCandidate(id = "me", username = "myself", displayName = "Me"),
@@ -1610,8 +1516,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a fresh keystroke supersedes the previous directory lookup`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(authored("c1", name = "Alice")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(authored("c1", name = "Alice")))
         val remote = FakeMentionSearch(
             byQuery = mapOf(
                 "car" to listOf(MentionCandidate(id = "u9", username = "carol")),
@@ -1629,8 +1535,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `selecting a candidate cancels the in-flight directory lookup`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(authored("c1", name = "Alice")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(authored("c1", name = "Alice")))
         val remote = FakeMentionSearch(default = listOf(MentionCandidate(id = "u9", username = "alex")))
         val vm = viewModel(mentionSearch = remote)
         vm.onDraftChange("hey @ali")
@@ -1643,8 +1549,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a failed directory lookup degrades to the local roster`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(authored("c1", name = "Alice"), authored("c2", name = "Alan")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(authored("c1", name = "Alice"), authored("c2", name = "Alan")))
         val remote = FakeMentionSearch(throwOn = setOf("ala"))
         val vm = viewModel(mentionSearch = remote)
         vm.onDraftChange("hey @ala")
@@ -1658,13 +1564,13 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a failed first load draws the error state with a retry`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Failure(ApiError(message = "boom"))
+        coEvery { repository.commentPage("p1", null, any()) } returns NetworkResult.Failure(ApiError(message = "boom"))
         val vm = viewModel()
 
         assertThat(vm.state.value.loadFailed).isTrue()
         assertThat(vm.state.value.isEmpty).isFalse()
 
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("a")))
         vm.retryLoad()
 
         assertThat(vm.state.value.loadFailed).isFalse()
@@ -1673,7 +1579,7 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a failed send says so and gives the text back to the composer`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("a")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("a")))
         coEvery { repository.addComment("p1", any(), any(), any(), any(), any()) } returns NetworkResult.Failure(ApiError(message = "nope"))
         val vm = viewModel()
 
@@ -1685,8 +1591,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a failed reply says so and gives the text back to the composer`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(comment("c1")))
-        coEvery { repository.getCommentReplies("p1", "c1", any(), any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(comment("c1")))
+        coEvery { repository.replyPage("p1", "c1", any(), any()) } returns servedPage(emptyList())
         coEvery { repository.addComment("p1", any(), "c1", any(), any(), any()) } returns NetworkResult.Failure(ApiError(message = "nope"))
         val vm = viewModel()
         vm.beginReply("c1")
@@ -1699,8 +1605,8 @@ class PostCommentsViewModelTest {
 
     @Test
     fun `a deleted comment is confirmed, a refused delete is said`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("a"), comment("b")))
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(comment("a"), comment("b")))
         coEvery { repository.deleteComment("p1", "a") } returns NetworkResult.Success(Unit)
         coEvery { repository.deleteComment("p1", "b") } returns NetworkResult.Failure(ApiError(message = "nope"))
         val vm = viewModel()

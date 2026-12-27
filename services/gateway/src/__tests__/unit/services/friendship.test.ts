@@ -16,9 +16,12 @@
  */
 import { describe, it, expect, jest } from '@jest/globals';
 import {
+  accordsDonnesParmi,
   amitieAcceptee,
   amisAcceptes,
   amisAcceptesParmi,
+  amisDepuisParmi,
+  amisPresentsOuPasses,
   niveauEffectif,
   niveauEffectifUniforme,
   niveauxParmi,
@@ -26,7 +29,7 @@ import {
 import { relationStore } from '../../helpers/user-relation-store';
 import { backfillFriendship } from '../../../services/relations/userRelationWriter';
 import { findFirstHonouringWhere } from '../../helpers/find-first-honouring-where';
-import type { MongoDocument } from '../../helpers/mongo-where';
+import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
 
 const ALICE = 'alice-id';
 const BOB = 'bob-id';
@@ -293,6 +296,108 @@ describe('niveauxParmi', () => {
   });
 });
 
+/**
+ * Prisma traduit `in` en une disjonction : 500 candidats envoyés coûtent 200 ms, relire tous les
+ * liens du sujet 10. Le chemin change au-delà de 50 candidats ; la réponse, jamais.
+ */
+describe('un éventail large relit les liens du SUJET, et rend la même réponse', () => {
+  const SUBJECT = '5'.repeat(24);
+  const at = new Date('2026-01-01T00:00:00Z');
+  const candidate = (n: number): string => n.toString(16).padStart(24, '0');
+  const crowd = (size: number): string[] => Array.from({ length: size }, (_, n) => candidate(n + 1));
+  const row = (other: string, mine: string, theirs: string): MongoDocument =>
+    other < SUBJECT
+      ? { id: `rel-${other}`, userLowId: other, userHighId: SUBJECT, grantedByLow: theirs, grantedByHigh: mine, transitions: [] }
+      : { id: `rel-${other}`, userLowId: SUBJECT, userHighId: other, grantedByLow: mine, grantedByHigh: theirs, transitions: [] };
+  const accepted = (senderId: string, receiverId: string): MongoDocument =>
+    ({ id: `fr-${senderId}-${receiverId}`, senderId, receiverId, status: 'accepted', respondedAt: at, updatedAt: at });
+
+  const OUTSIDER = 'f'.repeat(24);
+  const relations = [
+    row(candidate(2), 'CLOSE', 'BLOOD'),
+    row(candidate(3), 'CLOSE', 'PUBLIC'),
+    row(candidate(4), 'ACQUAINTANCE', 'ACQUAINTANCE'),
+    row(OUTSIDER, 'BLOOD', 'BLOOD'),
+  ];
+  const requests = [
+    accepted(SUBJECT, candidate(5)),
+    accepted(candidate(6), SUBJECT),
+    accepted(OUTSIDER, SUBJECT),
+    { ...accepted(SUBJECT, candidate(7)), status: 'pending' },
+    accepted(candidate(8), candidate(9)),
+  ];
+
+  const table = (rows: readonly MongoDocument[]) => jest.fn(async (args: { where: MongoDocument; take?: number }) =>
+    rows.filter((r) => matchesMongoWhere(r, args.where)).slice(0, args.take));
+  const world = (over: { relations?: readonly MongoDocument[]; requests?: readonly MongoDocument[] } = {}) => {
+    const userRelation = { findMany: table(over.relations ?? relations) };
+    const friendRequest = { findMany: table(over.requests ?? requests) };
+    return { prisma: { userRelation, friendRequest } as never, userRelation, friendRequest };
+  };
+  type World = ReturnType<typeof world>;
+  const clauses = (w: World): string[] =>
+    [...w.userRelation.findMany.mock.calls, ...w.friendRequest.findMany.mock.calls].map(([args]) => JSON.stringify(args.where));
+
+  const readers = [
+    ['niveauxParmi', niveauxParmi],
+    ['accordsDonnesParmi', accordsDonnesParmi],
+    ['amisDepuisParmi', amisDepuisParmi],
+  ] as const;
+
+  it.each(readers)('%s : 60 candidats, aucune requête ne porte leur liste', async (_name, read) => {
+    const w = world();
+    await read(w.prisma, SUBJECT, crowd(60));
+    expect(clauses(w).length).toBeGreaterThan(0);
+    clauses(w).forEach((clause) => expect(clause).not.toContain('"in"'));
+  });
+
+  it.each(readers)('%s : 50 candidats, la requête reste précise', async (_name, read) => {
+    const w = world();
+    await read(w.prisma, SUBJECT, crowd(50));
+    clauses(w).forEach((clause) => expect(clause).toContain('"in"'));
+  });
+
+  it('niveauxParmi rend les 51 candidats et eux seuls, avec le niveau de la requête précise', async () => {
+    const wide = await niveauxParmi(world().prisma, SUBJECT, crowd(51));
+    const precise = await niveauxParmi(world().prisma, SUBJECT, crowd(50));
+    expect([...wide.keys()].sort()).toEqual(crowd(51).sort());
+    expect(Object.fromEntries([...wide].filter(([id]) => precise.has(id)))).toEqual(Object.fromEntries(precise));
+    expect([2, 3, 4, 5, 6, 7, 8].map((n) => wide.get(candidate(n)))).toEqual(
+      ['CLOSE', 'PUBLIC', 'ACQUAINTANCE', 'FRIEND', 'FRIEND', 'PUBLIC', 'PUBLIC']);
+  });
+
+  it('accordsDonnesParmi garde le sens du lecteur', async () => {
+    const wide = await accordsDonnesParmi(world().prisma, SUBJECT, crowd(51));
+    expect([2, 3, 4, 5].map((n) => wide.get(candidate(n)))).toEqual(['CLOSE', 'CLOSE', 'ACQUAINTANCE', 'FRIEND']);
+    expect(wide.has(OUTSIDER)).toBe(false);
+  });
+
+  it('amisDepuisParmi ne rend jamais un ami hors de la liste', async () => {
+    const wide = await amisDepuisParmi(world().prisma, SUBJECT, crowd(51));
+    expect([...wide.keys()].sort()).toEqual([candidate(5), candidate(6)]);
+  });
+
+  it('un compte qui a trop de liens pour la liste revient à la requête précise, sans en perdre un', async () => {
+    const many = Array.from({ length: 510 }, (_, n) => row(candidate(5000 + n), 'FRIEND', 'FRIEND'));
+    const w = world({ relations: [...many, ...relations] });
+    const levels = await niveauxParmi(w.prisma, SUBJECT, crowd(51));
+    expect(levels.get(candidate(2))).toBe('CLOSE');
+    expect(w.userRelation.findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('les demandes se lisent dans l’ordre de leur index : sans lui, le plafond ne borne rien (20 000 lues pour 510)', async () => {
+    const w = world();
+    await amisDepuisParmi(w.prisma, SUBJECT, crowd(51));
+    expect(w.friendRequest.findMany).toHaveBeenCalledWith(expect.objectContaining({ take: 510, orderBy: { createdAt: 'desc' } }));
+  });
+
+  it('une lecture en panne lève : elle ne se lit pas « aucun lien »', async () => {
+    const w = world();
+    w.userRelation.findMany.mockRejectedValue(new Error('mongo down') as never);
+    await expect(niveauxParmi(w.prisma, SUBJECT, crowd(51))).rejects.toThrow('mongo down');
+  });
+});
+
 describe('amitieAcceptee / amisAcceptesParmi — des PROJECTIONS du niveau (niveau >= FRIEND)', () => {
   const world = () =>
     relationStore({
@@ -351,6 +456,39 @@ describe('le niveau lu AVANT le rattrapage est celui qu\'il laissera (aucun ami 
     expect(before).toEqual(after);
     expect(before.among).toBe(before.pair);
     expect(before.friends.includes(HIGH)).toBe(['FRIEND', 'CLOSE', 'BLOOD'].includes(before.pair));
+  });
+});
+
+describe('amisPresentsOuPasses — à qui une présence a pu être montrée', () => {
+  const SUBJECT = '5'.repeat(24);
+  const at = new Date('2026-01-01T00:00:00Z');
+  const link = (other: string, over: MongoDocument): MongoDocument => ({
+    id: `rel-${other}`, userLowId: SUBJECT, userHighId: other, grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC', transitions: [], ...over,
+  });
+  const drop = { actorId: SUBJECT, from: 'FRIEND', to: 'PUBLIC', at };
+  const store = relationStore({
+    relations: [
+      link('a'.repeat(24), { grantedByLow: 'FRIEND', grantedByHigh: 'CLOSE' }),
+      link('b'.repeat(24), { transitions: [drop] }),
+      link('c'.repeat(24), { grantedByLow: 'ACQUAINTANCE', grantedByHigh: 'ACQUAINTANCE' }),
+      link('d'.repeat(24), { grantedByHigh: 'FRIEND' }),
+      { ...link(SUBJECT, { grantedByLow: 'FRIEND', grantedByHigh: 'FRIEND' }), userLowId: '1'.repeat(24) },
+      link('e'.repeat(24), { userLowId: 'c'.repeat(24), grantedByLow: 'FRIEND', grantedByHigh: 'FRIEND' }),
+    ],
+    friendRequests: [
+      { id: 'fr-1', senderId: SUBJECT, receiverId: '2'.repeat(24), status: 'accepted', respondedAt: at, updatedAt: at },
+      { id: 'fr-2', senderId: '3'.repeat(24), receiverId: SUBJECT, status: 'accepted', respondedAt: at, updatedAt: at },
+      { id: 'fr-3', senderId: '4'.repeat(24), receiverId: SUBJECT, status: 'pending', respondedAt: null, updatedAt: at },
+    ],
+  });
+
+  it('rend les amis, avec ou sans ligne, et les amitiés défaites — ni les connaissances, ni les tiers', async () => {
+    const ids = await amisPresentsOuPasses(store.prisma as never, SUBJECT);
+    expect([...ids].sort()).toEqual(['1', '2', '3', 'a', 'b', 'd'].map((digit) => digit.repeat(24)));
+  });
+
+  it('un sujet vide ne lit rien', async () => {
+    await expect(amisPresentsOuPasses(store.prisma as never, '')).resolves.toEqual([]);
   });
 });
 

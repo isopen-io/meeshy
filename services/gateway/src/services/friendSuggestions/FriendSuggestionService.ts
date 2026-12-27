@@ -25,6 +25,7 @@ import {
   keepStillEligible,
   selectDailySuggestions,
   signalScore,
+  dailyOffset,
   tieBreakKey,
   type DailyCandidate,
   type DailyViewer,
@@ -57,7 +58,7 @@ const COMMUNITY_MEMBER_ROWS_SCAN = 2000;
 /** Les candidats dont le profil est lu, les plus liés d'abord. */
 const CANDIDATE_PROFILES_SCAN = 300;
 const JOURNAL_ROWS_SCAN = 500;
-/** Les comptes d'une langue du lecteur parmi lesquels le hasard tire. */
+/** Les comptes d'une langue du lecteur parmi lesquels le hasard tire, une fenêtre par jour. */
 const RANDOM_POOL_SCAN = 300;
 const RANDOM_CANDIDATES_PER_SLOT = 10;
 const UNIQUE_VIOLATION = 'P2002';
@@ -76,6 +77,7 @@ type FriendSuggestionDb = Pick<
   | 'friendSuggestion'
   | 'userPreferences'
   | 'userPreference'
+  | '$runCommandRaw'
 >;
 
 const PROFILE_SELECT = {
@@ -365,7 +367,8 @@ export class FriendSuggestionService {
 
   /**
    * Des comptes sans lien avec le lecteur, d'une de ses langues, tirés par le
-   * hachage du jour — jamais par l'activité. Ni déjà proposés, ni écartés.
+   * hachage du jour — jamais par l'activité. Ni déjà proposés, ni écartés. La
+   * fenêtre lue change chaque jour : tous les comptes deviennent atteignables.
    */
   private async randomPool(
     context: ViewerContext,
@@ -373,23 +376,31 @@ export class FriendSuggestionService {
   ): Promise<Set<string>> {
     const { viewer } = context;
     if (params.slots <= 0 || viewer.languages.length === 0) return new Set();
-    const rows = await this.prisma.user.findMany({
-      where: {
-        ...contactLookupScope({ blockedRelatedIds: [] }),
-        OR: [{ systemLanguage: { in: [...viewer.languages] } }, { regionalLanguage: { in: [...viewer.languages] } }],
-      },
-      select: { id: true },
-      take: RANDOM_POOL_SCAN,
-    });
+    const eligibleIds = await this.dailyWindowOfSpeakers(viewer, params.day);
     return new Set(
-      rows
-        .map((row) => row.id)
+      eligibleIds
         .filter((id) => !params.skippedIds.has(id))
         .sort((left, right) =>
           tieBreakKey(viewer.id, left, params.day).localeCompare(tieBreakKey(viewer.id, right, params.day)),
         )
         .slice(0, params.slots * RANDOM_CANDIDATES_PER_SLOT),
     );
+  }
+
+  /** La fenêtre du jour, en boucle : elle reprend au début de l'annuaire quand elle en dépasse la fin. */
+  private async dailyWindowOfSpeakers(viewer: ViewerContext['viewer'], day: string): Promise<string[]> {
+    const where = {
+      ...contactLookupScope({ blockedRelatedIds: [] }),
+      OR: [{ systemLanguage: { in: [...viewer.languages] } }, { regionalLanguage: { in: [...viewer.languages] } }],
+    };
+    const window = (skip: number, take: number) =>
+      this.prisma.user.findMany({ where, select: { id: true }, orderBy: { id: 'asc' }, skip, take });
+
+    const eligibleCount = await this.prisma.user.count({ where });
+    const start = eligibleCount > RANDOM_POOL_SCAN ? dailyOffset(viewer.id, day, eligibleCount) : 0;
+    const tail = await window(start, RANDOM_POOL_SCAN);
+    const head = start > 0 && tail.length < RANDOM_POOL_SCAN ? await window(0, RANDOM_POOL_SCAN - tail.length) : [];
+    return [...new Set([...tail, ...head].map((row) => row.id))];
   }
 
   private async journal(viewerId: string, day: string, suggestions: readonly FriendSuggestion[]): Promise<void> {

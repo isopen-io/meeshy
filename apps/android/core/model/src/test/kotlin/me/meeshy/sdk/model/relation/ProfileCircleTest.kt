@@ -2,6 +2,7 @@ package me.meeshy.sdk.model.relation
 
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.FriendRequest
+import me.meeshy.sdk.model.profile.ProfileStandingCircle
 import org.junit.Test
 
 /** Le profil montre le niveau COMMUN servi, rien d'inventé (#13940) — iso `ProfileCircleViewModelTests.swift`. */
@@ -9,6 +10,24 @@ class ProfileCircleTest {
 
     private fun link(userId: String, level: RelationLevel, eligibleFor: RelationLevel? = null) =
         RelationLink(userId, level, level, eligibleFor = eligibleFor)
+
+    @Test
+    fun `le cercle servi avec la fiche garde la progression tenue tant que le niveau n'a pas bouge (#26653)`() {
+        val held = ProfileCircle(link("a", RelationLevel.FRIEND, RelationLevel.CLOSE), pending = RelationLevel.CLOSE)
+        val same = ProfileStandingCircle(RelationLevel.FRIEND, RelationLevel.FRIEND, RelationLevel.FRIEND)
+        val raised = ProfileStandingCircle(RelationLevel.CLOSE, RelationLevel.CLOSE, RelationLevel.CLOSE)
+
+        assertThat(ProfileCircle.served("a", same, held)).isEqualTo(held)
+        assertThat(ProfileCircle.served("a", raised, held)).isEqualTo(ProfileCircle(link("a", RelationLevel.CLOSE)))
+        assertThat(ProfileCircle.served("b", same, held)?.pending).isNull()
+    }
+
+    @Test
+    fun `sous Connaissance la fiche servie n'ouvre aucun cercle`() {
+        val colleague = ProfileStandingCircle(RelationLevel.BLOOD, RelationLevel.PUBLIC, RelationLevel.PUBLIC)
+
+        assertThat(ProfileCircle.served("a", colleague, held = null)).isNull()
+    }
 
     @Test
     fun `le profil montre le niveau commun de cette personne seule`() {

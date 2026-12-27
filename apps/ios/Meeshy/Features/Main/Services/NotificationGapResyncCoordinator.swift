@@ -24,7 +24,11 @@ final class NotificationGapResyncCoordinator {
     nonisolated deinit {}
     static let shared = NotificationGapResyncCoordinator()
 
+    /// Le temps laissé à la reconnexion d'un retour d'arrière-plan avant de relire sans elle.
+    static let reconnectionGrace: TimeInterval = 2
+
     private let debounce: TimeInterval
+    private let grace: TimeInterval
     private let resync: @Sendable @concurrent () async -> Bool
     private let gapPublisher: AnyPublisher<Int64, Never>
     private let reconnectPublisher: AnyPublisher<Void, Never>
@@ -41,12 +45,14 @@ final class NotificationGapResyncCoordinator {
         gapPublisher: AnyPublisher<Int64, Never> = SyncSeqTracker.shared.gapDetected.publisher,
         reconnectPublisher: AnyPublisher<Void, Never> = MessageSocketManager.shared.didReconnect.eraseToAnyPublisher(),
         debounce: TimeInterval = 0.3,
+        reconnectionGrace: TimeInterval = NotificationGapResyncCoordinator.reconnectionGrace,
         isAuthenticated: @escaping @MainActor () -> Bool = { AuthManager.shared.isAuthenticated },
         resync: @escaping @Sendable () async -> Bool = NotificationGapResyncCoordinator.defaultResync
     ) {
         self.gapPublisher = gapPublisher
         self.reconnectPublisher = reconnectPublisher
         self.debounce = debounce
+        self.grace = reconnectionGrace
         self.isAuthenticated = isAuthenticated
         self.resync = resync
     }
@@ -72,6 +78,14 @@ final class NotificationGapResyncCoordinator {
         scheduleResync()
     }
 
+    /// **Retour d'un VRAI arrière-plan, sockets à rebâtir** (#26645) : la relecture qui suit `didReconnect` est la seule
+    /// qui ferme la fenêtre entre une lecture et la reprise des événements. Celle-ci n'est que le filet d'une
+    /// reconnexion qui tarde ; elle se retire devant elle, les deux partageant la même tâche.
+    func refreshAfterReconnection() {
+        guard isAuthenticated() else { return }
+        scheduleResync(after: grace)
+    }
+
     /// Câblé une fois au boot (`MeeshyApp`). Idempotent : re-`start()` ne
     /// double pas l'abonnement (l'ancien est remplacé).
     func start() {
@@ -93,10 +107,10 @@ final class NotificationGapResyncCoordinator {
             .store(in: &cancellables)
     }
 
-    private func scheduleResync() {
+    private func scheduleResync(after wait: TimeInterval? = nil) {
         debounceTask?.cancel()
         let work = resync
-        let delay = debounce
+        let delay = wait ?? debounce
         debounceTask = Task { [weak self] in
             guard await cancellableSleep(for: .seconds(delay)), !Task.isCancelled, self != nil else { return }
             guard await work() else { return }
@@ -111,17 +125,19 @@ final class NotificationGapResyncCoordinator {
     /// la pastille sur sa valeur d'avant la coupure : le gateway n'émet
     /// `notification:counts` qu'à la MUTATION, et une fenêtre aveugle ne
     /// mute rien — elle révèle. Deux surfaces du même non-lu, l'une fraîche et
-    /// l'autre périmée, jusqu'à la prochaine notification reçue.
+    /// l'autre périmée, jusqu'à la prochaine notification reçue. La liste porte
+    /// ce compteur : il ne se demande à part que si elle ne le dit pas (#26645).
     ///
     /// Best-effort — un échec laisse le cache tel quel, le prochain gap ou le
     /// reconnect réessaiera ; l'échec est journalisé pour rester diagnosticable.
-    /// Le compteur est demandé même quand l'écriture cache échoue : les deux
-    /// lectures sont indépendantes, et une pastille juste vaut mieux qu'aucune.
+    /// Le compteur est posé même quand l'écriture cache échoue : une pastille
+    /// juste vaut mieux qu'aucune.
     /// Rend `true` quand la liste servie a été relue, cache écrit ou non.
     static let defaultResync: @Sendable @concurrent () async -> Bool = {
         let response: NotificationListResponse
+        let reading = await NotificationCoordinator.shared.counterReading
         do {
-            response = try await NotificationService.shared.list(limit: 30)
+            response = try await BackgroundCatchUp.withoutReplay { try await NotificationService.shared.list(limit: 30) }
         } catch {
             Logger.notifResync.error("Notification gap resync fetch failed, cache left stale: \(error.localizedDescription, privacy: .public)")
             return false
@@ -131,15 +147,16 @@ final class NotificationGapResyncCoordinator {
         } catch {
             Logger.notifResync.error("Notification cache not replaced after resync: \(error.localizedDescription, privacy: .public)")
         }
-        await NotificationGapResyncCoordinator.refreshUnreadCount()
+        await NotificationGapResyncCoordinator.settleUnreadCount(response.unreadCount, read: reading)
         return true
     }
 
     /// Le saut d'acteur, nommé : `defaultResync` est une closure `@Sendable`
     /// non isolée, et le compteur appartient au `@MainActor`.
     @MainActor
-    private static func refreshUnreadCount() async {
-        await NotificationToastManager.shared.refreshUnreadCount()
+    private static func settleUnreadCount(_ served: Int?, read reading: NotificationCounterReading) async {
+        guard let served else { return await NotificationToastManager.shared.refreshUnreadCount() }
+        NotificationToastManager.shared.adoptUnreadCount(served, read: reading)
     }
 }
 

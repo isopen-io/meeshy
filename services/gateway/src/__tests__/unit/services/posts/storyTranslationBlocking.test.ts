@@ -61,10 +61,10 @@ const makePrisma = (params: { visibility: Visibility; blockingFails?: boolean })
 const recipientsOf = async (params: { visibility: Visibility; blockingFails?: boolean }) => {
   const rooms = { story: new Set<string>(), post: new Set<string>() };
   const io = {
-    to: (room: string) => ({
+    to: (named: string | string[]) => ({
       emit: (event: string, _payload: unknown) => {
-        if (event === SERVER_EVENTS.STORY_TRANSLATION_UPDATED) rooms.story.add(room);
-        if (event === SERVER_EVENTS.POST_TRANSLATION_UPDATED) rooms.post.add(room);
+        if (event === SERVER_EVENTS.STORY_TRANSLATION_UPDATED) [named].flat().forEach((room) => rooms.story.add(room));
+        if (event === SERVER_EVENTS.POST_TRANSLATION_UPDATED) [named].flat().forEach((room) => rooms.post.add(room));
       },
     }),
   };

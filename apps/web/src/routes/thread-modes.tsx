@@ -32,11 +32,12 @@ import type { LocalDelivery } from '@/lib/view/message';
 import { unreadSeparatorLabel } from '@/lib/view/unread-separator';
 import { UnfoldStoreContext, createUnfoldStore } from '@/lib/view/unfold-store';
 import { keepReadingInPlaceExceptUnfolding } from '@/lib/view/thread-resize-compensation';
-import { composeMessageLabel } from '@/lib/view/message-a11y-label';
+import { composeMessageLabel, saysContent } from '@/lib/view/message-a11y-label';
 import { isSystemMessage, takesMessageGestures } from '@/lib/view/message-badges';
 import { reactionCapsuleTargetId } from '@/lib/view/reaction-capsule';
 import { useCapsuleHandoff } from '@/lib/view/use-capsule-handoff';
-import { served } from '@/lib/api/prism';
+import { prismFor, served } from '@/lib/api/prism';
+import { noteShownProtected } from '@/lib/suggested-replies/shown-protected';
 import type { SelectionState } from '@/lib/view/selection';
 import { HighlightedPieceContext } from '@/lib/view/highlighted-piece';
 import { usesFlatRow } from '@/lib/reading-mode/decision';
@@ -228,7 +229,6 @@ export function ThreadModes({
   longPress,
   swipeActionsOf,
   onSwipeAction,
-  onPickLanguage,
   onReact,
   reactableOf,
   onExpandReactions,
@@ -328,8 +328,7 @@ export function ThreadModes({
    * fin (#7559, #8899) — l'offre et l'effet du MENU (`useMessageMenu`). */
   readonly swipeActionsOf?: (message: Message) => { readonly canReply: boolean; readonly canForward: boolean } | undefined;
   readonly onSwipeAction?: (messageId: string, outcome: SwipeOutcome) => void;
-  readonly onPickLanguage?: (messageId: string, code: string, members?: readonly string[]) => void;
-  /** Bascule MA réaction (#5865, #10583) — même geste que `onPickLanguage`,
+  /** Bascule MA réaction (#5865, #10583),
    * une seule loi vers `useMessageMenu.onMenuReact`. */
   readonly onReact?: (messageId: string, emoji: string) => void;
   /** CE LECTEUR PEUT-IL RÉAGIR À CE MESSAGE (#11372, `useMessageMenu.reactableOf`, verdict `canReact`) ? Absent ⇒ non : ni pastille à basculer, ni capsule. */
@@ -462,6 +461,7 @@ export function ThreadModes({
   /* La coque Android signale les captures ; le fil déclare ce qu'il montre (#9617). */
   useScreenCaptureReports(summary?.conversation.id ?? '', viewerId);
   const publishRevealPhase = useCallback((messageId: string, phase: RevealPhase) => {
+    noteShownProtected(messageId, phase);
     setRevealPhases((current) => {
       const held = current.get(messageId);
       if (phase.phase === 'hidden') {
@@ -645,8 +645,7 @@ export function ThreadModes({
              * racine, leçon 261). Avant ce lot : `Message de ${sender}`, sans
              * texte, sans citation, sans média, sans accusé, sans badge.
              */
-            const rowPreferredLanguages =
-              rowDisplayLanguage === undefined ? readerLanguages : [rowDisplayLanguage, ...readerLanguages];
+            const rowPreferredLanguages = prismFor({ readerLanguages, displayLanguage: rowDisplayLanguage });
             const rowServed = served({
               preferredLanguages: rowPreferredLanguages,
               originalLanguage: p.message.originalLanguage,
@@ -705,15 +704,19 @@ export function ThreadModes({
                ABSENT ⇒ `hidden` : le registre ne garde que ce qui s'écarte du
                défaut (voir son doc-comment), si bien qu'une rangée au repos n'y
                occupe aucune entrée. */
-            const rowLabel = composeMessageLabel({
+            const rowSpoken = {
               message: p.message,
+              protection: rowProtection,
+              contentWithheld: rowWithheld,
+              phase: revealPhases.get(p.message.id) ?? { phase: 'hidden' },
+            } as const;
+            const rowLanguage = saysContent(rowSpoken) ? rowServed.language : '';
+            const rowLabel = composeMessageLabel({
+              ...rowSpoken,
               isMine: rowIsMine,
               servedText: rowServed.text,
               delivery: checkStatusOf(p.message, rowDelivery),
-              protection: rowProtection,
               language: interfaceLanguage,
-              contentWithheld: rowWithheld,
-              phase: revealPhases.get(p.message.id) ?? { phase: 'hidden' },
             });
             const rowReact = onReact !== undefined && reactableOf?.(p.message) === true ? onReact : undefined;
             const rowLeaving = rowExit.leaving.has(p.message.id);
@@ -752,9 +755,11 @@ export function ThreadModes({
                      Mesuré : `elementFromPoint` au centre du drapeau de la bande
                      rendait la rangée d'APRÈS — le contrôle était INATTEIGNABLE
                      au doigt et à la souris, quoique présent et fonctionnel
-                     (correction de revue #5648). Élever la SEULE rangée élue
-                     suffit ; aucune autre ne porte de débord. */
-                  ...(isElected ? { zIndex: 1 } : {}),
+                     (correction de revue #5648). L'élue passe devant ;
+                     entre elle et les autres, une rangée qui porte l'action de
+                     traduction, dont la zone tactile déborde
+                     (`message-translation.css`). */
+                  ...(isElected ? { zIndex: 2 } : {}),
                 }}
               >
                 {p.opensDay ? (
@@ -837,7 +842,7 @@ export function ThreadModes({
                   {...(!takesMessageGestures(p.message) || longPress === undefined || rowLeaving ? {} : { tabIndex: 0, ...longPress })}
                   role="article"
                   aria-label={rowLabel}
-                  {...(rowServed.language === '' ? {} : { lang: rowServed.language })}
+                  {...(rowLanguage === '' ? {} : { lang: rowLanguage })}
                   {...(rowSelected === undefined || onRowTap === undefined
                     ? {}
                     : {
@@ -901,9 +906,6 @@ export function ThreadModes({
                           {...(consume === undefined ? {} : { onConsumeViewOnce: consume })}
                           {...(onEphemeralExpired === undefined ? {} : { onEphemeralExpired })}
                           {...(rowDisplayLanguage === undefined ? {} : { displayLanguage: rowDisplayLanguage })}
-                          {...(onPickLanguage === undefined
-                            ? {}
-                            : { onPickLanguage: (code: string) => onPickLanguage(p.message.id, code), onPickGroupLanguage: (code: string) => onPickLanguage(p.message.id, code, p.flagGroup ?? undefined) })}
                           {...(rowMyReactions === undefined ? {} : { myReactions: rowMyReactions })}
                           {...(rowStoryRing === undefined ? {} : { senderStoryRing: rowStoryRing })}
                           {...(rowReact === undefined ? {} : { onReact: (emoji: string) => rowReact(p.message.id, emoji) })}
@@ -927,9 +929,6 @@ export function ThreadModes({
                           {...(consume === undefined ? {} : { onConsumeViewOnce: consume })}
                           {...(onEphemeralExpired === undefined ? {} : { onEphemeralExpired })}
                           {...(rowDisplayLanguage === undefined ? {} : { displayLanguage: rowDisplayLanguage })}
-                          {...(onPickLanguage === undefined
-                            ? {}
-                            : { onPickLanguage: (code: string) => onPickLanguage(p.message.id, code), onPickGroupLanguage: (code: string) => onPickLanguage(p.message.id, code, p.flagGroup ?? undefined) })}
                           {...(rowMyReactions === undefined ? {} : { myReactions: rowMyReactions })}
                           {...(rowStoryRing === undefined ? {} : { senderStoryRing: rowStoryRing })}
                           {...(rowReact === undefined ? {} : { onReact: (emoji: string) => rowReact(p.message.id, emoji) })}

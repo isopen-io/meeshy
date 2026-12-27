@@ -1,5 +1,6 @@
 package me.meeshy.app.stories
 
+import kotlinx.coroutines.CancellationException
 import me.meeshy.sdk.story.FailedStoryPublish
 
 /**
@@ -67,3 +68,7 @@ object StoryPublishFailures {
     private const val ELLIPSIS = "…"
     private val WHITESPACE_RUN = Regex("\\s+")
 }
+
+/** L'échec d'un format n'arrête pas les autres ; l'annulation, elle, remonte. */
+internal suspend fun <T> runCatchingPublish(block: suspend () -> T): Result<T> =
+    try { Result.success(block()) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Result.failure(e) }

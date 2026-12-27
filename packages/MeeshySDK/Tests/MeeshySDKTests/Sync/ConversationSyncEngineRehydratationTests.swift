@@ -85,7 +85,8 @@ final class ConversationSyncEngineRehydratationTests: XCTestCase {
         """
     }
 
-    private func deltaJSON(ligne: String, cle: String = "modified") -> String {
+    /// `forme` : ce que la passerelle dit avoir honoré de `conversationRow` (#26660).
+    private func deltaJSON(ligne: String, cle: String = "modified", forme: String? = nil) -> String {
         """
         {
           "checkpoint": "2026-09-04T12:00:00.000Z",
@@ -94,6 +95,7 @@ final class ConversationSyncEngineRehydratationTests: XCTestCase {
           "hasMore": false,
           "collections": {
             "conversations": {
+              \(forme.map { "\"row\": \"\($0)\"," } ?? "")
               "added": [\(cle == "added" ? ligne : "")],
               "modified": [\(cle == "modified" ? ligne : "")],
               "deleted": []
@@ -103,30 +105,31 @@ final class ConversationSyncEngineRehydratationTests: XCTestCase {
         """
     }
 
+    private static let ligneRicheJSON = """
+    {
+      "id": "c1",
+      "type": "group",
+      "identifier": "equipe-lagos",
+      "title": "Équipe Lagos",
+      "isActive": true,
+      "memberCount": 5,
+      "lastMessageAt": "2026-09-04T11:59:00.000Z",
+      "createdAt": "2026-08-01T10:00:00.000Z",
+      "updatedAt": "2026-09-04T11:59:30.000Z",
+      "unreadCount": 7,
+      "lastMessageOriginalLanguage": "fr",
+      "lastMessageTranslations": { "es": "El tren sale a las 16" },
+      "lastMessage": {
+        "id": "m9",
+        "content": "Le train part à 16 h",
+        "createdAt": "2026-09-04T11:59:00.000Z",
+        "sender": { "id": "p2", "userId": "u2", "displayName": "Awa" }
+      }
+    }
+    """
+
     private func ligneRiche() -> APIConversation {
-        let json = """
-        {
-          "id": "c1",
-          "type": "group",
-          "identifier": "equipe-lagos",
-          "title": "Équipe Lagos",
-          "isActive": true,
-          "memberCount": 5,
-          "lastMessageAt": "2026-09-04T11:59:00.000Z",
-          "createdAt": "2026-08-01T10:00:00.000Z",
-          "updatedAt": "2026-09-04T11:59:30.000Z",
-          "unreadCount": 7,
-          "lastMessageOriginalLanguage": "fr",
-          "lastMessageTranslations": { "es": "El tren sale a las 16" },
-          "lastMessage": {
-            "id": "m9",
-            "content": "Le train part à 16 h",
-            "createdAt": "2026-09-04T11:59:00.000Z",
-            "sender": { "id": "p2", "userId": "u2", "displayName": "Awa" }
-          }
-        }
-        """
-        return try! MeeshyCoders.decoder(.api).decode(APIConversation.self, from: Data(json.utf8))
+        try! MeeshyCoders.decoder(.api).decode(APIConversation.self, from: Data(Self.ligneRicheJSON.utf8))
     }
 
     private func pageRiche() -> OffsetPaginatedAPIResponse<[APIConversation]> {
@@ -221,6 +224,74 @@ final class ConversationSyncEngineRehydratationTests: XCTestCase {
             "au réveil, le premier essai tombe souvent sur un réseau pas encore rétabli : le signal suivant doit retenter")
         let ligne = await c1()
         XCTAssertEqual(ligne?.lastMessagePreview, "Le train part à 16 h")
+    }
+
+    // MARK: - La ligne complète servie par `/sync` (#26660)
+
+    func test_delta_ligneComplete_repeintLaListeSansSecondeRequete() async {
+        await semeLAncienEtat()
+        mockSync.scripte = .delta(json: deltaJSON(ligne: Self.ligneRicheJSON, forme: "list"), validateur: nil)
+
+        let succes = await engine.syncSinceLastCheckpoint()
+
+        XCTAssertTrue(succes)
+        XCTAssertEqual(mockSync.demandes.map(\.conversationRow), [.list])
+        XCTAssertEqual(mockAPI.requestCount, 0, "la ligne servie est complète : la route riche n'a rien à ajouter")
+        let ligne = await c1()
+        XCTAssertEqual(ligne?.lastMessagePreview, "Le train part à 16 h")
+        XCTAssertEqual(ligne?.lastMessageTranslations?["es"], "El tren sale a las 16")
+        XCTAssertEqual(ligne?.userState.unreadCount, 7)
+        XCTAssertEqual(engine.lastSyncTimestamp, Self.date("2026-09-04T12:00:00.000Z"))
+    }
+
+    func test_delta_ligneComplete_conversationInconnue_entreSansSecondeRequete() async {
+        await CacheCoordinator.shared.conversations.invalidate(for: "list")
+        try? await CacheCoordinator.shared.conversations.save(
+            [MeeshyConversation(id: "c0", identifier: "autre", type: .group, lastMessageAt: Self.depart, unreadCount: 0)],
+            for: "list"
+        )
+        mockSync.scripte = .delta(json: deltaJSON(ligne: Self.ligneRicheJSON, cle: "added", forme: "list"), validateur: nil)
+
+        _ = await engine.syncSinceLastCheckpoint()
+
+        XCTAssertEqual(mockAPI.requestCount, 0)
+        let ligne = await c1()
+        XCTAssertEqual(ligne?.lastMessagePreview, "Le train part à 16 h")
+    }
+
+    /// Même règle que pour la route riche (#18936) : la réponse lue avant
+    /// l'événement ne fait pas reculer la ligne.
+    func test_delta_ligneComplete_unMessageRecuPendantLaRequete_resteLAffiche() async {
+        await semeLAncienEtat()
+        mockSync.scripte = .delta(json: deltaJSON(ligne: Self.ligneRicheJSON, forme: "list"), validateur: nil)
+        mockSync.pendantLaRequete = {
+            await CacheCoordinator.shared.conversations.update(for: "list") { liste in
+                ConversationListLastMessage.applying(
+                    .bumped(at: Self.date("2026-09-04T12:00:30.000Z"), id: "m10", preview: "On part ?"),
+                    conversationId: "c1", to: liste
+                ) ?? liste
+            }
+        }
+
+        _ = await engine.syncSinceLastCheckpoint()
+
+        let ligne = await c1()
+        XCTAssertEqual(ligne?.lastMessageId, "m10")
+        XCTAssertEqual(ligne?.lastMessagePreview, "On part ?")
+        XCTAssertEqual(ligne?.userState.unreadCount, 7, "le reste de la ligne vient de la réponse")
+    }
+
+    /// La réconciliation complète n'a presque rien à relire : elle garde les
+    /// lignes maigres plutôt que de faire recomposer toute la liste.
+    func test_plein_demandeLesLignesMaigres() async {
+        await semeLAncienEtat()
+        mockSync.scripte = .delta(
+            json: deltaJSON(ligne: ligneMaigreJSON(lastMessageAt: "2026-09-04T10:00:00.000Z")), validateur: nil
+        )
+
+        _ = await engine.fullSync()
+
+        XCTAssertEqual(mockSync.demandes.map(\.conversationRow), [nil])
     }
 
     // MARK: - La réaction et l'appel survenus app fermée (#7631)

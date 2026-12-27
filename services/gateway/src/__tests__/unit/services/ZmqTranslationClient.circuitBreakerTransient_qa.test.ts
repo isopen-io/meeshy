@@ -27,6 +27,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 import { ZmqTranslationClient } from '../../../services/zmq-translation/ZmqTranslationClient';
+import { keepTranslatorAlive } from '../../../services/zmq-translation/__tests__/helpers/keepTranslatorAlive';
 import { ZMQ_TOLERANCE_DEFAULTS } from '../../../services/zmq-translation/zmqToleranceConfig';
 
 const THRESHOLD = ZMQ_TOLERANCE_DEFAULTS.cbFailureThreshold;
@@ -38,6 +39,7 @@ type Sent = Record<string, unknown>;
 function buildClient() {
   const sent: Sent[] = [];
   const client = new ZmqTranslationClient();
+  keepTranslatorAlive(client);
   const connectionManager = { send: jest.fn(async (message: Sent) => { sent.push(message); }) };
   (client as any).connectionManager = connectionManager;
   (client as any).requestSender.connectionManager = connectionManager;

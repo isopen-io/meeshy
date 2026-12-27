@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.AttachmentMetadataResponse
 import me.meeshy.sdk.model.TranscribeRequest
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.AttachmentTranslationApi
@@ -67,6 +68,35 @@ class AttachmentRepositoryTest {
         )
         val r = repo.statusDetails("a1") as NetworkResult.Success
         assertThat(r.data.single().username).isEqualTo("ann")
+    }
+
+    private fun metadata(url: String?, encrypted: Boolean? = false) =
+        ApiResponse(success = true, data = AttachmentMetadataResponse(AttachmentMetadataResponse.Piece(url, encrypted)))
+
+    @Test
+    fun `l adresse d une piece se redemande, fraiche`() = runTest {
+        coEvery { media.metadata("a1") } returns metadata("/api/v1/attachments/signed/neuve/x.pdf")
+        assertThat(repo.address("a1")).isEqualTo(AttachmentAddress.Fresh("/api/v1/attachments/signed/neuve/x.pdf"))
+    }
+
+    @Test
+    fun `une piece refusee, supprimee, chiffree ou sans adresse a disparu`() = runTest {
+        listOf(403, 404, 410).forEach { status ->
+            coEvery { media.metadata("a1") } throws refusal(status, """{"success":false,"error":"x"}""")
+            assertThat(repo.address("a1")).isEqualTo(AttachmentAddress.Gone)
+        }
+        coEvery { media.metadata("a1") } returns metadata("/x", encrypted = true)
+        assertThat(repo.address("a1")).isEqualTo(AttachmentAddress.Gone)
+        coEvery { media.metadata("a1") } returns metadata(null)
+        assertThat(repo.address("a1")).isEqualTo(AttachmentAddress.Gone)
+    }
+
+    @Test
+    fun `une panne ne dit rien de la piece`() = runTest {
+        coEvery { media.metadata("a1") } throws java.io.IOException("hors ligne")
+        assertThat(repo.address("a1")).isEqualTo(AttachmentAddress.Unavailable)
+        coEvery { media.metadata("a1") } throws refusal(503, "{}")
+        assertThat(repo.address("a1")).isEqualTo(AttachmentAddress.Unavailable)
     }
 
     @Test

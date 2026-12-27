@@ -297,6 +297,17 @@ final class RenderedScreen {
         labels.contains { $0.contains(fragment) }
     }
 
+    /// Attend que l'écran remplisse `condition`, au plus `borne` secondes, en laissant tourner les tâches de l'acteur principal.
+    /// Une feuille qui s'ouvre ou se ferme prend le temps de la machine : un délai fixe échoue sur un Mac chargé.
+    func waitUntil(borne: TimeInterval = 10, _ condition: @MainActor () -> Bool) async -> Bool {
+        let echeance = Date().addingTimeInterval(borne)
+        while Date() < echeance {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return condition()
+    }
+
     /// Active le premier élément posé qui ANNONCE exactement ce libellé, comme
     /// le double toucher de VoiceOver : le bouton joue son action, sans
     /// coordonnées d'écran. `false` si rien ne l'annonce avant `borne`.
@@ -308,6 +319,59 @@ final class RenderedScreen {
             return cible != nil
         }
         return cible?.accessibilityActivate() ?? false
+    }
+
+    /// Touche un bouton d'une barre de navigation. UIKit le pose, et il ne s'active pas par `accessibilityActivate()` : VoiceOver y
+    /// simule un toucher. Ici, l'action que la barre tient se joue, une fois l'écran posé : UIKit ignore un renvoi demandé pendant une
+    /// présentation. `false` : aucun bouton actif de ce nom avant `borne`.
+    @discardableResult
+    func pressBarButton(labeled libelle: String, borne: TimeInterval = 10) -> Bool {
+        var toucher: (@MainActor () -> Bool)?
+        _ = RenderedScreen.attendre(borne: borne) {
+            let bouge = RenderedScreen.controleurs(window?.rootViewController).contains { $0.isBeingPresented || $0.isBeingDismissed }
+            toucher = bouge ? nil : boutonDeBarre(libelle)
+            return toucher != nil
+        }
+        return toucher?() ?? false
+    }
+
+    private func boutonDeBarre(_ libelle: String) -> (@MainActor () -> Bool)? {
+        let boutons = RenderedScreen.controleurs(window?.rootViewController).flatMap { (controleur: UIViewController) -> [UIBarButtonItem] in
+            let barre = controleur.navigationItem
+            let groupes = barre.leadingItemGroups + barre.trailingItemGroups
+            return (barre.leftBarButtonItems ?? []) + (barre.rightBarButtonItems ?? []) + groupes.flatMap { $0.barButtonItems }
+        }
+        let nomme = boutons.first { $0.isEnabled && ($0.title == libelle || $0.accessibilityLabel == libelle) }
+        if let nomme, let action = nomme.primaryAction {
+            return { action.performWithSender(nomme, target: nil); return true }
+        }
+        if let nomme, let action = nomme.action {
+            return { UIApplication.shared.sendAction(action, to: nomme.target, from: nomme, for: nil) }
+        }
+        let annonces = RenderedScreen.objets(racine).filter { $0.accessibilityLabel == libelle }
+        if let controle = annonces.compactMap({ RenderedScreen.controle(portant: $0) }).first(where: { $0.isEnabled }) {
+            return { controle.sendActions(for: [.touchUpInside, .primaryActionTriggered]); return true }
+        }
+        // Un bouton au style propre reste dessiné par SwiftUI : lui s'active par l'accessibilité.
+        guard let heberge = annonces.first(where: { !($0 is UIView) && !$0.accessibilityFrame.isEmpty }) else { return nil }
+        return { heberge.accessibilityActivate() }
+    }
+
+    private static func controleurs(_ depart: UIViewController?) -> [UIViewController] {
+        guard let depart else { return [] }
+        var suivants = depart.children
+        if let presente = depart.presentedViewController { suivants.append(presente) }
+        return [depart] + suivants.flatMap { controleurs($0) }
+    }
+
+    /// Le contrôle UIKit qui affiche cet élément : lui-même, ou celui qui le contient.
+    private static func controle(portant objet: NSObject) -> UIControl? {
+        var vue = objet as? UIView
+        while let courante = vue {
+            if let controle = courante as? UIControl { return controle }
+            vue = courante.superview
+        }
+        return nil
     }
 
     /// Joue l'action nommée de l'élément qui annonce ce libellé, comme le rotor « Actions » de VoiceOver.

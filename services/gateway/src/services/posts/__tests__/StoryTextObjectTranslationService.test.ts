@@ -64,6 +64,7 @@ const makeMockIo = () => {
 // ─── Import ───────────────────────────────────────────────────────────────────
 
 import { StoryTextObjectTranslationService } from '../StoryTextObjectTranslationService';
+import { storyTextVersion } from '../translationArrival';
 
 // ─── Factory ──────────────────────────────────────────────────────────────────
 
@@ -245,10 +246,11 @@ describe('StoryTextObjectTranslationService', () => {
 
       expect(prisma.friendRequest.findMany).not.toHaveBeenCalled();
 
-      const toArgs = (io.to as jest.Mock).mock.calls.map(([r]: [string]) => r);
+      const toArgs = [...new Set((io.to as jest.Mock).mock.calls.flat(2))];
       expect(toArgs).toContain(ROOMS.feed('author-1'));
       expect(toArgs).toContain(ROOMS.feed('user-A'));
       expect(toArgs).toContain(ROOMS.feed('user-B'));
+      expect(io.to).toHaveBeenCalledTimes(1); // l'audience se nomme en une émission (#26460)
     });
   });
 
@@ -264,7 +266,7 @@ describe('StoryTextObjectTranslationService', () => {
 
       await service.handleTranslationCompleted(BASE_PARAMS);
 
-      const toArgs = (io.to as jest.Mock).mock.calls.map(([r]: [string]) => r);
+      const toArgs = [...new Set((io.to as jest.Mock).mock.calls.flat(2))];
       expect(toArgs).toContain(ROOMS.feed('author-1'));
       expect(toArgs).toContain(ROOMS.feed('friend-A'));
       expect(toArgs).toContain(ROOMS.feed('friend-B'));
@@ -287,7 +289,7 @@ describe('StoryTextObjectTranslationService', () => {
 
       await service.handleTranslationCompleted(BASE_PARAMS);
 
-      const toArgs = (io.to as jest.Mock).mock.calls.map(([r]: [string]) => r);
+      const toArgs = [...new Set((io.to as jest.Mock).mock.calls.flat(2))];
       expect(toArgs).toContain(ROOMS.feed('friend-A'));
       expect(toArgs).not.toContain(ROOMS.feed('friend-B'));
     });
@@ -307,7 +309,7 @@ describe('StoryTextObjectTranslationService', () => {
 
       expect(prisma.friendRequest.findMany).not.toHaveBeenCalled();
 
-      const toArgs = (io.to as jest.Mock).mock.calls.map(([r]: [string]) => r);
+      const toArgs = [...new Set((io.to as jest.Mock).mock.calls.flat(2))];
       expect(toArgs).toEqual([ROOMS.feed('author-1')]);
       expect(toArgs).not.toContain(ROOMS.feed('friend-A'));
       expect(toArgs).not.toContain(ROOMS.feed('friend-B'));
@@ -323,7 +325,7 @@ describe('StoryTextObjectTranslationService', () => {
 
       await service.handleTranslationCompleted(BASE_PARAMS);
 
-      const toArgs = (io.to as jest.Mock).mock.calls.map(([r]: [string]) => r);
+      const toArgs = [...new Set((io.to as jest.Mock).mock.calls.flat(2))];
       expect(toArgs).toEqual([ROOMS.feed('author-1')]);
     });
   });
@@ -519,9 +521,34 @@ describe('StoryTextObjectTranslationService', () => {
         translations: { en: 'Hello' },
       });
 
-      const rooms = (io.to as jest.Mock).mock.calls.map(([r]: [string]) => r);
+      const rooms = [...new Set((io.to as jest.Mock).mock.calls.flat(2))];
       expect(rooms).toContain(ROOMS.feed('author-1'));
       expect(rooms).toContain(ROOMS.feed('viewer-9'));
     });
+  });
+});
+
+describe('un texte de story traduit après coup (#26312)', () => {
+  const storyOf = (extra: object = {}) => ({
+    authorId: 'author-1', visibility: 'PUBLIC', visibilityUserIds: [], content: null, deletedAt: null,
+    storyEffects: { textObjects: [{ id: 't-1', text: 'Bonjour' }] }, ...extra,
+  });
+  const arrival = { postId: 'post-1', textObjectIndex: 0, translations: { en: 'Hello' } };
+
+  it('ne s’écrit pas si le texte a changé depuis l’envoi, ou si la story est supprimée', async () => {
+    const changed = makeService({ post: storyOf() });
+    await changed.service.handleTranslationCompleted({ ...arrival, sourceVersion: storyTextVersion('Bonsoir') });
+    expect(changed.prisma.$runCommandRaw).not.toHaveBeenCalled();
+
+    const deleted = makeService({ post: storyOf({ deletedAt: new Date() }) });
+    await deleted.service.handleTranslationCompleted({ ...arrival, sourceVersion: storyTextVersion('Bonjour') });
+    expect(deleted.prisma.$runCommandRaw).not.toHaveBeenCalled();
+  });
+
+  it('s’écrit si le texte est le même, ou si le traducteur ne sait pas encore le dire', async () => {
+    const same = makeService({ post: storyOf() });
+    await same.service.handleTranslationCompleted({ ...arrival, sourceVersion: storyTextVersion('Bonjour') });
+    await same.service.handleTranslationCompleted(arrival);
+    expect(same.prisma.$runCommandRaw).toHaveBeenCalledTimes(2);
   });
 });

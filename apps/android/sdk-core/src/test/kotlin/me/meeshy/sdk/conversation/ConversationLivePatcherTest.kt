@@ -14,6 +14,8 @@ import kotlinx.serialization.encodeToString
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.entity.SyncMetaEntity
 import me.meeshy.core.database.entity.ConversationEntity
+import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
+import me.meeshy.sdk.e2ee.InMemoryEndToEndRegimeLedger
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiConversationLastMessage
 import me.meeshy.sdk.model.ApiMessage
@@ -59,7 +61,7 @@ class ConversationLivePatcherTest {
         db.close()
     }
 
-    private fun patcher(api: ConversationApi = mockk(), me: String = "me"): ConversationLivePatcher {
+    private fun patcher(api: ConversationApi = mockk(), me: String = "me", regime: EndToEndRegimeLedger = EndToEndRegimeLedger.None): ConversationLivePatcher {
         val session = mockk<SessionRepository> {
             every { currentUser } returns MutableStateFlow(MeeshyUser(id = me, username = me, systemLanguage = "fr"))
         }
@@ -72,6 +74,7 @@ class ConversationLivePatcherTest {
             readerLabel = object : ReaderLabelProvider {
                 override fun youLabel(): String = "Vous"
             },
+            regime = regime,
         )
     }
 
@@ -88,6 +91,9 @@ class ConversationLivePatcherTest {
             ),
         )
     }
+
+    private suspend fun seedMessages(vararg messages: ApiMessage) =
+        db.messageDao().upsertAll(messages.map { MessageEntityFactory.cached(it, cachedAt = 1L) })
 
     private suspend fun stored(id: String): ApiConversation? =
         db.conversationDao().find(id)?.let { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }
@@ -196,6 +202,20 @@ class ConversationLivePatcherTest {
     }
 
     @Test
+    fun `a discovered conversation served without a mode is known to be clear, an encrypted one is not`() = runTest {
+        for ((mode, isClear) in listOf(null to true, "server" to true, "e2ee" to false)) {
+            val id = "c-$mode"
+            val api = mockk<ConversationApi>()
+            coEvery { api.getById(id) } returns ApiResponse(success = true, data = ApiConversation(id = id, encryptionMode = mode))
+            val regime = InMemoryEndToEndRegimeLedger()
+
+            patcher(api, regime = regime).discover(id)
+
+            assertThat(regime.isClearConfirmed(id)).isEqualTo(isClear)
+        }
+    }
+
+    @Test
     fun `a push of an unrelated type discovers nothing`() = runTest {
         val api = mockk<ConversationApi>()
 
@@ -282,29 +302,62 @@ class ConversationLivePatcherTest {
         assertThat(stored("c1")!!.lastMessage?.id).isEqualTo("m1")
     }
 
+    /** #26658 — la suppression du dernier message ne coûte aucune requête : l'aperçu revient au précédent tenu en cache. */
     @Test
-    fun `deleting the last message reverts the row to the previous message served`() = runTest {
+    fun `deleting the last message reverts the row to the previous message in cache, without a request`() = runTest {
         val api = mockk<ConversationApi>()
-        val previous = group().copy(
-            lastMessage = ApiConversationLastMessage(id = "m0", content = "avant", senderName = "Carol", createdAt = "2026-10-01T09:00:00.000Z"),
-        )
-        coEvery { api.getById("c1") } returns ApiResponse(success = true, data = previous)
         seed(group())
+        seedMessages(incoming(id = "m0", createdAt = "2026-10-01T09:00:00.000Z", sender = "carol"), incoming(id = "m1", createdAt = "2026-10-01T10:00:00.000Z"))
 
         patcher(api).applyDeleted(MessageDeletedEvent(messageId = "m1", conversationId = "c1"))
 
         val last = stored("c1")!!.lastMessage!!
         assertThat(last.id).isEqualTo("m0")
         assertThat(last.senderName).isEqualTo("Carol")
+        coVerify(exactly = 0) { api.getById(any()) }
+    }
+
+    @Test
+    fun `the previous message is never a deleted one, an expired one or a failed send`() = runTest {
+        seed(group())
+        seedMessages(
+            incoming(id = "ok", createdAt = "2026-10-01T06:00:00.000Z"),
+            incoming(id = "expired", createdAt = "2026-10-01T08:00:00.000Z").copy(expiresAt = "2026-10-01T08:30:00.000Z"),
+            incoming(id = "deleted", createdAt = "2026-10-01T09:00:00.000Z").copy(deletedAt = "2026-10-01T09:30:00.000Z"),
+        )
+        val failed = incoming(id = "cid_failed", createdAt = "2026-10-01T09:45:00.000Z")
+        db.messageDao().upsertAll(listOf(MessageEntityFactory.local(failed, cachedAt = 1L, state = LocalSendState.FAILED)))
+
+        patcher().applyDeleted(MessageDeletedEvent(messageId = "m1", conversationId = "c1"))
+
+        assertThat(stored("c1")!!.lastMessage?.id).isEqualTo("ok")
+    }
+
+    @Test
+    fun `the preview the server recomputes replaces the one read from the cache, even an older one`() = runTest {
+        seed(group())
+        seedMessages(incoming(id = "m0", createdAt = "2026-10-01T09:00:00.000Z", sender = "carol"))
+        val patcher = patcher()
+        patcher.applyDeleted(MessageDeletedEvent(messageId = "m1", conversationId = "c1"))
+
+        patcher.applyUpdated(
+            ConversationUpdatedSocketEvent(
+                conversationId = "c1",
+                lastMessageId = PreviewFieldUpdate.Replaced("served"),
+                lastMessageAt = "2026-10-01T08:00:00.000Z",
+                lastMessagePreview = "avant",
+                previewRecalculated = true,
+            ),
+        )
+
+        assertThat(stored("c1")!!.lastMessage?.id).isEqualTo("served")
     }
 
     @Test
     fun `deleting the last message with no replacement known empties the preview`() = runTest {
-        val api = mockk<ConversationApi>()
-        coEvery { api.getById("c1") } throws java.io.IOException("offline")
         seed(group())
 
-        patcher(api).applyDeleted(MessageDeletedEvent(messageId = "m1", conversationId = "c1"))
+        patcher().applyDeleted(MessageDeletedEvent(messageId = "m1", conversationId = "c1"))
 
         assertThat(stored("c1")!!.lastMessage).isNull()
     }

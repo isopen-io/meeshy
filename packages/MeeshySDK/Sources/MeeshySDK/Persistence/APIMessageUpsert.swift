@@ -111,7 +111,8 @@ enum APIMessageUpsert {
         let settled: MessageRecord
         if let existing = try existingRecord(for: api, in: db) {
             let updated = merged(
-                existing, api: api, columns: incoming, reply: reply, pending: pending, conversationSealed: conversationSealed
+                existing, api: api, columns: incoming, reply: reply, pending: pending, conversationSealed: conversationSealed,
+                tombstoneStands: try MessageTombstone.stands(existing, against: api, in: db)
             )
             let written = try persistMerged(updated, before: existing, api: api, in: db)
             changedConversationId = written ? api.conversationId : nil

@@ -87,7 +87,6 @@ const renderRow = (message: Message, group: boolean) =>
       viewerId="u-viewer"
       ephemeralDeadline={{ state: 'none' }}
       onJumpToMessage={() => {}}
-      onPickLanguage={() => {}}
       group={group}
     />,
   );

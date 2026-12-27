@@ -152,6 +152,8 @@ public struct APIConversationPreferences: Codable, Sendable {
     /// Le fond et l'accent personnels (#10631) — additif : un ancien serveur
     /// ne le sert pas, un nouveau le sert au seul lecteur.
     public var appearance: ConversationAppearance?
+    /// Additif (#26312) : absent d'un ancien serveur, et alors « comme le réglage général ».
+    public var translationDisplay: String?
     /// Monotonic version for optimistic-concurrency resolution
     /// (`incoming.version <= local -> drop`). Populated by the gateway
     /// in Phase 1 of the unification refactor. Optional for backward
@@ -184,8 +186,10 @@ public struct APIConversationPreferences: Codable, Sendable {
         conversationId: String? = nil,
         orderInCategory: Int? = nil,
         updatedAt: Date? = nil,
-        clearHistoryBefore: Date? = nil
+        clearHistoryBefore: Date? = nil,
+        translationDisplay: String? = nil
     ) {
+        self.translationDisplay = translationDisplay
         self.isPinned = isPinned
         self.isMuted = isMuted
         self.isArchived = isArchived

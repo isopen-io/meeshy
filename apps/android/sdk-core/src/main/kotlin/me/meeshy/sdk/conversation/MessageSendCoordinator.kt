@@ -18,6 +18,7 @@ import me.meeshy.sdk.media.PendingMediaPreviewing
 import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.model.ConversationWriteRestriction
 import me.meeshy.sdk.media.MediaLoss
+import me.meeshy.sdk.media.MediaOnlineOnly
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiMessageSender
@@ -301,11 +302,12 @@ internal class MessageSendCoordinator(
      * The outbox exhausted its retries — surface the bubble as retryable. A send refused because a media's
      * location cannot be removed ([MediaLocationRefusal], #13550), or whose media was lost on the device ([MediaLoss], #13554),
      * keeps that reason on the bubble, which says it. So does a send refused for its attachment right ([AttachmentRightRefusal],
-     * #16053) — but that bubble stays retryable by hand: the right may come.
+     * #16053) or a Kernel piece cut on its way ([MediaOnlineOnly], #26549) — but those bubbles stay retryable by hand: the
+     * right may come, the network too.
      */
     suspend fun markSendFailed(cmid: String, reason: String? = null) {
         val row = messageDao.find(cmid)
-        if (row == null || !(isDefinitive(reason) || AttachmentRightRefusal.isReason(reason))) {
+        if (row == null || !(isDefinitive(reason) || AttachmentRightRefusal.isReason(reason) || MediaOnlineOnly.isReason(reason))) {
             messageDao.updateSendState(cmid, LocalSendState.FAILED.name)
             return
         }
@@ -317,7 +319,8 @@ internal class MessageSendCoordinator(
      * revives its outbox row (or re-enqueues from the cached payload when the
      * row is gone). A bubble refused for its location, or whose media was lost (#13554), is never retried — the same bytes would be refused
      * again: the tap REMOVES it (bubble and outbox row), so the author can pick another file (#13550). Its exhausted uploads are
-     * revived with it (#13820): a bubble that gave up waiting for its conversation's mode resends its kept bytes.
+     * revived with it (#13820): a bubble that gave up waiting for its conversation's mode resends its kept bytes. The new try
+     * forgets why the last one failed: the bubble never gives an old reason for a new failure.
      */
     suspend fun retrySend(cmid: String) {
         val row = messageDao.find(cmid) ?: return
@@ -326,7 +329,7 @@ internal class MessageSendCoordinator(
             dropBubble(cmid)
             return
         }
-        messageDao.updateSendState(cmid, LocalSendState.SENDING.name)
+        messageDao.recordSendAttempt(cmid, LocalSendState.SENDING.name, row.retryCount, null)
         if (outboxRepository.retryWithPrerequisites(cmid)) return
         val message = MeeshyApi.json.decodeFromString<ApiMessage>(row.payload)
         val trace = SendTrace.read(message)

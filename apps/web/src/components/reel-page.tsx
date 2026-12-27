@@ -572,6 +572,7 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
               {model.text !== undefined ? (
                 <ReelCaption
                   text={model.text}
+                  translatable={model.translatable}
                   mentions={model.validatedMentions}
                   language={language}
                   expandable

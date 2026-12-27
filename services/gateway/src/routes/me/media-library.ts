@@ -9,7 +9,8 @@
  *
  * La COPIE d'une story d'un autre (`snapshotAuthorId`) est rangée sous
  * l'appelant : son origine porte `copiesEphemeralSource`, l'identifiant de
- * l'auteur d'origine ne part jamais. Le client ne l'offre pas au Kernel.
+ * l'auteur d'origine ne part jamais. Toute autre origine le nie en clair : un
+ * client n'offre au Kernel que ce qui dit `false`.
  *
  * Écran P4 : chaque origine porte l'EXTRAIT du texte de sa publication (le
  * titre de sa section), et `q` ne garde que les publications de l'appelant
@@ -104,7 +105,7 @@ export default async function mediaLibraryMeRoutes(fastify: FastifyInstance) {
             mediaIndex: index,
             mediaCount: post.media.length,
             ...(excerpt ? { excerpt } : {}),
-            ...(isCopy ? { copiesEphemeralSource: true } : {}),
+            copiesEphemeralSource: isCopy,
           },
         }));
       });

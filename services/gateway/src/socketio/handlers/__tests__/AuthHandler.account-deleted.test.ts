@@ -18,6 +18,7 @@ import type { StatusService } from '../../../services/StatusService';
 const socketDe = (): Socket =>
   ({
     id: 'socket-10264',
+    connected: true,
     handshake: { auth: { token: 'jwt' }, headers: {} },
     emit: jest.fn(),
     join: jest.fn(),

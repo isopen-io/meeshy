@@ -687,6 +687,8 @@ private struct NotificationEnvelopeMessageList: View {
 
     var body: some View {
         switch LentilleReadingModeContext.listEnvelopeFace(for: conversation) {
+        case .summary where LivingSummaryAssembly.hasNothingToSummarize(state.messages):
+            messages(of: conversation, state: state, mode: .script)
         case .summary:
             summary(of: conversation, state: state)
         case .messages(let mode):

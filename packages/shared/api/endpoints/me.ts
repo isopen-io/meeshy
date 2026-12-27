@@ -15,6 +15,15 @@
 /** GET · POST /api/v1/me/account/deletion */
 export const accountDeletion = '/api/v1/me/account/deletion';
 
+/** GET · PUT /api/v1/me/agent */
+export const agent = '/api/v1/me/agent';
+
+/** POST /api/v1/me/agent/forget */
+export const agentForget = '/api/v1/me/agent/forget';
+
+/** PATCH /api/v1/me/agent/settings */
+export const agentSettings = '/api/v1/me/agent/settings';
+
 /** PUT /api/v1/me/birth-date */
 export const birthDate = '/api/v1/me/birth-date';
 
@@ -80,6 +89,9 @@ export const deviceMotionSettings = '/api/v1/me/device/motion/settings';
 
 /** GET · PUT /api/v1/me/device/reachability/settings */
 export const deviceReachabilitySettings = '/api/v1/me/device/reachability/settings';
+
+/** GET /api/v1/me/device/settings */
+export const deviceSettings = '/api/v1/me/device/settings';
 
 /** POST /api/v1/me/device/sleep */
 export const deviceSleep = '/api/v1/me/device/sleep';
@@ -205,6 +217,9 @@ export const healthUnwellSettings = '/api/v1/me/health/unwell/settings';
 /** GET /api/v1/me/kernel */
 export const kernel = '/api/v1/me/kernel';
 
+/** PUT /api/v1/me/kernel/alert-position */
+export const kernelAlertPosition = '/api/v1/me/kernel/alert-position';
+
 /** GET /api/v1/me/kernel/attempts */
 export const kernelAttempts = '/api/v1/me/kernel/attempts';
 
@@ -213,6 +228,9 @@ export const kernelCodeFinish = '/api/v1/me/kernel/code/finish';
 
 /** POST /api/v1/me/kernel/code/start */
 export const kernelCodeStart = '/api/v1/me/kernel/code/start';
+
+/** POST /api/v1/me/kernel/code/trial */
+export const kernelCodeTrial = '/api/v1/me/kernel/code/trial';
 
 /** POST /api/v1/me/kernel/deposit-keys */
 export const kernelDepositKeys = '/api/v1/me/kernel/deposit-keys';
@@ -270,6 +288,9 @@ export const kernelSetupFinish = '/api/v1/me/kernel/setup/finish';
 
 /** POST /api/v1/me/kernel/setup/start */
 export const kernelSetupStart = '/api/v1/me/kernel/setup/start';
+
+/** POST /api/v1/me/kernel/setup/trial */
+export const kernelSetupTrial = '/api/v1/me/kernel/setup/trial';
 
 /** POST /api/v1/me/kernel/unlock/abort */
 export const kernelUnlockAbort = '/api/v1/me/kernel/unlock/abort';

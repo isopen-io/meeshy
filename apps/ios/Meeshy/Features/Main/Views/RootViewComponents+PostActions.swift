@@ -74,7 +74,7 @@ extension ThemedFeedOverlay {
             Task(priority: .utility) {
                 do {
                     let resp = try await PostService.shared.getBookmarks(cursor: nil, limit: 50)
-                    let langs = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+                    let langs = ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)
                     let posts = resp.data.map { $0.toFeedPost(preferredLanguages: langs) }
                     await bestEffort("rootViewComponents.feed.saveBookmarks", category: .cache) { try await CacheCoordinator.shared.feed.save(posts, for: "bookmarks") }
                     await MainActor.run {

@@ -58,6 +58,7 @@ function makeMocks() {
       .mockResolvedValueOnce([{ id: 'part-1' }])  // for messages: participant ids
       .mockResolvedValueOnce(mockParticipations),  // for contacts
     messageFindMany: jest.fn<any>().mockResolvedValue(mockMessages),
+    messageCount: jest.fn<any>().mockResolvedValue(mockMessages.length),
   };
 }
 
@@ -73,7 +74,7 @@ async function buildApp(opts: {
   app.decorate('prisma', {
     user: { findUnique: mocks.userFindUnique },
     participant: { findMany: mocks.participantFindMany },
-    message: { findMany: mocks.messageFindMany },
+    message: { findMany: mocks.messageFindMany, count: mocks.messageCount },
     // Les liens d'adresse (#18863) : un compte qui n'en a aucun.
     trackingLink: { findMany: jest.fn().mockResolvedValue([]) },
     // Les visites du lien de profil (#19206) : aucune, sauf mention contraire.
@@ -228,6 +229,33 @@ describe('GET /export — messages only', () => {
   });
 });
 
+describe('GET /export — plus de messages qu’une page n’en porte (#26460)', () => {
+  const tenThousand = Array.from({ length: 10_000 }, (_, index) => ({ ...mockMessages[0], id: `msg-${index}` }));
+  const heavyAccount = (page: readonly unknown[]) => ({
+    ...makeMocks(),
+    participantFindMany: jest.fn<any>().mockResolvedValue([{ id: 'part-1' }]),
+    messageFindMany: jest.fn<any>().mockResolvedValue(page),
+    messageCount: jest.fn<any>().mockResolvedValue(12_000),
+  });
+
+  it('dit le total, dit qu’il en reste, et dit où reprendre', async () => {
+    const { app } = await buildApp({ mocks: heavyAccount(tenThousand) });
+    const { data } = (await app.inject({ method: 'GET', url: '/export?types=messages' })).json();
+    expect(data.messages).toHaveLength(10_000);
+    expect(data).toMatchObject({ messagesCount: 12_000, messagesHasMore: true, messagesNextOffset: 10_000 });
+    await app.close();
+  });
+
+  it('reprend où la page précédente s’arrête, et dit que c’est la dernière', async () => {
+    const mocks = heavyAccount(tenThousand.slice(0, 2_000));
+    const { app } = await buildApp({ mocks });
+    const { data } = (await app.inject({ method: 'GET', url: '/export?types=messages&offset=10000' })).json();
+    expect(mocks.messageFindMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 10_000 }));
+    expect(data).toMatchObject({ messagesCount: 12_000, messagesHasMore: false, messagesNextOffset: null });
+    await app.close();
+  });
+});
+
 describe('GET /export — contacts only', () => {
   it('returns 200 and calls participant findMany with isActive', async () => {
     const mocks = {
@@ -240,6 +268,44 @@ describe('GET /export — contacts only', () => {
     expect(mocks.participantFindMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ isActive: true }) })
     );
+    await app.close();
+  });
+});
+
+describe('GET /export — plus de conversations qu’une page n’en porte (#26460)', () => {
+  const seat = (index: number) => ({ ...mockParticipations[0], conversationId: `conv-${index}` });
+  const appWith = async (page: readonly unknown[], total: number) => {
+    const mocks = { ...makeMocks(), participantFindMany: jest.fn<any>().mockResolvedValue(page) };
+    const { app } = await buildApp({ mocks });
+    const participantCount = jest.fn<any>().mockResolvedValue(total);
+    Object.assign((app as any).prisma.participant, { count: participantCount });
+    return { app, mocks, participantCount };
+  };
+
+  it('dit le total, dit qu’il en reste, et dit où reprendre', async () => {
+    const { app } = await appWith(Array.from({ length: 10_000 }, (_, index) => seat(index)), 10_400);
+    const { data } = (await app.inject({ method: 'GET', url: '/export?types=contacts' })).json();
+    expect(data.contacts).toHaveLength(10_000);
+    expect(data).toMatchObject({ contactsCount: 10_400, contactsHasMore: true, contactsNextOffset: 10_000 });
+    await app.close();
+  });
+
+  it('reprend où la page précédente s’arrête, et dit que c’est la dernière', async () => {
+    const { app, mocks } = await appWith([seat(10_000)], 10_001);
+    const { data } = (await app.inject({ method: 'GET', url: '/export?types=contacts&offset=10000' })).json();
+    expect(mocks.participantFindMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 10_000, take: 10_000 }));
+    expect(data).toMatchObject({ contactsCount: 10_001, contactsHasMore: false, contactsNextOffset: null });
+    await app.close();
+  });
+
+  it('rend à un compte ordinaire la section qu’il recevait, sans lecture de plus', async () => {
+    const { app, participantCount } = await appWith(mockParticipations, 0);
+    const { data } = (await app.inject({ method: 'GET', url: '/export?types=contacts' })).json();
+    expect(data).toMatchObject({
+      contacts: [{ conversationId: 'conv-1', conversationName: 'Work Chat', conversationType: 'group', role: 'member', joinedAt: '2024-01-15T00:00:00.000Z', participants: [{ displayName: 'Bob', type: 'user' }] }],
+      contactsCount: 1, contactsHasMore: false, contactsNextOffset: null,
+    });
+    expect(participantCount).not.toHaveBeenCalled();
     await app.close();
   });
 });

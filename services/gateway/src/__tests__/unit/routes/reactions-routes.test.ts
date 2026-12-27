@@ -991,6 +991,12 @@ describe('reactionRoutes', () => {
       userReactions: [],
     };
 
+    const messageAdmettant = (participants: { id: string }[]) => ({
+      id: MESSAGE_ID, conversationId: CONV_ID, createdAt: new Date('2026-10-01T00:00:00.000Z'), conversation: { participants },
+    });
+    const callerWhereOf = (fastify: any) =>
+      fastify.prisma.message.findUnique.mock.calls[0][0].include.conversation.select.participants.where;
+
     function makeMessageWithParticipants(participantOverrides: any[] = []) {
       return {
         id: MESSAGE_ID,
@@ -1040,19 +1046,13 @@ describe('reactionRoutes', () => {
       const { fastify, reply } = setup();
       const handler = getHandler(fastify, 'GET', '/reactions/:messageId');
 
-      const otherUserId = '507f1f77bcf86cd799439099';
-      fastify.prisma.message.findUnique.mockResolvedValue({
-        id: MESSAGE_ID,
-        conversationId: CONV_ID,
-        createdAt: new Date('2026-10-01T00:00:00.000Z'),
-        conversation: {
-          participants: [{ id: 'other-part', userId: otherUserId, isActive: true }],
-        },
-      });
+      // La base ne rend que la ligne de l'APPELANT : un non-membre n'en a pas.
+      fastify.prisma.message.findUnique.mockResolvedValue(messageAdmettant([]));
 
       const req = makeRequest({ params: { messageId: MESSAGE_ID } });
       await handler(req, reply);
 
+      expect(callerWhereOf(fastify)).toEqual({ id: PARTICIPANT_ID, ...PARTICIPATION_VIVANTE });
       expect(mockSendForbidden).toHaveBeenCalledWith(reply, 'Access denied to this conversation');
       expect(reply.statusCode).toBe(403);
     });
@@ -1095,15 +1095,7 @@ describe('reactionRoutes', () => {
       const { fastify, reply } = setup();
       const handler = getHandler(fastify, 'GET', '/reactions/:messageId');
 
-      const otherParticipantId = '507f1f77bcf86cd799439066';
-      fastify.prisma.message.findUnique.mockResolvedValue({
-        id: MESSAGE_ID,
-        conversationId: CONV_ID,
-        createdAt: new Date('2026-10-01T00:00:00.000Z'),
-        conversation: {
-          participants: [{ id: otherParticipantId, userId: null, isActive: true }],
-        },
-      });
+      fastify.prisma.message.findUnique.mockResolvedValue(messageAdmettant([]));
 
       const req = makeRequest({
         params: { messageId: MESSAGE_ID },
@@ -1124,8 +1116,7 @@ describe('reactionRoutes', () => {
       const handler = getHandler(fastify, 'GET', '/reactions/:messageId');
 
       const dbParticipantId = '507f1f77bcf86cd799439055';
-      fastify.prisma.message.findUnique.mockResolvedValue(makeMessageWithParticipants());
-      fastify.prisma.participant.findFirst.mockResolvedValue({ ...OPEN_HISTORY_READER, id: dbParticipantId });
+      fastify.prisma.message.findUnique.mockResolvedValue(messageAdmettant([{ id: dbParticipantId }]));
       mockGetMessageReactions.mockResolvedValue(reactionsResult);
 
       const req = makeRequest({
@@ -1134,10 +1125,7 @@ describe('reactionRoutes', () => {
       });
       await handler(req, reply);
 
-      expect(fastify.prisma.participant.findFirst).toHaveBeenCalledWith({
-        where: { userId: USER_ID, conversationId: CONV_ID, ...PARTICIPATION_VIVANTE },
-        select: { id: true },
-      });
+      expect(callerWhereOf(fastify)).toEqual({ userId: USER_ID, ...PARTICIPATION_VIVANTE });
       expect(mockGetMessageReactions).toHaveBeenCalledWith({
         messageId: MESSAGE_ID,
         currentParticipantId: dbParticipantId,

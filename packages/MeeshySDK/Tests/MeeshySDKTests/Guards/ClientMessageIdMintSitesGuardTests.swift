@@ -126,10 +126,25 @@ final class ClientMessageIdMintSitesGuardTests: XCTestCase {
             contentsOf: repoRoot().appendingPathComponent("apps/ios/Meeshy/Features/Main/Views/ThreadView.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(source.contains("replyDispatcher.submit(text, composition: replyComposition)"),
-                      "la réponse part par la composition retenue")
+        XCTAssertTrue(Self.submitsThroughItsComposition(source), "la réponse part par la composition retenue")
         XCTAssertFalse(source.contains("replyDispatcher.dispatch("),
                        "la vue n'émet pas à côté de sa composition")
+    }
+
+    /// L'appel du fil se lit à ce qu'il TIENT — le texte, et LA composition retenue —, pas à sa forme : un argument
+    /// de plus (la langue confirmée, #26317) ou un retour à la ligne ne le font pas disparaître.
+    func test_leDetecteurDeLaReponseDuFilNeLitQueSaComposition() {
+        let recognised = [
+            "replyDispatcher.submit(text, composition: replyComposition)",
+            "replyDispatcher.submit(text, language: answered ?? declared,\n    composition: replyComposition) { key in",
+        ]
+        let refused = [
+            "replyDispatcher.submit(text, language: declared)",
+            "replyDispatcher.submit(text, composition: ComposedMessageSubmitter())",
+            "replyDispatcher.submit(text, language: declared, composition: anotherComposition)",
+        ]
+        recognised.forEach { XCTAssertTrue(Self.submitsThroughItsComposition($0), $0) }
+        refused.forEach { XCTAssertFalse(Self.submitsThroughItsComposition($0), $0) }
     }
 
     /// Le salut de l'onboarding : « Réessayer » renvoyait sous une clé neuve.
@@ -166,6 +181,12 @@ final class ClientMessageIdMintSitesGuardTests: XCTestCase {
             .reduce(0) { $0 + $1.source.split(separator: "\n", omittingEmptySubsequences: false).count }
         XCTAssertGreaterThan(sdkLines, 500, "le balayage ne lit pas le SDK : le détecteur est aveugle")
         XCTAssertGreaterThan(appLines, 500, "le balayage ne lit pas l'app : le détecteur est aveugle")
+    }
+
+    private static let threadReplySubmission = #"replyDispatcher\.submit\(text,[^()]*\bcomposition:\s*replyComposition\)"#
+
+    static func submitsThroughItsComposition(_ source: String) -> Bool {
+        source.range(of: threadReplySubmission, options: .regularExpression) != nil
     }
 
     static func mints(_ line: String) -> Bool {

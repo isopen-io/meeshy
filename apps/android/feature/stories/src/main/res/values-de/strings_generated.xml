@@ -83,6 +83,7 @@
     <string name="composer_media_from_files">Aus Dateien</string>
     <string name="composer_media_from_library">Fotomediathek</string>
     <string name="composer_more_addSlide">Folie hinzufügen</string>
+    <string name="composer_more_allowKeeping">Behalten im Kernel erlauben</string>
     <string name="composer_more_background">Hintergrund</string>
     <string name="composer_more_clear_all">Alles löschen</string>
     <string name="composer_more_legend">Bildunterschrift</string>
@@ -236,7 +237,6 @@
     <string name="stories_action_send">Senden</string>
     <string name="stories_action_share">Teilen</string>
     <string name="stories_action_sound">Ton</string>
-    <string name="stories_action_translations">Übersetzungen</string>
     <string name="stories_action_unbookmark">Aus Lesezeichen entfernen</string>
     <string name="stories_action_views">Aufrufe</string>
     <string name="stories_add">Hinzufügen</string>
@@ -335,7 +335,6 @@
     <string name="stories_scene_overflow_menu">Weitere Optionen</string>
     <string name="stories_scene_overflow_save">Sichern</string>
     <string name="stories_scene_overflow_share">Weiterleiten</string>
-    <string name="stories_translated">Übersetzung verfügbar</string>
     <string name="stories_tray_add_story">Story hinzufügen</string>
     <string name="stories_tray_manage">Meine Storys verwalten</string>
     <string name="stories_tray_view_my_story">Meine Story ansehen</string>
@@ -426,11 +425,6 @@
     <string name="story_group_intro_offline">Offline</string>
     <string name="story_group_intro_online">Online</string>
     <string name="story_group_intro_skip_hint">Zum Überspringen zur Story tippen</string>
-    <string name="story_language_close">Schließen</string>
-    <string name="story_language_original">Original</string>
-    <string name="story_language_original_hint">Jeder Text in seiner Sprache</string>
-    <string name="story_language_retranslate">Erneut übersetzen</string>
-    <string name="story_language_title">Sprachen</string>
     <string name="story_language_translate">Übersetzen</string>
     <string name="story_media_accessibility">Barrierefreiheit</string>
     <string name="story_media_alt_a11yHint">Beschreibt dieses Medium für Personen, die VoiceOver nutzen.</string>

@@ -11,7 +11,6 @@ import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import me.meeshy.app.contacts.circles.MAP_COMPACT_ACTION_BADGE_TAG
 import me.meeshy.app.contacts.circles.PersonCardTile
 import me.meeshy.sdk.model.relation.BringAvailability
 import me.meeshy.sdk.model.relation.BringSent
@@ -21,6 +20,7 @@ import me.meeshy.sdk.model.relation.RelationShareGrant
 import me.meeshy.sdk.model.relation.RelationSubscription
 import me.meeshy.sdk.relation.BringGateway
 import me.meeshy.sdk.relation.BringSendOutcome
+import me.meeshy.ui.component.kit.MEESHY_LABELED_ACTION_BADGE_TAG
 import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -79,7 +79,7 @@ class PersonCardBringTileTest {
         assertThat(tile).isNull()
     }
 
-    private fun badges() = compose.onAllNodesWithTag(MAP_COMPACT_ACTION_BADGE_TAG, useUnmergedTree = true).fetchSemanticsNodes()
+    private fun badges() = compose.onAllNodesWithTag(MEESHY_LABELED_ACTION_BADGE_TAG, useUnmergedTree = true).fetchSemanticsNodes()
 
     @Test
     fun `la tuile offerte n ecrit plus le compte, la voix le garde (#24076)`() {
@@ -98,6 +98,15 @@ class PersonCardBringTileTest {
         show(Gateway(BringAvailability("u2", available = true, perDay = 3, remainingToday = 1)))
 
         assertThat(badges()).hasSize(1)
+    }
+
+    @Test
+    fun `la pastille du dernier Bring se dit par le compte, une seule fois (#26590)`() {
+        show(Gateway(BringAvailability("u2", available = true, perDay = 3, remainingToday = 1)))
+
+        val state = compose.onNodeWithTag(PROFILE_BRING_SEND_TAG).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertThat(state).contains("1")
+        assertThat(state).doesNotContain(", ")
     }
 
     @Test

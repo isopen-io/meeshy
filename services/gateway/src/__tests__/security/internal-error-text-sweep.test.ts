@@ -91,6 +91,12 @@ const TEXTES_NON_LITTERAUX: ReadonlyArray<{ readonly cle: string; readonly raiso
       "« Erreur lors de la vérification. ».",
   },
   {
+    cle: "routes/call-error-reply.ts|error|fallback",
+    raison:
+      "`sendCallError` ne sert le texte de l'erreur que derrière un code déclaré, donc hors du 500. " +
+      "Ici c'est le message de repli, une chaîne littérale écrite par chacun des six appelants (`calls-lifecycle.ts`, `calls-consultation.ts`).",
+  },
+  {
     cle: "routes/conversations/receipts.ts|error|servi",
     raison:
       "`servi` est un paramètre de `guarded()`, le `try/catch` des SEPT portes d'accusé écrit " +
@@ -101,15 +107,6 @@ const TEXTES_NON_LITTERAUX: ReadonlyArray<{ readonly cle: string; readonly raiso
     raison:
       '`internalErrorMessage` est un champ de la fabrique `packRouteGuard`, déclaré ' +
       '`readonly … : string` et alimenté par un littéral chez chacun de ses appelants.',
-  },
-  {
-    cle:
-      'routes/translation.ts|message|`Translation service test failed - no result available ' +
-      '(messageId: ${handleResult.messageId})`',
-    raison:
-      "Un gabarit INTERPOLÉ, donc rapporté : le balayage ne juge pas ce qu'une interpolation " +
-      "transporte. Ici elle transporte l'identifiant du message que l'appelant vient lui-même " +
-      "de faire créer par sa requête — aucune exception n'y entre.",
   },
   {
     cle: 'routes/voice/analysis.ts|error|error.code',

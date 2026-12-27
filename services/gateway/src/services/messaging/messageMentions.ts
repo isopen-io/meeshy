@@ -1,13 +1,12 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { MentionParticipant } from '@meeshy/shared/utils/mention-parser';
-import { participationEstVivante } from '../../routes/conversations/utils/access-control';
 import { MAX_MENTIONS_PER_MESSAGE } from '../../validation/mention-list.js';
 import { protectedPreview } from '../notifications/notification-preview';
 import { messageReadership, blockedReaderKeys } from '../../socketio/editedAudience';
 import { deadReplyReaders, type SealedQuoteAudience } from '../../socketio/quotedEphemeralAudience';
 import { MENTION_RECIPIENT_SELECT, withheldMentionRecipients } from './mentionRecipients';
 import { departedAccountUserIds } from './departedAccounts';
-import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE, participationEstVivante } from '@meeshy/shared/utils/participation-vivante';
 
 /**
  * Le masque servi quand la relecture des drapeaux ne conclut pas — message

@@ -1,0 +1,74 @@
+import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
+
+import { apiDeps } from '../api/deps';
+import { sessionIdentityKey, sessionStore } from '../api/session';
+import type { SavableMedia } from '../media/save-piece';
+
+import { createKernelAvailability } from './kernel-availability';
+import type { KernelLinkTarget } from './kernel-kept';
+
+export type KernelOfferDeps = {
+  /** Le compte INSCRIT, ou `null` : un invité n'a pas de Kernel. */
+  readonly account: () => string | null;
+  readonly canHold: () => boolean;
+  /** `keepsLinks` : cette passerelle sait garder le lien d'une publication ou d'une communauté. */
+  readonly ask: () => Promise<{ readonly ok: boolean; readonly status?: number | undefined; readonly keepsLinks?: boolean }>;
+  readonly now?: () => number;
+};
+
+/**
+ * « Ajouter au Kernel » ne se montre que devant une passerelle CONNUE pour le servir (#22601, #22603) : un menu n'attend
+ * pas le réseau. L'écran pose la question en s'ouvrant (`prepare`) ; une route absente se retient, une panne se redemande.
+ * Module léger : le coffre et son moteur ne se chargent qu'au geste.
+ */
+export function createKernelOffer({ account, canHold, ask, now }: KernelOfferDeps) {
+  const availability = createKernelAvailability(now);
+  let isServed = false;
+  let servesLinks = false;
+  let asking: Promise<void> | null = null;
+  const settle = async (): Promise<void> => {
+    const answer = await ask().catch(() => ({ ok: false, status: undefined, keepsLinks: false }));
+    if (answer.ok) {
+      isServed = true;
+      servesLinks = answer.keepsLinks === true;
+    } else if (answer.status === 404) availability.learnAbsent();
+  };
+  const isOffered = (): boolean => isServed && account() !== null && canHold();
+  return {
+    isOffered,
+    keepsLinks: (): boolean => servesLinks && isOffered(),
+    prepare(): Promise<void> {
+      if (isServed || account() === null || !canHold() || availability.isAbsent()) return Promise.resolve();
+      asking ??= settle().finally(() => {
+        asking = null;
+      });
+      return asking;
+    },
+  };
+}
+
+const registeredAccount = (): string | null => {
+  const { session } = sessionStore.getState();
+  return session.status === 'authenticated' ? sessionIdentityKey(session) : null;
+};
+
+export const kernelOffer = createKernelOffer({
+  account: registeredAccount,
+  canHold: () => apiDeps.source === 'gateway' && globalThis.crypto?.subtle !== undefined,
+  ask: async () => {
+    const answer = await apiDeps.transport.request<{ readonly supportedFolders?: unknown } | undefined>({ method: 'GET', path: meEndpoints.kernel });
+    if (!answer.ok) return answer;
+    const folders = answer.data?.supportedFolders;
+    return { ok: true, keepsLinks: Array.isArray(folders) && folders.includes('KEPT') };
+  },
+});
+
+/** Un média, ou le lien d'une publication ou d'une communauté (#26059). */
+export type KernelKeepRequest = { readonly media: SavableMedia } | { readonly link: KernelLinkTarget; readonly title: string };
+
+/** Ouvre la feuille « Ajouter au Kernel ». Le compte se relève AU GESTE : un compte changé pendant le chargement n'en reçoit rien. */
+export const keepInKernel = async (asked: KernelKeepRequest): Promise<void> => {
+  const owner = registeredAccount();
+  const { openKernelKeep } = await import('@/components/kernel/kernel-keep-door');
+  await openKernelKeep(asked, owner);
+};

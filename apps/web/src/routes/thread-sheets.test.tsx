@@ -8,10 +8,14 @@ import { attachmentDefaults, message, translation } from '@/lib/api/fixtures-bas
 import type { Attachment, Message } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadExportCardCatalog } from '@/lib/i18n-export-card-catalog';
+import { loadTranslationSheetCatalog } from '@/lib/i18n-translation-sheet-catalog';
 import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
 import { messageMenuContextOf } from '@/lib/view/message-actions';
 import { closeReactorsSheet, openReactorsSheet, reactorsSheetStore } from '@/lib/view/reactors-sheet-store';
 import { createActMounter } from '@/test-support/act-mount';
+import { translationHostOf } from '@/test-support/message-translation';
+import { chooseContentLanguage, clearTranslationChoices } from '@/lib/translation/choices';
+import { closeTranslationSheet, openTranslationSheet } from '@/lib/translation/sheet-opener';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ThreadMessageSheets, type ThreadSheetsMenu } from './thread-sheets';
@@ -42,10 +46,13 @@ beforeAll(async () => {
     loadInterfaceCatalog('fr'),
     loadMessagePiecesCatalog('fr'),
     loadExportCardCatalog('fr'),
+    loadTranslationSheetCatalog('fr'),
     import('@/components/message-detail-sheet'),
+    import('@/components/message-menu'),
     import('@/components/report-sheet'),
     import('@/components/message-delete-dialog'),
     import('@/components/message-reactors'),
+    import('@/components/message-translation-sheet'),
     import('@/components/reaction-sheet'),
     import('./thread-export-sheet'),
   ]);
@@ -103,7 +110,6 @@ const menuOf = (overrides: Partial<ThreadSheetsMenu> = {}): ThreadSheetsMenu => 
   onMenuAction: () => {},
   onPieceChange: () => {},
   onPieceAction: () => {},
-  onPickLanguage: () => {},
   reactionSheetFor: null,
   setReactionSheetFor: () => {},
   detailFor: null,
@@ -126,13 +132,14 @@ const menuOf = (overrides: Partial<ThreadSheetsMenu> = {}): ThreadSheetsMenu => 
   ...overrides,
 });
 
-const mountSheets = async (menu: ThreadSheetsMenu, messages: readonly Message[]): Promise<HTMLElement> => {
+const mountSheets = async (menu: ThreadSheetsMenu, messages: readonly Message[], { encryptionMode = null }: { readonly encryptionMode?: 'e2ee' | null } = {}): Promise<HTMLElement> => {
   const host = await mounter.mount(
     <QueryClientProvider client={appQueryClient}>
       <ThreadMessageSheets
         messageMenu={menu}
         messages={messages}
-        readerLanguages={['en']}
+        translation={translationHostOf()}
+        encryptionMode={encryptionMode}
         conversationId="c-deploiement"
         viewerId={VIEWER_ID}
         viewerName="Jacques"
@@ -146,13 +153,9 @@ const mountSheets = async (menu: ThreadSheetsMenu, messages: readonly Message[])
   return host;
 };
 
-const languageButton = (host: HTMLElement, label: string): HTMLButtonElement | null =>
-  [...host.querySelectorAll('button')].find((button) => button.textContent?.includes(label) ?? false) ?? null;
-
 /** Des BOOLÉENS, jamais un nœud, sous `expect` : un échec qui imprime un
  * élément happy-dom (graphe cyclique) fige le formateur de `bun test` au lieu
  * de rougir — mesuré en falsifiant ce fichier. */
-const offersLanguage = (host: HTMLElement, label: string): boolean => languageButton(host, label) !== null;
 const has = (host: HTMLElement, selector: string): boolean => host.querySelector(selector) !== null;
 
 describe('ThreadMessageSheets — les feuilles du message (#7429, extrait de routes/thread.tsx)', () => {
@@ -161,7 +164,8 @@ describe('ThreadMessageSheets — les feuilles du message (#7429, extrait de rou
       <ThreadMessageSheets
         messageMenu={menuOf()}
         messages={[]}
-        readerLanguages={['fr']}
+        translation={translationHostOf()}
+        encryptionMode={null}
         conversationId="c-1"
         viewerId={VIEWER_ID}
         viewerName="Jacques"
@@ -178,7 +182,8 @@ describe('ThreadMessageSheets — les feuilles du message (#7429, extrait de rou
       <ThreadMessageSheets
         messageMenu={menuOf({ detailFor: 'ghost' })}
         messages={[]}
-        readerLanguages={['fr']}
+        translation={translationHostOf()}
+        encryptionMode={null}
         conversationId="c-1"
         viewerId={VIEWER_ID}
         viewerName="Jacques"
@@ -190,16 +195,14 @@ describe('ThreadMessageSheets — les feuilles du message (#7429, extrait de rou
     expect(html).toBe('');
   });
 
-  test('la fiche d’un message ORDINAIRE du lecteur porte ses langues ET sa pièce — la moitié positive du différentiel #7580', async () => {
+  test('la fiche d’un message ORDINAIRE du lecteur porte sa pièce — la moitié positive du différentiel #7580', async () => {
     const host = await mountSheets(menuOf({ detailFor: SERVER_MESSAGE_ID }), [ownMessage({ isViewOnce: false })]);
-    expect(offersLanguage(host, 'Français (original)')).toBe(true);
     expect(has(host, `[data-message-receipts-attachment="${ATTACHMENT_ID}"]`)).toBe(true);
   });
 
-  test('la fiche d’une VUE UNIQUE (#7580) ne porte ni langue ni pièce — rien de son contenu', async () => {
+  test('la fiche d’une VUE UNIQUE (#7580) ne porte pas sa pièce — rien de son contenu', async () => {
     const host = await mountSheets(menuOf({ detailFor: SERVER_MESSAGE_ID }), [ownMessage({ isViewOnce: true })]);
     expect(has(host, '[data-message-receipts-title]')).toBe(true);
-    expect(offersLanguage(host, 'Français (original)')).toBe(false);
     expect(has(host, '[data-message-receipts-attachment]')).toBe(false);
   });
 
@@ -226,8 +229,42 @@ describe('ThreadMessageSheets — les feuilles du message (#7429, extrait de rou
 
   test('la fiche d’un message d’AUTRUI n’a pas d’accusé nominatif (delivery nul ⇒ aucun « Infos du message »)', async () => {
     const host = await mountSheets(menuOf({ detailFor: SERVER_MESSAGE_ID }), [ownMessage({ senderId: 'u-other' })]);
-    expect(offersLanguage(host, 'Français (original)')).toBe(true);
     expect(has(host, '[data-message-receipts-title]')).toBe(false);
+  });
+
+  describe('la feuille de traduction (#26314)', () => {
+    afterEach(() => closeTranslationSheet());
+    const sheetOf = async (over: Partial<Message> = {}, options: Parameters<typeof mountSheets>[2] = {}) => {
+      openTranslationSheet(SERVER_MESSAGE_ID);
+      const host = await mountSheets(menuOf(), [ownMessage({ attachments: [], ...over })], options);
+      await mounter.settle();
+      return host.ownerDocument.querySelector<HTMLElement>('[data-translation-sheet]');
+    };
+
+    test('ouverte sur un message, elle montre l’original et les versions prêtes', async () => {
+      const sheet = await sheetOf();
+      const stateOf = (language: string) => sheet?.querySelector(`[data-language="${language}"]`)?.getAttribute('data-translation-row') ?? null;
+      expect([stateOf('fr'), stateOf('en')]).toEqual(['original', 'available']);
+    });
+
+    test('« Traduction incorrecte » paraît sous une traduction affichée, jamais sous l’original ni sous un message chiffré (#26319)', async () => {
+      const mayReport = async (encryptionMode: 'e2ee' | null = null) => {
+        const sheet = await sheetOf({}, { encryptionMode });
+        const offered = sheet?.querySelector('[data-translation-report]') != null;
+        await mounter.unmountAll();
+        return offered;
+      };
+      expect(await mayReport()).toBe(false);
+      chooseContentLanguage(SERVER_MESSAGE_ID, 'en');
+      expect([await mayReport(), await mayReport('e2ee')]).toEqual([true, false]);
+      clearTranslationChoices();
+    });
+
+    test('elle ne s’ouvre jamais sur un message protégé ou supprimé', async () => {
+      expect((await sheetOf({ isViewOnce: true })) === null).toBe(true);
+      expect((await sheetOf({ isBlurred: true })) === null).toBe(true);
+      expect((await sheetOf({ deletedAt: new Date('2026-09-24T10:05:00.000Z') })) === null).toBe(true);
+    });
   });
 
   test('la date de la fiche suit la langue d’INTERFACE, jamais le Prisme du lecteur (#10817)', async () => {
@@ -251,20 +288,6 @@ describe('ThreadMessageSheets — les feuilles du message (#7429, extrait de rou
     } finally {
       document.documentElement.lang = previous;
     }
-  });
-
-  test('choisir une langue depuis la fiche la sert PUIS referme la fiche', async () => {
-    const journal: string[] = [];
-    const host = await mountSheets(
-      menuOf({
-        detailFor: SERVER_MESSAGE_ID,
-        onPickLanguage: (id, code) => journal.push(`pick:${id}:${code}`),
-        setDetailFor: (id) => journal.push(`detail:${String(id)}`),
-      }),
-      [ownMessage()],
-    );
-    await mounter.click(languageButton(host, 'Français (original)'));
-    expect(journal).toEqual([`pick:${SERVER_MESSAGE_ID}:fr`, 'detail:null']);
   });
 
   test('« Plus… » déplie Composer (une photo à composer) ET Imager, qui ouvre l’atelier (#8693)', async () => {
@@ -316,7 +339,6 @@ describe('ThreadMessageSheets — les feuilles du message (#7429, extrait de rou
         menuData: {
           items: [item('forward', 'message.menu.forward')],
           forwardItems: [item('forward', 'message.menu.forward'), item('exportDiscussion', 'message.menu.exportDiscussion')],
-          choices: [],
           subjectLabel: 'Actions',
           canReact: true,
         },
@@ -334,7 +356,7 @@ describe('ThreadMessageSheets — les feuilles du message (#7429, extrait de rou
     await mountSheets(
       menuOf({
         menuTarget: { messageId: SERVER_MESSAGE_ID, element, isMine: true },
-        menuData: { items: [], forwardItems: [], choices: [], subjectLabel: 'Actions', canReact: false },
+        menuData: { items: [], forwardItems: [], subjectLabel: 'Actions', canReact: false },
       }),
       [ownMessage()],
     );

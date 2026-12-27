@@ -105,7 +105,9 @@ data class MessageConsumedEvent(
     val userId: String? = null,
     val participantId: String? = null,
     val byAuthor: Boolean = false,
+    @Serializable(with = ServedCountOrZeroSerializer::class)
     val viewOnceCount: Int = 0,
+    @Serializable(with = ServedCountOrZeroSerializer::class)
     val maxViewOnceCount: Int = 0,
     val isFullyConsumed: Boolean = false,
 ) : SingleConversationSocketEvent

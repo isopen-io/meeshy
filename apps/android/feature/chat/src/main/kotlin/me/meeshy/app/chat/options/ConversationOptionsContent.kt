@@ -123,6 +123,8 @@ private fun OptionsSections(
         OptionsSection(R.string.conversation_options_section_display, MeeshyIcons.Palette, accentColor) {
             ConversationCustomNameField(ui.customNameDraft, accentColor, viewModel::editCustomName)
             SettingsSeparator(accentColor)
+            ConversationTranslationRow(values.translation, accentColor, viewModel::setTranslation)
+            SettingsSeparator(accentColor)
             SettingsRow(
                 icon = MeeshyIcons.StarFilled,
                 title = stringResource(R.string.conversation_options_favorite),

@@ -51,7 +51,7 @@ fun PostSceneExportMenu(
     }
 }
 
-private const val EXPORT_FALLBACK_ACCENT = "6366F1"
+internal const val EXPORT_FALLBACK_ACCENT = "6366F1"
 
 /**
  * L'export d'une scène qu'un geste choisit (#13915) — le média d'une visionneuse de commentaire : la scène est projetée au

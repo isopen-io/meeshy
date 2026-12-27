@@ -25,8 +25,9 @@ import type { CacheStore } from '../CacheStore';
 import { hoistLocationDeep } from '../location/sharedPlace';
 import { viewerPostAudience } from './feedVisibility';
 import { readerSeparatedFrom } from './separatedReader';
-import { postInclude, NOT_DELETED } from './postIncludes';
+import { NOT_DELETED } from './postIncludes';
 import { withMentions, type WireReader } from './postReferences';
+import { postListSelect, withTopComments } from './topComments';
 import { withViewerPostState } from './viewerPostState';
 
 const OBJECT_ID = /^[0-9a-f]{24}$/i;
@@ -117,9 +118,9 @@ async function readableStories(prisma: PrismaClient, params: ReadParams, ids: re
     : { visibility: PostVisibility.PUBLIC };
   const posts = await prisma.post.findMany({
     where: { ...ownerStoriesWhere(params.ownerId, ids), AND: [audience] },
-    select: postInclude,
+    select: postListSelect,
   });
-  const withState = await withViewerPostState(prisma, params.viewerId, posts);
+  const withState = await withViewerPostState(prisma, params.viewerId, await withTopComments(prisma, posts));
   return withState.map((post) => withMentions(hoistLocationDeep(post), served));
 }
 

@@ -25,7 +25,7 @@ struct BubbleProfileLinkCard: View {
             handle: handle,
             service: ProfileLinkCardService.shared,
             performer: LiveProfileLinkCardActions(),
-            prism: ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+            prism: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message)
         ))
     }
 

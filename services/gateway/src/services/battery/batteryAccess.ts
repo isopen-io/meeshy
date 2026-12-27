@@ -26,6 +26,7 @@ import { bloodBundleAcceptedOf, relationPairConsentFor, type PairStoredConsent, 
 import { relationBloodLocked } from '@meeshy/shared/utils/relation-emitter-consent';
 import { teamAccountIds, teamPeerCandidates } from '../relations/teamPeers';
 import { isUsableAccount, ACCOUNT_STATE_SELECT } from '../relations/usableAccount';
+import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 
 export type BatteryDb = PairAccessDb & Pick<PrismaClient, 'relationFeatureSetting'>;
 
@@ -216,13 +217,7 @@ export const formerEmittersFor = (prisma: FormerEmittersDb, readerId: string, sh
  * fin, pour que l'appelant sache que tout n'est pas soldé (#20840, audit).
  */
 export async function settleEach<T>(items: readonly T[], run: (item: T) => Promise<void>): Promise<void> {
-  const failures: unknown[] = [];
-  for (const item of items) {
-    try {
-      await run(item);
-    } catch (error) {
-      failures.push(error);
-    }
-  }
-  if (failures.length > 0) throw failures[0];
+  const outcomes = await settleWithConcurrency(items, 1, run);
+  const failure = outcomes.find((outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected');
+  if (failure) throw failure.reason;
 }

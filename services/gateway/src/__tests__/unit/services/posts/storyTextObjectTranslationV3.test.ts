@@ -312,6 +312,9 @@ describe('PostService.createPost — déclenchement pour un doc v3', () => {
       USER_ID,
     );
 
+    // La traduction part sans retenir la publication : on lui laisse le temps de lire son audience.
+    await new Promise((resolve) => setImmediate(resolve));
+
     expect(translateSpy).toHaveBeenCalledTimes(1);
     expect(translateSpy).toHaveBeenCalledWith(
       expect.objectContaining({

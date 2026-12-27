@@ -20,8 +20,6 @@ import me.meeshy.sdk.model.StoryViewersOutcome
 import me.meeshy.sdk.model.StoryViewersResponse
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.StoryApi
-import me.meeshy.sdk.net.api.StoryTranslationRequest
-import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.outbox.OutboxRepository
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -53,7 +51,7 @@ class StoryRepositoryRestSurfaceTest {
 
     private fun repository(cache: StoryPostCache = StoryPostCache()) = StoryRepository(
         api, db, db.storyDao(), db.syncMetaDao(), OutboxRepository(db, db.outboxDao()),
-        mockk<TranslationApi>(relaxed = true), postCache = cache,
+        postCache = cache,
     )
 
     private fun post(id: String) = ApiPost(id = id, type = "STORY")
@@ -166,18 +164,6 @@ class StoryRepositoryRestSurfaceTest {
 
         coVerify(exactly = 0) { api.deleteWithReason(any(), any()) }
         coVerify(exactly = 1) { api.delete("a") }
-    }
-
-    @Test
-    fun `la traduction force envoie force true et sinon l'omet`() = runTest {
-        val sent = mutableListOf<StoryTranslationRequest>()
-        coEvery { api.requestTranslation("a", capture(sent)) } returns Response.success(body())
-        val repo = repository()
-
-        repo.requestTranslation("a", "fr", force = true)
-        repo.requestTranslation("a", "fr")
-
-        assertThat(sent.map { it.force }).containsExactly(true, null).inOrder()
     }
 
     @Test

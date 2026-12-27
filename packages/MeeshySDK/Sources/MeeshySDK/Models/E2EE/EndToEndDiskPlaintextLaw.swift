@@ -56,10 +56,13 @@ public enum EndToEndDiskPlaintextLaw {
     private static let opaqueMimeType = "application/octet-stream"
 
     /// La forme opaque d'une pièce, quoi qu'elle annonce : pour celles dont on
-    /// sait déjà que le MESSAGE est chiffré de bout en bout.
+    /// sait déjà que le MESSAGE est chiffré de bout en bout. Sa protection, que le
+    /// serveur sert, reste : la perdre rouvrirait au cache ce que l'auteur ferme (#26446).
     static func forcedOpaque(_ attachment: MeeshyMessageAttachment) -> MeeshyMessageAttachment {
         MeeshyMessageAttachment(
             id: attachment.id, messageId: attachment.messageId, mimeType: opaqueMimeType,
+            isViewOnce: attachment.isViewOnce, maxViewOnceCount: attachment.maxViewOnceCount,
+            viewOnceCount: attachment.viewOnceCount, isBlurred: attachment.isBlurred, effectFlags: attachment.effectFlags,
             uploadedBy: attachment.uploadedBy, createdAt: attachment.createdAt,
             isEncrypted: true, encryptionMode: E2EEWire.mode,
             reactionSummary: attachment.reactionSummary, currentUserReactions: attachment.currentUserReactions

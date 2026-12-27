@@ -394,7 +394,7 @@ extension StoryViewModel {
                                                      slideCount: upload.slides.count,
                                                      isRepost: upload.repostOfId != nil),
                 // #10321 — même item, même slide ⇒ même clé : un rejeu après un succès perdu ne republie pas.
-                clientMutationId: ClientMutationId.storySlide(queueItemId: upload.queueId ?? upload.id, slideId: slide.id), originPosition: await PublicationOriginLocator.live.origin()
+                clientMutationId: ClientMutationId.storySlide(queueItemId: upload.queueId ?? upload.id, slideId: slide.id), originPosition: await PublicationOriginLocator.live.origin(), allowKeeping: upload.allowKeeping
             )
 
             newPostIds.append(post.id)
@@ -416,10 +416,10 @@ extension StoryViewModel {
             }
 
             let media = buildFeedMedia(from: post, fallback: uploadResult)
-            let newItem = StoryItem(
-                id: post.id, content: post.content, media: media,
-                storyEffects: updatedEffects, createdAt: post.createdAt, isViewed: true
+            var newItem = StoryItem(
+                id: post.id, content: post.content, media: media, storyEffects: updatedEffects, createdAt: post.createdAt, isViewed: true
             )
+            newItem.originalLanguage = post.originalLanguage
             onPublishedSlide(PublishedSlide(post: post, item: newItem))
             onProgress(Double(slideIdx + 1) * slideShare)
             onPhase(.uploading)

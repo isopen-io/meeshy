@@ -41,14 +41,18 @@ export type ImageVariant = {
 /**
  * #11262 — AVIF variants, stored NEXT TO the WebP ones (never inside
  * `imageVariants`, which older clients read without filtering the format).
- * q60 / effort 4 is a perceptual quality comparable to WebP q78 at a smaller
- * weight (verdict #11247: one perceptual generation, colour profile kept):
+ * q60 is a perceptual quality at least as faithful as WebP q78 (verdict #11247:
+ * one perceptual generation, colour profile kept). Effort 2, not 4 (#26543):
+ * the upload response waits for these variants wherever the media queue does
+ * not take them, and effort 4 spent 22.5 s on a 6 Mpx photo and 38 s on a
+ * 12 Mpx one (staging, 2026-12-26). At 1080 px, effort 2 took 0.5 s instead of
+ * 5.2 s, within 11 % of the weight and still closer to the source than the WebP:
  * the source ICC profile (Display P3 on every recent phone) is KEPT, where the
  * WebP variants convert to sRGB. A source carrying an HDR gain map gets
  * HDR AVIF variants (10-bit BT.2100 PQ, `hdr-avif.ts`, #12290) — or none.
  */
 export const AVIF_VARIANT_QUALITY = 60;
-export const AVIF_VARIANT_EFFORT = 4;
+export const AVIF_VARIANT_EFFORT = 2;
 
 export type AvifImageVariant = {
   readonly width: number;

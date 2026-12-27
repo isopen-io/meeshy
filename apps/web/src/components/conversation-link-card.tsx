@@ -14,7 +14,7 @@ import {
   leaveConversation,
   type ConversationCardDeps,
 } from '@/lib/api/conversation-card';
-import { CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
+import { relistConversations } from '@/lib/api/conversations';
 import { joinLinkAsMember } from '@/lib/api/link-join';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { mediaImageCrossOrigin } from '@/lib/net/api-runtime-cache';
@@ -157,7 +157,7 @@ export function ConversationLinkCard({ target, deps, language, signedIn, account
     }
     queryClient.setQueryData(key, cardWithMembership(card, { isMember: true, conversationId: result.data.conversationId }));
     void queryClient.invalidateQueries(conversationCardsFilter(result.data.conversationId));
-    void queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
+    relistConversations(queryClient);
   };
 
   const leave = async () => {
@@ -175,7 +175,7 @@ export function ConversationLinkCard({ target, deps, language, signedIn, account
       return;
     }
     void queryClient.invalidateQueries(conversationCardsFilter(conversationId));
-    void queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
+    relistConversations(queryClient);
   };
 
   return (

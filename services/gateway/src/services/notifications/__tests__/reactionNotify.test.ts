@@ -174,12 +174,18 @@ describe('notifyReactionRemoved', () => {
   const makeRetracting = () => jest.fn<any>().mockResolvedValue(1);
 
   /**
-   * Le retrait ne résout QUE le réacteur — d'où un double distinct de celui de
-   * l'ajout, dont le `findUnique` sert l'auteur en premier.
+   * `participant.findUnique` répond à la participation DEMANDÉE : confondre l'auteur
+   * et le réacteur se verrait.
    */
-  const makeRemovalPrisma = (reactorParticipant: { userId: string } | null = { userId: 'user-reactor' }) => ({
-    message: { findUnique: jest.fn<any>() },
-    participant: { findUnique: jest.fn<any>().mockResolvedValue(reactorParticipant) },
+  const makeRemovalPrisma = (
+    reactorParticipant: { userId: string } | null = { userId: 'user-reactor' },
+    message: { senderId: string } | null = { senderId: 'part-author' },
+    authorParticipant: { userId: string | null } | null = { userId: 'user-author' },
+  ) => ({
+    message: { findUnique: jest.fn<any>().mockResolvedValue(message) },
+    participant: {
+      findUnique: jest.fn<any>(async ({ where }: { where: { id: string } }) => (where.id === 'part-author' ? authorParticipant : reactorParticipant)),
+    },
   });
 
   beforeEach(() => {
@@ -198,7 +204,7 @@ describe('notifyReactionRemoved', () => {
     expect(retract).toHaveBeenCalledTimes(1);
     const [, removed] = retract.mock.calls[0] as [unknown, any];
     expect(removed).toEqual({
-      subject: { kind: 'message', id: 'msg-001' },
+      subject: { kind: 'message', id: 'msg-001', recipientId: 'user-author' },
       actorId: 'user-reactor',
       emoji: '👍',
     });
@@ -234,22 +240,18 @@ describe('notifyReactionRemoved', () => {
     expect(retract).not.toHaveBeenCalled();
   });
 
-  /**
-   * L'ajout lit le message pour en tirer l'auteur et la conversation ; le
-   * retrait n'a besoin ni de l'un ni de l'autre — la conjonction
-   * (type × messageId × acteur × emoji) suffit à désigner la ligne. Une lecture
-   * de message ici serait un aller-retour par dé-réaction, sur un chemin qui
-   * s'exécute après l'ACK et dont le cas nominal ne retire RIEN.
-   */
-  it('ne relit pas le message : la cible suffit à désigner la ligne', async () => {
-    const prisma = makeRemovalPrisma();
+  /** Sans compte auteur, l'ajout n'avait rien notifié : chercher ferait relire les notifications de tous (#26455). */
+  it.each([
+    ['le message n’existe plus', null, null],
+    ['son auteur n’a pas de compte', { senderId: 'part-author' }, { userId: null }],
+  ])('ne cherche rien quand %s', async (_cas, message, author) => {
     const retract = makeRetracting();
 
     await notifyReactionRemoved(
-      { prisma: prisma as any, notificationService: {} as any, retract },
+      { prisma: makeRemovalPrisma({ userId: 'user-reactor' }, message, author) as any, notificationService: {} as any, retract },
       BASE_PARAMS,
     );
 
-    expect(prisma.message.findUnique).not.toHaveBeenCalled();
+    expect(retract).not.toHaveBeenCalled();
   });
 });

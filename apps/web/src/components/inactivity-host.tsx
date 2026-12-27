@@ -9,13 +9,14 @@ import { loadInactivitySnapshot } from '@/lib/api/inactivity';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
-import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
+import type { WatchRealtime } from '@/lib/api/watch-realtime';
 import { loadInactivityCatalog } from '@/lib/i18n-inactivity-catalog';
 import { bindInactivityLive } from '@/lib/inactivity/inactivity-live';
 import { announceInactivityOnPill } from '@/lib/inactivity/inactivity-pill';
 import { inactivityAnnouncementText } from '@/lib/inactivity/inactivity-view';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { knownPersonByIdInConversations } from '@/lib/profile/known-people-cache';
+import { relationStates } from '@/lib/relations/relation-states';
 import { pillAnnouncementStore, type PillAnnouncementStoreApi } from '@/lib/view/sync-pill-announcements';
 
 /**
@@ -28,7 +29,8 @@ import { pillAnnouncementStore, type PillAnnouncementStoreApi } from '@/lib/view
 
 const viewerIdOf = (): string | null => resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? null;
 
-const snapshotOf = (): Promise<ApiResult<readonly InactivityAlertState[]>> => loadInactivitySnapshot(apiDeps);
+const snapshotOf = (): Promise<ApiResult<readonly InactivityAlertState[]>> => loadInactivitySnapshot(relationStates.deps);
+const watchStates = relationStates.watch('inactivity');
 
 export function announceInactivity({
   client,
@@ -58,7 +60,7 @@ export function announceInactivity({
 export function InactivityHost({
   client = appQueryClient,
   store = pillAnnouncementStore,
-  watch = watchRealtime,
+  watch = watchStates,
   snapshot = snapshotOf,
   language = currentInterfaceLanguage,
 }: {

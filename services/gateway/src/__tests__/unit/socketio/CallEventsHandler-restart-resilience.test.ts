@@ -101,6 +101,7 @@ import { validateSocketEvent, type SocketValidationResult } from '../../../middl
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { CallEndReason } from '@meeshy/shared/prisma/client';
 import { CALL_REJOIN_GRACE_MS } from '@meeshy/shared/types/call-rules';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -163,7 +164,7 @@ type RoomEmission = { room: string; event: string; payload: unknown };
 
 function makeIo(socketsInRoom: Array<{ id: string }> = []) {
   const emissions: RoomEmission[] = [];
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn((room: string) => ({
       emit: jest.fn((event: string, payload: unknown) => {
         emissions.push({ room, event, payload });
@@ -172,7 +173,7 @@ function makeIo(socketsInRoom: Array<{ id: string }> = []) {
     in: jest.fn(() => ({
       fetchSockets: jest.fn<any>().mockResolvedValue(socketsInRoom),
     })),
-  };
+  });
   return { io, emissions };
 }
 
@@ -285,7 +286,7 @@ describe('CallEventsHandler — restart / disconnect resilience', () => {
     function setupWithUserSocket(opts: { userSocketsAtExpiry: Array<{ id: string }> }) {
       const prisma = makePrisma({ activeParticipations: [makeParticipation('active')] });
       const emissions: RoomEmission[] = [];
-      const io = {
+      const io = withLocalRooms({
         to: jest.fn((room: string) => ({
           emit: jest.fn((event: string, payload: unknown) => {
             emissions.push({ room, event, payload });
@@ -296,7 +297,7 @@ describe('CallEventsHandler — restart / disconnect resilience', () => {
             room === `user:${USER_ID}` ? opts.userSocketsAtExpiry : []
           ),
         })),
-      };
+      });
       const { socket, handlers } = makeSocket();
       const handler = new CallEventsHandler(prisma);
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
@@ -320,6 +321,18 @@ describe('CallEventsHandler — restart / disconnect resilience', () => {
       await jest.advanceTimersByTimeAsync(GRACE_MS + 10 * 15_000 + 1000);
 
       expect(mockLeaveCall).toHaveBeenCalled();
+    });
+
+    it('une grappe muette ne prouve pas une absence : la grâce se prolonge, et le plafond tranche (#26465)', async () => {
+      const { handlers, io } = setupWithUserSocket({ userSocketsAtExpiry: [] });
+      Object.assign(io, { in: () => ({ fetchSockets: () => Promise.reject(new Error('Redis muet')), socketsLeave: () => undefined }) });
+
+      await handlers['disconnect']();
+      await jest.advanceTimersByTimeAsync(GRACE_MS + 100);
+      expect(mockLeaveCall).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(10 * 15_000);
+      expect(mockLeaveCall).toHaveBeenCalledTimes(1);
     });
 
     it('still ends at the first expiry when the user has no socket at all', async () => {

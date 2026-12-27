@@ -2,12 +2,29 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
+/// Les réglages, derrière le code quand le Kernel s'est rouvert sans lui (D7).
+struct KernelSettingsDoor: View {
+    @ObservedObject var model: KernelVaultModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        if model.isReduced {
+            KernelUnlockView(model: model, info: model.lockInfo, onCancel: { dismiss() })
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() } } }
+        } else {
+            KernelSettingsView(model: model)
+        }
+    }
+}
+
 /// N12 — réglages du Kernel.
 struct KernelSettingsView: View {
     @ObservedObject var model: KernelVaultModel
     var accountHasPassword: @MainActor () async -> Bool? = { try? await AuthService.shared.hasPassword() }
     @State private var changingCode = false
     @State private var ownCodeFor: KernelCategory?
+    @State private var removal = KernelOwnCodeRequest()
+    @State private var refusal: String?
     @State private var destroying = false
     @State private var replaying = false
     @Environment(\.dismiss) private var dismiss
@@ -16,17 +33,32 @@ struct KernelSettingsView: View {
         Form {
             Section {
                 Button(String(localized: "kernel.settings.changeCode", defaultValue: "Changer le code du Kernel")) { changingCode = true }
+                // La forme servie, sous le geste qui la change ; absente si la passerelle ne la dit pas (#22846).
+                if let kind = model.status?.vaultCodeKind {
+                    Text(kind.title).font(.footnote).foregroundStyle(.secondary)
+                }
             }
             KernelCodeOnAddSection(model: model)
+            KernelAlertPositionSection(model: model)
+            if model.servesMessages, KernelStay.served.count > 1 { KernelStaySection(account: model.account()) }
             Section {
                 ForEach(KernelCategory.allCases) { category in
                     Toggle(KernelCategoryLabel.title(category), isOn: ownCodeBinding(category))
                 }
+                // Sans second code possible : la ligne dit lequel les ouvre.
+                if model.servesMessages {
+                    ForEach(KernelKeptShelf.Folder.allCases, id: \.self) { folder in
+                        LabeledContent(KernelKeptLabel.title(folder), value: KernelSetupCopy.kernelCode)
+                    }
+                }
             } header: {
                 Text(String(localized: "kernel.settings.ownCodes", defaultValue: "Code propre par catégorie"))
             } footer: {
-                Text(String(localized: "kernel.settings.ownCodesFooter", defaultValue: "Une catégorie à code propre demande un second code, même identique à celui du Kernel. Les échecs comptent pour tout le Kernel."))
-                if model.servesMessages { Text(KernelKeptCopy.opensWithKernelCode) }
+                // Un pied de section ne pose que sa première vue.
+                VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+                    Text(String(localized: "kernel.settings.ownCodesFooter", defaultValue: "Un second code, même identique. Les échecs comptent pour tout le Kernel."))
+                    if model.servesMessages { Text(KernelKeptCopy.opensWithKernelCode) }
+                }
             }
             Section {
                 NavigationLink(String(localized: "kernel.settings.journal", defaultValue: "Journal des tentatives")) { KernelAttemptsView(model: model) }
@@ -38,12 +70,22 @@ struct KernelSettingsView: View {
         }
         .navigationTitle(String(localized: "kernel.settings", defaultValue: "Réglages du Kernel"))
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() } } }
-        .sheet(isPresented: $changingCode) { KernelNewCodeSheet(title: String(localized: "kernel.settings.newCode", defaultValue: "Nouveau code")) { await model.changeVaultCode(to: $0) } }
+        .sheet(isPresented: $changingCode) { KernelNewCodeSheet(title: String(localized: "kernel.settings.newCode", defaultValue: "Nouveau code")) { await model.changeVaultCode(to: $0, kind: $1) } }
         .sheet(item: $ownCodeFor) { category in
-            KernelNewCodeSheet(title: String(localized: "kernel.settings.categoryCode", defaultValue: "Code de \(KernelCategoryLabel.title(category))")) {
-                await model.setOwnCode($0, for: category)
+            KernelNewCodeSheet(title: String(localized: "kernel.settings.categoryCode", defaultValue: "Code de \(KernelCategoryLabel.title(category))")) { code, _ in
+                await model.setOwnCode(code, for: category)
             }
         }
+        .sheet(item: $removal.asked, onDismiss: removeReopened) { category in
+            NavigationStack {
+                KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { removal.asked = nil }, onOpened: {
+                    if !removal.opened(category) { model.categoryLeft(category) }
+                })
+                .environment(\.kernelUnlockIsAbandoned) { removal.asked != category }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(KernelHomeCopy.cancel) { removal.asked = nil } } }
+            }
+        }
+        .modifier(KernelRefusalAlert(message: $refusal))
         .sheet(isPresented: $replaying) {
             KernelIntroReplaySheet(alertsByMail: KernelAlertAddress.masked(AuthManager.shared.currentUser?.email) != nil)
         }
@@ -54,63 +96,96 @@ struct KernelSettingsView: View {
         Binding(
             get: { model.mode(of: category) == .ownCode },
             set: { enabled in
-                if enabled { ownCodeFor = category } else { Task { _ = await model.removeOwnCode(for: category) } }
+                if enabled { ownCodeFor = category } else { turnOffOwnCode(of: category) }
             })
+    }
+
+    private func turnOffOwnCode(of category: KernelCategory) {
+        Task {
+            switch await model.turnOffOwnCode(of: category) {
+            case .removed: break
+            case .needsItsCode: removal.asked = category
+            case .refused(let reason): refusal = reason
+            }
+        }
+    }
+
+    private func removeReopened() {
+        if let category = removal.takeReopened() { turnOffOwnCode(of: category) }
     }
 }
 
-/// Saisie et confirmation d'un nouveau code (changement, code de catégorie).
+/// Le dossier refermé dont on retire le code : ce code se demande d'abord. « Annuler » pendant qu'il se vérifie renonce au
+/// retrait, même si le code était bon.
+nonisolated struct KernelOwnCodeRequest: Equatable {
+    var asked: KernelCategory?
+    private(set) var reopened: KernelCategory?
+
+    /// `false` : plus personne ne l'attend.
+    mutating func opened(_ category: KernelCategory) -> Bool {
+        guard asked == category else { return false }
+        (asked, reopened) = (nil, category)
+        return true
+    }
+
+    mutating func takeReopened() -> KernelCategory? {
+        defer { reopened = nil }
+        return reopened
+    }
+}
+
+/// Ce que « couper le code propre » d'un dossier a donné.
+nonisolated enum KernelOwnCodeRemoval: Equatable {
+    case removed
+    /// Le dossier est refermé : seul son code le rouvre, et sans lui rien ne se retire.
+    case needsItsCode
+    case refused(String)
+}
+
+/// Saisie et confirmation d'un nouveau code (changement, code de catégorie) ; « Annuler » la quitte sans rien changer (#22845).
 struct KernelNewCodeSheet: View {
     let title: String
-    let save: @MainActor (String) async -> Bool
+    /// Le code confirmé, et la forme du pavé où il a été tapé (#22929).
+    let save: @MainActor (String, KernelCodeKind) async -> Bool
     @State private var flow = KernelNewCodeFlow()
     @State private var warning: String?
     @State private var rejection = 0
     @State private var working = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.kernelCodeHaptic) private var haptic
 
     var body: some View {
+        NavigationStack {
+            pad.toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    // Le code part : « Annuler » ne dirait plus vrai.
+                    Button(KernelHomeCopy.cancel) { dismiss() }.disabled(working)
+                }
+            }
+        }
+    }
+
+    private var pad: some View {
         KernelPinPad(title: flow.first == nil ? title : String(localized: "kernel.create.confirm", defaultValue: "Confirme ton code"),
-                     warning: warning, recommendsAlphanumeric: true, isWorking: working, rejection: rejection) { code in
+                     warning: warning, recommendsAlphanumeric: true, isWorking: working, rejection: rejection) { code, kind in
             switch flow.receive(code) {
             case .confirm:
                 warning = nil
+                haptic(.soft)
             case .rejected(let reason):
                 warning = reason
                 rejection += 1
             case .save(let code):
                 working = true
                 Task {
-                    let ok = await save(code)
+                    let ok = await save(code, kind)
                     working = false
-                    if ok { dismiss() } else { rejection += 1 }
+                    guard ok else { return rejection += 1 }
+                    haptic(.soft)
+                    dismiss()
                 }
             }
         }
-    }
-}
-
-/// N13 — journal des tentatives : succès, échecs, appareil, ville, IP partielle.
-struct KernelAttemptsView: View {
-    @ObservedObject var model: KernelVaultModel
-    @State private var rows: [KernelAttemptRow] = []
-
-    var body: some View {
-        List(rows) { row in
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Image(systemName: row.success ? "checkmark.circle.fill" : "xmark.octagon.fill")
-                        .foregroundStyle(row.success ? MeeshyColors.success : MeeshyColors.error)
-                        .accessibilityHidden(true)
-                    Text(row.at.formatted(date: .abbreviated, time: .shortened))
-                }
-                Text([row.location, row.ip, row.device].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
-            .accessibilityElement(children: .combine)
-        }
-        .navigationTitle(String(localized: "kernel.settings.journal", defaultValue: "Journal des tentatives"))
-        .task { rows = await model.attempts() }
     }
 }
 

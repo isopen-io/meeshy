@@ -54,6 +54,9 @@ const ROLES: Readonly<Record<string, string>> = {
   // écrit. Ce n'est pas la famille de l'idempotence, et l'allocation de REJEU
   // n'y aurait aucun sens.
   'services/messaging/contentCaptureNotices.ts': 'rendu-direct-sans-allocation',
+  // #24284 — pas un limiteur de socket : le quota du JOUR d'une personne avec l'agent, dont une question
+  // se rend quand la réponse n'est pas partie. Une question reçue ne se rejoue pas : rien à borner.
+  'services/official-agent/assistant.ts': 'question-du-jour-non-servie',
 };
 
 const walk = (dir: string, out: string[] = []): string[] => {

@@ -10,7 +10,9 @@
  * son `summary` par message).
  *
  * Un client qui ANNONCE la capacité `live-receipts` (`X-Meeshy-Capabilities`)
- * déclare tenir ces champs à jour par la socket. Pour lui seul, la passerelle
+ * déclare tenir ces champs à jour par la socket, POUR LES MESSAGES DONT IL EST
+ * L'AUTEUR : l'accusé d'un message lu en lot dans un groupe ne va qu'à son
+ * auteur, le dernier du lot à tous (#26475). Pour lui seul, la passerelle
  * valide la fenêtre SANS les champs de `LIVE_RECEIPT_FIELDS` : un ETag FAIBLE
  * (`W/"…"`), qu'un changement de contenu change et qu'un accusé seul ne change
  * pas. Le corps d'un 200 porte toujours les compteurs à jour ; un 304 ne dit

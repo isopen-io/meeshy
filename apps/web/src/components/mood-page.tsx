@@ -10,10 +10,13 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { MoodPageView } from '@/lib/mood/page-view';
 import type { MoodReplyOutcome } from '@/lib/mood/reply';
 import type { RainScheduler } from '@/lib/mood/rain-dom';
+import type { ComposeLanguage } from '@/lib/view/use-compose-language';
+import { useComposeLanguageQuestion } from '@/lib/view/use-compose-language-question';
 import { layerMotion } from '@/lib/view/layer-presence';
 import { initialsOf } from '@/lib/view/conversation';
 import { href } from '@/routes/route-table';
 
+import { ComposeLanguageControl } from './compose-language-control';
 import { PeerAvatar } from './peer-avatar';
 import { GlyphSvg } from './glyph';
 import { DISCOVER_GLYPHS } from './glyphs-discover';
@@ -96,27 +99,30 @@ function ReplyStatus({ state, language }: { readonly state: MoodReplyState; read
 function ReplyField({
   language,
   onSend,
-  onTextChange,
+  compose,
 }: {
   readonly language: InterfaceLanguage;
-  readonly onSend: (text: string) => Promise<MoodReplyOutcome>;
-  readonly onTextChange?: (text: string) => void;
+  readonly onSend: (text: string, language: string) => Promise<MoodReplyOutcome>;
+  readonly compose: ComposeLanguage;
 }) {
   const [text, setText] = useState('');
   const [state, setState] = useState<MoodReplyState>({ status: 'idle' });
   const [sentCount, setSentCount] = useState(0);
   const placeholder = moodComposeText(language, 'mood.page.reply.placeholder');
+  const { ask, question } = useComposeLanguageQuestion(compose, 'message');
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (text.trim() === '' || state.status === 'sending') return;
     const sent = text;
-    setState({ status: 'sending' });
-    setSentCount((count) => count + 1);
-    setText('');
-    void onSend(sent).then((outcome) => {
-      setState(outcome);
-      if (outcome.status !== 'sent') setText(sent);
+    ask(sent, (spoken) => {
+      setState({ status: 'sending' });
+      setSentCount((count) => count + 1);
+      setText('');
+      void onSend(sent, spoken).then((outcome) => {
+        setState(outcome);
+        if (outcome.status !== 'sent') setText(sent);
+      });
     });
   };
 
@@ -134,7 +140,7 @@ function ReplyField({
           onInput={(event) => {
             const value = (event.target as HTMLInputElement).value;
             setText(value);
-            onTextChange?.(value);
+            compose.setText(value);
           }}
           placeholder={placeholder}
           aria-label={placeholder}
@@ -143,6 +149,7 @@ function ReplyField({
           className="min-w-0 flex-1 bg-transparent py-2 text-body outline-none"
           style={{ color: 'var(--color-ios-ink)' }}
         />
+        {text.trim() === '' ? null : <ComposeLanguageControl compose={compose} />}
         <button
           type="submit"
           data-mood-reply-send
@@ -163,6 +170,7 @@ function ReplyField({
           </PopOn>
         </button>
       </form>
+      {question}
     </div>
   );
 }
@@ -175,7 +183,7 @@ export function MoodPageBody({
   mine,
   onClose,
   onSend,
-  onTextChange,
+  compose,
   rainScheduler,
 }: {
   readonly view: MoodPageView;
@@ -184,8 +192,8 @@ export function MoodPageBody({
   readonly language: InterfaceLanguage;
   readonly mine: boolean;
   readonly onClose: () => void;
-  readonly onSend: (text: string) => Promise<MoodReplyOutcome>;
-  readonly onTextChange?: (text: string) => void;
+  readonly onSend: (text: string, language: string) => Promise<MoodReplyOutcome>;
+  readonly compose: ComposeLanguage;
   readonly rainScheduler?: RainScheduler;
 }) {
   return (
@@ -245,7 +253,7 @@ export function MoodPageBody({
       </section>
 
       <footer className="relative shrink-0 px-4 pb-safe">
-        <div className="mx-auto max-w-xl pb-3">{mine ? null : <ReplyField language={language} onSend={onSend} {...(onTextChange === undefined ? {} : { onTextChange })} />}</div>
+        <div className="mx-auto max-w-xl pb-3">{mine ? null : <ReplyField language={language} onSend={onSend} compose={compose} />}</div>
       </footer>
     </main>
   );

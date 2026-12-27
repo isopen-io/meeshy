@@ -28,6 +28,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { isProtectedFromObsolescence } from './obsoleteCapability';
 import { unsetOrNull } from '../../utils/prisma-unset';
+import { readByIds } from '../../utils/read-by-ids';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { deactivateShareLinksOnClose } from './shareLinkClosure';
 import { eraseExternalPeerOnClose, type ExternalPeerEraser } from '../external-conversation/erase-external-peers';
@@ -92,10 +93,10 @@ const rawId = (value: RawId | undefined): string =>
   value === undefined ? '' : typeof value === 'string' ? value : value.$oid;
 
 /**
- * Les notifications de la conversation : celles qui pointent un de ses messages
- * (clé étrangère indexée) et celles qui ne la nomment que par leur contexte
- * (invitation, ajout, rôle). Best-effort : un échec est journalisé, la
- * conversation reste obsolète.
+ * Les notifications de la conversation : celles qui pointent un de ses messages,
+ * lues par ces messages (index `messageId`), et celles qui ne la nomment que par
+ * leur contexte (invitation, ajout, rôle). Best-effort : un échec est journalisé,
+ * la conversation reste obsolète.
  */
 async function retractConversationNotifications(
   prisma: ObsoleteConversationPrisma,
@@ -104,14 +105,16 @@ async function retractConversationNotifications(
 ): Promise<void> {
   const retracted: RetractedNotification[] = [];
   try {
-    const byMessage = await prisma.notification.findMany({
-      where: { message: { is: { conversationId } } },
-      select: { id: true, userId: true, type: true, context: true, delivery: true },
+    const messages = await prisma.message.findMany({ where: { conversationId }, select: { id: true } });
+    const byMessage = await readByIds(messages.map((row) => row.id), async (ids) => {
+      const rows = await prisma.notification.findMany({
+        where: { messageId: { in: ids } },
+        select: { id: true, userId: true, type: true, context: true, delivery: true },
+      });
+      if (rows.length > 0) await prisma.notification.deleteMany({ where: { messageId: { in: ids } } });
+      return rows;
     });
-    if (byMessage.length > 0) {
-      await prisma.notification.deleteMany({ where: { id: { in: byMessage.map((row) => row.id) } } });
-      retracted.push(...byMessage.map(retractedNotificationOf));
-    }
+    retracted.push(...byMessage.map(retractedNotificationOf));
 
     const raw = (await prisma.$runCommandRaw({
       find: 'Notification',
@@ -144,7 +147,13 @@ async function retractConversationNotifications(
 
 export async function obsoleteConversation(
   deps: ObsoleteConversationDeps,
-  params: { readonly conversationId: string; readonly actorId: string; readonly now?: Date },
+  params: {
+    readonly conversationId: string;
+    readonly actorId: string;
+    readonly now?: Date;
+    /** Une autre échéance que les 48 h, écrite AVEC la fermeture : une panne ensuite ne la perd pas. */
+    readonly purgeAfter?: Date;
+  },
 ): Promise<ObsoleteConversationOutcome> {
   const { prisma, io, manager, announcer } = deps;
   const { conversationId, actorId } = params;
@@ -160,7 +169,7 @@ export async function obsoleteConversation(
     return { kind: 'already-obsolete', conversationId, obsoletedAt: existing.deletedAt, purgeAfter: existing.purgeAfter };
   }
 
-  const purgeAfter = new Date(now.getTime() + OBSOLETE_PURGE_DELAY_MS);
+  const purgeAfter = params.purgeAfter ?? new Date(now.getTime() + OBSOLETE_PURGE_DELAY_MS);
   const eraseLiveMessages = () =>
     prisma.message.updateMany({
       where: { conversationId, ...unsetOrNull('deletedAt') },

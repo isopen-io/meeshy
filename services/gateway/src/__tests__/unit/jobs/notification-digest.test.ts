@@ -13,6 +13,7 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import { NotificationDigestJob } from '../../../jobs/notification-digest';
 import { matchesNotificationWhere } from '../../helpers/notification-where';
+import { digestStore, mergesOf } from '../../helpers/digest-world';
 
 const unread = (overrides: Record<string, unknown> = {}) => ({
   id: 'n1',
@@ -31,10 +32,10 @@ function makeMocks() {
   const prisma = {
     notification: {
       findMany: jest.fn() as jest.Mock<any>,
-      update: jest.fn() as jest.Mock<any>,
     },
     userPreferences: { findFirst: jest.fn() as jest.Mock<any> },
-    user: { findUnique: jest.fn() as jest.Mock<any> },
+    user: { findMany: jest.fn<any>().mockResolvedValue([{ id: 'user-1' }]) as jest.Mock<any>, findUnique: jest.fn() as jest.Mock<any> },
+    $runCommandRaw: jest.fn<any>().mockResolvedValue({ ok: 1 }) as jest.Mock<any>,
   } as any;
 
   const emailService = { sendNotificationDigestEmail: jest.fn() as jest.Mock<any> } as any;
@@ -52,13 +53,8 @@ describe('NotificationDigestJob — magic-login re-engagement', () => {
   beforeEach(() => {
     ({ prisma, emailService, magicLinkService } = makeMocks());
 
-    // doWork() pass: distinct users with pending notifications
-    prisma.notification.findMany.mockImplementation((args: any) => {
-      // First call (doWork): select userId+delivery across all unread
-      if (args?.select?.userId && args?.select?.delivery && !args?.orderBy) {
-        return Promise.resolve([{ userId: 'user-1', delivery: { emailSent: false } }]);
-      }
-      // Second call (processUser): full notifications for the user.
+    // The account's unread notifications, newest first.
+    prisma.notification.findMany.mockImplementation(() => {
       // n1 was already push-delivered — the digest must NOT reset that flag.
       return Promise.resolve([
         unread({
@@ -74,7 +70,6 @@ describe('NotificationDigestJob — magic-login re-engagement', () => {
     prisma.user.findUnique.mockResolvedValue({
       email: 'alice@example.com', displayName: 'Alice', username: 'alice', systemLanguage: 'fr', isActive: true,
     });
-    prisma.notification.update.mockResolvedValue({});
 
     magicLinkService.issueLoginTokenForUser.mockResolvedValue('RAWTOKEN123');
     emailService.sendNotificationDigestEmail.mockResolvedValue({ success: true });
@@ -108,21 +103,14 @@ describe('NotificationDigestJob — magic-login re-engagement', () => {
   it('marks notifications as emailed while PRESERVING each existing delivery state', async () => {
     await job.runNow();
 
-    const updates = prisma.notification.update.mock.calls.map((c: any[]) => c[0]);
-    expect(updates.map((u: any) => u.where.id).sort()).toEqual(['n1', 'n2']);
-
     // n1 had pushSent:true (flipped by a delivered push) — a blanket
     // { emailSent, pushSent: false } write would corrupt the multi-channel
-    // tracking. The digest must spread the document's real delivery.
-    const n1 = updates.find((u: any) => u.where.id === 'n1');
-    expect(n1.data.delivery).toEqual(
-      expect.objectContaining({ emailSent: true, pushSent: true, emailSentAt: expect.any(String) })
-    );
-
-    const n2 = updates.find((u: any) => u.where.id === 'n2');
-    expect(n2.data.delivery).toEqual(
-      expect.objectContaining({ emailSent: true, pushSent: false })
-    );
+    // tracking. The digest ADDS its two fields to what each document holds, so
+    // `pushSent` never appears in what it writes (played on a real MongoDB in
+    // notification-digest.mongo.test.ts).
+    expect(mergesOf(prisma.$runCommandRaw)).toEqual([
+      { ids: ['n1', 'n2'], onto: '$delivery', patch: { emailSent: true, emailSentAt: expect.any(String) } },
+    ]);
   });
 
   it('skips deactivated users (no token minted, no email sent)', async () => {
@@ -190,19 +178,16 @@ describe('NotificationDigestJob — doWork edge cases', () => {
 
   it('does not throw on a fatal DB error inside doWork', async () => {
     const { prisma, emailService, magicLinkService } = makeMocks();
-    prisma.notification.findMany.mockRejectedValue(new Error('DB connection lost'));
+    prisma.user.findMany.mockRejectedValue(new Error('DB connection lost'));
     const job = new NotificationDigestJob(prisma, emailService, magicLinkService);
 
     await expect(job.runNow()).resolves.toBeUndefined();
     expect(emailService.sendNotificationDigestEmail).not.toHaveBeenCalled();
   });
 
-  it('logs warn and skips the delivery updates when email send returns success=false', async () => {
+  it('logs warn and leaves the notifications to announce when email send returns success=false', async () => {
     const { prisma, emailService, magicLinkService } = makeMocks();
-    prisma.notification.findMany.mockImplementation((args: any) => {
-      if (!args?.orderBy) return Promise.resolve([{ userId: 'u1', delivery: { emailSent: false } }]);
-      return Promise.resolve([unread()]);
-    });
+    prisma.notification.findMany.mockResolvedValue([unread()]);
     prisma.userPreferences.findFirst.mockResolvedValue({ notification: {} });
     prisma.user.findUnique.mockResolvedValue({
       email: 'a@b.com', displayName: 'A', username: 'a', systemLanguage: 'en', isActive: true,
@@ -213,27 +198,19 @@ describe('NotificationDigestJob — doWork edge cases', () => {
     const job = new NotificationDigestJob(prisma, emailService, magicLinkService);
     await job.runNow();
 
-    expect(prisma.notification.update).not.toHaveBeenCalled();
+    expect(mergesOf(prisma.$runCommandRaw).at(-1)).toEqual({ ids: ['n1'], onto: '$delivery', patch: { emailSent: false, emailSentAt: null } });
   });
 
   it('catches per-user error and continues processing remaining users', async () => {
     const { prisma, emailService, magicLinkService } = makeMocks();
-    prisma.notification.findMany.mockImplementation((args: any) => {
-      if (!args?.orderBy) {
-        return Promise.resolve([
-          { userId: 'u1', delivery: { emailSent: false } },
-          { userId: 'u2', delivery: { emailSent: false } },
-        ]);
-      }
-      return Promise.resolve([unread()]);
-    });
+    prisma.user.findMany.mockResolvedValue([{ id: 'u1' }, { id: 'u2' }]);
+    prisma.notification.findMany.mockResolvedValue([unread()]);
     prisma.userPreferences.findFirst
       .mockRejectedValueOnce(new Error('DB timeout'))
       .mockResolvedValue({ notification: {} });
     prisma.user.findUnique.mockResolvedValue({
       email: 'b@c.com', displayName: 'B', username: 'b', systemLanguage: 'en', isActive: true,
     });
-    prisma.notification.update.mockResolvedValue({});
     magicLinkService.issueLoginTokenForUser.mockResolvedValue('tok');
     emailService.sendNotificationDigestEmail.mockResolvedValue({ success: true });
 
@@ -262,7 +239,7 @@ describe('NotificationDigestJob — start()/stop() lifecycle', () => {
   it('stop() before timeout fires cancels the scheduled run', async () => {
     const { prisma, emailService, magicLinkService } = makeMocks();
     prisma.notification.findMany.mockResolvedValue([]);
-    const job = new NotificationDigestJob(prisma, emailService, magicLinkService);
+    const job = new NotificationDigestJob(prisma, emailService, magicLinkService, digestStore());
 
     job.start();
     job.stop();
@@ -274,46 +251,52 @@ describe('NotificationDigestJob — start()/stop() lifecycle', () => {
   it('calling start() twice logs a warning instead of duplicating the timer', async () => {
     const { prisma, emailService, magicLinkService } = makeMocks();
     prisma.notification.findMany.mockResolvedValue([]);
-    const job = new NotificationDigestJob(prisma, emailService, magicLinkService);
+    const job = new NotificationDigestJob(prisma, emailService, magicLinkService, digestStore());
 
     job.start();
     job.start(); // second call hits the "already running" guard
     job.stop();
   });
 
-  it('schedules for the NEXT day when start() is called after 18:00 UTC', () => {
-    // At 20:00 UTC, 18:00 UTC was 2 h ago → next run is tomorrow at 18:00
+  it('start() after 18:00 UTC launches nothing by itself: the first check does the day left undone', async () => {
     jest.setSystemTime(new Date('2026-01-01T20:00:00.000Z'));
 
     const { prisma, emailService, magicLinkService } = makeMocks();
-    const job = new NotificationDigestJob(prisma, emailService, magicLinkService);
+    prisma.notification.findMany.mockResolvedValue([]);
+    const job = new NotificationDigestJob(prisma, emailService, magicLinkService, digestStore());
 
-    job.start(); // calls getMillisecondsUntilNextRun → next.setUTCDate(+1)
+    job.start();
+    expect(prisma.user.findMany).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(10 * 60 * 1000);
+    expect(prisma.user.findMany).toHaveBeenCalledTimes(1);
     job.stop();
   });
 
-  it('timeout fires doWork and sets up the 24 h repeat interval', async () => {
+  it('the check at 18:00 UTC runs the digest, and again the next day', async () => {
     const { prisma, emailService, magicLinkService } = makeMocks();
     prisma.notification.findMany.mockResolvedValue([]);
-    const job = new NotificationDigestJob(prisma, emailService, magicLinkService);
+    const job = new NotificationDigestJob(prisma, emailService, magicLinkService, digestStore());
 
     job.start();
 
     await jest.advanceTimersByTimeAsync(28_800_001);
 
-    expect(prisma.notification.findMany).toHaveBeenCalled();
+    expect(prisma.notification.findMany).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(prisma.notification.findMany).toHaveBeenCalledTimes(2);
     job.stop();
   });
 
   it('stop() after interval is set clears it so no further runs occur', async () => {
     const { prisma, emailService, magicLinkService } = makeMocks();
     prisma.notification.findMany.mockResolvedValue([]);
-    const job = new NotificationDigestJob(prisma, emailService, magicLinkService);
+    const job = new NotificationDigestJob(prisma, emailService, magicLinkService, digestStore());
 
     job.start();
     await jest.advanceTimersByTimeAsync(28_800_001); // fire initial timeout → interval set
 
     const callsBefore = (prisma.notification.findMany as jest.Mock<any>).mock.calls.length;
+    expect(callsBefore).toBe(1);
 
     job.stop(); // clears the interval
 
@@ -329,26 +312,20 @@ describe('NotificationDigestJob — batch sleep (> BATCH_SIZE users)', () => {
     jest.useFakeTimers();
     try {
       const { prisma, emailService, magicLinkService } = makeMocks();
-      const users = Array.from({ length: 51 }, (_, i) => ({
-        userId: `u${i}`,
-        delivery: { emailSent: false },
-      }));
-
-      prisma.notification.findMany.mockImplementation((args: any) => {
-        if (!args?.orderBy) return Promise.resolve(users);
-        return Promise.resolve([unread()]);
-      });
+      prisma.user.findMany.mockResolvedValue(Array.from({ length: 51 }, (_, i) => ({ id: `u${i}` })));
+      prisma.notification.findMany.mockResolvedValue([unread()]);
       prisma.userPreferences.findFirst.mockResolvedValue({ notification: {} });
       prisma.user.findUnique.mockResolvedValue({
         email: 'x@y.com', displayName: 'X', username: 'x', systemLanguage: 'en', isActive: true,
       });
-      prisma.notification.update.mockResolvedValue({});
       magicLinkService.issueLoginTokenForUser.mockResolvedValue('tok');
       emailService.sendNotificationDigestEmail.mockResolvedValue({ success: true });
 
       const job = new NotificationDigestJob(prisma, emailService, magicLinkService);
       const runPromise = job.runNow();
 
+      await jest.advanceTimersByTimeAsync(0);
+      expect(emailService.sendNotificationDigestEmail).toHaveBeenCalledTimes(50);
       await jest.runAllTimersAsync();
       await runPromise;
 

@@ -48,7 +48,7 @@ final class BubbleEquatableTests: XCTestCase {
 
     func test_footer_sameModel_equal() {
         let model = BubbleFooterModel(
-            sender: nil, flags: [], showsTranslate: false,
+            sender: nil,
             timestamp: "12:34", delivery: .read, isOffline: false, isMe: true
         )
         let a = BubbleFooter(model: model, actions: .none, style: .overlay, isDark: false)
@@ -58,7 +58,7 @@ final class BubbleEquatableTests: XCTestCase {
 
     func test_footer_differentTimestamp_notEqual() {
         let base = BubbleFooterModel(
-            sender: nil, flags: [], showsTranslate: false,
+            sender: nil,
             timestamp: "12:34", delivery: .sent, isOffline: false, isMe: true
         )
         var other = base

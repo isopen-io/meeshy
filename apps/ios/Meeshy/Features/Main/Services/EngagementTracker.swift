@@ -10,8 +10,9 @@ public protocol EngagementSinking: Sendable {
     func checkpoint(_ s: EngagementSession) async
     func finalizeSession(_ s: EngagementSession) async
     func requestFlush() async
-    /// #10764 — le PREMIER CONTACT de la session, envoyé tout de suite, sous la
-    /// clé que la mesure finale reprendra (la passerelle fusionne les deux).
+    /// #10764 — le PREMIER CONTACT de la session, envoyé avec le lot de la
+    /// fenêtre en cours, sous la clé que la mesure finale reprendra (la
+    /// passerelle fusionne les deux).
     func announceSession(_ s: EngagementSession) async
 }
 

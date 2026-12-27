@@ -6,7 +6,7 @@ import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import type { StickerSearchIndex } from '@meeshy/shared/utils/sticker-search';
 
 import type { Message } from '@/lib/api/types';
-import { place, type PlacedMessage } from '@/lib/grouping';
+import { placeRows, withSuiteMarks, type PlacedMessage, type PlaceOptions } from '@/lib/grouping';
 import { useRevealedOnce } from '@/lib/reading-mode/revealed-once';
 import { stickerOf } from '@/lib/view/message-body';
 
@@ -45,8 +45,10 @@ export function useThreadStickerDuos(params: {
   readonly readerLanguage: string | undefined;
   readonly viewerId: string;
   readonly load?: (language: string) => Promise<StickerSearchIndex>;
+  /** Voir `PlaceOptions.translationOf` (#26314). */
+  readonly translationOf?: NonNullable<PlaceOptions['translationOf']>;
 }): { readonly placed: readonly PlacedMessage[]; readonly stickerReplyTarget: (sticker: MessageSticker) => string | null } {
-  const { messages, interfaceLanguage, viewerId, load = stickerCatalogue } = params;
+  const { messages, interfaceLanguage, viewerId, load = stickerCatalogue, translationOf } = params;
   const language = params.readerLanguage ?? interfaceLanguage;
   const [index, setIndex] = useState<StickerSearchIndex | null>(null);
   const wanted = index === null && carriesCatalogueSticker(messages);
@@ -67,14 +69,16 @@ export function useThreadStickerDuos(params: {
     () => stickerDuoThread(messages, index, language, viewerId, { now: Date.now(), revealedOnce }),
     [messages, index, language, viewerId, revealedOnce],
   );
-  const placed = useMemo(
+  const rows = useMemo(
     () =>
-      place(duos.visible, { locale: interfaceLanguage }).map((row) => {
+      placeRows(duos.visible, { locale: interfaceLanguage }).map((row) => {
         const fusion = duos.fusions.get(row.message.id);
         return fusion === undefined ? row : { ...row, fusion };
       }),
     [duos, interfaceLanguage],
   );
+  /* À part : une demande qui change d'état ne replace pas le fil, elle ne refait que la marque de sa suite (#26433). */
+  const placed = useMemo(() => withSuiteMarks(rows, { locale: interfaceLanguage, ...(translationOf === undefined ? {} : { translationOf }) }), [rows, interfaceLanguage, translationOf]);
 
   const awaited = duos.awaited;
   useEffect(() => {

@@ -71,6 +71,7 @@ import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { updateManyIn, type MongoDocument } from '../../helpers/mongo-where';
 import { getCacheStore, resetCacheStore } from '../../../services/CacheStore';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 // ---------------------------------------------------------------------------
 // Constants & factories
@@ -180,10 +181,10 @@ function makeSocket(socketId = 'socket-1') {
 function makeIo() {
   const roomEmit = jest.fn<SyncFn>();
   const fetchSockets = jest.fn<AsyncFn>().mockResolvedValue([]);
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn<SyncFn>().mockReturnValue({ emit: roomEmit }),
     in: jest.fn<SyncFn>().mockReturnValue({ fetchSockets }),
-  };
+  });
   return { io, roomEmit, fetchSockets };
 }
 
@@ -477,7 +478,7 @@ describe('CallEventsHandler — ce que la tenue coûte et quand elle s’efface 
     mockGetCallSession.mockResolvedValue(makeSignalSession({ initiatorId: CALLER_ID }));
     const handler = new CallEventsHandler(makePrisma());
     const a = makeSocket('socket-A');
-    handler.setupCallEvents(a.socket as never, { ...io, in: () => ({ fetchSockets: async () => [{ id: 'caller-socket' }] }) } as never, getUserId);
+    handler.setupCallEvents(a.socket as never, withLocalRooms({ ...io, in: () => ({ fetchSockets: async () => [{ id: 'caller-socket' }] }) }) as never, getUserId);
     const signal = { callId: CALL_ID, signal: { type: 'ice-candidate' as const, from: CALLEE_ID, to: CALLER_ID, candidate: 'candidate:1 1 udp 1 192.0.2.7 9 typ host' } };
 
     await a.handlers[CALL_EVENTS.SIGNAL](signal, jest.fn());

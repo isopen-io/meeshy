@@ -2,11 +2,6 @@
 <resources>
     <string name="talkie_info_a11y">متى أستخدم جهاز اللاسلكي؟</string>
     <string name="talkie_send_e2ee">غير متاح في محادثة مشفّرة.</string>
-    <string name="voiceProfile_age_birthDate">تاريخ الميلاد</string>
-    <string name="voiceProfile_age_description">الاستنساخ الصوتي متاح لمن هم في سن 18 عامًا فأكثر.</string>
-    <string name="voiceProfile_age_title">التحقق من العمر</string>
-    <string name="voiceProfile_age_tooYoungError">يجب أن يكون عمرك 18 عامًا أو أكثر لاستخدام الاستنساخ الصوتي.</string>
-    <string name="voiceProfile_age_verify">تحقّق</string>
     <string name="voiceProfile_complete_description">ستستخدم ترجماتك الصوتية من الآن فصاعدًا صوتك المستنسَخ.</string>
     <string name="voiceProfile_complete_finish">إنهاء</string>
     <string name="voiceProfile_complete_title">تم إنشاء الملف الصوتي!</string>

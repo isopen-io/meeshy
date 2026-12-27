@@ -8,6 +8,7 @@ import { createMountedPieces } from './mounted-pieces';
 import { createOutboxStore } from './outbox-store';
 import type { SendDeps } from './perform-send';
 import { createSendProgressStore } from './send-progress';
+import { DIRECT_UPLOAD_LIMITS } from './upload-batches';
 import { uploadPending } from './upload-pending';
 
 /**
@@ -142,4 +143,24 @@ describe('uploadPending — gros fichiers et pièces déjà montées', () => {
     expect(outcome).toMatchObject({ ok: false, failure: { code: 'ABORTED' } });
     expect(calls).toHaveLength(0);
   });
+});
+
+test('une pièce sortie du Kernel ne laisse aucun point de reprise ; une autre, si (#24421)', async () => {
+  const written: string[] = [];
+  const checkpoints = {
+    find: async (fingerprint: string) => (written.push(`find ${fingerprint}`), null),
+    save: async ({ fingerprint }: { readonly fingerprint: string }) => void written.push(`save ${fingerprint}`),
+    remove: async (fingerprint: string) => void written.push(`remove ${fingerprint}`),
+  };
+  const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) =>
+    init?.method === 'POST'
+      ? new Response(null, { status: 201, headers: { Location: '/api/v1/uploads/up-1' } })
+      : new Response(JSON.stringify({ success: true, data: { attachment: { id: 'att-1', fileUrl: '/f', mimeType: 'application/pdf' } } }), { status: 200, headers: { 'Upload-Offset': '4' } })) as typeof fetch;
+  const { deps } = harness(async () => null);
+  const resumable = { ...deps, transfer: { ...deps.transfer, checkpoints, limits: { ...DIRECT_UPLOAD_LIMITS, maxBytes: 1 }, media: { source: 'gateway', base: 'https://passerelle.invalid', credential: () => ({ kind: 'registered', token: 'jeton' }), fetchImpl } } } as unknown as SendDeps;
+  const send = (name: string, memoryOnly: boolean) => uploadPending({ deps: resumable, pending: [pendingAttachmentOf(file(name, 4), memoryOnly ? { memoryOnly: true } : undefined)], clientMessageId: name });
+  expect(await send('passeport.pdf', true)).toEqual({ ok: true, ids: ['att-1'] });
+  expect(written).toEqual([]);
+  expect((await send('menu.pdf', false)).ok).toBe(true);
+  expect(written.some((line) => line.includes('menu.pdf'))).toBe(true);
 });

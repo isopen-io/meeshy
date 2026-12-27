@@ -27,11 +27,9 @@ import me.meeshy.sdk.composer.ComposerSendGate
 import me.meeshy.sdk.composer.ComposerSendKind
 import me.meeshy.sdk.conversation.LocalSendState
 import me.meeshy.sdk.conversation.MessageRepository
-import me.meeshy.sdk.lang.ComposeLanguageDetector
-import me.meeshy.sdk.lang.LanguageIdentifying
-import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ComposerClosure
+import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.ConversationClearance
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
 import me.meeshy.sdk.model.fullscreen.FullscreenPieceReply
@@ -58,7 +56,6 @@ class AudioFullscreenReplyController @Inject constructor(
     private val sessionRepository: SessionRepository,
     private val workManager: WorkManager,
     private val clock: CacheClock,
-    private val languageIdentifier: LanguageIdentifying,
 ) : ChatController {
 
     private var host: ChatControllerHost? = null
@@ -112,16 +109,10 @@ class AudioFullscreenReplyController @Inject constructor(
         mutableDrafts.update { it.sent(source.attachmentId) }
         host.scope.launch {
             try {
-                val language = ComposeLanguageDetector.originalLanguageAtSend(
-                    text = admission.text,
-                    manual = null,
-                    senderLanguage = LanguageResolver.resolveUserLanguage(user),
-                    identifier = languageIdentifier,
-                )
                 messageRepository.sendOptimistic(
                     conversationId = host.conversationId,
                     content = admission.text,
-                    originalLanguage = language,
+                    originalLanguage = ComposerLanguage.current(),
                     sender = user,
                     replyToId = admission.replyToId,
                     attachmentReplyToId = admission.attachmentReplyToId,

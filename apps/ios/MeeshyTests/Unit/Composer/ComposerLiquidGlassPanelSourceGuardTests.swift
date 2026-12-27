@@ -1,4 +1,7 @@
 import XCTest
+import SwiftUI
+import MeeshyUI
+@testable import Meeshy
 
 /// Garde de forme pour #7884 : la barre de composition repose sur UN panneau de
 /// verre liquide, et les éléments posés dessus sont du verre aussi.
@@ -122,5 +125,118 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
             index = source.index(after: index)
         }
         throw GuardIsBlind(description: "Accolade fermante du bloc « \(anchor) » introuvable")
+    }
+}
+
+/// #26168, retour du porteur du 2026-12-24 (« trop mat ») : ce que la plaque du panneau laisse voir du fil, lu sur ses
+/// PIXELS. Les couleurs passent franchement, et aucun mot ne se lit.
+@MainActor
+final class ComposerPlateRenderTests: XCTestCase {
+
+    private var mounted: [RenderedPixels] = []
+
+    override func tearDown() {
+        mounted.forEach { $0.dismount() }
+        mounted = []
+        super.tearDown()
+    }
+
+    /// Une image colorée du fil teinte la plaque : une matière empilée sur une autre l'éteignait.
+    func test_openPanel_letsTheThreadColoursThrough_inLightAndDark() throws {
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let peak = ThreadUnderPlate.peakChroma(try render(.init(panelOpen: true), style: style))
+            XCTAssertGreaterThan(peak, 80, "\(style.rawValue) : la plaque éteint les couleurs du fil")
+            XCTAssertLessThan(peak, 200, "\(style.rawValue) : la plaque adoucit les couleurs, elle ne les laisse pas nues")
+        }
+    }
+
+    /// Translucide n'est pas transparent : la rangée de texte ne laisse qu'une nuance, jamais une lettre.
+    func test_openPanel_hidesEveryWordOfTheThread_inLightAndDark() throws {
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let bare = ThreadUnderPlate.strongestEdge(try render(.init(), style: style))
+            XCTAssertGreaterThan(bare, 60, "le témoin doit d'abord lire le texte nu")
+            let covered = ThreadUnderPlate.strongestEdge(try render(.init(panelOpen: true), style: style))
+            XCTAssertLessThan(covered, 8, "\(style.rawValue) : un mot du fil se lit à travers le panneau")
+        }
+    }
+
+    /// La bande que le fil porte sous le clavier : mêmes lois, avant même que le clavier ne la couvre.
+    func test_keyboardUnderlay_keepsTheColours_andHidesEveryWord() throws {
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let pixels = try render(style: style) {
+                MeeshyKeyboardUnderlay(cover: ThreadUnderPlate.height).offset(y: -ThreadUnderPlate.height)
+            }
+            XCTAssertGreaterThan(ThreadUnderPlate.peakChroma(pixels), 120, "\(style.rawValue) : le clavier n'aurait rien à laisser voir")
+            XCTAssertLessThan(ThreadUnderPlate.strongestEdge(pixels), 12, "\(style.rawValue) : un mot du fil se lit sous le clavier")
+        }
+    }
+
+    func test_thread_carriesTheKeyboardUnderlay() throws {
+        let layer = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+MessageListLayer.swift"))
+        XCTAssertTrue(layer.contains("MeeshyKeyboardUnderlay(cover: insets.keyboard)"))
+    }
+
+    private func render(_ context: ComposerPlateLaw.Context, style: UIUserInterfaceStyle) throws -> RenderedPixels {
+        try render(style: style) { Color.clear.modifier(ComposerPlate(context: context, shape: Rectangle(), tint: nil)) }
+    }
+
+    private func render(style: UIUserInterfaceStyle, @ViewBuilder over: () -> some View) throws -> RenderedPixels {
+        let thread = ThreadUnderPlate()
+            .overlay { over() }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea()
+            .environment(\.colorScheme, style == .dark ? .dark : .light)
+        let pixels = try RenderedPixels(thread)
+        mounted.append(pixels)
+        pixels.root.window?.overrideUserInterfaceStyle = style
+        pixels.attendre(borne: 0.8) { false }
+        pixels.capture()
+        return pixels
+    }
+}
+
+/// Une image à bandes vives, puis une rangée de texte, sur le fond du thème.
+private struct ThreadUnderPlate: View {
+    static let height: CGFloat = 560
+    static let barsBand = (x: 40..<340, y: 170..<230)
+    static let textBand = (x: 40..<340, y: 400..<430)
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        ZStack(alignment: .top) {
+            MeeshyColors.backgroundPrimary(isDark: isDark)
+            HStack(spacing: 0) {
+                ForEach([Color.green, .purple, .red, .blue], id: \.self) { $0 }
+            }
+            .frame(height: 160)
+            .padding(.top, 120)
+            Text("Je prends le train de 18 h")
+                .font(.system(size: 24, weight: .bold))
+                .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
+                .padding(.top, 400)
+        }
+        .frame(height: Self.height)
+    }
+
+    /// L'écart le plus fort entre deux canaux d'un pixel de l'image : 0 pour un gris, 255 pour une couleur pure.
+    @MainActor static func peakChroma(_ pixels: RenderedPixels) -> Int {
+        barsBand.y.flatMap { y in
+            barsBand.x.map { x in
+                let pixel = pixels.rgb(x: x, y: y)
+                return max(pixel.r, pixel.g, pixel.b) - min(pixel.r, pixel.g, pixel.b)
+            }
+        }.max() ?? 0
+    }
+
+    /// Le saut de clarté le plus fort à deux points d'écart, dans la rangée de texte : le bord d'une lettre.
+    @MainActor static func strongestEdge(_ pixels: RenderedPixels) -> Int {
+        textBand.y.flatMap { y in
+            textBand.x.map { x in
+                let (near, far) = (pixels.rgb(x: x, y: y), pixels.rgb(x: x + 2, y: y))
+                return abs(near.r + near.g + near.b - far.r - far.g - far.b) / 3
+            }
+        }.max() ?? 0
     }
 }

@@ -21,6 +21,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from fixtures.real_recording import REAL_RECORDING
 import services.zmq_transcription_handler as transcription_module
 from services.zmq_transcription_handler import TranscriptionHandler
 
@@ -76,7 +77,7 @@ async def test_audio_path_only_request_reaches_the_transcription_service(transcr
     # témoin déclare la sienne au lieu de compter sur le répertoire temporaire.
     monkeypatch.setenv("TRANSLATOR_AUDIO_PATH_ROOTS", str(tmp_path))
     audio_file = tmp_path / "voice.wav"
-    audio_file.write_bytes(b"RIFF0000WAVE")
+    audio_file.write_bytes(REAL_RECORDING)
     socket = CapturingSocket()
 
     await _handler(socket)._handle_transcription_only_request(
@@ -94,8 +95,8 @@ async def test_audio_path_only_request_reaches_the_transcription_service(transcr
 @pytest.mark.parametrize(
     "source",
     [
-        {"_audioBinary": b"RIFF0000WAVE"},
-        {"audioData": base64.b64encode(b"RIFF0000WAVE").decode("ascii")},
+        {"_audioBinary": REAL_RECORDING},
+        {"audioData": base64.b64encode(REAL_RECORDING).decode("ascii")},
     ],
     ids=["audio_binary", "audio_base64"],
 )

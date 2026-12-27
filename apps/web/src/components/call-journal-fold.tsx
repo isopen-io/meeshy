@@ -24,7 +24,7 @@ type JournalFoldProps = {
   /** Remontée par le fil virtualisé avec son journal déjà déplié (`call-journal-memory.ts`) : rien à rejouer. */
   readonly restored: boolean;
   readonly language: InterfaceLanguage;
-  readonly original: boolean;
+  readonly original: boolean | null;
   readonly onOriginalChange: (original: boolean) => void;
 };
 

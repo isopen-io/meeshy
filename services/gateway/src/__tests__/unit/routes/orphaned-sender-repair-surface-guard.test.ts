@@ -30,7 +30,9 @@
  * Un fichier peut porter des lectures qui ne sélectionnent JAMAIS `sender`
  * à côté de lectures qui la sélectionnent : `reads` compte TOUTES les
  * lectures de `Message` du fichier (comme le garde frère), `applications`
- * compte les occurrences textuelles de `withOrphanedSenderRepair(` — un seul
+ * compte les occurrences textuelles de `withOrphanedSenderRepair(` (ou de
+ * `replayAfterOrphanRepair(`, sa règle, que le service des compteurs appelle
+ * avec son propre recalcul, #26558) — un seul
  * appel peut envelopper plusieurs lectures partageant une même portée
  * (`Promise.all`), d'où `applications` parfois inférieur au nombre de
  * lectures qui en avaient réellement besoin. Chaque entrée `applies` dit,
@@ -49,7 +51,7 @@ const SOCKETIO_DIR = join(__dirname, '../../../socketio');
 const SERVICES_DIR = join(__dirname, '../../../services');
 
 const MESSAGE_READ = /\.message\.(findMany|findFirst|findUnique)\s*\(/g;
-const APPLY_REPAIR = /\bwithOrphanedSenderRepair\s*\(/g;
+const APPLY_REPAIR = /\b(?:withOrphanedSenderRepair|replayAfterOrphanRepair)\s*\(/g;
 
 type Classification =
   | { readonly kind: 'applies'; readonly reads: number; readonly applications: number }
@@ -80,7 +82,7 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   'admin/reports-enrichment.ts': { kind: 'applies', reads: 1, applications: 1 },
   // `rankMessages` (la seule des trois à charger `sender`) est enveloppée ;
   // les deux lectures de `rankConversations` ne chargent qu'identifiant/titre.
-  'admin/system-rankings.ts': { kind: 'applies', reads: 3, applications: 1 },
+  'admin/system-rankings.ts': { kind: 'applies', reads: 1, applications: 1 },
   'conversations/messages-advanced-delete.ts': { kind: 'applies', reads: 1, applications: 1 },
   'conversations/messages-advanced-edit.ts': { kind: 'applies', reads: 2, applications: 2 },
   // Seule lecture du fichier : les messages SOURCE d'un transfert, dont les
@@ -91,8 +93,10 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   // #16684 — les 3 lectures de la fenêtre `around` ont quitté ce fichier pour
   // `messages-cursor-window.ts` (ci-dessous). Restent la lecture du curseur
   // `before` (une sonde `{ id, createdAt, pinnedAt }`, qui ne charge pas
-  // `sender`) et la page principale, réparée depuis #6501.
-  'conversations/messages-list.ts': { kind: 'applies', reads: 2, applications: 1 },
+  // `sender`) et la page principale, réparée depuis #6501. Les deux de plus
+  // (#26651) sont les sondes « y a-t-il encore ? » du mode `around`, qui ne
+  // chargent que `id`.
+  'conversations/messages-list.ts': { kind: 'applies', reads: 4, applications: 1 },
   // #16684 — la résolution de la fenêtre `around`. Ses deux lectures sont des
   // SONDES d'identifiants (`{ select: { id: true, createdAt: true } }` pour la
   // cible, `{ select: { id: true } }` pour les deux moitiés) : elles ne
@@ -109,6 +113,11 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   // curseur) ne charge que `createdAt`.
   'conversations/messages-search.ts': { kind: 'applies', reads: 3, applications: 1 },
   'conversations/threads.ts': { kind: 'applies', reads: 2, applications: 2 },
+  // #26456 — l'aperçu des lignes de la liste et de la recherche, enveloppé pour les deux ; la première lecture
+  // ne rend que des identifiants. La recherche ne fait que lui passer la sienne.
+  'conversations/utils/list-rows.ts': { kind: 'applies', reads: 2, applications: 1 },
+  'users/dashboardReads.ts': { kind: 'exempt', reads: 1, why: 'Aperçu passé à `loadRowRelations` (`utils/list-rows.ts`), qui l\'enveloppe elle-même ; le reste compte.' },
+  'conversations/search.ts': { kind: 'exempt', reads: 1, why: 'Lecture passée à `loadRowRelations` (`utils/list-rows.ts`), qui l\'enveloppe elle-même.' },
   'links/utils/prisma-queries.ts': { kind: 'applies', reads: 2, applications: 2 },
   // #18617 — la relecture du RENVOI (`writeLinkMessageIdempotently`) charge
   // `sender` avec sa `language`, donc elle est exposée comme toute autre
@@ -138,7 +147,8 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   'attachments/upload.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-advanced-reads.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-after-read.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
-  'conversations/messages-list-views.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
+  'conversations/messages-list-views.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'conversations/messages-list-translated-term.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-read-status.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-view-once.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/polls.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -157,17 +167,11 @@ const ROUTE_SURFACES: Record<string, Classification> = {
 /** `socketio/` — même règle, racine différente. */
 const SOCKETIO_SURFACES: Record<string, Classification> = {
   // Les deux `findFirst` d'édition/suppression (admission) chargent `sender`
-  // et sont réparés. Les deux restants ne le sont pas, pour deux raisons
-  // DISTINCTES :
-  //  - le lookup du message TRANSFÉRÉ (forward, best-effort) est déjà
-  //    enveloppé dans un `.catch(() => [null, null])` : une erreur — celle-ci
-  //    y compris — omet simplement l'aperçu de transfert, jamais la
-  //    diffusion du message lui-même. L'envelopper de plus réparerait la
-  //    conversation source, mais rien ne le SERT ici : le bénéfice
-  //    reviendrait à un AUTRE lecteur (#6516 le couvre déjà sur ses propres
-  //    surfaces).
-  //  - le dernier `findUnique` ne sélectionne pas `sender`.
-  'handlers/MessageHandler.ts': { kind: 'applies', reads: 4, applications: 2 },
+  // et sont réparés. Le `findUnique` restant ne sélectionne pas `sender`.
+  'handlers/MessageHandler.ts': { kind: 'applies', reads: 3, applications: 2 },
+  // Le message TRANSFÉRÉ, lu pour les deux chemins d'envoi (#26466) : une erreur — celle-ci comprise — omet l'aperçu
+  // du transfert, jamais la diffusion du message. Réparer la conversation source ne servirait ici personne.
+  'newMessage/buildNewMessagePayload.ts': { kind: 'exempt', reads: 1, why: 'Lecture rattrapée sur place : sans elle, le message part sans l\'aperçu de son transfert.' },
   'emitConversationPreviewUpdate.ts': { kind: 'applies', reads: 1, applications: 1 },
   // #26098 — la citation d'une modification charge l'auteur cité ; portée connue, la conversation de la réponse.
   'editedQuote.ts': { kind: 'applies', reads: 1, applications: 1 },
@@ -182,7 +186,10 @@ const SOCKETIO_SURFACES: Record<string, Classification> = {
   // en UNE fonction partagée. Le cliquet l'a vu dans les deux sens, et c'est ce
   // pour quoi il existe : une surface neuve non déclarée, et un compte devenu
   // faux chez celle qui a perdu ses lectures.
-  'MeeshySocketIOManager.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
+  // #21818 — 3 → 1 : les deux annonces d'échec passent par la même audience
+  // (`protectedPieceEvents.ts` → `flooredAudience.ts`), sans lecture à elles.
+  // #24282 — la dernière lecture (la réaction de l'agent) est partie dans `agent-reaction-bridge.ts`.
+  'agent-reaction-bridge.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // La lecture extraite des deux canaux frères : `conversationId` plus les sept
   // colonnes de protection du porteur, et RIEN de l'expéditeur.
   'flooredAudience.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -208,6 +215,7 @@ const SOCKETIO_SURFACES: Record<string, Classification> = {
   // aucune des deux questions ne porte sur un expéditeur.
   'queuedMessageFacts.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'drainServedQuote.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'receiptLotAudience.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #12822 — relit le seul régime du message enrichi (`encryptionMode`, et
   // celui de sa conversation) pour sceller son entrée de file hors ligne.
   'emitAttachmentUpdated.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -235,7 +243,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   'battery/batteryContext.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'bring/bringPhrasesDeps.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'ConversationBridgeService.ts': { kind: 'applies', reads: 2, applications: 2 },
-  // #17076 — DEUX lectures, UNE réparation, et l'écart est une DÉCISION.
+  // #17076 — UNE lecture paginée (#26457) pour DEUX fenêtres, dont une seule répare, et l'écart est une DÉCISION.
   // `recompute()` est le chemin AUTORITATIF : il répare. `foldFlooredWindow`
   // sert la fenêtre d'UN lecteur et n'écrit RIEN — or réparer est une écriture,
   // et le moindre `upsert` depuis une fenêtre partielle remplacerait la ligne
@@ -243,7 +251,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // conséquence est acceptée : un orphelin y retombe sur `senderId`, un
   // `Participant.id` que l'enrichissement nominal de la route ne trouvera pas,
   // exactement comme sous une réparation qui échoue.
-  'ConversationMessageStatsService.ts': { kind: 'applies', reads: 2, applications: 1 },
+  'ConversationMessageStatsService.ts': { kind: 'applies', reads: 1, applications: 1 },
   'messaging/copyAttachments.ts': { kind: 'applies', reads: 1, applications: 1 },
   // #6910 — la relecture de dédoublonnage a QUITTÉ `MessageProcessor.ts` pour
   // `messageDedupProjection.ts` : elle y sert désormais les DEUX gardes (la clé
@@ -295,7 +303,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // #9315 — même nature que son voisin : l'état des messages porteurs d'un fichier, sans `sender`.
   'attachments/fileRouteVerdict.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #13100 — le rattrapage du scellement au repos : les seuls identifiants des messages d'une conversation. Jamais `sender`.
-  'attachments/atRest/atRestBackfill.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'attachments/atRest/atRestBackfill.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   // #9646 — les cinq colonnes de protection des porteurs d'une page de pièces
   // (galerie, détail), pour signer celles qui disparaissent. Jamais `sender`.
   'attachments/signServedAttachments.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -306,8 +314,9 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // ligne relue depuis le passé, donc jamais orpheline en pratique.
   // (Aucune entrée n'est nécessaire pour un fichier sans `find*` — nommé ici
   // par exhaustivité avec #6516, qui l'énumérait explicitement.)
-  'message-translation/EncryptionHelper.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
-  'message-translation/MessageTranslationService.ts': { kind: 'exempt', reads: 8, why: DOES_NOT_SELECT_SENDER },
+  // #26467 — ranger une traduction lit le message UNE fois, sans `sender` ; `senderId` revient de l'écriture.
+  'message-translation/MessageTranslationStore.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'message-translation/MessageTranslationService.ts': { kind: 'exempt', reads: 5, why: DOES_NOT_SELECT_SENDER },
   // #9709 — le rattrapage d'une langue qui arrive lit le contenu, la langue,
   // les traductions et les colonnes de protection ; `senderId` est le SCALAIRE,
   // jamais la relation `sender`.
@@ -331,7 +340,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // 11 → 8 (#25120, #25121) : la fiche « qui a vu » et les résumés d'accusés sont sortis, ci-dessous.
   // #26121 — le régime du message consommé (`ACCOUNTABLE_REGIME_SELECT`), pour ne garder aucune langue de lecture en e2ee. Jamais `sender`.
   'MessageMediaConsumptionService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
-  'MessageReadStatusService.ts': { kind: 'exempt', reads: 8, why: DOES_NOT_SELECT_SENDER },
+  'MessageReadStatusService.ts': { kind: 'exempt', reads: 7, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageReadStatusSheet.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #10789 — le renvoi d'une pièce chiffrée relit son message porteur : trois identifiants, jamais l'expéditeur.
   'messaging/e2eeSendAdmission.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -348,13 +357,19 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   'messaging/clientMessageIdOwnership.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #11381 — le texte à retraduire (colonnes au repos seules, jamais `sender`).
   'messaging/atRestTranslationSource.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'translation-requests/requestedContent.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'messaging/translationReadGate.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #7451 — la fenêtre du gel : `select: { id: true }`, rien d'autre.
   'messaging/freezeMessageStatus.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // #26466 — la remise groupée : la date du message et celle du précédent, `senderId` en colonne, jamais la relation.
+  'messaging/markDeliveredTogether.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   // #7740 — anti-répétition de Global : `select: { content: true }`, aucun expéditeur.
   'messaging/messagePostSaveEffects.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #7740 — la ligne d'arrivées de Global relit ses messages système (`id`,
   // `metadata`, `deletedAt`) pour retrouver la ligne ouverte : aucun `sender`.
   'conversations/globalArrivalsNotice.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // #26474 — les ids des messages d'une conversation supprimée, clé de leurs notifications.
+  'conversations/obsoleteConversation.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #9539 — heures habituelles d'écriture pour la mission personnelle : `select: { createdAt: true }`, aucun expéditeur chargé.
   'game/MissionHabits.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #7729 — suggestions d'onboarding : `select: { senderId: true }`, la relation n'est jamais chargée.
@@ -407,7 +422,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // #6601 — la garde de citation : `{ select: { id: true, conversationId: true, deletedAt: true } }`,
   // jamais `sender`. Elle lie le message cité à la conversation de l'envoi ;
   // un expéditeur disparu n'entre dans aucune de ses branches.
-  'messaging/attachmentReplySnapshot.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'messaging/attachmentReplyAdmission.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #8064 — le rattachement d'un enregistrement d'appel retrouve la bulle par
   // `select: { id: true }` ; la relecture qui la rediffuse passe par
   // `findUniqueOrThrow` avec `CALL_SUMMARY_MESSAGE_INCLUDE`, la même forme que
@@ -442,20 +457,24 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // #16557 — la troisième lecture est celle de `loadMessageReadableByReader` (la forme « demande »), même projection sans contenu.
   'messaging/messageReadAccess.ts': { kind: 'exempt', reads: 4, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageNotificationFanOut.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
-  'messaging/messageRemovalEffects.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'messaging/conversationLastMessageAt.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #7377 — la pose d'une étoile : `STAR_ADMISSION_MESSAGE_SELECT`, les seules
   // colonnes du verdict (identifiant, conversation, type, dates, protection),
   // jamais `sender`.
   'messaging/messageStars/MessageStarWriter.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/reproduceEditedMessageNotifications.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // #24284 — l'échange avec l'agent charge `sender` pour dire qui parle ; « Oublier » ne lit que des identifiants.
+  'official-agent/assistantExchange.ts': { kind: 'applies', reads: 1, applications: 1 },
+  'official-agent/forgetExchange.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   'notifications/NotificationService.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
-  'notifications/reactionNotify.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
-  'ReactionService.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
+  'notifications/reactionNotify.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
+  'ReactionService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'resolveVisibleLastMessage.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #7199 — le calcul de non-lu partagé. Sa lecture unique projette le SCALAIRE
   // `senderId` (pour soustraire les messages du lecteur lui-même), jamais la
   // relation `sender` : un expéditeur disparu n'entre dans aucune de ses branches.
-  'unreadCountsCore.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // 1 → 2 (#26457) : les candidats avis d'un lecteur seul, lus par identifiant.
+  'unreadCountsCore.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   // #9630 — les candidats avis de capture du compteur unitaire : identité et marque.
   'unreadCountOfParticipant.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
 
@@ -498,7 +517,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // découverte de portée — `{ select: { conversationId: true } }`, jamais
   // `sender`. C'est la garantie qu'il offre à ses appelants, pas un lecteur
   // de plus à couvrir.
-  'messaging/withOrphanedSenderRepair.ts': {
+  'messaging/orphanedSenderReplay.ts': {
     kind: 'exempt',
     reads: 1,
     why:

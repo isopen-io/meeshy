@@ -13,7 +13,7 @@ const logger = enhancedLogger.child({ module: 'CleanupExpiredTokens' });
 
 export class CleanupExpiredTokens {
   private intervalId: NodeJS.Timeout | null = null;
-  private intervalMinutes: number = 15; // Run every 15 minutes
+  private readonly intervalMinutes: number = 15; // Run every 15 minutes
 
   constructor(private prisma: PrismaClient) {}
 
@@ -149,21 +149,5 @@ export class CleanupExpiredTokens {
    */
   async runNow(): Promise<void> {
     await this.cleanup();
-  }
-
-  /**
-   * Change interval (in minutes)
-   */
-  setInterval(minutes: number): void {
-    if (minutes < 1) {
-      throw new Error('Interval must be at least 1 minute');
-    }
-
-    this.intervalMinutes = minutes;
-
-    if (this.intervalId) {
-      this.stop();
-      this.start();
-    }
   }
 }

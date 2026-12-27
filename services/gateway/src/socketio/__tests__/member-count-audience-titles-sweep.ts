@@ -46,8 +46,10 @@ const FANOUT_CALL = 'emitConversationMemberCountEvent(';
 
 /** Le titre de CONVERSATION, demandé dans une projection. */
 const CONVERSATION_TITLE = /\brole:\s*true/;
-/** Le titre PLATEFORME, qui vit sous une projection imbriquée. */
-const PLATFORM_TITLE = /\buser:\s*\{\s*select:\s*\{\s*role:\s*true/;
+/** Le titre PLATEFORME demandé par la RELATION, compte par compte. */
+const PER_MEMBER_PLATFORM_TITLE = /\buser:\s*\{\s*select:\s*\{\s*role:\s*true/;
+/** Le même titre lu dans la liste de l'équipe (`socketio/withPlatformTitles.ts`, #26473). */
+const TEAM_PLATFORM_TITLE = /\b(?:withPlatformTitles|withTitlesOf)\(/;
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', '__tests__', 'coverage']);
 
@@ -67,6 +69,8 @@ export type FanoutCaller = {
   readonly file: string;
   readonly namesConversationTitle: boolean;
   readonly namesPlatformTitle: boolean;
+  /** Charge le compte de CHAQUE membre pour un rôle que la liste de l'équipe donne : un coût en carré de l'effectif. */
+  readonly readsEveryAccount: boolean;
 };
 
 const SRC_ROOT = join(__dirname, '..', '..');
@@ -83,7 +87,8 @@ export function sweepFanoutCallers(): readonly FanoutCaller[] {
     .map(({ file, body }) => ({
       file: relative(SRC_ROOT, file).split(/[\\/]/).join('/'),
       namesConversationTitle: CONVERSATION_TITLE.test(body),
-      namesPlatformTitle: PLATFORM_TITLE.test(body),
+      namesPlatformTitle: PER_MEMBER_PLATFORM_TITLE.test(body) || TEAM_PLATFORM_TITLE.test(body),
+      readsEveryAccount: PER_MEMBER_PLATFORM_TITLE.test(body),
     }))
     .sort((a, b) => a.file.localeCompare(b.file));
 }
@@ -101,3 +106,8 @@ export function callersMissingTitles(): readonly FanoutCaller[] {
  * la réparation est le `select`, jamais une ligne ici.
  */
 export const FROZEN_CALLERS_MISSING_TITLES: readonly string[] = [];
+
+/** Les appelants qui chargent encore chaque compte (#26473). Cette liste ne peut que RÉTRÉCIR. */
+export const FROZEN_CALLERS_READING_EVERY_ACCOUNT: readonly string[] = [
+  'routes/admin/conversation-settings-sovereign.ts',
+];

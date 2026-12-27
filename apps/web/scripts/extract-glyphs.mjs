@@ -553,13 +553,13 @@ emit({
  * seul `mask-happy` y vit) — l'avis d'arrivee (`person.badge.plus` cote iOS)
  * en a besoin et n'a pas d'autre domicile dans le chunk du fil.
  */
-const THREAD_STATES = ['arrow-bend-up-right', 'pencil-simple', 'map-pin', 'arrow-bend-up-left', 'video-camera', 'user-plus', 'smiley-plus'];
+const THREAD_STATES = ['arrow-bend-up-right', 'pencil-simple', 'map-pin', 'arrow-bend-up-left', 'video-camera', 'user-plus', 'smiley-plus', 'sparkle'];
 
 emit({
   ids: THREAD_STATES,
   output: join(HERE, '../src/components/glyphs-thread-states.ts'),
   constant: 'THREAD_STATES_GLYPHS',
-  role: "LE JEU D'ECRAN des etats du message (#5936) : transfere, modifie, lieu, citation de story, appel video, avis d'arrivee, ajout d'une reaction — charge avec le chunk du fil, jamais dans le socle.",
+  role: "LE JEU D'ECRAN des etats du message (#5936) : transfere, modifie, lieu, citation de story, appel video, avis d'arrivee, ajout d'une reaction, « Genere par IA » (#24282) — charge avec le chunk du fil, jamais dans le socle.",
 });
 
 /**
@@ -1473,6 +1473,8 @@ const UNIFIED_MAP = [
   'footprints',
   'clock',
   'heart-fill',
+  // La fiche « moi » (#26591, iso `stop.circle`) : tout arrêter.
+  'stop-circle',
 ];
 
 emit({
@@ -1489,4 +1491,13 @@ emit({
   output: join(HERE, '../src/components/glyphs-global-search.ts'),
   constant: 'GLOBAL_SEARCH_GLYPHS',
   role: "LE JEU de la recherche generale (#21983) : le type d'un post trouve, charge avec la recherche, jamais dans le socle.",
+});
+
+const KERNEL = ['trash', 'gear', 'video-camera', 'music-note', 'file-text', 'backspace', 'info', 'check-circle', 'circle', 'caret-right', 'hourglass', 'chat-circle'];
+
+emit({
+  ids: KERNEL,
+  output: join(HERE, '../src/components/glyphs-kernel.ts'),
+  constant: 'KERNEL_GLYPHS',
+  role: 'LE JEU de My Kernel (#21489) : dossiers, pave de code, reglages, charge avec la route /kernel, jamais dans le socle.',
 });

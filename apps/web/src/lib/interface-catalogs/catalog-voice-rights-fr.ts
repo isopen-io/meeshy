@@ -13,7 +13,7 @@ const fr = {
   'voiceRights.right.voice-translation': 'Traduire mes vocaux en audio',
   'voiceRights.caption.voice-translation': 'Vos vocaux s’écoutent dans la langue de chaque destinataire.',
   'voiceRights.right.voice-cloning': 'Garder ma voix dans les traductions',
-  'voiceRights.caption.voice-cloning': 'Les vocaux traduits reprennent votre voix. Réservé aux 18 ans et plus.',
+  'voiceRights.caption.voice-cloning': 'Les vocaux traduits reprennent votre voix.',
   'voiceRights.loading': 'Chargement…',
   'voiceRights.unavailable': 'Vos droits vocaux n’ont pas pu être lus.',
   'voiceRights.retry': 'Réessayer',

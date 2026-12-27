@@ -55,7 +55,7 @@ class CommentVoiceAttachmentTest {
     }
 
     @Test fun `un vocal joint au commentaire se téléverse puis part avec son id, même sans texte`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(emptyList())
         coEvery { uploader.upload(any()) } returns NetworkResult.Success(listOf(UploadedMedia("v1", "https://x/v1.m4a", "audio/mp4", 2, null, null, 12_000, null)))
         coEvery { repository.addComment("p1", "", any(), any(), any(), any(), listOf("v1")) } returns
             NetworkResult.Success(ApiPostComment(id = "real", content = ""))

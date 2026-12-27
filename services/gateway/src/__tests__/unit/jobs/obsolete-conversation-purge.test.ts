@@ -13,6 +13,7 @@ import {
   obsoletePurgeWhere,
   purgeObsoleteConversations,
 } from '../../../jobs/obsolete-conversation-purge';
+import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
 
 const NOW = new Date('2026-11-04T12:00:00.000Z');
 const CONV = '507f1f77bcf86cd799439011';
@@ -20,7 +21,7 @@ const H48 = 48 * 60 * 60 * 1000;
 
 const MESSAGE_SCOPED = [
   'attachmentReaction', 'attachmentStatusEntry', 'reaction', 'mention', 'messageStatusEntry',
-  'userMessageDeletion', 'messageStar', 'sharedTranslation', 'messageEnvelope', 'notification',
+  'userMessageDeletion', 'messageStar', 'sharedTranslation', 'messageEnvelope', 'notification', 'poll',
 ] as const;
 const CONVERSATION_SCOPED = [
   'messageStatusEntry', 'attachmentStatusEntry', 'conversationReadCursor', 'messageEnvelope', 'sharedTranslation',
@@ -107,10 +108,23 @@ describe('#14643 — interrupteur de la purge', () => {
 describe('#14643 — ce que la purge peut viser', () => {
   it('exige les trois marques de l\'obsolescence : purgeAfter échu, deletedAt vieux de 48 h, conversation fermée', () => {
     expect(obsoletePurgeWhere(NOW)).toEqual({
-      purgeAfter: { lte: NOW },
-      deletedAt: { lte: new Date(NOW.getTime() - H48) },
+      purgeAfter: { not: null, lte: NOW },
+      deletedAt: { not: null, lte: new Date(NOW.getTime() - H48) },
       isActive: false,
     });
+  });
+
+  it('#26469 — les conversations DÉJÀ purgées (`purgeAfter: null`) ne tiennent pas la tête de file', async () => {
+    const done = Array.from({ length: 25 }, (_, i) => ({ ...candidate({ id: `done-${i}` }), purgeAfter: null }));
+    const rows: MongoDocument[] = [...done, candidate()];
+    const { prisma } = prismaDouble([]);
+    const rank = (row: MongoDocument) => (row.purgeAfter as Date | null)?.getTime() ?? Number.NEGATIVE_INFINITY;
+    prisma.conversation.findMany.mockImplementation(async ({ where, take }: { where: MongoDocument; take: number }) =>
+      rows.filter((row) => matchesMongoWhere(row, where)).sort((a, b) => rank(a) - rank(b)).slice(0, take));
+
+    const report = await purgeObsoleteConversations(prisma, { now: NOW, apply: true, attachmentRemover: remover() });
+
+    expect(report).toMatchObject({ candidates: 1, purged: 1 });
   });
 
   it('désarmée, elle COMPTE et n\'écrit rien', async () => {
@@ -205,6 +219,24 @@ describe('#14643 — la cascade', () => {
     for (const call of prisma.message.findMany.mock.calls as any[]) {
       expect(call[0].where).toEqual({ conversationId: CONV });
     }
+  });
+});
+
+describe('#24284 — un message écrit PENDANT la purge', () => {
+  it('part avec les autres, avant que la marque ne se retire', async () => {
+    const { prisma, log } = prismaDouble([candidate()], [['m1'], [], ['late'], ['late'], [], []]);
+    const report = await purgeObsoleteConversations(prisma, { now: NOW, apply: true, attachmentRemover: remover() });
+    expect(report.purged).toBe(1);
+    expect(prisma.message.deleteMany).toHaveBeenLastCalledWith({ where: { conversationId: CONV, id: { in: ['late'] } } });
+    expect(log.lastIndexOf('message.deleteMany')).toBeLessThan(log.indexOf('conversation.update'));
+  });
+
+  it('quand il en arrive sans fin, la marque reste et la passe suivante reprend', async () => {
+    const { prisma, log } = prismaDouble([candidate()]);
+    prisma.message.findMany = jest.fn<any>(async () => [{ id: 'encore' }]);
+    const report = await purgeObsoleteConversations(prisma, { now: NOW, apply: true, attachmentRemover: remover() });
+    expect(report).toMatchObject({ purged: 0, truncated: true });
+    expect(log).not.toContain('conversation.update');
   });
 });
 

@@ -31,6 +31,7 @@ import {
   sendCallerSessionRequired,
   sendDeviceTooRecent,
 } from '../../services/auth/device-seniority-gate';
+import { isReservedAgentUsername } from '@meeshy/shared/utils/official-agent';
 import { deviceTooRecentResponseSchema } from '@meeshy/shared/types/device-seniority';
 import { disconnectSession } from '../../socketio/disconnectSession';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
@@ -343,7 +344,7 @@ export async function updateUsername(fastify: FastifyInstance) {
         }
       });
 
-      if (existingUser) {
+      if (existingUser || isReservedAgentUsername(body.newUsername)) {
         return sendBadRequest(reply, 'This username is already taken');
       }
 
@@ -446,7 +447,7 @@ export async function updateUsername(fastify: FastifyInstance) {
       // attendre l'expiration du TTL. Cf. refreshUserTypingIdentity.
       fastify.socketIOHandler?.getManager?.()?.refreshUserTypingIdentity(userId!);
 
-      fastify.log.info(`[USERNAME_CHANGE] User ${userId} changed username from "${user.username}" to "${body.newUsername}"`);
+      logger.info('username changed', { userId });
 
       return sendSuccess(reply, {
         username: updatedUser.username,

@@ -63,7 +63,7 @@ const contenu = (o: Record<string, unknown> = {}) => ({
   createdAt: PUBLIE,
   content: 'Coucher de soleil sur la Petite Côte.',
   originalLanguage: 'fr',
-  translations: { en: { text: 'Sunset on the Petite Côte.', translationModel: 'nllb' } },
+  translations: { en: { text: 'Coucher de soleil sur la Petite Côte.', translationModel: 'nllb' } },
   moodEmoji: null,
   repostOfId: null,
   repostOf: null,
@@ -221,11 +221,11 @@ describe('Les données structurées d’un contenu public', () => {
     ]);
   });
 
-  it('sert la traduction que la carte sert, et dit sa langue', async () => {
+  it('sert le texte que la carte sert, l’original, et dit sa langue', async () => {
     const { html } = await page({}, { 'accept-language': 'en' });
-    expect(ld(html).articleBody).toBe('Sunset on the Petite Côte.');
+    expect(ld(html).articleBody).toBe('Coucher de soleil sur la Petite Côte.');
     expect(ld(html).articleBody).toBe(meta(html, 'og:description'));
-    expect(ld(html).inLanguage).toBe('en');
+    expect(ld(html).inLanguage).toBe('fr');
   });
 
   it('un média sans texte : la description de la carte, jamais un corps inventé', async () => {

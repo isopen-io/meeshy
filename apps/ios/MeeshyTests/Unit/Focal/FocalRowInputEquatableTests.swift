@@ -3,11 +3,7 @@ import MeeshySDK
 @testable import Meeshy
 
 /// F-083 (WS-4) — `FocalRowInput.==` : le gate de re-render
-/// (`EquatableFocalRow(row:).equatable()`). `userLanguages` est un TUPLE
-/// (aucune conformance `Equatable` synthétisable automatiquement pour un
-/// type qui en porte un en propriété stockée) — `==` est manuelle, ce test
-/// prouve qu'elle couvre bien CE champ, pas seulement les champs
-/// "faciles" à synthétiser.
+/// (`EquatableFocalRow(row:).equatable()`).
 @MainActor
 final class FocalRowInputEquatableTests: XCTestCase {
 
@@ -27,7 +23,6 @@ final class FocalRowInputEquatableTests: XCTestCase {
     private func makeInput(
         content: BubbleContent? = nil,
         density: FocalRowInput.Density = .focal,
-        userLanguages: (regional: String?, custom: String?) = (nil, nil),
         allAudioItems: [ConversationViewModel.AudioItem] = [],
         effects: MessageEffects = .none,
         senderIsAnonymous: Bool = false,
@@ -41,8 +36,8 @@ final class FocalRowInputEquatableTests: XCTestCase {
             senderIsAnonymous: senderIsAnonymous,
             accentHex: "#31B6BA", isDark: false, isDirect: true, isRightToLeft: false,
             isOptimistic: false, isAgentAuthored: false, showsAgentGrammar: false,
-            highlightSearchTerm: nil, mentionDisplayNames: [:], userLanguages: userLanguages,
-            activeDisplayLangCode: "en", secondaryLangCode: nil, voiceConsentMissing: false,
+            highlightSearchTerm: nil, mentionDisplayNames: [:],
+            activeDisplayLangCode: "en", voiceConsentMissing: false,
             transcription: nil, translatedAudios: [], allAudioItems: allAudioItems,
             conversationName: "Conv", effects: effects
         )
@@ -79,29 +74,6 @@ final class FocalRowInputEquatableTests: XCTestCase {
     func test_differentEffects_areNotEqual() {
         let flagged = MessageEffects(flags: .confetti)
         XCTAssertNotEqual(makeInput(effects: .none), makeInput(effects: flagged))
-    }
-
-    // MARK: - Le tuple `userLanguages` — la raison d'être du `==` manuel
-
-    func test_sameUserLanguagesTuple_isEqual() {
-        XCTAssertEqual(
-            makeInput(userLanguages: ("fr-FR", "en")),
-            makeInput(userLanguages: ("fr-FR", "en"))
-        )
-    }
-
-    func test_differentRegionalLanguage_inTuple_isNotEqual() {
-        XCTAssertNotEqual(
-            makeInput(userLanguages: ("fr-FR", nil)),
-            makeInput(userLanguages: ("en-US", nil))
-        )
-    }
-
-    func test_differentCustomLanguage_inTuple_isNotEqual() {
-        XCTAssertNotEqual(
-            makeInput(userLanguages: (nil, "fr")),
-            makeInput(userLanguages: (nil, "en"))
-        )
     }
 
     // MARK: - `allAudioItems` — comparé par id (non-Equatable côté ViewModel)
@@ -192,8 +164,8 @@ extension FocalRowInputEquatableTests {
             senderPresence: .online, senderStoryRing: .none, senderMoodEmoji: nil,
             accentHex: "#31B6BA", isDark: false, isDirect: true, isRightToLeft: false,
             isOptimistic: false, isAgentAuthored: false, showsAgentGrammar: false,
-            highlightSearchTerm: nil, mentionDisplayNames: [:], userLanguages: (nil, nil),
-            activeDisplayLangCode: "en", secondaryLangCode: nil, voiceConsentMissing: false,
+            highlightSearchTerm: nil, mentionDisplayNames: [:],
+            activeDisplayLangCode: "en", voiceConsentMissing: false,
             transcription: nil, translatedAudios: [], allAudioItems: [],
             conversationName: "Conv", isFocused: isFocused, sentAt: sentAt
         )
@@ -224,8 +196,8 @@ extension FocalRowInputEquatableTests {
             senderPresence: .online, senderStoryRing: .none, senderMoodEmoji: nil,
             accentHex: "#31B6BA", isDark: false, isDirect: true, isRightToLeft: false,
             isOptimistic: false, isAgentAuthored: false, showsAgentGrammar: false,
-            highlightSearchTerm: nil, mentionDisplayNames: [:], userLanguages: (nil, nil),
-            activeDisplayLangCode: "en", secondaryLangCode: nil, voiceConsentMissing: false,
+            highlightSearchTerm: nil, mentionDisplayNames: [:],
+            activeDisplayLangCode: "en", voiceConsentMissing: false,
             transcription: nil, translatedAudios: [], allAudioItems: [],
             conversationName: "Conv", isLastReceivedMessage: isLastReceivedMessage
         )

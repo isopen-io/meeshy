@@ -42,7 +42,6 @@ Définitions de types TypeScript et schémas OpenAPI pour la validation.
 
 **Utilitaires**:
 - `getUserId(request)` - Extrait l'ID utilisateur
-- `isAdmin(request)` - Vérifie si l'utilisateur est admin
 
 ### `translation.ts`
 Routes pour la traduction et la transcription audio.
@@ -78,7 +77,8 @@ Réponses du chemin `attachmentId` :
 | transcription audio non consentie par l'appelant | les trois | 403 `AUDIO_TRANSCRIPTION_NOT_ENABLED` |
 | traduction audio non consentie par l'appelant | `/translate`, `/translate/async` | 403 `AUDIO_TRANSLATION_NOT_ENABLED` |
 | clonage demandé sans consentement au clonage | `/translate`, `/translate/async` | 403 `VOICE_CLONING_NOT_ENABLED` |
-| vocal à vue unique, flouté ou éphémère | `/transcribe` | 403 `PROTECTED_NOT_TRANSCRIBABLE` |
+| vocal à vue unique, flouté ou éphémère, pas encore ouvert par l'appelant | `/transcribe` | 403 `PROTECTED_NOT_TRANSCRIBABLE` |
+| vocal à vue unique, flouté ou éphémère, pas encore ouvert par l'appelant | `/translate`, `/translate/async` | 403 `PROTECTED_NOT_TRANSLATABLE` |
 
 ### `analysis.ts`
 Routes pour l'analyse vocale, le feedback et le monitoring.

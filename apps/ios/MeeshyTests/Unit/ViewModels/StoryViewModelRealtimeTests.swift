@@ -316,6 +316,73 @@ final class StoryViewModelRealtimeTests: StoryViewModelTestCase {
                        "la story tombstonée pendant la coupure sort du tray au reconnect")
     }
 
+    // MARK: - Un delta du tray par fenêtre de fraîcheur (#26655)
+
+    /// Un delta ne réarme pas la fraîcheur du cache : sans mémoire, chaque écran qui se monte relançait le même.
+    func test_revalidateTray_severalScreens_askOneDeltaPerFreshnessWindow() async throws {
+        sut.storyGroups = [makeStoryGroup(userId: "u1", stories: [makeStoryItem(id: "s1", updatedAt: Date())])]
+        mockStoryService.listResult = .success(Self.makeDeltaResponse())
+
+        sut.revalidateTray()
+        sut.revalidateTray()
+        try await waitForCondition { self.sut.trayReads.settledAt != nil && !self.sut.trayReads.isReadingDelta }
+        sut.revalidateTray()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(mockStoryService.listCallCount, 1, "un delta abouti vaut pour toute la fenêtre")
+
+        sut.trayReads.deltaSettled(at: Date(timeIntervalSinceNow: -3_600))
+        sut.revalidateTray()
+        try await waitForCondition { self.mockStoryService.listCallCount == 2 }
+    }
+
+    /// Une relecture en panne n'est pas une relecture : la suivante repart.
+    func test_revalidateTray_afterAFailure_asksAgain() async throws {
+        sut.storyGroups = [makeStoryGroup(userId: "u1", stories: [makeStoryItem(id: "s1", updatedAt: Date())])]
+        mockStoryService.listResult = .failure(URLError(.notConnectedToInternet))
+
+        sut.revalidateTray()
+        try await waitForCondition { !self.sut.trayReads.isReadingDelta }
+        let refused = mockStoryService.listCallCount
+        sut.revalidateTray()
+        try await waitForCondition { !self.sut.trayReads.isReadingDelta }
+
+        XCTAssertGreaterThan(mockStoryService.listCallCount, refused)
+        XCTAssertNil(sut.trayReads.settledAt)
+    }
+
+    /// Le retour de la socket relit toujours, même juste après un delta : la coupure a pu taire des stories.
+    func test_didReconnect_rightAfterADelta_stillCatchesUp() async throws {
+        sut.storyGroups = [makeStoryGroup(userId: "u1", stories: [makeStoryItem(id: "s1", updatedAt: Date())])]
+        mockStoryService.listResult = .success(Self.makeDeltaResponse())
+        sut.subscribeToSocketEvents()
+        mockStoryService.whileListInFlight = { [weak self] in
+            self?.mockStoryService.whileListInFlight = nil
+            self?.mockSocket.didReconnect.send(())
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+
+        sut.revalidateTray()
+
+        try await waitForCondition { self.mockStoryService.listCallCount == 2 && !self.sut.trayReads.isReadingDelta }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(mockStoryService.listCallCount, 2, "le rattrapage suit le delta en cours, une seule fois")
+    }
+
+    /// Deux lectures complètes demandées ensemble n'en font qu'une, et chacune attend son résultat.
+    func test_loadStories_twoFullReadsAtOnce_shareOne() async {
+        mockStoryService.listResult = .success(Self.makeStoriesResponse(posts: [Self.makeStoryAPIPost(id: "s1")]))
+        mockStoryService.whileListInFlight = { try? await Task.sleep(nanoseconds: 100_000_000) }
+
+        let tray: StoryViewModel = sut
+        async let one: Void = tray.loadStories(forceNetwork: true)
+        async let two: Void = tray.loadStories(forceNetwork: true)
+        _ = await (one, two)
+
+        XCTAssertEqual(mockStoryService.listCallCount, 1)
+        XCTAssertEqual(sut.storyGroups.count, 1)
+        XCTAssertFalse(sut.isLoading)
+    }
+
     // MARK: - Realtime story reactions (it.23 — story:reacted/unreacted wiring)
 
     func test_applyStoryReactionDelta_reacted_incrementsCount() {

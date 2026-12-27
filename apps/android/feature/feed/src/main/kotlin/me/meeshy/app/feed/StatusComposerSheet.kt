@@ -21,10 +21,16 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import me.meeshy.sdk.translation.ComposeLanguageDraft
 import me.meeshy.ui.component.EmojiFullPicker
+import me.meeshy.ui.component.composer.ComposeLanguageQuestionSheet
+import me.meeshy.ui.component.composer.ComposerLanguagePill
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
@@ -77,13 +83,14 @@ import me.meeshy.ui.theme.MeeshyTheme
  * [initialDraft] seeds the composer — a fresh [StatusComposerDraft] for a new mood,
  * or [StatusComposerDraft.republish] to republish another user's status (emoji/body/
  * attribution pre-filled). [onPublish] receives the full [StatusPublishRequest] the
- * ViewModel's `setStatus` expects, carrying any republish attribution.
+ * ViewModel's `setStatus` expects, carrying any republish attribution, once the words' language is settled (#26317).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatusComposerSheet(
     onPublish: (StatusPublishRequest) -> Unit,
     onDismiss: () -> Unit,
+    languageOf: (CoroutineScope) -> ComposeLanguageDraft,
     initialDraft: StatusComposerDraft = StatusComposerDraft(),
     onDraftChange: (StatusComposerDraft) -> Unit = {},
     formatSlot: (@Composable () -> Unit)? = null,
@@ -91,11 +98,40 @@ fun StatusComposerSheet(
     var draft by remember { mutableStateOf(initialDraft) }
     // Autosave (#13430): every change reaches the durable draft, so a closed sheet or a killed app loses nothing.
     LaunchedEffect(draft) { onDraftChange(draft) }
+    val scope = rememberCoroutineScope()
+    val language = remember { languageOf(scope).also { it.restored(initialDraft.language) } }
+    val spoken by language.state.collectAsStateWithLifecycle()
+    val type = { text: String ->
+        draft = draft.withText(text)
+        language.typed(text)
+    }
+    val pill: @Composable () -> Unit = {
+        ComposerLanguagePill(
+            languageCode = spoken.code,
+            tint = MeeshyTheme.tokens.textSecondary,
+            accentColor = MeeshyPalette.Indigo500,
+            onPick = { code ->
+                language.pick(code)
+                draft = draft.copy(language = code)
+            },
+        )
+    }
+    fun publish() {
+        val request = draft.publishRequest() ?: return
+        if (language.holds(request.content.orEmpty(), ::publish)) return
+        onPublish(request.copy(originalLanguage = language.state.value.code.takeIf { request.content != null }))
+    }
+    ComposeLanguageQuestionSheet(
+        prompt = spoken.question,
+        onAnswer = { code ->
+            language.answer(code)
+            publish()
+        },
+        onDismiss = language::close,
+    )
 
     if (LocalOnComposerPlateau.current) {
-        MoodPlateau(draft = draft, onChange = { draft = it }, onClose = onDismiss, formatSlot = formatSlot) {
-            draft.publishRequest()?.let(onPublish)
-        }
+        MoodPlateau(draft = draft, onChange = { draft = it }, onType = type, languagePill = pill, onClose = onDismiss, formatSlot = formatSlot, onPublish = ::publish)
     } else ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MeeshyTheme.tokens.backgroundPrimary,
@@ -111,7 +147,7 @@ fun StatusComposerSheet(
             Header(
                 canPublish = draft.canPublish,
                 onClose = onDismiss,
-                onPublish = { draft.publishRequest()?.let(onPublish) },
+                onPublish = ::publish,
             )
 
             draft.viaUsername?.takeIf { draft.isRepublish }?.let { via ->
@@ -143,7 +179,8 @@ fun StatusComposerSheet(
 
             TextInput(
                 draft = draft,
-                onTextChange = { value -> draft = draft.withText(value) },
+                onTextChange = type,
+                languagePill = pill,
             )
         }
     }
@@ -160,6 +197,8 @@ fun StatusComposerSheet(
 private fun MoodPlateau(
     draft: StatusComposerDraft,
     onChange: (StatusComposerDraft) -> Unit,
+    onType: (String) -> Unit,
+    languagePill: @Composable () -> Unit,
     onClose: () -> Unit,
     formatSlot: (@Composable () -> Unit)?,
     onPublish: () -> Unit,
@@ -229,7 +268,7 @@ private fun MoodPlateau(
             if (ComposerRailPlan.publicationControls(ComposerFormat.STATUS)[PublicationControl.AUDIENCE] == PublicationControlPlace.SURFACE) {
                 VisibilityRow(selected = draft.visibility, offered = draft.offeredVisibilities, onSelect = { onChange(draft.withVisibility(it)) })
             }
-            TextInput(draft = draft, onTextChange = { onChange(draft.withText(it)) }, focusRequester = wordFocus)
+            TextInput(draft = draft, onTextChange = onType, languagePill = languagePill, focusRequester = wordFocus)
         }
     }
 }
@@ -421,6 +460,7 @@ private fun visibilityLabel(visibility: StatusVisibility): String = stringResour
 private fun TextInput(
     draft: StatusComposerDraft,
     onTextChange: (String) -> Unit,
+    languagePill: @Composable () -> Unit,
     focusRequester: FocusRequester? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
@@ -430,6 +470,7 @@ private fun TextInput(
             onValueChange = field.onValueChange,
             modifier = Modifier.fillMaxWidth().then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
             placeholder = { Text(stringResource(R.string.status_composer_bare_add)) },
+            trailingIcon = if (draft.trimmedContent != null) languagePill else null,
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         )

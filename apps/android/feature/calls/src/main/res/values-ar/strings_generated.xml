@@ -285,6 +285,7 @@
     <string name="call_recording_kind_hint">اختر ما سيُسجَّل؛ ثم يجب أن يوافق كل مشارك</string>
     <string name="call_recording_kind_video">الفيديو</string>
     <string name="call_recording_refuse">رفض</string>
+    <string name="call_recording_refused_e2ee">لا تسجيل: التشفير من طرف إلى طرف مفعّل أو تعذّر التحقق منه</string>
     <string name="call_recording_saveFailed">تعذّرت إضافة التسجيل</string>
     <string name="call_recording_saved">أُضيف التسجيل إلى المحادثة</string>
     <string name="call_recording_someone">أحد المشاركين</string>

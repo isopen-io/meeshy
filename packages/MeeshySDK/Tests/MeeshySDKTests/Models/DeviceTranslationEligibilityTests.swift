@@ -42,6 +42,22 @@ final class DeviceTranslationEligibilityTests: XCTestCase {
         DeviceTranslationEligibility.disposition(of: message, conversationEncryptionMode: conversationMode)
     }
 
+    // MARK: - Ce qui se traduit, par quelque moteur que ce soit
+
+    func test_isUnprotected_ordinaryMessage_mineIncluded() {
+        XCTAssertTrue(DeviceTranslationEligibility.isUnprotected(makeMessage()))
+        XCTAssertTrue(DeviceTranslationEligibility.isUnprotected(makeMessage(isMe: true)))
+    }
+
+    func test_isUnprotected_protectedDeletedOrSystemMessage_isRefused() {
+        for flag in [MessageEffectFlags.viewOnce, .blurred, .ephemeral] {
+            XCTAssertFalse(DeviceTranslationEligibility.isUnprotected(makeMessage(effects: MessageEffects(flags: flag))))
+        }
+        XCTAssertFalse(DeviceTranslationEligibility.isUnprotected(makeMessage(expiresAt: Date())))
+        XCTAssertFalse(DeviceTranslationEligibility.isUnprotected(makeMessage(deletedAt: Date())))
+        XCTAssertFalse(DeviceTranslationEligibility.isUnprotected(makeMessage(source: .system)))
+    }
+
     // MARK: - Ce qui est confié
 
     func test_disposition_aReceivedPlainMessage_isShareable() {

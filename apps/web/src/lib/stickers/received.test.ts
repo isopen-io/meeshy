@@ -39,6 +39,10 @@ describe('stickerPackSlugOf', () => {
   test('le gabarit d’un pack dit son pack', () => {
     expect(stickerPackSlugOf({ templateId: 'pack.fetes.confetti' })).toBe('fetes');
   });
+  test('un sticker envoyé par sa référence dit le pack qu’elle nomme, un officiel compris (#26352)', () => {
+    expect(stickerPackSlugOf({ ref: { kind: 'pack', pack: 'amour', rev: 3, key: 'coeur', alt: 'Cœur' } })).toBe('amour');
+    expect(stickerPackSlugOf({ ref: { kind: 'emoji', key: '🔥' } })).toBeNull();
+  });
   test('un sticker de bibliothèque ou un emoji n’a pas de pack', () => {
     expect(stickerPackSlugOf({ stickerId: 's1' })).toBeNull();
     expect(stickerPackSlugOf({ emoji: '🔥' })).toBeNull();

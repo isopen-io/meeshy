@@ -260,7 +260,7 @@ final class BackgroundTaskManager {
                 let unreadConversations = items.filter { $0.userState.unreadCount > 0 }
                 for conversation in unreadConversations.prefix(10) {
                     guard !Task.isCancelled else { break }
-                    await ConversationSyncEngine.shared.ensureMessages(for: conversation.id)
+                    await BackgroundCatchUp.withoutReplay { await ConversationSyncEngine.shared.ensureMessages(for: conversation.id) }
                 }
             }
         }

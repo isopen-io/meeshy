@@ -85,7 +85,6 @@ function prismaDouble(bobAlreadyMember: boolean) {
     conversation: {
       findUnique: jest.fn(async () => ({
         id: CONV_ID, title: 'Groupe', type: 'group', isActive: true, closedAt: null, createdAt: new Date('2025-01-01'),
-        participants: [{ id: 'p-actor', userId: ACTOR, role: 'admin', displayName: 'Demo', user: { id: ACTOR, username: 'demo', role: 'USER' } }],
       })),
       update: jest.fn(async () => undefined),
     },

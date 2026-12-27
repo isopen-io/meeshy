@@ -1,10 +1,16 @@
 package me.meeshy.sdk.lang
 
 import com.google.common.truth.Truth.assertThat
+import java.util.Locale
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
+import org.junit.Rule
 import org.junit.Test
 
 class LanguageResolverTest {
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private data class Prefs(
         override val systemLanguage: String? = null,
@@ -17,6 +23,9 @@ class LanguageResolverTest {
         override val targetLanguage: String,
         override val translatedContent: String,
     ) : LanguageResolver.TranslationLike
+
+    private fun preferred(translations: List<Translation>, prefs: Prefs, originalLanguage: String? = null) =
+        LanguageResolver.preferredTranslation(translations, prefs, originalLanguage, ContentKind.MESSAGE)
 
     @Test
     fun resolveUserLanguage_prefersSystemLanguage() {
@@ -62,7 +71,7 @@ class LanguageResolverTest {
             Translation("de", "Hallo"),
             Translation("es", "Hola"),
         )
-        assertThat(LanguageResolver.preferredTranslation(translations, prefs)?.translatedContent)
+        assertThat(preferred(translations, prefs)?.translatedContent)
             .isEqualTo("Hola")
     }
 
@@ -70,12 +79,12 @@ class LanguageResolverTest {
     fun preferredTranslation_returnsNullWhenNoMatch_showOriginal() {
         val prefs = Prefs(systemLanguage = "es")
         val translations = listOf(Translation("de", "Hallo"), Translation("ja", "konnichiwa"))
-        assertThat(LanguageResolver.preferredTranslation(translations, prefs)).isNull()
+        assertThat(preferred(translations, prefs)).isNull()
     }
 
     @Test
     fun preferredTranslation_returnsNullForEmptyTranslations() {
-        assertThat(LanguageResolver.preferredTranslation(emptyList<Translation>(), Prefs(systemLanguage = "es")))
+        assertThat(preferred(emptyList<Translation>(), Prefs(systemLanguage = "es")))
             .isNull()
     }
 
@@ -83,7 +92,7 @@ class LanguageResolverTest {
     fun preferredTranslation_ignoresBlankTranslatedContent() {
         val prefs = Prefs(systemLanguage = "es")
         val translations = listOf(Translation("es", "   "))
-        assertThat(LanguageResolver.preferredTranslation(translations, prefs)).isNull()
+        assertThat(preferred(translations, prefs)).isNull()
     }
 
     @Test
@@ -164,7 +173,7 @@ class LanguageResolverTest {
     fun preferredTranslation_matchesThroughDeviceLocale() {
         val prefs = Prefs(deviceLocale = "es")
         val translations = listOf(Translation("de", "Hallo"), Translation("es", "Hola"))
-        assertThat(LanguageResolver.preferredTranslation(translations, prefs)?.translatedContent)
+        assertThat(preferred(translations, prefs)?.translatedContent)
             .isEqualTo("Hola")
     }
 
@@ -181,7 +190,7 @@ class LanguageResolverTest {
         // Prisme [fr, en], message écrit en fr avec une traduction en : on sert l'original.
         val prefs = Prefs(systemLanguage = "fr", regionalLanguage = "en")
         val translations = listOf(Translation("en", "Hello"))
-        assertThat(LanguageResolver.preferredTranslation(translations, prefs, originalLanguage = "fr"))
+        assertThat(preferred(translations, prefs, originalLanguage = "fr"))
             .isNull()
     }
 
@@ -191,7 +200,7 @@ class LanguageResolverTest {
         val prefs = Prefs(systemLanguage = "fr", regionalLanguage = "en")
         val translations = listOf(Translation("fr", "Bonjour"))
         assertThat(
-            LanguageResolver.preferredTranslation(translations, prefs, originalLanguage = "en")
+            preferred(translations, prefs, originalLanguage = "en")
                 ?.translatedContent,
         ).isEqualTo("Bonjour")
     }
@@ -201,7 +210,7 @@ class LanguageResolverTest {
         // Témoin de rang : l'origine (en) est au rang 2, la traduction (it) au rang 3.
         val prefs = Prefs(systemLanguage = "de", regionalLanguage = "en", customDestinationLanguage = "it")
         val translations = listOf(Translation("it", "Ciao"))
-        assertThat(LanguageResolver.preferredTranslation(translations, prefs, originalLanguage = "en"))
+        assertThat(preferred(translations, prefs, originalLanguage = "en"))
             .isNull()
     }
 
@@ -209,7 +218,7 @@ class LanguageResolverTest {
     fun preferredTranslation_unknownOriginalKeepsTheHistoricalBehaviour() {
         val prefs = Prefs(systemLanguage = "fr", regionalLanguage = "en")
         val translations = listOf(Translation("en", "Hello"))
-        assertThat(LanguageResolver.preferredTranslation(translations, prefs)?.translatedContent)
+        assertThat(preferred(translations, prefs)?.translatedContent)
             .isEqualTo("Hello")
     }
 
@@ -219,18 +228,25 @@ class LanguageResolverTest {
         // la descente de lecture est stricte.
         val translations = listOf(Translation("fr", "Bonjour"), Translation("en", "Hello"))
         assertThat(LanguageResolver.preferredContentLanguages(Prefs())).containsExactly("fr")
-        assertThat(LanguageResolver.preferredTranslation(translations, Prefs())).isNull()
+        // La langue de l'appareil est le rang 4 : elle se fixe ici, le témoin ne dépend pas du poste.
+        val device = Locale.getDefault()
+        Locale.setDefault(Locale.JAPANESE)
+        try {
+            assertThat(preferred(translations, Prefs())).isNull()
+        } finally {
+            Locale.setDefault(device)
+        }
     }
 
     @Test
     fun preferredTranslation_regionTaggedKeysAndPreferencesShareOneCanonicalKey() {
         val translations = listOf(Translation("pt-BR", "Olá"))
         assertThat(
-            LanguageResolver.preferredTranslation(translations, Prefs(systemLanguage = "pt"))
+            preferred(translations, Prefs(systemLanguage = "pt"))
                 ?.translatedContent,
         ).isEqualTo("Olá")
         assertThat(
-            LanguageResolver.preferredTranslation(
+            preferred(
                 listOf(Translation("en", "Hello")),
                 Prefs(systemLanguage = "en-US"),
             )?.translatedContent,
@@ -241,9 +257,9 @@ class LanguageResolverTest {
     fun preferredTranslation_twoKeysOfTheSameCanonicalLanguage_canonicalFormWinsWhateverTheOrder() {
         val prefs = Prefs(systemLanguage = "fr")
         val forward = listOf(Translation("fr-CA", "Allô"), Translation("fr", "Bonjour"))
-        assertThat(LanguageResolver.preferredTranslation(forward, prefs)?.translatedContent)
+        assertThat(preferred(forward, prefs)?.translatedContent)
             .isEqualTo("Bonjour")
-        assertThat(LanguageResolver.preferredTranslation(forward.reversed(), prefs)?.translatedContent)
+        assertThat(preferred(forward.reversed(), prefs)?.translatedContent)
             .isEqualTo("Bonjour")
     }
 
@@ -251,7 +267,7 @@ class LanguageResolverTest {
     fun preferredTranslation_blankRowIsSkippedAndTheRankFallsThrough() {
         val prefs = Prefs(systemLanguage = "fr", regionalLanguage = "es")
         val translations = listOf(Translation("fr", "  "), Translation("es", "Hola"))
-        assertThat(LanguageResolver.preferredTranslation(translations, prefs)?.translatedContent)
+        assertThat(preferred(translations, prefs)?.translatedContent)
             .isEqualTo("Hola")
     }
 
@@ -259,9 +275,9 @@ class LanguageResolverTest {
     fun preferredTranslation_neverFallsBackToTheFirstTranslation() {
         val prefs = Prefs(systemLanguage = "de")
         val translations = listOf(Translation("es", "Hola"), Translation("it", "Ciao"))
-        assertThat(LanguageResolver.preferredTranslation(translations, prefs, originalLanguage = null))
+        assertThat(preferred(translations, prefs, originalLanguage = null))
             .isNull()
-        assertThat(LanguageResolver.preferredTranslation(translations, prefs, originalLanguage = "en"))
+        assertThat(preferred(translations, prefs, originalLanguage = "en"))
             .isNull()
     }
 }

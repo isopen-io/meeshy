@@ -265,7 +265,10 @@ struct ConversationMediaHubView: View {
                 CardBounceReader { bounce in
                     DocumentViewerView(attachment: attachment, context: .messageBubble,
                                        accentColor: accentColor, isMe: item.isMe,
-                                       openGate: { CardBounceAction.perform($0, through: bounce) })
+                                       openGate: { CardBounceAction.perform($0, through: bounce) },
+                                       fullSheet: {
+                                           KernelKeepableDocument(sheet: $0, provenance: KernelProvenance(author: item.senderName, date: item.sentAt))
+                                       })
                 }
                 .modifier(ElasticPress())
             }
@@ -274,7 +277,7 @@ struct ConversationMediaHubView: View {
                 ConversationLinkCard(target: target, urlString: url, fallbackAccent: accentColor, isDark: isDark)
                     .id(target)
             } else {
-                LinkPreviewCard(urlString: url, accentColor: accentColor, isDark: isDark)
+                LinkPreviewCard(urlString: url, accentColor: accentColor, isDark: isDark, reading: item.linkReading)
             }
         case .place(let place):
             MediaHubPlaceRow(place: place, subtitle: dateLabel(item.sentAt), accentHex: accentColor, isDark: isDark)
@@ -366,7 +369,7 @@ private struct MediaHubGalleryCover: View {
         .captureShieldScope(MessageExitOffer.captureShieldScope(
             for: pieces.compactMap { catalog.snapshot.carrier(ofAttachment: $0.id) }
         ))
-        .onAppear { catalog.open(preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)) }
+        .onAppear { catalog.open(preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message)) }
         .onDisappear { catalog.close() }
     }
 }

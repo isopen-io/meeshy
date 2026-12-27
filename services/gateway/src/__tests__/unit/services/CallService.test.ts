@@ -4619,7 +4619,7 @@ describe('CallService - leaveCall idempotent paths', () => {
     mockPrisma.callParticipant.findFirst.mockResolvedValue(null);
     mockPrisma.callSession.findUnique
       .mockResolvedValueOnce(directSession)
-      .mockResolvedValueOnce(endedByRacingWriter); // getCallSession after the caught conflict
+      .mockResolvedValue(endedByRacingWriter); // la relecture du conflit, puis getCallSession
     mockPrisma.conversation.findUnique.mockResolvedValue({ type: 'direct' });
     mockPrisma.$transaction.mockRejectedValueOnce(p2034);
 
@@ -6068,7 +6068,7 @@ describe('CallService - createCallSummaryMessage', () => {
       // (mirrors endCall()'s `call.answeredAt ? … : 0`), not ring time.
       expect(result?.duration).toBe(0);
       expect(callSessionUpdateMany).toHaveBeenCalledWith({
-        where: { id: 'call-123', status: { in: expect.any(Array) } },
+        where: { id: 'call-123', status: { in: expect.any(Array) }, OR: [{ answeredAt: null }, { answeredAt: { isSet: false } }] },
         data: expect.objectContaining({
           status: CallStatus.missed,
           endReason: CallEndReason.missed
@@ -6094,7 +6094,7 @@ describe('CallService - createCallSummaryMessage', () => {
       expect(result?.status).toBe(CallStatus.missed);
       expect(result?.endReason).toBe(CallEndReason.missed);
       expect(callSessionUpdateMany).toHaveBeenCalledWith({
-        where: { id: 'call-123', status: { in: expect.any(Array) } },
+        where: { id: 'call-123', status: { in: expect.any(Array) }, OR: [{ answeredAt: null }, { answeredAt: { isSet: false } }] },
         data: expect.objectContaining({
           status: CallStatus.missed,
           endReason: CallEndReason.missed
@@ -6103,33 +6103,40 @@ describe('CallService - createCallSummaryMessage', () => {
     });
 
     it('no-ops without touching participants or the active-call claim when another path already resolved the call', async () => {
-      mockPrisma.callSession.findUnique.mockResolvedValue({ startedAt: new Date(), conversationId: 'conv-123' });
-      const callParticipantUpdateMany = jest.fn();
-      mockPrisma.$transaction.mockImplementation(async (cb: any) => cb({
-        callSession: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
-        callParticipant: { updateMany: callParticipantUpdateMany }
-      }));
+      const open = { startedAt: new Date(), conversationId: 'conv-123', status: CallStatus.active };
+      mockPrisma.callSession.findUnique
+        .mockResolvedValueOnce(open)
+        .mockResolvedValue({ ...open, status: CallStatus.ended });
+      const table = (count: number) => ({ updateMany: jest.fn().mockResolvedValue({ count }) });
+      mockPrisma.$transaction.mockReset().mockImplementation(async (cb: any) => cb({ callSession: table(0), callParticipant: table(2) }));
       mockPrisma.conversation.updateMany.mockClear();
 
       const result = await callService.forceEndOrphanedCallSession('call-123', CallEndReason.connectionLost);
 
       expect(result).toBeNull();
-      expect(callParticipantUpdateMany).not.toHaveBeenCalled();
+      // Une transaction qui rejette est annulée : aucune ligne n'est touchée.
+      expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+      await expect(mockPrisma.$transaction.mock.results[0].value).rejects.toBeDefined();
       expect(mockPrisma.conversation.updateMany).not.toHaveBeenCalled();
     });
 
-    it('returns null instead of throwing a raw Prisma error when Mongo reports a P2034 write conflict (Vague 19: identical transaction shape to joinCall/endCall/leaveCall but had zero P2034 handling)', async () => {
-      mockPrisma.callSession.findUnique.mockResolvedValue({ startedAt: new Date(), conversationId: 'conv-123' });
-      const p2034 = Object.assign(
-        new Error('Transaction failed due to a write conflict or a deadlock. Please retry your transaction'),
-        { code: 'P2034' }
-      );
+    // #26465 — un P2034 vient presque toujours d'un battement, pas d'un autre rédacteur terminal.
+    it('never throws a raw P2034: ends the call on the next attempt, or gives up once it reads as ended', async () => {
+      const p2034 = Object.assign(new Error('write conflict'), { code: 'P2034' });
+      const open = { conversationId: 'conv-123', answeredAt: new Date(), status: CallStatus.active };
+      const table = { updateMany: jest.fn().mockResolvedValue({ count: 1 }) };
+      const written = async (cb: any) => cb({ callSession: table, callParticipant: table });
+      mockPrisma.callSession.findUnique.mockResolvedValue(open);
+      mockPrisma.$transaction.mockRejectedValueOnce(p2034).mockImplementation(written);
+
+      const retried = await callService.forceEndOrphanedCallSession('call-123', CallEndReason.connectionLost);
+      expect(retried?.status).toBe(CallStatus.ended);
+
+      mockPrisma.callSession.findUnique.mockResolvedValueOnce(open).mockResolvedValue({ ...open, status: CallStatus.ended });
       mockPrisma.$transaction.mockRejectedValueOnce(p2034);
       mockPrisma.conversation.updateMany.mockClear();
 
-      const result = await callService.forceEndOrphanedCallSession('call-123', CallEndReason.connectionLost);
-
-      expect(result).toBeNull();
+      expect(await callService.forceEndOrphanedCallSession('call-123', CallEndReason.connectionLost)).toBeNull();
       expect(mockPrisma.conversation.updateMany).not.toHaveBeenCalled();
     });
   });

@@ -36,38 +36,59 @@ function hashPII(value: string): string {
     .substring(0, 16);
 }
 
+const CIRCULAR = '[circulaire]';
+const TRUNCATED = '[tronqué]';
+
+/** Ce qu'une ligne décrit au plus : des objets qui se citent tous entre eux se relisent une fois par chemin. */
+const MAX_OBJECTS_PER_LINE = 5_000;
+
+type Walk = { readonly ancestors: ReadonlySet<object>; readonly visits: { count: number } };
+
 /**
- * Recursively redact PII from log objects
+ * Une `Error` n'a aucune propriété énumérable : parcourue par `Object.entries`
+ * elle s'écrit `{}`, et la ligne qui devait nommer la panne se tait (#26451).
+ */
+function describeError(error: Error, walk: Walk): Record<string, unknown> {
+  const { name, message, stack, cause, code } = error as Error & { cause?: unknown; code?: unknown };
+  return {
+    name,
+    message,
+    stack,
+    ...(typeof code === 'string' || typeof code === 'number' ? { code } : {}),
+    ...(cause !== undefined ? { cause: redactValue(cause, walk) } : {}),
+  };
+}
+
+function redactField(key: string, value: unknown, walk: Walk): unknown {
+  if (!PII_FIELDS.includes(key) || value === null || value === undefined) return redactValue(value, walk);
+  return typeof value === 'string' ? `${value.substring(0, 4)}...${hashPII(value)}` : '[redacted]';
+}
+
+function redactValue(value: unknown, walk: Walk): unknown {
+  if (typeof value !== 'object' || value === null || value instanceof Date) return value;
+  if (Buffer.isBuffer(value)) return `[Buffer ${value.length} o]`;
+  if (walk.ancestors.has(value)) return CIRCULAR;
+  if (walk.visits.count >= MAX_OBJECTS_PER_LINE) return TRUNCATED;
+  walk.visits.count += 1;
+
+  const within: Walk = { ancestors: new Set(walk.ancestors).add(value), visits: walk.visits };
+  if (value instanceof Error) return describeError(value, within);
+  if (Array.isArray(value)) return value.map((item) => redactValue(item, within));
+  if (value instanceof Set) return [...value].map((item) => redactValue(item, within));
+  if ('toJSON' in value && typeof value.toJSON === 'function') return redactValue(value.toJSON(), within);
+
+  const entries = value instanceof Map
+    ? [...value].map(([key, item]): [string, unknown] => [String(key), item])
+    : Object.entries(value);
+  return Object.fromEntries(entries.map(([key, item]) => [key, redactField(key, item, within)]));
+}
+
+/**
+ * Le contexte d'une ligne de journal, données personnelles masquées. Ne lève
+ * jamais sur un cycle, et son coût est borné : un journal n'emporte pas l'appelant.
  */
 export function redactPII(obj: any): any {
-  if (obj instanceof Date) {
-    return obj;
-  }
-
-  if (typeof obj !== 'object' || obj === null) {
-    return obj;
-  }
-
-  if (Array.isArray(obj)) {
-    return obj.map(item => redactPII(item));
-  }
-
-  const redacted: any = {};
-  for (const [key, value] of Object.entries(obj)) {
-    if (PII_FIELDS.includes(key) && value !== null && value !== undefined) {
-      redacted[key] = typeof value === 'string'
-        ? `${value.substring(0, 4)}...${hashPII(value)}`
-        : '[redacted]';
-    } else if (value instanceof Date) {
-      redacted[key] = value;
-    } else if (typeof value === 'object' && value !== null) {
-      redacted[key] = redactPII(value);
-    } else {
-      redacted[key] = value;
-    }
-  }
-
-  return redacted;
+  return redactValue(obj, { ancestors: new Set(), visits: { count: 0 } });
 }
 
 /**
@@ -83,118 +104,32 @@ const colors = {
   gray: '\x1b[90m',    // TRACE
 };
 
+const LEVELS: Readonly<Record<number, { readonly label: string; readonly color: string }>> = {
+  10: { label: 'TRACE', color: colors.gray },
+  20: { label: 'DEBUG', color: colors.cyan },
+  30: { label: 'INFO', color: colors.green },
+  40: { label: 'WARN', color: colors.yellow },
+  50: { label: 'ERROR', color: colors.red },
+  60: { label: 'FATAL', color: colors.magenta },
+};
+
 /**
- * Custom formatter for Gateway logs
  * Format: 2026-01-28T17:36:02.667Z [LEVEL] [GWY] [Module] [Function] {"msg":"...", "data": {...}}
+ * La production n'écrit pas les couleurs ANSI ; rien d'autre ne la distingue.
  */
-function customGatewayFormatter(logObject: any): string {
-  const timestamp = new Date(logObject.time).toISOString();
-
-  // Déterminer le niveau et sa couleur
-  let level = 'INFO';
-  let levelColor = colors.green;
-
-  if (logObject.level === 10) {
-    level = 'TRACE';
-    levelColor = colors.gray;
-  } else if (logObject.level === 20) {
-    level = 'DEBUG';
-    levelColor = colors.cyan;
-  } else if (logObject.level === 30) {
-    level = 'INFO';
-    levelColor = colors.green;
-  } else if (logObject.level === 40) {
-    level = 'WARN';
-    levelColor = colors.yellow;
-  } else if (logObject.level === 50) {
-    level = 'ERROR';
-    levelColor = colors.red;
-  } else if (logObject.level === 60) {
-    level = 'FATAL';
-    levelColor = colors.magenta;
-  }
-
-  const module = logObject.module || 'Gateway';
-  const func = logObject.func || logObject.function;
-  const message = logObject.msg || '';
-
-  // Extract context (exclude standard fields)
-  const contextFields = { ...logObject };
-  delete contextFields.time;
-  delete contextFields.level;
-  delete contextFields.msg;
-  delete contextFields.pid;
-  delete contextFields.hostname;
-  delete contextFields.module;
-  delete contextFields.func;
-  delete contextFields.function;
-  delete contextFields.env;
-  delete contextFields.service;
-
-  // Construire l'objet JSON final
-  const logData: any = { msg: message };
-
-  if (Object.keys(contextFields).length > 0) {
-    logData.data = contextFields;
-  }
-
-  // Format: TIMESTAMP [LEVEL] [SERVICE] [MODULE] [FUNCTION] {json}
+function formatLine(logObject: any): string {
+  const { time, level, msg, pid, hostname, module, func, function: functionName, env, service, ...data } = logObject;
+  const { label, color } = LEVELS[level] ?? LEVELS[30];
+  const caller = func || functionName;
   const parts = [
-    `${levelColor}[${level}]${colors.reset}`,
+    isProduction ? `[${label}]` : `${color}[${label}]${colors.reset}`,
     '[GWY]',
-    `[${module}]`,
-    func ? `[${func}]` : ''
-  ].filter(Boolean).join(' ');
+    `[${module || 'Gateway'}]`,
+    ...(caller ? [`[${caller}]`] : []),
+  ].join(' ');
+  const line = { msg: msg || '', ...(Object.keys(data).length > 0 ? { data } : {}) };
 
-  return `${timestamp} ${parts} ${JSON.stringify(logData)}`;
-}
-
-/**
- * Custom formatter for production (sans couleurs ANSI)
- */
-function productionFormatter(logObject: any): string {
-  const timestamp = new Date(logObject.time).toISOString();
-
-  let level = 'INFO';
-  if (logObject.level === 10) level = 'TRACE';
-  else if (logObject.level === 20) level = 'DEBUG';
-  else if (logObject.level === 30) level = 'INFO';
-  else if (logObject.level === 40) level = 'WARN';
-  else if (logObject.level === 50) level = 'ERROR';
-  else if (logObject.level === 60) level = 'FATAL';
-
-  const module = logObject.module || 'Gateway';
-  const func = logObject.func || logObject.function;
-  const message = logObject.msg || '';
-
-  // Extract context
-  const contextFields = { ...logObject };
-  delete contextFields.time;
-  delete contextFields.level;
-  delete contextFields.msg;
-  delete contextFields.pid;
-  delete contextFields.hostname;
-  delete contextFields.module;
-  delete contextFields.func;
-  delete contextFields.function;
-  delete contextFields.env;
-  delete contextFields.service;
-
-  // Construire JSON
-  const logData: any = { msg: message };
-  if (Object.keys(contextFields).length > 0) {
-    logData.data = contextFields;
-  }
-
-  // Format: TIMESTAMP [LEVEL] [SERVICE] [MODULE] [FUNCTION] {json}
-  const parts = [
-    `[${level}]`,
-    '[GWY]',
-    `[${module}]`,
-    func ? `[${func}]` : ''
-  ].filter(Boolean).join(' ');
-
-  return `${timestamp} ${parts} ${JSON.stringify(logData)}`;
+  return `${new Date(time).toISOString()} ${parts} ${JSON.stringify(line)}`;
 }
 
 /**
@@ -205,10 +140,7 @@ class FormattedStream {
     try {
       const logObj = JSON.parse(chunk);
       if (logObj.time && logObj.level) {
-        const formatted = isProduction
-          ? productionFormatter(logObj)
-          : customGatewayFormatter(logObj);
-        process.stdout.write(formatted + '\n');
+        process.stdout.write(formatLine(logObj) + '\n');
         return;
       }
     } catch (e) {
@@ -269,133 +201,50 @@ function shouldSample(level: string): boolean {
   return Math.random() < samplingRate;
 }
 
+type LogContext = Record<string, any>;
+
+/**
+ * Les six niveaux, écrits UNE fois pour la racine et pour chaque enfant.
+ * `trace` et `debug` s'arrêtent AVANT de masquer le contexte quand leur niveau
+ * est éteint : le masquage est la part coûteuse d'une ligne.
+ */
+function levelMethods(target: pino.Logger) {
+  const verbose = (level: 'trace' | 'debug') => (message: string, context?: LogContext): void => {
+    if (!target.isLevelEnabled(level) || !shouldSample(level)) return;
+    target[level](redactPII(context ?? {}), message);
+  };
+  const plain = (level: 'info' | 'warn') => (message: string, context?: LogContext): void => {
+    target[level](redactPII(context ?? {}), message);
+  };
+  const failure = (level: 'error' | 'fatal') => (message: string, error?: Error | unknown, context?: LogContext): void => {
+    target[level](redactPII({ ...context, error }), message);
+  };
+
+  return {
+    /** Very detailed, disabled in production */
+    trace: verbose('trace'),
+    /** Detailed information for debugging, sampled in production */
+    debug: verbose('debug'),
+    info: plain('info'),
+    warn: plain('warn'),
+    /** Error messages with stack traces */
+    error: failure('error'),
+    /** Application-breaking errors */
+    fatal: failure('fatal'),
+  };
+}
+
 /**
  * Enhanced logger with additional features
  */
 export const enhancedLogger = {
-  /**
-   * Trace level - very detailed, disabled in production
-   */
-  trace(message: string, context?: Record<string, any>) {
-    if (!logger.isLevelEnabled('trace')) {
-      return;
-    }
-    if (shouldSample('trace')) {
-      logger.trace(context ? redactPII(context) : {}, message);
-    }
-  },
-
-  /**
-   * Debug level - detailed information for debugging
-   */
-  debug(message: string, context?: Record<string, any>) {
-    if (!logger.isLevelEnabled('debug')) {
-      return;
-    }
-    if (shouldSample('debug')) {
-      logger.debug(context ? redactPII(context) : {}, message);
-    }
-  },
-
-  /**
-   * Info level - general informational messages
-   */
-  info(message: string, context?: Record<string, any>) {
-    logger.info(context ? redactPII(context) : {}, message);
-  },
-
-  /**
-   * Warn level - warning messages
-   */
-  warn(message: string, context?: Record<string, any>) {
-    logger.warn(context ? redactPII(context) : {}, message);
-  },
-
-  /**
-   * Error level - error messages with stack traces
-   */
-  error(message: string, error?: Error | unknown, context?: Record<string, any>) {
-    const errorContext = {
-      ...context,
-      error: error instanceof Error ? {
-        name: error.name,
-        message: error.message,
-        stack: error.stack
-      } : error
-    };
-
-    logger.error(redactPII(errorContext), message);
-  },
-
-  /**
-   * Fatal level - application-breaking errors
-   */
-  fatal(message: string, error?: Error | unknown, context?: Record<string, any>) {
-    const errorContext = {
-      ...context,
-      error: error instanceof Error ? {
-        name: error.name,
-        message: error.message,
-        stack: error.stack
-      } : error
-    };
-
-    logger.fatal(redactPII(errorContext), message);
-  },
+  ...levelMethods(logger),
 
   /**
    * Child logger with additional context
    */
-  child(bindings: Record<string, any>) {
-    const childLogger = logger.child(redactPII(bindings));
-
-    // Return enhanced logger interface wrapping the child logger
-    return {
-      trace(message: string, context?: Record<string, any>) {
-        if (!childLogger.isLevelEnabled('trace')) {
-          return;
-        }
-        if (shouldSample('trace')) {
-          childLogger.trace(context ? redactPII(context) : {}, message);
-        }
-      },
-      debug(message: string, context?: Record<string, any>) {
-        if (!childLogger.isLevelEnabled('debug')) {
-          return;
-        }
-        if (shouldSample('debug')) {
-          childLogger.debug(context ? redactPII(context) : {}, message);
-        }
-      },
-      info(message: string, context?: Record<string, any>) {
-        childLogger.info(context ? redactPII(context) : {}, message);
-      },
-      warn(message: string, context?: Record<string, any>) {
-        childLogger.warn(context ? redactPII(context) : {}, message);
-      },
-      error(message: string, error?: Error | unknown, context?: Record<string, any>) {
-        const errorContext = {
-          ...context,
-          error: error instanceof Error ? {
-            name: error.name,
-            message: error.message,
-            stack: error.stack
-          } : error
-        };
-        childLogger.error(redactPII(errorContext), message);
-      },
-      fatal(message: string, error?: Error | unknown, context?: Record<string, any>) {
-        const errorContext = {
-          ...context,
-          error: error instanceof Error ? {
-            name: error.name,
-            message: error.message,
-            stack: error.stack
-          } : error
-        };
-        childLogger.fatal(redactPII(errorContext), message);
-      }
-    };
+  child(bindings: LogContext) {
+    return levelMethods(logger.child(redactPII(bindings)));
   }
 };
 

@@ -81,6 +81,12 @@ const openFrom = async (button: HTMLElement) => {
 };
 
 describe('StickerArtwork — le toucher', () => {
+  test('le bouton prend le nom de son dessin : il ne le recouvre pas d’un autre (#26534)', async () => {
+    const { button } = await mountSticker();
+    expect(button.hasAttribute('aria-label')).toBe(false);
+    expect(button.querySelector('img')?.getAttribute('alt')).toBe('Sticker');
+  });
+
   test('un toucher bref ouvre la fiche', async () => {
     const { button } = await mountSticker();
     await press(button, 80);

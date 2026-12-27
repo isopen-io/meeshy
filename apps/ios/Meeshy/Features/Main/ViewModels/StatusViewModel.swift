@@ -48,6 +48,8 @@ class StatusViewModel: ObservableObject {
     /// littéraux sans capture ; le défaut lit `NetworkMonitor`, qui vit dans le
     /// module core (isolation `nonisolated`) et est `@unchecked Sendable`.
     private let isOffline: @Sendable () -> Bool
+    /// La langue d'un mood écrit sans langue déclarée : celle de l'interface (#26317).
+    private let composingLanguage: @Sendable () -> String
 
     /// Groupement, persistance et flush (arrière-plan / relance) portés par
     /// `ImpressionBatcher` — la file PARTAGÉE de l'humeur sur un avatar
@@ -64,6 +66,7 @@ class StatusViewModel: ObservableObject {
     // Cursor pagination
     private var nextCursor: String?
     private var hasMore = true
+    private var networkRead: Task<Void, Never>?
 
     static let moodOptions: [String] = [
         "😴", "🎉", "💪", "☕", "🔥",
@@ -79,9 +82,11 @@ class StatusViewModel: ObservableObject {
         postService: PostServiceProviding = PostService.shared,
         isOffline: @escaping @Sendable () -> Bool = { NetworkMonitor.shared.isOffline },
         moodImpressions: ReachImpressionRecording? = nil,
-        originLocator: PublicationOriginLocating? = nil
+        originLocator: PublicationOriginLocating? = nil,
+        composingLanguage: @escaping @Sendable () -> String = { DefaultComposerLanguage.resolve() }
     ) {
         self.originLocator = originLocator ?? PublicationOriginLocator.live
+        self.composingLanguage = composingLanguage
         if let moodImpressions {
             self.impressions = moodImpressions
         } else {
@@ -163,7 +168,16 @@ class StatusViewModel: ObservableObject {
         myStatus = (mine.expiresAt ?? .distantFuture) > Date() ? mine : nil
     }
 
+    /// Une lecture à la fois : deux écrans qui se montent ensemble partagent la même (#26655).
     private func fetchStatusesFromNetwork(cacheKey: String) async {
+        if let networkRead { return await networkRead.value }
+        let read = Task { await self.readStatuses(cacheKey: cacheKey) }
+        networkRead = read
+        await read.value
+        networkRead = nil
+    }
+
+    private func readStatuses(cacheKey: String) async {
         nextCursor = nil
         hasMore = true
 
@@ -238,7 +252,7 @@ class StatusViewModel: ObservableObject {
     ///   l'attribution** : il n'y a pas de `viaUsername` sur le fil, le gateway
     ///   ne l'a jamais lu. Le bandeau « Status de @X » du composer reste, mais
     ///   c'est un fait local d'affichage, pas une écriture.
-    func setStatus(emoji: String, content: String?, visibility: String = "PUBLIC", visibilityUserIds: [String]? = nil, audioUrl: String? = nil, repostOfId: String? = nil, mentions: [PostMentionInput]? = nil) async {
+    func setStatus(emoji: String, content: String?, originalLanguage: String? = nil, visibility: String = "PUBLIC", visibilityUserIds: [String]? = nil, audioUrl: String? = nil, repostOfId: String? = nil, mentions: [PostMentionInput]? = nil) async {
         // Offline: persist the mood durably through the SAME `.createPost` outbox
         // row as posts/reels (type STATUS) so it is not lost, and survives an app
         // kill. Aucune entrée optimiste n'est insérée ici : le mood est
@@ -266,7 +280,7 @@ class StatusViewModel: ObservableObject {
                 content: content ?? "",
                 attachmentIds: [],
                 visibility: visibility,
-                originalLanguage: DefaultComposerLanguage.resolve(),
+                originalLanguage: originalLanguage ?? composingLanguage(),
                 type: "STATUS",
                 moodEmoji: emoji,
                 // La VOIX et la SOURCE, que cette branche laissait tomber
@@ -292,7 +306,7 @@ class StatusViewModel: ObservableObject {
         }
 
         do {
-            let post = try await statusService.create(moodEmoji: emoji, content: content, originalLanguage: DefaultComposerLanguage.resolve(), visibility: visibility, visibilityUserIds: visibilityUserIds, audioUrl: audioUrl, repostOfId: repostOfId, mentions: mentions, originPosition: await originLocator.origin())
+            let post = try await statusService.create(moodEmoji: emoji, content: content, originalLanguage: originalLanguage ?? composingLanguage(), visibility: visibility, visibilityUserIds: visibilityUserIds, audioUrl: audioUrl, repostOfId: repostOfId, mentions: mentions, originPosition: await originLocator.origin())
 
             if let entry = post.toStatusEntry() {
                 myStatus = entry

@@ -201,7 +201,7 @@ try {
       check(footer === '/account/deletion', `${label} : la suppression du compte est la dernière rangée (${footer})`);
       /* LES VOLETS (#21807) — l'accueil ne déroule plus les bascules de la passerelle : Confidentialité et
          Notifications sont des rangées qui ouvrent leur volet, comme les feuilles d'iOS. */
-      check((await page.$$('[role="switch"]:not([data-setting="deviceTranslation"])')).length === 0, `${label} : l'accueil ne déroule aucune bascule de la passerelle`);
+      check((await page.$$('[role="switch"]:not([data-setting="deviceTranslation"]):not([data-settings-auto-translation] *)')).length === 0, `${label} : l'accueil ne déroule aucune bascule de la passerelle`);
       check((await page.$$('[data-settings-media-download], select[data-media-download]')).length === 0, `${label} : l'accueil ne déroule pas le téléchargement auto, une rangée l'ouvre (iso SettingsLayout.media)`);
       check((await page.getAttribute('[data-settings-media]', 'href')) === '/settings?volet=medias', `${label} : « Téléchargement auto » ouvre le volet des médias`);
       check((await page.getAttribute('[data-settings-privacy]', 'href')) === '/settings?volet=confidentialite', `${label} : « Confidentialité » ouvre son volet`);
@@ -270,15 +270,20 @@ try {
 
       // ------------------------------------------------ 2. atteignabilité
       /* #10634 — la carte de profil commence sous l'en-tête, comme
-         `SettingsView` d'iOS : les disques flottent par-dessus, et la mesure
+         `SettingsView` d'iOS. L'écran remonte d'abord : le retour d'un volet et
+         le dépliage le laissent défilé, et « au repos » n'y mesurait que le
+         hasard de cette position. Les disques flottent par-dessus, et la mesure
          « au repos » ci-dessous garde qu'ils ne volent ni contrôle ni texte. */
+      await page.evaluate(() => {
+        for (const el of [document.scrollingElement, ...document.querySelectorAll('#contenu, #contenu *')]) if (el !== null && el.scrollTop > 0) el.scrollTop = 0;
+      });
       const top = await page.evaluate(() => {
         const header = document.querySelector('header')?.getBoundingClientRect() ?? null;
         const card = document.querySelector('[data-settings-profile]')?.getBoundingClientRect() ?? null;
         return { headerBottom: header?.bottom ?? null, cardTop: card?.top ?? null };
       });
       check(
-        top.headerBottom !== null && top.cardTop !== null && top.cardTop - top.headerBottom <= 16,
+        top.headerBottom !== null && top.cardTop !== null && Math.abs(top.cardTop - top.headerBottom) <= 16,
         `${label} : la carte de profil commence sous l'en-tête, sans vide (#10634) — ${JSON.stringify(top)}`,
       );
       const rest = await reachAtRest(page, REACH);

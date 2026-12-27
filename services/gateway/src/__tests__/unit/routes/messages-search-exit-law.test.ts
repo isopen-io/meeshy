@@ -19,6 +19,7 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 import { matchesMongoWhere } from '../../helpers/mongo-where';
+import { translatedCandidates } from '../../helpers/translated-candidates';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() }) },
@@ -126,11 +127,14 @@ function buildApp(contentRows: Row[], translationRows: Row[] = [], ancestry: Anc
     },
     userMessageDeletion: { findMany: async () => [] },
     message: {
-      findFirst: jest.fn().mockResolvedValue(null),
+      findFirst: jest.fn(async ({ where }: { where: Record<string, any> }) => (where?.id ? null : [...contentRows, ...translationRows][0] ?? null)),
+      aggregateRaw: jest.fn(translatedCandidates(translationRows)),
       count: jest.fn().mockResolvedValue(0),
       findMany: jest.fn(async ({ where, select }: { where: Record<string, any>; select?: Record<string, unknown> }) => {
         const pageIds: string[] | undefined = where?.conversationId ? where?.id?.in : undefined;
         if (pageIds) return [...contentRows, ...translationRows].filter((row) => pageIds.includes(String(row.id))).map((row) => projected(row, select));
+        const candidateIds: string[] | undefined = where?.AND?.find?.((clause: Row) => (clause.id as Row | undefined)?.in)?.id.in;
+        if (candidateIds) return translationRows.filter((row) => candidateIds.includes(String(row.id))).map((row) => projected(row, select));
         if (where?.id?.in) return ancestry.rows.filter((row) => where.id.in.includes(row.id));
         const rows = JSON.stringify(where ?? {}).includes('"NOT"') ? translationRows : contentRows;
         return rows.map((row) => projected(row, select));

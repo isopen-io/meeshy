@@ -240,6 +240,7 @@ import {
 } from '../../../routes/conversations/messages';
 import { computeRecipientCount } from '../../../utils/read-exactness';
 import { findFirstIn, type MongoDocument } from '../../helpers/mongo-where';
+import { foundInTranslations } from '../../helpers/translated-candidates';
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
@@ -259,6 +260,7 @@ const makePrisma = () => ({
   message: {
     findFirst: jest.fn().mockResolvedValue(null),
     findMany: jest.fn().mockResolvedValue([]),
+    aggregateRaw: jest.fn().mockResolvedValue([]),
     count: jest.fn().mockResolvedValue(0),
     update: jest.fn().mockResolvedValue({ id: MSG_ID, viewOnceCount: 1, conversationId: CONV_ID }),
   },
@@ -292,7 +294,7 @@ const makePrisma = () => ({
   },
   messageStatusEntry: {
     findMany: jest.fn().mockResolvedValue([]),
-    updateMany: jest.fn().mockResolvedValue({}),
+    updateMany: jest.fn().mockResolvedValue({ count: 1 }),
   },
 });
 
@@ -2091,9 +2093,7 @@ describe('GET /conversations/:id/messages/search', () => {
       senderId: PART_ID,
       sender: { id: PART_ID, userId: USER_ID, displayName: 'Alice', avatar: null, type: 'member', user: { id: USER_ID, username: 'alice', displayName: 'Alice', avatar: null, isOnline: false } },
     };
-    prisma.message.findMany
-      .mockResolvedValueOnce([contentMsg]) // content matches
-      .mockResolvedValueOnce([transMsg]); // translation candidates (NOT in content)
+    foundInTranslations(prisma, { byContent: [contentMsg], translated: [transMsg] });
     const reply = makeReply();
     await getHandler_()(makeSearchReq('hello'), reply);
     const body = reply._body;
@@ -2124,14 +2124,12 @@ describe('GET /conversations/:id/messages/search', () => {
       content: 'hello',
       originalLanguage: 'en',
       messageType: 'text',
-      translations: { fr: { text: 'bonjour' } },
+      translations: { fr: { text: 'bonjour, hello' } },
       createdAt: new Date(),
       senderId: PART_ID,
       sender: { id: PART_ID, userId: USER_ID, displayName: 'Alice', avatar: null, type: 'member', user: { id: USER_ID, username: 'alice', displayName: 'Alice', avatar: null, isOnline: false } },
     };
-    prisma.message.findMany
-      .mockResolvedValueOnce([msg]) // content matches (contains msg)
-      .mockResolvedValueOnce([msg]); // translation candidates (same msg)
+    foundInTranslations(prisma, { byContent: [msg], translated: [msg] });
     const reply = makeReply();
     await getHandler_()(makeSearchReq('hello'), reply);
     expect(reply._body.data).toHaveLength(1); // deduplicated
@@ -2712,10 +2710,8 @@ describe('POST /conversations/:id/messages — coverage extension', () => {
   });
 
   it('direct conversation + isBlockedBetween=true → 403 USER_BLOCKED', async () => {
-    prisma.conversation.findUnique.mockResolvedValue({
-      type: 'direct',
-      participants: [{ userId: USER_ID }, { userId: OTHER_USER_ID }],
-    });
+    prisma.conversation.findUnique.mockResolvedValue({ type: 'direct' });
+    prisma.participant.findMany.mockResolvedValue([{ userId: USER_ID }, { userId: OTHER_USER_ID }]);
     mockIsBlockedBetween.mockResolvedValue(true);
     const req = makeRequest({ body: { content: 'blocked message' } });
     const reply = makeReply();
@@ -2848,7 +2844,7 @@ describe('POST /conversations/:id/mark-unread — coverage extension', () => {
     expect(prisma.conversationReadCursor.upsert).toHaveBeenCalled();
     expect(mockSendSuccess).toHaveBeenCalledWith(reply, { unreadCount: 1 });
     // #7346 — pousse le badge (miroir broadcastReadStatus, mark-read/receipts).
-    expect(fastify._mockTo).toHaveBeenCalledWith(`user:${USER_ID}`);
+    expect(fastify._mockTo.mock.calls.flat(2)).toContain(`user:${USER_ID}`);
     expect(fastify._mockEmit).toHaveBeenCalledWith('conversation:unread-updated', { conversationId: 'resolved-conv-id', unreadCount: 1 });
   });
 });
@@ -2869,7 +2865,7 @@ describe('POST /conversations/:id/mark-read — broadcastReadStatus loop coverag
     mockGetUnreadCount.mockResolvedValue(1);
     const reply = makeReply();
     await getHandler_()(makeRequest(), reply);
-    expect(fastify._mockTo).toHaveBeenCalledWith(`user:${ANON_PART_ID}`);
+    expect(fastify._mockTo.mock.calls.flat(2)).toContain(`user:${ANON_PART_ID}`);
     expect(fastify._mockEmit).toHaveBeenCalledWith('read-status:updated', expect.anything());
     expect(mockSendSuccess).toHaveBeenCalledWith(reply, { markedCount: FROZEN_COUNT });
   });
@@ -2880,7 +2876,7 @@ describe('POST /conversations/:id/mark-read — broadcastReadStatus loop coverag
     mockGetUnreadCount.mockResolvedValue(4);
     const reply = makeReply();
     await getHandler_()(makeRequest(), reply);
-    expect(fastify._mockTo).toHaveBeenCalledWith(`user:${OTHER_USER_ID}`);
+    expect(fastify._mockTo.mock.calls.flat(2)).toContain(`user:${OTHER_USER_ID}`);
     expect(mockSendSuccess).toHaveBeenCalledWith(reply, { markedCount: FROZEN_COUNT });
   });
 
@@ -2922,7 +2918,7 @@ describe('POST /conversations/:id/mark-read — broadcastReadStatus loop coverag
     );
     // Sans l'exclusion, la room de conversation livrerait à l'acteur une
     // SECONDE copie du même événement, amputée de ses deux champs.
-    expect(fastify._mockExcept).toHaveBeenCalledWith(`user:${USER_ID}`);
+    expect(fastify._mockExcept.mock.calls.flat(2)).toContain(`user:${USER_ID}`);
   });
 
   // The receipt is a side channel: the read itself is already committed when it
@@ -3020,7 +3016,7 @@ describe('broadcastReadStatus — branch coverage', () => {
     mockGetUnreadCount.mockResolvedValue(3);
     const reply = makeReply();
     await getMarkReadHandler()(makeRequest(), reply);
-    expect(chainableEmitter.to).toHaveBeenCalledTimes(1);
+    expect(mockIO2.to.mock.calls[0]).toEqual([['conversation:resolved-conv-id', `user:${OTHER_USER_ID}`]]);
     expect(chainableEmitter.emit).toHaveBeenCalledWith('read-status:updated', expect.anything());
     expect(mockSendSuccess).toHaveBeenCalledWith(reply, { markedCount: FROZEN_COUNT });
   });
@@ -3799,9 +3795,7 @@ describe('GET /conversations/:id/messages/search — extra branch coverage', () 
       senderId: PART_ID,
       sender: null,
     };
-    prisma.message.findMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([transMsg, noMatchMsg]);
+    foundInTranslations(prisma, { byContent: [], translated: [transMsg, noMatchMsg] });
     const reply = makeReply();
     await getHandler()(makeSearchReq('hello'), reply);
     expect(reply._body.data).toHaveLength(1);
@@ -3821,9 +3815,7 @@ describe('GET /conversations/:id/messages/search — extra branch coverage', () 
       senderId: PART_ID,
       sender: null,
     };
-    prisma.message.findMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([nullTransMsg]);
+    foundInTranslations(prisma, { byContent: [], translated: [nullTransMsg] });
     const reply = makeReply();
     await getHandler()(makeSearchReq('hello'), reply);
     expect(reply._body.data).toHaveLength(0);
@@ -3870,7 +3862,7 @@ describe('broadcastReadStatus — CONVERSATION_UNREAD_UPDATED badge reset', () =
 
     await getMarkReadHandler()(makeRequest(), makeReply());
 
-    expect(fastify._mockTo).toHaveBeenCalledWith(`user:${USER_ID}`);
+    expect(fastify._mockTo.mock.calls.flat(2)).toContain(`user:${USER_ID}`);
     expect(fastify._mockEmit).toHaveBeenCalledWith('conversation:unread-updated', {
       conversationId: 'resolved-conv-id',
       unreadCount: 1,
@@ -3886,7 +3878,7 @@ describe('broadcastReadStatus — CONVERSATION_UNREAD_UPDATED badge reset', () =
     await getMarkReadHandler()(makeRequest(), makeReply());
 
     // Badge reset must fire regardless of showReadReceipts.
-    expect(fastify._mockTo).toHaveBeenCalledWith(`user:${USER_ID}`);
+    expect(fastify._mockTo.mock.calls.flat(2)).toContain(`user:${USER_ID}`);
     expect(fastify._mockEmit).toHaveBeenCalledWith('conversation:unread-updated', {
       conversationId: 'resolved-conv-id',
       unreadCount: 0,
@@ -3952,7 +3944,7 @@ describe('mark-read / mark-unread — un invité de lien partagé', () => {
 
     await fastify._routes['POST']['/conversations/:id/mark-read'](anonymousRequest(), makeReply());
 
-    expect(fastify._mockTo).toHaveBeenCalledWith(`user:${ANON_PART_ID}`);
+    expect(fastify._mockTo.mock.calls.flat(2)).toContain(`user:${ANON_PART_ID}`);
     expect(fastify._mockEmit).toHaveBeenCalledWith('conversation:unread-updated', {
       conversationId: 'resolved-conv-id',
       unreadCount: 0,
@@ -4041,9 +4033,9 @@ describe('mark-read / mark-unread — un invité de lien partagé', () => {
 
     await fastify._routes['POST']['/conversations/:id/mark-read'](anonymousRequest(), makeReply());
 
-    expect(fastify._mockTo).toHaveBeenCalledWith(`user:${ANON_PART_ID}`);
-    expect(fastify._mockTo).not.toHaveBeenCalledWith('user:null');
-    expect(fastify._mockTo).not.toHaveBeenCalledWith('user:undefined');
+    expect(fastify._mockTo.mock.calls.flat(2)).toContain(`user:${ANON_PART_ID}`);
+    expect(fastify._mockTo.mock.calls.flat(2)).not.toContain('user:null');
+    expect(fastify._mockTo.mock.calls.flat(2)).not.toContain('user:undefined');
     expect(fastify._mockEmit).toHaveBeenCalledWith('conversation:unread-updated', {
       conversationId: 'resolved-conv-id',
       unreadCount: 0,

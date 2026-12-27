@@ -265,8 +265,10 @@ describe('R5 — un invité dont le lien n’existe plus est refusé à chaque p
           if (event === 'disconnect') disconnectListeners.push(listener);
         }),
         off: jest.fn((_event: string, _listener: () => void) => undefined),
+        connected: true,
         disconnected: false,
         disconnect: jest.fn((_close?: boolean) => {
+          socket.connected = false;
           socket.disconnected = true;
           disconnectListeners.forEach((listener) => listener());
         }),

@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { translationHostOf, WithTranslation } from '@/test-support/message-translation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { reactorsSheetStore } from '@/lib/view/reactors-sheet-store';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -79,7 +80,7 @@ const messageOf = (overrides: Partial<Message> = {}): Message => ({
   ...overrides,
 }) as Message;
 
-type Journal = { picked: string[]; reacted: string[]; opened: string[] };
+type Journal = { shown: string[]; reacted: string[]; opened: string[] };
 
 let container: HTMLDivElement | null = null;
 let root: Root | null = null;
@@ -91,13 +92,14 @@ afterEach(() => {
   root = null;
 });
 
-const mountElected = (options: { readonly message?: Message; readonly selected?: boolean } = {}) => {
-  const journal: Journal = { picked: [], reacted: [], opened: [] };
+const mountElected = (options: { readonly message?: Message; readonly selected?: boolean; readonly displayLanguage?: string } = {}) => {
+  const journal: Journal = { shown: [], reacted: [], opened: [] };
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
     root?.render(
+      <WithTranslation host={translationHostOf([], { show: (_message, language) => journal.shown.push(language) })}>
       <FocalRow
         mode="focal"
         place={{ message: options.message ?? messageOf(), head: true, tail: true, opensDay: null }}
@@ -106,12 +108,13 @@ const mountElected = (options: { readonly message?: Message; readonly selected?:
         ephemeralDeadline={{ state: 'none' }}
         onJumpToMessage={() => {}}
         elected
+        {...(options.displayLanguage === undefined ? {} : { displayLanguage: options.displayLanguage })}
         myReactions={['👍']}
-        onPickLanguage={(code) => journal.picked.push(code)}
         onReact={(emoji) => journal.reacted.push(emoji)}
         onOpenDetail={(id) => journal.opened.push(id)}
         {...(options.selected === undefined ? {} : { selected: options.selected, onToggleSelect: () => {} })}
-      />,
+      />
+      </WithTranslation>,
     );
   });
   return { host: container, journal };
@@ -136,10 +139,10 @@ describe('l’élu de Focal — seul le contenu est sous la loupe', () => {
 });
 
 describe('l’élu de Focal — chaque contrôle agit au premier toucher', () => {
-  test('toucher un drapeau de la bande change la langue lue', () => {
-    const { host, journal } = mountElected();
-    host.querySelector<HTMLButtonElement>('.focus-strip button[data-prism-flag="en"]')?.click();
-    expect(journal.picked).toEqual(['en']);
+  test('« Voir l’original » de la bande ramène à la langue d’origine (#26314)', () => {
+    const { host, journal } = mountElected({ displayLanguage: 'en' });
+    host.querySelector<HTMLButtonElement>('.focus-strip [data-kit-translation-mark] button')?.click();
+    expect(journal.shown).toEqual(['fr']);
   });
 
   test('toucher SA capsule de réaction la retire', () => {

@@ -53,6 +53,13 @@ final class MediaFormatSourceGuardTests: XCTestCase {
     /// A time of day, not a duration.
     private static let timeOfDayFiles: Set<String> = ["NotificationSettingsView.swift"]
 
+    /// Files allowed to spell a clock that nobody reads, each with the reason it
+    /// is not a second duration formatter. An entry that no longer matches fails.
+    private static let durationExemptions: [String: String] = [
+        "SuggestedReplyContextLaw.swift":
+            "the local model's context, never shown: it writes byte for byte what the TypeScript law writes, in no locale (#22901)",
+    ]
+
     private static let sourceFolders = [
         "apps/ios/Meeshy",
         "apps/ios/MeeshyNotificationExtension",
@@ -136,8 +143,19 @@ final class MediaFormatSourceGuardTests: XCTestCase {
     func test_sources_formatDurationsOnlyThroughMediaFormat() throws {
         let found = try Self.offenders(
             of: Self.forbiddenDurationForms,
-            skipping: Self.timeOfDayFiles.union([Self.durationSource])
+            skipping: Self.timeOfDayFiles.union([Self.durationSource]).union(Self.durationExemptions.keys)
         )
         XCTAssertEqual(found, [], "a duration goes through MediaFormat.duration, never a local formatter")
+    }
+
+    func test_durationExemptions_eachStillNeedsItsExemption() throws {
+        let found = try Self.offenders(
+            of: Self.forbiddenDurationForms,
+            skipping: Self.timeOfDayFiles.union([Self.durationSource])
+        )
+        let dead = Self.durationExemptions.keys.filter { file in
+            !found.contains { $0.hasPrefix("\(file): ") }
+        }
+        XCTAssertEqual(dead.sorted(), [], "an exemption that no longer matches is removed, not kept")
     }
 }

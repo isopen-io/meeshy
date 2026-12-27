@@ -112,6 +112,13 @@ async function recoverIfSignaled(deps: BackupAlertDeps, verdict: BackupVerdict |
   return { outcome: 'recovered', incidentKey: open, ...sent };
 }
 
+/** L'incident dont quelqu'un a été prévenu : son retour au vert se dira, et il remplace celui d'avant. */
+async function openIncident(store: BackupAlertStore, incidentKey: string): Promise<void> {
+  const superseded = await store.get(OPEN_INCIDENT_KEY);
+  if (superseded !== null && superseded !== incidentKey) await store.del(incidentClaimKey(superseded));
+  await store.set(OPEN_INCIDENT_KEY, incidentKey, INCIDENT_TTL_SECONDS);
+}
+
 export async function runBackupStatusCheck(deps: BackupAlertDeps): Promise<BackupCheckReport> {
   if (!deps.enabled) return { outcome: 'disabled' };
 
@@ -122,9 +129,11 @@ export async function runBackupStatusCheck(deps: BackupAlertDeps): Promise<Backu
   if (!(await deps.store.setnx(incidentClaimKey(alert.incidentKey), deps.now().toISOString(), INCIDENT_TTL_SECONDS))) {
     return { outcome: 'duplicate', incidentKey: alert.incidentKey };
   }
-  const superseded = await deps.store.get(OPEN_INCIDENT_KEY);
-  if (superseded !== null && superseded !== alert.incidentKey) await deps.store.del(incidentClaimKey(superseded));
-  await deps.store.set(OPEN_INCIDENT_KEY, alert.incidentKey, INCIDENT_TTL_SECONDS);
-  const sent = await announce(deps, { kind: alert.kind, reason: alert.reason, lastSuccessAt: alert.lastSuccessAt });
+  const sent = await announce(deps, { kind: alert.kind, reason: alert.reason, lastSuccessAt: alert.lastSuccessAt }).catch(async (error: unknown) => {
+    await deps.store.del(incidentClaimKey(alert.incidentKey));
+    throw error;
+  });
+  if (sent.notified + sent.emailed === 0) await deps.store.del(incidentClaimKey(alert.incidentKey));
+  else await openIncident(deps.store, alert.incidentKey);
   return { outcome: 'alerted', kind: alert.kind, incidentKey: alert.incidentKey, ...sent };
 }

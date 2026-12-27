@@ -13,6 +13,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, afterEach, jest } from '@jest/globals';
 
 const mockGetConnectedUser = jest.fn() as jest.Mock<any>;
@@ -59,7 +60,7 @@ function setup() {
   const prisma = {
     participant: { findFirst: jest.fn<any>().mockResolvedValue({ id: 'p1' }) },
     conversation: { findUnique: jest.fn<any>(async () => row(mode)) },
-    user: { findMany: async () => [], findUnique: jest.fn<any>(() => blockGate.promise) },
+    user: withBlockRawRead({ findMany: async () => [], findUnique: jest.fn<any>(() => blockGate.promise) }),
   };
   const io = withLocalSockets({ to: jest.fn<any>(() => ({ emit: jest.fn() })) } as any);
   const handler = new LocationHandler({
@@ -128,7 +129,7 @@ describe('une session connue dont le pas d’une minute enjambe la bascule', () 
     const prisma = {
       participant: { findFirst: jest.fn<any>().mockResolvedValue({ id: 'p1' }) },
       conversation: { findUnique: jest.fn<any>(async () => row('server')) },
-      user: { findMany: async () => [], findUnique: jest.fn<any>(() => (gate ? gate.promise : Promise.resolve({ blockedUserIds: [] }))) },
+      user: withBlockRawRead({ findMany: async () => [], findUnique: jest.fn<any>(() => (gate ? gate.promise : Promise.resolve({ blockedUserIds: [] }))) }),
     };
     const io = withLocalSockets({ to: jest.fn<any>(() => ({ emit: jest.fn() })) } as any);
     h = new LocationHandler({

@@ -20,6 +20,9 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
     private var duringCommit: (@Sendable () async -> Void)?
     private var duringEnsure: (@Sendable () async -> Void)?
     private var served: @Sendable (KernelKeptRow) -> KernelKeptRow = { $0 }
+    private var duringListing: (@Sendable () async -> Void)?
+    private var duringDelete: (@Sendable () async -> Void)?
+    private var refusesLists = false
     private var refusesDeletes = false
     private var refusesStatus = false
     private var repeatsCursor = false
@@ -28,14 +31,25 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
     init(pageSize: Int = 60) { self.pageSize = pageSize }
 
     func failUploads(_ count: Int) { failingUploads = count }
+    func failLists(_ fails: Bool = true) { refusesLists = fails }
     func failDeletes() { refusesDeletes = true }
     func failStatus() { refusesStatus = true }
     func repeatCursor() { repeatsCursor = true }
     func loseCommitAnswer() { losesCommitAnswer = true }
     func whileCommitting(_ act: @escaping @Sendable () async -> Void) { duringCommit = act }
     func whileEnsuring(_ act: @escaping @Sendable () async -> Void) { duringEnsure = act }
+    /// Une seule fois, liste demandée et pas encore rendue ; la requête répond ensuite à l'annulation, comme `URLSession`.
+    func whileListing(_ act: @escaping @Sendable () async -> Void) { duringListing = act }
+    func whileDeleting(_ act: @escaping @Sendable () async -> Void) { duringDelete = act }
+    /// Une ligne validée par un autre appareil.
+    func hold(_ row: KernelKeptRow) {
+        rows.append(row)
+        committed.insert(row.id)
+    }
     func serve(_ change: @escaping @Sendable (KernelKeptRow) -> KernelKeptRow) { served = change }
     func forgetDownloads() { downloads = [] }
+    /// Les fichiers partent, les lignes restent servies.
+    func dropParts() { parts = [:] }
 
     func status() async throws -> KernelStatus {
         statusReads += 1
@@ -60,7 +74,13 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
         return KernelKeptCreated(id: row.id, isCommitted: committed.contains(row.id), wrappedDek: row.wrappedDek)
     }
 
-    func keptItems(cursor: String?, session: String) -> KernelKeptRows {
+    func keptItems(cursor: String?, session: String) async throws -> KernelKeptRows {
+        if let act = duringListing {
+            duringListing = nil
+            await act()
+            try Task.checkCancellation()
+        }
+        if refusesLists { throw Cut() }
         let all = Array(rows.filter { committed.contains($0.id) }.reversed())
         if repeatsCursor { return KernelKeptRows(items: [], nextCursor: cursor) }
         let from = cursor.flatMap(Int.init) ?? 0
@@ -90,7 +110,8 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
         return part
     }
 
-    func deleteItem(itemId: String, session: String) throws {
+    func deleteItem(itemId: String, session: String) async throws {
+        await duringDelete?()
         if refusesDeletes { throw Cut() }
         guard rows.contains(where: { $0.id == itemId }) else { throw KernelServiceError.itemNotFound }
         rows.removeAll { $0.id == itemId }
@@ -394,8 +415,8 @@ final class KernelKeptVaultTests: XCTestCase {
         let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: ""), thumbnails: KernelThumbnailCache(),
                                      backgroundTasks: RecordingBackgroundTasks(), keptService: FakeKeptGateway(),
                                      keptAvailability: Self.availability(), account: { Self.account })
-        let sheet = UIHostingController(rootView: KernelKeepSheet(batch: KernelKeepBatch(items: [], message: parcel), model: model,
-                                                                  owner: Self.account, accounts: accounts.eraseToAnyPublisher(), onClose: onClose))
+        let sheet = UIHostingController(rootView: KernelKeepSheet(batch: KernelKeepBatch(items: [], message: parcel, owner: Self.account), model: model,
+                                                                  accounts: accounts.eraseToAnyPublisher(), onClose: onClose))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIViewController()
@@ -551,6 +572,33 @@ final class KernelKeptVaultTests: XCTestCase {
         XCTAssertNil(model.keptShelf.cursor)
     }
 
+    /// Les puces partagent une lecture. Celle qui l'a demandée disparaît, page en vol, et la suivante n'en demande pas une
+    /// seconde : la page arrive quand même, la première comme les suivantes.
+    func test_shelf_theChipThatAskedDisappears_thePageStillArrives() async throws {
+        let (model, gateway) = try await openedModel(gateway: FakeKeptGateway(pageSize: 2))
+        try await fill(gateway, model: model, count: 3)
+
+        for lines in [["k2", "k1"], ["k2", "k1", "k0"]] {
+            let (asked, ask) = AsyncStream.makeStream(of: Void.self), (gone, go) = AsyncStream.makeStream(of: Void.self)
+            await gateway.whileListing {
+                ask.finish()
+                for await _ in gone {}
+            }
+            let isFirst = model.keptShelf.entries == nil
+            let chip = Task { await isFirst ? model.openShelf() : model.readShelf(fromStart: false) }
+            for await _ in asked {}
+            chip.cancel()
+            await model.openShelf()
+            await model.readShelf(fromStart: false)
+            go.finish()
+            await chip.value
+
+            XCTAssertEqual(model.keptShelf.entries?.map(\.id), lines)
+            XCTAssertFalse(model.keptShelf.isReading)
+            XCTAssertFalse(model.keptShelf.hasFailed)
+        }
+    }
+
     func test_shelf_append_dropsWhatIsAlreadyThere() {
         let entry = KernelKeptEntry(id: "k1", createdAt: Date(), summary: .unreadable, clientItemId: "c1")
         var shelf = KernelKeptShelf(entries: [entry])
@@ -665,7 +713,7 @@ final class KernelKeptVaultTests: XCTestCase {
         let none = try Self.bareStatus("NONE", keeps: false)
         var asked = 0
         let ask: @MainActor (Bool) async -> Void = { registered in
-            await availability.learnIfUnknown(isRegistered: registered, kernelAvailable: true, origin: "a", readStatus: { asked += 1; return none })
+            await availability.learnIfUnknown(isRegistered: registered, kernel: .served, origin: "a", readStatus: { asked += 1; return none })
         }
 
         await ask(false)
@@ -675,11 +723,82 @@ final class KernelKeptVaultTests: XCTestCase {
         XCTAssertEqual(asked, 1, "chaque conversation ouverte ne redemande pas l'état")
     }
 
+    /// La lecture manquée hors ligne se refait au retour du réseau ou de l'app ; un lancement ne pose qu'une question.
+    func test_learner_asksWhenAnAccountArrives_theNetworkReturns_orTheAppComesBack() async {
+        let accounts = PassthroughSubject<String?, Never>(), network = FakeNetworkMonitor(), center = NotificationCenter()
+        var asked = 0
+        let watch = KernelKeptLearner.occasions(accounts: accounts.eraseToAnyPublisher(), network: network, center: center,
+                                                settle: .milliseconds(20)).sink { asked += 1 }
+        defer { watch.cancel() }
+        func settled() async { try? await Task.sleep(for: .milliseconds(120)) }
+
+        await settled()
+        asked = 0
+        accounts.send(nil)
+        await settled()
+        XCTAssertEqual(asked, 0, "personne n'est connecté")
+        accounts.send("u1")
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        await settled()
+        XCTAssertEqual(asked, 1)
+        network.offlineTransitions.send(true)
+        await settled()
+        XCTAssertEqual(asked, 1)
+        DispatchQueue.global(qos: .utility).async { network.offlineTransitions.send(false) }
+        await settled()
+        XCTAssertEqual(asked, 2)
+    }
+
+    /// Personne n'a ouvert Réglages › Sécurité ni la page My Kernel : la première conversation ouverte l'apprend quand même.
+    func test_availability_kernelNotYetKnown_isAskedToo_neverWhereItIsAbsent() async throws {
+        let status = try Self.bareStatus("NONE", keeps: true)
+        let cases: [(kernel: GatewayCapabilityVerdict, asks: Int, learned: GatewayCapabilityVerdict)] = [
+            (.unknown, 1, .served), (.served, 1, .served), (.absent, 0, .unknown)
+        ]
+        for wanted in cases {
+            let availability = Self.availability()
+            var asked = 0
+
+            await availability.learnIfUnknown(isRegistered: true, kernel: wanted.kernel, origin: "a", readStatus: { asked += 1; return status })
+
+            XCTAssertEqual(asked, wanted.asks, "\(wanted.kernel)")
+            XCTAssertEqual(availability.verdict(origin: "a"), wanted.learned, "\(wanted.kernel)")
+        }
+    }
+
+    /// L'absence du Kernel a expiré alors qu'on sait déjà qu'il garde les messages : sans relire, l'entrée resterait cachée.
+    func test_availability_kernelForgotten_isAskedAgain() async throws {
+        let availability = Self.availability()
+        let status = try Self.bareStatus("NONE", keeps: true)
+        availability.learn(status, origin: "a")
+        var asked = 0
+
+        await availability.learnIfUnknown(isRegistered: true, kernel: .unknown, origin: "a", readStatus: { asked += 1; return status })
+
+        XCTAssertEqual(asked, 1)
+    }
+
     func test_shelf_isEmpty_onlyOnceEverythingWasRead() {
         XCTAssertTrue(KernelKeptShelf(entries: []).isKnownEmpty)
         XCTAssertFalse(KernelKeptShelf().isKnownEmpty, "rien n'a été lu")
         XCTAssertFalse(KernelKeptShelf(entries: [], cursor: "60").isKnownEmpty, "une page suit")
         XCTAssertFalse(KernelKeptShelf(entries: [], hasFailed: true).isKnownEmpty, "la lecture a échoué")
+    }
+
+    /// #26081 : les publications d'un côté, tout le reste de l'autre ; une puce sans ligne ne se dit vide qu'une fois tout lu.
+    func test_shelf_splitsThePublicationsFromTheRest() {
+        func link(_ id: String, _ target: KernelKeptLink.Target) -> KernelKeptEntry {
+            KernelKeptEntry(id: id, createdAt: Date(), summary: .link(KernelKeptLink(target, keptAt: "")), clientItemId: "c-\(id)")
+        }
+        let shelf = KernelKeptShelf(entries: [link("1", .post(id: "p", type: "REEL")), link("2", .community(id: "x")),
+                                              KernelKeptEntry(id: "3", createdAt: Date(), summary: .newer, clientItemId: "c-3")])
+        XCTAssertEqual(shelf.entries(of: .publications)?.map(\.id), ["1"])
+        XCTAssertEqual(shelf.entries(of: .communities)?.map(\.id), ["2"])
+        XCTAssertEqual(shelf.entries(of: .conversations)?.map(\.id), ["3"])
+
+        let started = KernelKeptShelf(entries: [link("2", .community(id: "x"))], cursor: "60")
+        XCTAssertFalse(started.isKnownEmpty(.publications), "une page suit")
+        XCTAssertTrue(KernelKeptShelf(entries: started.entries, cursor: nil).isKnownEmpty(.publications))
     }
 
     func test_rowDay_saysTheYear_onlyWhenItIsNotOurs() {
@@ -695,8 +814,65 @@ final class KernelKeptVaultTests: XCTestCase {
 
     func test_homeChips_showMessagesOnlyWhenServed() {
         XCTAssertFalse(KernelHomeChip.scrolling(servesMessages: false).contains(.messages))
-        XCTAssertEqual(KernelHomeChip.scrolling(servesMessages: true).last, .messages)
+        XCTAssertEqual(KernelHomeChip.scrolling(servesMessages: true), [.recents, .messages, .publications, .communities, .images, .videos, .documents, .music],
+                       "au bout de la rangée, la puce n'était pas à l'écran à l'ouverture")
         XCTAssertNil(KernelHomeChip.messages.folder)
+    }
+
+    /// #26081 : ouvert depuis le (+) d'une conversation, le Kernel montre aussi les messages gardés. Ils s'y lisent, sans
+    /// rien supprimer : dans le panneau on choisit, on ne range pas.
+    func test_addPanel_readsTheKeptMessages_withoutOfferingToDeleteThem() async throws {
+        let (screen, line) = try await keptFolderOnScreen(mode: .pick { _ in })
+        defer { screen.dismount() }
+
+        XCTAssertNotNil(screen.frame(labeled: line), "le message gardé se lit dans le panneau")
+        XCTAssertFalse(screen.perform(action: KernelHomeCopy.delete, on: line))
+    }
+
+    /// La lecture elle-même n'offre la corbeille que là où l'on range son Kernel.
+    func test_reader_showsTheBin_onlyWhereTheKernelIsManaged() async throws {
+        let (model, gateway) = try await openedModel()
+        try await fill(gateway, model: model, count: 1, content: "Bonjour toi")
+        await model.openShelf()
+        let entry = try XCTUnwrap(model.keptShelf.entries?.first)
+        let close = String(localized: "kernel.close", defaultValue: "Fermer")
+
+        for deletes in [true, false] {
+            let screen = RenderedScreen(KernelKeptReaderView(model: model, entry: entry, deletes: deletes), size: CGSize(width: 402, height: 874))
+            // La barre d'outils se pose après le texte : « Fermer » dit qu'elle est là.
+            await waitUntil { screen.says("Bonjour toi") && screen.says(close) && screen.says(KernelHomeCopy.delete) == deletes }
+            XCTAssertTrue(screen.says("Bonjour toi") && screen.says(close))
+            XCTAssertEqual(screen.says(KernelHomeCopy.delete), deletes)
+            screen.dismount()
+        }
+    }
+
+    func test_kernelOpenedFromSettings_stillDeletesAKeptMessage() async throws {
+        let (screen, line) = try await keptFolderOnScreen(mode: .browse)
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.perform(action: KernelHomeCopy.delete, on: line))
+    }
+
+    /// Le Kernel ouvert, sa puce « Conversations » touchée, et la ligne du message gardé.
+    private func keptFolderOnScreen(mode: KernelRootView.Mode) async throws -> (RenderedScreen, String) {
+        let (model, gateway) = try await openedModel()
+        try await fill(gateway, model: model, count: 1, content: "Bonjour toi")
+        let mount = { RenderedScreen(KernelRootView(model: model, mode: mode, onLeave: {}), size: CGSize(width: 402, height: 874)) }
+        var screen = mount()
+        // Le premier écran d'un processus tait sa rangée défilante (#25765) : un second montage tranche.
+        if screen.frame(labeled: KernelKeptCopy.folder) == nil {
+            screen.dismount()
+            screen = mount()
+        }
+        XCTAssertTrue(screen.activate(labeled: KernelKeptCopy.folder), "la puce « Conversations » est dans la rangée")
+        await waitUntil { model.keptShelf.entries?.isEmpty == false && screen.says("Bonjour toi") }
+        let entry = try XCTUnwrap(model.keptShelf.entries?.first)
+        return (screen, ["Awa", "Bonjour toi", KernelKeptRowView.shortDay(entry.createdAt)].joined(separator: ", "))
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async {
+        for _ in 0..<100 where !condition() { try? await Task.sleep(nanoseconds: 50_000_000) }
     }
 
     // MARK: - Fabrique
@@ -707,6 +883,7 @@ final class KernelKeptVaultTests: XCTestCase {
         var toasts: [FeedbackToast] = []
         var stops: [() -> Void] = []
         var refusals: [String] = []
+        func adding() {}
         func kept(_ toast: FeedbackToast) { toasts.append(toast) }
         func stopped(_ message: String, retry: @escaping () -> Void) { stops.append(retry) }
         func refused(_ message: String) { refusals.append(message) }
@@ -762,6 +939,9 @@ final class KernelKeptVaultTests: XCTestCase {
 
     static let account = "compte-a"
 
+    /// La session de l'app hôte ne regarde pas une feuille montée sans compte : la suivre la fermerait dès son montage.
+    static var noAccountChange: AnyPublisher<String?, Never> { Empty(completeImmediately: false).eraseToAnyPublisher() }
+
     static func parcel(_ message: KernelKeptMessage = message(), files: [Data] = [], account: String = account,
                        recheck: @escaping @MainActor () async -> KernelKeptRefusal? = { nil }) throws -> KernelKeptParcel {
         guard case .ready(let draft) = KernelKeptDraft.compose(message, files: files.map { KernelDataSource($0) }, account: account) else {
@@ -785,13 +965,14 @@ final class KernelKeptVaultTests: XCTestCase {
     }
 
     /// Des messages déjà dans le coffre, scellés sous la clé que CE modèle ouvre.
-    private func fill(_ gateway: FakeKeptGateway, model: KernelVaultModel, count: Int, file: Data? = nil) async throws {
+    private func fill(_ gateway: FakeKeptGateway, model: KernelVaultModel, count: Int, file: Data? = nil,
+                      content: String = "Bonjour") async throws {
         let master = try XCTUnwrap(model.masterKeyIfOpen)
         let folder = KernelKeptFolder(account: KernelKeptVaultTests.account, key: try await KernelKeptFolder.ensureKey(masterKey: master, session: "s", service: gateway, isInside: { true }),
                                       session: "s", service: gateway, isInside: { true })
         for _ in 0..<count {
             let pieces = file.map { _ in [KernelKeptPiece(mimeType: "application/octet-stream", name: "a.bin")] } ?? []
-            _ = try await folder.keep(try Self.parcel(Self.message(pieces: pieces), files: file.map { [$0] } ?? []).draft, recheck: { nil })
+            _ = try await folder.keep(try Self.parcel(Self.message(content, pieces: pieces), files: file.map { [$0] } ?? []).draft, recheck: { nil })
         }
     }
 }

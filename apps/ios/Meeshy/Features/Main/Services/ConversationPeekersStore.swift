@@ -4,7 +4,10 @@ import MeeshySDK
 import MeeshyUI
 
 /// Qui épie quelle conversation, en ce moment (#26257) : l'état reçu, tenu à côté de `PresenceManager.conversationViewers`
-/// et vidé avec lui (coupure du socket, déconnexion du compte). Ni persisté, ni historisé.
+/// et vidé avec lui (coupure du socket, déconnexion du compte). Jamais persisté.
+///
+/// Le journal de la session (#26295) s'en DÉRIVE : une coupure de notre lien (`noteLinkLost`) y ferme les épiages en
+/// cours sans l'effacer, un changement de compte (`clear`) l'efface.
 ///
 /// Les vues ne l'observent pas : chaque avatar s'abonne au flux de SA conversation (`source`), qui ne livre rien tant
 /// que ses épieurs n'ont pas changé. Une ligne se redessine donc seule, et un renouvellement n'en redessine aucune.
@@ -17,7 +20,12 @@ final class ConversationPeekersStore {
     /// Les épieurs par conversation, moi exclu.
     @Published private(set) var usersByConversation: [String: Set<String>] = [:]
 
+    /// Qui a épié quoi depuis que l'app est ouverte, en mémoire seulement.
+    @Published private(set) var journal = ConversationPeekJournal()
+
     private var peekers = ConversationPeekers()
+    /// Le compte dont le journal parle : un autre compte repart de zéro.
+    private var journalOwner: String?
     private let viewerId: () -> String?
     private let now: () -> Date
     private let expiry = TaskSlot()
@@ -38,34 +46,61 @@ final class ConversationPeekersStore {
     }
 
     func apply(_ event: ConversationPeekingEvent) {
+        expireSilent()
         publish(peekers.applying(event, at: now()))
     }
 
+    /// Une nouvelle session socket jette ce qu'on savait sans rien apprendre des personnes : c'est une coupure.
     func noteViewing(_ event: ConversationViewingEvent) {
-        publish(peekers.noting(event))
+        expireSilent()
+        if case .sessionStarted = event {
+            publish(peekers.noting(event), cause: .linkLost)
+        } else {
+            publish(peekers.noting(event))
+        }
     }
 
     func noteLeftRoom(of conversationId: String) {
         publish(peekers.leavingRoom(of: conversationId))
     }
 
+    /// Notre lien est tombé : 👀 s'éteint partout, et le journal garde les épiages, prêts à reprendre.
+    func noteLinkLost() {
+        expireSilent()
+        publish(ConversationPeekers(), cause: .linkLost)
+    }
+
+    /// Le compte part : ni 👀, ni journal.
     func clear() {
         publish(ConversationPeekers())
+        if journal != ConversationPeekJournal() { journal = ConversationPeekJournal() }
     }
 
-    /// Efface les épiages muets — ce que l'échéance rejoue d'elle-même.
+    /// Efface les épiages muets — ce que l'échéance rejoue d'elle-même. Chacun s'arrête à SON échéance : l'app
+    /// endormie se réveille bien après, et l'heure notée ne doit pas être celle du réveil.
     func expireSilent() {
-        publish(peekers.expiring(at: now()))
+        let current = now()
+        while let deadline = peekers.nextExpiry, deadline <= current {
+            let next = peekers.expiring(at: deadline)
+            guard next != peekers else { break }
+            publish(next, at: deadline)
+        }
+        publish(peekers.expiring(at: current))
     }
 
-    private func publish(_ next: ConversationPeekers) {
+    private func publish(_ next: ConversationPeekers, cause: ConversationPeekJournal.Cause = .announced, at instant: Date? = nil) {
         guard next != peekers else { return }
         peekers = next
         let me = viewerId()
         let shown = next.usersByConversation
             .mapValues { users in me.map { users.subtracting([$0]) } ?? users }
             .filter { !$0.value.isEmpty }
-        if shown != usersByConversation { usersByConversation = shown }
+        if shown != usersByConversation {
+            let known = journalOwner == me ? journal : ConversationPeekJournal()
+            journalOwner = me
+            journal = known.noting(before: usersByConversation, after: shown, at: instant ?? now(), cause: cause)
+            usersByConversation = shown
+        }
         scheduleExpiry()
     }
 
@@ -91,6 +126,32 @@ extension ConversationPeekersStore {
         }
     }
 
+    /// Ce que la modale et l'en-tête lisent d'une conversation, tout de suite.
+    func reading(of conversationId: String) -> ConversationPeekReading {
+        ConversationPeekReading(users: users(in: conversationId), sessions: journal.sessions(in: conversationId))
+    }
+
+    /// … puis à chaque changement de CETTE conversation.
+    func readings(of conversationId: String) -> AnyPublisher<ConversationPeekReading, Never> {
+        Self.readings(of: conversationId, peekers: $usersByConversation.eraseToAnyPublisher(),
+                      journal: $journal.eraseToAnyPublisher())
+    }
+
+    /// Hors de tout acteur, pour la même raison que `peek(on:in:name:)`.
+    nonisolated static func readings(
+        of conversationId: String,
+        peekers: AnyPublisher<[String: Set<String>], Never>,
+        journal: AnyPublisher<ConversationPeekJournal, Never>
+    ) -> AnyPublisher<ConversationPeekReading, Never> {
+        peekers
+            .combineLatest(journal)
+            .map { @Sendable users, journal in
+                ConversationPeekReading(users: users[conversationId] ?? [], sessions: journal.sessions(in: conversationId))
+            }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+
     /// Hors de tout acteur (#17042, #17069) : `.values` demande hors du fil principal ; un maillon isolé au MainActor y
     /// piège l'app dès qu'un avatar s'abonne.
     nonisolated static func peek(
@@ -103,6 +164,21 @@ extension ConversationPeekersStore {
             .removeDuplicates()
             .map { @Sendable users in ConversationPeekWording.peek(by: users, name: name) }
             .eraseToAnyPublisher()
+    }
+}
+
+/// L'épiage d'UNE conversation : qui y épie en ce moment, dans l'ordre d'arrivée, et la session, la plus récente d'abord.
+nonisolated struct ConversationPeekReading: Equatable, Sendable {
+    let peekers: [String]
+    let sessions: [ConversationPeekSpell]
+
+    init(users: Set<String>, sessions: [ConversationPeekSpell]) {
+        let since = Dictionary(sessions.filter(\.isOngoing).map { ($0.userId, $0.startedAt) },
+                               uniquingKeysWith: { latest, _ in latest })
+        self.peekers = users.sorted { lhs, rhs in
+            (since[lhs] ?? .distantFuture, lhs) < (since[rhs] ?? .distantFuture, rhs)
+        }
+        self.sessions = sessions
     }
 }
 
@@ -130,5 +206,23 @@ nonisolated enum ConversationPeekWording {
         String.localizedStringWithFormat(
             String(localized: "conversation.peek.a11y.many", bundle: .main), count
         )
+    }
+
+    /// La ligne sous le nom de l'en-tête déplié : un nom, deux noms, sinon un nombre.
+    static func headerLine(names: [String?]) -> String? {
+        switch names.count {
+        case 0:
+            return nil
+        case 1:
+            return names[0].map(one(named:)) ?? someone
+        default:
+            guard names.count == 2, let first = names[0], let second = names[1] else {
+                return String.localizedStringWithFormat(
+                    String(localized: "conversation.peek.line.many", bundle: .main), names.count
+                )
+            }
+            return String(format: String(localized: "conversation.peek.line.two",
+                                         defaultValue: "%1$@ et %2$@ épient la conversation", bundle: .main), first, second)
+        }
     }
 }

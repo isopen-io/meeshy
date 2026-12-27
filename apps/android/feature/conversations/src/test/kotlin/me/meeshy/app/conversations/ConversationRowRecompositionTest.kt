@@ -22,6 +22,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+/** L'heure de la liste, arrêtée : la vraie recompose toutes les rangées à chaque changement de minute (#26147). */
+private const val STOPPED_CLOCK = 1_798_246_800_000L
+
 /** Compte les exécutions du corps de `ConversationRow` : un appel sauté par Compose n'en produit aucune. */
 @OptIn(InternalComposeTracingApi::class)
 private class RowCompositionCounter : CompositionTracer {
@@ -73,6 +76,7 @@ class ConversationRowRecompositionTest {
                     listState = rememberLazyListState(),
                     viewModel = viewModel,
                     content = ConversationListContent.of(state, messageSectionShown = false),
+                    now = { STOPPED_CLOCK },
                 )
             }
         }

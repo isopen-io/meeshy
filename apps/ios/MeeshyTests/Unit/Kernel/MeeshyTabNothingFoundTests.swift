@@ -114,6 +114,13 @@ final class MeeshyTabNothingFoundTests: XCTestCase {
         XCTAssertFalse(saysNothingFound)
     }
 
+    /// « Chercher partout » ne trahit pas un fichier verrouillé : la recherche ne trouve rien, et ne dit rien d'autre (#26286).
+    func test_everywhere_neverPromisesALockedFile() async {
+        show(conversations(.conversations), chip: .conversations, text: "bill", locked: ["c"])
+        await expect(says: noResult)
+        XCTAssertFalse(screen?.says(everywhere) ?? true)
+    }
+
     // MARK: Sans les fichiers, sans le panneau
 
     func test_withoutFilesServed_neverPromisesEverywhere() async {
@@ -149,21 +156,23 @@ final class MeeshyTabNothingFoundTests: XCTestCase {
     // MARK: - Fabriques
 
     @discardableResult
-    private func show(_ page: AnyView, chip: MeeshySpaceFilter, text: String, servesFiles: Bool = true) -> Panel {
+    private func show(_ page: AnyView, chip: MeeshySpaceFilter, text: String, servesFiles: Bool = true, locked: Set<String> = []) -> Panel {
         let panel = Panel()
         panel.selection.meeshyChip = .space(chip)
         panel.selection.searches[.meeshy] = text
-        screen = RenderedScreen(Harness(panel: panel, files: servesFiles ? files : nil, page: page),
+        screen = RenderedScreen(Harness(panel: panel, files: servesFiles ? makeFiles(locked: locked) : nil, page: page),
                                 size: CGSize(width: 402, height: 700))
         return panel
     }
 
-    private var files: ComposerRecentFilesModel {
+    private var files: ComposerRecentFilesModel { makeFiles(locked: []) }
+
+    private func makeFiles(locked: Set<String>) -> ComposerRecentFilesModel {
         ComposerRecentFilesModel(read: {
             [ShareableFileAttachment(attachmentId: "a", conversationId: "c", senderId: "s", senderName: "Awa", name: "Billet.pdf",
                                      mimeType: "application/pdf", fileUrl: "/api/v1/attachments/a", fileSize: 10, kind: .document,
                                      passedAt: Date(timeIntervalSince1970: 0))]
-        })
+        }, locks: { ConversationContentLocks(isKnown: true, ids: locked) })
     }
 
     private func conversations(_ family: MeeshySpaceFilter,

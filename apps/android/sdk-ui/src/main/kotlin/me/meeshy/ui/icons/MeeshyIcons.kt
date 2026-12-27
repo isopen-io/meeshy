@@ -316,6 +316,7 @@ import androidx.compose.material.icons.filled.Report as FiReport
 import androidx.compose.material.icons.filled.Share as FiShare
 import androidx.compose.material.icons.filled.StarBorder as FiStarBorder
 import androidx.compose.material.icons.filled.Storage as FiStorage
+import androidx.compose.material.icons.filled.Storefront as FiStorefront
 import androidx.compose.material.icons.filled.SupportAgent as FiSupportAgent
 import androidx.compose.material.icons.filled.Unarchive as FiUnarchive
 import androidx.compose.material.icons.filled.Vibration as FiVibration
@@ -668,6 +669,7 @@ public object MeeshyIcons {
     public val BubbleTailOutline: ImageVector get() = MeeshyVectorIcons.BubbleTailOutline
     public val PersonBackgroundDotted: ImageVector get() = MeeshyVectorIcons.PersonBackgroundDotted
     public val StarSlash: ImageVector get() = MeeshyVectorIcons.StarSlash
+    public val Storefront: ImageVector get() = Icons.Filled.FiStorefront
     public val TranslateBubble: ImageVector get() = MeeshyVectorIcons.TranslateBubble
     public val WaveformMic: ImageVector get() = MeeshyVectorIcons.WaveformMic
 }

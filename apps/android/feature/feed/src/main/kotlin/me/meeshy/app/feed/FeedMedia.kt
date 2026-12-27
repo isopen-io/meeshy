@@ -10,6 +10,7 @@ import me.meeshy.sdk.model.SocialAudioSurface
 import me.meeshy.sdk.model.SocialAudioTrack
 import me.meeshy.sdk.model.FeedMediaType
 import me.meeshy.sdk.model.MAX_POST_MEDIA
+import me.meeshy.sdk.model.MeeshyImageVariant
 import me.meeshy.sdk.model.MessageTranscription
 import me.meeshy.sdk.model.AttachmentMetadataMapping
 import me.meeshy.sdk.model.MessageTranslatedAudio
@@ -44,6 +45,10 @@ data class FeedMediaItem(
     val alt: String?,
     val transcription: MessageTranscription?,
     val translatedAudios: List<MessageTranslatedAudio>,
+    /** La version de cette voix que la personne écoute ; `null` : les réglages décident. */
+    val voice: SocialVersion? = null,
+    /** Les largeurs réduites servies pour une image, adresses résolues ; la carte en élit une ([FeedCardImage]). */
+    val variants: List<MeeshyImageVariant> = emptyList(),
 ) {
     /** Largeur / hauteur, `null` si l'une des deux dimensions manque ou vaut zéro. */
     val aspectRatio: Double?
@@ -117,6 +122,7 @@ internal object FeedMediaMapper {
         alt = media.alt,
         transcription = media.transcription?.let { transcription(media.id, it) },
         translatedAudios = translatedAudios(media, mediaBaseUrl),
+        variants = media.imageVariants.orEmpty().filter { it.url.isNotBlank() }.map { it.copy(url = resolveFeedMediaUrl(it.url, mediaBaseUrl)) },
     )
 
     /** Un MIME absent retombe sur l'image : le fil est image par défaut (iOS `mediaType`). */

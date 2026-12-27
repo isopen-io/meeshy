@@ -19,6 +19,7 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { servingRowRelations } from '../helpers/row-relations-double';
 
 const USER_ID = '507f1f77bcf86cd799439001';
 const CONV_A = '507f1f77bcf86cd799439101';
@@ -128,7 +129,7 @@ async function buildApp(prisma: PrismaClient): Promise<FastifyInstance> {
     };
   };
   const { registerCoreRoutes } = await import('../../routes/conversations/core');
-  registerCoreRoutes(app, prisma, optionalAuth, optionalAuth);
+  registerCoreRoutes(app, servingRowRelations(prisma), optionalAuth, optionalAuth);
   await app.ready();
   return app;
 }

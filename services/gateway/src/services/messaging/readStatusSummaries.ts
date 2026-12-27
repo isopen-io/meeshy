@@ -35,6 +35,7 @@ import { resolveCursorDeliveredAt, resolveReadAt, resolveReceivedAt } from '../.
 import { getExactReadTrackingCutover } from '../../config/read-exactness-config';
 import { applyHistoryFloor } from '../historyFloor';
 import { withoutCaptureNotices } from './captureNoticeVisibility';
+import { tallyEntries, type EntryTally } from './readStatusTally';
 
 export type ReadStatusSummaryDb = Pick<PrismaClient, 'message' | 'participant' | 'conversationReadCursor' | 'messageStatusEntry'> &
   ReaderTraceDb;
@@ -88,6 +89,20 @@ export async function summaryTraceGate(
 const latest = (dates: ReadonlyArray<Date>): Date | null =>
   dates.reduce<Date | null>((max, date) => (!max || date > max ? date : max), null);
 
+/** Le dénominateur, et les instants « à tous » qui n'existent que s'il est atteint. */
+function rowOf(message: SummaryMessage, activeParticipantIds: ReadonlySet<string>, gate: SummaryTraceGate, tally: EntryTally): ReadStatusSummaryRow {
+  const recipients = [...activeParticipantIds].filter((id) => id !== message.senderId);
+  const audienceSize = recipients.filter((id) => !gate.deliveryWithheld.has(id)).length;
+  const totalMembers = gate.readerWithholdsDelivery && audienceSize > 0 ? recipients.length : audienceSize;
+  return {
+    totalMembers,
+    receivedCount: tally.received,
+    readCount: tally.read,
+    deliveredToAllAt: tally.received >= totalMembers ? tally.lastReceivedAt : null,
+    readByAllAt: tally.read >= totalMembers ? tally.lastReadAt : null,
+  };
+}
+
 export function summarizeMessage(params: {
   readonly message: SummaryMessage;
   readonly activeParticipantIds: ReadonlySet<string>;
@@ -97,9 +112,8 @@ export function summarizeMessage(params: {
 }): ReadStatusSummaryRow {
   const { message, activeParticipantIds, gate, cursors, frozen } = params;
 
-  const recipients = [...activeParticipantIds].filter((id) => id !== message.senderId);
-  const audience = new Set(recipients.filter((id) => !gate.deliveryWithheld.has(id)));
-  const evaluated = [...new Set([...cursors.keys(), ...(frozen?.keys() ?? [])])].filter((id) => audience.has(id));
+  const counted = (id: string) => id !== message.senderId && activeParticipantIds.has(id) && !gate.deliveryWithheld.has(id);
+  const evaluated = [...new Set([...cursors.keys(), ...(frozen?.keys() ?? [])])].filter(counted);
   const cutover = getExactReadTrackingCutover();
 
   const traces = evaluated.map((participantId) => {
@@ -127,37 +141,69 @@ export function summarizeMessage(params: {
 
   const received = traces.flatMap((t) => (t.receivedAt ? [t.receivedAt] : []));
   const read = traces.flatMap((t) => (t.readAt ? [t.readAt] : []));
-  const totalMembers = gate.readerWithholdsDelivery && audience.size > 0 ? recipients.length : audience.size;
-  return {
-    totalMembers,
-    receivedCount: received.length,
-    readCount: read.length,
-    deliveredToAllAt: received.length >= totalMembers ? latest(received) : null,
-    readByAllAt: read.length >= totalMembers ? latest(read) : null,
-  };
+  return rowOf(message, activeParticipantIds, gate, {
+    received: received.length,
+    read: read.length,
+    lastReceivedAt: latest(received),
+    lastReadAt: latest(read),
+  });
 }
 
-async function summarizeMessages(
+/** En deçà, lire les lignes ne coûte pas plus que les compter dans la base. */
+const TALLIED_FROM_MEMBERS = 200;
+const NOTHING_RECEIVED: EntryTally = { received: 0, read: 0, lastReceivedAt: null, lastReadAt: null };
+
+type SummaryAudience = { readonly activeParticipantIds: ReadonlySet<string>; readonly gate: SummaryTraceGate };
+
+/**
+ * Les messages d'un grand salon, comptés dans la base (#26457). Restent à la
+ * lecture ligne à ligne : ceux d'avant la bascule d'exactitude, que le curseur
+ * complète, et ceux dont l'auteur porte un accusé sur son propre message.
+ */
+async function tallyLargeAudience(
   prisma: ReadStatusSummaryDb,
   conversationId: string,
-  request: { readonly messageIds: ReadonlyArray<string>; readonly messages: Promise<ReadonlyArray<SummaryMessage>> },
-  viewer: SummaryViewer,
+  messages: ReadonlyArray<SummaryMessage>,
+  { activeParticipantIds, gate }: SummaryAudience,
 ): Promise<Map<string, ReadStatusSummaryRow>> {
-  const messageIds = [...request.messageIds];
-  const [messages, participants, cursors, frozenEntries] = await Promise.all([
-    request.messages,
-    prisma.participant.findMany({ where: { conversationId, isActive: true }, select: { id: true, userId: true } }),
+  const cutover = getExactReadTrackingCutover();
+  const exact = cutover ? messages.filter(({ createdAt }) => createdAt >= cutover) : [];
+  if (activeParticipantIds.size < TALLIED_FROM_MEMBERS || exact.length === 0) return new Map();
+  const counted = [...activeParticipantIds].filter((id) => !gate.deliveryWithheld.has(id));
+  const [tallies, selfEntries] = await Promise.all([
+    tallyEntries(prisma, {
+      conversationId,
+      messageIds: exact.map(({ id }) => id),
+      readers: counted.filter((id) => !gate.readWithheld.has(id)),
+      silentReaders: counted.filter((id) => gate.readWithheld.has(id)),
+    }),
+    prisma.messageStatusEntry.findMany({
+      where: { OR: exact.map(({ id, senderId }) => ({ messageId: id, participantId: senderId })) },
+      select: { messageId: true },
+    }),
+  ]);
+  const selfAccounted = new Set(selfEntries.map(({ messageId }) => messageId));
+  return new Map(exact.filter(({ id }) => !selfAccounted.has(id)).map((message) =>
+    [message.id, rowOf(message, activeParticipantIds, gate, tallies.get(message.id) ?? NOTHING_RECEIVED)]));
+}
+
+async function summarizeLineByLine(
+  prisma: ReadStatusSummaryDb,
+  conversationId: string,
+  messages: ReadonlyArray<SummaryMessage>,
+  { activeParticipantIds, gate }: SummaryAudience,
+): Promise<Map<string, ReadStatusSummaryRow>> {
+  if (messages.length === 0) return new Map();
+  const [cursors, frozenEntries] = await Promise.all([
     prisma.conversationReadCursor.findMany({
       where: { conversationId },
       select: { participantId: true, lastReadAt: true, lastDeliveredAt: true },
     }),
     prisma.messageStatusEntry.findMany({
-      where: { messageId: { in: messageIds }, conversationId },
+      where: { messageId: { in: messages.map(({ id }) => id) }, conversationId },
       select: { messageId: true, participantId: true, deliveredAt: true, receivedAt: true, readAt: true },
     }),
   ]);
-  const gate = await summaryTraceGate(prisma, participants, viewer.viewerUserId);
-  const activeParticipantIds = new Set(participants.map((p) => p.id));
   const cursorByParticipant = new Map(cursors.map((c) => [c.participantId, c]));
   const frozenByMessage = frozenEntries.reduce((byMessage, entry) => {
     const forMessage = byMessage.get(entry.messageId) ?? new Map<string, SummaryFrozen>();
@@ -177,6 +223,28 @@ async function summarizeMessages(
   );
 }
 
+async function summarizeMessages(
+  prisma: ReadStatusSummaryDb,
+  conversationId: string,
+  requested: Promise<ReadonlyArray<SummaryMessage>>,
+  viewer: SummaryViewer,
+): Promise<Map<string, ReadStatusSummaryRow>> {
+  const [messages, participants] = await Promise.all([
+    requested,
+    prisma.participant.findMany({ where: { conversationId, isActive: true }, select: { id: true, userId: true } }),
+  ]);
+  const audience: SummaryAudience = {
+    activeParticipantIds: new Set(participants.map((p) => p.id)),
+    gate: await summaryTraceGate(prisma, participants, viewer.viewerUserId),
+  };
+  const tallied = await tallyLargeAudience(prisma, conversationId, messages, audience);
+  const remaining = await summarizeLineByLine(prisma, conversationId, messages.filter(({ id }) => !tallied.has(id)), audience);
+  return new Map(messages.flatMap(({ id }) => {
+    const row = tallied.get(id) ?? remaining.get(id);
+    return row ? [[id, row] as const] : [];
+  }));
+}
+
 export async function readConversationReadStatuses(
   prisma: ReadStatusSummaryDb,
   conversationId: string,
@@ -188,7 +256,7 @@ export async function readConversationReadStatuses(
     where: applyHistoryFloor({ id: { in: [...messageIds] }, conversationId }, historyFloor),
     select: { id: true, createdAt: true, senderId: true },
   });
-  return summarizeMessages(prisma, conversationId, { messageIds, messages }, viewer);
+  return summarizeMessages(prisma, conversationId, messages, viewer);
 }
 
 export async function readLatestMessageSummary(
@@ -202,8 +270,7 @@ export async function readLatestMessageSummary(
     select: { id: true, createdAt: true, senderId: true },
   });
   if (!latestMessage) return { totalMembers: 0, deliveredCount: 0, readCount: 0 };
-  const request = { messageIds: [latestMessage.id], messages: Promise.resolve([latestMessage]) };
-  const row = (await summarizeMessages(prisma, conversationId, request, viewer)).get(latestMessage.id);
+  const row = (await summarizeMessages(prisma, conversationId, Promise.resolve([latestMessage]), viewer)).get(latestMessage.id);
   return {
     totalMembers: row?.totalMembers ?? 0,
     deliveredCount: row?.receivedCount ?? 0,

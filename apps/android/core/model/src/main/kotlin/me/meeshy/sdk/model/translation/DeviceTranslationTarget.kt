@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.translation
 
 import me.meeshy.sdk.lang.LanguageCodeNormalizer
+import me.meeshy.sdk.lang.PrismRank
 
 /** Un couple (langue de départ, langue d'arrivée) que le moteur de l'appareil sait traduire, normalisés. */
 public data class DeviceTranslationPair(val source: String, val target: String)
@@ -29,7 +30,7 @@ public object DeviceTranslationTarget {
         val source = LanguageCodeNormalizer.normalizeForDedup(originalLanguage)
         val served = translatedLanguages.map(LanguageCodeNormalizer::normalizeForDedup).toSet()
         val targets = mutableListOf<String>()
-        for (rank in preferredLanguages.filter { it.isNotBlank() }) {
+        for (rank in PrismRank.admissible(preferredLanguages, originalLanguage).filter { it.isNotBlank() }) {
             val target = LanguageCodeNormalizer.normalizeForDedup(rank)
             if (target == source || target in served) break
             if (target !in targets) targets += target

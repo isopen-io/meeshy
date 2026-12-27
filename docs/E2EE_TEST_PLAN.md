@@ -14,59 +14,20 @@ Comprehensive test suite for Meeshy's end-to-end encryption implementation cover
 ```
 gateway/src/__tests__/
 ├── unit/
-│   ├── adapters/
-│   │   └── node-crypto-adapter.test.ts        (61 tests)
 │   └── encryption/
 │       └── shared-encryption-service.test.ts  (35 tests)
 └── integration/
     ├── e2ee-full-flow.test.ts                 (25 tests)
     └── dma-encryption-interop.test.ts         (20 tests)
 
-Total: 141 tests
+Total: 80 tests
 ```
 
 ---
 
 ## Unit Tests
 
-### 1. Node.js Crypto Adapter Tests
-**File**: `src/__tests__/unit/adapters/node-crypto-adapter.test.ts`
-**Purpose**: Test Node.js crypto module implementation
-**Coverage**: 61 test cases
-
-#### Test Suites:
-
-**AES-256-GCM Encryption/Decryption** (8 tests)
-- ✅ Generate valid AES-256-GCM encryption key
-- ✅ Generate random bytes with correct length
-- ✅ Encrypt and decrypt data successfully
-- ✅ Fail decryption with wrong key
-- ✅ Fail decryption with tampered ciphertext
-- ✅ Fail decryption with tampered auth tag
-- ✅ Encrypt large data (1MB) successfully
-- ✅ Verify ciphertext differs from plaintext
-
-**Key Import/Export** (1 test)
-- ✅ Export and import encryption key roundtrip
-
-**ECDH Key Agreement** (5 tests)
-- ✅ Generate ECDH key pair
-- ✅ Export and import public key
-- ✅ Export and import private key
-- ✅ Derive shared secret from key agreement
-- ✅ Produce different shared secrets for different key pairs
-
-**PBKDF2 Key Derivation** (4 tests)
-- ✅ Derive key from password
-- ✅ Produce same key with same password and salt
-- ✅ Produce different key with different password
-- ✅ Produce different key with different salt
-
-**Edge Cases and Error Handling** (2 tests)
-- ✅ Handle empty plaintext
-- ✅ Handle special characters in password
-
----
+> **2026-12-26 (#26462).** `node-crypto-adapter` a quitté la passerelle avec ses 61 tests : aucun code ne l'appelait.
 
 ### 2. Shared Encryption Service Tests
 **File**: `src/__tests__/unit/encryption/shared-encryption-service.test.ts`
@@ -256,7 +217,7 @@ pnpm test unit/
 pnpm test integration/
 
 # Specific test file
-pnpm test node-crypto-adapter.test.ts
+pnpm test shared-encryption-service.test.ts
 
 # Specific test suite
 pnpm test --testNamePattern="AES-256-GCM"
@@ -269,7 +230,7 @@ pnpm test --testNamePattern="AES-256-GCM"
 pnpm test --watch
 
 # Watch specific file
-pnpm test --watch node-crypto-adapter.test.ts
+pnpm test --watch shared-encryption-service.test.ts
 ```
 
 ---
@@ -278,7 +239,6 @@ pnpm test --watch node-crypto-adapter.test.ts
 
 | Component | Target Coverage | Current Status |
 |-----------|----------------|----------------|
-| **Node.js Crypto Adapter** | 100% | ✅ 100% |
 | **Web Crypto Adapter** | 100% | ⏳ Pending |
 | **Shared Encryption Service** | 95% | ✅ 98% |
 | **Key Storage Adapters** | 90% | ⏳ Pending |

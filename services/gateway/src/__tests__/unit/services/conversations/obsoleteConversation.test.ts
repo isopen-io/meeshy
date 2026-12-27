@@ -41,6 +41,7 @@ function prismaDouble(existing: Existing = { deletedAt: null, purgeAfter: null }
     },
     message: {
       updateMany: jest.fn<any>((args: any) => ({ op: 'message.updateMany', args })),
+      findMany: jest.fn<any>().mockResolvedValue([{ id: 'm-1' }]),
     },
     notification: {
       findMany: jest.fn<any>().mockResolvedValue([
@@ -68,11 +69,11 @@ function prismaDouble(existing: Existing = { deletedAt: null, purgeAfter: null }
 function ioDouble() {
   const emitted: Array<{ rooms: string[]; event: string; payload: any }> = [];
   const chain = (rooms: string[]): any => ({
-    to: (room: string) => chain([...rooms, room]),
+    to: (room: string | string[]) => chain([...rooms, ...[room].flat()]),
     except: () => chain(rooms),
     emit: (event: string, payload: any) => emitted.push({ rooms, event, payload }),
   });
-  return { io: { to: (room: string) => chain([room]) }, emitted };
+  return { io: { to: (room: string | string[]) => chain([room].flat()) }, emitted };
 }
 
 async function rendreObsolete(existing?: Existing) {
@@ -108,6 +109,19 @@ describe('#14643 — rendre une conversation obsolète', () => {
     });
   });
 
+  it('écrit une autre échéance dans la MÊME transaction que la fermeture, et l’annonce (#24284)', async () => {
+    const prisma = prismaDouble();
+    const { io, emitted } = ioDouble();
+    const at = new Date(0);
+    await obsoleteConversation(
+      { prisma: prisma as never, io, manager: undefined, announcer: undefined },
+      { conversationId: CONV, actorId: ADMIN, now: NOW, purgeAfter: at },
+    );
+    const written = (prisma.$transaction.mock.calls[0][0] as any[]).find((op) => op.op === 'conversation.update');
+    expect(written.args.data).toMatchObject({ deletedAt: NOW, purgeAfter: at });
+    expect(emitted.find(({ event }) => event === SERVER_EVENTS.CONVERSATION_OBSOLETED)?.payload.purgeAfter).toBe(at.toISOString());
+  });
+
   it('rend le contenu illisible tout de suite : tous les messages vivants reçoivent deletedAt, dans la même transaction', async () => {
     const { prisma } = await rendreObsolete();
     const ops = (prisma.$transaction.mock.calls[0][0] as any[]).map((op) => op.op);
@@ -137,8 +151,9 @@ describe('#14643 — rendre une conversation obsolète', () => {
 
   it('retire les notifications de la conversation — par ses messages ET par leur contexte — puis les annonce', async () => {
     const { prisma, announcer } = await rendreObsolete();
-    expect((prisma.notification.findMany.mock.calls[0][0] as any).where).toEqual({ message: { is: { conversationId: CONV } } });
-    expect(prisma.notification.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['n-msg'] } } });
+    expect((prisma.message.findMany.mock.calls[0][0] as any).where).toEqual({ conversationId: CONV });
+    expect((prisma.notification.findMany.mock.calls[0][0] as any).where).toEqual({ messageId: { in: ['m-1'] } });
+    expect(prisma.notification.deleteMany).toHaveBeenCalledWith({ where: { messageId: { in: ['m-1'] } } });
     const deleteCmd = (prisma.$runCommandRaw.mock.calls as any[]).map((c) => c[0]).find((cmd) => cmd.delete);
     expect(deleteCmd).toEqual({ delete: 'Notification', deletes: [{ q: { 'context.conversationId': CONV }, limit: 0 }] });
     const retracted = (announcer.announceNotificationsRetracted.mock.calls[0][0] as any[]).map((r) => r.id).sort();

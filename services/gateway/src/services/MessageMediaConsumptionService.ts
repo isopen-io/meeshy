@@ -33,6 +33,7 @@ import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { appendPlaybackStretches, newStretchesDurationMs, parsePlaybackTrace } from '../utils/playback-trace';
 import { ACCOUNTABLE_REGIME_SELECT, languagesAdmittedIn, mergeViewedLanguages, MAX_VIEWED_LANGUAGES } from '../utils/viewed-languages';
 import { EngagementService } from './engagement/EngagementService';
+import { withRetry } from '../utils/write-conflict-retry';
 
 const logger = enhancedLogger.child({ module: 'MessageReadStatusService' });
 
@@ -70,35 +71,6 @@ function servePosition(previous: number | null, next: number | undefined): Field
 function serveComplete(previous: boolean, next: boolean | undefined): FieldServed<boolean> {
   if (next === undefined) return { value: previous, changed: false };
   return { value: previous || next, changed: true };
-}
-
-// Helper pour retry des transactions en cas de deadlock (P2034)
-export async function withRetry<T>(
-  operation: () => Promise<T>,
-  maxRetries: number = 3,
-  baseDelayMs: number = 50
-): Promise<T> {
-  let lastError: Error | null = null;
-
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
-    try {
-      return await operation();
-    } catch (error: any) {
-      lastError = error;
-
-      // P2034 = Transaction deadlock/write conflict
-      if (error?.code === "P2034" && attempt < maxRetries - 1) {
-        // Exponential backoff avec jitter
-        const delay = baseDelayMs * Math.pow(2, attempt) + Math.random() * 50;
-        await new Promise((resolve) => setTimeout(resolve, delay));
-        continue;
-      }
-
-      throw error;
-    }
-  }
-
-  throw lastError;
 }
 
 /** Ce que l'écoute d'un vocal demande au moteur d'engagement (#8959). */

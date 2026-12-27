@@ -124,6 +124,15 @@ export type EngagementSessionInput = {
   actions?: unknown[]; watchSamples?: unknown[];
 };
 
+/** Ce qu'un appelant dit d'une vue, et ce qu'il veut en apprendre. */
+export type RecordViewContext = ViewContext & {
+  readonly impliesImpression?: boolean;
+  /** L'audience du lecteur, quand l'appelant la lit UNE fois pour tout un lot de vues (#26475). */
+  readonly audience?: () => Promise<Prisma.PostWhereInput>;
+  /** Appelé dès que le lecteur est admis sur le post, avec ce que la vue en a déjà lu. */
+  readonly onAdmitted?: (post: { readonly type: string; readonly authorId: string }) => void;
+};
+
 /**
  * Enregistre une vue — CHAQUE vue monte `viewCount`, la première monte aussi
  * `uniqueViewCount` (#10483, `creditPostView`). Retourne `true` UNIQUEMENT lors de la première vue
@@ -162,14 +171,15 @@ export async function recordView(
   postId: string,
   userId: string,
   duration?: number,
-  context: ViewContext & { readonly impliesImpression?: boolean } = {},
+  options: RecordViewContext = {},
 ): Promise<boolean> {
+  const { impliesImpression, audience, onAdmitted, ...context } = options;
   try {
     // Enforce visibility before recording — without this, any authenticated
     // user could increment viewCount on any private story by ID, and have
     // their userId surface in the author's `/posts/:id/views` response
     // (information disclosure + view inflation).
-    const visibilityFilter = await deps.visibilityFilter(userId);
+    const visibilityFilter = await (audience?.() ?? deps.visibilityFilter(userId));
     const VIEW_SELECT = {
       id: true, authorId: true, repostOfId: true, originalRepostOfId: true,
       type: true, expiresAt: true,
@@ -200,6 +210,7 @@ export async function recordView(
 
     // Ni membre de l'audience, ni référencé : rien à enregistrer.
     if (!post && access !== 'granted') return false;
+    onAdmitted?.({ type: target.type, authorId: target.authorId });
     if (access === 'consumed') return false;
 
     // La vue DÉCLARÉE est le seul acte qui dépense le droit. Une lecture ne
@@ -230,7 +241,7 @@ export async function recordView(
     creditStoryViewed(deps.prisma, { viewerId: userId, story: target, isNewView, durationMs: safeDuration });
     // Les cercles (#13932) : une NOUVELLE vue du contenu de l'autre compte pour la paire.
     if (isNewView) notePairInteraction(deps.prisma, { actorId: userId, otherId: target.authorId, nature: 'postView', at: now });
-    if (context.impliesImpression && target.authorId !== userId) {
+    if (impliesImpression && target.authorId !== userId) {
       await impressionImpliedByView(deps.prisma, { postId, userId, surface: context.surface }).catch((error: unknown) =>
         log.warn('recordView: impression implied by the view not written', {
           postId,
@@ -238,18 +249,9 @@ export async function recordView(
         }));
     }
 
-    const rootId = target.originalRepostOfId ?? target.repostOfId;
-    if (rootId && rootId !== postId) {
-      // Même filtre de visibilité que le post affiché — pas de requête
-      // supplémentaire hors périmètre, le filtre est déjà résolu ci-dessus.
-      const root = await deps.prisma.post.findFirst({
-        where: { id: rootId, deletedAt: NOT_DELETED, ...visibilityFilter },
-        select: { id: true, authorId: true },
-      });
-      if (root && root.authorId !== userId) {
-        await creditPostView(deps.prisma, { postId: rootId, userId, durationMs: safeDuration, ...context, surface: undefined });
-      }
-    }
+    await creditRoot(deps.prisma, {
+      postId, rootId: target.originalRepostOfId ?? target.repostOfId, userId, durationMs: safeDuration, visibilityFilter, context,
+    });
 
     return isNewView;
   } catch (error) {
@@ -260,16 +262,41 @@ export async function recordView(
     if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') {
       return false;
     }
-    // Toute AUTRE erreur (Mongo injoignable, validation) était avalée en
-    // silence par l'ancien `catch {}` — loggée désormais pour ne pas
-    // masquer une vraie panne sur ce chemin (initiative 6cd1a3c47).
+    // Toute AUTRE erreur (Mongo injoignable, bassin saturé) REMONTE (#26475) :
+    // l'avaler faisait répondre « enregistré » et gardait le reçu qui fait
+    // passer le renvoi pour un rejeu — la vue était perdue pour toujours.
     log.warn('recordView failed', {
       postId,
       error: errorIdentity(error),
     });
-    return false;
+    throw error;
   }
+}
 
+/**
+ * Le crédit de la RACINE d'un repost — sous le MÊME filtre que le post affiché.
+ * Il ne fait jamais échouer la vue qui l'amène : elle a déjà compté, et la
+ * renvoyer la compterait deux fois.
+ */
+async function creditRoot(
+  prisma: PrismaClient,
+  params: {
+    readonly postId: string; readonly rootId: string | null; readonly userId: string; readonly durationMs?: number;
+    readonly visibilityFilter: Prisma.PostWhereInput; readonly context: ViewContext;
+  },
+): Promise<void> {
+  const { postId, rootId, userId, durationMs, visibilityFilter, context } = params;
+  if (!rootId || rootId === postId) return;
+  try {
+    const root = await prisma.post.findFirst({
+      where: { id: rootId, deletedAt: NOT_DELETED, ...visibilityFilter },
+      select: { id: true, authorId: true },
+    });
+    if (!root || root.authorId === userId) return;
+    await creditPostView(prisma, { postId: rootId, userId, durationMs, ...context, surface: undefined });
+  } catch (error) {
+    log.warn('recordView: root view not credited', { postId, error: errorIdentity(error) });
+  }
 }
 
 /**
@@ -338,7 +365,6 @@ export async function recordEngagementBatch(
   batchStanding: AnalyticsStanding = 'not_granted',
 ): Promise<number> {
   const { prisma } = deps;
-  const capped = sessions.slice(0, 50);
   // Le MÊME filtre d'audience que `recordView`, résolu au plus une fois par lot,
   // à la première session (un lot vide n'en coûte aucune) : une session sur un
   // post que le lecteur ne peut pas voir ne crédite rien et n'écrit rien —
@@ -348,7 +374,7 @@ export async function recordEngagementBatch(
   const audienceOf = () => (visibilityFilter ??= deps.visibilityFilter(userId));
   let recorded = 0;
 
-  for (const s of capped) {
+  for (const s of sessions) {
     try {
       const post = await readableEngagementTarget(deps, s.postId, userId, audienceOf);
       if (!post) continue; // skip-and-continue: supprimé, hors audience ou inconnu — même porte

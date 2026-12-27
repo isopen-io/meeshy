@@ -663,6 +663,7 @@ export class MongoPersistence {
       ...configuredConversations,
       ...freshConversations.filter((c: { id: string }) => !seen.has(c.id)),
     ];
+    if (merged.length === 0) return [];
 
     const allConvIds = merged.map((c: { id: string }) => c.id);
 

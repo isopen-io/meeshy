@@ -29,7 +29,7 @@ ZERO ATTRITO
 • Widget, Siri, condivisione da qualsiasi app
 
 PRIVATO PER COSTRUZIONE
-• Messaggi diretti crittografati end-to-end
+• Crittografia end-to-end, a scelta in ogni conversazione
 • La trascrizione vocale può avvenire direttamente sul tuo dispositivo
 • Blocca le conversazioni sensibili con Face ID
 • I tuoi dati sono tuoi: esportali o cancellali quando vuoi. Zero pubblicità.

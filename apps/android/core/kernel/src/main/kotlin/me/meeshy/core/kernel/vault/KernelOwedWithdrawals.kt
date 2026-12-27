@@ -15,7 +15,7 @@ internal class KernelOwedWithdrawals(
 ) {
     private val turn = Mutex()
 
-    /** Le jeton se retient AVANT que l'appelant ne réduise ses clés. Un ajout avec le code exigé reste le parcours d'avant, à la requête près. */
+    /** Le jeton se retient avant que le coffre ne se dise ouvert : la feuille d'ajout réduit aussitôt ses clés. Un ajout avec le code exigé reste le parcours d'avant, à la requête près. */
     fun afterOpening(fromPanel: Boolean) {
         if (pins.read().withdrawals.isEmpty() || (vault.deposits.requiresCode && !fromPanel)) return
         val token = token() ?: return

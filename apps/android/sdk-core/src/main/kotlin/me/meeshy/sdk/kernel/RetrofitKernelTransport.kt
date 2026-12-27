@@ -15,6 +15,8 @@ import me.meeshy.core.kernel.service.KernelService
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelTransport
 import me.meeshy.sdk.net.MeeshyApi
+import me.meeshy.sdk.net.TokenStore
+import me.meeshy.sdk.session.SessionRevocationLog
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -96,7 +98,7 @@ internal class RetrofitKernelTransport(private val routes: KernelHttpRoutes) : K
             else -> throw IllegalArgumentException("verbe non pris en charge : ${request.method}")
         }
         val bytes = if (response.isSuccessful) response.body()?.use { it.bytes() } else response.errorBody()?.use { it.bytes() }
-        return KernelResponse(response.code(), bytes ?: ByteArray(0))
+        return KernelResponse(response.code(), bytes ?: ByteArray(0), response.headers()["Date"])
     }
 
     private fun body(request: KernelRequest): RequestBody {
@@ -119,7 +121,8 @@ internal interface KernelTransportModule {
     companion object {
         @Provides
         @Singleton
-        fun provideKernelService(transport: KernelTransport): KernelService = KernelService(transport)
+        fun provideKernelService(transport: KernelTransport, tokens: TokenStore): KernelService =
+            KernelService(transport, account = { tokens.userId }, onUnrevoked = SessionRevocationLog::vaultSessionLeftOpen)
 
         @Provides
         fun provideKernelServiceProviding(service: KernelService): KernelServiceProviding = service

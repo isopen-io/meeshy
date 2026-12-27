@@ -33,7 +33,7 @@ afterAll(async () => {
 });
 afterEach(() => {
   mounter.unmountAll();
-  for (const restore of restores.splice(0)) restore();
+  for (const restore of restores.splice(0).reverse()) restore();
   appQueryClient.clear();
 });
 

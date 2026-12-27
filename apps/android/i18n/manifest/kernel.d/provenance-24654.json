@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:kernel": {
+      "resDir": "feature/kernel/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "kernel.keep.from",
+          "androidName": "kernel_keep_from",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

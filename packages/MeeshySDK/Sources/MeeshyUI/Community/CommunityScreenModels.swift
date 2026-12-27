@@ -69,14 +69,29 @@ public protocol CommunityDetailModeling: ObservableObject {
 /// Les entrées du menu « … » du détail d'une communauté (#21974), dans leur ordre.
 public nonisolated enum CommunityDetailMenuEntry: Hashable, Sendable {
     case settings
+    /// L'action que l'hôte apporte (`CommunityHostAction`).
+    case host
     case leave
     case report
 
-    public nonisolated static func entries(isCreator: Bool, isMember: Bool, mayReport: Bool) -> [CommunityDetailMenuEntry] {
+    public nonisolated static func entries(isCreator: Bool, isMember: Bool, mayReport: Bool, hasHostAction: Bool = false) -> [CommunityDetailMenuEntry] {
         let settings: [CommunityDetailMenuEntry] = isCreator ? [.settings] : []
         let leave: [CommunityDetailMenuEntry] = isMember && !isCreator ? [.leave] : []
         let report: [CommunityDetailMenuEntry] = mayReport && !isCreator ? [.report] : []
-        return settings + leave + report
+        return settings + (hasHostAction ? [.host] : []) + leave + report
+    }
+}
+
+/// Une entrée du menu « … » que l'hôte nomme et exécute : l'écran ne sait pas ce qu'elle fait.
+public struct CommunityHostAction {
+    public let title: String
+    public let systemImage: String
+    public let perform: @MainActor () -> Void
+
+    public init(title: String, systemImage: String, perform: @escaping @MainActor () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.perform = perform
     }
 }
 

@@ -9,6 +9,7 @@ import kotlinx.serialization.json.Json
 import me.meeshy.core.database.entity.OutboxEntity
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.media.MediaBlobStore
+import me.meeshy.sdk.media.MediaOnlineOnly
 import me.meeshy.sdk.media.MediaRepository
 import me.meeshy.sdk.media.MediaUploadProgressLedger
 import me.meeshy.sdk.media.MediaUploadSender
@@ -46,10 +47,15 @@ import javax.inject.Inject
  * 404 from a proxy (Traefik while the gateway restarts) is retried, its bytes kept. A chat upload exhausted because its
  * conversation's mode could not be read ([OutboxPlaintextAdmission.isModeUnconfirmed]) keeps its bytes for « Réessayer ».
  *
+ * A piece taken out of the Kernel never waits for the network ([MediaOnlineOnly], #26549): what would be retried later
+ * fails at once, its bytes kept for « Réessayer ».
+ *
  * A piece that lands is bridged from its upload's `cmid` to the server id the gateway gave it ([UploadedAttachmentIds],
  * #15969): what follows the piece across its acknowledgement — the voice-note player — finds it under its new name.
  * The bridge is written BEFORE the piece leaves the progress ledger (#16133): a bubble of several pieces reads the
  * landed ones there, and would otherwise fall back to zero for an instant at the end of each.
+ *
+ * The small photos of one bubble leave in ONE request ([MessagePhotoUploading], #26656): each row still settles in its turn.
  */
 public class UploadMediaHandler @Inject constructor(
     private val mediaBlobStore: MediaBlobStore,
@@ -59,6 +65,7 @@ public class UploadMediaHandler @Inject constructor(
     private val progressLedger: MediaUploadProgressLedger,
     private val regimes: EndToEndRegimeLedger = EndToEndRegimeLedger.None,
     private val acknowledged: UploadedAttachmentIds = UploadedAttachmentIds(),
+    private val photos: MessagePhotoUploading = MessagePhotoUploading.None,
 ) : OutboxKindHandler {
 
     override suspend fun send(row: OutboxEntity): SendResult {
@@ -75,11 +82,12 @@ public class UploadMediaHandler @Inject constructor(
             } else {
                 val destination = payload?.conversationId?.takeIf { it.isNotBlank() }
                 MediaUploadSender.send(item, refusal = { destinationRefusal(it, destination) }) {
-                    mediaRepository.upload(listOf(it), destination, provenanceOf(payload)) { sent, total -> progressLedger.report(row.cmid, sent, total) }
+                    photos.upload(row, it)
+                        ?: mediaRepository.upload(listOf(it), destination, provenanceOf(payload)) { sent, total -> progressLedger.report(row.cmid, sent, total) }
                 }
             }
             if (outcome is SendResult.SuccessWithId) acknowledged.record(row.cmid, outcome.producedId)
-            outcome
+            if (item?.memoryOnly == true) outcome.withoutWaiting() else outcome
         } finally {
             progressLedger.clear(row.cmid)
         }
@@ -91,7 +99,7 @@ public class UploadMediaHandler @Inject constructor(
 
     override suspend fun onExhausted(row: OutboxEntity) {
         if (contextOf(payloadOf(row)) in PUBLICATION_CONTEXTS) return
-        if (OutboxPlaintextAdmission.isModeUnconfirmed(row.lastError)) return
+        if (OutboxPlaintextAdmission.isModeUnconfirmed(row.lastError) || MediaOnlineOnly.isReason(row.lastError)) return
         mediaBlobStore.remove(row.cmid)
     }
 
@@ -101,10 +109,15 @@ public class UploadMediaHandler @Inject constructor(
         return SendResult.PermanentFailure(OutboxPlaintextAdmission.REASON_CONVERSATION_UNREACHABLE)
     }
 
+    private fun SendResult.withoutWaiting(): SendResult = when (this) {
+        is SendResult.TransientFailure, is SendResult.TransportFailure -> SendResult.PermanentFailure(MediaOnlineOnly.REASON)
+        else -> this
+    }
+
     private fun SendResult.dropsBytes(context: TusUploadContext?): Boolean = when (this) {
         is SendResult.Success, is SendResult.SuccessWithId, is SendResult.Cancelled -> true
         is SendResult.TransientFailure, is SendResult.TransportFailure, is SendResult.Deferred -> false
-        is SendResult.PermanentFailure -> context !in PUBLICATION_CONTEXTS
+        is SendResult.PermanentFailure -> context !in PUBLICATION_CONTEXTS && !MediaOnlineOnly.isReason(reason)
     }
 
     /**
@@ -134,4 +147,7 @@ public interface MediaSendersModule {
     @IntoMap
     @OutboxKindKey(OutboxKind.UPLOAD_MEDIA)
     public fun uploadMedia(handler: UploadMediaHandler): OutboxKindHandler
+
+    @Binds
+    public fun messagePhotos(uploader: MessagePhotoUploader): MessagePhotoUploading
 }

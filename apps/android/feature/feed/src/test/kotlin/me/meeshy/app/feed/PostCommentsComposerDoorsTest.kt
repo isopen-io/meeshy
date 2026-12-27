@@ -64,8 +64,8 @@ class PostCommentsComposerDoorsTest {
         every { socialSocket.commentReactionAdded } returns MutableSharedFlow()
         every { socialSocket.commentReactionRemoved } returns MutableSharedFlow()
         every { socialSocket.commentTranslationUpdated } returns MutableSharedFlow()
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(comments)
-        coEvery { repository.getCommentReplies("p1", any(), null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(comments)
+        coEvery { repository.replyPage("p1", any(), null, any()) } returns servedPage(emptyList())
         return PostCommentsViewModel(repository, session, socialSocket, MeeshyConfig(), NoMentions, SavedStateHandle(mapOf("postId" to "p1")))
     }
 
@@ -113,7 +113,7 @@ class PostCommentsComposerDoorsTest {
 
     @Test
     fun `la pastille montre d'abord la langue du lecteur`() {
-        assertThat(viewModel().state.value.composerLanguageCode).isEqualTo("pt")
+        assertThat(viewModel().state.value.composerLanguageCode).isEqualTo("fr")
     }
 
     @Test
@@ -125,12 +125,12 @@ class PostCommentsComposerDoorsTest {
         vm.onDraftChange("Bonjour")
         vm.submit()
         coVerify(exactly = 1) { repository.addComment("p1", "Bonjour", null, null, any(), "es", any()) }
-        assertThat(vm.state.value.composerLanguageCode).isEqualTo("pt")
+        assertThat(vm.state.value.composerLanguageCode).isEqualTo("es")
     }
 
     @Test
     fun `une réponse part aussi dans la langue choisie`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(ApiPostComment(id = "c1", content = "hi")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(ApiPostComment(id = "c1", content = "hi")))
         coEvery { repository.addComment("p1", any(), "c1", any(), any(), any(), any()) } returns sent("Hola")
         val vm = viewModel()
         vm.beginReply("c1")

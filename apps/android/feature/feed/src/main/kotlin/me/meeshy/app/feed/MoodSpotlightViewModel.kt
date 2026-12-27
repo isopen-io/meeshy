@@ -17,9 +17,7 @@ import me.meeshy.sdk.conversation.DirectConversationResolution
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.feedback.FeedbackToastCenter
 import me.meeshy.sdk.model.feedback.FeedbackToastKind
-import me.meeshy.sdk.lang.ComposeLanguageDetector
 import me.meeshy.sdk.lang.LanguageIdentifying
-import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.mention.MentionAutocomplete
 import me.meeshy.sdk.mention.MentionAutocompleteState
 import me.meeshy.sdk.mention.MentionContacts
@@ -35,6 +33,8 @@ import me.meeshy.sdk.outbox.OutboxFlushWorker
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.status.toStatusEntry
+import me.meeshy.sdk.translation.ComposeLanguageDraft
+import me.meeshy.sdk.translation.ComposeLanguagePrompt
 import me.meeshy.sdk.user.UserRepository
 import javax.inject.Inject
 
@@ -80,6 +80,7 @@ class MoodSpotlightViewModel internal constructor(
     mentionContacts: MentionContacts = MentionContacts.None,
     private val statusCache: MoodStatusCache = MoodStatusCache.None,
     private val toasts: FeedbackToastCenter? = null,
+    languageIdentifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
 ) : ViewModel() {
 
     @Inject
@@ -96,10 +97,11 @@ class MoodSpotlightViewModel internal constructor(
         mentionContacts: MentionContacts,
         statusCache: StatusBarMoodCache,
         toasts: FeedbackToastCenter,
+        languageIdentifier: LanguageIdentifying,
     ) : this(
         postRepository, userRepository, conversationRepository, messageRepository,
         sessionRepository, workManager, outOfThread, System::currentTimeMillis, savedStateHandle,
-        mentionSearch, mentionContacts, statusCache, toasts,
+        mentionSearch, mentionContacts, statusCache, toasts, languageIdentifier,
     )
 
     private val statusId: String = savedStateHandle[STATUS_ID_ARG] ?: ""
@@ -116,6 +118,9 @@ class MoodSpotlightViewModel internal constructor(
     )
     val mention: StateFlow<MentionAutocompleteState> = mentions.state
 
+    /** La langue de la réponse, et sa question à l'envoi (#26317). */
+    val language = ComposeLanguageDraft(viewModelScope, languageIdentifier, ComposeLanguagePrompt.Wording.MESSAGE)
+
     init {
         viewModelScope.launch { load() }
     }
@@ -123,6 +128,7 @@ class MoodSpotlightViewModel internal constructor(
     fun onReplyChange(text: String) {
         _state.update { it.copy(replyText = text) }
         mentions.onTextChange(text)
+        language.typed(text)
     }
 
     /** Puts the picked person's handle in place of the `@fragment` being typed, and closes the list. */
@@ -188,6 +194,9 @@ class MoodSpotlightViewModel internal constructor(
         val user = sessionRepository.currentUser.value ?: return
         if (!current.canSend) return
         val text = current.replyText.trim()
+        if (language.holds(text, ::sendReply)) return
+        val sentLanguage = language.state.value.code
+        language.sent()
         _state.update { it.copy(replyText = "", replyState = MoodReplyState.SENDING) }
         mentions.reset()
         viewModelScope.launch {
@@ -202,16 +211,10 @@ class MoodSpotlightViewModel internal constructor(
                     fail(text)
                     return@launch
                 }
-                val language = ComposeLanguageDetector.originalLanguageAtSend(
-                    text = text,
-                    manual = null,
-                    senderLanguage = LanguageResolver.resolveUserLanguage(user),
-                    identifier = LanguageIdentifying.Unavailable,
-                )
                 messageRepository.sendOptimistic(
                     conversationId = conversationId,
                     content = text,
-                    originalLanguage = language,
+                    originalLanguage = sentLanguage,
                     sender = user,
                     storyReplyToId = entry.id,
                 )

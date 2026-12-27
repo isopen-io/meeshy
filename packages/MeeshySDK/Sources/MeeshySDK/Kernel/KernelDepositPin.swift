@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import os
 
 /// Ce qu'un appareil garde de l'ajout sans code, par compte : les clés PUBLIQUES qu'il a prouvées à une ouverture, et sa
 /// mémoire du réglage. Rien n'y est secret ; le Keychain en protège l'INTÉGRITÉ : qui remplace une clé lit les ajouts à venir.
@@ -76,6 +77,14 @@ public struct KernelDepositPin: Codable, Equatable, Sendable {
         if status.deposit?.requiresCode == true { harden() }
     }
 
+    /// Ce qui fait foi quand l'épingle n'a pas pu s'écrire : aucune clé, le code exigé, et tous les retraits dus.
+    var strict: KernelDepositPin {
+        var pin = self
+        pin.forgetKeys()
+        pin.harden()
+        return pin
+    }
+
     static func hardened(_ setting: Setting?) -> Setting {
         Setting(seal: setting?.seal, requiresCode: true, version: setting?.version ?? 0)
     }
@@ -124,10 +133,24 @@ public enum KernelDepositSettingRule {
     }
 }
 
+/// `pin(for:)` rend ce qui FAIT FOI. Après un `save` qui lève, ce n'est plus l'ancienne épingle : aucune clé, le code exigé, les
+/// retraits dus gardés, et l'écriture se retente.
 public protocol KernelDepositPinStoring: Sendable {
     func pin(for account: String) -> KernelDepositPin?
     func save(_ pin: KernelDepositPin, for account: String) throws
     func erase(for account: String)
+}
+
+/// Ce que le trousseau a refusé d'écrire, par compte. En mémoire seulement, et commun à toutes les épingles de l'app.
+final class KernelDepositPinBacklog: Sendable {
+    static let shared = KernelDepositPinBacklog()
+
+    private let pins = OSAllocatedUnfairLock<[String: KernelDepositPin]>(initialState: [:])
+
+    subscript(account: String) -> KernelDepositPin? {
+        get { pins.withLock { $0[account] } }
+        set { pins.withLock { $0[account] = newValue } }
+    }
 }
 
 /// L'épingle dans le trousseau, un espace par compte : ni sauvegardée, ni emportée sur un autre appareil.
@@ -135,16 +158,45 @@ public struct KernelDepositPinKeychain: KernelDepositPinStoring {
     static let key = "kernel.deposit.pin.v1"
 
     private let keychain: any KeychainStoring
+    private let unwritten: KernelDepositPinBacklog
 
-    public init(keychain: any KeychainStoring = KeychainManager.shared) { self.keychain = keychain }
+    public init(keychain: any KeychainStoring = KeychainManager.shared) { self.init(keychain: keychain, unwritten: .shared) }
 
+    init(keychain: any KeychainStoring, unwritten: KernelDepositPinBacklog) {
+        self.keychain = keychain
+        self.unwritten = unwritten
+    }
+
+    /// Une écriture refusée se retente ici, avec les retraits que le trousseau tient encore : en refaire un ne coûte rien, en oublier
+    /// un laisserait un message supprimé dans le Kernel.
     public func pin(for account: String) -> KernelDepositPin? {
-        keychain.load(forKey: Self.key, account: account).flatMap { try? JSONDecoder().decode(KernelDepositPin.self, from: Data($0.utf8)) }
+        let written = read(for: account)
+        guard var strict = unwritten[account] else { return written }
+        for id in written?.dueWithdrawals ?? [] { strict.owesWithdrawal(of: id) }
+        if (try? write(strict, for: account)) != nil { unwritten[account] = nil }
+        return strict
     }
 
     public func save(_ pin: KernelDepositPin, for account: String) throws {
-        try keychain.save(String(decoding: try JSONEncoder().encode(pin), as: UTF8.self), forKey: Self.key, account: account)
+        do {
+            try write(pin, for: account)
+            unwritten[account] = nil
+        } catch {
+            unwritten[account] = pin.strict
+            throw error
+        }
     }
 
-    public func erase(for account: String) { keychain.delete(forKey: Self.key, account: account) }
+    public func erase(for account: String) {
+        unwritten[account] = nil
+        keychain.delete(forKey: Self.key, account: account)
+    }
+
+    private func read(for account: String) -> KernelDepositPin? {
+        keychain.load(forKey: Self.key, account: account).flatMap { try? JSONDecoder().decode(KernelDepositPin.self, from: Data($0.utf8)) }
+    }
+
+    private func write(_ pin: KernelDepositPin, for account: String) throws {
+        try keychain.save(String(decoding: try JSONEncoder().encode(pin), as: UTF8.self), forKey: Self.key, account: account)
+    }
 }

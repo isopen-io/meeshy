@@ -20,7 +20,12 @@ export const TRANSLATED_TRACK_NOT_WRITTEN = 'TRANSLATED_TRACK_NOT_WRITTEN';
 
 export type TrackLocation = { readonly path?: string; readonly url?: string };
 
-type TrackedEntry = TrackLocation & { readonly deletedAt?: Date | string | null };
+type TrackedEntry = TrackLocation & {
+  readonly deletedAt?: Date | string | null;
+  readonly cloned?: boolean;
+  readonly quality?: number;
+  readonly voiceModelId?: string;
+};
 
 /**
  * Fusionne les traductions entrantes dans celles qui sont inscrites. Une
@@ -28,6 +33,10 @@ type TrackedEntry = TrackLocation & { readonly deletedAt?: Date | string | null 
  * référence de la piste précédente de sa langue : son fichier reste sur le
  * disque, et c'est cette référence qui le fera effacer avec la pièce (vue
  * unique, éphémère, suppression). Sans elle, il deviendrait orphelin.
+ *
+ * La piste gardée reste CE QU'ELLE EST (#26323) : une voix clonée ne devient pas
+ * générique parce que sa nouvelle synthèse a échoué, sinon elle se resservirait
+ * après le retrait de l'accord.
  */
 export function mergeTranslationEntries<T extends TrackedEntry = AttachmentTranslations[string]>(
   existing: Readonly<Record<string, T>>,
@@ -37,7 +46,7 @@ export function mergeTranslationEntries<T extends TrackedEntry = AttachmentTrans
     Object.entries(incoming).map(([language, entry]) => {
       const previous = existing[language];
       const lostTrack = entry.path === undefined && entry.url === undefined && previous !== undefined && !previous.deletedAt && (previous.path !== undefined || previous.url !== undefined);
-      return [language, lostTrack ? { ...entry, path: previous.path, url: previous.url } : entry];
+      return [language, lostTrack ? { ...entry, path: previous.path, url: previous.url, cloned: previous.cloned, quality: previous.quality, voiceModelId: previous.voiceModelId } : entry];
     })
   );
   return { ...existing, ...kept };

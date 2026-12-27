@@ -37,6 +37,7 @@
  *
  * `gatedSnapshot` prend donc son instantané À L'APPEL, puis attend la porte.
  */
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { ConversationViewingHandler } from '../ConversationViewingHandler';
@@ -86,10 +87,10 @@ function makeNode() {
           nickname: null,
         })),
       },
-      user: {
+      user: withBlockRawRead({
         findMany: jest.fn<any>().mockResolvedValue([]),
         findUnique: jest.fn<any>().mockResolvedValue({ blockedUserIds: [] }),
-      },
+      }),
     } as any,
     privacyPreferencesService: { shouldShowOnlineStatus: jest.fn<any>().mockResolvedValue(true), shouldShareTrace: jest.fn<any>().mockResolvedValue(true) } as any,
     connectedUsers,

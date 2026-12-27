@@ -1,5 +1,4 @@
 import * as attachmentsEndpoints from '@meeshy/shared/api/endpoints/attachments';
-import type { AttachmentTranslation } from '@meeshy/shared/types/attachment-audio';
 import type { AudioTranscription, TranscriptionSegment, TranscriptionSourceType } from '@meeshy/shared/types/attachment-transcription';
 
 import type { ConversationsDeps } from './conversations';
@@ -7,29 +6,22 @@ import { MEDIA_ON_DEMAND } from './fixtures-media';
 import type { ApiResult, HttpTransport } from './http';
 
 /**
- * LES DEMANDES DU LECTEUR AUDIO PLEIN ÉCRAN (#9256) — miroir
- * d'`AttachmentService.requestTranscription` et `.translate`
+ * LA DEMANDE DU LECTEUR AUDIO PLEIN ÉCRAN (#9256) — miroir
+ * d'`AttachmentService.requestTranscription`
  * (`packages/MeeshySDK/Sources/MeeshySDK/Services/AttachmentService.swift`),
- * sur les MÊMES routes : `POST /attachments/:id/transcribe` (Whisper seul) et
- * `POST /attachments/:id/translate` (NLLB + TTS, `services/gateway/src/routes/
- * attachments/translation.ts`).
+ * sur la MÊME route : `POST /attachments/:id/transcribe` (Whisper seul).
  *
  * La passerelle rend une transcription DÉJÀ faite sur-le-champ (`completed`) ;
  * sinon elle met le travail en file (`processing`) et le résultat arrive par
  * `message:attachment-updated`, que le temps réel greffe sur la pièce du fil
- * (`applyMessageAttachmentUpdated`). Une traduction arrive TOUJOURS par ce
- * canal : sa réponse ne porte pas la piste dans la forme de la pièce.
+ * (`applyMessageAttachmentUpdated`). Une traduction se
+ * demande par la feuille du message (#26318), jamais d'ici.
  */
 export type OnDemandStatus = 'completed' | 'processing';
 
 export type TranscriptionRequestOutcome = {
   readonly status: OnDemandStatus;
   readonly transcription: AudioTranscription | null;
-};
-
-export type TranslationRequestOutcome = {
-  readonly status: OnDemandStatus;
-  readonly translation: AttachmentTranslation | null;
 };
 
 const SOURCES: readonly TranscriptionSourceType[] = ['mobile', 'whisper', 'ocr', 'vision'];
@@ -76,23 +68,4 @@ export async function requestAttachmentTranscription(
   if (!result.ok) return result;
   const transcription = isRecord(result.data) ? transcriptionOf(result.data.transcription) : null;
   return { ok: true, data: { status: transcription === null ? 'processing' : 'completed', transcription } };
-}
-
-export async function requestAttachmentTranslation(
-  params: ConversationsDeps & { readonly attachmentId: string; readonly targetLanguage: string; readonly sourceLanguage?: string },
-): Promise<ApiResult<TranslationRequestOutcome>> {
-  if (__FIXTURES__ && params.source === 'fixtures') {
-    const translation = MEDIA_ON_DEMAND[params.attachmentId]?.translations[params.targetLanguage] ?? null;
-    return { ok: true, data: { status: translation === null ? 'processing' : 'completed', translation } };
-  }
-  const result = await params.transport.request<unknown>({
-    method: 'POST',
-    path: attachmentsEndpoints.byAttachmentIdTranslate(params.attachmentId),
-    body: {
-      targetLanguages: [params.targetLanguage],
-      ...(params.sourceLanguage !== undefined ? { sourceLanguage: params.sourceLanguage } : {}),
-    },
-  });
-  if (!result.ok) return result;
-  return { ok: true, data: { status: 'processing', translation: null } };
 }

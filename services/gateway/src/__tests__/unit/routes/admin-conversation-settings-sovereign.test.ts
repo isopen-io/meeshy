@@ -121,7 +121,7 @@ type FauxPrisma = ReturnType<typeof fauxPrisma>;
 function fauxSocket() {
   const emissions: Array<{ rooms: string[]; event: string; payload: AnyRecord }> = [];
   const chain = (rooms: string[]): AnyRecord => ({
-    to: (room: string) => chain([...rooms, room]),
+    to: (room: string | string[]) => chain([...rooms, ...[room].flat()]),
     except: () => chain(rooms),
     emit: (event: string, payload: AnyRecord) => {
       emissions.push({ rooms, event, payload });
@@ -129,7 +129,7 @@ function fauxSocket() {
     },
   });
   const io = {
-    to: (room: string) => chain([room]),
+    to: (room: string | string[]) => chain([room].flat()),
     in: () => ({ fetchSockets: async () => [] }),
   };
   const manager = {

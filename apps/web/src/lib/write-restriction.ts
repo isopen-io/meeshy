@@ -4,6 +4,7 @@ import type { ViewerWriteRestriction } from '@meeshy/shared/types/conversation';
 
 import type { Conversation } from '@/lib/api/types';
 import { isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
+import { retirePreviewUrl } from '@/lib/send/attachment-preview-url';
 import type { OutboxState } from '@/lib/send/outbox-store';
 
 /**
@@ -75,6 +76,9 @@ export function writeRestrictionOf(
  */
 export function dropGlobalRefusals(outbox: StoreApi<OutboxState>, conversationId: string): number {
   const refused = (outbox.getState().entries[conversationId] ?? []).filter((entry) => entry.lastError?.code === GLOBAL_ADULTS_ONLY);
-  refused.forEach((entry) => outbox.getState().discard(conversationId, entry.message.clientMessageId));
+  refused.forEach(({ message }) => {
+    outbox.getState().discard(conversationId, message.clientMessageId);
+    (message.attachments ?? []).forEach(({ fileUrl }) => retirePreviewUrl(fileUrl));
+  });
   return refused.length;
 }

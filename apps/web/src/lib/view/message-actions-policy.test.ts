@@ -109,29 +109,22 @@ describe('les RÔLES viennent de la loi partagée, jamais d’une règle locale'
 describe('le chiffrement de bout en bout retire ce que le serveur lirait', () => {
   const e2ee = scopeOf({ conversation: { encryptionMode: 'e2ee' }, deviceTranslation: 'available' });
 
-  test('#24612 — appareil incapable : ni « Traduire » ni « Traduire sur l’appareil », même avec le feu vert de l’hôte', () => {
+  test('#24612 — appareil incapable : « Traduire » absent, même quand l’hôte sait demander', () => {
     const incapable = scopeOf({ conversation: { encryptionMode: 'e2ee' }, deviceTranslation: 'unavailable' });
-    const all = ids(messageMenuItems(ctxOf(row({ translations: [] }), incapable, { deviceTranslationWanted: true })));
-    expect(all).not.toContain('translateOnDevice');
-    expect(all).not.toContain('translate');
+    expect(ids(messageMenuItems(ctxOf(row({ translations: [] }), incapable, { canTranslate: true })))).not.toContain('translate');
   });
 
-  test('sans traduction encore, « Traduire sur l’appareil » est offert — même d’une seule langue (#11210, revue)', () => {
-    const all = ids(messageMenuItems(ctxOf(row({ translations: [] }), e2ee, { deviceTranslationWanted: true })));
-    expect(all).toContain('translateOnDevice');
-    expect(all).not.toContain('translate');
+  test('l’appareil sait traduire : « Traduire » est offert, même d’une seule langue (#26314)', () => {
+    expect(ids(messageMenuItems(ctxOf(row({ translations: [] }), e2ee, { canTranslate: true })))).toContain('translate');
   });
 
-  test('une traduction déjà sur l’appareil : « Traduire » bascule, sans rien demander au serveur ni annoncer ce qu’il ne fait pas', () => {
-    const all = ids(messageMenuItems(ctxOf(row(), e2ee)));
-    expect(all).toContain('translate');
-    expect(all).not.toContain('translateOnDevice');
+  test('une traduction déjà sur l’appareil : « Traduire » reste offert', () => {
+    expect(ids(messageMenuItems(ctxOf(row(), e2ee)))).toContain('translate');
   });
 
-  test('un message sans clair sur cet appareil (chiffré) ne s’offre pas à la traduction de l’appareil', () => {
-    const all = ids(messageMenuItems(ctxOf(row({ translations: [], isEncrypted: true }), e2ee, { deviceTranslationWanted: true })));
-    expect(all).not.toContain('translateOnDevice');
-    expect(all).not.toContain('translate');
+  test('ni version prête ni moteur possible : « Traduire » absent', () => {
+    expect(ids(messageMenuItems(ctxOf(row({ translations: [], isEncrypted: true }), e2ee)))).not.toContain('translate');
+    expect(ids(messageMenuItems(ctxOf(row({ translations: [] }), e2ee)))).not.toContain('translate');
   });
 
   test('l’analyse et la transcription sont absentes, et « Plus » le dit discrètement', () => {
@@ -286,11 +279,11 @@ describe('menuConversationOf — la conversation que la loi lit', () => {
     expect(all).not.toContain('forward');
   });
 
-  test('tant que le régime est inconnu, le menu ne PRÉTEND rien : ni mention du bout en bout, ni « sur l’appareil »', () => {
+  test('tant que le régime est inconnu, le menu ne PRÉTEND rien : ni mention du bout en bout, ni traduction', () => {
     const unread: ActionScope = { viewer: menuScope().viewer, conversation: menuConversationOf(undefined) };
     const all = ids(messageMenuItems(ctxOf(row({ translations: [] }), unread)));
     expect(all).not.toContain('e2eeNotice');
-    expect(all).not.toContain('translateOnDevice');
+    expect(all).not.toContain('translate');
   });
 
   test('une conversation lue porte son type, son régime et ses règles d’écriture', () => {
@@ -428,20 +421,6 @@ describe('audit #11372 — ce que le web ne sait pas servir honnêtement ne s’
   test('M1 — un régime encore inconnu ne laisse pas répondre (fermé par défaut)', () => {
     const unread: ActionScope = { viewer: menuScope().viewer, conversation: menuConversationOf(undefined) };
     expect(ids(messageMenuItems(ctxOf(row(), unread)))).not.toContain('reply');
-  });
-
-  test('m2 — un message de bout en bout servi sans `isEncrypted` n’a pas de clair ici : pas de « Traduire sur l’appareil »', () => {
-    const e2ee = scopeOf({ conversation: { encryptionMode: 'e2ee' } });
-    const subject = row({ translations: [], isEncrypted: false, encryptionMode: 'e2ee' });
-    const ctx = ctxOf(subject, e2ee, { deviceTranslationWanted: true });
-    expect(ctx.deviceClear).toBe(false);
-    expect(ids(messageMenuItems(ctx))).not.toContain('translateOnDevice');
-  });
-
-  test('m1 — sans le feu vert de l’hôte (message qui ne voyage pas, ou déjà dans la langue du lecteur), pas de « Traduire sur l’appareil »', () => {
-    const e2ee = scopeOf({ conversation: { encryptionMode: 'e2ee' } });
-    expect(ids(messageMenuItems(ctxOf(row({ translations: [] }), e2ee)))).not.toContain('translateOnDevice');
-    expect(ids(messageMenuItems(ctxOf(row({ translations: [] }), e2ee, { deviceTranslationWanted: false })))).not.toContain('translateOnDevice');
   });
 
   test('m4 — une conversation dont le régime n’est pas SERVI est inconnue, jamais en clair', () => {

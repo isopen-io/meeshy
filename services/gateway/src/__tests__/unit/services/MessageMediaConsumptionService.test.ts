@@ -20,7 +20,7 @@
  * @jest-environment node
  */
 
-import { MessageReadStatusService, buildCursorFreshnessGuard } from '../../../services/MessageReadStatusService';
+import { MessageReadStatusService } from '../../../services/MessageReadStatusService';
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
 
 // Mock the NotificationService import (used dynamically in markMessagesAsRead)

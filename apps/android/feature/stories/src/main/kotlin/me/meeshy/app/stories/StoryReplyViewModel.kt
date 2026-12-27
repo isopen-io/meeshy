@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
+import me.meeshy.sdk.lang.LanguageIdentifying
 import me.meeshy.sdk.mention.MentionAutocomplete
 import me.meeshy.sdk.mention.MentionAutocompleteState
 import me.meeshy.sdk.mention.MentionContacts
@@ -28,6 +29,8 @@ import me.meeshy.sdk.session.AccountFence
 import me.meeshy.sdk.session.asCoroutineContext
 import me.meeshy.sdk.session.SessionRepository
 import javax.inject.Inject
+import me.meeshy.sdk.translation.ComposeLanguageDraft
+import me.meeshy.sdk.translation.ComposeLanguagePrompt
 
 /** [ENCRYPTED] : la directe avec l'auteur est chiffrée de bout en bout, que cet appareil ne sait pas écrire (#13015) — refusée AVANT l'envoi, dite, jamais « envoyée ». */
 enum class StoryReplyPhase { IDLE, SENDING, SENT, FAILED, ENCRYPTED }
@@ -56,6 +59,7 @@ class StoryReplyViewModel @Inject constructor(
     private val endToEndRegime: EndToEndRegimeLedger = EndToEndRegimeLedger.None,
     mentionSearch: MentionSearch = MentionSearch.None,
     mentionContacts: MentionContacts = MentionContacts.None,
+    languageIdentifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
 ) : ViewModel() {
 
     private val sender = StoryReplySender(conversationRepository, messageRepository, endToEndRegime) {
@@ -78,6 +82,9 @@ class StoryReplyViewModel @Inject constructor(
     )
     val mention: StateFlow<MentionAutocompleteState> = mentions.state
 
+    /** La langue de la réponse, et sa question à l'envoi (#26317). */
+    val language = ComposeLanguageDraft(viewModelScope, languageIdentifier, ComposeLanguagePrompt.Wording.MESSAGE)
+
     /** The author the reply goes to — the only person the « @ » list may offer. */
     fun attachAuthor(authorId: String, authorUsername: String) {
         mentions.updateRoster(
@@ -92,6 +99,7 @@ class StoryReplyViewModel @Inject constructor(
     fun onTextChange(text: String) {
         _state.update { it.copy(text = text) }
         mentions.onTextChange(text)
+        language.typed(text)
     }
 
     /** Puts the picked person's handle in place of the `@fragment` being typed, and closes the list. */
@@ -107,6 +115,9 @@ class StoryReplyViewModel @Inject constructor(
         val user = sessionRepository.currentUser.value ?: return
         if (!StoryReplyRules.canSend(canReply = true, isSending = current.phase == StoryReplyPhase.SENDING, text = current.text)) return
         val text = current.text.trim()
+        if (language.holds(text) { send(storyId, authorId) }) return
+        val sentLanguage = language.state.value.code
+        language.sent()
         _state.update { it.copy(text = "", phase = StoryReplyPhase.SENDING) }
         mentions.reset()
         // The reply belongs to the account of the gesture: opening the conversation may outlast a sign-out, and the
@@ -114,7 +125,7 @@ class StoryReplyViewModel @Inject constructor(
         val gesture = accountFence?.ticket()
         viewModelScope.launch(gesture.asCoroutineContext()) {
             try {
-                when (sender.send(text, storyId, authorId, user)) {
+                when (sender.send(text, storyId, authorId, user, sentLanguage)) {
                     StoryReplyOutcome.SENT -> _state.update { it.copy(phase = StoryReplyPhase.SENT) }
                     StoryReplyOutcome.ENCRYPTED -> refuseEncrypted(text)
                     StoryReplyOutcome.FAILED -> fail(text)

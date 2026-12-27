@@ -60,8 +60,8 @@ const monde = (extra: { links?: readonly CircleLink[]; participants?: readonly R
 const db = (world: ReturnType<typeof monde>) => world.prisma as unknown as PrismaClient;
 
 const demandeEnAttente = (overrides: Row = {}): Row[] => [
-  { id: P_ALICE, conversationId: DM, userId: ALICE, role: 'creator', isActive: true, permissions: { ...FOUNDING_MEMBER_PERMISSIONS, canSendImages: false } },
-  { id: P_BOB, conversationId: DM, userId: BOB, role: 'member', isActive: true, messageRequestAt: new Date('2026-11-01T08:00:00.000Z'), messageRequestRisk: 10, messageRequestFromId: ALICE, ...overrides },
+  { id: P_ALICE, conversationId: DM, userId: ALICE, type: 'user', role: 'creator', isActive: true, permissions: { ...FOUNDING_MEMBER_PERMISSIONS, canSendImages: false } },
+  { id: P_BOB, conversationId: DM, userId: BOB, type: 'user', role: 'member', isActive: true, messageRequestAt: new Date('2026-11-01T08:00:00.000Z'), messageRequestRisk: 10, messageRequestFromId: ALICE, ...overrides },
 ];
 
 describe('decideDirectOpening — direct dès Connaissance, demande en dessous (MSG-01)', () => {
@@ -350,7 +350,7 @@ describe('noteMessageInteractions — répondre à une demande l\'accepte', () =
       ...world.prisma,
       conversation: {
         ...world.conversation,
-        findUnique: async () => ({ type, participants: world.participant.rows.map((p) => ({ userId: p.userId, messageRequestAt: p.messageRequestAt ?? null, messageRequestFromId: p.messageRequestFromId ?? null })) }),
+        findUnique: async () => ({ type }),
         updateMany: world.conversation.updateMany,
       },
       pairInteractionDay: { update: async () => ({}), create: async () => ({}) },
@@ -411,6 +411,18 @@ describe('noteMessageInteractions — répondre à une demande l\'accepte', () =
     expect(writes).toEqual([]);
     expect(world.participant.rows.find((p) => p.id === P_ALICE)?.permissions).toMatchObject({ canSendImages: false });
     expect(world.participant.rows.find((p) => p.id === P_BOB)?.messageRequestFromId).toBe(ALICE);
+  });
+
+  it('dans un groupe, celui qui répond sort la conversation de SA boîte, et de la sienne seule (RG-22)', async () => {
+    const world = monde({ participants: demandeEnAttente() });
+    reply(world, BOB, 'group');
+    for (let i = 0; i < 20; i += 1) await flush();
+    expect(world.participant.rows.find((p) => p.id === P_BOB)).toMatchObject({ messageRequestAt: null, messageRequestFromId: ALICE });
+
+    const other = monde({ participants: demandeEnAttente() });
+    reply(other, ALICE, 'group');
+    for (let i = 0; i < 20; i += 1) await flush();
+    expect(other.participant.rows.find((p) => p.id === P_BOB)?.messageRequestAt).toBeInstanceOf(Date);
   });
 
   it('l\'expéditeur qui relance n\'accepte rien', async () => {

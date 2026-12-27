@@ -139,6 +139,16 @@ final class ComposerBarMetricsTests: XCTestCase {
         XCTAssertTrue(field.contains(".padding(.leading, ComposerBarMetrics.fieldStartDoorPadding)"), "la porte du début s'écarte du bord")
     }
 
+    /// #26572 — au plus grand texte, l'aide du champ rétrécit : sa dernière lettre reste à l'écran.
+    @MainActor func test_fieldHint_atTheLargestText_keepsItsLastLetter() throws {
+        func photo(_ text: String) throws -> Data {
+            let renderer = ImageRenderer(content: ComposerFieldHint(text: text).frame(width: 110).dynamicTypeSize(.accessibility5))
+            renderer.scale = 2
+            return try XCTUnwrap(renderer.uiImage?.pngData())
+        }
+        XCTAssertNotEqual(try photo("Message"), try photo("Messago"))
+    }
+
     @MainActor
     private static func width(of view: some View) -> CGFloat {
         UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 300, height: 1000)).width

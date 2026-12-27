@@ -23,6 +23,7 @@ import {
   type NotificationsDeps,
 } from './notifications';
 import { beginPendingRead, settlePendingRead } from './notifications-pending-reads';
+import { realtimeHolds } from './return-rereads';
 
 /**
  * **LES GESTES DE LA CLOCHE, OPTIMISTES** (#6288) — CLAUDE.md § Optimistic
@@ -98,7 +99,8 @@ async function readNotification(params: {
  * de la cloche. La passerelle, pas le cache, sait quelles lignes éteindre : le push ne part que pour un compte HORS
  * LIGNE, le tap ouvre le carnet à froid et la ligne, créée app fermée, n'est dans aucune liste en cache. D'où UNE
  * requête `read-by-types`, qui couvre aussi les lignes jamais chargées et annonce `notification:read-bulk` aux
- * autres appareils. Le cache bouge d'abord (lignes connues, compte), le compte est relu à la confirmation.
+ * autres appareils. Le cache bouge d'abord (lignes connues, compte) ; à la confirmation, la passerelle pousse le
+ * compte à la connexion ouverte, et il n'est relu que si aucune ne l'est (#26645).
  *
  * Seule une cloche qui SAIT n'avoir aucune non-lue dispense de la requête : un compte inconnu n'est pas un zéro.
  */
@@ -118,7 +120,7 @@ export async function performMarkNotificationsOfTypeRead(params: { readonly type
     restoreNotifications(deps.queryClient, snapshot);
     return false;
   }
-  void deps.queryClient.invalidateQueries({ queryKey: NOTIFICATION_COUNTS_QUERY_KEY });
+  if (!realtimeHolds(deps.queryClient)) void deps.queryClient.invalidateQueries({ queryKey: NOTIFICATION_COUNTS_QUERY_KEY });
   return true;
 }
 

@@ -166,7 +166,7 @@ describe('NotificationService — New Methods', () => {
       emit: jest.fn(),
     };
 
-    service.setSocketIO(mockIO as any, new Map());
+    service.setSocketIO(mockIO as any);
   });
 
   afterEach(() => {
@@ -810,7 +810,7 @@ describe('NotificationService — New Methods', () => {
         emit: jest.fn(),
         in: jest.fn(() => ({ fetchSockets: jest.fn().mockResolvedValue([]) })),
       };
-      service.setSocketIO(offlineIO as any, new Map());
+      service.setSocketIO(offlineIO as any);
       service.setEmailService(mockEmail as any);
 
       prisma.user.findUnique.mockResolvedValue({
@@ -907,7 +907,7 @@ describe('NotificationService — New Methods', () => {
             .mockResolvedValue(room === ROOMS.user('u1') ? [onlineSocket] : []),
         })),
       };
-      service.setSocketIO(onlineIO as any, new Map());
+      service.setSocketIO(onlineIO as any);
       service.setEmailService(mockEmail as any);
 
       prisma.user.findUnique.mockResolvedValue({

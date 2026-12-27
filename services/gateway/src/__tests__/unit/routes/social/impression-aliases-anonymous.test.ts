@@ -13,7 +13,6 @@ import { makeReachPrisma } from '../../../helpers/reach-prisma';
 jest.mock('../../../../services/PostService', () => ({
   PostService: jest.fn().mockImplementation(() => ({
     recordView: jest.fn(async () => true),
-    getPostById: jest.fn(async () => null),
     recordMediaDownloads: jest.fn(async () => null),
     recordEngagementBatch: jest.fn(async () => 0),
   })),

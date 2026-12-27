@@ -12,17 +12,43 @@ extension KernelBackgroundKeep {
         var task: Task<Void, Never>?
     }
 
-    /// `true` : rien à montrer, le lot part sans code. `false` : le pavé doit s'ouvrir.
+    /// `true` : rien à montrer, le lot part sans code, part déjà, ou n'est pas au compte de l'app. `false` : le pavé doit s'ouvrir.
+    /// Une pièce que le code garde encore ne repart pas sans lui.
     func takes(_ batch: KernelKeepBatch) async -> Bool {
-        let asking = owner()
+        guard owner() == batch.owner else { return refuse(batch) }
+        guard !isUnderWay(batch) else { return true }
         let decision = await depositor.decide(batch)
-        // Le compte a changé pendant la lecture : ce lot n'est à personne ici.
-        guard owner() == asking else {
-            batch.message?.draft.discard()
-            return true
+        guard owner() == batch.owner else { return refuse(batch) }
+        guard !isUnderWay(batch) else { return true }
+        guard case .deposit(let pin) = decision, let asking = batch.owner else { return false }
+        let underWay = piecesUnderWay.union(piecesUnderCode(for: asking))
+        var fresh = batch
+        fresh.items.removeAll { $0.piece.map(underWay.contains) ?? false }
+        if fresh.message != nil || !fresh.items.isEmpty { deposit(fresh, under: pin, for: asking) }
+        announcer.adding()
+        return true
+    }
+
+    /// Tout ce lot part déjà : un second geste le redit, et n'ajoute rien.
+    private func isUnderWay(_ batch: KernelKeepBatch) -> Bool {
+        let underWay = piecesUnderWay
+        let isUnderWay = if let parcel = batch.message {
+            isDepositing(messageId: parcel.messageId)
+        } else {
+            !batch.items.isEmpty && batch.items.allSatisfy { $0.piece.map(underWay.contains) ?? false }
         }
-        guard case .deposit(let pin) = decision, let asking else { return false }
-        deposit(batch, under: pin, for: asking)
+        if isUnderWay { announcer.adding() }
+        return isUnderWay
+    }
+
+    private var piecesUnderWay: Set<String> {
+        let account = owner()
+        return Set(depositRuns.values.filter { $0.owner == account }.flatMap { $0.batch.items.compactMap(\.piece) })
+    }
+
+    /// Le compte a changé depuis le geste : ce lot n'est à personne ici, et rien ne s'en dit.
+    private func refuse(_ batch: KernelKeepBatch) -> Bool {
+        batch.message?.draft.discard()
         return true
     }
 
@@ -40,11 +66,13 @@ extension KernelBackgroundKeep {
                     ending = { $0.stopped(batch, rest: [], by: error) }
                 }
             } else {
-                let end = await depositor.deposit(batch.items, under: pin, for: account)
+                let end = await depositor.deposit(batch.items, under: pin, for: account) { self?.released($0) }
                 var rest = Array(batch.items.dropFirst(end.kept))
                 if !rest.isEmpty { rest[0].mayBeKept = end.isUnsure }
                 ending = { keeper in
-                    guard let error = end.error else { return keeper.announce(batch.items, rest: [], reason: "") }
+                    guard let error = end.error else {
+                        return keeper.announce(batch.items.filter { !end.twins.contains($0.id) }, rest: [], reason: "")
+                    }
                     keeper.stopped(batch, rest: rest, by: error)
                 }
             }
@@ -61,7 +89,7 @@ extension KernelBackgroundKeep {
     private func stopped(_ batch: KernelKeepBatch, rest: [KernelIncoming], by error: any Error) {
         switch KernelDepositObstacle(error) {
         case .needsCode, .codeRequired:
-            if askCode(KernelKeepBatch(items: rest, message: batch.message, isRetry: batch.isRetry)) { return }
+            if askCode(KernelKeepBatch(items: rest, message: batch.message, isRetry: batch.isRetry, owner: batch.owner)) { return }
         case .vaultFull, .accountSessionExpired, .unanswered:
             break
         }

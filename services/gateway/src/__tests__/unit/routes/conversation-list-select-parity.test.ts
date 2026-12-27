@@ -42,8 +42,10 @@
  * `select` de la liste.* Les colonnes viennent de `schema.prisma` — la source de
  * vérité, lue à l'exécution, pas recopiée ici : un miroir statique aurait la
  * même faiblesse que le littéral qu'on corrige. Et la fonction confrontée est
- * `conversationListQuerySelect`, importée du MÊME chemin que `core-list.ts` —
- * pas un objet voisin qui porterait la bonne forme sans être appelé.
+ * `conversationListRowSelect`, celle que `core-list.ts` passe à `findMany` :
+ * `conversationListQuerySelect` moins ses relations à plusieurs lignes, relues
+ * une fois la page choisie (`utils/list-rows.ts`, #26456) — pas un objet voisin
+ * qui porterait la bonne forme sans être appelé.
  * `conversation-list-container-settings.test.ts` referme la boucle par une
  * route COMPLÈTE (`app.inject`), qui prouve que les champs atteignent le
  * payload HTTP réel.
@@ -58,6 +60,7 @@ import { describe, it, expect } from '@jest/globals';
 import { conversationMinimalSchema } from '@meeshy/shared/types/api-schemas';
 
 import { conversationListQuerySelect } from '../../../routes/conversations/core-selects';
+import { conversationListRowSelect } from '../../../routes/conversations/utils/list-rows';
 
 const SCHEMA_PRISMA = path.resolve(
   __dirname,
@@ -100,7 +103,7 @@ function colonnesScalairesDeConversation(): ReadonlySet<string> {
  */
 const SERVIS_AUTREMENT = new Set(['memberCount']);
 
-const clefsDuSelect = new Set(Object.keys(conversationListQuerySelect('507f1f77bcf86cd7994390bb')));
+const clefsDuSelect = new Set(Object.keys(conversationListRowSelect('507f1f77bcf86cd7994390bb')));
 
 describe('GET /conversations — la requête charge ce que le schéma promet', () => {
   it('aucun champ déclaré et porté par une colonne ne manque au select', () => {
@@ -150,7 +153,7 @@ describe('GET /conversations — la requête charge ce que le schéma promet', (
    */
   it('ne charge pas la colonne memberCount : l’effectif est compté par la base', () => {
     expect(clefsDuSelect.has('memberCount')).toBe(false);
-    expect(clefsDuSelect.has('_count')).toBe(true);
+    expect(conversationListQuerySelect('507f1f77bcf86cd7994390bb')._count).toEqual({ select: { participants: { where: { isActive: true } } } });
   });
 
   /**
@@ -159,7 +162,7 @@ describe('GET /conversations — la requête charge ce que le schéma promet', (
    * premier venu à tout le monde — d'où la fonction plutôt que l'objet.
    */
   it('filtre les préférences de conversation sur le lecteur', () => {
-    const select = conversationListQuerySelect('68bf0000000000000000000a');
+    const select = conversationListRowSelect('68bf0000000000000000000a');
     expect(select.userPreferences.where).toEqual({ userId: '68bf0000000000000000000a' });
   });
 });

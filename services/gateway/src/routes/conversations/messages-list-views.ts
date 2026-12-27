@@ -61,11 +61,11 @@
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { applyPersonalHistoryHiding, type PersonalHistoryHiding } from '../../services/personalHistoryFilter';
+import { applyPersonalHistoryHiding } from '../../services/personalHistoryFilter';
 import { GENRES_DE_MEDIA, lireGenres, predicatDeMedia } from './messages-media-kinds';
 import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
 import { withSearchTerm } from '../../services/messaging/searchTermMatch';
-import type { ContentExitProjection } from '@meeshy/shared/utils/content-exit-law';
+import { literally, messagesWithTranslatedTerm, type EnsembleDeRechercheParams, type LigneTrouvee } from './messages-list-translated-term';
 
 /** Les cinq sous-collections que `?view=` sait désigner. */
 export type CollectionView = 'timeline' | 'thread' | 'pinned' | 'search' | 'media';
@@ -282,34 +282,14 @@ export const MESSAGES_VIEW_QUERY_PROPERTIES = {
   },
 } as const;
 
-export type EnsembleDeRechercheParams = {
-  /** Le `where` déjà construit par la route : conversation, `deletedAt`, plancher, curseur. */
-  readonly base: Record<string, unknown>;
-  readonly hiding: PersonalHistoryHiding;
-  readonly term: string;
-  /** Taille de page demandée, `offset` compris — plus une ligne de sonde. */
-  readonly wanted: number;
-};
-
-/**
- * Le nombre de messages TRADUITS parcourus pour y chercher le terme.
- *
- * Repris tel quel de `GET .../messages/search`, pour que les deux surfaces
- * trouvent le même ensemble : une borne différente ferait diverger deux
- * réponses que ce lot promet identiques.
- */
-const CANDIDATS_TRADUITS = 200;
-
 /**
  * Résout l'ensemble cherché en identifiants — le prédicat que Prisma ne sait
  * pas écrire.
  *
- * `Message.translations` est une carte `langue → { text }` : aucun opérateur
- * Mongo ne la fouille, donc la recherche se fait en deux temps, comme sur la
- * route dédiée — les correspondances de CONTENU en base, les correspondances de
- * TRADUCTION en mémoire sur un lot borné.
+ * Deux moitiés : le terme dans le CONTENU (et le nom d'une pièce), puis dans une
+ * TRADUCTION (`messages-list-translated-term.ts`, tout le fil, #26457).
  *
- * Les DEUX requêtes reçoivent la base complète de la route (plancher et masquage
+ * Les DEUX reçoivent la base complète de la route (plancher et masquage
  * personnel compris) : c'est ici que se joue la garde, pas dans le `findMany`
  * final. Une recherche est la surface la plus révélatrice d'un historique
  * effacé — elle rend un message par son CONTENU, donc en connaître un mot
@@ -318,56 +298,24 @@ const CANDIDATS_TRADUITS = 200;
  * #10429 — un message qui disparaît (vue unique, flamme, sur lui ou une pièce)
  * n'entre pas dans l'ensemble : même loi que la route dédiée.
  */
-type LigneTrouvee = ContentExitProjection & { readonly id: string; readonly createdAt: Date; readonly translations?: unknown };
-
 export async function resolveSearchMessageIds(
   prisma: Pick<PrismaClient, 'message'>,
-  { base, hiding, term, wanted }: EnsembleDeRechercheParams
+  params: EnsembleDeRechercheParams
 ): Promise<string[]> {
-  const [parContenu, candidatsTraduits] = (await Promise.all([
+  const { base, hiding, term, wanted } = params;
+  const [parContenu, parTraduction] = await Promise.all([
     prisma.message.findMany({
-      where: applyPersonalHistoryHiding(withSearchTerm(base, term), hiding),
+      where: applyPersonalHistoryHiding(withSearchTerm(base, literally(term)), hiding),
       orderBy: { createdAt: 'desc' },
       take: wanted,
       select: { id: true, createdAt: true, ...SEARCH_EXIT_LAW_SELECT },
-    }),
-    prisma.message.findMany({
-      where: applyPersonalHistoryHiding(
-        {
-          ...base,
-          NOT: { content: { contains: term, mode: 'insensitive' } },
-          translations: { not: { equals: null } },
-        },
-        hiding
-      ),
-      orderBy: { createdAt: 'desc' },
-      take: CANDIDATS_TRADUITS,
-      select: { id: true, createdAt: true, translations: true, ...SEARCH_EXIT_LAW_SELECT },
-    }),
-  ])) as unknown as [ReadonlyArray<LigneTrouvee>, ReadonlyArray<LigneTrouvee>];
+    }) as unknown as Promise<ReadonlyArray<LigneTrouvee>>,
+    messagesWithTranslatedTerm(prisma, params),
+  ]);
 
   const ordinaires = parContenu.filter(appearsInSearch);
-  const vus = new Set<string>(ordinaires.map((m) => m.id));
-  const fusion: LigneTrouvee[] = [...ordinaires];
-  for (const candidat of candidatsTraduits.filter(appearsInSearch)) {
-    if (vus.has(candidat.id)) continue;
-    if (!traductionContient(candidat.translations, term)) continue;
-    vus.add(candidat.id);
-    fusion.push(candidat);
-  }
-
-  fusion.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  return fusion.map((m) => m.id);
-}
-
-/** Une traduction porte son texte sous `text` ou `content`, ou EST le texte. */
-function traductionContient(translations: unknown, term: string): boolean {
-  if (!translations || typeof translations !== 'object') return false;
-  return Object.values(translations as Record<string, unknown>).some((valeur) => {
-    if (typeof valeur === 'string') return valeur.toLowerCase().includes(term);
-    if (!valeur || typeof valeur !== 'object') return false;
-    const entree = valeur as { text?: unknown; content?: unknown };
-    const texte = typeof entree.text === 'string' ? entree.text : typeof entree.content === 'string' ? entree.content : '';
-    return texte.toLowerCase().includes(term);
-  });
+  const vus = new Set(ordinaires.map((m) => m.id));
+  return [...ordinaires, ...parTraduction.filter((m) => !vus.has(m.id))]
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() || (a.id < b.id ? 1 : -1))
+    .map((m) => m.id);
 }

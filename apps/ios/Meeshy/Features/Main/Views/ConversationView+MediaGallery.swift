@@ -202,7 +202,7 @@ struct ConversationMediaGalleryLayer: ViewModifier {
 
     private func openCatalog() {
         catalog.syncLive(viewModel.messages, serverId: viewModel.serverId(for:))
-        catalog.open(preferredLanguages: viewModel.preferredLanguages)
+        catalog.open(preferredLanguages: viewModel.displayedLanguages)
     }
 
     /// **Le porteur d'une pièce** : la fenêtre d'abord, sinon l'index des

@@ -43,5 +43,9 @@ describe('un journal ne recopie aucune valeur que Prisma a refusée', () => {
     expect(source('server.ts')).toContain('logPrismaErrors(new PrismaClient(GATEWAY_PRISMA_OPTIONS))');
     expect(source('routes/me/kernel.ts')).toContain('const handle = kernelHandler(vaults);');
     expect(source('routes/me/kernel-http.ts')).toContain('loggablePrismaError(error)');
+    ['routes/me/kernel.ts', 'routes/me/kernel-deposits.ts'].map(source).forEach((route) => {
+      expect(route).toContain('kernelHandler(');
+      expect(route).not.toMatch(/logger\.(error|warn)\(/);
+    });
   });
 });

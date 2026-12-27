@@ -134,7 +134,6 @@ class MessageIngestViewOnceSealTest {
 
     private fun writer(harness: MessageCollaboratorHarness, layered: Boolean = false) = MessageEnrichmentWriter(
         harness.updater,
-        NoTranslator(),
         TranslationLayer.of(harness.database).takeIf { layered },
         harness.clock,
     )

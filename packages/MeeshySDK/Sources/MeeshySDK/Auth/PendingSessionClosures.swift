@@ -86,6 +86,19 @@ struct PendingSessionClosures: Sendable {
 /// qu'une app suspendue ou tuée pendant les crochets laisse de quoi rejouer.
 @MainActor
 final class SessionEnd {
+    /// Ce qui part sous le jeton du compte qui sort, avant qu'il ne s'efface : la fermeture et ses crochets quand la
+    /// session finit, les seuls crochets de `suspending` quand elle est gardée (#23677).
+    static func runHooks(endingIt: Bool, of manager: AuthManager, leavingUserId: String, token: String?) async {
+        guard endingIt else { return await SessionEndingHooks.suspending.runAll() }
+        let sessionEnd = token.map { SessionEnd(of: manager, leavingUserId: leavingUserId, token: $0) }
+        await SessionEndingHooks.shared.runAll()
+        guard let sessionEnd else {
+            Logger.auth.warning("logout(): no authToken snapshot available — skipping server-side logout call")
+            return
+        }
+        Task { await sessionEnd.run() }
+    }
+
     private weak var manager: AuthManager?
     private let leavingUserId: String
     private let token: String

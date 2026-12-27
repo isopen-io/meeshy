@@ -1,0 +1,143 @@
+/* Le coffre (#26437), miroir de `KernelVaultArt` (iOS). Sa taille vient de `.kernel-gate`, au-dessus du pavé ; ailleurs, la plus
+   grande. Seuls `transform` et `opacity` bougent. */
+.kernel-vault {
+  --side: var(--kernel-vault, 120px);
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, 32%);
+  grid-template-rows: repeat(2, 32%);
+  place-content: center;
+  gap: 6%;
+  width: var(--side);
+  height: var(--side);
+}
+
+.kernel-vault,
+.kernel-vault-leaf {
+  border-radius: calc(var(--side) * 0.26);
+  box-shadow: inset 0 0 0 calc(var(--side) * 0.014) color-mix(in srgb, var(--ios-indigo-300) 55%, transparent);
+}
+
+.kernel-vault {
+  background-image: linear-gradient(var(--ios-indigo-800), var(--ios-indigo-950));
+}
+
+.kernel-vault-slot,
+.kernel-vault-lock {
+  display: grid;
+  place-items: center;
+}
+
+.kernel-vault-slot {
+  border-radius: calc(var(--side) * 0.09);
+  background-color: var(--ios-tile-photo);
+  color: var(--color-on-media);
+}
+
+.kernel-vault-slot[data-folder='VIDEO'] {
+  background-color: var(--ios-tile-voice);
+}
+
+.kernel-vault-slot[data-folder='DOCUMENT'] {
+  background-color: var(--ios-tile-file);
+}
+
+.kernel-vault-slot[data-folder='AUDIO'] {
+  background-color: var(--ios-tile-location);
+}
+
+.kernel-vault svg {
+  width: calc(var(--side) * 0.17);
+  height: calc(var(--side) * 0.17);
+}
+
+.kernel-vault-leaf {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ios-indigo-400) 86%, transparent),
+    color-mix(in srgb, var(--ios-indigo-700) 90%, transparent)
+  );
+}
+
+.kernel-vault-lock {
+  width: 40%;
+  height: 40%;
+  border-radius: 9999px;
+  background-color: var(--color-on-media);
+  color: var(--ios-indigo-600);
+}
+
+/* Sans place, le coffre s'efface et rend l'écart qui le séparait du titre. */
+.kernel-vault-door + * {
+  margin-top: clamp(-1rem, (var(--kernel-vault) - 1px) * 999, 0px);
+}
+
+.kernel-vault-reveal {
+  display: grid;
+  justify-items: center;
+  padding-top: 1.5rem;
+  pointer-events: none;
+}
+
+.kernel-vault-reveal[data-leaving] {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  animation: kernel-vault-leave var(--leave) ease-in both;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kernel-vault-leaf {
+    transform-origin: left center;
+    transform: perspective(calc(var(--side) * 2.2)) rotateY(calc(var(--openness) * -108deg));
+    transition: transform 350ms ease-out;
+  }
+
+  .kernel-vault-lock {
+    opacity: calc(1 - var(--openness) * 1.6);
+    transition: opacity 350ms ease-out;
+  }
+
+  [data-kernel-vault='opening'] .kernel-vault-leaf {
+    animation: kernel-vault-ajar 350ms ease-out;
+  }
+}
+
+@keyframes kernel-vault-ajar {
+  from {
+    transform: perspective(calc(var(--side) * 2.2)) rotateY(0deg);
+  }
+}
+
+@keyframes kernel-vault-leave {
+  0%,
+  55% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-kernel-vault='opening'] .kernel-vault-leaf {
+    --reduced-fade: 200ms;
+    opacity: 0;
+    animation: kernel-vault-fade 200ms ease-in-out;
+  }
+
+  .kernel-vault-reveal[data-leaving] {
+    --reduced-fade: 200ms;
+  }
+}
+
+@keyframes kernel-vault-fade {
+  from {
+    opacity: 1;
+  }
+}

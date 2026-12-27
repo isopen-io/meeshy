@@ -387,6 +387,11 @@ public struct MeeshyUser: Codable, Identifiable, Sendable {
         return primary.isEmpty ? code.lowercased() : primary
     }
 
+    /// « fr » et « fr-FR » nomment la même langue.
+    public static func isSameLanguage(_ language: String, _ other: String) -> Bool {
+        normalizeLanguageForDedup(language) == normalizeLanguageForDedup(other)
+    }
+
     /// Table de réduction des codes ISO 639-1 DÉPRÉCIÉS vers leur code canonique
     /// courant (miroir de `LEGACY_ISO_639_1` dans
     /// `packages/shared/utils/language-normalize.ts`). `iw`/`in`/`ji` sont les

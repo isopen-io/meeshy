@@ -79,13 +79,6 @@ nonisolated public enum FocalMetrics {
         /// 34 pt, et la cote reste au-dessus de `paddingVertical`.
         public static let groupTopPadding: CGFloat = 4
 
-        /// **La ligne des drapeaux se pose sur la hauteur de son DESSIN** (#24725).
-        /// Une puce compacte réserve 22 pt pour un drapeau qui en dessine 16 :
-        /// la ligne en rend 2 pt de chaque côté à la rangée, et la cible déborde
-        /// dans ses marges verticales — jamais au-delà, la cote ne dépassant pas
-        /// `paddingVertical`. Le toucher reste entier, le blanc sous les drapeaux part.
-        public static let flagLineTuck: CGFloat = 2
-
         /// **L'ORIGINE du contenu : la COLONNE DU NOM.** Le texte s'aligne au
         /// niveau des citations, ce qui distingue avatar et auteur puis son
         /// contenu ; la citation reste identifiable par sa barre et son fond
@@ -291,12 +284,6 @@ nonisolated public enum FocalMetrics {
         public static let identityChipHeight: CGFloat = 34
         public static let identityNameSize: CGFloat = 13.5
 
-        /// Drapeaux de langue proposés par une rangée. Une rangée ordinaire en
-        /// montre TROIS, la magnifiée CINQ : la place
-        /// disponible n'est pas la même, et un message très traduit ne doit pas
-        /// noyer sa propre ligne.
-        public static let flagLimitPlain = 3
-        public static let flagLimitMagnified = 5
         /// **Ce dont le contenu d'une SUITE de groupe magnifiée descend sous sa
         /// pastille d'identité** — en RENDU seulement (`offset`), jamais
         /// en hauteur : la rangée garde sa taille au basculement d'élection.

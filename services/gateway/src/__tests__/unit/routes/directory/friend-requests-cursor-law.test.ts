@@ -28,6 +28,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { type FastifyInstance } from 'fastify';
 
@@ -113,7 +114,7 @@ async function buildApp(
   app.decorate('prisma', {
     // #13298 — la relation de blocage du lecteur, vide ici : la clause qui en
     // découle l'est aussi.
-    user: { findMany: async () => [], findUnique: async () => ({ blockedUserIds: [] }) },
+    user: withBlockRawRead({ findMany: async () => [], findUnique: async () => ({ blockedUserIds: [] }) }),
     friendRequest: {
       findMany: async (args: any) => {
         lectures += 1;

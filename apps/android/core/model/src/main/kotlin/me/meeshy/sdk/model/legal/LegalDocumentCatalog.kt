@@ -20,6 +20,7 @@ public object LegalDocumentCatalog {
         LegalSectionKey.TOS_CONTENT,
         LegalSectionKey.TOS_BLOOD_CIRCLE,
         LegalSectionKey.TOS_KERNEL,
+        LegalSectionKey.TOS_VOICE,
         LegalSectionKey.TOS_THIRD_PARTY_SERVICES,
         LegalSectionKey.TOS_ACCOUNT_TERMINATION,
         LegalSectionKey.TOS_DISCLAIMER,
@@ -46,8 +47,8 @@ public object LegalDocumentCatalog {
     public fun numbered(kind: LegalDocumentKind): List<LegalNumberedSection> =
         sections(kind).mapIndexed { index, key -> LegalNumberedSection(index + 1, key) }
 
-    /** Publication date of the current terms and privacy policy (23 December 2026), shared by all languages. */
-    public val LAST_UPDATED: LegalDate = LegalDate(year = 2026, month = 12, day = 23)
+    /** Publication date of the current terms and privacy policy (24 December 2026), shared by all languages. */
+    public val LAST_UPDATED: LegalDate = LegalDate(year = 2026, month = 12, day = 24)
 
     /** The languages every document is delivered in (segment order). */
     public val languages: List<LegalDocumentLanguage> = LegalDocumentLanguage.entries

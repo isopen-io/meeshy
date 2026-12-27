@@ -143,7 +143,7 @@ final class StoryPlaybackHoldWiringTests: XCTestCase {
                      "coveredByScreen: isPaused",
                      "interrupted: isCallInterrupting || isGameMomentShown",
                      "isComposerEngaged", "hasComposerContent",
-                     "showCommentsOverlay", "showLanguageOptions", "showFullLanguagePicker",
+                     "showCommentsOverlay", "storyTranslation.isSheetOpen",
                      "isCaptionExpanded", "showAudioTranscript",
                      "showViewersSheet", "storySaveRequested", "sharedContentCell.value != nil",
                      "showReportSheet", "selectedProfileUser != nil"] {

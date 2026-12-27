@@ -37,7 +37,7 @@ class MessageTranscriptionArrivalTest {
     )
 
     private fun writer(harness: MessageCollaboratorHarness) =
-        MessageEnrichmentWriter(harness.updater, NoTranslator(), TranslationLayer.of(harness.database), harness.clock)
+        MessageEnrichmentWriter(harness.updater, TranslationLayer.of(harness.database), harness.clock)
 
     private suspend fun MessageCollaboratorHarness.shown(): ApiMessage {
         val layer = TranslationLayer.of(database)

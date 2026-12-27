@@ -358,6 +358,8 @@ export class LensPacks {
     if (authorization.kind === 'refused') return authorization;
 
     const renamed = new Map([...normalized.files].map(([src, file]) => [src, file.src]));
+    // Deux fichiers aux octets identiques portent la même empreinte : un seul s'écrit (`@@unique([packId, src])`).
+    const files = [...new Map([...normalized.files.values()].map((file) => [file.src, file])).values()];
     const stored = withLensAssets(lens, renamed);
     const communities = lens.window.communities ?? [];
     const json = servedDocument(stored, lens.window);
@@ -391,13 +393,17 @@ export class LensPacks {
           endsAt: new Date(lens.window.endsAt),
           communities: [...communities],
           ...documentColumns(json),
-          assetSrcs: [...normalized.files.values()].map((file) => file.src),
+          assetSrcs: files.map((file) => file.src),
           createdAt: this.now(),
         },
         select: ROW_SELECT,
       });
       await this.prisma.lensPackAsset.createMany({
-        data: [...normalized.files.values()].map((file) => ({ packId: row.id, src: file.src, sha256: file.sha256, mimeType: file.mimeType, bytes: Uint8Array.from(file.bytes), sizeBytes: file.bytes.length })),
+        data: files.map((file) => ({ packId: row.id, src: file.src, sha256: file.sha256, mimeType: file.mimeType, bytes: Uint8Array.from(file.bytes), sizeBytes: file.bytes.length })),
+      }).catch(async (error: unknown) => {
+        // Une proposition sans fichiers resterait en attente et retiendrait son nom (#26475).
+        await this.discard(row.id).catch(() => undefined);
+        throw error;
       });
       return { kind: 'submitted', pack: lensPackDetail(row, false, { userId, canModerate: false }, authorization.publisher) };
     } catch (error) {

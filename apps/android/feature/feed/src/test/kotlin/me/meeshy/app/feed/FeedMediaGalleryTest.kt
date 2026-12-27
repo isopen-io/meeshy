@@ -21,8 +21,6 @@ class FeedMediaGalleryTest {
         authorAvatarUrl = null,
         createdAtIso = createdAtIso,
         content = content,
-        isTranslated = false,
-        languageStrip = emptyList(),
         moodEmoji = null,
         images = images,
         likeCount = 0,

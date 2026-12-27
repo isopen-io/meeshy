@@ -32,7 +32,6 @@ class MessageStreamFreshnessTest {
         }
         val repo = MessageRepository(
             api,
-            mockk(relaxed = true),
             harness.database,
             harness.database.messageDao(),
             harness.database.syncMetaDao(),

@@ -50,6 +50,12 @@ nonisolated enum ComposerAddPanelVerbLaw {
         case .conversation, .comment: return .attach(count: picked)
         }
     }
+
+    /// Ce qui se tient à côté du verbe d'une feuille (G5, #22960) : « Kernel » sur
+    /// les médias choisis, absent sans Kernel ou sans rien de choisi.
+    static func sheetCompanion(picked: Int, offersKernel: Bool) -> RecentMediaSelectionOption? {
+        picked > 0 && offersKernel ? .kernel : nil
+    }
 }
 
 extension ComposerAddPanelVerbLaw.Action {

@@ -9,7 +9,7 @@ import { requireEmailVerification } from '../middleware/auth';
 import { generateUniqueAffiliateToken } from './affiliate';
 import { EngagementService } from '../services/engagement/EngagementService';
 import { invitationOptOutUrl, isInvitationOptedOut } from '../services/referrals/emailInvitations';
-import { invitationMailerOf, invitationUrlOf, registerSentInvitationRoutes } from './invitations-sent';
+import { invitationEmailLeft, invitationMailerOf, invitationUrlOf, registerSentInvitationRoutes } from './invitations-sent';
 
 const sendEmailInvitationSchema = z.object({
   email: z.email(),
@@ -92,7 +92,7 @@ export async function invitationRoutes(fastify: FastifyInstance) {
           maxUses: 1,
         },
       });
-      await fastify.prisma.emailInvitation.create({
+      const invitation = await fastify.prisma.emailInvitation.create({
         data: {
           senderId: userId,
           email,
@@ -102,7 +102,7 @@ export async function invitationRoutes(fastify: FastifyInstance) {
 
       const invitationUrl = invitationUrlOf(token);
 
-      await emailService.sendInvitationEmail({
+      const left = await invitationEmailLeft(emailService, {
         to: email,
         senderName,
         senderAvatar: user.avatar,
@@ -110,6 +110,11 @@ export async function invitationRoutes(fastify: FastifyInstance) {
         optOutUrl: invitationOptOutUrl(email),
         language: recipientLanguage(user, 'fr'),
       });
+      if (!left) {
+        await fastify.prisma.emailInvitation.delete({ where: { id: invitation.id } });
+        await fastify.prisma.affiliateToken.delete({ where: { id: affiliateToken.id } });
+        return sendError(reply, 503, "L'envoi d'e-mails est indisponible", { code: 'EMAIL_SERVICE_UNAVAILABLE' });
+      }
       // `social.email_invite` (#8959) — seulement quand l'e-mail est PARTI :
       // une invitation restée en base sans envoi n'a invité personne.
       new EngagementService(fastify.prisma)

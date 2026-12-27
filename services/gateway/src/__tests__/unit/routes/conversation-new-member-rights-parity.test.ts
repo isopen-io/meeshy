@@ -129,13 +129,9 @@ function buildPrisma(actorRole: string = 'admin') {
   const actorRow = ligneAppelant(actorRole);
   return {
     conversation: {
-      findUnique: jest.fn<any>(async (args: any) => ({
+      findUnique: jest.fn<any>(async () => ({
         id: CONV_ID, type: 'group', title: 'Test', isActive: true, closedAt: null,
         createdAt: new Date('2025-01-01'),
-        participants: rowsMatching([actorRow], args?.include?.participants?.where).map((row) => ({
-          id: row.id, userId: row.userId, role: row.role,
-          user: { id: row.userId, username: 'u', role: 'USER' },
-        })),
       })),
       update: jest.fn<any>().mockResolvedValue({ id: CONV_ID }),
     },

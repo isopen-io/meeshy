@@ -1,9 +1,6 @@
 package me.meeshy.app.feed
 
 import androidx.compose.foundation.background
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -50,6 +47,7 @@ import me.meeshy.feature.feed.R
 import me.meeshy.sdk.model.EmojiCatalog
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.lifecycle.rememberIsChangingConfigurations
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -227,19 +225,6 @@ private fun BubbleAction(label: String, icon: androidx.compose.ui.graphics.vecto
             color = MeeshyPalette.Indigo400,
         )
     }
-}
-
-/** The activity is being recreated (rotation…): its ON_STOP is not a trip to the background (#13667). */
-@Composable
-private fun rememberIsChangingConfigurations(): () -> Boolean {
-    val context = LocalContext.current
-    return { context.findActivity()?.isChangingConfigurations == true }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }
 
 /** Une republication refusée comme plus large que sa source se dit (403 `REPOST_AUDIENCE_WIDENING`, #13667). */

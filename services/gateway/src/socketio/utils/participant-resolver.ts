@@ -2,7 +2,7 @@ import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { getConnectedUser, type SocketUser } from './socket-helpers';
 import type { ConversationJoinErrorReason } from '@meeshy/shared/utils/conversation-join-error';
 import { messageOpenedByHistory } from '../../services/messaging/messageReadAccess';
-import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 
 export type ParticipantResolution = {
   participantId: string;

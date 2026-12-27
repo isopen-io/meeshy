@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useStore } from 'zustand/react';
+import { createStore } from 'zustand/vanilla';
 
 import { currentDeviceLocale } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
@@ -55,3 +56,14 @@ export function useReaderLanguages(): ReaderPrism {
 
   return { languages, locale: languages[0] ?? READER_LOCALE };
 }
+
+/**
+ * CE QUE LE COMPTE LAISSE VOIR SANS GESTE (#26314) — la même réponse que
+ * `useDisplayLanguages()`, tenue à jour hors de l'écran par
+ * `account-display-languages.ts`. Pour les lecteurs dont chaque module retarde
+ * le premier média (`/story`, #25632) : vide tant que rien n'est posé, donc
+ * l'original, qui est le défaut.
+ */
+export const accountDisplayStore = createStore<{ readonly languages: readonly string[] }>(() => ({ languages: [] }));
+
+export const useAccountDisplayLanguages = (): readonly string[] => useStore(accountDisplayStore, (s) => s.languages);

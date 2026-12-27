@@ -22,6 +22,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SocialEventsHandler } from '../SocialEventsHandler';
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }) },
@@ -65,7 +66,7 @@ function monter() {
         { senderId: EXCLU, receiverId: AUTEUR },
       ]),
     },
-    user: { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => null) },
+    user: withBlockRawRead({ findMany: jest.fn(async () => []), findUnique: jest.fn(async () => null) }),
   } as unknown as PrismaClient;
   const { io, emissions } = fauxIo();
   return { handler: new SocialEventsHandler({ io: io as any, prisma }), emissions };

@@ -343,6 +343,10 @@ struct ComposerMoodSurface: View {
     /// la moindre compilation, et le mood deviendrait un écran sans issue.
     let headerPublishButton: AnyView
 
+    /// La langue déclarée, montrée dès qu'un mot est écrit, et le geste qui en change.
+    let language: String
+    let onLanguage: () -> Void
+
     /// **La mémoire d'audience du FORMAT status** (loi 10), et c'est la MÊME
     /// clé que l'écran historique. Une clé neuve en ferait une seconde mémoire,
     /// donc deux réglages à faire diverger pour un seul geste d'auteur.
@@ -383,6 +387,7 @@ struct ComposerMoodSurface: View {
                 emojiGrid
                 audiencePicker
                 textInput
+                if !text.isEmpty { ComposerLanguageCapsule(language: language, action: onLanguage) }
                 referenceEntries
             }
             .padding(MeeshySpacing.xl)

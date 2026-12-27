@@ -3,7 +3,7 @@ import * as z from 'zod/mini';
 import type { AttachmentDeletedEventData } from '@meeshy/shared/types/socketio-events/attachment';
 import type { LastMessageAttachmentSummary, PreviewAttachmentKind } from '@meeshy/shared/types/conversation-preview';
 
-import { CONVERSATIONS_QUERY_KEY, findCachedConversation, patchConversation } from './conversations';
+import { relistConversations, findCachedConversation, patchConversation } from './conversations';
 import { deleteLastMessage, isListProtected, type ListLastMessage } from './list-preview';
 import { patchMediaHubMessages } from './media-hub-cache';
 import { findCachedThreadMessage, latestSurvivingThreadMessage, patchThreadMessages } from './messages';
@@ -104,10 +104,6 @@ function stripFromThread(queryClient: QueryClient, data: AttachmentDeletedEventD
   );
 }
 
-const relistConversations = (queryClient: QueryClient): void => {
-  void queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
-};
-
 function withoutPiece(
   current: ListLastMessage,
   remaining: readonly Attachment[],
@@ -131,13 +127,13 @@ function updateListPreview(
   if (last === undefined || last === null || last.id !== data.messageId) return;
 
   if (isListProtected(last)) {
-    if (known === undefined) relistConversations(queryClient);
+    if (known === undefined) relistConversations(queryClient, { exact: true });
     return;
   }
 
   const pieces = last.attachments ?? known?.attachments;
   if (pieces === undefined) {
-    if ('attachmentSummary' in last && last.attachmentSummary !== undefined) relistConversations(queryClient);
+    if ('attachmentSummary' in last && last.attachmentSummary !== undefined) relistConversations(queryClient, { exact: true });
     return;
   }
   if (!holds(pieces, data.attachmentId)) return;
@@ -146,7 +142,7 @@ function updateListPreview(
   if (hasNothingLeft(last, remaining)) {
     const survivor = latestSurvivingThreadMessage(queryClient, data.conversationId, data.messageId);
     deleteLastMessage(queryClient, data.conversationId, data.messageId, now, survivor);
-    if (survivor === undefined) relistConversations(queryClient);
+    if (survivor === undefined) relistConversations(queryClient, { exact: true });
     return;
   }
 

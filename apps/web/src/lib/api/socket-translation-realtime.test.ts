@@ -19,7 +19,7 @@ import { FEED_QUERY_KEY } from './feed';
 import type { FeedPost } from './feed-pages';
 import { hashtagQueryKey } from './hashtag-posts';
 import { postQueryKey } from './publication-detail';
-import { reelsQueryKey } from './reels-query-key';
+import { reelsQueryKey } from './card-list-keys';
 import { createRealtimeConnection, type RealtimeDeps } from './socket';
 import { createTypingStore } from './typing-store';
 

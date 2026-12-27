@@ -25,6 +25,8 @@ const mockPushSocket = {
   close: jest.fn()
 };
 
+const mockPingSocket = { connect: jest.fn(), send: jest.fn(), close: jest.fn() };
+
 const mockSubSocket = {
   connect: jest.fn(),
   subscribe: jest.fn(),
@@ -33,13 +35,14 @@ const mockSubSocket = {
 };
 
 jest.mock('zeromq', () => ({
-  Push: jest.fn().mockImplementation(() => mockPushSocket),
+  Push: jest.fn().mockImplementation((options?: { conflate?: boolean }) => (options?.conflate ? mockPingSocket : mockPushSocket)),
   Subscriber: jest.fn().mockImplementation(() => mockSubSocket),
   Context: jest.fn().mockImplementation(() => ({}))
 }));
 
 // ── Mock crypto ───────────────────────────────────────────────────────────────
 jest.mock('crypto', () => ({
+  ...(jest.requireActual('crypto') as object),
   randomUUID: jest.fn().mockReturnValue('gap-uuid-0001')
 }));
 

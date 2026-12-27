@@ -25,6 +25,7 @@ jest.mock('../../../utils/logger', () => ({
 import { CallCleanupService } from '../../../services/CallCleanupService';
 import { CallStatus, CallEndReason } from '@meeshy/shared/prisma/client';
 import { CALL_RING_GC_MS } from '@meeshy/shared/types/call-rules';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -56,8 +57,12 @@ const createMockCallService = (hasData = true) => ({
   getStaleHeartbeats: jest.fn() as MockFn,
   clearHeartbeats: jest.fn() as MockFn,
   clearRingingTimeout: jest.fn() as MockFn,
-  hasHeartbeatData: jest.fn().mockReturnValue(hasData) as MockFn, releaseActiveCallClaim: jest.fn().mockResolvedValue(undefined) as MockFn
+  hasBeaten: jest.fn().mockReturnValue(hasData) as MockFn, releaseActiveCallClaim: jest.fn().mockResolvedValue(undefined) as MockFn
 });
+
+/** Une ligne vivante entrée il y a longtemps, et un processus né bien avant : un silence de deux minutes en mémoire l'exige. */
+const liveLine = (id: string) => ({ id, participantId: id, leftAt: null, lastHeartbeatAt: null, joinedAt: new Date(Date.now() - 14_400_000) });
+const bootedLongAgo = () => new Date(Date.now() - 86_400_000);
 
 const createMockIo = () => {
   const to = jest.fn().mockReturnThis() as MockFn;
@@ -67,7 +72,7 @@ const createMockIo = () => {
   // Defaults to an empty room so existing broadcast-only tests are unaffected.
   const fetchSockets = jest.fn().mockResolvedValue([]) as MockFn;
   const inRoom = jest.fn().mockReturnValue({ fetchSockets }) as MockFn;
-  const mock = { to, emit, in: inRoom } as any;
+  const mock = withLocalRooms({ to, emit, in: inRoom }) as any;
   // Make `to(...)` return an object with `emit`
   to.mockReturnValue({ emit });
   return mock;
@@ -486,14 +491,14 @@ describe('CallCleanupService', () => {
       });
 
       it('spares an active call >2h whose in-memory heartbeats are fresh', async () => {
-        const service = new CallCleanupService(prisma as any, callService as any);
-        const longCall = makeLongCall([{ id: 'p-1', leftAt: null }]);
+        const service = new CallCleanupService(prisma as any, callService as any, bootedLongAgo());
+        const longCall = makeLongCall([liveLine('p-1')]);
 
         prisma.callSession.findMany
           .mockResolvedValueOnce([])          // tier 1
           .mockResolvedValueOnce([longCall])  // tier 3
           .mockResolvedValueOnce([]);         // heartbeat tier
-        callService.hasHeartbeatData.mockReturnValue(true);
+        callService.hasBeaten.mockReturnValue(true);
         callService.getStaleHeartbeats.mockReturnValue([]); // everyone fresh
 
         const result = await service.runCleanup();
@@ -504,14 +509,14 @@ describe('CallCleanupService', () => {
       });
 
       it('still GCs an active call >2h when ALL in-memory heartbeats are stale', async () => {
-        const service = new CallCleanupService(prisma as any, callService as any);
-        const longCall = makeLongCall([{ id: 'p-1', leftAt: null }], 'call-long-stale');
+        const service = new CallCleanupService(prisma as any, callService as any, bootedLongAgo());
+        const longCall = makeLongCall([liveLine('p-1')], 'call-long-stale');
 
         prisma.callSession.findMany
           .mockResolvedValueOnce([])
           .mockResolvedValueOnce([longCall])
           .mockResolvedValueOnce([]);
-        callService.hasHeartbeatData.mockReturnValue(true);
+        callService.hasBeaten.mockReturnValue(true);
         callService.getStaleHeartbeats.mockReturnValue(['p-1']); // 1 stale >= 1 total
 
         prisma.callSession.findUnique.mockResolvedValue({ conversationId: 'conv-1' });
@@ -531,7 +536,7 @@ describe('CallCleanupService', () => {
           .mockResolvedValueOnce([])
           .mockResolvedValueOnce([orphan])
           .mockResolvedValueOnce([]);
-        callService.hasHeartbeatData.mockReturnValue(false);
+        callService.hasBeaten.mockReturnValue(false);
 
         prisma.callSession.findUnique.mockResolvedValue({ conversationId: 'conv-1' });
         setupTransactionPassthrough(prisma);
@@ -555,7 +560,7 @@ describe('CallCleanupService', () => {
           .mockResolvedValueOnce([])
           .mockResolvedValueOnce([longCall])
           .mockResolvedValueOnce([]);
-        callService.hasHeartbeatData.mockReturnValue(false); // post-restart
+        callService.hasBeaten.mockReturnValue(false); // post-restart
 
         const result = await service.runCleanup();
 
@@ -576,7 +581,7 @@ describe('CallCleanupService', () => {
           .mockResolvedValueOnce([])
           .mockResolvedValueOnce([longCall])
           .mockResolvedValueOnce([]);
-        callService.hasHeartbeatData.mockReturnValue(false);
+        callService.hasBeaten.mockReturnValue(false);
 
         prisma.callSession.findUnique.mockResolvedValue({ conversationId: 'conv-1' });
         setupTransactionPassthrough(prisma);
@@ -624,8 +629,8 @@ describe('CallCleanupService', () => {
     });
 
     it('heartbeat timeout: force-ends when all participants stale and callService present', async () => {
-      const service = new CallCleanupService(prisma as any, callService as any);
-      const participant = { id: 'p-1', leftAt: null };
+      const service = new CallCleanupService(prisma as any, callService as any, bootedLongAgo());
+      const participant = liveLine('p-1');
       const activeCall = {
         id: 'call-hb',
         startedAt: new Date(Date.now() - 10_000),
@@ -650,9 +655,9 @@ describe('CallCleanupService', () => {
     });
 
     it('heartbeat timeout: does NOT force-end when stale < total participants', async () => {
-      const service = new CallCleanupService(prisma as any, callService as any);
-      const p1 = { id: 'p-1', leftAt: null };
-      const p2 = { id: 'p-2', leftAt: null };
+      const service = new CallCleanupService(prisma as any, callService as any, bootedLongAgo());
+      const p1 = liveLine('p-1');
+      const p2 = liveLine('p-2');
       const activeCall = {
         id: 'call-hb2',
         startedAt: new Date(Date.now() - 10_000),
@@ -677,9 +682,9 @@ describe('CallCleanupService', () => {
       // Mirrors production: server.ts constructs CallCleanupService before
       // MeeshySocketIOManager exists, then wires the shared CallService in
       // once the socket layer is up via setCallService().
-      const service = new CallCleanupService(prisma as any);
+      const service = new CallCleanupService(prisma as any, undefined, bootedLongAgo());
       service.setCallService(callService as any);
-      const participant = { id: 'p-1', leftAt: null };
+      const participant = liveLine('p-1');
       const activeCall = {
         id: 'call-hb-late',
         startedAt: new Date(Date.now() - 10_000),
@@ -718,8 +723,8 @@ describe('CallCleanupService', () => {
     });
 
     it('heartbeat errors counted in errors when forceEndCall throws', async () => {
-      const service = new CallCleanupService(prisma as any, callService as any);
-      const participant = { id: 'p-1', leftAt: null };
+      const service = new CallCleanupService(prisma as any, callService as any, bootedLongAgo());
+      const participant = liveLine('p-1');
       const activeCall = {
         id: 'call-hb-err',
         startedAt: new Date(),
@@ -1516,6 +1521,7 @@ describe('CallCleanupService', () => {
         (io.in as MockFn).mockReturnValue({ fetchSockets });
 
         await service.runCleanup();
+        await Promise.resolve().then(() => undefined);
 
         expect(io.in).toHaveBeenCalledWith('call:call-room-cleanup');
         expect(socketA.leave).toHaveBeenCalledWith('call:call-room-cleanup');

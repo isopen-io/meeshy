@@ -21,7 +21,7 @@ class FeedPostCardBodyTest {
     private fun show(post: FeedPostPresentation, onHashtag: (String) -> Unit = {}, onProfile: (String) -> Unit = {}) {
         compose.setContent {
             MeeshyTheme {
-                FeedPostCardBody(post = post, onFlagTap = {}, onOpenHashtag = onHashtag, onOpenProfile = onProfile)
+                FeedPostCardBody(post = post, onOpenHashtag = onHashtag, onOpenProfile = onProfile)
             }
         }
         compose.waitForIdle()

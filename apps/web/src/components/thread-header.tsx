@@ -4,8 +4,8 @@ import { useStore } from 'zustand/react';
 import type { ConversationReadingMode } from '@meeshy/shared/types/reading-modes';
 
 import { ActiveMembersStack } from './active-members-stack';
-import { Avatar } from './avatar';
 import { AvatarMenuTrigger } from './avatar-menu';
+import { AvatarPeekTarget, ConversationAvatar, ThreadPeekLine } from './conversation-avatar';
 import { PersonName } from './person-name';
 import { ChromeActionDisc, CHROME_ACTION_HIT_CLASS } from './chrome-action';
 import { Glyph } from './glyph';
@@ -32,6 +32,7 @@ import { sessionStore } from '@/lib/api/session';
 import { callsAvailable } from '@/lib/calls/calls-availability';
 import { avatarOf, initialsOf, peerOf, presenceKeyOf } from '@/lib/view/conversation';
 import { usePresencesOf } from '@/lib/view/use-presence';
+import { peekerNameIn } from '@/lib/view/use-peek-spoken';
 import { servedRingOf, useRingDesign } from '@/lib/profile-decor/author-ring';
 import { avatarMenuEntries } from '@/lib/view/avatar-menu';
 import { useLayerPresence } from '@/lib/view/dialog-exit';
@@ -210,6 +211,8 @@ export function ThreadHeader({
       participant: conversation.participants.find((p) => presenceKeyOf(p) === memberId),
     })),
   ]);
+  /* QUI ÉPIE (#26295) — un participant servi, sinon l'un des plus actifs : la passerelle tronque la liste. */
+  const peekerName = (userId: string) => peekerNameIn(conversation, viewerId)(userId) ?? activeMembers?.find((member) => member.id === userId)?.name;
   const memberPresence = (memberId: string) => memberPresences[memberIds.indexOf(memberId)] ?? 'offline';
   /* L'INVITÉ SANS COMPTE LIT SON FIL EN FOCUS (#10100) : aucun retour vers une
      liste qu'il n'a pas, et la place libérée dit où il est — le nom, comme
@@ -238,6 +241,11 @@ export function ThreadHeader({
     username: sessionIsGuest ? undefined : peer?.user?.username,
     storyRing: sessionIsGuest ? undefined : peerRing,
     details: details !== undefined,
+    /* En direct, on y est déjà ; et l'en-tête ne porte aucune porte « écrire »
+       (ses deux `AvatarMenuTrigger` n'ont pas de `onWrite`) : l'entrée se tait
+       dans les deux cas, au lieu de refermer le menu sur un geste mort. */
+    isDirect: !group,
+    hasWriteDoor: false,
   });
   /* SUR ORDINATEUR, L'EN-TÊTE N'A PLUS À CHOISIR (#10101). Le repli est une
      économie de TÉLÉPHONE : à 390 px, l'identité et les actions ne tiennent
@@ -436,6 +444,7 @@ export function ThreadHeader({
                 </span>
               ) : null}
             </h1>
+            <ThreadPeekLine conversationId={conversation.id} language={interfaceLanguage} nameOf={peekerName} />
             {/* `--color-ios-ink` et non `-ink-2` (#6308) : l'encre secondaire, semi-
                 transparente (`color-mix(in srgb, #4338ca 80%, transparent)` en clair),
                 posée sur cette bande DE VERRE au pire cas (flou désactivé, #6124/D-51)
@@ -581,7 +590,7 @@ export function ThreadHeader({
             data-thread-header-compact-avatar=""
             className="flex shrink-0"
           >
-            <Avatar initials={initialsOf(title)} color={accent} size={44} {...(photo === undefined ? {} : { src: photo })} {...peerSignals} />
+            <ConversationAvatar conversationId={conversation.id} initials={initialsOf(title)} color={accent} size={44} {...(photo === undefined ? {} : { src: photo })} {...peerSignals} />
           </button>
         ) : (
         <AvatarMenuTrigger entries={identityMenu} name={title} onOpenDetails={details}>
@@ -592,7 +601,8 @@ export function ThreadHeader({
               (#8821), l'en-tête n'a rien à déplier. */}
           {avatarDoor.kind === 'profile' ? (
             <span className="flex shrink-0" data-thread-avatar-door="profile">
-              <Avatar
+              <ConversationAvatar
+                conversationId={conversation.id}
                 initials={initialsOf(title)}
                 color={accent}
                 size={44}
@@ -622,7 +632,8 @@ export function ThreadHeader({
                   viewerId)` était déjà appelé À LA LIGNE SUIVANTE pour la
                   présence : la donnée arrivait jusqu'ici et l'en-tête de CHAQUE
                   conversation rendait des initiales. */}
-              <Avatar
+              <ConversationAvatar
+                conversationId={conversation.id}
                 initials={initialsOf(title)}
                 color={accent}
                 size={44}
@@ -633,6 +644,7 @@ export function ThreadHeader({
           )}
         </AvatarMenuTrigger>
         )}
+        <AvatarPeekTarget conversation={conversation} viewerId={viewerId} size={44} language={interfaceLanguage} nameOf={peekerName} />
         {showsFlame && onDismissFlame !== undefined ? (
           <HeaderFlame snapshot={engagement} replay={flameReplay} onDismiss={onDismissFlame} />
         ) : null}

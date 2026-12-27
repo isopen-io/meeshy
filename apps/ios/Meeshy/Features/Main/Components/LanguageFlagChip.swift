@@ -260,49 +260,6 @@ struct LanguageFlagChip: View {
     }
 }
 
-/// **La pastille « translate » qui accompagne la rangée de drapeaux.**
-///
-/// Elle existe sous deux formes, et le dépôt les mélangeait : sur une
-/// publication elle OUVRE la liste des langues ; partout ailleurs elle ne fait
-/// qu'annoncer « ce contenu est traduit », doublant une information que les
-/// drapeaux voisins portent déjà.
-///
-/// Deux des copies décoratives oubliaient `accessibilityHidden` — VoiceOver
-/// s'arrêtait alors sur une image sans nom au milieu d'une ligne d'entête. La
-/// forme le dit maintenant : **pas d'action ⇒ pas d'élément d'accessibilité.**
-struct TranslationsBadge: View {
-    var metrics: LanguageFlagChip.Metrics = .standard
-    /// `nil` ⇒ pastille purement décorative, retirée de l'arbre
-    /// d'accessibilité.
-    var action: (() -> Void)?
-
-    var body: some View {
-        if let action {
-            Button {
-                action()
-            } label: {
-                glyph
-                    .frame(minWidth: metrics.hitSide, minHeight: metrics.hitSide)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "a11y.post.translations",
-                                       defaultValue: "Traductions", bundle: .main))
-            .accessibilityHint(String(localized: "a11y.post.translations.hint",
-                                      defaultValue: "Affiche les langues disponibles",
-                                      bundle: .main))
-        } else {
-            glyph.accessibilityHidden(true)
-        }
-    }
-
-    private var glyph: some View {
-        Image(systemName: "translate")
-            .font(metrics.flagFont(isActive: false).weight(.medium))
-            .foregroundStyle(MeeshyColors.indigo400)
-    }
-}
-
 // MARK: - Le VOCABULAIRE, pour les sites qui ne peuvent pas prendre la VUE
 
 /// **Une source unique de CONTRÔLE a deux moitiés : la vue et le vocabulaire.**

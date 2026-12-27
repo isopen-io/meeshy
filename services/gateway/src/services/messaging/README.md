@@ -10,8 +10,7 @@ The MessagingService has been refactored from a monolithic 1,315-line file into 
 src/services/messaging/
 ├── MessagingService.ts       # Orchestrator (357 lines)
 ├── MessageValidator.ts       # Validation logic (315 lines)
-├── MessageProcessor.ts       # Processing logic (629 lines)
-└── index.ts                  # Public exports (8 lines)
+└── MessageProcessor.ts       # Processing logic (629 lines)
 ```
 
 **Total: 1,309 lines** (vs 1,315 original)
@@ -83,17 +82,7 @@ All modules use strict TypeScript types from `@meeshy/shared/types`:
 - `MessagePermissionResult`
 - `AuthenticationContext`
 
-### 3. Selective Exports
-Only the main service classes are exported via `index.ts`. Internal implementation details remain encapsulated.
-
-```typescript
-// index.ts
-export { MessagingService } from './MessagingService';
-export { MessageValidator } from './MessageValidator';
-export { MessageProcessor } from './MessageProcessor';
-```
-
-### 4. Backward Compatibility
+### 3. Backward Compatibility
 The original `src/services/MessagingService.ts` now re-exports the modular service, maintaining compatibility with all existing imports:
 
 ```typescript
@@ -107,8 +96,6 @@ export { MessagingService } from './messaging/MessagingService';
 Import from the messaging module directly:
 
 ```typescript
-import { MessagingService } from './services/messaging';
-// or
 import { MessagingService } from './services/messaging/MessagingService';
 ```
 
