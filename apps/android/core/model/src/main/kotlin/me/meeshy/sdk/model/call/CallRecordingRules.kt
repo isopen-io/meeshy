@@ -251,6 +251,12 @@ object CallRecordingRules {
         )
     }
 
+    /** La conversation est déjà connue chiffrée de bout en bout : rien ne se capte, et on le dit. */
+    fun captureRefusedEndToEnd(state: CallRecordingState): CallRecordingReduction {
+        val abandoned = captureFailed(state)
+        return abandoned.copy(state = refusedEndToEnd(abandoned.state))
+    }
+
     /** L'arrêt de MA demande se garde en mémoire ; celui de la demande d'un autre, jamais : s'il enregistre, ça se voit. */
     private fun withdrawnWithMine(state: CallRecordingState, recordingId: String): Set<String> {
         val mine = when (val phase = state.phase) {
