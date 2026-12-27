@@ -297,6 +297,17 @@ final class RenderedScreen {
         labels.contains { $0.contains(fragment) }
     }
 
+    /// Attend que l'écran remplisse `condition`, au plus `borne` secondes, en laissant tourner les tâches de l'acteur principal.
+    /// Une feuille qui s'ouvre ou se ferme prend le temps de la machine : un délai fixe échoue sur un Mac chargé.
+    func waitUntil(borne: TimeInterval = 10, _ condition: @MainActor () -> Bool) async -> Bool {
+        let echeance = Date().addingTimeInterval(borne)
+        while Date() < echeance {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return condition()
+    }
+
     /// Active le premier élément posé qui ANNONCE exactement ce libellé, comme
     /// le double toucher de VoiceOver : le bouton joue son action, sans
     /// coordonnées d'écran. `false` si rien ne l'annonce avant `borne`.
