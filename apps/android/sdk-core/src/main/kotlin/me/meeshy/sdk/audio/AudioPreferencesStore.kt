@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import me.meeshy.sdk.model.AudioPreferences
@@ -25,6 +26,9 @@ public interface AudioPreferencesStore {
     public val preferences: StateFlow<AudioPreferences>
 
     public suspend fun setPreferences(preferences: AudioPreferences)
+
+    /** Le bloc PERSISTÉ, en attendant la première lecture du disque ; un magasin sans disque rend [preferences]. */
+    public suspend fun awaitHydrated(): AudioPreferences = preferences.value
 }
 
 /** Magasin volatil — tests et aperçus. */
@@ -53,6 +57,9 @@ public class DataStoreAudioPreferencesStore(
     override suspend fun setPreferences(preferences: AudioPreferences) {
         dataStore.edit { prefs -> prefs[KEY] = preferences.storageValue }
     }
+
+    override suspend fun awaitHydrated(): AudioPreferences =
+        audioPreferencesFromStorage(dataStore.data.first()[KEY])
 
     private companion object {
         private val KEY = stringPreferencesKey("audio_preferences")
