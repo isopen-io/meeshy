@@ -42,6 +42,19 @@ final class APIRequestPipelineTests: XCTestCase {
         XCTAssertEqual(try APIRequestBuilder.url(urlString: base, queryItems: nil).absoluteString, base)
     }
 
+    /// Une adresse passée en paramètre arrive telle quelle : « + » y est un caractère, jamais une espace (#26656).
+    func test_url_plusInAQueryValue_isEscapedSoTheServerReadsItBack() throws {
+        let items = [URLQueryItem(name: "url", value: "https://exemple.org/?q=a+b&page=2")]
+
+        let url = try APIRequestBuilder.url(urlString: "https://x.test/api/v1/link-preview", queryItems: items)
+
+        let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        let query = try XCTUnwrap(components.percentEncodedQuery)
+        XCTAssertFalse(query.contains("+"))
+        XCTAssertTrue(query.contains("a%2Bb"))
+        XCTAssertEqual(components.queryItems, items, "la valeur se relit telle quelle")
+    }
+
     func test_url_withEmptyPathSegment_throwsInvalidURL() {
         XCTAssertThrowsError(
             try APIRequestBuilder.url(urlString: "https://x/api/v1/conversations//messages", queryItems: nil)

@@ -23,6 +23,8 @@ enum APIRequestBuilder {
         }
         if let queryItems, !queryItems.isEmpty {
             components.queryItems = queryItems
+            // `URLComponents` laisse le « + » tel quel, et un serveur le lit comme une espace (#26656).
+            components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         }
         guard let url = components.url else {
             throw MeeshyError.server(statusCode: 0, message: "URL invalide")

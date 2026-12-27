@@ -11,6 +11,8 @@ struct LinkPreviewCard: View {
     let urlString: String
     let accentColor: String
     let isDark: Bool
+    /// Qui lit la page : sans réponse de l'hôte, l'appareil (#26656).
+    var reading: LinkPreviewReading = .onDevice
 
     // NOT an `@ObservedObject`: observing the store's global `@Published cache`
     // made EVERY link card in the conversation re-evaluate its body whenever
@@ -75,7 +77,7 @@ struct LinkPreviewCard: View {
         // message). The store returns cached/known-failed data instantly; a real
         // network fetch happens at most once per URL across the conversation.
         .task(id: urlString) {
-            metadata = await store.resolvedMetadata(for: urlString)
+            metadata = await store.resolvedMetadata(for: urlString, reading: reading)
             didResolve = true
         }
         .sheet(isPresented: $showSafari) {
