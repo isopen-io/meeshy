@@ -99,6 +99,18 @@
           "iosKey": "kit.translation_sheet.configure_voice",
           "androidName": "kit_translation_sheet_configure_voice",
           "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_sheet.setting_conversation",
+          "androidName": "kit_translation_sheet_setting_conversation",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_sheet.setting_account",
+          "androidName": "kit_translation_sheet_setting_account",
+          "status": "adopted"
         }
       ]
     }

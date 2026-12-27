@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.translation.TranslationDisplay.Setting
 import me.meeshy.sdk.translation.TranslationEngineDecision
 import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.translation.TranslationSheetLaw
@@ -40,6 +41,7 @@ class MeeshyTranslationSheetTest {
         requests: List<TranslationSheetLaw.Request> = emptyList(),
         engine: TranslationEngineDecision = TranslationEngineDecision.Meeshy,
         transcript: TranslationSheetLaw.Transcript = TranslationSheetLaw.Transcript.NONE,
+        setting: TranslationSheetLaw.SettingContext? = null,
     ) = TranslationSheetLaw.Input(
         originalLanguage = "es",
         displayedLanguage = displayed,
@@ -50,6 +52,7 @@ class MeeshyTranslationSheetTest {
         supportedLanguages = listOf("fr", "en", "es", "de", "ar"),
         engine = engine,
         transcript = transcript,
+        setting = setting,
     )
 
     private fun show(input: TranslationSheetLaw.Input?) = compose.setContent {
@@ -61,12 +64,33 @@ class MeeshyTranslationSheetTest {
                     request = { calls += "demander $it" },
                     transcribe = { calls += "transcrire" },
                     report = { calls += "signaler" },
+                    changeSetting = { calls += "régler ${it.writes}" },
                 ),
             )
         }
     }
 
     private fun press(description: String) = compose.onNodeWithContentDescription(description).performSemanticsAction(SemanticsActions.OnClick)
+
+    @Test
+    fun `#26428 sous un message, l'interrupteur traduit toute la conversation d'un toucher`() {
+        show(input(setting = TranslationSheetLaw.SettingContext.Conversation(Setting.UNSET, Setting.UNSET, hasAccount = true)))
+        press("Toujours traduire cette conversation")
+        assertThat(calls).containsExactly("régler translated")
+    }
+
+    @Test
+    fun `#26428 sous un post, l'interrupteur nomme la langue et s'eteint d'un toucher`() {
+        show(input(setting = TranslationSheetLaw.SettingContext.Account(Setting.TRANSLATED, hasAccount = true)))
+        press("Traduire automatiquement en français")
+        assertThat(calls).containsExactly("régler original")
+    }
+
+    @Test
+    fun `#26428 sans compte, rien ne se regle`() {
+        show(input(setting = TranslationSheetLaw.SettingContext.Conversation(Setting.UNSET, Setting.UNSET, hasAccount = false)))
+        compose.onNodeWithContentDescription("Toujours traduire cette conversation").assertDoesNotExist()
+    }
 
     @Test
     fun `une langue proposee se demande, sans titre vide`() {

@@ -31,6 +31,7 @@ import me.meeshy.sdk.model.composer.PendingAttachment
 import me.meeshy.sdk.model.composer.PendingAttachmentsState
 import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.model.selection.MessageSelection
+import me.meeshy.sdk.translation.TranslationSheetLaw
 import me.meeshy.sdk.translation.TranslationSuite
 
 /**
@@ -336,6 +337,7 @@ internal class ChatHostActions(
     val addReactionFromDetails: (String, String) -> Unit,
     val dismissReport: () -> Unit,
     val closeTranslationSheet: () -> Unit = {},
+    val changeTranslationSetting: (TranslationSheetLaw.Setting) -> Unit = {},
     val incorrectTranslationReport: (String) -> (() -> Unit)? = { null },
     val dismissEmojiPicker: () -> Unit,
     val closeReactionDetails: () -> Unit,
@@ -513,6 +515,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     addReactionFromDetails = this::addReactionFromDetails,
     dismissReport = this::dismissReport,
     closeTranslationSheet = translation::closeSheet,
+    changeTranslationSetting = translation::changeSetting,
     incorrectTranslationReport = translation::incorrectReport,
     dismissEmojiPicker = this::dismissEmojiPicker,
     closeReactionDetails = this::closeReactionDetails,

@@ -25,6 +25,9 @@ internal object ChatGroupBearers {
         return members.filter { it.id == about }
     }
 
+    /** Les messages de la suite qui contient [messageId], dans l'ordre ; vide hors fenêtre. */
+    fun suiteOf(bubbles: List<BubbleContent>, messageId: String): List<String> = runOf(bubbles, messageId).map { it.messageId }
+
     private fun runOf(bubbles: List<BubbleContent>, messageId: String): List<BubbleContent> =
         runs(bubbles).firstOrNull { run -> run.any { it.messageId == messageId } }.orEmpty()
 

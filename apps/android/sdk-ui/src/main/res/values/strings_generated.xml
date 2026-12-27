@@ -348,6 +348,8 @@
     <string name="kit_translation_pill_reported">Thanks, it’s reported. Your text is not sent.</string>
     <string name="kit_translation_pill_see">View</string>
     <string name="kit_translation_sheet_configure_voice">Set up my voice</string>
+    <string name="kit_translation_sheet_setting_account">Automatically translate into %1$s</string>
+    <string name="kit_translation_sheet_setting_conversation">Always translate this conversation</string>
     <string name="lentille_mode_menu_selected">selected</string>
     <string name="listening_category_browsing">Browsing</string>
     <string name="listening_category_music">Listening to music</string>

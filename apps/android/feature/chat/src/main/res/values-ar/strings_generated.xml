@@ -425,6 +425,9 @@
     <string name="conversation_stats_type_text">نص</string>
     <string name="conversation_stats_type_video">مقاطع الفيديو</string>
     <string name="conversation_stats_words">الكلمات</string>
+    <string name="conversation_translation_offer_activate">تفعيل</string>
+    <string name="conversation_translation_offer_active">هذه المحادثة مترجمة</string>
+    <string name="conversation_translation_offer_undo">تراجع</string>
     <string name="dashboard_health">الصحة</string>
     <string name="dashboard_period_all">منذ البداية</string>
     <string name="dashboard_period_month">آخر 30 يومًا</string>

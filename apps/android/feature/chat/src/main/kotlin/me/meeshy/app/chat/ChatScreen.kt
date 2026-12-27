@@ -238,6 +238,7 @@ fun ChatScreen(
         LocalChatSignalClearance provides signalClearance,
         LocalChatVoicePlayback provides voicePlayback,
         LocalChatTranscriptionRequests provides transcriptionRequests,
+        LocalChatTranslationVisit provides viewModel.translation.visit,
         LocalChatPolls provides remember(viewModel) { viewModel.controllers.find<ChatPollController>() },
         LocalChatKernelKeep provides remember(viewModel) { viewModel.controllers.find<ChatKernelKeepController>() },
         LocalBubbleSkin provides remember(appearance.personalAccentHex) { BubbleSkin.of(appearance.personalAccentHex) },
