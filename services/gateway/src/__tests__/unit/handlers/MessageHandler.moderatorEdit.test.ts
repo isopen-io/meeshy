@@ -181,7 +181,6 @@ function setup(editor: { readonly id: string; readonly participantId: string }, 
     attachmentService: {} as any,
     readStatusService: {} as any,
     privacyPreferencesService: {} as any,
-    agentClient: null,
     deliveryQueue: null,
   };
   const socket: any = { id: 'socket-1', emit: jest.fn(), broadcast: { to: () => ({ emit: jest.fn() }), emit: jest.fn() } };

@@ -21,9 +21,12 @@
  *   série qui distingue un proche d'une connaissance neuve. Fail-closed : une
  *   source absente ne compte pas.
  *
+ * - **L'agent Meeshy n'est pas quelqu'un** (#24284) : lui écrire ne rapproche de personne.
+ *
  * Le contenu n'entre jamais ici : la signature ne le porte pas.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { isOfficialAgentAccount } from '@meeshy/shared/utils/official-agent';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { isEndToEndMode } from '../conversations/encryptionRegime.js';
 import { notePairInteraction, type PairInteractionDb } from './pairInteractionRecorder.js';
@@ -49,7 +52,12 @@ export type MessageInteraction = {
   readonly at?: Date;
 };
 
-type InteractionParticipant = { userId: string | null; messageRequestAt?: Date | null; messageRequestFromId?: string | null };
+type InteractionParticipant = {
+  userId: string | null;
+  messageRequestAt?: Date | null;
+  messageRequestFromId?: string | null;
+  user?: { username: string; role: string } | null;
+};
 
 type InteractionConversation = { type: string; participants: ReadonlyArray<InteractionParticipant> };
 
@@ -67,7 +75,7 @@ async function readConversation(db: MessageInteractionDb, conversationId: string
   if (!conversation) return null;
   const participants = await db.participant.findMany({
     where: { conversationId, isActive: true, type: 'user', userId: conversation.type === 'direct' ? { not: null } : sender },
-    select: { userId: true, messageRequestAt: true, messageRequestFromId: true },
+    select: { userId: true, messageRequestAt: true, messageRequestFromId: true, user: { select: { username: true, role: true } } },
   });
   return { type: conversation.type, participants };
 }
@@ -99,13 +107,14 @@ const isVoiceMessage = (interaction: MessageInteraction): boolean =>
 
 const recipients = (
   interaction: MessageInteraction,
-  conversation: { type: string; participants: ReadonlyArray<{ userId: string | null }> },
+  conversation: InteractionConversation,
   sender: string,
 ): ReadonlyArray<{ otherId: string; nature: 'message' | 'audio' | 'storyReply' | 'mention' }> => {
   const nature: 'message' | 'audio' | 'storyReply' =
     isVoiceMessage(interaction) ? 'audio' : interaction.isStoryReply ? 'storyReply' : 'message';
   if (conversation.type === 'direct') {
     return conversation.participants
+      .filter((p) => !isOfficialAgentAccount(p.user))
       .map((p) => p.userId)
       .filter((id): id is string => Boolean(id) && id !== sender)
       .map((otherId) => ({ otherId, nature }));

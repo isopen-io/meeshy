@@ -280,7 +280,7 @@ struct RiverBubbleView: View, Equatable {
     /// N'EN FAIT PLUS PARTIE (§7ter A.5).
     private var messageBox: some View {
         VStack(alignment: .leading, spacing: RiverMetrics.Bubble.baseGap) {
-            if content.isBring { BubbleBringIndicator(isDark: isDark).equatable() }
+            MessageOriginLabels(isBring: content.isBring, isAgentGenerated: content.isAgentGenerated, isDark: isDark).equatable()
             // **#5058 — le badge de transfert, enfin.** La rivière était le seul
             // des quatre modes à n'en afficher AUCUN : pas un repli dégradé
             // comme la rangée plate, une absence. `BubbleForwardedIndicator`
@@ -665,7 +665,7 @@ struct RiverBubbleView: View, Equatable {
     private var accessibilityLabel: AttributedString {
         var parts = SpokenLabel()
         parts.append(content.senderDisplayName)
-        if content.isBring { parts.append(BringMarkPresentation.word) }
+        parts.append(contentsOf: MessageOriginLabels.spoken(isBring: content.isBring, isAgentGenerated: content.isAgentGenerated))
         if content.withholdsText {
             parts.append(content.spokenBody)
         } else {

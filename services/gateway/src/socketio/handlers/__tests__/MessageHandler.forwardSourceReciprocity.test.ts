@@ -195,7 +195,6 @@ function makeDeps({ optedOut = [], participantsFail = false }: Options) {
     connectedUsers: new Map<string, any>(),
     socketToUser: new Map<string, string>(),
     stats: { messages_processed: 0, errors: 0 },
-    agentClient: null,
     attachmentService: { getAttachment: jest.fn(), getAttachmentsByIds: jest.fn<any>().mockResolvedValue([]) } as any,
     readStatusService: {
       measureUnreadCountsForParticipants: jest.fn<any>().mockResolvedValue({ counts: new Map(), complete: true }),

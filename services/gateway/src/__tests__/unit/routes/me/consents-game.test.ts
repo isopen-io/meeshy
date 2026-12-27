@@ -12,6 +12,7 @@ import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 import { CONSENT_PURPOSES, CONSENT_POLICY_VERSION, meConsentsRoutes } from '../../../../routes/me/consents';
 import { fakeGameDb, seedUser, USER, type FakeGameDb } from '../../../../services/game/__tests__/fakeGameDb';
+import { setOfficialAgentHost } from '../../../../services/official-agent/host';
 
 jest.mock('../../../../utils/logger', () => ({ logError: jest.fn() }));
 jest.mock('../../../../utils/logger-enhanced', () => ({
@@ -120,6 +121,26 @@ describe('GET /me/consents — le consentement de jeu à côté, jamais dedans',
     const after = (await app.inject({ method: 'GET', url: '/api/v1/me/consents' })).json().data;
     expect(after.consents).toHaveLength(5);
     expect(after.gameConsents[0]).toMatchObject({ purpose: 'public-league', granted: true });
+    await app.close();
+  });
+
+  it('sert l’accord de l’agent (#24284) à côté lui aussi ; il ne s’écrit que par /me/agent', async () => {
+    const db = fakeGameDb();
+    seedUser(db, ELIGIBLE);
+    const app = await buildApp(db);
+    const agentConsents = async () => (await app.inject({ method: 'GET', url: '/api/v1/me/consents' })).json().data.agentConsents;
+    expect(await agentConsents()).toEqual([expect.objectContaining({ purpose: 'ai-agent', granted: false })]);
+
+    const written = await app.inject({ method: 'PUT', url: '/api/v1/me/consents/ai-agent', payload: { granted: true, policyVersion: CONSENT_POLICY_VERSION } });
+    expect(written.statusCode).toBe(400);
+    expect(db.user.rows[0]!.aiAgentConsentAt ?? null).toBeNull();
+
+    Object.assign(db.user.rows[0]!, { aiAgentConsentAt: new Date('2026-12-26T12:00:00Z'), aiAgentConsentVersion: `${CONSENT_POLICY_VERSION}:anthropic` });
+    expect(await agentConsents()).toEqual([expect.objectContaining({ purpose: 'ai-agent', granted: true, grantedAt: '2026-12-26T12:00:00.000Z' })]);
+
+    setOfficialAgentHost({ availability: async () => ({ state: 'ready', provider: 'openai' }) } as never);
+    expect(await agentConsents()).toEqual([expect.objectContaining({ granted: false, policyVersion: `${CONSENT_POLICY_VERSION}:openai` })]);
+    setOfficialAgentHost(null);
     await app.close();
   });
 });

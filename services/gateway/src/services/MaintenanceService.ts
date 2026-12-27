@@ -26,6 +26,9 @@ import { communityMemberAnnouncerOverIO } from './community-member-broadcast';
 import { cleanupExpiredData as sweepExpiredData, type ShareLinkRevocationLive } from './cleanupExpiredData';
 import { guardedInterval } from '../utils/guarded-timer';
 import { cutTogetherWhere } from './together/togetherDeps';
+import { forgetExchange } from './official-agent/forgetExchange';
+import { getOfficialAgentHost } from './official-agent/host';
+import { getSharedNotificationService } from './notifications/notification-service-registry';
 
 export class MaintenanceService {
   private prisma: PrismaClient;
@@ -775,6 +778,22 @@ export class MaintenanceService {
   }
 
   /**
+   * #24284 — l'échange avec l'agent n'a pas d'autre lecteur que ce compte : il s'EFFACE, là où les
+   * conversations partagées s'anonymisent. Avant les messages : après, plus rien ne dirait lesquels.
+   */
+  private forgetAgentExchangeOfExpiredAccount(userId: string): Promise<void> {
+    return this.bestEffortDeletionStep(userId, 'Agent exchange erasure', () => forgetExchange({
+      prisma: this.prisma,
+      io: this.shareLinkRevocationLive?.resolveIO?.() ?? undefined,
+      manager: undefined,
+      announcer: getSharedNotificationService(),
+      attachments: this.attachmentService,
+      answering: getOfficialAgentHost()?.assistant ?? null,
+      report: (message, error) => logger.warn(`[DELETION] ${message} user=${userId}`, error),
+    }, userId));
+  }
+
+  /**
    * `privacy.json` promet, à la fin de la grâce : « les messages dans les
    * conversations partagées sont anonymisés » — une exception NOMMÉE à
    * « suppression définitive de toutes vos données personnelles », pas une
@@ -880,6 +899,7 @@ export class MaintenanceService {
             expiredCount++;
             // #23314 — les deux audiences AVANT l'effacement des liens, l'annonce APRÈS l'anonymisation.
             const announceAnonymizedIdentity = await this.prepareAnonymizedIdentityAnnounce(req.userId);
+            await this.forgetAgentExchangeOfExpiredAccount(req.userId);
             await this.purgeIsolatedDataOfExpiredAccount(req.userId);
             await this.purgeMessagesOfDeletedAccount(req.userId);
             await this.purgeMediaOfExpiredAccount(req.userId);

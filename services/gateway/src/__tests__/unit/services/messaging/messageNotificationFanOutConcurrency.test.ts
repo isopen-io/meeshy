@@ -116,6 +116,31 @@ describe('notifyMessageRecipients — un éventail BORNÉ (#10819)', () => {
     expect(summaries).toEqual([{ mentions: 0, regular: 370, reply: false }]);
   });
 
+  it('l’agent Meeshy n’est jamais notifié ; un homonyme sans son rôle l’est (#24284)', async () => {
+    const { state, service } = trackingService(async (id) => ({ id }));
+    const base = makePrisma([]);
+    base.conversation.findUnique.mockResolvedValue({
+      title: null,
+      type: 'direct',
+      participants: [
+        { userId: SENDER_USER_ID, user: { username: 'alice', role: 'USER' } },
+        { userId: 'agent', user: { username: 'meeshy_ia', role: 'AGENT', isActive: true, deletedAt: null } },
+        { userId: 'homonym', user: { username: 'meeshy_ia', role: 'USER', isActive: true, deletedAt: null } },
+      ],
+    });
+
+    await notifyMessageRecipients({
+      prisma: base as any,
+      notificationService: service,
+      message,
+      senderParticipantId: SENDER_PART_ID,
+      conversationId: CONV_ID,
+      processedContent: 'bonjour',
+    });
+
+    expect(state.recipients).toEqual(['homonym']);
+  });
+
   // #26453 — la conversation et ce qu'on sait de chacun se lisaient une fois PAR
   // destinataire : 1 180 lectures identiques ou groupables pour 300 membres.
   it('remet à chaque création la conversation déjà lue et le contexte lu en lot', async () => {

@@ -68,6 +68,7 @@ import { confirmSalonEntry } from '../conversations/salonEntryConfirmation';
 import { legacyMemberRole } from './legacyMemberRole';
 import { newMemberRefusal } from '../conversations/newMemberAdmission';
 import { cutClearTalkieOnEndToEndReturn, pairsSealedBeforeReturn } from '../conversations/endToEndReturnTalkieCut';
+import { askOfficialAssistant, engagementBetweenPeople } from '../official-agent/host';
 import { settleReplayedRow } from './writtenRegimeSettlement';
 import { admissionReadFailed, isRetryableMessageWrite, MESSAGE_SEND_RETRY_AFTER_SECONDS } from './retryableWrite';
 
@@ -707,7 +708,7 @@ export class MessagingService {
     runMessagePostSaveEffects({
       prisma: this.prisma,
       translationService: this.translationService,
-      engagementService: bringLink?.direction === 'sent' ? null : this.engagementService,
+      engagementService: bringLink?.direction === 'sent' ? null : engagementBetweenPeople(this.engagementService, conversationId),
       startedGroupAnnouncer: this.startedGroups,
       message: {
         id: message.id,
@@ -727,6 +728,7 @@ export class MessagingService {
       onError: (effect, err) =>
         logger.error(`post-save ${effect} failed`, err as Error)
     });
+    if (!bringLink) askOfficialAssistant({ conversationId, messageId: message.id, authorUserId: saved.sender?.userId ?? null, messageSource: message.messageSource });
 
     // G-8 (#7347) — l'arriéré que la réponse marque lu se DIT à la
     // conversation, message par message (`announceSenderBacklogRead`).
