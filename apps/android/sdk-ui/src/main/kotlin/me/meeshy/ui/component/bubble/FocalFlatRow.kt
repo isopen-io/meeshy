@@ -587,7 +587,7 @@ private fun FlatBottomLine(
     val onShowLanguage = callbacks.onShowGroupLanguage ?: callbacks.onShowLanguage
     val mark: @Composable () -> Unit = {
         if (!groupTranslation.isGone && onShowLanguage != null) {
-            GroupTranslation(groupTranslation, onShowLanguage, callbacks.onTranslateGroup ?: callbacks.onTranslate)
+            GroupTranslation(groupTranslation, content.listensToTranslation, onShowLanguage, callbacks.onTranslateGroup ?: callbacks.onTranslate)
         }
     }
     val reactions: @Composable () -> Unit = {
@@ -627,7 +627,12 @@ private fun FlatBottomLine(
  * 40 premiers % de la pose et paraît sur les 40 derniers, en fondu seul — aucune taille ne s'anime.
  */
 @Composable
-private fun GroupTranslation(presence: HeldPresence<TranslationAction>, onShowLanguage: (String?) -> Unit, onExplore: (() -> Unit)?) {
+private fun GroupTranslation(
+    presence: HeldPresence<TranslationAction>,
+    listens: Boolean,
+    onShowLanguage: (String?) -> Unit,
+    onExplore: (() -> Unit)?,
+) {
     val reduce = LocalReduceMotion.current
     AnimatedVisibility(
         visibleState = presence.visibleState,
@@ -649,6 +654,7 @@ private fun GroupTranslation(presence: HeldPresence<TranslationAction>, onShowLa
             onToggle = onShowLanguage,
             tint = MeeshyTheme.tokens.textSecondary,
             onExplore = onExplore,
+            listens = listens,
         )
     }
 }

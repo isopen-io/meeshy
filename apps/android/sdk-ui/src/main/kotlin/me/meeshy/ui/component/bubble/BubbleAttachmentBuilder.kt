@@ -226,6 +226,7 @@ internal object BubbleAttachmentBuilder {
             transcriptionLanguage = voice.textLanguage,
             isTranscriptionTranslated = voice.isTranslated,
             isAudioTranslated = translatedAudio != null,
+            isVoiceCloned = translatedAudio?.isCloned == true,
             audioLanguage = translatedAudio?.language ?: voice.textLanguage,
             transcriptionSegments = servedSegments(attachment, voice),
             lastPlayPositionMs = attachment.currentUserConsumption?.lastPlayPositionMs,

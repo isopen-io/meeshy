@@ -69,6 +69,9 @@
     <string name="audio_trim_play">Écouter la sélection</string>
     <string name="audio_trim_stop">Arrêter</string>
     <string name="audio_trim_strip">Bande de rognage</string>
+    <string name="audio_voice_cloned">Voix clonée, en %1$s</string>
+    <string name="audio_voice_cloned_of">Voix clonée de %1$s, en %2$s</string>
+    <string name="audio_voice_synthetic">Voix de synthèse, en %1$s</string>
     <string name="auth_password_strength_excellent">Excellent</string>
     <string name="auth_password_strength_good">Bon</string>
     <string name="auth_password_strength_medium">Moyen</string>
@@ -337,6 +340,8 @@
     <string name="kit_progress_ring_countdown_minutes">reste %1$d min</string>
     <string name="kit_progress_ring_countdown_over">terminé</string>
     <string name="kit_translation_mark_explore">Explorer les langues</string>
+    <string name="kit_translation_mark_listen_in">Écouter en %1$s</string>
+    <string name="kit_translation_mark_listen_original">Écouter l\'original</string>
     <string name="kit_translation_mark_pending">Traduction en cours…</string>
     <string name="kit_translation_mark_retry">Réessayer</string>
     <string name="kit_translation_mark_see_in">Voir en %1$s</string>

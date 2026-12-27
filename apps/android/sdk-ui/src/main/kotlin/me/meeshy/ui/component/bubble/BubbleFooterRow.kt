@@ -230,6 +230,7 @@ private fun BubbleFooterMark(content: BubbleContent, onColor: Color, metaColor: 
         tint = metaColor,
         statusInk = onColor.takeIf { content.isOutgoing },
         onExplore = onTranslate,
+        listens = content.listensToTranslation,
     )
 }
 

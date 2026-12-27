@@ -61,6 +61,8 @@ internal data class FocalChipsBandState(
     val timestampLabel: String,
     /** Le message élu : ce que `ReactionAnimationGate` connaît pour faire trembler une réaction posée à l'instant. */
     val messageId: String = "",
+    /** Ce que le geste de traduction donne s'écoute (#26429). */
+    val listensToTranslation: Boolean = false,
 )
 
 @Immutable
@@ -157,6 +159,7 @@ internal fun FocalChipsBand(
                 onToggle = { language -> haptics.light(); onShowLanguage(language) },
                 tint = accent,
                 onExplore = actions.onTranslationDetail?.let { go -> { haptics.medium(); go() } },
+                listens = state.listensToTranslation,
             )
         }
     }
