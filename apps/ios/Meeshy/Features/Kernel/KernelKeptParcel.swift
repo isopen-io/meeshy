@@ -173,6 +173,8 @@ nonisolated enum KernelExitFile {
 enum KernelKeptPreparation {
     case ready(KernelKeptParcel)
     case refused(String)
+    /// Rien n'est lu, donc rien n'est gardé : relire peut suffire.
+    case unread(String)
 }
 
 /// Fige un message puis lit ses fichiers (#26055) : tous, ou aucun. Un fichier déjà sur l'appareil ne se retélécharge pas.
@@ -182,6 +184,11 @@ enum KernelKeptPreparer {
                         isOnDevice: (String) -> Bool = KernelKeptPreparer.isOnDevice,
                         recheck: @escaping @MainActor () async -> KernelKeptRefusal?) async -> KernelKeptPreparation {
         if let refusal = await recheck() { return .refused(KernelKeptCopy.refusal(refusal)) }
+        var source = source
+        if source.lacksPoll {
+            guard let poll = await source.readPoll(), !poll.results.options.isEmpty else { return .unread(PollCardCopy.unavailable) }
+            source.poll = poll
+        }
         var (message, requests) = KernelKeptComposer.compose(source, isOnDevice: isOnDevice)
         var files: [any KernelPlainSource] = []
         for (rank, wanted) in requests.enumerated() {
@@ -246,6 +253,7 @@ extension KernelKeptSource {
         let quoted = message.replyTo.flatMap { reply in viewModel.messageIndex(for: reply.messageId).map { viewModel.messages[$0] } }
         let pieces = Set(message.attachments.map(\.id))
         let me = viewModel.authManager.currentUser
+        let polls = ConversationPollStores.shared.store(for: message.conversationId)
         let name = message.isMe ? (me?.displayName ?? me?.username ?? message.senderName) : (message.senderName ?? message.senderUsername)
         return KernelKeptSource(
             account: me?.id ?? "", message: message, messageType: KernelKeptThread(viewModel: viewModel).record(of: message.id)?.messageType ?? message.messageType.rawValue,
@@ -253,7 +261,7 @@ extension KernelKeptSource {
             transcriptions: viewModel.messageTranscriptionsByAttachment.filter { pieces.contains($0.key) },
             audios: UnencryptedMessageGate.translatedAudios(of: message, in: viewModel),
             preferredLanguages: viewModel.preferredLanguages, quoted: quoted,
-            poll: ConversationPollStores.shared.store(for: message.conversationId).polls[message.id],
+            poll: polls.polls[message.id], readPoll: { await polls.read(message.id) },
             authorName: name.flatMap { $0.isEmpty ? nil : $0 } ?? KernelKeptCopy.unknownAuthor,
             conversationTitle: conversation?.displayName, conversationType: conversation?.type.rawValue,
             wasE2EE: conversation?.encryptionMode == "e2ee")

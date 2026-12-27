@@ -32,12 +32,16 @@ struct KernelKeptSource {
     /// Le message cité, quand le fil l'a en mémoire.
     var quoted: Message?
     var poll: PollViewerResults?
+    /// Demande au serveur les réponses que l'écran n'a pas (#26612) ; `nil` : elles ne viennent pas.
+    var readPoll: @MainActor () async -> PollViewerResults? = { nil }
     var authorName: String
     var authorAvatar: Data?
     var conversationTitle: String?
     var conversationType: String?
     var wasE2EE = false
     var keptAt = Date()
+
+    var lacksPoll: Bool { messageType.lowercased() == "poll" && poll == nil }
 }
 
 /// Un fichier à lire pour la copie, au même rang que sa pièce.

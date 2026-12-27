@@ -80,6 +80,17 @@ final class ConversationPollStore: ObservableObject {
         }
     }
 
+    /// Le sondage connu, sinon celui que la passerelle sert ; `nil` : elle ne l'a pas servi. N'attend pas la lecture d'une carte.
+    func read(_ messageId: String) async -> PollViewerResults? {
+        if let known = polls[messageId] { return known }
+        guard let served = try? await service.results(conversationId: conversationId, messageId: messageId) else { return nil }
+        if polls[messageId] == nil {
+            missed.remove(messageId)
+            settle(served, for: messageId)
+        }
+        return polls[messageId]
+    }
+
     // MARK: - Vote
 
     /// Le toucher d'une option. Choix unique : elle remplace le choix, retouchée
