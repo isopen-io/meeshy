@@ -411,7 +411,7 @@ struct FocalRow: View {
         if content.isPinned {
             BubblePinnedIndicator()
         }
-        if content.isBring { BubbleBringIndicator(isDark: input.isDark).equatable() }
+        MessageOriginLabels(isBring: content.isBring, isAgentGenerated: content.isAgentGenerated, isDark: input.isDark).equatable()
         if let attribution = content.forwardAttribution {
             BubbleForwardedIndicator(isMe: content.isMe, isDark: input.isDark, attribution: attribution)
         }

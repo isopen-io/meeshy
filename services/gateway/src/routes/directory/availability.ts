@@ -5,7 +5,7 @@ import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { getRequestContext } from '../../services/GeoIPService';
 import { clientRateKey } from '../../utils/client-rate-key';
 import { createCustomRateLimiter } from '../../utils/rate-limiter.js';
-import { candidatsDePseudo, pseudoSousLePlancher } from '../../utils/username-candidates';
+import { candidatsDePseudo, pseudoIndisponible } from '../../utils/username-candidates';
 
 const logger = enhancedLogger.child({ module: 'DirectoryAvailability' });
 
@@ -156,7 +156,7 @@ export async function directoryAvailabilityRoutes(fastify: FastifyInstance) {
         // Un pseudo sous le plancher (#13825) se rend « taken », avec des
         // rechanges valides : la forme de la réponse ne connaît que deux
         // statuts, et « available » ferait croire qu'il passera la soumission.
-        const pris = pseudoSousLePlancher(demande) || await fastify.prisma.user.findFirst({
+        const pris = pseudoIndisponible(demande) || await fastify.prisma.user.findFirst({
           where: { username: { equals: demande, mode: 'insensitive' } },
           select: { id: true },
         });

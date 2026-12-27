@@ -27,7 +27,15 @@ jest.mock('../../../services/relations/accountExitLive', () => ({
   },
 }));
 jest.mock('../../../services/messaging/anonymizeDeletedAccountMessages', () => ({
-  anonymizeMessagesOfDeletedAccount: jest.fn(async () => ({ anonymized: 0 })),
+  anonymizeMessagesOfDeletedAccount: jest.fn(async (_prisma: unknown, userId: string) => {
+    mockJournal.push(`messages:${userId}`);
+  }),
+}));
+jest.mock('../../../services/official-agent/forgetExchange', () => ({
+  forgetExchange: jest.fn(async (_deps: unknown, userId: string) => {
+    mockJournal.push(`agent-oublié:${userId}`);
+    return true;
+  }),
 }));
 jest.mock('../../../services/purgeDeletedAccountMedia', () => ({
   purgeMediaOfDeletedAccount: jest.fn(async () => ({ attachmentsDeleted: 0, postMediaDeleted: 0 })),
@@ -56,6 +64,7 @@ jest.mock('../../../services/SessionService', () => ({ cleanupExpiredSessions: j
 
 import { MaintenanceService } from '../../../services/MaintenanceService';
 import { preparePurgedIdentityAnnounce } from '../../../services/accountPurgeIdentityAnnounce';
+import { forgetExchange } from '../../../services/official-agent/forgetExchange';
 
 type DeletionSweep = { processAccountDeletionRequests(): Promise<void> };
 
@@ -86,10 +95,22 @@ describe("processAccountDeletionRequests — l'identité anonymisée s'annonce (
 
     expect(mockJournal).toEqual([
       'audience-capturée:user-a',
+      'agent-oublié:user-a',
       'liens-effacés:user-a',
+      'messages:user-a',
       'anonymisé:user-a',
       'annoncé:user-a',
     ]);
+  });
+
+  it("un échange avec l'agent impossible à effacer ne retient aucune étape de la purge (#24284)", async () => {
+    mockJournal.length = 0;
+    jest.mocked(forgetExchange).mockRejectedValueOnce(new Error('mongo down'));
+    const sut = new MaintenanceService(prismaOf() as never, { deleteAttachment: jest.fn() } as never);
+
+    await (sut as unknown as DeletionSweep).processAccountDeletionRequests();
+
+    expect(mockJournal).toEqual(['audience-capturée:user-a', 'liens-effacés:user-a', 'messages:user-a', 'anonymisé:user-a', 'annoncé:user-a']);
   });
 
   /**
@@ -106,6 +127,6 @@ describe("processAccountDeletionRequests — l'identité anonymisée s'annonce (
 
     await expect((sut as unknown as DeletionSweep).processAccountDeletionRequests()).resolves.toBeUndefined();
 
-    expect(mockJournal).toEqual(['liens-effacés:user-a', 'anonymisé:user-a']);
+    expect(mockJournal).toEqual(['agent-oublié:user-a', 'liens-effacés:user-a', 'messages:user-a', 'anonymisé:user-a']);
   });
 });

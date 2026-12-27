@@ -13,6 +13,9 @@ import Foundation
 
 public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case accountDeletion
+    case agent
+    case agentForget
+    case agentSettings
     case birthDate
     case callAvailability
     case categories
@@ -145,6 +148,9 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     public var path: String {
         switch self {
         case .accountDeletion: return "/api/v1/me/account/deletion"
+        case .agent: return "/api/v1/me/agent"
+        case .agentForget: return "/api/v1/me/agent/forget"
+        case .agentSettings: return "/api/v1/me/agent/settings"
         case .birthDate: return "/api/v1/me/birth-date"
         case .callAvailability: return "/api/v1/me/call-availability"
         case .categories: return "/api/v1/me/categories"

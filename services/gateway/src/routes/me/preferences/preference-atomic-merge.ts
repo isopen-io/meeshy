@@ -28,7 +28,8 @@ import type { PreferenceCategory, PreferenceDocument } from './preference-regist
  */
 
 export type AtomicCategoryMerge = {
-  readonly category: PreferenceCategory;
+  /** `agent` (#24284) vit dans la même ligne, hors du registre : `/me/agent` est sa seule porte. */
+  readonly category: PreferenceCategory | 'agent';
   readonly defaults: PreferenceDocument;
   /** Ce que le corps NOMME, et rien d'autre. */
   readonly submitted: PreferenceDocument;

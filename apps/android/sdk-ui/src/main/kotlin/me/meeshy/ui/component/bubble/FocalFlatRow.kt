@@ -353,11 +353,12 @@ private fun FlatStandardBody(
     }
 }
 
-/** Épinglé, transféré, compte à rebours éphémère — au-dessus de l'identité (propriétés du message). */
+/** Épinglé, généré par IA, transféré, compte à rebours éphémère — au-dessus de l'identité (propriétés du message). */
 @Composable
 private fun FlatBadges(content: BubbleContent) {
     val badges = FlatBadgeSet(
         pinned = content.pinnedAtIso != null,
+        agentGenerated = content.isAgentGenerated,
         forwarded = content.isForwarded,
         ephemeral = content.expiresAtIso != null && !content.isAfterRead,
     )
@@ -374,14 +375,15 @@ private fun FlatBadges(content: BubbleContent) {
             modifier = Modifier.padding(start = FlatRowMetrics.indent),
         ) {
             AnimatedPinBadge(pinned = shown.pinned)
+            if (shown.agentGenerated) AgentGeneratedLabel()
             if (shown.forwarded) BubbleForwardBadge(content.forwardAttribution)
             if (shown.ephemeral) EphemeralCountdownBadge(expiresAtIso = content.expiresAtIso)
         }
     }
 }
 
-private data class FlatBadgeSet(val pinned: Boolean, val forwarded: Boolean, val ephemeral: Boolean) {
-    val any: Boolean get() = pinned || forwarded || ephemeral
+private data class FlatBadgeSet(val pinned: Boolean, val agentGenerated: Boolean, val forwarded: Boolean, val ephemeral: Boolean) {
+    val any: Boolean get() = pinned || agentGenerated || forwarded || ephemeral
 }
 
 /** Citation, story, médias, fichiers, audio, texte (ou emoji seul), aperçu de lien. */

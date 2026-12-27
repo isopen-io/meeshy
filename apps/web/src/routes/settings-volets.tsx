@@ -1,13 +1,19 @@
+import { useMemo, useState } from 'react';
+
 import { apiDeps } from '@/lib/api/deps';
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { loadEmailNotifications, saveEmailNotifications } from '@/lib/api/email-notifications';
 import { appQueryClient } from '@/lib/api/query-client';
+import { loadAgentCatalog, translateAgent } from '@/lib/i18n-agent-catalog';
 import { loadCircleNotifyCatalog } from '@/lib/i18n-circle-notify-catalog';
 import { loadVoiceRightsCatalog, translateVoiceRights } from '@/lib/i18n-voice-rights-catalog';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useDevicePushRow } from '@/lib/push/use-device-push';
+import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 import { useSettingFocusFromAddress } from '@/lib/view/use-setting-focus';
+import { href, navigate } from '@/routes/route-table';
+import { AgentSection } from '@/routes/settings-agent';
 import { CircleNotifySection } from '@/routes/settings-circle-notify';
 import { useEmailNotificationsToggle } from '@/routes/settings-email-toggle';
 import { useSettingsPreferences } from '@/routes/settings-preferences';
@@ -25,7 +31,7 @@ import { NotificationsSection, PrivacySection, SettingsContent, SettingsHeaderBa
  * Un réglage désigné par `?reglage=` y reçoit le focus.
  */
 export const prepareSettingsVolet = async (language: InterfaceLanguage): Promise<void> => {
-  await Promise.all([loadCircleNotifyCatalog(language), loadVoiceRightsCatalog(language)]);
+  await Promise.all([loadCircleNotifyCatalog(language), loadVoiceRightsCatalog(language), loadAgentCatalog(language)]);
 };
 
 export function SettingsNotificationsVolet({ language }: { readonly language: InterfaceLanguage }) {
@@ -96,6 +102,38 @@ export function SettingsVoiceVolet({ language }: { readonly language: InterfaceL
         </SettingsContent>
       </main>
       <LiveAnnouncement text={preferences.notice ?? ''} tone="error" marker="settings" />
+    </div>
+  );
+}
+
+const isOnline = (): boolean => navigator.onLine;
+
+export function SettingsAgentVolet({ language }: { readonly language: InterfaceLanguage }) {
+  const preferences = useSettingsPreferences(language);
+  const { setNotice } = preferences;
+  const [tone, setTone] = useState<AnnouncementTone>('error');
+  const deps = useMemo(() => ({ transport: apiDeps.transport, queryClient: appQueryClient, isOnline }), []);
+  useSettingFocusFromAddress();
+  return (
+    <div className="relative flex h-dvh flex-col overflow-hidden pt-safe" data-settings-volet="agent">
+      <SettingsHeaderBar language={language} back="settings" title={translateAgent(language, 'agent.title')} />
+      <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
+        <SettingsContent>
+          <SettingsOfflineNotice language={language} online={preferences.online} />
+          <AgentSection
+            language={language}
+            enabled={preferences.sessionUser !== null && apiDeps.source !== 'fixtures'}
+            online={preferences.online}
+            deps={deps}
+            onNotice={(text, spoken) => {
+              setTone(spoken);
+              setNotice(text);
+            }}
+            onOpenConversation={(conversation) => navigate(href('thread', { conversation }))}
+          />
+        </SettingsContent>
+      </main>
+      <LiveAnnouncement text={preferences.notice ?? ''} tone={tone} marker="settings" />
     </div>
   );
 }

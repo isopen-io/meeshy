@@ -56,6 +56,8 @@ struct RiverBubbleContent: Equatable {
     let forwardAttribution: ForwardAttribution?
     /// Le message vient d'un Bring (#26042).
     let isBring: Bool
+    /// « Généré par IA » (`AgentGeneratedLabel`, #24282).
+    let isAgentGenerated: Bool
 
     /// **La story citée, quand elle QUITTE la bulle** — vue `3h` (#5059).
     ///
@@ -130,7 +132,7 @@ struct RiverBubbleContent: Equatable {
         // Posés AVANT `identity` : ils décrivent le MESSAGE, là où `identity`
         // décrit sa VOIX. L'ordre d'un init se lit, et grouper les faits d'un
         // même sujet évite qu'un appelant en oublie un au milieu de l'autre.
-        isBring: Bool = false,
+        isBring: Bool = false, isAgentGenerated: Bool = false,
         forwardAttribution: ForwardAttribution? = nil,
         storyCitation: ReplyReference? = nil,
         protection: MessageProtectionDescriptor = .unprotected,
@@ -157,7 +159,7 @@ struct RiverBubbleContent: Equatable {
         self.systemNotice = systemNotice
         self.groupPosition = groupPosition
         self.identity = identity
-        self.isBring = isBring
+        (self.isBring, self.isAgentGenerated) = (isBring, isAgentGenerated)
         self.forwardAttribution = forwardAttribution
         self.storyCitation = storyCitation
         self.protection = protection
@@ -183,6 +185,18 @@ struct RiverContactCards: Equatable {
 
     static func == (lhs: RiverContactCards, rhs: RiverContactCards) -> Bool {
         lhs.items.map(\.id) == rhs.items.map(\.id) && lhs.items.map(\.fileUrl) == rhs.items.map(\.fileUrl) && lhs.scope == rhs.scope
+    }
+}
+
+extension RiverBubbleContent {
+    /// CE QUE LE LECTEUR D'ÉCRAN DIT DU MESSAGE — jamais plus que ce que la bulle montre : un message voilé se nomme par sa
+    /// protection et ne se dit pas, comme dans le Fil et le Focal.
+    var spokenBody: String {
+        if let viewOnceChip { return ViewOnceChip.accessibilityLabel(for: viewOnceChip) }
+        if protection.requiresVeil {
+            return MessageProtectionChrome.accessibilityLabels(for: protection).joined(separator: ", ")
+        }
+        return text
     }
 }
 

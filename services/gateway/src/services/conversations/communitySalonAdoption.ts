@@ -5,7 +5,7 @@ import { PARTICIPATION_VIVANTE, participationEstVivante } from '@meeshy/shared/u
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { scheduleCommunityAddedAnnouncement } from '../notifications/community-added';
 import type { CommunityMemberAnnounce } from '../community-member-broadcast';
-import { USABLE_ACCOUNT_WHERE } from '../relations/usableAccount';
+import { ADDABLE_ACCOUNT_WHERE } from '../relations/usableAccount';
 import type { CommunityAdditionVerdict } from '../../utils/community-addition-budget';
 
 const logger = enhancedLogger.child({ module: 'CommunitySalonAdoption' });
@@ -209,7 +209,7 @@ async function addableUnderCreator(
 ): Promise<ReadonlySet<string>> {
   const ids = [...userIds];
   const living = await prisma.user.findMany({
-    where: { id: { in: ids }, ...USABLE_ACCOUNT_WHERE },
+    where: { id: { in: ids }, ...ADDABLE_ACCOUNT_WHERE },
     select: { id: true },
     take: ids.length,
   });
