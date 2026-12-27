@@ -231,7 +231,12 @@ object CallSelfTileLaw {
         max(0f, tileWidthDp * stowFactor - 2 * insetDp)
 
     /** L2.8 (#17965 point 1) — en paysage, les rails du (…) dehors, ma vignette s'écarte de son bord ; sinon elle reste à son coin. */
-    fun railYieldDp(isLandscape: Boolean, railsShown: Boolean): Float = if (isLandscape && railsShown) RAIL_YIELD_DP else 0f
+    fun railYieldDp(isLandscape: Boolean, railsShown: Boolean, fontScale: Float = 1f): Float =
+        if (isLandscape && railsShown) {
+            RAIL_YIELD_DP + CallRailsLayout.railWidthDp(fontScale) - CallRailsLayout.RAIL_WIDTH_DP
+        } else {
+            0f
+        }
 
     /**
      * L2.8 — le glissement vers la place cédée, lu au dessin : l'écart (coordonnées « début → fin ») entre la place où l'œil

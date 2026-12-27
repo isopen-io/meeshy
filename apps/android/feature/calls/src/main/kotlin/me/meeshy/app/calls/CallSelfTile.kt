@@ -72,6 +72,7 @@ import me.meeshy.sdk.model.call.CallSelfTilePlate
 import me.meeshy.sdk.model.call.CallSelfTileScale
 import me.meeshy.sdk.model.call.CallTilePoint
 import me.meeshy.sdk.model.call.CallTileSize
+import me.meeshy.sdk.model.call.CallVerticalSpan
 import me.meeshy.sdk.model.call.CallTopBannerStack
 import me.meeshy.sdk.model.call.GroupStageTapRule
 import me.meeshy.ui.theme.MeeshyRadius
@@ -93,6 +94,9 @@ internal object CallSelfTileMemories {
 internal class CallSelfTileNeighbours {
     var railsShown: Boolean by mutableStateOf(false)
     var bannerReserveDp: Float by mutableFloatStateOf(0f)
+
+    /** #24248 — where my tile rests, from the top of the safe area: in portrait the rails stay clear of it. */
+    var tileRest: CallVerticalSpan? by mutableStateOf(null)
 }
 
 internal val LocalCallSelfTileNeighbours = staticCompositionLocalOf<CallSelfTileNeighbours?> { null }
@@ -156,6 +160,7 @@ internal fun CallSelfTile(
             label = "callSelfTileStow",
         )
         val center = CallSelfTileLaw.center(corner, container, size, insets)
+        PublishesTileRest(center, size, insets.topDp)
         val rotation = rememberCallSelfTileRotation(CallSelfTileLaw.isLandscape(container), size, reduceMotion)
 
         fun settle(target: CallSelfTileScale) {
@@ -298,12 +303,23 @@ private fun rememberCallSelfTileInsets(
 ): CallSafeInsets {
     val neighbours = LocalCallSelfTileNeighbours.current
     val railsShown = neighbours?.railsShown == true
-    val safe = rememberCallSafeInsets(rtl).copy(railDp = CallSelfTileLaw.railYieldDp(CallSelfTileLaw.isLandscape(container), railsShown))
+    val fontScale = LocalDensity.current.fontScale
+    val safe = rememberCallSafeInsets(rtl)
+        .copy(railDp = CallSelfTileLaw.railYieldDp(CallSelfTileLaw.isLandscape(container), railsShown, fontScale))
     val settled = CallSelfTileLaw.tileSize(container, safe, scale, pinch = 1f)
     val reserve = CallSelfTileLaw.bannerReserveDp(corner, safe, settled.widthDp)
     PublishesBannerReserve(neighbours, reserve)
     val stack = LocalCallSelfTileBannerClearance.current.value.value
     return safe.copy(bannerDp = CallTopBannerStack.span(container, reserve).selfTileClearanceDp(stack))
+}
+
+/** Ma vignette dit aux rails où elle se repose ; partie, elle ne gêne plus personne. */
+@Composable
+private fun PublishesTileRest(center: CallTilePoint, size: CallTileSize, safeTopDp: Float) {
+    val neighbours = LocalCallSelfTileNeighbours.current ?: return
+    val top = center.yDp - size.heightDp / 2 - safeTopDp
+    SideEffect { neighbours.tileRest = CallVerticalSpan(top, top + size.heightDp) }
+    DisposableEffect(neighbours) { onDispose { neighbours.tileRest = null } }
 }
 
 /** Ma vignette dit à la pile la place qu'elle tient ; partie, elle ne la tient plus. */

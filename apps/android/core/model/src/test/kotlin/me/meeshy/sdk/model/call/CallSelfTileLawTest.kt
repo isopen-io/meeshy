@@ -249,6 +249,13 @@ class CallSelfTileLawTest {
     }
 
     @Test
+    fun `#24248 en grande police le rail s'elargit, et ma vignette cede d'autant`() {
+        val standard = CallSelfTileLaw.railYieldDp(isLandscape = true, railsShown = true)
+        val large = CallSelfTileLaw.railYieldDp(isLandscape = true, railsShown = true, fontScale = 1.5f)
+        assertThat(large - standard).isEqualTo(CallRailsLayout.railWidthDp(1.5f) - CallRailsLayout.RAIL_WIDTH_DP)
+    }
+
+    @Test
     fun `L2_8 - les rails rentres ou le portrait, ma vignette reste a son coin`() {
         assertThat(CallSelfTileLaw.railYieldDp(isLandscape = true, railsShown = false)).isEqualTo(0f)
         assertThat(CallSelfTileLaw.railYieldDp(isLandscape = false, railsShown = true)).isEqualTo(0f)
