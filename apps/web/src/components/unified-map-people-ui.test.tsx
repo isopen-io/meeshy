@@ -196,12 +196,20 @@ describe('la fiche d’une personne', () => {
     expect(link?.getAttribute('aria-label')?.replace(/\s/g, ' ')).toBe('Itinéraire, à environ 9 km');
   });
 
-  test('sans ma position, l’itinéraire reste : un lien au glyphe seul, nommé, de 44', async () => {
+  test('sans ma position, l’itinéraire reste : une action du kit, nommée, qui ouvre l’app de cartes', async () => {
+    const opened: string[] = [];
+    const open = window.open;
+    window.open = ((url?: string | URL) => {
+      opened.push(String(url));
+      return null;
+    }) as typeof window.open;
     const node = await mount(card({ model: model({ distance: { kind: 'unknown' } }) }));
-    const link = node.querySelector<HTMLAnchorElement>('a[data-unified-map-card-directions]');
-    expect(link?.getAttribute('aria-label')).toBe('Itinéraire');
-    expect(link?.getAttribute('href')).toContain('destination=');
-    expect(link?.className).toContain('size-11');
+    const button = node.querySelector<HTMLButtonElement>('[data-unified-map-card-directions] button');
+    expect(button?.textContent).toBe('Itinéraire');
+    await click(button);
+    window.open = open;
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toContain('destination=');
     expect(node.querySelector('[data-unified-map-card-distance]')).toBeNull();
   });
 
@@ -214,11 +222,10 @@ describe('la fiche d’une personne', () => {
 
   test('cette invitation tient en un glyphe et un mot ; la phrase entière reste son nom (#24048)', async () => {
     const node = await mount(card({ model: model({ distance: { kind: 'unknown' } }) }));
-    const button = node.querySelector<HTMLButtonElement>('[data-unified-map-card-authorize]');
+    const button = node.querySelector<HTMLButtonElement>('[data-unified-map-card-authorize] button');
     expect(button?.textContent).toBe('Distance');
     expect(button?.querySelector('svg')).not.toBeNull();
     expect(button?.getAttribute('aria-label')).toBe('Voir la distance : autoriser ma position');
-    expect(button?.className).toContain('min-h-[44px]');
   });
 
   test('ce que le lien montre : le déplacement frais, le temps restant', async () => {

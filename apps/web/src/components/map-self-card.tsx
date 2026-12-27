@@ -15,7 +15,10 @@ import { initialsOf } from '@/lib/view/conversation';
 import { Avatar } from './avatar';
 import { Glyph, GlyphSvg } from './glyph';
 import { FLOATING_GLYPHS } from './glyphs-floating';
+import { UNIFIED_MAP_GLYPHS } from './glyphs-unified-map';
 import { MeeshyBadge } from './kit/meeshy-badge';
+import { MeeshyGlassButton } from './kit/meeshy-glass-button';
+import { MeeshyActionGrid, MeeshyLabeledAction } from './kit/meeshy-labeled-action';
 import { MeeshyPersonRow } from './kit/meeshy-person-row';
 import { useUnifiedMapPull } from './use-unified-map-pull';
 
@@ -115,20 +118,6 @@ function statusOf(language: InterfaceLanguage, summary: SelfSummary, viewers: nu
   return { shown: said([new Intl.NumberFormat(language).format(viewers), until]), spoken: said([seen, precision, until]) };
 }
 
-function SelfAction({ title, onPress, data, tone = 'brand' }: { readonly title: string; readonly onPress: () => void; readonly data: `data-${string}`; readonly tone?: 'brand' | 'danger' }) {
-  return (
-    <button
-      type="button"
-      {...{ [data]: '' }}
-      onClick={onPress}
-      className="btn-press grid min-h-[44px] place-items-center rounded-card px-3 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={tone === 'brand' ? { backgroundColor: 'var(--color-brand)', color: 'var(--color-ios-on-brand)' } : { backgroundColor: 'var(--color-panel)', color: 'var(--color-error)' }}
-    >
-      {title}
-    </button>
-  );
-}
-
 export const MapSelfCard = memo(function MapSelfCard({
   language,
   viewers,
@@ -196,25 +185,15 @@ export const MapSelfCard = memo(function MapSelfCard({
             </p>
           )}
         </div>
-        <button
-          type="button"
-          data-map-self-settings=""
-          onClick={onSettings}
-          aria-label={translateCircles(language, 'map.self.settings')}
-          className="btn-press grid place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ minHeight: 44, minWidth: 44, color: 'var(--color-ios-ink-2)' }}
-        >
-          <GlyphSvg glyph={FLOATING_GLYPHS.gear} size={MAP_DENSITY.chromeGlyph} />
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={translate(language, 'common.close')}
-          className="btn-press grid place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ minHeight: 44, minWidth: 44, color: 'var(--color-ios-ink-2)' }}
-        >
-          <Glyph name="x" size={MAP_DENSITY.chromeGlyph} />
-        </button>
+        <MeeshyGlassButton
+          size={MAP_DENSITY.chromeButton}
+          tone="theme"
+          label={translateCircles(language, 'map.self.settings')}
+          glyph={<GlyphSvg glyph={FLOATING_GLYPHS.gear} size={MAP_DENSITY.chromeGlyph} />}
+          onPress={onSettings}
+          data={{ 'data-map-self-settings': '' }}
+        />
+        <MeeshyGlassButton size={MAP_DENSITY.chromeButton} tone="theme" label={translate(language, 'common.close')} glyph={<Glyph name="x" size={MAP_DENSITY.chromeGlyph} />} onPress={onClose} />
       </div>
       <div className="grid gap-2 px-3 pb-1">
         {summary.shared ? (
@@ -239,13 +218,33 @@ export const MapSelfCard = memo(function MapSelfCard({
             </div>
           </>
         ) : null}
-        <div className="grid gap-2">
-          {located ? null : <SelfAction title={translateCircles(language, 'map.self.enable')} onPress={onEnableLocation} data="data-map-self-enable" />}
-          <div className="grid grid-flow-col auto-cols-fr gap-2">
-            <SelfAction title={translateCircles(language, summary.shared ? 'map.self.manage' : 'shareLocation.action')} onPress={onManage} data="data-map-self-manage" />
-            {summary.shared ? <SelfAction title={translateCircles(language, 'map.self.stopAll')} onPress={onStopAll} data="data-map-self-stop-all" tone="danger" /> : null}
-          </div>
-        </div>
+        <MeeshyActionGrid columns="row" size={MAP_DENSITY.actionDisc}>
+          {located ? null : (
+            <MeeshyLabeledAction
+              title={translateCircles(language, 'map.self.enable')}
+              tint="var(--color-brand)"
+              glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.mapPin} size={MAP_DENSITY.chromeGlyph} />}
+              onPress={onEnableLocation}
+              data={{ 'data-map-self-enable': '' }}
+            />
+          )}
+          <MeeshyLabeledAction
+            title={translateCircles(language, summary.shared ? 'map.self.manage' : 'shareLocation.action')}
+            tint="var(--color-brand)"
+            glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.broadcast} size={MAP_DENSITY.chromeGlyph} />}
+            onPress={onManage}
+            data={{ 'data-map-self-manage': '' }}
+          />
+          {summary.shared ? (
+            <MeeshyLabeledAction
+              title={translateCircles(language, 'map.self.stopAll')}
+              tint="var(--color-error)"
+              glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.stopCircle} size={MAP_DENSITY.chromeGlyph} />}
+              onPress={onStopAll}
+              data={{ 'data-map-self-stop-all': '' }}
+            />
+          ) : null}
+        </MeeshyActionGrid>
       </div>
     </section>
   );

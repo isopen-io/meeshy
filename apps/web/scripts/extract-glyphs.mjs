@@ -1473,6 +1473,8 @@ const UNIFIED_MAP = [
   'footprints',
   'clock',
   'heart-fill',
+  // La fiche « moi » (#26591, iso `stop.circle`) : tout arrêter.
+  'stop-circle',
 ];
 
 emit({

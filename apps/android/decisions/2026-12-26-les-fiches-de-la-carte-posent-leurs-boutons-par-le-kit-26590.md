@@ -1,0 +1,17 @@
+# Les fiches de la carte posent leurs boutons par le kit : K32 dense en rangée, ⋯ en disque K02 (#26590, jumelle iOS #26589)
+
+**Contexte.** La directive « les plaques de la carte doivent avoir leurs boutons avec le KIT » (#26590). Depuis #24074 (ADR-044), la fiche d'une personne et ma fiche composaient une action maison, `MapCompactAction` (disque de K02 à 36, mot en 11 sp, pastille, note), parce que K32 ne descendait pas sous 56 ; le ⋯ était un `IconButton` nu. iOS a ajouté la taille dense à K32 et retiré son action maison (`UnifiedMapCompactAction`, #26589).
+
+**Décision.**
+- **K32 gagne la taille DENSE `S36`** (`MeeshyLabeledActionRecipe.Dense`) : le disque de K02 à 36 tel quel (`faceSize = S36`, aucune mise à l'échelle), glyphe nominal 18, mot en 11 sp sur UNE ligne qui rapetisse par pas de 5 % jusqu'à 80 % avant de se couper, pastille de 18, valeur de 16 à 4 dp. La largeur ne la choisit jamais : l'hôte la demande. Valeurs des vecteurs K32 `dense` et `rangees` (écrits par le lot iOS), sauf la cible : **48 × 56 dp** au lieu de 44 × 56 pt.
+- **La grille gagne `MeeshyActionColumns.Row`** : autant de colonnes que d'actions tant qu'elles tiennent à leur colonne minimale (52 en dense, 76 en grande police), puis la ligne suivante, jamais une action seule ; rangées de 8 en dense. Chaque action occupe désormais sa colonne ENTIÈRE, centrée (`width(columnWidth)`), comme les colonnes égales que la fiche K32 décrit et que le `Layout` d'iOS pose.
+- **K32 gagne la pastille** (`badge`, `badgeLabel`) et sa voix (`MeeshyLabeledActionSpeech`, vecteurs `voix` : l'attente, la valeur, puis la pastille par son libellé). L'ordre de l'état dit passe de « valeur, attente » à « attente, valeur ».
+- **K32 gagne `glyphTint`.** Le `tint` d'Android teinte le VERRE (`MeeshyGlassButtonFace.tint`), alors que celui d'iOS colore le glyphe. Les fiches de la carte colorent le glyphe, comme avant et comme iOS ; le `tint` des autres hôtes de K32 n'est pas touché par ce lot.
+- **Les fiches** (personne, moi) rangent leurs actions dans `MeeshyActionGrid(columns = Row, size = MAP_CARD_ACTION_SIZE)` avec `MeeshyLabeledAction` ; les tuiles Talkie et Bring de l'hôte reçoivent la taille de la grille. `MapCompactAction` et sa rangée sont RETIRÉES. Le ⋯ de la fiche d'une personne est `MeeshyGlassButton` (K02) à 36 dp, dans une boîte de 48 dp.
+- **Ce que le kit ne porte pas reste à l'hôte, sans dessiner de bouton.** La phrase de l'instant sous une action (« Tu parles à Léo », « Ça sonne chez Léo », un refus) s'écrit par `MapCardActionWithNote` et s'annonce ; ce que la voix seule garde (le compte des Bring, le geste du Talkie) se dit par `Modifier.mapActionSpoken`, posé seulement quand le kit se tait ou dit la même chose. Le Talkie vivant passe le disque ACTIF ; le Bring en vol attend par l'anneau du kit (`isPending`) au lieu de se griser.
+
+**Remplace** la dernière phrase de la puce « Densité » d'ADR-044 (« `MeeshyLabeledAction` (K32) ne descend pas sous 56 : la carte compose son action dense avec le disque du kit »).
+
+**Écart.** Android n'a ni fiche de position connue, ni fantôme sur ma fiche, ni ⋯ sur ma fiche : les parties d'iOS qui les touchent n'ont rien à porter ici.
+
+**Preuve.** `MeeshyLabeledActionTest` (dense, rangées, voix), `MeeshyLabeledActionHeldTest` (pastille, voix, cible dense), `PersonCardLayoutTest` (garde de source : grille dense du kit, ⋯ K02, aucune action maison ; la taille dense tient `UnifiedMapDensity`), `PersonCardBringTileTest`, `PersonLocationCardTest`. Prouvé par la CI `android.yml` seulement.
