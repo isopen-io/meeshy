@@ -146,6 +146,12 @@ public final class NotificationToastManager: ObservableObject {
     /// cache durable, lui, est rendu par `applyUnreadToCache`.
     public let notificationReadRolledBack = PassthroughSubject<String, Never>()
 
+    /// Les lignes qu'une ouverture de contenu avait lues ici, et que la passerelle
+    /// a refusées (#26645) : la cloche montée les repeint non lues. Sans phrase,
+    /// contrairement à `notificationReadRolledBack` : le geste était d'ouvrir un
+    /// contenu, pas de marquer une notification.
+    public let notificationReadsGivenBack = PassthroughSubject<[String], Never>()
+
     /// Une notification est entrée SANS BRUIT : arrivée déjà lue (lue ailleurs
     /// avant son émission), ou RÉÉCRITE après une édition (`notification:deleted`
     /// puis `notification:new`, même id). Elle ne sonne pas, ne compte pas et ne
@@ -264,28 +270,22 @@ public final class NotificationToastManager: ObservableObject {
     var readUnreadCount: @Sendable @concurrent () async throws -> Int = { try await NotificationService.shared.unreadCount() }
     private static let unreadRefreshMinInterval: TimeInterval = 1.5
 
-    // Coalescing du mark-read par conversation : même protection que pour le
-    // compteur non-lu. Un cycle open→close→open rapproché (re-render parent,
-    // navigation aller-retour) ne doit produire qu'UN seul
-    // `POST /notifications/conversation/:id/read` — sans ce gate, chaque
-    // passage du guard `activeConversationId` émet un POST, et la rafale
-    // sature le rate-limiter gateway (storm 429 observé sur device, chaque
-    // requête retentée 3× amplifiant la saturation). Les notifications qui
-    // arrivent pendant que la conversation est OUVERTE sont déjà marquées
-    // unitairement par `handleNewNotification`, donc sauter un POST redondant
-    // dans la fenêtre de cooldown n'introduit pas de dérive durable.
-    var conversationReadTasks: [String: Task<Void, Never>] = [:]
+    // Une lecture par contenu à la fois, conversation ou post : un cycle
+    // open→close→open rapproché (re-render parent, navigation aller-retour, slide
+    // de story ré-annoncée à chaque révélation) ne doit produire qu'UN seul POST
+    // tant que rien n'est arrivé entre-temps. Sans ce gate, chaque ouverture en
+    // émet un, et la rafale sature le rate-limiter gateway (storm 429 observé sur
+    // device, chaque requête retentée 3× amplifiant la saturation).
+    var readTasks: [NotificationReadScope: Task<Void, Never>] = [:]
+    /// Les contenus rouverts pendant l'envoi de leur lecture : elle se reprend derrière lui.
+    var readsAskedAgain: Set<NotificationReadScope> = []
     /// Les deux écritures de lecture. Remplaçables en test : combien partent est ce que #26645 mesure.
     var sendConversationRead: @Sendable @concurrent (String) async throws -> Void = { _ = try await NotificationService.shared.markConversationRead(conversationId: $0) }
     var sendPostRead: @Sendable @concurrent (String) async throws -> Void = { _ = try await NotificationService.shared.markPostRead(postId: $0) }
-    var lastConversationReadAt: [String: Date] = [:]
-    static let conversationReadMinInterval: TimeInterval = 5
-
-    // Même protection anti-rafale pour les posts / stories : le viewer de story
-    // ré-annonce la story courante à chaque révélation de slide et à chaque
-    // retour d'interlude.
-    var postReadTasks: [String: Task<Void, Never>] = [:]
-    var lastPostReadAt: [String: Date] = [:]
+    /// Quand chaque lecture a été dite, et quand la passerelle l'a refusée : jamais les deux à la fois.
+    var readsSentAt: [NotificationReadScope: Date] = [:]
+    var readsRefusedAt: [NotificationReadScope: Date] = [:]
+    static let readMinInterval: TimeInterval = 5
 
     /// Les lectures dont CET appareil est l'auteur — voir
     /// `NotificationSelfReadLedger`. `internal` : les chemins de consommation
@@ -346,12 +346,11 @@ public final class NotificationToastManager: ObservableObject {
         openConversationCounts.removeAll()
         peekingConversationIds.removeAll()
         activePostId = nil
-        conversationReadTasks.values.forEach { $0.cancel() }
-        conversationReadTasks = [:]
-        lastConversationReadAt = [:]
-        postReadTasks.values.forEach { $0.cancel() }
-        postReadTasks = [:]
-        lastPostReadAt = [:]
+        readTasks.values.forEach { $0.cancel() }
+        readTasks = [:]
+        readsAskedAgain = []
+        readsSentAt = [:]
+        readsRefusedAt = [:]
         // Un compte ne lègue pas ses lectures au suivant : un id réclamé ici
         // ferait ignorer, sous le compte entrant, un écho qui lui appartient.
         selfReadLedger.removeAll()

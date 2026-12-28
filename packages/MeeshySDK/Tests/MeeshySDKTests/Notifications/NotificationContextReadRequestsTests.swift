@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import MeeshySDK
 
@@ -21,13 +22,18 @@ final class NotificationContextReadRequestsTests: XCTestCase {
 
         func markConversation(_ id: String) throws {
             conversations.append(id)
+            try answer()
+        }
+
+        func markPost(_ id: String) throws {
+            posts.append(id)
+            try answer()
+        }
+
+        private func answer() throws {
             guard refusals > 0 else { return }
             refusals -= 1
             throw Refused()
-        }
-
-        func markPost(_ id: String) {
-            posts.append(id)
         }
     }
 
@@ -82,7 +88,7 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         coordinator.counter.connectionOpened()
         manager.readUnreadCount = { await NotificationCoordinator.shared.inAppNotificationUnread }
         manager.sendConversationRead = { try await gateway.markConversation($0) }
-        manager.sendPostRead = { await gateway.markPost($0) }
+        manager.sendPostRead = { try await gateway.markPost($0) }
         return gateway
     }
 
@@ -157,14 +163,29 @@ final class NotificationContextReadRequestsTests: XCTestCase {
 
     private func openConversation(_ id: String) async {
         manager.onConversationOpened(id)
-        await manager.conversationReadTasks[id]?.value
+        await manager.readTasks[.conversation(id: id)]?.value
         manager.onConversationClosed(id)
     }
 
     private func openPost(_ id: String) async {
         manager.onPostOpened(id)
-        await manager.postReadTasks[id]?.value
+        await manager.readTasks[.post(id: id)]?.value
         manager.onPostClosed(id)
+    }
+
+    /// Cinq secondes plus tard : plus rien ne retient l'ouverture suivante.
+    private func letTheIntervalPass() {
+        manager.readsSentAt = [:]
+        manager.readsRefusedAt = [:]
+    }
+
+    /// Ce que la cloche montée apprend : les lignes à repeindre non lues.
+    private func givenBack(during gestures: () async -> Void) async -> [[String]] {
+        var ids: [[String]] = []
+        let listening = manager.notificationReadsGivenBack.sink { ids.append($0) }
+        await gestures()
+        listening.cancel()
+        return ids
     }
 
     // MARK: - Une conversation
@@ -216,11 +237,26 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         try await bell([row("n1", conversation: "c1", read: false)], unread: 0)
 
         await openConversation("c1")
-        try await arrive(row("n2", conversation: "c1", read: false))
         await openConversation("c1")
 
         let sent = await gateway.conversations
         XCTAssertEqual(sent, ["c1"])
+    }
+
+    /// Une ligne arrivée depuis n'est pas dans la lecture déjà dite : la lire ici sans la dire la laisserait non lue
+    /// là-bas, pour toujours.
+    func test_reopeningAConversation_withinFiveSeconds_tellsTheRowThatCameSince() async throws {
+        let gateway = serving()
+        try await bell([row("n1", conversation: "c1", read: false)], unread: 0)
+
+        await openConversation("c1")
+        try await arrive(row("n2", conversation: "c1", read: false))
+        await openConversation("c1")
+
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, ["c1", "c1"])
+        let unread = await unreadRows()
+        XCTAssertEqual(unread, [])
     }
 
     /// Le push touché puis l'écran qui s'ouvre : deux gestes dans le même tour, une seule requête.
@@ -253,8 +289,31 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         manager.onConversationOpened("c1")
         await door.open()
 
+        let bothAreTold = await waitUntil { await gateway.conversations == ["c1", "c1"] }
+        XCTAssertTrue(bothAreTold, "la première requête est partie avant n2 : elle ne le couvre pas")
         let everythingIsRead = await waitUntil { await self.unreadRows().isEmpty }
         XCTAssertTrue(everythingIsRead)
+    }
+
+    /// Un aller-retour pendant l'envoi, sans rien de neuf : la requête en route suffit.
+    func test_reopeningAConversation_whileItsRequestIsStillOut_withNothingNew_sendsNothingMore() async throws {
+        let gateway = serving()
+        let door = Door()
+        manager.sendConversationRead = { id in
+            await door.pass()
+            try await gateway.markConversation(id)
+        }
+        try await bell([row("n1", conversation: "c1", read: false)], unread: 0)
+
+        manager.onConversationOpened("c1")
+        let requestIsOut = await waitUntil { await door.isAwaited }
+        XCTAssertTrue(requestIsOut)
+        manager.onConversationClosed("c1")
+        manager.onConversationOpened("c1")
+        let telling = manager.readTasks[.conversation(id: "c1")]
+        await door.open()
+        await telling?.value
+
         let sent = await gateway.conversations
         XCTAssertEqual(sent, ["c1"])
     }
@@ -310,7 +369,7 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         XCTAssertEqual(sent, ["c1"])
 
         try await bell(rows, unread: 1)
-        manager.lastConversationReadAt = [:]
+        letTheIntervalPass()
         await openConversation("c1")
         let sentNext = await gateway.conversations
         XCTAssertEqual(sentNext, ["c1"])
@@ -328,13 +387,27 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         XCTAssertEqual(sent, ["c1"])
     }
 
-    /// Lue ici, refusée là-bas : le compteur de la passerelle garde la ligne, la réouverture suivante la redit.
+    /// Lire ici ce que la passerelle a refusé cacherait un non-lu qu'elle compte encore.
+    func test_openingAConversation_refused_givesBackTheRowsItRead_andOnlyThem() async throws {
+        let gateway = serving(refusals: 1)
+        try await bell([row("n1", conversation: "c1", read: false), row("n2", conversation: "c1", read: true)], unread: 1)
+
+        let repainted = await givenBack { await openConversation("c1") }
+
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, ["c1"])
+        let unread = await unreadRows()
+        XCTAssertEqual(unread, ["n1"])
+        XCTAssertEqual(repainted, [["n1"]])
+    }
+
+    /// Refusée là-bas, la ligne est rendue : la réouverture suivante la redit.
     func test_openingAConversation_afterARefusal_tellsTheGatewayAgain() async throws {
         let gateway = serving(refusals: 1)
         try await bell([row("n1", conversation: "c1", read: false)], unread: 1)
 
         await openConversation("c1")
-        manager.lastConversationReadAt = [:]
+        letTheIntervalPass()
         await openConversation("c1")
 
         let sent = await gateway.conversations
@@ -389,11 +462,59 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         try await bell([row("n1", post: "p1", read: false)], unread: 1)
 
         await openPost("p1")
-        try await arrive(row("n2", post: "p1", read: false))
         await openPost("p1")
 
         let sent = await gateway.posts
         XCTAssertEqual(sent, ["p1"])
+    }
+
+    func test_reopeningAPost_withinFiveSeconds_tellsTheCommentThatCameSince() async throws {
+        let gateway = serving()
+        try await bell([row("n1", post: "p1", read: false)], unread: 1)
+
+        await openPost("p1")
+        try await arrive(row("n2", post: "p1", read: false))
+        await openPost("p1")
+
+        let sent = await gateway.posts
+        XCTAssertEqual(sent, ["p1", "p1"])
+        let unread = await unreadRows()
+        XCTAssertEqual(unread, [])
+    }
+
+    func test_openingAPost_refused_givesBackTheRowsItRead_andOnlyThem() async throws {
+        let gateway = serving(refusals: 1)
+        try await bell([row("n1", post: "p1", read: false), row("n2", post: "p1", read: true)], unread: 1)
+
+        let repainted = await givenBack { await openPost("p1") }
+
+        let sent = await gateway.posts
+        XCTAssertEqual(sent, ["p1"])
+        let unread = await unreadRows()
+        XCTAssertEqual(unread, ["n1"])
+        XCTAssertEqual(repainted, [["n1"]])
+    }
+
+    /// Un refus ferme la fenêtre lui aussi, sans quoi chaque réouverture d'une passerelle débordée la rappellerait. La
+    /// ligne reste non lue, dans le cache comme sur la cloche montée ; la fenêtre passée, l'ouverture la redit.
+    func test_reopeningAPost_afterARefusal_waitsForTheInterval_thenTellsAgain() async throws {
+        let gateway = serving(refusals: 1)
+        try await bell([row("n1", post: "p1", read: false)], unread: 1)
+        await openPost("p1")
+
+        let repainted = await givenBack { await openPost("p1") }
+        let sent = await gateway.posts
+        XCTAssertEqual(sent, ["p1"])
+        let unread = await unreadRows()
+        XCTAssertEqual(unread, ["n1"])
+        XCTAssertEqual(repainted, [["n1"]])
+
+        letTheIntervalPass()
+        await openPost("p1")
+        let sentNext = await gateway.posts
+        XCTAssertEqual(sentNext, ["p1", "p1"])
+        let unreadNext = await unreadRows()
+        XCTAssertEqual(unreadNext, [])
     }
 
     func test_reopeningAPost_whileItsRequestIsStillOut_readsTheCommentThatCameSince() async throws {
@@ -401,7 +522,7 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         let door = Door()
         manager.sendPostRead = { id in
             await door.pass()
-            await gateway.markPost(id)
+            try await gateway.markPost(id)
         }
         try await bell([row("n1", post: "p1", read: false)], unread: 0)
 
@@ -413,10 +534,10 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         manager.onPostOpened("p1")
         await door.open()
 
+        let bothAreTold = await waitUntil { await gateway.posts == ["p1", "p1"] }
+        XCTAssertTrue(bothAreTold, "la première requête est partie avant n2 : elle ne le couvre pas")
         let everythingIsRead = await waitUntil { await self.unreadRows().isEmpty }
         XCTAssertTrue(everythingIsRead)
-        let sent = await gateway.posts
-        XCTAssertEqual(sent, ["p1"])
     }
 
     /// Les cinq secondes protègent une requête partie : une ouverture muette ne fait pas taire la suivante.
