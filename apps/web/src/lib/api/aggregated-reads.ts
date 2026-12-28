@@ -63,9 +63,14 @@ export function createAggregateServer({ transport, aggregatePath, blocksOf, isGr
   };
 }
 
-/** Le transport des lecteurs : une lecture que `read` prend en charge passe par lui, tout le reste traverse. */
-export function rerouted(transport: HttpTransport, read: (path: string) => Promise<Block> | null): HttpTransport {
-  const request = <T>(asked: HttpRequest): Promise<ApiResult<T>> =>
-    ((asked.method === 'GET' ? read(asked.path) : null) as Promise<ApiResult<T>> | null) ?? transport.request<T>(asked);
+/**
+ * Le transport des lecteurs : une lecture que `read` prend en charge passe par lui, tout le reste traverse. Une écriture
+ * terminée, acceptée ou non, se dit à `wrote` : ce qui avait été lu avant elle ne vaut plus.
+ */
+export function rerouted(transport: HttpTransport, read: (path: string) => Promise<Block> | null, wrote: (path: string) => void = () => undefined): HttpTransport {
+  const request = <T>(asked: HttpRequest): Promise<ApiResult<T>> => {
+    if (asked.method !== 'GET') return transport.request<T>(asked).finally(() => wrote(asked.path));
+    return (read(asked.path) as Promise<ApiResult<T>> | null) ?? transport.request<T>(asked);
+  };
   return Object.assign((asked: Parameters<HttpTransport>[0]) => transport(asked), { request, ...(transport.identity === undefined ? {} : { identity: transport.identity }) });
 }

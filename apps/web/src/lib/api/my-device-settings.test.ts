@@ -7,7 +7,7 @@ import { loadWellnessSettings } from './inactivity';
 import { loadLocalTimeEmitterSettings } from './local-time';
 import { loadMotionEmitterSettings } from './motion';
 import { createMyDeviceSettingsDeps } from './my-device-settings';
-import { loadPhoneCallEmitterSettings } from './phone-call';
+import { loadPhoneCallEmitterSettings, savePhoneCallEmitterSettings } from './phone-call';
 import { loadPhoneReachabilityEmitterSettings } from './phone-reachability';
 import { loadSleepConsent } from './sleep';
 import { loadStepsConsent } from './steps';
@@ -68,6 +68,18 @@ describe('dix panneaux ouverts ensemble', () => {
     clock.now = 60_000;
     expect(await loadPhoneReachabilityEmitterSettings(deps)).toEqual({ ok: true, data: { sharingEnabled: false } });
     expect(asked.slice(1)).toEqual(['GET me/device/call/settings', 'GET me/device/reachability/settings']);
+  });
+
+  test('un réglage que je viens de changer se relit à la passerelle, jamais dans le bloc demandé avant mon geste', async () => {
+    const answer = ({ method, path }: HttpRequest): Answer => {
+      if (method === 'PUT') return { ok: false, status: 0, error: 'Réseau coupé' };
+      return ok(isAggregate(path) ? { domains: Object.fromEntries(domainsOf(path).map((one) => [one, { sharingEnabled: true }])) } : { sharingEnabled: false });
+    };
+    const { asked, deps } = screen(answer);
+    await Promise.all([loadBatteryEmitterSettings(deps), loadSleepConsent(deps)]);
+    await savePhoneCallEmitterSettings(deps, false);
+    expect(await loadPhoneCallEmitterSettings(deps)).toEqual({ ok: true, data: { sharingEnabled: false } });
+    expect(asked.slice(1)).toEqual(['PUT me/device/call/settings', 'GET me/device/call/settings']);
   });
 
   test('un accord que la passerelle n’a pas pu lire se demande sur sa route, jamais « coupé » par défaut', async () => {
