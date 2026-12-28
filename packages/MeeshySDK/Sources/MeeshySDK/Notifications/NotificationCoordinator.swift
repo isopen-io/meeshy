@@ -377,7 +377,7 @@ public final class NotificationCoordinator: ObservableObject {
     /// La cloche gardée, lue à `readAt` avec `unread` lignes non lues, porte-t-elle tous les non-lus du compte ?
     func bellHoldsEveryUnread(_ unread: Int, readAt: Date) -> Bool { counter.isFullyHeld(unread: unread, readAt: readAt) }
 
-    /// La cloche gardée, lue à `readAt`, suit-elle encore la passerelle ?
+    /// La cloche gardée, lue à `readAt`, suit-elle la passerelle depuis que la connexion est ouverte ?
     func bellIsCurrent(readAt: Date) -> Bool { counter.isCurrent(readAt: readAt) }
 
     func wasCountServed(since instant: Date) -> Bool { counter.wasServed(since: instant) }

@@ -257,24 +257,26 @@ extension NotificationToastManager {
     /// L'absence d'une ligne non lue pour `scope` prouve-t-elle qu'il n'y en a
     /// aucune ? Jamais sur un cache vide : le serveur fait autorité.
     ///
-    /// **Post** : si la cloche est À JOUR (`NotificationCounterFreshness.isCurrent`),
-    /// celle d'hier ne sait rien d'un commentaire reçu app fermée. Les comptes
-    /// ne se comparent pas : une cloche à jour qui n'en porte que trente sur
-    /// quarante coûterait dix POST pour une story de dix slides. Un contenu
-    /// d'autrui qui défile s'en remet à sa première vue (`trustsFirstView`).
-    ///
     /// **Conversation** : seulement s'il porte TOUS les non-lus que la
     /// passerelle compte (`NotificationCounterFreshness.isFullyHeld`). Elle les
     /// marque avec l'accusé de lecture, qu'un fil déjà lu n'envoie plus
     /// (#26650) : sans ce POST, une réaction que le cache ignore (trente lignes
     /// relues, démarrage à froid) resterait non lue.
+    ///
+    /// **Post** : la même preuve, ou une cloche À JOUR
+    /// (`NotificationCounterFreshness.isCurrent`), même quand elle ne porte que
+    /// trente non-lus sur quarante : s'en tenir au compte coûterait dix POST
+    /// pour une story de dix slides. Un contenu d'autrui qui défile s'en remet
+    /// à sa première vue (`trustsFirstView`).
     private func accountsForEveryUnread(
         _ rows: [APINotification], readAt: Date, scope: NotificationReadScope, trustsFirstView: Bool
     ) -> Bool {
         guard !rows.isEmpty else { return false }
         let coordinator = NotificationCoordinator.shared
-        guard case .conversation = scope else { return trustsFirstView || coordinator.bellIsCurrent(readAt: readAt) }
-        return coordinator.bellHoldsEveryUnread(NotificationCachePatch.countedUnread(rows, at: Date()), readAt: readAt)
+        let unread = NotificationCachePatch.countedUnread(rows, at: Date())
+        if coordinator.bellHoldsEveryUnread(unread, readAt: readAt) { return true }
+        guard case .post = scope else { return false }
+        return trustsFirstView || coordinator.bellIsCurrent(readAt: readAt)
     }
 
     /// **Ferme UNE conversation nommée — et seulement si c'est elle** (#5938).

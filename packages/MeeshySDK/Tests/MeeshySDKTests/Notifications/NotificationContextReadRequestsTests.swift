@@ -128,8 +128,9 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         """
     }
 
-    /// Ce que laisse la relecture d'une reprise : la page servie au cache, son compteur à la cloche.
-    private func bell(_ rows: [String], unread: Int) async throws {
+    /// Ce que laisse la relecture d'une reprise : la page servie au cache, son compteur à la cloche. `asked` : le repère pris
+    /// au départ de la requête, quand le socket a bougé pendant l'aller-retour.
+    private func bell(_ rows: [String], unread: Int, asked: NotificationCounterReading? = nil) async throws {
         let page = """
         {
           "success": true,
@@ -138,7 +139,7 @@ final class NotificationContextReadRequestsTests: XCTestCase {
           "unreadCount": \(unread)
         }
         """
-        let reading = coordinator.counterReading
+        let reading = asked ?? coordinator.counterReading
         let served = try JSONDecoder().decode(NotificationListResponse.self, from: Data(page.utf8))
         try await CacheCoordinator.shared.notifications.save(served.data, for: "all")
         manager.adoptUnreadCount(try XCTUnwrap(served.unreadCount), read: reading)
@@ -165,6 +166,14 @@ final class NotificationContextReadRequestsTests: XCTestCase {
     private func reopenTheAppTheDayAfter() async {
         await CacheCoordinator.shared.notifications.debugRewindFetchTimestamp(by: 86_400, for: "all")
         coordinator.counter = NotificationCounterFreshness()
+        coordinator.counter.connectionOpened()
+    }
+
+    /// Une liste lue une demi-minute avant que le socket s'ouvre.
+    private func readTheListThenOpenTheConnection(_ rows: [String], unread: Int) async throws {
+        coordinator.counter.connectionLost(at: Date().addingTimeInterval(-60))
+        try await bell(rows, unread: unread)
+        await CacheCoordinator.shared.notifications.debugRewindFetchTimestamp(by: 30, for: "all")
         coordinator.counter.connectionOpened()
     }
 
@@ -441,6 +450,20 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         XCTAssertEqual(sent, [])
     }
 
+    /// Demandés avant l'ouverture et arrivés après, la liste et son compte ignorent ce qui s'est passé entre les deux.
+    func test_openingAConversation_theListWasAskedBeforeTheConnectionOpened_sendsOneRequest() async throws {
+        let gateway = serving()
+        coordinator.counter.connectionLost()
+        let asked = coordinator.counterReading
+        coordinator.counter.connectionOpened()
+        try await bell([row("n1", conversation: "c1", read: true)], unread: 0, asked: asked)
+
+        await openConversation("c1")
+
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, ["c1"])
+    }
+
     /// La passerelle ne compte plus une notification périmée : gardée non lue, elle tiendrait lieu de la réaction de `c1`
     /// que la cloche ignore.
     func test_openingAConversation_anExpiredRowOfAnotherOne_doesNotStandForTheOneTheBellIgnores() async throws {
@@ -658,6 +681,54 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         await openPost("p2")
         let sentNext = await gateway.posts
         XCTAssertEqual(sentNext, ["p1"])
+    }
+
+    /// Le lancement : la liste se lit PUIS le socket s'ouvre. Un commentaire arrivé entre les deux n'est ni dans la liste ni
+    /// annoncé, et la passerelle ne marque un post qu'à sa première vue. Le compte relu par cette ouverture prouve ensuite.
+    func test_openingAPost_theListWasReadBeforeTheConnectionOpened_sendsOneRequest() async throws {
+        let gateway = serving()
+        try await readTheListThenOpenTheConnection([row("n1", post: "p1", read: true)], unread: 0)
+        manager.lastUnreadRefreshAt = nil
+
+        await openPost("p1")
+        let sent = await gateway.posts
+        XCTAssertEqual(sent, ["p1"])
+
+        await openPost("p2")
+        let sentNext = await gateway.posts
+        XCTAssertEqual(sentNext, ["p1"], "l'ouverture de p1 a relu le compte : la cloche prouve de nouveau")
+    }
+
+    /// Une passerelle qui pousse le compte à la connexion le redit : égal à ce que la liste porte, rien n'est arrivé.
+    func test_openingAPost_theCountPushedAtTheConnection_provesTheListReadBefore() async throws {
+        let gateway = serving()
+        try await readTheListThenOpenTheConnection([row("n1", post: "p1", read: true)], unread: 0)
+        coordinator.applyInAppNotificationCounts(total: 40, unread: 0)
+
+        await openPost("p1")
+
+        let sent = await gateway.posts
+        XCTAssertEqual(sent, [])
+    }
+
+    /// La liste demandée avant l'ouverture et arrivée après date de sa demande, que le compte ait été poussé entre-temps
+    /// (la passerelle de `dev`) ou non (celle de production).
+    func test_openingAPost_theListWasAskedBeforeTheConnectionOpened_sendsOneRequest() async throws {
+        for isCountPushed in [true, false] {
+            try await startAfresh()
+            let gateway = serving()
+            coordinator.counter.connectionLost(at: Date().addingTimeInterval(-60))
+            let asked = coordinator.counterReading
+            coordinator.counter.connectionOpened(at: Date().addingTimeInterval(-30))
+            if isCountPushed { coordinator.applyInAppNotificationCounts(total: 40, unread: 1) }
+            try await bell([row("n1", post: "p1", read: true)], unread: 0, asked: asked)
+            await CacheCoordinator.shared.notifications.debugRewindFetchTimestamp(by: 1, for: "all")
+
+            await openPost("p1")
+
+            let sent = await gateway.posts
+            XCTAssertEqual(sent, ["p1"], "compte poussé à la connexion : \(isCountPushed)")
+        }
     }
 
     /// Socket coupé : un commentaire qui arrive ne s'annonce pas, l'absence de ligne ne dit rien.
