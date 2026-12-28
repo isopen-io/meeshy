@@ -4,6 +4,7 @@ import { isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
 import type { IdentityRefPort } from '@/lib/people/identity-ref-read';
 
 import { unwrap } from './client';
+import type { ThreadLanguages } from './thread-languages';
 import { deltaWatermark, FULL_RECONCILE_INTERVAL_MS, loadConversationsDelta, mergeConversationsDelta } from './conversations-delta';
 import type { ConversationsInfiniteData, ConversationsPage, ConversationsPageParam } from './conversations-pages';
 import { flattenConversationPages, nextConversationsCursor } from './conversations-pages';
@@ -56,6 +57,12 @@ export type ConversationsDeps = {
    * (`list-identity-refs.ts`), et aucun pour un autre transport.
    */
   readonly identityRefs?: IdentityRefPort;
+  /**
+   * Les langues qu'une fenêtre de messages demande (`?languages=`, #26651) —
+   * absent, celles de la session pour le transport de l'application
+   * (`thread-languages.ts`), et aucune pour un autre transport.
+   */
+  readonly threadLanguages?: (conversationId: string) => ThreadLanguages;
 };
 
 /**

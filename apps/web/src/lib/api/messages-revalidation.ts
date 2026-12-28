@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 
 import { timeOf, type MessagesInfiniteData, type MessagesPage } from './messages-pages';
+import { coversThreadLanguages, languagesStamp } from './thread-languages';
 
 /**
  * **REVALIDER UN FIL, C'EST RELIRE SA PAGE 1** (#18918, WEB-09 volet fil).
@@ -22,6 +23,12 @@ import { timeOf, type MessagesInfiniteData, type MessagesPage } from './messages
  * ou entièrement servi : la relecture redevient complète, comme avant. Et une
  * relecture qui DOIT tout relire — un historique vidé, des messages restaurés,
  * une suppression de masse incertaine — le demande (`requestFullThreadRead`).
+ *
+ * Et il n'a lieu qu'entre pages lues dans les MÊMES langues (#26651) : une page
+ * tenue à qui manque une langue que le lecteur demande désormais ne porte pas
+ * ses traductions, et la reprendre du cache les lui refuserait pour de bon. La
+ * décision se lit sur les pages elles-mêmes : elle survit à une relecture
+ * interrompue comme à un rechargement.
  */
 export type StitchedPresent = {
   readonly first: MessagesPage;
@@ -31,6 +38,7 @@ const isUnconfirmedLocal = (message: { readonly id: string }): boolean => (messa
 
 export function stitchedPresent(cached: MessagesInfiniteData | undefined, served: MessagesPage): StitchedPresent | null {
   if (cached === undefined || !Array.isArray(cached.pages) || cached.pages.length < 2 || !served.hasOlder) return null;
+  if (!cached.pages.every((page) => coversThreadLanguages(page.languages, served.languages))) return null;
   const present = cached.pages[0];
   const oldestServed = served.messages[0];
   const newestKnown = present === undefined ? undefined : [...present.messages].reverse().find((m) => !isUnconfirmedLocal(m));
@@ -41,7 +49,7 @@ export function stitchedPresent(cached: MessagesInfiniteData | undefined, served
 
   const servedIds = new Set(served.messages.map((m) => m.id));
   const kept = present.messages.filter((m) => timeOf(m.createdAt) < from && !servedIds.has(m.id));
-  return { first: { messages: [...kept, ...served.messages], hasOlder: present.hasOlder, nextCursor: present.nextCursor } };
+  return { first: { messages: [...kept, ...served.messages], hasOlder: present.hasOlder, nextCursor: present.nextCursor, ...languagesStamp(served.languages) } };
 }
 
 /**

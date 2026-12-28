@@ -16,6 +16,7 @@ import { cachedOlderThreadPage, firstThreadPage, withKnownRowKeys } from './mess
 import type { MessagesInfiniteData, MessagesPage, MessagesPageParam } from './messages-pages';
 import type { Message } from './types';
 import { seedMineFromPage, snapshotMine } from './reactions-mine';
+import { languagesStamp, sessionThreadLanguages, threadLanguagesKey } from './thread-languages';
 import { sealedIfOpened } from './view-once-seal';
 import { withSenderAccount } from './sender-account';
 
@@ -107,6 +108,7 @@ export async function loadMessages(
          mourait ici. Le fil savait donc qu'un historique existait, sans
          jamais pouvoir le demander. */
       nextCursor: served.data.nextCursor,
+      ...languagesStamp(served.data.languages),
     },
   };
 }
@@ -120,6 +122,8 @@ export type ServedMessageRows = {
   readonly hasMore: boolean;
   readonly nextCursor: string | null;
   readonly hasNewer: boolean;
+  /** Les langues demandées avec cette lecture, telles qu'envoyées ; absent : aucune, la passerelle a tout joint. */
+  readonly languages?: string;
 };
 
 export async function requestMessageRows(
@@ -130,9 +134,14 @@ export async function requestMessageRows(
   },
 ): Promise<ApiResult<ServedMessageRows>> {
   const mineBefore = snapshotMine();
+  /* LES LANGUES DU LECTEUR, ET ELLES SEULES (#26651) — la passerelle joignait
+     toutes les traductions de chaque message, texte, transcriptions et pistes ;
+     elle ne joint plus que celles-ci. Une passerelle qui ignore le paramètre
+     sert tout, et rien de ce qui se lit ne change. Sans compte : pas de filtre. */
+  const languages = threadLanguagesKey(params.threadLanguages === undefined ? sessionThreadLanguages(params.transport, params.conversationId) : params.threadLanguages(params.conversationId));
   const result = await params.transport.request<readonly Message[]>({
     method: 'GET',
-    path: `${conversationsEndpoints.byIdMessages(params.conversationId)}?${new URLSearchParams(params.query).toString()}`,
+    path: `${conversationsEndpoints.byIdMessages(params.conversationId)}?${new URLSearchParams({ ...params.query, ...languagesStamp(languages) }).toString()}`,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   });
   if (!result.ok) return result;
@@ -149,6 +158,7 @@ export async function requestMessageRows(
       hasMore: result.cursorPagination?.hasMore === true,
       nextCursor: result.cursorPagination?.nextCursor ?? null,
       hasNewer: result.hasNewer === true,
+      ...languagesStamp(languages),
     },
   };
 }

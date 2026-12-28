@@ -50,6 +50,7 @@ import { leaveThreadOfGoneConversation } from './realtime-conversation-gone';
 import { appProfileActionDeps } from './profile-action-deps';
 import { followServedProfile } from './served-profile-session';
 import { sessionStore } from './session';
+import { watchThreadLanguages } from './thread-languages';
 import { createRealtimeConnection, type RealtimeConnection } from './socket';
 import { typingStore } from './typing-store';
 import { resolveViewer } from './viewer';
@@ -292,6 +293,9 @@ watchIdentityScopedStores({ session: sessionStore, outbox: outboxStore, conversa
    (re)connexion (`CATCH_UP_FAMILIES`), avec le même assemblage que
    les gestes du profil. */
 followServedProfile(appProfileActionDeps());
+/* CHANGER DE LANGUE RELIT LES FILS TENUS (#26651) — une fenêtre lue sans une
+   langue que le lecteur demande désormais n'en porte pas les traductions. */
+watchThreadLanguages(appQueryClient);
 /* LE CLIENT SE DÉCLARE (#9611) — appris après la première peinture, publié
    pour le flux de connexion (`auth.ts`) ; la socket le relit elle-même. */
 void import('@/lib/net/client-session').then(({ publishClientDeclaration }) => publishClientDeclaration()).catch(() => undefined);

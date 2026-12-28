@@ -3289,6 +3289,19 @@
       ]
      }
     },
+    "languages": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
     "messages": {
      "optional": false,
      "type": {
