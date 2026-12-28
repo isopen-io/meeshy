@@ -127,6 +127,22 @@ final class KernelPieceDraftTests: XCTestCase {
         XCTAssertTrue(calls.isEmpty)
     }
 
+    /// Un serveur en panne n'est pas une absence de réseau, et un refus n'est ni l'un ni l'autre (#26581).
+    func test_unsentReason_tellsTheNetworkFromAServerThatIsDown() {
+        let silent = String(localized: "kernel.error.serverSilent")
+        let down: [any Error] = [
+            URLError.unreadableUpload(status: 503), URLError(.timedOut), URLError(.cannotConnectToHost),
+            TusResumeRetriableError(), MeeshyError.server(statusCode: 502, message: ""),
+        ]
+        for error in down { XCTAssertEqual(KernelPieceCopy.unsentReason(error, isOnline: true), silent, "\(error)") }
+        let refused: [any Error] = [
+            URLError.unreadableUpload(status: 403), MeeshyError.auth(.sessionExpired), CancellationError(),
+        ]
+        for error in refused { XCTAssertNil(KernelPieceCopy.unsentReason(error, isOnline: true), "\(error)") }
+        XCTAssertEqual(KernelPieceCopy.unsentReason(URLError(.timedOut), isOnline: false), KernelPieceCopy.onlineOnly)
+        XCTAssertEqual(KernelPieceCopy.unsentReason(URLError(.notConnectedToInternet), isOnline: true), KernelPieceCopy.onlineOnly)
+    }
+
     func test_sendable_marksOnlyTheGroupCarryingAKernelPiece() throws {
         var state = ConversationComposerState()
         let ordinary = state.appendFilePiece(try looseCopy())
