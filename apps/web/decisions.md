@@ -6833,6 +6833,7 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 
 **Ce qui est décidé.**
 - **Une réponse groupée remplace le TRANSPORT, pas les lecteurs** (`aggregated-reads.ts`). Chaque panneau garde sa route, son décodeur et sa clé ; un bloc absent relit sa route unitaire, une passerelle d'avant les relit toutes.
+- **La fiche d'une personne lit ce que je règle pour elle en une réponse** (`person-settings-reads.ts`, 2026-12-28) : onze lectures sur son profil, neuf sur les détails de sa conversation. `GET /relations/:userId/settings?include=…` sert AUSSI les réglages de base : une passerelle d'avant ignore `include` et répond 200 sans `domains`, ce qu'elle a servi reste servi, le reste relit ses routes. Un réglage non lu ne se montre pas ; il ne se montre jamais « éteint ».
 - **Aucun lien au plancher, aucun état demandé** (`relation-states.ts`). L'équipe en est exemptée d'après son rôle, et `relation:level-raised` relance. Une lecture de liens en échec ou tronquée laisse tout partir : un SOS ne se manque pas.
 - **Une liste chronologique ne relit que sa tête** (`head-reread.ts`). Une ligne NOMMÉE à corriger (« aimer » refusé, traduction demandée) relit la liste entière, parce qu'elle peut vivre à n'importe quelle page (`rereadWhole`).
 - **Les stories se relisent par delta** (`stories-delta.ts`), ce qui précise D-14 : `story:*` périme toujours le plateau, c'est la LECTURE qui ne demande que ce qui a changé. Une vue ne date pas la story, une audience retirée ne s'annonce pas : lecture entière au lancement, toutes les cinq minutes, toutes les minutes quand une de MES stories est en ligne, et au tirer-pour-rafraîchir.
@@ -6844,7 +6845,7 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 - **Ne plus relire une publication ouverte depuis le fil.** La carte ne porte pas ses mentions silencieuses, les compteurs d'un auteur qu'on ne suit pas n'ont aucun événement, et cette lecture est la seule à dire qu'elle a été retirée.
 - **La tête seule pour les enregistrées et les hashtags.** Leurs curseurs suivent la date d'enregistrement et un rang : la tête n'y dit rien de la suite.
 
-**Gardes.** `relation-states.test.ts`, `my-device-settings.test.ts`, `launch-rereads.test.ts`, `pending-requests-together.test.ts`, `social-events-lot.test.ts`, `story-view-lot.test.ts`, `head-reread.test.ts`, `stories-delta.test.ts`, `feed-request-id.test.ts`, `conversations-capabilities.test.ts`, `comment-reply-previews.test.ts`, `comment-replies-preview.test.tsx`. Le compte réel se mesure avec `scripts/mesure-reseau/`.
+**Gardes.** `relation-states.test.ts`, `my-device-settings.test.ts`, `person-settings-reads.test.ts`, `person-settings-sections.test.tsx`, `launch-rereads.test.ts`, `pending-requests-together.test.ts`, `social-events-lot.test.ts`, `story-view-lot.test.ts`, `head-reread.test.ts`, `stories-delta.test.ts`, `feed-request-id.test.ts`, `conversations-capabilities.test.ts`, `comment-reply-previews.test.ts`, `comment-replies-preview.test.tsx`. Le compte réel se mesure avec `scripts/mesure-reseau/`.
 
 ## D-287 — La rangée plate lit sa densité dans la loi partagée, une grille de médias suit les rapports de ses pièces, et mes messages gardent leur filet (2026-12-26, #26599 ; applique la décision porteur du 2026-12-20, #25144)
 
