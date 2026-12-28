@@ -6,59 +6,87 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.e2ee.InMemoryEndToEndRegimeLedger
+import me.meeshy.sdk.model.ReceiptWriteRequest
+import me.meeshy.sdk.model.ReceiptWriteResult
 import me.meeshy.sdk.net.api.ConversationApi
+import me.meeshy.sdk.net.api.ConversationChatRestApi
 import me.meeshy.sdk.net.api.ConversationPreferencesUpdate
 import me.meeshy.sdk.outbox.ConversationPrefsPayload
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.SendResult
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
+import retrofit2.HttpException
+import retrofit2.Response
 import java.io.IOException
 
 class ConversationSendersTest {
 
     private val conversationApi = mockk<ConversationApi>()
 
-    @Test
-    fun `read receipt marks the row conversation as read`() = runTest {
-        val handler = ReadReceiptHandler(conversationApi, senderJson)
-        val row = outboxRow(OutboxKind.READ_RECEIPT, targetId = "c1")
+    private val receipts = mockk<ConversationChatRestApi>()
 
-        coEvery { conversationApi.markRead("c1") } returns accepted(Unit)
+    private fun unknownRoute() = HttpException(Response.error<Any>(404, """{"message":"Route POST:/x not found","error":"Not Found","statusCode":404}""".toResponseBody()))
+
+    private fun declared(messageLanguages: Boolean = true) = ReceiptWriteRequest(
+        type = ReceiptWriteRequest.READ,
+        messageIds = listOf("a", "b"),
+        language = "fr".takeIf { messageLanguages },
+        messageLanguages = mapOf("b" to "en").takeIf { messageLanguages },
+        caughtUpToMessageId = "b",
+    )
+
+    @Test
+    fun `read receipt marks the row conversation as read through the receipts collection, once`() = runTest {
+        val handler = ReadReceiptHandler(conversationApi, receipts, senderJson)
+        val row = outboxRow(OutboxKind.READ_RECEIPT, targetId = "c1")
+        val read = ReceiptWriteRequest(ReceiptWriteRequest.READ)
+
+        coEvery { receipts.writeReceipt("c1", read) } returns accepted(ReceiptWriteResult())
         assertThat(handler.send(row)).isEqualTo(SendResult.Success)
 
-        coEvery { conversationApi.markRead("c1") } returns refused()
+        coEvery { receipts.writeReceipt("c1", read) } returns refused()
         assertThat(handler.send(row)).isEqualTo(SendResult.TransientFailure)
 
-        coEvery { conversationApi.markRead("c1") } throws IOException("offline")
+        coEvery { receipts.writeReceipt("c1", read) } throws IOException("offline")
         assertThat(handler.send(row)).isEqualTo(SendResult.TransportFailure)
+        coVerify(exactly = 0) { conversationApi.markRead(any()) }
+    }
+
+    @Test
+    fun `a gateway without the receipts collection is served by the historical address, with the same declaration`() = runTest {
+        val handler = ReadReceiptHandler(conversationApi, receipts, senderJson)
+        val payload = """{"messageIds":["a","b"],"language":"fr","messageLanguages":{"b":"en"},"caughtUpToMessageId":"b"}"""
+        val expected = me.meeshy.sdk.net.api.MarkReadBody(listOf("a", "b"), "fr", mapOf("b" to "en"), "b")
+        coEvery { receipts.writeReceipt("c1", any()) } answers { throw unknownRoute() }
+        coEvery { conversationApi.markRead("c1") } returns accepted(Unit)
+        coEvery { conversationApi.markReadDeclaring("c1", expected) } returns accepted(Unit)
+
+        assertThat(handler.send(outboxRow(OutboxKind.READ_RECEIPT, targetId = "c1"))).isEqualTo(SendResult.Success)
+        assertThat(handler.send(outboxRow(OutboxKind.READ_RECEIPT, targetId = "c1", payload = payload))).isEqualTo(SendResult.Success)
+
+        coVerify(exactly = 1) { conversationApi.markRead("c1") }
+        coVerify(exactly = 1) { conversationApi.markReadDeclaring("c1", expected) }
     }
 
     @Test
     fun `a read receipt that declares what was read sends the languages with it`() = runTest {
-        val handler = ReadReceiptHandler(conversationApi, senderJson)
+        val handler = ReadReceiptHandler(conversationApi, receipts, senderJson)
         val payload = """{"messageIds":["a","b"],"language":"fr","messageLanguages":{"b":"en"},"caughtUpToMessageId":"b"}"""
         val row = outboxRow(OutboxKind.READ_RECEIPT, targetId = "c1", payload = payload)
-        val expected = me.meeshy.sdk.net.api.MarkReadBody(
-            messageIds = listOf("a", "b"),
-            language = "fr",
-            messageLanguages = mapOf("b" to "en"),
-            caughtUpToMessageId = "b",
-        )
-
-        coEvery { conversationApi.markReadDeclaring("c1", expected) } returns accepted(Unit)
+        coEvery { receipts.writeReceipt("c1", declared()) } returns accepted(ReceiptWriteResult())
 
         assertThat(handler.send(row)).isEqualTo(SendResult.Success)
-        coVerify(exactly = 0) { conversationApi.markRead(any()) }
+        coVerify(exactly = 1) { receipts.writeReceipt("c1", declared()) }
     }
 
     // #26121 — une ligne restée en file avec ses langues ne les dit pas d'une conversation chiffrée de bout en bout.
     @Test
     fun `a read receipt of an end to end conversation leaves without its languages`() = runTest {
         val regime = InMemoryEndToEndRegimeLedger().apply { learn("c1") }
-        val handler = ReadReceiptHandler(conversationApi, senderJson, regime)
+        val handler = ReadReceiptHandler(conversationApi, receipts, senderJson, regime)
         val payload = """{"messageIds":["a","b"],"language":"fr","messageLanguages":{"b":"en"},"caughtUpToMessageId":"b"}"""
-        val expected = me.meeshy.sdk.net.api.MarkReadBody(messageIds = listOf("a", "b"), caughtUpToMessageId = "b")
-        coEvery { conversationApi.markReadDeclaring("c1", expected) } returns accepted(Unit)
+        coEvery { receipts.writeReceipt("c1", declared(messageLanguages = false)) } returns accepted(ReceiptWriteResult())
 
         assertThat(handler.send(outboxRow(OutboxKind.READ_RECEIPT, targetId = "c1", payload = payload))).isEqualTo(SendResult.Success)
     }

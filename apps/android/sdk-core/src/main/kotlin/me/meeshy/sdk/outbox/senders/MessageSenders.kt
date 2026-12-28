@@ -42,6 +42,8 @@ import me.meeshy.sdk.outbox.SendFailureClassifier
 import me.meeshy.sdk.outbox.SendResult
 import me.meeshy.sdk.outbox.toSendResult
 import me.meeshy.sdk.outbox.withPayload
+import me.meeshy.sdk.socket.MessageGesture
+import me.meeshy.sdk.socket.MessageGestureSending
 import me.meeshy.sdk.socket.MessageSocketOutcome
 import me.meeshy.sdk.share.FanoutResolution
 import me.meeshy.sdk.share.ShareFanoutOriginResolver
@@ -152,14 +154,29 @@ public class EditMessageHandler @Inject constructor(
     private val messageRepository: MessageRepository,
     private val json: Json,
     private val ledger: EndToEndRegimeLedger = EndToEndRegimeLedger.None,
+    private val socket: MessageGestureSending = MessageGestureSending.None,
 ) : OutboxKindHandler {
 
+    /**
+     * Une édition qui CHANGE la langue ([EditMessageRequest.originalLanguage] n'est déclarée que dans ce cas) reste sur REST :
+     * une passerelle d'avant le contrat C22 accuserait `message:edit` en taisant qu'elle a ignoré la langue.
+     */
     override suspend fun send(row: OutboxEntity): SendResult =
         json.withPayload<EditMessageRequest>(row) { body ->
-            val result = apiCall { messageApi.edit(row.targetId, body) }
-            (result as? NetworkResult.Failure)?.let { PlaintextRefusal.of(it, PlaintextRefusal.laneConversation(row.lane), ledger) }
-                ?: result.toSendResult()
+            if (body.originalLanguage != null) {
+                viaRest(row, body)
+            } else {
+                socket.deliver(MessageGesture.Edit(row.targetId, body.content), PlaintextRefusal.laneConversation(row.lane), ledger) {
+                    viaRest(row, body)
+                }
+            }
         }
+
+    private suspend fun viaRest(row: OutboxEntity, body: EditMessageRequest): SendResult {
+        val result = apiCall { messageApi.edit(row.targetId, body) }
+        return (result as? NetworkResult.Failure)?.let { PlaintextRefusal.of(it, PlaintextRefusal.laneConversation(row.lane), ledger) }
+            ?: result.toSendResult()
+    }
 
     override suspend fun onExhausted(row: OutboxEntity) {
         PlaintextRefusal.laneConversation(row.lane)?.let { messageRepository.refreshMessage(it, row.targetId) }
@@ -206,10 +223,14 @@ public class DeleteMessageHandler @Inject constructor(
     private val ledger: EndToEndRegimeLedger = EndToEndRegimeLedger.None,
     /** Audit A1 — a settlement that finished is marked: [RefusedDeletionReplay] settles again only the others. */
     private val settledMarks: RefusedDeletionMarks = RefusedDeletionMarks.None,
+    private val socket: MessageGestureSending = MessageGestureSending.None,
 ) : OutboxKindHandler {
 
     override suspend fun send(row: OutboxEntity): SendResult {
-        val result = apiCall { messageApi.delete(row.targetId) }.toSendResult(PlaintextRefusal.laneConversation(row.lane), ledger)
+        val conversationId = PlaintextRefusal.laneConversation(row.lane)
+        val result = socket.deliver(MessageGesture.Delete(row.targetId), conversationId, ledger) {
+            apiCall { messageApi.delete(row.targetId) }.toSendResult(conversationId, ledger)
+        }
         if (result == SendResult.Success) messageRepository.confirmDeletion(row.targetId)
         return result
     }
