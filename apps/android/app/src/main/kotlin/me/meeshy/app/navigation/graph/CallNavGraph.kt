@@ -93,6 +93,6 @@ internal fun NavHostController.leaveCallFor(entry: NavBackStackEntry, conversati
         }
         return
     }
-    popBackStack()
+    popFrom(entry)
     navigator.openConversation(conversationId)
 }
