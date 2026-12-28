@@ -180,6 +180,8 @@ export type ApiSuccess<T> = {
   /** #7420 — la fenêtre `?around=` de `GET …/messages` dit, à côté de `data`,
    * s'il existe plus RÉCENT qu'elle (`messages-list.ts`, `hasNewer`). */
   readonly hasNewer?: boolean;
+  /** Le validateur de la réponse (`ETag`), pour un port qui le renvoie lui-même en `If-None-Match` (`live-receipts.ts`, #26651). */
+  readonly etag?: string;
   /**
    * #6361 — les MÉTA-DONNÉES qu'une route pose à côté de `data`
    * (`GET /links?include=summary` : `meta.summary`, les agrégats réels de ses
@@ -385,6 +387,11 @@ function servedMetaOf(meta: unknown, headers: Headers): { readonly meta?: Readon
   const feedRequestId = headers.get('X-Feed-Request-Id') ?? '';
   if (feedRequestId !== '') return { meta: { ...served, feedRequestId } };
   return served === undefined ? {} : { meta: served };
+}
+
+function etagOf(headers: Headers): { readonly etag?: string } {
+  const etag = headers.get('ETag') ?? '';
+  return etag === '' ? {} : { etag };
 }
 
 /** Le délai demandé, en secondes : le corps le dit, sinon l'en-tête, que la passerelle pose en secondes et expose (#26642). */
@@ -609,6 +616,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
         ...(typeof envelope.hasNewer === 'boolean' ? { hasNewer: envelope.hasNewer } : {}),
         ...(typeof envelope.unreadCount === 'number' ? { unreadCount: envelope.unreadCount } : {}),
         ...servedMetaOf(envelope.meta, response.headers),
+        ...etagOf(response.headers),
       };
     }
 

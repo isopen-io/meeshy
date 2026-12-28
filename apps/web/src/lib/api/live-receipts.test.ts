@@ -1,0 +1,306 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+
+import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
+
+import { revalidatedThread, servedRow, type GatewayKind } from '@/test-support/revalidated-thread';
+import { deliveryOf } from '@/lib/view/message';
+
+import { patchThreadMessages } from './messages';
+
+/**
+ * **UN FIL DONT SEULS LES ACCUSÉS ONT BOUGÉ REVIENT EN 304** (#26651) — sous
+ * `live-receipts`, la passerelle valide la fenêtre sans ses compteurs
+ * d'accusé : ils sont ceux de la socket, tant qu'elle les a tous entendus.
+ * Même règle que `LiveReceiptsContinuity` sur Android et sur iOS.
+ */
+const running: (() => void)[] = [];
+afterEach(() => running.splice(0).forEach((stop) => stop()));
+
+/** Deux messages à moi : l'avant-dernier déjà lu par tous, le dernier par personne. */
+const mine = (conversationId = 'c-a') => [servedRow(conversationId, 1, { deliveredCount: 2, readCount: 2 }), servedRow(conversationId, 2)];
+
+function openedApp(options: { readonly kind?: GatewayKind; readonly conversations?: readonly string[] } = {}) {
+  const conversations = options.conversations ?? ['c-a'];
+  const app = revalidatedThread({
+    rows: Object.fromEntries(conversations.map((id) => [id, mine(id)])),
+    ...(options.kind === undefined ? {} : { kind: options.kind }),
+  });
+  running.push(app.destroy);
+  return app;
+}
+
+const PLAIN = { conversationId: 'c-a', announces: false };
+const LIVE = { conversationId: 'c-a', announces: true };
+const outcome = (reads: readonly { readonly announces: boolean; readonly status: number }[]) => reads.map(({ announces, status }) => ({ announces, status }));
+
+/** Le fil lu en entier, puis relu une fois sous la capacité : le prochain accusé seul revient en 304. */
+async function heldThread(options: { readonly kind?: GatewayKind } = {}) {
+  const app = openedApp(options);
+  app.authenticate();
+  await app.visit();
+  app.receipt('c-a-m2', { deliveredCount: 1, readCount: 0 });
+  await app.visit();
+  return app;
+}
+
+describe('la socket tient les accusés : la lecture annonce la capacité', () => {
+  test('un accusé seul rend un 304 sans corps, et l’écran garde le compteur reçu par la socket', async () => {
+    const app = await heldThread();
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 1 });
+
+    expect(await app.visit()).toEqual([{ ...LIVE, status: 304, bytes: 0 }]);
+    expect(app.row('c-a-m2')).toMatchObject({ content: 'message 2', deliveredCount: 2, readCount: 1, recipientCount: 2 });
+
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 });
+    expect(await app.visit()).toEqual([{ ...LIVE, status: 304, bytes: 0 }]);
+    const row = app.row('c-a-m2');
+    expect(row === undefined ? undefined : deliveryOf(row)).toBe('read');
+  });
+
+  test('un accusé reçu pendant la lecture n’est pas perdu par son 304', async () => {
+    const app = await heldThread();
+    const release = app.hold();
+    const close = app.observe('c-a');
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 });
+    release();
+    await app.settled();
+    close();
+
+    expect(app.wire.at(-1)).toMatchObject({ ...LIVE, status: 304 });
+    expect(app.row('c-a-m2')).toMatchObject({ deliveredCount: 2, readCount: 2 });
+  });
+
+  test('un message modifié rend la page entière, et ses compteurs font foi', async () => {
+    const app = await heldThread();
+    app.server.rows = { 'c-a': [servedRow('c-a', 1, { deliveredCount: 2, readCount: 2 }), servedRow('c-a', 2, { content: 'corrigé', deliveredCount: 2, readCount: 2 })] };
+
+    expect(outcome(await app.visit())).toEqual([{ announces: true, status: 200 }]);
+    expect(app.row('c-a-m2')).toMatchObject({ content: 'corrigé', deliveredCount: 2, readCount: 2 });
+  });
+
+  test('un fil remonté garde son historique, et seule sa page récente l’annonce', async () => {
+    const app = openedApp();
+    app.server.rows = { 'c-a': Array.from({ length: 60 }, (_, i) => servedRow('c-a', i, { deliveredCount: 2, readCount: i === 59 ? 0 : 2 })) };
+    app.authenticate();
+    await app.climb();
+    app.receipt('c-a-m59', { deliveredCount: 2, readCount: 1 });
+    await app.visit();
+    app.receipt('c-a-m59', { deliveredCount: 2, readCount: 2 });
+
+    expect(app.wire.filter(({ announces }) => announces)).toHaveLength(1);
+    expect(await app.visit()).toEqual([{ ...LIVE, status: 304, bytes: 0 }]);
+    expect(app.rows('c-a').map(({ id }) => id)).toEqual(Array.from({ length: 60 }, (_, i) => `c-a-m${i}`));
+    expect(app.row('c-a-m59')).toMatchObject({ deliveredCount: 2, readCount: 2 });
+  });
+
+  test('un fil où rien n’a bougé ne coûte aucun corps, comme avant', async () => {
+    const app = openedApp();
+    app.authenticate();
+    await app.visit();
+
+    expect(await app.visit()).toEqual([{ ...PLAIN, status: 304, bytes: 0 }]);
+  });
+});
+
+describe('la continuité rompue : la lecture suivante part sans la capacité', () => {
+  test('avant toute connexion, aucun fil ne l’annonce', async () => {
+    const app = openedApp();
+    await app.visit();
+    app.receipt('c-a-m2', { deliveredCount: 1, readCount: 0 });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+  });
+
+  test('un fil lu en entier ne le permet que pour lui', async () => {
+    const app = openedApp({ conversations: ['c-a', 'c-b'] });
+    app.authenticate();
+    await app.visit('c-a');
+    app.receipt('c-a-m2', { deliveredCount: 1, readCount: 0 });
+    app.receipt('c-b-m2', { deliveredCount: 1, readCount: 0 });
+
+    expect(outcome(await app.visit('c-b'))).toEqual([{ announces: false, status: 200 }]);
+    expect(outcome(await app.visit('c-a'))).toEqual([{ announces: true, status: 200 }]);
+  });
+
+  test('après une coupure, elle part sans elle et répare l’accusé manqué ; la suivante l’annonce de nouveau', async () => {
+    const app = await heldThread();
+    app.drop();
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 1 }, { heard: false });
+    app.authenticate();
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(app.row('c-a-m2')).toMatchObject({ deliveredCount: 2, readCount: 1 });
+
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 });
+    expect(outcome(await app.visit())).toEqual([{ announces: true, status: 200 }]);
+  });
+
+  test('la relecture que lance la reconnexion sur le fil ouvert compte pour elle', async () => {
+    const app = openedApp();
+    app.authenticate();
+    const close = app.observe('c-a');
+    await app.settled();
+    app.drop();
+    const before = app.wire.length;
+    app.authenticate();
+    await app.settled();
+    close();
+    expect(outcome(app.wire.slice(before))).toEqual([{ announces: false, status: 304 }]);
+
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 1 });
+    expect(outcome(await app.visit())).toEqual([{ announces: true, status: 200 }]);
+  });
+
+  test('pendant la coupure, elle part déjà sans elle', async () => {
+    const app = await heldThread();
+    app.drop();
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 }, { heard: false });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(app.row('c-a-m2')).toMatchObject({ deliveredCount: 2, readCount: 2 });
+  });
+
+  test('au retour d’arrière-plan, elle part sans elle, socket gardée ou non', async () => {
+    const app = await heldThread();
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 }, { heard: false });
+    app.returns.returning();
+    app.returns.proven();
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(app.row('c-a-m2')).toMatchObject({ deliveredCount: 2, readCount: 2 });
+  });
+
+  test('une lecture entière partie avant la reconnexion ne compte pas pour la nouvelle connexion', async () => {
+    const app = openedApp();
+    app.authenticate();
+    const release = app.hold();
+    const close = app.observe('c-a');
+    app.drop();
+    app.authenticate();
+    release();
+    await app.settled();
+    close();
+    app.receipt('c-a-m2', { deliveredCount: 1, readCount: 0 });
+
+    expect(app.wire.length).toBeGreaterThan(0);
+    const last = app.wire.length;
+    await app.visit();
+    expect(app.wire.slice(last).every(({ announces }) => !announces)).toBe(true);
+  });
+
+  test('un 304 rendu après une coupure ne dit rien des accusés : le fil se relit en entier', async () => {
+    const app = await heldThread();
+    const release = app.hold();
+    const close = app.observe('c-a');
+    app.drop();
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 }, { heard: false });
+    release();
+    await app.settled();
+    close();
+
+    expect(outcome(app.wire.slice(-2))).toEqual([
+      { announces: true, status: 304 },
+      { announces: false, status: 200 },
+    ]);
+    expect(app.row('c-a-m2')).toMatchObject({ deliveredCount: 2, readCount: 2 });
+  });
+
+  test('un accusé arrivé seul pour plusieurs messages fait relire le fil en entier', async () => {
+    const app = openedApp();
+    app.server.rows = { 'c-a': [servedRow('c-a', 1), servedRow('c-a', 2)] };
+    app.authenticate();
+    await app.visit();
+    app.receipt('c-a-m1', { deliveredCount: 1, readCount: 1 }, { heard: false });
+    app.receipt('c-a-m2', { deliveredCount: 1, readCount: 1 });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(app.row('c-a-m1')).toMatchObject({ deliveredCount: 1, readCount: 1 });
+  });
+
+  test('un membre arrivé ou parti change le nombre de destinataires : le fil se relit en entier', async () => {
+    for (const event of [
+      SERVER_EVENTS.CONVERSATION_PARTICIPANT_JOINED,
+      SERVER_EVENTS.CONVERSATION_PARTICIPANT_LEFT,
+      SERVER_EVENTS.CONVERSATION_PARTICIPANT_BANNED,
+      SERVER_EVENTS.CONVERSATION_PARTICIPANT_UNBANNED,
+    ]) {
+      const app = await heldThread();
+      app.server.rows = { 'c-a': (app.server.rows['c-a'] ?? []).map((row) => ({ ...row, recipientCount: 1 })) };
+      app.fire(event, { conversationId: 'c-a', userId: 'u-eve', participantId: 'p-eve', memberCount: 2 });
+
+      expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+      expect(app.row('c-a-m2')?.recipientCount).toBe(1);
+    }
+  });
+});
+
+describe('la page rejouée est bien celle que ce lecteur a lue', () => {
+  test('un fil oublié par le cache se relit en entier', async () => {
+    const app = await heldThread();
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 });
+    app.forget('c-a');
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(app.row('c-a-m2')).toMatchObject({ deliveredCount: 2, readCount: 2 });
+  });
+
+  test('un message que le cache ne tient plus revient avec ses compteurs du moment', async () => {
+    const app = await heldThread();
+    patchThreadMessages(app.queryClient, 'c-a', (messages) => messages.filter(({ id }) => id !== 'c-a-m2'));
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(app.row('c-a-m2')).toMatchObject({ deliveredCount: 2, readCount: 2 });
+  });
+
+  test('d’autres langues, ou un autre compte, repartent d’une lecture entière', async () => {
+    const languages = await heldThread();
+    languages.who.languages = ['fr', 'de'];
+    expect((await languages.visit()).some(({ announces }) => announces)).toBe(false);
+
+    const account = await heldThread();
+    account.who.identity = 'u:bob';
+    expect((await account.visit()).some(({ announces }) => announces)).toBe(false);
+  });
+
+  test('la mémoire est bornée : au-delà de douze fils, le plus ancien se relit en entier', async () => {
+    const conversations = Array.from({ length: 13 }, (_, i) => `c-${i}`);
+    const app = openedApp({ conversations });
+    app.authenticate();
+    for (const id of conversations) await app.visit(id);
+    for (const id of conversations) app.receipt(`${id}-m2`, { deliveredCount: 1, readCount: 0 });
+
+    expect((await app.visit('c-0')).map(({ announces }) => announces)).toEqual([false]);
+    expect((await app.visit('c-12')).map(({ announces }) => announces)).toEqual([true]);
+  });
+});
+
+/**
+ * LE REPLI — la passerelle d'avant `live-receipts` ne lit pas l'annonce : ETag
+ * fort sur le corps entier. Un relais peut aussi retirer l'ETag. Rien ne change
+ * à l'écran.
+ */
+describe('contre une passerelle qui ne connaît pas la capacité', () => {
+  test('un accusé rend la page entière, lue telle quelle, compteurs compris', async () => {
+    const app = await heldThread({ kind: 'strict-only' });
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: true, status: 200 }]);
+    expect(app.row('c-a-m2')).toMatchObject({ content: 'message 2', deliveredCount: 2, readCount: 2 });
+  });
+
+  test('un fil inchangé revient en 304, et l’écran garde sa page', async () => {
+    const app = await heldThread({ kind: 'strict-only' });
+
+    expect(await app.visit()).toEqual([{ ...LIVE, status: 304, bytes: 0 }]);
+    expect(app.row('c-a-m2')).toMatchObject({ content: 'message 2', deliveredCount: 1, readCount: 0 });
+  });
+
+  test('sans ETag, la capacité n’est jamais annoncée et la page est lue telle quelle', async () => {
+    const app = await heldThread({ kind: 'no-etag' });
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(app.row('c-a-m2')).toMatchObject({ deliveredCount: 2, readCount: 2 });
+  });
+});

@@ -68,6 +68,7 @@ import { createNotificationLiveHandlers } from './notifications-live';
 import { resyncAfterSeqGap } from './notifications-realtime';
 import { createSyncSeqTracker } from './sync-seq';
 import { bindLiveCoverage, type LiveReturn } from './live-coverage';
+import { withLiveReceipts } from './live-receipts-binding';
 import {
   applyConversationUnreadUpdated,
   applyConversationUpdated,
@@ -1044,6 +1045,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   const onParticipantRightsUpdated = participantRightsUpdatedListener(deps.queryClient);
   /* Les publications, les stories et leurs commentaires (#18914) — `realtime-social.ts`. */
   const unbindSocial = bindSocialRealtime({ socket, queryClient: deps.queryClient, viewerId: deps.viewerId });
+  const coverage = withLiveReceipts(bindLiveCoverage({ socket, queryClient: deps.queryClient, families: CATCH_UP_FAMILIES, now, scheduleTimeout, clearTimeoutFn }), { socket, queryClient: deps.queryClient, viewerId: deps.viewerId });
   socket.on<unknown>(SERVER_EVENTS.AUTHENTICATED, onAuthenticated);
   socket.on<unknown>(SERVER_EVENTS.MESSAGE_NEW, onMessageNew);
   socket.on<unknown>(SERVER_EVENTS.TYPING_START, onTypingStart);
@@ -1114,7 +1116,6 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
     if (!socket.connected && !guestAccessEnded) socket.connect();
   };
   windowTarget?.addEventListener('online', onOnline);
-  const coverage = bindLiveCoverage({ socket, queryClient: deps.queryClient, families: CATCH_UP_FAMILIES, now, scheduleTimeout, clearTimeoutFn });
 
   socket.connect();
 
