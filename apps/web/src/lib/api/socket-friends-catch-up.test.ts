@@ -245,15 +245,19 @@ describe('chaque branche de la famille `friends` est rattrapée, ou garde sa fen
       if (!/\.tsx?$/.test(entry.name) || entry.name.includes('.test.')) return [];
       return [readFileSync(new URL(entry.name, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')];
     });
-  /** Une clé s'écrit par la racine, dans une requête, ou en littéral déclaré `as const` — un tableau d'onglets qui commence par « friends » n'en est pas une. */
-  const BRANCH = /(?:\.\.\.FRIENDS_QUERY_PREFIX|queryKey:\s*\['friends')\s*,\s*'([^']+)'|=>?\s*\['friends'\s*,\s*'([^']+)'[^\]]*\]\s*as const/g;
-  const branchesOf = (text: string): readonly string[] => [...text.matchAll(BRANCH)].map((found) => found[1] ?? found[2] ?? '');
+  /**
+   * Une clé s'écrit par la racine, dans une requête, ou en littéral déclaré `as const` — un tableau d'onglets qui commence par « friends » n'en est pas une.
+   * Une branche qui ne s'écrit pas en littéral (une constante, un gabarit) sort telle qu'écrite : aucune décision ne la nomme, le cliquet tombe.
+   */
+  const BRANCH = /(?:\.\.\.FRIENDS_QUERY_PREFIX|queryKey:\s*\['friends')\s*,\s*([^,\]]+)|=>?\s*\['friends'\s*,\s*([^,\]]+)[^\]]*\]\s*as const/g;
+  const branchesOf = (text: string): readonly string[] => [...text.matchAll(BRANCH)].map((found) => (found[1] ?? found[2] ?? '').trim().replace(/^'(.*)'$/, '$1'));
   const branches = (): readonly string[] => [...new Set(productionTexts(WEB_SRC).flatMap(branchesOf))].sort();
 
   test('le relevé voit une branche neuve, quelle que soit la façon de l’écrire', () => {
     expect(branchesOf("export const MUTED = [...FRIENDS_QUERY_PREFIX, 'muted'];")).toEqual(['muted']);
     expect(branchesOf("useQuery({ queryKey: ['friends', 'nearby', id], queryFn })")).toEqual(['nearby']);
     expect(branchesOf("const nearbyKey = (id: string) => ['friends', 'nearby', id] as const;")).toEqual(['nearby']);
+    expect(branchesOf('const nearbyKey = [...FRIENDS_QUERY_PREFIX, NEARBY, id] as const;')).toEqual(['NEARBY']);
     expect(branchesOf("const TABS: readonly Tab[] = ['friends', 'close', 'blood'];")).toEqual([]);
   });
 
