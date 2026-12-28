@@ -24,7 +24,8 @@ interface StoryMediaFetcher {
 /**
  * **Le préchargement des médias du plateau** (iOS `StoryTrayMediaPreloader`) : deux passes sur les huit premiers
  * groupes — la première slide non vue de chacun en haute priorité, puis jusqu'à quatre slides suivantes. La politique
- * d'auto-téléchargement est respectée par type EFFECTIF (extension d'URL, [StoryMediaStoreRouter]).
+ * d'auto-téléchargement est respectée par type EFFECTIF (extension d'URL, [StoryMediaStoreRouter]). Sur un réseau facturé, les
+ * vidéos et les sons des slides suivantes attendent le Wi-Fi ([StoryTrayPreloadPlan.waitsForWifi]).
  *
  * Les URL sont RÉCLAMÉES avant d'être tirées : le plateau rappelle [preload] à chaque émission, la réclamation évite de
  * re-sonder des médias déjà en cache. Une passe interrompue rend ce qu'elle avait réclamé ; une URL sautée par la
@@ -87,14 +88,14 @@ class StoryMediaPreloader(
         stories.forEach { story ->
             val urls = claim(story)
             if (urls.isEmpty()) return@forEach
-            launch { settle(urls) { fetchAll(urls) } }
+            launch { settle(urls) { fetchAll(urls, isUpcoming = false) } }
         }
     }
 
     private suspend fun preloadUpcoming(stories: List<StoryPreloadStory>) {
         stories.forEach { story ->
             val urls = claim(story)
-            if (urls.isNotEmpty()) settle(urls) { fetchAll(urls) }
+            if (urls.isNotEmpty()) settle(urls) { fetchAll(urls, isUpcoming = true) }
         }
     }
 
@@ -108,13 +109,13 @@ class StoryMediaPreloader(
         }
     }
 
-    private suspend fun fetchAll(media: List<StoryPreloadMedia>): List<StoryPreloadMedia> {
+    private suspend fun fetchAll(media: List<StoryPreloadMedia>, isUpcoming: Boolean): List<StoryPreloadMedia> {
         val condition = network.condition.value
         val prefs = preferences.preferences.value
         val skipped = ArrayList<StoryPreloadMedia>()
         media.forEach { item ->
             val kind = StoryMediaStoreRouter.effectiveKind(item.declaredType, item.url)
-            if (!allows(kind, condition, prefs)) {
+            if (!allows(kind, condition, prefs) || StoryTrayPreloadPlan.waitsForWifi(kind, isUpcoming, condition)) {
                 skipped += item
                 return@forEach
             }
