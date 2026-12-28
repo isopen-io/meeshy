@@ -1,11 +1,14 @@
-import { describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { FeedEmpty, FeedError, FeedHeader, FeedSkeleton, FeedTopChrome, FEED_HEADER_HEIGHT, FEED_TOP_RESERVE } from './feed';
+import { appQueryClient } from '@/lib/api/query-client';
 import { PINNED_BAND_HEIGHT } from '@/lib/lens/pinned-rail';
 import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
 import { READING_COLUMN_MAX } from '@/lib/view/reading-column';
 import type { StoryTrayGroup } from '@/lib/view/story-tray';
+
+beforeEach(() => appQueryClient.clear());
 
 /**
  * LES ÉTATS DESSINÉS DU FIL DES PUBLICATIONS (#5893, revue-correction) — la
