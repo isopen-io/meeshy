@@ -13,6 +13,7 @@ import type { ApiResult, HttpRequest, HttpTransport } from './http';
 import { closeLiveSpan, openLiveSpan } from './live-span';
 import { messagesInfiniteOptions, messagesQueryKey, patchThreadMessages } from './messages';
 import { requestFullThreadRead } from './messages-revalidation';
+import { applyReadStatusUpdated } from './realtime-apply';
 import type { MessagesInfiniteData } from './messages-pages';
 import type { Message } from './types';
 
@@ -123,5 +124,49 @@ describe('la fenêtre d’un fil se revalide sans ses accusés (#26651)', () => 
     server.rows = [mine({ readCount: 1 })];
     expect((await read())?.readCount).toBe(1);
     expect(served).toEqual([200, 304, 200]);
+  });
+
+  /** La passerelle résume parfois un lot par son seul dernier message : « remis » d'un coup, plus de 200 lus. */
+  describe('un lot résumé par son seul dernier message', () => {
+    const by = (id: string, author: string, minute: number, reads = 0): Message =>
+      mine({ id, senderId: `p-${author}`, sender: { id: `p-${author}`, userId: author } as NonNullable<Message['sender']>, createdAt: new Date(`2026-12-28T10:0${minute}:00.000Z`), readCount: reads, deliveredCount: reads });
+    type Heard = { readonly messageId?: string; readonly reads: number };
+    const servedAfter = async (authors: readonly [string, string], heard: readonly Heard[]) => {
+      /* La passerelle sert la fenêtre du plus récent au plus ancien ; le fil la remet dans l'ordre de lecture. */
+      const rows = (reads: number) => [by('m2', authors[1], 1, reads), by('m1', authors[0], 0, reads)];
+      const server: Server = { rows: rows(0) };
+      const { queryClient, served, read } = opened(server);
+      openLiveSpan(queryClient);
+      await read();
+      server.rows = rows(2);
+      heard.forEach(({ messageId, reads }) =>
+        applyReadStatusUpdated(queryClient, {
+          conversationId: 'c-a', participantId: 'p-bob', userId: 'bob', type: 'read', updatedAt: new Date('2026-12-28T10:05:00.000Z'),
+          summary: { totalMembers: 3, deliveredCount: reads, readCount: reads, ...(messageId === undefined ? {} : { messageId }) },
+        } as Parameters<typeof applyReadStatusUpdated>[1]),
+      );
+      const oldest = await read();
+      await read();
+      return { served, reads: oldest?.readCount };
+    };
+
+    for (const [form, heard] of [['nommé', { messageId: 'm2', reads: 2 }], ['non nommé', { reads: 2 }]] as const) {
+      test(`le dernier de mes messages, ${form} : la fenêtre se relit entière UNE fois et la coche du plus ancien bouge`, async () => {
+        expect(await servedAfter(['me', 'me'], [heard])).toEqual({ served: [200, 200, 304], reads: 2 });
+      });
+    }
+
+    test('le dernier est d’un autre : ma propre lecture ne compte pas, celle d’un tiers oui', async () => {
+      expect((await servedAfter(['me', 'bob'], [{ messageId: 'm2', reads: 1 }])).served).toEqual([200, 304, 304]);
+      expect(await servedAfter(['me', 'bob'], [{ messageId: 'm2', reads: 2 }])).toEqual({ served: [200, 200, 304], reads: 2 });
+    });
+
+    test('chaque message a eu son accusé, dans n’importe quel ordre : rien n’est relu', async () => {
+      expect(await servedAfter(['me', 'me'], [{ messageId: 'm2', reads: 2 }, { messageId: 'm1', reads: 2 }])).toEqual({ served: [200, 304, 304], reads: 2 });
+    });
+
+    test('le plus ancien n’est pas de moi : sa coche ne se montre pas, elle ne coûte pas une lecture', async () => {
+      expect((await servedAfter(['bob', 'me'], [{ messageId: 'm2', reads: 2 }])).served).toEqual([200, 304, 304]);
+    });
   });
 });
