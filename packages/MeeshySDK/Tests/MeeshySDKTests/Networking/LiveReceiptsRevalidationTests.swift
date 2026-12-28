@@ -345,6 +345,54 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
         XCTAssertEqual(page.data.map(\.readCount), [1])
         XCTAssertEqual(page.data.map(\.receiptsAreLocal), [false])
     }
+
+    // MARK: - La copie gardée
+
+    private func liveRequest() throws -> URLRequest {
+        var request = URLRequest(url: try XCTUnwrap(
+            URL(string: "https://gate.example.test/api/v1/conversations/\(threadId)/messages?limit=30&offset=0")
+        ))
+        request.setValue("live-receipts", forHTTPHeaderField: "X-Meeshy-Capabilities")
+        return request
+    }
+
+    private func servedPage(for request: URLRequest) throws -> APIClient.Exchange {
+        let response = try XCTUnwrap(HTTPURLResponse(
+            url: try XCTUnwrap(request.url), statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/json", "Cache-Control": "private, no-cache", "ETag": "W/\"a\""]
+        ))
+        return APIClient.Exchange(data: Data(#"{"success":true,"data":[]}"#.utf8), response: response, networkMs: 0)
+    }
+
+    /// La lecture entière a déjà sa copie sur le disque : celle-ci, seconde copie des mêmes messages, n'y va pas.
+    func test_settled_keepsItsOwnCopyInMemoryOnly() throws {
+        let cache = HeldResponses(memoryCapacity: 0, diskCapacity: 0)
+        let revalidation = try XCTUnwrap(LiveReceiptsRevalidation(try liveRequest(), cache: cache))
+
+        _ = revalidation.settled(try servedPage(for: revalidation.request))
+
+        XCTAssertEqual(cache.cachedResponse(for: revalidation.request)?.storagePolicy, .allowedInMemoryOnly)
+    }
+
+    /// Le vrai `URLCache`, qui range en différé : la demande suivante retrouve la page et porte son validateur.
+    func test_settled_withTheRealCache_theNextRequestCarriesTheValidator() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let cache = URLCache(memoryCapacity: 1_024 * 1_024, diskCapacity: 4 * 1_024 * 1_024, directory: directory)
+        let request = try liveRequest()
+        let first = try XCTUnwrap(LiveReceiptsRevalidation(request, cache: cache))
+        XCTAssertNil(first.request.value(forHTTPHeaderField: "If-None-Match"))
+
+        _ = first.settled(try servedPage(for: first.request))
+
+        var validator: String?
+        let deadline = Date().addingTimeInterval(5)
+        while validator == nil, Date() < deadline {
+            validator = LiveReceiptsRevalidation(request, cache: cache)?.request.value(forHTTPHeaderField: "If-None-Match")
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(validator, "W/\"a\"")
+    }
 }
 
 // MARK: - La passerelle

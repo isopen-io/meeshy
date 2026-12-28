@@ -9,7 +9,8 @@ import MeeshyCore
 ///
 /// La copie vit dans le cache HTTP du client, purgé avec lui à la déconnexion, sous une entrée à elle : les mêmes
 /// paramètres dans l'ordre inverse. Celle de la lecture entière garde ainsi son ETag FORT, et un fil où rien n'a bougé lui
-/// revient toujours en 304 après une coupure.
+/// revient toujours en 304 après une coupure. Cette seconde copie des messages reste en MÉMOIRE : rien ne justifie de les
+/// écrire deux fois en clair sur le disque pour une page de plus après un redémarrage.
 ///
 /// Une passerelle qui ignore la capacité rend un ETag fort et le corps entier, ou aucun ETag : la page se lit telle quelle.
 struct LiveReceiptsRevalidation {
@@ -44,7 +45,9 @@ struct LiveReceiptsRevalidation {
                 data: held.data, response: response, networkMs: served.networkMs, receiptsAreLocal: isWeak
             )
         }
-        let page = CachedURLResponse(response: served.response, data: served.data)
+        let page = CachedURLResponse(
+            response: served.response, data: served.data, userInfo: nil, storagePolicy: .allowedInMemoryOnly
+        )
         if Self.etag(of: page) != nil { cache?.storeCachedResponse(page, for: entry) }
         return served
     }
