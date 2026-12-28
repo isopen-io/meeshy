@@ -44,6 +44,7 @@ import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.publication.PublicationNotice
+import me.meeshy.sdk.net.runsWithoutReplay
 import me.meeshy.sdk.publication.PublicationOutbox
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
@@ -123,7 +124,7 @@ class FeedViewModelTest {
         val replayable = mutableListOf<Boolean>()
         val stream = MutableStateFlow<CacheResult<List<ApiPost>>>(CacheResult.Empty)
         every { repository.feedStream(any(), any()) } returns stream
-        coEvery { repository.refresh() } coAnswers { replayable += !me.meeshy.sdk.net.runsWithoutReplay }
+        coEvery { repository.refresh() } coAnswers { replayable += !runsWithoutReplay }
         viewModel()
 
         reconnected.tryEmit(Unit)

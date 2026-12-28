@@ -7,7 +7,7 @@ import me.meeshy.sdk.model.ReferenceAccess
  * CE QUE LE SERVEUR VIENT DE DIRE DE CHAQUE PUBLICATION (#26655) — rouverte, elle ne se relit pas tant que sa lecture a
  * moins de [REOPENED_MS] et que rien n'a pu la changer sans se dire : la connexion ([span]) tient sans coupure depuis
  * cette lecture, et c'est toujours au même lecteur ([reader] : compte et langues) qu'elle répond. La règle des trois
- * clients (web `publication-reads.ts`, iOS `PublicationReads.swift`).
+ * clients (web `publication-detail.ts`, iOS `PublicationReads.swift`).
  *
  * La lecture se note AVANT la requête : une coupure ou un changement reçu pendant l'aller-retour la défait aussi.
  */

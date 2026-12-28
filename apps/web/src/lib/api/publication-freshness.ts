@@ -8,7 +8,7 @@ import { wholeReadOf } from './whole-reads';
 
 /**
  * **QUAND ROUVRIR UNE PUBLICATION LA RELIT** (#26655) — la carte d'une liste ne suffit pas : ni ses mentions silencieuses,
- * ni les compteurs d'un auteur qu'on ne suit pas, ni son retrait ne s'y disent. La fiche (`publication-reads.ts`) et le fil
+ * ni les compteurs d'un auteur qu'on ne suit pas, ni son retrait ne s'y disent. La fiche (`publication-detail.ts`) et le fil
  * de commentaires se relisent donc à l'ouverture, SAUF s'ils viennent d'être lus par leur propre route. L'instant est celui
  * de la LECTURE : `dataUpdatedAt` avance à chaque cœur posé sur la carte.
  */

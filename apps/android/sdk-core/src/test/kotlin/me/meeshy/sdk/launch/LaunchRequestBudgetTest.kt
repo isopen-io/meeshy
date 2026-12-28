@@ -298,9 +298,11 @@ class LaunchRequestBudgetTest {
         coordinator.start()
         preferences.attach()
         preferences.onForeground()
-        conversations.refresh()
         link.value = SocketConnectionState.CONNECTED
         notifications.applyCounts(0)
+        // Après la socket : la base écrit sur un vrai fil, et l'horloge virtuelle, libre d'avancer pendant ce temps,
+        // passerait le délai de grâce du compteur avant que la socket ne l'apporte.
+        conversations.refresh()
         repeat(SETTLING_ROUNDS) {
             testScheduler.advanceTimeBy(1_000)
             testScheduler.runCurrent()

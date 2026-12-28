@@ -9,7 +9,7 @@ import { apiDeps } from './deps';
 import type { HttpRequest, HttpTransport } from './http';
 import { appQueryClient } from './query-client';
 import { useStatusMoods, useStoryTray } from './query-stories';
-import { LIVE_NET_MS, installReturnAuthority } from './return-rereads';
+import { LIVE_NET_MS, installReturnAuthority, resetReturnAuthoritiesForTests } from './return-rereads';
 import { STATUS_MOODS_QUERY_KEY, STORY_TRAY_QUERY_KEY } from './stories';
 
 /**
@@ -50,6 +50,7 @@ const FAMILIES = {
 } as const;
 
 function serve(rows: readonly unknown[]) {
+  resetReturnAuthoritiesForTests();
   live.source = 'gateway';
   live.transport = Object.assign(Object.create(original.transport) as HttpTransport, {
     request: async ({ path }: HttpRequest) => {

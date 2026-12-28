@@ -23,7 +23,7 @@ struct PublicationReading: Equatable {
 
 /// Rouverte, une publication ne se relit pas tant que sa lecture a moins de cinq minutes et que rien n'a pu la changer sans
 /// se dire : la connexion tient sans coupure depuis cette lecture, et c'est toujours au même lecteur (compte et langues)
-/// qu'elle répond. La règle des trois clients (web `publication-reads.ts`, Android `PublicationReads.kt`).
+/// qu'elle répond. La règle des trois clients (web `publication-detail.ts`, Android `PublicationReads.kt`).
 ///
 /// La date du cache ne la dit pas : elle survit à une coupure et au lancement, et avance à chaque geste sur la publication.
 @MainActor
