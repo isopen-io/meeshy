@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
 import * as usersEndpoints from '@meeshy/shared/api/endpoints/users';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
@@ -6,10 +6,12 @@ import { IDENTITY_REF_SURFACE_CAPABILITIES, withIdentityVersion } from '@meeshy/
 
 import { MESSAGES_IDENTITY_REF_CAPABILITY, UNRESOLVED_IDENTITIES, type IdentityRefPort } from '@/lib/people/identity-ref-read';
 import { observedPeople } from '@/lib/people/identity-refs';
+import { knownPeople } from '@/lib/people/known-people-instance';
 import { createKnownPeopleStore, type KnownPeopleStore } from '@/lib/people/known-people-store';
 import { participantAvatarOf } from '@/lib/view/conversation';
 
 import { CAPABILITIES_HEADER } from './capabilities';
+import { httpTransport } from './client';
 import { loadMediaHubPage } from './conversation-media-hub';
 import { createHttpTransport, type HttpTransport } from './http';
 import { loadMessages } from './messages';
@@ -280,5 +282,22 @@ describe('ce que la passerelle garde entier se lit comme aujourd’hui', () => {
     await loadMessages({ ...app.deps, identityRefs: portOn(app.transport, app.store, false), conversationId: 'c-a' });
     await loadMessages({ source: 'gateway', transport: app.transport, conversationId: 'c-a' });
     expect(app.sent()).toEqual([WHOLE, WHOLE]);
+  });
+});
+
+describe('le fil de l’application', () => {
+  const { request } = httpTransport;
+  afterEach(() => {
+    httpTransport.request = request;
+    knownPeople.clear();
+  });
+
+  test('annonce la capacité et se complète depuis le cache de personnes de l’onglet, sans que l’appelant pose rien', async () => {
+    const app = gatewayApp();
+    httpTransport.request = app.transport.request;
+    const messages = await messagesOf({ source: 'gateway', transport: httpTransport, conversationId: 'c-a', threadLanguages: () => null });
+    expect(app.sent()).toEqual([ANNOUNCED, LOOKUP]);
+    expect(named(messages)).toBe(true);
+    expect(knownPeople.person(ADA.id)).toMatchObject({ displayName: 'Ada Lovelace', ring: RING });
   });
 });
