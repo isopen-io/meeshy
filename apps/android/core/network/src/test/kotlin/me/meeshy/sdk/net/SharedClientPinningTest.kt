@@ -230,6 +230,39 @@ class SharedClientPinningTest {
         }
     }
 
+    /** L'hôte de départ n'est pas épinglé, et la chaîne du serveur refusé ne remonte pas pour autant. */
+    @Test
+    fun `un appel REST renvoye vers l'hote epingle s'arrete, s'ecrit une fois et tait la chaine du serveur`() {
+        val redirect = MockResponse().setResponseCode(302).setHeader("Location", "https://$HOST:${secured.port}/")
+        withClearServer(redirect) { free ->
+            val request = Request.Builder().url("http://$FREE_HOST:${free.port}/").build()
+
+            val refusal = assertThrows(SSLPeerUnverifiedException::class.java) {
+                pinned(policy(setOf(OTHER_PIN))).newCall(request).execute()
+            }
+
+            assertThat(secured.requestCount).isEqualTo(0)
+            assertThat(journal).hasSize(1)
+            (journal + refusal.stackTraceToString()).forEach { trace ->
+                assertThat(trace).doesNotContain(expected)
+                assertThat(trace).doesNotContain("gate.test")
+            }
+        }
+    }
+
+    /** Sans épinglage actif, un refus de la validation du système garde son explication. */
+    @Test
+    fun `sans empreinte, un refus du systeme n'est pas annonce comme un refus d'epinglage`() {
+        val request = Request.Builder().url("https://$FREE_HOST:${secured.port}/").build()
+
+        listOf(policy(current = emptySet()), policy(setOf(OTHER_PIN), expiresAt = NOW)).forEach { inactive ->
+            val refusal = assertThrows(SSLPeerUnverifiedException::class.java) { pinned(inactive).newCall(request).execute() }
+
+            assertThat(refusal).isNotInstanceOf(CertificatePinRefusal::class.java)
+        }
+        assertThat(journal).isEmpty()
+    }
+
     @Test
     fun `Retrofit utilise le client epingle`() {
         val client = pinned(policy(setOf(OTHER_PIN)))
@@ -254,17 +287,41 @@ class SharedClientPinningTest {
         assertThat(GatewayPins.POLICY.pinnedHosts).containsExactly("gate.meeshy.me", "gate.staging.meeshy.me")
     }
 
-    /** Une empreinte mal recopiée empêcherait l'application de démarrer : la rotation s'arrête ici, pas chez l'utilisateur. */
+    /**
+     * Une empreinte illisible empêche l'application de démarrer ; une empreinte lisible sous une autre forme ne correspond à
+     * aucun certificat, et refuse toute connexion. La rotation s'arrête ici, pas chez l'utilisateur.
+     */
     @Test
-    fun `chaque empreinte de production est un SHA-256 en base64`() {
-        val unreadable = (GatewayPins.CURRENT + GatewayPins.BACKUP).filterNot { pin ->
-            runCatching { Base64.getDecoder().decode(pin).size == SHA_256_BYTES }.getOrDefault(false)
-        }
-        assertThat(unreadable).isEmpty()
+    fun `chaque empreinte de production a la forme exacte que l'application compare`() {
+        assertThat((GatewayPins.CURRENT + GatewayPins.BACKUP).filterNot(::isExactPin)).isEmpty()
+    }
+
+    /** Les listes de production sont encore vides : c'est ici que le contrôle prouve ce qu'il arrête. */
+    @Test
+    fun `une empreinte mal recopiee ne passe pas le controle`() {
+        listOf(expected, OTHER_PIN).forEach { assertThat(isExactPin(it)).isTrue() }
+
+        listOf(
+            expected.removeSuffix("="),
+            "sha256/$expected",
+            "$expected ",
+            "$expected\n",
+            expected.dropLast(2) + "=",
+            "",
+        ).forEach { assertThat(isExactPin(it)).isFalse() }
     }
 
     private companion object {
+        /** La forme que rend `CertificatePinning.spkiSha256Base64` : 32 octets en base64, avec son « = » et rien d'autre. */
+        fun isExactPin(pin: String): Boolean = runCatching {
+            val digest = Base64.getDecoder().decode(pin)
+            digest.size == SHA_256_BYTES && Base64.getEncoder().encodeToString(digest) == pin
+        }.getOrDefault(false)
+
         const val HOST = "localhost"
+
+        /** Le même poste, sous un nom qu'aucune politique n'épingle et que le certificat ne porte pas. */
+        const val FREE_HOST = "127.0.0.1"
 
         /** Une empreinte bien formée qui n'est celle d'aucun certificat d'ici. */
         const val OTHER_PIN = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="

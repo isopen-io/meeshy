@@ -29,8 +29,8 @@ internal object LogcatPinLogSink : PinLogSink {
     }
 }
 
-/** Un refus déjà écrit au journal. Il ne dit que l'hôte : le message natif d'OkHttp recopie la chaîne du serveur. */
-internal class CertificatePinRefusal(host: String) : SSLPeerUnverifiedException("Certificate pinning failure for $host")
+/** Un refus déjà écrit au journal. Il ne dit que l'hôte demandé : le message natif d'OkHttp recopie la chaîne du serveur. */
+internal class CertificatePinRefusal(host: String) : SSLPeerUnverifiedException("Unverified server for $host")
 
 /**
  * Les empreintes que la politique exige à l'instant [now], sous la forme qu'OkHttp vérifie à la poignée de main TLS de
@@ -43,11 +43,15 @@ private fun CertificatePinPolicy.nativePinner(now: Long): CertificatePinner = Ce
     }
 }.build()
 
+private fun CertificatePinPolicy.isEnforcing(now: Long): Boolean =
+    pinnedHosts.any { modeFor(it, now) is CertificatePinMode.Enforced }
+
 /**
  * Vérifie qu'un certificat de la chaîne d'un hôte épinglé porte une empreinte SPKI attendue (courante ou de secours).
  * Posé aux DEUX étages du client PARTAGÉ, à côté de [nativePinner] :
  * - à l'OUVERTURE (intercepteur d'application), le seul étage qu'un WebSocket traverse : un hôte épinglé ne se joint pas
- *   en clair, et le refus natif s'écrit au journal, puis remonte, sans la chaîne du serveur ;
+ *   en clair, et le refus natif s'écrit au journal, puis remonte, sans la chaîne du serveur, même quand l'appel était
+ *   parti vers un autre hôte. Cet étage ne voit que l'adresse demandée : un WebSocket ne suit donc aucune redirection ;
  * - sur la CONNEXION (intercepteur réseau), pour chaque saut d'un appel REST ou du long-polling.
  *
  * Aucune requête, donc aucun jeton, ne part vers un serveur non conforme.
@@ -62,24 +66,23 @@ class CertificatePinInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val host = chain.request().url.host
-        when (val mode = policy.modeFor(host, clock())) {
-            CertificatePinMode.Unconfigured -> Unit
-            CertificatePinMode.Expired -> warnExpiredOnce()
-            is CertificatePinMode.Enforced -> {
-                if (chain.connection() == null) return askPinned(chain, host, mode.pins)
-                enforce(chain, host, mode.pins)
-            }
-        }
+        val now = clock()
+        val mode = policy.modeFor(host, now)
+        if (mode == CertificatePinMode.Expired) warnExpiredOnce()
+        if (chain.connection() == null) return ask(chain, host, mode, enforcing = policy.isEnforcing(now))
+        if (mode is CertificatePinMode.Enforced) enforce(chain, host, mode.pins)
         return chain.proceed(chain.request())
     }
 
-    private fun askPinned(chain: Interceptor.Chain, host: String, pins: Set<String>): Response {
-        if (!chain.request().isHttps) refuse(host, "Pinned host $host asked without TLS — refused")
+    private fun ask(chain: Interceptor.Chain, host: String, mode: CertificatePinMode, enforcing: Boolean): Response {
+        if (mode is CertificatePinMode.Enforced && !chain.request().isHttps) {
+            refuse(host, "Pinned host $host asked without TLS — refused")
+        }
         return try {
             chain.proceed(chain.request())
         } catch (refusal: SSLPeerUnverifiedException) {
-            if (refusal is CertificatePinRefusal) throw refusal
-            refuse(host, "TLS peer unverified for $host — refused (${pins.size} pins)")
+            if (!enforcing || refusal is CertificatePinRefusal) throw refusal
+            refuse(host, "TLS peer unverified for a request to $host — refused")
         }
     }
 
