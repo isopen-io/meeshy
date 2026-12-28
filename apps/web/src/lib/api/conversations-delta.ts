@@ -90,9 +90,9 @@ export function deltaWatermark(data: ConversationsInfiniteData): string | undefi
  * Une ligne servie SANS `updatedAt` garde celui que le cache tient (#26643) :
  * une passerelle qui ne le sert pas dit qu'elle le tait, jamais que la ligne
  * n'a plus d'horloge. La borne reste alors plus ancienne que la lecture : le
- * delta suivant relit de trop, il ne saute rien. Même loi que
- * `SyncWatermark.fromFullSync` (iOS) et `ConversationCacheSource.persist`
- * (Android), qui gardent leur filigrane devant une page sans horloge.
+ * delta suivant relit de trop, il ne saute rien. Android garde de même son
+ * filigrane devant une page sans horloge (`ConversationCacheSource.persist`) ;
+ * iOS retombe sur `createdAt` et relit plus large.
  */
 export function withHeldClock(served: Conversation, held: Conversation | undefined): Conversation {
   if (held === undefined || Number.isNaN(servedClockOf(held)) || !Number.isNaN(servedClockOf(served))) return served;
