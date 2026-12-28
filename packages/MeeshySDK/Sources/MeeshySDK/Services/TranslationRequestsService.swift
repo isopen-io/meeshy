@@ -96,7 +96,8 @@ public final class TranslationRequestsService: TranslationRequestsProviding, Sen
         return response.data
     }
 
-    /// Une passerelle antérieure refuse `targets` en 400. Une cible sans réponse reste à envoyer.
+    /// Une passerelle antérieure refuse `targets` en 400, comme une cible ou une langue qu'elle ne sait pas lire : les
+    /// demandes parties une par une tranchent (`provesBatchesRefused`). Une cible sans réponse reste à envoyer.
     public func askAll(_ targets: [TranslationRequest.Target], language: String) async throws -> [Result<TranslationRequest, any Error>] {
         guard targets.count > 1, !refusesBatches.read({ $0 }) else { return await askEach(targets, language: language) }
         do {
@@ -107,9 +108,24 @@ public final class TranslationRequestsService: TranslationRequestsProviding, Sen
             }
             return targets.map { answers[$0] ?? .failure(URLError(.cannotParseResponse)) }
         } catch MeeshyError.server(statusCode: 400, _) {
-            refusesBatches.mutate { $0 = true }
-            return await askEach(targets, language: language)
+            let answers = await askEach(targets, language: language)
+            if Self.provesBatchesRefused(by: answers) { refusesBatches.mutate { $0 = true } }
+            return answers
         }
+    }
+
+    /// L'envoi groupé vient d'être refusé en 400. Chaque cible seule passe : c'est `targets` que la passerelle ne lit pas.
+    /// L'une d'elles rend le même 400 : c'est elle, ou la langue, et le groupage reste. Une panne ou un frein n'apprend rien.
+    private static func provesBatchesRefused(by answers: [Result<TranslationRequest, any Error>]) -> Bool {
+        let verdicts = answers.map { answer -> Bool? in
+            guard case .failure(let error) = answer else { return true }
+            switch error {
+            case MeeshyError.server(statusCode: 400, _): return false
+            case MeeshyError.forbidden, MeeshyError.server(statusCode: 404, _), MeeshyError.server(statusCode: 422, _): return true
+            default: return nil
+            }
+        }
+        return verdicts.contains(true) && !verdicts.contains(false)
     }
 
     public func mine() async throws -> [TranslationRequest] {

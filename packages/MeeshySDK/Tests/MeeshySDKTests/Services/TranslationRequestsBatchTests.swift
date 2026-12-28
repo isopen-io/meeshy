@@ -33,14 +33,51 @@ final class TranslationRequestsBatchTests: XCTestCase {
     }
 
     func test_askAll_aGatewayThatRefusesBatches_getsOneRequestPerContent_andIsNotAskedAgain() async throws {
-        mock.stubError(root, error: MeeshyError.server(statusCode: 400, message: ""))
+        servingSingles(refusing: [])
 
         let first = try await service.askAll([target("m1"), target("m2")], language: "fr")
         XCTAssertEqual(mock.requestCount, 3, "un envoi groupé, puis une demande par message")
-        XCTAssertEqual(first.count, 2)
+        XCTAssertEqual(try first.map { try $0.get().state }, [.pending, .pending])
 
         _ = try await service.askAll([target("m1"), target("m2")], language: "fr")
         XCTAssertEqual(mock.requestCount, 5, "le refus est retenu")
+    }
+
+    /// Un 400 qui vise un contenu, ou la langue, revient pareil quand le contenu part seul : il ne dit rien de `targets`,
+    /// et la suite de messages d'après part encore en un envoi (ios-conv-14).
+    func test_askAll_aContentTheGatewayCannotRead_doesNotStopBatching() async throws {
+        servingSingles(refusing: ["m2"])
+
+        let first = try await service.askAll([target("m1"), target("m2")], language: "fr")
+        XCTAssertNoThrow(try first[0].get(), "le contenu lisible est demandé quand même")
+        XCTAssertNotNil(failure(first[1]))
+        _ = try await service.askAll([target("m1"), target("m3")], language: "fr")
+
+        XCTAssertEqual(mock.requests.filter { $0.bodyJSON?["targets"] != nil }.count, 2)
+    }
+
+    /// Un frein ou une panne sur les demandes seules n'apprend rien : la question du groupage reste ouverte.
+    func test_askAll_whenTheSinglesCannotAnswer_batchingStaysOpen() async throws {
+        mock.errorForRequest = { request in
+            MeeshyError.server(statusCode: request.bodyJSON?["targets"] == nil ? 429 : 400, message: "")
+        }
+
+        for _ in 0..<2 { _ = try await service.askAll([target("m1"), target("m2")], language: "fr") }
+
+        XCTAssertEqual(mock.requests.filter { $0.bodyJSON?["targets"] != nil }.count, 2)
+    }
+
+    /// Une passerelle qui refuse tout envoi groupé en 400, et lit les demandes seules sauf celles de `refused`.
+    private func servingSingles(refusing refused: Set<String>) {
+        mock.stubWire(root, json: #"""
+        {"success":true,"data":{"target":{"kind":"message","id":"m1"},"targetLanguage":"fr","contentVersion":"1",
+          "engine":"meeshy","stages":[{"kind":"text","state":"pending"}],"state":"pending",
+          "requestedAt":"2026-12-28T10:00:00.000Z","updatedAt":"2026-12-28T10:00:00.000Z"}}
+        """#)
+        mock.errorForRequest = { request in
+            let id = (request.bodyJSON?["target"] as? [String: Any])?["id"] as? String
+            return id.map(refused.contains) ?? true ? MeeshyError.server(statusCode: 400, message: "") : nil
+        }
     }
 
     /// Une panne ne dit rien de la passerelle : l'envoi groupé repart au prochain essai.
