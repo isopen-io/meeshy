@@ -1,6 +1,9 @@
 package me.meeshy.sdk.socket
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.net.CertificatePinPolicy
+import me.meeshy.sdk.net.CertificatePinnerContributor
+import me.meeshy.sdk.net.HttpClientAssembler
 import me.meeshy.sdk.net.UrlGuardInterceptor
 import me.meeshy.sdk.network.InMemoryNetworkPathSource
 import okhttp3.OkHttpClient
@@ -12,6 +15,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -83,6 +87,41 @@ class SocketTransportOpeningOverWireTest {
         assertThat(gateway.openings()).isEqualTo("webSocket=1 polling=1")
     }
 
+    /** Sans les intercepteurs REST, l'identité n'a plus que la charge pour voyager. */
+    @Test
+    fun `en long-polling, le jeton part dans la charge et un message arrive`() {
+        gateway.webSocket = Upgrade.REFUSED
+        val received = LinkedBlockingQueue<String>()
+        val connection = Connection()
+        connection.socket.on("message:new") { args -> received += (args.first() as JSONObject).getString("content") }
+        connection.awaitConnected()
+
+        gateway.push("""42["message:new",{"content":"bonjour"}]""")
+
+        assertThat(gateway.identities).containsExactly("""{"token":"t"}""")
+        assertThat(received.poll(WAIT_S, TimeUnit.SECONDS)).isEqualTo("bonjour")
+    }
+
+    /** Le proxy qui casse le WebSocket est souvent celui qui présente son propre certificat : le jeton ne lui part pas. */
+    @Test
+    fun `le long-polling refuse un serveur dont le certificat n'est pas celui attendu`() {
+        gateway.webSocket = Upgrade.REFUSED
+        val policy = CertificatePinPolicy(
+            pinnedHosts = setOf(server.hostName),
+            currentPins = setOf("a="),
+            backupPins = emptySet(),
+            expiresAtEpochMillis = Long.MAX_VALUE,
+        )
+        val pinned = HttpClientAssembler.build(listOf(CertificatePinnerContributor.of(policy, sink = {})))
+
+        val connection = Connection(IoSocketFactory(pinned, network))
+
+        assertThat(connection.refusals.tryAcquire(2, WAIT_S, TimeUnit.SECONDS)).isTrue()
+        assertThat(connection.socket.isConnected).isFalse()
+        assertThat(gateway.openings()).endsWith("polling=0")
+        assertThat(gateway.identities).isEmpty()
+    }
+
     @Test
     fun `une montee qui pend sans erreur est quittee apres le delai`() {
         gateway.webSocket = Upgrade.HANGING
@@ -112,7 +151,7 @@ class SocketTransportOpeningOverWireTest {
 
     @Test
     fun `une connexion perdue sur un reseau devenu bloquant revient par le long-polling`() {
-        gateway.pingMs = 300
+        gateway.pingMs = SHORT_PING_MS
         val connection = Connection().awaitConnected()
 
         gateway.webSocket = Upgrade.REFUSED
@@ -164,6 +203,9 @@ class SocketTransportOpeningOverWireTest {
     private companion object {
         /** Assez court pour le témoin, assez long pour qu'une ouverture normale y tienne sur une machine chargée. */
         const val SHORT_GRACE_MS = 1_500L
+
+        /** La connexion se perd au double de cette cadence : elle doit d'abord avoir le temps d'aboutir. */
+        const val SHORT_PING_MS = 1_000
         const val WAIT_S = 15L
     }
 }
@@ -183,11 +225,17 @@ private class FakeEngineGateway : Dispatcher() {
     val upgradeAttempts = Semaphore(0)
     val upgraded = Semaphore(0)
 
+    /** La charge de chaque connexion reçue en long-polling. */
+    val identities = CopyOnWriteArrayList<String>()
+
     private val webSocketOpenings = AtomicInteger()
     private val pollingOpenings = AtomicInteger()
     private val pending = ConcurrentHashMap<String, LinkedBlockingQueue<String>>()
 
     fun openings(): String = "webSocket=${webSocketOpenings.get()} polling=${pollingOpenings.get()}"
+
+    /** Remet [packet] à chaque connexion en long-polling. */
+    fun push(packet: String) = pending.values.forEach { it.add(packet) }
 
     override fun dispatch(request: RecordedRequest): MockResponse {
         val url = requireNotNull(request.requestUrl)
@@ -217,7 +265,10 @@ private class FakeEngineGateway : Dispatcher() {
     }
 
     private fun receive(sid: String, packets: String): MockResponse {
-        if (packets.startsWith(CONNECT)) pending[sid]?.add(CONNECTED)
+        if (packets.startsWith(CONNECT)) {
+            identities += packets.removePrefix(CONNECT)
+            pending[sid]?.add(CONNECTED)
+        }
         return MockResponse().setBody("ok")
     }
 
