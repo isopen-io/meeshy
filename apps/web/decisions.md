@@ -6860,3 +6860,18 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 **Ce que ce lot ne couvre pas.** Le web n'estompe pas la rangée d'un envoi en attente, alors qu'iOS et Android la ramènent à 0,7 d'opacité avec son filet (#25133) : le filet reste plein, et il suivra si la rangée reçoit un jour cet estompage, puisqu'il en est l'enfant. L'issue disait « l'état d'envoi et l'heure de mes messages restent visibles » ; seul l'état d'envoi en attente est épinglé, comme sur iOS, et l'heure reste derrière le geste. **Écarts consignés, chacun avec son issue** : la bulle d'Android garde son interstice de 4 dp là où la loi prend 2 (#26619) ; une rangée qui change de rôle quand le serveur redate un message frôlant les 180 s n'est mesurée sur aucune plateforme (#26692).
 
 **Gardes.** `reading-mode/metrics.test.ts`, `components/focal-row-rhythm.test.tsx`, `components/focal-row-own-marker.test.tsx`, `lib/view/thread-row-estimate.test.ts`, `lib/view/media-grid-layout.test.ts`, `components/media-grid.test.tsx` ; `scripts/check-curve.mjs` (lignes `AiredRow` et `OwnMarker`, et PARTIE 11 : le web lit la loi de la grille sans la redéclarer, le solo se lit sur `BubbleSoloImageFrame`) ; côté navigateur `scripts/lib/check-media-grid.mjs` (hauteur de la boîte et place de chaque case, lues sur la loi) et `scripts/lib/check-own-row-rail.mjs` (le filet, de Script à Focal, de gauche à droite et de droite à gauche).
+
+## D-288 — Mes publications se rangent, se cherchent et se posent en carte dans l'onglet Meeshy (2026-12-28, #24418, chantier #22411)
+
+**Pourquoi.** L'onglet Meeshy du web montrait une grille de médias sans publication ni date. L'iPhone (`SceneSourceView`, `MeeshyAddPanelScroller`, planche K56) range par publication, cherche et saute par date : le web prend la même page et les mêmes mots.
+
+**Ce qui est décidé.**
+- **La carte est l'adresse de la publication, écrite dans le message.** Aucun format nouveau : le fil sait déjà montrer une adresse Meeshy en carte, un ancien client la lit comme un lien. Un second toucher la retire. La référence d'origine à l'envoi reste à #22830.
+- **Ce que plus personne ne peut ouvrir n'a pas de carte** : une story passée, une publication qui recopie la story d'un autre.
+- **La poignée est un `role="slider"` à nous**, pas un `<input type="range">` : un curseur natif vertical ne se dessine pas pareil d'un navigateur à l'autre et ne porte ni les années ni la bulle. Elle vit dans le défilement du panneau, garde sa place sous le doigt, et sa position se dit en mois. Haut = plus récent.
+- **Une recherche ne se range pas sur le disque** : sa clé porte `hors-disque`. En attendant la passerelle, l'extrait déjà là se filtre ; l'absence ne se dit qu'une fois la passerelle entendue sur ce texte.
+- **Le panneau porte `data-composer-panel`**, comme les portes du (+) : sans cette ancre, la plaque de verre ne paraissait pas et le fil se lisait au travers.
+
+**Ce que ce lot ne couvre pas.** `GET /me/media-library` ne dit ni l'audience d'une publication ni sa fin de vie : la carte d'une publication réservée à quelques personnes s'ouvre pour elles seules, et la fin d'une story se déduit de son âge.
+
+**Gardes.** `components/composer-own-scenes.test.tsx`, `components/composer-own-media-panel.test.tsx`, `lib/view/date-rail.test.ts` (vecteurs `K56-MeeshyAddPanel`), `lib/view/meeshy-space.test.ts`, `lib/api/media-library.test.ts`.
