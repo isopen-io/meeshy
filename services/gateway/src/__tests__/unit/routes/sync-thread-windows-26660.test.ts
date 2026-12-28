@@ -80,7 +80,7 @@ const messageOf = (conversationId: string, content: string) => ({
   attachments: [], validatedMentions: null, reactionSummary: null, reactionCount: 0, _count: { attachments: 0 },
   sender: {
     id: '507f1f77bcf86cd7994390a1', userId: PEER, displayName: 'Bob', avatar: null, type: 'user', role: 'member', language: 'fr',
-    user: { id: PEER, username: 'bob', displayName: 'Bob' },
+    user: { id: PEER, username: 'bob', displayName: 'Bob', avatar: null, equippedAvatarRing: null },
   },
 });
 
@@ -105,7 +105,7 @@ async function gateway({ content = 'Bonjour' }: { content?: string } = {}) {
         return id ? [messageOf(id, state.content)] : [];
       }),
     },
-    user: { findFirst: jest.fn(async () => null) },
+    user: { findFirst: jest.fn(async () => null), findMany: jest.fn(async () => []) },
     userEventSeq: { findUnique: jest.fn(async () => null) },
   };
   app.decorate('prisma', prisma as never);
@@ -165,6 +165,19 @@ describe('C21 — les fenêtres jointes au rattrapage', () => {
       expect([query.get('limit'), query.get('languages'), query.get('total')]).toEqual(['12', 'fr,en', 'false']);
     }
     expect(threadReads).toHaveLength(2);
+  });
+
+  it('sous `identity-ref-messages`, l’expéditeur y part réduit, comme par la route du fil', async () => {
+    const { get } = await gateway();
+    const headers = { 'x-meeshy-capabilities': 'identity-ref-messages' };
+    const alone = (await get(unit(1), headers)).json().data[0].sender;
+    const joined = (await get(`${DELTA}&windows=30`, headers)).json().data.windows[threadId(1)].data[0].sender;
+    const whole = (await get(unit(1))).json().data[0].sender;
+
+    expect(joined).toEqual(alone);
+    expect(joined).toMatchObject({ userId: PEER, identityVersion: whole.identityVersion });
+    expect(joined).not.toHaveProperty('username');
+    expect(whole).toMatchObject({ username: 'bob', displayName: 'Bob' });
   });
 
   it('elle fait avancer la remise exactement comme la lecture du fil', async () => {
