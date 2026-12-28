@@ -178,6 +178,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     private var hadPreviousConnection = false
     private let opening = SocketTransportOpening()
     let served = SocketServedCapabilities(liveReceipts: .shared)
+    let hearing = SocketHearing()
     let appState = AppStatePresenceReporter()
     private let transportRetirement = SocketTransportRetirement()
     private var lifecycleCancellables = Set<AnyCancellable>()
@@ -366,6 +367,8 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
             self?.handleTransportLost()
         }
 
+        socket.on(clientEvent: .ping) { [hearing] _, _ in hearing.heard() }
+
         socket.on(clientEvent: .reconnectAttempt) { [weak self] _, _ in
             self?.handleReconnectAttempt()
         }
@@ -378,6 +381,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     func handleTransportConnected() {
         opening.settle()
         served.forget()
+        hearing.connected()
         let wasReconnect = handleConnectionEstablished()
 
         Task { @MainActor in
@@ -415,11 +419,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         served.forget()
         Task { @MainActor in
             self.isConnected = false
-            if self.hadPreviousConnection {
-                self.connectionState = .reconnecting(attempt: 0)
-            } else {
-                self.connectionState = .disconnected
-            }
+            self.connectionState = self.hadPreviousConnection ? .reconnecting(attempt: 0) : .disconnected
             // Coupure prononcée par la passerelle, sur le socket COURANT :
             // Socket.IO ne la rattrape pas (`SocketDisconnectPolicy`).
             if retries {

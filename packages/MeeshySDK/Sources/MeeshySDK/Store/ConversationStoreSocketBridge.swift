@@ -177,7 +177,7 @@ public final class ConversationStoreSocketBridge {
             didDisconnect: socket.$isConnected
                 .removeDuplicates()
                 .filter { !$0 }
-                .map { _ in () }
+                .map { [hearing = socket.hearing] _ in hearing.lastSign }
                 .eraseToAnyPublisher(),
             onReadingModePreferenceChanged: onReadingModePreferenceChanged
         )
@@ -203,7 +203,7 @@ public final class ConversationStoreSocketBridge {
         categoriesReordered: AnyPublisher<CategoriesReorderedSocketEvent, Never>,
         didReconnect: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
         didConnect: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
-        didDisconnect: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
+        didDisconnect: AnyPublisher<Date?, Never> = Empty().eraseToAnyPublisher(),
         onReadingModePreferenceChanged: (@Sendable (_ conversationId: String, _ readingMode: String) -> Void)? = nil
     ) {
         cancellables.removeAll()
@@ -462,7 +462,7 @@ public final class ConversationStoreSocketBridge {
         reads.store(in: &cancellables)
 
         feeds.didDisconnect
-            .sink { @Sendable _ in reads.socketCut() }
+            .sink { @Sendable lastSign in reads.socketCut(lastSign: lastSign) }
             .store(in: &cancellables)
         feeds.categoriesAnnounced
             .sink { @Sendable _ in reads.announced(.categories) }
@@ -554,6 +554,8 @@ public final class ConversationStoreSocketBridge {
         }
         do {
             let served = try await fetchChanged(watermark.read { $0 })
+            // Le compte a changé pendant la lecture : ces lignes sont à l'autre, jamais à celui qui s'est ouvert.
+            if let userId, await owner() != userId { return false }
             await store.applyServedPreferences(served)
             let next = watermark.mutate { current -> Date? in
                 current = ConversationStoreSocketBridge.servedWatermark(after: current, rows: served)

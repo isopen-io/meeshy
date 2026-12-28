@@ -63,6 +63,20 @@ final class ConversationCatchUpFreshnessTests: XCTestCase {
         XCTAssertEqual(env.pause.asked, [])
     }
 
+    /// `isConnected` peut rester vrai longtemps après la mort de la socket : c'est le dernier signe de vie qui date la coupure.
+    func test_reconnection_whenTheCutIsNoticedAnHourLate_readsAtOnce() async {
+        let env = await Env.connected()
+        let lastSign = env.clock.now()
+        env.clock.advance(by: 3_600)
+
+        env.didDisconnect.send(lastSign)
+        env.didConnect.send(())
+
+        let read = await env.waitUntil { env.reads == .init(categories: 2, preferences: 2) }
+        XCTAssertTrue(read)
+        XCTAssertEqual(env.pause.asked, [])
+    }
+
     /// Un réseau qui décroche toutes les minutes : une lecture par fenêtre, jamais une par connexion, et jamais aucune.
     func test_reconnection_onAFlappingNetwork_readsOncePerWindow() async {
         let env = await Env.connected()
@@ -84,7 +98,7 @@ final class ConversationCatchUpFreshnessTests: XCTestCase {
         let env = await Env.connected()
         await env.reconnect(afterACutOf: 10)
 
-        env.didDisconnect.send(())
+        env.didDisconnect.send(nil)
         env.clock.advance(by: 290)
         env.pause.release()
         await env.settle()
@@ -196,25 +210,29 @@ final class ConversationCatchUpFreshnessTests: XCTestCase {
 
     // MARK: - Le branchement réel
 
-    /// Le début d'une coupure se lit sur `MessageSocketManager.isConnected`, comme le fait `activate(socket:)` dans l'app.
+    /// `activate(socket:)`, tel que l'app l'appelle : le début d'une coupure se lit sur `MessageSocketManager`.
     func test_activate_onTheSharedSocket_seesTheCut() async {
-        let socket = MessageSocketManager.shared
-        socket.isConnected = false
-        defer { socket.isConnected = false }
-        let env = await Env.make()
-        env.bridge.activate(socket: socket)
-        socket.isConnected = true
-        _ = await env.waitUntil { env.reads == .init(categories: 1, preferences: 1) }
-        await env.settle()
+        let (env, socket) = await Env.connectedToTheSharedSocket()
+        defer { env.leave(socket) }
 
-        socket.isConnected = false
-        env.clock.advance(by: 10)
-        socket.isConnected = true
+        await env.reconnect(socket, afterACutOf: 10)
+
         let deferred = await env.waitUntil { env.pause.asked.count == 1 }
-
         XCTAssertTrue(deferred, "la coupure est vue : la relecture est différée, pas refaite")
         XCTAssertEqual(env.reads, .init(categories: 1, preferences: 1))
-        env.bridge.deactivate()
+    }
+
+    /// L'app est suspendue avec sa socket ouverte : rien ne constate la coupure avant le retour, une heure plus tard.
+    func test_activate_onTheSharedSocket_datesTheCutFromItsLastSignOfLife() async {
+        let (env, socket) = await Env.connectedToTheSharedSocket()
+        defer { env.leave(socket) }
+        env.clock.advance(by: 3_600)
+
+        await env.reconnect(socket, afterACutOf: 1)
+
+        let read = await env.waitUntil { env.reads == .init(categories: 2, preferences: 2) }
+        XCTAssertTrue(read, "une heure sans rien entendre n'est pas une coupure d'une seconde")
+        XCTAssertEqual(env.pause.asked, [])
     }
 }
 
@@ -237,7 +255,7 @@ private struct Env {
     let categoryStore: UserCategoryStore
     let bridge: ConversationStoreSocketBridge
     let didConnect = PassthroughSubject<Void, Never>()
-    let didDisconnect = PassthroughSubject<Void, Never>()
+    let didDisconnect = PassthroughSubject<Date?, Never>()
     let categoryUpdated = PassthroughSubject<CategorySocketEvent, Never>()
     let preferencesUpdated = PassthroughSubject<UserPreferencesConversationUpdatedSocketEvent, Never>()
 
@@ -284,6 +302,32 @@ private struct Env {
         return env
     }
 
+    /// Le pont branché sur la socket de l'app, à l'heure réelle : c'est elle que la socket note.
+    static func connectedToTheSharedSocket() async -> (Env, MessageSocketManager) {
+        let socket = MessageSocketManager.shared
+        socket.disconnect()
+        let env = await make()
+        env.clock.advance(by: Date().timeIntervalSinceReferenceDate)
+        env.bridge.activate(socket: socket)
+        socket.handleTransportConnected()
+        _ = await env.waitUntil { env.reads == Reads(categories: 1, preferences: 1) }
+        await env.settle()
+        return (env, socket)
+    }
+
+    func reconnect(_ socket: MessageSocketManager, afterACutOf seconds: TimeInterval) async {
+        socket.handleTransportLost()
+        _ = await waitUntil { !socket.isConnected }
+        clock.advance(by: seconds)
+        socket.handleTransportConnected()
+        await settle()
+    }
+
+    func leave(_ socket: MessageSocketManager) {
+        bridge.deactivate()
+        socket.disconnect()
+    }
+
     func activate() {
         bridge.activate(
             conversationUpdated: Empty().eraseToAnyPublisher(),
@@ -307,7 +351,7 @@ private struct Env {
     }
 
     func reconnect(afterACutOf seconds: TimeInterval) async {
-        didDisconnect.send(())
+        didDisconnect.send(nil)
         clock.advance(by: seconds)
         didConnect.send(())
         await settle()

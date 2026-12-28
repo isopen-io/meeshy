@@ -1,4 +1,5 @@
 import Combine
+import Foundation
 
 struct ConversationStoreSocketFeeds {
     let conversationUpdated: AnyPublisher<ConversationUpdatedEvent, Never>
@@ -28,8 +29,9 @@ struct ConversationStoreSocketFeeds {
     /// une exception.
     let didConnect: AnyPublisher<Void, Never>
 
-    /// Le DÉBUT d'une coupure : c'est lui qui date ce qu'elle a pu faire manquer (#26646).
-    let didDisconnect: AnyPublisher<Void, Never>
+    /// Une coupure, avec le dernier signe de vie qui la précède (`SocketHearing`) : c'est lui qui date ce qu'elle a pu
+    /// faire manquer, la coupure étant parfois constatée des heures après (#26646). `nil` : aucun signe connu.
+    let didDisconnect: AnyPublisher<Date?, Never>
 
     /// Une catégorie change ailleurs, quel que soit le geste.
     var categoriesAnnounced: AnyPublisher<Void, Never> {

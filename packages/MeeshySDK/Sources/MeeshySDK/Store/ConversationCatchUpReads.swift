@@ -39,8 +39,9 @@ final class ConversationCatchUpReads: Sendable {
         coverage.mutate { $0.listen(from: instant) }
     }
 
-    func socketCut() {
-        let instant = now()
+    /// Sans dernier signe connu, la coupure commence quand elle est constatée.
+    func socketCut(lastSign: Date?) {
+        let instant = lastSign ?? now()
         coverage.mutate { $0.cut(at: instant) }
     }
 

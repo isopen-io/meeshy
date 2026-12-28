@@ -38,6 +38,7 @@ struct ConversationCatchUpCoverage: Sendable {
         holdings = holdings.mapValues { $0 == .live ? .unknown : $0 }
     }
 
+    /// `instant` : le dernier moment où le socket écoutait à coup sûr.
     mutating func cut(at instant: Date) {
         listeningSince = nil
         holdings = holdings.mapValues { $0 == .live ? .missed(since: instant) : $0 }
