@@ -46,6 +46,8 @@ beforeAll(async () => {
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
   await import('@/lib/translation/live');
+  /* Le premier « Réessayer » le charge à la demande : une machine lente le rendrait après l'assertion. */
+  await import('@/lib/view/message-translation-request');
 });
 beforeEach(() => {
   document.documentElement.lang = 'fr';
