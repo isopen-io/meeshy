@@ -90,6 +90,24 @@ final class CallCaptionsGateTests: XCTestCase {
 
     // MARK: - Resolver
 
+    /// #26658 — la porte demande le régime, pas la fiche ; illisible, elle reste fermée.
+    func test_servedRegime_readsTheRegimeAlone_andAnUnreadableOneIsNeverClear() async {
+        let service = MockConversationService()
+        service.getByIdTypedRefusalsResult = .success(JSONStub.decode("""
+        {"id":"conv-1","type":"direct","encryptionMode":"e2ee","createdAt":"2026-01-01T00:00:00.000Z"}
+        """))
+
+        let served = await CallCaptionsGateResolver.servedRegime(conversationId: "conv-1", from: service)
+
+        XCTAssertEqual(served.mode, "e2ee")
+        XCTAssertEqual(service.getByIdTypedRefusalsCallCount, 1)
+        XCTAssertEqual(service.getByIdCallCount, 0, "la fiche entière ne se lit plus")
+
+        service.getByIdTypedRefusalsResult = .failure(URLError(.notConnectedToInternet))
+        let unread = await CallCaptionsGateResolver.servedRegime(conversationId: "conv-1", from: service)
+        guard case .unreadable = unread else { return XCTFail("une panne ne vaut pas le clair") }
+    }
+
     func test_gate_conversationRememberedEndToEnd_closesWithoutReadingServer() async {
         let memory = EndToEndRegimeMemory(defaults: nil)
         _ = memory.resolve(conversationId: "conv-1", served: EndToEndRegime(isEndToEnd: true, enabledAt: nil))
