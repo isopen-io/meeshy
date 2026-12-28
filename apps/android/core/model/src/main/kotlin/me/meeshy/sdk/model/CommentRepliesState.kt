@@ -115,10 +115,10 @@ data class CommentRepliesState(
      * relit le fil depuis sa première page, les réponses ayant pu changer entre-temps.
      *
      * Un aperçu VIDE n'est pas un aperçu absent : la passerelle dit qu'aucune de ces réponses ne se lit (auteurs bloqués),
-     * il n'y a rien à redemander.
+     * il n'y a rien à redemander. Une racine qui ne compte plus AUCUNE réponse n'en porte pas : l'aperçu tenu se vide.
      */
     fun previewed(roots: List<ApiPostComment>, resumable: Boolean = true): CommentRepliesState {
-        val served = roots.mapNotNull { root -> root.repliesPreview?.let { root.id to it } }
+        val served = roots.mapNotNull { root -> (root.repliesPreview ?: emptied(root))?.let { root.id to it } }
             .filterNot { (id, _) -> wasRead(id) || id in loadingIds }
         if (served.isEmpty()) return this
         val ids = served.mapTo(HashSet()) { it.first }
@@ -135,6 +135,9 @@ data class CommentRepliesState(
     }
 
     private fun wasRead(id: String): Boolean = id in loadedIds && id !in wholePreviewIds
+
+    private fun emptied(root: ApiPostComment): ApiCommentRepliesPreview? =
+        if (root.countsNoReply && (root.id in previewedIds || root.id in wholePreviewIds)) ApiCommentRepliesPreview() else null
 
     /**
      * L'aperçu, mes réponses en vol devant ; s'il s'arrête avant la fin du fil, les réponses reçues au-delà de sa dernière

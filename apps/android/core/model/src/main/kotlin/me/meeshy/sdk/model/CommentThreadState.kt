@@ -1,6 +1,9 @@
 package me.meeshy.sdk.model
 
 
+/** The gateway counts no reply under this comment; a row that carries no count says nothing. */
+internal val ApiPostComment.countsNoReply: Boolean get() = replyCount == 0
+
 /**
  * Immutable accumulation SSOT for a post's comment thread.
  *
@@ -47,14 +50,15 @@ data class CommentThreadState(
      * The first page read again after a reconnection: rows unseen by id join the head (newest first), rows already
      * known stay as they are, and the pagination watermark is untouched — a reader scrolled three pages deep keeps
      * their place. A known row served with its reply preview takes that preview and its reply count, plus
-     * [pendingReplies], my replies still in flight under it, which the gateway does not know.
+     * [pendingReplies], my replies still in flight under it, which the gateway does not know; so does a row served
+     * without a reply left.
      */
     fun headResynced(page: List<ApiPostComment>, pendingReplies: (String) -> Int = { 0 }): CommentThreadState {
         val known = comments.mapTo(HashSet()) { it.id }
         val fresh = page.filter { it.id !in known }
-        val previews = page.filter { it.repliesPreview != null }.associateBy { it.id }
+        val answered = page.filter { it.repliesPreview != null || it.countsNoReply }.associateBy { it.id }
         val held = comments.map { row ->
-            val served = previews[row.id] ?: return@map row
+            val served = answered[row.id] ?: return@map row
             row.copy(
                 replyCount = served.replyCount?.plus(pendingReplies(row.id)) ?: row.replyCount,
                 repliesPreview = served.repliesPreview,

@@ -55,6 +55,26 @@ class CommentHeadRereadTest {
     }
 
     @Test
+    fun `une racine qui ne compte plus de reponse vide son apercu, mes reponses en vol restent`() {
+        val held = CommentRepliesState().previewed(listOf(root(reply(1), reply(2)))).optimisticReply("root", reply(9, "cmid_1"))
+        val emptied = listOf(ApiPostComment(id = "root", replyCount = 0))
+
+        assertThat(held.previewed(emptied).shown()).containsExactly("cmid_1")
+        assertThat(CommentThreadState().appended(listOf(root(reply(1), reply(2))), null, false).headResynced(emptied, held::pendingRepliesUnder).comments.single().replyCount)
+            .isEqualTo(1)
+        assertThat(CommentRepliesState().previewed(emptied)).isEqualTo(CommentRepliesState())
+        val opened = CommentRepliesState().beginLoad("root")!!.loaded("root", listOf(reply(1)))
+        assertThat(opened.previewed(emptied)).isEqualTo(opened)
+    }
+
+    @Test
+    fun `une racine sans compte ne dit rien de ses reponses`() {
+        val held = CommentRepliesState().previewed(listOf(root(reply(1))))
+
+        assertThat(held.previewed(listOf(ApiPostComment(id = "root")))).isEqualTo(held)
+    }
+
+    @Test
     fun `un fil deplie ne perd pas la reponse recue au-dela de la fin de l'apercu`() {
         val open = CommentRepliesState().previewed(listOf(root(reply(1)))).expanded("root").receivedReply("root", reply(5, "live"))
 

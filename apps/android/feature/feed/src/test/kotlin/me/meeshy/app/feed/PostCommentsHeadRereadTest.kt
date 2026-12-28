@@ -26,9 +26,12 @@ import me.meeshy.sdk.model.SocketCommentReactionUpdateData
 import me.meeshy.sdk.model.SocketCommentTranslationUpdatedData
 import me.meeshy.sdk.model.SocketCommentUpdatedData
 import me.meeshy.sdk.model.mention.MentionContext
+import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.PagedResult
+import me.meeshy.sdk.network.InMemoryNetworkMonitor
+import me.meeshy.sdk.post.CommentGestureQueue
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
@@ -51,6 +54,8 @@ class PostCommentsHeadRereadTest {
     private val socialSocket: SocialSocketManager = mockk(relaxed = true)
     private val reconnected = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
     private val commentAdded = MutableSharedFlow<SocketCommentAddedData>(extraBufferCapacity = 8)
+    private val commentDeleted = MutableSharedFlow<SocketCommentDeletedData>(extraBufferCapacity = 8)
+    private val gestures: CommentGestureQueue = mockk(relaxed = true)
 
     private object NoMentions : MentionSearch {
         override suspend fun search(query: String): List<MentionCandidate> = emptyList()
@@ -71,17 +76,21 @@ class PostCommentsHeadRereadTest {
         coEvery { repository.commentPage("p1", null, any()) } returns servedPage(roots.toList())
     }
 
-    private fun opened(): PostCommentsViewModel {
+    private fun opened(online: Boolean = true): PostCommentsViewModel {
         every { session.currentUser } returns MutableStateFlow(MeeshyUser(id = "me", username = "me"))
         every { socialSocket.commentAdded } returns commentAdded
         every { socialSocket.commentUpdated } returns MutableSharedFlow<SocketCommentUpdatedData>()
-        every { socialSocket.commentDeleted } returns MutableSharedFlow<SocketCommentDeletedData>()
+        every { socialSocket.commentDeleted } returns commentDeleted
         every { socialSocket.commentReactionAdded } returns MutableSharedFlow<SocketCommentReactionUpdateData>()
         every { socialSocket.commentReactionRemoved } returns MutableSharedFlow<SocketCommentReactionUpdateData>()
         every { socialSocket.commentTranslationUpdated } returns MutableSharedFlow<SocketCommentTranslationUpdatedData>()
         every { socialSocket.reconnected } returns reconnected
+        every { gestures.rollbacks } returns MutableSharedFlow()
+        coEvery { gestures.queueDelete("p1", any()) } returns true
         return PostCommentsViewModel(
             repository, session, socialSocket, MeeshyConfig(), NoMentions, SavedStateHandle(mapOf("postId" to "p1")),
+            network = InMemoryNetworkMonitor(initialOnline = online),
+            gestureQueue = gestures,
         )
     }
 
@@ -94,11 +103,12 @@ class PostCommentsHeadRereadTest {
     fun `deplier une racine arrivee pendant la coupure ne demande rien quand son apercu dit tout le fil`() = runTest {
         serves(root("c1"))
         val vm = opened()
-        serves(root("c2", reply(1, "c2"), reply(2, "c2")), root("c1"))
+        serves(root("c2", reply(1, "c2"), reply(2, "c2")).copy(likeCount = 1, currentUserReactions = listOf("❤️")), root("c1"))
 
         reconnected.tryEmit(Unit)
 
         assertThat(vm.state.value.comments.map { it.id }).containsExactly("c2", "c1").inOrder()
+        assertThat(vm.state.value.comments.first().isLiked).isTrue()
         assertThat(vm.repliesUnder("c2")).containsExactly("r1", "r2").inOrder()
         assertThat(vm.state.value.replyThreads.getValue("c2").isPreview).isTrue()
 
@@ -172,5 +182,71 @@ class PostCommentsHeadRereadTest {
 
         assertThat(vm.repliesUnder("c2")).containsExactly("r1", "r2").inOrder()
         coVerify(exactly = 1) { repository.replyPage(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `une reponse supprimee hors ligne ne revient pas a la reconnexion, avant que sa suppression parte`() = runTest {
+        serves(root("c1", reply(1), reply(2)), root("c2", reply(3, "c2")))
+        val vm = opened(online = false)
+        vm.deleteComment("r1")
+
+        reconnected.tryEmit(Unit)
+
+        assertThat(vm.repliesUnder("c1")).containsExactly("r2")
+        assertThat(vm.state.value.comments.first { it.id == "c1" }.replyCount).isEqualTo(1)
+
+        commentDeleted.tryEmit(SocketCommentDeletedData("p1", "r1"))
+        serves(root("c1", reply(2), reply(4)), root("c2", reply(3, "c2")))
+        reconnected.tryEmit(Unit)
+
+        assertThat(vm.repliesUnder("c1")).containsExactly("r2", "r4").inOrder()
+        assertThat(vm.state.value.comments.first { it.id == "c1" }.replyCount).isEqualTo(2)
+    }
+
+    @Test
+    fun `un commentaire supprime hors ligne ne revient pas non plus`() = runTest {
+        serves(root("c1", reply(1)), root("c2"))
+        val vm = opened(online = false)
+        vm.deleteComment("c1")
+
+        reconnected.tryEmit(Unit)
+
+        assertThat(vm.state.value.comments.map { it.id }).containsExactly("c2")
+        assertThat(vm.repliesUnder("c1")).isEmpty()
+    }
+
+    @Test
+    fun `des reponses toutes supprimees pendant la coupure quittent l'ecran`() = runTest {
+        serves(root("c1", reply(1), reply(2)))
+        val vm = opened()
+        serves(bareRoot("c1", count = 0))
+
+        reconnected.tryEmit(Unit)
+
+        assertThat(vm.repliesUnder("c1")).isEmpty()
+        assertThat(vm.state.value.comments.single().replyCount).isEqualTo(0)
+        noReplyRead()
+    }
+
+    @Test
+    fun `un fil ouvert sans reseau se lit a la reconnexion comme a l'ouverture, jusqu'a sa suite`() = runTest {
+        coEvery { repository.commentPage("p1", null, any()) } returns NetworkResult.Failure(ApiError(message = "offline"))
+        val vm = opened(online = false)
+        assertThat(vm.state.value.errorMessage).isNotNull()
+        val liked = root("c1", reply(1)).copy(likeCount = 1, currentUserReactions = listOf("❤️"))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(liked), nextCursor = "after-c1")
+        coEvery { repository.commentPage("p1", "after-c1", any()) } returns servedPage(listOf(root("c0")))
+
+        reconnected.tryEmit(Unit)
+
+        assertThat(vm.state.value.errorMessage).isNull()
+        assertThat(vm.state.value.comments.single().isLiked).isTrue()
+        assertThat(vm.repliesUnder("c1")).containsExactly("r1")
+        assertThat(vm.state.value.canLoadMore).isTrue()
+
+        vm.loadMore()
+
+        assertThat(vm.state.value.comments.map { it.id }).containsExactly("c1", "c0").inOrder()
+        coVerify(exactly = 2) { repository.commentPage("p1", null, any()) }
     }
 }
