@@ -14,6 +14,7 @@ import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CachePolicy
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.cache.SystemCacheClock
+import me.meeshy.sdk.identity.SurfaceIdentities
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.FeedGeneration
 import me.meeshy.sdk.model.FeedMergeLaws
@@ -84,6 +85,8 @@ class PostRepository @Inject constructor(
     private val fence: AccountFence? = null,
     private val feedDisk: FeedDiskCache = FeedDiskCache.NONE,
     private val readerEvents: ReaderEvents? = null,
+    /** #26651 — chaque page du fil et des commentaires annonce ses identités réduites, puis les complète avant d'être lue. */
+    private val identities: SurfaceIdentities = SurfaceIdentities.None,
 ) : PerAccountCache {
     private val _feedCache = MutableStateFlow<List<ApiPost>?>(null)
     private val _feedSyncedAt = MutableStateFlow<Long?>(null)
@@ -388,7 +391,7 @@ class PostRepository @Inject constructor(
         if (_feedCache.value == null) return false
         val ticket = fence?.currentTicket()
         val token = generation.current()
-        return when (val result = rawApiCall { postApi.getFeed(cursor, FEED_PAGE_SIZE) }) {
+        return when (val result = rawApiCall { identities.posts { postApi.getFeed(cursor, FEED_PAGE_SIZE) } }) {
             is NetworkResult.Success -> {
                 val response = result.data
                 val page = response.data
@@ -412,7 +415,7 @@ class PostRepository @Inject constructor(
         val ticket = fence?.currentTicket()
         val reading = corrections.opened()
         try {
-            when (val result = rawApiCall { postApi.getFeed(null, FEED_PAGE_SIZE) }) {
+            when (val result = rawApiCall { identities.posts { postApi.getFeed(null, FEED_PAGE_SIZE) } }) {
                 is NetworkResult.Success -> {
                     val response = result.data
                     val page = response.data
@@ -476,7 +479,7 @@ class PostRepository @Inject constructor(
     }
 
     suspend fun getFeed(cursor: String? = null, limit: Int = 20): NetworkResult<List<ApiPost>> =
-        apiCall { postApi.getFeed(cursor, limit) }
+        apiCall { identities.posts { postApi.getFeed(cursor, limit) } }
 
     /**
      * A single cursor page of the vertical reel thread (`GET /posts/feed/reels`),
@@ -494,7 +497,7 @@ class PostRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = REELS_PAGE_SIZE,
     ): NetworkResult<PostPage> =
-        foldPostPage(rawApiCall { postApi.getReels(seed, cursor, limit) })
+        foldPostPage(rawApiCall { identities.posts { postApi.getReels(seed, cursor, limit) } })
 
     suspend fun create(
         content: String? = null,
@@ -621,7 +624,7 @@ class PostRepository @Inject constructor(
         apiCall { postApi.removeBookmark(postId) }
 
     suspend fun getBookmarks(cursor: String? = null, limit: Int = 20): NetworkResult<List<ApiPost>> =
-        apiCall { postApi.getBookmarks(cursor, limit) }
+        apiCall { identities.posts { postApi.getBookmarks(cursor, limit) } }
 
     /**
      * A single cursor page of the signed-in user's bookmarked posts, carrying the
@@ -634,7 +637,7 @@ class PostRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = BOOKMARKS_PAGE_SIZE,
     ): NetworkResult<PostPage> =
-        foldPostPage(rawApiCall { postApi.getBookmarks(cursor, limit) })
+        foldPostPage(rawApiCall { identities.posts { postApi.getBookmarks(cursor, limit) } })
 
     /**
      * A single cursor page of the given user's authored posts (`GET /posts/user/:id`),
@@ -649,7 +652,7 @@ class PostRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = USER_POSTS_PAGE_SIZE,
     ): NetworkResult<PostPage> =
-        foldPostPage(rawApiCall { postApi.getUserPosts(userId, cursor, limit) })
+        foldPostPage(rawApiCall { identities.posts { postApi.getUserPosts(userId, cursor, limit) } })
 
     /**
      * #16879 — une page des publications d'une communauté, avec son curseur, par la portée canonique
@@ -660,7 +663,9 @@ class PostRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = USER_POSTS_PAGE_SIZE,
     ): NetworkResult<PostPage> =
-        foldPostPage(rawApiCall { postApi.getCommunityFeed(communityId = communityId, cursor = cursor, limit = limit) })
+        foldPostPage(
+            rawApiCall { identities.posts { postApi.getCommunityFeed(communityId = communityId, cursor = cursor, limit = limit) } },
+        )
 
     /**
      * A single cursor page of posts near ([lat], [lng]) within [radiusKm]
@@ -676,7 +681,11 @@ class PostRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = NEARBY_PAGE_SIZE,
     ): NetworkResult<PostPage> =
-        foldPostPage(rawApiCall { postApi.getNearby(lat = lat, lng = lng, radiusKm = radiusKm, cursor = cursor, limit = limit) })
+        foldPostPage(
+            rawApiCall {
+                identities.posts { postApi.getNearby(lat = lat, lng = lng, radiusKm = radiusKm, cursor = cursor, limit = limit) }
+            },
+        )
 
     /** Épingle le post, puis le dit sur la ligne du fil gardé (mémoire et disque) sans relire le serveur (#26655). */
     suspend fun pinPost(postId: String): NetworkResult<Unit> = settingPinned(postId, pinned = true) { postApi.pin(postId) }
@@ -885,21 +894,21 @@ class PostRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = 20,
     ): NetworkResult<List<ApiPost>> =
-        apiCall { postApi.getUserPosts(userId, cursor, limit) }
+        apiCall { identities.posts { postApi.getUserPosts(userId, cursor, limit) } }
 
     suspend fun getCommunityPosts(
         communityId: String,
         cursor: String? = null,
         limit: Int = 20,
     ): NetworkResult<List<ApiPost>> =
-        apiCall { postApi.getCommunityPosts(communityId, cursor, limit) }
+        apiCall { identities.posts { postApi.getCommunityPosts(communityId, cursor, limit) } }
 
     suspend fun getComments(
         postId: String,
         cursor: String? = null,
         limit: Int = 20,
     ): NetworkResult<List<ApiPostComment>> =
-        apiCall { postApi.getComments(postId, cursor, limit) }
+        apiCall { identities.comments { postApi.getComments(postId, cursor, limit) } }
 
     /**
      * Une page du fil de commentaires avec sa pagination telle que SERVIE — le seul curseur que la passerelle reconnaisse
@@ -910,7 +919,7 @@ class PostRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = 20,
     ): NetworkResult<PagedResult<List<ApiPostComment>>> =
-        pagedApiCall { postApi.getComments(postId, cursor, limit, REPLIES_PREVIEW_SIZE) }
+        pagedApiCall { identities.comments { postApi.getComments(postId, cursor, limit, REPLIES_PREVIEW_SIZE) } }
 
     suspend fun addComment(
         postId: String,
@@ -1042,7 +1051,7 @@ class PostRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = 20,
     ): NetworkResult<PagedResult<List<ApiPostComment>>> =
-        pagedApiCall { postApi.getCommentReplies(postId, commentId, cursor, limit) }
+        pagedApiCall { identities.comments { postApi.getCommentReplies(postId, commentId, cursor, limit) } }
 
     suspend fun likeComment(postId: String, commentId: String): NetworkResult<Unit> =
         apiCall { postApi.likeComment(postId, commentId) }

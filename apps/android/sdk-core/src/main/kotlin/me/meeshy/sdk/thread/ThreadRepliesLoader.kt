@@ -4,6 +4,7 @@ import javax.inject.Inject
 import kotlinx.serialization.decodeFromString
 import me.meeshy.core.database.dao.MessageDao
 import me.meeshy.sdk.conversation.LocalSendState
+import me.meeshy.sdk.identity.SurfaceIdentities
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.thread.ThreadReplies
@@ -30,8 +31,8 @@ class ThreadRepliesLoader internal constructor(
     private val cachedRows: suspend (conversationId: String) -> List<CachedMessageRow>,
 ) {
     @Inject
-    constructor(api: ThreadRepliesApi, messageDao: MessageDao) : this(
-        fetch = { cid, parent, limit, offset -> api.replies(cid, parent, limit, offset.takeIf { it > 0 }) },
+    constructor(api: ThreadRepliesApi, messageDao: MessageDao, identities: SurfaceIdentities = SurfaceIdentities.None) : this(
+        fetch = { cid, parent, limit, offset -> identities.messages { api.replies(cid, parent, limit, offset.takeIf { it > 0 }) } },
         cachedRows = { cid -> messageDao.listForConversation(cid).map { CachedMessageRow(it.payload, it.sendState) } },
     )
 

@@ -13,6 +13,7 @@ import me.meeshy.core.database.entity.StoryEntity
 import me.meeshy.core.database.entity.SyncMetaEntity
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.SwrCacheSource
+import me.meeshy.sdk.identity.SurfaceIdentities
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.DeletionTombstones
 import me.meeshy.sdk.model.StoryDeltaCursor
@@ -49,6 +50,8 @@ internal class StoryCacheSource(
     private val fence: AccountFence? = null,
     private val viewerId: () -> String? = { null },
     private val onGone: (Set<String>) -> Unit = {},
+    /** #26651 — les auteurs réduits se complètent avant que la page n'entre dans Room. */
+    private val identities: SurfaceIdentities = SurfaceIdentities.None,
 ) : SwrCacheSource<List<ApiPost>> {
 
     /**
@@ -160,7 +163,7 @@ internal class StoryCacheSource(
         var exhausted = false
 
         for (page in 0 until MAX_PAGES) {
-            val result = pagedApiCall { storyApi.list(pageCursor, STORIES_PAGE_SIZE, cursor) }
+            val result = pagedApiCall { identities.posts { storyApi.list(pageCursor, STORIES_PAGE_SIZE, cursor) } }
             if (result !is NetworkResult.Success) return false
             val data = result.data
             collected += data.data
@@ -198,7 +201,7 @@ internal class StoryCacheSource(
         var isComplete = false
 
         for (page in 0 until MAX_PAGES) {
-            when (val result = pagedApiCall { storyApi.list(cursor, STORIES_PAGE_SIZE) }) {
+            when (val result = pagedApiCall { identities.posts { storyApi.list(cursor, STORIES_PAGE_SIZE) } }) {
                 is NetworkResult.Success -> {
                     collected += result.data.data
                     val hasMore = result.data.pagination?.hasMore ?: false

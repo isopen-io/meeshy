@@ -21,6 +21,7 @@ import me.meeshy.core.database.entity.SyncMetaEntity
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.SwrCacheSource
 import me.meeshy.sdk.e2ee.PlaintextErasureLedger
+import me.meeshy.sdk.identity.SurfaceIdentities
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.isoToEpochMillis
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
@@ -86,6 +87,8 @@ internal class MessageCacheSource(
      * translation, and one validator is always the right one.
      */
     private val languages: MessageWindowLanguages? = null,
+    /** #26651 — the reduced senders of a page are completed from the people cache before the page reaches Room. */
+    private val identities: SurfaceIdentities = SurfaceIdentities.None,
 ) : SwrCacheSource<List<LocalMessage>> {
 
     private val resourceKey = ThreadSyncKey.of(conversationId)
@@ -311,7 +314,7 @@ internal class MessageCacheSource(
         val collected = mutableListOf<ApiMessage>()
         var after = initialAfter
         repeat(MAX_AFTER_PAGES) {
-            when (val result = rawApiCall { messageApi.listAfter(conversationId, after, AFTER_PAGE_SIZE) }) {
+            when (val result = rawApiCall { identities.messagePage { messageApi.listAfter(conversationId, after, AFTER_PAGE_SIZE) } }) {
                 is NetworkResult.Success -> {
                     val body = result.data
                     if (!body.success) return null
@@ -359,7 +362,10 @@ internal class MessageCacheSource(
      */
     private suspend fun readWindow(ticket: AccountTicket?, held: HeldBefore): ServedWindow? {
         val validator = held.etag?.takeIf { held.contiguity.mayRevalidateConditionally(held.upTo) && held.receiptsLive }
-        return when (val result = messageApi.listConditionalResult(conversationId = conversationId, ifNoneMatch = validator)) {
+        val served = identities.messageWindow {
+            messageApi.listConditionalResult(conversationId = conversationId, ifNoneMatch = validator)
+        }
+        return when (served) {
             is ConditionalResult.NotModified -> {
                 if (validator == null) {
                     throw MessageSyncException(
@@ -374,8 +380,8 @@ internal class MessageCacheSource(
                 }
                 null
             }
-            is ConditionalResult.Fresh -> ServedWindow(result.data, result.etag)
-            is ConditionalResult.Failure -> throw MessageSyncException(result.error.message)
+            is ConditionalResult.Fresh -> ServedWindow(served.data, served.etag)
+            is ConditionalResult.Failure -> throw MessageSyncException(served.error.message)
         }
     }
 
