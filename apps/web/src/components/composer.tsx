@@ -31,7 +31,7 @@ import {
 } from '@/lib/send/attachments';
 import { releasePreviewUrl } from '@/lib/send/attachment-preview-url';
 import { guestKindsAllowMime, type GuestAttachments } from '@/lib/send/guest-attachment-policy';
-import { textOriginAfterEdit, type TextOrigin } from '@/lib/send/paste-route';
+import { textOriginAfterEdit, textOriginAfterSuggestion, type TextOrigin } from '@/lib/send/paste-route';
 import {
   contactCardFile,
   contactFromVCardFile,
@@ -283,8 +283,17 @@ export const Composer = memo(function Composer({
     compose.setText(next);
   };
   const mention = useMentionField({ text, fieldRef: field, onText: writeText });
-  /* « DIS-LUI SALUT » (#16338) — les mentions d'un avis d'arrivée s'écrivent ici, à la suite du texte. */
-  useComposerInserts({ text, fieldRef: field, onText: writeText });
+  /* « DIS-LUI SALUT » (#16338) — les mentions d'un avis d'arrivée s'écrivent ici, à la suite du texte. Une réponse
+     suggérée aussi, et son texte en garde la provenance (D8, #26784). */
+  useComposerInserts({
+    text,
+    fieldRef: field,
+    onText: writeText,
+    onSuggestion: ({ before, next }) => {
+      textOrigin.current = textOriginAfterSuggestion(textOrigin.current, before);
+      insertedSuggestion.current = next;
+    },
+  });
   /* LA SÉLECTION (#7849) — non vide, elle fait paraître la barre de format. */
   const [hasSelection, setHasSelection] = useState(false);
   const syncSelection = (el: HTMLTextAreaElement) => setHasSelection(el.selectionEnd > el.selectionStart);
@@ -453,7 +462,9 @@ export const Composer = memo(function Composer({
   const draftNow = useRef<DraftNow>(EMPTY_DRAFT);
   draftNow.current = { text, pending, place: locator.place };
   const textOrigin = useRef<TextOrigin | undefined>(draft?.text ? undefined : 'typed');
-  textOrigin.current = textOriginAfterEdit(textOrigin.current, text);
+  const insertedSuggestion = useRef<string | undefined>(undefined);
+  textOrigin.current = textOriginAfterEdit(textOrigin.current, text, insertedSuggestion.current);
+  if (textOrigin.current !== 'suggested') insertedSuggestion.current = undefined;
 
   /**
    * L'EMPLACEMENT D'ENVOI N'ANIME QUE SES BASCULES (#7985) — le bouton

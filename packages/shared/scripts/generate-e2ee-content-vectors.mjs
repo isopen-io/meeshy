@@ -186,10 +186,36 @@ const contentCases = [
     envelope: FROM_ALICE,
     recipients: 2,
   },
+  {
+    name: 'suggested-reply',
+    description: 'Un texte né d’une réponse suggérée locale (D8, #22890) : sa provenance voyage DANS le chiffré, sous `origin`, jamais en clair à côté.',
+    object: { v: 1, text: 'Avec plaisir', language: 'fr', conversationId: CONV, clientMessageId: CID, sentAt: T, origin: 'suggested', authorUserId: ALICE, authorDeviceId: 3 },
+    canonicalJson: `{${AUTHOR},"clientMessageId":"${CID}","conversationId":"${CONV}","language":"fr","origin":"suggested","sentAt":${T},"text":"Avec plaisir","v":1}`,
+    envelope: FROM_ALICE,
+    recipients: 2,
+  },
 ];
 
 // --- contenu : verdicts (lecture seule) ---
 const contentVerdicts = [
+  {
+    name: 'origin-unknown',
+    description: 'L’origine se lit TOLÉRANTE (D8, #22890) : une valeur que ce lecteur ne connaît pas, ou que l’auteur ne déclare jamais (`forwarded`), tombe ; le texte reste lisible.',
+    plaintext: { text: `{${AUTHOR},"conversationId":"${CONV}","origin":"dictated","sentAt":${T},"text":"x","v":1}` },
+    envelope: FROM_ALICE,
+    payload: 'message',
+    verdict: 'admitted',
+    expected: { v: 1, text: 'x', conversationId: CONV, sentAt: T, authorUserId: ALICE, authorDeviceId: 3 },
+  },
+  {
+    name: 'origin-of-another-type',
+    description: 'Une origine qui n’est pas une chaîne tombe (D8, #22890) ; elle ne rend jamais le contenu illisible.',
+    plaintext: { text: `{${AUTHOR},"conversationId":"${CONV}","origin":{"kind":"suggested"},"sentAt":${T},"text":"x","v":1}` },
+    envelope: FROM_ALICE,
+    payload: 'message',
+    verdict: 'admitted',
+    expected: { v: 1, text: 'x', conversationId: CONV, sentAt: T, authorUserId: ALICE, authorDeviceId: 3 },
+  },
   {
     name: 'story-target-of-another-type',
     description: 'La cible d’une story se lit TOLÉRANTE (#26120) : une valeur qui n’est pas une chaîne tombe, le texte reste lisible.',

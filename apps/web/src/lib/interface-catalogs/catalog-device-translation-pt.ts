@@ -8,6 +8,10 @@ const ptDeviceTranslation = {
   'settings.device_translation.summary': 'As mensagens são traduzidas aqui, com um modelo baixado uma única vez.',
   'settings.device_translation.info': 'As mensagens são traduzidas aqui, com um modelo baixado uma única vez: cerca de 110 MB por par de idiomas. Idiomas compatíveis: francês, inglês, espanhol, português, alemão, italiano e árabe. Os outros idiomas continuam sendo traduzidos pelo servidor, nas conversas sem criptografia de ponta a ponta. O que este aparelho traduz é compartilhado com os outros membros da conversa, a menos que suas confirmações de leitura estejam desativadas.',
   'settings.device_translation.question': 'O que faz a tradução neste dispositivo?',
+  'settings.section.messages': 'Mensagens',
+  'settings.suggested_replies': 'Respostas sugeridas',
+  'settings.suggested_replies.question': 'O que fazem as respostas sugeridas?',
+  'settings.suggested_replies.info': 'As sugestões são criadas e apagadas neste dispositivo; nada sai dele.',
 } satisfies DeviceTranslationCatalog;
 
 export default ptDeviceTranslation;

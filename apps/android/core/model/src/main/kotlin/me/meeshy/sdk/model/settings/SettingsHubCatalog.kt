@@ -9,12 +9,16 @@ public enum class SettingsHubHaptic { LIGHT, HEAVY }
  */
 public enum class SettingsHubStratum { LIFE, ANNEX, FOOTER }
 
-/** Blocs du hub Réglages, dans l'ordre d'iOS `SettingsLayout.blocks` (la carte profil est rendue à part, en tête). */
+/**
+ * Blocs du hub Réglages, dans l'ordre d'iOS `SettingsLayout.blocks` (la carte profil est rendue à part, en tête).
+ * [MESSAGES] est le bloc iOS `messages` (les réponses suggérées, #22911), posé dans le même lot sur les deux plateformes.
+ */
 public enum class SettingsHubSectionId {
     ACCOUNT,
     NOTIFICATIONS,
     AGENT,
     APPEARANCE,
+    MESSAGES,
     VOICE,
     TRANSCRIPTION,
     MEDIA,
@@ -37,6 +41,7 @@ public enum class SettingsHubRowId {
     INTERFACE_LANGUAGE,
     AUTO_TRANSLATION,
     PACKS,
+    SUGGESTED_REPLIES,
     VOICE_PROFILE_CREATE,
     TRANSCRIPTION_AUTO,
     TRANSCRIPTION_ENGINE,
@@ -95,6 +100,7 @@ public object SettingsHubCatalog {
             nav(SettingsHubRowId.THEME), nav(SettingsHubRowId.INTERFACE_LANGUAGE),
             nav(SettingsHubRowId.AUTO_TRANSLATION), nav(SettingsHubRowId.PACKS),
         ),
+        section(SettingsHubSectionId.MESSAGES, SettingsHubStratum.LIFE, nav(SettingsHubRowId.SUGGESTED_REPLIES)),
         section(SettingsHubSectionId.VOICE, SettingsHubStratum.LIFE, nav(SettingsHubRowId.VOICE_PROFILE_CREATE)),
         section(
             SettingsHubSectionId.TRANSCRIPTION, SettingsHubStratum.LIFE,

@@ -583,6 +583,18 @@ final class AttachmentSendRunnerTests: XCTestCase {
         XCTAssertEqual(fx.journal.entries.filter { $0.hasPrefix("markFailed:") }.count, 1)
     }
 
+    /// D8 (#22890) — la légende d'un groupe scellé garde l'origine déclarée de son texte, comme la voie en clair :
+    /// le scelleur la met dans le contenu chiffré.
+    func test_run_e2eeCaption_keepsTheDeclaredTextOrigin() async {
+        let fx = makeSUT(sealsPieces: true)
+        var batch = makeBatch(sends: [send("t1", attachmentIds: ["a"], text: "Avec plaisir")])
+        batch.textOrigin = .suggested
+
+        await fx.runner.run(batch)
+
+        XCTAssertEqual(fx.host.sent.map(\.origin), [.suggested])
+    }
+
     func test_run_e2ee_leTexteDuLotPartAussi_scelle() async {
         let fx = makeSUT(sealsPieces: true)
         let textGroup = Planned(kind: .text, attachments: [], text: "Salut", carriesReply: false)

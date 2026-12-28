@@ -148,8 +148,17 @@ struct ComposerPasteSink {
     let textAccepted: () -> Void
 }
 
+/// L'origine du texte du composer après une frappe. Un champ vidé redevient `typed` ; une réponse suggérée insérée
+/// (`suggestion`) reste `suggested` tant que le texte est elle, blancs de bord exceptés (D8, #22890), et toute
+/// retouche la rend `typed`. Un collage (`pasted`) ou un brouillon repris (`nil`) ne changent pas à la frappe.
 nonisolated enum ComposerTextOriginLaw {
-    static func afterEdit(_ current: ContentOrigin?, text: String) -> ContentOrigin? {
-        text.isEmpty ? .typed : current
+    static func afterEdit(_ current: ContentOrigin?, text: String, suggestion: String? = nil) -> ContentOrigin? {
+        if text.isEmpty { return .typed }
+        guard current == .suggested else { return current }
+        return suggestion.map(trimmed) == trimmed(text) ? .suggested : .typed
+    }
+
+    private static func trimmed(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

@@ -69,12 +69,26 @@ export function routePastedContent(input: {
   return { kind: 'attach', files: [new File([pasted.text], pastedTextFileName(input.now), { type: 'text/plain;charset=utf-8' })] };
 }
 
-export type TextOrigin = Extract<DeclarableOrigin, 'typed' | 'pasted'>;
+export type TextOrigin = Extract<DeclarableOrigin, 'typed' | 'pasted' | 'suggested'>;
 
 export function textOriginAfterPaste(current: TextOrigin | undefined, route: PasteRoute, pastedText: string): TextOrigin | undefined {
   return route.kind === 'native' && pastedText !== '' ? 'pasted' : current;
 }
 
-export function textOriginAfterEdit(current: TextOrigin | undefined, text: string): TextOrigin | undefined {
-  return text === '' ? 'typed' : current;
+/**
+ * UNE RÉPONSE SUGGÉRÉE INSÉRÉE (D8, #26784) — dans un champ vide, le texte est la suggestion : `suggested`.
+ * Ajoutée à un texte déjà écrit, il est mixte, et l'origine reste celle de ce texte.
+ */
+export function textOriginAfterSuggestion(current: TextOrigin | undefined, before: string): TextOrigin | undefined {
+  return before.trim() === '' ? 'suggested' : current;
+}
+
+/**
+ * Vidé, le brouillon repart à `typed`. `suggested` ne survit qu'au texte resté la suggestion insérée (blancs de
+ * bord admis) : la première retouche le rend `typed`, comme iOS et Android. Les autres origines se gardent.
+ */
+export function textOriginAfterEdit(current: TextOrigin | undefined, text: string, suggestion?: string): TextOrigin | undefined {
+  if (text === '') return 'typed';
+  if (current !== 'suggested') return current;
+  return suggestion !== undefined && text.trim() === suggestion.trim() ? 'suggested' : 'typed';
 }

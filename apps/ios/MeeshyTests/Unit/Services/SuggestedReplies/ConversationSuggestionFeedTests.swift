@@ -4,9 +4,29 @@ import XCTest
 @testable import Meeshy
 import MeeshySDK
 
+/// Le réglage « Réponses suggérées » tenu par le témoin. Comme `@Published`, la publication part AVANT que la valeur
+/// ne change : un fil qui relirait la valeur au lieu de la publication lirait l'ancienne.
+@MainActor
+private final class MockSuggestedRepliesSetting: SuggestedRepliesSettingProviding {
+    private(set) var isSuggestedRepliesEnabled: Bool
+    private let changes = PassthroughSubject<Bool, Never>()
+
+    init(enabled: Bool = true) {
+        isSuggestedRepliesEnabled = enabled
+    }
+
+    var suggestedRepliesEnabledChanges: AnyPublisher<Bool, Never> { changes.eraseToAnyPublisher() }
+
+    func set(_ enabled: Bool) {
+        changes.send(enabled)
+        isSuggestedRepliesEnabled = enabled
+    }
+}
+
 /// #22908 — le fil de la conversation, relu pour les réponses suggérées : la frappe les cache à l'instant, le
 /// défilement aussi, ma propre réponse les retire, et le départ de l'écran les jette. Le moteur est absent : le
 /// plancher se pose tout de suite, ce qui rend chaque verdict synchrone sauf ceux qui attendent le fil.
+/// #22911 — le réglage de la personne les coupe et les rend, conversation ouverte.
 @MainActor
 final class ConversationSuggestionFeedTests: XCTestCase {
 
@@ -47,12 +67,15 @@ final class ConversationSuggestionFeedTests: XCTestCase {
                 isMe: sender == readerId)
     }
 
-    private func makeSUT() -> (feed: ConversationSuggestionFeed, viewModel: ConversationViewModel, composer: ConversationComposerTextModel) {
+    private func makeSUT(
+        setting: MockSuggestedRepliesSetting? = nil
+    ) -> (feed: ConversationSuggestionFeed, viewModel: ConversationViewModel, composer: ConversationComposerTextModel) {
         let engine = MockSuggestedReplyEngine()
         engine.isAvailableResult = false
         let feed = ConversationSuggestionFeed(
             coordinator: SuggestedRepliesCoordinator(engine: engine),
-            blurWitness: BlurRevealWitness()
+            blurWitness: BlurRevealWitness(),
+            setting: setting ?? MockSuggestedRepliesSetting()
         )
         let viewModel = makeViewModel()
         viewModel.messages = [message("64f0c0ffee0000000000a001", from: peerId, "Tu viens ce soir ?")]
@@ -143,6 +166,57 @@ final class ConversationSuggestionFeedTests: XCTestCase {
         viewModel.messages.append(message("64f0c0ffee0000000000a003", from: peerId, "Comment ça va ?"))
 
         waitForReplies(howAreYou, on: feed)
+        feed.detach()
+    }
+
+    // MARK: - Le réglage de la personne (D4, #22886, #22911)
+
+    func test_attach_settingOff_showsNothing() {
+        let (feed, viewModel, composer) = makeSUT(setting: MockSuggestedRepliesSetting(enabled: false))
+
+        feed.attach(to: viewModel, composer: composer, anchorDisplayed: true)
+
+        XCTAssertEqual(feed.coordinator.replies, [])
+        feed.detach()
+    }
+
+    func test_settingTurnedOff_inAnOpenConversation_hidesTheListAtOnce() {
+        let setting = MockSuggestedRepliesSetting()
+        let (feed, viewModel, composer) = makeSUT(setting: setting)
+        feed.attach(to: viewModel, composer: composer, anchorDisplayed: true)
+        XCTAssertEqual(feed.coordinator.replies, invitationFloor, "précondition : la liste est posée")
+
+        setting.set(false)
+
+        XCTAssertEqual(feed.coordinator.replies, [])
+        feed.detach()
+    }
+
+    func test_settingTurnedBackOn_bringsTheListBack() {
+        let setting = MockSuggestedRepliesSetting(enabled: false)
+        let (feed, viewModel, composer) = makeSUT(setting: setting)
+        feed.attach(to: viewModel, composer: composer, anchorDisplayed: true)
+
+        setting.set(true)
+
+        XCTAssertEqual(feed.coordinator.replies, invitationFloor)
+        feed.detach()
+    }
+
+    func test_settingOff_aNewIncomingQuestion_bringsNothing() {
+        let setting = MockSuggestedRepliesSetting()
+        let (feed, viewModel, composer) = makeSUT(setting: setting)
+        feed.attach(to: viewModel, composer: composer, anchorDisplayed: true)
+        setting.set(false)
+
+        viewModel.messages.append(message("64f0c0ffee0000000000a003", from: peerId, "Comment ça va ?"))
+
+        let quiet = expectation(description: "rien ne revient")
+        quiet.isInverted = true
+        let token = feed.coordinator.$replies.dropFirst().filter { !$0.isEmpty }.sink { _ in quiet.fulfill() }
+        wait(for: [quiet], timeout: 0.4)
+        token.cancel()
+        XCTAssertEqual(feed.coordinator.replies, [])
         feed.detach()
     }
 

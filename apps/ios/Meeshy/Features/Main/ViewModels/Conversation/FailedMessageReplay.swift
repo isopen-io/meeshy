@@ -9,7 +9,7 @@ import os
 /// clair du COFFRE (`sealed`), jamais depuis la ligne affichée : un sticker
 /// scellé (#23431) y garde sa référence et l'empreinte de son manifeste, et
 /// repart scellé, jamais en texte annoté ; la story à laquelle il répond (#26120)
-/// se relit de même, dans le chiffré.
+/// et l'origine déclarée de son texte (D8, #22890) se relisent de même, dans le chiffré.
 enum FailedMessageReplay {
 
     /// Un renvoi de PIÈCES scellées : la légende du coffre, les pointeurs du
@@ -20,7 +20,7 @@ enum FailedMessageReplay {
             conversationId: base.conversationId, content: base.content, relation: base.relation,
             attachments: OutgoingAttachments(ids: pointers.flatMap(\.blobIds), previews: nil, sealed: pointers),
             protection: protection(of: failed), originalLanguage: base.originalLanguage,
-            reusedClientMessageId: base.reusedClientMessageId, location: base.location
+            reusedClientMessageId: base.reusedClientMessageId, location: base.location, origin: base.origin
         )
     }
 
@@ -53,7 +53,8 @@ enum FailedMessageReplay {
             reusedClientMessageId: MessageID(failed.id),
             location: sealed?.location?.place ?? failed.location,
             sticker: sealed?.sticker.map(MessageSticker.byReference),
-            stickerRevision: sealed?.stickerRevision
+            stickerRevision: sealed?.stickerRevision,
+            origin: sealed?.origin
         )
     }
 }

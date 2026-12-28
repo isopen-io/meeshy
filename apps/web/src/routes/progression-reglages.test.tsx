@@ -289,6 +289,7 @@ describe('les notifications du jeu : ce que la bascule envoie à la passerelle',
     showSenderName: true,
     groupNotifications: true,
     saveMediaToGallery: false,
+    suggestedRepliesEnabled: true,
   };
 
   /** La passerelle sert la catégorie `notification` ENTIÈRE, telle qu'elle l'a retenue. */

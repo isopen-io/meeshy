@@ -128,6 +128,10 @@ public struct MessagePreferences: Codable, Equatable, Sendable {
     public var autoTranslateIncoming: Bool
     public var autoTranslateLanguages: [String]
     public var maxCharacterLimit: Int
+    /// Réponses suggérées au-dessus du composer de conversation (D4, #22886, #22911) : activées par défaut, et un
+    /// document qui ne les nomme pas vaut « activé ». Préférence de la PERSONNE, synchronisée entre ses appareils ;
+    /// les suggestions naissent et meurent sur l'appareil. Les commentaires auront leur propre réglage (#22921).
+    public var suggestedRepliesEnabled: Bool
     public var extras: [String: CodableValue]
 
     public static let defaults = MessagePreferences(
@@ -135,7 +139,8 @@ public struct MessagePreferences: Codable, Equatable, Sendable {
         emojiSkinTone: .default, autoCorrectEnabled: false, spellCheckEnabled: true,
         linkPreviewEnabled: true, imagePreviewEnabled: true, saveDrafts: true,
         draftExpirationDays: 30, defaultFontSize: .medium, defaultTextAlign: .left,
-        autoTranslateIncoming: false, autoTranslateLanguages: [], maxCharacterLimit: 5000, extras: [:]
+        autoTranslateIncoming: false, autoTranslateLanguages: [], maxCharacterLimit: 5000,
+        suggestedRepliesEnabled: true, extras: [:]
     )
 
     public init(
@@ -146,7 +151,8 @@ public struct MessagePreferences: Codable, Equatable, Sendable {
         saveDrafts: Bool = true, draftExpirationDays: Int = 30,
         defaultFontSize: FontSize = .medium, defaultTextAlign: TextAlign = .left,
         autoTranslateIncoming: Bool = false, autoTranslateLanguages: [String] = [],
-        maxCharacterLimit: Int = 5000, extras: [String: CodableValue] = [:]
+        maxCharacterLimit: Int = 5000, suggestedRepliesEnabled: Bool = true,
+        extras: [String: CodableValue] = [:]
     ) {
         self.sendOnEnter = sendOnEnter; self.showFormattingToolbar = showFormattingToolbar
         self.enableMarkdown = enableMarkdown; self.enableEmoji = enableEmoji
@@ -156,6 +162,7 @@ public struct MessagePreferences: Codable, Equatable, Sendable {
         self.draftExpirationDays = draftExpirationDays; self.defaultFontSize = defaultFontSize
         self.defaultTextAlign = defaultTextAlign; self.autoTranslateIncoming = autoTranslateIncoming
         self.autoTranslateLanguages = autoTranslateLanguages; self.maxCharacterLimit = maxCharacterLimit
+        self.suggestedRepliesEnabled = suggestedRepliesEnabled
         self.extras = extras
     }
 
@@ -163,7 +170,7 @@ public struct MessagePreferences: Codable, Equatable, Sendable {
         case sendOnEnter, showFormattingToolbar, enableMarkdown, enableEmoji, emojiSkinTone
         case autoCorrectEnabled, spellCheckEnabled, linkPreviewEnabled, imagePreviewEnabled
         case saveDrafts, draftExpirationDays, defaultFontSize, defaultTextAlign
-        case autoTranslateIncoming, autoTranslateLanguages, maxCharacterLimit, extras
+        case autoTranslateIncoming, autoTranslateLanguages, maxCharacterLimit, suggestedRepliesEnabled, extras
     }
 
     public init(from decoder: Decoder) throws {
@@ -184,6 +191,8 @@ public struct MessagePreferences: Codable, Equatable, Sendable {
         autoTranslateIncoming = try c.decodeIfPresent(Bool.self, forKey: .autoTranslateIncoming) ?? Self.defaults.autoTranslateIncoming
         autoTranslateLanguages = try c.decodeIfPresent([String].self, forKey: .autoTranslateLanguages) ?? Self.defaults.autoTranslateLanguages
         maxCharacterLimit = try c.decodeIfPresent(Int.self, forKey: .maxCharacterLimit) ?? Self.defaults.maxCharacterLimit
+        suggestedRepliesEnabled = try c.decodeIfPresent(Bool.self, forKey: .suggestedRepliesEnabled)
+            ?? Self.defaults.suggestedRepliesEnabled
         extras = try c.decodeIfPresent([String: CodableValue].self, forKey: .extras) ?? [:]
     }
 }

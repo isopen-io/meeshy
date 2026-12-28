@@ -55,6 +55,7 @@ const INITIAL: AppPreferences = {
   showSenderName: true,
   groupNotifications: true,
   saveMediaToGallery: false,
+  suggestedRepliesEnabled: true,
   dndEnabled: false,
   dndStartTime: '22:00',
   dndEndTime: '08:00',

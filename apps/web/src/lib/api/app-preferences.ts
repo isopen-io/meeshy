@@ -72,7 +72,13 @@ import { APP_PREFERENCES_QUERY_KEY } from './me-keys';
  *    « Données » de la Confidentialité comme sur iOS (#21807), qui gouverne le consentement que la télémétrie
  *    déclare (`lib/telemetry/analytics-consent.ts`) ; coupée ⇒ `denied`, et
  *    la passerelle ne range alors aucune ligne de comportement. OPTIONNELLE à
- *    la lecture : absente, elle reste INCONNUE, jamais un refus ni un accord.
+ *    la lecture : absente, elle reste INCONNUE, jamais un refus ni un accord ;
+ *  - `message.suggestedRepliesEnabled` — « Réponses suggérées » (#22911, D4 #22886),
+ *    la porte des puces de réponse au-dessus du composer
+ *    (`lib/suggested-replies/setting.ts`) ; aucun lecteur serveur (les
+ *    suggestions naissent et meurent sur l'appareil), mais le réglage est
+ *    celui de la PERSONNE, donc synchronisé entre ses appareils ; ABSENT à la
+ *    lecture (ancien document, catégorie non servie) : activé, son défaut.
  * Les vibrations (aucun lecteur serveur, aucun effet web) et le téléchargement
  * automatique des médias (#5563, issue dédiée) n'y sont PAS.
  *
@@ -201,11 +207,15 @@ const Privacy = z.object({
   allowAnalytics: z.optional(z.boolean()),
 });
 
-const Complete = z.object({ application: Application, notification: Notification, privacy: Privacy });
+/** La catégorie `message` (#22911) : OPTIONNELLE en entier — un serveur qui ne la sert pas veut dire « activé ». */
+const Message = z.object({ suggestedRepliesEnabled: z.optional(z.boolean()) });
+
+const Complete = z.object({ application: Application, notification: Notification, privacy: Privacy, message: z.optional(Message) });
 const Served = z.object({
   application: z.optional(Application),
   notification: z.optional(Notification),
   privacy: z.optional(Privacy),
+  message: z.optional(Message),
 });
 
 export type ThemeMode = z.infer<typeof ThemeMode>;
@@ -215,12 +225,16 @@ export type AppPreferences = Readonly<
   z.infer<typeof Application> &
     Omit<z.infer<typeof Notification>, ReceivedByDefault> &
     Omit<z.infer<typeof Privacy>, 'saveMediaToGallery' | 'attachCityToPublications'> &
-    Record<ReceivedByDefault, boolean> & { readonly saveMediaToGallery: boolean; readonly attachCityToPublications: boolean }
+    Record<ReceivedByDefault, boolean> & {
+      readonly saveMediaToGallery: boolean;
+      readonly attachCityToPublications: boolean;
+      readonly suggestedRepliesEnabled: boolean;
+    }
 >;
 
 export type PreferencesPatch = Partial<AppPreferences>;
 
-export type PreferenceCategory = 'application' | 'notification' | 'privacy';
+export type PreferenceCategory = 'application' | 'notification' | 'privacy' | 'message';
 
 /** Chaque réglage, et la catégorie de la passerelle qui le range. */
 export const APP_PREFERENCE_FIELDS = {
@@ -276,6 +290,7 @@ export const APP_PREFERENCE_FIELDS = {
   attachCityToPublications: 'privacy',
   saveMediaToGallery: 'privacy',
   allowAnalytics: 'privacy',
+  suggestedRepliesEnabled: 'message',
 } as const satisfies Readonly<Record<keyof AppPreferences, PreferenceCategory>>;
 
 const DND_FIELDS = ['dndEnabled', 'dndStartTime', 'dndEndTime', 'dndDays', 'dndUtcOffsetMinutes'] as const;
@@ -325,6 +340,7 @@ export function decodeAppPreferences(raw: unknown): AppPreferences | null {
     ...(allowAnalytics === undefined ? {} : { allowAnalytics }),
     saveMediaToGallery: parsed.data.privacy.saveMediaToGallery ?? false,
     attachCityToPublications: attachCityToPublications ?? true,
+    suggestedRepliesEnabled: parsed.data.message?.suggestedRepliesEnabled ?? true,
   };
 }
 
@@ -340,18 +356,20 @@ export function decodeServedPreferences(raw: unknown): PreferencesPatch | null {
     ...(allowAnalytics === undefined ? {} : { allowAnalytics }),
     ...(saveMediaToGallery === undefined ? {} : { saveMediaToGallery }),
     ...(attachCityToPublications === undefined ? {} : { attachCityToPublications }),
+    ...(parsed.data.message?.suggestedRepliesEnabled === undefined ? {} : { suggestedRepliesEnabled: parsed.data.message.suggestedRepliesEnabled }),
   };
 }
 
 /**
  * Les DÉFAUTS d'un réglage qu'un cache persisté par une version antérieure ne porte pas encore : un réglage
- * « activé par défaut » s'y lit activé (la ville des publications, chaque réception), l'enregistrement en galerie
- * coupé — jamais coupé faute de clé en attendant la relecture.
+ * « activé par défaut » s'y lit activé (la ville des publications, chaque réception, les réponses suggérées),
+ * l'enregistrement en galerie coupé — jamais coupé faute de clé en attendant la relecture.
  */
-const DEFAULTS_FOR_OLDER_CACHES: Readonly<Record<ReceivedByDefault | 'attachCityToPublications' | 'saveMediaToGallery', boolean>> = {
+const DEFAULTS_FOR_OLDER_CACHES: Readonly<Record<ReceivedByDefault | 'attachCityToPublications' | 'saveMediaToGallery' | 'suggestedRepliesEnabled', boolean>> = {
   ...receivedOrDefault({}),
   attachCityToPublications: true,
   saveMediaToGallery: false,
+  suggestedRepliesEnabled: true,
 };
 
 export const withPreferenceDefaults = (cached: AppPreferences): AppPreferences => ({ ...DEFAULTS_FOR_OLDER_CACHES, ...cached });

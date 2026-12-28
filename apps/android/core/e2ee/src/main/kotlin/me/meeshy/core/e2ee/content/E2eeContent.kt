@@ -3,6 +3,7 @@ package me.meeshy.core.e2ee.content
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import me.meeshy.sdk.model.ContentOrigin
 
 /**
  * Ce que libsignal chiffre (spec § 4.2) : pas le texte nu, une structure versionnée. Miroir à l'octet près de
@@ -34,6 +35,11 @@ public data class E2eeContent(
     val language: String? = null,
     /** Le lieu fixe, DANS le chiffré ; jamais à côté. */
     val location: E2eeSealedPlace? = null,
+    /**
+     * L'origine du texte déclarée par l'auteur (D8, #22890), DANS le chiffré : `suggested` n'existe en conversation chiffrée
+     * de bout en bout que là, jamais en clair à côté. Lue tolérante : une origine que l'auteur ne peut pas déclarer tombe.
+     */
+    val origin: String? = null,
     val replyTo: String? = null,
     /** L'instant de composition, en millisecondes depuis 1970. */
     val sentAt: Long,
@@ -78,6 +84,7 @@ public data class E2eeContent(
         require(attachments == null || attachments.isNotEmpty()) { "attachments are absent, never empty" }
         require(!carriesPieces || !text.isNullOrBlank()) { "attachments and places carry a fallback text for older readers" }
         require(location == null || location.isWithinContract) { "place outside the sealed contract" }
+        require(origin == null || ContentOrigin.fromDeclaredWire(origin) != null) { "origin outside the sealed contract" }
         attachments.orEmpty().flatMap { listOfNotNull(it.key, it.digest, it.thumbnail?.key, it.thumbnail?.digest) }
             .forEach { require(isStandardBase64(it)) { "attachment key or digest outside the sealed contract" } }
     }
@@ -97,12 +104,14 @@ public data class E2eeContent(
             sentAtMillis: Long,
             attachments: List<E2eeAttachmentPointer> = emptyList(),
             caption: String? = null,
+            origin: ContentOrigin? = null,
         ): E2eeContent = E2eeContent(
             attachments = attachments.takeIf { it.isNotEmpty() },
             caption = caption?.takeIf { attachments.isNotEmpty() && it.isNotBlank() },
             clientMessageId = clientMessageId,
             conversationId = conversationId,
             language = language,
+            origin = origin?.declaredWire,
             replyTo = replyTo,
             sentAt = sentAtMillis,
             text = text,

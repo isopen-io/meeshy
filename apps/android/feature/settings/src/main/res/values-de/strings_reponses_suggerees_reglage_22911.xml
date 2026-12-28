@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Le bloc Messages des Réglages (#22911, D4 #22886), mots d’iOS (settings.section.messages, settings.messages.suggested_replies.*) : l’interrupteur, la question que nomme son (i), et sa note d’une ligne, qui ne promet que ce que D9 tient (ni messages ni suggestions ne sortent ; des compteurs sans texte peuvent partir). -->
+    <string name="settings_section_messages">Nachrichten</string>
+    <string name="settings_messages_suggested_replies">Antwortvorschläge</string>
+    <string name="settings_messages_suggested_replies_question">Wo entstehen die Antwortvorschläge?</string>
+    <string name="settings_messages_suggested_replies_note">Auf dem Gerät erstellt und verworfen: Nachrichten und Vorschläge bleiben dort.</string>
+</resources>

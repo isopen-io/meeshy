@@ -73,6 +73,14 @@ class BubbleExternalOriginTest {
     }
 
     @Test
+    fun `un texte ne d'une reponse suggeree reste nu (D14)`() {
+        show(message(origin = "suggested"))
+        marks().assertCountEquals(0)
+        assertThat(built(message(origin = "suggested")).isExternalOrigin).isFalse()
+        assertThat(BubbleFooterBuilder.build(built(message(origin = "suggested"))).isExternal).isFalse()
+    }
+
+    @Test
     fun `sans origine connue aucun marqueur n'est construit`() {
         assertThat(built(message()).isExternalOrigin).isFalse()
         assertThat(built(message(origin = "captured")).isExternalOrigin).isFalse()

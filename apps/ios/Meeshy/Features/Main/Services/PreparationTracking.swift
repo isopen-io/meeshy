@@ -67,7 +67,7 @@ enum PreparationTracking {
     nonisolated static func promoted(_ attachment: MessageAttachment, capturedInApp: Bool,
                                      origin: ContentOrigin? = nil, audioKind: AudioKind? = nil) -> MessageAttachment {
         var declared = attachment
-        declared.origin = capturedInApp ? .captured : (origin?.declarable ?? attachment.origin)
+        declared.origin = capturedInApp ? .captured : (origin?.declarableForAttachment ?? attachment.origin)
         declared.capturedInApp = capturedInApp || attachment.capturedInApp
         declared.audioKind = audioKind ?? attachment.audioKind
         return declared

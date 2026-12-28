@@ -4,15 +4,34 @@ import {
   DECLARABLE_ORIGINS,
   AUDIO_KINDS,
   parseDeclaredOrigin,
+  parseDeclaredAttachmentOrigin,
   parseDeclaredAudioKind,
+  originInClear,
   originFamily,
   capturedInAppOf,
 } from '../types/content-origin.js';
 
 describe('origine d’un contenu (#21177)', () => {
-  it('connaît cinq origines, dont quatre déclarables : forwarded ne se déclare jamais', () => {
-    expect(CONTENT_ORIGINS).toEqual(['captured', 'typed', 'pasted', 'imported', 'forwarded']);
-    expect(DECLARABLE_ORIGINS).toEqual(['captured', 'typed', 'pasted', 'imported']);
+  it('connaît six origines, dont cinq déclarables : forwarded ne se déclare jamais', () => {
+    expect(CONTENT_ORIGINS).toEqual(['captured', 'typed', 'pasted', 'imported', 'forwarded', 'suggested']);
+    expect(DECLARABLE_ORIGINS).toEqual(['captured', 'typed', 'pasted', 'imported', 'suggested']);
+  });
+
+  it('retient suggested déclaré pour un texte, jamais pour une pièce jointe (D8, #22890)', () => {
+    expect(parseDeclaredOrigin('suggested')).toBe('suggested');
+    expect(parseDeclaredAttachmentOrigin('suggested')).toBeNull();
+    expect(parseDeclaredAttachmentOrigin('captured')).toBe('captured');
+    expect(parseDeclaredAttachmentOrigin('imported')).toBe('imported');
+    expect(parseDeclaredAttachmentOrigin('forwarded')).toBeNull();
+    expect(parseDeclaredAttachmentOrigin('dictated')).toBeNull();
+  });
+
+  it('ne laisse jamais suggested en clair à côté d’un contenu chiffré de bout en bout (D8, #22890)', () => {
+    expect(originInClear('suggested', { endToEnd: true })).toBeNull();
+    expect(originInClear('suggested', { endToEnd: false })).toBe('suggested');
+    expect(originInClear('typed', { endToEnd: true })).toBe('typed');
+    expect(originInClear('pasted', { endToEnd: true })).toBe('pasted');
+    expect(originInClear(null, { endToEnd: true })).toBeNull();
   });
 
   it('retient une déclaration par égalité stricte de chaîne', () => {
@@ -36,6 +55,7 @@ describe('origine d’un contenu (#21177)', () => {
   it('range captured et typed dans le direct, le reste dans l’externe, l’inconnu nulle part', () => {
     expect(originFamily('captured')).toBe('live');
     expect(originFamily('typed')).toBe('live');
+    expect(originFamily('suggested')).toBe('live');
     expect(originFamily('pasted')).toBe('external');
     expect(originFamily('imported')).toBe('external');
     expect(originFamily('forwarded')).toBe('external');
