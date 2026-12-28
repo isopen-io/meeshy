@@ -58,7 +58,7 @@ public class MessagePhotoUploader @Inject constructor(
         val companions = companionsOf(row, first)
         if (companions.isEmpty()) return null
         return outbox.takingAlong(companions.map { it.cmid }) { taken ->
-            companions.filter { it.cmid in taken }.takeIf { it.isNotEmpty() }?.let { send(listOf(first) + it) }
+            companions.filter { it.cmid in taken && mayJoin(it.cmid) }.takeIf { it.isNotEmpty() }?.let { send(listOf(first) + it) }
         }
     }
 
@@ -95,7 +95,7 @@ public class MessagePhotoUploader @Inject constructor(
             if (candidate.cmid == row.cmid || candidate.ownerId != row.ownerId || candidate.cancelRequestedAt != null) continue
             val payload = payloadOf(candidate) ?: continue
             if (payload.conversationId != first.payload.conversationId || payload.messageCid != first.payload.messageCid) continue
-            if (synchronized(landed) { candidate.cmid in landed }) continue
+            if (!mayJoin(candidate.cmid)) continue
             val photo = blobs.get(candidate.cmid, candidate.ownerId)?.let { photoOf(candidate, it) } ?: continue
             if (photo.item.sizeBytes > room) continue
             room -= photo.item.sizeBytes
@@ -103,6 +103,9 @@ public class MessagePhotoUploader @Inject constructor(
         }
         return taken
     }
+
+    /** Neither landed nor bound to leave alone. Read AGAIN once the photos are held: another pass may have sent them while they were gathered. */
+    private fun mayJoin(cmid: String): Boolean = synchronized(landed) { cmid !in landed } && synchronized(alone) { cmid !in alone }
 
     private fun photoOf(row: OutboxEntity, item: MediaUploadItem): Photo? {
         val payload = payloadOf(row)?.takeIf { it.uploadContext == null && !it.conversationId.isNullOrBlank() } ?: return null

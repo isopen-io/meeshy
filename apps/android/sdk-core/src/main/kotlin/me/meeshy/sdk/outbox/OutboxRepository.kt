@@ -244,6 +244,13 @@ class OutboxRepository @Inject constructor(
     suspend fun reserve(cmid: String, at: Long = now()): OutboxEntity? =
         if (outboxDao.claimPending(cmid, at) == 1) outboxDao.find(cmid) else null
 
+    /**
+     * #26656 — the pass that reserved [cmid] was cut before it could write an outcome: the row waits again at once, no attempt
+     * charged and its schedule untouched, instead of staying `INFLIGHT` until [STALE_INFLIGHT_MS]. A row whose outcome was written
+     * (delivered, put off, given up) is left as it is. Only the pass that holds the row live ([sendingLive]) may call it.
+     */
+    suspend fun giveBack(cmid: String): Boolean = outboxDao.releaseInflight(cmid, now()) == 1
+
     suspend fun markInflight(cmid: String) {
         val row = outboxDao.find(cmid) ?: return
         outboxDao.updateState(cmid, OutboxState.INFLIGHT.name, row.attempts, now())

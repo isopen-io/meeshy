@@ -221,7 +221,7 @@ class MessagePhotoUploaderTest {
     }
 
     /** Une passe de vidage, comme celle du worker ; [reaching] dit la ligne à laquelle elle arrive. */
-    private suspend fun pass(over: UploadMediaHandler = handler, reaching: (String) -> Unit = {}): DrainReport {
+    private suspend fun pass(over: UploadMediaHandler = handler, reaching: suspend (String) -> Unit = {}): DrainReport {
         val admission = object : OutboxPlaintextAdmission {
             override suspend fun judge(row: OutboxEntity): OutboxAdmissionVerdict {
                 reaching(row.cmid)
@@ -306,7 +306,7 @@ class MessagePhotoUploaderTest {
 
         assertThat(second.await().delivered).isEqualTo(2)
         assertThat(alone).containsExactly("p2.jpg", "p3.jpg").inOrder()
-        assertThat(outbox.recoverInflight()).isEqualTo(1)
+        assertThat(outbox.stateOf("p1")).isEqualTo(OutboxState.PENDING)
         assertThat(pass().delivered).isEqualTo(1)
         assertThat(alone).containsExactly("p2.jpg", "p3.jpg", "p1.jpg").inOrder()
         assertThat(progress.progress.value).isEmpty()
@@ -325,6 +325,61 @@ class MessagePhotoUploaderTest {
 
         assertThat(sent.captured.map { it.item.fileName }).containsExactly("p1.jpg", "p3.jpg").inOrder()
         assertThat(landed.serverIdOf("p3")).isEqualTo("m3")
+    }
+
+    /**
+     * La première passe rassemble encore ses photos quand une autre emmène les mêmes : elle ne reprend qu'une fois cette autre
+     * requête finie sur [answer], avant qu'aucune de ses photos ne soit réglée. Rend les fichiers de chaque requête partie.
+     */
+    private suspend fun CoroutineScope.gatheredWhileAnotherRequestEnds(answer: NetworkResult<List<UploadedMedia?>>): List<List<String>> {
+        waiting(photoRow("p1"), photoRow("p2"), photoRow("p3"), photoRow("p4"))
+        val gathering = CompletableDeferred<Unit>()
+        val ended = CompletableDeferred<Unit>()
+        val requests = mutableListOf<List<String>>()
+        coEvery { blobs.get("p4", any()) } coAnswers {
+            if (gathering.complete(Unit)) ended.await()
+            photo("p4")
+        }
+        coEvery { media.uploadTogether(any(), "c-1") } coAnswers {
+            requests += firstArg<List<UploadPiece>>().map { it.item.fileName }
+            answer
+        }
+        coEvery { media.upload(any(), any(), any(), any()) } coAnswers {
+            val name = firstArg<List<MediaUploadItem>>().single().fileName
+            requests += listOf(name)
+            NetworkResult.Success(listOf(served("alone-$name")))
+        }
+
+        val first = async { pass() }
+        gathering.await()
+        val second = async {
+            pass { cmid ->
+                if (cmid == "p3") {
+                    ended.complete(Unit)
+                    first.await()
+                }
+            }
+        }
+
+        assertThat(first.await().delivered + second.await().delivered).isEqualTo(4)
+        assertThat(outbox.hasWork()).isFalse()
+        return requests
+    }
+
+    @Test
+    fun `photos that landed with another request while this one was being gathered are not sent a second time`() = runTest {
+        val requests = gatheredWhileAnotherRequestEnds(NetworkResult.Success(listOf(served("m2"), served("m3"), served("m4"))))
+
+        assertThat(requests).containsExactly(listOf("p2.jpg", "p3.jpg", "p4.jpg"), listOf("p1.jpg")).inOrder()
+        assertThat(listOf("p2", "p3", "p4").map(landed::serverIdOf)).containsExactly("m2", "m3", "m4").inOrder()
+    }
+
+    @Test
+    fun `photos whose request was refused while another one was being gathered still leave one by one`() = runTest {
+        val requests = gatheredWhileAnotherRequestEnds(NetworkResult.Failure(ApiError("too large", httpStatus = 413)))
+
+        assertThat(requests.first()).containsExactly("p2.jpg", "p3.jpg", "p4.jpg").inOrder()
+        assertThat(requests.drop(1)).containsExactly(listOf("p1.jpg"), listOf("p2.jpg"), listOf("p3.jpg"), listOf("p4.jpg"))
     }
 
     /** La passerelle du 2026-12-24 tait la pièce qu'elle a perdue (pas de `failed`) : deux pièces rendues pour trois fichiers. */

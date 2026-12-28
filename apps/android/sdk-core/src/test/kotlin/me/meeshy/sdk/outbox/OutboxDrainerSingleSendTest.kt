@@ -3,6 +3,10 @@ package me.meeshy.sdk.outbox
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.database.MeeshyDatabase
@@ -181,6 +185,30 @@ class OutboxDrainerSingleSendTest {
         drainer(mapOf(OutboxKind.UPLOAD_MEDIA to sender)).drainLane(OutboxLanes.MEDIA)
 
         assertThat(stateDuringSend).isEqualTo(OutboxState.INFLIGHT)
+    }
+
+    /**
+     * #26656 — une passe coupée pendant l'envoi (une relance qui la remplace, le réseau perdu, le système qui l'arrête) rend sa
+     * ligne aussitôt : la passe suivante l'envoie, sans attendre le seuil des lignes figées ni compter d'essai.
+     */
+    @Test
+    fun `a row whose pass is cancelled while it leaves waits again at once, with no attempt charged`() = runTest {
+        enqueue(OutboxKind.UPLOAD_MEDIA, OutboxLanes.MEDIA, "photo")
+        val left = CompletableDeferred<Unit>()
+        val lasting = MutationSender {
+            left.complete(Unit)
+            awaitCancellation()
+        }
+        val cut = async { drainer(mapOf(OutboxKind.UPLOAD_MEDIA to lasting)).drainLane(OutboxLanes.MEDIA) }
+        left.await()
+
+        cut.cancelAndJoin()
+
+        assertThat(outbox.stateOf("photo")).isEqualTo(OutboxState.PENDING)
+        assertThat(outbox.row("photo")?.attempts).isEqualTo(0)
+        assertThat(outbox.row("photo")?.nextAttemptAt).isNull()
+        val next = drainer(mapOf(OutboxKind.UPLOAD_MEDIA to MutationSender { SendResult.Success })).drainLane(OutboxLanes.MEDIA)
+        assertThat(next.delivered).isEqualTo(1)
     }
 
     @Test
