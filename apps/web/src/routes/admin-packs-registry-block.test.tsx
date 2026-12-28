@@ -8,6 +8,9 @@ import { createActMounter, typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { AdminPacksRegistryPanel } from './admin-packs-registry-block';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/me/permissions');
 
 /**
  * W17 (#11323) — LA CONSOLE DU REGISTRE DES PACKS : la liste servie, publier

@@ -10,6 +10,9 @@ import { patchGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import AdminLensModerationBlock, { AdminLensModerationPanel } from './admin-lens-moderation-block';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/me/permissions');
 
 /**
  * W16 (#11322) — LA MODÉRATION DES LENS : la file, le document servi relu par

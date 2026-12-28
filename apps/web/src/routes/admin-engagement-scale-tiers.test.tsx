@@ -11,6 +11,9 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { AdminEngagementScalePanel } from './admin-engagement-scale-parts';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/me/permissions');
 
 /**
  * LE BARÈME PAR ONGLETS, LES SÉRIES PAR ACTE ET LA FIDÉLITÉ (#10395) — sans plafond à

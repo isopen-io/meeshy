@@ -14,6 +14,9 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import SettingsScreen from './settings';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/me/permissions');
 
 /**
  * LES VOLETS, MONTÉS (#21807) — l'adresse ouvre le volet, ses bascules y

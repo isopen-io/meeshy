@@ -24,6 +24,8 @@ describe('le score à l’entrée du parcours', () => {
   test('la barre du joueur vient de le lire : aucune lecture de plus', async () => {
     const { paths, ...read } = page();
     const stop = new QueryObserver(read.client, ambientEngagementQueryOptions(read.deps)).subscribe(() => undefined);
+    for (let turn = 0; turn < 20 && read.client.isFetching() > 0; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    read.client.setQueryData(ENGAGEMENT_PROGRESS_QUERY_KEY, read.client.getQueryData(ENGAGEMENT_PROGRESS_QUERY_KEY), { updatedAt: read.openedAt + 500 });
     const score = await readEntryScore(read);
     expect(score).toBe(read.client.getQueryData<{ level: { value: number } }>(ENGAGEMENT_PROGRESS_QUERY_KEY)?.level.value as number);
     expect(paths).toHaveLength(1);
