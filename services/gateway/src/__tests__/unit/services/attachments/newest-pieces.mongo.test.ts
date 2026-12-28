@@ -5,10 +5,15 @@
  */
 import Fastify from 'fastify';
 import { describeWithMongod, examinedBy, realPrisma, startReplicaSet, type ReplicaSet } from '../../../helpers/mongod-suite';
+
+// Le harnais remplace le client par un bouchon : la recherche se joue ici avec celui de la passerelle.
+jest.mock('@meeshy/shared/prisma/client', () => jest.requireActual('../../../../../../../packages/shared/prisma/client'));
+
 import { AttachmentService } from '../../../../services/attachments';
 import { carrierMessageStillServesWhere } from '../../../../services/attachments/carrierMessageLifecycle';
 import { togetherPlayableAttachmentWhere } from '../../../../services/together/togetherGate';
 import { registerAttachmentSearchRoutes } from '../../../../routes/attachments/search';
+import { createGatewayPrisma } from '../../../../utils/gateway-prisma';
 
 jest.setTimeout(180_000);
 
@@ -33,8 +38,11 @@ const carrierOf = (n: number) => ({
 });
 
 describeWithMongod('les pièces d’une conversation', () => {
+  const configuredUrl = process.env.DATABASE_URL;
   let mongo: ReplicaSet;
   let prisma: ReturnType<typeof realPrisma>;
+  /** Le client de la passerelle : c'est lui qui rend littéral le texte cherché. */
+  let gateway: ReturnType<typeof createGatewayPrisma>;
 
   const thread = async (conversationId: string, family: string, messages: number, member: boolean) => {
     const seat = id(`b${family}`, 0);
@@ -49,7 +57,9 @@ describeWithMongod('les pièces d’une conversation', () => {
 
   beforeAll(async () => {
     mongo = await startReplicaSet();
-    prisma = realPrisma(mongo.url('pieces'));
+    process.env.DATABASE_URL = mongo.url('pieces');
+    prisma = realPrisma(process.env.DATABASE_URL);
+    gateway = createGatewayPrisma();
     for (const [collection, key] of [['Message', { conversationId: 1, deletedAt: 1, createdAt: -1, _id: -1 }], ['MessageAttachment', { messageId: 1 }], ['Participant', { userId: 1 }]] as const) {
       await prisma.$runCommandRaw({ createIndexes: collection, indexes: [{ key, name: Object.keys(key).join('_') }] });
     }
@@ -60,8 +70,11 @@ describeWithMongod('les pièces d’une conversation', () => {
     await prisma.$runCommandRaw({ update: 'Message', updates: [{ q: { _id: { $oid: id('d1', 190) } }, u: { $unset: { deletedAt: 1 } } }] });
   });
   afterAll(async () => {
+    await gateway?.$disconnect();
     await prisma?.$disconnect();
     await mongo?.stop();
+    if (configuredUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = configuredUrl;
   });
 
   type GalleryOptions = NonNullable<Parameters<AttachmentService['getConversationAttachments']>[1]>;
@@ -124,7 +137,7 @@ describeWithMongod('les pièces d’une conversation', () => {
     const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
     registerAttachmentSearchRoutes(app, async (request: { authContext?: unknown }) => {
       request.authContext = { type: 'user', isAuthenticated: true, isAnonymous: false, userId: READER, registeredUser: { id: READER, role: 'USER' } };
-    }, prisma);
+    }, gateway);
     const response = await app.inject({ method: 'GET', url: `/attachments/search?${query}` });
     await app.close();
     expect(response.statusCode).toBe(200);

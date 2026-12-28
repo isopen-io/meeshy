@@ -65,6 +65,11 @@ function makeCache(initialData: Record<string, string | null> = {}) {
     del: jest.fn<any>().mockImplementation(async (key: string) => {
       delete store[key];
     }),
+    setnx: jest.fn<any>().mockImplementation(async (key: string, value: string) => {
+      if (store[key]) return false;
+      store[key] = value;
+      return true;
+    }),
     _store: store,
   };
 }
@@ -92,11 +97,10 @@ function makeTransferData(overrides: Record<string, any> = {}) {
   const codeHash = crypto.createHash('sha256').update(code).digest('hex');
   return {
     fromUserId: 'owner-1',
-    toUserId: 'new-user-1',
+    toUserId: 'new-user-1' as string | undefined,
     phoneNumber: '+33612345678',
     phoneCountryCode: '+33',
     codeHash,
-    attempts: 0,
     createdAt: Date.now(),
     ipAddress: '1.2.3.4',
     userAgent: 'jest-test',
@@ -206,47 +210,75 @@ describe('initiateTransfer', () => {
 // ─── verifyAndTransfer ───────────────────────────────────────────────────────
 
 describe('verifyAndTransfer', () => {
+  const CALLER = makeTransferData().toUserId;
+
+  it.each([
+    ['né pour un autre compte', { toUserId: 'autre-compte' }],
+    ['né du parcours d’inscription, sans compte', { toUserId: undefined }],
+  ])('un transfert %s ne se confirme pas, même avec le bon code', async (_name, overrides) => {
+    const { _code, ...data } = makeTransferData(overrides);
+    const { sut, prisma } = makeSut({ cacheData: { 'phone-transfer:xfer-0': JSON.stringify(data) } });
+
+    const result = await sut.verifyAndTransfer({ transferId: 'xfer-0', code: _code, ipAddress: '1.2.3.4', callerUserId: CALLER });
+
+    expect(result).toEqual({ success: false, error: 'transfer_expired' });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it('returns transfer_expired when cache has no matching entry', async () => {
     const { sut } = makeSut({ cacheData: {} });
 
-    const result = await sut.verifyAndTransfer({ transferId: 'bad-id', code: '123456', ipAddress: '1.2.3.4' });
+    const result = await sut.verifyAndTransfer({ transferId: 'bad-id', code: '123456', ipAddress: '1.2.3.4', callerUserId: CALLER });
 
     expect(result.success).toBe(false);
     expect(result.error).toBe('transfer_expired');
   });
 
-  it('returns max_attempts_exceeded and deletes cache entry when attempts >= 5', async () => {
-    const td = makeTransferData({ attempts: 5 });
+  it('refuses the right code once five wrong ones were tried, and deletes the transfer', async () => {
+    const td = makeTransferData();
     const { _code, ...data } = td;
     const { sut, cache } = makeSut({ cacheData: { 'phone-transfer:xfer-1': JSON.stringify(data) } });
+    for (let i = 0; i < 5; i += 1) await sut.verifyAndTransfer({ transferId: 'xfer-1', code: `00000${i}`, ipAddress: '1.2.3.4', callerUserId: CALLER });
 
-    const result = await sut.verifyAndTransfer({ transferId: 'xfer-1', code: '123456', ipAddress: '1.2.3.4' });
+    const result = await sut.verifyAndTransfer({ transferId: 'xfer-1', code: '123456', ipAddress: '1.2.3.4', callerUserId: CALLER });
 
     expect(result.success).toBe(false);
     expect(result.error).toBe('max_attempts_exceeded');
     expect(cache.del).toHaveBeenCalledWith('phone-transfer:xfer-1');
   });
 
-  it('returns invalid_code and increments attempts when code is wrong', async () => {
-    const td = makeTransferData({ attempts: 0 });
+  it('returns invalid_code and keeps the transfer when code is wrong', async () => {
+    const td = makeTransferData();
     const { _code, ...data } = td;
     const { sut, cache } = makeSut({ cacheData: { 'phone-transfer:xfer-2': JSON.stringify(data) } });
 
-    const result = await sut.verifyAndTransfer({ transferId: 'xfer-2', code: 'WRONG_CODE', ipAddress: '1.2.3.4' });
+    const result = await sut.verifyAndTransfer({ transferId: 'xfer-2', code: 'WRONG_CODE', ipAddress: '1.2.3.4', callerUserId: CALLER });
 
     expect(result.success).toBe(false);
     expect(result.error).toBe('invalid_code');
-    expect(cache.set).toHaveBeenCalled();
-    const updatedData = JSON.parse((cache as any)._store['phone-transfer:xfer-2']);
-    expect(updatedData.attempts).toBe(1);
+    expect((cache as any)._store['phone-transfer:xfer-2']).toBe(JSON.stringify(data));
+  });
+
+  it.each([
+    ['verifyAndTransfer', undefined],
+    ['verifyForRegistration', 'registration'],
+  ] as const)('%s compares five codes at most, even when twenty arrive together', async (method, type) => {
+    const { _code, ...data } = makeTransferData(type ? { type } : {});
+    const { sut } = makeSut({ cacheData: { 'phone-transfer:burst': JSON.stringify(data) } });
+
+    const issues = await Promise.all(
+      Array.from({ length: 20 }, (_, i) => sut[method]({ transferId: 'burst', code: String(200000 + i), ipAddress: '1.2.3.4', callerUserId: CALLER })),
+    );
+
+    expect(issues.filter((issue) => issue.error === 'invalid_code')).toHaveLength(5);
   });
 
   it('executes atomic transfer transaction and cleans up cache on valid code', async () => {
-    const td = makeTransferData({ attempts: 0 });
+    const td = makeTransferData();
     const { _code, ...data } = td;
     const { sut, prisma, cache } = makeSut({ cacheData: { 'phone-transfer:xfer-3': JSON.stringify(data) } });
 
-    const result = await sut.verifyAndTransfer({ transferId: 'xfer-3', code: td._code, ipAddress: '1.2.3.4' });
+    const result = await sut.verifyAndTransfer({ transferId: 'xfer-3', code: td._code, ipAddress: '1.2.3.4', callerUserId: CALLER });
 
     expect(result.success).toBe(true);
     expect(result.transferred).toBe(true);
@@ -255,12 +287,12 @@ describe('verifyAndTransfer', () => {
   });
 
   it('returns internal_error on DB exception during transaction', async () => {
-    const td = makeTransferData({ attempts: 0 });
+    const td = makeTransferData();
     const { _code, ...data } = td;
     const { sut, prisma, cache: _cache } = makeSut({ cacheData: { 'phone-transfer:xfer-4': JSON.stringify(data) } });
     (prisma.$transaction as jest.Mock<any>).mockRejectedValue(new Error('DB crash'));
 
-    const result = await sut.verifyAndTransfer({ transferId: 'xfer-4', code: td._code, ipAddress: '1.2.3.4' });
+    const result = await sut.verifyAndTransfer({ transferId: 'xfer-4', code: td._code, ipAddress: '1.2.3.4', callerUserId: CALLER });
 
     expect(result.success).toBe(false);
     expect(result.error).toBe('internal_error');
@@ -321,6 +353,16 @@ describe('resendCode', () => {
     expect(result.error).toBe('sms_send_failed');
   });
 
+  it('sends one message when ten resends arrive together', async () => {
+    const { _code, ...data } = makeTransferData();
+    const { sut, sms } = makeSut({ cacheData: { 'phone-transfer:xfer-burst': JSON.stringify(data) } });
+
+    const issues = await Promise.all(Array.from({ length: 10 }, () => sut.resendCode('xfer-burst', '1.2.3.4')));
+
+    expect(issues.filter((issue) => issue.success)).toHaveLength(1);
+    expect(sms.sendPasswordResetCode).toHaveBeenCalledTimes(1);
+  });
+
   it('updates the code hash and sets the rate limit on success', async () => {
     const td = makeTransferData();
     const { _code, ...data } = td;
@@ -332,8 +374,7 @@ describe('resendCode', () => {
 
     expect(result.success).toBe(true);
     expect(sms.sendPasswordResetCode).toHaveBeenCalled();
-    // Rate limit key should have been set
-    expect(cache.set).toHaveBeenCalledWith(
+    expect(cache.setnx).toHaveBeenCalledWith(
       'ratelimit:phone-transfer:resend:xfer-ok',
       '1',
       60
@@ -438,10 +479,11 @@ describe('verifyForRegistration', () => {
     expect(result.error).toBe('invalid_transfer_type');
   });
 
-  it('returns max_attempts_exceeded when attempts >= 5', async () => {
-    const td = { ...makeTransferData({ attempts: 5 }), type: 'registration' };
+  it('refuses the sixth attempt', async () => {
+    const td = { ...makeTransferData(), type: 'registration' };
     const { _code, ...data } = td;
     const { sut } = makeSut({ cacheData: { 'phone-transfer:vr-2': JSON.stringify(data) } });
+    for (let i = 0; i < 5; i += 1) await sut.verifyForRegistration({ transferId: 'vr-2', code: `00001${i}`, ipAddress: '1.2.3.4' });
 
     const result = await sut.verifyForRegistration({ transferId: 'vr-2', code: '000000', ipAddress: '1.2.3.4' });
 
@@ -449,8 +491,8 @@ describe('verifyForRegistration', () => {
     expect(result.error).toBe('max_attempts_exceeded');
   });
 
-  it('returns invalid_code and increments attempts on wrong code', async () => {
-    const td = { ...makeTransferData({ attempts: 0 }), type: 'registration' };
+  it('returns invalid_code and keeps the transfer on wrong code', async () => {
+    const td = { ...makeTransferData(), type: 'registration' };
     const { _code, ...data } = td;
     const { sut, cache } = makeSut({ cacheData: { 'phone-transfer:vr-3': JSON.stringify(data) } });
 
@@ -458,12 +500,11 @@ describe('verifyForRegistration', () => {
 
     expect(result.success).toBe(false);
     expect(result.error).toBe('invalid_code');
-    const stored = JSON.parse((cache as any)._store['phone-transfer:vr-3']);
-    expect(stored.attempts).toBe(1);
+    expect((cache as any)._store['phone-transfer:vr-3']).toBe(JSON.stringify(data));
   });
 
   it('returns success:true with a transferToken on valid code', async () => {
-    const td = { ...makeTransferData({ attempts: 0 }), type: 'registration' };
+    const td = { ...makeTransferData(), type: 'registration' };
     const { _code, ...data } = td;
     const { sut } = makeSut({ cacheData: { 'phone-transfer:vr-4': JSON.stringify(data) } });
 

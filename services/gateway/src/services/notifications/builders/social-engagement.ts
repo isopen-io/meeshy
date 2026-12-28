@@ -434,6 +434,7 @@ export async function createCommentLikeNotification(
   }
 ): Promise<Notification | null> {
   if (params.actorId === params.commentAuthorId) return null;
+  if (!(await deps.shouldCreateReactionNotification(params.actorId, params.commentAuthorId))) return null;
 
   if (!(await deps.canNotifyAboutPost(params.postId, params.commentAuthorId))) return null;
 

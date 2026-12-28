@@ -20,6 +20,7 @@ const NAMESPACES = {
 type GainMapPrefix = keyof typeof NAMESPACES;
 
 const XMP_SIGNATURE = Buffer.from('http://ns.adobe.com/xap/1.0/\0', 'latin1');
+const MAX_PREFIXES_PER_NAMESPACE = 4;
 const SAFE_VALUE = /^[A-Za-z0-9:.+-]{1,80}$/;
 const SAFE_NAME = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
 const XMP_PROPERTY_HEADER = '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">';
@@ -32,7 +33,7 @@ const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/
 
 function declaredPrefixes(xml: string, uri: string): readonly string[] {
   const pattern = new RegExp(`xmlns:([A-Za-z_][\\w.-]*)\\s*=\\s*["']${escapeRegExp(uri)}["']`, 'g');
-  return [...xml.matchAll(pattern)].map((match) => match[1]);
+  return [...new Set([...xml.matchAll(pattern)].map((match) => match[1]))].slice(0, MAX_PREFIXES_PER_NAMESPACE);
 }
 
 function propertiesOf(xml: string, prefix: GainMapPrefix, written: string): readonly GainMapProperty[] {
@@ -41,7 +42,7 @@ function propertiesOf(xml: string, prefix: GainMapPrefix, written: string): read
     .map((match) => ({ prefix, name: match[1], values: [match[2].trim()] }));
   const scalars = [...xml.matchAll(new RegExp(`<${p}:(\\w+)>([^<]*)</${p}:\\1>`, 'g'))]
     .map((match) => ({ prefix, name: match[1], values: [match[2].trim()] }));
-  const sequences = [...xml.matchAll(new RegExp(`<${p}:(\\w+)>\\s*<rdf:Seq>([\\s\\S]*?)</rdf:Seq>\\s*</${p}:\\1>`, 'g'))]
+  const sequences = [...xml.matchAll(new RegExp(`<${p}:(\\w+)>\\s*<rdf:Seq>((?:\\s*<rdf:li>[^<]*</rdf:li>)*)\\s*</rdf:Seq>\\s*</${p}:\\1>`, 'g'))]
     .map((match) => ({ prefix, name: match[1], values: [...match[2].matchAll(/<rdf:li>([^<]*)<\/rdf:li>/g)].map((li) => li[1].trim()) }));
   return [...attributes, ...scalars, ...sequences];
 }

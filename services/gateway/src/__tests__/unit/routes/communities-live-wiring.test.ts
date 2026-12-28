@@ -48,6 +48,7 @@ jest.mock('../../../services/PresenceVisibilityService', () => ({
 // ─── Import via le spécificateur de production ────────────────────────────────
 
 import { communityRoutes } from '../../../routes/communities';
+import { communitySearchTables } from '../../helpers/community-search-tables';
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -153,19 +154,14 @@ describe('surface de routes servie sous /communities', () => {
   it('expose toujours POST /communities/:id/leave', async () => {
     const prisma = makePrisma();
     prisma.community.findFirst = jest.fn<any>().mockResolvedValue({ id: COMM_ID, createdBy: OTHER_ID });
-    prisma.communityMember.findFirst = jest.fn<any>().mockResolvedValue({
-      id: 'mem-leave', communityId: COMM_ID, userId: USER_ID, isActive: true,
-    });
-    prisma.communityMember.update = jest.fn<any>().mockResolvedValue({
-      id: 'mem-leave', communityId: COMM_ID, userId: USER_ID, isActive: false, leftAt: new Date(),
-    });
+    prisma.communityMember.updateMany = jest.fn<any>().mockResolvedValue({ count: 1 });
 
     const { app } = await buildApp(prisma);
     const res = await app.inject({ method: 'POST', url: `/communities/${COMM_ID}/leave` });
 
     expect(res.statusCode).toBe(200);
-    expect(prisma.communityMember.update).toHaveBeenCalledWith({
-      where: { id: 'mem-leave' },
+    expect(prisma.communityMember.updateMany).toHaveBeenCalledWith({
+      where: { communityId: COMM_ID, userId: USER_ID, isActive: true },
       data: expect.objectContaining({ isActive: false, leftAt: expect.any(Date) }),
     });
     await app.close();
@@ -210,15 +206,13 @@ describe('surface de routes servie sous /communities', () => {
 
 describe('GET /communities/search — la réponse porte ses objets imbriqués', () => {
   it('sert creator avec ses champs, pas un objet vide', async () => {
-    const prisma = makePrisma();
-    prisma.community.findMany = jest.fn<any>().mockResolvedValue([
+    const prisma = makePrisma(communitySearchTables([
       {
         id: COMM_ID, name: 'Test', identifier: 'mshy_test', description: null,
         avatar: null, isPrivate: false, createdAt: new Date('2024-01-01'),
         creator: creatorProfile, members: [], _count: { members: 4, Conversation: 2 },
       },
-    ]);
-    prisma.community.count = jest.fn<any>().mockResolvedValue(1);
+    ]));
 
     const { app } = await buildApp(prisma);
     const res = await app.inject({ method: 'GET', url: '/communities/search?q=test' });
@@ -229,8 +223,7 @@ describe('GET /communities/search — la réponse porte ses objets imbriqués', 
   });
 
   it('sert members[] avec leurs champs, pas des objets vides', async () => {
-    const prisma = makePrisma();
-    prisma.community.findMany = jest.fn<any>().mockResolvedValue([
+    const prisma = makePrisma(communitySearchTables([
       {
         id: COMM_ID, name: 'Test', identifier: 'mshy_test', description: null,
         avatar: null, isPrivate: false, createdAt: new Date('2024-01-01'),
@@ -241,8 +234,7 @@ describe('GET /communities/search — la réponse porte ses objets imbriqués', 
         }],
         _count: { members: 4, Conversation: 2 },
       },
-    ]);
-    prisma.community.count = jest.fn<any>().mockResolvedValue(1);
+    ]));
 
     const { app } = await buildApp(prisma);
     const res = await app.inject({ method: 'GET', url: '/communities/search?q=test' });

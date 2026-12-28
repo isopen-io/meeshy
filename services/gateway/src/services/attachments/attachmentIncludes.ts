@@ -369,6 +369,7 @@ export const attachmentTranslateSelect = Prisma.validator<Prisma.MessageAttachme
   forwardedFromAttachmentId: true,
   duration: true,
   filePath: true,
+  fileSize: true,
   message: {
     select: {
       id: true,

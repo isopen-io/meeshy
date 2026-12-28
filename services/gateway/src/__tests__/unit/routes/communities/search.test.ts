@@ -22,6 +22,8 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
 
 import { communityRoutes } from '../../../../routes/communities/index';
 
+import { communitySearchTables, type SearchedCommunity } from '../../../helpers/community-search-tables';
+
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const USER_ID = 'usr-search-test-001';
@@ -65,10 +67,14 @@ function makePrisma(overrides: Record<string, any> = {}) {
     user: {
       findUnique: jest.fn<any>().mockResolvedValue(null),
       findFirst: jest.fn<any>().mockResolvedValue(null),
+      findMany: jest.fn<any>().mockResolvedValue([]),
     },
     ...overrides,
   } as any;
 }
+
+/** Les tables d'une recherche qui trouve `communities`, membres et effectifs compris. */
+const finding = (...communities: SearchedCommunity[]) => makePrisma(communitySearchTables(communities));
 
 async function buildApp(opts: {
   auth?: 'authenticated' | 'unauthenticated';
@@ -121,9 +127,7 @@ describe('GET /communities/search — empty query', () => {
 
 describe('GET /communities/search — with results', () => {
   it('returns 200 with matching communities', async () => {
-    const prisma = makePrisma();
-    prisma.community.findMany = jest.fn<any>().mockResolvedValue([mockCommunity]);
-    prisma.community.count = jest.fn<any>().mockResolvedValue(1);
+    const prisma = finding(mockCommunity);
     const { app } = await buildApp({ prisma });
     const res = await app.inject({ method: 'GET', url: '/communities/search?q=test' });
     expect(res.statusCode).toBe(200);
@@ -193,9 +197,7 @@ describe('GET /communities/search — l aperçu de membres est gaté', () => {
   }
 
   async function search() {
-    const prisma = makePrisma();
-    prisma.community.findMany = jest.fn<any>().mockResolvedValue([communityWithMember()]);
-    prisma.community.count = jest.fn<any>().mockResolvedValue(1);
+    const prisma = finding(communityWithMember());
     const { app } = await buildApp({ prisma });
     const res = await app.inject({ method: 'GET', url: '/communities/search?q=test' });
     await app.close();
@@ -235,9 +237,7 @@ describe('GET /communities/search — la porte d\'entrée d\'un membre ne part p
   };
 
   it('ni joinCountry ni joinedVia, même si la base les rend, et la lecture ne les demande pas', async () => {
-    const prisma = makePrisma();
-    prisma.community.findMany = jest.fn<any>().mockResolvedValue([{ ...mockCommunity, members: [memberRow] }]);
-    prisma.community.count = jest.fn<any>().mockResolvedValue(1);
+    const prisma = finding({ ...mockCommunity, members: [memberRow] });
     const { app } = await buildApp({ prisma });
     const res = await app.inject({ method: 'GET', url: '/communities/search?q=amina' });
     expect(res.statusCode).toBe(200);
@@ -246,7 +246,7 @@ describe('GET /communities/search — la porte d\'entrée d\'un membre ne part p
     expect(served).not.toHaveProperty('joinCountry');
     expect(served).not.toHaveProperty('joinedVia');
     expect(res.body).not.toContain('"FR"');
-    const membersRead = prisma.community.findMany.mock.calls[0][0].include.members;
+    const membersRead = prisma.communityMember.findMany.mock.calls[0][0];
     expect(membersRead.select).toBeDefined();
     expect(membersRead.select.joinCountry).toBeUndefined();
     expect(membersRead.select.joinedVia).toBeUndefined();

@@ -292,8 +292,6 @@ const PUBLIC_ROUTES: Array<{ method: string; url: string; why: string }> = [
   { method: 'POST', url: '/api/v1/webhooks/whatsapp', why: 'webhook de Meta, gardé par la signature X-Hub-Signature-256 du corps brut (#24088)' },
   { method: 'POST', url: '/api/v1/auth/verify-phone', why: 'vérification de code SMS, pré-session' },
   { method: 'POST', url: '/api/v1/auth/phone-transfer/check', why: 'flux de transfert de numéro, pré-session (rate-limité)' },
-  { method: 'POST', url: '/api/v1/auth/phone-transfer/initiate', why: 'idem' },
-  { method: 'POST', url: '/api/v1/auth/phone-transfer/verify', why: 'idem' },
   { method: 'POST', url: '/api/v1/auth/phone-transfer/resend', why: 'idem' },
   { method: 'POST', url: '/api/v1/auth/phone-transfer/cancel', why: 'idem, même flux pré-session que ses 6 routes soeurs (transferId non lié à un compte — cf. audit §2 pour le risque IDOR-lite noté séparément)' },
   { method: 'POST', url: '/api/v1/auth/phone-transfer/initiate-registration', why: 'flux de transfert de numéro pendant inscription, pré-session' },

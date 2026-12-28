@@ -91,7 +91,7 @@ final class KernelEraseTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(500))
         let confirm = String(localized: "kernel.destroy.confirm")
 
-        screen.activate(labeled: confirm)
+        screen.activate(labeled: confirm, borne: 1)
         try await Task.sleep(for: .milliseconds(300))
         var sent = await service.erasePasswords
         XCTAssertEqual(sent, [], "champs vides")
@@ -101,7 +101,7 @@ final class KernelEraseTests: XCTestCase {
         password.insertText("mot-de-passe-du-compte")
         password.resignFirstResponder()
         try await Task.sleep(for: .milliseconds(300))
-        screen.activate(labeled: confirm)
+        screen.activate(labeled: confirm, borne: 1)
         try await Task.sleep(for: .milliseconds(300))
         sent = await service.erasePasswords
         XCTAssertEqual(sent, [], "le mot à taper manque")

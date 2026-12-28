@@ -10,11 +10,15 @@
 import { it, expect, beforeAll, afterAll, jest } from '@jest/globals';
 import Fastify from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../helpers/mongod-suite';
+import { describeWithMongod, startReplicaSet, type ReplicaSet } from '../../helpers/mongod-suite';
+import { createGatewayPrisma } from '../../../utils/gateway-prisma';
 import { resolveSearchMessageIds } from '../../../routes/conversations/messages-list-views';
 import { registerMessageSearchRoute } from '../../../routes/conversations/messages-search';
 import { messageKeysetWindow, withKeysetWindow } from '../../../routes/conversations/messages-cursor-window';
 import { NO_PERSONAL_HIDING, type PersonalHistoryHiding } from '../../../services/personalHistoryFilter';
+
+// Le harnais remplace le client par un bouchon : ce témoin exige le vrai, celui que la passerelle ouvre.
+jest.mock('@meeshy/shared/prisma/client', () => jest.requireActual('../../../../../../packages/shared/prisma/client'));
 
 jest.setTimeout(120_000);
 
@@ -23,17 +27,21 @@ const START = Date.parse('2026-12-01T00:00:00.000Z');
 const at = (n: number): Date => new Date(START + n * 1000);
 
 describeWithMongod('la recherche dans les traductions', () => {
+  const configured = process.env.DATABASE_URL;
   let mongo: ReplicaSet;
   let prisma: PrismaClient;
 
   beforeAll(async () => {
     mongo = await startReplicaSet();
-    prisma = realPrisma(mongo.url('recherche')) as unknown as PrismaClient;
+    process.env.DATABASE_URL = mongo.url('recherche');
+    prisma = createGatewayPrisma();
   });
 
   afterAll(async () => {
     await prisma?.$disconnect();
     await mongo?.stop();
+    if (configured === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = configured;
   });
 
   type Written = { readonly translations?: unknown; readonly content?: string; readonly at?: Date } & Record<string, unknown>;
@@ -115,6 +123,10 @@ describeWithMongod('la recherche dans les traductions', () => {
     ['été', 'L’ÉTÉ', 'ete'],
     ['привет', 'Привет всем', 'пока'],
     ['\\d', 'le \\d', 'le 5'],
+    ['c++', 'du C++ moderne', 'prix (TTC) 12'],
+    [':)', 'à demain :)', 'à demain :('],
+    ['voir ?', 'on va voir ?', 'on va voir'],
+    ['a\0b', 'xa\0bx', 'xabx'],
   ])('« %s » se cherche tel quel, sans égard à la casse', async (term, present, absent) => {
     const n = 100 + [...term].reduce((sum, letter) => sum + letter.codePointAt(0)!, 0);
     const conversationId = await thread(n, 230, { 3: fr(present), 4: fr(absent), 5: { content: present }, 6: { content: absent } });

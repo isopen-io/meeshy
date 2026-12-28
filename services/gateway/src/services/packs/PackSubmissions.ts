@@ -111,6 +111,8 @@ export type ReviewStickerPackOutcome =
   | { readonly kind: 'reviewed'; readonly pack: StickerPackDetail }
   /** Aucune proposition EN ATTENTE sous ce slug. */
   | { readonly kind: 'absent' }
+  /** Le modérateur est l'auteur : une autre personne décide, comme pour une lens ou une apparence. */
+  | { readonly kind: 'self-review' }
   | { readonly kind: 'publication-refused'; readonly refusal: StickerPackPublicationRefusal };
 
 /** Ce que publier une version demande (#23143). */
@@ -355,25 +357,32 @@ export class PackSubmissions {
   /**
    * Publie ou refuse un pack EN ATTENTE. Approuver publie d'abord la version suivante de son slug (#23143) ;
    * si elle ne peut pas l'être, la proposition reste en attente, et le refus dit pourquoi.
+   *
+   * L'écriture est conditionnelle : refuser ne vaut que sur une proposition encore en attente ; approuver vaut
+   * aussi sur un refus arrivé pendant la publication, dont la version est déjà servie. La décision relue après
+   * l'écriture dit si celle-ci a tenu.
    */
   async review(moderatorId: string, slug: string, decision: ReviewDecision, note: string | null): Promise<ReviewStickerPackOutcome> {
     const row = await this.prisma.stickerPack.findUnique({ where: { slug }, include: STICKER_PACK_INCLUDE });
     if (row === null || row.status !== 'pending') return { kind: 'absent' };
+    if (row.submitterId === moderatorId) return { kind: 'self-review' };
     if (decision === 'approve' && this.publication !== undefined) {
       const refusal = await this.publish(row, this.publication);
       if (refusal !== null) return { kind: 'publication-refused', refusal };
     }
-    const updated = await this.prisma.stickerPack.update({
-      where: { id: row.id },
+    const status = decision === 'approve' ? 'approved' : 'rejected';
+    await this.prisma.stickerPack.updateMany({
+      where: { id: row.id, status: decision === 'approve' ? { in: ['pending', 'rejected'] } : 'pending' },
       data: {
-        status: decision === 'approve' ? 'approved' : 'rejected',
+        status,
         reviewNote: note?.trim().slice(0, STICKER_PACK_LIMITS.maxReviewNoteLength) || null,
         reviewerId: moderatorId,
         reviewedAt: this.now(),
       },
-      include: STICKER_PACK_INCLUDE,
     });
-    return { kind: 'reviewed', pack: stickerPackDetail(updated, false, { userId: moderatorId, canModerate: true }) };
+    const decided = await this.prisma.stickerPack.findUnique({ where: { id: row.id }, include: STICKER_PACK_INCLUDE });
+    if (decided?.status !== status) return { kind: 'absent' };
+    return { kind: 'reviewed', pack: stickerPackDetail(decided, false, { userId: moderatorId, canModerate: true }) };
   }
 
   /** Un slug que Meeshy tient : intégré, adresse de l'API, nom de référence, ou pack du registre officiel À CET INSTANT. */

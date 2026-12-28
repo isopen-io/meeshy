@@ -165,7 +165,7 @@ nonisolated enum KernelExitFile {
 
     /// La bulle s'en va : ses copies venues du Kernel aussi, que son envoi soit encore tenu ou non.
     static func erase(of attachments: [MeeshyMessageAttachment]) {
-        attachments.flatMap { [$0.fileUrl, $0.thumbnailUrl].compactMap { $0 } }.compactMap { URL(string: $0) }
+        attachments.flatMap { [$0.fileUrl, $0.thumbnailUrl].compactMap { $0 } }.compactMap { MeeshyConfig.resolveMediaURL($0) }
             .filter { holds($0) }.forEach { try? FileManager.default.removeItem(at: $0) }
     }
 }

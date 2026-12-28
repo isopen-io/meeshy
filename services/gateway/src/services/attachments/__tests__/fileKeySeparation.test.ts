@@ -16,6 +16,13 @@ import { openSealedRange } from '../atRest/sealedFileFormat';
 
 const DATA_KEY = crypto.randomBytes(32);
 const KEY = '2026/10/u/5f0c2e7a1b9d4c3e8a7b6f5e4d3c2b1a.png';
+const BINDING = { conversationId: 'd'.repeat(24), attachmentId: 'a'.repeat(24), role: 'original' };
+
+async function openWith(sealed: Buffer, record: AtRestFileRecord, mainKey: Buffer): Promise<Buffer> {
+  const parts: Buffer[] = [];
+  for await (const part of openSealedRange({ mainKey, associatedData: associatedDataOf(record), ciphertextSegmentSize: record.segmentSize, plaintextSize: record.plaintextSize, readCiphertext: async (start, end) => sealed.subarray(start, end) })) parts.push(part);
+  return Buffer.concat(parts);
+}
 
 function access(): AtRestFileAccess & { records: Map<string, AtRestFileRecord> } {
   const records = new Map<string, AtRestFileRecord>();
@@ -42,14 +49,39 @@ describe('la clé des fichiers', () => {
     const plain = crypto.randomBytes(3000);
     await fs.writeFile(path.join(root, '2026/10/u/source.png'), plain);
     const a = access();
-    const record = await sealStoredFile({ uploadRoot: root, sourceKey: '2026/10/u/source.png', targetKey: KEY, binding: { conversationId: 'd'.repeat(24), attachmentId: 'a'.repeat(24), role: 'original' }, access: a });
+    const record = await sealStoredFile({ uploadRoot: root, sourceKey: '2026/10/u/source.png', targetKey: KEY, binding: BINDING, access: a });
     const sealed = await fs.readFile(path.join(root, KEY));
-    const open = async (mainKey: Buffer) => {
-      const parts: Buffer[] = [];
-      for await (const part of openSealedRange({ mainKey, associatedData: associatedDataOf(record), ciphertextSegmentSize: record.segmentSize, plaintextSize: record.plaintextSize, readCiphertext: async (start, end) => sealed.subarray(start, end) })) parts.push(part);
-      return Buffer.concat(parts);
-    };
-    expect((await open(fileMainKeyOf(DATA_KEY))).equals(plain)).toBe(true);
-    await expect(open(DATA_KEY)).rejects.toThrow();
+    expect((await openWith(sealed, record, fileMainKeyOf(DATA_KEY))).equals(plain)).toBe(true);
+    await expect(openWith(sealed, record, DATA_KEY)).rejects.toThrow();
+  });
+
+  it('un arrêt qui efface la clé pendant le scellement ne change pas la clé du fichier', async () => {
+    const plain = crypto.randomBytes(3000);
+    await fs.writeFile(path.join(root, '2026/10/u/source.png'), plain);
+    const handedOver = Buffer.from(DATA_KEY);
+    const a = access();
+    const record = await sealStoredFile({
+      uploadRoot: root, sourceKey: '2026/10/u/source.png', targetKey: KEY, binding: BINDING,
+      access: { ...a, keyring: { ...a.keyring, fileSealingKey: async () => { setImmediate(() => handedOver.fill(0)); return { keyId: 'k1', key: handedOver }; } } },
+    });
+    const sealed = await fs.readFile(path.join(root, KEY));
+
+    expect(handedOver.equals(Buffer.alloc(32))).toBe(true);
+    expect((await openWith(sealed, record, fileMainKeyOf(DATA_KEY))).equals(plain)).toBe(true);
+    await expect(openWith(sealed, record, fileMainKeyOf(Buffer.alloc(32)))).rejects.toThrow();
+  });
+
+  it('une clé déjà effacée ne scelle rien : ni fichier, ni ligne, et le clair reste', async () => {
+    const source = path.join(root, '2026/10/u/source.png');
+    await fs.writeFile(source, crypto.randomBytes(300));
+    const a = access();
+
+    await expect(sealStoredFile({
+      uploadRoot: root, sourceKey: '2026/10/u/source.png', targetKey: KEY, binding: BINDING,
+      access: { ...a, keyring: { ...a.keyring, fileSealingKey: async () => ({ keyId: 'k1', key: Buffer.alloc(32) }) } },
+    })).rejects.toMatchObject({ code: 'SERVER_AT_REST_UNAVAILABLE' });
+
+    expect(a.records.size).toBe(0);
+    expect(await fs.readdir(path.join(root, '2026/10/u'))).toEqual(['source.png']);
   });
 });

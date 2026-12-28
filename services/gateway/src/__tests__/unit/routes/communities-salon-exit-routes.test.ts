@@ -57,7 +57,9 @@ function prismaDouble(monde: Monde) {
         if (args.where.userId === ACTEUR) return monde.acteurRole ? { id: 'cm-acteur', role: monde.acteurRole } : null;
         return monde.cibleActive === false ? null : { id: 'cm-autre', role: 'member' };
       }),
-      update: jest.fn<any>(async () => ({})),
+      updateMany: jest.fn<any>(async ({ where }: any) => ({
+        count: (where.userId === ACTEUR ? Boolean(monde.acteurRole) : monde.cibleActive !== false) ? 1 : 0,
+      })),
     },
   };
 }
@@ -91,7 +93,7 @@ describe('POST /communities/:id/leave — le partant sort des salons d\'une comm
     expect(res.statusCode).toBe(200);
     expect(exitCommunitySalons).toHaveBeenCalledTimes(1);
     expect(exitCommunitySalons.mock.calls[0][1]).toEqual({ communityId: COMMUNITY, userId: ACTEUR, now: expect.any(Date) });
-    expect(prisma.communityMember.update.mock.invocationCallOrder[0])
+    expect(prisma.communityMember.updateMany.mock.invocationCallOrder[0])
       .toBeLessThan(exitCommunitySalons.mock.invocationCallOrder[0]);
     await server.close();
   });

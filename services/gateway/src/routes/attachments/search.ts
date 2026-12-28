@@ -50,7 +50,7 @@ import { buildCursorPaginationMeta } from '../../utils/pagination';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloorsOrFail, historyFloorClause } from '../../services/historyFloor';
 import { loadPersonalHistoryHidingByConversation } from '../../services/personalHistoryFilter';
 import { isProtectedAttachmentRow, messageProtectionWhereExclusion } from '../../services/attachments/protectedAttachmentFilter';
-import { literally } from '../conversations/messages-list-translated-term';
+import { literal } from '../../utils/prisma-literal-text';
 import { newestPieces } from '../../services/attachments/newestPieces';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import type { AttachmentSearchFamily, AttachmentSearchQuery } from './types';
@@ -119,7 +119,7 @@ export function attachmentFamilyWhere(family: AttachmentSearchFamily | undefined
 
 /** Le même tri en langage Mongo, pour DÉSIGNER les candidates ; `attachmentFamilyWhere` et `contains` les relisent. */
 const candidateFilter = (q: string, family: AttachmentSearchFamily | undefined): Prisma.InputJsonObject => ({
-  ...(q.length > 0 ? { originalName: { $regex: literally(q), $options: 'i' } } : {}),
+  ...(q.length > 0 ? { originalName: { $regex: literal(q), $options: 'i' } } : {}),
   ...(family ? { mimeType: MONGO_FAMILY[family] } : {}),
 });
 
@@ -297,7 +297,7 @@ export function registerAttachmentSearchRoutes(
       const lisibles = (ids: string[]) => prisma.messageAttachment.findMany({
         where: {
           id: { in: ids },
-          ...(q.length > 0 ? { originalName: { contains: literally(q), mode: 'insensitive' } } : {}),
+          ...(q.length > 0 ? { originalName: { contains: q, mode: 'insensitive' } } : {}),
           ...attachmentFamilyWhere(query.family),
           // Protection PIÈCE JOINTE — booléens seuls, fermés nativement.
           isViewOnce: false,

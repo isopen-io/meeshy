@@ -56,7 +56,7 @@ jest.mock('../../../../services/attachments', () => ({
 
 import { MessageProcessor } from '../../../../services/messaging/MessageProcessor';
 import { clientDeclaredMetadata } from '../../../../services/messaging/clientDeclaredMetadata';
-import { EncryptionService } from '../../../../services/EncryptionService';
+import { EncryptionService, shutdownEncryptionService } from '../../../../services/EncryptionService';
 import { revealAtRest } from '../../../../services/messaging/serverAtRest';
 import { E2EE_PLAINTEXT_REFUSED } from '../../../../services/messaging/e2eePlaintextAdmission';
 import { setE2EEEnvelopeIOProvider } from '../../../../services/e2ee/envelope-delivery';
@@ -166,7 +166,11 @@ beforeEach(() => {
   }));
 });
 
-afterEach(() => setE2EEEnvelopeIOProvider(() => null));
+afterEach(async () => {
+  setE2EEEnvelopeIOProvider(() => null);
+  // Le coffre est UN par processus : chaque témoin monte sa base, donc rend le sien.
+  await shutdownEncryptionService();
+});
 
 afterAll(() => {
   if (savedKey === undefined) delete process.env.ENCRYPTION_MASTER_KEY;

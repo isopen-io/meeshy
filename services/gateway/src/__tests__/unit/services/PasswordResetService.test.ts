@@ -249,16 +249,21 @@ describe('PasswordResetService', () => {
     });
 
     describe('Rate Limiting', () => {
+      const EMAIL_SLOT = 'ratelimit:password-reset:email:';
+      const IP_SLOT = 'ratelimit:password-reset:ip:';
+      const takenSlots = (isTaken: (key: string) => boolean) =>
+        mockRedis.setnx.mockImplementation((key: string) => Promise.resolve(!isTaken(key)));
+      const claimed = (scope: string) => mockRedis.setnx.mock.calls.filter(([key]: [string]) => key.startsWith(scope));
+
       it('should return generic response when email is rate limited', async () => {
-        mockRedis.get.mockImplementation((key: string) => {
-          if (key.includes('email:')) return Promise.resolve('3');
-          return Promise.resolve(null);
-        });
+        takenSlots((key) => key.startsWith(EMAIL_SLOT));
 
         const result = await service.requestPasswordReset(validResetRequest);
 
         expect(result.success).toBe(true);
         expect(result.message).toContain('If an account exists');
+        expect(mockPrisma.user.findFirst).not.toHaveBeenCalled();
+        expect(mockRedis.del).toHaveBeenCalledWith(`${IP_SLOT}${validResetRequest.ipAddress}:1`);
         expect(mockPrisma.securityEvent.create).toHaveBeenCalledWith(
           expect.objectContaining({
             data: expect.objectContaining({
@@ -268,56 +273,35 @@ describe('PasswordResetService', () => {
         );
       });
 
-      it('should return generic response when IP is rate limited', async () => {
-        mockRedis.get.mockImplementation((key: string) => {
-          if (key.includes('ip:')) return Promise.resolve('5');
-          return Promise.resolve(null);
-        });
+      it('should return generic response when IP is rate limited, without spending the address', async () => {
+        takenSlots((key) => key.startsWith(IP_SLOT));
 
         const result = await service.requestPasswordReset(validResetRequest);
 
         expect(result.success).toBe(true);
         expect(result.message).toContain('If an account exists');
+        expect(mockPrisma.user.findFirst).not.toHaveBeenCalled();
+        expect(claimed(EMAIL_SLOT)).toEqual([]);
       });
 
-      it('should increment rate limit counters when not rate limited', async () => {
-        mockRedis.get.mockResolvedValue(null);
+      it('should take one slot of each quota for an hour when not rate limited', async () => {
         mockPrisma.user.findFirst.mockResolvedValue(null);
 
         await service.requestPasswordReset(validResetRequest);
 
-        expect(mockRedis.set).toHaveBeenCalledWith(
-          expect.stringContaining('email:'),
-          '1',
-          3600
-        );
-        expect(mockRedis.set).toHaveBeenCalledWith(
-          expect.stringContaining('ip:'),
-          '1',
-          3600
-        );
+        expect(claimed(EMAIL_SLOT)).toEqual([[expect.stringMatching(/:1$/), '1', 3600]]);
+        expect(claimed(IP_SLOT)).toEqual([[expect.stringMatching(/:1$/), '1', 3600]]);
       });
 
-      it('should increment existing rate limit counters', async () => {
-        mockRedis.get.mockImplementation((key: string) => {
-          if (key.includes('email:')) return Promise.resolve('1');
-          if (key.includes('ip:')) return Promise.resolve('2');
-          return Promise.resolve(null);
-        });
+      it('should take the next free slot of each quota', async () => {
+        takenSlots((key) => [`${EMAIL_SLOT}${validResetRequest.email}:1`, `${IP_SLOT}${validResetRequest.ipAddress}:1`, `${IP_SLOT}${validResetRequest.ipAddress}:2`].includes(key));
         mockPrisma.user.findFirst.mockResolvedValue(null);
 
         await service.requestPasswordReset(validResetRequest);
 
-        expect(mockRedis.set).toHaveBeenCalledWith(
-          expect.stringContaining('email:'),
-          '2',
-          3600
-        );
-        expect(mockRedis.set).toHaveBeenCalledWith(
-          expect.stringContaining('ip:'),
-          '3',
-          3600
-        );
+        expect(claimed(EMAIL_SLOT).at(-1)).toEqual([`${EMAIL_SLOT}${validResetRequest.email}:2`, '1', 3600]);
+        expect(claimed(IP_SLOT).at(-1)).toEqual([`${IP_SLOT}${validResetRequest.ipAddress}:3`, '1', 3600]);
+        expect(mockPrisma.user.findFirst).toHaveBeenCalled();
       });
     });
 
@@ -404,7 +388,7 @@ describe('PasswordResetService', () => {
       it('should return generic response for locked account', async () => {
         const lockedUser = {
           ...mockUser,
-          lockedUntil: new Date(Date.now() + 86400000) // 24 hours from now
+          lockedReason: 'PASSWORD_RESET_ABUSE', lockedUntil: new Date(Date.now() + 86400000) // 24 hours from now
         };
         mockPrisma.user.findFirst.mockResolvedValue(lockedUser);
         mockPrisma.user.findUnique.mockResolvedValue(lockedUser);
@@ -474,7 +458,7 @@ describe('PasswordResetService', () => {
         mockPrisma.user.findFirst.mockResolvedValue(mockUser);
         mockPrisma.user.findUnique.mockResolvedValue({ lockedUntil: null });
         mockPrisma.passwordResetToken.count.mockResolvedValue(0);
-        mockRedis.setnx.mockResolvedValue(false); // Lock not acquired
+        mockRedis.setnx.mockImplementation((key: string) => Promise.resolve(!key.startsWith('lock:'))); // Lock not acquired
 
         const result = await service.requestPasswordReset(validResetRequest);
 
@@ -499,7 +483,9 @@ describe('PasswordResetService', () => {
         mockPrisma.user.findFirst.mockResolvedValue(mockUser);
         mockPrisma.user.findUnique.mockResolvedValue({ lockedUntil: null });
         mockPrisma.passwordResetToken.count.mockResolvedValue(0);
-        mockRedis.setnx.mockRejectedValue(new Error('Redis error'));
+        mockRedis.setnx.mockImplementation((key: string) =>
+          key.startsWith('lock:') ? Promise.reject(new Error('Redis error')) : Promise.resolve(true)
+        );
 
         const result = await service.requestPasswordReset(validResetRequest);
 
@@ -832,7 +818,7 @@ describe('PasswordResetService', () => {
 
       it('should reject reset for locked account', async () => {
         mockPrisma.user.findUnique.mockResolvedValue({
-          lockedUntil: new Date(Date.now() + 86400000)
+          lockedReason: 'PASSWORD_RESET_ABUSE', lockedUntil: new Date(Date.now() + 86400000)
         });
 
         const result = await service.completePasswordReset(validResetCompletion);
@@ -1372,9 +1358,12 @@ describe('PasswordResetService - Edge Cases', () => {
     mockPrisma.user.findUnique.mockResolvedValue({ lockedUntil: null });
 
     // First request gets lock, second doesn't
-    mockRedis.setnx
-      .mockResolvedValueOnce(1)
-      .mockResolvedValueOnce(0);
+    const taken = new Set<string>();
+    mockRedis.setnx.mockImplementation((key: string) => {
+      const free = !taken.has(key);
+      taken.add(key);
+      return Promise.resolve(free);
+    });
 
     const results = await Promise.all([
       service.requestPasswordReset(validResetRequest),

@@ -10,6 +10,7 @@
 
 import type { PrismaClient, Prisma } from '@meeshy/shared/prisma/client';
 import { voiceCloningAllowedFor } from '../voice-cloning-gate';
+import { voiceConsentOfSender } from '../message-translation/voiceConsentOfSender';
 import type { Post } from '@meeshy/shared/types/post';
 import { parseAttachmentTranscription } from '@meeshy/shared/utils/attachment-validators';
 import { enhancedLogger } from '../../utils/logger-enhanced';
@@ -136,10 +137,15 @@ export class PostAudioService {
       return;
     }
 
+    // La même loi que pour un vocal de conversation : sans l'accord de l'auteur, sa voix ne part pas ; sans celui des
+    // voix traduites, elle n'est que transcrite.
+    const consent = await voiceConsentOfSender(this.prisma, { id: params.authorId, isGuest: false });
+    if (consent === null) return;
+
     // #24125 — la clé relative de TUS se lit sous le volume des dépôts, comme celle d'un message.
     const audioPath = postAudioDiskPath(params.fileUrl, process.env.UPLOAD_PATH || '/app/uploads');
 
-    const enableTranslation = params.translateToAllLanguages !== false;
+    const enableTranslation = params.translateToAllLanguages !== false && consent.translatedAudio;
     const targetLanguages = enableTranslation ? this.getPlatformTargetLanguages() : [];
 
     log.info('Sending post audio for processing', {

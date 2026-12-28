@@ -14,9 +14,10 @@ jest.mock('speakeasy', () => ({
   totp: { verify: (...args: unknown[]) => mockTotpVerify(...args) },
 }));
 jest.mock('qrcode', () => ({ default: { toDataURL: jest.fn() }, toDataURL: jest.fn() }));
-jest.mock('../../../utils/logger-enhanced.js', () => ({
-  enhancedLogger: { child: () => ({ debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() }) },
-}));
+jest.mock('../../../utils/logger-enhanced.js', () => {
+  const journal = { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+  return { enhancedLogger: { ...journal, child: () => journal } };
+});
 
 import { TwoFactorService } from '../../../services/TwoFactorService';
 
