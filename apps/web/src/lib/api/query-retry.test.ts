@@ -103,10 +103,11 @@ describe('Retry-After (#26657)', () => {
 });
 
 /**
- * **LES MÊMES ATTENTES QUE LES DEUX AUTRES CLIENTS** — vecteurs d'`APIRetryPolicy`
- * (iOS, `APIRequestPipelineTests.swift`) et de `RetryDecision` (Android), gigue
- * nulle. `waits` : l'attente avant chaque rejeu, en secondes ; la lecture se dit
- * en erreur après la dernière.
+ * **LES MÊMES ATTENTES QU'IOS** — les règles d'`APIRetryPolicy`
+ * (`APIRequestPipelineTests.swift`), gigue nulle. `waits` : l'attente avant chaque
+ * rejeu, en secondes ; la lecture se dit en erreur après la dernière. Android
+ * (`RetryDecision.kt`) partage l'échelle longue, pas encore l'échelle courte du
+ * `503` signé ni l'abandon au-delà d'une minute.
  */
 type RetryVector = { readonly name: string; readonly status: number; readonly code?: string; readonly retryAfter?: number; readonly waits: readonly number[] };
 
@@ -123,7 +124,7 @@ const VECTORS: readonly RetryVector[] = [
   { name: 'un refus définitif', status: 404, code: 'POST_NOT_FOUND', waits: [] },
 ];
 
-describe('les vecteurs communs aux trois clients (#26657)', () => {
+describe('les vecteurs communs avec iOS (#26657)', () => {
   for (const { name, status, code, retryAfter, waits } of VECTORS) {
     test(`${name} : ${waits.length === 0 ? 'aucun rejeu' : `${waits.join(', ')} s`}`, async () => {
       running.push(stubGlobal(Math, 'random', () => 0));
