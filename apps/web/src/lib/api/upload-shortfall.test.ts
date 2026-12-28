@@ -31,6 +31,12 @@ describe('uploadShortfall — le verdict d’un lot téléversé', () => {
     expect(uploadShortfall([file('IMG_1.heic', 'image/heic')], served(0))).toMatchObject({ code: UPLOAD_FORMAT_REFUSED });
   });
 
+  test('le fichier que la passerelle nomme est jugé seul : un PDF fautif n’accuse pas la photo HEIC d’à côté (#26656)', () => {
+    const files = [file('IMG_1.HEIC', 'image/heic'), file('b.pdf', 'application/pdf')];
+    const verdict = uploadShortfall(files, { ok: true, data: { ...(served(1) as { data: { attachments: readonly Attachment[] } }).data, failed: [{ index: 1, code: 'X' }] } });
+    expect(verdict).toMatchObject({ code: 'UPLOAD_PARTIAL', fileName: 'b.pdf' });
+  });
+
   test('un 415 sur un lot qui porte un HEIC : le FORMAT ; sur un autre lot, l’échec tel quel', () => {
     const refused: ApiResult<{ readonly attachments: readonly Attachment[] }> = { ok: false, status: 415, error: 'Unsupported media type' };
     expect(uploadShortfall([file('IMG_1.heic', 'image/heic')], refused)).toMatchObject({ status: 415, code: UPLOAD_FORMAT_REFUSED });

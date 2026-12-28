@@ -132,6 +132,30 @@ export function reportAttachmentStatus(
   });
 }
 
+/** `data.failed` — les rangs que la passerelle n'a pas pu traiter ; absent d'une passerelle antérieure. */
+type FailedUpload = { readonly index: number; readonly code: string };
+type UploadedLot = { readonly attachments: readonly Attachment[]; readonly failed?: unknown };
+
+/**
+ * QUELS FICHIERS ONT MANQUÉ, ET LESQUELS SONT GARDÉS (#26656) — les pièces rendues sont celles des rangs que `failed` ne
+ * nomme pas, dans l'ordre. `null` quand la réponse ne le prouve pas (champ absent, rang impossible, comptes qui ne
+ * tombent pas juste) : le lot se compare alors en nombre, comme avant.
+ */
+export function partialUploadOf(
+  count: number,
+  { attachments, failed }: UploadedLot,
+): { readonly failed: readonly FailedUpload[]; readonly kept: readonly { readonly rank: number; readonly attachmentId: string }[] } | null {
+  if (!Array.isArray(failed) || failed.length === 0) return null;
+  const refused = failed.flatMap((entry: unknown): readonly FailedUpload[] => {
+    const { index, code } = (entry ?? {}) as { readonly index?: unknown; readonly code?: unknown };
+    return typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < count ? [{ index, code: typeof code === 'string' ? code : 'PROCESSING_FAILED' }] : [];
+  });
+  const lost = new Set(refused.map(({ index }) => index));
+  const ranks = Array.from({ length: count }, (_, rank) => rank).filter((rank) => !lost.has(rank));
+  if (refused.length !== failed.length || lost.size !== failed.length || ranks.length !== attachments.length) return null;
+  return { failed: refused, kept: ranks.flatMap((rank, at) => (attachments[at] === undefined ? [] : [{ rank, attachmentId: attachments[at].id }])) };
+}
+
 export async function uploadAttachments(
   params: ConversationsDeps & {
     readonly pending: readonly PendingUpload[];
@@ -139,14 +163,14 @@ export async function uploadAttachments(
     /** Les octets partis du lot (#25141) — le corps multipart part par `XMLHttpRequest`, qui les mesure. */
     readonly onUploadProgress?: (sent: number, total: number) => void;
   },
-): Promise<ApiResult<{ readonly attachments: readonly Attachment[] }>> {
+): Promise<ApiResult<UploadedLot>> {
   if (params.pending.length === 0) return { ok: true, data: { attachments: [] } };
 
   if (__FIXTURES__ && params.source === 'fixtures') {
     return { ok: true, data: { attachments: uploadedAttachmentsOf(params.pending) } };
   }
 
-  return params.transport.request<{ readonly attachments: readonly Attachment[] }>({
+  return params.transport.request<UploadedLot>({
     method: 'POST',
     path: attachmentsEndpoints.upload,
     body: formDataOf(params.pending),
@@ -282,18 +306,23 @@ const UNSUPPORTED_MEDIA_TYPE = 415;
  * moins de pièces que de fichiers est un échec (`UPLOAD_PARTIAL`), jamais un
  * envoi amputé. Quand le lot porte une photo HEIC, la cause probable est
  * nommée — le format — par `UPLOAD_FORMAT_REFUSED`, et un `415` sur ce lot
- * aussi ; tout autre échec traverse inchangé.
+ * aussi ; tout autre échec traverse inchangé. Une passerelle qui nomme le
+ * fichier fautif (`failed`, #26656) fait juger CE fichier, et le dire.
  */
 export function uploadShortfall(
   files: readonly { readonly type: string; readonly name: string }[],
-  result: ApiResult<{ readonly attachments: readonly Attachment[] }>,
+  result: ApiResult<UploadedLot>,
 ): ApiFailure | null {
   const carriesHeif = files.some(isHeifFamily);
   if (!result.ok) {
     return result.status === UNSUPPORTED_MEDIA_TYPE && carriesHeif ? { ...result, code: UPLOAD_FORMAT_REFUSED } : result;
   }
   if (result.data.attachments.length >= files.length) return null;
-  return carriesHeif
-    ? { ok: false, status: 200, error: 'Format de photo refusé par la passerelle', code: UPLOAD_FORMAT_REFUSED }
-    : { ok: false, status: 200, error: 'Lot de pièces jointes incomplet', code: 'UPLOAD_PARTIAL' };
+  const refused = partialUploadOf(files.length, result.data)?.failed[0];
+  const culprit = refused === undefined ? undefined : files[refused.index];
+  const named = refused === undefined || culprit === undefined ? {} : { fileName: culprit.name };
+  const why = refused === undefined ? '' : ` (${refused.code})`;
+  return (culprit === undefined ? carriesHeif : isHeifFamily(culprit))
+    ? { ok: false, status: 200, error: `Format de photo refusé par la passerelle${why}`, code: UPLOAD_FORMAT_REFUSED, ...named }
+    : { ok: false, status: 200, error: `Lot de pièces jointes incomplet${why}`, code: 'UPLOAD_PARTIAL', ...named };
 }

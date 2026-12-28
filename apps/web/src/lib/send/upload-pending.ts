@@ -1,4 +1,4 @@
-import { uploadAttachments, uploadShortfall, type PendingUpload } from '@/lib/api/attachments';
+import { partialUploadOf, uploadAttachments, uploadShortfall, type PendingUpload } from '@/lib/api/attachments';
 import type { ApiFailure } from '@/lib/api/http';
 
 import { isMemoryOnly } from './attachments';
@@ -8,7 +8,10 @@ import { DIRECT_UPLOAD_LIMITS, uploadBatchesOf, type UploadBatch } from './uploa
 
 export type UploadOutcome =
   | { readonly ok: true; readonly ids: readonly string[] }
-  | { readonly ok: false; readonly failure: ApiFailure };
+  | { readonly ok: false; readonly failure: ApiFailure; readonly kept?: Kept };
+
+/** Les pièces d'un lot refusé que la passerelle a tout de même gardées, par leur rang dans ce lot. */
+type Kept = NonNullable<ReturnType<typeof partialUploadOf>>['kept'];
 
 type Publish = (index: number, sentBytes: number) => void;
 
@@ -26,7 +29,7 @@ const aborted: ApiFailure = { ok: false, status: 0, error: 'Téléversement annu
  *
  * `signal` annule la requête en vol (`send-cancel.ts`). Les pièces que la
  * passerelle a déjà reçues se RETIENNENT (`mounted-pieces.ts`) : le réessai d'un
- * lot interrompu ne remonte que le reste.
+ * lot interrompu, ou traité en partie seulement (#26656), ne remonte que le reste.
  */
 export async function uploadPending(params: {
   readonly deps: SendDeps;
@@ -68,8 +71,14 @@ export async function uploadPending(params: {
 
   for (const batch of batches) {
     const done = await sendBatch({ deps, pending, batch, resumable, publish, signal });
-    if (!done.ok) return done;
     const indexes = batch.kind === 'resumable' ? [batch.index] : batch.indexes;
+    if (!done.ok) {
+      done.kept?.forEach(({ rank, attachmentId }) => {
+        const localId = pending[indexes[rank] ?? -1]?.localId;
+        if (localId !== undefined) transfer.mounted?.remember(localId, attachmentId);
+      });
+      return { ok: false, failure: done.failure };
+    }
     indexes.forEach((pieceIndex, rank) => {
       const id = done.ids[rank];
       idByIndex[pieceIndex] = id;
@@ -97,7 +106,14 @@ async function directBatch(params: {
     ...(onSent === undefined ? {} : { onUploadProgress: onSent }),
   });
   const failure = uploadShortfall(pending.map((piece) => piece.file), result);
-  if (failure !== null) return { ok: false, failure };
+  if (failure !== null) {
+    const partial = result.ok ? partialUploadOf(pending.length, result.data) : null;
+    if (partial === null) return { ok: false, failure };
+    /* Le nom d'une pièce du Kernel ne s'écrit pas sur l'appareil, et cet échec s'y range (#24421). */
+    const secret = partial.failed.some(({ index }) => pending[index] !== undefined && isMemoryOnly(pending[index]));
+    const { fileName: _hidden, ...unnamed } = failure;
+    return { ok: false, failure: secret ? unnamed : failure, kept: partial.kept };
+  }
   if (!result.ok) return { ok: false, failure: result };
   return { ok: true, ids: result.data.attachments.map((attachment) => attachment.id) };
 }

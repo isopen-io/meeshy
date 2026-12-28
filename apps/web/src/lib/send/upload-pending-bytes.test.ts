@@ -127,6 +127,46 @@ describe('uploadPending — gros fichiers et pièces déjà montées', () => {
     expect(mounted.recall(b.localId)).toBeUndefined();
   });
 
+  /* #26656 — la passerelle dit QUEL fichier a échoué : les autres sont montés, et le nouvel essai n'envoie que lui. */
+  const partly = (failed: readonly unknown[] | undefined, ids: readonly string[]) => ({
+    ok: true,
+    status: 200,
+    data: { attachments: ids.map((id) => ({ id: `att-${id}` })), ...(failed === undefined ? {} : { failed }) },
+  });
+  const namesOf = (call: Call | undefined): readonly string[] => (call?.body as FormData).getAll('files').map((f) => (f as File).name);
+
+  test('trois pièces, la deuxième échoue : le nouvel essai n’envoie qu’elle, et l’ordre est gardé', async () => {
+    const pieces = ['a', 'b', 'c'].map((name) => pendingAttachmentOf(file(`${name}.pdf`, 10)));
+    const answers = [partly([{ index: 1, code: 'FILE_TOO_LARGE' }], ['a', 'c']), accepted(['b'])];
+    const { calls, deps } = harness(async () => answers.shift());
+
+    const refused = await uploadPending({ deps, pending: pieces, clientMessageId: 'cm-1' });
+    expect(refused).toMatchObject({ ok: false, failure: { code: 'UPLOAD_PARTIAL', fileName: 'b.pdf' } });
+
+    expect(await uploadPending({ deps, pending: pieces, clientMessageId: 'cm-1' })).toEqual({ ok: true, ids: ['att-a', 'att-b', 'att-c'] });
+    expect(calls.map(namesOf)).toEqual([['a.pdf', 'b.pdf', 'c.pdf'], ['b.pdf']]);
+  });
+
+  test('une passerelle qui ne dit pas lequel a échoué : aucun rang n’est deviné, tout repart', async () => {
+    const pieces = ['a', 'b'].map((name) => pendingAttachmentOf(file(`${name}.pdf`, 10)));
+    for (const failed of [undefined, [{ index: 7, code: 'X' }], [{ index: 0, code: 'X' }, { index: 1, code: 'X' }]]) {
+      const answers = [partly(failed, ['b']), accepted(['a', 'b'])];
+      const { calls, deps } = harness(async () => answers.shift());
+      const refused = await uploadPending({ deps, pending: pieces, clientMessageId: 'cm-1' });
+      expect(refused).toMatchObject({ ok: false, failure: { code: 'UPLOAD_PARTIAL' } });
+      expect((await uploadPending({ deps, pending: pieces, clientMessageId: 'cm-1' })).ok).toBe(true);
+      expect(calls.map(namesOf)).toEqual([['a.pdf', 'b.pdf'], ['a.pdf', 'b.pdf']]);
+    }
+  });
+
+  test('le nom d’une pièce qui ne laisse rien sur l’appareil ne passe pas dans l’échec', async () => {
+    const pieces = ['a', 'secret'].map((name) => ({ ...pendingAttachmentOf(file(`${name}.pdf`, 10)), memoryOnly: true as const }));
+    const { deps } = harness(async () => partly([{ index: 1, code: 'X' }], ['a']));
+    const refused = await uploadPending({ deps, pending: pieces, clientMessageId: 'cm-1' });
+    expect(refused.ok).toBe(false);
+    expect(JSON.stringify(refused)).not.toContain('secret');
+  });
+
   test('un envoi réussi oublie ses pièces montées (l’outbox en garde les identifiants)', async () => {
     const a = pendingAttachmentOf(file('a.pdf', 10));
     const { mounted, deps } = harness(async () => accepted(['a']));

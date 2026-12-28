@@ -68,6 +68,8 @@ export type ApiFailure = {
    * RACINE de l'enveloppe (`register.ts:401-407`, `409` § champ conflit). Sans
    * lui, aucun refus d'inscription ne peut se poser SOUS son champ (#5555, T1). */
   readonly field?: string;
+  /** Le fichier fautif d'un lot téléversé en partie (#26656) — un fait local, jamais servi sous ce nom. */
+  readonly fileName?: string;
   /** Le délai RÉEL, en secondes, avant qu'un 429 ne se rouvre — posé par
    * `RateLimiter.middleware()` (`rate-limiter.ts:307`) à la racine de
    * l'enveloppe. Sans lui, un texte de refus ne peut que MENTIR un délai en
