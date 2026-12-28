@@ -494,10 +494,16 @@ extension ConversationSyncEngine {
                 let recues = (collection?.added ?? []) + (collection?.modified ?? [])
                 let mappees = await Self.mapConversationsOffMain(recues, userId: userId)
                 fenetre = [fenetre, Self.fenetreDeRehydratation(servies: mappees, cache: parId)].compactMap { $0 }.min()
+                // Une sortie retire la ligne d'une page PRÉCÉDENTE, jamais celle de
+                // sa propre page : le lecteur siège là où une ligne active est servie.
+                let sorties = Set(collection?.deleted ?? [])
+                servies.removeAll { sorties.contains($0.id) }
+                idsServis.subtract(sorties)
                 for ligne in mappees where !idsServis.contains(ligne.id) {
                     idsServis.insert(ligne.id)
                     // Une ligne NEUVE n'entre que riche : la réhydratation l'ajoute.
-                    guard let existante = parId[ligne.id] else { continue }
+                    // Une ligne FERMÉE n'entre pas : la route historique ne la sert pas.
+                    guard ligne.isActive, let existante = parId[ligne.id] else { continue }
                     servies.append(Self.fusionneLigneDeSync(existante: existante, recue: ligne))
                 }
                 dernierCheckpoint = delta.checkpoint ?? dernierCheckpoint

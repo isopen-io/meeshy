@@ -35,7 +35,7 @@ final class ConversationListDeltaTests: XCTestCase {
           "collections": { "conversations": { \(shape)
             "added": [{ "id": "c2", "type": "group", "createdAt": "2026-09-01T10:00:00.000Z" }],
             "modified": [{ "id": "c1", "type": "group", "createdAt": "2026-08-01T10:00:00.000Z" }],
-            "deleted": ["c9"] } } }
+            "deleted": [{ "id": "c9", "conversationId": "c9", "deletedAt": "2026-09-04T11:30:00.000Z" }] } } }
         """
     }
 

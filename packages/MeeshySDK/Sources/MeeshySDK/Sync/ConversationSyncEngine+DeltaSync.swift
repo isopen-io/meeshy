@@ -54,14 +54,17 @@ extension ConversationSyncEngine {
             let collection = delta.collections[ConversationListDelta.collection]
             let mappees = await Self.mapConversationsOffMain((collection?.added ?? []) + (collection?.modified ?? []), userId: compte)
             let existing = await cache.conversations.loadIgnoringExpiry(for: "list")?.items ?? []
+            let completes = collection?.servesListRows ?? false
             let (deltaConversations, fenetre) = ConversationDeltaRules.lignesAAppliquer(
-                mappees, completes: collection?.servesListRows ?? false, avant: avant, maintenant: existing
+                mappees, completes: completes, avant: avant, maintenant: existing
             )
 
             let (merged, removedIds) = Self.mergeDeltaConversations(
                 existing: existing,
                 deltas: deltaConversations,
-                tombstoneIds: collection?.deleted ?? []
+                tombstoneIds: ConversationDeltaRules.sortiesAAppliquer(
+                    collection?.deleted ?? [], servies: mappees, completes: completes
+                )
             )
             let removedSet = Set(removedIds)
             for removedId in removedIds {

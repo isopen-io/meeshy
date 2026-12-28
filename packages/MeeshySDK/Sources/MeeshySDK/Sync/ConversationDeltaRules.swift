@@ -62,6 +62,27 @@ enum ConversationDeltaRules {
         return (deltas, ConversationSyncEngine.fenetreDeRehydratation(servies: servies, cache: parId))
     }
 
+    /// LES SORTIES À CROIRE parmi celles qu'une page de `/sync` annonce.
+    ///
+    /// Une passerelle antérieure à #26643 annonce partie une conversation où le
+    /// lecteur siège encore, dès qu'une de ses ANCIENNES participations s'y est
+    /// close. Or elle ne sert une ligne active que là où il siège : la ligne
+    /// dément l'annonce, et la conversation reste. Une passerelle qui sert des
+    /// lignes COMPLÈTES ne se trompe plus : chez elle, une sortie annoncée à
+    /// côté de sa ligne est un départ survenu pendant la lecture, et elle gagne.
+    ///
+    /// Ce même départ, démenti à tort par une passerelle ancienne, revient au
+    /// delta suivant : `checkpoint` est posé avant la lecture.
+    static func sortiesAAppliquer(
+        _ annoncees: [String],
+        servies: [MeeshyConversation],
+        completes: Bool
+    ) -> [String] {
+        guard !completes else { return annoncees }
+        let presentes = Set(servies.filter(\.isActive).map(\.id))
+        return annoncees.filter { !presentes.contains($0) }
+    }
+
     /// LA RELECTURE NE FAIT JAMAIS RECULER UN APERÇU ÉCRIT PENDANT SA REQUÊTE
     /// (#18936) — comparer-et-échanger. La route riche se lit AVANT le cache, et
     /// les événements vivent sur une autre file que les rattrapages : un
