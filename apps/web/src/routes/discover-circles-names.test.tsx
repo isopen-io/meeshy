@@ -3,6 +3,7 @@ import { act } from 'react';
 
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
+import { profileRepaintOfUserUpdated, repaintProfile } from '@/lib/api/my-portrait';
 import { appQueryClient } from '@/lib/api/query-client';
 import { RELATION_LINKS_QUERY_KEY, relationLinksQueryOptions, type RelationDeps, type RelationLink } from '@/lib/api/relations';
 import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
@@ -188,6 +189,19 @@ describe('« Mes cercles » nomme ses personnes', () => {
     await settleUntil(() => namesIn(host).join() === 'Ada,Bob,Cleo', 'les trois noms');
     expect(paths.length - profiles().length).toBe(1);
     expect(profiles()).toHaveLength(3);
+  });
+
+  test('une personne qui change de nom pendant que l’écran est ouvert : son nouveau nom, sans requête', async () => {
+    const { deps, paths } = gatewayOf();
+    const host = await mount(panel(deps));
+    await settleUntil(() => namesIn(host).join() === 'Ada,Bob,Cleo', 'les trois noms');
+    const update = profileRepaintOfUserUpdated({ userId: BOB.id, changes: { username: 'bob', displayName: 'Robert', firstName: null, lastName: null } });
+    await act(async () => {
+      if (update !== null) repaintProfile(appQueryClient, update);
+    });
+    await settleUntil(() => host.textContent?.includes('Robert') === true, 'le nouveau nom');
+    expect(namesIn(host)).toEqual(['Ada', 'Cleo', null]);
+    expect(paths).toEqual([WITH_NAMES]);
   });
 
   test('qui est déjà dans mes contacts garde le nom de mon carnet, et ne fait rien demander', async () => {
