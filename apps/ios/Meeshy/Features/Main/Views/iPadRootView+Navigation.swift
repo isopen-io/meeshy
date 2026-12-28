@@ -212,7 +212,7 @@ extension iPadRootView {
             conversationViewModel.selectedFilters = ConversationListEntry.unreadFilters
         case .recentConversation:
             // App Shortcut « Open Recent Conversation » et widget (#7811).
-            if let id = ConversationListEntry.recentConversationId(in: conversationViewModel.conversations) {
+            if let id = ConversationListEntry.recentConversationId(in: conversationViewModel.conversations, scope: conversationViewModel.shelves.scope) {
                 navigateToConversationById(id)
             }
         case .externalLink(let url):

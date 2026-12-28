@@ -16,10 +16,11 @@ nonisolated enum ConversationListEntry {
 
     /// « Récente » : la conversation au dernier message le plus récent. Jamais
     /// une archivée — archivée par soi (`userState`) ou fermée (`isActive`) :
-    /// elles sont masquées de la liste, le raccourci ne les ressort pas.
-    static func recentConversationId(in conversations: [MeeshyConversation]) -> String? {
+    /// elles sont masquées de la liste, le raccourci ne les ressort pas. Ni un
+    /// chat protégé ou rangé dans le Kernel, pour la même raison (#26776).
+    static func recentConversationId(in conversations: [MeeshyConversation], scope: ConversationListScope) -> String? {
         conversations
-            .filter { !$0.isArchived && !$0.userState.isArchived }
+            .filter { !$0.isArchived && !$0.userState.isArchived && !scope.isPutAway($0.id) }
             .max { $0.lastMessageAt < $1.lastMessageAt }?
             .id
     }

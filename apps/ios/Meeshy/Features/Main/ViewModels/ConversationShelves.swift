@@ -64,6 +64,9 @@ nonisolated struct ConversationListScope: Equatable, Sendable {
     var inKernel: Set<String> = []
     var showsProtected = false
 
+    /// Ce que les autres écrans peuvent nommer : tout, sauf ce qui est rangé dans le Kernel (#26777).
+    func nameable(_ conversations: [Conversation]) -> [Conversation] { conversations.filter { !inKernel.contains($0.id) } }
+
     /// Hors de la liste ordinaire, archives comprises.
     func isPutAway(_ conversationId: String) -> Bool { protected.contains(conversationId) || inKernel.contains(conversationId) }
 

@@ -34,13 +34,20 @@ struct WidgetPreviewView: View {
         ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message)
     }
 
-    private var recentConversations: [Conversation] {
-        Array(
-            conversationListViewModel.conversations
-                .filter { $0.isActive }
-                .sorted { $0.lastMessageAt > $1.lastMessageAt }
-                .prefix(3)
-        )
+    private var scope: ConversationListScope { conversationListViewModel.shelves.scope }
+
+    private var recentConversations: [Conversation] { Self.recent(conversationListViewModel.conversations, scope: scope) }
+
+    /// Les trois plus récentes que le widget publie : un chat rangé dans le Kernel n'en est pas (#26777).
+    static func recent(_ conversations: [Conversation], scope: ConversationListScope) -> [Conversation] {
+        Array(scope.nameable(conversations).filter(\.isActive).sorted { $0.lastMessageAt > $1.lastMessageAt }.prefix(3))
+    }
+
+    /// La ligne sous le nom : un chat protégé dit son cadenas, jamais son dernier message (#11387).
+    static func previewLine(of conversation: Conversation, scope: ConversationListScope, preferredLanguages: [String]) -> String? {
+        scope.isPutAway(conversation.id)
+            ? ConversationLockedPreviewLine.label
+            : OutsidePreview.lastMessage(of: conversation, preferredLanguages: preferredLanguages)
     }
 
     // MARK: - Body
@@ -251,10 +258,7 @@ struct WidgetPreviewView: View {
                     // `WidgetDataManager.publishConversations` publie dans
                     // l'App Group, donc la même résolution de langue.
                     // Un message qui disparaît n'y laisse que son libellé (#9622).
-                    if let preview = OutsidePreview.lastMessage(
-                        of: conv,
-                        preferredLanguages: preferredContentLanguages
-                    ), !preview.isEmpty {
+                    if let preview = Self.previewLine(of: conv, scope: scope, preferredLanguages: preferredContentLanguages), !preview.isEmpty {
                         Text(preview)
                             .font(MeeshyFont.relative(MeeshyFont.smallSize))
                             .foregroundStyle(theme.textMuted)

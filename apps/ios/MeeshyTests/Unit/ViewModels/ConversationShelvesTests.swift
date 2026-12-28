@@ -184,6 +184,34 @@ final class ConversationShelvesTests: XCTestCase {
         XCTAssertNil(ConversationShelf.emptied(ordinary, filters: ConversationFilterComposition.neutral))
     }
 
+    // MARK: - Ce que les autres écrans en montrent
+
+    /// La feuille d'envoi : un chat du Kernel n'y est pas nommé, un chat protégé y reste joignable.
+    func test_shareRecipients_leaveOutTheKernelChats() {
+        let sut = LiveShareRecipientDirectory(keptInKernel: { ["coffre"] })
+
+        let offered = sut.recipients([makeConversation("libre"), makeConversation("coffre"), makeConversation("code")])
+
+        XCTAssertEqual(offered.compactMap(\.conversationId), ["libre", "code"])
+    }
+
+    /// Cache, première page, recherche et canaux passent tous par cette porte.
+    func test_shareDirectory_hasOnlyOneDoorForAConversation() throws {
+        let code = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Share/ShareRecipientDirectory.swift"))
+
+        XCTAssertEqual(code.components(separatedBy: "ShareRecipient(conversation:").count - 1, 1)
+    }
+
+    /// L'aperçu du widget dit d'un chat protégé son cadenas, jamais son dernier message, et ignore un chat du Kernel.
+    func test_widgetPreview_neverShowsAProtectedMessage_norAKernelChat() {
+        let secret = Conversation(id: "code", identifier: "code", type: .group, title: "code", lastMessagePreview: "Mot de passe : 1234")
+        let scope = ConversationListScope(protected: ["code"], inKernel: ["coffre"])
+
+        XCTAssertEqual(WidgetPreviewView.recent([makeConversation("coffre"), secret], scope: scope).map(\.id), ["code"])
+        XCTAssertEqual(WidgetPreviewView.previewLine(of: secret, scope: scope, preferredLanguages: []), ConversationLockedPreviewLine.label)
+        XCTAssertEqual(WidgetPreviewView.previewLine(of: secret, scope: ConversationListScope(), preferredLanguages: []), "Mot de passe : 1234")
+    }
+
     // MARK: - Ce que disent les entrées
 
     func test_line_archives_countsTheOrdinaryOnes_neverAPutAwayChat() {
