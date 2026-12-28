@@ -40,6 +40,13 @@ class TranslationRequestCenterTest {
             return answer(target, language)
         }
 
+        val batches = mutableListOf<List<Target>>()
+
+        override suspend fun askTogether(targets: List<Target>, language: String): List<TranslationAskOutcome> {
+            batches += targets
+            return super.askTogether(targets, language)
+        }
+
         var listed = 0
 
         override suspend fun mine(): List<TranslationRequest>? {
@@ -62,14 +69,56 @@ class TranslationRequestCenterTest {
         }
     }
 
-    private fun TestScope.center() = TranslationRequestCenter(
+    private fun TestScope.center(gatherMillis: Long = 0) = TranslationRequestCenter(
         service = service,
         store = store,
         currentAccount = { account },
         nowMillis = { now },
         announcer = { entry, _, open -> announced += entry.request.state to open },
         scope = TestScope(UnconfinedTestDispatcher(testScheduler)),
+        gatherMillis = gatherMillis,
     )
+
+    private fun message(id: String) = Target(TranslationRequest.Kind.MESSAGE, id)
+
+    @Test
+    fun `a suite of messages leaves as one batch per language, each with its own answer`() = runTest {
+        val sut = center(gatherMillis = 40)
+        service.answer = { target, language ->
+            if (target.id == "m2") TranslationAskOutcome.Refused(Failure.REJECTED) else TranslationAskOutcome.Served(served(target, State.PENDING, language))
+        }
+
+        listOf("m1", "m2", "m3").forEach { sut.ask(message(it), "fr", place) }
+        sut.ask(message("m1"), "de", place)
+        testScheduler.advanceUntilIdle()
+
+        assertThat(service.batches).containsExactly(listOf(message("m1"), message("m2"), message("m3")), listOf(message("m1")))
+        assertThat(sut.ledger.value.entries.getValue(TranslationRequestLedger.keyOf(message("m2"), "fr")).request.state).isEqualTo(State.FAILED)
+        assertThat(sut.ledger.value.unsent).isEmpty()
+    }
+
+    @Test
+    fun `what waited offline leaves together with the network`() = runTest {
+        service.answer = { _, _ -> TranslationAskOutcome.NoAnswer }
+        center().run { listOf("m1", "m2", "m3").forEach { ask(message(it), "fr", place) } }
+        service.batches.clear()
+
+        center().resume()
+
+        assertThat(service.batches).containsExactly(listOf(message("m1"), message("m2"), message("m3")))
+    }
+
+    @Test
+    fun `an account that leaves while its suite gathers sends nothing, nor does the next one for it`() = runTest {
+        val sut = center(gatherMillis = 40)
+        sut.ask(message("m1"), "fr", place)
+        sut.clear()
+        account = "b"
+        sut.ask(message("m9"), "fr", place)
+        testScheduler.advanceUntilIdle()
+
+        assertThat(service.batches).containsExactly(listOf(message("m9")))
+    }
 
     @Test
     fun `asking twice sends one request`() = runTest {

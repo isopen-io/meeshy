@@ -2,6 +2,7 @@ package me.meeshy.sdk.translation
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,7 +57,12 @@ class TranslationRequestCenter(
     private val announcer: TranslationAnnouncing,
     private val scope: CoroutineScope,
     val quality: TranslationQualityReporter? = null,
+    /** Le temps de réunir les demandes d'un même geste (une suite de messages) en un seul envoi par langue ; `0` : aucune attente. */
+    private val gatherMillis: Long = 0,
 ) : AppLifecycleHook, PerAccountCache {
+
+    /** Les contenus à envoyer, par compte et par langue. Seul [scope] y touche. */
+    private val gathered = LinkedHashMap<Pair<String?, String>, List<TranslationRequest.Target>>()
 
     private val mutableLedger = MutableStateFlow(TranslationRequestLedger())
     val ledger: StateFlow<TranslationRequestLedger> = mutableLedger.asStateFlow()
@@ -118,7 +124,7 @@ class TranslationRequestCenter(
         scope.launch {
             if (!bindAccount() || isRunning(target, language)) return@launch
             begin(target, language, place, TranslationEngine.MEESHY, mayReachServer = true)
-            send(target, language)
+            sendGathered(target, language)
         }
     }
 
@@ -141,7 +147,7 @@ class TranslationRequestCenter(
                 return@launch
             }
             begin(target, language, place, TranslationEngine.MEESHY, mayReachServer = true)
-            send(target, language)
+            sendGathered(target, language)
         }
     }
 
@@ -155,15 +161,27 @@ class TranslationRequestCenter(
         save()
     }
 
-    private suspend fun send(target: TranslationRequest.Target, language: String) {
+    /** Le premier contenu d'un geste attend les suivants ; la première attente finie envoie toute la suite. */
+    private suspend fun sendGathered(target: TranslationRequest.Target, language: String) {
         val owner = account
-        val outcome = service.ask(target, language)
-        if (account != owner) return
-        when (outcome) {
-            is TranslationAskOutcome.Served -> adopt(outcome.request)
-            is TranslationAskOutcome.Refused -> settle(TranslationRequestLedger.keyOf(target, language), outcome.failure)
-            // Sans réponse du serveur, la demande reste « à envoyer » et repart au prochain retour.
-            TranslationAskOutcome.NoAnswer -> Unit
+        val suite = owner to language
+        gathered[suite] = gathered[suite].orEmpty() + target
+        if (gatherMillis > 0) delay(gatherMillis)
+        val targets = gathered.remove(suite) ?: return
+        if (account == owner) send(targets, language)
+    }
+
+    private suspend fun send(targets: List<TranslationRequest.Target>, language: String) {
+        val owner = account
+        val outcomes = service.askTogether(targets, language)
+        targets.zip(outcomes).forEach { (target, outcome) ->
+            if (account != owner) return
+            when (outcome) {
+                is TranslationAskOutcome.Served -> adopt(outcome.request)
+                is TranslationAskOutcome.Refused -> settle(TranslationRequestLedger.keyOf(target, language), outcome.failure)
+                // Sans réponse du serveur, la demande reste « à envoyer » et repart au prochain retour.
+                TranslationAskOutcome.NoAnswer -> Unit
+            }
         }
     }
 
@@ -230,7 +248,7 @@ class TranslationRequestCenter(
         lastSyncMillis = now
         val owner = account
         relaySilentDevices()
-        ledger.value.unsent.forEach { send(it.request.target, it.request.targetLanguage) }
+        ledger.value.unsent.groupBy { it.request.targetLanguage }.forEach { (language, waiting) -> send(waiting.map { it.request.target }, language) }
         if (ledger.value.isAwaitingServer) {
             val served = service.mine()
             if (account != owner) return
@@ -311,6 +329,7 @@ class TranslationRequestCenter(
         /** Un appareil qui ne répond plus après ce délai rend la main à Meeshy. */
         const val DEVICE_SILENCE_MILLIS: Long = 45_000
         const val SYNC_INTERVAL_MILLIS: Long = 15_000
+        const val GATHER_MILLIS: Long = 40
         private const val EMPTY = "{}"
 
         fun keyOf(account: String): String = "translation-requests:$account"

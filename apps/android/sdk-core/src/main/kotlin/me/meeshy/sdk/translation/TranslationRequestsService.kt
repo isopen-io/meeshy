@@ -1,12 +1,16 @@
 package me.meeshy.sdk.translation
 
+import kotlinx.serialization.json.JsonElement
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.net.api.TranslationRequestBatchBody
+import me.meeshy.sdk.net.api.TranslationRequestBatchEntry
 import me.meeshy.sdk.net.api.TranslationRequestBody
 import me.meeshy.sdk.net.api.TranslationRequestsApi
 import me.meeshy.sdk.net.apiCall
 import javax.inject.Inject
+import javax.inject.Singleton
 
 /** Ce que rend un envoi : la demande servie, un refus, ou pas de réponse (elle repartira). */
 sealed interface TranslationAskOutcome {
@@ -18,11 +22,20 @@ sealed interface TranslationAskOutcome {
 interface TranslationRequestsProviding {
     suspend fun ask(target: TranslationRequest.Target, language: String): TranslationAskOutcome
 
+    /** Plusieurs contenus dans une même langue, chacun avec son issue, dans l'ordre. */
+    suspend fun askTogether(targets: List<TranslationRequest.Target>, language: String): List<TranslationAskOutcome> =
+        targets.map { ask(it, language) }
+
     /** `null` : le serveur n'a pas répondu. */
     suspend fun mine(): List<TranslationRequest>?
 }
 
+@Singleton
 class TranslationRequestsService @Inject constructor(private val api: TranslationRequestsApi) : TranslationRequestsProviding {
+
+    /** Une passerelle d'avant les lots se retient pour la session : ses demandes repartent une par une. */
+    @Volatile
+    private var isUnitOnly = false
 
     override suspend fun ask(target: TranslationRequest.Target, language: String): TranslationAskOutcome =
         when (val result = apiCall { api.ask(TranslationRequestBody(target, language)) }) {
@@ -30,12 +43,38 @@ class TranslationRequestsService @Inject constructor(private val api: Translatio
             is NetworkResult.Failure -> outcomeOf(result.error)
         }
 
-    override suspend fun mine(): List<TranslationRequest>? =
-        (apiCall { api.mine() } as? NetworkResult.Success)?.data?.mapNotNull { raw ->
-            runCatching { MeeshyApi.json.decodeFromJsonElement(TranslationRequest.serializer(), raw) }.getOrNull()
+    override suspend fun askTogether(targets: List<TranslationRequest.Target>, language: String): List<TranslationAskOutcome> =
+        targets.chunked(TranslationRequestBatchBody.MAX_TARGETS).flatMap { batch ->
+            if (batch.size == 1 || isUnitOnly) batch.map { ask(it, language) } else askBatch(batch, language)
         }
 
+    private suspend fun askBatch(batch: List<TranslationRequest.Target>, language: String): List<TranslationAskOutcome> =
+        when (val result = apiCall { api.askTogether(TranslationRequestBatchBody(batch, language)) }) {
+            is NetworkResult.Success -> batch.indices.map { outcomeOfEntry(result.data.getOrNull(it)) }
+            is NetworkResult.Failure ->
+                if (result.error.httpStatus == HTTP_BAD_REQUEST) {
+                    isUnitOnly = true
+                    batch.map { ask(it, language) }
+                } else {
+                    batch.map { outcomeOf(result.error) }
+                }
+        }
+
+    /** Un contenu sans réponse lisible reste « à envoyer » : le redemander ne lance rien de plus. */
+    private fun outcomeOfEntry(entry: TranslationRequestBatchEntry?): TranslationAskOutcome {
+        entry?.refusal?.let { return outcomeOf(ApiError(message = "", code = it.code, httpStatus = it.status)) }
+        return entry?.request?.let(::read)?.let(TranslationAskOutcome::Served) ?: TranslationAskOutcome.NoAnswer
+    }
+
+    override suspend fun mine(): List<TranslationRequest>? =
+        (apiCall { api.mine() } as? NetworkResult.Success)?.data?.mapNotNull(::read)
+
+    private fun read(raw: JsonElement): TranslationRequest? =
+        runCatching { MeeshyApi.json.decodeFromJsonElement(TranslationRequest.serializer(), raw) }.getOrNull()
+
     internal companion object {
+        private const val HTTP_BAD_REQUEST = 400
+
         fun outcomeOf(error: ApiError): TranslationAskOutcome {
             val status = error.httpStatus ?: return TranslationAskOutcome.NoAnswer
             val code = error.code?.takeIf { it.startsWith("TRANSLATION_") }

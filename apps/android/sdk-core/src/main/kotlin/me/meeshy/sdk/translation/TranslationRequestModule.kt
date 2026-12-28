@@ -92,6 +92,7 @@ internal object TranslationRequestProvidesModule {
         announcer = pills,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)),
         quality = quality,
+        gatherMillis = TranslationRequestCenter.GATHER_MILLIS,
     )
 }
 
