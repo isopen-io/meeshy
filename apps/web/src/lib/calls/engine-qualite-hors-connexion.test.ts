@@ -28,6 +28,7 @@ describe('la qualité d’un appel en reconnexion (#26718)', () => {
     const link = h.links[0] as FakeLink;
     const shown = h.call()?.quality;
     const sent = reports(h).length;
+    expect(shown?.level).toBe('poor');
     h.linkState(link, 'reconnecting');
     next = tickAt('good');
     h.advance(10_000);
