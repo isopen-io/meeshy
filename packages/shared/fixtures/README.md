@@ -107,3 +107,7 @@ Lus par les 3 plateformes : shared/web (Jest, import direct), iOS (XCTest, resso
 ## `imager/` (#25964)
 
 - Les quatre lois de l'atelier « Imager » : `facets.vectors.json` (sections et facettes offertes, toucher, facette qui reste ouverte), `parts.vectors.json` (exporter en tout ou partie), `link.vectors.json` (détection, formes, texte et mots d'un lien) — **écrits à la main** — et `framing.vectors.json` (cadrage d'un visuel), calculé d'après `MessageCardFraming.swift` indépendamment de la loi TypeScript. Rejoués par le web (`apps/web/src/lib/export/imager-vectors.test.ts`), iOS (`ImagerVectorTests`, MeeshySDK) et Android (`ImagerVectorsTest`, `:core:model`), par chemin relatif. Contrat : `docs/product/imager-vue-finale.md`.
+
+## `kernel-names.vectors.json` (#26578)
+
+- Le nom d'un élément du Kernel (`apps/web/src/lib/kernel/kernel-names.ts` ; sur iPhone `KernelIncomingName` et `KernelManifest.shownName`). `chosen` : le nom qu'une personne a choisi, ou `null` si une app l'a fabriqué. `shown` : ce qui se montre, `{photo}`, `{video}`, `{audio}` et `{document}` valant le mot de la langue de l'interface. `free` : le même nom, numéroté s'il est pris. Rejoués sur le web par `apps/web/src/lib/kernel/kernel-names.test.ts`. À rejouer sur iOS (`KernelNameVectorTests`) et sur Android (`KernelNameLawTest`, `:core:kernel`) : tant que l'un de ces tests manque dans l'arbre, rien n'y tient la loi de cette app.
