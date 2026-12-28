@@ -14,7 +14,7 @@ import { translationChoiceStore } from '@/lib/translation/choices';
 import { translationRequestStore } from '@/lib/translation/request-store';
 import { servedMessageLanguage } from '@/lib/view/message';
 import { MessageTranslationContext, messageTranslationAction, type MessageTranslationHost } from '@/lib/view/message-translation';
-import { translationMarkOf, translationMarkTap } from '@/lib/view/translation-mark-words';
+import { translationMarkFlag, translationMarkOf, translationMarkTap } from '@/lib/view/translation-mark-words';
 import { listensToVersion } from '@/lib/view/voice-version';
 
 import { MeeshyTranslationMark } from './kit/meeshy-translation-mark';
@@ -71,12 +71,14 @@ export function useMessageTranslation(params: {
 }
 
 /**
- * « VOIR EN FRANÇAIS » / « VOIR L'ORIGINAL » (#26314) — la marque du kit (K51)
- * sous un message, qui dit aussi ce qu'il advient d'une demande (#26426). Un
+ * LE DRAPEAU SOUS UN MESSAGE (#26314, #26779) — la marque du kit (K51), qui
+ * montre la langue que le toucher donne et ce qu'il advient d'une demande
+ * (#26426) ; son nom reste la phrase, « Voir en français ». Un
  * toucher montre l'autre version, relance un échec ou ouvre la feuille d'une
  * langue indisponible ; un appui long ouvre la feuille. `members` : la suite
  * de messages dont cette rangée porte l'action. Une marque qui parle d'un autre
- * membre n'agit que sur lui (#26433).
+ * membre n'agit que sur lui (#26433). `onMedia` : au plein écran d'un vocal,
+ * hors du fil, elle garde sa phrase.
  */
 export function MessageTranslationMark({
   translation,
@@ -104,6 +106,7 @@ export function MessageTranslationMark({
               if (tap.does === 'show') host.show(subject, tap.language ?? subject.originalLanguage, about === undefined ? members : undefined);
             },
             onExplore: () => host.explore(subject.id),
+            ...(onMedia ? {} : { flag: translationMarkFlag(action, subject.originalLanguage) }),
           })}
     />
   );

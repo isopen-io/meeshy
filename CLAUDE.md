@@ -197,6 +197,7 @@ Règles de tenue :
 > **La raison de l'étape** : les traductions ne sont pas encore assez bonnes pour être imposées. En attendant :
 > - **toute surface affiche l'ORIGINAL par défaut** : messages, vocaux, légendes, posts, réels, commentaires, stories, aperçus, notifications ;
 > - **un geste** (« Voir en français ») mène à la langue de l'interface, le même endroit ramène à l'original (« Voir l'original ») ; rien ne paraît sur un contenu que le lecteur sait lire ;
+> - **dans une conversation, ce geste est un DRAPEAU, jamais une phrase** (directive porteur 2026-12-28, #26779) : celui de la langue que le toucher donne, la langue proposée ou la langue d'origine du message, avec un petit signe quand la demande court, attend le réseau, a échoué ou n'aboutira pas ; une langue sans drapeau montre son code court, et la phrase entière reste dite par VoiceOver, TalkBack et les lecteurs d'écran. Publications, commentaires, stories, réels, appels et profils gardent le verbe. Vecteurs : section `drapeau` de `docs/product/kit/K51-MeeshyTranslationMark.vectors.json` ;
 > - **la traduction automatique est un réglage volontaire, désactivé par défaut**, en général (`application.translationDisplay`) et par conversation (`UserConversationPreferences.translationDisplay`) ;
 > - **un contenu créé part dans la langue de l'interface de son auteur** ; une autre langue détectée se signale à l'envoi, elle ne s'applique jamais en silence.
 >

@@ -213,6 +213,9 @@ const contentK51 = (state: MeeshyKitCatalogState): ReactNode => {
         <MeeshyTranslationMark isShowingOriginal status="waiting" words={said('En attente du réseau')} onToggle={noop} />
         <MeeshyTranslationMark isShowingOriginal status="failed" words={said('Réessayer')} onToggle={noop} />
         <MeeshyTranslationMark isShowingOriginal status="unavailable" words={said('Indisponible en français')} onToggle={noop} />
+        <MeeshyTranslationMark isShowingOriginal flag="🇫🇷" words={said('Voir en français')} onToggle={noop} />
+        <MeeshyTranslationMark isShowingOriginal flag="🇫🇷" status="pending" words={said('Traduction en cours…')} onToggle={noop} />
+        <MeeshyTranslationMark isShowingOriginal flag="🇫🇷" status="failed" words={said('Réessayer')} onToggle={noop} />
       </>,
     );
   }

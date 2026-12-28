@@ -305,6 +305,60 @@ describe('MeeshyTranslationMark — elle dit ce qui se passe (#26426, loi 4)', (
   });
 });
 
+describe('MeeshyTranslationMark — le drapeau à la place de la phrase (#26779)', () => {
+  const VECTORS = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../../docs/product/kit/K51-MeeshyTranslationMark.vectors.json', import.meta.url)), 'utf8')) as {
+    readonly mesures: Readonly<Record<string, number>>;
+    readonly drapeau: readonly { readonly etat: 'ready' | MeeshyTranslationMarkStatus; readonly signe: string | null }[];
+  };
+  const VERBS = { ready: 'Voir en français', pending: 'Traduction en cours…', waiting: 'En attente du réseau', failed: 'Réessayer', unavailable: 'Indisponible en français' } as const;
+  const markOf = (state: keyof typeof VERBS, over: { readonly progress?: number; readonly onToggle?: () => void; readonly onExplore?: () => void } = {}) => (
+    <MeeshyTranslationMark isShowingOriginal flag="🇫🇷" status={state === 'ready' ? undefined : state} words={{ ...WORDS, showTranslation: VERBS[state] }} onToggle={over.onToggle ?? (() => {})} {...over} />
+  );
+
+  test('chaque état montre le drapeau et son petit signe, dit sa phrase, et n’écrit aucun mot — les vecteurs communs', () => {
+    expect(VECTORS.drapeau.map(({ etat }) => etat)).toEqual(['ready', 'pending', 'waiting', 'failed', 'unavailable']);
+    for (const { etat, signe } of VECTORS.drapeau) {
+      const container = mount(markOf(etat));
+      const toggle = container.querySelector('button');
+      expect(container.textContent).toBe('🇫🇷');
+      expect(toggle?.getAttribute('aria-label')).toBe(VERBS[etat]);
+      expect(toggle?.querySelector('[data-kit-translation-flag]')?.getAttribute('aria-hidden')).toBe('true');
+      expect(toggle?.querySelector('[data-kit-translation-glyph]')?.getAttribute('data-glyph') ?? null).toBe(signe);
+      expect(container.querySelector('[data-kit-translation-mention], [data-kit-translation-dot]')).toBeNull();
+    }
+  });
+
+  test('ses mesures sont celles des vecteurs, et sa zone tactile fait la cible dans les deux sens', () => {
+    const recipe = meeshyTranslationMarkRecipe({ density: 'line', mode: 'original', hasToggle: true });
+    expect([recipe.flag, recipe.flagSign, recipe.tapTarget]).toEqual([VECTORS.mesures.drapeau ?? 0, VECTORS.mesures.signeDrapeau ?? 0, 44]);
+    const sheet = readFileSync(fileURLToPath(new URL('../../styles/kit-translation-mark.css', import.meta.url)), 'utf8');
+    expect(sheet).toMatch(/\[data-flag\] \.kit-translation__toggle::after \{\s*inset-inline: min\(0px, calc\(\(100% - var\(--kit-translation-target\)\) \/ 2\)\);/);
+  });
+
+  test('l’anneau se remplit quand le moteur mesure', () => {
+    expect(mount(markOf('pending', { progress: 0.4 })).querySelector('[data-kit-progress-ring]')?.getAttribute('data-form')).toBe('determinate');
+  });
+
+  test('un toucher et un appui long font ce qu’ils faisaient sous la phrase ; en cours, le toucher ne fait rien', () => {
+    let toggled = 0;
+    let explored = 0;
+    const hosts = { onToggle: () => (toggled += 1), onExplore: () => (explored += 1) };
+    const ready = mount(markOf('ready', hosts)).querySelector('button');
+    act(() => ready?.click());
+    act(() => void ready?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    expect([toggled, explored]).toEqual([1, 1]);
+    const pending = mount(markOf('pending', hosts)).querySelector('button');
+    act(() => pending?.click());
+    expect([toggled, pending?.getAttribute('aria-busy'), pending?.getAttribute('aria-disabled')]).toEqual([1, 'true', 'true']);
+  });
+
+  test('sans geste, aucun drapeau : un drapeau est un bouton, la marque qui informe garde ses mots', () => {
+    const container = mount(<MeeshyTranslationMark isShowingOriginal={false} flag="🇬🇧" words={WORDS} />);
+    expect(container.textContent).toBe('Traduit');
+    expect(container.querySelector('button')).toBeNull();
+  });
+});
+
 describe('MeeshyTranslationMark — le résultat d’un geste se dit une fois (#26430)', () => {
   const VERBS = { pending: 'Traduction en cours…', waiting: 'En attente du réseau', failed: 'Réessayer', unavailable: 'Indisponible en français' } as const;
   type Shown = { readonly status?: MeeshyTranslationMarkStatus; readonly translated?: boolean; readonly verb?: string; readonly onExplore?: () => void };

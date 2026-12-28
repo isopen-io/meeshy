@@ -90,7 +90,7 @@ const bubble = (attachment: Attachment, displayLanguage?: string) =>
   );
 
 const origin = (host: ParentNode): string | null => host.querySelector('[data-voice-origin]')?.textContent ?? null;
-const mark = (host: ParentNode): string => host.querySelector('[data-kit-translation-mark] button')?.textContent ?? '';
+const mark = (host: ParentNode): string => host.querySelector('[data-kit-translation-mark] button')?.getAttribute('aria-label') ?? '';
 const say = (host: ParentNode, event: 'play' | 'pause') => act(() => void host.querySelector('audio')?.dispatchEvent(new Event(event)));
 
 describe('sous un vocal, dans le fil', () => {
