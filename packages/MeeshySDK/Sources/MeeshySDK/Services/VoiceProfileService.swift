@@ -37,12 +37,14 @@ public final class VoiceProfileService: VoiceProfileServiceProviding, Sendable {
             birthDate: birthDate
         )
         let response: APIResponse<VoiceConsentResponse> = try await api.post(VoiceEndpoint.profileConsent, body: body)
+        await UserPreferencesManager.shared.noteConsentsWritten()
         return response.data
     }
 
     public func revokeConsent() async throws {
         let body = VoiceConsentRequest(voiceRecordingConsent: false)
         let _: APIResponse<VoiceConsentResponse> = try await api.post(VoiceEndpoint.profileConsent, body: body)
+        await UserPreferencesManager.shared.noteConsentsWritten()
     }
 
     // MARK: - Voice Profile
@@ -112,12 +114,15 @@ public final class VoiceProfileService: VoiceProfileServiceProviding, Sendable {
     public func toggleVoiceCloning(enabled: Bool) async throws {
         let body = VoiceConsentRequest(voiceRecordingConsent: true, voiceCloningConsent: enabled)
         let _: APIResponse<VoiceConsentResponse> = try await api.post(VoiceEndpoint.profileConsent, body: body)
+        await UserPreferencesManager.shared.noteConsentsWritten()
     }
 
     // MARK: - GDPR Delete
 
+    /// La passerelle retire aussi les accords du profil vocal et du clonage.
     public func deleteProfile() async throws {
         _ = try await api.delete(VoiceEndpoint.profile)
+        await UserPreferencesManager.shared.noteConsentsWritten()
     }
 
     /// Pas de route gateway pour supprimer un échantillon individuel (le
