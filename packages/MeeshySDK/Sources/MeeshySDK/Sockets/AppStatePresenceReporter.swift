@@ -12,6 +12,8 @@ import os
 ///
 /// La passerelle ACCUSE l'état une fois appliqué au compte de la socket (#26647). `NOT_AUTHENTICATED` : il est arrivé
 /// avant la fin de l'authentification, la sonnerie n'en tient pas compte, et il est redit UNE fois, à `authenticated`.
+/// `success` répond pour la PRÉSENCE du compte. La sonnerie lit l'état par un autre chemin, qui n'accuse rien et se tait
+/// au-delà de 30 déclarations par minute : l'accusé ne prouve pas qu'elle l'a retenu.
 /// Sans accusé dans le délai (passerelle antérieure, socket endormie), rien ne repart : la connexion suivante redira
 /// l'état. Même rôle que `AppStatePresenceReporter.kt` (Android) et `app-state-presence.ts` (web).
 ///
