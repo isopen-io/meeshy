@@ -1,6 +1,8 @@
 import { QueryObserver } from '@tanstack/react-query';
 import { afterEach, describe, expect, test } from 'bun:test';
 
+import { watchRecoils } from '@/test-support/recoil-watch';
+
 import { ApiError } from './client';
 import { createAppQueryClient } from './query-client';
 import { retryDelay } from './query-retry';
@@ -13,23 +15,8 @@ import { installReturnAuthority } from './return-rereads';
  */
 const refused = (status: number, retryAfter?: number): ApiError => new ApiError({ ok: false, status, error: 'indisponible', ...(retryAfter === undefined ? {} : { retryAfter }) });
 
-const realSetTimeout = globalThis.setTimeout;
 const running: (() => void)[] = [];
-afterEach(() => {
-  running.splice(0).forEach((stop) => stop());
-  globalThis.setTimeout = realSetTimeout;
-});
-
-/** Les reculs d'une seconde et plus passent sur-le-champ, et se notent. */
-function watchedDelays(): readonly number[] {
-  const delays: number[] = [];
-  globalThis.setTimeout = ((run: () => void, ms?: number) => {
-    const isRecoil = ms !== undefined && ms >= 900 && ms <= 120_000;
-    if (isRecoil) delays.push(ms);
-    return realSetTimeout(run, isRecoil ? 0 : ms);
-  }) as unknown as typeof setTimeout;
-  return delays;
-}
+afterEach(() => running.splice(0).forEach((stop) => stop()));
 
 const expectWithin = (ms: number | undefined, from: number, to: number): void => {
   expect(ms).toBeGreaterThanOrEqual(from * 1000);
@@ -45,7 +32,8 @@ async function attemptsOf(error: ApiError, options: { readonly held?: unknown; r
   const queryClient = appClient();
   if (options.held !== undefined) queryClient.setQueryData(['probe'], options.held, { updatedAt: 1 });
   if (options.live === true) running.push(installReturnAuthority({ queryClient, holds: () => true, rereads: () => undefined }));
-  const delays = watchedDelays();
+  const { recoils: delays, restore } = watchRecoils();
+  running.push(restore);
   let attempts = 0;
   const observer = new QueryObserver(queryClient, {
     queryKey: ['probe'],
@@ -57,6 +45,7 @@ async function attemptsOf(error: ApiError, options: { readonly held?: unknown; r
   await new Promise<void>((resolve) => {
     running.push(observer.subscribe(({ isFetching, isError }) => (!isFetching && isError ? resolve() : undefined)));
   });
+  restore();
   return { attempts, delays, data: observer.getCurrentResult().data };
 }
 
@@ -68,7 +57,6 @@ describe('la passerelle est absente (#26657)', () => {
       expectWithin(delays[0], 5, 7.5);
       expectWithin(delays[1], 10, 15);
       expectWithin(delays[2], 20, 30);
-      globalThis.setTimeout = realSetTimeout;
     }
   });
 

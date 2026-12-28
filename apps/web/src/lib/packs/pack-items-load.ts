@@ -1,3 +1,4 @@
+import { unwrap } from '@/lib/api/client';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { loadDetailOf, type PackPort } from '@/lib/api/packs';
 import { shopPackPort, type ShopPack } from '@/lib/api/packs-shop';
@@ -38,11 +39,10 @@ export async function loadPackItems(params: {
   const { domain, slug, deps } = params;
   const embedded = embeddedDecorItems(domain, slug);
   if (embedded !== null) return { items: embedded, embedded: true, bytes: null, contract: null };
-  const detail = await loadDetailOf(detailPort(domain), { ...deps, ...(params.signal === undefined ? {} : { signal: params.signal }) }, slug);
-  if (!detail.ok) throw new Error(detail.error);
-  const contract = detail.data.contract;
+  const detail = unwrap(await loadDetailOf(detailPort(domain), { ...deps, ...(params.signal === undefined ? {} : { signal: params.signal }) }, slug));
+  const contract = detail.contract;
   if (contract === null) throw new Error('PACK_WITHOUT_CONTRACT');
   const items = contractDecorItems(domain, slug, await params.loadContract(contract.src));
   if (items.length === 0) throw new Error('PACK_CONTRACT_UNREADABLE');
-  return { items, embedded: false, bytes: detail.data.downloadBytes?.story ?? contract.bytes, contract: contract.src };
+  return { items, embedded: false, bytes: detail.downloadBytes?.story ?? contract.bytes, contract: contract.src };
 }

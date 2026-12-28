@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
+import { unwrap } from '@/lib/api/client';
 import { COMMUNITIES_STALE_TIME } from '@/lib/api/communities';
 import { apiDeps } from '@/lib/api/deps';
 import { flattenFriendRequests, friendRequestsQueryOptions, type PersonSummary } from '@/lib/api/friend-requests';
@@ -46,12 +47,6 @@ export type UseSendSheetDirectory = (params: { readonly viewerId: string; readon
 const SEARCH_DEBOUNCE_MS = 250;
 const MIN_QUERY_LENGTH = 2;
 
-const unwrapped = async <T,>(result: Promise<{ readonly ok: true; readonly data: T } | { readonly ok: false; readonly error: string }>): Promise<T> => {
-  const settled = await result;
-  if (!settled.ok) throw new Error(settled.error);
-  return settled.data;
-};
-
 export const useSendSheetDirectory: UseSendSheetDirectory = ({ viewerId, query }) => {
   const [debounced, setDebounced] = useState(query);
   useEffect(() => {
@@ -67,13 +62,13 @@ export const useSendSheetDirectory: UseSendSheetDirectory = ({ viewerId, query }
   useExhaustPages(accepted, enabled);
   const friends = useMemo(() => friendsOf({ accepted: flattenFriendRequests(accepted.data), viewerId }), [accepted.data, viewerId]);
 
-  const people = useQuery({ queryKey: ['users', 'search', trimmed], queryFn: () => unwrapped(searchUsers(apiDeps, trimmed)), enabled: enabled && searching }, appQueryClient);
+  const people = useQuery({ queryKey: ['users', 'search', trimmed], queryFn: async () => unwrap(await searchUsers(apiDeps, trimmed)), enabled: enabled && searching }, appQueryClient);
   const found = useQuery(
-    { queryKey: ['conversations', 'search', trimmed], queryFn: () => unwrapped(searchConversations(apiDeps, trimmed)), enabled: enabled && searching },
+    { queryKey: ['conversations', 'search', trimmed], queryFn: async () => unwrap(await searchConversations(apiDeps, trimmed)), enabled: enabled && searching },
     appQueryClient,
   );
   const mine = useQuery(
-    { queryKey: myCommunitiesQueryKey, queryFn: () => unwrapped(loadMyCommunities(apiDeps)), enabled, staleTime: COMMUNITIES_STALE_TIME },
+    { queryKey: myCommunitiesQueryKey, queryFn: async () => unwrap(await loadMyCommunities(apiDeps)), enabled, staleTime: COMMUNITIES_STALE_TIME },
     appQueryClient,
   );
   const communities = useMemo(

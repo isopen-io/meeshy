@@ -20,6 +20,7 @@ import {
   type RegistryRow,
 } from '@/lib/api/admin-packs-registry';
 import type { AdminDeps } from '@/lib/api/admin';
+import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import type { AdminLanguage } from '@/lib/i18n-admin-catalog';
 import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
@@ -141,11 +142,7 @@ export function AdminPacksRegistryPanel({
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ADMIN_PACKS_REGISTRY_QUERY_KEY,
-    queryFn: async ({ signal }) => {
-      const result = await loadPacksRegistry(deps, signal);
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadPacksRegistry(deps, signal)),
     retry: false,
   });
   const [editing, setEditing] = useState<string | null>(null);

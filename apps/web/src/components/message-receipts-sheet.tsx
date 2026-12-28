@@ -2,6 +2,7 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 
+import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import { attachmentStatusDetailsQueryKey, fetchAttachmentStatusDetails, type AttachmentStatusRow } from '@/lib/api/attachments';
 import { fetchMessageReceiptsPeople, messageReceiptsPeopleQueryKey, type ReceiptPersonRow } from '@/lib/api/receipts';
@@ -64,22 +65,14 @@ export function MessageReceiptsSheet({
 
   const peopleQuery = useQuery({
     queryKey: messageReceiptsPeopleQueryKey(conversationId, messageId),
-    queryFn: async () => {
-      const result = await fetchMessageReceiptsPeople({ ...apiDeps, conversationId, messageId });
-      if (!result.ok) throw new Error(result.error);
-      return result.data.people;
-    },
+    queryFn: async () => unwrap(await fetchMessageReceiptsPeople({ ...apiDeps, conversationId, messageId })).people,
     staleTime: 0,
   });
 
   const attachmentQueries = useQueries({
     queries: attachments.map((attachment) => ({
       queryKey: attachmentStatusDetailsQueryKey(attachment.id),
-      queryFn: async () => {
-        const result = await fetchAttachmentStatusDetails({ ...apiDeps, attachmentId: attachment.id });
-        if (!result.ok) throw new Error(result.error);
-        return result.data;
-      },
+      queryFn: async () => unwrap(await fetchAttachmentStatusDetails({ ...apiDeps, attachmentId: attachment.id })),
       staleTime: 0,
     })),
   });

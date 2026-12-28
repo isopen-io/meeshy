@@ -21,6 +21,7 @@ import { updateCardPost, writeCardCache } from './card-caches';
 import { appendReply, commentRepliesQueryKey, dropReply, onlyPreviewed, settleReply } from './comment-replies';
 import { REPLIES_PER_ROOT, adoptServedReplies, splitServedReplies, type ServedReplies } from './comment-reply-previews';
 import { writeCommentsDisabled } from './comment-settings';
+import { unwrap } from './client';
 import { newClientMessageId } from './client-message-id';
 import type { DataSource } from './config';
 import type { FeedAuthor, FeedMedia } from './feed-pages';
@@ -692,16 +693,17 @@ export function commentsInfiniteOptions(deps: CommentDeps & { readonly postId: s
   type Reading = { readonly pageParam?: CommentPageParam; readonly signal?: AbortSignal | undefined; readonly client?: QueryClient | undefined };
   const readPage = async ({ pageParam, signal, client }: Reading) => {
     const startedAt = Date.now();
-    const result = await loadCommentsPage({
-      source: deps.source,
-      transport: deps.transport,
-      postId: deps.postId,
-      ...(pageParam != null ? { cursor: pageParam } : {}),
-      ...(signal !== undefined ? { signal } : {}),
-    });
-    if (!result.ok) throw new Error(result.error);
-    if (client !== undefined) adoptServedReplies(client, { postId: deps.postId, replies: result.data.replies, startedAt });
-    return result.data.page;
+    const { page, replies } = unwrap(
+      await loadCommentsPage({
+        source: deps.source,
+        transport: deps.transport,
+        postId: deps.postId,
+        ...(pageParam != null ? { cursor: pageParam } : {}),
+        ...(signal !== undefined ? { signal } : {}),
+      }),
+    );
+    if (client !== undefined) adoptServedReplies(client, { postId: deps.postId, replies, startedAt });
+    return page;
   };
   return {
     queryKey: commentsQueryKey(deps.postId),

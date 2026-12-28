@@ -32,6 +32,7 @@ import {
   type AdminMedia,
 } from '@/lib/api/admin-user-media';
 import type { AdminDeps } from '@/lib/api/admin';
+import { unwrap } from '@/lib/api/client';
 import type { AdminUserDetail } from '@/lib/api/admin-user-detail';
 import { apiDeps } from '@/lib/api/deps';
 import type { Viewer } from '@/lib/api/viewer';
@@ -167,11 +168,7 @@ export function AdminUserMediaSection({
   const [offset, setOffset] = useState(0);
   const page = useQuery({
     queryKey: adminUserMediaQueryKey(userId, offset),
-    queryFn: async ({ signal }) => {
-      const resultat = await loadAdminUserMedia({ ...deps, userId, offset, signal });
-      if (!resultat.ok) throw new Error(resultat.error);
-      return resultat.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadAdminUserMedia({ ...deps, userId, offset, signal })),
     retry: false,
     placeholderData: keepPreviousData,
   });
@@ -305,11 +302,7 @@ export function AdminUserConversationsSection({
 
   const page = useQuery({
     queryKey: adminUserConversationsQueryKey(membre.id, offset, type, tri, ordre),
-    queryFn: async ({ signal }) => {
-      const resultat = await loadAdminUserConversations({ ...deps, userId: membre.id, offset, type, sortBy: tri, sortOrder: ordre, signal });
-      if (!resultat.ok) throw new Error(resultat.error);
-      return resultat.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadAdminUserConversations({ ...deps, userId: membre.id, offset, type, sortBy: tri, sortOrder: ordre, signal })),
     retry: false,
     placeholderData: keepPreviousData,
   });

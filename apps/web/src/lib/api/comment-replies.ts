@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 
 import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
 
+import { unwrap } from './client';
 import type { ApiResult } from './http';
 import { postQueryKey } from './publication-detail';
 import type {
@@ -108,17 +109,18 @@ export function repliesInfiniteOptions(deps: CommentDeps & { readonly postId: st
     queryKey,
     staleTime: ({ state }: { readonly state: { readonly data: CommentInfiniteData | undefined } }) => (onlyPreviewed(state.data) ? 0 : REPLIES_STALE_TIME),
     queryFn: async ({ pageParam, signal, client }: { readonly pageParam?: CommentPageParam; readonly signal?: AbortSignal; readonly client?: QueryClient }) => {
-      const result = await loadRepliesPage({
-        source: deps.source,
-        transport: deps.transport,
-        postId: deps.postId,
-        parentId: deps.parentId,
-        ...(pageParam != null ? { cursor: pageParam } : {}),
-        ...(signal !== undefined ? { signal } : {}),
-      });
-      if (!result.ok) throw new Error(result.error);
+      const page = unwrap(
+        await loadRepliesPage({
+          source: deps.source,
+          transport: deps.transport,
+          postId: deps.postId,
+          parentId: deps.parentId,
+          ...(pageParam != null ? { cursor: pageParam } : {}),
+          ...(signal !== undefined ? { signal } : {}),
+        }),
+      );
       const previewed = pageParam == null && client?.getQueryData<CommentInfiniteData>(queryKey)?.pages[0]?.preview !== undefined;
-      return previewed ? { ...result.data, preview: 'read' as const } : result.data;
+      return previewed ? { ...page, preview: 'read' as const } : page;
     },
     initialPageParam: undefined as CommentPageParam,
     getNextPageParam: nextRepliesCursor,

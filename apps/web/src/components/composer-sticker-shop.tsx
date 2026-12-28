@@ -8,6 +8,7 @@ import type { StickerPackDetail, StickerPackSummary } from '@meeshy/shared/types
 import { SETTINGS_GLYPHS } from './glyphs-settings';
 import type { InfoHint } from './info-hint';
 import type { PackShopAdapter } from './pack-shop';
+import { unwrap } from '@/lib/api/client';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import {
@@ -166,11 +167,7 @@ export function StickerShop({
 
   const submissions = useQuery({
     queryKey: PACK_SUBMISSIONS_QUERY_KEY,
-    queryFn: async ({ signal }) => {
-      const result = await loadMySubmissions({ ...deps, signal });
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadMySubmissions({ ...deps, signal })),
     staleTime: PACKS_STALE_TIME,
   });
 
