@@ -15,7 +15,7 @@ export type GuardedMessageEdit = {
   /** La langue que l'éditeur DÉCLARE (#26658) ; absente, la colonne n'est pas réécrite, comme en REST (#24359). */
   readonly declaredLanguage?: string;
   /** La ligne LUE avant l'écriture : son régime décide si le texte se scelle, son chiffré rend le texte d'avant. */
-  readonly row: EditedRowRegime & AtRestReadableRow & Omit<RowBeforeEdit, 'content'> & { readonly conversationId: string };
+  readonly row: EditedRowRegime & AtRestReadableRow & Omit<RowBeforeEdit, 'content'> & { readonly conversationId: string; readonly originalLanguage: string };
   /** Le coffre ; celui de la passerelle par défaut, construit au premier besoin. */
   readonly crypto?: AtRestEditCrypto;
   readonly admission: MessageEditAdmission;
@@ -33,7 +33,7 @@ export type GuardedMessageEditResult = {
   /** L'auteur de la modification ÉCRIT (#11375) : le transport compose sa charge depuis la ligne d'AVANT. */
   readonly editedBy: MessageEditorColumns;
   /** La langue du texte écrit : celle déclarée, canonicalisée, sinon celle que la ligne avait. */
-  readonly originalLanguage: string | undefined;
+  readonly originalLanguage: string;
 };
 
 /**

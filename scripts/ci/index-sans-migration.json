@@ -205,7 +205,6 @@
   "PostBookmark(postId, userId)",
   "PostBookmark(userId, createdAt)",
   "PostComment(authorId)",
-  "PostComment(parentId)",
   "PostEngagement(postId)",
   "PostEngagement(postId, createdAt)",
   "PostEngagement(sessionId)",

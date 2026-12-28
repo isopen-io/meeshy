@@ -341,7 +341,7 @@ export default async function conversationPreferencesRoutes(fastify: FastifyInst
     async (request: FastifyRequest, reply: FastifyReply) => {
       try {
         const authContext = (request as UnifiedAuthRequest).authContext;
-        if (!authContext || !authContext.isAuthenticated || !authContext.registeredUser) {
+        if (!authContext || !authContext.isAuthenticated || !authContext.registeredUser || !authContext.userId) {
           return sendUnauthorized(reply, 'Authentication required');
         }
 

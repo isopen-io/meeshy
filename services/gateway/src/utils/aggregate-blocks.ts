@@ -24,6 +24,9 @@ export type AggregateBlock<Params> = {
   readonly open?: (request: FastifyRequest) => boolean;
 };
 
+/** Un bloc dont la route unitaire a TOUJOURS son compteur : elle le lit pour se borner elle-même. */
+export type CountedAggregateBlock<Params> = AggregateBlock<Params> & { readonly limiter: RateLimiter };
+
 export type AggregateBlocks<Name extends string, Params> = Readonly<Record<Name, AggregateBlock<Params>>>;
 
 /**
