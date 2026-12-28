@@ -139,6 +139,7 @@ const appears = async (marker: string): Promise<void> => {
 };
 
 const SWITCHES = ['fall', 'unwell', 'inactivity', 'call-availability', 'phone-call', 'sleep', 'motion', 'steps', 'phone-reachability', 'battery'] as const;
+const EVERY_SWITCH = [...SWITCHES.map((marker) => `[data-${marker}-share]`), '[data-profile-card-news]'];
 const WHOLE_PROFILE = 'GET sang/settings?include=activity,battery,call-availability,fall,inactivity,motion,phone-call,phone-reachability,sleep,unwell';
 
 const flipped = (one: string | null): string => (one === 'true' ? 'false' : 'true');
@@ -152,11 +153,9 @@ const changed = (path: string): Answer => {
 
 /** La fiche ouverte, une relecture partie que la passerelle ne rend qu'après mes gestes : ils la croisent tous. */
 async function toggledWhileRereading({
-  markers = SWITCHES.map((marker) => `[data-${marker}-share]`),
   write,
   changedElsewhere = false,
 }: {
-  readonly markers?: readonly string[];
   readonly write: (path: string, body: HttpRequest['body']) => Answer;
   readonly changedElsewhere?: boolean;
 }) {
@@ -185,7 +184,7 @@ async function toggledWhileRereading({
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   expect(asked).toEqual([WHOLE_PROFILE, WHOLE_PROFILE]);
-  for (const marker of markers) await act(async () => document.querySelector<HTMLButtonElement>(marker)?.click());
+  for (const marker of EVERY_SWITCH) await act(async () => document.querySelector<HTMLButtonElement>(marker)?.click());
   await settle();
   release();
   for (let turn = 0; turn < 10; turn += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
@@ -250,14 +249,16 @@ describe('la fiche d’un Sang', () => {
   });
 
   test('basculés pendant une relecture encore en vol, ils gardent tous ce que je viens de choisir', async () => {
-    const { asked, before } = await toggledWhileRereading({ write: (path, body) => ok({ ...personBlockAt(path), ...(body as object) }) });
-    expect(asked.filter((one) => one.startsWith('PUT'))).toHaveLength(SWITCHES.length);
+    const { asked, before } = await toggledWhileRereading({
+      write: (path, body) => ok({ ...(path.endsWith(`${SANG}/settings`) ? PERSON_SETTINGS : personBlockAt(path)), ...(body as object) }),
+    });
+    expect(asked.filter((one) => one.startsWith('PUT'))).toHaveLength(EVERY_SWITCH.length);
     expect(SWITCHES.map(switchOf)).toEqual(before.map(flipped));
+    expect(newsSwitch()).toBe('false');
   });
 
   test('refusés pendant une relecture encore en vol, ils disent ce que la passerelle tient, pas ce que le cache croyait', async () => {
     const { before } = await toggledWhileRereading({
-      markers: [...SWITCHES.map((marker) => `[data-${marker}-share]`), '[data-profile-card-news]'],
       write: () => ({ ok: false, status: 500, error: 'Erreur interne' }),
       changedElsewhere: true,
     });

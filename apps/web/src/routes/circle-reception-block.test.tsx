@@ -84,6 +84,24 @@ describe('Bloquer ses Bring', () => {
     expect(notices).toEqual(['Le réglage n’a pas pu être enregistré']);
   });
 
+  test('bloqué pendant une relecture encore en vol, il le reste : la réponse partie avant mon geste ne le débloque pas (#26646)', async () => {
+    let release = (): void => undefined;
+    const late = new Promise<ApiResult<unknown>>((resolve) => {
+      release = () => resolve(UNCUT);
+    });
+    const answers: readonly Promise<ApiResult<unknown>>[] = [Promise.resolve(UNCUT), late];
+    let read = 0;
+    const { deps } = scripted(async () => ({ ok: true, data: { userId: 'u-ada', bringBlocked: true } }), () => answers[read++] ?? late);
+    const node = await mount(<CircleReceptionBlockSwitch block="bringBlocked" language="fr" userId="u-ada" level="FRIEND" deps={deps} onNotice={() => undefined} />);
+    void appQueryClient.invalidateQueries({ queryKey: personSettingsQueryKey('u-ada') });
+    await settle();
+    expect(read).toBe(2);
+    await click(toggle(node));
+    release();
+    await settle();
+    expect(toggle(node)?.checked).toBe(true);
+  });
+
   test('refusé pendant une relecture encore en vol, il dit ce que la passerelle tient : bloqué depuis mon téléphone (#26646)', async () => {
     const blockedElsewhere: ApiResult<unknown> = { ok: true, data: { userId: 'u-ada', bringBlocked: true, talkieBlocked: false } };
     const answers: readonly (() => Promise<ApiResult<unknown>>)[] = [async () => UNCUT, () => new Promise(() => undefined), async () => blockedElsewhere];
