@@ -162,6 +162,27 @@ describe('une panne n’est pas une ancienne passerelle', () => {
     expect(asked.filter(grouped)).toHaveLength(2);
   });
 
+  for (const status of [400, 403, 404]) {
+    test(`refusée pour cette personne (${status}) : les routes unitaires répondent, la fiche suivante regroupe de nouveau`, async () => {
+      let refused = true;
+      const { asked, open } = sheet(({ method, path }) => (grouped(path) && refused ? { ok: false, status, error: 'non' } : current({ method, path })));
+      expect(await open()).toEqual(await apart());
+      expect(asked).toHaveLength(12);
+      refused = false;
+      asked.length = 0;
+      expect(await open()).toEqual(await apart());
+      expect(asked).toHaveLength(1);
+    });
+  }
+
+  test('une lecture commune qui casse avant de partir rend une erreur aux rangées, jamais une attente sans fin', async () => {
+    const { open } = sheet(() => {
+      throw new Error('jamais partie');
+    });
+    const read = await Promise.race([open(), new Promise<null>((resolve) => setTimeout(() => resolve(null), 200))]);
+    expect(Object.values(read ?? {}).map((one) => one.ok)).toEqual(Array.from({ length: 11 }, () => false));
+  });
+
   for (const status of [0, 401, 429, 503]) {
     test(`coupé, refusé ou limité (${status}) : une requête, l’erreur va aux rangées`, async () => {
       const { asked, open } = sheet(() => ({ ok: false, status, error: 'non' }));
