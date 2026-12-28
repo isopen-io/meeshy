@@ -286,6 +286,9 @@ const settle = async (queryClient: QueryClient): Promise<void> => {
   for (let i = 0; i < 20 && queryClient.isFetching() > 0; i += 1) await new Promise((r) => setTimeout(r, 0));
 };
 
+/** Une copie RESTAURÉE du disque, écrite par un lancement d'avant celui de cette page. */
+const PREVIOUS_LAUNCH = Date.now() - 24 * 60 * 60_000;
+
 const never = (): Promise<unknown> => new Promise(() => undefined);
 
 const WEB_SRC = new URL('../../', import.meta.url);
@@ -627,7 +630,7 @@ describe('#18573 — la première authentification rattrape les familles PERSONN
   for (const [nom, queryKey] of PERSONAL_FAMILIES) {
     test(`${nom} : déjà servie et au repos ⇒ relue`, () => {
       const { socket, queryClient } = connect();
-      queryClient.setQueryData(queryKey, { quoi: 'servi avant que le socket existe' });
+      queryClient.setQueryData(queryKey, { quoi: 'servi avant que le socket existe' }, { updatedAt: PREVIOUS_LAUNCH });
 
       socket.fire(SERVER_EVENTS.AUTHENTICATED, { success: true });
 
@@ -709,7 +712,7 @@ describe('#20438 — les familles écrites par un écouteur socket se rattrapent
   for (const [nom, queryKey] of MISSED_FAMILIES) {
     test(`${nom} : servie et au repos ⇒ relue dès la PREMIÈRE authentification`, () => {
       const { socket, queryClient, destroy } = connect();
-      queryClient.setQueryData(queryKey, { quoi: 'servi avant que le socket existe' });
+      queryClient.setQueryData(queryKey, { quoi: 'servi avant que le socket existe' }, { updatedAt: PREVIOUS_LAUNCH });
 
       socket.fire(SERVER_EVENTS.AUTHENTICATED, { success: true });
 
@@ -1164,7 +1167,7 @@ describe('#20438 — toute famille écrite par un écouteur socket est rattrapé
 
     test(`${family} (${file}) : la (ré)authentification la périme`, () => {
       const first = connect();
-      first.queryClient.setQueryData(probe, { quoi: 'servi avant que le socket existe' });
+      first.queryClient.setQueryData(probe, { quoi: 'servi avant que le socket existe' }, { updatedAt: PREVIOUS_LAUNCH });
       first.socket.fire(SERVER_EVENTS.AUTHENTICATED, { success: true });
       expect(isInvalidated(first.queryClient, probe)).toBe(true);
       first.destroy();

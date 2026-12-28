@@ -96,7 +96,7 @@ import {
   isMessageExpiredEvent,
   noteEphemeralDelivery,
 } from './realtime-ephemeral';
-import { catchUpFirstAuthentication, catchUpThreadMessage, createUnknownRowCatchUp } from './realtime-thread-catch-up';
+import { catchUpFirstAuthentication, catchUpThreadMessage, createUnknownRowCatchUp, mayHaveMissedEvents } from './realtime-thread-catch-up';
 import { participantRightsUpdatedListener } from './realtime-participant-rights';
 import { viewerRoleUpdatedListener } from './realtime-viewer-role';
 import { bindSocialRealtime } from './realtime-social';
@@ -1020,8 +1020,9 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
        `['conversations', id, 'messages']` (la page du fil). Seules les requêtes
        ACTIVES sont re-jouées — un fil fermé se contente d'être marqué périmé. */
     void deps.queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
-    /* TOUTES les familles de `CATCH_UP_FAMILIES`, sans prédicat : la coupure
-       prouve que ce socket n'a rien vu de l'intervalle. Les raisons, famille
+    /* TOUTES les familles de `CATCH_UP_FAMILIES` : la coupure prouve que ce
+       socket n'a rien vu de l'intervalle. Seul reste dehors ce qu'aucun
+       événement n'aurait dit (`mayHaveMissedEvents`, #26647). Les raisons, famille
        par famille, et les deux portées `exact`, sont écrites à la déclaration —
        ici il n'y a plus qu'une boucle, pour qu'aucun lot ne puisse en ajouter
        une à cette branche seule (#20336).
@@ -1030,7 +1031,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
        `frozen: true` (D-66) — son ordre est gelé, il ne se relit ni au focus ni
        à la reconnexion. */
     for (const { queryKey, exact } of CATCH_UP_FAMILIES) {
-      void deps.queryClient.invalidateQueries({ queryKey, exact });
+      void deps.queryClient.invalidateQueries({ queryKey, exact, predicate: mayHaveMissedEvents });
     }
   };
 
