@@ -8,33 +8,26 @@
  * @jest-environment node
  */
 import { describe, it, expect } from '@jest/globals';
-import { keepUnnamedKeys, resetDocumentFor } from '../../../../routes/me/preferences/preference-registry';
-
-const USER = '507f1f77bcf86cd799439011';
-
-const prismaWith = (privacy: Record<string, unknown> | null) => ({
-  userPreferences: { findUnique: async () => (privacy ? { privacy } : null) },
-  userPreference: { findMany: async () => [] },
-});
+import { columnAfterReplacement, columnAfterReset } from '../../../helpers/rewritten-preferences';
 
 describe('keptWhenUnnamed — la confidentialité garde le choix de la Connaissance automatique', () => {
   it('un remplacement qui ne la nomme pas garde un refus stocké', async () => {
-    const doc = await keepUnnamedKeys(prismaWith({ showLastSeen: true, autoAcquaintance: false }) as never, USER, 'privacy', { showLastSeen: false }, { showLastSeen: false });
+    const doc = await columnAfterReplacement({ category: 'privacy', stored: { showLastSeen: true, autoAcquaintance: false }, named: { showLastSeen: false }, document: { showLastSeen: false } });
     expect(doc).toEqual({ showLastSeen: false, autoAcquaintance: false });
   });
 
   it('un remplacement qui la NOMME l’emporte', async () => {
-    const doc = await keepUnnamedKeys(prismaWith({ autoAcquaintance: false }) as never, USER, 'privacy', { autoAcquaintance: true }, { autoAcquaintance: true });
+    const doc = await columnAfterReplacement({ category: 'privacy', stored: { autoAcquaintance: false }, named: { autoAcquaintance: true }, document: { autoAcquaintance: true } });
     expect(doc).toEqual({ autoAcquaintance: true });
   });
 
   it('la réinitialisation garde le choix stocké, dans les deux sens', async () => {
-    expect(await resetDocumentFor(prismaWith({ showLastSeen: false, autoAcquaintance: false }) as never, USER, 'privacy')).toEqual({ autoAcquaintance: false });
-    expect(await resetDocumentFor(prismaWith({ autoAcquaintance: true }) as never, USER, 'privacy')).toEqual({ autoAcquaintance: true });
+    expect(await columnAfterReset({ category: 'privacy', stored: { showLastSeen: false, autoAcquaintance: false } })).toEqual({ autoAcquaintance: false });
+    expect(await columnAfterReset({ category: 'privacy', stored: { autoAcquaintance: true } })).toEqual({ autoAcquaintance: true });
   });
 
   it('sans choix stocké, la confidentialité revient entière aux défauts', async () => {
-    expect(await resetDocumentFor(prismaWith({ showLastSeen: false }) as never, USER, 'privacy')).toBeNull();
-    expect(await resetDocumentFor(prismaWith(null) as never, USER, 'privacy')).toBeNull();
+    expect(await columnAfterReset({ category: 'privacy', stored: { showLastSeen: false } })).toBeNull();
+    expect(await columnAfterReset({ category: 'privacy', stored: null })).toBeUndefined();
   });
 });

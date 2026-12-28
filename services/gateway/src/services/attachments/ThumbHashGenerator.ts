@@ -3,7 +3,10 @@ import { rgbaToThumbHash } from 'thumbhash'
 import ffmpeg from 'fluent-ffmpeg'
 import { PassThrough } from 'stream'
 import logger from '../../utils/logger.js'
+import { withFfmpegPlace } from './ffmpeg-places'
 import { MEDIA_INPUT_OPTIONS } from './media-input'
+
+const FRAME_TIMEOUT_SECONDS = 30
 
 export class ThumbHashGenerator {
   /**
@@ -71,7 +74,7 @@ export class ThumbHashGenerator {
 
   /** Chaque commande écoute ses erreurs : un essai raté est un rejet, pour l'appelant seul. */
   private static frameAt(videoPath: string, seconds: number): Promise<Buffer> {
-    return new Promise((resolve, reject) => {
+    return withFfmpegPlace(() => new Promise((resolve, reject) => {
       const chunks: Buffer[] = []
       const stream = new PassThrough()
 
@@ -79,7 +82,7 @@ export class ThumbHashGenerator {
       stream.on('end', () => (chunks.length > 0 ? resolve(Buffer.concat(chunks)) : reject(new Error(`no frame at ${seconds}s`))))
       stream.on('error', reject)
 
-      ffmpeg(videoPath)
+      ffmpeg(videoPath, { timeout: FRAME_TIMEOUT_SECONDS })
         .inputOptions([...MEDIA_INPUT_OPTIONS])
         .seekInput(seconds)
         .frames(1)
@@ -87,6 +90,6 @@ export class ThumbHashGenerator {
         .outputOptions('-vcodec', 'png')
         .on('error', reject)
         .pipe(stream, { end: true })
-    })
+    }))
   }
 }

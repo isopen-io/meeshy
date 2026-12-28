@@ -259,6 +259,23 @@ describe('moderation and installation', () => {
     await app.close();
   });
 
+  it('a moderator cannot decide on a pack they submitted: a second person does', async () => {
+    const { app, as, packs } = await buildApp();
+    as(MODO, 'MODERATOR');
+    expect((await submit(app)).statusCode).toBe(201);
+
+    for (const decision of ['approve', 'reject']) {
+      const refused = await app.inject({ method: 'POST', url: '/chats-de-paris/review', payload: { decision } });
+      expect([refused.statusCode, refused.json().code]).toEqual([403, 'STICKER_PACK_SELF_REVIEW']);
+    }
+    expect(packs.map((pack) => [pack.slug, pack.status])).toEqual([['chats-de-paris', 'pending']]);
+
+    as(BOB, 'MODERATOR');
+    const approved = await app.inject({ method: 'POST', url: '/chats-de-paris/review', payload: { decision: 'approve' } });
+    expect(approved.json().data).toMatchObject({ status: 'approved' });
+    await app.close();
+  });
+
   it('only a pending pack can be reviewed', async () => {
     const { app, as } = await buildApp();
     as(MODO, 'MODERATOR');

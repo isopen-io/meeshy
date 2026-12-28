@@ -331,6 +331,34 @@ describe('sendNotificationRevocationPushes', () => {
   });
 });
 
+describe('le coût reste proportionnel au nombre de lignes', () => {
+  const compte = (index: number): string => index.toString(16).padStart(24, '0');
+  const duree = <T>(work: () => T): { readonly rendu: T; readonly ms: number } => {
+    const debut = performance.now();
+    const rendu = work();
+    return { rendu, ms: performance.now() - debut };
+  };
+
+  it('dix mille destinataires se groupent sans arrêter la passerelle', () => {
+    const revoked = Array.from({ length: 10_000 }, (_, index) =>
+      pushed({ id: `n${index}`, userId: compte(index), conversationId: CONVERSATION_ID, type: 'new_message' })
+    );
+    const { rendu, ms } = duree(() => buildNotificationRevocationPushes(revoked));
+
+    expect(rendu.map((push) => push.userId)).toEqual(revoked.map((row) => row.userId));
+    expect(rendu[9_999].payload.data.notificationIds).toBe('n9999');
+    expect(ms).toBeLessThan(1_000);
+  });
+
+  it('vingt mille lignes d’une seule personne aussi, chacune une seule fois et dans l’ordre', () => {
+    const revoked = Array.from({ length: 20_000 }, (_, index) => pushed({ id: `n${index % 10_000}`, userId: ALICE }));
+    const { rendu, ms } = duree(() => buildNotificationRevocationPushes(revoked));
+
+    expect(rendu.flatMap((push) => push.payload.data.notificationIds.split(','))).toEqual(revoked.slice(0, 10_000).map((row) => row.id));
+    expect(ms).toBeLessThan(1_000);
+  });
+});
+
 describe('isNotificationRevocationPush', () => {
   it('reconnaît la charge de révocation à son type de données', () => {
     expect(isNotificationRevocationPush({ data: { type: 'notification_revoked', notificationIds: 'n1' } })).toBe(true);

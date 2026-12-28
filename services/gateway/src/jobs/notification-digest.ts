@@ -4,7 +4,7 @@
  * notifications. The email is a teaser (counts only — no actor/content) whose
  * single CTA is a one-click magic-login link (MagicLinkService) deep-linking
  * into the most-recent conversation. Marks processed notifications with
- * delivery.emailSent = true.
+ * delivery.emailSent = true. An address nobody has proven gets no digest.
  *
  * Un compte à la fois, par identifiant : la mémoire suit une page de notifications, jamais leur total.
  *
@@ -19,6 +19,7 @@
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { EmailService, NotificationDigestEmailData } from '../services/EmailService';
 import { MagicLinkService } from '../services/MagicLinkService';
+import { sameEmailAddress, undeliverableSeedEmails } from '../services/seed-accounts';
 import { isPushOnlyNotificationType } from '../services/notifications/push-only-types';
 import { visibleNotificationsWhere } from '../services/notifications/visibleNotificationsWhere';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../utils/recipient-language';
@@ -64,7 +65,7 @@ function resolveDeepLinkPath(pending: readonly PendingNotification[]): string {
 /**
  * Build the CTA URL. With a token, target the magic-link validate page (reads
  * `token`, clamps `returnUrl` to an internal path — open-redirect safe).
- * When token issuance failed, fall back to the plain in-app deep-link: the
+ * Without one (issuance failure), use the plain in-app deep-link: the
  * validate page treats a missing token as a hard error, so we must NOT send the
  * user there tokenless — landing directly on the destination lets the normal
  * auth flow take over while preserving the target.
@@ -75,6 +76,8 @@ function buildMagicUrl(frontendUrl: string, returnPath: string, token: string | 
   }
   return emailSecretLink({ base: frontendUrl, path: EMAIL_LINK_PATHS.magicLink, secret: { token }, query: { returnUrl: returnPath } });
 }
+
+const isSeedAddress = (email: string): boolean => undeliverableSeedEmails().some((seed) => sameEmailAddress(seed, email));
 
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -278,11 +281,13 @@ export class NotificationDigestJob {
     // Get user info
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { email: true, displayName: true, username: true, isActive: true, ...RECIPIENT_LANG_SELECT },
+      select: { email: true, displayName: true, username: true, isActive: true, emailVerifiedAt: true, ...RECIPIENT_LANG_SELECT },
     });
 
     // Never re-engage a deactivated/banned account (don't email it, don't mint a token).
     if (!user?.email || !user.isActive) return 'nothing';
+    // Une adresse jamais prouvée est refusée à l'envoi, et un compte de démarrage n'a pas de boîte : ni jeton, ni marque.
+    if (!user.emailVerifiedAt || isSeedAddress(user.email)) return 'nothing';
 
     const pending = await this.allPending(userId, firstPage);
     const frontendUrl = process.env.FRONTEND_URL || 'https://meeshy.me';

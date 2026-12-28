@@ -60,13 +60,17 @@ describe('GET /posts/:postId — une session non reconnue se dit (#26161)', () =
     expect(body).toMatchObject({ success: false, code: 'POST_NOT_FOUND', reason: 'SESSION_NOT_RECOGNIZED' });
   });
 
-  it.each([
-    ['sans jeton', revoked, {}],
-    ['session illisible par une panne', unreadable, { authorization: token(3600) }],
-  ] as const)('%s : aucune raison', async (_label, session, headers) => {
-    const { status, body } = await read(session, headers);
+  it('sans jeton : aucune raison', async () => {
+    const { status, body } = await read(revoked, {});
     expect(status).toBe(404);
     expect(body.code).toBe('POST_NOT_FOUND');
+    expect(body).not.toHaveProperty('reason');
+  });
+
+  it('session illisible par une panne : la publication n’est pas dite absente', async () => {
+    const { status, body } = await read(unreadable, { authorization: token(3600) });
+    expect(status).toBe(503);
+    expect(body.code).toBe('AUTH_UNAVAILABLE');
     expect(body).not.toHaveProperty('reason');
   });
 });

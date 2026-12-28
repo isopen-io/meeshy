@@ -9,6 +9,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { servableExtension, staticFileUrl } from './soundFormats';
 import { pcm16Waveform } from './waveformSamples';
 import { guardedTimeout } from '../../utils/guarded-timer';
+import { withFfmpegPlace, withVideoPlace } from '../attachments/ffmpeg-places';
 import { mediaInput } from '../attachments/media-input';
 
 const log = enhancedLogger.child({ module: 'SoundCaptureService' });
@@ -36,7 +37,7 @@ export function soundLibraryEnabled(): boolean {
 export type VideoAudioExtractor = (inputPath: string, outputPath: string) => Promise<void>;
 
 function spawnFfmpegExtract(inputPath: string, outputPath: string): Promise<void> {
-  return new Promise((resolve, reject) => {
+  return withVideoPlace(() => new Promise((resolve, reject) => {
     const proc = spawn('ffmpeg', [
       '-y',
       ...mediaInput(inputPath),
@@ -58,7 +59,7 @@ function spawnFfmpegExtract(inputPath: string, outputPath: string): Promise<void
       if (code === 0) resolve();
       else reject(new Error(`ffmpeg exit ${code}: ${stderr}`));
     });
-  });
+  }));
 }
 
 /**
@@ -75,7 +76,7 @@ function spawnFfmpegExtract(inputPath: string, outputPath: string): Promise<void
 export type WaveformExtractor = (filePath: string) => Promise<number[]>;
 
 function spawnFfmpegWaveform(inputPath: string): Promise<number[]> {
-  return new Promise((resolve, reject) => {
+  return withFfmpegPlace(() => new Promise((resolve, reject) => {
     const proc = spawn('ffmpeg', [
       ...mediaInput(inputPath),
       '-f', 's16le',
@@ -97,7 +98,7 @@ function spawnFfmpegWaveform(inputPath: string): Promise<number[]> {
       if (code === 0) resolve(waveform.samples());
       else reject(new Error(`ffmpeg exit ${code}: ${stderr}`));
     });
-  });
+  }));
 }
 
 export interface CaptureTrack {

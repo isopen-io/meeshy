@@ -23,8 +23,8 @@
  *    OUVERT ou EXEMPTÉ avec sa raison, jamais laissé dans le silence.
  * 3. **Le balayage n'est pas VACUEUX** — un balayage qui ne trouve aucun appel
  *    passerait au vert pour la pire des raisons (§ « un témoin qui ne peut pas
- *    tomber n'est pas un témoin »). La borne NOMME les treize fichiers
- *    appelants mesurés sur `dev` le 2026-09-01, et leurs 23 appels.
+ *    tomber n'est pas un témoin »). La borne NOMME les douze fichiers
+ *    appelants mesurés sur `dev` le 2026-09-01, et leurs 22 appels.
  * 4. **Il TOMBE sous la mutation qu'il nomme** — un site conforme RÉEL dont on
  *    retire `...RECIPIENT_LANG_SELECT` est nommé, avec les trois colonnes
  *    perdues. La mutation s'applique à une COPIE verbatim dans un répertoire
@@ -70,8 +70,8 @@ const APPELANTS_CONNUS = [
   'services/notifications/NotificationService.ts',
 ];
 
-/** 23 appels à la mesure du 2026-09-01 — un fichier peut en porter jusqu’à trois. */
-const APPELS_CONNUS = 23;
+/** 22 appels sur ces douze fichiers — un fichier peut en porter jusqu'à trois. */
+const APPELS_CONNUS = 22;
 
 const bacs: string[] = [];
 

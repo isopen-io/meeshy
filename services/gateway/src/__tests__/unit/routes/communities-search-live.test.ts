@@ -40,6 +40,7 @@ jest.mock('../../../services/PresenceVisibilityService', () => ({
 }));
 
 import { communityRoutes } from '../../../routes/communities';
+import { communitySearchTables } from '../../helpers/community-search-tables';
 
 const VIEWER_ID = 'usr-viewer';
 const MEMBER_ID = 'usr-member';
@@ -91,12 +92,7 @@ async function buildApp(
     };
   });
 
-  app.decorate('prisma', {
-    community: {
-      findMany: jest.fn<any>().mockResolvedValue([communityRow(members)]),
-      count: jest.fn<any>().mockResolvedValue(1),
-    },
-  } as any);
+  app.decorate('prisma', communitySearchTables([communityRow(members)]) as any);
 
   await communityRoutes(app);
   await app.ready();
@@ -204,11 +200,10 @@ describe('GET /communities/search — composition de l’aperçu', () => {
   // Invisible tant que le schéma vidait `members[]` en `{}` ; servi dès que la
   // réponse porte vraiment ses champs.
   it('ne présente pas comme membre quelqu’un qui a quitté la communauté', async () => {
-    const app = await buildApp([memberRow(MEMBER_ID, false)]);
-    await search(app);
-    const findManyArgs = ((app as any).prisma.community.findMany as jest.Mock).mock.calls[0][0] as any;
+    const app = await buildApp([{ ...memberRow('usr-parti', false), isActive: false }, memberRow(MEMBER_ID, false)]);
+    const body = await search(app);
     await app.close();
 
-    expect(findManyArgs.include.members.where).toEqual({ isActive: true });
+    expect(body.data[0].members.map((member: { userId: string }) => member.userId)).toEqual([MEMBER_ID]);
   });
 });

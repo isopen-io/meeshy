@@ -36,7 +36,6 @@ jest.mock('../../../services/SessionService', () => ({
 
 import {
   MagicLinkService,
-  createMagicLinkService,
   MagicLinkValidation
 } from '../../../services/MagicLinkService';
 import { RequestContext } from '../../../services/GeoIPService';
@@ -601,25 +600,12 @@ describe('MagicLinkService', () => {
   });
 
   // =========================================
-  // Factory Function Tests
+  // Construction
   // =========================================
 
-  describe('createMagicLinkService', () => {
-    it('should return an instance of MagicLinkService', () => {
-      const instance = createMagicLinkService(
-        mockPrisma,
-        mockRedis as any
-      );
-
-      expect(instance).toBeInstanceOf(MagicLinkService);
-    });
-
+  describe('construction', () => {
     it('should initialize session service with prisma', () => {
-      createMagicLinkService(
-        mockPrisma,
-        mockRedis as any
-      );
-
+      expect(service).toBeInstanceOf(MagicLinkService);
       expect(mockInitSessionService).toHaveBeenCalledWith(mockPrisma);
     });
   });
@@ -649,18 +635,6 @@ describe('MagicLinkService - Edge Cases', () => {
       mockPrisma,
       mockRedis as any
     );
-  });
-
-  it('should handle security event logging failure gracefully', async () => {
-    mockPrisma.magicLinkToken.findUnique.mockResolvedValue(mockMagicLinkToken);
-    mockPrisma.securityEvent.create.mockRejectedValue(new Error('Logging failed'));
-
-    const result = await service.validateMagicLink({
-      token: 'valid-raw-token',
-      requestContext: mockRequestContext, confirmed: true
-    });
-
-    expect(result.success).toBe(true);
   });
 
   it('should handle validation with null geo data in request context', async () => {

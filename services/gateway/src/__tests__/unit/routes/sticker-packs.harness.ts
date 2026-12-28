@@ -144,6 +144,13 @@ export function memoryPrisma(accounts: Readonly<Record<string, PublisherUserSeed
       packs[i] = { ...packs[i], ...patch } as Row;
       return withItems(packs[i]);
     },
+    updateMany: async ({ where, data }: { where: Where; data: Record<string, unknown> }) => {
+      const hit = packs.map((pack, i) => [pack, i] as const).filter(([pack]) => matches(pack, where));
+      hit.forEach(([pack, i]) => {
+        packs[i] = { ...pack, ...data } as Row;
+      });
+      return { count: hit.length };
+    },
     delete: async ({ where }: { where: { id: string } }) => {
       const i = packs.findIndex((p) => p.id === where.id);
       const [removed] = packs.splice(i, 1);

@@ -1,9 +1,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { logError } from '../../utils/logger';
-import { sendPaginatedSuccess, sendForbidden, sendInternalError } from '../../utils/response.js';
-import { permissionsService } from './services/PermissionsService';
+import { sendPaginatedSuccess, sendInternalError } from '../../utils/response.js';
 import {
-  type UserRole,
   type MessageListQuery,
   type CommunityListQuery,
   type TranslationListQuery
@@ -13,7 +11,8 @@ import { attachmentSocketSelect, MESSAGE_ATTACHMENT_ORDER } from '../../services
 import { servedAttachmentTranslations } from '../../services/attachments/servedAttachmentTranslations';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { validatePagination } from '../../utils/pagination';
-import { requirePermission } from '../../middleware/authorize';
+import { requirePermission, withAudit } from '../../middleware/authorize';
+import { requireReasonUnlessSovereign } from '../../middleware/sovereign-reason';
 import { registerContentShareLinkRoutes } from './content-share-links';
 // #4333 bonus, #4384, unifié #7070 — cette route est une liste
 // PLATEFORME-ENTIÈRE, pas un contexte qui gate déjà la protection en amont :
@@ -189,12 +188,33 @@ const adminCommunityRowSchema = {
 // décide — un seul endroit où lire la loi, un seul où la changer.
 const requireAdmin = requirePermission('canAccessAdmin');
 
+/**
+ * Lire les messages de TOUTES les conversations laisse la même empreinte que la lecture d'UNE seule
+ * (`conversation-messages-sovereign.ts`) : motif écrit sauf pour le rang souverain, et une trace. La modération y a
+ * accès par décision (#4384, #4387).
+ */
+const motifDeLecture = requireReasonUnlessSovereign({ source: 'querystring', min: 10 });
+const motifDeLectureSchema = {
+  type: 'string',
+  description: 'Motif écrit de la lecture (10 caractères minimum ; facultatif pour le rang souverain), consigné dans AdminAuditLog',
+} as const;
+
+const tracerLecture = (request: FastifyRequest, action: string): Promise<void> =>
+  withAudit(request, {
+    action,
+    entity: 'Message',
+    entityId: (request as UnifiedAuthRequest).authContext.registeredUser.id,
+    reason: (request.query as { reason?: string }).reason,
+    changes: request.query,
+  });
+
 export async function registerContentRoutes(fastify: FastifyInstance) {
   // Gestion des messages - Liste avec pagination
   fastify.get('/messages', {
-    onRequest: [fastify.authenticate, requireAdmin],
+    onRequest: [fastify.authenticate, requireAdmin, requirePermission('canModerateContent')],
+    preHandler: [motifDeLecture],
     schema: {
-      description: 'Get paginated list of messages with filtering by content, type, and time period. Requires canModerateContent permission.',
+      description: 'Get paginated list of messages with filtering by content, type, and time period. Requires canModerateContent and a written reason; each read is audited.',
       tags: ['admin'],
       summary: 'List messages with pagination',
       security: [{ bearerAuth: [] }],
@@ -205,7 +225,8 @@ export async function registerContentRoutes(fastify: FastifyInstance) {
           limit: { type: 'string', description: 'Pagination limit (max 100)', default: '20' },
           search: { type: 'string', description: 'Search in message content' },
           type: { type: 'string', description: 'Filter by message type' },
-          period: { type: 'string', enum: ['today', 'week', 'month'], description: 'Filter by time period' }
+          period: { type: 'string', enum: ['today', 'week', 'month'], description: 'Filter by time period' },
+          reason: motifDeLectureSchema
         }
       },
       response: {
@@ -226,6 +247,7 @@ export async function registerContentRoutes(fastify: FastifyInstance) {
             }
           }
         },
+        400: errorResponseSchema,
         401: errorResponseSchema,
         403: errorResponseSchema,
         500: errorResponseSchema
@@ -233,14 +255,6 @@ export async function registerContentRoutes(fastify: FastifyInstance) {
     }
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
-      const authContext = (request as UnifiedAuthRequest).authContext;
-      const user = authContext.registeredUser;
-      const permissions = permissionsService.getUserPermissions(user.role as UserRole);
-
-      if (!permissions.canModerateContent) {
-        return sendForbidden(reply, 'Permission insuffisante pour gerer les messages');
-      }
-
       /* istanbul ignore next -- Fastify schema applies defaults; destructuring defaults never reached */
       const { offset = '0', limit = '20', search, type, period } = request.query as MessageListQuery;
       const { offset: offsetNum, limit: limitNum } = validatePagination(offset, limit);
@@ -469,6 +483,8 @@ export async function registerContentRoutes(fastify: FastifyInstance) {
         };
       });
 
+      await tracerLecture(request, 'ADMIN_MESSAGES_LISTED');
+
       return sendPaginatedSuccess(reply, data, {
         total: totalCount,
         limit: limitNum,
@@ -616,9 +632,10 @@ export async function registerContentRoutes(fastify: FastifyInstance) {
 
   // Gestion des traductions - Liste avec pagination
   fastify.get('/translations', {
-    onRequest: [fastify.authenticate, requireAdmin],
+    onRequest: [fastify.authenticate, requireAdmin, requirePermission('canManageTranslations')],
+    preHandler: [motifDeLecture],
     schema: {
-      description: 'Get paginated list of message translations with filtering by source/target language and time period. Requires canManageTranslations permission.',
+      description: 'Get paginated list of message translations with filtering by source/target language and time period. Requires canManageTranslations and a written reason; each read is audited.',
       tags: ['admin'],
       summary: 'List translations with pagination',
       security: [{ bearerAuth: [] }],
@@ -629,7 +646,8 @@ export async function registerContentRoutes(fastify: FastifyInstance) {
           limit: { type: 'string', description: 'Pagination limit (max 100)', default: '20' },
           sourceLanguage: { type: 'string', description: 'Filter by source language code' },
           targetLanguage: { type: 'string', description: 'Filter by target language code' },
-          period: { type: 'string', enum: ['today', 'week', 'month'], description: 'Filter by time period' }
+          period: { type: 'string', enum: ['today', 'week', 'month'], description: 'Filter by time period' },
+          reason: motifDeLectureSchema
         }
       },
       response: {
@@ -650,6 +668,7 @@ export async function registerContentRoutes(fastify: FastifyInstance) {
             }
           }
         },
+        400: errorResponseSchema,
         401: errorResponseSchema,
         403: errorResponseSchema,
         500: errorResponseSchema
@@ -657,14 +676,6 @@ export async function registerContentRoutes(fastify: FastifyInstance) {
     }
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
-      const authContext = (request as UnifiedAuthRequest).authContext;
-      const user = authContext.registeredUser;
-      const permissions = permissionsService.getUserPermissions(user.role as UserRole);
-
-      if (!permissions.canManageTranslations) {
-        return sendForbidden(reply, 'Permission insuffisante pour gerer les traductions');
-      }
-
       /* istanbul ignore next -- Fastify schema applies defaults; destructuring defaults never reached */
       const { offset = '0', limit = '20', sourceLanguage, targetLanguage, period } = request.query as TranslationListQuery;
       const { offset: offsetNum, limit: limitNum } = validatePagination(offset, limit);
@@ -833,6 +844,8 @@ export async function registerContentRoutes(fastify: FastifyInstance) {
       // Appliquer pagination sur le array plat
       const totalCount = filteredTranslations.length;
       const paginatedTranslations = filteredTranslations.slice(offsetNum, offsetNum + limitNum);
+
+      await tracerLecture(request, 'ADMIN_TRANSLATIONS_LISTED');
 
       return sendPaginatedSuccess(reply, paginatedTranslations.map(translation => ({
         id: translation.id,

@@ -340,7 +340,6 @@ export class ServerKeyVault {
   /** La lecture elle-même, UNE fois par clé en vol (`keyLoadsInFlight`). */
   private async readKey(keyId: string): Promise<LoadedKey> {
     if (!this.masterKeyState.available) return { status: 'unavailable' };
-    const masterKey = this.masterKeyState.key;
 
     logger.debug('Loading key from database', { keyId });
     const keyRecord = await this.prisma.serverEncryptionKey.findUnique({ where: { id: keyId } }).catch((error: unknown) => {
@@ -353,7 +352,10 @@ export class ServerKeyVault {
       return { status: 'missing' };
     }
 
-    const key = unwrapDataKey(masterKey, keyRecord);
+    // Relu APRÈS la base : l'arrêt a pu effacer la clé maîtresse entre-temps.
+    const master = this.masterKeyState;
+    if (!master.available) return { status: 'unavailable' };
+    const key = unwrapDataKey(master.key, keyRecord);
     if (!key) {
       logger.warn('Data key does not unwrap under the current master key', { keyId });
       return { status: 'unwrap-failed' };
@@ -553,6 +555,8 @@ export class ServerKeyVault {
     // Zeroize master key
     if (this.masterKeyState.available) {
       this.masterKeyState.key.fill(0);
+      // Un coffre effacé refuse : une clé maîtresse nulle n'enveloppe jamais rien.
+      this.masterKeyState = { available: false, reason: 'missing' };
     }
 
     logger.info('All encryption keys cleared from memory');

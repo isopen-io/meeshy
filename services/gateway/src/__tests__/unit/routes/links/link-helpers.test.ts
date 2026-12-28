@@ -112,7 +112,7 @@ describe('createLegacyHybridRequest', () => {
     expect(result.isAnonymous).toBe(true);
     expect(result.user).toBeNull();
     expect(result.anonymousParticipant).not.toBeNull();
-    expect(result.anonymousParticipant.id).toBe('sess_abc');
+    expect(result.anonymousParticipant.id).toBe('anon_001');
     expect(result.anonymousParticipant.username).toBe('GuestUser');
     expect(result.anonymousParticipant.canSendMessages).toBe(true);
     expect(result.anonymousParticipant.canSendFiles).toBe(false);

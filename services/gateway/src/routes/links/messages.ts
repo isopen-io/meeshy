@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { logError } from '../../utils/logger';
 import { sendSuccess, sendUnauthorized, sendForbidden, sendNotFound, sendBadRequest, sendInternalError, sendError } from '../../utils/response.js';
 import { writeLinkMessageIdempotently } from './messageIdempotency';
-import { isClientMessageIdTakenError } from '../../services/messaging/clientMessageIdOwnership';
+import { isClientMessageIdTakenError, ownReplayWhere } from '../../services/messaging/clientMessageIdOwnership';
 import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes.js';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
@@ -29,7 +29,7 @@ import { settleWrittenMessage } from '../../services/messaging/writtenRegimeSett
 import type { ConversationWriteRefused } from '../../services/messaging/conversationWriteAdmission.js';
 import { sharedSendReservations } from '../../services/messaging/newcomerSendReservations.js';
 import { resolveParticipantRights } from '../../services/participantRights.js';
-import type { Prisma } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import {
   sendMessageSchema,
   sendMessageBodySchema,
@@ -71,6 +71,20 @@ function sendWriteRefusal(reply: FastifyReply, refusal: ConversationWriteRefused
 
   if (response.status === 410) return sendError(reply, 410, message, { code: response.code });
   return 'code' in response ? sendForbidden(reply, message, { code: response.code }) : sendForbidden(reply, message);
+}
+
+/**
+ * Un « pas encore » opposé au RENVOI d'un message déjà écrit ferait marquer « échoué »
+ * un message délivré : l'envoi continue, et l'écriture idempotente rend l'original.
+ * La lecture ne coûte que sur ce refus-là.
+ */
+async function refusesAnAlreadyWrittenMessage(
+  prisma: PrismaClient,
+  refusal: ConversationWriteRefused,
+  sent: { readonly conversationId: string; readonly clientMessageId: string; readonly senderId: string },
+): Promise<boolean> {
+  if (writeRefusalHttpResponse(refusal).status !== 429) return false;
+  return (await prisma.message.findFirst({ where: ownReplayWhere(sent), select: { id: true } })) !== null;
 }
 
 /**
@@ -228,6 +242,10 @@ export async function registerMessageRoutes(fastify: FastifyInstance) {
           description: 'Link expired or inactive',
           ...errorResponseSchema
         },
+        429: {
+          description: 'Mode lent actif (SLOW_MODE_ACTIVE) : l’en-tête Retry-After donne l’attente en secondes',
+          ...errorResponseSchema
+        },
         500: {
           description: 'Internal server error',
           ...errorResponseSchema
@@ -235,6 +253,10 @@ export async function registerMessageRoutes(fastify: FastifyInstance) {
       }
     }
   }, async (request: FastifyRequest, reply: FastifyReply) => {
+    // La place du mode lent que cet envoi a prise : rendue s'il n'écrit rien de neuf.
+    let releaseReservation: (() => Promise<void>) | undefined;
+    let messageWritten = false;
+
     try {
       const { identifier } = request.params as { identifier: string };
       const body = sendMessageSchema.parse(request.body);
@@ -325,6 +347,7 @@ export async function registerMessageRoutes(fastify: FastifyInstance) {
                   closedAt: true,
                   isAnnouncementChannel: true,
                   defaultWriteRole: true,
+                  slowModeSeconds: true,
                   // #11216 — ce transport contourne `saveMessage` : il lit
                   // lui-même le régime pour ne jamais écrire de clair en e2ee,
                   // et (#11381) pour sceller au repos en server/hybrid.
@@ -388,10 +411,18 @@ export async function registerMessageRoutes(fastify: FastifyInstance) {
         conversation: participantShareLink.conversation,
         conversationId: participantShareLink.conversationId,
         senderParticipantId: anonymousParticipant.id,
-        reservations: sharedSendReservations
+        reservations: sharedSendReservations,
+        sendId: body.clientMessageId
       });
       if (isConversationWriteRefused(anonymousAdmission)) {
-        return sendWriteRefusal(reply, anonymousAdmission);
+        const replay = await refusesAnAlreadyWrittenMessage(fastify.prisma, anonymousAdmission, {
+          conversationId: participantShareLink.conversationId,
+          clientMessageId: body.clientMessageId,
+          senderId: anonymousParticipant.id,
+        });
+        if (!replay) return sendWriteRefusal(reply, anonymousAdmission);
+      } else {
+        releaseReservation = anonymousAdmission.releaseReservation;
       }
 
       // `resolveParticipantRights` — jamais `permissions` brut : un hôte peut
@@ -465,6 +496,7 @@ export async function registerMessageRoutes(fastify: FastifyInstance) {
           ...linkMessageMetadata(sharedPlace)
         },
       });
+      messageWritten = !written.isDuplicate;
       const stored = written.row;
       // #14643 — admis quand la conversation était ouverte, écrit pendant son obsolescence : né effacé, diffusé à personne.
       // #26064 — la MÊME relecture voit un passage au bout en bout survenu entre l'admission et l'écriture : la ligne est
@@ -650,6 +682,10 @@ export async function registerMessageRoutes(fastify: FastifyInstance) {
       }
       logError(fastify.log, 'Send link message error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
+    } finally {
+      if (releaseReservation && !messageWritten) {
+        await releaseReservation().catch((error: unknown) => logError(fastify.log, 'Link slow-mode reservation release failed:', error));
+      }
     }
   });
 }

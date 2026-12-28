@@ -34,6 +34,7 @@ jest.mock('../../../services/EmailService', () => ({
   })),
 }));
 
+import { freshLoginAttempts } from '../../helpers/login-attempt-store';
 import { AuthService } from '../../../services/AuthService';
 import { ActivationRequiresEmailProofError } from '../../../errors/custom-errors';
 import { ACTIVATION_GRACE_EPOCH } from '../../../services/auth/account-activation';
@@ -78,7 +79,7 @@ const compte = (overrides: Record<string, unknown> = {}) => ({
 
 const service = (ligne: Record<string, unknown>, maintenant: Date = jour(30)) => {
   const update = jest.fn(async (_args: unknown) => ligne);
-  const prisma = { user: { findFirst: jest.fn(async () => ligne), update, findUnique: jest.fn(async () => ligne) } };
+  const prisma = { $runCommandRaw: freshLoginAttempts, user: { findFirst: jest.fn(async () => ligne), update, updateMany: jest.fn(async () => ({ count: 0 })), findUnique: jest.fn(async () => ligne) } };
   return { svc: new AuthService(prisma as never, 'secret-de-test', { now: () => maintenant }), update };
 };
 

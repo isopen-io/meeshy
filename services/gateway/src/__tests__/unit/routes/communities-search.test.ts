@@ -35,6 +35,7 @@ jest.mock('../../../services/PresenceVisibilityService', () => ({
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { registerSearchRoutes } from '../../../routes/communities/search';
+import { communitySearchTables, type SearchedCommunity } from '../../helpers/community-search-tables';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -83,19 +84,10 @@ function makeCommunity(overrides: any = {}) {
   return { ...mockCommunity, ...overrides };
 }
 
-function makePrisma(overrides: any = {}) {
-  return {
-    community: {
-      findMany: jest.fn<any>().mockResolvedValue([mockCommunity]),
-      count: jest.fn<any>().mockResolvedValue(1),
-      ...overrides.community,
-    },
-    communityMember: {
-      findMany: jest.fn<any>().mockResolvedValue([]),
-      ...overrides.communityMember,
-    },
-    ...overrides,
-  };
+/** `communities` : ce que la recherche trouve, membres et effectifs compris ; `community` : une table qui échoue. */
+function makePrisma(overrides: { communities?: readonly SearchedCommunity[]; community?: object } = {}) {
+  const tables = communitySearchTables(overrides.communities ?? [mockCommunity]);
+  return { ...tables, community: { ...tables.community, ...overrides.community } };
 }
 
 async function buildApp(prismaOverrides: any = {}, authenticated = true): Promise<FastifyInstance> {
@@ -181,12 +173,7 @@ describe('GET /communities/search — with results', () => {
 describe('GET /communities/search — empty results', () => {
   let app: FastifyInstance;
   beforeAll(async () => {
-    app = await buildApp({
-      community: {
-        findMany: jest.fn<any>().mockResolvedValue([]),
-        count: jest.fn<any>().mockResolvedValue(0),
-      },
-    });
+    app = await buildApp({ communities: [] });
   });
   afterAll(async () => { await app.close(); });
 
@@ -225,12 +212,7 @@ describe('GET /communities/search — creator and members reach the wire', () =>
   beforeAll(async () => {
     jest.clearAllMocks();
     mockResolveForTargets.mockResolvedValue(new Map([[MEMBER_A, VISIBLE]]));
-    app = await buildApp({
-      community: {
-        findMany: jest.fn<any>().mockResolvedValue([makeCommunity({ members: [makeMember(MEMBER_A)] })]),
-        count: jest.fn<any>().mockResolvedValue(1),
-      },
-    });
+    app = await buildApp({ communities: [makeCommunity({ members: [makeMember(MEMBER_A)] })] });
   });
   afterAll(async () => { await app.close(); });
 
@@ -262,12 +244,7 @@ async function searchWith(options: {
 }) {
   jest.clearAllMocks();
   mockResolveForTargets.mockResolvedValue(options.strict ?? new Map());
-  const app = await buildApp({
-    community: {
-      findMany: jest.fn<any>().mockResolvedValue(options.communities),
-      count: jest.fn<any>().mockResolvedValue(options.communities.length),
-    },
-  }, options.authenticated ?? true);
+  const app = await buildApp({ communities: options.communities }, options.authenticated ?? true);
   const res = await app.inject({ method: 'GET', url: '/communities/search?q=tech' });
   await app.close();
   return res;
@@ -336,11 +313,7 @@ describe('GET /communities/search — member presence gate', () => {
 
 describe('GET /communities/search — member preview freshness', () => {
   it('previews only active memberships', async () => {
-    jest.clearAllMocks();
-    const findMany = jest.fn<any>().mockResolvedValue([mockCommunity]);
-    const app = await buildApp({ community: { findMany, count: jest.fn<any>().mockResolvedValue(1) } });
-    await app.inject({ method: 'GET', url: '/communities/search?q=tech' });
-    await app.close();
-    expect(findMany.mock.calls[0][0].include.members.where).toEqual({ isActive: true });
+    const res = await searchWith({ communities: [makeCommunity({ members: [makeMember(MEMBER_A, { isActive: false }), makeMember(MEMBER_B, { isActive: true })] })] });
+    expect(res.json().data[0].members.map((member: { userId: string }) => member.userId)).toEqual([MEMBER_B]);
   });
 });

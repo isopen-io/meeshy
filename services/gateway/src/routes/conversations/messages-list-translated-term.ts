@@ -9,6 +9,7 @@
  */
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { applyPersonalHistoryHiding, type PersonalHistoryHiding } from '../../services/personalHistoryFilter';
+import { literal } from '../../utils/prisma-literal-text';
 import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
 import type { ContentExitProjection } from '@meeshy/shared/utils/content-exit-law';
 
@@ -62,16 +63,14 @@ const someTranslationMatches = (pattern: string): Expression => ({
   },
 });
 
-/** Le terme du lecteur, cherché à la lettre : un signe (« C++ », « :) ») s'y cherche comme un mot. */
-export const literally = (term: string): string => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 /** Les messages suivants, du plus récent au plus ancien, dont une traduction porte le mot et dont le contenu ne le porte pas. */
 async function candidatesFrom(
   prisma: Pick<PrismaClient, 'message'>,
   scope: { readonly conversationId: string; readonly term: string; readonly since: Date | null },
   from: { readonly at: number; readonly seen: readonly string[] },
 ): Promise<Candidate[]> {
-  const pattern = literally(scope.term);
+  // Un pipeline BRUT n'est pas échappé par le client Prisma : un signe (« C++ », « :) ») s'y cherche à la lettre.
+  const pattern = literal(scope.term);
   const rows = (await prisma.message.aggregateRaw({
     pipeline: [
       {

@@ -19,6 +19,7 @@
 
 import crypto from 'crypto';
 import { generateNumericCode } from '../utils/verification-code';
+import { claimAttempt } from '../utils/attempt-slots';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { CacheStore } from './CacheStore';
 import { SmsService } from './SmsService';
@@ -31,7 +32,9 @@ const logger = enhancedLogger.child({ module: 'PhoneTransferService' });
 
 
 const CODE_EXPIRY_MINUTES = 10;
+const MAX_CODE_RESENDS = 3;
 const MAX_CODE_ATTEMPTS = 5;
+const RESEND_COUNT_TTL_SECONDS = 3600;
 const DORMANT_ACCOUNT_THRESHOLD_DAYS = 180;
 
 // ============================================================================
@@ -61,6 +64,8 @@ export interface PhoneTransferVerifyRequest {
   transferId: string;
   code: string;
   ipAddress: string;
+  /** Le compte de la SESSION qui confirme : le seul à pouvoir recevoir le numéro. */
+  callerUserId: string;
 }
 
 export interface PhoneTransferVerifyResult {
@@ -191,10 +196,7 @@ export class PhoneTransferService {
   async initiateTransfer(request: PhoneTransferInitRequest): Promise<PhoneTransferInitResult> {
     const { phoneNumber, phoneCountryCode, newUserId, ipAddress, userAgent } = request;
 
-    logger.info('[PhoneTransfer] 📱 ======== INITIATE TRANSFER ========');
-    logger.info(`[PhoneTransfer] 📱 Phone: ${phoneNumber}`);
-    logger.info(`[PhoneTransfer] 📱 New User ID: ${newUserId}`);
-    logger.info(`[PhoneTransfer] 📱 IP: ${ipAddress}`);
+    logger.info('[PhoneTransfer] 📱 transfert demandé', { phoneNumber, newUserId, ipAddress });
 
     try {
       // 1. Find current owner
@@ -232,7 +234,6 @@ export class PhoneTransferService {
         phoneNumber,
         phoneCountryCode,
         codeHash,
-        attempts: 0,
         createdAt: Date.now(),
         ipAddress,
         userAgent,
@@ -280,11 +281,9 @@ export class PhoneTransferService {
    * Verify SMS code and complete the transfer
    */
   async verifyAndTransfer(request: PhoneTransferVerifyRequest): Promise<PhoneTransferVerifyResult> {
-    const { transferId, code, ipAddress } = request;
+    const { transferId, code, ipAddress, callerUserId } = request;
 
-    logger.info('[PhoneTransfer] ✉️ ======== VERIFY TRANSFER ========');
-    logger.info(`[PhoneTransfer] ✉️ Transfer ID: ${transferId}`);
-    logger.info(`[PhoneTransfer] ✉️ IP: ${ipAddress}`);
+    logger.info('[PhoneTransfer] ✉️ vérification du transfert', { transferId, ipAddress });
 
     try {
       // 1. Get transfer data from Redis
@@ -294,9 +293,13 @@ export class PhoneTransferService {
       }
 
       const transferData = JSON.parse(transferDataRaw);
+      if (transferData.toUserId !== callerUserId) {
+        return { success: false, error: 'transfer_expired' };
+      }
 
-      // 2. Check attempts
-      if (transferData.attempts >= MAX_CODE_ATTEMPTS) {
+      // 2. Take one attempt
+      const attempt = await this.claimCodeAttempt(transferId, transferData.codeHash);
+      if (attempt === null) {
         await this.cache.del(`phone-transfer:${transferId}`);
         return { success: false, error: 'max_attempts_exceeded' };
       }
@@ -309,17 +312,9 @@ export class PhoneTransferService {
       );
 
       if (!isValid) {
-        // Increment attempts
-        transferData.attempts += 1;
-        await this.cache.set(
-          `phone-transfer:${transferId}`,
-          JSON.stringify(transferData),
-          CODE_EXPIRY_MINUTES * 60
-        );
-
         await this.logSecurityEvent(transferData.toUserId, 'PHONE_TRANSFER_CODE_FAILED', 'MEDIUM', {
           transferId,
-          attempt: transferData.attempts,
+          attempt,
           ipAddress,
         });
 
@@ -422,10 +417,10 @@ export class PhoneTransferService {
 
       // 2. Rate limit resend (1 per 60 seconds)
       const resendKey = `ratelimit:phone-transfer:resend:${transferId}`;
-      const lastResend = await this.cache.get(resendKey);
-      if (lastResend) {
-        return { success: false, error: 'rate_limited' };
-      }
+      if (!(await this.cache.setnx(resendKey, '1', 60))) return { success: false, error: 'rate_limited' };
+
+      const resend = await claimAttempt(this.cache, `ratelimit:phone-transfer:resends:${transferId}`, MAX_CODE_RESENDS, RESEND_COUNT_TTL_SECONDS);
+      if (resend === null) return { success: false, error: 'rate_limited' };
 
       // 3. Generate new code
       const code = this.generateCode();
@@ -433,7 +428,6 @@ export class PhoneTransferService {
 
       // 4. Update transfer data
       transferData.codeHash = codeHash;
-      transferData.attempts = 0;
       await this.cache.set(
         `phone-transfer:${transferId}`,
         JSON.stringify(transferData),
@@ -447,11 +441,9 @@ export class PhoneTransferService {
       );
 
       if (!smsResult.success) {
+        await this.cache.del(resendKey);
         return { success: false, error: 'sms_send_failed' };
       }
-
-      // 6. Set resend rate limit
-      await this.cache.set(resendKey, '1', 60);
 
       await this.logSecurityEvent(transferData.toUserId, 'PHONE_TRANSFER_CODE_RESENT', 'LOW', {
         transferId,
@@ -478,10 +470,7 @@ export class PhoneTransferService {
   ): Promise<PhoneTransferForRegistrationInitResult> {
     const { phoneNumber, phoneCountryCode, pendingUsername, pendingEmail, ipAddress, userAgent } = request;
 
-    logger.info('[PhoneTransfer] 📱 ======== INITIATE REGISTRATION TRANSFER ========');
-    logger.info(`[PhoneTransfer] 📱 Phone: ${phoneNumber}`);
-    logger.info(`[PhoneTransfer] 📱 Pending Username: ${pendingUsername}`);
-    logger.info(`[PhoneTransfer] 📱 IP: ${ipAddress}`);
+    logger.info('[PhoneTransfer] 📱 transfert demandé à l\'inscription', { phoneNumber, username: pendingUsername, ipAddress });
 
     try {
       // 1. Find current owner
@@ -519,7 +508,6 @@ export class PhoneTransferService {
         pendingUsername,
         pendingEmail,
         codeHash,
-        attempts: 0,
         verified: false,
         createdAt: Date.now(),
         ipAddress,
@@ -569,9 +557,7 @@ export class PhoneTransferService {
   ): Promise<PhoneTransferVerifyForRegistrationResult> {
     const { transferId, code, ipAddress } = request;
 
-    logger.info('[PhoneTransfer] ✉️ ======== VERIFY REGISTRATION TRANSFER ========');
-    logger.info(`✉️ Transfer ID transferId=${transferId}`);
-    logger.info(`✉️ IP ipAddress=${ipAddress}`);
+    logger.info('[PhoneTransfer] ✉️ vérification du transfert à l\'inscription', { transferId, ipAddress });
 
     try {
       // 1. Get transfer data from Redis
@@ -587,8 +573,8 @@ export class PhoneTransferService {
         return { success: false, error: 'invalid_transfer_type' };
       }
 
-      // 3. Check attempts
-      if (transferData.attempts >= MAX_CODE_ATTEMPTS) {
+      // 3. Take one attempt
+      if ((await this.claimCodeAttempt(transferId, transferData.codeHash)) === null) {
         await this.cache.del(`phone-transfer:${transferId}`);
         return { success: false, error: 'max_attempts_exceeded' };
       }
@@ -601,14 +587,6 @@ export class PhoneTransferService {
       );
 
       if (!isValid) {
-        // Increment attempts
-        transferData.attempts += 1;
-        await this.cache.set(
-          `phone-transfer:${transferId}`,
-          JSON.stringify(transferData),
-          CODE_EXPIRY_MINUTES * 60
-        );
-
         return { success: false, error: 'invalid_code' };
       }
 
@@ -796,6 +774,10 @@ export class PhoneTransferService {
   // ============================================================================
   // Helper Methods
   // ============================================================================
+
+  private claimCodeAttempt(transferId: string, codeHash: string): Promise<number | null> {
+    return claimAttempt(this.cache, `phone-transfer-attempt:${transferId}:${codeHash.slice(0, 12)}`, MAX_CODE_ATTEMPTS, CODE_EXPIRY_MINUTES * 60);
+  }
 
   private generateCode(): string {
     // Cryptographically secure 6-digit code (CWE-338) — single source of truth.

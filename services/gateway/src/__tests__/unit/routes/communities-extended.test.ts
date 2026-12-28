@@ -95,6 +95,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
         user: { id: OTHER_USER_ID, username: 'bob', displayName: 'Bob', avatar: null, isOnline: false },
       }),
       update: jest.fn<any>().mockResolvedValue({ id: MEMBER_ID, role: 'moderator', user: { id: OTHER_USER_ID, username: 'bob' } }),
+      updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
       delete: jest.fn<any>().mockResolvedValue({}),
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
       count: jest.fn<any>().mockResolvedValue(1),
@@ -105,6 +106,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
     user: {
       findFirst: jest.fn<any>(async ({ where }: any) => (where?.OR ? null : { id: OTHER_USER_ID })),
       findUnique: jest.fn<any>().mockResolvedValue({ id: OTHER_USER_ID }),
+      findMany: jest.fn<any>().mockResolvedValue([]),
     },
     ...overrides,
   } as any;
@@ -823,7 +825,7 @@ describe('POST /communities/:id/leave — not a member (line 1896)', () => {
   beforeAll(async () => {
     const prisma = makePrisma();
     prisma.community.findFirst.mockResolvedValue({ id: COMM_ID, createdBy: OTHER_USER_ID });
-    prisma.communityMember.deleteMany.mockResolvedValue({ count: 0 });
+    prisma.communityMember.updateMany.mockResolvedValue({ count: 0 });
     ({ app } = await buildAuthApp(prisma));
   });
   afterAll(async () => { await app.close(); });

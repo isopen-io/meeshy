@@ -34,7 +34,7 @@ describeWithMongod('l’état de livraison du résumé quotidien, sur un MongoDB
     mongo = await startReplicaSet();
     prisma = realPrisma(mongo.url('digest'));
     for (const [n, who] of [ANA, BOB].entries()) {
-      await prisma.user.create({ data: { id: who, username: `u${n}`, email: `u${n}@example.org`, password: 'x', firstName: 'A', lastName: 'B' } });
+      await prisma.user.create({ data: { id: who, username: `u${n}`, email: `u${n}@example.org`, password: 'x', firstName: 'A', lastName: 'B', emailVerifiedAt: new Date(0) } });
     }
     const { delivery: _absent, ...sansEtat } = row(3, ANA);
     await prisma.$runCommandRaw({ insert: 'Notification', documents: [
@@ -91,7 +91,7 @@ describeWithMongod('l’état de livraison du résumé quotidien, sur un MongoDB
 
   it('plusieurs pages de notifications nées au même instant : chacune comptée une fois, toutes marquées', async () => {
     const CHO = id(3);
-    await prisma.user.create({ data: { id: CHO, username: 'u2', email: 'u2@example.org', password: 'x', firstName: 'A', lastName: 'B' } });
+    await prisma.user.create({ data: { id: CHO, username: 'u2', email: 'u2@example.org', password: 'x', firstName: 'A', lastName: 'B', emailVerifiedAt: new Date(0) } });
     await prisma.$runCommandRaw({ insert: 'Notification', documents: Array.from({ length: 257 }, (_, n) => row(1_000 + n, CHO, { createdAt: at(0) })) });
     const counts: number[] = [];
     const job = new NotificationDigestJob(

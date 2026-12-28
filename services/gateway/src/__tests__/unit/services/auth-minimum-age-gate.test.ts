@@ -29,6 +29,7 @@ jest.mock('../../../services/EmailService', () => ({
   EmailService: jest.fn().mockImplementation(() => ({ sendEmailVerification: jest.fn(async () => ({ success: true })) })),
 }));
 
+import { freshLoginAttempts } from '../../helpers/login-attempt-store';
 import { AuthService } from '../../../services/AuthService';
 import { AgeBelowMinimumError, AuthenticationError, SessionLimitReachedError } from '../../../errors/custom-errors';
 import { assertAccountIsAPerson, assertAccountMeetsMinimumAge } from '../../../services/auth/minimum-age-gate';
@@ -73,7 +74,7 @@ const account = (birthDate: Date | null) => ({
 
 const service = (row: ReturnType<typeof account>) => {
   const update = jest.fn(async (_args: unknown) => row);
-  const prisma = { user: { findFirst: jest.fn(async () => row), findUnique: jest.fn(async () => row), update } };
+  const prisma = { $runCommandRaw: freshLoginAttempts, user: { findFirst: jest.fn(async () => row), findUnique: jest.fn(async () => row), update } };
   return { svc: new AuthService(prisma as never, 'secret', { now: () => NOW }), update };
 };
 
