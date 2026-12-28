@@ -639,6 +639,9 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
         .animation(revealAnimation, value: thumbnailImage != nil)
         .task(id: ProgressiveImageLoadID(url: thumbnailUrl, reloadToken: reloadToken)) {
             guard fullImage == nil else { return }
+            if thumbnailMayWait {
+                guard await cancellableSleep(for: ProgressiveThumbnailRule.grace), fullImage == nil else { return }
+            }
             await loadThumbnail()
         }
         .task(id: ProgressiveImageLoadID(url: fullUrl, reloadToken: reloadToken)) {
@@ -690,6 +693,24 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
         urlString.hasPrefix("file://")
     }
 
+    /// La question du réseau pour UNE adresse résolue, la même pour la vignette et le plein format.
+    private func isWithheld(_ resolved: String) -> Bool {
+        MediaFetchGate.shouldSkipNetworkFetch(
+            autoLoad: autoLoad,
+            isLocalFileURL: ProgressiveCachedImage.isLocalFileURL(resolved),
+            hasLocalCacheHit: LocalImagePresence.isOnDevice(resolvedURL: resolved),
+            policyAllowsAutoLoad: MediaDownloadPolicy.shouldAutoLoadImage(byteSize: byteSize)
+        )
+    }
+
+    private var thumbnailMayWait: Bool {
+        ProgressiveThumbnailRule.waitsForFullImage(
+            hasThumbHash: thumbHashImage != nil,
+            hasFullUrl: !(fullUrl ?? "").isEmpty,
+            fullImageIsWithheld: isWithheld(fullUrl.flatMap { MeeshyConfig.resolveMediaURL($0)?.absoluteString } ?? fullUrl ?? "")
+        )
+    }
+
     private func loadThumbnail() async {
         thumbnailDeferredByPolicy = false
         thumbnailFailed = false
@@ -702,12 +723,7 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
         // download trigger. `file://` URLs and on-disk hits bypass the gate:
         // they are zero-network reads. `autoLoad` also bypasses the gate so
         // Feed/Posts/Stories don't leave the thumbHash visible indefinitely.
-        if MediaFetchGate.shouldSkipNetworkFetch(
-            autoLoad: autoLoad,
-            isLocalFileURL: ProgressiveCachedImage.isLocalFileURL(resolved),
-            hasLocalCacheHit: LocalImagePresence.isOnDevice(resolvedURL: resolved),
-            policyAllowsAutoLoad: MediaDownloadPolicy.shouldAutoLoadImage(byteSize: byteSize)
-        ) {
+        if isWithheld(resolved) {
             thumbnailDeferredByPolicy = true
             return
         }
@@ -742,12 +758,7 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
         // trigger an explicit download. `file://` URLs and on-disk hits
         // bypass the gate: they are zero-network reads. `autoLoad` also
         // bypasses the gate (Feed/Posts/Stories want eager display).
-        if MediaFetchGate.shouldSkipNetworkFetch(
-            autoLoad: autoLoad,
-            isLocalFileURL: ProgressiveCachedImage.isLocalFileURL(resolved),
-            hasLocalCacheHit: LocalImagePresence.isOnDevice(resolvedURL: resolved),
-            policyAllowsAutoLoad: MediaDownloadPolicy.shouldAutoLoadImage(byteSize: byteSize)
-        ) {
+        if isWithheld(resolved) {
             fetchDeferredByPolicy = true
             return
         }
@@ -760,6 +771,17 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
         }
         withAnimation(revealAnimation) { fullImage = loaded }
         onFullImageLoaded?()
+    }
+}
+
+/// LA VIGNETTE NE PART QUE SI ELLE SERT (#26656). L'empreinte (`thumbHash`) tient déjà la place : une photo légère arrive
+/// avant la fin du délai, et sa vignette n'aurait été qu'un second aller. Sans empreinte, ou quand la politique retient le
+/// plein format, la vignette EST l'image et part tout de suite.
+nonisolated enum ProgressiveThumbnailRule {
+    static let grace: Duration = .milliseconds(400)
+
+    static func waitsForFullImage(hasThumbHash: Bool, hasFullUrl: Bool, fullImageIsWithheld: @autoclosure () -> Bool) -> Bool {
+        hasThumbHash && hasFullUrl && !fullImageIsWithheld()
     }
 }
 

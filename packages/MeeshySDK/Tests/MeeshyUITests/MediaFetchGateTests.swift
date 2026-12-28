@@ -10,6 +10,38 @@ import XCTest
 /// hosting.
 final class MediaFetchGateTests: XCTestCase {
 
+    // MARK: - #26656 — la vignette ne part que si elle sert
+
+    func test_thumbnail_withAThumbHash_waitsForTheFullImage() {
+        XCTAssertTrue(ProgressiveThumbnailRule.waitsForFullImage(
+            hasThumbHash: true, hasFullUrl: true, fullImageIsWithheld: false
+        ))
+    }
+
+    func test_thumbnail_leavesAtOnce_whenNothingElseWouldShow() {
+        XCTAssertFalse(ProgressiveThumbnailRule.waitsForFullImage(
+            hasThumbHash: false, hasFullUrl: true, fullImageIsWithheld: false
+        ), "sans empreinte, la vignette est la première image")
+        XCTAssertFalse(ProgressiveThumbnailRule.waitsForFullImage(
+            hasThumbHash: true, hasFullUrl: false, fullImageIsWithheld: false
+        ), "sans plein format, la vignette est l'image")
+        XCTAssertFalse(ProgressiveThumbnailRule.waitsForFullImage(
+            hasThumbHash: true, hasFullUrl: true, fullImageIsWithheld: true
+        ), "plein format retenu par la politique : la vignette est l'image")
+    }
+
+    /// La règle gouverne bien la vue : l'attente précède la demande de la vignette, et l'image déjà là l'annule.
+    func test_theView_waitsBeforeAskingTheThumbnail() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/MeeshyUI/Primitives/CachedAsyncImage.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        let wait = try XCTUnwrap(source.range(of: "cancellableSleep(for: ProgressiveThumbnailRule.grace), fullImage == nil"))
+        let ask = try XCTUnwrap(source.range(of: "await loadThumbnail()"))
+        XCTAssertTrue(source.contains("if thumbnailMayWait {"))
+        XCTAssertLessThan(wait.lowerBound, ask.lowerBound)
+    }
+
     func test_shouldSkipNetworkFetch_autoLoadTrue_neverSkips() {
         XCTAssertFalse(MediaFetchGate.shouldSkipNetworkFetch(
             autoLoad: true, isLocalFileURL: false, hasLocalCacheHit: false, policyAllowsAutoLoad: false
