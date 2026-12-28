@@ -38,7 +38,9 @@ export type KernelDepositJob = {
   readonly body: KernelDepositCreateBody;
   readonly sealPart: (index: number) => Promise<Bytes>;
   /** La validation va partir. Lève si elle ne le doit plus : le portillon d'un message se relit ici (#26055). */
-  readonly validates: () => void;
+  readonly validates: (itemId: string) => void;
+  /** La passerelle vient de dire où en est l'élément. */
+  readonly started?: (ticket: KernelDepositTicket) => void;
 };
 
 /**
@@ -48,8 +50,10 @@ export type KernelDepositJob = {
  * `signal` arrête l'envoi et abandonne la ligne. Il n'interrompt ni la création ni la validation : une ligne créée sans
  * réponse lue ne pourrait plus être abandonnée, et une validation partie a pu garder l'élément. Le compte, lui, est tenu par
  * le transport : sous un autre, plus rien ne part, pas même un abandon.
+ *
+ * `true` : un essai précédent l'avait déjà gardé, sans qu'on le sache.
  */
-export async function sendDeposit(service: KernelDepositSending, job: KernelDepositJob, signal: AbortSignal): Promise<void> {
+export async function sendDeposit(service: KernelDepositSending, job: KernelDepositJob, signal: AbortSignal): Promise<boolean> {
   const check = (): void => {
     if (signal.aborted) throw new KernelDepositStopped();
   };
@@ -62,7 +66,7 @@ export async function sendDeposit(service: KernelDepositSending, job: KernelDepo
         await service.uploadPart(id, index, part, token, signal);
       }
       check();
-      job.validates();
+      job.validates(id);
     } catch (error) {
       const isRefused = error instanceof KernelMessageRefused;
       if (!signal.aborted && !isRefused) throw error;
@@ -75,10 +79,12 @@ export async function sendDeposit(service: KernelDepositSending, job: KernelDepo
   for (let mayRenew = true; ; mayRenew = false) {
     check();
     const ticket: KernelDepositTicket = await service.start(job.body);
-    if (ticket.isKept) return;
+    job.started?.(ticket);
+    if (ticket.isKept) return true;
     if (ticket.token === null) throw new KernelRefused({ kind: 'invalid' });
     try {
-      return await finish(ticket.id, ticket.token);
+      await finish(ticket.id, ticket.token);
+      return false;
     } catch (error) {
       if (!mayRenew || !(error instanceof KernelRefused) || error.refusal.kind !== 'deposit-token-invalid') throw error;
     }

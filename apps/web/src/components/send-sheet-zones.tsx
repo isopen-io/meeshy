@@ -144,8 +144,9 @@ export function OverLimitBanner({ text, trimLabel, onTrim }: { readonly text: st
 export type ActionButton = {
   readonly id: string;
   readonly label: string;
-  readonly glyph: 'copy' | 'share' | 'studio' | 'save';
+  readonly glyph: 'copy' | 'share' | 'studio' | 'save' | 'keep';
   readonly onPress: () => void;
+  readonly busy?: boolean;
   /** « Partager » hors Meeshy (#21307) : un bouton PLEIN, bien visible, en tête. */
   readonly prominent?: boolean;
 };
@@ -155,6 +156,7 @@ const ACTION_GLYPH = {
   share: SEND_SHEET_GLYPHS.shareNetwork,
   studio: SEND_SHEET_GLYPHS.article,
   save: SEND_SHEET_GLYPHS.downloadSimple,
+  keep: SEND_SHEET_GLYPHS.lockSimple,
 } as const;
 
 /**
@@ -208,7 +210,7 @@ export function ActionsZone({
             );
           })}
           {actions.map((action) => (
-            <button key={action.id} type="button" disabled={disabled} data-send-action={action.id} onClick={action.onPress} className={action.prominent === true ? BUTTON.primary : BUTTON.secondary}>
+            <button key={action.id} type="button" disabled={disabled || action.busy === true} aria-busy={action.busy === true ? true : undefined} data-send-action={action.id} onClick={action.onPress} className={action.prominent === true ? BUTTON.primary : BUTTON.secondary} style={{ paddingInline: 16 }}>
               <GlyphSvg glyph={ACTION_GLYPH[action.glyph]} size={GLYPH_SIZE.md} />
               {action.label}
             </button>

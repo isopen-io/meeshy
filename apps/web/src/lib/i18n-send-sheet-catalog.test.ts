@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { catalogPlaceholders } from './i18n-catalog';
 import { loadSendSheetCatalog, translateSendSheet, type SendSheetCatalog } from './i18n-send-sheet-catalog';
@@ -50,6 +53,42 @@ describe('chaque langue porte toutes les clés du français, et rien d’autre',
       }
     }
   });
+});
+
+/** Chaque mot que les deux feuilles portent, et sa clé dans le catalogue d'iOS. */
+const IOS_WORDS: Readonly<Partial<Record<keyof SendSheetCatalog, string>>> = {
+  'sendSheet.title.send': 'share.sheet.title.send',
+  'sendSheet.sendCount': 'share.sheet.button.send',
+  'sendSheet.sendTo': 'share.sheet.button.a11y',
+  'sendSheet.moreOptions': 'share.sheet.action.share-out',
+  'sendSheet.action.save': 'share.sheet.action.save',
+  'sendSheet.copyLink': 'share.sheet.action.copy-link',
+  'sendSheet.action.copyText': 'share.sheet.action.copy-text',
+  'sendSheet.compose': 'share.sheet.studio',
+  'sendSheet.section.whatLeaves': 'share.sheet.content',
+  'sendSheet.section.publish': 'forward.publish-section',
+  'sendSheet.publish.story': 'forward.publish-story',
+  'sendSheet.publish.post': 'share.sheet.publish.feed',
+  'sendSheet.publish.reel': 'share.sheet.publish.reel',
+  'sendSheet.search.label': 'share.sheet.search',
+  'sendSheet.search.placeholder': 'share.sheet.search',
+  'sendSheet.section.conversations': 'share.sheet.section.conversations',
+  'sendSheet.section.people': 'share.sheet.section.people',
+  'sendSheet.section.communities': 'share.sheet.section.communities',
+  'sendSheet.caption.placeholder': 'share.sheet.caption',
+  'sendSheet.grouping.together': 'share.sheet.grouping.together',
+  'sendSheet.grouping.separate': 'share.sheet.grouping.separately',
+};
+
+type IosCatalog = { readonly strings: Readonly<Record<string, { readonly localizations: Readonly<Record<string, { readonly stringUnit: { readonly value: string } }>> }>> };
+
+test('la feuille dit les mots de celle de l’iPhone, à la lettre (#25205)', async () => {
+  const ios = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../ios/Meeshy/Localizable.xcstrings'), 'utf8')) as IosCatalog;
+  for (const [language, catalog] of await loadAll()) {
+    const word = (key: string): string | undefined => ios.strings[key]?.localizations[language === 'pt' ? 'pt-BR' : language]?.stringUnit.value.replace('%d', '{count}');
+    const keys = Object.keys(IOS_WORDS) as readonly (keyof typeof IOS_WORDS)[];
+    expect({ language, words: keys.map((key) => [key, catalog[key]]) }).toEqual({ language, words: keys.map((key) => [key, word(IOS_WORDS[key] ?? '')]) });
+  }
 });
 
 describe('translateSendSheet', () => {

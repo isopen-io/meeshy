@@ -266,6 +266,14 @@ describe('portailDe — la feuille de partage dans la coque Android (#7710)', ()
     return { coque, appels };
   }
 
+  test('un texte sans adresse part sans adresse : vide, le navigateur y mettrait celle de la page (#25346)', async () => {
+    const vues: unknown[] = [];
+    const { share } = portailDe({ nav: { share: async (d: unknown) => void vues.push(d) }, coque: undefined });
+    await share?.({ title: '', text: 'Rendez-vous à 8 h', url: '' });
+    await share?.({ title: '', text: '', url: 'https://meeshy.me/p/1' });
+    expect(vues).toEqual([{ title: '', text: 'Rendez-vous à 8 h' }, { title: '', text: '', url: 'https://meeshy.me/p/1' }]);
+  });
+
   test('navigator.share présent : c’est lui qui ouvre la feuille, jamais le pont', async () => {
     const vues: unknown[] = [];
     const { coque, appels } = coqueAvec(['MeeshyShare']);

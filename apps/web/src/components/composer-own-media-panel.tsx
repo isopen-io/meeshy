@@ -25,6 +25,8 @@ export type OwnMediaPanelProps = OwnPageProps & {
   readonly canBrowse: boolean;
   /** Rend les portes du panneau d'ajout. */
   readonly onBack: () => void;
+  /** Replie tout le panneau : on part lire une conversation. */
+  readonly onClose: () => void;
 };
 
 const FILTER_NAMES: Readonly<Record<SpaceFilter, KernelKey>> = {
@@ -105,7 +107,7 @@ const TABS: readonly { readonly id: Tab; readonly title: string; readonly marker
 ];
 
 /** Ce que j'ai déjà dans Meeshy, sous la barre de saisie : le panneau reste ouvert pendant qu'on choisit. */
-export default function OwnMediaPanel({ text, links, message, canBrowse, onBack, ...page }: OwnMediaPanelProps) {
+export default function OwnMediaPanel({ text, links, message, canBrowse, onBack, onClose, ...page }: OwnMediaPanelProps) {
   const { Page } = page.deps.kernel;
   const hasKernel = useKernelOffered(page.deps.kernel);
   const [chosen, setChosen] = useState<Tab>('meeshy');
@@ -121,7 +123,14 @@ export default function OwnMediaPanel({ text, links, message, canBrowse, onBack,
         <div ref={body} tabIndex={-1} {...named} aria-label={title} data-own-body className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 ${QUIET_FOCUS}`}>
           {shown === 'kernel' ? (
             <Suspense fallback={null}>
-              <Page {...page} onExit={() => setChosen('meeshy')} />
+              <Page
+                {...page}
+                onExit={() => setChosen('meeshy')}
+                onOpenConversation={(place) => {
+                  onClose();
+                  page.deps.kernel.openConversation(place);
+                }}
+              />
             </Suspense>
           ) : (
             <MeeshyPage {...page} links={links} message={message} canBrowse={canBrowse} canKeep={hasKernel} />

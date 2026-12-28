@@ -9,8 +9,8 @@ import { encodeManifest, KernelManifestTooLarge, type KernelManifest } from './k
 
 /**
  * EST-CE DÉJÀ GARDÉ ? (#26489) — cherché dans les lignes déchiffrées d'un dossier, Kernel ouvert avec le code : la
- * passerelle n'en sait rien. Une ligne peut survivre à ses octets, effacés depuis la première part : gardée avec le code,
- * elle ne se croit qu'une fois cette part rouverte. Qui ajoute sans code ne s'authentifie pas, et un média d'avant n'a pas
+ * passerelle n'en sait rien. Une ligne peut survivre à ses octets, effacés un à un ou perdus en route : gardée avec le
+ * code, elle ne se croit qu'une fois sa première et sa dernière part rouvertes. Qui ajoute sans code ne s'authentifie pas, et un média d'avant n'a pas
  * de marque : ceux-là se relisent en entier et se comparent. Un écart, un doute, un échec : on garde à côté.
  */
 export type KernelLookup = {
@@ -20,8 +20,9 @@ export type KernelLookup = {
   readonly find: () => Promise<string | null>;
 };
 
-/** L'empreinte du contenu d'une ligne, relu, ou de ses `upTo` premières parts ; `null` s'il ne se lit pas. */
-type Reread = (entry: KernelEntry, upTo?: number) => Promise<string | null>;
+export type KernelEdge = 'first' | 'last';
+/** L'empreinte du contenu d'une ligne, relu, ou d'une seule de ses parts ; `null` s'il ne se lit pas. */
+type Reread = (entry: KernelEntry, edge?: KernelEdge) => Promise<string | null>;
 type Line = { readonly entry: KernelEntry; readonly json: string };
 /** Ce que dit une ligne sans relire son contenu. `unproven` : il faut le relire. */
 type Glance = 'same' | 'other' | 'unproven';
@@ -37,23 +38,28 @@ const objectIn = ({ entry: { row }, json }: Line, contentDigest?: string): strin
 
 const roomFor = (read: number): number => Math.floor(COMPARED_UP_TO / Math.max(read, LEAST_READ));
 
+const edgesOf = (size: number): readonly KernelEdge[] => (partCount(size) > 1 ? ['first', 'last'] : ['first']);
+
 type Search = {
   readonly size: number;
   readonly glance: (line: Line) => Glance;
-  /** `digest` : celle de la première part. */
-  readonly startsSame: (digest: string) => boolean;
+  /** `digest` : celle de cette part. */
+  readonly isSamePart: (digest: string, edge: KernelEdge) => boolean;
   readonly isCopy: (line: Line, digest: string) => boolean;
   readonly reread: Reread;
 };
 
-function lookup({ size, glance, startsSame, isCopy, reread }: Search): KernelLookup {
+function lookup({ size, glance, isSamePart, isCopy, reread }: Search): KernelLookup {
   let same: readonly Line[] = [];
   let unproven: readonly Line[] = [];
   const stands = async ({ entry }: Line): Promise<boolean> => {
-    const start = await reread(entry, 1);
-    return start !== null && startsSame(start);
+    for (const edge of edgesOf(entry.manifest.plainSize)) {
+      const digest = await reread(entry, edge);
+      if (digest === null || !isSamePart(digest, edge)) return false;
+    }
+    return true;
   };
-  /** D'un gros contenu, la première part a pu partir pendant qu'on lisait les autres. */
+  /** D'un gros contenu, une part déjà lue a pu partir pendant qu'on lisait les autres. */
   const isRead = async (line: Line): Promise<boolean> => {
     const digest = await reread(line.entry);
     return digest !== null && isCopy(line, digest) && (line.entry.row.partCount === 1 || (await stands(line)));
@@ -62,7 +68,7 @@ function lookup({ size, glance, startsSame, isCopy, reread }: Search): KernelLoo
     see(entry, json) {
       const line = { entry, json };
       const seen = glance(line);
-      if (seen === 'same' && same.length < roomFor(Math.min(size, KERNEL_LIMITS.plainPartBytes))) same = [...same, line];
+      if (seen === 'same' && same.length < roomFor(Math.min(size, edgesOf(size).length * KERNEL_LIMITS.plainPartBytes))) same = [...same, line];
       if (seen === 'unproven' && unproven.length < roomFor(size)) unproven = [...unproven, line];
     },
     async find() {
@@ -101,14 +107,14 @@ function keptLookup({ manifest, contentDigest, isSameObject }: KeptSearch, rerea
       return saysTheSame(line) ? 'unproven' : 'other';
     },
     // Le contenu d'un lien n'est qu'un bourrage, celui d'un message change avec lui : il suffit qu'il s'ouvre.
-    startsSame: () => true,
+    isSamePart: () => true,
     isCopy: (_, digest) => digest === contentDigest,
     reread,
   });
 }
 
 /** Le même contenu à l'octet près, dans le même dossier, quel que soit son nom. */
-function mediaLookup({ object, plainSize, mimeType }: KernelManifest & { readonly object: string }, start: string, reread: Reread): KernelLookup {
+function mediaLookup({ object, plainSize, mimeType }: KernelManifest & { readonly object: string }, edges: Readonly<Record<KernelEdge, string>>, reread: Reread): KernelLookup {
   return lookup({
     size: plainSize,
     glance(line) {
@@ -118,7 +124,7 @@ function mediaLookup({ object, plainSize, mimeType }: KernelManifest & { readonl
       if (marked !== null) return marked === object ? 'same' : 'other';
       return manifest.mimeType === mimeType ? 'unproven' : 'other';
     },
-    startsSame: (digest) => digest === start,
+    isSamePart: (digest, edge) => digest === edges[edge],
     isCopy: (line, digest) => objectIn(line, digest) === object,
     reread,
   });
@@ -169,6 +175,6 @@ export async function identified(incoming: KernelIncoming, addedAtMs: number, ch
     return { manifest: markedWith(manifest, object), contentDigest, lookup: (reread) => keptLookup({ manifest, contentDigest, isSameObject }, reread) };
   }
   const marked = { ...manifest, object };
-  const start = await kernelContentDigest(digests.slice(0, 1));
-  return { manifest: marked, contentDigest, lookup: (reread) => mediaLookup(marked, start, reread) };
+  const edges = { first: await kernelContentDigest(digests.slice(0, 1)), last: await kernelContentDigest(digests.slice(-1)) };
+  return { manifest: marked, contentDigest, lookup: (reread) => mediaLookup(marked, edges, reread) };
 }

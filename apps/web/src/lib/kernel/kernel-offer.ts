@@ -76,8 +76,11 @@ const registeredAccount = (): string | null => {
 /** Un média, un message entier (#26055), ou le lien d'une publication ou d'une communauté (#26059). `pieceOnly` : ce média vient d'un message, qui ne part pas avec lui ; la feuille le dit (#26551). */
 export type KernelKeepRequest = { readonly media: SavableMedia; readonly pieceOnly?: true } | { readonly message: KernelKeptSource } | { readonly link: KernelLinkTarget; readonly title: string };
 
+/** Ce qu'une autre app a partagé (#26192) : ses fichiers, et le texte ou le lien qui les accompagne. */
+export type KernelSharedRequest = { readonly files: readonly File[]; readonly text?: string };
+
 /** Ouvre la feuille « Ajouter au Kernel ». Le compte se relève AU GESTE : un compte changé pendant le chargement n'en reçoit rien. */
-export const keepInKernel = async (asked: KernelKeepRequest): Promise<void> => {
+export const keepInKernel = async (asked: KernelKeepRequest | KernelSharedRequest): Promise<void> => {
   const owner = registeredAccount();
   const { openKernelKeep } = await import('@/components/kernel/kernel-keep-door');
   await openKernelKeep(asked, owner);
@@ -98,6 +101,6 @@ const offer = createKernelOffer({
 export const kernelOffer = {
   ...offer,
   /** Le geste d'un menu : la feuille s'ouvre, ou l'écran dit qu'on est hors ligne. */
-  keep: (asked: KernelKeepRequest, announce: (message: string) => void): void =>
+  keep: (asked: KernelKeepRequest | KernelSharedRequest, announce: (message: string) => void): void =>
     void keepInKernel(asked).catch(() => announce(translate(currentInterfaceLanguage(), 'media.viewer.offline'))),
 };

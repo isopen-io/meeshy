@@ -39,7 +39,7 @@ async function panel(options: { readonly hasKernel?: boolean; readonly keepsLink
   const asked: string[] = [];
   const joined: { readonly files: readonly File[]; readonly key: string | undefined }[] = [];
   const left: string[] = [];
-  const seen = { backs: 0 };
+  const seen = { backs: 0, went: [] as string[] };
   const kept: KernelKeepRequest[] = [];
   const deps: OwnMediaDeps = {
     client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
@@ -51,12 +51,12 @@ async function panel(options: { readonly hasKernel?: boolean; readonly keepsLink
       },
     },
     fetchPiece: options.fetchPiece ?? (async (media) => ({ status: 'ready', blob: new Blob(['octets'], { type: 'image/jpeg' }), fileName: media.originalName })),
-    kernel: { isOffered: () => options.hasKernel === true, keepsLinks: () => options.keepsLinks !== false, prepare: async () => undefined, keep: async (request) => void kept.push(request), Page: ({ onExit }) => <button type="button" data-page onClick={onExit} /> },
+    kernel: { isOffered: () => options.hasKernel === true, keepsLinks: () => options.keepsLinks !== false, prepare: async () => undefined, keep: async (request) => void kept.push(request), openConversation: ({ messageId }) => void seen.went.push(`ouvre ${messageId}`), Page: ({ onExit, onOpenConversation }) => <><button type="button" data-page onClick={onExit} /><button type="button" data-page-open onClick={() => onOpenConversation({ conversationId: 'c-1', messageId: 'm-1' })} /></> },
   };
   deps.client.mount();
   mounted.push(deps.client);
   const host = await mounter.mount(
-    <OwnMediaPanel deps={deps} text={kernelTextOf('fr')} links={options.links ?? null} canBrowse={options.canBrowse ?? true} message={options.message ?? { text: '', onText: () => undefined }} attached={options.attached ?? []} onJoin={(files, markOf) => void joined.push({ files, key: files[0] === undefined ? undefined : markOf(files[0]).sourceKey })} onLeave={(key) => void left.push(key)} onBack={() => void (seen.backs += 1)} />,
+    <OwnMediaPanel deps={deps} text={kernelTextOf('fr')} links={options.links ?? null} canBrowse={options.canBrowse ?? true} message={options.message ?? { text: '', onText: () => undefined }} attached={options.attached ?? []} onJoin={(files, markOf) => void joined.push({ files, key: files[0] === undefined ? undefined : markOf(files[0]).sourceKey })} onLeave={(key) => void left.push(key)} onBack={() => void (seen.backs += 1)} onClose={() => void seen.went.push('replié')} />,
   );
   const until = async (fact: string, holds: () => boolean): Promise<void> => {
     for (let turn = 0; turn < 200 && !holds(); turn += 1) await act(() => settle(5));
@@ -124,6 +124,13 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
     expect(s.host.querySelector('[data-space-filter]')).toBeNull();
     await s.press('[data-page]');
     expect([s.host.querySelector('[data-page]'), s.host.querySelector('[data-space-filter]') === null]).toEqual([null, false]);
+  });
+
+  test('« Voir dans la conversation » replie le panneau, puis ouvre la conversation sur le message (#26055)', async () => {
+    const s = await panel({ hasKernel: true });
+    await s.press('[data-own-tab="kernel"]');
+    await s.press('[data-page-open]');
+    expect(s.seen.went).toEqual(['replié', 'ouvre m-1']);
   });
 
   test('l’appui long garde le lien de la publication ; jamais la story d’un autre, ni sans Kernel qui prend les liens (#26059)', async () => {

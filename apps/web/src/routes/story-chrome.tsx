@@ -184,7 +184,7 @@ export function StoryTopBar({
   readonly onClose: () => void;
   /** « Enregistrer » du menu « … » — offert à tout lecteur, l'auteur compris : le rail n'en montre que l'anneau (#8823, #25787). */
   readonly onSave?: (() => void) | undefined;
-  /** « Créer avec ce média » — la story d'autrui amorce le studio ; au menu seul, comme iOS (#9953, #25787). */
+  /** « Post it » — la story d'autrui amorce le studio ; au menu seul, comme iOS (#9953, #25787). */
   readonly onCompose?: (() => void) | undefined;
   /** « Partager » — le FICHIER composé remis à la feuille du système (#13881), distinct d'« Envoyer » (la feuille Meeshy). */
   readonly onShare?: (() => void) | undefined;

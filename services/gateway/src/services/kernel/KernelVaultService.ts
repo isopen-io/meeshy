@@ -84,7 +84,7 @@ import {
 import { openedFolderKey } from './kernel-folder-access';
 import { requireCodeTrial, startCodeTrial, type KernelCodeProof, type KernelCodeTrial } from './kernel-code-trial';
 import { readCodeKind, readSetupKeys, servedCodeKind, type KernelCodeInput, type KernelCodeKind, type KernelSetupInput } from './kernel-setup-input';
-import { KernelServiceError, refusalOrRetry, type KernelError } from './kernel-errors';
+import { KernelServiceError, orAskAgain, refusalOrRetry, type KernelError } from './kernel-errors';
 import { attemptLost, attemptRead, releaseAttempt } from './kernel-attempt-release';
 import { attemptRecordHash, hashKernelToken, newKernelToken } from './kernel-tokens';
 import { kernelLine, kernelTurns } from './kernel-turns';
@@ -418,19 +418,7 @@ export class KernelVaultService {
   ): Promise<{ loginId: string; loginResponse: string; expiresAt: string }> {
     if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
     if (!hasOpaqueShape('startLoginRequest', startLoginRequest)) throw new KernelServiceError('INVALID_INPUT', { reason: 'startLoginRequest' });
-    const vault = await this.activeVault(userId);
-    if (target !== 'VAULT') {
-      // Une catégorie à code propre ne s'ouvre que dans un coffre déjà ouvert : sa clé exige MK.
-      await this.requireSession(userId, sessionToken);
-      if (!(await this.recordInForce(vault, target))) throw new KernelServiceError('CATEGORY_NOT_OWN_CODE');
-    }
-
-    await this.settleExpiredAttempt(vault.id, userId);
-    const live = await this.prisma.kernelVault.findUnique({ where: { userId } });
-    if (!live || live.state !== 'ACTIVE') throw new KernelServiceError('VAULT_DESTROYED');
-
-    const now = this.now();
-    const known = await this.ledgerFor(vault.id);
+    const { vault, now, known } = await orAskAgain(this.readBeforeReserving(userId, target, sessionToken));
     if (interruptionRetryAt(known, now)) throw this.busy(known, now);
     const loginId = newKernelToken();
     const expiresAt = new Date(now.getTime() + KERNEL_PENDING_ATTEMPT_MS);
@@ -450,7 +438,7 @@ export class KernelVaultService {
       },
       data: { pendingLoginId: loginId, pendingExpiresAt: expiresAt, pendingTarget: target, pendingServerState: null },
     })).catch(lost);
-    if (count !== 1) throw this.busy(await this.ledgerFor(vault.id), now);
+    if (count !== 1) throw this.busy(await orAskAgain(this.ledgerFor(vault.id)), now);
 
     // Lu APRÈS la réservation (#26097) : un changement de code retire l'essai en place, donc ce qui se prouvera ici est
     // toujours le code en vigueur, ou l'essai n'est plus là pour l'entendre.
@@ -474,6 +462,24 @@ export class KernelVaultService {
     })).catch(lost);
     if (kept !== 1) throw new KernelServiceError('NO_ATTEMPT', { reason: 'expired' });
     return { loginId, loginResponse: started.loginResponse, expiresAt: expiresAt.toISOString() };
+  }
+
+  /** Tout ce qu'une ouverture lit avant de prendre sa place ; un essai échu s'y constate. */
+  private async readBeforeReserving(userId: string, target: KernelTarget, sessionToken: string | null) {
+    const vault = await this.activeVault(userId);
+    if (target !== 'VAULT') {
+      // Une catégorie à code propre ne s'ouvre que dans un coffre déjà ouvert : sa clé exige MK.
+      await this.requireSession(userId, sessionToken);
+      if (!(await this.recordInForce(vault, target))) throw new KernelServiceError('CATEGORY_NOT_OWN_CODE');
+    }
+
+    await this.settleExpiredAttempt(vault.id, userId);
+    const live = await this.prisma.kernelVault.findUnique({ where: { userId } });
+    if (!live || live.state !== 'ACTIVE') throw new KernelServiceError('VAULT_DESTROYED');
+
+    const now = this.now();
+    const known = await this.ledgerFor(vault.id);
+    return { vault, now, known };
   }
 
   /** L'enregistrement que le code de cette porte doit prouver, tel qu'il est MAINTENANT ; `null` si elle n'en a plus. */

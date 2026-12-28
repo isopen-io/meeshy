@@ -351,8 +351,5 @@ export function previewOf(payload: SendPayload, leaving?: number): PreviewView {
   }
 }
 
-/** Le titre de l'écran : « Transférer » quand la source est un message, « Envoyer » sinon (vocabulaire commun). */
-export const titleKeyOf = (plan: SharePlan): SendSheetCatalogKey => (plan.title === 'forward' ? 'sendSheet.title.forward' : 'sendSheet.title.send');
-
 /** Le nom d'un groupe neuf (D12) : les prénoms, dans l'ordre choisi. */
 export const newGroupTitleOf = (rows: readonly RecipientRow[]): string => rows.map((row) => row.label.split(/\s+/)[0] ?? row.label).join(', ');

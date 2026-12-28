@@ -66,6 +66,7 @@ async function screen(given?: Bench, language: 'fr' | 'ar' = 'fr', linkReader: K
         seen.left += 1;
       }}
       onOpenLink={(link) => void seen.opened.push(link)}
+      onOpenConversation={() => undefined}
       linkReader={linkReader}
       readFile={async (file) => kernelIncoming({ source: file, name: file.name, mimeType: file.type })}
     />
@@ -393,15 +394,6 @@ describe('les liens gardés (#26059)', () => {
     await act(async () => emitAll(1));
   };
 
-  test('chaque étage a sa puce après Récents, et seulement s’il tient quelque chose', async () => {
-    const bare = await opened();
-    expect([...bare.host.querySelectorAll<HTMLElement>('[data-kernel-tab]')].map((tab) => tab.dataset.kernelTab)).toEqual(['RECENTS', 'IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO']);
-    await mounter.unmountAll();
-    const s = await opened(await keeping(POST, COMMUNITY));
-    await s.shows('[data-kernel-tab="PUBLICATIONS"]');
-    expect([...s.host.querySelectorAll<HTMLElement>('[data-kernel-tab]')].map((tab) => tab.dataset.kernelTab)).toEqual(['RECENTS', 'PUBLICATIONS', 'COMMUNITIES', 'IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO']);
-  });
-
   test('la carte montre ce que la publication dit aujourd’hui ; la toucher l’ouvre', async () => {
     const s = await opened(await keeping(POST), reading({ p1: [shown('Léa Martin', 'Au port ce matin')] }));
     await enter(s, 'PUBLICATIONS');
@@ -423,8 +415,9 @@ describe('les liens gardés (#26059)', () => {
     await s.press('[data-kernel-action="delete-selected"]');
     await s.until('la question', () => (document.body.textContent ?? '').includes('Retirer ce lien du Kernel ? La publication, elle, ne change pas.'));
     await s.press('[data-confirm-dialog="kernel-delete"] [data-confirm="confirm"]');
-    await s.until('l’étage vidé perd sa puce', () => s.find('[data-kernel-tab="PUBLICATIONS"]') === null);
-    expect([s.find('[data-kernel-home]')?.dataset.kernelHome, s.bench.gateway.items.size]).toEqual(['RECENTS', 0]);
+    // #26081 : comme sur iPhone, un étage vidé garde sa puce et dit comment y garder quelque chose.
+    await s.says('« Ajouter au Kernel » sur une publication ou une story garde son lien ici');
+    expect([s.find('[data-kernel-home]')?.dataset.kernelHome, s.bench.gateway.items.size]).toEqual(['PUBLICATIONS', 0]);
   });
 
   test('sans réseau : ni supprimée ni perdue, « Réessayer » relit', async () => {
@@ -463,12 +456,6 @@ describe('les messages gardés (#26081)', () => {
   const HELLO = { content: 'Hello', language: 'en', translations: [{ language: 'fr', text: 'Bonjour' }] } as const;
   const text = { ...HELLO, translations: [...HELLO.translations] };
   const from = (conversationId: string, conversationTitle?: string) => ({ conversationId, messageId: 'm', wasE2EE: false, ...(conversationTitle === undefined ? {} : { conversationTitle }) });
-
-  test('la puce Conversations vient juste après Récents, et seulement s’il y a un message gardé', async () => {
-    const s = await opened(await keeping([{ text }]));
-    await s.shows('[data-kernel-tab="CONVERSATIONS"]');
-    expect([...s.host.querySelectorAll<HTMLElement>('[data-kernel-tab]')].map((tab) => tab.dataset.kernelTab)).toEqual(['RECENTS', 'CONVERSATIONS', 'IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO']);
-  });
 
   test('rangés par conversation d’origine : qui, et ce qui est dit ; ce qui ne se lit pas le dit et ne s’ouvre pas', async () => {
     const s = await inside([{ text }], [{ ref: from('c-2', 'Famille'), author: { displayName: 'Moussa' }, messageType: 'image' }, [{ mimeType: 'image/jpeg', bytes: 'x' }]], [{}, [], 9]);
@@ -545,14 +532,14 @@ describe('les messages gardés (#26081)', () => {
     }
   });
 
-  test('supprimé depuis sa lecture : la question le dit, et la puce vidée s’en va', async () => {
+  test('supprimé depuis sa lecture : la question le dit, et l’étage vidé garde sa puce (#26081)', async () => {
     const s = await inside([{ text }]);
     await s.press('[data-kernel-entry]');
     await s.press('[data-kernel-action="delete-shown"]');
     await s.until('la question', () => (document.body.textContent ?? '').includes('Supprimer définitivement ce message du Kernel ?'));
     await s.press('[data-confirm-dialog="kernel-delete"] [data-confirm="confirm"]');
-    await s.until('la puce s’en va', () => s.find('[data-kernel-tab]') !== null && s.find('[data-kernel-tab="CONVERSATIONS"]') === null);
-    expect(s.bench.gateway.items.size).toBe(0);
+    await s.says('Appuie longuement sur un message pour le garder ici');
+    expect([s.find('[data-kernel-home]')?.dataset.kernelHome, s.bench.gateway.items.size]).toEqual(['CONVERSATIONS', 0]);
   });
 
   test('illisible, il se retire quand même par la sélection', async () => {

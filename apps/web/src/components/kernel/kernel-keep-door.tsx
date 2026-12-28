@@ -10,8 +10,10 @@ import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run
 import { prepareKept, type KeptFileReader } from '@/lib/kernel/kernel-kept-prepare';
 import { previewOf } from '@/lib/kernel/kernel-kept-preview';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
+import { shownKernelName } from '@/lib/kernel/kernel-names';
 import { lossOf } from '@/lib/kernel/kernel-leftover';
-import type { KernelKeepRequest } from '@/lib/kernel/kernel-offer';
+import type { KernelKeepRequest, KernelSharedRequest } from '@/lib/kernel/kernel-offer';
+import { sharedTextFile } from '@/lib/kernel/shared-text';
 import { idleFetch, type IdleFetch } from '@/lib/media/idle-fetch';
 import { fetchPiece, type SavableMedia } from '@/lib/media/save-piece';
 import { showFeedbackPill, type FeedbackPill } from '@/lib/view/feedback-pill';
@@ -27,6 +29,7 @@ const STALLED_MS = 60_000;
 
 /** D'où vient ce qu'on garde, scellé dans son manifeste : le mot des apps (`KernelKeepSource`). */
 const SOURCE = 'conversation';
+const FROM_DEVICE = 'files';
 
 /** Le fichier en mémoire seulement, jusqu'à son chiffrement : jamais sur le disque, jamais dans un cache. */
 async function readFile(media: SavableMedia, signal: AbortSignal, { fetchImpl, isStalled }: IdleFetch): Promise<File | KernelProblem> {
@@ -35,9 +38,9 @@ async function readFile(media: SavableMedia, signal: AbortSignal, { fetchImpl, i
   return new File([fetched.blob], fetched.fileName, { type: media.mimeType === '' ? fetched.blob.type : media.mimeType });
 }
 
-export async function readMedia(media: SavableMedia, signal: AbortSignal, idle: IdleFetch = idleFetch(STALLED_MS)): Promise<KernelIncoming | KernelProblem> {
+export async function readMedia(media: SavableMedia, signal: AbortSignal, text: KernelText, idle: IdleFetch = idleFetch(STALLED_MS)): Promise<KernelIncoming | KernelProblem> {
   const file = await readFile(media, signal, idle);
-  return typeof file === 'string' ? file : deviceFile(file, SOURCE);
+  return typeof file === 'string' ? file : deviceFile(file, text, SOURCE);
 }
 
 /** Un fichier d'un message entier (#26055), et sa vignette. */
@@ -62,12 +65,21 @@ export function keepEndPill(end: KernelKeepEnd, text: KernelText, again: () => v
   const action = { label: text.say('kernel.retry'), run: again };
   const lost = end.loss === undefined ? null : lossText(text, end.loss);
   if (lost !== null && end.rest.length === 0) return { id, kind: 'warning', message: lost };
-  if (end.reason === 'kept' && done > 0) return { id, kind: 'success', message: keptPhrase(text, kept, already, end.isMessage) };
+  if (end.reason === 'kept' && done > 0) {
+    const said = keptPhrase(text, kept, already, end.isMessage);
+    return { id, kind: 'success', message: end.pieceOnly === true ? `${said}. ${text.say('kernel.kept.goes.pieceOnly')}` : said };
+  }
   if (lossOf(end.rest) === 'unconfirmed') return { id, kind: 'warning', message: text.say('kernel.kept.maybeKept'), action };
   const why = end.reason === 'locked' || end.reason === 'kept' ? text.say('kernel.keep.interrupted') : end.reason === 'needs-code' ? null : problemText(text, end.reason);
   const count = done === 0 && why === null ? text.count('kernel.web.keep.missing', total) : text.say('kernel.keep.partial', done, total);
   return { id, kind: 'warning', message: [lost, why, count].filter((part) => part !== null).join(' '), action };
 }
+
+const textNow = async (): Promise<KernelText> => {
+  const language = currentInterfaceLanguage();
+  await loadKernelCatalog(language);
+  return kernelTextOf(language);
+};
 
 /** Une fin arrivée onglet masqué attend qu'on puisse la lire. */
 const whenSeen = (say: () => void): void => {
@@ -80,10 +92,22 @@ const whenSeen = (say: () => void): void => {
   return document.addEventListener('visibilitychange', seen);
 };
 
-export const itemOf = (asked: KernelKeepRequest): KernelKeepItem => {
+const fileItem = (file: File, index: number, text: KernelText): KernelKeepItem => ({
+  id: `file:${index}:${crypto.randomUUID()}`,
+  name: shownKernelName({ name: file.name, mimeType: file.type, addedAtMs: Date.now() }, text),
+  category: kernelCategoryOf(file.type),
+  read: () => deviceFile(file, text, FROM_DEVICE),
+});
+
+/** Ce qu'une autre app a partagé fait un lot : ses fichiers, puis son texte en document. */
+export const itemsOf = (asked: KernelKeepRequest | KernelSharedRequest, text: KernelText): readonly KernelKeepItem[] =>
+  'files' in asked ? [...asked.files, ...(asked.text === undefined ? [] : [sharedTextFile(asked.text)])].map((file, index) => fileItem(file, index, text)) : [itemOf(asked, text)];
+
+export const itemOf = (asked: KernelKeepRequest, text: KernelText): KernelKeepItem => {
   if ('media' in asked) {
     const { media, pieceOnly } = asked;
-    return { id: media.id, name: media.originalName, category: kernelCategoryOf(media.mimeType), ...(pieceOnly === undefined ? {} : { pieceOnly }), read: (signal) => readMedia(media, signal) };
+    const name = shownKernelName({ name: media.originalName, mimeType: media.mimeType, addedAtMs: Date.now() }, text);
+    return { id: media.id, name, category: kernelCategoryOf(media.mimeType), ...(pieceOnly === undefined ? {} : { pieceOnly }), read: (signal) => readMedia({ ...media, originalName: name }, signal, text) };
   }
   if ('message' in asked) {
     const { message: source } = asked;
@@ -94,17 +118,15 @@ export const itemOf = (asked: KernelKeepRequest): KernelKeepItem => {
 };
 
 /** La feuille se monte elle-même, à la demande : aucun hôte permanent, donc rien au premier rendu de l'application. */
-export const openKernelKeep = (asked: KernelKeepRequest, owner: string | null): Promise<void> => openSheet([itemOf(asked)], owner);
+export const openKernelKeep = async (asked: KernelKeepRequest | KernelSharedRequest, owner: string | null): Promise<void> => openSheet(itemsOf(asked, await textNow()), owner);
 
 /** Reprend, coffre ouvert, ce qu'un lot arrêté n'a pas gardé (#24422). */
 export const resumeKernelKeep = (): Promise<void> => openSheet(kernelSession.leftover.store.getState(), kernelSession.account());
 
 /** `before` : l'ajout sans code vient d'être refusé, on ne le retente pas ; et ce qu'il avait déjà gardé. */
 async function openSheet(items: readonly KernelKeepItem[], owner: string | null, before?: Pick<KernelKeepSheetProps, 'keptBefore' | 'isMessageBefore'>): Promise<void> {
-  const language = currentInterfaceLanguage();
-  await loadKernelCatalog(language);
+  const text = await textNow();
   if (owner === null || kernelSession.account() !== owner || items.length === 0) return;
-  const text = kernelTextOf(language);
   const isWhole = items.every(({ message }) => message !== undefined);
   const tell = (message: string): void => showFeedbackPill({ id: `kernel-keep:${crypto.randomUUID()}`, kind: 'warning', message });
   const ended = (end: KernelKeepEnd): void => {

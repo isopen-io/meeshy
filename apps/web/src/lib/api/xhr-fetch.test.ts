@@ -1,49 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 
-import { xhrFetch, type XhrLike } from './xhr-fetch';
+import { FakeXhr } from '@/test-support/fake-xhr';
 
-/**
- * LA VOIE `XMLHttpRequest` DES ENVOIS (#25141) — `fetch` ne rend aucune progression
- * d'ENVOI ; `upload.onprogress` en rend une, à l'octet. Le double ci-dessous joue
- * le protocole réel de l'objet (open → send → progress… → load, ou abort/error).
- */
-class FakeXhr implements XhrLike {
-  status = 0;
-  responseText = '';
-  readonly upload: { onprogress: ((event: { lengthComputable: boolean; loaded: number; total: number }) => void) | null } = { onprogress: null };
-  onload: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  onabort: (() => void) | null = null;
-  readonly sentHeaders: Record<string, string> = {};
-  opened: { method: string; url: string } | null = null;
-  sentBody: unknown;
-  aborted = false;
-  open(method: string, url: string): void {
-    this.opened = { method, url };
-  }
-  setRequestHeader(name: string, value: string): void {
-    this.sentHeaders[name] = value;
-  }
-  getAllResponseHeaders(): string {
-    return 'content-type: application/json\r\nx-request-id: r1\r\n';
-  }
-  send(body: unknown): void {
-    this.sentBody = body;
-  }
-  abort(): void {
-    this.aborted = true;
-    this.onabort?.();
-  }
-  progress(loaded: number, total: number): void {
-    this.upload.onprogress?.({ lengthComputable: true, loaded, total });
-  }
-  answer(status: number, text: string): void {
-    this.status = status;
-    this.responseText = text;
-    this.onload?.();
-  }
-}
+import { xhrFetch } from './xhr-fetch';
 
+/** LA VOIE `XMLHttpRequest` DES ENVOIS (#25141) — `fetch` ne rend aucune progression d'ENVOI ; `upload.onprogress` en rend une, à l'octet. */
 const rejection = async (promise: Promise<unknown>): Promise<unknown> => {
   try {
     await promise;

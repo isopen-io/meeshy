@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { codeChecklist, codePasses, codeRejection, codeStrength, looksLikeADate } from './kernel-code-rules';
-import { clockOf, isGrid, mayDestroy, pauseLength, remainingOf } from './kernel-screen-laws';
+import { clockOf, isGrid, mayDestroy, pauseLength, remainingOf, waitLength } from './kernel-screen-laws';
 import { canGoBack, folderOf, NEW_SETUP, setupReducer, type KernelSetup, type SetupEvent } from './kernel-setup-flow';
 
 const NAMES = ['lea', 'Léa Martin'];
@@ -101,4 +101,9 @@ describe('ce que l’écran dit', () => {
     expect([isGrid('RECENTS'), isGrid('DOCUMENT')]).toEqual([true, false]);
     expect([mayDestroy('SUPPRIMER', 'SUPPRIMER', 'x'), mayDestroy('SUPPRIMER', 'SUPPRIMER', ''), mayDestroy('supprimer', 'SUPPRIMER', 'x')]).toEqual([true, false, false]);
   });
+});
+
+test('une attente s’arrondit vers le haut, comme sur l’iPhone : jamais annoncée trop courte', () => {
+  const said = { 1: '1 minute', 60_000: '1 minute', 60_001: '2 minutes', 3_600_000: '1 heure', 3_600_001: '2 heures' } as const;
+  for (const [ms, words] of Object.entries(said)) expect(waitLength(Number(ms), 'fr').replaceAll('\u00a0', ' ')).toBe(words);
 });

@@ -641,6 +641,54 @@ describe('le client n’a rien reçu : rien n’est compté', () => {
     });
   });
 
+  describe('la base manque hors de la place de l’essai : la même demande se refait (#26665)', () => {
+    /** Les lectures d'une ouverture, dans leur ordre, avant qu'aucune place soit prise. */
+    it.each([
+      ['le coffre', 'kernelVault', 1],
+      ['le coffre, au constat de l’essai échu', 'kernelVault', 2],
+      ['le coffre, relu', 'kernelVault', 3],
+      ['le registre, au constat de l’essai échu', 'kernelAttemptLedger', 1],
+      ['le registre', 'kernelAttemptLedger', 2],
+    ] as const)('%s : rien n’est réservé, et l’ouverture passe ensuite', async (_what, table, nth) => {
+      const h = await openedVault();
+      refuseRead(h, table, nth);
+      expect(await refusalOf(h.begin())).toEqual(RETRY);
+      expect(h.ledger().pendingLoginId ?? null).toBeNull();
+      expect(await h.attempt(CODE)).toBe(true);
+      expect(h.ledger()).toMatchObject({ consecutiveFailures: 0 });
+      expect(h.ledger().interruptedOpenings ?? 0).toBe(0);
+    });
+
+    it.each([['la session', 'kernelSession', 'findUnique'], ['le code en vigueur', 'kernelCategoryKey', 'findFirst']] as const)('à la porte d’un dossier, %s', async (_what, table, read) => {
+      const h = await openedVault();
+      const { loginId, finishLoginRequest } = await h.prove(CODE);
+      const opened = await h.service.finishUnlock(USER, loginId, finishLoginRequest!, null, null);
+      if (!opened.ok) throw new Error('le coffre s’ouvre');
+      const key = h.prisma.kernelCategoryKey.rows.find((row) => row.category === 'IMAGE')!;
+      Object.assign(key, { mode: 'OWN_CODE', opaqueRecord: h.prisma.kernelVault.rows[0]!.opaqueRecord });
+      const door = () => h.service.startUnlock(USER, 'IMAGE', opaque.client.startLogin({ password: CODE }).startLoginRequest, opened.grant.sessionToken);
+      const answer = h.prisma[table][read];
+      h.prisma[table][read] = async () => { h.prisma[table][read] = answer; throw new Error('connection refused'); };
+      expect(await refusalOf(door())).toEqual(RETRY);
+      expect(await refusalOf(door())).toBeNull();
+    });
+
+    it('la place est déjà prise, et le registre ne se lit pas : l’essai en place n’y perd rien', async () => {
+      const h = await openedVault();
+      const { loginId, finishLoginRequest } = await h.prove(CODE);
+      refuseRead(h, 'kernelAttemptLedger', 3);
+      expect(await refusalOf(h.begin())).toEqual(RETRY);
+      expect(await refusalOf(h.begin())).toEqual({ code: 'ATTEMPT_IN_PROGRESS', retryAt: new Date(h.now().getTime() + KERNEL_PENDING_ATTEMPT_MS).toISOString() });
+      expect(await h.service.finishUnlock(USER, loginId, finishLoginRequest!, null, null)).toMatchObject({ ok: true });
+    });
+
+    it('un refus du Kernel reste le sien', async () => {
+      const h = await openedVault();
+      h.prisma.kernelVault.rows[0]!.state = 'DESTROYING';
+      expect(await refusalOf(h.begin())).toEqual({ code: 'VAULT_DESTROYED' });
+    });
+  });
+
   describe('la preuve arrive, et la base manque avant qu’elle soit examinée (#26564)', () => {
     const proving = async (code = CODE) => {
       const h = await openedVault();

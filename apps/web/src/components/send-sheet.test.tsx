@@ -179,9 +179,10 @@ const wait = async (ms: number): Promise<void> => {
 };
 
 describe('SendSheet — le titre dit le geste (vocabulaire commun)', () => {
-  test('un message : « Transférer » ; tout le reste : « Envoyer »', async () => {
+  test('« Envoyer », quelle que soit la source : un message part sous le même mot qu’un post (#25346)', async () => {
     const forward = await mount({ request: { intent: 'forward', payload: messagesPayload([{ id: 'm1', text: 'Salut' }]) } });
-    expect(forward.querySelector('h2')?.textContent).toBe('Transférer');
+    expect(forward.querySelector('h2')?.textContent).toBe('Envoyer');
+    expect(sendButton(forward)?.textContent).toBe('Envoyer');
     expect(forward.textContent).toContain('Salut');
     const share = await mount({});
     expect(share.querySelector('h2')?.textContent).toBe('Envoyer');
@@ -291,7 +292,7 @@ describe('SendSheet — publier (D2 : cochable comme un destinataire)', () => {
     expect(image.textContent).toContain('Une photo seule ne fait pas un réel.');
     await mounter.click(image.querySelector('[data-send-publish="STORY"]'));
     expect(image.querySelector('[data-send-publish="STORY"]')?.getAttribute('aria-checked')).toBe('true');
-    expect(sendButton(image)?.textContent).toBe('Transférer · 1');
+    expect(sendButton(image)?.textContent).toBe('Envoyer · 1');
   });
 
   test('une flamme n’offre rien, et la ligne dit pourquoi (V7)', async () => {

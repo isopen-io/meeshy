@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { KERNEL_LIMITS } from '@meeshy/shared/types/kernel-kept';
 import { kernelContentDigest, kernelPartDigest } from '@meeshy/shared/types/kernel-object';
 
 import vectors from '../../../../../packages/shared/fixtures/kernel-object.vectors.json';
@@ -239,14 +240,23 @@ describe('« déjà » se prouve sur le contenu, juste avant de se dire', () => 
     expect(gateway.items.size).toBe(2);
   });
 
-  test('d’un gros fichier, seule la première part se relit', async () => {
+  const film = (): KernelIncoming => kernelIncoming({ source: new Blob([new Uint8Array(2 * KERNEL_LIMITS.plainPartBytes + 5).fill(7)]), name: 'film.mp4', mimeType: 'video/mp4' });
+  test('d’un gros fichier, seules la première et la dernière part se relisent', async () => {
     const { vault, gateway } = await opened();
-    const film = (): KernelIncoming => kernelIncoming({ source: new Blob([new Uint8Array(7 * 1_048_576 + 5).fill(7)]), name: 'film.mp4', mimeType: 'video/mp4' });
     const first = film();
     await vault.library.add(first);
     const since = sentSince(gateway);
     expect(await vault.library.add(film())).toEqual(ALREADY);
-    expect(downloads(since())).toEqual([`GET /items/${rowOf(gateway, first).id}/parts/0`]);
+    expect(downloads(since())).toEqual([0, 2].map((part) => `GET /items/${rowOf(gateway, first).id}/parts/${String(part)}`));
+  }, 30_000);
+
+  test('d’un gros fichier, la dernière part manque : le vrai se range à côté', async () => {
+    const { vault, gateway } = await opened();
+    const first = film();
+    await vault.library.add(first);
+    rowOf(gateway, first).parts.delete(2);
+    expect(await vault.library.add(film())).toEqual({ kept: true });
+    expect(gateway.items.size).toBe(2);
   }, 30_000);
 
   test('retiré pendant que le dossier se lit : il se garde, et il est là', async () => {

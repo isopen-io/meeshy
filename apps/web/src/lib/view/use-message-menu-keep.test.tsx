@@ -8,7 +8,8 @@ import { messagesQueryKey } from '@/lib/api/messages';
 import type { Attachment, Message } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
-import { kernelOffer, type KernelKeepRequest } from '@/lib/kernel/kernel-offer';
+import { kernelOffer, type KernelKeepRequest, type KernelSharedRequest } from '@/lib/kernel/kernel-offer';
+import { sendSheetStore, type SendSheetRequest } from '@/lib/send/send-sheet-store';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { menuConversation, menuViewer } from '@/test-support/menu-viewer';
@@ -26,7 +27,10 @@ beforeAll(async () => {
   ensureHappyDomRegistered();
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 });
-afterEach(() => mounter.unmountAll());
+afterEach(() => {
+  sendSheetStore.getState().close();
+  mounter.unmountAll();
+});
 afterAll(async () => {
   Object.assign(kernelOffer, served);
   await releaseHappyDomIfRegistered();
@@ -43,7 +47,7 @@ async function menuOn(one: Message) {
   const queryClient = new QueryClient();
   queryClient.setQueryData(messagesQueryKey('c-a'), { pages: [{ messages: [one], hasOlder: false, nextCursor: null }], pageParams: [undefined] });
   queryClient.setQueryData(conversationQueryKey('c-a'), { id: 'c-a', type: 'group', title: 'Famille', isMember: true, encryptionMode: null });
-  const asked: KernelKeepRequest[] = [];
+  const asked: (KernelKeepRequest | KernelSharedRequest)[] = [];
   kernelOffer.keep = (request) => void asked.push(request);
   let latest: ReturnType<typeof useMessageMenu> | undefined;
   function Harness() {
@@ -73,6 +77,11 @@ async function menuOn(one: Message) {
     inMore: () => latest?.keepOf('m-1') !== null,
     keep: () => act(async () => latest?.onMenuAction('m-1', 'keep')),
     keepPiece: (id: string) => act(async () => latest?.onPieceAction('m-1', id, 'pieceKeep')),
+    /** « Transférer », puis ce que la feuille d'envoi reçoit. */
+    send: async (id?: string): Promise<SendSheetRequest | null> => {
+      await act(async () => (id === undefined ? latest?.onMenuAction('m-1', 'forward') : latest?.onPieceAction('m-1', id, 'pieceForward')));
+      return sendSheetStore.getState().request;
+    },
   };
 }
 
@@ -143,5 +152,46 @@ describe('une passerelle qui ne sait garder qu’un média (#26551)', () => {
     const menu = await menuOn(received({ attachments: [piece('a-1'), piece('a-2')] }));
     await menu.keepPiece('a-2');
     expect(menu.asked).toMatchObject([{ media: { id: 'a-2' }, pieceOnly: true }]);
+  });
+});
+
+describe('« Ajouter au Kernel » de la feuille « Envoyer » (#26192) : la même offre et le même geste que le menu', () => {
+  test('un message entier, avec le texte que la bulle affiche', async () => {
+    serve('whole');
+    const one = received({ attachments: [piece('a-1')] });
+    const menu = await menuOn(one);
+    const request = await menu.send();
+    expect(request?.source).toEqual({ message: one, text: 'Rendez-vous à 8 h' });
+    expect(request?.keep?.label).toBe('Ajouter au Kernel');
+    request?.keep?.run(request.payload);
+    expect(menu.asked).toMatchObject([{ message: { message: one } }]);
+  });
+
+  test('une pièce choisie se garde seule', async () => {
+    serve('whole');
+    const [first, second] = [piece('a-1'), piece('a-2')];
+    const menu = await menuOn(received({ attachments: [first, second] }));
+    const request = await menu.send('a-2');
+    expect(request?.source).toEqual({ piece: second });
+    request?.keep?.run(request.payload);
+    expect(menu.asked).toEqual([{ media: second, pieceOnly: true }]);
+  });
+
+  test('une passerelle qui ne garde qu’un média : la pièce unique, jamais un texte', async () => {
+    serve('media');
+    const photo = piece('a-1');
+    const menu = await menuOn(received({ attachments: [photo] }));
+    const request = await menu.send();
+    request?.keep?.run(request.payload);
+    expect(menu.asked).toEqual([{ media: photo, pieceOnly: true }]);
+    expect((await (await menuOn(received())).send())?.keep).toBe(undefined);
+  });
+
+  test('sans Kernel, ou sur un contenu protégé, la feuille n’en parle pas', async () => {
+    serve('absent');
+    const none = await menuOn(received({ attachments: [piece('a-1'), piece('a-2')] }));
+    expect([(await none.send())?.keep, (await none.send('a-1'))?.keep]).toEqual([undefined, undefined]);
+    serve('whole');
+    expect((await (await menuOn(received({ isBlurred: true }))).send())?.keep).toBe(undefined);
   });
 });
