@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:kernel": {
+      "resDir": "feature/kernel/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "poll.card.unavailable", "androidName": "kernel_kept_poll_unavailable", "status": "adopted" }
+      ]
+    }
+  }
+}

@@ -5,6 +5,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.keep.KernelKeepAddress
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.keep.KernelKeepRequest
@@ -34,6 +35,11 @@ class KernelKeepMediaFetcher internal constructor(
         if (KernelKeepAddress.isOnDevice(request.url)) return withContext(Dispatchers.IO) { device.read(request.url.trim()) }
         if (!KernelKeepAddress.isFetchable(request.url)) return KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
         return withContext(Dispatchers.IO) { cached(request) } ?: network.fetch(request)
+    }
+
+    override suspend fun onDevice(request: KernelKeepRequest): KernelPlainSource? {
+        if (!KernelKeepAddress.isFetchable(request.url)) return null
+        return (withContext(Dispatchers.IO) { cached(request) } as? KernelKeepFetch.Read)?.source
     }
 
     private fun cached(request: KernelKeepRequest): KernelKeepFetch? {

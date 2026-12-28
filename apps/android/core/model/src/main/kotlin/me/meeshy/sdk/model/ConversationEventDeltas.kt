@@ -111,6 +111,7 @@ object ConversationEventDeltas {
             attachments = message.attachments.map { it.purgedContent() },
             encryptedContent = null,
             location = null,
+            locationKind = null,
             sticker = null,
             trackingLinks = null,
             metadata = null,

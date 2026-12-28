@@ -4,7 +4,6 @@
     ":feature:chat": {
       "resDir": "feature/chat/src/main/res",
       "entries": [
-        {"androidName": "chat_action_export_card", "status": "android-only"},
         {"androidName": "chat_action_history", "status": "android-only"},
         {"androidName": "chat_action_select", "status": "android-only"},
         {"androidName": "chat_action_sentiment", "status": "android-only"},

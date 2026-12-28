@@ -16,6 +16,7 @@ import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelTransport
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.TokenStore
+import me.meeshy.sdk.net.withoutReplay
 import me.meeshy.sdk.session.SessionRevocationLog
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody
@@ -89,7 +90,10 @@ internal class RetrofitKernelTransport(private val routes: KernelHttpRoutes) : K
     @Inject
     constructor(api: MeeshyApi) : this(api.service(KernelHttpRoutes::class.java))
 
-    override suspend fun send(request: KernelRequest): KernelResponse {
+    override suspend fun send(request: KernelRequest): KernelResponse =
+        if (request.replaysItself) withoutReplay { exchanged(request) } else exchanged(request)
+
+    private suspend fun exchanged(request: KernelRequest): KernelResponse {
         val response = when (request.method) {
             "GET" -> routes.get(request.path, LinkedHashMap(request.query.toMap()), request.session)
             "POST" -> routes.post(request.path, body(request), request.session, request.deposit)
@@ -98,7 +102,7 @@ internal class RetrofitKernelTransport(private val routes: KernelHttpRoutes) : K
             else -> throw IllegalArgumentException("verbe non pris en charge : ${request.method}")
         }
         val bytes = if (response.isSuccessful) response.body()?.use { it.bytes() } else response.errorBody()?.use { it.bytes() }
-        return KernelResponse(response.code(), bytes ?: ByteArray(0), response.headers()["Date"])
+        return KernelResponse(response.code(), bytes ?: ByteArray(0), response.headers()["Date"], response.headers()["Retry-After"])
     }
 
     private fun body(request: KernelRequest): RequestBody {

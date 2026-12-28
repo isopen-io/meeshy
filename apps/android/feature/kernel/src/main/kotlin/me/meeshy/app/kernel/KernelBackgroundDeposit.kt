@@ -144,7 +144,7 @@ class KernelBackgroundDeposit @Inject constructor(
         retries.refuse(refused, run.owner)
         val kept = run.items.take(done) - refused.toSet()
         when {
-            rest.isEmpty() -> if (kept.isNotEmpty()) announcer.kept(kept)
+            rest.isEmpty() -> if (kept.isNotEmpty()) announcer.kept(kept, withoutCode = true)
             failure is KernelDepositOutcome.NeedsCode -> {
                 if (failure.required) pins.of(run.owner).update { it.requiringCode() }
                 askCode(rest)

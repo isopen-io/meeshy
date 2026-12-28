@@ -26,8 +26,10 @@ import kotlinx.coroutines.launch
 import me.meeshy.app.profile.UserProfileSheet
 import me.meeshy.app.startup.AppLocalsProvider
 import me.meeshy.app.startup.AppOverlay
+import me.meeshy.sdk.model.navigation.PresentedSurfaceKind
 import me.meeshy.sdk.model.profile.ProfileSheetUser
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.ui.component.surface.DeclarePresentedSurface
 import me.meeshy.ui.profile.LocalProfileSheetOpener
 import me.meeshy.ui.profile.LocalProfileSheetPresented
 import me.meeshy.ui.profile.ProfileSheetOpener
@@ -98,10 +100,14 @@ class ProfileSheetOverlay @Inject constructor(
         val presented by host.presented.collectAsStateWithLifecycle()
         val me by sessionRepository.currentUser.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
-        val environment = remember(navController, scope) { environmentFactory.environment(host, scope, navController) }
+        val openConversation = rememberRootConversationOpener(navController)
+        val environment = remember(navController, scope, openConversation) {
+            environmentFactory.environment(host, scope, navController, openConversation)
+        }
         LaunchedEffect(me == null) { if (me == null) host.dismiss() }
         val user = presented ?: return
         if (me == null) return
+        DeclarePresentedSurface(PresentedSurfaceKind.SHEET, onClose = host::dismiss)
         UserProfileSheet(user = user, onDismiss = host::dismiss, environment = environment)
     }
 }

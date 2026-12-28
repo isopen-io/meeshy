@@ -91,6 +91,16 @@ class KernelKeepThumbnailTest {
     }
 
     @Test
+    fun `un portrait tient dans quatre-vingt-seize pixels, et ne vient que d'une image`() {
+        val face = checkNotNull(thumbnails.portrait(KernelPlainSource.of(jpeg(800, 400)), "image/jpeg")).let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+
+        assertThat(listOf(face.width, face.height)).containsExactly(96, 48).inOrder()
+        assertThat(face.isRedInItsMiddle()).isTrue()
+        assertThat(DeviceKernelKeepThumbnails { red(512, 256) }.portrait(KernelPlainSource.of(ByteArray(8)), "video/mp4")).isNull()
+        assertThat(thumbnails.portrait(KernelPlainSource.of(byteArrayOf(1, 2, 3)), "image/jpeg")).isNull()
+    }
+
+    @Test
     fun `une video porte sa premiere image, et ses pixels s'effacent`() {
         val frame = red(512, 256)
 

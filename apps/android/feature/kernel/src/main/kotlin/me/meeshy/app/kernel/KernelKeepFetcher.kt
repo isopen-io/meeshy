@@ -39,6 +39,9 @@ sealed interface KernelKeepFetch {
 /** Lit le média qu'un hôte montre en clair, en mémoire seulement : rien de lui ne touche le disque avant le chiffrement. */
 fun interface KernelKeepFetching {
     suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch
+
+    /** Ce média s'il est DÉJÀ sur l'appareil, sans rien demander au réseau ; `null` : il n'y est pas. */
+    suspend fun onDevice(request: KernelKeepRequest): KernelPlainSource? = null
 }
 
 /**

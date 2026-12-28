@@ -22,7 +22,6 @@ import java.time.ZoneId
 import java.util.Locale
 import me.meeshy.app.chat.appearance.ConversationAppearanceSheet
 import me.meeshy.app.chat.appearance.SignatureBackground
-import me.meeshy.app.chat.export.CardDiscussion
 import me.meeshy.app.chat.export.CardExportSheet
 import me.meeshy.app.chat.export.DiscussionCardExportSheet
 import me.meeshy.app.chat.fileviewer.FileViewerHost
@@ -128,6 +127,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
                 val message = if (result.isSuccess) savedMessage else saveFailedMessage
                 Toast.makeText(galleryContext, message, Toast.LENGTH_SHORT).show()
             },
+            overlay = { PieceShareBanner(host, gallery.pages.mapNotNull { it.attachmentId }) },
         )
     }
 
@@ -190,7 +190,6 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             onTranslate = { actions.openTranslationSheet(actionTarget.messageId) },
             onReport = { actions.openReport(actionTarget.messageId) },
             onOpenFile = { actions.onFileAttachmentOpen(actionTarget.messageId, null) },
-            onShareFile = { actions.onFileAttachmentShare(actionTarget.messageId, null) },
             onDismiss = actions.dismissMessageActions,
             hostedEntries = hostedDetailEntries(state.showReadReceipts),
             onViews = { localRoute.open(MessageDetailRoute.Views(actionTarget.messageId)) },
@@ -221,7 +220,6 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
                 val whole = if (keepsWhole) threadKeep?.source(actionTarget.messageId) else null
                 kernelKeep.keepMessage(whole, actionTarget.onlyKernelKeepRequest(state.isEndToEnd))
             },
-            onSharePiece = { pieceId -> actions.onFileAttachmentShare(actionTarget.messageId, pieceId) },
             onTranscription = { localRoute.open(MessageDetailRoute.Transcription(actionTarget.messageId)) },
             onReactions = { actions.openReactionDetails(actionTarget.messageId) },
             signalClearance = signalClearance,
@@ -244,6 +242,13 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
     }
 
     var fileViewer by remember { mutableStateOf<FileViewerRequest?>(null) }
+    val localSheetOpen = exportMessageId != null || discussionEndingAt != null || fileViewer != null || localRoute.current != null
+    DeclareThreadSheets(host, polls, localSheetOpen) {
+        exportMessageId = null
+        discussionEndingAt = null
+        fileViewer = null
+        localRoute.current?.let(localRoute.close)
+    }
     var hubContactSeeds by remember { mutableStateOf(emptyMap<String, ContactCardResolutionScope>()) }
     var hubDocuments by remember { mutableStateOf(emptyMap<String, HubDocument>()) }
     val openHubFile: (ApiMessage, ApiMessageAttachment) -> Unit = { carrier, attachment ->
@@ -518,38 +523,8 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         ReplyThreadHost(state, replyThread.parentId, accentColor, actions.closeReplyThread)
     }
 
-    val forward = state.forward
-    if (forward != null) {
-        val keepRequest = remember(kernelOffered, forward, state.messages, state.isEndToEnd) {
-            if (kernelOffered) forward.kernelKeepRequest(state.messages, state.isEndToEnd, System.currentTimeMillis()) else null
-        }
-        val keepsForwarded = keepsWholeMessage(forward.wholeMessageId, kernelOffered, state)
-        val keepForwarded = {
-            val whole = if (keepsForwarded) threadKeep?.source(forward.sourceMessageId) else null
-            actions.closeForward()
-            kernelKeep.keepMessage(whole, keepRequest)
-        }
-        val discussionEnd = remember(forward, state.messages) { CardDiscussion.offeredEnd(forward, state.messages, System.currentTimeMillis()) }
-        ModalBottomSheet(
-            onDismissRequest = actions.closeForward,
-            containerColor = MeeshyTheme.tokens.backgroundPrimary,
-        ) {
-            ShareSheet(
-                forward = forward,
-                accentColor = accentColor,
-                actions = ShareSheetActions(
-                    onQueryChange = actions.onForwardQueryChange,
-                    onToggle = { recipient -> recipient.conversationId?.let(actions.toggleForwardRecipient) },
-                    onCaptionChange = actions.onForwardCaptionChange,
-                    onDurationChange = actions.onForwardDurationChange,
-                    onSend = actions.sendForward,
-                    onDismiss = actions.closeForward,
-                    onImageDiscussion = discussionEnd?.let { id -> { actions.closeForward(); discussionEndingAt = id } },
-                    onKeepInKernel = keepForwarded.takeIf { keepsForwarded || keepRequest != null },
-                ),
-                modifier = Modifier.navigationBarsPadding(),
-            )
-        }
+    state.forward?.let { forward ->
+        ChatForwardSheetHost(forward, state, actions, accentColor, onImageDiscussion = { discussionEndingAt = it })
     }
 }
 
@@ -559,7 +534,7 @@ private val HOSTED_DETAIL_ENTRIES: Set<MessageAction> =
         MessageAction.Views, MessageAction.History, MessageAction.Sentiment, MessageAction.Map, MessageAction.PollResults,
         MessageAction.Select,
         MessageAction.ExportCard, MessageAction.OpenLink, MessageAction.CopyLink, MessageAction.Thread, MessageAction.Translate,
-        MessageAction.Share, MessageAction.Transcription, MessageAction.Reactions, MessageAction.KeepInKernel,
+        MessageAction.Transcription, MessageAction.Reactions, MessageAction.KeepInKernel,
     )
 
 /**

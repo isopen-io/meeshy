@@ -232,15 +232,7 @@ private fun PositionChip(text: String) {
 
 @Composable
 private fun PieceActionRow(action: MessagePieceTarget.Action, accent: Color, modifier: Modifier, onClick: () -> Unit) {
-    val label = when (action) {
-        MessagePieceTarget.Action.REPLY -> stringResource(R.string.chat_action_reply)
-        MessagePieceTarget.Action.FORWARD -> stringResource(R.string.chat_action_forward)
-        MessagePieceTarget.Action.SAVE -> stringResource(R.string.piece_action_save)
-        MessagePieceTarget.Action.KEEP_IN_KERNEL -> stringResource(R.string.chat_action_keep_in_kernel)
-        MessagePieceTarget.Action.COPY -> stringResource(R.string.chat_action_copy)
-        MessagePieceTarget.Action.DELETE -> stringResource(R.string.piece_action_delete)
-        MessagePieceTarget.Action.WHOLE_MESSAGE -> stringResource(R.string.piece_whole_message)
-    }
+    val label = stringResource(pieceActionLabel(action))
     val tint = if (action == MessagePieceTarget.Action.DELETE) MeeshyTheme.tokens.error else accent
     Row(
         modifier = modifier
@@ -254,14 +246,4 @@ private fun PieceActionRow(action: MessagePieceTarget.Action, accent: Color, mod
         Icon(pieceActionIcon(action), null, tint = tint, modifier = Modifier.size(20.dp))
         Text(label, color = if (action == MessagePieceTarget.Action.DELETE) tint else MeeshyTheme.tokens.textPrimary, fontSize = MeeshyFontSize.body)
     }
-}
-
-private fun pieceActionIcon(action: MessagePieceTarget.Action) = when (action) {
-    MessagePieceTarget.Action.REPLY -> MeeshyIcons.Reply
-    MessagePieceTarget.Action.FORWARD -> MeeshyIcons.ForwardMessage
-    MessagePieceTarget.Action.SAVE -> MeeshyIcons.Download
-    MessagePieceTarget.Action.KEEP_IN_KERNEL -> MeeshyIcons.Lock
-    MessagePieceTarget.Action.COPY -> MeeshyIcons.Copy
-    MessagePieceTarget.Action.DELETE -> MeeshyIcons.Delete
-    MessagePieceTarget.Action.WHOLE_MESSAGE -> MeeshyIcons.Article
 }

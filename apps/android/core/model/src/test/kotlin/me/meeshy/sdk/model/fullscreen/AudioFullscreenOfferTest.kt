@@ -4,11 +4,11 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ConversationClearance
-import me.meeshy.sdk.model.fullscreen.AudioFullscreenAction.COMPOSE
-import me.meeshy.sdk.model.fullscreen.AudioFullscreenAction.FORWARD
-import me.meeshy.sdk.model.fullscreen.AudioFullscreenAction.IMAGER
-import me.meeshy.sdk.model.fullscreen.AudioFullscreenAction.REACT
-import me.meeshy.sdk.model.fullscreen.AudioFullscreenAction.REPLY
+import me.meeshy.sdk.model.piece.MediaPieceAction.FORWARD
+import me.meeshy.sdk.model.piece.MediaPieceAction.IMAGER
+import me.meeshy.sdk.model.piece.MediaPieceAction.POST_IT
+import me.meeshy.sdk.model.piece.MediaPieceAction.REACT
+import me.meeshy.sdk.model.piece.MediaPieceAction.REPLY
 import org.junit.Test
 
 class AudioFullscreenOfferTest {
@@ -68,7 +68,7 @@ class AudioFullscreenOfferTest {
     fun `un vocal ordinaire d'une conversation claire offre reagir, repondre, transferer, imager et creer, dans cet ordre`() {
         val offer = offerOf()
 
-        assertThat(offer.actions).containsExactly(REACT, REPLY, FORWARD, IMAGER, COMPOSE).inOrder()
+        assertThat(offer.actions).containsExactly(REACT, REPLY, FORWARD, IMAGER, POST_IT).inOrder()
         assertThat(offer.isEmpty).isFalse()
     }
 
@@ -130,7 +130,7 @@ class AudioFullscreenOfferTest {
         val offer = offerOf(inWindow = false)
 
         assertThat(offer.react).isFalse()
-        assertThat(offer.actions).containsExactly(REPLY, FORWARD, IMAGER, COMPOSE).inOrder()
+        assertThat(offer.actions).containsExactly(REPLY, FORWARD, IMAGER, POST_IT).inOrder()
     }
 
     @Test
@@ -144,12 +144,12 @@ class AudioFullscreenOfferTest {
             composable: Boolean = true,
         ) = AudioFullscreenOffer.resolve(isProtected, hasCarrier, carrierInWindow, conversationClear, forwardable, composable)
 
-        assertThat(resolve().actions).containsExactly(REACT, REPLY, FORWARD, COMPOSE).inOrder()
+        assertThat(resolve().actions).containsExactly(REACT, REPLY, FORWARD, POST_IT).inOrder()
         assertThat(resolve(isProtected = true)).isEqualTo(AudioFullscreenOffer.None)
         assertThat(resolve(hasCarrier = false)).isEqualTo(AudioFullscreenOffer.None)
-        assertThat(resolve(carrierInWindow = false).actions).containsExactly(REPLY, FORWARD, COMPOSE).inOrder()
+        assertThat(resolve(carrierInWindow = false).actions).containsExactly(REPLY, FORWARD, POST_IT).inOrder()
         assertThat(resolve(conversationClear = false).actions).isEmpty()
-        assertThat(resolve(forwardable = false).actions).containsExactly(REACT, REPLY, COMPOSE).inOrder()
+        assertThat(resolve(forwardable = false).actions).containsExactly(REACT, REPLY, POST_IT).inOrder()
         assertThat(resolve(composable = false).actions).containsExactly(REACT, REPLY, FORWARD).inOrder()
     }
 

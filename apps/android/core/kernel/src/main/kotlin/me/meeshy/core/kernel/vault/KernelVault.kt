@@ -269,13 +269,17 @@ public class KernelVault(
                 val position = if (held == null) alertPosition() else null
                 if (epoch != startedAt || isAway || !depositPins.isCurrent) return@working KernelUnlockOutcome.Failed(KernelProblem.LOCKED)
                 if (held != null) return@working held
-                val started = service.unlockStart(target, login.request, session)
-                val done = opaque.finishLogin(code, login.state, started.loginResponse)
-                    ?: return@working outcome(service.unlockAbort(started.loginId, position))
-                val grant = service.unlockFinish(started.loginId, done.finishRequest, session, position)
+                val check = KernelCodeCheck(service, opaque, code, target, session, position)
+                var passed = check.opened(login)
+                if (passed == null) {
+                    // L'essai est parti avec la panne : une ouverture entière se refait, une seule fois.
+                    if (epoch != startedAt || isAway) return@working refused(granted = null)
+                    passed = check.opened(opaque.startLogin(code)) ?: throw KernelServiceError.ServerSilent(retryAfterMs = null)
+                }
+                val grant = passed.grant
                 granted = grant.sessionToken.takeIf { it != session }
                 if (epoch != startedAt || isAway) return@working refused(granted)
-                val exportKey = KernelBase64Url.decode(done.exportKey) ?: return@working refused(granted, KernelProblem.GENERIC)
+                val exportKey = KernelBase64Url.decode(passed.exportKey) ?: return@working refused(granted, KernelProblem.GENERIC)
                 if (!exportKey.use { open(startedAt, grant, it, category, announces = !warmsRecents) }) return@working refused(granted)
                 granted = null
                 publishIfInside(startedAt) { moveDoor(KernelVaultDoor.Ajar, category) }
@@ -377,7 +381,7 @@ public class KernelVault(
             }
             is KernelServiceError.Locked -> KernelUnlockOutcome.Paused(KernelPhases.epochMs(error.until) ?: (clock() + HOUR_MS))
             is KernelServiceError.Destroyed -> KernelUnlockOutcome.Destroyed
-            else -> KernelUnlockOutcome.Failed(KernelPhases.problem(error))
+            else -> KernelPhases.unopened(error, state.value.phase, clock())
         }
     }
 

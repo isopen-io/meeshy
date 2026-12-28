@@ -13,10 +13,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "piece_action_save",
-          "status": "android-only"
-        },
-        {
           "androidName": "piece_action_delete",
           "status": "android-only"
         }

@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.serialization.json.Json
 import org.junit.Test
 
@@ -57,6 +58,30 @@ class ApiMessageDecodingTest {
     fun `a shared place without text decodes`() {
         val m = decode(message(""""location":{"latitude":48.85,"longitude":2.35}"""))
         assertThat(m.location).isEqualTo(SharedPlace(48.85, 2.35))
+    }
+
+    /** #26614 : `message:new` sert le lieu sans la fiche où vit la fenêtre d'un partage en direct. */
+    @Test
+    fun `a place served without its sheet is not proven fixed, unless its kind says so`() {
+        val place = """"location":{"latitude":48.85,"longitude":2.35}"""
+
+        assertThat(decode(message(""""locationKind":"fixed",$place""")).mayHoldLivePlace).isFalse()
+        assertThat(decode(message(""""locationKind":"live",$place""")).mayHoldLivePlace).isTrue()
+        for (unsaid in listOf(place, """"locationKind":null,$place""", """"locationKind":3,$place""", """"locationKind":"route",$place""")) {
+            assertWithMessage(unsaid).that(decode(message(unsaid)).mayHoldLivePlace).isTrue()
+        }
+        assertThat(decode(message()).mayHoldLivePlace).isFalse()
+    }
+
+    @Test
+    fun `the sheet of a place settles it, whatever its kind says`() {
+        val place = """{"latitude":48.85,"longitude":2.35}"""
+        fun held(sheet: String, kind: String = "") = decode(message(""""location":$place,$kind"metadata":$sheet""")).mayHoldLivePlace
+
+        assertThat(held("""{"location":$place}""")).isFalse()
+        assertThat(held("""{"location":$place,"liveLocation":null}""")).isFalse()
+        assertThat(held("""{"location":$place,"liveLocation":{"durationMinutes":60}}""", """"locationKind":"fixed",""")).isTrue()
+        assertThat(held("""{"location":$place,"liveLocation":"illisible"}""")).isTrue()
     }
 
     @Test

@@ -615,7 +615,6 @@ internal class ShareSheetViewModel @Inject constructor(
             isSessionLoading = state.isSessionLoading,
             isSignedOut = state.isSignedOut,
             copyableLink = plan?.takeIf { it.offers(ShareAction.COPY_LINK) }?.let { linkOf(state.subject) },
-            shareOutText = plan?.takeIf { it.offers(ShareAction.SHARE_OUT) }?.let { state.subject?.composedText("") },
             recipientLimitExceeded = (plan?.limits?.overRecipients ?: 0) > 0,
         )
     }

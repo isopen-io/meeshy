@@ -45,6 +45,8 @@ internal data class PieceCapabilities(
     val canCopy: Boolean = false,
     val canDelete: Boolean = false,
     val canReact: Boolean = false,
+    /** Les pièces que « Partager » peut emporter hors de Meeshy (#25206) : « Envoyer » s'offre pour elles même sans transfert. */
+    val leaving: Set<String> = emptySet(),
 ) {
     companion object {
         /**
@@ -99,6 +101,7 @@ internal data class PieceOverlayModel(
         canReact = capabilities.canReact,
         canCopy = capabilities.canCopy,
         offersKernel = kernelOffered && pages.getOrNull(index)?.let { kernelKeepRequest(it.attachmentId) } != null,
+        canShare = pages.getOrNull(index)?.attachmentId in capabilities.leaving,
     )
 
     /** [kernelOffered] : le Kernel est là pour garder (#24445) ; la page doit encore avoir une adresse en clair. */

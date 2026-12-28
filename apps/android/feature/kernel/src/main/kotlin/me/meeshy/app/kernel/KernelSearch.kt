@@ -12,12 +12,14 @@ import me.meeshy.sdk.model.composer.ComposerPanelSearchOutcome
 import me.meeshy.ui.component.composer.ComposerPanelPageSearch
 import me.meeshy.ui.component.composer.LocalComposerPanelPageSearch
 
-/** Les noms du Kernel, repliés pour la recherche, en mémoire : une seule fois par lecture de la bibliothèque. */
-internal class KernelNames(val listed: List<KernelEntry>) {
-    private val folded: Map<String, String> by lazy { listed.associate { it.id to ComposerPanelQuery.haystack(it.manifest.name) } }
+/** Les noms montrés du Kernel, repliés pour la recherche, en mémoire : une seule fois par lecture de la bibliothèque. */
+internal class KernelNames(val listed: List<KernelEntry>, private val shown: KernelShownNames) {
+    private val folded: Map<String, String> by lazy { listed.associate { it.id to haystack(it) } }
 
     fun found(entries: List<KernelEntry>, query: ComposerPanelQuery): List<KernelEntry> =
-        entries.filter { query.matches(folded[it.id] ?: ComposerPanelQuery.haystack(it.manifest.name)) }
+        entries.filter { query.matches(folded[it.id] ?: haystack(it)) }
+
+    private fun haystack(entry: KernelEntry): String = ComposerPanelQuery.haystack(shown.of(entry.manifest))
 }
 
 /** La recherche du panneau tant qu'elle a un texte (iOS `KernelSearch`) : par le NOM, sur l'appareil, jamais envoyée. */
@@ -42,7 +44,8 @@ internal class KernelSearch(
 @Composable
 internal fun rememberKernelSearch(library: KernelLibraryState, readable: Set<KernelCategory>, filterName: String): KernelSearch? {
     val host = LocalComposerPanelPageSearch.current ?: return null
-    val names = remember(library.entries) { KernelNames(KernelCategory.entries.flatMap { library.entries[it].orEmpty() }) }
+    val shown = rememberKernelShownNames()
+    val names = remember(library.entries, shown) { KernelNames(KernelCategory.entries.flatMap { library.entries[it].orEmpty() }, shown) }
     val isSearchable = names.listed.isNotEmpty()
     LaunchedEffect(host, isSearchable) { host.onSearchable(isSearchable) }
     DisposableEffect(host) {

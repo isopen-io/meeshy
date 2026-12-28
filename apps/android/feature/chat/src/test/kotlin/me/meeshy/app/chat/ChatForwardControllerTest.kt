@@ -26,14 +26,19 @@ import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiParticipant
+import me.meeshy.sdk.model.ContentExitLaw
 import me.meeshy.sdk.model.ForwardRefusalReason
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffectFlags
+import me.meeshy.sdk.model.MessageExitOffer
 import me.meeshy.sdk.model.share.ShareDelivery
 import me.meeshy.sdk.model.share.ShareFailure
 import me.meeshy.sdk.outbox.OutOfThreadAdmission
 import me.meeshy.sdk.outbox.OutOfThreadSendGate
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.bubble.BubbleFile
+import me.meeshy.ui.component.bubble.DeliveryStatus
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -53,6 +58,11 @@ class ChatForwardControllerTest {
     private fun source(sendState: LocalSendState = LocalSendState.SYNCED) = LocalMessage(
         ApiMessage(id = "m1", conversationId = "c1", senderId = "other", content = "salut", originalLanguage = "fr"),
         sendState = sendState,
+    )
+
+    private fun shown(status: DeliveryStatus = DeliveryStatus.Sent) = BubbleContent(
+        messageId = "m1", text = "salut", isOutgoing = false, isTranslated = false, originalText = null, senderName = null,
+        showSenderName = false, isEdited = false, isDeleted = false, createdAtIso = null, deliveryStatus = status,
     )
 
     private class Rig(
@@ -305,6 +315,43 @@ class ChatForwardControllerTest {
         assertThat(r.forward?.refusal).isEqualTo(ForwardRefusalReason.ENCRYPTED_SOURCE)
         assertThat(r.forward?.targets).isEmpty()
         coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `what may only leave Meeshy opens the sheet without recipients, and nothing of it is sent inside (#25206)`() = runTest {
+        val encrypted = rig()
+        encrypted.flow.value = encrypted.flow.value.copy(encryptionMode = "e2ee", messages = listOf(shown()))
+        val failed = rig(listOf(source(LocalSendState.FAILED)))
+        failed.flow.value = failed.flow.value.copy(messages = listOf(shown(DeliveryStatus.Failed)))
+
+        listOf(encrypted, failed).forEach { r ->
+            r.controller.open("m1")
+            r.controller.toggleRecipient("c2")
+            r.controller.sendSelection()
+            advanceUntilIdle()
+
+            assertThat(r.forward?.refusal).isNull()
+            assertThat(r.forward?.sendsInMeeshy).isFalse()
+            assertThat(r.forward?.targets).isEmpty()
+            assertThat(r.forward?.selectedConversationIds).isEmpty()
+            coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any()) }
+        }
+    }
+
+    @Test
+    fun `a message Meeshy may carry keeps its recipients, and one that may not leave at all keeps its refusal`() = runTest {
+        val clear = rig()
+        clear.flow.value = clear.flow.value.copy(messages = listOf(shown()))
+        clear.controller.open("m1")
+        assertThat(clear.forward?.sendsInMeeshy).isTrue()
+        assertThat(clear.forward?.targets).isNotEmpty()
+
+        val once = rig(listOf(LocalMessage(source().message.copy(isViewOnce = true), sendState = LocalSendState.SYNCED)))
+        once.flow.value = once.flow.value.copy(
+            messages = listOf(shown().copy(isViewOnce = true, exitOffer = MessageExitOffer(ContentExitLaw.ViewOnce, holdsBlur = false, isEncrypted = false))),
+        )
+        once.controller.open("m1")
+        assertThat(once.forward?.refusal).isEqualTo(ForwardRefusalReason.VIEW_ONCE)
     }
 
     @Test
@@ -583,6 +630,26 @@ class ChatForwardControllerTest {
         advanceUntilIdle()
         assertThat(e2ee.forward?.refusal).isEqualTo(ForwardRefusalReason.ENCRYPTED_SOURCE)
         coVerify(exactly = 0) { e2ee.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a video of a failed send opens the sheet without recipients, and nothing of it is sent inside (#25206)`() = runTest {
+        val clip = ApiMessageAttachment(id = "v", mimeType = "video/mp4")
+        val r = rig(listOf(LocalMessage(carrier(clip).message, sendState = LocalSendState.FAILED)))
+        r.flow.value = r.flow.value.copy(
+            messages = listOf(shown(DeliveryStatus.Failed).copy(files = listOf(BubbleFile(attachmentId = "v", name = null, isVideo = true)))),
+        )
+
+        r.controller.openPiece("m1", "v")
+        r.controller.toggleRecipient("c2")
+        r.controller.sendSelection()
+        advanceUntilIdle()
+
+        assertThat(r.forward?.pieceAttachmentId).isEqualTo("v")
+        assertThat(r.forward?.refusal).isNull()
+        assertThat(r.forward?.sendsInMeeshy).isFalse()
+        assertThat(r.forward?.targets).isEmpty()
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test

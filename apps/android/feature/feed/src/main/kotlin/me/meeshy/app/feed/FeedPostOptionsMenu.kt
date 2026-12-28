@@ -30,6 +30,7 @@ import me.meeshy.feature.feed.R
 import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.PendingSendMenu
 import me.meeshy.sdk.model.report.ReportReason
+import me.meeshy.ui.component.fullscreen.labelRes
 import me.meeshy.ui.component.kernel.rememberKeepingPermission
 import me.meeshy.ui.component.kernel.rememberKernelLinkKeep
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -121,8 +122,8 @@ internal fun PostOptionsButton(
                     PostAction.Quote -> stringResource(R.string.feed_action_quote) to { onQuote?.invoke(); Unit }
                     PostAction.Bookmark -> stringResource(R.string.feed_action_bookmark) to { haptics.light(); onBookmarkToggle?.invoke(); Unit }
                     PostAction.Unbookmark -> stringResource(R.string.feed_action_unbookmark) to { haptics.light(); onBookmarkToggle?.invoke(); Unit }
-                    PostAction.KeepInKernel -> stringResource(me.meeshy.ui.R.string.viewer_keep_in_kernel) to { haptics.light(); keepLink?.invoke(); Unit }
-                    PostAction.Imager -> stringResource(R.string.feed_comment_imagine) to (onImager ?: {})
+                    PostAction.KeepInKernel -> mediaWord(action) to { haptics.light(); keepLink?.invoke(); Unit }
+                    PostAction.Imager -> mediaWord(action) to (onImager ?: {})
                     PostAction.Pin -> stringResource(R.string.feed_action_pin) to { haptics.light(); onPin?.invoke(); Unit }
                     PostAction.DisableComments -> stringResource(R.string.feed_action_disable_comments) to { haptics.light(); onToggleComments?.invoke(); Unit }
                     PostAction.EnableComments -> stringResource(R.string.feed_action_enable_comments) to { haptics.light(); onToggleComments?.invoke(); Unit }
@@ -152,6 +153,11 @@ internal fun PostOptionsButton(
         }
     }
 }
+
+/** Le mot d'un geste de média : celui de la table unique (#25206), le même que dans une conversation et en plein écran. */
+@Composable
+internal fun mediaWord(action: PostAction): String =
+    stringResource(requireNotNull(action.media) { "$action n'est pas un geste de média" }.labelRes)
 
 /** Choix de la raison de signalement — memes raisons wire que le report utilisateur. */
 @Composable

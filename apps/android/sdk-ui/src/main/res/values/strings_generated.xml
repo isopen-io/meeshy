@@ -383,7 +383,6 @@
     <string name="media_caption_see_more">see more</string>
     <string name="media_caption_see_more_hint">Shows the full caption</string>
     <string name="media_compose_hint">Opens the composer with this media placed.</string>
-    <string name="media_compose_title">Create with this media</string>
     <string name="media_crop_a11y_handle_bottom">Bottom edge</string>
     <string name="media_crop_a11y_handle_bottomLeft">Bottom left corner</string>
     <string name="media_crop_a11y_handle_bottomRight">Bottom right corner</string>
@@ -401,6 +400,7 @@
     <string name="media_crop_a11y_size">Width %1$s, height %2$s</string>
     <string name="media_download">Download</string>
     <string name="media_forward_rail_hint">Sends this media to another conversation.</string>
+    <string name="media_imager_rail_hint">Turns the message and this media into an image card.</string>
     <string name="media_imager_title">Picture it</string>
     <string name="media_label_audio">Audio</string>
     <string name="media_label_file">File</string>
@@ -424,6 +424,7 @@
     <string name="media_react_title">React</string>
     <string name="media_reply_hint_inPlace">Opens the composer above this media, quoting it.</string>
     <string name="media_reply_title">Reply</string>
+    <string name="media_save_rail_hint">Saves this media to the device.</string>
     <string name="media_skipBack10s">Back 10 seconds</string>
     <string name="media_skipForward10s">Forward 10 seconds</string>
     <string name="media_summary_file">📎 File</string>
@@ -438,6 +439,7 @@
     <string name="media_voice_message">Voice message</string>
     <string name="media_voice_recording">Voice message (%1$s)</string>
     <string name="message_long_read_more">Read more</string>
+    <string name="message_postIt_title">Post it</string>
     <string name="mini_player_a11y_now_playing">Audio from %1$s, %2$s</string>
     <string name="mini_player_a11y_open_hint">Open the conversation</string>
     <string name="mini_player_close">Close the player</string>

@@ -178,6 +178,101 @@ final class KernelKeptSourceTests: XCTestCase {
         XCTAssertFalse(KernelKeptLinks.tracks("Lis https://exemple.org/lire"))
     }
 
+    /// #26613 — les mêmes cas que le web et Android, lus dans `packages/shared/fixtures/kernel-kept-links.vectors.json`.
+    func test_links_everyWritingTheAppOpens_isRestored_andNothingElseChanges() throws {
+        let vectors = try trackedLinkVectors()
+        let links = KernelKeptLinks(vectors.links.trackedLinkMap)
+
+        XCTAssertGreaterThanOrEqual(vectors.restored.count, 25)
+        for vector in vectors.restored {
+            XCTAssertEqual(links.restored(in: vector.text), vector.expected, vector.label)
+        }
+    }
+
+    func test_links_unknownOnesStayWrittenAndClosed_otherAddressesOpen() throws {
+        let vectors = try trackedLinkVectors()
+        let links = KernelKeptLinks(vectors.links.trackedLinkMap)
+
+        XCTAssertEqual([vectors.unknown.count, vectors.untracked.count], [5, 5])
+        for vector in vectors.unknown {
+            XCTAssertEqual(links.restored(in: vector.text), vector.text, vector.label)
+            XCTAssertTrue(KernelKeptLinks.tracks(vector.text), vector.label)
+        }
+        for vector in vectors.untracked {
+            XCTAssertFalse(KernelKeptLinks.tracks(vector.text), vector.label)
+        }
+    }
+
+    /// Ce que l'écran ouvrirait : aucune copie n'y mène à une redirection de Meeshy.
+    func test_links_noKeptCopyOpensATrackedLinkOnScreen() throws {
+        let vectors = try trackedLinkVectors()
+        let links = KernelKeptLinks(vectors.links.trackedLinkMap)
+
+        XCTAssertGreaterThanOrEqual(vectors.restored.filter { KernelKeptTextView.opensTracked($0.text) }.count, 20)
+        for vector in vectors.restored where vector.text != vector.expected {
+            XCTAssertFalse(KernelKeptTextView.opensTracked(links.restored(in: vector.text)), vector.label)
+        }
+        for vector in vectors.unknown {
+            XCTAssertTrue(KernelKeptTextView.opensTracked(vector.text), vector.label)
+        }
+        for vector in vectors.untracked {
+            XCTAssertFalse(KernelKeptTextView.opensTracked(vector.text), vector.label)
+        }
+        XCTAssertTrue(KernelKeptTextView.opensTracked("**https://exemple.net/a**m+Zz9"))
+    }
+
+    func test_links_inThePiecesWords_becomeTheirAddressAgain() throws {
+        let vectors = try trackedLinkVectors()
+        func vector(_ field: String) throws -> TrackedLinkVectors.Piece { try XCTUnwrap(vectors.pieces.first { $0.field == field }, field) }
+        let (title, caption, alt, said) = (try vector("title"), try vector("caption"), try vector("alt"), try vector("transcript"))
+        var file = voice()
+        file.title = title.text
+        file.caption = caption.text
+        file.alt = alt.text
+        file.altLanguage = "fr"
+        file.altTranslations = ["en": try XCTUnwrap(alt.translated)]
+        var written = message(attachments: [file])
+        written.trackedLinkMap = vectors.links.trackedLinkMap
+        var source = source(written)
+        source.transcriptions = ["v1": MessageTranscription(attachmentId: "v1", text: said.text, language: "fr")]
+        source.audios = [MessageTranslatedAudio(id: "a", attachmentId: "v1", targetLanguage: "en", url: "https://staging.meeshy.me/en.mp3",
+                                                transcription: try XCTUnwrap(said.translated), durationMs: 900, format: "mp3", cloned: true,
+                                                quality: 1, ttsModel: "x")]
+
+        let piece = try XCTUnwrap(KernelKeptComposer.compose(source, isOnDevice: { _ in false }).message.pieces.first)
+
+        XCTAssertEqual(piece.title, title.expected)
+        XCTAssertEqual(piece.caption, KernelKeptCaption(text: caption.expected, language: written.originalLanguage))
+        XCTAssertEqual(piece.alt, try alt.kept)
+        XCTAssertEqual(piece.transcript, try said.kept)
+    }
+
+    private struct TrackedLinkVectors: Decodable {
+        struct Piece: Decodable {
+            let field: String; let text: String; let expected: String; let translated: String?; let expectedTranslated: String?
+
+            var kept: KernelKeptCaption {
+                get throws {
+                    KernelKeptCaption(text: expected, language: "fr",
+                                      translations: [.init(language: "en", text: try XCTUnwrap(expectedTranslated))])
+                }
+            }
+        }
+        struct Restored: Decodable { let label: String; let text: String; let expected: String }
+        struct Written: Decodable { let label: String; let text: String }
+        let links: [TrackedLink]
+        let restored: [Restored]
+        let unknown: [Written]
+        let untracked: [Written]
+        let pieces: [Piece]
+    }
+
+    private func trackedLinkVectors() throws -> TrackedLinkVectors {
+        struct File: Decodable { let tracked: TrackedLinkVectors }
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "kernel-kept-links.vectors", withExtension: "json", subdirectory: "fixtures"))
+        return try JSONDecoder().decode(File.self, from: Data(contentsOf: url)).tracked
+    }
+
     // MARK: - La lecture d'un vocal
 
     func test_transcriptChoice_picksTheTrackThatSpeaksTheTextServed() {

@@ -172,6 +172,7 @@ class ConversationEventDeltasTest {
         isViewOnce = true,
         encryptedContent = "ciphertext==",
         location = SharedPlace(latitude = 48.85, longitude = 2.35, name = "Chez moi"),
+        locationKind = LocationKind.LIVE,
         sticker = MessageSticker(emoji = "🔥"),
         trackingLinks = listOf(TrackedLink(url = "https://x.example/secret", token = "t1")),
         metadata = buildJsonObject { put("location", JsonPrimitive("Chez moi")) },
@@ -183,6 +184,7 @@ class ConversationEventDeltasTest {
 
         assertThat(purged.encryptedContent).isNull()
         assertThat(purged.location).isNull()
+        assertThat(purged.locationKind).isNull()
         assertThat(purged.sticker).isNull()
         assertThat(purged.trackingLinks).isNull()
         assertThat(purged.metadata).isNull()

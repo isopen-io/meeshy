@@ -47,13 +47,16 @@ internal class SheetReturnMemory {
     /** Rend la route de la feuille à rouvrir, ou `null`, à chaque changement de pile. */
     fun onStackChanged(previous: List<StackEntry>, current: List<StackEntry>): String? = decide(previous, current).reopen
 
-    /** La décision complète : la feuille à rouvrir et l'état gardé des feuilles qui ne reviendront plus. */
-    fun decide(previous: List<StackEntry>, current: List<StackEntry>): SheetReturnDecision {
+    /**
+     * La décision complète : la feuille à rouvrir et l'état gardé des feuilles qui ne reviendront plus. [reopens] est faux
+     * quand on est revenu à une conversation par une notification ou un lien : la feuille couvrirait le message (#26637).
+     */
+    fun decide(previous: List<StackEntry>, current: List<StackEntry>, reopens: Boolean = true): SheetReturnDecision {
         noteSheetReplacedByScreen(previous, current)
         val gone = owed.filterKeys { screenId -> current.none { it.id == screenId } }
         if (gone.isEmpty()) return SheetReturnDecision.NONE
         owed.keys.removeAll(gone.keys)
-        val reopened = gone.values.firstOrNull { due -> current.lastOrNull()?.id == due.belowId }
+        val reopened = gone.values.firstOrNull { due -> reopens && current.lastOrNull()?.id == due.belowId }
         val forgotten = gone.values.filter { it !== reopened }.map { it.sheetDestinationId }
         return SheetReturnDecision(reopen = reopened?.route, forget = forgotten)
     }
@@ -89,13 +92,13 @@ private fun NavBackStackEntry.toStackEntry(): StackEntry? {
 
 private const val NAVIGATOR_DIALOG = "dialog"
 
-/** Les décisions de retour de feuille, au fil des changements de pile de [this]. */
-internal fun NavHostController.sheetReturns(): Flow<SheetReturnDecision> = flow {
+/** Les décisions de retour de feuille, au fil des changements de pile de [this] ; [rejoined] : on vient de revenir à une conversation. */
+internal fun NavHostController.sheetReturns(rejoined: () -> Boolean = { false }): Flow<SheetReturnDecision> = flow {
     val memory = SheetReturnMemory()
     var previous = emptyList<StackEntry>()
     currentBackStack.collect { entries ->
         val current = entries.mapNotNull { it.toStackEntry() }
-        val decision = memory.decide(previous, current)
+        val decision = memory.decide(previous, current, reopens = !rejoined())
         previous = current
         if (decision != SheetReturnDecision.NONE) emit(decision)
     }
@@ -144,8 +147,8 @@ internal fun NavHostController.navigateClosingSheet(entry: NavBackStackEntry, ro
 }
 
 @Composable
-internal fun SheetReturnEffect(navController: NavHostController) {
-    LaunchedEffect(navController) {
-        navController.sheetReturns().collect { decision -> navController.applySheetReturn(decision) }
+internal fun SheetReturnEffect(navController: NavHostController, navigator: AppNavigator) {
+    LaunchedEffect(navController, navigator) {
+        navController.sheetReturns(navigator::takeRejoined).collect { decision -> navController.applySheetReturn(decision) }
     }
 }
