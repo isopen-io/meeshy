@@ -3,6 +3,8 @@ package me.meeshy.sdk.socket
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.net.CertificatePinPolicy
 import me.meeshy.sdk.net.CertificatePinnerContributor
+import me.meeshy.sdk.net.ClientInfoInterceptor
+import me.meeshy.sdk.net.ClientInfoProvider
 import me.meeshy.sdk.net.HttpClientAssembler
 import me.meeshy.sdk.net.UrlGuardInterceptor
 import me.meeshy.sdk.network.InMemoryNetworkPathSource
@@ -32,8 +34,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * Socket.IO contre une passerelle au vrai protocole, sous trois réseaux : celui qui laisse passer le WebSocket, celui qui
  * le refuse, et le proxy qui laisse pendre la montée sans jamais répondre. Mêmes cas que `socket-io-transport.test.ts`.
  *
- * Le client remis à la fabrique porte la garde d'URL des appels REST, comme celui de l'application : elle refuse le
- * `/socket.io/` du long-polling pour son slash final.
+ * Le client remis à la fabrique porte, comme celui de l'application, l'identité de l'appareil et la garde d'URL des
+ * appels REST : celle-ci refuse le `/socket.io/` du long-polling pour son slash final.
  *
  * Sous Robolectric pour le seul `org.json` : la bibliothèque y lit la charge de l'accusé de connexion.
  */
@@ -43,7 +45,10 @@ class SocketTransportOpeningOverWireTest {
     private val gateway = FakeEngineGateway()
     private val server = MockWebServer().apply { dispatcher = gateway; start() }
     private val network = InMemoryNetworkPathSource()
-    private val rest = OkHttpClient.Builder().addInterceptor(UrlGuardInterceptor()).build()
+    private val rest = OkHttpClient.Builder()
+        .addInterceptor(UrlGuardInterceptor())
+        .addInterceptor(ClientInfoInterceptor(ClientInfoProvider()))
+        .build()
     private val nominalFactory = IoSocketFactory(rest, network)
     private val hurriedFactory = IoSocketFactory(rest, network, SHORT_GRACE_MS)
     private val opened = CopyOnWriteArrayList<Connection>()
@@ -87,7 +92,23 @@ class SocketTransportOpeningOverWireTest {
         assertThat(gateway.openings()).isEqualTo("webSocket=1 polling=1")
     }
 
-    /** Sans les intercepteurs REST, l'identité n'a plus que la charge pour voyager. */
+    /**
+     * La passerelle reconnaît un appareil en appel à la PREMIÈRE requête de sa socket (`deviceSignatureOf`, #26712), et la
+     * montée en WebSocket ne la corrige pas : présenté autrement après une coupure, l'appareil perdrait son propre appel.
+     */
+    @Test
+    fun `l'appareil se presente a l'identique, qu'il ouvre en WebSocket ou en long-polling`() {
+        gateway.webSocket = Upgrade.REFUSED
+
+        Connection().awaitConnected()
+
+        assertThat(gateway.openings()).isEqualTo("webSocket=1 polling=1")
+        val (direct, fallback) = gateway.deviceSignatures.toList()
+        assertThat(direct).endsWith("|android")
+        assertThat(fallback).isEqualTo(direct)
+    }
+
+    /** Sans l'authentification REST, le jeton n'a plus que la charge pour voyager. */
     @Test
     fun `en long-polling, le jeton part dans la charge et un message arrive`() {
         gateway.webSocket = Upgrade.REFUSED
@@ -228,6 +249,9 @@ private class FakeEngineGateway : Dispatcher() {
     /** La charge de chaque connexion reçue en long-polling. */
     val identities = CopyOnWriteArrayList<String>()
 
+    /** Ce que la passerelle retient de l'appareil à chaque ouverture, dans l'ordre : le miroir de `deviceSignatureOf`. */
+    val deviceSignatures = CopyOnWriteArrayList<String>()
+
     private val webSocketOpenings = AtomicInteger()
     private val pollingOpenings = AtomicInteger()
     private val pending = ConcurrentHashMap<String, LinkedBlockingQueue<String>>()
@@ -240,6 +264,7 @@ private class FakeEngineGateway : Dispatcher() {
     override fun dispatch(request: RecordedRequest): MockResponse {
         val url = requireNotNull(request.requestUrl)
         val sid = url.queryParameter("sid")
+        if (sid == null) deviceSignatures += "${request.getHeader("User-Agent")}|${request.getHeader("X-Meeshy-Platform").orEmpty()}"
         return when {
             url.encodedPath != "/socket.io/" -> MockResponse().setResponseCode(404)
             url.queryParameter("transport") == "websocket" -> answerWebSocket(probing = sid != null)
