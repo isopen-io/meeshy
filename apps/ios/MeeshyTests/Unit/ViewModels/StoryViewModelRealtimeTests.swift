@@ -585,6 +585,93 @@ final class StoryViewModelRealtimeTests: StoryViewModelTestCase {
         XCTAssertEqual(announcedLoading, false)
     }
 
+    /// L'app revient par un lien vers une story : la lecture entière du retour est déjà partie quand le lecteur s'ouvre.
+    func test_didReconnect_pastTheWindow_theReaderOpensMeanwhile_keepsTheStoryItShows() async throws {
+        sut.storyGroups = [
+            makeStoryGroup(userId: "u1", stories: [makeStoryItem(id: "kept", updatedAt: Date())]),
+            makeStoryGroup(userId: "u2", stories: [makeStoryItem(id: "lost", updatedAt: Date())]),
+        ]
+        mockStoryService.listResult = .success(Self.servedTray(Self.servedStory("kept", author: "u1", views: 4)))
+        mockStoryService.whileListInFlight = { [weak self] in
+            guard let self else { return }
+            self.mockStoryService.whileListInFlight = nil
+            self.sut.trayReads.isReaderOpen = true
+            self.sut.storyGroups.append(self.makeStoryGroup(userId: "u-link", stories: [self.makeStoryItem(id: "linked")]))
+        }
+        sut.subscribeToSocketEvents()
+
+        mockSocket.didReconnect.send(())
+        try await waitForCondition { self.mockStoryService.listCallCount == 1 && !self.sut.trayReads.isReadingDelta }
+
+        XCTAssertNil(mockStoryService.lastListUpdatedSince)
+        XCTAssertEqual(trayIds(), ["kept", "linked", "lost"], "rien ne sort sous le lecteur")
+        XCTAssertEqual(sut.storyGroups.first { $0.id == "u1" }?.stories.first?.viewCount, 4, "ce qui est servi se lit quand même")
+
+        sut.trayReads.isReaderOpen = false
+        await sut.loadStories(forceNetwork: true)
+        XCTAssertNil(mockStoryService.lastListUpdatedSince, "la lecture entière reste due")
+        XCTAssertEqual(trayIds(), ["kept"])
+    }
+
+    /// Le cache du tray n'a qu'une clé : une lecture partie sous un compte n'y entre pas une fois ce compte quitté.
+    func test_loadStories_theAccountChangesMeanwhile_neverReachesTheNextTrayCache() async throws {
+        let previous = AuthManager.shared.currentUser
+        defer { AuthManager.shared.currentUser = previous }
+        for since in [nil, Date(timeIntervalSinceNow: -60)] {
+            await CacheCoordinator.shared.stories.invalidate(for: StoryViewModel.storiesCacheKey)
+            AuthManager.shared.currentUser = MeeshyUser(id: "left-id", username: "left", displayName: "Parti")
+            mockStoryService.listResult = .success(Self.servedTray(Self.servedStory("private", author: "u1")))
+            mockStoryService.whileListInFlight = {
+                AuthManager.shared.currentUser = MeeshyUser(id: "next-id", username: "next", displayName: "Suivant")
+            }
+
+            await sut.fetchStoriesFromNetwork(deltaSince: since)
+            try await Task.sleep(nanoseconds: 100_000_000)
+
+            let cached = await cachedTrayIds()
+            XCTAssertEqual(cached, [])
+            XCTAssertEqual(trayIds(), [])
+        }
+    }
+
+    // Le geste de la liste des conversations relit la liste ET le bandeau : c'est le tirer le plus courant.
+
+    func test_pullingTheConversationList_withinTheWindow_readsOneDelta_andKeepsTheTrayInCache() async {
+        await CacheCoordinator.shared.stories.invalidate(for: StoryViewModel.storiesCacheKey)
+        mockStoryService.listResult = .success(Self.servedTray(Self.servedStory("s1", author: "u1")))
+        await sut.loadStories(forceNetwork: true)
+        mockStoryService.listResult = .success(Self.servedTray())
+        let conversations = makeConversationList()
+
+        let tray: StoryViewModel = sut
+        async let listRefresh: Void = conversations.pullToRefresh()
+        async let trayRefresh: Void = tray.loadStories(forceNetwork: true)
+        _ = await (listRefresh, trayRefresh)
+        await conversations.storyPrefetchTask?.value
+
+        XCTAssertFalse(conversations.loadFailed)
+        XCTAssertEqual(mockStoryService.listCallCount, 2, "le lancement en entier, puis le geste par différence")
+        XCTAssertNotNil(mockStoryService.lastListUpdatedSince)
+        let cached = await cachedTrayIds()
+        XCTAssertEqual(cached, ["s1"], "vidé, le cache repartirait en entier au prochain écran")
+    }
+
+    private func makeConversationList() -> ConversationListViewModel {
+        ConversationListViewModel(
+            conversationService: MockConversationService(),
+            preferenceService: MockPreferenceService(),
+            messageSocket: MockMessageSocket(),
+            messageService: MockMessageService(),
+            authManager: MockAuthManager(),
+            storyService: mockStoryService,
+            syncEngine: MockConversationSyncEngine(),
+            messageNotificationPublisher: PassthroughSubject<MessageActivitySignal, Never>().eraseToAnyPublisher(),
+            draftStore: DraftStore(userDefaults: defaults),
+            store: ConversationListViewModelTests.makeTestStore(),
+            categoryStore: UserCategoryStore(service: ConvListTestCategoryWriter())
+        )
+    }
+
     private func trayIds() -> [String] {
         sut.storyGroups.flatMap(\.stories).map(\.id).sorted()
     }

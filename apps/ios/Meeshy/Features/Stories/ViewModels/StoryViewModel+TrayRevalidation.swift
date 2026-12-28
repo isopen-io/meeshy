@@ -98,13 +98,17 @@ final class StoryTrayReads {
 }
 
 extension StoryViewModel {
+    var readerId: String? { AuthManager.shared.currentUser?.id }
+
     func revalidateTray() {
         trayReads.revalidate { [weak self] in await self?.rereadTray() }
     }
 
     /// Le curseur se dérive au départ de la relecture : il reflète ce que le tray détient à cet instant.
     func rereadTray() async {
-        let readerId = AuthManager.shared.currentUser?.id
         await fetchStoriesFromNetwork(deltaSince: trayReads.deltaCursor(in: storyGroups, readerId: readerId))
     }
+
+    /// Une lecture partie sous un compte ne se range pas chez celui qui lit ensuite : le cache du tray n'a qu'une clé.
+    func isStillRead(by reader: String?) -> Bool { reader == nil || reader == readerId }
 }

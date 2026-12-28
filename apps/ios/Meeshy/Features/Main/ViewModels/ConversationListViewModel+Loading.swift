@@ -373,9 +373,8 @@ extension ConversationListViewModel {
     /// qui précède, pour que les tests unitaires puissent vérifier la
     /// liste exacte des stores touchés.
     ///
-    /// Couvre 9 caches transverses pour la home (hors listing, repeuplée
+    /// Couvre 8 caches transverses pour la home (hors listing, repeuplée
     /// par `forceRefresh()` — voir paragraphe ci-dessous) :
-    /// - Stories (re-fetché actif par StoryViewModel.loadStories forceNetwork)
     /// - Messages cached par conversation (l'ouverture d'une conv après
     ///   refresh re-fetchera depuis le serveur)
     /// - Préférences user/conversation, catégories, tags
@@ -388,6 +387,11 @@ extension ConversationListViewModel {
     /// `forceRefresh()` vient de la repeupler avec la réponse fraîche
     /// (fetch-then-replace) ; la ré-invalider juste après aurait détruit
     /// ce que le fetch réussi vient d'écrire.
+    ///
+    /// Le tray des stories non plus (#26655) : le même geste le relit par
+    /// différence, qui ne réécrit que ce qui a changé. Vidé ici, il repartait
+    /// en lectures entières (`prefetchRecentStories`, l'écran suivant) et
+    /// manquait au démarrage hors ligne.
     ///
     /// Stores intentionnellement laissés intacts (autres écrans ou
     /// coût bande passante prohibitif) : feed, comments, stats,
@@ -407,10 +411,6 @@ extension ConversationListViewModel {
         await CacheCoordinator.shared.messages.invalidateAll()
         // Participants / membres des conversations (groupes, communautés)
         await CacheCoordinator.shared.participants.invalidateAll()
-        // Stories : redondant avec StoryViewModel.loadStories(forceNetwork:)
-        // qui écrase via .save, mais explicite garantit que si le fetch
-        // échoue le cache stale ne persiste pas.
-        await CacheCoordinator.shared.stories.invalidateAll()
         // Préférences (re-fetch lazy au prochain accès paramètres conv)
         await CacheCoordinator.shared.conversationPreferences.invalidateAll()
         await CacheCoordinator.shared.userPreferences.invalidateAll()

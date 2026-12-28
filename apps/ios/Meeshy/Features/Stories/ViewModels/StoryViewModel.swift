@@ -206,6 +206,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
         if storyGroups.isEmpty { isLoading = true }
         defer { if isLoading { isLoading = false } }
         let departure = Date()
+        let reader = readerId
         let announcedMark = trayAnnouncements.mark
 
         do {
@@ -214,6 +215,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
             // les stories coupées de l'état affiché, et le cache qu'on sauve
             // juste après grave la troncature.
             let drained = try await trayPager.drain(updatedSince: nil)
+            guard isStillRead(by: reader) else { return }
 
             var groups = drained.reconciled(trayAnnouncements.joining(since: announcedMark, drained.posts).toStoryGroups())
 
@@ -221,7 +223,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
             // édition de CONTENU postérieure à la vue (reset d'engagement serveur) —
             // jamais pour ses PROPRES stories, dont l'état « vu » est client-only.
             let locallyViewed = buildLocallyViewedMap()
-            let selfId = AuthManager.shared.currentUser?.id
+            let selfId = readerId
             if !locallyViewed.isEmpty {
                 groups = groups.map { group in
                     let isOwnGroup = group.id == selfId
@@ -242,8 +244,12 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
             }
 
             // Relevé à l'instant du remplacement : ce qui est parti ou arrivé
-            // dans la file pendant la lecture compte aussi.
-            for held in StoryTrayRules.unserved(in: storyGroups, archiveOf: myStoriesArchiveDrained ? selfId : nil) {
+            // dans la file pendant la lecture compte aussi, et le lecteur a pu
+            // s'ouvrir : rien n'en sort alors, la lecture entière reste due.
+            let isReaderOpen = trayReads.isReaderOpen
+            let kept = isReaderOpen ? storyGroups
+                : StoryTrayRules.unserved(in: storyGroups, archiveOf: myStoriesArchiveDrained ? selfId : nil)
+            for held in kept {
                 StoryTrayRules.merge(held, into: &groups, selfId: selfId, replacingExisting: false)
             }
             storyGroups = groups
@@ -258,7 +264,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
             await bestEffort("storyViewModel.stories.save", category: .cache) { try await CacheCoordinator.shared.stories.save(storyGroups, for: StoryViewModel.storiesCacheKey) }
             prefetchAllStoryMedia(storyGroups)
             renderMissingReceiverCovers()
-            trayReads.fullSettled(at: departure)
+            if !isReaderOpen { trayReads.fullSettled(at: departure) }
             if loadFailure != nil { loadFailure = nil }
         } catch {
             // Le motif est PUBLIÉ, pas seulement journalisé (#7007) : le rail
@@ -270,8 +276,10 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
 
     /// `false` quand le delta ne couvre pas tout : la lecture complète doit suivre.
     private func mergeTrayDelta(since deltaSince: Date) async -> Bool {
+        let reader = readerId
         do {
             let drained = try await trayPager.drain(updatedSince: deltaSince)
+            guard isStillRead(by: reader) else { return true }
             // Tombstones plafonnés : la purge qu'on tient est INCOMPLÈTE, et
             // aucun curseur ne permet de réclamer la suite. Seul le remplacement
             // du tray par une lecture complète fait sortir les fantômes restants.
@@ -280,7 +288,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
                 return false
             }
             if loadFailure != nil { loadFailure = nil }
-            let deltaGroups = drained.reconciled(drained.posts.toStoryGroups(currentUserId: AuthManager.shared.currentUser?.id))
+            let deltaGroups = drained.reconciled(drained.posts.toStoryGroups(currentUserId: readerId))
             if !deltaGroups.isEmpty { insertOrMergeStoryGroups(deltaGroups, replacingExisting: true) }
             // Le merge ci-dessus est additif — il ne peut RIEN retirer. Les
             // disparitions arrivent par les tombstones du serveur
@@ -292,7 +300,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
             return true
         } catch {
             Logger.messages.error("[StoryVM] Delta refresh failed (falling back to full): \(error.localizedDescription)")
-            return false
+            return !isStillRead(by: reader)
         }
     }
 
