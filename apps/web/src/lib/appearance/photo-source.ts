@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import * as attachmentsEndpoints from '@meeshy/shared/api/endpoints/attachments';
 
+import { ApiError } from '@/lib/api/client';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { mediaHubConversationKey } from '@/lib/api/media-hub-cache';
 import { attachmentSrc } from '@/lib/api/media-url';
@@ -78,5 +79,5 @@ export async function loadPhotoSource(params: {
     return sourceOf(data?.attachment);
   }
   if (GONE_STATUSES.has(result.status)) return null;
-  throw new Error(`photo ${attachmentId}: ${result.status}`);
+  throw new ApiError(result);
 }

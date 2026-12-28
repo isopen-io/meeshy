@@ -1,6 +1,7 @@
-import { InfiniteQueryObserver, QueryObserver, type QueryKey } from '@tanstack/react-query';
+import { InfiniteQueryObserver, QueryClient, QueryObserver, type QueryKey } from '@tanstack/react-query';
 import { afterEach, describe, expect, test } from 'bun:test';
 
+import { loadPhotoSource } from '@/lib/appearance/photo-source';
 import { watchRecoils } from '@/test-support/recoil-watch';
 import { SERVED_COMMENTS_PAGE, SERVED_POST } from '@/test-support/served-comments-page';
 
@@ -12,6 +13,7 @@ import { pollQueryOptions } from './polls';
 import { commentsInfiniteOptions, commentsQueryKey } from './publication-comments';
 import { createAppQueryClient } from './query-client';
 import { installReturnAuthority } from './return-rereads';
+import { PACK_SUBMISSION_RULES_QUERY_KEY, loadSubmissionRules } from './sticker-packs';
 
 /**
  * **UNE LECTURE REFUSÉE GARDE SON STATUT ET SON DÉLAI** (#26657) — la loi de
@@ -97,10 +99,17 @@ describe('les commentaires d’une publication face à un refus (#26657)', () =>
     expect((await reading(COMMENTS, [throttled(900)])).asked).toHaveLength(1);
   });
 
+  const held = { pages: [{ comments: [{ id: 'c1' }], pagination: { limit: 20, hasMore: false, nextCursor: null } }], pageParams: [undefined] };
+
   test('des commentaires déjà là et le temps réel coupé : un seul essai, la reconnexion relira', async () => {
-    const held = { pages: [{ comments: [{ id: 'c1' }], pagination: { limit: 20, hasMore: false, nextCursor: null } }], pageParams: [undefined] };
     const { asked, result } = await reading(COMMENTS, [draining], { held });
     expect(asked).toHaveLength(1);
+    expect(result.data).toEqual(held as never);
+  });
+
+  test('des commentaires déjà là et le temps réel tenu : rien ne relirait, les quatre essais restent', async () => {
+    const { asked, result } = await reading(COMMENTS, [draining], { held, live: true });
+    expect(asked).toHaveLength(4);
     expect(result.data).toEqual(held as never);
   });
 
@@ -131,6 +140,14 @@ describe('les autres lectures d’un écran suivent la même loi', () => {
     'les réponses d’un commentaire': { kind: 'list', options: (deps) => repliesInfiniteOptions({ ...deps, postId: SERVED_POST, parentId: 'c1' }) },
     'un sondage': { kind: 'single', options: ({ transport }) => pollQueryOptions({ transport, conversationId: 'c-a', messageId: 'm-1' }) },
     'les personnes bannies': { kind: 'single', options: (deps) => bannedMembersQueryOptions(deps, 'c-a') },
+    'la photo d’un fond': {
+      kind: 'single',
+      options: (deps) => ({
+        queryKey: ['appearance', 'photo', 'c-a', 'a-1'],
+        queryFn: () => loadPhotoSource({ queryClient: new QueryClient(), deps, conversationId: 'c-a', attachmentId: 'a-1' }),
+      }),
+    },
+    'ce que le dépôt de stickers admet': { kind: 'single', options: (deps) => ({ queryKey: PACK_SUBMISSION_RULES_QUERY_KEY, queryFn: () => loadSubmissionRules(deps) }) },
   };
 
   for (const [name, read] of Object.entries(READS)) {

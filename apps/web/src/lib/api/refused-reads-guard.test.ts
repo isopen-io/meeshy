@@ -16,11 +16,18 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), '../..');
 /** Un Worker n'est pas la passerelle : son message ne porte qu'une phrase, sans statut ni délai. */
 const WORKER_REPLIES = ['lib/device-translation/seal-protocol.ts', 'lib/device-translation/worker-protocol.ts'];
 
-/** Le texte du refus recopié, ou n'importe quelle erreur nue levée sur un `ApiResult` refusé — `response.ok` est un `fetch` nu, qui n'a rien d'autre à garder. */
-const LOST_REFUSAL = /new Error\(\s*(?:`[^`]*\$\{\s*)?[\w.]+\.error\b|!\s*(?!response\b)\w+\.ok\s*\)\s*\{?\s*(?:throw|return Promise\.reject\()\s*new Error\(/g;
+/** `response` est un `fetch` nu : il n'a ni enveloppe ni délai à garder. */
+const LOST_REFUSALS: readonly RegExp[] = [
+  /* Le refus réduit à un de ses champs, seul ou dans une phrase. */
+  /new Error\(\s*(?:`[^`]*\$\{\s*)?(?!response\b)[\w.]+\.(?:error|status|code)\b/g,
+  /* Une erreur levée sur un refus sans le lui remettre ENTIER ; `new ApiError(result)` ou `new MaPanne(result)` le gardent. */
+  /!\s*(?!response\b)(\w+)\.ok\s*\)\s*\{?\s*(?:throw|return Promise\.reject\()\s*new \w+\((?!\s*\1\s*\))/g,
+  /* La même, écrite après la sortie du succès. */
+  /if\s*\(\s*(?!response\b)(\w+)\.ok\s*\)\s*return\b[^;]*;\s*throw\s+new \w+\((?!\s*\1\s*\))/g,
+];
 
 const lostRefusalsIn = (code: string): readonly number[] =>
-  [...code.matchAll(LOST_REFUSAL)].map((match) => code.slice(0, match.index).split('\n').length);
+  [...new Set(LOST_REFUSALS.flatMap((form) => [...code.matchAll(form)].map((match) => code.slice(0, match.index).split('\n').length)))];
 
 const sources = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
   .filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path))
@@ -38,9 +45,18 @@ describe('aucun refus de la passerelle ne perd son statut (#26657)', () => {
       'throw new Error(`lecture : ${result.error}`);',
       'return result.ok ? result.data : Promise.reject(new Error(result.error));',
       "if (!result.ok) throw new Error('indisponible');",
+      "if (result.ok) return result.data;\nthrow new Error('indisponible');",
+      'if (GONE.has(result.status)) return null;\nthrow new Error(`photo ${id}: ${result.status}`);',
+      'if (!result.ok) throw new GifLoadError(result.code);',
+      'if (!resultat.ok) throw new LectureRefusee(resultat.error, resultat.status);',
     ];
     expect(lost.filter((code) => lostRefusalsIn(code).length === 0)).toEqual([]);
-    const kept = ['return unwrap(await loadMyStickers(deps));', 'if (!result.ok) throw new ApiError(result);', 'if (!response.ok) throw new Error(`HTTP ${response.status}`);'];
+    const kept = [
+      'return unwrap(await loadMyStickers(deps));',
+      'if (!result.ok) throw new ApiError(result);',
+      'if (!result.ok) throw new CardFailure(result);',
+      'if (!response.ok) throw new Error(`HTTP ${response.status}`);',
+    ];
     expect(kept.filter((code) => lostRefusalsIn(code).length > 0)).toEqual([]);
   });
 
