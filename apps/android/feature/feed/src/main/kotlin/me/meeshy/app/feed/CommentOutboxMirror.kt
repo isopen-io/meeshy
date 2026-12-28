@@ -1,5 +1,6 @@
 package me.meeshy.app.feed
 
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +21,7 @@ import me.meeshy.ui.component.comments.CommentUnsentState
  * commentaire mis en file apparaît tout de suite (id = son `cmid`, compteur du parent +1, fil ouvert), part au retour du
  * réseau, et se relit depuis la file — il survit donc à la fermeture de la feuille et au redémarrage. L'écho
  * `comment:added` le remplace par `clientMutationId`. Une ligne livrée quitte la file : le fil est relu puis la ligne
- * optimiste part ; une ligne qui renonce reste, marquée, et prévient l'auteur une fois.
+ * optimiste part ; une ligne retirée par son auteur part sans rien relire (#26655) ; une ligne qui renonce reste, marquée, et prévient l'auteur une fois.
  */
 internal class CommentOutboxMirror(
     private val postId: String,
@@ -39,6 +40,9 @@ internal class CommentOutboxMirror(
     private var known: Map<String, UnsentComment> = emptyMap()
     private var first = true
 
+    /** Les lignes que l'auteur retire lui-même : leur départ n'apprend rien du serveur. */
+    private val withdrawn = ConcurrentHashMap.newKeySet<String>()
+
     /** Suit la file jusqu'à l'annulation de l'appelant. */
     suspend fun run() {
         unsent.observe(postId).collect { now ->
@@ -54,10 +58,27 @@ internal class CommentOutboxMirror(
 
     suspend fun retry(cmid: String): Boolean = unsent.retryCreateComment(cmid) == UnsentCommentResult.Done
 
-    suspend fun cancel(cmid: String): Boolean = unsent.cancelCreateComment(cmid) == UnsentCommentResult.Done
+    suspend fun cancel(cmid: String): Boolean =
+        withdrawing(cmid) { unsent.cancelCreateComment(cmid) == UnsentCommentResult.Done }
 
     /** « Reprendre » : le texte de la ligne (que le composer ajoute à l'existant) ; la ligne quitte la file. */
-    suspend fun resume(cmid: String): String? = unsent.resume(cmid)
+    suspend fun resume(cmid: String): String? {
+        var text: String? = null
+        withdrawing(cmid) { unsent.resume(cmid).also { text = it } != null }
+        return text
+    }
+
+    /** Un retrait refusé (la ligne était déjà partie) redevient une livraison comme une autre. */
+    private suspend fun withdrawing(cmid: String, withdraw: suspend () -> Boolean): Boolean {
+        withdrawn += cmid
+        var done = false
+        try {
+            done = withdraw()
+        } finally {
+            if (!done) withdrawn -= cmid
+        }
+        return done
+    }
 
     private suspend fun apply(now: List<UnsentComment>) {
         val byId = now.associateBy { it.cmid }
@@ -65,7 +86,7 @@ internal class CommentOutboxMirror(
         if (!first) now.filter { it.isFailed && known[it.cmid]?.isFailed == false }.forEach(onGaveUp)
         val gone = known.values.filter { it.cmid !in byId }
         if (gone.isNotEmpty()) {
-            onSettled()
+            if (gone.filterNot { withdrawn.remove(it.cmid) }.isNotEmpty()) onSettled()
             gone.forEach(::hide)
         }
         known = byId
