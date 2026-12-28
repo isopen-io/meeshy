@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Meeshy
 import MeeshySDK
@@ -36,6 +37,7 @@ final class PublicationReadsTests: XCTestCase {
             ("une coupure suivie d'un retour", { $0.cutAndReturn() }),
             ("un changement de langues", { $0.reader = ["u1", "es"] }),
             ("un changement de compte", { $0.reader = ["u2", "fr"] }),
+            ("une déconnexion suivie du même compte", { $0.signOutAndBackIn() }),
             ("une modification", { $0.socket.postUpdated.send(self.served()) }),
             ("un retrait", { $0.socket.simulatePostDeleted(self.postId) }),
         ]
@@ -103,8 +105,10 @@ final class PublicationReadsTests: XCTestCase {
         let socket = MockSocialSocket()
         var now = Date(timeIntervalSince1970: 1_800_000_000)
         var reader: [String?] = ["u1", "fr"]
+        private let accounts = CurrentValueSubject<String?, Never>("u1")
         private(set) lazy var reads = PublicationReads(
-            socket: socket, reader: { [unowned self] in self.reader }, now: { [unowned self] in self.now })
+            socket: socket, reader: { [unowned self] in self.reader }, accounts: accounts.eraseToAnyPublisher(),
+            now: { [unowned self] in self.now })
 
         init() {
             socket.connect()
@@ -113,6 +117,14 @@ final class PublicationReadsTests: XCTestCase {
 
         func read(_ post: APIPost) {
             reads.settle(reads.begin(post.id), served: post)
+        }
+
+        /// Le SDK oublie la connexion quittée : la suivante ne se dit pas un retour.
+        func signOutAndBackIn() {
+            socket.disconnect()
+            accounts.send(nil)
+            accounts.send("u1")
+            socket.connect()
         }
 
         func cutAndReturn() {

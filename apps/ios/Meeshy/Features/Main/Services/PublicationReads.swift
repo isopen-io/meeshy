@@ -46,12 +46,17 @@ final class PublicationReads: PublicationReadsProviding {
     init(
         socket: any SocialSocketProviding = SocialSocketManager.shared,
         reader: @escaping @MainActor () -> [String?] = PublicationReads.signedInReader,
+        accounts: AnyPublisher<String?, Never> = AuthManager.shared.$currentUser.map { $0?.id }.eraseToAnyPublisher(),
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.socket = socket
         self.reader = reader
         self.now = now
         socket.didReconnect
+            .sink { [weak self] _ in self?.reopenConnection() }
+            .store(in: &cancellables)
+        // Quitter un compte ferme la connexion sans que la suivante se dise un retour (`SocialSocketManager.disconnect`).
+        accounts.removeDuplicates().dropFirst()
             .sink { [weak self] _ in self?.reopenConnection() }
             .store(in: &cancellables)
         // Ce que la copie gardée ne reçoit pas : la diffusion d'une modification tait les mentions silencieuses, et une
