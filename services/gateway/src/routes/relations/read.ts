@@ -9,7 +9,7 @@ import { RELATION_LEVELS } from '@meeshy/shared/types/relation';
 import { appVersionFloorPreHandler } from '../../middleware/app-version-floor';
 import { sendSuccess, sendInternalError } from '../../utils/response';
 import { logError } from '../../utils/logger';
-import { listRelationLinks } from '../../services/relations/relationLinks';
+import { readRelationLinks } from '../../services/relations/relationLinks';
 import { summarizeRelationCircles } from '../../services/relations/circlesSummary';
 import { parseTokenSet } from '../../utils/sparse-fieldset';
 import { sendWithETag } from '../../utils/etag';
@@ -92,7 +92,7 @@ export function registerRelationReads(fastify: FastifyInstance): void {
     onRequest: [fastify.authenticate],
     preHandler: [appVersionFloorPreHandler, reads.middleware()],
     schema: {
-      description: 'My circles: every link of at least Acquaintance, with the effective level, what I grant, the progress and the eligibility. `?expand=identity` adds, to each link, the public identity (username, displayName, avatar, avatarRing) — never presence.',
+      description: 'My circles: every link of at least Acquaintance, with the effective level, what I grant, the progress and the eligibility. `?expand=identity` adds, to each link, the public identity (username, displayName, avatar, avatarRing) — never presence. Beyond 500 links, the closest circles come first and the `X-Relations-Truncated: true` header says the list is cut.',
       tags: ['relations'],
       summary: 'My circles',
       querystring: { type: 'object', properties: { expand: { type: 'string', maxLength: 64 } } },
@@ -101,7 +101,8 @@ export function registerRelationReads(fastify: FastifyInstance): void {
     },
   }, async (request: FastifyRequest<{ Querystring: { expand?: string } }>, reply: FastifyReply) => {
     try {
-      const links = await listRelationLinks(fastify.prisma, { viewerId: request.user!.userId, now: new Date() });
+      const { links, truncated } = await readRelationLinks(fastify.prisma, { viewerId: request.user!.userId, now: new Date() });
+      if (truncated) reply.header('X-Relations-Truncated', 'true');
       const served = parseTokenSet(request.query.expand, EXPANDABLE).has('identity') ? await withRelationIdentities(fastify.prisma, links) : links;
       if (sendWithETag(request, reply, served)) return reply;
       return sendSuccess(reply, served);

@@ -229,18 +229,48 @@ export async function loadRelationLinkDetail(
 
 const otherOf = (row: UserRelationRow, viewerId: string): string => (row.userLowId === viewerId ? row.userHighId : row.userLowId);
 
+/** Du cercle le plus proche au plus large : ce que CHACUN des deux doit avoir accordé (l'effectif est le plus bas des deux). */
+const NEAREST_FIRST: readonly (readonly RelationLevel[])[] = [['BLOOD'], ['CLOSE', 'BLOOD'], ['FRIEND', 'CLOSE', 'BLOOD'], ['ACQUAINTANCE', 'FRIEND', 'CLOSE', 'BLOOD']];
+
+/**
+ * Les lignes d'un compte, au plus {@link MAX_RELATION_LINKS}. Au-delà, les cercles les plus proches
+ * passent d'abord (#26686) : cette liste décide aussi des états lus à la connexion, SOS compris, et une
+ * coupe sans ordre pouvait taire un Sang. Le compte ordinaire garde sa lecture unique.
+ */
+async function nearestLinkRows(prisma: RelationLinksDb, viewerId: string): Promise<{ readonly rows: LinkRow[]; readonly truncated: boolean }> {
+  const mine = [{ userLowId: viewerId }, { userHighId: viewerId }];
+  const rows = (await prisma.userRelation.findMany({
+    where: { OR: mine }, select: LINK_SELECT, take: MAX_RELATION_LINKS + 1,
+  })) as LinkRow[];
+  if (rows.length <= MAX_RELATION_LINKS) return { rows, truncated: false };
+
+  const tiers = (await Promise.all(NEAREST_FIRST.map((levels) =>
+    prisma.userRelation.findMany({
+      where: { OR: mine, grantedByLow: { in: [...levels] }, grantedByHigh: { in: [...levels] } },
+      select: LINK_SELECT,
+      orderBy: { id: 'asc' },
+      take: MAX_RELATION_LINKS,
+    })))) as LinkRow[][];
+  const nearest = [...new Map([...tiers.flat(), ...rows].map((row) => [row.id, row] as const)).values()].slice(0, MAX_RELATION_LINKS);
+  return { rows: nearest, truncated: true };
+}
+
 /** Mes cercles : les liens d'au moins Connaissance, sans les personnes bloquées ni les comptes inutilisables (#19571). */
 export async function listRelationLinks(
   prisma: RelationLinksDb,
   params: { viewerId: string; now: Date },
 ): Promise<RelationLinkView[]> {
+  return (await readRelationLinks(prisma, params)).links;
+}
+
+/** La même liste, qui dit en plus si le plafond l'a coupée (#26686). */
+export async function readRelationLinks(
+  prisma: RelationLinksDb,
+  params: { viewerId: string; now: Date },
+): Promise<{ readonly links: RelationLinkView[]; readonly truncated: boolean }> {
   const { viewerId, now } = params;
-  const [rows, blocked, legacyFriends] = await Promise.all([
-    prisma.userRelation.findMany({
-      where: { OR: [{ userLowId: viewerId }, { userHighId: viewerId }] },
-      select: LINK_SELECT,
-      take: MAX_RELATION_LINKS,
-    }) as PromiseLike<LinkRow[]>,
+  const [{ rows, truncated }, blocked, legacyFriends] = await Promise.all([
+    nearestLinkRows(prisma, viewerId),
     getBlockRelatedUserIds(prisma, viewerId),
     amisAcceptes(prisma, viewerId, { limit: MAX_RELATION_LINKS }),
   ]);
@@ -263,7 +293,8 @@ export async function listRelationLinks(
   }));
   const progress = await loadProgressByPartner(prisma, { userId: viewerId, targets, now });
 
-  return entries.map(({ otherId, row, level }) =>
+  const links = entries.map(({ otherId, row, level }) =>
     viewOf({ otherId, level, granted: row ? grantedByUser(row, viewerId) : 'FRIEND', row, progress: progress.get(otherId) }),
   );
+  return { links, truncated };
 }

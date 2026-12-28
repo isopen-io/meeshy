@@ -300,3 +300,31 @@ describe('#19375 — GET /relations/summary : les autres cercles et les demandes
     expect(liste.body.data).toEqual([]);
   });
 });
+
+describe('#26686 — au-delà du plafond, les cercles les plus proches passent d’abord', () => {
+  const id = (n: number) => `70${String(n).padStart(22, '0')}`;
+  const lien = (n: number, niveau: string): MongoDocument => ({ ...lienAmi(MOI, id(n)), id: `aa${String(n).padStart(22, '0')}`, grantedByLow: niveau, grantedByHigh: niveau });
+  const foule = Array.from({ length: 500 }, (_, n) => lien(n, 'ACQUAINTANCE'));
+  const comptes = Array.from({ length: 502 }, (_, n) => compte(id(n)));
+
+  it('un Sang et un Proche enregistrés en dernier sont servis, et la réponse dit qu’elle est coupée', async () => {
+    const app = await appli({ comptes, liens: [...foule, lien(500, 'CLOSE'), lien(501, 'BLOOD')] });
+    const res = await app.call(PREFIXE);
+    await app.close();
+
+    const niveaux = new Map((res.body.data as { userId: string; effectiveLevel: string }[]).map((l) => [l.userId, l.effectiveLevel]));
+    expect(niveaux.size).toBe(500);
+    expect(niveaux.get(id(501))).toBe('BLOOD');
+    expect(niveaux.get(id(500))).toBe('CLOSE');
+    expect(res.headers['x-relations-truncated']).toBe('true');
+  });
+
+  it('à 500 liens tout est servi, sans en-tête de coupe', async () => {
+    const app = await appli({ comptes, liens: foule });
+    const res = await app.call(PREFIXE);
+    await app.close();
+
+    expect(res.body.data).toHaveLength(500);
+    expect(res.headers['x-relations-truncated']).toBeUndefined();
+  });
+});
