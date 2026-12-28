@@ -329,8 +329,10 @@ final class ContentOriginTests: XCTestCase {
     }
 
     func test_libsignalWireRequest_suggestedTypedAndPasted_areIndistinguishableInClear() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
         let encoded = try [ContentOrigin.suggested, .typed, .pasted].map {
-            String(decoding: try JSONEncoder().encode(libsignalRequest(outgoing(content: "Avec plaisir", origin: $0))), as: UTF8.self)
+            String(decoding: try encoder.encode(libsignalRequest(outgoing(content: "Avec plaisir", origin: $0))), as: UTF8.self)
         }
 
         XCTAssertEqual(Set(encoded).count, 1, "l'absence d'origine ne doit désigner aucune suggestion")
