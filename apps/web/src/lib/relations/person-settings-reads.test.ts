@@ -110,6 +110,18 @@ describe('les rangées d’une fiche ouvertes ensemble', () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
     expect(asked).toEqual([]);
   });
+
+  test('… et le compte suivant, qui ouvre la même fiche à ce moment-là, reçoit la sienne', async () => {
+    let account = 'moi';
+    const { asked, deps } = sheet(current, () => account);
+    void loadFallPersonSettings(deps, SANG);
+    void loadSleepPersonSettings(deps, SANG);
+    account = 'quelqu’un d’autre';
+    const theirs = Promise.all([loadFallPersonSettings(deps, SANG), loadSleepPersonSettings(deps, SANG)]);
+    const read = await Promise.race([theirs, new Promise<null>((resolve) => setTimeout(() => resolve(null), 200))]);
+    expect(read).toEqual([ok({ shared: true }), ok({ shared: false })]);
+    expect(asked).toEqual(['GET sang/settings?include=fall,sleep']);
+  });
 });
 
 describe('ce que la passerelle ne sert pas', () => {
@@ -210,4 +222,13 @@ describe('les écritures', () => {
 test('une même passerelle, une même mémoire : la fiche et la conversation partagent leurs lectures', () => {
   const deps: Deps = { source: 'gateway', transport: { request: async () => ok({}) } as unknown as HttpTransport };
   expect(personSettingsDepsOf(deps)).toBe(personSettingsDepsOf(deps));
+});
+
+test('le transport d’une fiche dit de quel compte il parle, comme celui dont il vient', () => {
+  let account: string | null = 'moi';
+  const transport = Object.assign(async () => ok({}), { request: async () => ok({}), identity: () => account }) as unknown as HttpTransport;
+  const { identity } = personSettingsDepsOf({ source: 'gateway', transport }).transport;
+  expect(identity?.()).toBe('moi');
+  account = null;
+  expect(identity?.()).toBeNull();
 });
