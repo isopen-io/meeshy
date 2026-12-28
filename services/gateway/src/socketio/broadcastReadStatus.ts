@@ -22,10 +22,15 @@ import { authorsOfLot } from "./receiptLotAudience.js";
 import { oweReceipt, receiptSaid, type ReceiptDebt } from "./owedReceipts.js";
 import { bridgeComputed, bridgeNotComputed } from "./unreadBridgeField.js";
 
+import { KeyedMutex } from "../utils/keyed-mutex.js";
 import { enhancedLogger } from "../utils/logger-enhanced.js";
 import { getSharedNotificationService } from "../services/notifications/notification-service-registry.js";
 
 const logger = enhancedLogger.child({ module: "BroadcastReadStatus" });
+
+// #26650 — les accusés d'un lecteur sur un fil partent à leur TOUR, chacun lisant son résumé au sien : la remise dite
+// par la page de messages arrivait sinon après la lecture qui la suit, et faisait redescendre la coche.
+const turns = new KeyedMutex();
 
 /**
  * Le plafond du mode PAR MESSAGE — au-delà, le lot cesse d'être DÉCLARÉ et la
@@ -447,13 +452,15 @@ export async function broadcastReadStatus(
   deps: ReadStatusBroadcastDeps,
   args: ReadStatusBroadcastArgs,
 ): Promise<void> {
-  const debt = await sayReadStatus(deps, args).catch((error: unknown) => {
-    if (!args.unchanged) oweReceipt(args, "failed");
-    throw error;
+  await turns.runExclusive(`${args.conversationId}:${args.participantId}`, async () => {
+    const debt = await sayReadStatus(deps, args).catch((error: unknown) => {
+      if (!args.unchanged) oweReceipt(args, "failed");
+      throw error;
+    });
+    if (args.unchanged) return;
+    if (debt) oweReceipt(args, debt);
+    else receiptSaid(args);
   });
-  if (args.unchanged) return;
-  if (debt) oweReceipt(args, debt);
-  else receiptSaid(args);
 }
 
 /** @returns ce que les autres n'ont pas appris de cet accusé (`owedReceipts`), ou `null` s'ils savent tout. */

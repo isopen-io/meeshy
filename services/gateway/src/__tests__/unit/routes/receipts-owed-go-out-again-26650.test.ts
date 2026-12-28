@@ -270,4 +270,36 @@ describe('un accusé retenu ou perdu repart au lieu de rester muet (#26650)', ()
 
     expect(named().slice(2)).toEqual(messageIds);
   });
+
+  it('la remise dite par la page de messages part toujours avant la lecture qui la suit', async () => {
+    const { app, write, receiptsTo, readBy, disturb } = await openConversation();
+    const seen = write(1);
+    const gate: { open?: () => void; reached?: () => void } = {};
+    const released = new Promise<void>((resolve) => { gate.open = resolve; });
+    const reached = new Promise<void>((resolve) => { gate.reached = resolve; });
+    let isFirst = true;
+    disturb('userMessageDeletion', () => ({
+      findMany: async (args) => {
+        if (!isFirst || !args.where?.messageId?.in || args.where.userId) return [];
+        isFirst = false;
+        gate.reached?.();
+        await released;
+        return [];
+      },
+    }));
+
+    await openThread(app);
+    await reached;
+    const reading = read(app, { caughtUpToMessageId: seen });
+    await settled();
+    expect(readBy(READER)).toEqual([seen]);
+    gate.open?.();
+    await reading;
+    await settled();
+
+    expect(receiptsTo(AUTHOR).map((receipt) => ({ type: receipt.type, ...counts(receipt) }))).toEqual([
+      { type: 'received', deliveredCount: 1, readCount: 0 },
+      { type: 'read', deliveredCount: 1, readCount: 1 },
+    ]);
+  });
 });
