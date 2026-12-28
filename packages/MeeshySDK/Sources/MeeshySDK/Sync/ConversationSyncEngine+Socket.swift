@@ -256,8 +256,11 @@ extension ConversationSyncEngine {
 
         // Auto mark-as-received for messages from other users — coalescé par
         // conversation (voir `OpenConversationLedger.markAsReceivedTasks`).
-        if !isMe, awaitsReceipt(msg) {
+        guard !isMe else { return }
+        if awaitsReceipt(msg) {
             scheduleMarkAsReceived(for: msg.conversationId)
+        } else {
+            SocketDeliveredMessages.shared.note(msg.id)
         }
     }
 

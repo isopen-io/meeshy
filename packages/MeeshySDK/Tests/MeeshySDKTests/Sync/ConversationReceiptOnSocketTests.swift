@@ -55,15 +55,18 @@ final class ConversationReceiptOnSocketTests: XCTestCase {
         await engine.stopSocketRelay()
         XCTAssertTrue(noticed, "un avis système n'est pas marqué par la passerelle")
         XCTAssertNil(service.markAsReceivedCounts["c-person"], "le message, traité avant l'avis, ne devait rien envoyer")
+        XCTAssertTrue(SocketDeliveredMessages.shared.contains("m-person"), "son push n'enverra pas d'accusé non plus")
+        XCTAssertFalse(SocketDeliveredMessages.shared.contains("m-notice"), "celui de l'avis garde le sien")
     }
 
     func test_personMessage_whenTheGatewayAnnouncesNothing_stillSendsItsReceipt() async throws {
         let (engine, socket, service) = try await makeEngine(marksDeliveredItself: false)
 
-        socket.messageReceived.send(TestFactories.makeAPIMessage(id: "m-person", conversationId: "c-person", senderId: "u-other"))
+        socket.messageReceived.send(TestFactories.makeAPIMessage(id: "m-silent-gateway", conversationId: "c-person", senderId: "u-other"))
 
         let received = await waitUntil { service.markAsReceivedCounts["c-person"] == 1 }
         await engine.stopSocketRelay()
         XCTAssertTrue(received)
+        XCTAssertFalse(SocketDeliveredMessages.shared.contains("m-silent-gateway"))
     }
 }

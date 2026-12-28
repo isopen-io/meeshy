@@ -32,11 +32,14 @@ public final class PushDeliveryReceiptService: PushReceipting, Sendable {
     public struct Dependencies: Sendable {
         public var markAsReceived: @Sendable @concurrent (_ conversationId: String) async throws -> Void
         public var isAuthenticated: @Sendable () -> Bool
+        public var delivered: SocketDeliveredMessages
 
         public init(
             markAsReceived: @escaping @Sendable (_ conversationId: String) async throws -> Void,
-            isAuthenticated: @escaping @Sendable () -> Bool
+            isAuthenticated: @escaping @Sendable () -> Bool,
+            delivered: SocketDeliveredMessages = SocketDeliveredMessages()
         ) {
+            self.delivered = delivered
             self.markAsReceived = markAsReceived
             self.isAuthenticated = isAuthenticated
         }
@@ -47,7 +50,8 @@ public final class PushDeliveryReceiptService: PushReceipting, Sendable {
             },
             isAuthenticated: {
                 APIClient.shared.authToken != nil
-            }
+            },
+            delivered: .shared
         )
     }
 
@@ -121,6 +125,8 @@ public final class PushDeliveryReceiptService: PushReceipting, Sendable {
         // et la ligne empoisonnée se re-enfile à chaque resume.
         guard !conversationId.isEmpty else { return }
         let deps = self.deps
+        // #26650 — la socket l'a déjà livré, et la passerelle l'a marqué en le livrant.
+        guard !deps.delivered.contains(messageId) else { return }
         guard deps.isAuthenticated() else {
             logger.info("ack skipped: not authenticated, queuing")
             enqueue(conversationId: conversationId, messageId: messageId)
