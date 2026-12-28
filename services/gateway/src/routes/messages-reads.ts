@@ -43,7 +43,7 @@ import {
 } from '../utils/response.js';
 import { logger, type MessageParams, type MessagesRouteDeps } from './messages-shared';
 import { callerParticipantWhere, PARTICIPATION_VIVANTE } from './conversations/utils/access-control';
-import { readerMayReadMessage } from '../services/messaging/messageReadAccess';
+import { contentStillVisibleToReader, readerMayReadMessage } from '../services/messaging/messageReadAccess';
 import { readDeviceServedTo } from '../utils/read-device-visibility';
 import { discoverConversationIdsByMessageIds, withOrphanedSenderRepair } from '../services/messaging/withOrphanedSenderRepair';
 import { servePostReplyCitations } from '../services/messaging/servedPostReply';
@@ -568,6 +568,11 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
           deletedAt: true,
           senderId: true,
           isViewOnce: true,
+          viewOnceBurnedAt: true,
+          replyToId: true,
+          ephemeralDuration: true,
+          effectFlags: true,
+          expiresAt: true,
           messageType: true,
           metadata: true,
           // #12822 — de quoi ouvrir un message `server`/`hybrid` et ses traductions ; rien de cela ne sort.
@@ -599,13 +604,18 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
         return sendNotFound(reply, 'Message non trouvé');
       }
 
-      // #7578 — ni texte ni traduction d'une vue unique déjà ouverte par ce lecteur.
+      // Ni texte ni traduction d'un contenu mort pour ce lecteur : vue unique ouverte (#7578) ou purgée (#11269),
+      // éphémère échu, réponse à un éphémère échu (#18556). La vue unique est jugée ici, l'échéance juste après.
       const viewOnceState = (
         await loadViewOnceReaderStates(prisma, [message], membership.id, (err) =>
           logger.warn('[MESSAGES] view-once reader state failed — served closed', err as Error)
         )
       ).get(message.id);
-      if (viewOnceState?.consumedByMe) {
+      const withheld = viewOnceState?.consumedByMe === true || viewOnceState?.purged === true
+        || !(await contentStillVisibleToReader(prisma, {
+          readerParticipantId: membership.id, message: { ...message, isViewOnce: false }, now: new Date(),
+        }));
+      if (withheld) {
         return sendSuccess(reply, {
           messageId: message.id,
           originalContent: '',

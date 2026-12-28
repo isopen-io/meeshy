@@ -21,6 +21,7 @@ import fastJsonStringify from 'fast-json-stringify';
 import { messageSchema } from '@meeshy/shared/types/api-schemas';
 
 import { computeViewOnceStates, projectViewOnceForReader } from '../../../services/messaging/viewOnceAudience';
+import { projectEphemeralTombstone } from '../../../services/messaging/ephemeralTombstone';
 import { buildMessageListSelect, mapMessageRowForList } from '../../../routes/conversations/messages-list-query';
 import { syncMessagePlan, syncMessageSelect } from '../../../routes/sync/messages';
 
@@ -48,6 +49,16 @@ const served = {
 };
 
 describe('une vue unique purgée ne sert plus ses pièces (#11269, F2)', () => {
+  it('un contenu retenu ne nomme plus ses langues (C17, #26684) : vue unique ouverte, éphémère mort', () => {
+    const message = { ...served, content: 'Bonjour', translations: [{ targetLanguage: 'es' }], availableLanguages: ['en', 'es'] };
+    const opened = { consumedByMe: true, isFullyConsumed: false, openedCount: 1, recipientCount: 2 };
+    const died = new Date('2026-11-01T00:00:00Z');
+
+    expect(projectViewOnceForReader(message, opened)).toMatchObject({ translations: [], availableLanguages: [] });
+    expect(projectEphemeralTombstone(message, {}, undefined, new Date(), died)).toMatchObject({ translations: [], availableLanguages: [] });
+    expect(projectViewOnceForReader(served, opened)).not.toHaveProperty('availableLanguages');
+  });
+
   it('à un lecteur qui ne l’a jamais ouverte — membre arrivé après la purge —, aucune pièce ne part', async () => {
     const states = await computeViewOnceStates(
       audience() as never,

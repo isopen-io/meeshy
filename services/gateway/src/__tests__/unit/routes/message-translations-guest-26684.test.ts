@@ -34,7 +34,7 @@ const guestRow = {
 
 type Where = { id?: string; userId?: string; conversationId?: string };
 
-async function translationsFor(world: { memberOf: string; joinedAt?: Date; linkExpiresAt?: Date | null }) {
+async function translationsFor(world: { memberOf: string; joinedAt?: Date; linkExpiresAt?: Date | null; message?: Record<string, unknown>; deadline?: Date }) {
   const participantFindFirst = jest.fn(async ({ where }: { where: Where }) =>
     where.id === GUEST.participantId && where.conversationId === world.memberOf && where.userId === undefined
       ? { ...guestRow, joinedAt: world.joinedAt ?? guestRow.joinedAt }
@@ -47,9 +47,15 @@ async function translationsFor(world: { memberOf: string; joinedAt?: Date; linkE
         id: MESSAGE_ID, conversationId: CONV_ID, senderId: 'e'.repeat(24), content: 'Bonjour', originalLanguage: 'fr',
         translations: { es: { text: 'Hola', translationModel: 'basic', createdAt: SENT_AT } },
         createdAt: SENT_AT, deletedAt: null, isViewOnce: false, messageType: 'text', metadata: null, isEncrypted: false, encryptionMode: null,
+        ...world.message,
       })),
+      findUnique: jest.fn(async () => null),
     },
-    participant: { findFirst: participantFindFirst },
+    participant: { findFirst: participantFindFirst, findMany: jest.fn(async () => []), count: jest.fn(async () => 2) },
+    messageStatusEntry: {
+      findFirst: jest.fn(async () => (world.deadline ? { ephemeralExpiresAt: world.deadline } : null)),
+      findMany: jest.fn(async () => []),
+    },
     conversationShareLink: { findUnique: jest.fn(async () => link), findFirst: jest.fn(async () => link) },
     userMessageDeletion: { findMany: jest.fn(async () => []) },
     userConversationPreferences: { findFirst: jest.fn(async () => null), findUnique: jest.fn(async () => null) },
@@ -84,5 +90,32 @@ describe('GET /messages/:messageId/translations — un invité', () => {
 
   it('ne lit plus rien quand son lien a expiré', async () => {
     expect((await translationsFor({ memberOf: CONV_ID, linkExpiresAt: new Date('2026-12-21T00:00:00.000Z') })).statusCode).toBe(404);
+  });
+
+  it('ne lit plus un éphémère mort pour lui, même dans sa grâce', async () => {
+    const res = await translationsFor({
+      memberOf: CONV_ID,
+      message: { ephemeralDuration: 60, effectFlags: 1, expiresAt: new Date(Date.now() + 86_400_000) },
+      deadline: new Date(Date.now() - 600_000),
+    });
+
+    expect(res.body).not.toContain('Bonjour');
+    expect(res.body).not.toContain('Hola');
+  });
+
+  it('lit un éphémère dont son décompte n’a pas commencé', async () => {
+    const res = await translationsFor({
+      memberOf: CONV_ID,
+      message: { ephemeralDuration: 60, effectFlags: 1, expiresAt: new Date(Date.now() + 86_400_000) },
+    });
+
+    expect(res.json().data.translations).toHaveLength(1);
+  });
+
+  it('ne lit rien d’une vue unique purgée qu’il n’avait jamais ouverte', async () => {
+    const res = await translationsFor({ memberOf: CONV_ID, message: { isViewOnce: true, viewOnceBurnedAt: SENT_AT } });
+
+    expect(res.body).not.toContain('Bonjour');
+    expect(res.body).not.toContain('Hola');
   });
 });
