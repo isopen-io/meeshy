@@ -7,9 +7,12 @@ import me.meeshy.sdk.net.CertificatePinInterceptor
 import me.meeshy.sdk.net.ClientInfoInterceptor
 import me.meeshy.sdk.network.NetworkPathSource
 import okhttp3.Authenticator
+import okhttp3.Call
+import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.EventListener
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
 import java.net.URI
 import java.util.concurrent.TimeUnit
@@ -90,6 +93,23 @@ class IoSocketFactory internal constructor(
             .build()
     }
 
+    /**
+     * Une attente emporte ce que la passerelle lui rend. Rejouée en silence par OkHttp quand sa connexion meurt, elle
+     * recevrait la SUITE : le message coupé manquerait sans déconnexion, donc sans rattrapage. Elle échoue alors, et la
+     * socket se reconnecte. Sa connexion ne sert qu'aux attentes, qui s'enchaînent : prise dans le pool commun, elle
+     * aurait pu rester libre jusqu'à ce que le réseau la ferme, et chaque attente partie dessus couperait le temps réel.
+     * L'ouverture et les émissions gardent ce pool et la reprise d'OkHttp.
+     */
+    private val pollingCalls: Call.Factory by lazy {
+        val waits = polling.newBuilder()
+            .retryOnConnectionFailure(false)
+            .connectionPool(ConnectionPool(1, IDLE_WAIT_CONNECTION_S, TimeUnit.SECONDS))
+            .build()
+        Call.Factory { request -> (if (request.isPollingWait()) waits else polling).newCall(request) }
+    }
+
+    private fun Request.isPollingWait(): Boolean = method == "GET" && url.queryParameter("sid") != null
+
     override fun create(url: String, auth: Map<String, Any>): RealtimeSocket {
         // Le champ Options.auth est typé Map<String, String>, mais la poignée de main le sérialise
         // en JSON : l'objet `client` imbriqué y passe tel quel.
@@ -102,7 +122,7 @@ class IoSocketFactory internal constructor(
             reconnectionAttempts = Int.MAX_VALUE
             reconnectionDelay = 1_000L
             reconnectionDelayMax = 30_000L
-            callFactory = polling
+            callFactory = pollingCalls
             webSocketFactory = webSockets
         }
         val socket = IO.socket(URI.create(url), opts)
@@ -114,6 +134,9 @@ class IoSocketFactory internal constructor(
     private companion object {
         /** La passerelle rend une attente au plus tard à son ping (25 s) ; la bibliothèque en laisse 60. */
         const val POLLING_READ_TIMEOUT_MS = 60_000L
+
+        /** Deux attentes se suivent aussitôt : une connexion libre plus longtemps n'a plus d'attente à porter. */
+        const val IDLE_WAIT_CONNECTION_S = 5L
     }
 }
 

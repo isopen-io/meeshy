@@ -10,6 +10,7 @@ import me.meeshy.sdk.net.HttpClientAssembler
 import me.meeshy.sdk.net.UrlGuardInterceptor
 import me.meeshy.sdk.network.InMemoryNetworkPathSource
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -30,6 +31,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -66,12 +68,14 @@ class SocketTransportOpeningOverWireTest {
     private inner class Connection(factory: SocketFactory = nominalFactory, to: MockWebServer = server) {
         private val connects = Semaphore(0)
         val refusals = Semaphore(0)
+        val losses = Semaphore(0)
         val socket: RealtimeSocket = factory.create(to.url("/").toString(), mapOf("token" to "t"))
 
         init {
             opened += this
             socket.on("connect") { connects.release() }
             socket.on("connect_error") { refusals.release() }
+            socket.on("disconnect") { losses.release() }
             socket.connect()
         }
 
@@ -124,6 +128,54 @@ class SocketTransportOpeningOverWireTest {
 
         assertThat(gateway.identities).containsExactly("""{"token":"t"}""")
         assertThat(received.poll(WAIT_S, TimeUnit.SECONDS)).isEqualTo("bonjour")
+    }
+
+    /**
+     * La passerelle a rendu le message, la connexion meurt avant qu'il arrive : la même attente, rejouée sans rien dire,
+     * recevrait la suite, et le message manquerait. Une nouvelle connexion, elle, fait rattraper les manqués.
+     */
+    @Test
+    fun `en long-polling, une attente coupee avec son message fait reconnecter au lieu de sauter le message`() {
+        gateway.webSocket = Upgrade.REFUSED
+        val connection = Connection().awaitConnected()
+
+        gateway.loseNextDelivery()
+        gateway.push("""42["message:new",{"content":"perdu"}]""")
+
+        connection.awaitConnected()
+        assertThat(connection.losses.availablePermits()).isEqualTo(1)
+        assertThat(gateway.openings()).isEqualTo("webSocket=1 polling=2")
+    }
+
+    /** Un intermédiaire ferme une connexion restée libre sans prévenir : la requête suivante n'a rien perdu, elle repart. */
+    @Test
+    fun `en long-polling, une connexion libre fermee en silence ne coupe ni l'ouverture ni une emission`() {
+        gateway.webSocket = Upgrade.REFUSED
+        gateway.hangsUpWhenIdle = true
+        rest.newCall(Request.Builder().url(server.url("/rest")).build()).execute().close()
+
+        val connection = Connection().awaitConnected()
+        connection.socket.emit("typing:start", JSONObject())
+        assertThat(gateway.emissions.poll(WAIT_S, TimeUnit.SECONDS)).contains("typing:start")
+        connection.socket.emit("typing:stop", JSONObject())
+        assertThat(gateway.emissions.poll(WAIT_S, TimeUnit.SECONDS)).contains("typing:stop")
+
+        assertThat(connection.refusals.availablePermits()).isEqualTo(1)
+        assertThat(connection.losses.availablePermits()).isEqualTo(0)
+        assertThat(gateway.openings()).isEqualTo("webSocket=1 polling=1")
+    }
+
+    /** La passerelle garde une attente jusqu'à son ping (25 s), plus longtemps qu'aucun appel REST n'attend sa réponse. */
+    @Test
+    fun `en long-polling, une attente plus longue que le delai de lecture REST ne coupe pas la connexion`() {
+        gateway.webSocket = Upgrade.REFUSED
+        gateway.holdMs = SHORT_READ_MS * 3
+        val impatient = rest.newBuilder().readTimeout(SHORT_READ_MS, TimeUnit.MILLISECONDS).build()
+
+        val connection = Connection(IoSocketFactory(impatient, network)).awaitConnected()
+
+        assertThat(connection.losses.tryAcquire(SHORT_READ_MS * 2, TimeUnit.MILLISECONDS)).isFalse()
+        assertThat(gateway.openings()).isEqualTo("webSocket=1 polling=1")
     }
 
     /** Le proxy qui casse le WebSocket est souvent celui qui présente son propre certificat : le jeton ne lui part pas. */
@@ -221,6 +273,28 @@ class SocketTransportOpeningOverWireTest {
         assertThat(gateway.openings()).isEqualTo("webSocket=2 polling=1")
     }
 
+    /** Une fois ouvert, le WebSocket a fait ses preuves : sa coupure ne dit pas que le réseau le bloque. */
+    @Test
+    fun `un WebSocket ouvert puis coupe par une erreur revient en WebSocket direct`() {
+        val connection = Connection().awaitConnected()
+
+        gateway.breakWebSockets()
+        connection.awaitConnected()
+
+        assertThat(gateway.openings()).isEqualTo("webSocket=2 polling=0")
+    }
+
+    /** Le délai court n'est que pour le WebSocket : le repli garde le temps d'aboutir sur un réseau lent. */
+    @Test
+    fun `une ouverture en long-polling plus lente que le delai du WebSocket aboutit`() {
+        gateway.webSocket = Upgrade.REFUSED
+        gateway.openingDelayMs = SHORT_GRACE_MS * 2
+
+        Connection(hurriedFactory).awaitConnected()
+
+        assertThat(gateway.openings()).isEqualTo("webSocket=1 polling=1")
+    }
+
     @Test
     fun `un WebSocket ouvert survit au delai de la poignee de main`() {
         val connection = Connection(hurriedFactory).awaitConnected()
@@ -269,6 +343,7 @@ class SocketTransportOpeningOverWireTest {
 
         /** La connexion se perd au double de cette cadence : elle doit d'abord avoir le temps d'aboutir. */
         const val SHORT_PING_MS = 1_000
+        const val SHORT_READ_MS = 1_000L
         const val WAIT_S = 15L
     }
 }
@@ -285,11 +360,26 @@ private class FakeEngineGateway : Dispatcher() {
     /** La cadence annoncée à la poignée de main ; ce serveur n'émet aucun ping, donc une cadence courte perd la connexion. */
     @Volatile
     var pingMs = NOMINAL_PING_MS
+
+    /** Le temps qu'une attente sans rien à rendre est tenue. */
+    @Volatile
+    var holdMs = POLL_MS
+
+    /** Le temps que met l'ouverture en long-polling à répondre. */
+    @Volatile
+    var openingDelayMs = 0L
+
+    /** La connexion d'un appel REST ou d'une émission est fermée dès sa réponse, sans être annoncée. */
+    @Volatile
+    var hangsUpWhenIdle = false
     val upgradeAttempts = Semaphore(0)
     val upgraded = Semaphore(0)
 
     /** La charge de chaque connexion reçue en long-polling. */
     val identities = CopyOnWriteArrayList<String>()
+
+    /** Chaque événement reçu en long-polling. */
+    val emissions = LinkedBlockingQueue<String>()
 
     /** Ce que la passerelle retient de l'appareil à chaque ouverture, dans l'ordre : le miroir de `deviceSignatureOf`. */
     val deviceSignatures = CopyOnWriteArrayList<String>()
@@ -297,23 +387,40 @@ private class FakeEngineGateway : Dispatcher() {
     private val webSocketOpenings = AtomicInteger()
     private val pollingOpenings = AtomicInteger()
     private val pending = ConcurrentHashMap<String, LinkedBlockingQueue<String>>()
+    private val losingDelivery = AtomicBoolean()
+    private val webSockets = CopyOnWriteArrayList<WebSocket>()
 
     fun openings(): String = "webSocket=${webSocketOpenings.get()} polling=${pollingOpenings.get()}"
 
     /** Remet [packet] à chaque connexion en long-polling. */
     fun push(packet: String) = pending.values.forEach { it.add(packet) }
 
+    /** La prochaine attente qui a quelque chose à rendre le consomme, et sa connexion meurt avant la réponse. */
+    fun loseNextDelivery() = losingDelivery.set(true)
+
+    /** Envoie une trame illisible sur chaque WebSocket ouvert : la bibliothèque y voit une erreur de transport. */
+    fun breakWebSockets() = webSockets.forEach { it.send(UNREADABLE) }
+
     override fun dispatch(request: RecordedRequest): MockResponse {
         val url = requireNotNull(request.requestUrl)
         val sid = url.queryParameter("sid")
         if (sid == null) deviceSignatures += "${request.getHeader("User-Agent")}|${request.getHeader("X-Meeshy-Platform").orEmpty()}"
         return when {
-            url.encodedPath != "/socket.io/" -> MockResponse().setResponseCode(404)
+            url.encodedPath != "/socket.io/" -> MockResponse().setResponseCode(404).freeingItsConnection()
             url.queryParameter("transport") == "websocket" -> answerWebSocket(probing = sid != null)
             sid == null -> openPolling()
             request.method == "POST" -> receive(sid, request.body.readUtf8())
-            else -> MockResponse().setBody(pending[sid]?.poll(POLL_MS, TimeUnit.MILLISECONDS) ?: NOOP)
+            else -> deliver(sid)
         }
+    }
+
+    private fun MockResponse.freeingItsConnection() =
+        apply { if (hangsUpWhenIdle) socketPolicy = SocketPolicy.DISCONNECT_AT_END }
+
+    private fun deliver(sid: String): MockResponse {
+        val packet = pending[sid]?.poll(holdMs, TimeUnit.MILLISECONDS) ?: return MockResponse().setBody(NOOP)
+        if (losingDelivery.compareAndSet(true, false)) return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+        return MockResponse().setBody(packet)
     }
 
     private fun answerWebSocket(probing: Boolean): MockResponse {
@@ -328,7 +435,7 @@ private class FakeEngineGateway : Dispatcher() {
     private fun openPolling(): MockResponse {
         val sid = "p${pollingOpenings.incrementAndGet()}"
         pending[sid] = LinkedBlockingQueue()
-        return MockResponse().setBody(openPacket(sid, """["websocket"]"""))
+        return MockResponse().setBody(openPacket(sid, """["websocket"]""")).setHeadersDelay(openingDelayMs, TimeUnit.MILLISECONDS)
     }
 
     private fun receive(sid: String, packets: String): MockResponse {
@@ -336,11 +443,13 @@ private class FakeEngineGateway : Dispatcher() {
             identities += packets.removePrefix(CONNECT)
             pending[sid]?.add(CONNECTED)
         }
-        return MockResponse().setBody("ok")
+        if (packets.startsWith(EVENT)) emissions += packets
+        return MockResponse().setBody("ok").freeingItsConnection()
     }
 
     private inner class EngineSocket(private val probing: Boolean) : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
+            webSockets += webSocket
             if (!probing) webSocket.send(openPacket("w", "[]"))
         }
 
@@ -360,6 +469,8 @@ private class FakeEngineGateway : Dispatcher() {
         const val POLL_MS = 100L
         const val NOOP = "6"
         const val CONNECT = "40"
+        const val EVENT = "42"
+        const val UNREADABLE = "?"
         const val CONNECTED = """40{"sid":"n"}"""
     }
 }
