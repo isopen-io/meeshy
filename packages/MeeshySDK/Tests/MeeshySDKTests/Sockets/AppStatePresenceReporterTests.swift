@@ -1,4 +1,5 @@
 import Foundation
+import SocketIO
 import XCTest
 @testable import MeeshySDK
 
@@ -113,6 +114,19 @@ final class AppStatePresenceReporterTests: XCTestCase {
         }
 
         XCTAssertNil(socket, "la socket démontée part avec son gestionnaire")
+    }
+
+    func test_declare_betweenTwoConnections_waitsForTheNextSocket() {
+        let (sut, former) = makeSUT()
+        let current = RecordingGateway()
+        sut.connected(on: former)
+        sut.disconnected()
+
+        sut.declare(false)
+
+        XCTAssertEqual(former.foregrounds, [true], "la socket démontée ne porte plus rien")
+        sut.connected(on: current)
+        XCTAssertEqual(current.foregrounds, [false])
     }
 
     // MARK: - Un processus réveillé en arrière-plan
@@ -307,5 +321,34 @@ final class AppStatePresenceReporterTests: XCTestCase {
         route.receive([try wire(authenticated)])
 
         XCTAssertEqual(gateway.foregrounds, [true])
+    }
+
+    /// Une vraie socket, jamais ouverte : aucun serveur n'est joint.
+    func test_handleTransportConnected_onTheManager_bindsTheStateToTheSocketThatConnected() async throws {
+        let manager = makeManager()
+        let former = RecordingGateway()
+        let url = try XCTUnwrap(URL(string: "https://gateway.invalid"))
+        let transport = SocketTransportFactory.make(url: url, headers: [:], mode: .webSocket)
+        manager.appState.connected(on: former)
+        manager.socket = transport.defaultSocket
+
+        manager.handleTransportConnected()
+        manager.emitAppForeground(false)
+        await settleMainHops()
+
+        XCTAssertTrue(manager.appState.isBound(to: transport.defaultSocket))
+        XCTAssertEqual(former.foregrounds, [true], "la socket remplacée ne reçoit plus rien")
+    }
+
+    func test_prepareForBackground_onTheManager_releasesTheSocketItDismounts() {
+        let manager = makeManager()
+        let gateway = RecordingGateway()
+        manager.appState.connected(on: gateway)
+
+        manager.prepareForBackground()
+        manager.emitAppForeground(true)
+
+        XCTAssertEqual(gateway.foregrounds, [true])
+        XCTAssertFalse(manager.appState.isBound(to: gateway))
     }
 }

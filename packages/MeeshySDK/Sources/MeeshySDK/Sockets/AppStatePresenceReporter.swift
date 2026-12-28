@@ -75,6 +75,16 @@ final class AppStatePresenceReporter: Sendable {
         emit(statement)
     }
 
+    /// La socket est démontée : l'état dit d'ici la suivante est retenu, jamais remis à celle qui s'en va.
+    func disconnected() {
+        state.mutateUnchecked { known in known.bind(to: nil) }
+    }
+
+    /// L'état part-il sur cette socket ?
+    func isBound(to socket: any SocketAckEmitting) -> Bool {
+        state.mutateUnchecked { known in known.emitter === socket }
+    }
+
     /// `authenticated` : la passerelle connaît maintenant le compte de la socket.
     func authenticated(_ data: [Any]) {
         guard (data.first as? [String: Any])?["success"] as? Bool == true else { return }

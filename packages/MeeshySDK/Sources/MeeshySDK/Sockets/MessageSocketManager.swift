@@ -502,6 +502,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         reconnectTask = nil
         opening.settle()
         served.forget()
+        appState.disconnected()
         socket?.disconnect()
         transportRetirement.retire(manager)
         socket = nil
