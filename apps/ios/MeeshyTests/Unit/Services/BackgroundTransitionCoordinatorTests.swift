@@ -155,6 +155,15 @@ final class BackgroundTransitionCoordinatorTests: XCTestCase {
         }
     }
 
+    /// Un aller-retour pendant la regravure rebâtit les sockets : le dernier contrôle les recoupe avant la base.
+    func test_socketsRebuiltDuringTheFlush_areCutAgainBeforeTheDatabaseCloses() throws {
+        let src = AppSourceGuard.stripComments(try sourceOf("Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift"))
+        let settle = try XCTUnwrap(src.components(separatedBy: "cache.flushAfterGrace").last)
+        let lastLook = try XCTUnwrap(settle.components(separatedBy: "guard ledger.shouldSuspend else {").dropFirst().first)
+        let beforeClosing = try XCTUnwrap(lastLook.components(separatedBy: "DatabaseSuspension.suspend()").first)
+        XCTAssertTrue(beforeClosing.contains("if !socketKeeper.areSuspended { suspendSocketsUnlessCalling() }"))
+    }
+
     func test_enterBackground_suspendsThroughTheLedger_notAGenerationEquality() throws {
         let src = try sourceOf("Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift")
         XCTAssertFalse(src.contains("guard !isTransitioning else { return }"), "la ré-entrée ne s'avale plus en silence")

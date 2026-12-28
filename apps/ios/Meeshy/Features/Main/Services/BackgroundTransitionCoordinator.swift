@@ -141,6 +141,8 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
             logger.info("Skipping suspension — app resumed during the transition")
             return
         }
+        // Revenue puis repartie pendant la regravure : la reprise a rebâti les sockets, qui livreraient à une base fermée.
+        if !socketKeeper.areSuspended { suspendSocketsUnlessCalling() }
         DatabaseSuspension.suspend()
     }
 
