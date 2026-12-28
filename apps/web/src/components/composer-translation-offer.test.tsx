@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import type { DeviceTranslationCapability } from '@meeshy/shared/utils/message-action-policy';
 
 import { conversationQueryKey } from '@/lib/api/conversations';
-import { message, minutesAgo, translation } from '@/lib/api/fixtures-base';
+import { message, translation } from '@/lib/api/fixtures-base';
 import { APP_PREFERENCES_QUERY_KEY } from '@/lib/api/me-keys';
 import { apiDeps } from '@/lib/api/deps';
 import type { HttpTransport } from '@/lib/api/http';
@@ -67,8 +67,11 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
+/** Midi : `minutesAgo` coupait une suite en deux quand la passe tombait juste après minuit (un jour par suite, #25144). */
+const NOON = new Date(2026, 0, 15, 12, 0);
+const beforeNoon = (minutes: number): Date => new Date(NOON.getTime() - minutes * 60_000);
 const said = (id: string, senderId: string, minutes: number): Message =>
-  message({ id, conversationId: 'c-o', senderId, content: `Hola ${id}`, originalLanguage: 'es', translations: [translation(id, 'fr', `Bonjour ${id}`)], createdAt: minutesAgo(minutes) });
+  message({ id, conversationId: 'c-o', senderId, content: `Hola ${id}`, originalLanguage: 'es', translations: [translation(id, 'fr', `Bonjour ${id}`)], createdAt: beforeNoon(minutes) });
 /** Trois suites d'Ana, séparées par les miennes ; la deuxième a deux messages. */
 const MESSAGES = [said('a-1', 'u-ana', 9), said('moi-1', VIEWER, 8), said('b-1', 'u-ana', 7), said('b-2', 'u-ana', 6), said('moi-2', VIEWER, 5), said('c-1', 'u-ana', 4)];
 const find = (id: string): Message => MESSAGES.find((candidate) => candidate.id === id) as Message;
