@@ -8,11 +8,14 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
+import java.util.Base64
 
 class KeptReadInterceptorTest {
 
     /** La passerelle : elle rend 304 quand le validateur reçu désigne son corps actuel, comme `conditionalGetOnSend`. */
-    private class Gateway(private val capacity: Int = 1_000_000) {
+    private class Gateway(capacity: Int = 1_000_000) {
+        val memory = KeptReadMemory(capacity)
+        var whileServing: () -> Unit = {}
         val validators = mutableListOf<String?>()
         val statuses = mutableListOf<Int>()
         val bodies = mutableMapOf<String, String>()
@@ -21,7 +24,7 @@ class KeptReadInterceptorTest {
         var validates = true
 
         private val client = OkHttpClient.Builder()
-            .addInterceptor(KeptReadInterceptor(capacity))
+            .addInterceptor(KeptReadInterceptor(memory))
             .addInterceptor { chain ->
                 val request = chain.request()
                 val body = bodies[request.url.encodedPath] ?: served
@@ -29,6 +32,7 @@ class KeptReadInterceptorTest {
                 validators += request.header("If-None-Match")
                 val unchanged = status == 200 && validates && request.header("If-None-Match") == etag
                 statuses += if (unchanged) 304 else status
+                whileServing()
                 Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(statuses.last()).message("m")
                     .apply { if (validates) header("ETag", etag) }
                     .body((if (unchanged) "" else body).toResponseBody("application/json".toMediaType()))
@@ -36,9 +40,14 @@ class KeptReadInterceptorTest {
             }
             .build()
 
-        fun read(path: String, token: String = "t1", method: String = "GET", validator: String? = null): Pair<Int, String> {
-            val request = Request.Builder().url("https://gate.meeshy.me/api/v1/$path").method(method, null)
-                .header("Authorization", "Bearer $token")
+        fun read(path: String, token: String = "t1", method: String = "GET", validator: String? = null): Pair<Int, String> =
+            answer(path, RequestCredential.Bearer(token), method, validator)
+
+        fun readAsGuest(path: String, sessionToken: String): Pair<Int, String> =
+            answer(path, RequestCredential.AnonymousSession(sessionToken), "GET", null)
+
+        private fun answer(path: String, credential: RequestCredential, method: String, validator: String?): Pair<Int, String> {
+            val request = credential.applyTo(Request.Builder().url("https://gate.meeshy.me/api/v1/$path").method(method, null))
                 .apply { validator?.let { header("If-None-Match", it) } }
                 .build()
             return client.newCall(request).execute().use { it.code to it.body!!.string() }
@@ -96,6 +105,63 @@ class KeptReadInterceptorTest {
     }
 
     @Test
+    fun `a renewed token of the same account still costs a 304`() {
+        val gateway = Gateway()
+        gateway.read("posts/feed", token = sessionToken("u1", issuedAt = 1))
+
+        val again = gateway.read("posts/feed", token = sessionToken("u1", issuedAt = 2))
+
+        assertThat(again).isEqualTo(200 to "v1")
+        assertThat(gateway.validators).containsExactly(null, "\"v1\"").inOrder()
+    }
+
+    @Test
+    fun `what one account was served never answers another, each under its own token`() {
+        val gateway = Gateway()
+        gateway.read("posts/feed", token = sessionToken("u1", issuedAt = 1))
+
+        gateway.read("posts/feed", token = sessionToken("u2", issuedAt = 1))
+        gateway.read("posts/feed", token = sessionToken("u1", issuedAt = 1))
+
+        assertThat(gateway.validators).containsExactly(null, null, null)
+    }
+
+    @Test
+    fun `a guest keeps its own reads and never answers from an account's`() {
+        val gateway = Gateway()
+        gateway.read("posts/$POST", token = sessionToken("u1", issuedAt = 1))
+
+        gateway.readAsGuest("posts/$POST", sessionToken = "guest-1")
+        gateway.readAsGuest("posts/$POST", sessionToken = "guest-1")
+        gateway.readAsGuest("posts/$POST", sessionToken = "guest-2")
+
+        assertThat(gateway.validators).containsExactly(null, null, "\"v1\"", null).inOrder()
+    }
+
+    @Test
+    fun `an account that closed left nothing, not even for itself when it signs back in`() {
+        val gateway = Gateway()
+        gateway.read("posts/feed", token = sessionToken("u1", issuedAt = 1))
+
+        gateway.memory.clear()
+        val back = gateway.read("posts/feed", token = sessionToken("u1", issuedAt = 2))
+
+        assertThat(back).isEqualTo(200 to "v1")
+        assertThat(gateway.validators).containsExactly(null, null)
+    }
+
+    @Test
+    fun `an answer that lands once the account has closed is not kept`() {
+        val gateway = Gateway().apply { whileServing = { memory.clear() } }
+        gateway.read("posts/feed", token = sessionToken("u1", issuedAt = 1))
+        gateway.whileServing = {}
+
+        gateway.read("posts/feed", token = sessionToken("u1", issuedAt = 1))
+
+        assertThat(gateway.validators).containsExactly(null, null)
+    }
+
+    @Test
     fun `a caller that sends its own validator gets the 304 it asked for`() {
         val gateway = Gateway()
         gateway.read("posts/$POST")
@@ -132,5 +198,11 @@ class KeptReadInterceptorTest {
 
     private companion object {
         const val POST = "65f0c0ffee65f0c0ffee65f0"
+
+        /** La charge de `signSessionToken` (`session-jwt.ts`), la même sur la passerelle de production. */
+        fun sessionToken(userId: String, issuedAt: Long): String {
+            val claims = """{"userId":"$userId","username":"$userId","role":"USER","sid":"s1","gen":0,"iat":$issuedAt,"exp":4102444800}"""
+            return "h." + Base64.getUrlEncoder().withoutPadding().encodeToString(claims.toByteArray()) + ".s"
+        }
     }
 }

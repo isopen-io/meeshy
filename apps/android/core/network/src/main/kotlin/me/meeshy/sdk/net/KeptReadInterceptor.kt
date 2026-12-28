@@ -1,7 +1,7 @@
 package me.meeshy.sdk.net
 
+import me.meeshy.sdk.model.auth.AccountDeletedSignal
 import okhttp3.Interceptor
-import okhttp3.MediaType
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -30,30 +30,25 @@ internal object KeptReads {
 }
 
 /**
- * Garde en mémoire le dernier corps servi de chaque lecture de [KeptReads] avec son `ETag`, le renvoie en `If-None-Match`,
- * et rend le corps gardé quand la passerelle répond 304 : l'appelant reçoit la même réponse qu'avant, sans son transport.
+ * Garde dans [memory] le dernier corps servi de chaque lecture de [KeptReads] avec son `ETag`, le renvoie en
+ * `If-None-Match`, et rend le corps gardé quand la passerelle répond 304 : l'appelant reçoit la même réponse qu'avant, sans
+ * son transport.
  *
- * La passerelle juge CHAQUE lecture, rien n'est donc servi plus vieux que ce qu'elle confirme. Le corps d'une identité ne
- * sert jamais à une autre : la clé porte ce qui le personnalise (jeton, session, capacités annoncées, langue), et un
- * changement de jeton vide tout. Le total gardé est borné, les plus anciens sortent d'abord ; rien ne va sur le disque.
+ * La passerelle juge CHAQUE lecture, rien n'est donc servi plus vieux que ce qu'elle confirme. Le corps d'un lecteur ne
+ * sert jamais à un autre : un changement de lecteur ([readerOf]) vide tout, et la clé porte le reste de ce qui personnalise
+ * la réponse (capacités annoncées, langue).
  *
  * Les en-têtes sont ceux de la réponse NEUVE, le corps est l'ancien : l'identifiant d'une page de fil se lit donc dans
  * `X-Feed-Request-Id`, jamais dans le `meta.feedRequestId` d'un corps gardé.
  */
-internal class KeptReadInterceptor(private val capacityBytes: Int = CAPACITY_BYTES) : Interceptor {
-
-    private class Kept(val etag: String, val type: MediaType?, val body: ByteArray)
-
-    private val kept = LinkedHashMap<String, Kept>(16, 0.75f, true)
-    private var identity: String? = null
-    private var held = 0
+internal class KeptReadInterceptor(private val memory: KeptReadMemory) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (!KeptReads.covers(request)) return chain.proceed(request)
-        val reader = identityOf(request)
+        val reader = readerOf(request)
         val key = keyOf(request)
-        val known = lookup(reader, key)
+        val known = memory.lookup(reader, key)
         val answer = chain.proceed(if (known == null) request else request.newBuilder().header("If-None-Match", known.etag).build())
         if (known != null && answer.code == NOT_MODIFIED) {
             answer.close()
@@ -62,44 +57,26 @@ internal class KeptReadInterceptor(private val capacityBytes: Int = CAPACITY_BYT
         val etag = answer.header("ETag")
         val body = answer.body
         if (answer.code != OK || etag == null || body == null) return answer
-        val served = Kept(etag, body.contentType(), body.bytes())
-        keep(reader, key, served)
+        val served = KeptReadMemory.Kept(etag, body.contentType(), body.bytes())
+        memory.keep(reader, key, served)
         return answer.newBuilder().body(served.body.toResponseBody(served.type)).build()
     }
 
-    @Synchronized
-    private fun lookup(reader: String, key: String): Kept? {
-        if (identity != reader) {
-            kept.clear()
-            held = 0
-            identity = reader
-        }
-        return kept[key]
-    }
-
-    @Synchronized
-    private fun keep(reader: String, key: String, served: Kept) {
-        if (identity != reader) return
-        kept.remove(key)?.let { held -= it.body.size }
-        if (served.body.size > capacityBytes / 2) return
-        kept[key] = served
-        held += served.body.size
-        val oldest = kept.entries.iterator()
-        while (held > capacityBytes && oldest.hasNext()) {
-            held -= oldest.next().value.body.size
-            oldest.remove()
-        }
-    }
-
-    private fun identityOf(request: Request): String = IDENTITY_HEADERS.joinToString("\n") { request.header(it).orEmpty() }
+    /**
+     * Au nom de qui la requête part : le COMPTE de son jeton, donc le même lecteur avant et après un renouvellement. Il se
+     * lit dans la requête, jamais dans le porte-jetons, qui a pu changer de compte pendant le vol. Un invité, un visiteur ou
+     * un jeton qui ne nomme aucun compte restent chacun à leur propre jeton.
+     */
+    private fun readerOf(request: Request): String =
+        AccountDeletedSignal.ownerOfJwt(request.header(RequestCredential.AUTHORIZATION))
+            ?: CREDENTIAL_HEADERS.joinToString("\n") { request.header(it).orEmpty() }
 
     private fun keyOf(request: Request): String = (VARYING_HEADERS.map { request.header(it).orEmpty() } + request.url.toString()).joinToString("\n")
 
     private companion object {
         const val OK = 200
         const val NOT_MODIFIED = 304
-        const val CAPACITY_BYTES = 1_500_000
-        val IDENTITY_HEADERS = listOf("Authorization", "X-Session-Token")
+        val CREDENTIAL_HEADERS = listOf(RequestCredential.AUTHORIZATION, RequestCredential.SESSION_TOKEN)
         val VARYING_HEADERS = listOf("X-Canvas-Caps", "X-Meeshy-Capabilities", "X-Device-Locale")
     }
 }
