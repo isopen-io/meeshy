@@ -789,13 +789,30 @@ final class RequestsViewModelTests: XCTestCase {
         mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(requests: everyone, limit: 100))
         await sut.load()
 
-        mock.receivedRequestsResult = .success(FriendRequestFixture.makePaginated(requests: [], total: 35, hasMore: false, offset: 35))
         await sut.receivedRowAppeared(id: "r-34")
         await sut.sentRowAppeared(id: "s-24")
 
         XCTAssertEqual(sut.receivedRequests.map(\.id), (0..<35).map { "r-\($0)" })
         XCTAssertEqual(sut.sentRequests.map(\.id), (0..<25).map { "s-\($0)" })
-        XCTAssertEqual(mock.sentRequestsCallCount, 0, "les envoyées sont toutes là : rien à redemander")
+        XCTAssertEqual([mock.receivedRequestsCallCount, mock.sentRequestsCallCount], [0, 0], "tout est là : rien à redemander")
+    }
+
+    /// Une relecture des seules reçues, page par page, rouvre leur bas de liste : la fin connue était celle de la lecture d'avant.
+    func test_loadReceived_afterAWholeSharedRead_reachesTheNextPageAgain() async {
+        let (sut, mock) = makeSUT()
+        mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: (0..<35).map { received("r-\($0)") }, limit: 100))
+        await sut.load()
+        mock.receivedRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: (0..<30).map { received("r-\($0)") }, total: 36, hasMore: true))
+        await sut.loadReceived(forceNetwork: true)
+
+        mock.receivedRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: (30..<36).map { received("r-\($0)") }, total: 36, hasMore: false, offset: 30))
+        await sut.receivedRowAppeared(id: "r-29")
+
+        XCTAssertEqual(sut.receivedRequests.map(\.id), (0..<36).map { "r-\($0)" })
+        XCTAssertEqual(mock.lastReceivedOffset, 30)
     }
 
     /// Déjà plus de cent demandes reçues connues : la page commune n'y suffirait pas, elle ne se demande pas.
@@ -808,6 +825,58 @@ final class RequestsViewModelTests: XCTestCase {
 
         XCTAssertEqual([mock.allFriendRequestsCallCount, mock.receivedRequestsCallCount, mock.sentRequestsCallCount], [0, 1, 1])
         XCTAssertEqual(sut.receivedRequests.map(\.id), ["apart-in"])
+    }
+
+    /// Soixante reçues et quarante et une envoyées : la page commune n'y suffirait pas non plus, aucune lecture n'est perdue.
+    func test_load_bothDirectionsTogetherBeyondTheSharedPage_readsEachDirectionAtOnce() async {
+        let (sut, mock) = makeSUT()
+        serveEachDirectionApart(mock)
+        for index in 0..<60 { FriendshipCache.shared.didReceiveRequest(from: "in-\(index)", requestId: "req-in-\(index)") }
+        for index in 0..<41 { FriendshipCache.shared.didSendRequest(to: "out-\(index)", requestId: "req-out-\(index)") }
+
+        await sut.load()
+
+        XCTAssertEqual([mock.allFriendRequestsCallCount, mock.receivedRequestsCallCount, mock.sentRequestsCallCount], [0, 1, 1])
+        XCTAssertEqual(sut.sentRequests.map(\.id), ["apart-out"])
+    }
+
+    /// Seules les demandes en attente se montrent, même si une réponse en rend d'autres.
+    func test_load_answeredRequestsInTheSharedRead_areLeftOut() async {
+        let (sut, mock) = makeSUT()
+        mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(requests: [
+            received("in-1"), sent("out-1"),
+            FriendRequestFixture.make(id: "in-friend", senderId: "alice", receiverId: "me", status: "accepted"),
+            FriendRequestFixture.make(id: "out-friend", senderId: "me", receiverId: "bob", status: "accepted")
+        ], limit: 100))
+
+        await sut.load()
+
+        XCTAssertEqual(sut.receivedRequests.map(\.id), ["in-1"])
+        XCTAssertEqual(sut.sentRequests.map(\.id), ["out-1"])
+    }
+
+    /// L'écran se ferme (la personne sort, ou change de compte) pendant la lecture : sa réponse ne s'affiche ni ne se garde,
+    /// comme quand chaque lecture s'arrêtait avec l'écran.
+    func test_load_screenLeftDuringTheSharedRead_showsAndKeepsNothing() async throws {
+        let (sut, mock) = makeSUT()
+        let (held, release) = AsyncStream<Void>.makeStream()
+        mock.whileReadingAllFriendRequests = { for await _ in held {} }
+        mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: [received("in-late"), sent("out-late")], limit: 100))
+
+        let opening = Task { await sut.load() }
+        try await waitForCondition { mock.allFriendRequestsCallCount == 1 }
+        opening.cancel()
+        release.finish()
+        await opening.value
+
+        XCTAssertTrue(sut.receivedRequests.isEmpty)
+        XCTAssertTrue(sut.sentRequests.isEmpty)
+        let keptReceived = await CacheCoordinator.shared.friendRequests.load(for: "requests:received").snapshot()
+        let keptSent = await CacheCoordinator.shared.friendRequests.load(for: "requests:sent").snapshot()
+        XCTAssertNil(keptReceived)
+        XCTAssertNil(keptSent)
+        XCTAssertEqual(mock.receivedRequestsCallCount + mock.sentRequestsCallCount, 0)
     }
 
     // MARK: - user:updated (#9307)

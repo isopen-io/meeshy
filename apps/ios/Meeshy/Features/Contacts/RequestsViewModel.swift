@@ -20,6 +20,8 @@ final class RequestsViewModel: ObservableObject {
     private let viewerId: @MainActor () -> String?
     private var profileRepaintSubscription: AnyCancellable?
     private var receivedOffset = 0
+    /// Les demandes reçues sont arrivées TOUTES d'un coup : le bas de liste n'a rien à demander.
+    private var receivedIsWhole = false
     /// Rang SERVEUR de la page suivante des demandes envoyées : la route les
     /// rend tous statuts confondus et la liste ne garde que celles en attente,
     /// donc le nombre de lignes affichées n'est pas un rang (#8026).
@@ -79,10 +81,10 @@ final class RequestsViewModel: ObservableObject {
         _ = await (received, sent)
     }
 
-    /// `nil` quand la lecture commune ne servirait à rien : lecteur inconnu, ou déjà plus de demandes reçues que sa page.
+    /// `nil` quand la lecture commune ne servirait à rien : lecteur inconnu, ou déjà plus de demandes en attente que sa page.
     private func sharedRead() -> PendingRequestsOnce? {
         guard let viewerId = viewerId(),
-              FriendshipCache.shared.pendingReceivedCount <= PendingRequestsOnce.pageSize else { return nil }
+              FriendshipCache.shared.pendingCount <= PendingRequestsOnce.pageSize else { return nil }
         return PendingRequestsOnce(friends: friendService, viewerId: viewerId)
     }
 
@@ -90,14 +92,19 @@ final class RequestsViewModel: ObservableObject {
 
     func loadReceived(forceNetwork: Bool = false, together: PendingRequestsOnce? = nil) async {
         receivedOffset = 0
+        receivedIsWhole = false
         let friendService = self.friendService
         let pageSize = self.pageSize
         let store = await CacheCoordinator.shared.friendRequests
         let loader = CacheFirstLoader(store: store, key: receivedKey)
         receivedRevalidationTask?.cancel()
-        let fetch: @Sendable () async throws -> [FriendRequest] = {
-            if let halves = try await together?.halves() { return halves.received }
+        let fetch: @Sendable () async throws -> [FriendRequest] = { [weak self] in
+            if let halves = try await together?.halves() {
+                await self?.noteReceived(isWhole: true)
+                return halves.received
+            }
             let response = try await friendService.receivedRequests(offset: 0, limit: pageSize)
+            await self?.noteReceived(isWhole: false)
             return response.data
         }
         let setLoadState: @MainActor @Sendable (LoadState) -> Void = { [weak self] state in
@@ -108,7 +115,7 @@ final class RequestsViewModel: ObservableObject {
             self.receivedRequests = requests
             self.receivedOffset = requests.count
             // hasMore: assume more if we filled the page; refined by network response
-            self.receivedHasMore = requests.count >= pageSize
+            self.receivedHasMore = !self.receivedIsWhole && requests.count >= pageSize
         }
         if forceNetwork {
             await loader.refresh(fetch: fetch, setLoadState: setLoadState, apply: apply)
@@ -173,6 +180,10 @@ final class RequestsViewModel: ObservableObject {
     nonisolated static func appendingNew(_ page: [FriendRequest], to shown: [FriendRequest]) -> [FriendRequest] {
         let known = Set(shown.map(\.id))
         return shown + page.filter { !known.contains($0.id) }
+    }
+
+    private func noteReceived(isWhole: Bool) {
+        receivedIsWhole = isWhole
     }
 
     private func noteSentFirstPage(servedCount: Int, hasMore: Bool) {
@@ -436,18 +447,21 @@ actor PendingRequestsOnce {
         self.viewerId = viewerId
     }
 
-    /// `nil` : cette lecture ne suffit pas, chaque sens se lit chez lui.
+    /// `nil` : cette lecture ne suffit pas, chaque sens se lit chez lui. La lecture partagée ne s'arrête pas avec l'une
+    /// des listes ; celle qui n'attend plus (écran fermé, compte changé) n'en reçoit rien, ni à montrer ni à garder.
     func halves() async throws -> FriendRequestsByDirection? {
         let reading = reading ?? Task { [friends, viewerId] in try await Self.read(from: friends, viewerId: viewerId) }
         self.reading = reading
-        return try await reading.value
+        let halves = try await reading.value
+        try Task.checkCancellation()
+        return halves
     }
 
     private static func read(from friends: FriendServiceProviding, viewerId: String) async throws -> FriendRequestsByDirection? {
         do {
             let page = try await friends.friendRequests(direction: .any, status: "pending", q: nil, cursor: nil, limit: pageSize)
             let hasMore = page.pagination?.hasMore ?? (page.data.count >= pageSize)
-            return hasMore ? nil : FriendRequestsByDirection(page.data, viewerId: viewerId)
+            return hasMore ? nil : FriendRequestsByDirection(page.data.filter { $0.status == "pending" }, viewerId: viewerId)
         } catch where concernsThisReadOnly(error) {
             return nil
         }
