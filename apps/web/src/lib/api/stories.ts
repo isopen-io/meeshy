@@ -113,24 +113,29 @@ export type StoriesDeps = IdentityRefDeps & { readonly source: DataSource };
 const TRAY_REQUEST: HttpRequest = { method: 'GET', path: `${socialEndpoints.posts}?scope=stories&projection=tray&limit=50`, headers: CANVAS_CAPS_HEADERS };
 const FEED_REQUEST: HttpRequest = { ...TRAY_REQUEST, path: `${socialEndpoints.posts}?scope=stories&limit=50` };
 
+/**
+ * CE QUI EST PARTI DANS CET ONGLET PASSE DEVANT (#7707, même motif que `loadStatusMoods` § « CE QUE J'AI POSÉ… ») — une
+ * story de plusieurs pages publiée sous fixtures ENTRE dans les deux corpus, une entrée par page, comme la passerelle
+ * les sert : le rail lit le plateau, « Mes stories » le corpus complet.
+ */
+async function postedInThisTab(): Promise<readonly StoryTrayPost[]> {
+  const { fixtureStories } = await import('./stories-publish');
+  return fixtureStories().map((s) => ({
+    id: s.id,
+    type: 'STORY',
+    createdAt: s.createdAt,
+    isViewedByMe: true,
+    author: { id: s.authorId, username: 'vous', displayName: 'Moi' },
+  }));
+}
+
 export async function loadStoryTray(
   params: StoriesDeps & { readonly signal?: AbortSignal },
 ): Promise<ApiResult<readonly StoryTrayPost[]>> {
   if (__FIXTURES__ && params.source === 'fixtures') {
     const { STORY_TRAY } = await import('./fixtures-stories');
-    /* CE QUI EST PARTI DANS CET ONGLET PASSE DEVANT (#7707, même motif que
-       `loadStatusMoods` § « CE QUE J'AI POSÉ… ») — une story de plusieurs
-       pages publiée sous fixtures ENTRE dans le rail, une entrée par page. */
-    const { fixtureStories } = await import('./stories-publish');
-    const posted: readonly StoryTrayPost[] = fixtureStories().map((s) => ({
-      id: s.id,
-      type: 'STORY',
-      createdAt: s.createdAt,
-      isViewedByMe: true,
-      author: { id: s.authorId, username: 'vous', displayName: 'Moi' },
-    }));
     const { withoutFixtureRemovals } = await import('./fixture-story-removals');
-    return { ok: true, data: withoutFixtureRemovals([...posted, ...STORY_TRAY]) };
+    return { ok: true, data: withoutFixtureRemovals([...(await postedInThisTab()), ...STORY_TRAY]) };
   }
   return requestPublications<StoryTrayPost>(params, {
     ...TRAY_REQUEST,
@@ -296,7 +301,7 @@ export async function loadStoryFeed(
   if (__FIXTURES__ && params.source === 'fixtures') {
     const { STORY_FEED } = await import('./fixtures-stories');
     const { withoutFixtureRemovals } = await import('./fixture-story-removals');
-    return { ok: true, data: withoutFixtureRemovals(STORY_FEED) };
+    return { ok: true, data: withoutFixtureRemovals([...(await postedInThisTab()), ...STORY_FEED]) };
   }
   return requestPublications<StoryFeedPost>(params, {
     ...FEED_REQUEST,
@@ -347,7 +352,7 @@ export async function loadStoryPost(
   if (__FIXTURES__ && params.source === 'fixtures') {
     const { STORY_FEED } = await import('./fixtures-stories');
     const { withoutFixtureRemovals } = await import('./fixture-story-removals');
-    const found = withoutFixtureRemovals(STORY_FEED).find((story) => story.id === params.postId);
+    const found = withoutFixtureRemovals([...(await postedInThisTab()), ...STORY_FEED]).find((story) => story.id === params.postId);
     if (found === undefined) {
       return { ok: false, status: 404, error: 'Post not found', code: 'POST_NOT_FOUND' };
     }
