@@ -10,6 +10,7 @@
  */
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { idParts } from '../../utils/read-by-ids';
 
 const logger = enhancedLogger.child({ module: 'OwnClock' });
 
@@ -129,18 +130,22 @@ export function withOwnClock<T extends object>(row: T, clock: OwnClock | undefin
   };
 }
 
-type Moment = { readonly at: Date; readonly id?: string };
+/** Une borne : `updatedAt` seul, ou avec un `id` le couple `(updatedAt, id)` d'une page triée. */
+export type Moment = { readonly at: Date; readonly id?: string };
+export type DatedKey = { readonly id: string; readonly updatedAt: Date };
 
-/**
- * « A changé depuis » vu par l'auteur : la borne partagée, plus les conversations dont SA propre horloge la dépasse.
- * Avec un `id`, la borne est le couple `(updatedAt, id)` d'une page triée ; sans, `updatedAt` seul.
- */
-export function changedSince(clocks: OwnClocks, { at, id }: Moment): Prisma.ConversationWhereInput {
+/** Cette clé passe-t-elle la borne ? */
+export const isPast = ({ at, id }: Moment, key: DatedKey): boolean =>
+  key.updatedAt > at || (id !== undefined && key.updatedAt.getTime() === at.getTime() && key.id > id);
+
+/** « A changé depuis » vu par l'auteur : la borne partagée, plus les conversations dont SA propre horloge la dépasse. */
+export function changedSince(clocks: OwnClocks, moment: Moment): Prisma.ConversationWhereInput {
+  const { at, id } = moment;
   const shared: Prisma.ConversationWhereInput = id === undefined
     ? { updatedAt: { gt: at } }
     : { OR: [{ updatedAt: { gt: at } }, { updatedAt: at, id: { gt: id } }] };
   const moved = [...clocks.values()]
-    .filter(({ updatedAt, conversationId }) => updatedAt > at || (id !== undefined && updatedAt.getTime() === at.getTime() && conversationId > id))
+    .filter(({ updatedAt, conversationId }) => isPast(moment, { id: conversationId, updatedAt }))
     .map(({ conversationId }) => conversationId);
   return moved.length === 0 ? shared : { OR: [shared, { id: { in: moved } }] };
 }
@@ -168,8 +173,21 @@ export async function readPageWithOwnClocks<T extends { readonly id: string }>(r
   return [...shared, ...own.map((row) => withOwnClock(row, clocks.get(row.id)))].sort(compare).slice(from, from + take);
 }
 
+/**
+ * Les lignes ENTIÈRES d'une page choisie sur ses clés, dans son ordre. Chacune garde la date de son CHOIX : le prochain
+ * delta part de la plus tardive reçue, et sauterait un fil changé entre-temps.
+ */
+export async function rowsAtKeys<T extends { readonly id: string }>(keys: readonly DatedKey[], clocks: OwnClocks, read: (ids: string[]) => Promise<T[]>): Promise<T[]> {
+  const rows = (await Promise.all(idParts(keys.map(({ id }) => id)).map(read))).flat();
+  const byRowId = new Map(rows.map((row) => [row.id, row]));
+  return keys.flatMap(({ id, updatedAt }) => {
+    const row = byRowId.get(id);
+    return row ? [withOwnClock({ ...row, updatedAt }, clocks.get(id))] : [];
+  });
+}
+
 const byId = (a: string, b: string): number => (a === b ? 0 : a < b ? -1 : 1);
 
 /** L'ordre d'un delta : `(updatedAt, id)` croissants. */
-export const byUpdate = (a: { readonly id: string; readonly updatedAt: Date }, b: { readonly id: string; readonly updatedAt: Date }): number =>
+export const byUpdate = (a: DatedKey, b: DatedKey): number =>
   a.updatedAt.getTime() - b.updatedAt.getTime() || byId(a.id, b.id);

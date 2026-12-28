@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { listRankFromColumns } from '@meeshy/shared/utils/conversation-list-rank';
-import { NO_OWN_CLOCKS, byUpdate, readPageWithOwnClocks, withOwnClock, type OwnClocks } from '../../../services/conversations/ownClock';
+import { NO_OWN_CLOCKS, byUpdate, readPageWithOwnClocks, rowsAtKeys, withOwnClock, type OwnClocks } from '../../../services/conversations/ownClock';
 import { outranks, rankStreamByActivity, rankStreamByMessage, type RankedConversationRow } from '../../../services/conversations/highestRanked';
 import type { CurseurDeListe } from '../list-cursor';
 
@@ -368,13 +368,5 @@ export async function loadRankedConversationPageAcross<Row extends ListRankRow>(
   const keys = await Promise.all(parts.map((where, n) => loadRankedConversationPage({ ...request, readRows: readKeys, where, ownClocks: clocksOf[n] ?? ownClocks, offset: 0, limit: offset + limit })));
   const compare = deltaOrder && curseur.genre === 'absent' ? byUpdate : (a: PageKey, b: PageKey) => (outranks(classable(a), classable(b)) ? -1 : 1);
   const pageKeys = keys.flat().sort(compare).slice(offset, offset + limit);
-  if (pageKeys.length === 0) return [];
-
-  const rows = await readRows({ where: { isActive: true, id: { in: pageKeys.map(({ id }) => id) } }, orderBy: { id: 'asc' }, skip: 0, take: pageKeys.length });
-  const byRowId = new Map(rows.map((row) => [row.id, row]));
-  return pageKeys.flatMap(({ id, updatedAt }) => {
-    const row = byRowId.get(id);
-    // La date du CHOIX : le prochain delta part de la plus tardive reçue, et sauterait un fil changé entre-temps.
-    return row ? [withOwnClock({ ...row, updatedAt }, ownClocks.get(id))] : [];
-  });
+  return rowsAtKeys(pageKeys, ownClocks, (ids) => readRows({ where: { isActive: true, id: { in: ids } }, orderBy: { id: 'asc' }, skip: 0, take: ids.length }));
 }

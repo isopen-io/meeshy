@@ -60,13 +60,19 @@ const conversation = (id: string, h: number, extra: MongoDocument = {}): MongoDo
   participants: [member(id, PEER, 'creator'), member(id, ME, 'member')], messages: [], _count: { participants: 2 }, ...extra,
 });
 
-/** La plus longue liste d'identifiants qu'un `where` compare : son coût croît comme son carré (`read-by-ids.ts`). */
-const longestList = (value: unknown): number => {
-  if (value === null || typeof value !== 'object' || value instanceof Date) return 0;
-  return Math.max(0, ...Object.entries(value).map(([key, inner]) => ((key === 'in' || key === 'notIn') && Array.isArray(inner) ? inner.length : longestList(inner))));
+/** Les listes d'identifiants qu'un `where` compare : le coût de chacune croît comme son carré (`read-by-ids.ts`). */
+const idLists = (value: unknown): number[] => {
+  if (value === null || typeof value !== 'object' || value instanceof Date) return [];
+  return Object.entries(value).flatMap(([key, inner]) => {
+    const named = key === 'id' ? (inner as { in?: unknown; notIn?: unknown } | null)?.in ?? (inner as { notIn?: unknown } | null)?.notIn : undefined;
+    return Array.isArray(named) ? [named.length] : idLists(inner);
+  });
 };
 
-type Extras = { readonly ownClocks?: readonly MongoDocument[]; readonly unreadable?: boolean; readonly crowd?: readonly MongoDocument[]; readonly watch?: (where: unknown) => void };
+/** Une lecture de conversations : ce qu'elle compare, et combien de lignes ENTIÈRES (pas seulement leurs clés) elle rapporte. */
+type Reading = { readonly lists: readonly number[]; readonly wholeRows: number };
+
+type Extras = { readonly ownClocks?: readonly MongoDocument[]; readonly unreadable?: boolean; readonly crowd?: readonly MongoDocument[]; readonly watch?: (read: Reading) => void };
 
 /** `CONV` n'a plus bougé depuis des heures ; `BUSY`, plus récente dans la liste, non plus. */
 function world(quiet: MongoDocument = conversation(CONV, 2), { ownClocks = [], unreadable = false, crowd = [], watch = () => undefined }: Extras = {}) {
@@ -84,9 +90,10 @@ function world(quiet: MongoDocument = conversation(CONV, 2), { ownClocks = [], u
   const preferenceOf = (where: { userId_conversationId: MongoDocument }) => heldBy(where.userId_conversationId)[0];
 
   const none = { findMany: async () => [], findFirst: async () => null, findUnique: async () => null, count: async () => 0, updateMany: async () => ({ count: 0 }) };
-  const read = async (args: RequeteTriee & { select?: { userPreferences?: { where: MongoDocument } } }) => {
-    watch(args.where);
-    return moteurDeRang(conversations).lire(args).map((row) => ({
+  const read = async (args: RequeteTriee & { select?: { title?: true; userPreferences?: { where: MongoDocument } } }) => {
+    const found = moteurDeRang(conversations).lire(args);
+    watch({ lists: idLists(args.where), wholeRows: args.select?.title ? found.length : 0 });
+    return found.map((row) => ({
       ...row, ...(args.select?.userPreferences ? { userPreferences: heldBy({ ...args.select.userPreferences.where, conversationId: row.id }) } : {}),
     }));
   };
@@ -230,10 +237,10 @@ describe('#26643 — la fenêtre du delta reste juste', () => {
   it.each([['maigres', LEAN], ['de liste', RICH]] as const)('lignes %s : une page par ligne, le geste et le message passent chacun une fois, dans l’ordre de leurs horloges', async (_label, url) => {
     const at = world(conversation(CONV, 15));
     await at.send('PUT', `/user-preferences/conversations/${BUSY}`, { isMuted: true });
-    const read = async (cursor: string | null): Promise<string[]> => {
+    const read = async (cursor: string | null, left = 5): Promise<string[]> => {
       const { conversations } = (await at.get(ME, `${url}&limit=1${cursor ? `&cursor=${cursor}` : ''}`)).json().data.collections;
       const ids = [...conversations.added, ...conversations.modified].map(({ id }: ServedRow) => id);
-      return conversations.nextCursor ? [...ids, ...await read(conversations.nextCursor)] : ids;
+      return conversations.nextCursor && left > 1 ? [...ids, ...await read(conversations.nextCursor, left - 1)] : ids;
     };
     expect(await read(null)).toEqual([CONV, BUSY]);
   });
@@ -250,18 +257,59 @@ describe('#26643 — cent cinquante conversations rangées d’un geste', () => 
   const crowd = Array.from({ length: 150 }, (_, n) => conversation(`607f1f77bcf86cd799${String(n).padStart(6, '0')}`, 2));
   const ids = crowd.map((row) => String(row.id));
 
-  it('reviennent toutes à la liste, sans qu’une lecture compare plus de cent identifiants', async () => {
-    const lengths: number[] = [];
-    const at = world(undefined, { crowd, watch: (where) => { lengths.push(longestList(where)); } });
+  const allArranged = async (extras: Extras = {}) => {
+    const readings: Reading[] = [];
+    const at = world(undefined, { crowd, ...extras, watch: (reading) => { readings.push(reading); } });
     await at.send('POST', '/user-preferences/reorder', { updates: ids.map((conversationId, orderInCategory) => ({ conversationId, orderInCategory })) });
+    return { at, readings };
+  };
+  const total = (numbers: readonly number[]) => numbers.reduce((sum, n) => sum + n, 0);
+
+  it('reviennent toutes à la liste, sans qu’une lecture compare plus de cent identifiants', async () => {
+    const { at, readings } = await allArranged();
     const pages = await Promise.all([0, 60, 120].map((offset) => idsOf(at, ME, `${LIST}&limit=60&offset=${offset}`)));
     expect(pages.flat()).toEqual(ids);
-    expect(Math.max(...lengths)).toBe(100);
+    expect(Math.max(...readings.flatMap(({ lists }) => lists))).toBe(100);
   });
 
-  it('reviennent toutes à /sync', async () => {
-    const at = world(undefined, { crowd });
-    await at.send('POST', '/user-preferences/reorder', { updates: ids.map((conversationId, orderInCategory) => ({ conversationId, orderInCategory })) });
+  type Page = { readonly ids: readonly string[]; readonly compared: number; readonly wholeRows: number };
+
+  /** Les pages de `/sync`, bout à bout, et ce que chacune a coûté. Un curseur qui n'avance plus s'arrête à la dixième. */
+  const walk = async (at: World, readings: Reading[], url: string, cursor: string | null = null, left = 10): Promise<readonly Page[]> => {
+    const before = readings.length;
+    const { conversations } = (await at.get(ME, `${url}${cursor ? `&cursor=${cursor}` : ''}`)).json().data.collections;
+    const read = readings.slice(before);
+    const page = {
+      ids: [...conversations.added, ...conversations.modified].map(({ id }: ServedRow) => id),
+      compared: total(read.flatMap(({ lists }) => lists)), wholeRows: total(read.map(({ wholeRows }) => wholeRows)),
+    };
+    return conversations.nextCursor && left > 1 ? [page, ...await walk(at, readings, url, conversations.nextCursor, left - 1)] : [page];
+  };
+
+  // Depuis l'origine : ainsi l'application iOS relit toute sa liste, et toutes les préférences jamais écrites comptent.
+  const EPOCH = new Date(0).toISOString();
+  it.each([
+    ['maigres', LEAN, 60], ['de liste', RICH, 60], ['maigres, depuis l’origine', LEAN.replace(SINCE, EPOCH), 60],
+    ['de liste, depuis l’origine', RICH.replace(SINCE, EPOCH), 60], ['maigres, d’un seul tenant', LEAN, 200],
+  ] as const)('reviennent toutes à /sync, lignes %s : une page nomme chaque conversation une fois et ne lit entières que ses propres lignes', async (_label, url, limit) => {
+    const { at, readings } = await allArranged();
+    const pages = await walk(at, readings, `${url}&limit=${limit}`);
+    const everyConversation = crowd.length + 2;
+    expect(pages.flatMap((page) => page.ids)).toEqual(url.includes(SINCE) ? ids : [CONV, BUSY, ...ids]);
+    for (const { compared, wholeRows } of pages) {
+      expect(wholeRows).toBeLessThanOrEqual(limit + 1);
+      expect(compared).toBeLessThanOrEqual(everyConversation + wholeRows);
+    }
+  });
+
+  it('celle où l’on tient deux places ne revient qu’une fois, et celle qu’on a fermée revient quand même', async () => {
+    const last = crowd.length - 1;
+    const { at } = await allArranged({ crowd: crowd.map((row, n) => ({
+      ...row,
+      ...(n === 1 ? { isActive: false, closedAt: AT(9) } : {}),
+      // La seconde place se lit loin de la première : les deux ne tombent pas dans la même lecture.
+      ...(n === last ? { participants: [...(row.participants as MongoDocument[]), { ...member(ids[0], ME, 'member'), id: 'p-second-seat' }] } : {}),
+    })) });
     expect(await idsOf(at, ME, `${LEAN}&limit=200`)).toEqual(ids);
   });
 });

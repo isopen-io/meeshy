@@ -7,6 +7,7 @@
 - Une préférence DATE une ligne, elle ne la rend pas visible et ne change pas son rang : la visibilité d'une conversation silencieuse se lit toujours sur les seules horloges propres (`ownClock.ts`).
 - L'`updatedAt` servi est le plus tardif des deux : le delta suivant ne relit pas la ligne.
 - Chaque part de la liste ne compare que les horloges des cent conversations qu'elle nomme (#26456) : ranger deux cents conversations d'un geste n'allonge aucune requête de la liste.
+- `/sync` part de l'origine à chaque première synchronisation : toutes les préférences jamais écrites datent alors une ligne. `routes/sync/changed-page.ts` lit ces conversations à part, chacune dans une seule requête, les clés d'abord, et ne lit entières que les lignes de la page. Mesuré sur un MongoDB 8.0, six cents conversations toutes réglées, en six pages : 0,5 s de processeur sur `Conversation`, comme avant ce lot ; les nommer aussi dans la lecture partagée en coûtait 1,5.
 - Des préférences illisibles font échouer le delta. Servi sans elles, il avancerait la borne du client par-dessus un geste perdu.
 
 **Écarté.**
