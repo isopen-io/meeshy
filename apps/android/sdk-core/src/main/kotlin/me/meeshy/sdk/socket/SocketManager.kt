@@ -194,6 +194,14 @@ class SocketManager internal constructor(
      */
     val serverCapabilities: StateFlow<Set<String>> = _serverCapabilities.asStateFlow()
 
+    /**
+     * LA connexion admise en cours, renouvelée à chaque retour ; `null` tant que rien ne tient. Ce qui s'est lu sous elle
+     * n'a manqué aucun évènement aussi longtemps qu'elle est rendue (#26655).
+     */
+    @Volatile
+    var liveSpan: Any? = null
+        private set
+
     /** Événement `error` du serveur : exposé, jamais cause de déconnexion. */
     val socketErrors: SharedFlow<String> = _socketErrors.asSharedFlow()
 
@@ -298,7 +306,7 @@ class SocketManager internal constructor(
 
     private fun onTransportConnected(socket: RealtimeSocket) {
         if (_socket !== socket) return
-        _serverCapabilities.value = emptySet()
+        forgetSpan()
         var wasReconnect = false
         synchronized(lock) {
             reconnectJob?.cancel()
@@ -325,7 +333,12 @@ class SocketManager internal constructor(
     /** Ce qui ne vaut que le temps d'une connexion : le battement, et ce que sa passerelle a promis. */
     private fun forgetConnection() {
         heartbeat.stop()
+        forgetSpan()
+    }
+
+    private fun forgetSpan() {
         _serverCapabilities.value = emptySet()
+        liveSpan = null
     }
 
     private fun startHeartbeat(socket: RealtimeSocket) {
@@ -342,7 +355,9 @@ class SocketManager internal constructor(
         val announced = admission?.optJSONArray("capabilities")
         _serverCapabilities.value =
             announced?.let { tokens -> (0 until tokens.length()).map(tokens::optString).toSet() }.orEmpty()
-        if (admission != null) _authenticated.tryEmit(Unit)
+        if (admission == null) return
+        liveSpan = Any()
+        _authenticated.tryEmit(Unit)
     }
 
     private fun onHeartbeatAck(args: Array<Any>) {

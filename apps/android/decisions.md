@@ -1623,6 +1623,7 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 - [Les messages, le fil et les commentaires se lisent sans les gens déjà connus (2026-12-28, #26651)](decisions/2026-12-28-les-messages-le-fil-et-les-commentaires-se-lisent-sans-les-gens-deja-connus-26651.md)
 - [Les images hors du fil se chargent à leur taille, l'appareil d'abord (2026-12-28, #26656)](decisions/2026-12-28-les-images-hors-du-fil-se-chargent-a-leur-taille-26656.md)
 - [Un seul fait d'une conversation se lit sans sa fiche (2026-12-28, #26658)](decisions/2026-12-28-un-seul-fait-d-une-conversation-se-lit-sans-sa-fiche-26658.md)
+- [Rouvrir une publication ne la relit pas pendant cinq minutes (2026-12-28, #26655)](decisions/2026-12-28-rouvrir-une-publication-ne-la-relit-pas-pendant-cinq-minutes-26655.md)
 - [Le plateau des stories se relit en entier à intervalle borné (2026-12-28, #26655)](decisions/2026-12-28-le-plateau-des-stories-se-relit-en-entier-a-intervalle-borne-26655.md)
 - [Le jeton se renouvelle avant la mise en file, jamais dans le fil d'un appel (2026-12-28, #26657)](decisions/2026-12-28-le-jeton-se-renouvelle-avant-la-mise-en-file-26657.md)
 - [Une traduction freinée n'est pas un échec (2026-12-28, #26658)](decisions/2026-12-28-une-traduction-freinee-n-est-pas-un-echec-26658.md)

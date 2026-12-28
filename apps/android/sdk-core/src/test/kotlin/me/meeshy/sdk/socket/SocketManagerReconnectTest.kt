@@ -61,6 +61,25 @@ class SocketManagerReconnectTest {
     }
 
     @Test
+    fun `la connexion en cours commence a son admission, et une coupure en ouvre une autre`() = runTest {
+        val rig = Rig(this)
+        val socket = rig.open()
+        assertThat(rig.manager.liveSpan).isNull()
+
+        socket.fire("authenticated", JSONObject("""{"success":true}"""))
+        val first = rig.manager.liveSpan
+        assertThat(first).isNotNull()
+
+        socket.fire("disconnect", "transport close")
+        assertThat(rig.manager.liveSpan).isNull()
+        socket.fire("connect")
+        assertThat(rig.manager.liveSpan).isNull()
+        socket.fire("authenticated", JSONObject("""{"success":true}"""))
+        assertThat(rig.manager.liveSpan).isNotNull()
+        assertThat(rig.manager.liveSpan).isNotEqualTo(first)
+    }
+
+    @Test
     fun `les capacites annoncees valent pour la connexion courante seulement`() = runTest {
         val rig = Rig(this)
         val socket = rig.open()
