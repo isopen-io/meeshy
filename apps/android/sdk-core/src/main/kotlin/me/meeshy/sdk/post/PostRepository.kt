@@ -181,7 +181,7 @@ class PostRepository @Inject constructor(
      */
     suspend fun toggleLike(postId: String): Boolean {
         val ticket = fence?.currentTicket()
-        val before = rewriteRow(ticket, postId) {
+        val before = rewriteRow(ticket, postId, ::carriedLike) {
             val wasLiked = it.isLikedByMe == true
             it.copy(isLikedByMe = !wasLiked, likeCount = adjustedCount(it.likeCount, wasLiked))
         }.orClosed() ?: return false
@@ -237,7 +237,7 @@ class PostRepository @Inject constructor(
      * outbox mutation, and mirrors the feed cache when the post sits there and differs.
      */
     suspend fun setLiked(postId: String, liked: Boolean) {
-        val flipped = rewriteRow(fence?.currentTicket(), postId) { likeRow(it, liked) }?.before
+        val flipped = rewriteRow(fence?.currentTicket(), postId, ::carriedLike) { likeRow(it, liked) }?.before
         val mutation = OutboxMutation(
             kind = if (liked) OutboxKind.LIKE_POST else OutboxKind.UNLIKE_POST,
             lane = OutboxLanes.SOCIAL,
@@ -250,7 +250,7 @@ class PostRepository @Inject constructor(
 
     /** The bookmark analogue of [setLiked]. */
     suspend fun setBookmarked(postId: String, bookmarked: Boolean) {
-        val flipped = rewriteRow(fence?.currentTicket(), postId) { bookmarkRow(it, bookmarked) }?.before
+        val flipped = rewriteRow(fence?.currentTicket(), postId, ::carriedBookmark) { bookmarkRow(it, bookmarked) }?.before
         val mutation = OutboxMutation(
             kind = if (bookmarked) OutboxKind.BOOKMARK_POST else OutboxKind.UNBOOKMARK_POST,
             lane = OutboxLanes.SOCIAL,
@@ -277,7 +277,7 @@ class PostRepository @Inject constructor(
     suspend fun rollbackLike(postId: String, liked: Boolean, cmid: String? = null, reason: String? = null) {
         val refusal = likeFlips.take(postId, cmid, liked)?.takeUnless { it.overridden } ?: return
         val flip = refusal.trace
-        rewriteRow(fence?.currentTicket(), postId) {
+        rewriteRow(fence?.currentTicket(), postId, ::carriedLike) {
             when {
                 (it.isLikedByMe == true) != flip.state -> null
                 (it.likeCount ?: 0) == flip.count -> likeRow(it, flip.revertTo)
@@ -297,17 +297,30 @@ class PostRepository @Inject constructor(
      * Réécrit la ligne [postId] du fil, lue et remplacée dans UN SEUL `update {}` (aucune mise à jour concurrente perdue,
      * quel que soit le fil d'exécution), sous le compte de [ticket] (celui du geste). `null` : compte fermé, rien n'a été
      * écrit ; sinon la ligne AVANT réécriture, `null` dedans si la ligne est absente ou [transform] sans effet.
+     *
+     * [carry] reporte l'état écrit sur la ligne servie par une lecture du fil déjà en vol, composée avant ce geste ; `null` :
+     * l'écriture est un écart, pas un état, et ne se rejoue pas ([FeedCorrections]).
      */
-    private suspend fun rewriteRow(ticket: AccountTicket?, postId: String, transform: (ApiPost) -> ApiPost?): RowRewrite? =
+    private suspend fun rewriteRow(
+        ticket: AccountTicket?,
+        postId: String,
+        carry: ((served: ApiPost, written: ApiPost) -> ApiPost?)? = null,
+        transform: (ApiPost) -> ApiPost?,
+    ): RowRewrite? =
         fence.commitOrWrite(ticket) {
             var before: ApiPost? = null
+            var written: ApiPost? = null
             _feedCache.update { rows ->
                 before = null
+                written = null
                 val index = rows?.indexOfFirst { it.id == postId } ?: -1
                 val row = rows?.getOrNull(index)
                 val next = row?.let(transform)
                 if (rows == null || row == null || next == null) rows
-                else rows.toMutableList().also { it[index] = next }.also { before = row }
+                else rows.toMutableList().also { it[index] = next }.also { before = row; written = next }
+            }
+            written?.let { row ->
+                if (carry != null) corrections.record { rows -> rows.foldingRow(postId) { served -> carry(served, row) } }
             }
             RowRewrite(before)
         }
@@ -325,7 +338,7 @@ class PostRepository @Inject constructor(
      */
     suspend fun toggleBookmark(postId: String): Boolean {
         val ticket = fence?.currentTicket()
-        val before = rewriteRow(ticket, postId) {
+        val before = rewriteRow(ticket, postId, ::carriedBookmark) {
             val wasBookmarked = it.isBookmarkedByMe == true
             it.copy(isBookmarkedByMe = !wasBookmarked, bookmarkCount = adjustedCount(it.bookmarkCount, wasBookmarked))
         }.orClosed() ?: return false
@@ -358,7 +371,7 @@ class PostRepository @Inject constructor(
     suspend fun rollbackBookmark(postId: String, bookmarked: Boolean, cmid: String? = null, reason: String? = null) {
         val refusal = bookmarkFlips.take(postId, cmid, bookmarked)?.takeUnless { it.overridden } ?: return
         val flip = refusal.trace
-        rewriteRow(fence?.currentTicket(), postId) {
+        rewriteRow(fence?.currentTicket(), postId, ::carriedBookmark) {
             when {
                 (it.isBookmarkedByMe == true) != flip.state -> null
                 (it.bookmarkCount ?: 0) == flip.count -> bookmarkRow(it, flip.revertTo)
@@ -416,7 +429,7 @@ class PostRepository @Inject constructor(
                             keepsDeeperCursor = revalidated.keepsDeeperCursor
                             corrections.replayedOn(revalidated.posts, reading).also { kept = it }
                         }
-                        page.filter { it.id !in pendingLikes }.forEach { likeFlips.forgetPost(it.id); bookmarkFlips.forgetPost(it.id) }
+                        forgetServedGestures(page.filter { it.id !in pendingLikes }, kept)
                         _feedSyncedAt.value = clock.nowMillis()
                         if (!keepsDeeperCursor) {
                             feedCursor = response.pagination?.nextCursor
@@ -433,6 +446,20 @@ class PostRepository @Inject constructor(
             onError(e)
         } finally {
             corrections.closed(reading)
+        }
+    }
+
+    /**
+     * Une ligne montrée telle que servie n'a plus de geste à défaire ; celle qui garde un geste fait pendant la lecture
+     * ([carriedLike], [carriedBookmark]) garde aussi sa trace, sans quoi un refus laisserait allumé un cœur que le serveur
+     * n'a jamais eu.
+     */
+    private fun forgetServedGestures(served: List<ApiPost>, shown: List<ApiPost>) {
+        val rows = shown.associateBy { it.id }
+        served.forEach { post ->
+            val row = rows[post.id] ?: post
+            if (carriedLike(post, row) == null) likeFlips.forgetPost(post.id)
+            if (carriedBookmark(post, row) == null) bookmarkFlips.forgetPost(post.id)
         }
     }
 
@@ -770,14 +797,14 @@ class PostRepository @Inject constructor(
     } ?: false
 
     /**
-     * A post this device published through the outbox (#13417) joins the head of the feed
-     * cache at once, without waiting for a revalidation; a post the cache already holds (the
+     * A post this device published through the outbox (#13417) joins the head of the feed it
+     * keeps, in memory and on disk, without another reading; a post the feed already holds (the
      * `post:created` echo got there first) is left as it is. Inert before the feed's first
-     * sync: that sync brings the post itself.
+     * sync: that sync brings the post itself. Written under the account whose queue sent it
+     * ([correctFeed]): never into the feed of the account signed in since.
      */
-    fun adoptPublished(post: ApiPost) {
-        corrections.record { it.headedBy(post) }
-        _feedCache.update { it?.headedBy(post) }
+    suspend fun adoptPublished(post: ApiPost) {
+        correctFeed(fence?.currentTicket()) { it.headedBy(post) }
     }
 
     /**

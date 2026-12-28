@@ -17,6 +17,7 @@ import me.meeshy.sdk.model.Pagination
 import me.meeshy.sdk.net.InMemoryTokenStore
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.MeeshyConfig
+import me.meeshy.sdk.net.api.CommentSettingsResult
 import me.meeshy.sdk.net.api.PostApi
 import me.meeshy.sdk.outbox.OutboxRepository
 import me.meeshy.sdk.session.AccountTicket
@@ -332,6 +333,36 @@ class PostRepositoryFeedDiskTest {
 
         assertThat(repo.feedCacheSnapshot?.map { it.id }).containsExactly("mine", "published").inOrder()
         coVerify(exactly = 1) { api.getFeed(any(), any()) }
+    }
+
+    @Test
+    fun `a post the queue publishes joins the feed kept on the disk, which stays as old as it is`() = runTest {
+        val readAt = NOW - 10 * MINUTE
+        val disk = MemoryFeedDisk(KeyedJsonDocument(listOf(ApiPost(id = "p1")), readAt))
+
+        repository(disk).adoptPublished(ApiPost(id = "published"))
+
+        assertThat(disk.stored?.value?.map { it.id }).containsExactly("published", "p1").inOrder()
+        assertThat(disk.stored?.fetchedAt).isEqualTo(readAt)
+    }
+
+    @Test
+    fun `comments closed while the feed is being read keep what the page brings`() = runTest {
+        coEvery { api.updateCommentSettings("p1", any()) } returns
+            ApiResponse(success = true, data = CommentSettingsResult(postId = "p1", commentsDisabled = true))
+        val answer = CompletableDeferred<ApiResponse<List<ApiPost>>>()
+        coEvery { api.getFeed(any(), any()) } coAnswers { answer.await() }
+        val kept = ApiPost(id = "p1", content = "avant", likeCount = 1)
+        val repo = repository(MemoryFeedDisk(KeyedJsonDocument(listOf(kept), NOW - 10 * MINUTE)))
+
+        repo.feedStream().test {
+            awaitItem()
+            PostCommentSettingsRepository(api, repo).setCommentsDisabled("p1", disabled = true)
+            answer.complete(ApiResponse(success = true, data = listOf(kept.copy(content = "après", likeCount = 7))))
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertThat(repo.cachedPost("p1")).isEqualTo(kept.copy(content = "après", likeCount = 7, commentsDisabled = true))
     }
 
     @Test
