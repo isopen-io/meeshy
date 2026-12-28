@@ -209,4 +209,47 @@ final class ConversationSyncEngineReceiptRelayTests: XCTestCase {
         XCTAssertTrue(all)
         await assertNextRead(of: threadId, in: sut.receipts, isConditional: true)
     }
+
+    /// C ouvre le fil au milieu : la passerelle nomme le dernier message, où C n'est pas compté. Quand C lit enfin tout depuis
+    /// sa liste, ce qu'il n'avait pas lu manque encore.
+    func test_readStatusUpdated_partialReadingThenAllOfIt_makesTheNextReadStrictAgain() async throws {
+        let sut = try await makeSUT()
+        try await sut.cache.messages.save(
+            [mine("m4", at: 4, delivered: 3, read: 2), mine("m5", at: 5, delivered: 3, read: 1)], for: threadId
+        )
+        sut.socket.readStatusUpdated.send(read("m5", by: "u-c", members: 3, readers: 1))
+        let partial = await waitUntil { await sut.relayed.mutations.count == 1 }
+        XCTAssertTrue(partial)
+        sut.receipts.readInFull(threadId, since: sut.receipts.departure(of: threadId))
+
+        sut.socket.readStatusUpdated.send(read("m5", by: "u-c", members: 3, readers: 2))
+
+        let whole = await waitUntil { await sut.relayed.mutations.count == 2 }
+        XCTAssertTrue(whole)
+        await assertNextRead(of: threadId, in: sut.receipts, isConditional: false)
+    }
+
+    /// Le dernier message est celui d'un pair, dont l'appareil ne pose pas les comptes : C, déjà compté jusque-là, ne coûte
+    /// qu'une relecture.
+    func test_readStatusUpdated_peerAlreadyCounted_costsOneFullReadOnly() async throws {
+        let sut = try await makeSUT()
+        let theirs = { (id: String, seconds: TimeInterval) in
+            MeeshyMessage(id: id, conversationId: self.threadId, senderId: "u-b", content: id,
+                          createdAt: Date(timeIntervalSince1970: seconds), deliveryStatus: .sent, isMe: false)
+        }
+        try await sut.cache.messages.save(
+            [mine("m4", at: 4, delivered: 3, read: 1), theirs("t5", 5), theirs("t6", 6)], for: threadId
+        )
+        sut.socket.readStatusUpdated.send(read("t5", by: "u-c", members: 3, readers: 1))
+        let first = await waitUntil { await sut.relayed.mutations.count == 1 }
+        XCTAssertTrue(first)
+        await assertNextRead(of: threadId, in: sut.receipts, isConditional: false)
+        sut.receipts.readInFull(threadId, since: sut.receipts.departure(of: threadId))
+
+        sut.socket.readStatusUpdated.send(read("t6", by: "u-c", members: 3, readers: 1))
+
+        let second = await waitUntil { await sut.relayed.mutations.count == 2 }
+        XCTAssertTrue(second)
+        await assertNextRead(of: threadId, in: sut.receipts, isConditional: true)
+    }
 }

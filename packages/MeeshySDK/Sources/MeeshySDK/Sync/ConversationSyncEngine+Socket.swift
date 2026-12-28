@@ -707,9 +707,8 @@ extension ConversationSyncEngine {
         let act = ReadStatusReceipt.PeerAct(event, me: userId)
         liveReceipts.heard(event, by: act)
         await cache.messages.update(for: threadId) { [liveReceipts] messages in
-            let updated = Self.applyReadReceipt(to: messages, summary: summary)
-            liveReceipts.placed(event, by: act, on: updated)
-            return updated
+            liveReceipts.placing(event, by: act, on: messages)
+            return Self.applyReadReceipt(to: messages, summary: summary)
         }
         _messagesDidChange.send(threadId)
         // #26651 — un fil FERMÉ grave aussi l'accusé : sa prochaine ouverture peut revenir en 304, qui n'en dit rien.

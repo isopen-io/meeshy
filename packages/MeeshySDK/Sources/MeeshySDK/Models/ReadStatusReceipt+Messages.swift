@@ -64,7 +64,7 @@ extension ReadStatusReceipt {
         _ summary: ReadStatusSummary, by act: PeerAct? = nil, peerCountedUpTo: Date? = nil, in messages: [MeeshyMessage]
     ) -> Bool {
         guard summary.totalMembers > 0 else { return false }
-        let described = Self.described(by: summary, in: messages)
+        let described = described(by: summary, in: messages)
         guard let mineBefore = latestMine(before: described, in: messages) else { return false }
         let mayCountMe = described?.isMe == true ? 0 : 1
         let isOutnumbered = mineBefore.readCount < max(summary.readCount - mayCountMe, act == .read ? 1 : 0)
@@ -76,11 +76,18 @@ extension ReadStatusReceipt {
         return !countsEveryone && !countsThisPeer
     }
 
-    /// Jusqu'où va l'acte que ce résumé annonce : la date du message décrit, ou de mon dernier si l'appareil ne le tient pas.
-    static func reach(of summary: ReadStatusSummary, in messages: [MeeshyMessage]) -> Date? {
-        guard summary.totalMembers > 0 else { return nil }
-        let described = Self.described(by: summary, in: messages)
-        return (described ?? latestMine(before: nil, in: messages))?.createdAt
+    /// La date du message que ce pair vient d'atteindre, si son compte le prouve en montant (`last` : le dernier résumé
+    /// entendu). Qui n'a lu qu'une partie du fil fait nommer le dernier message sans y être compté.
+    static func reach(
+        of summary: ReadStatusSummary, by act: PeerAct, since last: ReadStatusSummary?, in messages: [MeeshyMessage]
+    ) -> Date? {
+        guard summary.totalMembers > 0, let described = described(by: summary, in: messages) else { return nil }
+        let heard = last?.messageId == described.id ? last : nil
+        let isCounted = switch act {
+        case .received: summary.deliveredCount > max(described.deliveredCount, heard?.deliveredCount ?? 0)
+        case .read: summary.readCount > max(described.readCount, heard?.readCount ?? 0)
+        }
+        return isCounted ? described.createdAt : nil
     }
 
     private static func described(by summary: ReadStatusSummary, in messages: [MeeshyMessage]) -> MeeshyMessage? {

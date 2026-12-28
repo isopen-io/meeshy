@@ -30,6 +30,8 @@ public final class LiveReceiptsContinuity: Sendable {
         var heardAtFullRead: Int?
         /// La date du dernier message où les accusés de chaque pair l'ont compté.
         var countedUpTo: [String: [ReadStatusReceipt.PeerAct: Date]] = [:]
+        /// Le dernier résumé d'un pair : l'appareil ne pose pas les comptes d'un message qui n'est pas le mien.
+        var lastHeard: ReadStatusSummary?
     }
 
     private struct State {
@@ -86,19 +88,22 @@ public final class LiveReceiptsContinuity: Sendable {
         missedReceipts(in: event.conversationId)
     }
 
-    /// L'accusé est posé sur `messages`. S'il en laisse d'autres derrière lui, le fil se relit en entier ; dans les deux cas
-    /// ce pair y est désormais compté jusqu'au message annoncé, par ses accusés ou par la relecture.
-    func placed(_ event: ReadStatusUpdateEvent, by act: ReadStatusReceipt.PeerAct?, on messages: [MeeshyMessage]) {
+    /// L'accusé va se poser sur `messages`. S'il en laisse d'autres derrière lui, le fil se relit en entier.
+    func placing(_ event: ReadStatusUpdateEvent, by act: ReadStatusReceipt.PeerAct?, on messages: [MeeshyMessage]) {
         let threadId = event.conversationId
         let peer = event.userId ?? event.participantId
         let counted = act.flatMap { peerCountedUpTo(peer, by: $0, in: threadId) }
         if ReadStatusReceipt.leavesOlderBehind(event.summary, by: act, peerCountedUpTo: counted, in: messages) {
             missedReceipts(in: threadId)
         }
-        guard let act, let reach = ReadStatusReceipt.reach(of: event.summary, in: messages) else { return }
+        guard let act else { return }
         state.mutate { known in
-            let latest = max(known.threads[threadId]?.countedUpTo[peer]?[act] ?? reach, reach)
-            known.threads[threadId, default: Receipts()].countedUpTo[peer, default: [:]][act] = latest
+            var receipts = known.threads[threadId] ?? Receipts()
+            if let reach = ReadStatusReceipt.reach(of: event.summary, by: act, since: receipts.lastHeard, in: messages) {
+                receipts.countedUpTo[peer, default: [:]][act] = max(receipts.countedUpTo[peer]?[act] ?? reach, reach)
+            }
+            receipts.lastHeard = event.summary
+            known.threads[threadId] = receipts
         }
     }
 
