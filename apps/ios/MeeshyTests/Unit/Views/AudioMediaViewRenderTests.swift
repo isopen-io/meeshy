@@ -206,15 +206,6 @@ final class AudioMediaViewRenderTests: XCTestCase {
         return body()
     }
 
-    private func makeTranslatedAudio(lang: String) -> MessageTranslatedAudio {
-        MessageTranslatedAudio(
-            id: "ta-\(lang)", attachmentId: "att-test-1", targetLanguage: lang,
-            url: "https://example.com/\(lang).mp3", transcription: "hola",
-            durationMs: 1200, format: "mp3", cloned: false, quality: 0.9,
-            ttsModel: "chatterbox", segments: []
-        )
-    }
-
     /// `deviceLocale` is pinned to a nonsense code on every fixture below so
     /// the 4th-priority `Locale.current` fallback in
     /// `ConversationLanguagePreferences` never coincidentally matches a test
@@ -279,6 +270,15 @@ final class AudioMediaViewRenderTests: XCTestCase {
                          "No candidate in the preference chain matches — must show original, never translatedAudios.first")
         }
     }
+}
+
+private func makeTranslatedAudio(lang: String) -> MessageTranslatedAudio {
+    MessageTranslatedAudio(
+        id: "ta-\(lang)", attachmentId: "att-test-1", targetLanguage: lang,
+        url: "https://example.com/\(lang).mp3", transcription: "hola",
+        durationMs: 1200, format: "mp3", cloned: false, quality: 0.9,
+        ttsModel: "chatterbox", segments: []
+    )
 }
 
 // MARK: - #7660 — la rangée audio garde sa hauteur au premier rendu
