@@ -113,9 +113,9 @@ function makeSocketLayer() {
 }
 
 function makePrisma(stored: Record<string, unknown> | null = null) {
-  // La table se comporte comme Mongo là où la fusion se joue : le `PATCH` en
-  // `mode=merge` fusionne DANS la base (`$runCommandRaw`), `replace` réécrit
-  // la colonne (`upsert`). Les deux se lisent donc dans la ligne.
+  // La table se comporte comme Mongo là où les écritures se jouent : fusion,
+  // remplacement et remise à zéro s'écrivent DANS la base (`$runCommandRaw`),
+  // et se lisent donc dans la ligne.
   const store = makeUserPreferencesStore({ rows: stored ? { [USER_ID]: stored } : {} });
   return {
     store,
@@ -123,8 +123,6 @@ function makePrisma(stored: Record<string, unknown> | null = null) {
     userPreferences: {
       findUnique: jest.fn<any>(store.userPreferences.findUnique),
       upsert: jest.fn<any>(store.userPreferences.upsert),
-      update: jest.fn<any>().mockResolvedValue({}),
-      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
     userPreference: {
       findMany: jest.fn<any>().mockResolvedValue([]),
@@ -435,7 +433,7 @@ describe('PATCH /me/preferences — l\'écriture unifiée', () => {
     // Ce que la base REÇOIT : le corps, et rien que lui. `PUT` y écrivait le
     // schéma entier garni de ses `default()` — une réinitialisation partielle
     // silencieuse de tout ce que le corps ne nommait pas.
-    const written = prisma.userPreferences.upsert.mock.calls[0][0].update.application;
+    const written = prisma.store.rowOf(USER_ID)?.application;
     expect(written).toEqual({ theme: 'dark' });
     expect(written).not.toHaveProperty('fontSize');
     expect(written).not.toHaveProperty('accentColor');
@@ -500,7 +498,7 @@ describe('PATCH /me/preferences — l\'écriture unifiée', () => {
     expect(body.error).toBe('CONSENT_REQUIRED');
     expect(body.violations[0].category).toBe('audio');
     // Un refus n'écrit rien : le corps multi-catégories est TOUT ou RIEN.
-    expect(prisma.userPreferences.upsert).not.toHaveBeenCalled();
+    expect(prisma.store.rowOf(USER_ID)).toBeUndefined();
     await app.close();
   });
 
@@ -520,16 +518,15 @@ describe('PATCH /me/preferences — l\'écriture unifiée', () => {
 // DELETE /me/preferences — huit routes en une
 // ═══════════════════════════════════════════════════════════════════════════════
 
+const everyCategoryWritten = () => Object.fromEntries(PREFERENCE_CATEGORIES.map((category) => [category, { written: category }]));
+
 describe('DELETE /me/preferences — la remise à zéro unifiée', () => {
   it('sans liste, remet les SEPT catégories et fait les TROIS gestes', async () => {
-    const { app, prisma, emissions } = await buildApp();
+    const { app, prisma, emissions } = await buildApp({ prisma: makePrisma(everyCategoryWritten()) });
     const res = await app.inject({ method: 'DELETE', url: '/me/preferences' });
 
     expect(res.statusCode).toBe(200);
-
-    const data = prisma.userPreferences.updateMany.mock.calls[0][0].data;
-    expect(Object.keys(data).sort()).toEqual([...PREFERENCE_CATEGORIES].sort());
-    expect(Object.values(data).every((v) => v === null)).toBe(true);
+    expect(prisma.store.rowOf(USER_ID)).toMatchObject(Object.fromEntries(PREFERENCE_CATEGORIES.map((category) => [category, null])));
 
     // Geste 1 — les lignes héritées de janvier 2026. Sans lui, la lecture
     // redescend sur elles et la remise à zéro ne remet RIEN, tout en n'étant
@@ -543,12 +540,12 @@ describe('DELETE /me/preferences — la remise à zéro unifiée', () => {
   });
 
   it('`?categories=audio` ne touche QUE l\'audio — ni cache de confidentialité, ni lignes héritées', async () => {
-    const { app, prisma, emissions } = await buildApp();
+    const { app, prisma, emissions } = await buildApp({ prisma: makePrisma(everyCategoryWritten()) });
     const res = await app.inject({ method: 'DELETE', url: '/me/preferences?categories=audio' });
 
     expect(res.statusCode).toBe(200);
     expect(res.json().data.categories).toEqual(['audio']);
-    expect(prisma.userPreferences.updateMany.mock.calls[0][0].data).toEqual({ audio: null });
+    expect(prisma.store.rowOf(USER_ID)).toMatchObject({ ...everyCategoryWritten(), audio: null });
     expect(prisma.userPreference.deleteMany).not.toHaveBeenCalled();
     expect(mockInvalidatePrivacyPreferences).not.toHaveBeenCalled();
     expect(preferenceEmissions(emissions).map((e) => (e.payload as any).category)).toEqual(['audio']);
@@ -561,7 +558,7 @@ describe('DELETE /me/preferences — la remise à zéro unifiée', () => {
 
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toBe('UNKNOWN_CATEGORY');
-    expect(prisma.userPreferences.updateMany).not.toHaveBeenCalled();
+    expect(prisma.$runCommandRaw).not.toHaveBeenCalled();
     await app.close();
   });
 

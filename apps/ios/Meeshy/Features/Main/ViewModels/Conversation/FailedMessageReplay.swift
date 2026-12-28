@@ -34,18 +34,20 @@ enum FailedMessageReplay {
         )
     }
 
+    /// Ce que le renvoi relie, seul ou en lot de pièces : la réponse, la story ou le transfert de la bulle.
+    static func relation(of failed: Message, storyReplyToId: String?) -> MessageRelation {
+        .legacy(
+            replyToId: failed.replyToId, storyReplyToId: storyReplyToId, storyReference: nil,
+            forwardedFromId: failed.forwardedFromId,
+            forwardedFromConversationId: failed.forwardedFromConversationId, attachmentReplyTo: nil
+        )
+    }
+
     static func outgoing(of failed: Message, conversationId: String, sealed: E2EEContent? = nil) -> OutgoingMessage {
         OutgoingMessage(
             conversationId: ConversationID(conversationId),
             content: sealed.map { $0.text ?? "" } ?? failed.content,
-            relation: .legacy(
-                replyToId: failed.replyToId,
-                storyReplyToId: sealed?.storyReplyTo,
-                storyReference: nil,
-                forwardedFromId: failed.forwardedFromId,
-                forwardedFromConversationId: failed.forwardedFromConversationId,
-                attachmentReplyTo: nil
-            ),
+            relation: relation(of: failed, storyReplyToId: sealed?.storyReplyTo),
             attachments: .none,
             originalLanguage: failed.originalLanguage,
             reusedClientMessageId: MessageID(failed.id),
@@ -131,8 +133,10 @@ struct PlainPieceReplay {
         }
     }
 
+    /// Une mise en file dont la copie a échoué a pu laisser une ligne terminée : le lot part d'ici, elle s'en va d'abord.
     private func send(_ batch: AttachmentSendBatch, as tempId: String) async {
         let collaborators = thread.collaborators
+        await thread.offlineQueue.clearSendMessageRow(clientMessageId: tempId)
         await thread.sendCoordinator.markRetrying(localId: tempId)
         collaborators.uploadProgress.begin([tempId])
         await runner(thread, .reporting(

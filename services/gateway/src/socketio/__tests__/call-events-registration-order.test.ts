@@ -47,6 +47,8 @@ const LISTENED_IN_ORDER = [
   'call:frame-select',
   'call:preview-request',
   'call:preview-signal',
+  // #26712 — la coupure se lit avant que la socket quitte ses salles.
+  'disconnecting',
   'disconnect',
 ];
 

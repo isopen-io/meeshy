@@ -36,7 +36,7 @@ export function judgeReason(request: FastifyRequest, raw: unknown, min: number):
   if (reason === undefined) {
     return isSovereign(request) ? { ok: true, reason: undefined } : { ok: false, problem: 'missing' };
   }
-  if (reason.length < min) return { ok: false, problem: 'short' };
+  if (reason.trim().length < min) return { ok: false, problem: 'short' };
   return { ok: true, reason };
 }
 

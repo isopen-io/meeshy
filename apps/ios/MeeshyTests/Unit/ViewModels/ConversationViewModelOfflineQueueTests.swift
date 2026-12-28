@@ -655,9 +655,13 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
         private(set) var batches: [AttachmentSendBatch] = []
         var ran: [[String]] { batches.map { $0.mediaGroupSends.map(\.tempId) } }
         var whileRunning: @MainActor () async -> Void = {}
+        /// Les lignes que la file durable a déjà retirées quand le lot part.
+        var clearedRows: @MainActor () async -> [String] = { [] }
+        private(set) var clearedOnLeaving: [String] = []
 
         func run(_ batch: AttachmentSendBatch) async {
             batches.append(batch)
+            clearedOnLeaving = await clearedRows()
             await whileRunning()
         }
     }
@@ -709,6 +713,24 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
         XCTAssertTrue(toast.errorMessages.isEmpty)
         let left = await MessageStoreObservationHelper.awaitMessageProperty(id: "m_kernel", in: fx.sut) { $0.deliveryStatus != .failed }
         XCTAssertTrue(left, "la bulle montre qu'elle repart")
+    }
+
+    /// Une mise en file dont la copie a échoué laisse une ligne terminée. Elle part AVANT le renvoi : après, elle pourrait
+    /// être celle que le renvoi vient d'y mettre.
+    func test_retry_heldPiece_leavesNoFinishedRowBehind() async throws {
+        let fx = try await makeFixture(isOnline: true)
+        let file = try pieceFile()
+        let failed = try await failedPiece("m_finished_row", file: file, fixture: fx)
+        fx.sut.collaborators.unsentPieces.hold(heldPiece("m_finished_row", file: file))
+        let (runner, queue) = (RunnerSpy(), fx.offlineQueue)
+        runner.clearedRows = { await queue.clearedSendMessageRowClientMessageIds }
+
+        await PlainPieceReplay(thread: fx.sut, toast: MockFeedbackToast(), runner: { _, _ in runner }).resend(failed)
+
+        XCTAssertEqual(runner.ran, [["m_finished_row"]])
+        XCTAssertEqual(runner.clearedOnLeaving, ["m_finished_row"])
+        let cleared = await queue.clearedSendMessageRowClientMessageIds
+        XCTAssertEqual(cleared, ["m_finished_row"], "rien n'est retiré après le renvoi")
     }
 
     func test_retry_pieceNoLongerHeld_asksToChooseItAgain_andItsToastRemovesTheBubble() async throws {

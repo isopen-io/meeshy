@@ -187,6 +187,8 @@ function makeCache() {
     set: jest.fn<any>().mockResolvedValue(undefined),
     incr: jest.fn<any>().mockResolvedValue(1),
     expire: jest.fn<any>().mockResolvedValue(undefined),
+    setnx: jest.fn<any>().mockResolvedValue(true),
+    del: jest.fn<any>().mockResolvedValue(undefined),
   } as any;
 }
 
@@ -293,6 +295,7 @@ describe('PhonePasswordResetService.lookupByPhone', () => {
     expect(result.tokenId).toBe('token-1');
     expect(result.maskedUserInfo?.username).not.toContain('alice2025');
     expect(result.maskedUserInfo?.email).not.toContain('alice@example.com');
+    expect(result.maskedUserInfo?.displayName).toBe('A**e S**h');
   });
 
   it('returns internal_error on unexpected exception', async () => {
@@ -540,5 +543,51 @@ describe('PhonePasswordResetService.verifyCode', () => {
     expect(result.success).toBe(true);
     expect(result.resetToken).toBeDefined();
     expect(typeof result.resetToken).toBe('string');
+  });
+});
+
+// ─── resendCode ──────────────────────────────────────────────────────────────
+
+describe('PhonePasswordResetService.resendCode', () => {
+  const jetonEnAttente = (extra: Record<string, any> = {}) => {
+    const prisma = makePrisma();
+    (prisma.phonePasswordResetToken.findUnique as jest.Mock<any>).mockResolvedValue(makeToken({ verificationStep: 'CODE_PENDING', ...extra }));
+    return prisma;
+  };
+
+  it('ne ranime pas un jeton expiré', async () => {
+    const sms = makeSmsService();
+
+    expect(await makeSut({ prisma: jetonEnAttente({ expiresAt: PAST }), sms }).resendCode('token-1', '1.2.3.4')).toEqual({ success: false, error: 'invalid_token' });
+    expect(sms.sendPasswordResetCode).not.toHaveBeenCalled();
+  });
+
+  it('envoie au plus trois renvois par jeton, même espacés d’une minute', async () => {
+    const sms = makeSmsService();
+    const prises = new Set<string>();
+    const cache = {
+      ...makeCache(),
+      setnx: jest.fn<any>(async (key: string, _value: string, ttl: number) => {
+        if (prises.has(key)) return false;
+        if (ttl > 60) prises.add(key);
+        return true;
+      }),
+    };
+    const sut = makeSut({ prisma: jetonEnAttente(), sms, cache });
+    const issues = [];
+    for (let i = 0; i < 4; i += 1) issues.push(await sut.resendCode('token-1', '1.2.3.4'));
+
+    expect(issues.map((issue) => issue.success)).toEqual([true, true, true, false]);
+    expect(sms.sendPasswordResetCode).toHaveBeenCalledTimes(3);
+  });
+
+  it('n’envoie qu’un message quand dix demandes arrivent ensemble', async () => {
+    const sms = makeSmsService();
+    const prises = new Set<string>();
+    const cache = { ...makeCache(), setnx: jest.fn<any>(async (key: string) => !prises.has(key) && !!prises.add(key)) };
+    const sut = makeSut({ prisma: jetonEnAttente(), sms, cache });
+    await Promise.all(Array.from({ length: 10 }, () => sut.resendCode('token-1', '1.2.3.4')));
+
+    expect(sms.sendPasswordResetCode).toHaveBeenCalledTimes(1);
   });
 });

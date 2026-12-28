@@ -123,6 +123,7 @@ async function buildApp(): Promise<FastifyInstance> {
       groupBy: jest.fn().mockResolvedValue([]),
       create: jest.fn().mockResolvedValue(mockMember),
       update: jest.fn().mockResolvedValue(mockMember),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       delete: jest.fn().mockResolvedValue(mockMember),
       deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
       count: jest.fn().mockResolvedValue(1),
@@ -132,6 +133,7 @@ async function buildApp(): Promise<FastifyInstance> {
       // #4165 : `GET /communities/:id/conversations` compte le VRAI total à
       // part de la page (`.count()`), en plus du `.findMany` déjà mocké.
       count: jest.fn().mockResolvedValue(0),
+      groupBy: jest.fn().mockResolvedValue([]),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
     userCommunityPreferences: {
@@ -145,6 +147,7 @@ async function buildApp(): Promise<FastifyInstance> {
     user: {
       findFirst: jest.fn().mockImplementation(async ({ where }: any) => (where?.OR ? null : { id: OTHER_USER_ID, username: 'bob' })),
       findUnique: jest.fn().mockResolvedValue({ id: OTHER_USER_ID, username: 'bob' }),
+      findMany: jest.fn().mockResolvedValue([]),
     },
   });
 
@@ -415,15 +418,13 @@ describe('DELETE /communities/:id/members/:memberId', () => {
 
   it('returns 200 on successful member removal, sets isActive:false + leftAt instead of deleting the row (#5800)', async () => {
     // Default: community.members[0].role = 'admin'
-    (app as any).prisma.communityMember.findFirst.mockResolvedValueOnce({
-      id: MEMBER_ID, communityId: COMM_ID, userId: MEMBER_ID, isActive: true,
-    });
+    (app as any).prisma.communityMember.updateMany.mockResolvedValueOnce({ count: 1 });
     const res = await app.inject({ method: 'DELETE', url: '/communities/' + COMM_ID + '/members/' + MEMBER_ID });
     expect(res.statusCode).toBe(200);
     expect(res.json().success).toBe(true);
     expect((app as any).prisma.communityMember.deleteMany).not.toHaveBeenCalled();
-    expect((app as any).prisma.communityMember.update).toHaveBeenCalledWith({
-      where: { id: MEMBER_ID },
+    expect((app as any).prisma.communityMember.updateMany).toHaveBeenCalledWith({
+      where: { communityId: COMM_ID, userId: MEMBER_ID, isActive: true },
       data: { isActive: false, leftAt: expect.any(Date) },
     });
   });
@@ -558,7 +559,7 @@ describe('POST /communities/:id/leave', () => {
 
   it('returns 200 on successful leave', async () => {
     (app as any).prisma.community.findFirst.mockResolvedValueOnce({ id: COMM_ID, createdBy: OTHER_USER_ID });
-    (app as any).prisma.communityMember.findFirst.mockResolvedValueOnce({ id: 'mem-leave', userId: USER_ID, isActive: true });
+    (app as any).prisma.communityMember.updateMany.mockResolvedValueOnce({ count: 1 });
     const res = await app.inject({ method: 'POST', url: '/communities/' + COMM_ID + '/leave' });
     expect(res.statusCode).toBe(200);
     expect(res.json().success).toBe(true);

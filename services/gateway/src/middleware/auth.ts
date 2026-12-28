@@ -191,6 +191,10 @@ export { ActivationBlockedError, AccountDeletedError };
 
 // ===== SERVICE =====
 
+const sessionLookupFailed = (error: unknown): never => {
+  throw new SessionLookupUnavailableError(error);
+};
+
 export class AuthMiddleware {
   private readonly now: () => Date;
   private readonly sessionActivity: SessionActivitySampler;
@@ -384,7 +388,7 @@ export class AuthMiddleware {
             deviceLocale: true,
             profileCompletionRate: true,
           },
-        }) as FullUserRow | null;
+        }).catch(sessionLookupFailed) as FullUserRow | null;
 
         user = prismaUser;
 
@@ -532,7 +536,7 @@ export class AuthMiddleware {
           shareLinkId: true,
           anonymousSession: true,
         }
-      });
+      }).catch(sessionLookupFailed);
 
       if (!participant) {
         throw new Error('Anonymous participant not found');
@@ -545,7 +549,7 @@ export class AuthMiddleware {
       // illisible ⇒ l'erreur propage, le `catch` ci-dessous refuse sans code.
       // #10470 — la révocation DIFFÉRÉE d'un gros lien fermé retire l'accès
       // dès la fermeture à tout invité entré avant elle.
-      const linkGate = await loadGuestShareLinkGate(this.prisma, participant);
+      const linkGate = await loadGuestShareLinkGate(this.prisma, participant).catch(sessionLookupFailed);
       const end = guestAccessEnd({
         linkExpiresAt: linkGate.expiresAt,
         linkRevocationPendingAt: linkGate.revocationPendingAt,
@@ -607,6 +611,7 @@ export class AuthMiddleware {
       // qualifier ne survit pas à un gestionnaire qui réécrit sans regarder.
       if (error instanceof GuestAccessRevokedError) throw error;
       if (error instanceof ShareLinkExpiredError) throw error;
+      if (error instanceof SessionLookupUnavailableError) throw error;
       authLogger.warn('Invalid session token or inactive participant');
       throw new Error('Invalid session token');
     }
@@ -791,8 +796,9 @@ export function createUnifiedAuthMiddleware(
 
       // #10328 — la session n'a pas pu être lue : ni admis, ni 401 (qui ferait
       // déconnecter le client sur un accroc de la base). Une route facultative
-      // retombe en visiteur, comme pour tout autre échec.
-      if (options.requireAuth && error instanceof SessionLookupUnavailableError) {
+      // répond de même : servir en visiteur un compte qu'on n'a pas pu lire lui
+      // montrerait des conversations et des publications disparues.
+      if (error instanceof SessionLookupUnavailableError) {
         const cause = error.cause as { message?: string; code?: string } | undefined;
         authLogger.error('[AUTH] Lecture de session en échec — 503 (#10328)', { message: cause?.message, code: cause?.code });
         return sendError(reply, 503, 'Authentification momentanément indisponible', { code: 'AUTH_UNAVAILABLE' });

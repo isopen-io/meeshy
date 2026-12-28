@@ -13,6 +13,7 @@
  */
 
 import { createHash } from 'crypto';
+import { setImmediate as nextTurn } from 'timers/promises';
 import { getCountries, type CountryCode } from 'libphonenumber-js';
 import {
   normalizePhoneWithCountry,
@@ -24,6 +25,10 @@ import {
 export const MAX_CONTACTS_PER_SYNC = 2000;
 export const MAX_IDENTIFIERS_PER_CONTACT = 25;
 export const MAX_DISPLAY_NAME_LENGTH = 200;
+/** Fiches LUES au plus : les fiches vides ou en double ne sont pas gratuites, un lot trop grand est tronqué, jamais rejeté. */
+const MAX_CONTACTS_READ = 2 * MAX_CONTACTS_PER_SYNC;
+/** Entre deux tranches, la boucle d'événements sert les autres. */
+const CONTACTS_PER_TURN = 100;
 
 const SUPPORTED_COUNTRIES = new Set<string>(getCountries());
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@.]+\.[^\s@]+$/;
@@ -70,7 +75,7 @@ export function resolveDefaultCountry(input: unknown): CountryCode | undefined {
 
 function asStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((item): item is string => typeof item === 'string');
+  return value.filter((item): item is string => typeof item === 'string').slice(0, MAX_IDENTIFIERS_PER_CONTACT);
 }
 
 function normalizeDisplayName(value: unknown): string | null {
@@ -91,7 +96,6 @@ function normalizeDisplayName(value: unknown): string | null {
 function normalizePhones(values: string[], defaultCountry?: CountryCode): string[] {
   const seen = new Set<string>();
   for (const raw of values) {
-    if (seen.size >= MAX_IDENTIFIERS_PER_CONTACT) break;
     // Pré-filtre AVANT libphonenumber : `*123#`, `SOS`, une chaîne vide ne sont
     // pas des numéros. Sans ce garde, chaque entrée déclenchait une ParseError
     // — des centaines d'exceptions levées/attrapées et autant de lignes de log
@@ -106,7 +110,6 @@ function normalizePhones(values: string[], defaultCountry?: CountryCode): string
 function normalizeEmails(values: string[]): string[] {
   const seen = new Set<string>();
   for (const raw of values) {
-    if (seen.size >= MAX_IDENTIFIERS_PER_CONTACT) break;
     const email = normalizeEmail(raw);
     if (EMAIL_SHAPE.test(email)) seen.add(email);
   }
@@ -116,7 +119,6 @@ function normalizeEmails(values: string[]): string[] {
 function normalizeUsernames(values: string[]): string[] {
   const seen = new Set<string>();
   for (const raw of values) {
-    if (seen.size >= MAX_IDENTIFIERS_PER_CONTACT) break;
     const handle = raw.trim().replace(/^@+/, '').toLowerCase();
     if (USERNAME_SHAPE.test(handle)) seen.add(handle);
   }
@@ -132,6 +134,35 @@ function computeContactKey(contact: Omit<NormalizedContact, 'contactKey'>): stri
   return createHash('sha256').update(parts.join('|')).digest('hex');
 }
 
+function addContact(byKey: Map<string, NormalizedContact>, entry: unknown, country: CountryCode | undefined): void {
+  if (typeof entry !== 'object' || entry === null) return;
+
+  const raw = entry as RawContactEntry;
+  const phoneNumbers = normalizePhones(asStringArray(raw.phoneNumbers), country);
+  const emails = normalizeEmails(asStringArray(raw.emails));
+  const usernames = normalizeUsernames(asStringArray(raw.usernames));
+  if (phoneNumbers.length === 0 && emails.length === 0 && usernames.length === 0) return;
+
+  const partial = {
+    displayName: normalizeDisplayName(raw.displayName),
+    phoneNumbers,
+    emails,
+    usernames,
+  };
+  const contactKey = computeContactKey(partial);
+  if (byKey.has(contactKey)) return;
+  byKey.set(contactKey, { contactKey, ...partial });
+}
+
+function addContacts(byKey: Map<string, NormalizedContact>, entries: readonly unknown[], country: CountryCode | undefined): void {
+  for (const entry of entries) {
+    if (byKey.size >= MAX_CONTACTS_PER_SYNC) return;
+    addContact(byKey, entry, country);
+  }
+}
+
+const readEntries = (entries: unknown): readonly unknown[] => (Array.isArray(entries) ? entries.slice(0, MAX_CONTACTS_READ) : []);
+
 /**
  * Normalise un lot de contacts appareil.
  *
@@ -140,35 +171,33 @@ function computeContactKey(contact: Omit<NormalizedContact, 'contactKey'>): stri
  * est TRONQUÉ (jamais rejeté). Les entrées appareil en double — même carnet,
  * deux fiches partageant les mêmes identifiants — sont fusionnées sur leur
  * `contactKey`, la première fiche gardant son `displayName`.
+ *
+ * Pour quelques fiches (une carte de visite). Un carnet entier passe par
+ * `normalizeContactsInTurns`.
  */
 export function normalizeContacts(
   entries: unknown,
   defaultCountry?: string | CountryCode
 ): NormalizedContact[] {
-  if (!Array.isArray(entries)) return [];
+  const byKey = new Map<string, NormalizedContact>();
+  addContacts(byKey, readEntries(entries), resolveDefaultCountry(defaultCountry));
+  return Array.from(byKey.values());
+}
+
+/**
+ * Le même résultat pour un carnet entier, lu par tranches : analyser deux mille
+ * fiches d'une traite retient la boucle d'événements près de 200 ms.
+ */
+export async function normalizeContactsInTurns(
+  entries: unknown,
+  defaultCountry?: string | CountryCode
+): Promise<NormalizedContact[]> {
   const country = resolveDefaultCountry(defaultCountry);
   const byKey = new Map<string, NormalizedContact>();
-
-  for (const entry of entries) {
-    if (byKey.size >= MAX_CONTACTS_PER_SYNC) break;
-    if (typeof entry !== 'object' || entry === null) continue;
-
-    const raw = entry as RawContactEntry;
-    const phoneNumbers = normalizePhones(asStringArray(raw.phoneNumbers), country);
-    const emails = normalizeEmails(asStringArray(raw.emails));
-    const usernames = normalizeUsernames(asStringArray(raw.usernames));
-    if (phoneNumbers.length === 0 && emails.length === 0 && usernames.length === 0) continue;
-
-    const partial = {
-      displayName: normalizeDisplayName(raw.displayName),
-      phoneNumbers,
-      emails,
-      usernames,
-    };
-    const contactKey = computeContactKey(partial);
-    if (byKey.has(contactKey)) continue;
-    byKey.set(contactKey, { contactKey, ...partial });
+  const read = readEntries(entries);
+  for (let from = 0; from < read.length; from += CONTACTS_PER_TURN) {
+    if (from > 0) await nextTurn();
+    addContacts(byKey, read.slice(from, from + CONTACTS_PER_TURN), country);
   }
-
   return Array.from(byKey.values());
 }

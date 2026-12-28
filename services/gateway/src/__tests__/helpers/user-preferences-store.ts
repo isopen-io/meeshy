@@ -21,18 +21,23 @@ const isObject = (value: unknown): value is Doc =>
 const typeOf = (value: unknown): string =>
   value === undefined ? 'missing' : value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
 
-function evaluate(expression: unknown, doc: Doc, now: Date): unknown {
+/** L'élément qu'un `$filter` regarde, lu par `$$this.k` et `$$this.v`. */
+type Entry = { readonly k: string; readonly v: unknown };
+
+function evaluate(expression: unknown, doc: Doc, now: Date, current?: Entry): unknown {
   if (typeof expression === 'string') {
     if (expression === '$$NOW') return now;
+    if (expression.startsWith('$$this.') && current) return (current as unknown as Doc)[expression.slice(7)];
+    if (expression.startsWith('$$')) throw new Error(`user-preferences-store : variable ${expression} non modélisée`);
     if (expression.startsWith('$')) return doc[expression.slice(1)];
     return expression;
   }
-  if (Array.isArray(expression)) return expression.map((item) => evaluate(item, doc, now));
+  if (Array.isArray(expression)) return expression.map((item) => evaluate(item, doc, now, current));
   if (!isObject(expression)) return expression;
 
   const entries = Object.entries(expression);
   const operator = entries.length === 1 && entries[0][0].startsWith('$') ? entries[0][0] : null;
-  if (operator === null) return Object.fromEntries(entries.map(([key, value]) => [key, evaluate(value, doc, now)]));
+  if (operator === null) return Object.fromEntries(entries.map(([key, value]) => [key, evaluate(value, doc, now, current)]));
 
   const argument = entries[0][1];
   switch (operator) {
@@ -40,19 +45,32 @@ function evaluate(expression: unknown, doc: Doc, now: Date): unknown {
       return structuredClone(argument);
     case '$mergeObjects':
       return Object.assign({}, ...(argument as unknown[]).map((item) => {
-        const value = evaluate(item, doc, now);
+        const value = evaluate(item, doc, now, current);
         return isObject(value) ? value : {};
       }));
     case '$cond': {
       const [test, whenTrue, whenFalse] = argument as unknown[];
-      return evaluate(test, doc, now) ? evaluate(whenTrue, doc, now) : evaluate(whenFalse, doc, now);
+      return evaluate(test, doc, now, current) ? evaluate(whenTrue, doc, now, current) : evaluate(whenFalse, doc, now, current);
     }
     case '$eq': {
-      const [left, right] = (argument as unknown[]).map((item) => evaluate(item, doc, now));
-      return left === right;
+      const [left, right] = (argument as unknown[]).map((item) => evaluate(item, doc, now, current));
+      // Comme Mongo : deux documents sont égaux par leur contenu, dans l'ordre de leurs clés.
+      return JSON.stringify(left) === JSON.stringify(right);
     }
     case '$type':
-      return typeOf(evaluate(argument, doc, now));
+      return typeOf(evaluate(argument, doc, now, current));
+    case '$objectToArray':
+      return Object.entries(evaluate(argument, doc, now, current) as Doc).map(([k, v]): Entry => ({ k, v }));
+    case '$arrayToObject':
+      return Object.fromEntries((evaluate(argument, doc, now, current) as Entry[]).map(({ k, v }) => [k, v]));
+    case '$filter': {
+      const { input, cond } = argument as { input: unknown; cond: unknown };
+      return (evaluate(input, doc, now, current) as Entry[]).filter((entry) => evaluate(cond, doc, now, entry));
+    }
+    case '$in': {
+      const [value, list] = (argument as unknown[]).map((item) => evaluate(item, doc, now, current));
+      return (list as unknown[]).includes(value);
+    }
     default:
       throw new Error(`user-preferences-store : opérateur ${operator} non modélisé`);
   }

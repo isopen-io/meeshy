@@ -47,13 +47,15 @@ import { makeUserPreferencesStore } from '../../../../helpers/user-preferences-s
 
 const USER_ID = '507f1f77bcf86cd799439011';
 
-async function buildApp(store: ReturnType<typeof makeUserPreferencesStore>) {
+type LegacyRow = { readonly userId: string; readonly key: string; readonly value: string };
+
+async function buildApp(store: ReturnType<typeof makeUserPreferencesStore>, legacyRows: readonly LegacyRow[] = []) {
   (createUnifiedAuthMiddleware as jest.MockedFunction<any>).mockImplementation(() => async (req: FastifyRequest) => {
     (req as any).auth = { userId: USER_ID, isAuthenticated: true };
   });
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
   const emitter = { to: () => ({ emit: () => undefined }) };
-  app.decorate('prisma', { ...store, userPreference: { findMany: async () => [], deleteMany: async () => ({ count: 0 }) } } as unknown);
+  app.decorate('prisma', { ...store, userPreference: { findMany: async () => legacyRows, deleteMany: async () => ({ count: 0 }) } } as unknown);
   app.decorate('socketIOHandler', { getManager: () => ({ getIO: () => emitter }) } as unknown);
   app.decorate('mutationLogService', null as unknown);
   await app.register(userPreferencesRoutes, { prefix: '/me/preferences' });
@@ -63,6 +65,9 @@ async function buildApp(store: ReturnType<typeof makeUserPreferencesStore>) {
 
 const patch = (app: Awaited<ReturnType<typeof buildApp>>, body: unknown, mode = 'merge') =>
   app.inject({ method: 'PATCH', url: `/me/preferences?mode=${mode}`, payload: body as object });
+
+const storedPrivacy = (store: ReturnType<typeof makeUserPreferencesStore>) =>
+  store.rowOf(USER_ID)?.privacy as Record<string, unknown> | undefined;
 
 const storedNotification = (store: ReturnType<typeof makeUserPreferencesStore>) =>
   store.rowOf(USER_ID)?.notification as Record<string, unknown> | undefined;
@@ -140,6 +145,77 @@ describe('PATCH /me/preferences — deux bascules rapprochées', () => {
     expect(first.statusCode).toBe(200);
     expect(second.statusCode).toBe(200);
     expect(storedNotification(store)).toMatchObject({ pushEnabled: true, soundEnabled: false, gameEnabled: false });
+    await app.close();
+  });
+});
+
+describe('la confidentialité, malgré ses lignes de janvier, fusionne aussi dans la base', () => {
+  const VISIBLE = { showOnlineStatus: true, showReadReceipts: true };
+
+  it.each([
+    ['unifiée', '/me/preferences', (keys: object) => ({ privacy: keys })],
+    ['de catégorie', '/me/preferences/privacy', (keys: object) => keys],
+  ])('par l’adresse %s : « En ligne » puis « Accusés de lecture » à 300 ms d’écart restent coupés tous les deux', async (_name, url, bodyOf) => {
+    const store = makeUserPreferencesStore({ rows: { [USER_ID]: { privacy: VISIBLE } }, readLatencyMs: 40 });
+    const app = await buildApp(store);
+    const cut = (keys: object) => app.inject({ method: 'PATCH', url, payload: bodyOf(keys) });
+
+    const answers = await Promise.all([cut({ showOnlineStatus: false }), cut({ showReadReceipts: false })]);
+
+    expect(answers.map((answer) => answer.statusCode)).toEqual([200, 200]);
+    expect(storedPrivacy(store)).toMatchObject({ showOnlineStatus: false, showReadReceipts: false });
+    await app.close();
+  });
+
+  it('un refus des lignes de janvier survit aux deux premiers réglages, écrits ensemble', async () => {
+    const store = makeUserPreferencesStore({ readLatencyMs: 40 });
+    const app = await buildApp(store, [{ userId: USER_ID, key: 'show-last-seen', value: 'false' }]);
+
+    await Promise.all([
+      patch(app, { privacy: { showOnlineStatus: false } }),
+      patch(app, { privacy: { showReadReceipts: false } }),
+    ]);
+
+    expect(storedPrivacy(store)).toMatchObject({ showLastSeen: false, showOnlineStatus: false, showReadReceipts: false });
+    await app.close();
+  });
+});
+
+describe('un remplacement et une réinitialisation ne rouvrent pas ce qu’un autre appareil coupe au même instant', () => {
+  const OPEN = { notification: { bringEnabled: true, dndEnabled: false }, privacy: { autoAcquaintance: true, showLastSeen: true } };
+
+  it.each([
+    ['PUT', '/me/preferences/notification', { dndEnabled: true }],
+    ['PATCH', '/me/preferences?mode=replace', { notification: { dndEnabled: true } }],
+    ['DELETE', '/me/preferences/notification', undefined],
+    ['DELETE', '/me/preferences?categories=notification', undefined],
+  ] as const)('%s %s : le Bring coupé pendant ce temps reste coupé', async (method, url, payload) => {
+    const store = makeUserPreferencesStore({ rows: { [USER_ID]: OPEN }, readLatencyMs: 40 });
+    const app = await buildApp(store);
+
+    const [replaced, cut] = await Promise.all([
+      app.inject({ method, url, ...(payload ? { payload } : {}) }),
+      patch(app, { notification: { bringEnabled: false } }),
+    ]);
+
+    expect([replaced.statusCode, cut.statusCode]).toEqual([200, 200]);
+    expect(storedNotification(store)?.bringEnabled).toBe(false);
+    await app.close();
+  });
+
+  it.each([
+    ['PUT', '/me/preferences/privacy', { showLastSeen: false }],
+    ['DELETE', '/me/preferences/privacy', undefined],
+  ] as const)('%s %s : le refus de la Connaissance automatique posé pendant ce temps reste posé', async (method, url, payload) => {
+    const store = makeUserPreferencesStore({ rows: { [USER_ID]: OPEN }, readLatencyMs: 20 });
+    const app = await buildApp(store);
+    const refused = app.inject({ method: 'PATCH', url: '/me/preferences/privacy', payload: { autoAcquaintance: false } });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const rewritten = app.inject({ method, url, ...(payload ? { payload } : {}) });
+
+    expect((await Promise.all([refused, rewritten])).map((answer) => answer.statusCode)).toEqual([200, 200]);
+
+    expect(storedPrivacy(store)?.autoAcquaintance).toBe(false);
     await app.close();
   });
 });

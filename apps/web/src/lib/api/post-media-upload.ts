@@ -78,6 +78,8 @@ export type MessageAttachmentUploadParams = Omit<PostMediaUploadParams, 'uploadC
   readonly origin?: DeclarableOrigin;
   readonly audioKind?: AudioKind;
   readonly voicemailCallId?: string;
+  /** Mesurée ici : un webm sorti de `MediaRecorder` n'en porte pas dans son en-tête. */
+  readonly durationMs?: number;
 };
 
 type TusParams = MessageAttachmentUploadParams & { readonly uploadContext?: PostMediaUploadContext };
@@ -198,6 +200,7 @@ async function createUpload(params: TusParams, credential: Credential): Promise<
     ...(params.origin !== undefined ? [['origin', params.origin] as const] : []),
     ...(params.origin === 'captured' ? [['capturedinapp', 'true'] as const] : []),
     ...(params.audioKind !== undefined ? [['audiokind', params.audioKind] as const] : []),
+    ...(params.durationMs !== undefined ? [['duration', String(params.durationMs)] as const] : []),
     ...(params.audioKind === 'voicemail' && params.voicemailCallId !== undefined ? [['voicemailcallid', params.voicemailCallId] as const] : []),
   ];
   const created = await exchange(

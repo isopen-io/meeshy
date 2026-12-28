@@ -7,7 +7,7 @@
  * l'expéditeur et `message:new` reçoivent (le clair), ce qu'un autre membre
  * relit (le clair), et ce que les journaux voient (rien du texte).
  */
-import { describe, it, expect, jest, beforeEach, afterAll } from '@jest/globals';
+import { describe, it, expect, jest, beforeEach, afterAll, afterEach } from '@jest/globals';
 import type { PrismaClient, Message } from '@meeshy/shared/prisma/client';
 
 const logged: unknown[][] = [];
@@ -49,7 +49,7 @@ jest.mock('../../../../services/attachments', () => ({
 }));
 
 import { MessageProcessor } from '../../../../services/messaging/MessageProcessor';
-import { EncryptionService } from '../../../../services/EncryptionService';
+import { EncryptionService, shutdownEncryptionService } from '../../../../services/EncryptionService';
 import { revealAtRest, SERVER_AT_REST_CIPHERTEXT_REFUSED, SERVER_AT_REST_UNAVAILABLE } from '../../../../services/messaging/serverAtRest';
 
 const CONV_ID = '507f1f77bcf86cd799439011';
@@ -107,6 +107,9 @@ function harness(regime: Regime, quoted: Record<string, unknown> | null = null) 
 
 const send = (processor: MessageProcessor) =>
   processor.saveMessage({ conversationId: CONV_ID, senderId: SENDER_ID, content: SECRET, originalLanguage: 'fr' });
+
+// Le coffre est UN par processus : chaque témoin monte sa base, donc rend le sien.
+afterEach(() => shutdownEncryptionService());
 
 beforeEach(() => {
   logged.length = 0;

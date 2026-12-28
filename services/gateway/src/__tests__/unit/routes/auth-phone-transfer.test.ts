@@ -49,6 +49,7 @@ import { registerPhoneTransferRoutes } from '../../../routes/auth/phone-transfer
 
 const VALID_NORMALIZED = { isValid: true, phoneNumber: '+33612345678', countryCode: 'FR' };
 const INVALID_NORMALIZED = { isValid: false };
+const SESSION = { authorization: 'Bearer user-123' };
 const REQUEST_CONTEXT = { ip: '127.0.0.1', userAgent: 'TestAgent/1.0' };
 
 function makePhoneTransferService(overrides: any = {}) {
@@ -79,6 +80,13 @@ async function buildApp(phoneTransferService: any = makePhoneTransferService()):
   const app = Fastify({
     logger: false,
     ajv: { customOptions: { strict: false, keywords: ['example'] } },
+  });
+
+  // Le contrat de `fastify.authenticate` : 401 sans jeton, le compte sinon.
+  app.decorate('authenticate', async (request: any, reply: any) => {
+    const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
+    if (!token) return reply.status(401).send({ success: false, error: 'Authentication required' });
+    request.authContext = { type: 'registered', userId: token, registeredUser: { id: token } };
   });
 
   const context: any = {
@@ -206,6 +214,7 @@ describe('POST /phone-transfer/initiate', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/phone-transfer/initiate',
+      headers: SESSION,
       payload: { phoneNumber: '+33612345678', newUserId: 'user-123' },
     });
     expect(res.statusCode).toBe(200);
@@ -216,6 +225,7 @@ describe('POST /phone-transfer/initiate', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/phone-transfer/initiate',
+      headers: SESSION,
       payload: { newUserId: 'user-123' },
     });
     expect(res.statusCode).toBe(400);
@@ -225,6 +235,7 @@ describe('POST /phone-transfer/initiate', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/phone-transfer/initiate',
+      headers: SESSION,
       payload: { phoneNumber: '+33612345678' },
     });
     expect(res.statusCode).toBe(400);
@@ -236,6 +247,7 @@ describe('POST /phone-transfer/initiate', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/phone-transfer/initiate',
+      headers: SESSION,
       payload: { phoneNumber: 'bad-number', newUserId: 'user-123' },
     });
     expect(res.statusCode).toBe(400);
@@ -256,6 +268,7 @@ describe('POST /phone-transfer/initiate', () => {
     const res = await localApp.inject({
       method: 'POST',
       url: '/phone-transfer/initiate',
+      headers: SESSION,
       payload: { phoneNumber: '+33612345678', newUserId: 'user-123' },
     });
     expect(res.statusCode).toBe(400);
@@ -274,6 +287,7 @@ describe('POST /phone-transfer/initiate', () => {
     const res = await localApp.inject({
       method: 'POST',
       url: '/phone-transfer/initiate',
+      headers: SESSION,
       payload: { phoneNumber: '+33612345678', newUserId: 'user-123' },
     });
     expect(res.statusCode).toBe(500);
@@ -287,10 +301,49 @@ describe('POST /phone-transfer/initiate', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/phone-transfer/initiate',
+      headers: SESSION,
       payload: { phoneNumber: '+33612345678', newUserId: 'user-123' },
     });
     expect(res.statusCode).toBe(500);
     expect(res.json().success).toBe(false);
+  });
+});
+
+describe('le numéro ne se rattache qu’au compte de la session', () => {
+  const service = makePhoneTransferService();
+  let app: FastifyInstance;
+
+  beforeAll(async () => { app = await buildApp(service); });
+  afterAll(async () => { await app.close(); });
+
+  beforeEach(() => {
+    service.initiateTransfer.mockClear();
+    service.verifyAndTransfer.mockClear();
+    mockNormalizePhoneWithCountry.mockReturnValue(VALID_NORMALIZED);
+    mockGetRequestContext.mockResolvedValue(REQUEST_CONTEXT);
+  });
+
+  const post = (step: 'initiate' | 'verify', payload: object, headers: Record<string, string> = {}) =>
+    app.inject({ method: 'POST', url: `/phone-transfer/${step}`, payload, headers });
+
+  it('sans session, ni l’envoi du code ni sa confirmation ne passent', async () => {
+    expect((await post('initiate', { phoneNumber: '+33612345678', newUserId: 'user-123' })).statusCode).toBe(401);
+    expect((await post('verify', { transferId: 'transfer-abc', code: '123456' })).statusCode).toBe(401);
+    expect(service.initiateTransfer).not.toHaveBeenCalled();
+    expect(service.verifyAndTransfer).not.toHaveBeenCalled();
+  });
+
+  it('nommer un autre compte est refusé avant tout SMS', async () => {
+    const res = await post('initiate', { phoneNumber: '+33612345678', newUserId: 'autre-compte' }, SESSION);
+
+    expect(res.statusCode).toBe(403);
+    expect(service.initiateTransfer).not.toHaveBeenCalled();
+  });
+
+  it('la confirmation porte le compte de la session', async () => {
+    await post('verify', { transferId: 'transfer-abc', code: '123456' }, SESSION);
+
+    expect(service.verifyAndTransfer).toHaveBeenCalledWith(expect.objectContaining({ callerUserId: 'user-123' }));
   });
 });
 
@@ -311,6 +364,7 @@ describe('POST /phone-transfer/verify', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/phone-transfer/verify',
+      headers: SESSION,
       payload: { transferId: 'transfer-abc', code: '123456' },
     });
     expect(res.statusCode).toBe(200);
@@ -321,6 +375,7 @@ describe('POST /phone-transfer/verify', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/phone-transfer/verify',
+      headers: SESSION,
       payload: { code: '123456' },
     });
     expect(res.statusCode).toBe(400);
@@ -330,6 +385,7 @@ describe('POST /phone-transfer/verify', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/phone-transfer/verify',
+      headers: SESSION,
       payload: { transferId: 'transfer-abc' },
     });
     expect(res.statusCode).toBe(400);
@@ -348,6 +404,7 @@ describe('POST /phone-transfer/verify', () => {
     const res = await localApp.inject({
       method: 'POST',
       url: '/phone-transfer/verify',
+      headers: SESSION,
       payload: { transferId: 'transfer-abc', code: '999999' },
     });
     expect(res.statusCode).toBe(400);
@@ -365,6 +422,7 @@ describe('POST /phone-transfer/verify', () => {
     const res = await localApp.inject({
       method: 'POST',
       url: '/phone-transfer/verify',
+      headers: SESSION,
       payload: { transferId: 'transfer-abc', code: '123456' },
     });
     expect(res.statusCode).toBe(500);
@@ -378,6 +436,7 @@ describe('POST /phone-transfer/verify', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/phone-transfer/verify',
+      headers: SESSION,
       payload: { transferId: 'transfer-abc', code: '123456' },
     });
     expect(res.statusCode).toBe(500);

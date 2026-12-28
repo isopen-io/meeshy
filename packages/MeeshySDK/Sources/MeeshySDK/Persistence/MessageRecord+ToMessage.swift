@@ -52,10 +52,7 @@ extension MessageRecord {
         // Arrivée OU capture (#9617) — la colonne porte l'avis du message système.
         let systemNotice = SystemNoticeColumn.decode(joinNoticeJson, decoder: decoder, id: localId)
 
-        let uiLocation = locationJson.flatMap { json -> SharedPlace? in
-            guard let data = json.data(using: .utf8) else { return nil }
-            return decoder.decodeOrLog(SharedPlace.self, from: data, field: "locationJson", id: localId)
-        }
+        let uiLocation = Self.decodePlace(locationJson, id: localId, decoder: decoder)
 
         // Un sticker relu du cache mais non rendable vaut absence — la règle
         // vit dans `MessageSticker.ifWireWorthy`, elle n'est pas réécrite ici.

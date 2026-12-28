@@ -82,7 +82,7 @@ const USER_ID = '507f1f77bcf86cd799439011';
 const POST_ID = '507f1f77bcf86cd799439022';
 const COMMENT_ID = '507f1f77bcf86cd799439033';
 
-const LIKE_RESULT = { likeCount: 1, reactionSummary: { '❤️': 1 }, authorId: 'other-user' };
+const LIKE_RESULT = { likeCount: 1, reactionSummary: { '❤️': 1 }, authorId: 'other-user', isNewReaction: true };
 
 // ─── App factory ──────────────────────────────────────────────────────────────
 

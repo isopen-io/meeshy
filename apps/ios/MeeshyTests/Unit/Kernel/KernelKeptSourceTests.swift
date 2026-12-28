@@ -35,6 +35,20 @@ final class KernelKeptSourceTests: XCTestCase {
         XCTAssertEqual(refusal(record: .fixture(source: "system"), message: message()), .notAPerson)
     }
 
+    /// #26614 — sans la fiche du message, rien ne prouve que le lieu est fixe : il attend la lecture qui le dit.
+    func test_reading_aPlace_isKeptOnlyOnceItIsKnownToBeFixed() {
+        let unproven: [SharedPlace] = [
+            SharedPlace(latitude: 1, longitude: 2, live: SharedPlaceLive(durationMinutes: 60)),
+            SharedPlace(latitude: 1, longitude: 2, hint: .live),
+            SharedPlace(latitude: 1, longitude: 2, hint: .unread)
+        ]
+
+        for place in unproven {
+            XCTAssertEqual(refusal(record: .fixture(type: "location"), message: located(place)), .livePlace)
+        }
+        XCTAssertNil(refusal(record: .fixture(type: "location"), message: located(SharedPlace(latitude: 1, longitude: 2))))
+    }
+
     // MARK: - Les dates
 
     /// La forme que le contrat accepte, à la milliseconde vraie : l'ancien formateur la tronquait une fois sur deux.
@@ -204,6 +218,12 @@ final class KernelKeptSourceTests: XCTestCase {
 
     private func message(content: String = "Salut", expiresAt: Date? = nil, attachments: [MessageAttachment] = []) -> Message {
         Message(id: "m1", conversationId: "c1", senderId: "p2", content: content, expiresAt: expiresAt, createdAt: sent, attachments: attachments)
+    }
+
+    private func located(_ place: SharedPlace) -> Message {
+        var located = message(content: "")
+        located.location = place
+        return located
     }
 
     private func photo(isViewOnce: Bool = false, isBlurred: Bool = false) -> MessageAttachment {

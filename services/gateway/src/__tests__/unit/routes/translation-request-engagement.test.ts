@@ -159,7 +159,10 @@ describe('POST /translate (non bloquante)', () => {
         }),
       },
       participant: { findFirst: jest.fn<any>().mockResolvedValue(member ? { id: 'p-1' } : null) },
-      conversation: { findFirst: jest.fn<any>().mockResolvedValue({ id: CONV_ID }) },
+      conversation: {
+        findFirst: jest.fn<any>().mockResolvedValue({ id: CONV_ID }),
+        findUnique: jest.fn<any>().mockResolvedValue({ type: 'group', participants: [{ userId: USER_ID }] }),
+      },
     } as unknown as PrismaClient);
     app.decorate('translationService', { handleNewMessage: jest.fn<any>().mockResolvedValue({}) } as any);
     app.decorate('messagingService', { handleMessage: jest.fn<any>().mockResolvedValue({ success: true }) } as any);

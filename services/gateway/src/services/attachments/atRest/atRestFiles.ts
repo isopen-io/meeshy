@@ -31,6 +31,7 @@ import {
   openSealedRange,
   sealSegments,
 } from './sealedFileFormat';
+import { unwipedKey } from '../../messaging/serverAtRest';
 
 /** Ce qu'un fichier scellé EST, et à qui : ses données associées. */
 export type SealedFileBinding = {
@@ -237,13 +238,15 @@ export async function sealStoredFile(params: {
   const inPlace = params.sourceKey === params.targetKey;
   const binding: SealedFileBinding = { ...params.binding, storageKey: params.targetKey };
   const { keyId, key } = await params.access.keyring.fileSealingKey(binding.conversationId);
+  // Dérivée AVANT tout autre `await` : l'arrêt peut effacer `key` pendant le scellement.
+  const mainKey = fileMainKeyOf(unwipedKey(key));
   const plaintextSize = (await fs.stat(source)).size;
 
   await fs.mkdir(path.dirname(target), { recursive: true });
   await fs.mkdir(path.dirname(temporary), { recursive: true, mode: 0o700 });
   const handle = await openFile(temporary, 'wx', 0o600);
   try {
-    for await (const part of sealSegments(readChunks(source), { mainKey: fileMainKeyOf(key), associatedData: associatedDataOf(binding), ciphertextSegmentSize: segmentSize })) {
+    for await (const part of sealSegments(readChunks(source), { mainKey, associatedData: associatedDataOf(binding), ciphertextSegmentSize: segmentSize })) {
       await handle.write(part);
     }
     await handle.sync();

@@ -38,9 +38,8 @@ const logger = enhancedLogger.child({ module: 'MagicLinkRoutes' });
 const requestMagicLinkSchema = z.object({
   email: z.email('Invalid email address').max(255),
   rememberDevice: z.boolean().optional().default(false), // Stored server-side for security
-  /** OÙ REVENIR une fois connecté (#6742) — clampé côté SERVICE
-   * (`clampMagicLinkReturnUrl`), jamais cru ici : une valeur hostile n'échoue
-   * pas la requête, elle est simplement absente du lien envoyé. */
+  /** Accepté pour les clients qui l'envoient encore, sans effet depuis #8033 :
+   * le lien mène à `/auth/verify-email`, et ne porte aucune adresse de retour. */
   returnUrl: z.string().max(2048).optional(),
   /** #10872 — l'empreinte du secret que CET appareil garde : son lien s'y conclura sans question. */
   linkDeviceHash: z.string().regex(/^[0-9a-fA-F]{64}$/, 'Invalid device hash').optional()

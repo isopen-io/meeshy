@@ -217,6 +217,7 @@ final class KernelVaultModel: ObservableObject {
     var ownEchoes = KernelOwnEchoes()
     private let backgroundTasks: any BackgroundTaskScheduling
     private let closer: KernelSessionCloser
+    private let unanswered = KernelUnansweredTry.shared
 
     init(service: any KernelServiceProviding = KernelService.shared,
          opaque: (any KernelOpaqueClient)? = KernelOpaqueProvider.current,
@@ -417,14 +418,14 @@ final class KernelVaultModel: ObservableObject {
             let held = await refusal
             guard epoch == startedAt, account() == owner else {
                 // Quitté, sa session est déjà révoquée ; fermé par un autre appareil, elle ne l'est par personne.
-                if closedBy == .stateChanged, let session { await revokeLeftBehind(session) }
+                if closedBy == .stateChanged, let session { await closer.closeLeftBehind(session, heldNow: sessionToken) }
                 return .error(Self.message(for: KernelServiceError.sessionRequired))
             }
             if let held { return held }
             let (grant, opened) = try await verify(code, login, target: category?.rawValue ?? "VAULT", session: session, with: opaque)
             guard epoch == startedAt, !isAway else {
                 KernelTrace.note(.unlockDropped(startedAt: startedAt), epoch: epoch)
-                await revokeLeftBehind(grant.sessionToken)
+                await closer.closeLeftBehind(grant.sessionToken, heldNow: sessionToken)
                 await refresh()
                 return .error(Self.message(for: KernelServiceError.sessionRequired))
             }
@@ -450,7 +451,7 @@ final class KernelVaultModel: ObservableObject {
             isOpened = holdsTheKey && masterKey != nil
             return .opened
         } catch {
-            if epoch != startedAt, let session { await revokeLeftBehind(session) }
+            if epoch != startedAt, let session { await closer.closeLeftBehind(session, heldNow: sessionToken) }
             guard let error = error as? KernelServiceError else { return .error(Self.message(for: error)) }
             return await outcome(of: error, under: owner)
         }
@@ -458,23 +459,19 @@ final class KernelVaultModel: ObservableObject {
 
     /// L'état se relit avant tout envoi de code, du coffre comme d'un dossier : un autre appareil a pu épuiser les essais.
     private func heldBack(lastTryAccepted: Bool) async -> UnlockOutcome? {
+        let silence = await unanswered.declareWrongCode(to: service, for: account(), position: { alertPosition.position(for: status) })
+        if let silence { return KernelUnlockVerdict.outcome(of: silence) }
         let isRead = await refresh()
         return KernelUnlockVerdict.heldBack(in: phase, lockInfo, isRead: isRead, lastTryAccepted: lastTryAccepted)
-    }
-
-    /// Le Kernel s'est refermé pendant l'essai : la session dont il se servait ne reste ouverte nulle part. Celle que
-    /// `leave()` révoque déjà ne se révoque pas deux fois ; un verrou venu d'ailleurs, lui, n'a révoqué personne.
-    private func revokeLeftBehind(_ token: String) async {
-        guard token != sessionToken, !closer.isClosing(token) else { return }
-        await closer.close(token).value
     }
 
     /// L'essai part et va jusqu'au bout ; l'appelant décide ensuite s'il reste quelque chose à ouvrir.
     private func verify(_ code: String, _ login: (state: String, request: String), target: String, session: String?,
                         with opaque: KernelOpaqueClient) async throws -> KernelCodeCheck.Passed {
         let startedAt = epoch
-        let check = KernelCodeCheck(service: service, opaque: opaque, backgroundTasks: backgroundTasks, target: target, session: session,
-                                    isWanted: { self.epoch == startedAt }, position: { self.alertPosition.position(for: self.status) })
+        let check = KernelCodeCheck(service: service, opaque: opaque, backgroundTasks: backgroundTasks, owner: account(), target: target,
+                                    session: session, isWanted: { self.epoch == startedAt }, position: { self.alertPosition.position(for: self.status) },
+                                    unanswered: unanswered)
             .start(code, login)
         if session != nil { verification = Task { _ = await check.result } }
         defer { verification = nil }

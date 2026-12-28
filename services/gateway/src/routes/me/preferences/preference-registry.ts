@@ -396,36 +396,13 @@ export async function applyCategoryWriteEffects(
 }
 
 /**
- * Un REMPLACEMENT qui ne nomme pas une clé `keptWhenUnnamed` garde sa valeur
- * STOCKÉE (#13936). Une lecture de plus, seulement quand une telle clé manque au
- * corps ; rien de stocké ⇒ le document est rendu tel quel.
+ * Les clés `keptWhenUnnamed` qu'un corps ne NOMME pas : un remplacement (#13936) et
+ * une réinitialisation (rien de nommé) les gardent telles qu'elles valent dans la
+ * base (`replaceCategoriesAtomically`, `resetCategoriesAtomically`). « Réinitialiser
+ * les notifications » ne rouvre pas en silence un son qui passe Ne pas déranger
+ * (contre-audit #14441, N3), et « Réinitialiser la confidentialité » ne lève pas un
+ * refus de la Connaissance automatique (#14406, contre-audit #14464 N3).
  */
-export async function keepUnnamedKeys(
-  prisma: PrismaClient,
-  userId: string,
-  category: PreferenceCategory,
-  named: PreferenceDocument,
-  document: PreferenceDocument
-): Promise<PreferenceDocument> {
-  const kept = (PREFERENCE_REGISTRY[category].keptWhenUnnamed ?? []).filter((key) => !Object.prototype.hasOwnProperty.call(named, key));
-  if (kept.length === 0) return document;
-  const stored = await readStoredCategory(prisma, userId, category);
-  const carried = Object.fromEntries(kept.filter((key) => stored && key in stored).map((key) => [key, stored![key]]));
-  return { ...document, ...carried };
-}
-
-/**
- * Ce qu'une RÉINITIALISATION écrit pour une catégorie : `null` (les défauts), sauf les
- * clés `keptWhenUnnamed` stockées, qui survivent — « Réinitialiser les notifications »
- * ne rouvre pas en silence un son qui passe Ne pas déranger (contre-audit #14441, N3), et
- * « Réinitialiser la confidentialité » ne lève pas un refus de la Connaissance automatique
- * (#14406, contre-audit #14464 N3).
- */
-export async function resetDocumentFor(
-  prisma: PrismaClient,
-  userId: string,
-  category: PreferenceCategory
-): Promise<PreferenceDocument | null> {
-  const kept = await keepUnnamedKeys(prisma, userId, category, {}, {});
-  return Object.keys(kept).length === 0 ? null : kept;
+export function keptKeysOf(category: PreferenceCategory, named: PreferenceDocument = {}): readonly string[] {
+  return (PREFERENCE_REGISTRY[category].keptWhenUnnamed ?? []).filter((key) => !Object.prototype.hasOwnProperty.call(named, key));
 }

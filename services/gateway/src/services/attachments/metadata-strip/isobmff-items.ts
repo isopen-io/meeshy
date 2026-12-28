@@ -18,12 +18,19 @@
  * morceaux, est remis à zéro comme les autres. L'item `tmap` (ISO 21496-1)
  * et l'image de la carte ne sont pas des métadonnées : ils restent.
  *
- * Une structure illisible rend le fichier INCHANGÉ.
+ * Une structure illisible rend le fichier INCHANGÉ ; une structure hors de toute
+ * borne réelle le fait refuser (`structure-limits.ts`).
  */
 import { appleHeadroomTagsOfTiff, appleHeadroomTiff } from './apple-hdr-headroom';
 import { gainMapProperties, gainMapXmpPacket } from './gain-map-xmp';
+import { assertWithinLimit, ImageStructureLimitError } from './structure-limits';
 
 const BLANKED_ITEM_TYPES = new Set(['Exif', 'mime', 'uri ']);
+const MAX_BOXES = 65_536;
+const MAX_EXTENTS = 65_536;
+const MAX_KEPT_ITEMS = 16;
+const MAX_KEPT_XMP_BYTES = 64 * 1024;
+const MAX_KEPT_EXIF_BYTES = 256 * 1024;
 
 type Box = { readonly type: string; readonly start: number; readonly payload: number; readonly end: number };
 type Extent = { readonly itemId: number; readonly start: number; readonly length: number };
@@ -40,6 +47,7 @@ function readBoxes(buffer: Buffer, from: number, to: number): readonly Box[] {
     const header = large ? 16 : 8;
     if (size < header || offset + size > to) break;
     boxes.push({ type, start: offset, payload: offset + header, end: offset + size });
+    assertWithinLimit(boxes.length, MAX_BOXES, 'boîtes');
     offset += size;
   }
   return boxes;
@@ -80,6 +88,7 @@ function blankedExtents(buffer: Buffer, iloc: Box, ids: ReadonlyMap<number, stri
   const indexSize = version === 1 || version === 2 ? sizes & 0x0f : 0;
   const itemCount = readUInt(cursor, version < 2 ? 2 : 4);
   const extents: Extent[] = [];
+  let read = 0;
   for (let item = 0; item < itemCount; item += 1) {
     const itemId = readUInt(cursor, version < 2 ? 2 : 4);
     const method = version === 1 || version === 2 ? readUInt(cursor, 2) & 0x0f : 0;
@@ -87,6 +96,8 @@ function blankedExtents(buffer: Buffer, iloc: Box, ids: ReadonlyMap<number, stri
     const baseOffset = readUInt(cursor, baseOffsetSize);
     const extentCount = readUInt(cursor, 2);
     for (let extent = 0; extent < extentCount; extent += 1) {
+      read += 1;
+      assertWithinLimit(read, MAX_EXTENTS, 'morceaux de métadonnées');
       readUInt(cursor, indexSize);
       const extentOffset = readUInt(cursor, offsetSize);
       const length = readUInt(cursor, lengthSize);
@@ -107,12 +118,13 @@ function fitted(content: Buffer, length: number, filler: number): Buffer | null 
 }
 
 function keptXmp(item: Buffer): Buffer | null {
+  if (item.length > MAX_KEPT_XMP_BYTES) return null;
   const properties = gainMapProperties(item.toString('utf8'));
   return properties.length === 0 ? null : fitted(Buffer.from(gainMapXmpPacket(properties), 'utf8'), item.length, 0x20);
 }
 
 function keptExif(item: Buffer): Buffer | null {
-  if (item.length < 4) return null;
+  if (item.length < 4 || item.length > MAX_KEPT_EXIF_BYTES) return null;
   const at = 4 + item.readUInt32BE(0);
   const tiff = item.subarray(item.subarray(at, at + EXIF_HEADER.length).equals(EXIF_HEADER) ? at + EXIF_HEADER.length : at);
   const tags = appleHeadroomTagsOfTiff(tiff);
@@ -128,6 +140,21 @@ function keptContent(type: string | undefined, item: Buffer): Buffer | null {
   return null;
 }
 
+type ByteRange = { readonly from: number; readonly to: number };
+
+function mergedRanges(extents: readonly Extent[], size: number): readonly ByteRange[] {
+  const ranges = extents
+    .map(({ start, length }) => ({ from: Math.min(start, size), to: Math.min(start + length, size) }))
+    .sort((a, b) => a.from - b.from);
+  const merged: ByteRange[] = [];
+  for (const range of ranges) {
+    const last = merged[merged.length - 1];
+    if (last !== undefined && range.from <= last.to) merged[merged.length - 1] = { from: last.from, to: Math.max(last.to, range.to) };
+    else merged.push(range);
+  }
+  return merged;
+}
+
 export function blankIsobmffMetadataItems(buffer: Buffer): Buffer {
   const meta = readBoxes(buffer, 0, buffer.length).find((box) => box.type === 'meta');
   if (!meta) return buffer;
@@ -140,17 +167,18 @@ export function blankIsobmffMetadataItems(buffer: Buffer): Buffer {
   const idat = children.find((box) => box.type === 'idat');
   try {
     const extents = blankedExtents(buffer, iloc, ids, idat ? idat.payload : null);
+    const extentsPerItem = new Map<number, number>();
+    extents.forEach(({ itemId }) => extentsPerItem.set(itemId, (extentsPerItem.get(itemId) ?? 0) + 1));
+    const kept = extents
+      .filter(({ itemId }) => extentsPerItem.get(itemId) === 1)
+      .slice(0, MAX_KEPT_ITEMS)
+      .map(({ itemId, start, length }) => ({ start, content: keptContent(ids.get(itemId), buffer.subarray(start, start + length)) }));
     const blanked = Buffer.from(buffer);
-    extents.forEach(({ itemId, start, length }) => {
-      const from = Math.min(start, blanked.length);
-      const to = Math.min(start + length, blanked.length);
-      const single = extents.filter((extent) => extent.itemId === itemId).length === 1;
-      const kept = single ? keptContent(ids.get(itemId), buffer.subarray(from, to)) : null;
-      if (kept === null) blanked.fill(0, from, to);
-      else kept.copy(blanked, from);
-    });
+    mergedRanges(extents, blanked.length).forEach(({ from, to }) => blanked.fill(0, from, to));
+    kept.forEach(({ start, content }) => content?.copy(blanked, start));
     return blanked;
-  } catch {
+  } catch (error) {
+    if (error instanceof ImageStructureLimitError) throw error;
     return buffer;
   }
 }

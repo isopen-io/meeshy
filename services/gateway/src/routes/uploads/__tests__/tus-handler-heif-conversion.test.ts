@@ -129,4 +129,17 @@ describe('tus-handler — HEIC servi en JPEG, original conservé (#11263)', () =
     const dir = path.join(uploadDir, now.getFullYear().toString(), (now.getMonth() + 1).toString().padStart(2, '0'), USER_ID);
     expect(await fs.readdir(dir).catch(() => [])).toEqual([]);
   });
+
+  it('un HEIC dont la structure dépasse toute photo réelle est refusé en 415, et rien ne reste sur disque', async () => {
+    const prisma = buildFakePrisma();
+    const ftypEnd = HEIC.readUInt32BE(0);
+    const emptyBox = Buffer.from([0, 0, 0, 8, ...Buffer.from('free')]);
+    const forged = Buffer.concat([HEIC.subarray(0, ftypEnd), ...Array.from({ length: 70_000 }, () => emptyBox), HEIC.subarray(ftypEnd)]);
+
+    await expect(runFullUpload(prisma, forged)).rejects.toMatchObject({ status_code: 415 });
+    expect(prisma.messageAttachment.create).not.toHaveBeenCalled();
+    const now = new Date();
+    const dir = path.join(uploadDir, now.getFullYear().toString(), (now.getMonth() + 1).toString().padStart(2, '0'), USER_ID);
+    expect(await fs.readdir(dir).catch(() => [])).toEqual([]);
+  });
 });

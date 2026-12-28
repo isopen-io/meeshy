@@ -37,8 +37,8 @@
  *   ligne `isActive: false` garde son adresse. Recréer planterait sur la
  *   contrainte, et réactiver rendrait un compte que son détenteur a fermé —
  *   l'adresse est donc « indisponible », sans exception ni e-mail.
- * - **Il ne laisse pas arroser une adresse.** Chaque envoi se compte par
- *   adresse ET par IP (même discipline que `PasswordResetService.checkRateLimit`).
+ * - **Il ne laisse pas arroser une adresse.** Chaque envoi prend un essai par
+ *   adresse ET par IP (`claimAttempt`), même quand les demandes arrivent ensemble.
  *   Par la porte « e-mail seul », le compte se lit APRÈS le débit : un refus
  *   de débit ne dit rien de l'existence du compte.
  *
@@ -52,6 +52,7 @@ import type { CacheStore } from '../CacheStore';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
 import { normalizeEmail } from '../../utils/normalize';
 import type { AfterResponse } from '../../utils/after-response';
+import { claimAttempt, releaseAttempt } from '../../utils/attempt-slots';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { isRegistrationRefusal } from './registration-refusal';
 import { isEmailDomainRefused } from './email-domain-guard';
@@ -118,7 +119,7 @@ export type AccountCodeMailer = {
 
 export type AccountFromEmailDeps = {
   readonly prisma: PrismaClient;
-  readonly throttle: Pick<CacheStore, 'get' | 'set'>;
+  readonly throttle: Pick<CacheStore, 'setnx' | 'del'>;
   readonly mailer: AccountCodeMailer;
   readonly frontendUrl: string;
   /** La création — `registerAccount`, câblée par `AuthService`, avec la durée de vie du code. */
@@ -139,20 +140,22 @@ const ACCOUNT_SELECT = {
   ...RECIPIENT_LANG_SELECT,
 } as const;
 
-/** Compter un envoi ; `false` quand l'adresse OU l'IP a épuisé son heure. */
+/**
+ * Compter un envoi ; `false` quand l'adresse OU l'IP a épuisé son heure. Un
+ * refus ne débite rien : l'IP épuisée arrête avant l'adresse visée, et l'adresse
+ * épuisée rend à l'IP son essai.
+ */
 async function consumeSend(throttle: AccountFromEmailDeps['throttle'], email: string, ip: string): Promise<boolean> {
-  const emailKey = `ratelimit:account-from-email:email:${email}`;
-  const ipKey = `ratelimit:account-from-email:ip:${ip}`;
+  const emailScope = `ratelimit:account-from-email:email:${email}`;
+  const ipScope = `ratelimit:account-from-email:ip:${ip}`;
   try {
-    const emailCount = parseInt((await throttle.get(emailKey)) ?? '0', 10) || 0;
-    const ipCount = parseInt((await throttle.get(ipKey)) ?? '0', 10) || 0;
-    if (emailCount >= ACCOUNT_EMAIL_SENDS_PER_HOUR || ipCount >= ACCOUNT_IP_SENDS_PER_HOUR) return false;
-    await throttle.set(emailKey, String(emailCount + 1), HOUR_SECONDS);
-    await throttle.set(ipKey, String(ipCount + 1), HOUR_SECONDS);
-    return true;
+    const ipRank = await claimAttempt(throttle, ipScope, ACCOUNT_IP_SENDS_PER_HOUR, HOUR_SECONDS);
+    if (ipRank === null) return false;
+    if ((await claimAttempt(throttle, emailScope, ACCOUNT_EMAIL_SENDS_PER_HOUR, HOUR_SECONDS)) !== null) return true;
+    await releaseAttempt(throttle, ipScope, ipRank).catch((error: unknown) => logger.warn('essai de l’IP non rendu', { error }));
+    return false;
   } catch (error) {
-    // Choix assumé : une panne du magasin ne ferme pas la porte d'entrée du
-    // produit.
+    // Une panne du magasin ne ferme pas la porte d'entrée du produit.
     logger.error('débit indisponible — envoi autorisé', error as Error);
     return true;
   }

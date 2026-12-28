@@ -41,6 +41,7 @@ import { disconnectSession } from '../../socketio/disconnectSession';
 import { notifyIfLoginFromNewDevice } from './notify-new-device';
 import { announceNewSession } from './announce-new-session';
 import { loadOwnProfileDecor, ownProfileDecorJsonSchemaProperties } from '../me/own-profile-decor';
+import { SessionLookupUnavailableError } from '../../services/auth/session-admission';
 import { currentSessionOf } from '../../services/auth/current-session';
 import { pendingSessionTokenFor } from '../../services/auth/email-verification-watch';
 import { sendEmailDomainNotAllowed } from '../../services/auth/email-domain-guard';
@@ -335,6 +336,10 @@ export function registerLoginRoutes(context: AuthRouteContext) {
         throw error;
       }
       if (error instanceof SessionOpeningRefusedError) return sendError(reply, error.statusCode, error.message, { code: error.code });
+      if (error instanceof SessionLookupUnavailableError) {
+        await Promise.all([loginRateLimiter, authGlobalRateLimiter].map((limiter) => limiter.refund(limiter.keyFor(request))));
+        return sendError(reply, 503, 'Connexion momentanément indisponible', { code: 'AUTH_UNAVAILABLE' });
+      }
       logger.error('Erreur serveur lors de la connexion', error as Error);
       return sendInternalError(reply, 'Erreur lors de la connexion');
     }
@@ -482,6 +487,10 @@ export function registerLoginRoutes(context: AuthRouteContext) {
 
     } catch (error) {
       if (error instanceof SessionOpeningRefusedError) return sendError(reply, error.statusCode, error.message, { code: error.code });
+      if (error instanceof SessionLookupUnavailableError) {
+        await Promise.all([twoFactorRateLimiter, authGlobalRateLimiter].map((limiter) => limiter.refund(limiter.keyFor(request))));
+        return sendError(reply, 503, 'Connexion momentanément indisponible', { code: 'AUTH_UNAVAILABLE' });
+      }
       logger.error('Erreur 2FA', error as Error);
       return sendInternalError(reply, 'Erreur lors de la vérification 2FA');
     }

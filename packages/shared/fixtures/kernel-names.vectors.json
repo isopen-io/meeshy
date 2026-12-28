@@ -1,0 +1,35 @@
+{
+  "$comment": "La loi de nom du Kernel (#26578), commune aux trois apps : KernelIncomingName et KernelManifest.shownName sur iPhone, kernel-names.ts sur le web. {photo}, {video}, {audio} et {document} valent le mot de la langue de l'interface (kernel.add.name.*).",
+  "chosen": [
+    { "name": "Vacances.mp4", "mimeType": "video/mp4", "expected": "Vacances.mp4" },
+    { "name": "IMG_0111.jpeg", "mimeType": "image/jpeg", "expected": "IMG_0111.jpeg" },
+    { "name": "20261225.jpg", "mimeType": "image/jpeg", "expected": "20261225.jpg" },
+    { "name": "Facture 12.v2 finale", "mimeType": "application/pdf", "expected": "Facture 12.v2 finale" },
+    { "name": "contrat-3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0.pdf", "mimeType": "application/pdf", "expected": "contrat-3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0.pdf" },
+    { "name": "file_3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0_plage.jpg", "mimeType": "image/jpeg", "expected": "plage.jpg" },
+    { "name": "composer_file_3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0_paste_6B2D8339-44D0-4C1E-957D-13F2C0000000_plage.jpg", "mimeType": "image/jpeg", "expected": "plage.jpg" },
+    { "name": "", "mimeType": "image/png", "expected": null },
+    { "name": "compressed_3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0.mp4", "mimeType": "video/mp4", "expected": null },
+    { "name": "video-3a3871b0-3db8-4c5d-a42a-24e6e49fc1d0.mov", "mimeType": "video/quicktime", "expected": null },
+    { "name": "3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0.jpg", "mimeType": "image/jpeg", "expected": null },
+    { "name": "3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0.pdf", "mimeType": "application/pdf", "expected": null },
+    { "name": "6b2d833944d0c1e157d13f2c.mp4", "mimeType": "video/mp4", "expected": null },
+    { "name": "drop_3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0_6b2d833944d0c1e157d13f2c.mp4", "mimeType": "video/mp4", "expected": null }
+  ],
+  "shown": [
+    { "name": "Vacances.mp4", "mimeType": "video/mp4", "addedAt": "2026-12-07T15:33:12Z", "timeZone": "Europe/Paris", "expected": "Vacances.mp4" },
+    { "name": "compressed_3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0.mp4", "mimeType": "video/mp4", "addedAt": "2026-12-07T15:33:12Z", "timeZone": "Europe/Paris", "expected": "{video} 2026-12-07 16.33.12.mp4" },
+    { "name": "6b2d833944d0c1e157d13f2c.heic", "mimeType": "image/heic", "addedAt": "2026-12-07T23:05:09Z", "timeZone": "Europe/Paris", "expected": "{photo} 2026-12-08 00.05.09.heic" },
+    { "name": "3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0.m4a", "mimeType": "audio/mp4", "addedAt": "2026-01-02T03:04:05Z", "timeZone": "America/New_York", "expected": "{audio} 2026-01-01 22.04.05.m4a" },
+    { "name": "3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0", "mimeType": "application/pdf", "addedAt": "2026-07-02T03:04:05Z", "timeZone": "UTC", "expected": "{document} 2026-07-02 03.04.05.pdf" },
+    { "name": "", "mimeType": "image/png", "addedAt": "2026-07-02T03:04:05Z", "timeZone": "UTC", "expected": "{photo} 2026-07-02 03.04.05.png" },
+    { "name": "", "mimeType": "application/octet-stream", "addedAt": "2026-07-02T03:04:05Z", "timeZone": "UTC", "expected": "{document} 2026-07-02 03.04.05" }
+  ],
+  "free": [
+    { "name": "contrat.pdf", "taken": [], "expected": "contrat.pdf" },
+    { "name": "contrat.pdf", "taken": ["contrat.pdf"], "expected": "contrat (2).pdf" },
+    { "name": "contrat.pdf", "taken": ["contrat.pdf", "contrat (2).pdf"], "expected": "contrat (3).pdf" },
+    { "name": "contrat.pdf", "taken": ["contrat (2).pdf"], "expected": "contrat.pdf" },
+    { "name": "Document 2026-12-07 16.33.12", "taken": ["Document 2026-12-07 16.33.12"], "expected": "Document 2026-12-07 16.33.12 (2)" }
+  ]
+}

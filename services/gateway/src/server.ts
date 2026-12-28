@@ -27,10 +27,8 @@ import { startTranslatorForget } from './services/translatorForgetBootstrap';
 import { startAtRestFileSweep } from './jobs/at-rest-file-sweep';
 import { announceTranslatedBios, startBioTranslation } from './services/profile/translatedBioAnnounce';
 import { startFriendRequestMessageTranslation } from './services/friend-requests/FriendRequestMessageTranslationService';
-import { PrismaClient } from '@meeshy/shared/prisma/client';
-import { skipEmptyLists } from './utils/prisma-empty-lists';
-import { accountsReadByParts } from './utils/prisma-member-accounts';
-import { GATEWAY_PRISMA_OPTIONS, logPrismaErrors } from './utils/prisma-error-log';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { createGatewayPrisma } from './utils/gateway-prisma';
 // Extrait dans `./gateway-logger` pour que `route-registration.ts` puisse
 // logger sans importer `server.ts` (effets de bord au chargement du module —
 // voir le commentaire en tête de `route-registration.ts`).
@@ -242,18 +240,7 @@ class MeeshyServer {
       logger.info('🌐 Gateway starting in HTTP mode');
     }
 
-    const stripDataUri = (v: string | null | undefined) => (v?.startsWith('data:') ? null : v ?? null);
-    this.prisma = accountsReadByParts(skipEmptyLists(logPrismaErrors(new PrismaClient(GATEWAY_PRISMA_OPTIONS)).$extends({
-      result: {
-        user: {
-          avatar: { needs: { avatar: true }, compute: (u) => stripDataUri(u.avatar) },
-          banner: { needs: { banner: true }, compute: (u) => stripDataUri(u.banner) },
-        },
-        conversation: {
-          avatar: { needs: { avatar: true }, compute: (c) => stripDataUri(c.avatar) },
-        },
-      },
-    }) as unknown as PrismaClient));
+    this.prisma = createGatewayPrisma();
 
     registerEmailRecipientLookup(prismaRecipientAddressLookup(this.prisma)); // #8238 — garde centrale des e-mails
     configureAtRestFileAccess(atRestFileAccessFor(this.prisma)); // #13100 — les fichiers scellés au repos s'ouvrent par ce processus
@@ -1247,10 +1234,11 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
       drainMs: resolveDrainMs(process.env),
       sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
       close: () => this.closeServices(),
+      wipeKeys: () => shutdownEncryptionService().catch((error) => { logger.warn('⚠️ Encryption service shutdown error:', error); }),
     });
   }
 
-  /** Les sockets d'abord, pour que les clients rejoignent la nouvelle instance (#8297) ; Redis après ceux qui y écrivent, la base en dernier. */
+  /** Les sockets d'abord, pour que les clients rejoignent la nouvelle instance (#8297) ; Redis après ceux qui y écrivent, la base en dernier. Les clés s'effacent après, dans `stop()`, même si une fermeture échoue. */
   private async closeServices(): Promise<void> {
     logger.info('🛑 Shutting down server...');
     await runShutdownSteps(
@@ -1268,8 +1256,6 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
         { name: 'Orphan media cleanup', stop: () => this.orphanMediaCleanup.stop() },
         { name: 'Translator forget replay', stop: () => this.translatorForget?.stop() },
         { name: 'At-rest file sweep', stop: () => this.atRestFileSweep?.stop() },
-        // SECURITY: Clear all cryptographic material from memory
-        { name: 'Encryption service', stop: () => shutdownEncryptionService() },
         { name: 'Agent ZMQ client', stop: () => this.agentClient?.close() },
         { name: 'Translation service', stop: () => this.translationService.close() },
         // Les requêtes en cours finissent : elles ont déjà eu la vidange (GATEWAY_DRAIN_MS) pour le faire.
