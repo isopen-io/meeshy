@@ -123,6 +123,7 @@ flame.fill
 folder.badge.minus
 folder.badge.plus
 folder.fill
+forward.end.fill
 forward.fill
 gamecontroller.fill
 gearshape.fill

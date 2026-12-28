@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -41,6 +39,7 @@ import me.meeshy.sdk.model.fullscreen.AudioFullscreenAutoplay
 import me.meeshy.ui.R
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.component.fullscreen.FullscreenChromeDimens
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -93,7 +92,7 @@ internal fun AudioFullscreenAutoplayToggle(
                 if (named) {
                     Text(text = title, style = style, color = ink, maxLines = 1)
                 } else {
-                    Icon(Icons.Filled.SkipNext, contentDescription = null, tint = ink, modifier = Modifier.size(FullscreenChromeDimens.discGlyph))
+                    Icon(MeeshyIcons.SkipNext, contentDescription = null, tint = ink, modifier = Modifier.size(FullscreenChromeDimens.discGlyph))
                 }
                 Spacer(Modifier.width(FACE_GAP))
                 Switch(checked = isOn, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = accent))
