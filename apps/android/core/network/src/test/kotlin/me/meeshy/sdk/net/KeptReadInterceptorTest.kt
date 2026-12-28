@@ -84,6 +84,74 @@ class KeptReadInterceptorTest {
         }
     }
 
+    @Test
+    fun `two connections with nothing new cost a 304 on the relative states, the notifications and my profile, never on the disk`() {
+        val disk = Disk()
+        listOf("relations/states", "notifications?limit=30", "notifications/counts", "auth/me").forEach { path ->
+            val gateway = Gateway(shelf = disk)
+            gateway.read(path, token = "a")
+
+            assertThat(gateway.read(path, token = "a")).isEqualTo(200 to "v1")
+            assertThat(gateway.statuses).containsExactly(200, 304).inOrder()
+
+            gateway.read(path, token = "b")
+            assertThat(gateway.validators.last()).isNull()
+        }
+        assertThat(disk.rested).isEmpty()
+
+        val gateway = Gateway()
+        listOf("notifications?cursor=abc", "relations/65f0c0ffee65f0c0ffee65f0", "relations").forEach { path ->
+            repeat(2) { gateway.read(path) }
+        }
+        assertThat(gateway.validators.toSet()).containsExactly(null)
+    }
+
+    @Test
+    fun `what one account was served never answers another`() {
+        val gateway = Gateway()
+        gateway.read("posts/feed", token = "a")
+
+        gateway.read("posts/feed", token = "b")
+        gateway.read("posts/feed", token = "a")
+
+        assertThat(gateway.validators).containsExactly(null, null, null)
+    }
+
+    @Test
+    fun `a caller that sends its own validator gets the 304 it asked for`() {
+        val gateway = Gateway()
+        gateway.read("posts/$POST")
+
+        assertThat(gateway.read("posts/$POST", validator = "\"v1\"")).isEqualTo(304 to "")
+    }
+
+    @Test
+    fun `a gateway without validators and a failed read keep nothing`() {
+        val gateway = Gateway().apply { validates = false }
+        gateway.read("posts/feed")
+        gateway.validates = true
+        gateway.status = 500
+        gateway.read("posts/feed")
+        gateway.status = 200
+
+        assertThat(gateway.read("posts/feed")).isEqualTo(200 to "v1")
+        assertThat(gateway.validators).containsExactly(null, null, null)
+    }
+
+    @Test
+    fun `the oldest bodies leave when the kept total goes past its bound`() {
+        val gateway = Gateway(capacity = 100)
+        val posts = listOf("a", "b", "c").map { it.repeat(24) }
+        posts.forEach { gateway.bodies["/api/v1/posts/$it"] = it.first().toString().repeat(40) }
+
+        posts.forEach { gateway.read("posts/$it") }
+        gateway.validators.clear()
+        gateway.read("posts/${posts[2]}")
+        gateway.read("posts/${posts[0]}")
+
+        assertThat(gateway.validators).containsExactly("\"${"c".repeat(40)}\"", null).inOrder()
+    }
+
     /** Le disque d'un compte : ce qu'un lancement range, le suivant le retrouve ; sans compte connecté, rien. */
     private class Disk(var owner: String? = "lea") : KeptReadShelf {
         val rested = mutableMapOf<String, KeptBody>()

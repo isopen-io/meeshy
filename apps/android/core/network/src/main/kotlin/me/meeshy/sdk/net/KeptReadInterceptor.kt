@@ -9,7 +9,8 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 
 /**
  * Les lectures que l'application refait telles quelles (#26655) : la première page du fil et des commentaires à chaque
- * reconnexion, un post rouvert, les paquets de stickers à chaque ouverture du panneau. La passerelle sait répondre 304 à
+ * reconnexion, un post rouvert, les paquets de stickers à chaque ouverture du panneau, les états de mes proches et la première
+ * page des notifications (avec leurs compteurs) à chaque branchement, mon profil de session. La passerelle sait répondre 304 à
  * toutes ses lectures : encore faut-il lui rendre le validateur, et avoir gardé le corps qu'il désigne.
  */
 internal object KeptReads {
@@ -19,13 +20,24 @@ internal object KeptReads {
         if (request.method != "GET" || request.header("If-None-Match") != null) return false
         val url = request.url
         if (url.queryParameter("cursor") != null) return false
-        val path = url.pathSegments.dropWhile { it != "posts" && it != "sticker-packs" }
+        val path = keptPath(request)
         return when (path.firstOrNull()) {
             "posts" -> path.drop(1).let { it == listOf("feed") || (it.firstOrNull()?.matches(identifier) == true && it.drop(1) in postReads) }
             "sticker-packs" -> path.drop(1).let { it.isEmpty() || it == listOf("installed") }
+            "relations" -> path.drop(1) == listOf("states")
+            "notifications" -> path.drop(1).let { it.isEmpty() || it == listOf("counts") }
+            "auth" -> path.drop(1) == listOf("me")
             else -> false
         }
     }
+
+    /** Où sont mes proches, ce que disent mes notifications et mon profil restent en mémoire : aucun nouveau rangement sur l'appareil. */
+    fun staysInMemory(request: Request): Boolean = keptPath(request).firstOrNull() in memoryOnly
+
+    private fun keptPath(request: Request): List<String> = request.url.pathSegments.dropWhile { it !in families }
+
+    private val memoryOnly = setOf("relations", "notifications", "auth")
+    private val families = setOf("posts", "sticker-packs") + memoryOnly
 
     private val postReads = listOf(emptyList(), listOf("comments"))
 
@@ -67,7 +79,7 @@ internal class KeptReadInterceptor(
         if (!KeptReads.covers(request)) return chain.proceed(request)
         val reader = identityOf(request)
         val key = keyOf(request)
-        val disk = if (request.header(ACCOUNT_HEADER) == null) null else shelf().reader()
+        val disk = if (request.header(ACCOUNT_HEADER) == null || KeptReads.staysInMemory(request)) null else shelf().reader()
         val known = lookup(reader, key) ?: disk?.load(key)?.also { keep(reader, key, it) }
         val answer = chain.proceed(if (known == null) request else request.newBuilder().header("If-None-Match", known.etag).build())
         if (known != null && answer.code == NOT_MODIFIED) {
