@@ -15,6 +15,7 @@ import { socketJoinCallSchema } from '../validation/call-schemas';
 import { announceParticipantJoined, joinedEventFor } from './call-join-announce';
 import { resolveJoinParticipantId } from './call-participants';
 import { announceRecordingArrival } from './call-recording-events';
+import { dismissLosingDevice } from './call-device-holders';
 import { isCallRevenant } from './call-rejoin';
 import { evictStaleSameUserSockets } from './call-room-eviction';
 import { parseCallHandlerError } from './utils/call-error-parsing';
@@ -154,6 +155,14 @@ export function registerCallJoinEvent(deps: CallJoinEventDeps, socket: Socket, {
       const takesOver = callSession.initiatorId === userId || data.takeOver === true || data.mediaConnectionKept === true;
       const answeredHere = hasUserAlreadyAnswered(callSession, userId);
 
+      // #26712 — une jointure sans geste d'un appareil revenu d'une coupure ne reprend pas l'appel à celui que l'utilisateur a choisi.
+      const seat = { io, callId: data.callId, userId, socketId: socket.id, handshake: socket.handshake };
+      if (data.takeOver !== true && data.onRing !== true && await deps.callHolders.refusesReturn({ ...seat, mediaConnectionKept: data.mediaConnectionKept })) {
+        dismissLosingDevice(socket, data.callId, { takenOver: true });
+        ack?.({ success: true, data: { callSession: callSession as unknown as CallJoinAck['data']['callSession'], iceServers } });
+        return;
+      }
+
       // #25742 — l'appareil perdant qui rejoint après le décroché reste hors de la salle.
       if (await deps.callHolders.refusesJoin({ io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id, onRing: data.onRing, takesOver })) {
         socket.leave(ROOMS.call(data.callId));
@@ -166,6 +175,8 @@ export function registerCallJoinEvent(deps: CallJoinEventDeps, socket: Socket, {
       await socket.join(ROOMS.call(data.callId));
 
       deps.peerReconnection.rejoined(socket, { callId: data.callId, participantId: joinParticipantId, userId });
+      // #26712 — le geste se retient AVANT l'éviction : elle passe la tenue, et la coupure de l'ancien détenteur avec elle.
+      if (data.takeOver === true && (answeredHere || callSession.initiatorId === userId)) await deps.callHolders.choose(seat);
       // C8 — evict our own stale sockets; the remaining room feeds the broadcast below (#9087).
       // #24484 — une jointure sans preuve, le compte ayant décroché, n'écarte personne : l'appareil qui tient l'appel le garde.
       const roomAfterEviction = calleeStillRinging || (answeredHere && !takesOver)
