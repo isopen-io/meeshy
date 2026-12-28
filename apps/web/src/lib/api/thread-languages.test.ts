@@ -50,8 +50,8 @@ const account = (languages: { readonly systemLanguage?: string; readonly regiona
 const PAGE = 50;
 const at = (n: number): string => new Date(Date.UTC(2026, 11, 27, 8, 0, n)).toISOString();
 const id = (n: number): string => n.toString(16).padStart(24, '0');
-/** Ce que la base tient de chaque message : écrit en japonais, traduit en quatre langues — jamais en français. */
-const HELD: Readonly<Record<string, string>> = { pt: 'Olá', en: 'Hello', es: 'Hola', de: 'Hallo' };
+/** Ce que la base tient de chaque message : écrit en japonais, traduit en cinq langues — jamais en français. L'italien, personne ici ne le demande. */
+const HELD: Readonly<Record<string, string>> = { pt: 'Olá', en: 'Hello', es: 'Hola', de: 'Hallo', it: 'Ciao' };
 
 const servedRow = (n: number, wanted: readonly string[] | null) => ({
   id: id(n),
@@ -227,6 +227,7 @@ describe('GET …/messages porte les langues du lecteur (#26651)', () => {
     const { queryClient } = await loadedPages(1, api, read);
     expect(shown(queryClient, 3, ['fr', 'pt', 'de', 'en'])).toEqual({ text: 'Olá 3', language: 'pt' });
     expect(pages(queryClient)[0]?.messages[0]?.translations.map((t) => t.targetLanguage)).toEqual(['pt', 'en', 'es', 'de']);
+    expect(Object.keys(HELD)).toContain('it');
   });
 
   test('sans compte, l’adresse ne porte pas le paramètre', async () => {
@@ -411,7 +412,7 @@ describe('une langue hors des siennes, demandée sur un message (#26651, #26310)
 
   test('une version que rien ne tient : l’échec se dit, une fois, après la relecture', async () => {
     const thread = await asking(404);
-    thread.translations.request({ target: thread.target, language: 'it', place: thread.place });
+    thread.translations.request({ target: thread.target, language: 'nl', place: thread.place });
     for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
     await settle(thread.queryClient);
     expect(thread.asked()).toHaveLength(2);
@@ -478,7 +479,7 @@ describe('une langue hors des siennes, demandée sur un message (#26651, #26310)
     thread.stop();
   });
 
-  test('traduite par l’appareil : la passerelle n’apprend pas la langue demandée', async () => {
+  test('traduite par l’appareil dans une conversation chiffrée : la passerelle n’apprend pas la langue demandée', async () => {
     const thread = await asking('running');
     thread.translations.followDevice({ target: thread.target, language: thread.other, place: thread.place, mayLeaveDevice: false });
     thread.translations.deviceDelivered(id(5), thread.other);
@@ -723,7 +724,7 @@ describe('une passerelle qui ignore le paramètre sert toutes les traductions : 
     const filtering = await loadedPages(1, gateway(3), read);
     const ignoring = await loadedPages(1, gateway(3, { ignoresLanguages: true }), read);
     expect(pages(filtering.queryClient)[0]?.messages[0]?.translations.map((t) => t.targetLanguage)).toEqual(['pt', 'en']);
-    expect(pages(ignoring.queryClient)[0]?.messages[0]?.translations.map((t) => t.targetLanguage)).toEqual(['pt', 'en', 'es', 'de']);
+    expect(pages(ignoring.queryClient)[0]?.messages[0]?.translations.map((t) => t.targetLanguage)).toEqual(['pt', 'en', 'es', 'de', 'it']);
     for (const prism of [[], ['fr'], ['fr', 'pt', 'en'], ['en', 'pt']] as const) {
       for (const n of [1, 2, 3]) expect(shown(ignoring.queryClient, n, prism)).toEqual(shown(filtering.queryClient, n, prism));
     }

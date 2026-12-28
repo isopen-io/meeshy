@@ -85,7 +85,8 @@ export function createTranslationRequests({
 
   /**
    * Le fil ne porte que les langues qu'on lui demande (#26651) : celle-ci en est désormais, même si l'app s'est rechargée
-   * depuis le geste. Ce que l'appareil a traduit reste sur l'appareil : la passerelle n'apprend pas qu'on l'a voulu.
+   * depuis le geste. Pas pour ce que l'appareil a traduit : dans une conversation chiffrée de bout en bout, la passerelle
+   * n'apprend pas la langue voulue. Ailleurs, où elle lit déjà le message, le geste la lui a dite (`use-thread-translation.ts`).
    */
   const keepReadIn = ({ request, place }: TranslationEntry): void => {
     if (place?.kind === 'message' && request.engine === 'meeshy') askThreadLanguage(place.conversationId, request.targetLanguage);
