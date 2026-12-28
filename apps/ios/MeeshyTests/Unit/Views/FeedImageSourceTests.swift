@@ -1,5 +1,7 @@
 import XCTest
+import SwiftUI
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// #26656 — une carte, un réel, un commentaire ou une case de message télécharge UNE image, à sa taille.
@@ -143,6 +145,60 @@ final class FeedImageSourceTests: XCTestCase {
         XCTAssertEqual(source([variant(1920), variant(640)]), [variant(1920)])
     }
 
+    // MARK: - L'image qui n'arrive pas
+
+    /// La vignette dispensée par le ThumbHash reste connue sans être demandée : ni affichée d'avance, ni préchargée.
+    func test_aPhotoWithAThumbHash_keepsItsThumbnailInReserve_withoutAskingIt() {
+        for source in [FeedImageSource.of(photo(), isOnDevice: { _ in false }),
+                       CommentMediaView.imageSource(for: photo(), isOnDevice: { _ in false }),
+                       FeedImageSource.of(piece(), targetWidthPx: 780, isOnDevice: { _ in false })] {
+            XCTAssertNil(source.thumbnailURL)
+            XCTAssertEqual(source.reserveThumbnailURL, Self.thumbnail)
+            XCTAssertFalse(source.addresses.contains(Self.thumbnail))
+        }
+    }
+
+    /// Une vignette déjà demandée, déjà montrée ou jamais servie ne se garde pas en réserve.
+    func test_theReserve_isEmpty_whenTheThumbnailIsAskedShownOrMissing() {
+        let source = { (media: FeedMedia) in FeedImageSource.of(media, isOnDevice: { _ in false }).reserveThumbnailURL }
+        XCTAssertNil(source(photo(thumbHash: nil)))
+        XCTAssertNil(source(photo(type: .video, variants: [], mimeType: "video/mp4")))
+        XCTAssertNil(source(photo(thumbnailUrl: nil)))
+        XCTAssertNil(source(photo(width: 600, variants: [], thumbnailUrl: Self.original)))
+    }
+
+    /// Un plein format en échec laisse la place à la vignette, au lieu d'un flou sans fin : l'image reçoit les deux, et
+    /// ne demande la seconde que faute de la première.
+    @MainActor
+    func test_theImage_receivesTheReserve_asAFallbackAlone() {
+        let image = { (media: FeedMedia) in
+            ProgressiveCachedImage(thumbHash: media.thumbHash, source: FeedImageSource.of(media, isOnDevice: { _ in false })) { Color.clear }
+        }
+        let covered = image(photo())
+        XCTAssertEqual(covered.fullUrl, variant(1080))
+        XCTAssertEqual(covered.thumbnailUrl, Self.thumbnail)
+        XCTAssertEqual(covered.thumbnailStage, .whenUncovered)
+
+        let heavy = image(photo(variants: []))
+        XCTAssertEqual(heavy.thumbnailUrl, Self.thumbnail)
+        XCTAssertEqual(heavy.thumbnailStage, .elected)
+    }
+
+    // MARK: - La vue visiteur
+
+    /// Elle lit la fiche de la publication, qui sert l'empreinte ET les variantes : une photo coûte une image.
+    func test_aServedPost_asksOneImage() throws {
+        let served = """
+        {"id":"pm1","mimeType":"image/jpeg","fileUrl":"\(Self.original)","width":4032,"height":3024,
+         "thumbnailUrl":"\(Self.thumbnail)","thumbHash":"hash",
+         "imageVariants":[{"width":640,"height":480,"url":"\(variant(640))","size":40000,"format":"webp"},
+                          {"width":1080,"height":810,"url":"\(variant(1080))","size":120000,"format":"webp"}]}
+        """
+        let media = try JSONDecoder().decode(APIPostMedia.self, from: Data(served.utf8)).toFeedMedia()
+
+        XCTAssertEqual(addresses(media), [variant(1080)])
+    }
+
     // MARK: - Une passerelle plus ancienne (#9223)
 
     /// La réponse d'une ligne d'avant les variantes et le ThumbHash : l'original, sous sa vignette. Rien ne disparaît.
@@ -157,7 +213,7 @@ final class FeedImageSourceTests: XCTestCase {
         XCTAssertEqual(CommentMediaView.imageSource(for: media, isOnDevice: { _ in false }).addresses, [Self.thumbnail, Self.original])
     }
 
-    /// La vue visiteur sert ses variantes sans ThumbHash : la vignette couvre l'attente, l'original ne part jamais.
+    /// Une photo d'avant l'empreinte, déjà déclinée en variantes : la vignette couvre l'attente, l'original ne part jamais.
     func test_aResponseWithoutThumbHash_asksItsThumbnailAndItsVariant() throws {
         let served = """
         {"id":"pm1","mimeType":"image/jpeg","fileUrl":"\(Self.original)","width":4032,"height":3024,

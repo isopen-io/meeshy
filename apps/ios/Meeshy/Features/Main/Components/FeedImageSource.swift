@@ -20,6 +20,9 @@ nonisolated struct FeedImageSource: Equatable {
     let url: String?
     /// L'étage d'attente à télécharger, quand rien ne tient encore lieu de fond.
     let thumbnailURL: String?
+    /// La vignette que le ThumbHash dispense de demander. Elle ne part que si `url` n'arrive pas, au lieu d'un flou sans
+    /// fin : jamais d'avance, donc jamais dans `addresses`.
+    var reserveThumbnailURL: String? = nil
 
     var addresses: [String] { [thumbnailURL, url].compactMap { $0 } }
 
@@ -82,10 +85,11 @@ nonisolated struct FeedImageSource: Equatable {
     private static func waiting(for shown: String, of image: ServedImage, targetWidthPx: Int,
                                 isOnDevice: (String) -> Bool) -> FeedImageSource {
         let isLight = shown != image.original || image.width.map { $0 <= targetWidthPx } ?? false
+        let thumbnail = image.thumbnail == shown ? nil : image.thumbnail
         guard image.hasThumbHash, isLight || isOnDevice(shown) else {
-            return FeedImageSource(url: shown, thumbnailURL: image.thumbnail == shown ? nil : image.thumbnail)
+            return FeedImageSource(url: shown, thumbnailURL: thumbnail)
         }
-        return FeedImageSource(url: shown, thumbnailURL: nil)
+        return FeedImageSource(url: shown, thumbnailURL: nil, reserveThumbnailURL: thumbnail)
     }
 }
 
@@ -124,6 +128,7 @@ private nonisolated struct ServedImage {
 
 extension ProgressiveCachedImage {
     /// L'image élue par `FeedImageSource`, avec l'étage d'attente qu'elle a élu : quand il y en a un, il se demande.
+    /// Sinon la vignette de réserve attend l'échec du plein format.
     init(
         thumbHash: String?,
         source: FeedImageSource,
@@ -135,9 +140,10 @@ extension ProgressiveCachedImage {
         @ViewBuilder placeholder: @escaping () -> Placeholder
     ) {
         self.init(
-            thumbHash: thumbHash, thumbnailUrl: source.thumbnailURL, fullUrl: source.url, autoLoad: autoLoad,
-            targetSize: targetSize, onFullImageLoaded: onFullImageLoaded, reloadToken: reloadToken, byteSize: byteSize,
-            thumbnailStage: .elected, placeholder: placeholder
+            thumbHash: thumbHash, thumbnailUrl: source.thumbnailURL ?? source.reserveThumbnailURL, fullUrl: source.url,
+            autoLoad: autoLoad, targetSize: targetSize, onFullImageLoaded: onFullImageLoaded, reloadToken: reloadToken,
+            byteSize: byteSize, thumbnailStage: source.thumbnailURL == nil ? .whenUncovered : .elected,
+            placeholder: placeholder
         )
     }
 }

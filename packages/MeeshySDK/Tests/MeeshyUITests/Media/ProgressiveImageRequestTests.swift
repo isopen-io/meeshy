@@ -1,6 +1,7 @@
 import XCTest
 import SwiftUI
 import UIKit
+import Combine
 import os
 import MeeshySDK
 @testable import MeeshyUI
@@ -23,6 +24,7 @@ final class ProgressiveImageRequestTests: XCTestCase {
         }
     }
 
+    @MainActor
     private struct HostedImage {
         let window: UIWindow
         let loader: RecordingImageLoader
@@ -30,6 +32,7 @@ final class ProgressiveImageRequestTests: XCTestCase {
         func close() { window.isHidden = true }
     }
 
+    @MainActor
     private final class MediaSource: ObservableObject {
         @Published var addresses: Addresses
         @Published var thumbHash: String?
@@ -160,25 +163,54 @@ final class ProgressiveImageRequestTests: XCTestCase {
 
         XCTAssertEqual(loader.requested, [first.full, second.full])
     }
+
+    /// La vignette du média précédent ne survit pas sous le suivant : elle le recouvrait jusqu'à son plein format, et
+    /// l'empêchait de demander la sienne.
+    func test_aRecycledCell_dropsTheThumbnailOfThePreviousMedia() {
+        let first = Addresses.fresh()
+        let second = Addresses.fresh()
+        let source = MediaSource(addresses: first, thumbHash: nil)
+        let loader = RecordingImageLoader(held: [second.full], slow: [first.full])
+        let hosted = host(RecycledCell(source: source, loader: loader), loader: loader)
+        defer { hosted.close() }
+        settle { loader.delivered == [first.thumbnail, first.full] }
+        XCTAssertEqual(loader.delivered, [first.thumbnail, first.full])
+
+        source.addresses = second
+        settle { loader.requested.contains(second.thumbnail) }
+
+        XCTAssertTrue(loader.requested.contains(second.thumbnail))
+    }
 }
 
-/// Note chaque adresse demandée. Une adresse `held` attend sans fin, une adresse `failing` ne rend rien.
+/// Note chaque adresse demandée, puis rendue. Une adresse `held` attend sans fin, une adresse `slow` se rend après les
+/// autres, une adresse `failing` ne rend rien.
 nonisolated private final class RecordingImageLoader: MediaImageLoading, @unchecked Sendable {
-    private let lock = OSAllocatedUnfairLock(initialState: [String]())
+    private struct Journal {
+        var requested: [String] = []
+        var delivered: [String] = []
+    }
+
+    private let journal = OSAllocatedUnfairLock(initialState: Journal())
     private let held: Set<String>
+    private let slow: Set<String>
     private let failing: Set<String>
 
-    init(held: Set<String> = [], failing: Set<String> = []) {
+    init(held: Set<String> = [], slow: Set<String> = [], failing: Set<String> = []) {
         self.held = held
+        self.slow = slow
         self.failing = failing
     }
 
-    var requested: [String] { lock.withLock { $0 } }
+    var requested: [String] { journal.withLock { $0.requested } }
+    var delivered: [String] { journal.withLock { $0.delivered } }
 
     func image(for urlString: String) async -> UIImage? {
-        lock.withLock { $0.append(urlString) }
+        journal.withLock { $0.requested.append(urlString) }
         if held.contains(urlString) { try? await Task.sleep(for: .seconds(60)) }
+        if slow.contains(urlString) { try? await Task.sleep(for: .milliseconds(300)) }
         guard !Task.isCancelled, !failing.contains(urlString) else { return nil }
+        journal.withLock { $0.delivered.append(urlString) }
         return UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { context in
             UIColor.red.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))

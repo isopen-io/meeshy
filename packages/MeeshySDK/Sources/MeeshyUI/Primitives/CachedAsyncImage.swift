@@ -679,7 +679,8 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
             showPlaceholder = true
         }
         .adaptiveOnChange(of: thumbnailUrl) { _, newUrl in
-            guard fullImage == nil else { return }
+            // Sous un plein format, elle ne se voit pas : l'ancienne ne reste pas pour recouvrir le média suivant (#26656).
+            guard fullImage == nil else { thumbnailImage = nil; return }
             guard let newUrl, !newUrl.isEmpty else { thumbnailImage = nil; return }
             let resolved = MeeshyConfig.resolveMediaURL(newUrl)?.absoluteString ?? newUrl
             thumbnailImage = WarmImageProbe.warmedImage(for: resolved)
