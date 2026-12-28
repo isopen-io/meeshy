@@ -1,7 +1,9 @@
 package me.meeshy.sdk.translation
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,6 +81,10 @@ class TranslationRequestCenter(
     @Volatile
     private var account: String? = null
     private var lastSyncMillis: Long? = null
+
+    /** L'attente en cours après un frein : une seule, quel que soit le nombre de demandes freinées. */
+    @Volatile
+    private var throttled: Job? = null
 
     @Volatile
     private var isForeground = false
@@ -162,8 +168,23 @@ class TranslationRequestCenter(
         when (outcome) {
             is TranslationAskOutcome.Served -> adopt(outcome.request)
             is TranslationAskOutcome.Refused -> settle(TranslationRequestLedger.keyOf(target, language), outcome.failure)
+            TranslationAskOutcome.Throttled -> resendAfterThrottle()
             // Sans réponse du serveur, la demande reste « à envoyer » et repart au prochain retour.
             TranslationAskOutcome.NoAnswer -> Unit
+        }
+    }
+
+    /**
+     * Un frein n'a pas d'autre déclencheur que le temps : ni le réseau ni l'app ne sont partis. Une demande restée sans
+     * réponse trop longtemps finit par se dire échouée ([sync]). Jumeau de `resendAfterThrottle` sur iOS (#26658).
+     */
+    private fun resendAfterThrottle() {
+        if (throttled != null) return
+        throttled = scope.launch {
+            delay(THROTTLE_WINDOW_MILLIS)
+            throttled = null
+            lastSyncMillis = null
+            sync()
         }
     }
 
@@ -298,6 +319,8 @@ class TranslationRequestCenter(
 
     /** Déconnexion : rien de ce qui a été demandé ne reste, ni en mémoire ni sur l'appareil. */
     override suspend fun clear() {
+        throttled?.cancel()
+        throttled = null
         val owner = account
         account = null
         storage.withLock { owner?.let { store.save(keyOf(it), EMPTY, nowMillis()) } }
@@ -311,6 +334,9 @@ class TranslationRequestCenter(
         /** Un appareil qui ne répond plus après ce délai rend la main à Meeshy. */
         const val DEVICE_SILENCE_MILLIS: Long = 45_000
         const val SYNC_INTERVAL_MILLIS: Long = 15_000
+
+        /** La passerelle compte ces demandes à la minute. */
+        const val THROTTLE_WINDOW_MILLIS: Long = 60_000
         private const val EMPTY = "{}"
 
         fun keyOf(account: String): String = "translation-requests:$account"

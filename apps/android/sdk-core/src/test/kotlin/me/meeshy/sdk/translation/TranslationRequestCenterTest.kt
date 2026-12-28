@@ -8,13 +8,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonElement
+import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.net.api.TranslationRequestBody
+import me.meeshy.sdk.net.api.TranslationRequestsApi
 import me.meeshy.sdk.preferences.InMemoryPreferenceSnapshotStore
 import me.meeshy.sdk.translation.TranslationRequest.Failure
 import me.meeshy.sdk.translation.TranslationRequest.Kind
 import me.meeshy.sdk.translation.TranslationRequest.State
 import me.meeshy.sdk.translation.TranslationRequest.Target
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
+import retrofit2.HttpException
+import retrofit2.Response
 import java.time.Instant
 
 /** Une demande de traduction survit à la feuille, à l'écran et à l'app (#26314). Mêmes réponses que sur iOS. */
@@ -48,6 +56,23 @@ class TranslationRequestCenterTest {
         }
     }
 
+    /** La route des demandes telle que la passerelle y répond : le vrai service et le vrai décodeur lisent la réponse. */
+    private class Gateway(var refusal: Pair<Int, String>? = null) : TranslationRequestsApi {
+        val asked = mutableListOf<String>()
+        var listed = 0
+
+        override suspend fun ask(body: TranslationRequestBody): ApiResponse<TranslationRequest> {
+            asked += body.targetLanguage
+            refusal?.let { (status, envelope) -> throw HttpException(Response.error<Any>(status, envelope.toResponseBody())) }
+            return ApiResponse(success = true, data = served(body.target, State.PENDING, body.targetLanguage))
+        }
+
+        override suspend fun mine(): ApiResponse<List<JsonElement>> {
+            listed++
+            return ApiResponse(success = true, data = emptyList())
+        }
+    }
+
     private class Host(val visible: Set<String> = emptySet(), val closed: Set<String> = emptySet()) : TranslationContentHost {
         val arrived = mutableListOf<String>()
         val displayed = mutableMapOf<String, String>()
@@ -62,7 +87,7 @@ class TranslationRequestCenterTest {
         }
     }
 
-    private fun TestScope.center() = TranslationRequestCenter(
+    private fun TestScope.center(service: TranslationRequestsProviding = this@TranslationRequestCenterTest.service) = TranslationRequestCenter(
         service = service,
         store = store,
         currentAccount = { account },
@@ -70,6 +95,12 @@ class TranslationRequestCenterTest {
         announcer = { entry, _, open -> announced += entry.request.state to open },
         scope = TestScope(UnconfinedTestDispatcher(testScheduler)),
     )
+
+    private fun TestScope.letPass(millis: Long) {
+        now += millis
+        advanceTimeBy(millis)
+        runCurrent()
+    }
 
     @Test
     fun `asking twice sends one request`() = runTest {
@@ -154,6 +185,126 @@ class TranslationRequestCenterTest {
         sut.ask(target, "fr", place)
         assertThat(sut.ledger.value.entries.getValue(key).request.failure).isEqualTo(Failure.UNSUPPORTED_PAIR)
         assertThat(announced.map { it.first }).containsExactly(State.FAILED)
+    }
+
+    @Test
+    fun `a throttled request stays under way and leaves again on its own a minute later`() = runTest {
+        val gateway = Gateway(refusal = THROTTLED)
+        val sut = center(TranslationRequestsService(gateway))
+
+        sut.ask(target, "fr", place)
+
+        assertThat(sut.ledger.value.entries.getValue(key).request.state).isEqualTo(State.PENDING)
+        assertThat(sut.ledger.value.unsent).hasSize(1)
+
+        gateway.refusal = null
+        letPass(MINUTE - 1)
+        assertThat(gateway.asked).hasSize(1)
+        letPass(1)
+
+        assertThat(gateway.asked).hasSize(2)
+        assertThat(sut.ledger.value.unsent).isEmpty()
+        assertThat(sut.ledger.value.entries.getValue(key).request.state).isEqualTo(State.PENDING)
+        assertThat(announced).isEmpty()
+    }
+
+    @Test
+    fun `coming back just before the minute ends does not swallow the retry`() = runTest {
+        val gateway = Gateway(refusal = THROTTLED)
+        val sut = center(TranslationRequestsService(gateway))
+        sut.ask(target, "fr", place)
+        letPass(MINUTE - 5_000)
+        sut.resume()
+        assertThat(gateway.asked).hasSize(2)
+
+        gateway.refusal = null
+        letPass(5_000)
+
+        assertThat(gateway.asked).hasSize(3)
+        assertThat(sut.ledger.value.unsent).isEmpty()
+    }
+
+    @Test
+    fun `several throttled requests wait together and leave once each`() = runTest {
+        val gateway = Gateway(refusal = THROTTLED_BY_A_PROXY)
+        val sut = center(TranslationRequestsService(gateway))
+        listOf("fr", "de", "it").forEach { sut.ask(target, it, place) }
+
+        gateway.refusal = null
+        letPass(MINUTE)
+
+        assertThat(gateway.asked).containsExactly("fr", "de", "it", "fr", "de", "it")
+        assertThat(gateway.listed).isEqualTo(1)
+        assertThat(sut.ledger.value.unsent).isEmpty()
+    }
+
+    @Test
+    fun `a request throttled for half an hour is said to have failed and stops leaving`() = runTest {
+        val gateway = Gateway(refusal = THROTTLED)
+        val sut = center(TranslationRequestsService(gateway))
+        sut.ask(target, "fr", place)
+
+        repeat(30) { letPass(MINUTE) }
+        assertThat(gateway.asked).hasSize(31)
+        assertThat(announced).isEmpty()
+
+        letPass(MINUTE)
+        assertThat(sut.ledger.value.entries.getValue(key).request.failure).isEqualTo(Failure.TIMEOUT)
+        assertThat(announced.map { it.first }).containsExactly(State.FAILED)
+
+        letPass(10 * MINUTE)
+        assertThat(gateway.asked).hasSize(32)
+    }
+
+    @Test
+    fun `the wait of an account that signed out says nothing for the next one`() = runTest {
+        val gateway = Gateway(refusal = THROTTLED)
+        val sut = center(TranslationRequestsService(gateway))
+        sut.ask(target, "fr", place)
+        letPass(MINUTE / 2)
+
+        sut.clear()
+        account = "b"
+        sut.ask(target, "de", place)
+        gateway.refusal = null
+        letPass(MINUTE / 2)
+        assertThat(gateway.asked).containsExactly("fr", "de").inOrder()
+
+        letPass(MINUTE / 2)
+        assertThat(gateway.asked).containsExactly("fr", "de", "de").inOrder()
+    }
+
+    @Test
+    fun `a true refusal stays a refusal and never leaves again`() = runTest {
+        val refusals = mapOf(
+            (404 to envelope("TRANSLATION_GONE")) to Failure.CONTENT_GONE,
+            (403 to envelope("TRANSLATION_PROTECTED")) to Failure.NOT_ALLOWED,
+            (403 to envelope("TRANSLATION_REQUESTER_CONSENT_REQUIRED")) to Failure.CONSENT_REQUIRED,
+            (422 to envelope("TRANSLATION_UNSUPPORTED_PAIR")) to Failure.UNSUPPORTED_PAIR,
+            (500 to envelope("INTERNAL_ERROR")) to Failure.UNAVAILABLE,
+        )
+        refusals.forEach { (refusal, failure) ->
+            val gateway = Gateway(refusal)
+            val sut = center(TranslationRequestsService(gateway))
+
+            sut.ask(target, "fr", place)
+            letPass(MINUTE)
+
+            assertThat(sut.ledger.value.entries.getValue(key).request.failure).isEqualTo(failure)
+            assertThat(gateway.asked).hasSize(1)
+        }
+    }
+
+    @Test
+    fun `a gateway older than this route refuses once and is not asked every minute`() = runTest {
+        val gateway = Gateway(refusal = 404 to ROUTE_UNKNOWN)
+        val sut = center(TranslationRequestsService(gateway))
+
+        sut.ask(target, "fr", place)
+        letPass(5 * MINUTE)
+
+        assertThat(sut.ledger.value.entries.getValue(key).request.state).isEqualTo(State.FAILED)
+        assertThat(gateway.asked).hasSize(1)
     }
 
     @Test
@@ -295,6 +446,17 @@ class TranslationRequestCenterTest {
     }
 
     private companion object {
+        const val MINUTE = 60_000L
+
+        /** Ce que sert `POST /translation-requests` au-delà de vingt demandes par minute. */
+        val THROTTLED = 429 to envelope("RATE_LIMIT_EXCEEDED", "Trop de demandes de traduction (social/translate). Veuillez patienter.")
+        val THROTTLED_BY_A_PROXY = 429 to "Too Many Requests"
+
+        /** La réponse d'une passerelle d'avant cette route (#9223). */
+        const val ROUTE_UNKNOWN = """{"message":"Route POST:/api/v1/translation-requests not found","error":"Not Found","statusCode":404}"""
+
+        fun envelope(code: String, text: String = "Refus") = """{"success":false,"error":"$text","message":"$text","code":"$code"}"""
+
         fun served(target: Target, state: State, language: String = "fr") = TranslationRequest(
             target = target, sourceLanguage = "es", targetLanguage = language, contentVersion = "v1", engine = TranslationEngine.MEESHY,
             stages = emptyList(), state = state, requestedAt = "2027-01-15T08:00:01.000Z", updatedAt = "2027-01-15T08:00:05.000Z",
