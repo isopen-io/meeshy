@@ -79,6 +79,7 @@ class BlockedListViewModel @Inject constructor(
     fun refresh() {
         viewModelScope.launch {
             _state.update { it.copy(isRefreshing = true) }
+            blockRepository.forgetReads()
             try {
                 revalidate()
             } finally {

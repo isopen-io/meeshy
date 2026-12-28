@@ -266,6 +266,7 @@ class RelationsRepository internal constructor(
                     }
                 }
                 linksChanged()
+                friends.forgetReads()
                 if (link.effectiveLevel < RelationLevel.FRIEND) friendshipCache.didRemoveFriend(userId)
                 NetworkResult.Success(link)
             }

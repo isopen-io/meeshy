@@ -45,14 +45,25 @@ import javax.inject.Singleton
 class FriendRepository @Inject constructor(
     private val friendApi: FriendApi,
     private val outboxRepository: OutboxRepository,
+    private val reads: PeopleReads = PeopleReads.unshared(),
 ) {
+    /** Tirer pour rafraîchir : la prochaine lecture des amis et des demandes part, quoi qu'on ait gardé. */
+    fun forgetReads() = reads.forgetFriends()
+
+    /** Une écriture qui a pu atteindre la passerelle, réponse perdue comprise, périme ce qui était gardé. */
+    private suspend fun <T> writing(write: suspend () -> T): T = try {
+        write()
+    } finally {
+        reads.forgetFriends()
+    }
+
     /** [targetLevel] is the circles rung a raise aims at (#13938); `null` is omitted from the body (Friend, as before). */
     suspend fun sendFriendRequest(
         receiverId: String,
         message: String? = null,
         targetLevel: String? = null,
     ): NetworkResult<FriendRequest> =
-        apiCall { friendApi.sendFriendRequest(SendFriendRequest(receiverId, message, targetLevel)) }
+        writing { apiCall { friendApi.sendFriendRequest(SendFriendRequest(receiverId, message, targetLevel)) } }
 
     /** Les suggestions d'amis du jour (#21314), dans l'ordre servi. */
     suspend fun suggestions(): NetworkResult<FriendSuggestionsPayload> = apiCall { friendApi.suggestions() }
@@ -75,7 +86,7 @@ class FriendRepository @Inject constructor(
      * un texte vide le retire (le nom de profil revient). Rend le nom que la passerelle a gardé.
      */
     suspend fun setContactName(userId: String, name: String?): NetworkResult<ContactNameResult> =
-        apiCall { friendApi.setContactName(userId, ContactName.body(name)) }
+        writing { apiCall { friendApi.setContactName(userId, ContactName.body(name)) } }
 
     /**
      * Queues a friend-request send durably (ARCHITECTURE.md §5; ADR-006) instead
@@ -144,13 +155,14 @@ class FriendRepository @Inject constructor(
      * The old pair `received` + `sent` could not do it: `/friend-requests/received`
      * filters `pending` server-side, so an accepted relation where the user was the
      * RECEIVER never came back. A page that fails fails the whole read — a truncated
-     * list is never handed out as complete.
+     * list is never handed out as complete. Shared with every reader of the same half minute ([PeopleReads]).
      */
-    suspend fun acceptedFriendRequests(): NetworkResult<List<FriendRequest>> =
+    suspend fun acceptedFriendRequests(): NetworkResult<List<FriendRequest>> = reads.accepted {
         drainByCursor(cap = FRIENDS_FETCH_CAP) { cursor ->
             readPage(FriendRequestDirection.Any, STATUS_ACCEPTED, cursor, FRIENDS_PAGE_SIZE)
                 .map { DrainedPage(it.requests, it.nextCursor, it.hasMore) }
         }
+    }
 
     /**
      * The whole friend graph of [currentUserId], shaped for [FriendshipCache.hydrate]: the
@@ -183,16 +195,19 @@ class FriendRepository @Inject constructor(
     /** Received and sent share the pages, so the cap leaves room for both. */
     private suspend fun allPending(): NetworkResult<List<FriendRequest>> =
         drainByCursor(cap = 2 * FRIENDS_FETCH_CAP) { cursor ->
-            readPage(FriendRequestDirection.Any, STATUS_PENDING, cursor, FRIENDS_PAGE_SIZE)
-                .map { DrainedPage(it.requests, it.nextCursor, it.hasMore) }
+            val page = if (cursor == null) pendingBothWays() else readPending(cursor)
+            page.map { DrainedPage(it.requests, it.nextCursor, it.hasMore) }
         }
+
+    private suspend fun readPending(cursor: String?): NetworkResult<FriendRequestPage> =
+        readPage(FriendRequestDirection.Any, STATUS_PENDING, cursor, FRIENDS_PAGE_SIZE)
 
     /**
      * Everything pending, received AND sent, in one reading (#26653). Both ways share the page: when
-     * [FriendRequestPage.hasMore], one of them may be cut short — read each way with [pendingRequests].
+     * [FriendRequestPage.hasMore], one of them may be cut short — read each way with [pendingRequests]. It is the first
+     * page of the graph: opening the Requests tab right after the friend list asks for nothing ([PeopleReads]).
      */
-    suspend fun pendingBothWays(): NetworkResult<FriendRequestPage> =
-        readPage(FriendRequestDirection.Any, STATUS_PENDING, cursor = null, limit = FRIENDS_PAGE_SIZE)
+    suspend fun pendingBothWays(): NetworkResult<FriendRequestPage> = reads.pending { readPending(cursor = null) }
 
     /**
      * The requests still pending between the user and [peerId]. A gateway that does not know the filter
@@ -239,7 +254,7 @@ class FriendRepository @Inject constructor(
      * route.
      */
     @Suppress("DEPRECATION")
-    suspend fun respond(requestId: String, accepted: Boolean): NetworkResult<FriendRequest> =
+    suspend fun respond(requestId: String, accepted: Boolean): NetworkResult<FriendRequest> = writing {
         canonicalOrLegacy(
             canonical = {
                 apiCall { friendApi.act(requestId, FriendRequestAction.responding(accepted).body()) }
@@ -253,6 +268,7 @@ class FriendRepository @Inject constructor(
                 }
             },
         )
+    }
 
     /**
      * Withdraws a request from either side — cancelling one the user SENT, or clearing a
@@ -266,14 +282,16 @@ class FriendRepository @Inject constructor(
      */
     @Suppress("DEPRECATION")
     suspend fun deleteRequest(requestId: String): NetworkResult<Unit> {
-        val outcome = canonicalOrLegacy(
-            canonical = {
-                apiCall {
-                    friendApi.actRemoving(requestId, FriendRequestAction.Dismiss.body()).acknowledged()
-                }.map { }
-            },
-            legacy = { apiCallUnit { friendApi.deleteRequest(requestId) } },
-        )
+        val outcome = writing {
+            canonicalOrLegacy(
+                canonical = {
+                    apiCall {
+                        friendApi.actRemoving(requestId, FriendRequestAction.Dismiss.body()).acknowledged()
+                    }.map { }
+                },
+                legacy = { apiCallUnit { friendApi.deleteRequest(requestId) } },
+            )
+        }
         val rowAlreadyGone = outcome is NetworkResult.Failure &&
             outcome.error.httpStatus == HTTP_NOT_FOUND &&
             !outcome.error.isRouteNotServed()

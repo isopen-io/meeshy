@@ -124,6 +124,7 @@ class RequestsViewModel @Inject constructor(
         val direction = _state.value.direction
         viewModelScope.launch {
             _state.update { it.copy(isRefreshing = true) }
+            friendRepository.forgetReads()
             try {
                 revalidate(direction)
             } finally {
