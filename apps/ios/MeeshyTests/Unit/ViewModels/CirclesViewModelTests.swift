@@ -72,6 +72,42 @@ final class CirclesViewModelTests: XCTestCase {
         OffsetPaginatedAPIResponse(success: true, data: requests, pagination: nil, error: nil)
     }
 
+    // MARK: - Mes gestes, faits sur un autre de mes appareils (#19366)
+
+    func test_ownLowering_withTheListOpen_movesThePerson_andReadsTheProgressOnce() async throws {
+        let rig = makeRig()
+        rig.relations.linksResult = .success([link("a", .close), link("b", .friend)])
+        await rig.sut.load()
+        let lowered = [link("a", .friend), link("b", .friend)]
+        rig.relations.linksResult = .success(lowered)
+        try await CacheCoordinator.shared.relationLinks.saveAsStale(lowered, for: CirclesViewModel.cacheKey)
+        let gesture = OwnRelationGesture.lowered(RelationLevelLoweredEvent(userId: "a", grantedByMe: .friend, effectiveLevel: .friend))
+
+        await rig.sut.receive(gesture)
+        await rig.sut.receive(gesture)
+
+        XCTAssertEqual(rig.sut.sections.map(\.level), [.friend])
+        XCTAssertEqual(rig.relations.linksCallCount, 2, "l'ouverture, puis une relecture pour le geste ; l'écho n'en fait pas")
+    }
+
+    func test_ownBlock_withTheListOpen_removesThePersonWithoutReading() async throws {
+        let rig = makeRig()
+        rig.relations.linksResult = .success([link("a", .close), link("b", .friend)])
+        await rig.sut.load()
+        try await CacheCoordinator.shared.relationLinks.save([link("b", .friend)], for: CirclesViewModel.cacheKey)
+
+        await rig.sut.receive(.blocked(userId: "a"))
+
+        XCTAssertEqual(rig.sut.visibleLinks.map(\.userId), ["b"])
+        XCTAssertEqual(rig.relations.linksCallCount, 1)
+    }
+
+    func test_ownGesture_beforeTheListIsOpen_readsNothing() async {
+        let rig = makeRig()
+        await rig.sut.receive(.unblocked(userId: "a"))
+        XCTAssertEqual(rig.relations.linksCallCount, 0)
+    }
+
     // MARK: - La liste par niveau
 
     func test_load_groupsLinksByLevel_highestFirst_andHidesPublicAndCommunity() async {

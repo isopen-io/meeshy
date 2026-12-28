@@ -9,6 +9,7 @@ final class AcceptedFriendsReaderTests: XCTestCase {
     private final class Kept {
         var friends: [[FriendRequestUser]] = []
         var version = 0
+        var askedFriendIds = 0
         nonisolated deinit {}
     }
 
@@ -50,6 +51,21 @@ final class AcceptedFriendsReaderTests: XCTestCase {
         _ = try await reader.friends(currentUserId: "me")
 
         XCTAssertEqual(service.allFriendRequestsCallCount, 2)
+    }
+
+    /// Une amitié défaite pendant le parcours, ici ou sur un autre de mes appareils (#19366) : la page lue avant elle ne la
+    /// ramène ni à l'écran ni dans le cache.
+    func test_aFriendWhoLeftDuringTheRead_doesNotComeBack() async throws {
+        let kept = Kept()
+        let reader = AcceptedFriendsReader(
+            friendService: onePage(), save: { kept.friends.append($0) }, friendshipVersion: { kept.version },
+            friendIds: { kept.askedFriendIds += 1; return kept.askedFriendIds == 1 ? ["lea", "tom"] : ["tom"] }
+        )
+
+        let served = try await reader.friends(currentUserId: "me")
+
+        XCTAssertEqual(served.map(\.id), [])
+        XCTAssertEqual(kept.friends.map { $0.map(\.id) }, [[]])
     }
 
     /// Le compte quitté pendant la lecture : ses amis n'entrent pas dans le cache que le suivant lira.

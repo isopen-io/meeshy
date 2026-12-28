@@ -129,6 +129,7 @@ extension MeeshyApp {
             WidgetDataManager.shared.followProfileLink()
             NotificationCoordinator.shared.start()
             NotificationGapResyncCoordinator.shared.start()
+            OwnRelationGestures.shared.start()
         case .startCache:
             Task { await CacheCoordinator.shared.start() }
         case .configureStoryPublishing:

@@ -8,7 +8,8 @@ import MeeshySDK
 /// sa réponse dans le cache que toutes lisent d'abord (`FriendshipCache.PersistenceKeys.friendsList`).
 ///
 /// Rien ne se garde en mémoire après la réponse : le cache sur disque tient ce rôle, avec sa propre péremption. Une
-/// amitié qui change pendant la lecture (`FriendshipCache.version`), ou un autre compte, en relance une.
+/// amitié qui change pendant la lecture (`FriendshipCache.version`), ou un autre compte, en relance une ; une amitié
+/// défaite pendant elle, ici ou sur un autre de mes appareils, n'y revient pas.
 @MainActor
 final class AcceptedFriendsReader {
     nonisolated deinit {}
@@ -26,6 +27,7 @@ final class AcceptedFriendsReader {
     private let friendService: FriendServiceProviding
     private let save: @MainActor @Sendable ([FriendRequestUser]) async -> Void
     private let friendshipVersion: @MainActor () -> Int
+    private let friendIds: @MainActor () -> Set<String>
     private let isSignedIn: @MainActor (_ userId: String) -> Bool
     private let read = SharedRead<[FriendRequestUser]>(freshness: 0)
     private var latestScope = ""
@@ -34,11 +36,13 @@ final class AcceptedFriendsReader {
         friendService: FriendServiceProviding,
         save: @escaping @MainActor @Sendable ([FriendRequestUser]) async -> Void = { _ in },
         friendshipVersion: @escaping @MainActor () -> Int = { FriendshipCache.shared.version },
+        friendIds: @escaping @MainActor () -> Set<String> = { FriendshipCache.shared.friendIds },
         isSignedIn: @escaping @MainActor (_ userId: String) -> Bool = { _ in true }
     ) {
         self.friendService = friendService
         self.save = save
         self.friendshipVersion = friendshipVersion
+        self.friendIds = friendIds
         self.isSignedIn = isSignedIn
     }
 
@@ -51,8 +55,12 @@ final class AcceptedFriendsReader {
         let service = friendService
         let scope = "\(currentUserId)#\(friendshipVersion())"
         latestScope = scope
+        let friendIds = self.friendIds
         return try await read.value(scope: scope) { [weak self] in
-            let friends = try await Self.walk(service, currentUserId: currentUserId)
+            let before = await friendIds()
+            let served = try await Self.walk(service, currentUserId: currentUserId)
+            let left = before.subtracting(await friendIds())
+            let friends = served.filter { !left.contains($0.id) }
             await self?.keep(friends, of: currentUserId, scope: scope)
             return friends
         }

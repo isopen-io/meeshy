@@ -67,6 +67,12 @@ final class AvatarCircleDirectory: ObservableObject {
         publish()
     }
 
+    /// Un lien baissé ou coupé depuis un autre de mes appareils (#19366) : le niveau servi se peint, rien ne se relit.
+    func lower(_ userId: String, to level: RelationLevel) {
+        served[userId] = level >= .acquaintance ? level : nil
+        publish()
+    }
+
     func reset() {
         served = [:]
         loadedFor = nil

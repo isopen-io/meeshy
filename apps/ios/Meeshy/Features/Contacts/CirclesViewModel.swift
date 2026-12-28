@@ -58,6 +58,7 @@ final class CirclesViewModel: ObservableObject {
     /// Chaque réponse et chaque retrait locaux : une lecture partie avant ne les défait pas.
     private var raiseEdits = 0
     private var levelSubscription: AnyCancellable?
+    private var gestureSubscription: AnyCancellable?
     /// « Mes proches » (#19524) : ce que l'écran vient de servir part au widget et au raccourci Talkie.
     private let publishClosePeople: @MainActor ([RelationLink], [String: CirclePerson]) -> Void
 
@@ -74,6 +75,7 @@ final class CirclesViewModel: ObservableObject {
         now: @escaping () -> Date = { Date() },
         linksStore: @escaping @concurrent @Sendable () async -> GRDBCacheStore<String, RelationLink> = CirclesLinkStore.live,
         levelEvents: AnyPublisher<RelationLevelRaisedEvent, Never> = RelationEvents.levelRaised,
+        ownGestures: AnyPublisher<OwnRelationGesture, Never> = OwnRelationGestures.applied,
         publishClosePeople: @escaping @MainActor ([RelationLink], [String: CirclePerson]) -> Void = { _, _ in }
     ) {
         self.publishClosePeople = publishClosePeople
@@ -89,6 +91,8 @@ final class CirclesViewModel: ObservableObject {
         self.linksStore = linksStore
         levelSubscription = levelEvents
             .relay(through: OrderedEventLane()) { [weak self] event in await self?.receive(levelRaised: event) }
+        gestureSubscription = ownGestures
+            .relay(through: OrderedEventLane()) { [weak self] gesture in await self?.receive(gesture) }
     }
 
     nonisolated deinit {
@@ -230,6 +234,21 @@ final class CirclesViewModel: ObservableObject {
         await revalidationTask?.value
         await resolveMissingPeople()
         publishClosePeople(links, people)
+    }
+
+    /// Mon geste, fait sur un autre de mes appareils et déjà écrit au cache (#19366) : l'écran ouvert s'y repeint. Une
+    /// liste qui porte déjà ce niveau ne bouge pas ; seule une copie périmée part au réseau.
+    func receive(_ gesture: OwnRelationGesture) async {
+        guard loadState != .idle else { return }
+        switch gesture {
+        case .lowered(let event):
+            guard let row = links.first(where: { $0.userId == event.userId }), row.lowered(by: event) != row else { return }
+        case .blocked(let userId):
+            guard links.contains(where: { $0.userId == userId }) else { return }
+        case .unblocked:
+            break
+        }
+        await loadLinks(forceNetwork: false)
     }
 
     private func resolveMissingPeople() async {

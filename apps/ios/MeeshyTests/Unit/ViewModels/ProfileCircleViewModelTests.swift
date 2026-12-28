@@ -77,6 +77,22 @@ final class ProfileCircleViewModelTests: XCTestCase {
         XCTAssertEqual(rig.sut.shownLevel, .close)
     }
 
+    /// Ma baisse, faite sur un autre de mes appareils (#19366) : la fiche ouverte la prend, et ne relit que cette personne.
+    func test_ownLoweringElsewhere_updatesTheOpenSheet_andReadsOnlyThatPerson() async {
+        let rig = makeRig()
+        rig.relations.linksResult = .success([link("a", .close)])
+        await rig.sut.load()
+        let details = rig.relations.linkCallCount
+        let event = RelationLevelLoweredEvent(userId: "a", grantedByMe: .friend, effectiveLevel: .friend)
+
+        await rig.sut.receive(lowered: event)
+        await rig.sut.receive(lowered: event)
+
+        XCTAssertEqual(rig.sut.shownLevel, .friend)
+        XCTAssertEqual(rig.relations.linksCallCount, 1)
+        XCTAssertEqual(rig.relations.linkCallCount, details + 1, "l'écho ne relit rien")
+    }
+
     func test_withoutAServedLink_nothingIsInvented() async {
         let rig = makeRig()
         rig.relations.linksResult = .success([link("b", .friend)])
