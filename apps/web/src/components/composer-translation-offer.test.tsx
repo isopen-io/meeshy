@@ -67,9 +67,8 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-/** Midi : `minutesAgo` coupait une suite en deux quand la passe tombait juste après minuit (un jour par suite, #25144). */
-const NOON = new Date(2026, 0, 15, 12, 0);
-const beforeNoon = (minutes: number): Date => new Date(NOON.getTime() - minutes * 60_000);
+/** Un midi fixe : « il y a n minutes » coupait la deuxième suite en deux quand minuit tombait entre ses messages. */
+const beforeNoon = (minutes: number): Date => new Date(2026, 0, 15, 12, -minutes);
 const said = (id: string, senderId: string, minutes: number): Message =>
   message({ id, conversationId: 'c-o', senderId, content: `Hola ${id}`, originalLanguage: 'es', translations: [translation(id, 'fr', `Bonjour ${id}`)], createdAt: beforeNoon(minutes) });
 /** Trois suites d'Ana, séparées par les miennes ; la deuxième a deux messages. */
