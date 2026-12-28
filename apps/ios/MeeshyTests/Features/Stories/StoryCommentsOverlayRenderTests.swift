@@ -69,6 +69,40 @@ final class StoryCommentsOverlayRenderTests: XCTestCase {
         XCTAssertNotEqual(Self.inputs(comments: comments), Self.inputs(comments: edited))
     }
 
+    /// La suite offerte, puis en route : le bouton paraît, et son anneau répond à l'appui (#26661).
+    func test_theNextPage_rebuildsTheOverlay() {
+        let comments = Self.comments()
+        var offered = Self.inputs(comments: comments)
+        offered.nextPage = .offered
+        var loading = offered
+        loading.nextPage = .loading
+        XCTAssertNotEqual(Self.inputs(comments: comments), offered)
+        XCTAssertNotEqual(offered, loading)
+    }
+
+    // MARK: - Qui fait descendre la liste (#26661)
+
+    private static func tail(_ ages: [Double]) -> StoryCommentsTail {
+        StoryCommentsTail(of: ages.map {
+            FeedComment(id: "c\($0)", author: "Ana", content: "x", timestamp: Date(timeIntervalSince1970: 1_000 - $0))
+        })
+    }
+
+    func test_theFirstRows_bringTheListToItsEnd() {
+        XCTAssertTrue(Self.tail([1, 2]).isFollowed(from: Self.tail([])))
+    }
+
+    func test_aSentComment_bringsTheListToIt() {
+        XCTAssertTrue(Self.tail([1, 2, 0]).isFollowed(from: Self.tail([1, 2])))
+    }
+
+    /// Lire la suite ne déplace pas le lecteur : les lignes plus anciennes arrivent sous lui.
+    func test_anOlderPage_leavesTheReaderWhereHeIs() {
+        XCTAssertFalse(Self.tail([1, 2, 3, 4]).isFollowed(from: Self.tail([1, 2])))
+        XCTAssertFalse(Self.tail([0, 1, 2]).isFollowed(from: Self.tail([1, 2])), "un nouveau en tête non plus")
+        XCTAssertFalse(Self.tail([1]).isFollowed(from: Self.tail([1, 2])), "ni une ligne supprimée")
+    }
+
     func test_aLike_rebuildsTheOverlay() {
         let comments = Self.comments()
         XCTAssertNotEqual(Self.inputs(comments: comments), Self.inputs(comments: comments, likedIds: ["c1"]))

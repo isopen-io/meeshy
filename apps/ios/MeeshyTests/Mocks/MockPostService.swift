@@ -246,6 +246,8 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
     /// File de pages pour les tests multi-pages (chasse paginée d'un
     /// commentaire notifié) : consommée en priorité, une entrée par appel.
     var getCommentsResultsQueue: [Result<PaginatedAPIResponse<[APIPostComment]>, Error>] = []
+    /// Ce qui arrive pendant qu'une page se lit (un écho du socket, #26661).
+    var duringGetComments: (@MainActor () -> Void)?
 
     /// #10483 — la porte `POST /social/events` : chaque lot reçu, dans l'ordre,
     /// et l'identité sous laquelle il est parti. La file de résultats est
@@ -824,6 +826,7 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         lastGetCommentsPostId = postId
         lastGetCommentsCursor = cursor
         lastGetCommentsLimit = limit
+        await duringGetComments?()
         if let readDelay { try await Task.sleep(for: readDelay) }
         if !getCommentsResultsQueue.isEmpty {
             return try getCommentsResultsQueue.removeFirst().get()

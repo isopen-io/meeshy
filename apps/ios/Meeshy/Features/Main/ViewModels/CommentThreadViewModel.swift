@@ -27,6 +27,10 @@ enum CommentThreadEntity: Equatable, Sendable {
     /// A story asks for its root comments by 50, a post or a reel by 20.
     var rootsPageSize: Int { isLive ? 50 : 20 }
 
+    /// The shortest page any surface keeps under `rootsCacheKey`: a kept list at least this long may be only the
+    /// beginning of its thread (#26661).
+    static let shortestRootsPage = 20
+
     var rootsCacheKey: String { "post-\(id)" }
 }
 
@@ -83,6 +87,8 @@ final class CommentThreadViewModel: ObservableObject {
     @Published var liveCount: Int?
     @Published var rootsInFlight: CommentThreadEntity?
     var rootsNextCursor: String?
+    /// Rows shown from the feed or the cache that no served page has reached yet (#26661).
+    var unconfirmedRoots: Set<String> = []
     var rootsTouched = false
     /// Which reply threads the surface only holds the beginning of (#26655).
     var replyPreviews = CommentReplyPreviews()
@@ -122,6 +128,7 @@ final class CommentThreadViewModel: ObservableObject {
         self.store = store
         self.transport = transport
         self.roots = embedded
+        self.unconfirmedRoots = Set(embedded.map(\.id))
         self.rootsTouched = false
         StickerRefWarmUp.warm(in: embedded)
     }
@@ -160,6 +167,7 @@ final class CommentThreadViewModel: ObservableObject {
         replyPreviews = CommentReplyPreviews()
         rootsHasMore = nil
         rootsNextCursor = nil
+        unconfirmedRoots = []
         rootsInFlight = nil
         liveCount = nil
         rootsTouched = false

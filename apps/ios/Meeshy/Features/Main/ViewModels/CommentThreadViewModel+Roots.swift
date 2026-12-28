@@ -10,12 +10,25 @@ enum CommentRootsOutcome: Equatable {
     case skipped
 }
 
+/// What stands under the last root (#26661): nothing, the rest on offer, or the page on its way.
+nonisolated enum CommentsNextPage: Equatable, Sendable {
+    case none
+    case offered
+    case loading
+}
+
 /// The root comments of the thread (#13133): cache first, the first page, the
 /// next pages from the cursor and the hunt of a notified root — one rule for
 /// the sheet, the post detail and the story viewer.
 extension CommentThreadViewModel {
 
     var isLoadingRoots: Bool { rootsInFlight != nil && rootsInFlight == entity }
+
+    /// Only once the server said there is more: an unknown pagination offers nothing, and an empty list has no rest.
+    var nextRootsPage: CommentsNextPage {
+        guard rootsHasMore == true, !topLevelRoots.isEmpty else { return .none }
+        return isLoadingRoots ? .loading : .offered
+    }
 
     /// Top-level rows plus the replies they announce — comparable to the
     /// gateway's `commentCount`, which counts every row.
@@ -27,7 +40,8 @@ extension CommentThreadViewModel {
     /// missing one is followed by the first page. An expired cache paints what
     /// the disk still holds before that page, like a stale one (#18938) — the
     /// TTL says "revalidate", never "show nothing". With `serverTotal`, a fresh
-    /// cache also says whether more rows exist. `carried`: the rows the surface
+    /// cache also says whether more rows exist, and so does a first page that
+    /// could not be read. `carried`: the rows the surface
     /// already shows for this post (the feed embeds the top 3 comments) — with
     /// nothing in cache they are painted at once instead of an empty section (#26655).
     @discardableResult
@@ -40,38 +54,58 @@ extension CommentThreadViewModel {
         guard entity == target else { return .skipped }
         switch cached {
         case .fresh(let comments, _):
-            absorb(comments)
-            if let serverTotal { rootsHasMore = serverTotal > knownTotal }
+            show(cached: comments)
+            offerTheRest(ifBeyond: serverTotal)
             return .cache
         case .stale(let comments, _):
-            return await paint(comments, thenFirstPageOf: target)
+            return await paint(comments, thenFirstPageOf: target, serverTotal: serverTotal)
         case .expired:
             let onDisk = await store.loadIgnoringExpiry(target.rootsCacheKey) ?? []
-            return await paint(onDisk.isEmpty ? carried : onDisk, thenFirstPageOf: target)
+            return await paint(onDisk.isEmpty ? carried : onDisk, thenFirstPageOf: target, serverTotal: serverTotal)
         case .empty:
-            return await paint(carried, thenFirstPageOf: target)
+            return await paint(carried, thenFirstPageOf: target, serverTotal: serverTotal)
         }
     }
 
     /// Rows already in hand, then the first page over them.
-    private func paint(_ rows: [FeedComment], thenFirstPageOf target: CommentThreadEntity) async -> CommentRootsOutcome {
+    private func paint(
+        _ rows: [FeedComment], thenFirstPageOf target: CommentThreadEntity, serverTotal: Int?
+    ) async -> CommentRootsOutcome {
         guard entity == target else { return .skipped }
-        guard !rows.isEmpty else { return await fetchRootsPage(cursor: nil, for: target) }
-        absorb(rows)
-        return await fetchRootsPage(cursor: nil, for: target, dropping: Set(rows.map(\.id)))
+        if !rows.isEmpty { show(cached: rows) }
+        let outcome = await fetchRootsPage(cursor: nil, for: target).outcome
+        if outcome == .failed { offerTheRest(ifBeyond: serverTotal) }
+        return outcome
     }
 
-    /// The next (older) page — appended, deduplicated. An unknown pagination
-    /// asks for page 1; only a known end stops. A failure ends the pagination.
+    /// A served total only ever adds: a larger one offers the rest, a smaller one (an old card) proves no end, and a
+    /// notified comment is still looked for. An end that was read stays one, whatever the total counts besides.
+    private func offerTheRest(ifBeyond serverTotal: Int?) {
+        let wasReadToItsEnd = rootsHasMore == false && rootsNextCursor == nil && unconfirmedRoots.isEmpty
+        let isLarger = serverTotal.map { $0 > knownTotal } ?? false
+        guard rootsNextCursor != nil || (isLarger && !wasReadToItsEnd) else { return }
+        rootsHasMore = true
+    }
+
+    /// The next (older) page, in its place and deduplicated. An unknown
+    /// pagination starts from the first page, and a page that only brings back
+    /// what the cache already showed is followed by the next one: one press
+    /// adds rows, or reaches the end (#26661). A failure ends the pagination.
     @discardableResult
     func loadMoreRoots() async -> CommentRootsOutcome {
         let target = entity
         guard rootsInFlight != target, rootsHasMore != false else { return .skipped }
         rootsInFlight = target
         defer { if rootsInFlight == target { rootsInFlight = nil } }
-        let outcome = await fetchRootsPage(cursor: rootsNextCursor, for: target)
-        if outcome == .failed { rootsHasMore = false }
-        return outcome
+        for _ in 0..<CommentTargetHunter.defaultMaxPages {
+            let cursor = rootsNextCursor
+            let read = await fetchRootsPage(cursor: cursor, for: target)
+            if read.outcome == .failed { rootsHasMore = false }
+            guard read.outcome == .network, !read.addsRows, let next = rootsNextCursor, next != cursor else {
+                return read.outcome
+            }
+        }
+        return .network
     }
 
     /// The first page again, merged over what is shown (a socket reconnect).
@@ -94,44 +128,62 @@ extension CommentThreadViewModel {
         )
     }
 
-    /// Merges a page over the shown rows, keeping what only this device knows
-    /// (an optimistic send, a socket echo). `dropping`: stale cached rows the
-    /// page no longer serves (deleted meanwhile) do not survive it — unless
-    /// they are older than `reach`, the oldest row the page covers: those
-    /// belong to the next pages and stay after it.
-    private func absorb(_ comments: [FeedComment], dropping stale: Set<String> = [], reach: Date = .distantPast) {
-        let unserved = stale.subtracting(comments.map(\.id))
-        let kept = roots.filter { !unserved.contains($0.id) }
-        let beyond = roots.filter { unserved.contains($0.id) && $0.timestamp < reach }
-        roots = CommentSheetRules.mergeFetchedComments(current: kept, fetched: comments) + beyond
-        onRootsLoaded(comments)
+    /// Cached (or carried) rows over the shown ones: they wait for the page that will confirm them.
+    private func show(cached rows: [FeedComment]) {
+        unconfirmedRoots.formUnion(Set(rows.map(\.id)).subtracting(roots.map(\.id)))
+        roots = CommentSheetRules.inServedOrder(rows, over: roots)
+        onRootsLoaded(rows)
+    }
+
+    /// A served page over the shown rows. Read from the top it answers for every row known before it left; further
+    /// down, only for the cached rows nothing had confirmed: a row it covers without serving it is gone, whatever this
+    /// device alone knows (a send in flight, an echo that landed meanwhile) stays. Returns the rows still waiting.
+    private func land(_ page: [FeedComment], hasMore: Bool, answeringFor awaited: Set<String>) -> Set<String> {
+        let beyond = CommentSheetRules.beyondReach(
+            of: page, hasMore: hasMore, awaited: roots.filter { awaited.contains($0.id) })
+        let gone = awaited.subtracting(beyond).subtracting(page.map(\.id))
+        roots = CommentSheetRules.inServedOrder(page, over: roots.filter { !gone.contains($0.id) })
+        onRootsLoaded(page)
+        return beyond
+    }
+
+    /// Where the next page starts. The first page read again (a reconnect) over several served pages joins them: the
+    /// pagination stays at their end, and what is already shown is not asked twice. When it joins none of them, more
+    /// than a page arrived meanwhile: its own cursor fills the gap.
+    private func moveOn(to next: String?, after page: [FeedComment], beyond: Set<String>, confirmed: Set<String>) {
+        let wasPaged = rootsNextCursor != nil || rootsHasMore == false
+        let joins = page.contains { confirmed.contains($0.id) } && !beyond.isDisjoint(with: confirmed)
+        unconfirmedRoots = wasPaged && joins ? beyond.subtracting(confirmed) : beyond
+        rootsNextCursor = wasPaged && joins ? rootsNextCursor : next
+        rootsHasMore = rootsNextCursor != nil
     }
 
     @discardableResult
     private func fetchRootsPage(
-        cursor: String?, for target: CommentThreadEntity, dropping stale: Set<String> = []
-    ) async -> CommentRootsOutcome {
+        cursor: String?, for target: CommentThreadEntity
+    ) async -> (outcome: CommentRootsOutcome, addsRows: Bool) {
+        let known = Set(CommentSheetRules.persistableComments(roots).map(\.id))
+        let confirmed = cursor == nil ? known.subtracting(unconfirmedRoots) : []
         do {
             let response = try await postService.getComments(
                 postId: target.id, cursor: cursor, limit: target.rootsPageSize,
                 replies: CommentReplyPreviews.rowsPerRoot)
             let page = await mapped(response.data, parentId: nil)
             let previews = await servedReplyPreviews(in: response.data)
-            guard entity == target else { return .skipped }
+            guard entity == target else { return (.skipped, false) }
             let hasMore = response.pagination?.hasMore ?? false
-            absorb(page, dropping: stale,
-                   reach: hasMore ? page.map(\.timestamp).min() ?? .distantFuture : .distantPast)
-            rootsNextCursor = response.pagination?.nextCursor
-            rootsHasMore = hasMore
+            let next = response.pagination?.nextCursor.flatMap { hasMore && !$0.isEmpty ? $0 : nil }
+            let beyond = land(page, hasMore: hasMore, answeringFor: cursor == nil ? known : unconfirmedRoots)
+            moveOn(to: next, after: page, beyond: beyond, confirmed: confirmed)
             onRootsFetched(response.data)
             let adopted = adopt(previews)
             await store.save(target.rootsCacheKey, CommentSheetRules.persistableComments(roots))
             await persistReplyPreviews(adopted)
-            return .network
+            return (.network, page.contains { !known.contains($0.id) })
         } catch {
             // Une lecture annulée n'est pas une panne : elle ne dit rien et ne ferme pas la pagination.
-            guard !Task.isCancelled, !(error is CancellationError) else { return .skipped }
-            return entity == target ? .failed : .skipped
+            guard !Task.isCancelled, !(error is CancellationError) else { return (.skipped, false) }
+            return (entity == target ? .failed : .skipped, false)
         }
     }
 }

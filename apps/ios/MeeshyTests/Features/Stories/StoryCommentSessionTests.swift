@@ -47,6 +47,24 @@ final class StoryCommentSessionTests: XCTestCase {
         """)
     }
 
+    /// `numbers` as the gateway serves them, `c1` the newest; `cursor` leads to the rest, none closes the thread.
+    private static func numbered(_ numbers: ClosedRange<Int>, cursor: String? = nil) -> PaginatedAPIResponse<[APIPostComment]> {
+        let clock = ISO8601DateFormatter()
+        let data = numbers.map {
+            "{\"id\":\"c\($0)\",\"content\":\"c\",\"createdAt\":\"\(clock.string(from: row($0).timestamp))\","
+                + "\"author\":{\"id\":\"a1\",\"username\":\"alice\"}}"
+        }.joined(separator: ",")
+        let next = cursor.map { "\"\($0)\"" } ?? "null"
+        return JSONStub.decode("""
+        {"success":true,"data":[\(data)],"pagination":{"limit":50,"hasMore":\(cursor != nil),"nextCursor":\(next)},"error":null}
+        """)
+    }
+
+    private static func row(_ number: Int) -> FeedComment {
+        FeedComment(id: "c\(number)", author: "bob", authorId: "u2", content: "c",
+                    timestamp: Date(timeIntervalSince1970: 1_767_225_600 - Double(number) * 60))
+    }
+
     private func settle() async {
         for _ in 0..<20 { await Task.yield() }
         try? await Task.sleep(nanoseconds: 30_000_000)
@@ -153,6 +171,74 @@ final class StoryCommentSessionTests: XCTestCase {
 
         XCTAssertEqual(sut.count, 0)
         XCTAssertEqual(sut.reconciledCountPulse, 0)
+    }
+
+    // MARK: - The rest of the thread (#26661)
+
+    /// A kept page is the beginning of the thread, not its size: the served count stays, and the rail is not reopened.
+    func test_begin_aCacheOfOnePage_neverLowersTheServedCount() async {
+        let (sut, _, fakes) = makeSUT()
+        fakes.cached["post-s1"] = .fresh((1...50).map { Self.row($0) }, age: 1)
+
+        sut.begin(storyId: "s1", payloadCount: 120, viewing: { fakes.viewed })
+        await settle()
+
+        XCTAssertEqual(sut.count, 120)
+        XCTAssertEqual(sut.reconciledCountPulse, 0)
+    }
+
+    func test_loadRoots_freshCacheOfOnePage_offersTheRest_andTheNextPageAdds() async {
+        let (sut, mock, fakes) = makeSUT()
+        fakes.cached["post-s1"] = .fresh((1...50).map { Self.row($0) }, age: 1)
+        mock.getCommentsResultsQueue = [.success(Self.numbered(1...50, cursor: "k50")),
+                                        .success(Self.numbered(51...100, cursor: "k100"))]
+        sut.begin(storyId: "s1", payloadCount: 120, viewing: { fakes.viewed })
+        await settle()
+
+        sut.loadRoots()
+        await settle()
+        XCTAssertEqual(sut.thread.nextRootsPage, .offered)
+        XCTAssertEqual(sut.count, 120)
+        XCTAssertEqual(mock.getCommentsCallCount, 0, "a fresh cache still asks nothing")
+
+        await sut.loadMoreRoots()
+
+        XCTAssertEqual(sut.roots.map(\.id), (1...100).map { "c\($0)" })
+        XCTAssertEqual(mock.lastGetCommentsCursor, "k50")
+        XCTAssertEqual(sut.count, 120)
+    }
+
+    func test_loadMoreRoots_theLastPage_countsWhatWasRead_andLeavesNoButton() async {
+        let (sut, mock, fakes) = makeSUT()
+        mock.getCommentsResultsQueue = [.success(Self.numbered(1...50, cursor: "k50")), .success(Self.numbered(51...60))]
+        sut.begin(storyId: "s1", payloadCount: 63, viewing: { fakes.viewed })
+        sut.loadRoots()
+        await settle()
+        XCTAssertEqual(sut.thread.nextRootsPage, .offered)
+        XCTAssertEqual(sut.count, 63)
+
+        await sut.loadMoreRoots()
+
+        XCTAssertEqual(sut.count, 60)
+        XCTAssertEqual(sut.thread.nextRootsPage, .none)
+    }
+
+    /// The reader swiped while the page travelled: nothing of it lands in the next story.
+    func test_loadMoreRoots_theReaderMovedOn_changesNothing() async {
+        let (sut, mock, fakes) = makeSUT()
+        mock.getCommentsResultsQueue = [.success(Self.numbered(1...50, cursor: "k50")), .success(Self.numbered(51...60))]
+        sut.begin(storyId: "s1", payloadCount: 60, viewing: { fakes.viewed })
+        sut.loadRoots()
+        await settle()
+        mock.duringGetComments = {
+            fakes.viewed = "s2"
+            sut.begin(storyId: "s2", payloadCount: 4, viewing: { fakes.viewed })
+        }
+
+        await sut.loadMoreRoots()
+
+        XCTAssertEqual(sut.count, 4)
+        XCTAssertTrue(sut.roots.isEmpty)
     }
 
     // MARK: - Realtime

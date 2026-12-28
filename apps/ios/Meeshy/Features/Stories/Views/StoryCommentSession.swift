@@ -95,13 +95,16 @@ final class StoryCommentSession: ObservableObject {
     /// local comment cache answers first; only a count STILL at 0 is confirmed
     /// against the network, after a dwell, so a swipe-through never fetches
     /// (the O(N)-on-swipe regression of 2026-05-28). Only a real change pulses.
+    /// A kept list as long as a page may be only the beginning of the thread:
+    /// it raises the served count, it never lowers it (#26661).
     private func reconcileOpeningCount(storyId: String) async {
         let cached = await cachedComments("post-\(storyId)")
         guard isStillViewing(storyId) else { return }
         switch cached {
         case .fresh(let comments, _), .stale(let comments, _):
             let top = comments.filter { $0.parentId == nil }
-            settleOpeningCount(top.count + top.reduce(0) { $0 + $1.replies })
+            let total = top.count + top.reduce(0) { $0 + $1.replies }
+            settleOpeningCount(top.count < CommentThreadEntity.shortestRootsPage ? total : max(total, count))
             return
         case .expired, .empty:
             break
@@ -140,15 +143,16 @@ final class StoryCommentSession: ObservableObject {
     }
 
     /// Cache first, pages of 50, dropped once the viewer moved on; a fresh
-    /// network page also preloads the reply previews.
+    /// network page also preloads the reply previews. The count already known
+    /// tells a fresh cache whether there is more (#26661).
     private func loadRootsAsync() async {
         guard let thread = currentThread() else { return }
         thread.onRootsLoaded = likedSeeder
-        switch await thread.loadRoots() {
+        switch await thread.loadRoots(serverTotal: count) {
         case .cache:
-            count = thread.knownTotal
+            count = countedSoFar(in: thread)
         case .network:
-            count = thread.knownTotal
+            count = countedSoFar(in: thread)
             Task { await thread.preloadReplyPreviews() }
         case .failed:
             if !thread.roots.isEmpty { count = thread.knownTotal }
@@ -158,8 +162,23 @@ final class StoryCommentSession: ObservableObject {
         }
     }
 
+    /// The next (older) page, asked from the end of the list (#26661).
+    func loadMoreRoots() async {
+        guard let thread = currentThread() else { return }
+        thread.onRootsLoaded = likedSeeder
+        guard await thread.loadMoreRoots() == .network else { return }
+        count = countedSoFar(in: thread)
+        await thread.preloadReplyPreviews()
+    }
+
+    /// The rows in hand are the count once the thread is read to its end; until then they never lower the served one.
+    private func countedSoFar(in thread: CommentThreadViewModel) -> Int {
+        thread.rootsHasMore == true ? max(count, thread.knownTotal) : thread.knownTotal
+    }
+
     /// Bounded hunt of the notified comment (root or thread parent).
-    func huntTarget(_ anchors: Set<String>) async {
+    func huntTarget(_ ids: [String?]) async {
+        let anchors = Set(ids.compactMap { $0 })
         guard !anchors.isEmpty, let thread = currentThread() else { return }
         thread.onRootsLoaded = likedSeeder
         await thread.loadRootsUntilPresent(anchors)

@@ -261,13 +261,14 @@ class PostDetailViewModel: ObservableObject {
     }
 
     /// `carried` : les commentaires que la carte portait déjà, montrés d'emblée quand rien n'est en cache (#26655).
-    func loadComments(_ postId: String, carried: [FeedComment] = []) async {
-        await outlivingItsView { await self.readComments(postId, carried: carried) }
+    /// `serverTotal` : le compte servi avec le post, qui dit s'il y a une suite quand le cache suffit (#26661).
+    func loadComments(_ postId: String, carried: [FeedComment] = [], serverTotal: Int? = nil) async {
+        await outlivingItsView { await self.readComments(postId, carried: carried, serverTotal: serverTotal) }
     }
 
-    private func readComments(_ postId: String, carried: [FeedComment]) async {
+    private func readComments(_ postId: String, carried: [FeedComment], serverTotal: Int?) async {
         guard !ClientMutationId.isValid(postId) else { return }
-        let outcome = await onThread(postId).loadRoots(carried: carried)
+        let outcome = await onThread(postId).loadRoots(serverTotal: serverTotal, carried: carried)
         guard outcome != .skipped else { return }
         if outcome == .failed { warnIfNoComments() }
         schedulePreloadReplyPreviews(postId: postId)
