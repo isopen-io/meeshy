@@ -2,7 +2,7 @@ import {
   broadcastReadStatus,
   type ReadStatusBroadcastDeps,
 } from '../../socketio/broadcastReadStatus';
-import { oweReceipt } from '../../socketio/owedReceipts';
+import { writingReceipt } from '../../socketio/owedReceipts';
 import { RECEIPTS_MAX_WRITE_MESSAGE_IDS } from './receiptLimits';
 
 /**
@@ -40,7 +40,7 @@ export async function announceSenderBacklogRead(params: {
   if (!params.depsProvider || params.frozenCount <= 0) return;
   const deps = params.depsProvider();
 
-  const frozen = await deps.prisma.messageStatusEntry.findMany({
+  const frozen = await writingReceipt(params, params.frozenSince, () => deps.prisma.messageStatusEntry.findMany({
     where: {
       participantId: params.participantId,
       conversationId: params.conversationId,
@@ -48,10 +48,7 @@ export async function announceSenderBacklogRead(params: {
     },
     select: { messageId: true },
     take: RECEIPTS_MAX_WRITE_MESSAGE_IDS,
-  }).catch((error: unknown) => {
-    oweReceipt(params, 'failed', params.frozenSince);
-    throw error;
-  });
+  }));
   if (frozen.length === 0) return;
 
   await broadcastReadStatus(deps, {

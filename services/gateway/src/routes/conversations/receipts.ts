@@ -77,7 +77,8 @@ import {
   type ReceiptReader,
   type ReceiptContext,
 } from './receipts-contracts';
-import { announceReceipt, writingReceipt } from './receipts-announcement';
+import { announceReceipt } from './receipts-announcement';
+import { writingReceipt } from '../../socketio/owedReceipts';
 import {
   served,
   FAILURES,
