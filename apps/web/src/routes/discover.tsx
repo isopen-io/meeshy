@@ -46,6 +46,7 @@ import {
   personNameOf,
   relationshipIndexOf,
   relationshipOf,
+  staysSuggested,
   type FriendsView,
 } from '@/lib/discover/view';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
@@ -381,7 +382,7 @@ export default function DiscoverScreen() {
     () =>
       suggestions.flatMap((suggestion) => {
         const relationship = relationshipOf(index, suggestion.id);
-        if (relationship.kind !== 'none' && relationship.kind !== 'pendingSent') return [];
+        if (!staysSuggested(relationship)) return [];
         const reason = primaryReasonOf(suggestion.reasons);
         return [{ person: personOfSuggestion(suggestion), look: suggestion, relationship, reason: reason === null ? null : suggestionReasonLabel(language, reason) }];
       }),

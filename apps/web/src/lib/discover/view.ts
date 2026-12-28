@@ -89,6 +89,12 @@ export function relationshipOf(index: RelationshipIndex, userId: string): Relati
   return { kind: 'none' };
 }
 
+/**
+ * QUI RESTE PROPOSÉ (iso `FriendSuggestionStrip.cards` Android) — une demande envoyée garde sa carte, « En attente » ;
+ * une personne devenue amie, bloquée, ou qui a écrit la première quitte les suggestions.
+ */
+export const staysSuggested = ({ kind }: Relationship): boolean => kind === 'none' || kind === 'pendingSent';
+
 /** Le nom de PROFIL : nom affiché, sinon identifiant, sinon rien. */
 export function profileNameOf(person: PersonSummary | null): string | null {
   if (person === null) return null;
