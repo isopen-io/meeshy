@@ -8,20 +8,13 @@ import { wholeReadOf } from './whole-reads';
 
 /**
  * **QUAND ROUVRIR UNE PUBLICATION LA RELIT** (#26655) — la carte d'une liste ne suffit pas : ni ses mentions silencieuses,
- * ni les compteurs d'un auteur qu'on ne suit pas, ni son retrait ne s'y disent. La fiche et le fil de commentaires se
- * relisent donc à l'ouverture, SAUF s'ils viennent d'être lus par leur propre route. L'instant est celui de la LECTURE
- * (`noteWholeRead`) : `dataUpdatedAt` avance à chaque cœur posé sur la carte.
+ * ni les compteurs d'un auteur qu'on ne suit pas, ni son retrait ne s'y disent. La fiche (`publication-reads.ts`) et le fil
+ * de commentaires se relisent donc à l'ouverture, SAUF s'ils viennent d'être lus par leur propre route. L'instant est celui
+ * de la LECTURE : `dataUpdatedAt` avance à chaque cœur posé sur la carte.
  */
-export const REOPENED_POST_MS = 60_000;
 
 /** Sans la salle de la publication, un commentaire peut arriver sans se dire : le délai de l'application. */
 export const COMMENTS_STALE_MS = 30_000;
-
-/** La fiche : fraîche une minute après SA lecture, tant que le temps réel est connecté. */
-export const reopenedPostStaleTime =
-  (queryClient: QueryClient, now: () => number = Date.now) =>
-  (query: object): number =>
-    realtimeHolds(queryClient) && now() - (wholeReadOf(query) ?? Number.NEGATIVE_INFINITY) < REOPENED_POST_MS ? Number.POSITIVE_INFINITY : 0;
 
 const readUnder = new WeakMap<object, PublicationRoomSpan>();
 

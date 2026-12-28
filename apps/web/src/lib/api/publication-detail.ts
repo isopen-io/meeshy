@@ -1,4 +1,5 @@
 import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
+import type { QueryClient } from '@tanstack/react-query';
 
 import { holdViewerPoints } from '@/lib/feed/viewer-points';
 
@@ -6,7 +7,7 @@ import { unwrap } from './client';
 import type { DataSource } from './config';
 import { CANVAS_CAPS_HEADERS, type FeedPost } from './feed-pages';
 import type { ApiResult, HttpTransport } from './http';
-import { noteWholeRead } from './whole-reads';
+import { readsPublication } from './publication-reads';
 
 /**
  * LE PORT DU DÉTAIL D'UNE PUBLICATION (#6278) — `GET posts.byPostId`
@@ -72,8 +73,8 @@ export async function loadPost(
  * (`query.ts`) repose la sienne APRÈS avoir répandu cette fabrique —
  * cache-first par `initialData` (la carte de n'importe quelle caisse du
  * registre, datée de sa caisse — `cachedCardSeed`, #7384), relue en fond sauf
- * si la fiche vient de l'être par cette route (`publication-freshness.ts`,
- * #26655) : le `persister` note l'instant de la lecture. La valeur ci-dessous
+ * si la fiche vient de l'être par cette route (`publication-reads.ts`,
+ * #26655) : le `persister` note la lecture. La valeur ci-dessous
  * gouverne donc la GRAINE des Réels (`routes/reels.tsx`, qui
  * ne repose rien : une graine amorcée d'une caisse de moins de cinq minutes
  * n'est pas relue), et tout consommateur à venir.
@@ -86,11 +87,7 @@ export function postQueryOptions(deps: PublicationDeps & { readonly postId: stri
     structuralSharing: holdViewerPoints,
     staleTime: PUBLICATION_STALE_TIME,
     queryFn: ({ signal }: { readonly signal: AbortSignal }) => loadPost({ ...deps, signal }).then(unwrap),
-    persister: async <TContext>(read: (context: TContext) => FeedPost | Promise<FeedPost>, context: TContext, query: object): Promise<FeedPost> => {
-      const startedAt = now();
-      const post = await read(context);
-      noteWholeRead(query, startedAt);
-      return post;
-    },
+    persister: <TContext extends { readonly client: QueryClient }>(read: (context: TContext) => FeedPost | Promise<FeedPost>, context: TContext, query: object): Promise<FeedPost> =>
+      readsPublication(context.client, query, now, () => read(context)),
   };
 }

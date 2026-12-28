@@ -4,11 +4,14 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { cachedCardSeed, updateCardPost } from './card-caches';
 import { FEED_QUERY_KEY } from './feed';
 import type { HttpRequest, HttpTransport } from './http';
+import { applyPostUpdated } from './feed-realtime';
 import { commentsInfiniteOptions, flattenCommentPages, type CommentInfiniteData } from './publication-comments';
 import { postQueryOptions } from './publication-detail';
-import { COMMENTS_STALE_MS, REOPENED_POST_MS, commentsSeedOf, commentsStaleTime, reopenedPostStaleTime } from './publication-freshness';
+import { COMMENTS_STALE_MS, commentsSeedOf, commentsStaleTime } from './publication-freshness';
+import { REOPENED_POST_MS, reopenedPostStaleTime } from './publication-reads';
 import { acquirePublicationRoom, bindPublicationRoomTransport, type PublicationRoomBinding } from './publication-rooms';
 import { LIVE_NET_MS, installReturnAuthority } from './return-rereads';
+import { sessionStore } from './session';
 
 /**
  * **ROUVRIR UNE PUBLICATION** (#26655, `web-fil-09` et `26655-p4`) — la carte d'une liste se relit toujours ; ce que
@@ -26,23 +29,30 @@ beforeEach(() => {
 afterEach(() => {
   closings.splice(0).forEach((close) => close());
   binding.detach();
+  sessionStore.setState({ session: signedOut });
 });
+
+const signedOut = sessionStore.getState().session;
+const signIn = (id: string, systemLanguage: string): void =>
+  sessionStore.setState({ session: { status: 'authenticated', user: { id, systemLanguage } } as never });
 
 function reader() {
   const clock = { at: NOW };
   const now = () => clock.at;
-  const socket = { live: true };
+  const socket = { live: true, span: {} };
+  const answer: { extra: Record<string, unknown>; during?: () => void } = { extra: {} };
   const asked: string[] = [];
   const transport = {
     request: async ({ path }: HttpRequest) => {
       asked.push(path.split('?')[0]?.replace('/api/v1', '') ?? '');
+      answer.during?.();
       return path.includes('/comments')
         ? { ok: true, data: [comment('c4', 4), comment('c3', 3), comment('c2', 2), comment('c1', 1)], pagination: { limit: 20, hasMore: false, nextCursor: null } }
-        : { ok: true, data: { ...CARD, content: 'fiche' } };
+        : { ok: true, data: { ...CARD, content: 'fiche', ...answer.extra } };
     },
   } as unknown as HttpTransport;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: 30_000 } } });
-  closings.push(installReturnAuthority({ queryClient: client, holds: () => socket.live, rereads: () => undefined }), () => client.clear());
+  closings.push(installReturnAuthority({ queryClient: client, holds: () => socket.live, span: () => socket.span, rereads: () => undefined }), () => client.clear());
   client.setQueryData(FEED_QUERY_KEY, {
     pages: [{ posts: [{ ...CARD, comments: [comment('c1', 1), comment('c3', 3)] }], pagination: { limit: 20, hasMore: false, nextCursor: null } }],
     pageParams: [undefined],
@@ -73,7 +83,7 @@ function reader() {
     seen.close();
     return seen;
   };
-  return { clock, socket, asked, client, openPost, openComments, visitComments };
+  return { clock, socket, answer, asked, client, openPost, openComments, visitComments };
 }
 
 describe('la fiche d’une publication', () => {
@@ -83,15 +93,69 @@ describe('la fiche d’une publication', () => {
     expect(o.asked).toEqual(['/posts/p1']);
   });
 
-  test('rouverte à trente secondes, socket connecté : aucune lecture ; passé la minute, une', async () => {
+  test('rouverte dans les cinq minutes, socket connecté sans coupure : aucune lecture ; au-delà, une', async () => {
     const o = reader();
     await o.openPost();
-    o.clock.at += 30_000;
+    o.clock.at = NOW + 5 * 60_000 - 1;
     expect(await o.openPost()).toBe('fiche');
     expect(o.asked).toHaveLength(1);
-    o.clock.at = NOW + REOPENED_POST_MS;
+    o.clock.at = NOW + 5 * 60_000;
     await o.openPost();
     expect(o.asked).toHaveLength(2);
+  });
+
+  const updated = { post: { ...CARD, content: 'corrigée' } };
+  const cancels: readonly (readonly [string, (o: ReturnType<typeof reader>) => void])[] = [
+    ['une coupure suivie d’un retour', (o) => void (o.socket.span = {})],
+    ['une modification reçue en direct', (o) => applyPostUpdated(o.client, updated)],
+    ['un changement de langues', () => signIn('u1', 'es')],
+    ['un changement de compte', () => signIn('u2', 'fr')],
+  ];
+  for (const [why, happens] of cancels) {
+    test(`${why} depuis la lecture : relue, puis tenue de nouveau`, async () => {
+      signIn('u1', 'fr');
+      const o = reader();
+      await o.openPost();
+      happens(o);
+      await o.openPost();
+      expect(o.asked).toHaveLength(2);
+      await o.openPost();
+      expect(o.asked).toHaveLength(2);
+    });
+
+    test(`${why} pendant la lecture : cette lecture ne dispense pas de la suivante`, async () => {
+      signIn('u1', 'fr');
+      const o = reader();
+      o.answer.during = () => happens(o);
+      await o.openPost();
+      delete o.answer.during;
+      await o.openPost();
+      expect(o.asked).toHaveLength(2);
+    });
+  }
+
+  for (const extra of [
+    { referenceAccess: 'granted' },
+    { copiesEphemeralSource: true },
+    { expiresAt: '2026-12-28T20:00:00Z' },
+    { media: [{ id: 'm1', fileUrl: '/m1', isViewOnce: true }] },
+    { repostOf: { id: 'p0', expiresAt: '2026-12-28T20:00:00Z' } },
+  ]) {
+    test(`protégée ou éphémère (${JSON.stringify(extra)}) : relue à chaque ouverture`, async () => {
+      const o = reader();
+      o.answer.extra = extra;
+      await o.openPost();
+      await o.openPost();
+      expect(o.asked).toHaveLength(2);
+    });
+  }
+
+  test('le verdict de référence ordinaire ne protège rien', async () => {
+    const o = reader();
+    o.answer.extra = { referenceAccess: 'none', expiresAt: null };
+    await o.openPost();
+    await o.openPost();
+    expect(o.asked).toHaveLength(1);
   });
 
   test('un cœur posé sur la carte ne rajeunit pas la lecture', async () => {

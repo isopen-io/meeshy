@@ -8,7 +8,7 @@ import { FEED_QUERY_KEY } from './feed';
 import { RETURN_NET_MS } from './live-coverage';
 import { NOTIFICATION_COUNTS_QUERY_KEY } from './notifications';
 import { createAppQueryClient } from './query-client';
-import { LIVE_NET_MS, reconnectionRelaunches } from './return-rereads';
+import { LIVE_NET_MS, liveSpanOf, reconnectionRelaunches } from './return-rereads';
 
 /**
  * **REVENIR NE DÉCLENCHE QU'UNE VAGUE DE RELECTURES** (#26647) — mesuré sur
@@ -259,5 +259,20 @@ describe('ce que la reconnexion promet de relire (#26657)', () => {
     const list = app.queryClient.getQueryCache().find({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
     list?.setState({ fetchMeta: { fetchMore: { direction: 'forward' } } });
     expect(promised(app)).toEqual([false, true, true, false, false]);
+  });
+});
+
+describe('ce qui s’est lu sous une connexion (#26655)', () => {
+  test('elle est la même tant que rien ne la coupe ; une coupure en ouvre une autre', async () => {
+    const app = await openedApp({ connected: true });
+    const first = liveSpanOf(app.queryClient);
+    expect(first).toBeDefined();
+    await app.after(LIVE_NET_MS);
+    expect(liveSpanOf(app.queryClient)).toBe(first);
+    app.drop();
+    expect(liveSpanOf(app.queryClient)).toBeUndefined();
+    app.authenticate();
+    expect(liveSpanOf(app.queryClient)).toBeDefined();
+    expect(liveSpanOf(app.queryClient)).not.toBe(first);
   });
 });

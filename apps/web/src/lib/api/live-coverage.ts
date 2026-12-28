@@ -57,6 +57,7 @@ export function bindLiveCoverage(params: {
   let authenticatedOnce = false;
   let status: 'live' | 'awaited' | 'down' = 'down';
   let cut = false;
+  let span: object = {};
   let net: { readonly handle: unknown; readonly rereads: boolean } | null = null;
 
   const outlived = ({ state }: ReturningQuery): boolean => state.isInvalidated || now() - state.dataUpdatedAt > LIVE_NET_MS;
@@ -85,6 +86,7 @@ export function bindLiveCoverage(params: {
   const uninstall = installReturnAuthority({
     queryClient,
     holds: () => status === 'live',
+    span: () => span,
     rereads: (query) => {
       if (!isAmong(families, query)) return undefined;
       if (status === 'down') return true;
@@ -101,6 +103,7 @@ export function bindLiveCoverage(params: {
     disarm();
     cut = false;
     authenticatedOnce = true;
+    span = {};
     status = 'live';
   };
   /* Une coupure peut précéder la PREMIÈRE authentification : ce que la page a lu avant elle ne dispense de rien (#26652). */

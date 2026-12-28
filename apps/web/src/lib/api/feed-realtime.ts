@@ -9,6 +9,8 @@ import { applyServedCommentSetting } from './comment-settings';
 import { FEED_QUERY_KEY } from './feed';
 import { bumpNewPostCount } from './feed-new-count';
 import type { FeedInfiniteData, FeedPost } from './feed-pages';
+import { postQueryKey } from './publication-detail';
+import { forgetPublicationRead } from './publication-reads';
 import { STORY_FEED_QUERY_KEY, STORY_TRAY_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from './stories';
 import { storyTextTranslationsOf, withStoryTextObjectTranslations } from '@/lib/stories/text-object-translations';
 import { mergedTranslations, nonEmpty, translationDeliveryOf, type TranslationDelivery } from './translation-delivery';
@@ -153,11 +155,13 @@ const communityTabOf = (payload: unknown): QueryKey | null => {
  * `ProfileUserPostsList.swift`, qui écoute `postUpdated`) — la même
  * publication ne peut pas porter deux textes selon l'écran qui la montre.
  * Jamais le fil GELÉ des Réels, qu'iOS ne câble pas sur `postUpdated`.
+ * La diffusion ne porte pas tout ce que la fiche sert (les mentions silencieuses) : rouverte, la publication se relit (#26655).
  */
 export function applyPostUpdated(queryClient: QueryClient, payload: unknown): void {
   const incoming = postOf(payload);
   if (incoming === null) return;
 
+  forgetPublicationRead(queryClient, postQueryKey(incoming.id));
   replaceCardContent(queryClient, incoming.id, (held) => mergeServedPost(incoming, held));
   /* LE RÉGLAGE DES COMMENTAIRES (#16541) n'est pas un contenu neuf : il atteint aussi le fil gelé des Réels et les stories. */
   applyServedCommentSetting(queryClient, incoming);

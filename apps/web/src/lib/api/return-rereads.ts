@@ -24,6 +24,8 @@ export type ReturnAuthority = {
   readonly queryClient: QueryClient;
   /** La connexion est tenue : ce que ses évènements disent est à jour. */
   readonly holds: () => boolean;
+  /** LA connexion en cours, renouvelée à chaque retour d'une coupure (#26655). Absente : l'autorité n'en a connu qu'une. */
+  readonly span?: () => object;
   /** `undefined` : cette requête ne relève pas de cette autorité. */
   readonly rereads: (query: ReturningQuery) => boolean | undefined;
   /** La connexion est coupée et son retour relira cette requête (#26657). Absent : elle ne s'y engage pour aucune. */
@@ -47,7 +49,13 @@ export function rereadsOnReturn(query: ReturningQuery): boolean {
 
 /** Le temps réel qui écrit dans ce cache est connecté : ce qu'il pousse n'a pas à se sonder. */
 export const realtimeHolds = (queryClient: QueryClient): boolean =>
-  [...authorities].some((authority) => authority.queryClient === queryClient && authority.holds());
+  liveSpanOf(queryClient) !== undefined;
+
+/** Ce qui s'est lu sous elle n'a manqué aucun évènement tant qu'elle est rendue ; `undefined` : aucune connexion ne tient. */
+export const liveSpanOf = (queryClient: QueryClient): object | undefined => {
+  const holder = [...authorities].find((authority) => authority.queryClient === queryClient && authority.holds());
+  return holder?.span?.() ?? holder;
+};
 
 /**
  * La fraîcheur d'une famille que les évènements tiennent : connecté, monter un écran de plus ne la relit pas avant le
