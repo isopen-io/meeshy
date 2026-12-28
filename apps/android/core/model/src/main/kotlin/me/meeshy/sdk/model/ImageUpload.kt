@@ -107,11 +107,14 @@ object AvatarBannerApply {
         }
 
     /**
-     * [served], the answer to a read that left while the identity was [atDeparture]: an image changed since on the
-     * [held] identity stays, because that answer cannot know about it.
+     * [served], the answer to a read that left while the identity was [atDeparture]: an image painted since on the [held]
+     * identity stays, because that answer cannot know about it. A paint never moves [MeeshyUser.updatedAt]; an identity
+     * the gateway has served since does, and [ProfileSnapshot.mergingServerUser] has then told which of the two images is
+     * the newer.
      */
-    fun keepingImagesChangedSince(atDeparture: MeeshyUser?, held: MeeshyUser?, served: MeeshyUser): MeeshyUser {
+    fun keepingImagesPaintedSince(atDeparture: MeeshyUser?, held: MeeshyUser?, served: MeeshyUser): MeeshyUser {
         if (atDeparture == null || held == null || held.id != served.id) return served
+        if (held.updatedAt != atDeparture.updatedAt) return served
         return ImageUploadTarget.entries.fold(served) { user, target ->
             val image = imageOf(held, target)
             if (image == imageOf(atDeparture, target)) user else apply(user, target, image)

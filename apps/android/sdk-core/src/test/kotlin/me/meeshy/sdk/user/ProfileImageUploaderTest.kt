@@ -18,8 +18,10 @@ import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.UpdateProfileRequest
 import me.meeshy.sdk.model.UploadedMedia
 import me.meeshy.sdk.model.auth.SessionOrigin
+import me.meeshy.sdk.model.profile.ProfileUpdatedEvent
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.InMemoryTokenStore
+import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.SessionTransitionFlags
 import me.meeshy.sdk.net.api.AuthApi
@@ -60,6 +62,7 @@ class ProfileImageUploaderTest {
         const val BEFORE = "https://cdn.example/before.jpg"
         const val SENT = "https://cdn.example/sent.jpg"
         const val ELSEWHERE = "https://cdn.example/elsewhere.jpg"
+        const val LATEST = "https://cdn.example/latest.jpg"
         const val PROVEN_AT = "2026-12-27T10:00:00.000Z"
 
         fun user(
@@ -99,6 +102,41 @@ class ProfileImageUploaderTest {
         rig.confirmation.complete(NetworkResult.Success(served))
         assertThat(outcome.await()).isEqualTo(ProfileImageUploadOutcome.Applied(SENT))
         assertThat(rig.user).isEqualTo(served)
+    }
+
+    @Test
+    fun `une photo confirmee reste en place quand une lecture partie avant elle repond ensuite`() = runTest {
+        val rig = Rig()
+        val outcome = async { rig.uploader.upload(ImageUploadTarget.AVATAR, photo()) }
+        advanceUntilIdle()
+        launch { rig.session.refresh() }
+        advanceUntilIdle()
+        rig.confirmation.complete(NetworkResult.Success(user(avatar = SENT, updatedAt = "2026-12-27T10:00:05.000Z")))
+        outcome.await()
+
+        rig.accountRead.complete(user())
+        advanceUntilIdle()
+
+        assertThat(rig.user?.avatar).isEqualTo(SENT)
+    }
+
+    @Test
+    fun `une photo recue d'un autre appareil pendant la lecture cede a la plus recente que celle-ci rapporte`() = runTest {
+        val rig = Rig()
+        launch { rig.session.refresh() }
+        advanceUntilIdle()
+        val changedElsewhere = MeeshyApi.json.decodeFromString<ProfileUpdatedEvent>(
+            """{"userId":"u1","updatedAt":"2026-12-27T10:00:05.000Z","profile":{"systemLanguage":"fr","regionalLanguage":null,
+            "customDestinationLanguage":null,"displayName":null,"firstName":null,"lastName":null,"username":"ana",
+            "avatar":"$ELSEWHERE","banner":null}}""",
+        )
+        assertThat(rig.session.applyOwnProfile(changedElsewhere)).isTrue()
+        assertThat(rig.user?.avatar).isEqualTo(ELSEWHERE)
+
+        rig.accountRead.complete(user(avatar = LATEST, updatedAt = "2026-12-27T10:00:09.000Z"))
+        advanceUntilIdle()
+
+        assertThat(rig.user?.avatar).isEqualTo(LATEST)
     }
 
     @Test

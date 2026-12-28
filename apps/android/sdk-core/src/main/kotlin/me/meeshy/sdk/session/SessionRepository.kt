@@ -216,7 +216,8 @@ class SessionRepository @Inject constructor(
      * re-applied on top — a restart before confirmation never loses an edit.
      *
      * Deux lectures peuvent se croiser : la dernière PARTIE gagne, quel que soit l'ordre d'arrivée, et elle seule tient
-     * la fenêtre de [revalidateIfStale]. Une photo ou une bannière changée depuis le départ de la lecture reste en place.
+     * la fenêtre de [revalidateIfStale]. Une photo ou une bannière peinte depuis le départ de la lecture reste en place,
+     * sauf si la passerelle en a servi une depuis : la plus récente des deux gagne alors.
      */
     suspend fun refresh() {
         val generation = transition.generation
@@ -241,7 +242,7 @@ class SessionRepository @Inject constructor(
                         val held = _currentUser.value
                         val merged = ProfileSnapshot.mergingServerUser(server, held)
                         _currentUser.value = ProfileGuard.fold(
-                            AvatarBannerApply.keepingImagesChangedSince(atDeparture, held, merged),
+                            AvatarBannerApply.keepingImagesPaintedSince(atDeparture, held, merged),
                             pending,
                         )
                     }

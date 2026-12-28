@@ -70,15 +70,24 @@ class AvatarBannerApplyTest {
     }
 
     @Test
-    fun aReadThatLeftBeforeAnImageChangedKeepsThatImageAndAppliesTheRest() {
+    fun aReadThatLeftBeforeAnImageWasPaintedKeepsThatImageAndAppliesTheRest() {
         val held = AvatarBannerApply.apply(user(), ImageUploadTarget.AVATAR, "just-picked")
         val served = user().copy(firstName = "Alicia", banner = "banner-from-another-device")
 
-        val result = AvatarBannerApply.keepingImagesChangedSince(atDeparture = user(), held = held, served = served)
+        val result = AvatarBannerApply.keepingImagesPaintedSince(atDeparture = user(), held = held, served = served)
 
         assertThat(result.avatar).isEqualTo("just-picked")
         assertThat(result.banner).isEqualTo("banner-from-another-device")
         assertThat(result.firstName).isEqualTo("Alicia")
+    }
+
+    @Test
+    fun anImageTheGatewayServedSinceTheDepartureGivesWayToTheAnswer() {
+        val atDeparture = user().copy(updatedAt = "2026-12-15T00:00:00.000Z")
+        val held = atDeparture.copy(avatar = "served-during-the-read", updatedAt = "2026-12-27T10:00:05.000Z")
+        val served = atDeparture.copy(avatar = "served-by-the-read", updatedAt = "2026-12-27T10:00:09.000Z")
+
+        assertThat(AvatarBannerApply.keepingImagesPaintedSince(atDeparture, held, served)).isEqualTo(served)
     }
 
     @Test
@@ -87,8 +96,8 @@ class AvatarBannerApplyTest {
         val served = user().copy(avatar = "served-avatar")
         val other = served.copy(id = "u2")
 
-        assertThat(AvatarBannerApply.keepingImagesChangedSince(null, held, served)).isEqualTo(served)
-        assertThat(AvatarBannerApply.keepingImagesChangedSince(user(), null, served)).isEqualTo(served)
-        assertThat(AvatarBannerApply.keepingImagesChangedSince(user(), held, other)).isEqualTo(other)
+        assertThat(AvatarBannerApply.keepingImagesPaintedSince(null, held, served)).isEqualTo(served)
+        assertThat(AvatarBannerApply.keepingImagesPaintedSince(user(), null, served)).isEqualTo(served)
+        assertThat(AvatarBannerApply.keepingImagesPaintedSince(user(), held, other)).isEqualTo(other)
     }
 }
