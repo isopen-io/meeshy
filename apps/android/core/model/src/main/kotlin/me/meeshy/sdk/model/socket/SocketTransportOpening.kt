@@ -21,8 +21,9 @@ public enum class SocketTransportMode {
  * repart directement en WebSocket.
  *
  * Un échec n'accuse le WebSocket que si le réseau était là du début à la fin : hors ligne, ou quand le Wi-Fi laisse la
- * place au cellulaire pendant l'ouverture, il ne dit rien de lui. « Là » veut dire « une interface porte le trafic », pas
- * « Android l'a validé » : un pare-feu qui bloque la validation est justement de ceux qui bloquent le WebSocket.
+ * place au cellulaire pendant l'ouverture, il ne dit rien de lui. « Là » veut dire « un réseau porte le trafic, VPN
+ * compris », pas « Android l'a validé » : un pare-feu qui bloque la validation est justement de ceux qui bloquent le
+ * WebSocket.
  */
 public data class SocketTransportOpening(private val blockedOn: Set<ConnectionType> = emptySet()) {
 
@@ -30,11 +31,15 @@ public data class SocketTransportOpening(private val blockedOn: Set<ConnectionTy
         if (path.connectionType in blockedOn) SocketTransportMode.POLLING_FIRST else SocketTransportMode.WEB_SOCKET
 
     public fun webSocketUnanswered(openedOn: NetworkPathSnapshot, now: NetworkPathSnapshot): SocketTransportOpening =
-        if (now.isAbsent() || openedOn.connectionType != now.connectionType) this else copy(blockedOn = blockedOn + now.connectionType)
+        if (openedOn.isAbsent() || now.isAbsent() || openedOn.connectionType != now.connectionType) {
+            this
+        } else {
+            copy(blockedOn = blockedOn + now.connectionType)
+        }
 
     public fun webSocketOpened(path: NetworkPathSnapshot): SocketTransportOpening = copy(blockedOn = blockedOn - path.connectionType)
 
-    private fun NetworkPathSnapshot.isAbsent(): Boolean = !isSatisfied && connectionType == ConnectionType.UNKNOWN
+    private fun NetworkPathSnapshot.isAbsent(): Boolean = !reachesInternet && connectionType == ConnectionType.UNKNOWN
 
     public companion object {
         /** Le temps laissé à un WebSocket pour s'ouvrir (`SocketTransportOpening.handshakeGrace`, iOS). */

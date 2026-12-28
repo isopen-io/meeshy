@@ -34,6 +34,11 @@ public data class NetworkPathSnapshot(
     val usesWifi: Boolean = false,
     val usesCellular: Boolean = false,
     val usesWired: Boolean = false,
+    /**
+     * A network with a way out carries the traffic, validated or not, whatever its transport: a VPN or a Bluetooth
+     * tether reports none of the three above, and [connectionType] alone cannot tell it from no network at all.
+     */
+    val reachesInternet: Boolean = isSatisfied,
 ) {
     /** Which interface carries the traffic — wifi first, then cellular, then wired. */
     public val connectionType: ConnectionType
@@ -88,6 +93,7 @@ public data class NetworkPathSnapshot(
             usesWifi = hasWifi,
             usesCellular = hasCellular,
             usesWired = hasEthernet,
+            reachesInternet = hasInternet,
         )
     }
 }

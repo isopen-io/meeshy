@@ -70,6 +70,23 @@ class SocketTransportOpeningTest {
         assertThat(after.mode(unvalidated)).isEqualTo(SocketTransportMode.POLLING_FIRST)
     }
 
+    /** Un VPN ou un partage Bluetooth, qu'Android ne valide pas : ni Wi-Fi, ni cellulaire, ni câble, mais un réseau. */
+    @Test
+    fun `un reseau sans interface connue et non valide compte comme un reseau`() {
+        val vpn = NetworkPathSnapshot.fromCapabilityFlags(
+            hasInternet = true,
+            isValidated = false,
+            isNotMetered = true,
+            hasWifi = false,
+            hasCellular = false,
+            hasEthernet = false,
+        )
+
+        assertThat(fresh.webSocketUnanswered(openedOn = vpn, now = vpn).mode(vpn)).isEqualTo(SocketTransportMode.POLLING_FIRST)
+        assertThat(fresh.webSocketUnanswered(openedOn = vpn, now = NetworkPathSnapshot.OFFLINE)).isEqualTo(fresh)
+        assertThat(fresh.webSocketUnanswered(openedOn = NetworkPathSnapshot.OFFLINE, now = vpn)).isEqualTo(fresh)
+    }
+
     @Test
     fun `le delai laisse au WebSocket est celui d'iOS`() {
         assertThat(SocketTransportOpening.HANDSHAKE_GRACE_MS).isEqualTo(6_000L)
