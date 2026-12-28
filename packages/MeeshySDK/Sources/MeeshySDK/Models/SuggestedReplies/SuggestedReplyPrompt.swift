@@ -28,13 +28,20 @@ public enum SuggestedReplyPrompt {
     }
 
     /// Une ligne par entrée ; un saut de ligne ou un délimiteur dans un texte ne ferme rien.
+    /// Mes exemples de ton (D11, #26783) précèdent la conversation dans leur propre bloc.
     public static func prompt(context: SuggestedReplyContext, replyLanguage: String) -> String {
         let conversation = context.entries
             .map { "\($0.speaker): \(line($0.text))" }
             .joined(separator: "\n")
-        return SuggestedReplyCatalog.promptTemplate
+        return styleBlock(context.styleExamples) + SuggestedReplyCatalog.promptTemplate
             .replacingFirst("{LANGUAGE}", with: languageName(replyLanguage))
             .replacingFirst("{CONVERSATION}", with: conversation)
+    }
+
+    private static func styleBlock(_ examples: [String]) -> String {
+        guard !examples.isEmpty else { return "" }
+        let lines = examples.map { "- \(line($0))" }.joined(separator: "\n")
+        return SuggestedReplyCatalog.styleTemplate.replacingFirst("{STYLE}", with: lines) + "\n"
     }
 
     /// Les propositions d'une réponse TEXTE d'un modèle : le premier objet JSON qu'elle
