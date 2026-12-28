@@ -19,6 +19,7 @@ import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLPeerUnverifiedException
 
 /**
@@ -44,8 +45,12 @@ class SharedClientPinningTest {
     private fun policy(current: Set<String>, backup: Set<String> = emptySet(), expiresAt: Long = Long.MAX_VALUE) =
         CertificatePinPolicy(setOf(HOST), current, backup, expiresAt)
 
-    private fun pinned(policy: CertificatePinPolicy, vararg others: HttpClientContributor): OkHttpClient = HttpClientAssembler.build(
-        listOf(CertificatePinnerContributor.of(policy, clock = { NOW }, sink = { journal += it }), *others),
+    private fun pinned(
+        policy: CertificatePinPolicy,
+        vararg others: HttpClientContributor,
+        clock: () -> Long = { NOW },
+    ): OkHttpClient = HttpClientAssembler.build(
+        listOf(CertificatePinnerContributor.of(policy, clock, sink = { journal += it }), *others),
         OkHttpClient.Builder().sslSocketFactory(trusted.sslSocketFactory(), trusted.trustManager),
     )
 
@@ -69,7 +74,24 @@ class SharedClientPinningTest {
         return outcome.exceptionOrNull()
     }
 
-    private fun acceptWebSocket() = secured.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {}))
+    private fun OkHttpClient.get() = newCall(Request.Builder().url("https://$HOST:${secured.port}/").build()).execute()
+
+    private fun webSocketUpgrade() = MockResponse().withWebSocketUpgrade(object : WebSocketListener() {})
+
+    private fun acceptWebSocket() = secured.enqueue(webSocketUpgrade())
+
+    /** Le même hôte, sans TLS, prêt à répondre [answer]. */
+    private fun withClearServer(answer: MockResponse, block: (MockWebServer) -> Unit) {
+        val clear = MockWebServer().apply {
+            enqueue(answer)
+            start()
+        }
+        try {
+            block(clear)
+        } finally {
+            clear.shutdown()
+        }
+    }
 
     @Test
     fun `un WebSocket vers un serveur dont le certificat n'est pas celui attendu ne s'ouvre pas, et rien ne lui parvient`() {
@@ -86,9 +108,7 @@ class SharedClientPinningTest {
         secured.enqueue(MockResponse().setBody("ok"))
         val client = pinned(policy(setOf(OTHER_PIN)))
 
-        assertThrows(SSLPeerUnverifiedException::class.java) {
-            client.newCall(Request.Builder().url("https://$HOST:${secured.port}/").build()).execute()
-        }
+        assertThrows(SSLPeerUnverifiedException::class.java) { client.get() }
 
         assertThat(secured.requestCount).isEqualTo(0)
     }
@@ -153,6 +173,28 @@ class SharedClientPinningTest {
         assertThat(journal.single()).contains("expired")
     }
 
+    /**
+     * Les empreintes posées sur le client ne changent plus une fois qu'il est bâti. Un étage qui relirait l'heure dirait
+     * « expiré, on laisse passer » pendant que l'autre refuse, et rendrait à l'écran le refus natif avec la chaîne.
+     */
+    @Test
+    fun `des empreintes qui expirent en cours de route restent exigees partout jusqu'au prochain demarrage`() {
+        acceptWebSocket()
+        val now = AtomicLong(NOW)
+        val client = pinned(policy(setOf(OTHER_PIN), expiresAt = NOW + 1), clock = now::get)
+        now.set(NOW + 1)
+
+        val refusals = listOf(
+            checkNotNull(client.webSocketRefusal()),
+            assertThrows(SSLPeerUnverifiedException::class.java) { client.get() },
+        )
+
+        refusals.forEach { assertThat(it.stackTraceToString()).doesNotContain(expected) }
+        assertThat(journal).hasSize(2)
+        journal.forEach { assertThat(it).doesNotContain("expired") }
+        assertThat(secured.requestCount).isEqualTo(0)
+    }
+
     /** L'épinglage s'ajoute à la validation du système, il ne la remplace pas. */
     @Test
     fun `l'empreinte attendue ne fait pas accepter un certificat que le systeme refuse`() {
@@ -165,17 +207,26 @@ class SharedClientPinningTest {
 
     @Test
     fun `un WebSocket en clair ne part jamais vers un hote epingle`() {
-        val clear = MockWebServer().apply {
-            enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {}))
-            start()
-        }
-        try {
+        withClearServer(webSocketUpgrade()) { clear ->
             val refusal = pinned(policy(setOf(expected))).webSocketRefusal("ws://$HOST:${clear.port}/socket.io/")
 
             assertThat(refusal).isInstanceOf(SSLPeerUnverifiedException::class.java)
             assertThat(clear.requestCount).isEqualTo(0)
-        } finally {
-            clear.shutdown()
+        }
+    }
+
+    /** Le premier saut est conforme : seul l'étage de la connexion voit le second, que ni TLS ni empreinte ne gardent. */
+    @Test
+    fun `un appel REST renvoye en clair vers l'hote epingle s'arrete avant de partir`() {
+        withClearServer(MockResponse().setBody("en clair")) { clear ->
+            secured.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "http://$HOST:${clear.port}/"))
+            val client = pinned(policy(setOf(expected)))
+
+            assertThrows(SSLPeerUnverifiedException::class.java) { client.get() }
+
+            assertThat(secured.requestCount).isEqualTo(1)
+            assertThat(clear.requestCount).isEqualTo(0)
+            assertThat(journal).hasSize(1)
         }
     }
 
