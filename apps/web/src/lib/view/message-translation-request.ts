@@ -1,5 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query';
 
+import type { ConversationsDeps } from '@/lib/api/conversations';
+import { apiDeps } from '@/lib/api/deps';
+import { readHeldTranslations } from '@/lib/api/held-translations';
+import { messagesQueryKey } from '@/lib/api/messages';
+import type { MessagesInfiniteData } from '@/lib/api/messages-pages';
+import { missesRequestedText, threadLanguagesFor } from '@/lib/api/thread-languages';
 import { appQueryClient } from '@/lib/api/query-client';
 import type { Message } from '@/lib/api/types';
 
@@ -65,4 +71,15 @@ export async function requestMessageTranslation(
   if (hasText) requests.request({ target: { kind: 'message', id: message.id }, language, place });
   const voices = (message.attachments ?? []).filter((piece) => kindOf(piece) === 'audio');
   voices.forEach((voice) => requests.request({ target: { kind: 'attachment', id: voice.id }, language, place }));
+}
+
+/** Des versions que le serveur dit avoir et que le fil n'a pas téléchargées (#26684) : lues, jamais redemandées. */
+export const readKnownTranslations = (input: { readonly messageId: string; readonly languages: readonly string[]; readonly conversationId: string }): Promise<boolean> =>
+  readHeldTranslations({ deps: apiDeps, queryClient: appQueryClient, ...input });
+
+/** Les langues du lecteur ont changé depuis la lecture du fil : il se relit, au lieu d'attendre sa prochaine péremption (#26684). */
+export function rereadForReaderLanguages(conversationId: string, deps: ConversationsDeps = apiDeps, queryClient: QueryClient = appQueryClient): void {
+  const queryKey = messagesQueryKey(conversationId);
+  const cached = queryClient.getQueryData<MessagesInfiniteData>(queryKey);
+  if (missesRequestedText(cached, threadLanguagesFor(deps, conversationId, cached))) void queryClient.invalidateQueries({ queryKey });
 }

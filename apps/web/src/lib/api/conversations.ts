@@ -56,6 +56,8 @@ export type ConversationsDeps = {
    * (`list-identity-refs.ts`), et aucun pour un autre transport.
    */
   readonly identityRefs?: IdentityRefPort;
+  /** Les langues dont un fil lit les textes (#26684) — absent, celles du lecteur pour le transport de la session, aucun filtre pour un autre. */
+  readonly threadLanguages?: () => readonly string[];
 };
 
 /**

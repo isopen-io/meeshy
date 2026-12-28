@@ -5,6 +5,7 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 import type { SocketClient } from '@/lib/net/socket';
 
 import { CONVERSATIONS_QUERY_KEY } from './conversations-reread';
+import { closeLiveSpan, openLiveSpan } from './live-span';
 import { installReturnAuthority, LIVE_NET_MS, type ReturningQuery } from './return-rereads';
 
 /**
@@ -90,9 +91,11 @@ export function bindLiveCoverage(params: {
     disarm();
     cut = false;
     status = 'live';
+    openLiveSpan(queryClient);
   };
   const onDisconnect = (): void => {
     cut = true;
+    closeLiveSpan(queryClient);
     if (status === 'live') awaitReturn(false);
   };
   socket.on<unknown>(SERVER_EVENTS.AUTHENTICATED, onAuthenticated);
@@ -110,6 +113,7 @@ export function bindLiveCoverage(params: {
     },
     dispose: () => {
       disarm();
+      closeLiveSpan(queryClient);
       uninstall();
       socket.off<unknown>(SERVER_EVENTS.AUTHENTICATED, onAuthenticated);
       socket.off<unknown>('disconnect', onDisconnect);

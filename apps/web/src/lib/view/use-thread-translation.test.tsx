@@ -221,4 +221,20 @@ describe('demander ce qui manque', () => {
     expect(sent.filter(({ method }) => method === 'POST').map(({ body }) => body)).toMatchObject([{ targetLanguage: 'fr' }]);
     expect(Object.values(translationRequestStore.store.getState().entries).map(({ request: { state, target } }) => [target.id, state])).toEqual([['m-1', 'pending']]);
   });
+
+  test('une langue que le serveur a déjà se lit, elle ne se redemande pas (#26684)', async () => {
+    const sent: HttpRequest[] = [];
+    const known = { ...untranslated, availableLanguages: ['fr'] } as Message;
+    sessionStore.setState({ session: { status: 'authenticated', user: { id: 'u-me', username: 'moi', systemLanguage: 'fr' }, token: 't' } as never });
+    restoreTransport = stubGlobal(apiDeps.transport, 'request', async (input: HttpRequest) => {
+      sent.push(input);
+      return { ok: true, data: [row('m-1', { availableLanguages: ['fr'] })] } as never;
+    });
+    const api = await mount({ messages: [known] });
+    await act(async () => {
+      api().host.show(known, 'fr');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(sent.map(({ method, path }) => [method, path.split('/messages')[1]])).toEqual([['GET', '?around=m-1&limit=1&languages=fr']]);
+  });
 });

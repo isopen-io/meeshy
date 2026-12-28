@@ -22,7 +22,7 @@ import { closeTranslationSheet } from '@/lib/translation/sheet-opener';
 import { spokenLanguageName } from '@/lib/view/language-name';
 import { displayPrism } from '@/lib/view/display-prism';
 import { useIsAccountDisplayRead } from '@/lib/view/use-display-languages';
-import { servedMessageLanguage, translatedLanguagesOf } from '@/lib/view/message';
+import { knownTranslationLanguagesOf, servedMessageLanguage, translatedLanguagesOf } from '@/lib/view/message';
 import { transcribablePieceOf } from '@/lib/view/message-actions';
 import { messageCarriesVoice, readMessage, translatedKindOf, type MessageTranslationHost } from '@/lib/view/message-translation';
 import { useTranslationSheetWords } from '@/lib/view/translation-sheet-words';
@@ -63,7 +63,8 @@ export function MessageTranslationSheet({
   const entries = useStore(translationRequestStore.store, (state) => state.entries);
 
   const { sheet, reported } = useMemo(() => {
-    const available = translatedLanguagesOf(message);
+    /* Hors ligne, seules les versions tenues par cet appareil peuvent s'afficher (#26684). */
+    const available = isOnline ? knownTranslationLanguagesOf(message) : translatedLanguagesOf(message);
     const displayed = servedMessageLanguage({ message, chosen: standingLanguage(readMessage(message), chosen, entries), languages: displayPrism(host) });
     const requests = translationEntriesForContent(entries, message).map(({ request }) => request);
     const serverReads = sharedTranslationServerReadsMessage({

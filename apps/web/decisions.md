@@ -6820,13 +6820,14 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 - **Seul le confirmé dispense d'écrire.** L'accusé de lecture se tait quand la passerelle a déjà confirmé cette frontière, jamais sur l'état optimiste.
 - **Une passerelle absente (429, 502, 503, 504) se rappelle à 5, 10 puis 20 s, avec gigue** (`query-retry.ts`), jamais avant son `Retry-After`. Une première lecture attend donc jusqu'à cinquante secondes avant de dire l'erreur ; une relecture de fond, dont l'écran montre déjà le cache, laisse la reconnexion la relancer.
 
-**Ce qui est refusé.**
-- **`?languages=` sur les fenêtres de messages.** La feuille de traduction liste les langues DÉJÀ traduites, et un invité ou un contenu protégé ne peut lire que celles-là. Une fenêtre réduite aux langues du lecteur les ferait disparaître. Il faudrait que la passerelle serve la liste des langues sans leurs textes.
-- **La capacité `live-receipts`.** Elle interdit le cache HTTP du navigateur, donc la seule copie hors ligne d'un fil chiffré (seau du service worker), et oblige à tenir l'ETag à la main avec une lecture entière après chaque reprise. Elle n'économise aucune requête : des octets, sur le seul fil rouvert dont rien d'autre n'a bougé.
+**Amendé le 2026-12-28 : les deux refus d'origine sont levés, leur motif traité.**
+- **`?languages=` sur les fenêtres de messages (#26684).** Refusé tant que la fenêtre réduite taisait les langues traduites ; la passerelle les dit désormais (`availableLanguages`, contrat C17). Un fil en clair demande les langues du lecteur, celle de l'interface et celles déjà choisies sur ses messages (`thread-languages.ts`). La feuille propose toutes les langues, l'export aussi ; un texte que le fil ne tient pas se lit au geste, par la fenêtre d'un seul message (`held-translations.ts`), ouverte à l'invité comme le fil. Hors ligne, la feuille ne propose que ce que l'appareil tient. Une passerelle qui tait les langues retirées est relue sans filtre, une fois, puis jamais filtrée de la session. Changer de langue relit le fil. Un fil chiffré n'est pas filtré.
+- **La capacité `live-receipts` (#26651).** Refusée parce qu'elle prive un fil chiffré de sa seule copie hors ligne : elle n'est donc annoncée que pour les fils en clair, dont la copie vit dans le cache de requêtes. L'ETag est tenu par la page (`messages-conditional.ts`) et ne vaut que dans une même connexion (`live-span.ts`) : après une coupure, la lecture est entière et un accusé manqué revient. Fil chiffré, invité et passerelle d'avant gardent la lecture d'avant.
+- **Les personnes déjà connues ne sont pas répétées** dans les messages, le fil et les commentaires (`surface-identity-refs.ts`, capacité `identity-ref`) ; une référence que l'appareil ne sait pas résoudre fait relire la réponse entière.
 
-**Gardes.** `live-coverage.test.ts`, `active-call-probes.test.tsx`, `notifications-counts-freshness.test.ts`, `receipts-already-read.test.ts`, `query-retry.test.ts`, `socket-io-transport.test.ts`, `conversations-reread.test.ts`.
+**Gardes.** `live-coverage.test.ts`, `active-call-probes.test.tsx`, `notifications-counts-freshness.test.ts`, `receipts-already-read.test.ts`, `query-retry.test.ts`, `socket-io-transport.test.ts`, `conversations-reread.test.ts`, `messages-conditional.test.ts`, `thread-languages.test.ts`, `surface-identity-refs.test.ts`, `real-gateway-guard.test.ts` (aucun témoin n'appelle la vraie passerelle, #26690).
 
-## D-286 — Une donnée se relit quand elle peut avoir changé : réponses groupées, tête de liste, delta (2026-12-27, #26644, #26646, #26652, #26653, #26654, #26655, #26659)
+## D-286 — Une donnée se relit quand elle peut avoir changé : réponses groupées, tête de liste, delta (2026-12-27, #26642, #26644, #26646, #26647, #26652, #26653, #26654, #26655, #26656, #26659)
 
 **Pourquoi.** L'audit des appels réseau a compté, pour un compte sans aucun proche, quatorze lectures d'états de proches à chaque connexion ; dix réglages en dix requêtes ; trois pages du fil relues l'une après l'autre au retour ; cinquante stories complètes à chaque ouverture du lecteur.
 
@@ -6837,12 +6838,19 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 - **Les stories se relisent par delta** (`stories-delta.ts`), ce qui précise D-14 : `story:*` périme toujours le plateau, c'est la LECTURE qui ne demande que ce qui a changé. Une vue ne date pas la story, une audience retirée ne s'annonce pas : lecture entière au lancement, toutes les cinq minutes, toutes les minutes quand une de MES stories est en ligne, et au tirer-pour-rafraîchir.
 - **Les mesures d'audience partent en un lot par fenêtre courte**, vidé quand l'onglet se cache, borné à deux cents événements et au quota de `keepalive`.
 
-**Ce qui est refusé.**
-- **Ne plus relire une publication ouverte depuis le fil.** La carte ne porte pas ses mentions silencieuses, les compteurs d'un auteur qu'on ne suit pas n'ont aucun événement, et cette lecture est la seule à dire qu'elle a été retirée.
-- **La tête seule pour les enregistrées et les hashtags.** Leurs curseurs suivent la date d'enregistrement et un rang : la tête n'y dit rien de la suite.
-- **Les aperçus de réponses avec les commentaires.** Le web ne lit une réponse qu'au dépli : les demander alourdirait une page sans épargner de requête.
+**Amendé le 2026-12-28 : trois refus d'origine sont levés, leur motif traité.**
+- **Une publication ouverte depuis le fil (#26655).** Elle se relit toujours à sa première ouverture : c'est cette lecture qui apporte les mentions silencieuses et dit un retrait. Rouverte dans la minute qui suit SA lecture, elle ne se relit pas (`publication-freshness.ts`) ; la carte d'une liste ne compte jamais pour cette lecture. L'écran qui la MODIFIE relit toujours.
+- **Les enregistrées et les hashtags (#26655).** Une tête seule n'y dit rien de la suite, c'est toujours vrai : au retour sur l'onglet, une liste d'une page se relit, une liste plus longue attend quinze minutes ou le tirer-pour-rafraîchir (`rereadsWholeSparingly`).
+- **Les aperçus de réponses avec les commentaires** restent non demandés : le web ne lit une réponse qu'au dépli. En revanche les commentaires que la carte porte déjà peignent le fil, et celui-ci, une fois lu, ne se relit pas tant que la salle de la publication est tenue sans coupure depuis.
 
-**Gardes.** `relation-states.test.ts`, `my-device-settings.test.ts`, `launch-rereads.test.ts`, `pending-requests-together.test.ts`, `social-events-lot.test.ts`, `story-view-lot.test.ts`, `head-reread.test.ts`, `stories-delta.test.ts`, `feed-request-id.test.ts`. Le compte réel se mesure avec `scripts/mesure-reseau/`.
+**Ajouté le même jour.**
+- **Une vue de story attend le même lot que les autres mesures** (4 s) et part tout de suite quand la visionneuse se ferme (#26654).
+- **Ce qu'un évènement annonce attend cinq minutes tant que la socket est vivante** (`staleWhileLive`, #26647) : humeurs, catégories, lieux partagés, anneaux. Une échéance ne s'annonce pas : elle se juge à la peinture (`stillUp`).
+- **Un retrait refusé ne relit qu'une publication**, et « Mes stories » n'a qu'une source (#26655).
+- **Un lot téléversé en partie garde ce qui est monté** : le réessai n'envoie que la pièce manquante, et l'échec la nomme (#26656).
+- **Le navigateur appelle KLIPY lui-même** (`gif-source.ts`, #26642, #26656, décision passerelle #22989). La clé se lit une fois par lancement dans `GET /integrations`, en mémoire seulement ; `null` retire la puce. L'appel est un GET sans en-tête ajouté, donc sans `OPTIONS`. Un GIF choisi part par sa RÉFÉRENCE, sans téléchargement ni réhébergement, et l'envoi se signale à KLIPY ; la bulle demande le rendu au fournisseur, les GIF montrés ensemble en une requête (`provider-media.ts`). Le relais `/gifs` et l'envoi en fichier ne servent plus que deux cas, retenus pour la session : une passerelle sans `/integrations` (404), et un appel direct qui n'aboutit pas alors que l'appareil est en ligne (blocage, CORS). Une conversation chiffrée de bout en bout ne laisse partir ni l'un ni l'autre en clair.
+
+**Gardes.** `relation-states.test.ts`, `my-device-settings.test.ts`, `launch-rereads.test.ts`, `pending-requests-together.test.ts`, `social-events-lot.test.ts`, `story-view-lot.test.ts`, `head-reread.test.ts`, `stories-delta.test.ts`, `feed-request-id.test.ts`, `publication-freshness.test.ts`, `publication-freshness-screens.test.tsx`, `sparing-rereads.test.ts`, `stale-while-live.test.tsx`, `publication-actions.test.ts`, `upload-pending-bytes.test.ts`, `klipy.test.ts`. Le compte réel se mesure avec `scripts/mesure-reseau/`.
 
 ## D-287 — La rangée plate lit sa densité dans la loi partagée, une grille de médias suit les rapports de ses pièces, et mes messages gardent leur filet (2026-12-26, #26599 ; applique la décision porteur du 2026-12-20, #25144)
 

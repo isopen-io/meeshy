@@ -44,13 +44,14 @@ import type { Message } from './types';
  */
 export type MessageEditOutcome = 'ok' | 'ok-mentions-unresolved' | 'unchanged' | 'offline' | 'refused';
 
-type EditedFields = Pick<Message, 'content' | 'isEdited' | 'translations'> & Partial<Pick<Message, 'validatedMentions'>>;
+type EditedFields = Pick<Message, 'content' | 'isEdited' | 'translations'> & Partial<Pick<Message, 'validatedMentions' | 'availableLanguages'>>;
 
 const editedFieldsOf = (message: Message): EditedFields => ({
   content: message.content,
   isEdited: message.isEdited,
   translations: message.translations,
   ...(message.validatedMentions === undefined ? {} : { validatedMentions: message.validatedMentions }),
+  ...(message.availableLanguages === undefined ? {} : { availableLanguages: message.availableLanguages }),
 });
 
 const withEditedFields = (message: Message, fields: EditedFields): Message => {

@@ -1,7 +1,10 @@
+import { IDENTITY_REF_SURFACE_CAPABILITIES } from '@meeshy/shared/utils/person-identity';
+
 import { CAPABILITIES_HEADER } from '@/lib/api/capabilities';
 import { httpTransport } from '@/lib/api/client';
-import type { ApiResult } from '@/lib/api/http';
+import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { createIdentityResolver, loadPersonIdentities } from '@/lib/api/person-identities';
+import type { PeopleSurface } from '@/lib/api/surface-identity-refs';
 
 import { identityRefAnnounced } from './identity-ref-flag';
 import { IDENTITY_REF_HEADER_VALUE, readPeopleWithIdentityRefs, readWithIdentityRefs, type IdentityRefPort } from './identity-ref-read';
@@ -26,6 +29,12 @@ export function readListWithIdentityRefs<Row extends { readonly participants?: u
   });
 }
 
+const announcing = (request: HttpRequest, surface: PeopleSurface): HttpRequest => {
+  const announced = request.headers?.[CAPABILITIES_HEADER];
+  const token = IDENTITY_REF_SURFACE_CAPABILITIES[surface];
+  return { ...request, headers: { ...request.headers, [CAPABILITIES_HEADER]: announced === undefined ? token : `${announced},${token}` } };
+};
+
 /** La lecture d'une page de messages, de fil ou de commentaires, chargée à la demande par `api/surface-identity-refs.ts`. */
-export const readSurfaceWithIdentityRefs = <T,>(port: IdentityRefPort | undefined, read: (announce: boolean) => Promise<ApiResult<T>>): Promise<ApiResult<T>> =>
-  readPeopleWithIdentityRefs(port ?? webIdentityRefPort, read);
+export const readSurfaceWithIdentityRefs = <T,>(port: IdentityRefPort | undefined, transport: HttpTransport, surface: PeopleSurface, request: HttpRequest): Promise<ApiResult<T>> =>
+  readPeopleWithIdentityRefs(port ?? webIdentityRefPort, (announce) => transport.request<T>(announce ? announcing(request, surface) : request));

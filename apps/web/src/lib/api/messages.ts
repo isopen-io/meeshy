@@ -12,12 +12,14 @@ import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
 
 import { nextMessagesCursor, pageOfMessages, threadWindowOf } from './messages-pages';
-import { cachedOlderThreadPage, firstThreadPage, withKnownRowKeys } from './messages-revalidation';
+import { cachedOlderThreadPage, firstThreadPage, requestFullThreadRead, wholeReadAwaited, withKnownRowKeys } from './messages-revalidation';
 import type { MessagesInfiniteData, MessagesPage, MessagesPageParam } from './messages-pages';
 import type { Message } from './types';
 import { seedMineFromPage, snapshotMine } from './reactions-mine';
 import { sealedIfOpened } from './view-once-seal';
 import { withSenderAccount } from './sender-account';
+import { hidesLanguages, mayFilterLanguages, missesRequestedText, threadLanguagesFor } from './thread-languages';
+import type { ThreadRevalidation } from './messages-conditional';
 import { readSurface } from './surface-identity-refs';
 
 /**
@@ -51,6 +53,8 @@ export async function loadMessages(
     readonly conversationId: string;
     readonly before?: MessagesPageParam;
     readonly signal?: AbortSignal;
+    readonly revalidation?: ThreadRevalidation | undefined;
+    readonly languages?: readonly string[];
   },
 ): Promise<ApiResult<MessagesPage>> {
   if (__FIXTURES__ && params.source === 'fixtures') {
@@ -123,19 +127,38 @@ export type ServedMessageRows = {
   readonly hasNewer: boolean;
 };
 
-export async function requestMessageRows(
-  params: ConversationsDeps & {
-    readonly conversationId: string;
-    readonly query: Readonly<Record<string, string>>;
-    readonly signal?: AbortSignal;
-  },
-): Promise<ApiResult<ServedMessageRows>> {
-  const mineBefore = snapshotMine();
+type MessageRowsRequest = ConversationsDeps & {
+  readonly conversationId: string;
+  readonly query: Readonly<Record<string, string>>;
+  readonly signal?: AbortSignal;
+  readonly revalidation?: ThreadRevalidation | undefined;
+  /** Les langues dont les TEXTES sont voulus (#26684) ; absent, celles du lecteur ; vide, toutes. */
+  readonly languages?: readonly string[];
+};
+
+async function readRows(params: MessageRowsRequest, query: Readonly<Record<string, string>>): Promise<ApiResult<readonly Message[]>> {
+  const path = `${conversationsEndpoints.byIdMessages(params.conversationId)}?${new URLSearchParams(query).toString()}`;
   const result = await readSurface<readonly Message[]>(params, 'messages', {
     method: 'GET',
-    path: `${conversationsEndpoints.byIdMessages(params.conversationId)}?${new URLSearchParams(params.query).toString()}`,
+    path,
+    ...params.revalidation?.request(path),
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   });
+  if (result.ok) params.revalidation?.answered(path, result.etag);
+  return result;
+}
+
+/** La page dans les langues voulues ; une passerelle qui tait ce qu'elle retire est relue sans filtre. */
+async function readRowsInLanguages(params: MessageRowsRequest): Promise<ApiResult<readonly Message[]>> {
+  const languages = params.languages ?? threadLanguagesFor(params, params.conversationId);
+  if (languages.length === 0 || !mayFilterLanguages(params.transport)) return readRows(params, params.query);
+  const result = await readRows(params, { ...params.query, languages: languages.join(',') });
+  return result.ok && hidesLanguages(params.transport, result.data) ? readRows(params, params.query) : result;
+}
+
+export async function requestMessageRows(params: MessageRowsRequest): Promise<ApiResult<ServedMessageRows>> {
+  const mineBefore = snapshotMine();
+  const result = await readRowsInLanguages(params);
   if (!result.ok) return result;
   /* « MA RÉACTION » DÈS LE CHARGEMENT (#5863, #7936) — lue sur la page
      (`currentUserReactions`), sans requête de plus : `reactions-mine.ts`. */
@@ -164,18 +187,35 @@ export async function requestMessageRows(
  * la MÊME absence que `nextCursor` d'un fil épuisé.
  */
 export function messagesInfiniteOptions(deps: ConversationsDeps, conversationId: string) {
-  const load = async (before: MessagesPageParam, signal: AbortSignal | undefined): Promise<MessagesPage> =>
-    unwrap(await loadMessages({ ...deps, conversationId, ...(before != null ? { before } : {}), ...(signal !== undefined ? { signal } : {}) }));
-  const cachedOf = (client: QueryClient | undefined) => client?.getQueryData<MessagesInfiniteData>(messagesQueryKey(conversationId));
+  const queryKey = messagesQueryKey(conversationId);
+  const load = async (before: MessagesPageParam, languages: readonly string[], signal: AbortSignal | undefined): Promise<MessagesPage> =>
+    unwrap(await loadMessages({ ...deps, conversationId, languages, ...(before != null ? { before } : {}), ...(signal !== undefined ? { signal } : {}) }));
+  /* La page 1 se revalide sous SON ETag (`messages-conditional.ts`, #26651) ; un 304 ressert la page tenue. */
+  const loadFirst = async (client: QueryClient | undefined, languages: readonly string[], signal: AbortSignal | undefined): Promise<MessagesPage> => {
+    /* Le morceau introuvable (hors ligne après une mise à jour) laisse la lecture partir comme avant. */
+    const conditional = await import('./messages-conditional').catch(() => undefined);
+    const revalidation = conditional?.threadRevalidation({ client, transport: deps.transport, conversationId, queryKey, cached: cachedOf(client), whole: wholeReadAwaited(client, conversationId) });
+    const result = await loadMessages({ ...deps, conversationId, languages, revalidation, ...(signal !== undefined ? { signal } : {}) });
+    const unchanged = revalidation?.unchanged(result);
+    if (unchanged !== undefined) return unchanged;
+    const page = unwrap(result);
+    revalidation?.keep(page);
+    return page;
+  };
+  const cachedOf = (client: QueryClient | undefined) => client?.getQueryData<MessagesInfiniteData>(queryKey);
   return {
-    queryKey: messagesQueryKey(conversationId),
+    queryKey,
     /* LA PAGE 1 SEULE à la relecture d'un fil déjà chargé, recollée au présent
        tenu, les pages anciennes reprises du cache (#18918, `messages-revalidation.ts`).
        Toute page venue du réseau garde la clé de rangée que le cache connaît (#25130). */
     queryFn: async ({ pageParam, signal, client }: { readonly pageParam?: MessagesPageParam; readonly signal?: AbortSignal; readonly client?: QueryClient }) => {
       const cached = cachedOf(client);
-      if (pageParam == null) return firstThreadPage({ client, conversationId, cached, served: withKnownRowKeys(cached, await load(undefined, signal)) });
-      return cachedOlderThreadPage({ client, conversationId, cached, cursor: pageParam }) ?? withKnownRowKeys(cached, await load(pageParam, signal));
+      const languages = threadLanguagesFor(deps, conversationId, cached);
+      if (pageParam == null) {
+        if (client !== undefined && missesRequestedText(cached, languages)) requestFullThreadRead(client, conversationId);
+        return firstThreadPage({ client, conversationId, cached, served: withKnownRowKeys(cached, await loadFirst(client, languages, signal)) });
+      }
+      return cachedOlderThreadPage({ client, conversationId, cached, cursor: pageParam }) ?? withKnownRowKeys(cached, await load(pageParam, languages, signal));
     },
     initialPageParam: undefined as MessagesPageParam,
     getNextPageParam: nextMessagesCursor,

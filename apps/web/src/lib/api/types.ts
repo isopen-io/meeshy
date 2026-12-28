@@ -21,7 +21,12 @@
  * réutilisées (`prism.ts`, `reader.ts`), et il est mesuré par
  * `scripts/measure-weight.mjs`.
  */
-export type { Conversation, Message } from '@meeshy/shared/types/conversation';
+import type { Message as SharedMessage } from '@meeshy/shared/types/conversation';
+
+export type { Conversation } from '@meeshy/shared/types/conversation';
+
+/** Le message du fil ; `availableLanguages`, servi sous `?languages=`, dit les langues traduites dont le texte n'est pas là (#26684). */
+export type Message = SharedMessage & { readonly availableLanguages?: readonly string[] };
 export type { MessageTranslation } from '@meeshy/shared/types/message-types';
 export type { Participant } from '@meeshy/shared/types/participant';
 export type { Attachment, ImageVariant } from '@meeshy/shared/types/attachment';

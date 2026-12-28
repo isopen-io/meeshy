@@ -103,6 +103,10 @@ export function requestFullThreadRead(client: QueryClient, conversationId: strin
   requested.add(conversationId);
 }
 
+/** Une relecture complète est demandée : elle ne se contente pas d'un « rien n'a changé ». */
+export const wholeReadAwaited = (client: QueryClient | undefined, conversationId: string): boolean =>
+  client !== undefined && fullReadsRequested.get(client)?.has(conversationId) === true;
+
 /**
  * La page 1 d'une lecture du fil : recollée au présent tenu quand c'est sans
  * trou et qu'aucune relecture complète n'est demandée, servie telle quelle

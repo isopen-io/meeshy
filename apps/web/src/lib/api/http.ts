@@ -163,6 +163,8 @@ export type ApiSuccess<T> = {
    * que ni `data` ni `pagination` ne portent.
    */
   readonly status?: number;
+  /** Le validateur servi, pour l'appelant qui revalide lui-même (`messages-conditional.ts`, #26651). */
+  readonly etag?: string;
   /** Le compte de non-lus que `GET /notifications` sert à côté de sa page (#26645). */
   readonly unreadCount?: number;
   readonly pagination?: PaginationMeta;
@@ -387,6 +389,11 @@ function servedMetaOf(meta: unknown, headers: Headers): { readonly meta?: Readon
   return served === undefined ? {} : { meta: served };
 }
 
+const etagOf = (headers: Headers): { readonly etag?: string } => {
+  const etag = headers.get('ETag') ?? '';
+  return etag === '' ? {} : { etag };
+};
+
 /** Le délai demandé, en secondes : le corps le dit, sinon l'en-tête, que la passerelle pose en secondes et expose (#26642). */
 function retryAfterOf(envelope: Readonly<Record<string, unknown>>, headers: Headers): { readonly retryAfter?: number } {
   if (typeof envelope.retryAfter === 'number') return { retryAfter: envelope.retryAfter };
@@ -602,6 +609,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
         ok: true,
         data: envelope.data as T,
         status: response.status,
+        ...etagOf(response.headers),
         ...(envelope.pagination !== undefined ? { pagination: envelope.pagination as PaginationMeta } : {}),
         ...(envelope.cursorPagination !== undefined
           ? { cursorPagination: envelope.cursorPagination as CursorPaginationMeta }

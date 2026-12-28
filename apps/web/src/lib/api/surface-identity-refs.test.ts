@@ -17,7 +17,6 @@ import type { ApiResult, HttpRequest, HttpTransport } from './http';
 import { loadMessages } from './messages';
 import { createIdentityResolver, loadPersonIdentities } from './person-identities';
 import { loadCommentsPage } from './publication-comments';
-import { SURFACE_CAPABILITIES } from './surface-identity-refs';
 
 /** MESSAGES, FIL ET COMMENTAIRES SOUS `identity-ref` (#26651) — ce que la page rend, et combien de lectures elle coûte. */
 const BOB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -94,7 +93,7 @@ const surfaces = [
 ] as const;
 
 test('les jetons sont ceux que la passerelle lit', () => {
-  expect(SURFACE_CAPABILITIES).toEqual(IDENTITY_REF_SURFACE_CAPABILITIES);
+  expect([...new Set(surfaces.map(({ token }) => token))].sort()).toEqual(Object.values(IDENTITY_REF_SURFACE_CAPABILITIES).sort());
 });
 
 describe.each(surfaces.map((surface) => [surface.name, surface] as const))('%s sous identity-ref', (_name, surface) => {
