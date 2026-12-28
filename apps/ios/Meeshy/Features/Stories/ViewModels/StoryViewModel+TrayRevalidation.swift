@@ -18,6 +18,22 @@ final class StoryTrayReads {
     private var owedCatchUp: Read?
     private var fullRead: Task<Void, Never>?
 
+    /// Un réseau qui bagotte ramène la socket plusieurs fois par minute : le premier retour lit tout de suite, les
+    /// suivants partagent UNE lecture en fin de fenêtre.
+    static let catchUpFloor: TimeInterval = 30
+    private var lastCatchUpAt: Date?
+    private var deferredRead: Read?
+    private let now: () -> Date
+    private let wait: @MainActor (TimeInterval) async -> Bool
+
+    init(
+        now: @escaping () -> Date = { Date() },
+        wait: @escaping @MainActor (TimeInterval) async -> Bool = { await cancellableSleep(for: .seconds($0)) }
+    ) {
+        self.now = now
+        self.wait = wait
+    }
+
     func deltaSettled(at date: Date = Date()) { settledAt = date }
 
     /// Un cache périmé vient d'être servi : au plus un delta par fenêtre de fraîcheur, et un seul à la fois.
@@ -26,13 +42,35 @@ final class StoryTrayReads {
         startDelta(read)
     }
 
-    /// La socket revient d'une coupure, qui a pu taire des stories : la relecture part toujours, après celle en cours.
+    /// La socket revient d'une coupure, qui a pu taire des stories : la relecture part toujours — après celle en cours,
+    /// et à la fin de la fenêtre quand une autre vient de partir. Jamais perdue.
     func catchUp(_ read: @escaping Read) {
+        let instant = now()
+        if let remaining = floorRemaining(at: instant) { return deferCatchUp(read, by: remaining) }
+        lastCatchUpAt = instant
         guard !isReadingDelta else {
             owedCatchUp = read
             return
         }
         startDelta(read)
+    }
+
+    private func floorRemaining(at instant: Date) -> TimeInterval? {
+        guard let lastCatchUpAt, instant >= lastCatchUpAt else { return nil }
+        let remaining = Self.catchUpFloor - instant.timeIntervalSince(lastCatchUpAt)
+        return remaining > 0 ? remaining : nil
+    }
+
+    private func deferCatchUp(_ read: @escaping Read, by remaining: TimeInterval) {
+        let isAlreadyDue = deferredRead != nil
+        deferredRead = read
+        guard !isAlreadyDue else { return }
+        Task { [weak self, wait] in
+            guard await wait(remaining), let self, let read = self.deferredRead else { return }
+            self.deferredRead = nil
+            self.lastCatchUpAt = nil
+            self.catchUp(read)
+        }
     }
 
     /// Une lecture complète à la fois : un second appelant attend la première au lieu de la refaire.

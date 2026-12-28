@@ -368,6 +368,36 @@ final class StoryViewModelRealtimeTests: StoryViewModelTestCase {
         XCTAssertEqual(mockStoryService.listCallCount, 2, "le rattrapage suit le delta en cours, une seule fois")
     }
 
+    /// Un réseau qui bagotte : le premier retour lit tout de suite, les autres partagent une lecture en fin de fenêtre.
+    func test_catchUp_fiveReconnectionsInTenSeconds_readTwice() async throws {
+        var instant = Date(timeIntervalSince1970: 1_800_000_000)
+        var asked: [TimeInterval] = []
+        var windowEnds = false
+        let reads = StoryTrayReads(now: { instant }, wait: { remaining in
+            asked.append(remaining)
+            while !windowEnds { await Task.yield() }
+            return true
+        })
+        var readCount = 0
+
+        for _ in 0..<5 {
+            reads.catchUp { readCount += 1 }
+            try await waitForCondition { !reads.isReadingDelta }
+            instant.addTimeInterval(2)
+        }
+        XCTAssertEqual(readCount, 1, "la première reconnexion lit sans attendre")
+
+        windowEnds = true
+        try await waitForCondition { readCount == 2 }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(readCount, 2)
+        XCTAssertEqual(asked, [StoryTrayReads.catchUpFloor - 2])
+
+        instant.addTimeInterval(StoryTrayReads.catchUpFloor)
+        reads.catchUp { readCount += 1 }
+        try await waitForCondition { readCount == 3 }
+    }
+
     /// Deux lectures complètes demandées ensemble n'en font qu'une, et chacune attend son résultat.
     func test_loadStories_twoFullReadsAtOnce_shareOne() async {
         mockStoryService.listResult = .success(Self.makeStoriesResponse(posts: [Self.makeStoryAPIPost(id: "s1")]))
