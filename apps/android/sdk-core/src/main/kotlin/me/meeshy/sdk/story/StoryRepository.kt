@@ -91,6 +91,11 @@ class StoryRepository @Inject constructor(
         cacheSource.revalidate()
     }
 
+    /** The link is back: reads what the outage may have hidden, once for every screen that heard it (#26655). Throws on failure. */
+    suspend fun catchUp() {
+        cacheSource.catchUp()
+    }
+
     /**
      * A story this device just published joins the tray cache at once, so its ring hands off
      * from the optimistic one without waiting for the next revalidation (iOS inserts the

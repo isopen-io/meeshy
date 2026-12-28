@@ -155,12 +155,13 @@ class StoriesViewModel @Inject constructor(
     }
 
     /**
-     * Reconnexion sociale : des stories ont pu être créées ou supprimées pendant la coupure (aucun rejeu côté
-     * serveur). Le rattrapage est la revalidation par delta — curseur pris au moment de l'événement.
+     * Reconnexion sociale : des stories ont pu être créées ou supprimées pendant la coupure (aucun rejeu côté serveur).
+     * Un rattrapage peut attendre la fin de sa fenêtre (#26655) : chacun vit à part, l'écoute reste libre d'entendre la
+     * reconnexion suivante.
      */
     private fun observeReconnection() {
         viewModelScope.launch {
-            socialSocket.reconnected.collectEachSafely { refreshQuietly() }
+            socialSocket.reconnected.collect { launch { catchUpQuietly() } }
         }
     }
 
@@ -243,9 +244,9 @@ class StoriesViewModel @Inject constructor(
         }
     }
 
-    private suspend fun refreshQuietly() {
+    private suspend fun catchUpQuietly() {
         try {
-            storyRepository.refresh()
+            storyRepository.catchUp()
             _state.update { it.copy(loadFailed = false) }
         } catch (e: CancellationException) {
             throw e

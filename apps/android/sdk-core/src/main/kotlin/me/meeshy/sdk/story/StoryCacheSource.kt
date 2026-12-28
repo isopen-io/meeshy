@@ -17,6 +17,7 @@ import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.DeletionTombstones
 import me.meeshy.sdk.model.StoryDeltaCursor
 import me.meeshy.sdk.model.StoryTrayPurge
+import me.meeshy.sdk.model.story.StoryTrayReads
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.StoryApi
@@ -28,7 +29,7 @@ import me.meeshy.sdk.util.isoToEpochMillis
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
-/** Thrown when a stories revalidation fails; carries the API error message. */
+/** Thrown when a stories revalidation fails; carries the API error message, or says that the read it shared failed. */
 internal class StorySyncException(message: String) : Exception(message)
 
 /**
@@ -55,6 +56,8 @@ internal class StoryCacheSource(
      */
     private val writeSequence = AtomicLong()
     private val localWrites = ConcurrentHashMap<String, Long>()
+
+    private val reads = StoryTrayReads(now = clock::nowMillis, owner = viewerId, read = ::readTray)
 
     override fun observe(): Flow<List<ApiPost>?> =
         combine(
@@ -86,7 +89,21 @@ internal class StoryCacheSource(
     /** Les stories déjà en main, lues une fois — les lignes illisibles sautées. */
     suspend fun readLocal(): List<ApiPost> = storyDao.observeAll().first().mapNotNull { it.decodedOrNull() }
 
+    /** Relit le plateau, ou attend la relecture déjà partie (#26655). */
+    override suspend fun revalidate() = orThrow(reads.reread())
+
+    /** Le lien revient d'une coupure, qui a pu taire des stories : une lecture partie après elle ([StoryTrayReads.catchUp]). */
+    suspend fun catchUp() = orThrow(reads.catchUp())
+
+    private fun orThrow(answered: Boolean) {
+        if (!answered) throw StorySyncException("stories read failed")
+    }
+
     /**
+     * La date rangée dans `sync_meta` est le départ de la dernière lecture ENTIÈRE, qu'une différence ne touche pas : en
+     * deçà de cinq minutes le plateau se relit par différence, au-delà en entier ([StoryDeltaCursor.forReread]), et ce
+     * que cette lecture ne sert plus quitte le cache. La date vit avec les lignes : elle part avec le cache et le compte.
+     *
      * Pages through the feed up to [MAX_PAGES] (`MAX_PAGES * STORIES_PAGE_SIZE` = 300
      * stories, the same tray budget as iOS), following `pagination.nextCursor` while
      * `hasMore` holds. [persist] only prunes rows absent from the fetched set when the
@@ -101,13 +118,14 @@ internal class StoryCacheSource(
      * adopted from its 201, a realtime fold) is never pruned by it: its page was read
      * before that story existed, so it proves nothing about it.
      */
-    override suspend fun revalidate() {
+    private suspend fun readTray() {
         val ticket = ticket()
         val startedAt = writeSequence.get()
+        val departedAt = clock.nowMillis()
         val held = purgeDead(ticket)
-        val cursor = StoryDeltaCursor.of(held)
+        val cursor = StoryDeltaCursor.forReread(held, viewerId(), syncMetaDao.lastSyncedAt(RESOURCE_KEY), departedAt)
         if (cursor != null && revalidateDelta(cursor, ticket)) return
-        revalidateFull(ticket, startedAt)
+        revalidateFull(ticket, startedAt, departedAt)
     }
 
     /**
@@ -148,14 +166,13 @@ internal class StoryCacheSource(
             database.withTransaction {
                 if (rows.isNotEmpty()) storyDao.upsertAll(rows)
                 if (deleted.isNotEmpty()) storyDao.deleteByIds(deleted.toList())
-                syncMetaDao.upsert(SyncMetaEntity(RESOURCE_KEY, now))
             }
         }
         purgeDead(ticket, deleted)
         return true
     }
 
-    private suspend fun revalidateFull(ticket: AccountTicket?, startedAt: Long) {
+    private suspend fun revalidateFull(ticket: AccountTicket?, startedAt: Long, departedAt: Long) {
         val collected = mutableListOf<ApiPost>()
         var cursor: String? = null
         var isComplete = false
@@ -175,7 +192,7 @@ internal class StoryCacheSource(
             }
         }
 
-        persist(collected, prune = isComplete, ticket, writtenAfter = startedAt)
+        persist(collected, prune = isComplete, ticket, writtenAfter = startedAt, departedAt)
     }
 
     /**
@@ -250,14 +267,20 @@ internal class StoryCacheSource(
         return stories.map { if (it.id in seenHere && it.isViewedByMe != true) it.copy(isViewedByMe = true) else it }
     }
 
-    private suspend fun persist(stories: List<ApiPost>, prune: Boolean, ticket: AccountTicket?, writtenAfter: Long) {
+    private suspend fun persist(
+        stories: List<ApiPost>,
+        prune: Boolean,
+        ticket: AccountTicket?,
+        writtenAfter: Long,
+        departedAt: Long,
+    ) {
         val now = clock.nowMillis()
         val rows = withSeenHere(stories).map { it.toEntity(now) }
         fence.commitOrWrite(ticket) {
             database.withTransaction {
                 storyDao.upsertAll(rows)
                 if (prune) storyDao.deleteNotIn(rows.map { it.id } + localWrites.filterValues { it > writtenAfter }.keys)
-                syncMetaDao.upsert(SyncMetaEntity(RESOURCE_KEY, now))
+                syncMetaDao.upsert(SyncMetaEntity(RESOURCE_KEY, departedAt))
             }
         }
     }
