@@ -96,6 +96,63 @@ final class UserPreferencesRefreshTests: XCTestCase {
         XCTAssertEqual(askedAgain, Self.everything)
     }
 
+    /// Le compte suivant peut être sur un autre serveur : les paires du premier ne le suivent pas.
+    func test_resetSession_aRulesAnswerThatArrivesAfterIt_isNotKept() async {
+        let gate = HeldResponse()
+        api.beforeResponse = { endpoint, _ in
+            if endpoint == "/translation-display" { await gate.wait() }
+        }
+        let preferences: UserPreferencesManager = manager
+        let refresh = Task { await preferences.fetchFromBackend() }
+        await gate.waitForArrival()
+
+        manager.resetSession()
+        await gate.open()
+        _ = await refresh.value
+
+        XCTAssertEqual(openPairs(), [])
+        XCTAssertNil(manager.answeredAt[.translationRules], "le compte suivant les demande")
+    }
+
+    // MARK: - Un retour sans reconnexion (appel en cours)
+
+    func test_foreground_withinTheWindow_asksNothing() async {
+        await manager.fetchFromBackend()
+        age(by: UserPreferencesManager.unannouncedFreshness - 30)
+
+        let askedAgain = await askedDuring { await self.comeBack() }
+
+        XCTAssertEqual(askedAgain, [])
+    }
+
+    /// Relire les seules préférences ne fait pas passer le reste pour relu : l'accord retiré ailleurs s'apprend.
+    func test_foreground_whenOnlyThePreferencesAreRecent_asksForTheRest() async {
+        await manager.fetchFromBackend()
+        age(by: 240)
+        await reconnect()
+        age(by: 120)
+        api.stubWire(Self.consents, json: Self.consentsWire(voiceProfile: false))
+        api.stubWire(Self.translationRules, json: Self.rulesWire(open: false))
+
+        let askedAgain = await askedDuring { await self.comeBack() }
+
+        XCTAssertEqual(askedAgain, [Self.consents, Self.translationRules])
+        XCTAssertFalse(manager.voiceConsentGranted)
+        XCTAssertEqual(openPairs(), [])
+    }
+
+    func test_foreground_afterFailedConsents_asksForThemAlone() async {
+        failing(Self.consents, with: .server(statusCode: 503, message: "indisponible"))
+        await manager.fetchFromBackend()
+        api.errorForRequest = nil
+        age(by: 60)
+
+        let askedAgain = await askedDuring { await self.comeBack() }
+
+        XCTAssertEqual(askedAgain, [Self.consents])
+        XCTAssertTrue(manager.voiceConsentGranted)
+    }
+
     // MARK: - Un échec se relit, lui seul
 
     func test_fetchFromBackend_whenTheConsentsFailed_asksForThemAloneAtTheNextRead() async {
@@ -162,6 +219,29 @@ final class UserPreferencesRefreshTests: XCTestCase {
         }
     }
 
+    /// La coupure qui perd la réponse d'un retrait est aussi celle qui reconnecte : le serveur a pu l'écrire.
+    func test_consentWrites_whoseAnswerWasLost_makeTheNextReadAskForTheConsents() async {
+        let voice = VoiceProfileService(api: api)
+        api.stubError("/voice/profile/consent", error: MeeshyError.network(.timeout))
+        api.stubError(Self.consents + "/voice-cloning", error: MeeshyError.network(.timeout))
+        let preferences: UserPreferencesManager = manager
+        let writes: [(name: String, write: () async throws -> Void)] = [
+            ("revokeConsent", { try await voice.revokeConsent() }),
+            ("grantVoiceAutoTranslationConsent", { try await preferences.grantVoiceAutoTranslationConsent() }),
+        ]
+        for (name, write) in writes {
+            await manager.fetchFromBackend(maximumAge: 0)
+            do {
+                try await write()
+                XCTFail("\(name) devait échouer")
+            } catch {}
+
+            let askedAgain = await askedDuring { await self.manager.fetchFromBackend() }
+
+            XCTAssertEqual(askedAgain, [Self.consents], name)
+        }
+    }
+
     /// Partie avant l'octroi, revenue après : elle dirait « pas accordé » pour toute la fenêtre.
     func test_grantVoiceAutoTranslationConsent_isNotErasedByAReadThatLeftBeforeIt() async throws {
         api.stubWire(Self.consents, json: Self.consentsWire(voiceProfile: false))
@@ -207,6 +287,17 @@ final class UserPreferencesRefreshTests: XCTestCase {
         let socket = PassthroughSubject<Void, Never>()
         manager.observeSocketReconnection(socket.eraseToAnyPublisher())
         socket.send(())
+        await Self.settle()
+    }
+
+    private func comeBack() async {
+        let foreground = PassthroughSubject<Void, Never>()
+        manager.observeForeground(foreground.eraseToAnyPublisher())
+        foreground.send(())
+        await Self.settle()
+    }
+
+    private static func settle() async {
         try? await Task.sleep(nanoseconds: 350_000_000)
     }
 

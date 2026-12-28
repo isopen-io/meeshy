@@ -119,8 +119,9 @@ public final class UserPreferencesManager: ObservableObject {
     public nonisolated static let appGroupSuiteName = AppGroupPreferences.suiteName
     public nonisolated static let appGroupNotificationPrefsKey = AppGroupPreferences.notificationPreferencesKey
     private static let minSyncInterval: TimeInterval = 5 * 60
-    /// Accords et paires de langues n'ont pas d'événement : cette fenêtre borne le retard d'un accord retiré ailleurs et
-    /// d'une paire que le serveur ouvre ou referme (#26310). Une reconnexion ne les redemande pas avant.
+    /// Accords et paires de langues n'ont pas d'événement : passé cet âge, la première occasion (retour dans l'app,
+    /// reconnexion) apprend l'accord retiré ailleurs et la paire que le serveur ouvre ou referme (#26310). Aucune ne les
+    /// redemande avant.
     static let unannouncedFreshness: TimeInterval = minSyncInterval
     /// Fenêtre de regroupement des diffusions de catégorie
     /// (`observeRemotePreferenceBroadcast`). `internal` pour que les témoins
@@ -243,9 +244,10 @@ public final class UserPreferencesManager: ObservableObject {
     /// Un octroi refusé LÈVE avant toute écriture locale : ni consentement
     /// supposé, ni feature audio activée.
     public func grantVoiceAutoTranslationConsent() async throws {
+        // Échec compris : une réponse perdue dans une coupure ne dit pas si le serveur a écrit.
+        defer { noteConsentsWritten() }
         let entry = try await consentService.setConsent(.voiceCloning, granted: true)
         guard entry.granted else { throw ConsentServiceError.notGranted(.voiceCloning) }
-        noteConsentsWritten()
         recordGrantedConsents(grantedConsents.union(ConsentPurpose.voiceCloning.lineage))
         updateAudio { audio in
             audio.transcriptionEnabled = true
@@ -264,10 +266,17 @@ public final class UserPreferencesManager: ObservableObject {
     /// Rend `true` quand les préférences tenues sont celles que le serveur a servies.
     @discardableResult
     public func fetchFromBackend(maximumAge: TimeInterval? = nil) async -> Bool {
+        await refresh(
+            preferencesWithin: maximumAge ?? Self.refreshFreshness,
+            unannouncedWithin: maximumAge ?? Self.unannouncedFreshness
+        )
+    }
+
+    private func refresh(preferencesWithin: TimeInterval, unannouncedWithin: TimeInterval) async -> Bool {
         guard isUserAuthenticated else { return false }
-        let preferences = reading(.preferences, within: maximumAge ?? Self.refreshFreshness)
-        let consents = reading(.consents, within: maximumAge ?? Self.unannouncedFreshness)
-        let rules = reading(.translationRules, within: maximumAge ?? Self.unannouncedFreshness)
+        let preferences = reading(.preferences, within: preferencesWithin)
+        let consents = reading(.consents, within: unannouncedWithin)
+        let rules = reading(.translationRules, within: unannouncedWithin)
         _ = await consents?.value
         _ = await rules?.value
         return await preferences?.value ?? true
@@ -318,8 +327,8 @@ public final class UserPreferencesManager: ObservableObject {
         UserDefaults.standard.set(instant, forKey: Self.lastSyncKey)
     }
 
-    /// Un accord vient d'être écrit d'ici : une lecture partie avant lui ne s'applique plus, et la prochaine reconnexion
-    /// relit les accords sans attendre leur fenêtre.
+    /// Un accord vient d'être écrit d'ici, ou a pu l'être : une lecture partie avant lui ne s'applique plus, et la
+    /// prochaine reconnexion relit les accords sans attendre leur fenêtre.
     func noteConsentsWritten() {
         refreshing.removeValue(forKey: .consents)?.answer.cancel()
         answeredAt[.consents] = nil
@@ -683,16 +692,25 @@ public final class UserPreferencesManager: ObservableObject {
         await fetchFromBackend()
     }
 
-    private var foregroundRefreshDue: Bool {
-        -(lastSyncDate?.timeIntervalSinceNow ?? -Self.minSyncInterval - 1) > Self.minSyncInterval
+    private func observeForeground() {
+        observeForeground(
+            NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+                .map { _ in () }
+                .eraseToAnyPublisher()
+        )
     }
 
-    private func observeForeground() {
-        NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
-            .filter { [weak self] _ in self?.foregroundRefreshDue ?? false }
-            .map { _ in () }
-            .relay(through: refreshLane) { [weak self] _ in await self?.fetchFromBackend() }
+    /// `internal` : même couture que `observeSocketReconnection(_:)`.
+    func observeForeground(_ publisher: AnyPublisher<Void, Never>) {
+        publisher
+            .relay(through: refreshLane) { [weak self] _ in await self?.refreshWhatAged() }
             .store(in: &cancellables)
+    }
+
+    /// Chaque lecture à SON âge : une reconnexion ne rajeunit que les préférences, et un échec n'a pas d'âge. Un retour
+    /// sans reconnexion (appel en cours) relit donc les accords et les paires dont la fenêtre est passée, eux seuls.
+    private func refreshWhatAged() async {
+        _ = await refresh(preferencesWithin: Self.minSyncInterval, unannouncedWithin: Self.unannouncedFreshness)
     }
 
     // MARK: - Private: Remote broadcast (troisième déclencheur)
