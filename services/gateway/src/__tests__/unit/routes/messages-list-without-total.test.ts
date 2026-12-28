@@ -7,6 +7,9 @@
  *
  * Sans le paramètre rien ne change, `pagination.total` compris (clients déjà publiés).
  *
+ * `?around=` ne compte pas non plus : ses deux « y a-t-il encore ? » lisent une ligne chacun, et la seconde moitié de ce
+ * fichier tient leur VERDICT — cherché au-delà des BORDS de la fenêtre, jamais du bord opposé.
+ *
  * @jest-environment node
  */
 
@@ -65,6 +68,7 @@ jest.mock('../../../services/PresenceVisibilityService', () => ({
 // ─── Import après les mocks ───────────────────────────────────────────────────
 
 import { registerMessagesRoutes } from '../../../routes/conversations/messages';
+import { findFirstIn, findManyIn, type MongoDocument } from '../../helpers/mongo-where';
 
 const CONV_ID = '507f1f77bcf86cd799439101';
 const USER_ID = '507f1f77bcf86cd799439122';
@@ -161,5 +165,121 @@ describe('GET /conversations/:id/messages?total=false (#26651)', () => {
     expect(count).toHaveBeenCalledTimes(1);
     expect(body.pagination).toEqual({ total: LIMIT + 3, offset: 0, limit: LIMIT, hasMore: true });
     expect(body.data).toHaveLength(LIMIT);
+  });
+});
+
+type Reader = {
+  readonly historyVisibleFrom?: Date;
+  readonly clearHistoryBefore?: Date;
+  readonly hiddenMessageIds?: readonly string[];
+};
+
+const PARENT_ID = '507f1f77bcf86cd799439144';
+
+/** `size` messages, le plus RÉCENT d'abord : `m0` est le présent, le dernier rang le début du fil. */
+const threadOf = (size: number, overrides: (index: number) => MongoDocument = () => ({})): readonly MongoDocument[] =>
+  Array.from({ length: size }, (_, index) => ({ ...messageRow(index), deletedAt: null, replyToId: null, ...overrides(index) }));
+
+const at = (index: number): Date => messageRow(index).createdAt;
+const idOf = (index: number): string => messageRow(index).id;
+
+/** Les clauses sont ÉVALUÉES contre les documents : le verdict vient de ce que la base trouverait, pas de la forme d'un `where`. */
+async function readAround(rows: readonly MongoDocument[], query: string, reader: Reader = {}) {
+  const app: FastifyInstance = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
+  (app as any).socketIOHandler = { getManager: () => null };
+  (app as any).notificationService = null;
+  const count = jest.fn<any>().mockResolvedValue(rows.length);
+  const { findMany } = findManyIn(rows);
+  const prisma = {
+    participant: {
+      findFirst: jest.fn<any>().mockResolvedValue({ id: PARTICIPANT_ID, userId: USER_ID, role: 'member', historyVisibleFrom: reader.historyVisibleFrom ?? null }),
+      findMany: jest.fn<any>().mockResolvedValue([]),
+    },
+    message: { findFirst: findFirstIn(rows), findMany: ({ where, orderBy, skip, take }: Parameters<typeof findMany>[0] = {}) => findMany({ where, orderBy, skip, take }), count },
+    user: { findFirst: jest.fn<any>().mockResolvedValue({ systemLanguage: 'fr', regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null }) },
+    reaction: { findMany: jest.fn<any>().mockResolvedValue([]) },
+    attachmentStatusEntry: { findMany: jest.fn<any>().mockResolvedValue([]) },
+    userConversationPreferences: { findFirst: jest.fn<any>().mockResolvedValue({ clearHistoryBefore: reader.clearHistoryBefore ?? null }) },
+    userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue((reader.hiddenMessageIds ?? []).map((messageId) => ({ messageId }))) },
+  } as any;
+  const auth = async (req: any) => {
+    req.authContext = { type: 'registered', isAuthenticated: true, isAnonymous: false, userId: USER_ID, registeredUser: { id: USER_ID, role: 'USER' } };
+  };
+  registerMessagesRoutes(app, prisma, {} as any, auth, auth);
+  await app.ready();
+  const response = await app.inject({ method: 'GET', url: `/conversations/${CONV_ID}/messages?${query}` });
+  await app.close();
+  expect(response.statusCode).toBe(200);
+  const body = response.json() as Page;
+  return {
+    ranks: body.data.map((message) => rows.findIndex((row) => row.id === message.id)),
+    hasOlder: body.cursorPagination.hasMore,
+    hasNewer: body.hasNewer,
+    nextCursor: body.cursorPagination.nextCursor,
+    count,
+  };
+}
+
+describe('GET /conversations/:id/messages?around= says what is left on each side (#26651)', () => {
+  beforeEach(() => {
+    mockResolveConversationId.mockResolvedValue(CONV_ID as never);
+    mockCanAccessConversation.mockResolvedValue(true as never);
+  });
+
+  it.each([
+    ['in the middle of the thread', 9, 4, [2, 3, 4, 5, 6], true, true],
+    ['touching the present', 9, 1, [0, 1, 2, 3], true, false],
+    ['on the newest message itself', 9, 0, [0, 1, 2], true, false],
+    ['touching the start of the thread', 9, 7, [5, 6, 7, 8], false, true],
+    ['on the oldest message itself', 9, 8, [6, 7, 8], false, true],
+    ['holding the whole thread', 3, 1, [0, 1, 2], false, false],
+  ])('a window %s', async (_label, size, target, ranks, hasOlder, hasNewer) => {
+    const page = await readAround(threadOf(size), `limit=${LIMIT}&around=${idOf(target)}`);
+    expect(page).toMatchObject({ ranks, hasOlder, hasNewer });
+    expect(page.nextCursor).toBe(idOf(ranks[ranks.length - 1] as number));
+    expect(page.count).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['in the middle', 4, true, true],
+    ['the newest', 0, true, false],
+    ['the oldest', 8, false, true],
+  ])('a single message (`limit=1`), %s', async (_label, target, hasOlder, hasNewer) => {
+    const page = await readAround(threadOf(9), `limit=1&around=${idOf(target)}`);
+    expect(page).toMatchObject({ ranks: [target], hasOlder, hasNewer });
+  });
+
+  it('promises nothing under the reader\'s history floor', async () => {
+    const reader = { historyVisibleFrom: at(6) };
+    expect(await readAround(threadOf(9), `limit=${LIMIT}&around=${idOf(5)}`, reader)).toMatchObject({ ranks: [3, 4, 5, 6], hasOlder: false, hasNewer: true });
+    expect(await readAround(threadOf(9), `limit=${LIMIT}&around=${idOf(3)}`, reader)).toMatchObject({ ranks: [1, 2, 3, 4, 5], hasOlder: true, hasNewer: true });
+  });
+
+  it('promises nothing before the instant from which the reader cleared the history', async () => {
+    const page = await readAround(threadOf(9), `limit=${LIMIT}&around=${idOf(5)}`, { clearHistoryBefore: at(6) });
+    expect(page).toMatchObject({ ranks: [3, 4, 5, 6], hasOlder: false, hasNewer: true });
+  });
+
+  it('promises none of the messages the reader removed from their own view', async () => {
+    const newerRemoved = await readAround(threadOf(9), `limit=${LIMIT}&around=${idOf(3)}`, { hiddenMessageIds: [idOf(0), idOf(1)] });
+    expect(newerRemoved).toMatchObject({ ranks: [2, 3, 4, 5], hasOlder: true, hasNewer: false });
+    const olderRemoved = await readAround(threadOf(9), `limit=${LIMIT}&around=${idOf(5)}`, { hiddenMessageIds: [idOf(7), idOf(8)] });
+    expect(olderRemoved).toMatchObject({ ranks: [3, 4, 5, 6], hasOlder: false, hasNewer: true });
+  });
+
+  it('promises none of the messages deleted for everyone', async () => {
+    const rows = threadOf(9, (index) => (index < 2 ? { deletedAt: at(0) } : {}));
+    expect(await readAround(rows, `limit=${LIMIT}&around=${idOf(3)}`)).toMatchObject({ ranks: [2, 3, 4, 5], hasOlder: true, hasNewer: false });
+  });
+
+  it('falls back to the present when the target is unknown, and says so', async () => {
+    const page = await readAround(threadOf(9), `limit=${LIMIT}&around=${PARENT_ID}`);
+    expect(page.ranks[0]).toBe(0);
+    expect(page).toMatchObject({ hasOlder: true, hasNewer: false });
+  });
+
+  it('answers for the replies of a message, not for the rest of the conversation', async () => {
+    const rows = threadOf(9, (index) => (index === 4 || index === 5 ? { replyToId: PARENT_ID } : {}));
+    expect(await readAround(rows, `limit=${LIMIT}&replyToId=${PARENT_ID}&around=${idOf(4)}`)).toMatchObject({ ranks: [4, 5], hasOlder: false, hasNewer: false });
   });
 });

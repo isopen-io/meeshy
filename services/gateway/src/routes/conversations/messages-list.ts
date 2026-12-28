@@ -78,6 +78,7 @@ import {
   totalMessageOrderBy,
   withKeysetWindow,
 } from './messages-cursor-window';
+import type { KeysetSide } from '../../utils/keyset-cursor';
 import { loadCurrentUserConsumptionMap, loadMessageReadStatusMap } from './messages-list-reader-state';
 import { readerFileUrlSignerFromEnv } from '../../services/attachments/readerFileSignature';
 import type { RawMessageRow } from './messages-list-query-types';
@@ -871,43 +872,29 @@ export function registerMessagesListRoute(
           : buildPaginationMeta(totalCount, offset, limit, messages.length);
       }
 
-      // Add around-specific pagination info — « y a-t-il encore ? » lit UNE ligne, jamais un décompte du fil (#26651).
-      if (isAroundMode) {
-        const firstMsg = mappedMessages[0];
-        const lastMsg = mappedMessages[mappedMessages.length - 1];
-        if (firstMsg) {
-          const older = await prisma.message.findFirst({
+      // Mode `around` — « y a-t-il encore ? » lit UNE ligne de chaque côté, jamais un décompte du fil (#26651).
+      // La fenêtre est servie du plus RÉCENT au plus ANCIEN : « plus récent » se cherche au-delà de sa PREMIÈRE ligne,
+      // « plus ancien » en deçà de sa DERNIÈRE. Même clause de vue, même plancher et même masquage que la page (#3893),
+      // et même ordre TOTAL que son curseur (#16684) : une borne sur la seule date tairait un jumeau de milliseconde.
+      const [newestServed] = messages;
+      const oldestServed = messages[messages.length - 1];
+      if (isAroundMode && newestServed && oldestServed) {
+        const beyond = (side: KeysetSide, edge: RawMessageRow) => withKeysetWindow(
+          applyHistoryFloor<Prisma.MessageWhereInput>({ conversationId, deletedAt: null, ...vue.predicate }, historyStartDate),
+          messageKeysetWindow({ field: 'createdAt', side, value: edge.createdAt, id: String(edge.id) })
+        );
+        const [older, newer] = await Promise.all([
+          prisma.message.findFirst({
             select: { id: true },
-            where: applyPersonalHistoryHiding(
-              applyHistoryFloor(
-                { conversationId, deletedAt: null, createdAt: { lt: new Date(firstMsg.createdAt) } },
-                historyStartDate
-              ),
-              personalHiding
-            )
-          });
-          responsePayload.cursorPagination.hasMore = older !== null;
-        }
-        if (lastMsg) {
-          // #3893 point 4 : seul agrégat de cette route sans le plancher
-          // appliqué EXPLICITEMENT — sûr aujourd'hui car son prédicat `gt`
-          // dérive d'un message déjà borné (`lastMsg` a lui-même passé le
-          // plancher), mais c'est le seul des quatre agrégats à ne pas passer
-          // par `applyHistoryFloor`, sur une route dont le commentaire dit
-          // explicitement « un seul oubli suffirait ». Même patron que
-          // `older` ci-dessus.
-          const newer = await prisma.message.findFirst({
+            where: applyPersonalHistoryHiding(beyond('lower', oldestServed), personalHiding)
+          }),
+          prisma.message.findFirst({
             select: { id: true },
-            where: applyPersonalHistoryHiding(
-              applyHistoryFloor(
-                { conversationId, deletedAt: null, createdAt: { gt: new Date(lastMsg.createdAt) } },
-                historyStartDate
-              ),
-              personalHiding
-            )
-          });
-          responsePayload.hasNewer = newer !== null;
-        }
+            where: applyPersonalHistoryHiding(beyond('higher', newestServed), personalHiding)
+          })
+        ]);
+        responsePayload.cursorPagination.hasMore = older !== null;
+        responsePayload.hasNewer = newer !== null;
       }
 
       // T15 + #19049 — ETag + If-None-Match→304, validateur FORT sauf pour un client `live-receipts`
