@@ -9,13 +9,16 @@
 - **L'affichage et le préchargement élisent la même image** (`FeedCardImage`) ; le plein écran, l'enregistrement et le Kernel gardent l'original.
 - **La passerelle lit les pages des liens.** Le site ne voit plus l'adresse du lecteur ; l'appareil ne les lit lui-même que pour un invité ou une passerelle sans cette route. Rien n'en va sur le disque (#19120). Un lien d'un message de bout en bout n'est demandé à personne.
 
+- **Le fond d'une story est la variante à la largeur de l'écran** (amendé le 2026-12-28, #26656) : l'écart d'abord écrit ici craignait deux adresses pour une image. `StoryScreenImages` l'élit UNE fois, au regroupement ; le plateau, le préchargement, le lecteur et le compte à rebours lisent la même adresse, et l'export reprend l'original.
+- **Une page du cercle ne répète pas ses auteurs** (2026-12-28, #26655) : fil, statuts d'amis, profil, communauté, favoris, stories et commentaires annoncent `identity-ref-feed` et `identity-ref-comments` dès que le téléphone connaît quelqu'un (`AuthorCompletingPostApi`, `AuthorCompletingStoryApi`), et se complètent avant tout cache ; une identité qui manque fait relire la page entière. Pages composées, gzip : 10 à 18 % de moins sur le fil, 21 % sur les commentaires, 4 % sur un profil. Le premier lancement lit la page entière, qui enseigne ses auteurs : aucune requête de plus. Les listes de découverte (réels, statuts et lieux publics, hashtags, recherche) restent entières : leurs auteurs, nouveaux à chaque page, coûteraient une requête par page.
+- **Une lecture validée survit au redémarrage** (2026-12-28, #26655) : son corps et son `ETag` vont sur un support chiffré, propre au compte, jamais un visiteur ni une publication protégée.
+
 **Ce que cela coûte.**
 - Enregistrer ou garder une image vue seulement dans le fil télécharge son original.
-- Ce qui est gardé en mémoire (aperçus, corps d'un 304, photos déjà parties) se relit après une mort du processus.
+- Ce qui est gardé en mémoire (aperçus, photos déjà parties) se relit après une mort du processus.
 
 **Écarté.**
-- **Élire une variante pour le fond d'une story** : le gain n'existe que pour une source plus large que 1080 px, et le fond se cadre et s'agrandit ; le plan de préchargement, le lecteur, le réel, l'export et l'aperçu du compositeur devraient tous recevoir la même largeur, sous peine de deux téléchargements et d'un compte à rebours qui attend une adresse que personne ne charge.
 - **Un plancher de temps sur `translation-display`** : la relecture au retour reste (#26310), sous validateur.
 - **Un validateur sur les listes d'amis** : la présence change le corps presque à chaque lecture.
 
-**Preuve.** `SharedReadTest`, `GatheredReadTest`, `RelativeStatesTest`, `PersonSettingsTest`, `CommentPagingTest` (`:core:model`) ; `KeptReadInterceptorTest` (`:core:network`) ; `RelativeStatesReaderTest`, `PersonSettingsReaderTest`, `OwnSettingsReaderTest`, `ReaderEventsTest`, `MessagePhotoUploaderTest`, `GatewayLinkPreviewFetcherTest` (`:sdk-core`) ; `FeedCardImageTest`, `FeedMediaPrefetcherTest` (`:feature:feed`).
+**Preuve.** `SharedReadTest`, `GatheredReadTest`, `RelativeStatesTest`, `PersonSettingsTest`, `CommentPagingTest` (`:core:model`) ; `KeptReadInterceptorTest` (`:core:network`) ; `RelativeStatesReaderTest`, `PersonSettingsReaderTest`, `OwnSettingsReaderTest`, `ReaderEventsTest`, `MessagePhotoUploaderTest`, `GatewayLinkPreviewFetcherTest` (`:sdk-core`) ; `FeedCardImageTest`, `FeedMediaPrefetcherTest` (`:feature:feed`). `StoryScreenImagesTest`, `PostIdentityRefsTest`, `AuthorCompletingApisTest`, `KnownSurfaceAuthorsTest`, `SealedKeptReadsTest` (2026-12-28).
