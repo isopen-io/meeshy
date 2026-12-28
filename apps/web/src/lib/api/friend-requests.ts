@@ -196,11 +196,12 @@ const readBucket = async (deps: FriendRequestsDeps, bucket: FriendRequestBucket,
   if (client === undefined || bucket === 'accepted' || pageParam !== null || deps.source === 'fixtures') return alone();
   return readPendingRequests({
     client,
-    identity: deps.transport.identity?.() ?? null,
+    identity: () => deps.transport.identity?.() ?? null,
     bucket,
     keyOf: friendRequestsQueryKey,
     staleTime: FRIENDS_STALE_TIME,
-    together: () => loadFriendRequests({ ...deps, bucket: 'pending', cursor: null }),
+    ...(signal === undefined ? {} : { signal }),
+    together: (shared) => loadFriendRequests({ ...deps, bucket: 'pending', cursor: null, signal: shared }),
     alone,
   });
 };
