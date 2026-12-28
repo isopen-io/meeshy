@@ -56,11 +56,13 @@
     <string name="kernel_destroyed_request">Am %1$s, auf deinen Wunsch.</string>
     <string name="kernel_destroyed_title">Dein Kernel wurde zerstört</string>
     <string name="kernel_destroyed_unknown">Am %1$s.</string>
+    <string name="kernel_error_attemptPending">Ein früherer Öffnungsvorgang ist noch nicht beendet. Versuche es erneut in: %1$s.</string>
     <string name="kernel_error_categoryClosed">Diese Kategorie hat ihren eigenen Code.</string>
     <string name="kernel_error_codeChanges">Zu viele Code-Änderungen. Es hat sich nichts geändert. Versuche es später erneut.</string>
     <string name="kernel_error_codeNotProven">Dieser Code konnte nicht überprüft werden. Es hat sich nichts geändert. Versuch es noch einmal.</string>
     <string name="kernel_error_destroyed">Dieser Kernel wurde zerstört.</string>
     <string name="kernel_error_generic">Es ist ein Fehler aufgetreten. Versuch es noch einmal.</string>
+    <string name="kernel_error_interrupted_wait">Das Öffnen wurde mehrmals unterbrochen. Versuche es erneut in: %1$s.</string>
     <string name="kernel_error_locked">Dein Kernel hat sich gesperrt. Öffne ihn erneut.</string>
     <string name="kernel_error_password">Falsches Kontopasswort.</string>
     <string name="kernel_error_unavailable">My Kernel ist derzeit nicht verfügbar.</string>
