@@ -167,16 +167,15 @@ export function normalizeSocialEvent(event: SocialEvent): SocialEvent {
 
 /**
  * COMBIEN DE TEMPS UN ÉVÉNEMENT ATTEND SON LOT (#26654) — une vue prévient l'auteur et marque lues les notifications du
- * contenu : celle d'une story part dans la seconde, celle d'un contenu ouvert en quelques secondes. Ce qui ne fait que
- * compter attend la fenêtre. Le lot part à l'échéance la plus proche, avec tout ce qui l'attend.
+ * contenu : elle part en quelques secondes, story comprise (une échéance plus courte faisait un lot par story regardée ;
+ * fermer le lecteur vide le lot aussitôt). Ce qui ne fait que compter attend la fenêtre. Le lot part à l'échéance la plus
+ * proche, avec tout ce qui l'attend.
  */
-const STORY_VIEW_DELAY_MS = 1_000;
 const VIEW_DELAY_MS = 4_000;
 const COUNTING_DELAY_MS = 10_000;
 
 export function flushDelayOf(event: SocialEvent): number {
-  if (event.type !== 'view' || event.durationMs !== undefined) return COUNTING_DELAY_MS;
-  return event.surface === 'story' ? STORY_VIEW_DELAY_MS : VIEW_DELAY_MS;
+  return event.type === 'view' && event.durationMs === undefined ? VIEW_DELAY_MS : COUNTING_DELAY_MS;
 }
 
 export type EnvelopeStamp = () => { readonly eventId: string; readonly occurredAt: string };

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { createElement } from 'react';
 
 import { apiDeps } from './deps';
 import type { HttpRequest, HttpTransport } from './http';
@@ -8,7 +9,9 @@ import { sessionStore } from './session';
 import { STORY_TRAY_QUERY_KEY } from './stories';
 import { storyViewedStore } from './story-viewed-store';
 
-import { readingTelemetry } from '@/lib/view/reading-telemetry';
+import { readingTelemetry, useFlushReadingOnLeave } from '@/lib/view/reading-telemetry';
+import { createActMounter } from '@/test-support/act-mount';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 /**
  * **REGARDER UNE STORY N'ENVOIE PLUS SA PROPRE REQUÊTE** (#26654) — l'anneau s'éteint sur place, la vue voyage avec les
@@ -72,8 +75,32 @@ describe('une story regardée', () => {
     watch('s2');
     watch('s3');
     watch('s4');
-    await new Promise((resolve) => setTimeout(resolve, 1_100));
+    await new Promise((resolve) => setTimeout(resolve, 1_200));
+    expect(posts).toHaveLength(0);
+    readingTelemetry.flushNow();
+    await new Promise((resolve) => setTimeout(resolve, 5));
     expect(posts).toHaveLength(1);
     expect(posts[0]?.events.filter(({ type }) => type === 'view').map(({ postId }) => postId)).toEqual(['s2', 's3', 's4']);
+  });
+
+  test('fermer le lecteur envoie ses vues aussitôt, puis le plateau se relit', async () => {
+    const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    ensureHappyDomRegistered({ url: 'http://localhost/' });
+    globals.IS_REACT_ACT_ENVIRONMENT = true;
+    const mounter = createActMounter();
+    try {
+      await drained();
+      appQueryClient.setQueryData(STORY_TRAY_QUERY_KEY, []);
+      await mounter.mount(createElement(() => (useFlushReadingOnLeave(), null)));
+      watch('s5');
+      expect(posts).toHaveLength(0);
+      mounter.unmountAll();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(posts).toHaveLength(1);
+      expect(appQueryClient.getQueryState(STORY_TRAY_QUERY_KEY)?.isInvalidated).toBe(true);
+    } finally {
+      delete globals.IS_REACT_ACT_ENVIRONMENT;
+      await releaseHappyDomIfRegistered();
+    }
   });
 });
