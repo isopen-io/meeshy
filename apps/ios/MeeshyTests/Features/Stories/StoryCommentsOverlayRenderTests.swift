@@ -103,6 +103,15 @@ final class StoryCommentsOverlayRenderTests: XCTestCase {
         XCTAssertFalse(Self.tail([1]).isFollowed(from: Self.tail([1, 2])), "ni une ligne supprimée")
     }
 
+    /// The disk keeps dates to the second, the gateway serves milliseconds: the same last row, read again, is not a
+    /// newer one.
+    func test_theSameLastRow_readAgain_leavesTheReaderWhereHeIs() {
+        XCTAssertFalse(Self.tail([0, 1, 1.8]).isFollowed(from: StoryCommentsTail(of: [
+            FeedComment(id: "c1.0", author: "Ana", content: "x", timestamp: Date(timeIntervalSince1970: 999)),
+            FeedComment(id: "c1.8", author: "Ana", content: "x", timestamp: Date(timeIntervalSince1970: 998)),
+        ])))
+    }
+
     func test_aLike_rebuildsTheOverlay() {
         let comments = Self.comments()
         XCTAssertNotEqual(Self.inputs(comments: comments), Self.inputs(comments: comments, likedIds: ["c1"]))

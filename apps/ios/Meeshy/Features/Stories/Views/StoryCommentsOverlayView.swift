@@ -326,7 +326,7 @@ nonisolated struct StoryCommentsTail: Equatable {
     }
 
     func isFollowed(from before: StoryCommentsTail) -> Bool {
-        guard count > before.count, let lastDate else { return false }
+        guard count > before.count, lastId != before.lastId, let lastDate else { return false }
         return before.lastDate.map { lastDate > $0 } ?? true
     }
 }

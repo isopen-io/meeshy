@@ -223,6 +223,61 @@ final class StoryCommentSessionTests: XCTestCase {
         XCTAssertEqual(sut.thread.nextRootsPage, .none)
     }
 
+    /// A notification keeps only the few comments it carries: they are not the thread, and the rest stays within reach.
+    func test_begin_aCacheOfAFewRows_neverLowersTheServedCount_andTheRestIsOffered() async {
+        let (sut, mock, fakes) = makeSUT()
+        fakes.cached["post-s1"] = .fresh((1...3).map { Self.row($0) }, age: 1)
+        mock.getCommentsResult = .success(Self.numbered(1...50, cursor: "k50"))
+
+        sut.begin(storyId: "s1", payloadCount: 120, viewing: { fakes.viewed })
+        await settle()
+        XCTAssertEqual(sut.count, 120)
+        XCTAssertEqual(sut.reconciledCountPulse, 0)
+
+        sut.loadRoots()
+        await settle()
+        XCTAssertEqual(sut.thread.nextRootsPage, .offered)
+
+        await sut.loadMoreRoots()
+        XCTAssertEqual(sut.roots.map(\.id), (1...50).map { "c\($0)" })
+        XCTAssertEqual(sut.count, 120)
+    }
+
+    /// Offline over a kept page: the count the server gave stays, and so does the way to the rest.
+    func test_loadRoots_offlineOverAKeptPage_keepsTheServedCount() async {
+        let (sut, mock, fakes) = makeSUT()
+        fakes.cached["post-s1"] = .stale((1...50).map { Self.row($0) }, age: 300)
+        mock.getCommentsResult = .failure(URLError(.notConnectedToInternet))
+        sut.begin(storyId: "s1", payloadCount: 120, viewing: { fakes.viewed })
+
+        sut.loadRoots()
+        await settle()
+
+        XCTAssertEqual(sut.roots.count, 50)
+        XCTAssertEqual(sut.count, 120)
+        XCTAssertEqual(sut.thread.nextRootsPage, .offered)
+    }
+
+    /// A gateway that serves no reply previews: a press reads the next page, not again the replies already on screen.
+    func test_loadMoreRoots_readsNoReplyThreadTwice() async {
+        let (sut, mock, fakes) = makeSUT()
+        let first: PaginatedAPIResponse<[APIPostComment]> = JSONStub.decode("""
+        {"success":true,"data":[{"id":"c1","content":"c","replyCount":1,"createdAt":"2025-12-31T23:59:00Z","author":{"id":"a1","username":"alice"}}],
+         "pagination":{"limit":50,"hasMore":true,"nextCursor":"k1"}}
+        """)
+        mock.getCommentsResultsQueue = [.success(first), .success(Self.numbered(2...3))]
+        mock.getCommentRepliesResult = .success(Self.page([("r1", 0)]))
+        sut.begin(storyId: "s1", payloadCount: 4, viewing: { fakes.viewed })
+        sut.loadRoots()
+        await settle()
+        XCTAssertEqual(mock.getCommentRepliesCallCount, 1)
+
+        await sut.loadMoreRoots()
+
+        XCTAssertEqual(sut.roots.map(\.id), ["c1", "c2", "c3"])
+        XCTAssertEqual(mock.getCommentRepliesCallCount, 1)
+    }
+
     /// The reader swiped while the page travelled: nothing of it lands in the next story.
     func test_loadMoreRoots_theReaderMovedOn_changesNothing() async {
         let (sut, mock, fakes) = makeSUT()

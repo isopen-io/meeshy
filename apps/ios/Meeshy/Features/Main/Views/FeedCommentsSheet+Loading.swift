@@ -33,7 +33,7 @@ extension CommentsSheetView {
     func loadMoreComments() async {
         let thread = seedingThread()
         guard await thread.loadMoreRoots() == .network else { return }
-        await thread.preloadReplyPreviews()
+        await thread.preloadReplyPreviews(onlyUnread: true)
     }
 
     // MARK: - Thread Management

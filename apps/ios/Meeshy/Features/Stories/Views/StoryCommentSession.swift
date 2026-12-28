@@ -95,8 +95,9 @@ final class StoryCommentSession: ObservableObject {
     /// local comment cache answers first; only a count STILL at 0 is confirmed
     /// against the network, after a dwell, so a swipe-through never fetches
     /// (the O(N)-on-swipe regression of 2026-05-28). Only a real change pulses.
-    /// A kept list as long as a page may be only the beginning of the thread:
-    /// it raises the served count, it never lowers it (#26661).
+    /// A kept list may be only the beginning of the thread — a page of it, or
+    /// the few rows a notification carried: it raises the served count, it
+    /// never lowers it (#26661).
     private func reconcileOpeningCount(storyId: String) async {
         let cached = await cachedComments("post-\(storyId)")
         guard isStillViewing(storyId) else { return }
@@ -104,7 +105,7 @@ final class StoryCommentSession: ObservableObject {
         case .fresh(let comments, _), .stale(let comments, _):
             let top = comments.filter { $0.parentId == nil }
             let total = top.count + top.reduce(0) { $0 + $1.replies }
-            settleOpeningCount(top.count < CommentThreadEntity.shortestRootsPage ? total : max(total, count))
+            settleOpeningCount(max(total, count))
             return
         case .expired, .empty:
             break
@@ -155,7 +156,7 @@ final class StoryCommentSession: ObservableObject {
             count = countedSoFar(in: thread)
             Task { await thread.preloadReplyPreviews() }
         case .failed:
-            if !thread.roots.isEmpty { count = thread.knownTotal }
+            if !thread.roots.isEmpty { count = countedSoFar(in: thread) }
             Logger.messages.error("[StoryViewer] fetchStoryComments failed")
         case .skipped:
             break
@@ -168,7 +169,7 @@ final class StoryCommentSession: ObservableObject {
         thread.onRootsLoaded = likedSeeder
         guard await thread.loadMoreRoots() == .network else { return }
         count = countedSoFar(in: thread)
-        await thread.preloadReplyPreviews()
+        await thread.preloadReplyPreviews(onlyUnread: true)
     }
 
     /// The rows in hand are the count once the thread is read to its end; until then they never lower the served one.
