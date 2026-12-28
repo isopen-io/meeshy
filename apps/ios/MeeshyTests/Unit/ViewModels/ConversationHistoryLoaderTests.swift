@@ -10,7 +10,9 @@ final class ConversationHistoryLoaderTests: XCTestCase {
 
     private func makeLoader(
         service: MockMessageService = MockMessageService(),
-        requestedLanguages: @escaping @MainActor () -> [String]? = { ["fr"] }
+        requestedLanguages: @escaping @MainActor () -> [String]? = { ["fr"] },
+        windowLanguages: HeldWindowLanguages = HeldWindowLanguages(defaults: nil),
+        ownerId: String? = nil
     ) throws -> ConversationHistoryLoader {
         let pool = try DatabaseQueue()
         try MessageDatabaseMigrations.runAll(on: pool)
@@ -18,7 +20,9 @@ final class ConversationHistoryLoaderTests: XCTestCase {
             conversationId: conversationId,
             messageService: service,
             persistence: MessagePersistenceActor(dbWriter: pool),
-            requestedLanguages: requestedLanguages
+            requestedLanguages: requestedLanguages,
+            windowLanguages: windowLanguages,
+            ownerId: { ownerId }
         )
     }
 
@@ -225,6 +229,40 @@ final class ConversationHistoryLoaderTests: XCTestCase {
 
         XCTAssertEqual(afterTheChange, true, "la fenêtre détenue n'a pas la langue ajoutée")
         XCTAssertEqual(service.lastListIncludeTranslations, false)
+    }
+
+    private func makeWindowLanguages() throws -> HeldWindowLanguages {
+        HeldWindowLanguages(defaults: try XCTUnwrap(UserDefaults(suiteName: "HeldWindowLanguages-\(UUID().uuidString)")))
+    }
+
+    /// La langue change entre deux ouvertures : le fil rouvert a un cache chaud et un chargeur neuf.
+    func test_refreshLatest_aReopenedThread_redemandsItsTranslationsOnlyForALanguageItDoesNotHold() async throws {
+        let held = try makeWindowLanguages()
+        let service = MockMessageService()
+        let first = try makeLoader(service: service, windowLanguages: held, ownerId: "me")
+        _ = await first.refreshLatest(warmCache: false, readerPrism: [])
+
+        let same = try makeLoader(service: service, windowLanguages: held, ownerId: "me")
+        _ = await same.refreshLatest(warmCache: true, readerPrism: [])
+        XCTAssertEqual(service.lastListIncludeTranslations, false)
+
+        let changed = try makeLoader(service: service, requestedLanguages: { ["es", "fr"] }, windowLanguages: held, ownerId: "me")
+        _ = await changed.refreshLatest(warmCache: true, readerPrism: [])
+        XCTAssertEqual(service.lastListIncludeTranslations, true)
+
+        let fewer = try makeLoader(service: service, requestedLanguages: { ["es"] }, windowLanguages: held, ownerId: "me")
+        _ = await fewer.refreshLatest(warmCache: true, readerPrism: [])
+        XCTAssertEqual(service.lastListIncludeTranslations, false, "une langue de moins est déjà détenue")
+    }
+
+    func test_heldWindowLanguages_belongToOneAccount_andKeepTheLatestThreads() throws {
+        let held = try makeWindowLanguages()
+        held.note(["fr"], of: ["first"], ownerId: "me")
+        for index in 0..<HeldWindowLanguages.capacity { held.note(["fr"], of: ["c\(index)"], ownerId: "me") }
+
+        XCTAssertFalse(held.cover(["fr"], of: "first", ownerId: "me"))
+        XCTAssertTrue(held.cover(["fr"], of: "c0", ownerId: "me"))
+        XCTAssertFalse(held.cover(["fr"], of: "c0", ownerId: "other"))
     }
 
     func test_fetchMissedPages_capsAtOneThousand() async throws {

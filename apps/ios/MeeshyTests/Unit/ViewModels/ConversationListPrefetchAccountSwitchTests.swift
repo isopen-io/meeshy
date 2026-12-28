@@ -216,6 +216,21 @@ final class ConversationListMessagePrefetcherTests: XCTestCase {
         XCTAssertEqual(service.listCallCount, 1)
     }
 
+    /// Le fil préchargé s'ouvre à cache chaud : son ouverture sait dans quelles langues il a été lu.
+    func test_schedule_notesTheLanguagesOfTheWindowItBrought() async throws {
+        let held = HeldWindowLanguages(defaults: try XCTUnwrap(UserDefaults(suiteName: "HeldWindowLanguages-\(UUID().uuidString)")))
+        let store = MockConversationListPrefetchStore(windows: ["a": .empty])
+        let sut = ConversationListMessagePrefetcher(messageService: MockMessageService(), store: store, windowLanguages: held)
+        var asked = request(["a"])
+        asked.languages = ["fr"]
+
+        sut.schedule(asked)
+        await sut.waitUntilIdle()
+
+        XCTAssertTrue(held.cover(["fr"], of: "a", ownerId: owner.userId))
+        XCTAssertFalse(held.cover(["es"], of: "a", ownerId: owner.userId))
+    }
+
     func test_schedule_aThreadWhoseLastMessageChanged_isReadAtTheNextLaunch() async {
         let ledger = makeLedger()
         ledger.record(["a": ConversationPrefetchMark(latest: "older", emptyThread: false)], of: owner.userId, among: ["a"])

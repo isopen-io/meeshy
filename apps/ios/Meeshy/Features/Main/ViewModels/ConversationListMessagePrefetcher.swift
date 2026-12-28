@@ -193,6 +193,7 @@ final class ConversationListMessagePrefetcher {
     private var prefetchedMarks: [String: String] = [:]
     /// Les passes réussies des lancements précédents.
     private let ledger: ConversationPrefetchLedger
+    private let windowLanguages: HeldWindowLanguages
     private var armedForNextReload = false
     /// #11387 — le jeu des conversations verrouillées par PIN, relu à chaque
     /// passe et avant chaque requête.
@@ -204,6 +205,7 @@ final class ConversationListMessagePrefetcher {
         messageService: any MessageServiceProviding = MessageService.shared,
         store: any ConversationListPrefetchStoreProviding = ConversationListPrefetchStore(),
         ledger: ConversationPrefetchLedger = ConversationPrefetchLedger(defaults: nil),
+        windowLanguages: HeldWindowLanguages = HeldWindowLanguages(defaults: nil),
         contentLocks: @escaping @MainActor @Sendable () -> Set<String> = {
             ConversationLockManager.shared.contentLockedConversationIds
         }
@@ -211,6 +213,7 @@ final class ConversationListMessagePrefetcher {
         self.messageService = messageService
         self.store = store
         self.ledger = ledger
+        self.windowLanguages = windowLanguages
         self.contentLocks = contentLocks
     }
 
@@ -310,6 +313,7 @@ final class ConversationListMessagePrefetcher {
             prefetchedMarks[Self.ledgerKey(ownerId: request.owner.userId, conversationId: conversationId)] = mark.latest
         }
         ledger.record(completed, of: request.owner.userId, among: Set(request.candidates.map(\.conversationId)))
+        windowLanguages.note(request.languages, of: Set(completed.keys), ownerId: request.owner.userId)
         inFlight = nil
         guard let next = pending else { return }
         pending = nil

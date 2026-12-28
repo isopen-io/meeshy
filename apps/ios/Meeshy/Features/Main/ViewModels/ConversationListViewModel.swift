@@ -170,7 +170,7 @@ class ConversationListViewModel: ObservableObject {
     let pageLimit = 100
     var cancellables = Set<AnyCancellable>()
     var storyPrefetchTask: Task<Void, Never>?
-    lazy var messagePrefetcher = ConversationListMessagePrefetcher(messageService: messageService, ledger: ConversationPrefetchLedger(defaults: .standard))
+    lazy var messagePrefetcher = ConversationListMessagePrefetcher(messageService: messageService, ledger: ConversationPrefetchLedger(defaults: .standard), windowLanguages: .standard)
 
     /// Registre du pont ✦ gateway (G-124) — voir le commentaire du `didSet`
     /// de `conversations` ci-dessus pour l'alimentation, et l'en-tête de
