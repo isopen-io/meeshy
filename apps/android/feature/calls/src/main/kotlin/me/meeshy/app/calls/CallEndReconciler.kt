@@ -1,11 +1,17 @@
 package me.meeshy.app.calls
 
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import me.meeshy.sdk.model.call.CallEndDecision
 import me.meeshy.sdk.model.call.CallEndEmission
 import me.meeshy.sdk.model.call.CallPendingEnd
+import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.socket.CallSignalManager
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -84,5 +90,19 @@ class CallEndReconciler @Inject constructor(
             drained
         }
         entries.forEach { send(it.callId, it.reason) }
+    }
+
+    /** Le compte se ferme : ses fins encore dues partent avec lui, jamais au nom du suivant. */
+    internal fun forgetAccount() = synchronized(lock) { emission = CallEndEmission() }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+internal object CallEndReconcilerModule {
+    /** Paresseux : le vidage de session s'assemble avant les sockets, il ne doit pas les construire. */
+    @Provides
+    @IntoSet
+    fun perAccount(ends: dagger.Lazy<CallEndReconciler>): PerAccountCache = object : PerAccountCache {
+        override suspend fun clear() = ends.get().forgetAccount()
     }
 }

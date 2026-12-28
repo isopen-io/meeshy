@@ -6,6 +6,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import io.mockk.verifyOrder
+import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.call.CallPendingEnd
 import me.meeshy.sdk.model.call.CallPendingEndLedger
 import me.meeshy.sdk.socket.CallSignalManager
@@ -153,6 +154,23 @@ class CallEndReconcilerTest {
     @Test
     fun `joining a call nobody hung up owes nothing`() {
         assertThat(CallEndReconciler(signals(connected = true)).joining("c1")).isNull()
+    }
+
+    /** Le registre vit autant que le processus, plus longtemps que la session : la fin de l'un partirait au nom de l'autre. */
+    @Test
+    fun `an end owed by the account that signed out never leaves under the next one`() = runTest {
+        var connected = false
+        val s = mockk<CallSignalManager>(relaxed = true) { every { isSocketConnected } answers { connected } }
+        val reconciler = CallEndReconciler(s)
+        reconciler.end("c1")
+        reconciler.decline("c2")
+
+        CallEndReconcilerModule.perAccount { reconciler }.clear()
+        connected = true
+        reconciler.onSocketAuthenticated()
+
+        verify(exactly = 0) { s.emitEndAcked(any(), any(), any()) }
+        assertThat(reconciler.pending).isEmpty()
     }
 
     @Test
