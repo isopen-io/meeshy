@@ -13,7 +13,7 @@ import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
 
 import { nextMessagesCursor, pageOfMessages, threadWindowOf } from './messages-pages';
-import { cachedOlderThreadPage, firstThreadPage, withKnownRowKeys } from './messages-revalidation';
+import { cachedOlderThreadPage, firstThreadPage, withKnownRowKeys, withUnaskedLanguages } from './messages-revalidation';
 import type { MessagesInfiniteData, MessagesPage, MessagesPageParam } from './messages-pages';
 import type { Message } from './types';
 import { seedMineFromPage, snapshotMine } from './reactions-mine';
@@ -205,11 +205,13 @@ export function messagesInfiniteOptions(deps: ConversationsDeps, conversationId:
     queryKey: messagesQueryKey(conversationId),
     /* LA PAGE 1 SEULE à la relecture d'un fil déjà chargé, recollée au présent
        tenu, les pages anciennes reprises du cache (#18918, `messages-revalidation.ts`).
-       Toute page venue du réseau garde la clé de rangée que le cache connaît (#25130). */
+       Toute page venue du réseau garde la clé de rangée que le cache connaît (#25130), et les traductions qu'elle n'a pas
+       demandées (#26651). */
     queryFn: async ({ pageParam, signal, client }: { readonly pageParam?: MessagesPageParam; readonly signal?: AbortSignal; readonly client?: QueryClient }) => {
       const cached = cachedOf(client);
-      if (pageParam == null) return firstThreadPage({ client, conversationId, cached, served: withKnownRowKeys(cached, await load(client === undefined ? {} : { client }, signal)) });
-      return cachedOlderThreadPage({ client, conversationId, cached, cursor: pageParam }) ?? withKnownRowKeys(cached, await load({ before: pageParam }, signal));
+      const withKnown = (page: MessagesPage): MessagesPage => withUnaskedLanguages(cached, withKnownRowKeys(cached, page));
+      if (pageParam == null) return firstThreadPage({ client, conversationId, cached, served: withKnown(await load(client === undefined ? {} : { client }, signal)) });
+      return cachedOlderThreadPage({ client, conversationId, cached, cursor: pageParam }) ?? withKnown(await load({ before: pageParam }, signal));
     },
     initialPageParam: undefined as MessagesPageParam,
     getNextPageParam: nextMessagesCursor,
