@@ -1,8 +1,15 @@
 package me.meeshy.sdk.net
 
 import me.meeshy.sdk.model.auth.AccountDeletedSignal
+import me.meeshy.sdk.net.routes.ApiRoutesConversations
+import me.meeshy.sdk.net.routes.ApiRoutesDirectory
+import me.meeshy.sdk.net.routes.ApiRoutesMe
 import me.meeshy.sdk.net.routes.ApiRoutesPosts
 import me.meeshy.sdk.net.routes.ApiRoutesSocial
+import me.meeshy.sdk.net.routes.ApiRoutesStickerPacks
+import me.meeshy.sdk.net.routes.ApiRoutesTranslationRequests
+import me.meeshy.sdk.net.routes.ApiRoutesUsers
+import me.meeshy.sdk.net.routes.ApiRoutesWorld
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
@@ -11,12 +18,12 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 /**
  * Les lectures que l'application refait telles quelles (#26655) : les pages de fil, la première comme les suivantes, à chaque
  * reconnexion ou retour ; la première page des commentaires ; un post rouvert ; les paquets de stickers à chaque ouverture du
- * panneau. La passerelle sait répondre 304 à toutes ses lectures : encore faut-il lui rendre le validateur, et avoir gardé le
- * corps qu'il désigne.
+ * panneau ; et celles que la passerelle sert sous leur propre validateur ([validated], #26651). La passerelle sait répondre
+ * 304 à toutes ses lectures : encore faut-il lui rendre le validateur, et avoir gardé le corps qu'il désigne.
  */
 internal object KeptReads {
+    private val apiPrefix = listOf("api", "v1")
     private val identifier = Regex("[0-9a-fA-F]{24}")
-    private val roots = setOf("posts", "social", "sticker-packs")
     private val postReads = listOf(emptyList(), listOf("comments"))
 
     private val feeds = listOf(
@@ -25,10 +32,25 @@ internal object KeptReads {
         ApiRoutesPosts.USER_BY_USER_ID, ApiRoutesPosts.COMMUNITY_BY_COMMUNITY_ID, ApiRoutesPosts.HASHTAG_BY_TAG, ApiRoutesSocial.POSTS,
     )
 
+    /**
+     * Les listes, les fiches et les réglages qu'aucun appelant ne revalide lui-même, toutes pages comprises.
+     *
+     * Deux familles n'y sont pas, à dessein. Celles dont l'appelant tient déjà le validateur avec ce qu'il a enregistré : la
+     * liste des conversations, les liens, la fenêtre d'un fil surtout, dont le validateur tait les accusés. Et la fiche d'une
+     * pièce jointe : on ne la redemande que lorsque l'adresse tenue ne répond plus, et une passerelle antérieure la sert sous
+     * un validateur qui ne suit pas cette adresse.
+     */
+    private val validated = listOf(
+        ApiRoutesDirectory.FRIEND_REQUESTS, ApiRoutesDirectory.BLOCKS, ApiRoutesDirectory.CONTACTS, ApiRoutesDirectory.PEOPLE_BY_HANDLE,
+        ApiRoutesUsers.IDENTITIES, ApiRoutesUsers.BY_USER_ID_STATS, ApiRoutesConversations.BY_CONVERSATION_ID_RECEIPTS,
+        ApiRoutesMe.PREFERENCES, ApiRoutesTranslationRequests.ROOT, ApiRoutesWorld.ROOT, ApiRoutesStickerPacks.ALIASES,
+    )
+
     fun covers(request: Request): Boolean {
         if (request.method != "GET" || request.header("If-None-Match") != null) return false
         val path = pathOf(request)
-        if (feeds.any { path.reads(it) }) return true
+        if (feeds.any { path.reads(it) } || validated.any { path.reads(it) }) return true
+        if (path.reads(ApiRoutesConversations.ROOT)) return request.url.queryParameter("withUserId") != null
         if (request.url.queryParameter("cursor") != null) return false
         return when (path.firstOrNull()) {
             "posts" -> path.getOrNull(1)?.matches(identifier) == true && path.drop(2) in postReads
@@ -44,7 +66,7 @@ internal object KeptReads {
     fun namesItsPages(request: Request): Boolean =
         pathOf(request).let { it.reads(ApiRoutesSocial.POSTS) || it.reads(ApiRoutesPosts.HASHTAG_BY_TAG) }
 
-    private fun pathOf(request: Request): List<String> = request.url.pathSegments.dropWhile { it !in roots }
+    private fun pathOf(request: Request): List<String> = request.url.pathSegments.let { if (it.take(2) == apiPrefix) it.drop(2) else it }
 
     /** Ce chemin est-il celui de [route], où un emplacement `{nom}` vaut n'importe quel segment ? */
     private fun List<String>.reads(route: String): Boolean =
