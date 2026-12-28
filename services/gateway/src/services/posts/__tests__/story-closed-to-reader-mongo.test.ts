@@ -5,7 +5,7 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect, beforeAll, afterAll, jest } from '@jest/globals';
+import { it, expect, beforeAll, afterAll, jest } from '@jest/globals';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 
 const cached = new Map<string, string>();
@@ -19,7 +19,7 @@ jest.mock('../../CacheStore', () => ({
 import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
 import { registerFeedRoutes } from '../../../routes/posts/feed';
 import { ingestSocialEvents, type SocialEvent, type SocialEventsDeps } from '../../../routes/social/events';
-import { nextModerationState, type PostModerationAction } from '../../admin/publication-moderation';
+import { nextModerationState, nextVisibilityState, type PostModerationState } from '../../admin/publication-moderation';
 import { PostService } from '../../PostService';
 
 jest.setTimeout(120_000);
@@ -73,14 +73,16 @@ describeWithMongod('une story refermée au lecteur, sur un MongoDB réel', () =>
   const open = (postId: string) => receive({ type: 'view', postId });
 
   const edit = (postId: string, change: Parameters<PostService['updatePost']>[2], author = AUTHOR) => posts.updatePost(postId, author, change);
-  const moderate = async (postId: string, action: PostModerationAction) => {
+  const moderate = async (postId: string, rule: (current: PostModerationState) => PostModerationState | null) => {
     const current = await prisma.post.findUniqueOrThrow({
       where: { id: postId },
       select: { visibility: true, moderationHiddenAt: true, moderationHiddenById: true, moderationPriorVisibility: true },
     });
-    const next = nextModerationState(action, current, { now: new Date(), actorId: SOMEONE_ELSE });
+    const next = rule(current);
     await prisma.post.updateMany({ where: { id: postId }, data: next as NonNullable<typeof next> });
   };
+  const gesture = (action: Parameters<typeof nextModerationState>[0]) => (current: PostModerationState) =>
+    nextModerationState(action, current, { now: new Date(), actorId: SOMEONE_ELSE });
 
   type Served = { readonly data: readonly { readonly id: string }[]; readonly meta: Readonly<Record<string, unknown>> };
   const read = async (url: string): Promise<Served> => {
@@ -123,13 +125,17 @@ describeWithMongod('une story refermée au lecteur, sur un MongoDB réel', () =>
     expect(servedIn(await read(`/social/posts?scope=stories&${since()}`), story)).toBe(true);
   });
 
-  it.each(['make-private', 'take-offline'] as const)('retirée par la modération (%s) : annoncée, et rendue à la remise en ligne', async (action) => {
+  it.each([
+    ['mise en privé', gesture('make-private')],
+    ['mise hors ligne', gesture('take-offline')],
+    ['réservée aux amis de l’auteur', (current: PostModerationState) => nextVisibilityState(current, 'FRIENDS')],
+  ])('%s par la modération : annoncée, et rendue à la remise en ligne', async (_label, rule) => {
     const story = await publish({ visibility: 'PUBLIC' });
     await showOnRail(story);
-    await moderate(story, action);
+    await moderate(story, rule);
     expect(await announced(story)).toEqual(ANNOUNCED);
 
-    await moderate(story, 'restore');
+    await moderate(story, gesture('restore'));
 
     expect(await announced(story)).toEqual(SILENT);
   });
@@ -194,12 +200,16 @@ describeWithMongod('une story refermée au lecteur, sur un MongoDB réel', () =>
     expect(await announced(story)).toEqual(SILENT);
   });
 
-  it('refermée avant la borne : tue, comme une suppression déjà annoncée', async () => {
+  it('refermée pendant que le lecteur était connecté, et devancée par une story arrivée depuis : annoncée quand même', async () => {
     const story = await publish({ visibility: 'PUBLIC' });
     await showOnRail(story);
     await edit(story, { visibility: 'PRIVATE' });
+    const pushed = await prisma.post.create({
+      data: { authorId: SOMEONE_ELSE, type: 'STORY', content: 's', visibility: 'PUBLIC', expiresAt: new Date(Date.now() + 19 * HOUR) },
+    });
 
-    expect(await announced(story, since(Date.now() + HOUR))).toEqual(SILENT);
+    // La borne d'un client est la date de la dernière story qu'il tient, poussée par la socket comprise.
+    expect(await announced(story, since(pushed.updatedAt.getTime()))).toEqual(ANNOUNCED);
   });
 
   it('une lecture entière n’annonce rien : elle remplace le plateau', async () => {

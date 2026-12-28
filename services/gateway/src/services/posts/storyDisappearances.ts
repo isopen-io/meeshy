@@ -70,8 +70,14 @@ async function removedStories({ prisma, since, audience, trayWindow }: Reads): P
 const AUDIENCE_MAY_HAVE_CHANGED: Prisma.PostWhereInput = { OR: [{ isEdited: true }, { moderationPriorVisibility: { not: null } }] };
 
 /**
- * Les stories modifiées depuis `since` que le lecteur a EUES et n'a plus le droit de voir. Refermée PUIS supprimée, une
- * story sort de {@link removedStories}, que gouverne son audience du moment : elle s'annonce ici.
+ * Les stories encore en ligne que le lecteur a EUES et n'a plus le droit de voir. Refermée PUIS supprimée, une story
+ * sort de {@link removedStories}, que gouverne son audience du moment : elle s'annonce ici.
+ *
+ * SANS LA BORNE `since`, à dessein. La borne d'un client est la date de la plus récente story qu'il tient, et une story
+ * poussée par la socket la fait avancer. Or l'auteur qui referme sa story ne l'annonce à aucun lecteur connecté
+ * (`story:updated` ne part qu'à l'audience qui reste) : la borne pouvait dépasser la fermeture, et l'app gardait la
+ * story jusqu'à son échéance. Chaque différence redit donc l'état, tant que la story est en ligne ; retirer une story
+ * déjà retirée ne fait rien.
  *
  * Aucune audience passée n'est gardée en base : ce qui prouve que le lecteur a pu voir une story est sa propre trace,
  * une impression (son rail l'a montrée) ou une vue (il l'a ouverte), que l'ingestion n'écrit qu'après avoir jugé
@@ -80,33 +86,30 @@ const AUDIENCE_MAY_HAVE_CHANGED: Prisma.PostWhereInput = { OR: [{ isEdited: true
  * story nomme encore la garde.
  *
  * Ce que cette liste ne dit PAS, et que la lecture entière bornée des clients continue de couvrir : une story refermée
- * sans avoir été montrée, un blocage ou une amitié rompue (rien n'écrit sur la story). C'est aussi pourquoi son
- * plafond ne s'annonce pas comme une troncature : elle n'a jamais promis d'être complète.
+ * sans avoir été montrée (un anneau du rail n'en montre qu'une par auteur), un blocage ou une amitié rompue (rien
+ * n'écrit sur la story). C'est aussi pourquoi son plafond ne s'annonce pas comme une troncature : elle n'a jamais
+ * promis d'être complète.
  */
-async function storiesClosedToReader({ prisma, userId, since, audience, trayWindow }: Reads): Promise<string[]> {
+async function storiesClosedToReader({ prisma, userId, audience, trayWindow }: Reads): Promise<string[]> {
   const changed = await prisma.post.findMany({
-    where: {
-      type: PostType.STORY,
-      authorId: { not: userId },
-      updatedAt: { gt: since },
-      AND: [trayWindow.served, AUDIENCE_MAY_HAVE_CHANGED],
-    },
+    where: { type: PostType.STORY, authorId: { not: userId }, AND: [trayWindow.served, AUDIENCE_MAY_HAVE_CHANGED] },
     select: { id: true },
     orderBy: { updatedAt: 'desc' },
     take: STORY_TOMBSTONE_LIMIT,
   });
   if (changed.length === 0) return [];
 
-  const ids = changed.map(({ id }) => id);
-  const ofReader = { where: { userId, postId: { in: ids } }, select: { postId: true } } as const;
-  const [shown, opened, open] = await Promise.all([
+  const ofReader = { where: { userId, postId: { in: changed.map(({ id }) => id) } }, select: { postId: true } } as const;
+  const [shown, opened] = await Promise.all([
     prisma.postImpression.findMany({ ...ofReader, distinct: ['postId'] }),
     prisma.postView.findMany(ofReader),
-    prisma.post.findMany({ where: { id: { in: ids }, AND: [audience] }, select: { id: true } }),
   ]);
-  const held = new Set([...shown, ...opened].map(({ postId }) => postId));
+  const held = [...new Set([...shown, ...opened].map(({ postId }) => postId))];
+  if (held.length === 0) return [];
+
+  const open = await prisma.post.findMany({ where: { id: { in: held }, AND: [audience] }, select: { id: true } });
   const inTray = new Set(open.map(({ id }) => id));
-  const outOfTray = ids.filter((id) => held.has(id) && !inTray.has(id));
+  const outOfTray = held.filter((id) => !inTray.has(id));
   const stillReadable = await filterConsumablePostIds(prisma, outOfTray, userId);
   return outOfTray.filter((id) => !stillReadable.has(id));
 }
