@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.FriendRequest
@@ -21,6 +22,7 @@ import me.meeshy.sdk.model.relation.CirclePerson
 import me.meeshy.sdk.model.relation.CircleSection
 import me.meeshy.sdk.model.relation.CirclesLayout
 import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.sdk.model.relation.RelationLevelLoweredEvent
 import me.meeshy.sdk.model.relation.RelationLevelRaisedEvent
 import me.meeshy.sdk.model.relation.RelationLink
 import me.meeshy.sdk.model.relation.RelationRaiseOffer
@@ -67,7 +69,11 @@ data class CirclesUiState(
 }
 
 /** Les flux du lien que l'écran écoute ; la production les tire de [RelationSocketEventsManager]. */
-data class CircleEvents(val levelRaised: Flow<RelationLevelRaisedEvent>, val ritual: RitualEvents)
+data class CircleEvents(
+    val levelRaised: Flow<RelationLevelRaisedEvent>,
+    val ritual: RitualEvents,
+    val levelLowered: Flow<RelationLevelLoweredEvent> = emptyFlow(),
+)
 
 /**
  * « Mes cercles » (#13938) — miroir de `CirclesViewModel.swift` : mes liens par niveau, ce qui manque pour monter, mes
@@ -92,6 +98,7 @@ class CirclesViewModel internal constructor(
         CircleEvents(
             levelRaised = sockets.levelRaised,
             ritual = RitualEvents(sockets.ritualStarted, sockets.ritualProgress, sockets.ritualCompleted),
+            levelLowered = sockets.levelLowered,
         ),
     )
 
@@ -114,6 +121,7 @@ class CirclesViewModel internal constructor(
 
     init {
         viewModelScope.launch { events.levelRaised.collect { receiveLevelRaised(it) } }
+        viewModelScope.launch { events.levelLowered.collect { receiveLevelLowered(it) } }
         viewModelScope.launch { gateway.exhausted.collect { receiveExhausted(it) } }
     }
 
@@ -289,6 +297,12 @@ class CirclesViewModel internal constructor(
     private fun receiveLevelRaised(event: RelationLevelRaisedEvent) {
         _state.update { it.copy(pendingTargets = it.pendingTargets - event.userId) }
         load(forceNetwork = true)
+    }
+
+    /** Un autre de mes appareils a baissé un lien : les cercles se relisent, sauf si cet écran montre déjà ce niveau. */
+    private fun receiveLevelLowered(event: RelationLevelLoweredEvent) {
+        val shown = _state.value.links.firstOrNull { it.userId == event.userId }?.effectiveLevel ?: RelationLevel.PUBLIC
+        if (shown != event.loweredTo) load(forceNetwork = true)
     }
 
     override fun onCleared() {

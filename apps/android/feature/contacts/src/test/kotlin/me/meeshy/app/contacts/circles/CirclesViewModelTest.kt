@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.relation.CirclePerson
 import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.sdk.model.relation.RelationLevelLoweredEvent
 import me.meeshy.sdk.model.relation.RelationLevelRaisedEvent
 import me.meeshy.sdk.model.relation.RelationRitualCompletedEvent
 import me.meeshy.sdk.model.relation.RelationRitualProgressEvent
@@ -28,6 +29,7 @@ class CirclesViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
     private val levelRaised = MutableSharedFlow<RelationLevelRaisedEvent>(extraBufferCapacity = 8)
+    private val levelLowered = MutableSharedFlow<RelationLevelLoweredEvent>(extraBufferCapacity = 8)
 
     @Before fun setUp() { Dispatchers.setMain(dispatcher) }
 
@@ -43,6 +45,7 @@ class CirclesViewModelTest {
                 MutableSharedFlow<RelationRitualProgressEvent>(),
                 MutableSharedFlow<RelationRitualCompletedEvent>(),
             ),
+            levelLowered = levelLowered,
         ),
     )
 
@@ -159,6 +162,20 @@ class CirclesViewModelTest {
         levelRaised.emit(RelationLevelRaisedEvent(userId = "a", level = "FRIEND"))
 
         assertThat(vm.state.value.pendingLevel("a")).isNull()
+        assertThat(gateway.refreshCount).isEqualTo(before + 1)
+    }
+
+    @Test
+    fun `un lien baisse sur un autre de mes appareils relit les cercles, une baisse deja montree non`() = runTest {
+        val gateway = FakeCirclesGateway(served = NetworkResult.Success(listOf(link("a", RelationLevel.FRIEND))))
+        val vm = viewModel(gateway)
+        vm.load()
+        val before = gateway.refreshCount
+
+        levelLowered.emit(RelationLevelLoweredEvent(userId = "a", effectiveLevel = "FRIEND"))
+        assertThat(gateway.refreshCount).isEqualTo(before)
+
+        levelLowered.emit(RelationLevelLoweredEvent(userId = "a", effectiveLevel = "ACQUAINTANCE"))
         assertThat(gateway.refreshCount).isEqualTo(before + 1)
     }
 

@@ -172,19 +172,16 @@ interface RelationsApi {
     @POST(ApiRoutesRelations.BY_USER_ID_LEVEL)
     suspend fun lower(@Path("userId") userId: String, @Body body: RelationLowerBody): ApiResponse<RelationLinkWire>
 
-    /** Les réglages que JE pose pour l'autre (#13936, #13935, #16836) : `bringBlocked`, `talkieBlocked`, `listeningCategoryShared`. */
-    @GET(ApiRoutesRelations.BY_USER_ID_SETTINGS)
-    suspend fun settings(@Path("userId") userId: String): ApiResponse<RelationPersonSettings>
-
     /**
-     * La même lecture, avec en plus ce que je règle pour cette personne dans chaque domaine d'appareil et mon niveau d'accès
-     * (#26646) : [include] nomme les domaines, séparés par des virgules (`PersonSettingsDomain.query`). Une passerelle plus
-     * ancienne répond 200 SANS `domains`.
+     * Les réglages que JE pose pour l'autre (#13936, #13935, #16836) : `bringBlocked`, `talkieBlocked`,
+     * `listeningCategoryShared` — et, quand [include] nomme des domaines d'appareil séparés par des virgules
+     * (`PersonSettingsDomain.query`), ce que je règle pour cette personne dans chacun et mon niveau d'accès (#26646). Une
+     * passerelle plus ancienne répond 200 SANS `domains` ; [include] `null` ne demande que les réglages du lien.
      */
     @GET(ApiRoutesRelations.BY_USER_ID_SETTINGS)
     suspend fun groupedSettings(
         @Path("userId") userId: String,
-        @Query("include") include: String,
+        @Query("include") include: String?,
     ): ApiResponse<GroupedPersonSettingsWire>
 
     /** Bloquer (ou non) les Bring de cette personne vers moi ; l'autre n'en est pas prévenu. Rend les réglages servis. */

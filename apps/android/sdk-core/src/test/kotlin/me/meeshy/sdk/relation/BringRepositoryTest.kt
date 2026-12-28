@@ -7,16 +7,19 @@ import io.mockk.mockk
 import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.relation.BringAvailability
 import me.meeshy.sdk.model.relation.BringBlockBody
 import me.meeshy.sdk.model.relation.BringSent
 import me.meeshy.sdk.model.relation.BringStoppedEvent
+import me.meeshy.sdk.model.relation.GroupedPersonSettingsWire
 import me.meeshy.sdk.model.relation.ListeningCategoryShareBody
 import me.meeshy.sdk.model.relation.NewsNotifyBody
 import me.meeshy.sdk.model.relation.RelationPersonSettings
@@ -28,6 +31,7 @@ import me.meeshy.sdk.model.relation.TogetherBlockBody
 import me.meeshy.sdk.net.api.BringApi
 import me.meeshy.sdk.net.api.BringStopResponse
 import me.meeshy.sdk.net.api.RelationsApi
+import me.meeshy.sdk.net.apiCall
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
 import retrofit2.HttpException
@@ -46,6 +50,17 @@ class BringRepositoryTest {
         stopped = stopped,
         scope = backgroundScope,
         now = { currentTime },
+        settings = settings(),
+    )
+
+    private fun TestScope.settings() = PersonSettingsReader(
+        PersonSettingsSources(
+            viewerId = { "me" },
+            grouped = { userId, _ -> apiCall { relations.groupedSettings(userId, null) } },
+            accessLevel = { null },
+        ),
+        Json { ignoreUnknownKeys = true },
+        StandardTestDispatcher(testScheduler),
     )
 
     private fun http(code: Int) = HttpException(Response.error<Any>(code, "{}".toResponseBody()))
@@ -158,12 +173,14 @@ class BringRepositoryTest {
     @Test
     fun `le blocage par personne s'ecrit en un seul champ, et un refus rend null`() = runTest {
         val repository = repository()
-        coEvery { relations.settings("u2") } returns ApiResponse(success = true, data = RelationPersonSettings("u2", false))
+        coEvery { relations.groupedSettings("u2", null) } returns ApiResponse(success = true, data = GroupedPersonSettingsWire("u2"))
         coEvery { relations.setBringBlocked("u2", BringBlockBody(true)) } returns
             ApiResponse(success = true, data = RelationPersonSettings("u2", true))
 
         assertThat(repository.personSettings("u2")?.bringBlocked).isFalse()
         assertThat(repository.setReceptionBlocked("u2", RelationReceptionSetting.BRING, blocked = true)?.bringBlocked).isTrue()
+        repository.personSettings("u2")
+        coVerify(exactly = 2) { relations.groupedSettings("u2", null) }
 
         coEvery { relations.setBringBlocked("u2", BringBlockBody(false)) } throws http(500)
         assertThat(repository.setReceptionBlocked("u2", RelationReceptionSetting.BRING, blocked = false)).isNull()
