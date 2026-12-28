@@ -224,13 +224,9 @@ class ConversationRepository @Inject constructor(
 
     /**
      * #18927 — the socket came back: events were missed, so a sweep that STARTS after this call — one more behind the
-     * sweep in flight, never that one, built before them. Throws on failure.
+     * sweep in flight, never that one, built before them. Silent: a failure is reported as `false`, the cache stays on
+     * screen.
      */
-    suspend fun catchUp() {
-        cacheSource.catchUp()
-    }
-
-    /** [catchUp], silent: a failure is reported as `false`, the cache stays on screen. */
     suspend fun catchUpSilently(): Boolean =
         try {
             cacheSource.catchUp()
