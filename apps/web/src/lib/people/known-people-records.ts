@@ -15,13 +15,15 @@ import type { KnownPersonEntry } from './known-people-store';
  * Une ligne porte la LOI sous laquelle ses personnes ont été apprises. Sous la
  * première (une liste nue), un surnom de groupe entrait sous la version du
  * compte : il nommerait la personne dans tous ses autres fils depuis que leurs
- * auteurs se lisent ici (#26651). Une ligne d'une autre loi se relit vide, et
- * les personnes se rapprennent.
+ * auteurs se lisent ici (#26651). Sous la deuxième, un document libre (le canevas
+ * d'une publication) enseignait aussi : un nom inventé y tient la place du vrai,
+ * sous la vraie version, et rien ne le ferait redemander (`person-positions.ts`).
+ * Une ligne d'une autre loi se relit vide, et les personnes se rapprennent.
  */
 export const KNOWN_PEOPLE_DB_NAME = 'meeshy-people';
 const DB_VERSION = 1;
 const STORE = 'people';
-const LEARNING_LAW = 2;
+const LEARNING_LAW = 3;
 
 export type KnownPeopleRecords = {
   readonly load: (account: string) => Promise<readonly KnownPersonEntry[]>;

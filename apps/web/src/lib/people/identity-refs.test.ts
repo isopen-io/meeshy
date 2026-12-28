@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, test } from 'bun:test';
 
 import { createKnownPeopleStore } from './known-people-store';
@@ -51,6 +53,55 @@ describe('les personnes que porte une charge (#23240)', () => {
   test('un auteur de message sans version ne dit rien de ce qu’il ne porte pas', () => {
     const people = observedPeople({ pages: [{ messages: [{ id: 'm', sender: { id: ADA, username: 'ada', displayName: 'Ada' } }] }] });
     expect(people).toEqual([{ id: ADA, username: 'ada', displayName: 'Ada' }]);
+  });
+});
+
+/** Les colonnes que Prisma range sans forme : ce qu'un membre y écrit revient tel quel. */
+const FREE_COLUMNS = [...new Set([...readFileSync(new URL('../../../../../packages/shared/prisma/schema.prisma', import.meta.url), 'utf8').matchAll(/^\s+(\w+)\s+Json\b/gm)].map(([, column]) => column ?? ''))];
+/** Écrit par la passerelle à l'envoi d'une notification, jamais par un membre ; ce qu'il dit cède toujours. */
+const WRITTEN_BY_THE_GATEWAY = ['actor'];
+
+describe('on n’apprend quelqu’un que là où la passerelle verse une personne (#26651)', () => {
+  const person = { id: ADA, username: 'ada', displayName: 'Ada', avatar: 'ada.png', identityVersion: 'v1' };
+  const everywhere = { ...person, credit: person, author: person, user: person, actor: person, items: [{ author: person }], participants: [{ user: person }] };
+
+  test('un document libre n’apprend personne, quelle que soit la clé qu’il imite', () => {
+    expect(FREE_COLUMNS).toContain('storyEffects');
+    expect(FREE_COLUMNS).toContain('metadata');
+    const teaching = FREE_COLUMNS.filter((column) => observedPeople({ pages: [{ posts: [{ id: 'p1', [column]: everywhere }] }] }).length > 0);
+    expect(teaching).toEqual(WRITTEN_BY_THE_GATEWAY);
+  });
+
+  test('une clé que l’application ne connaît pas ne se lit pas non plus', () => {
+    expect(observedPeople({ posts: [{ id: 'p1', payload: everywhere, nouveauDocument: [everywhere] }] })).toEqual([]);
+  });
+
+  const account = { userId: ADA, username: 'ada', displayName: 'Ada', avatar: 'ada.png' };
+  const sender = { id: 'participant', ...account };
+  const SERVED: readonly { readonly name: string; readonly page: unknown; readonly times: number }[] = [
+    { name: 'un profil', page: person, times: 1 },
+    { name: 'une recherche de personnes', page: [person], times: 1 },
+    { name: 'une page du fil', page: { pages: [{ posts: [{ author: person, mentions: [person], comments: [{ author: person }], repostOf: { author: person } }] }] }, times: 4 },
+    { name: 'une page de commentaires', page: { pages: [{ comments: [{ author: person, repliesPreview: { items: [{ author: person }] } }] }] }, times: 2 },
+    { name: 'un fil de messages', page: { pages: [{ messages: [{ sender, mentionedUsers: [account], replyTo: { sender }, forwardedFrom: { sender } }] }] }, times: 4 },
+    { name: 'la liste des conversations', page: { pages: [{ conversations: [{ participants: [{ userId: ADA, user: person }], lastMessage: { sender } }] }] }, times: 2 },
+    { name: 'les membres d’une conversation', page: { pages: [{ members: [{ id: 'participant', ...account }] }] }, times: 1 },
+    { name: 'les notifications', page: { pages: [{ notifications: [{ actor: person }] }] }, times: 1 },
+    { name: 'les demandes d’ami', page: { pages: [{ requests: [{ sender: person, receiver: person }] }] }, times: 2 },
+    { name: 'les relations', page: [{ userId: ADA, identity: person }], times: 1 },
+    { name: 'les suggestions', page: { suggestions: [{ user: person }] }, times: 1 },
+    { name: 'les personnes en commun', page: { friends: { items: [person] } }, times: 1 },
+    { name: 'les comptes bloqués', page: { users: [person] }, times: 1 },
+    { name: 'l’historique des appels', page: { pages: [{ records: [{ peer: account }] }] }, times: 1 },
+    { name: 'les messages enregistrés et la recherche', page: { pages: [{ items: [{ sender }], results: [{ sender }], hits: [{ sender }] }] }, times: 3 },
+    { name: 'qui a vu une publication', page: { pages: [{ viewers: [{ user: person }] }] }, times: 1 },
+    { name: 'un signalement et le journal d’administration', page: { rows: [{ reporter: person, moderator: person, reportedEntity: { owner: person } }, { admin: person, subject: person }] }, times: 5 },
+  ];
+
+  SERVED.forEach(({ name, page, times }) => {
+    test(`${name} : chaque personne servie s’apprend toujours`, () => {
+      expect(observedPeople(page).map(({ id, displayName }) => [id, displayName])).toEqual(Array.from({ length: times }, () => [ADA, 'Ada']));
+    });
   });
 });
 

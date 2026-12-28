@@ -9,9 +9,9 @@ import type { KnownPeopleStore } from './known-people-store';
  * web de l'alimentation de `KnownPeopleCache` par le `CacheCoordinator` iOS :
  *
  * - **UN endroit l'alimente** : toute réponse que le cache de requêtes reçoit
- *   (`queryCache`, évènement de succès) est lue par `observedPeople`. Une
- *   nouvelle charge qui sert une personne nourrit le cache sans qu'aucun écran
- *   ait à le faire. Les écritures locales (`setQueryData`) ne l'alimentent pas :
+ *   (`queryCache`, évènement de succès) est lue par `observedPeople`, aux
+ *   positions où la passerelle verse une personne (`person-positions.ts`) :
+ *   aucun écran n'a à le faire. Les écritures locales (`setQueryData`) ne l'alimentent pas :
  *   elles réécrivent d'anciennes données. La lecture est REPORTÉE hors de la
  *   réponse (un minuteur, les réponses regroupées).
  * - **Persisté par compte**, relu à l'ouverture et à chaque changement de compte

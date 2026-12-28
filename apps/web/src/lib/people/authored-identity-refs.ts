@@ -11,7 +11,8 @@ import { completedPerson, isRecord, isReduced, observedPeople, refOf, type Loose
  *
  * Mêmes positions qu'iOS (`APIPost.people`, `APIPostComment.people`). Le reste
  * d'une ligne porte ce que des gens y ont écrit : une imitation de personne
- * réduite n'y trouverait jamais d'identité.
+ * réduite n'y trouverait jamais d'identité, une imitation ENTIÈRE n'y apprend
+ * rien au cache, ni ici ni par la récolte générale (`person-positions.ts`).
  *
  * L'auteur est ici le COMPTE, jamais un participant : aucun surnom, donc une
  * page fraîche apprend au cache ce qu'elle sert entier. Et aucun schéma de

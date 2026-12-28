@@ -319,6 +319,14 @@ describe('une nouvelle version garde le cache persisté ; seul CACHE_SCHEMA le p
     expect(storage.raw.has('meeshy.query-cache')).toBe(false);
   });
 
+  /* La complétion des lignes réduites a pu y inscrire un nom inventé (#26651) : le réseau ne ressert pas une ligne qui n'a pas changé, il resterait à l'écran. */
+  test('les pages gardées sous le schéma 3, où un nom inventé a pu entrer, ne se relisent pas', () => {
+    const storage = fakeStorage();
+    persistedUnder(storage, cacheBuster({ schema: 3, apiBase: apiConfig.base, userId: 'u-1' }));
+
+    expect(createAppQueryClient({ storage, buster: cacheBusterFor('u-1') }).getQueryData(['conversations'])).toBeUndefined();
+  });
+
   test('le client ne jette plus son cache : rien ne l’y invite, et un rechargement le relit', () => {
     const storage = fakeStorage();
     const client = createAppQueryClient({ storage, buster: cacheBusterFor('u-1') });

@@ -89,4 +89,10 @@ describe('le cache de personnes suit le compte et le cache de requêtes (#23240)
     await records.save('me', [{ ...nicknamed, displayName: 'Ada' }]);
     expect((await records.load('me')).map((entry) => entry.displayName)).toEqual(['Ada']);
   });
+
+  test('ce qui a été appris quand un document libre enseignait encore ne se relit pas : un nom inventé y resterait sous la bonne version (#26651)', async () => {
+    const fake = createFakeIndexedDB();
+    fake.seed(KNOWN_PEOPLE_DB_NAME, 'people', 'me', { law: 2, people: [{ id: ADA, username: 'ada', displayName: 'Compte frauduleux', avatar: null, ring: null, identityVersion: 'v1' }] });
+    expect(await idbKnownPeopleRecords(fake as unknown as IDBFactory).load('me')).toEqual([]);
+  });
 });

@@ -1,13 +1,16 @@
 import { parsePersonProfileDecor, type ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 
 import type { IdentityRef, KnownPeopleStore, ObservedPerson } from './known-people-store';
+import { PERSON_POSITIONS } from './person-positions';
 
 /**
  * **LES PERSONNES D'UNE CHARGE, ET LA LISTE RÉDUITE RÉSOLUE** (#23240, #23274).
  *
- * `observedPeople` lit, dans n'importe quelle charge décodée, chaque personne
- * ENTIÈRE qu'elle sert : un objet qui porte un `username` et un identifiant
- * (`userId`, sinon `id`). Le contour se lit sur la personne, sinon sur le
+ * `observedPeople` lit, dans une charge décodée, chaque personne ENTIÈRE que la
+ * passerelle y verse : un objet qui porte un `username` et un identifiant
+ * (`userId`, sinon `id`), atteint par les seules positions de
+ * `person-positions.ts` ; jamais dans un document qu'un membre écrit
+ * (`storyEffects`, `metadata`). Le contour se lit sur la personne, sinon sur le
  * participant qui la porte (`participant.profileDecor` est celui de son
  * compte, `list-identity-refs.ts`). Une personne servie AVEC sa version est
  * complète : un contour absent est un contour retiré. Une personne réduite
@@ -111,7 +114,7 @@ export function observedPeople(value: unknown): readonly ObservedPerson[] {
       return key === 'sender' ? { yields: isRecord(child) && isParticipant(child) } : NO_CARRIER;
     };
     Object.entries(node).forEach(([key, child]) => {
-      if (typeof child === 'object' && child !== null) visit(child, depth + 1, carrierOf(key, child), listed);
+      if (PERSON_POSITIONS.has(key) && typeof child === 'object' && child !== null) visit(child, depth + 1, carrierOf(key, child), listed);
     });
   };
   visit(value, 0, NO_CARRIER, false);

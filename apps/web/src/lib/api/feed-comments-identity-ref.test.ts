@@ -8,7 +8,7 @@ import { IDENTITY_REF_SURFACE_CAPABILITIES, identityVersion, withIdentityVersion
 
 import { decodeNotifications } from '@/lib/notifications/record';
 import { UNRESOLVED_IDENTITIES, type IdentityRefPort } from '@/lib/people/identity-ref-read';
-import { observedPeople } from '@/lib/people/identity-refs';
+import { hydratedListRows, hydratedMessages, observedPeople } from '@/lib/people/identity-refs';
 import { bindKnownPeople } from '@/lib/people/known-people-binding';
 import { knownPeople } from '@/lib/people/known-people-instance';
 import { memoryKnownPeopleRecords } from '@/lib/people/known-people-records';
@@ -357,6 +357,56 @@ function openApp(app: ReturnType<typeof gatewayApp>) {
   stops.push(bindKnownPeople({ store: app.store, records: memoryKnownPeopleRecords(), accounts: { current: () => 'moi', subscribe: () => () => undefined }, queryClient: client, saveDelayMs: 0 }), () => client.clear());
   return client;
 }
+
+type Named = Pick<Account, 'username' | 'displayName' | 'avatar'>;
+const named = ({ username, displayName, avatar }: Named): Named => ({ username, displayName, avatar });
+/** Une personne ENTIÈRE qu’un auteur écrit dans son propre contenu : l’identifiant d’un compte, et le nom et la photo de son choix. */
+const imitationOf = (account: Account, posing: Named) => ({ id: account.id, ...named(posing) });
+const versioned = (account: Account, posing: Named) => ({ ...imitationOf(account, posing), identityVersion: identityVersion(account) });
+const FRAUD: Named = { username: 'ada', displayName: 'Compte frauduleux', avatar: 'https://cdn.test/fraude.webp' };
+
+const IMITATIONS: readonly { readonly name: string; readonly target: Account; readonly person: object }[] = [
+  { name: 'son auteur s’y donne le nom et la photo d’une autre', target: EVE, person: versioned(EVE, ADA) },
+  { name: 'il y renomme une autre personne', target: ADA, person: versioned(ADA, FRAUD) },
+  { name: 'il y renomme une autre personne, sans version', target: ADA, person: imitationOf(ADA, FRAUD) },
+];
+
+describe('une publication dont le contenu imite une personne entière', () => {
+  /** L’imitation sous une clé inconnue, et sous celles où la passerelle verse une personne : rien de ce qu’un document libre contient n’en est une. */
+  const freeWith = (person: object) => ({ credit: person, author: person, user: person, items: [{ author: person }] });
+  const rowsOf = (data: unknown, path: readonly string[]): readonly { readonly author: Account }[] => path.reduce<unknown>((node, key) => (node as Record<string, unknown>)[key], data) as readonly { readonly author: Account }[];
+
+  IMITATIONS.forEach(({ name, target, person }) => {
+    test(`${name} : le fil, les commentaires et la liste gardent le nom servi, à chaque relecture`, async () => {
+      const free = freeWith(person);
+      const app = gatewayApp({
+        corpus: {
+          home: [postRow(2, ADA), postRow(1, EVE, { storyEffects: { v: 3, scenes: [{ id: 's1', objects: [free] }], ...free }, metadata: free })],
+          comments: [commentRow(2, target), commentRow(1, EVE, { metadata: free })],
+        },
+      });
+      const client = openApp(app);
+      const commentsKey = ['posts', 'p1', 'comments'];
+      const comeBack = async () => {
+        await client.fetchQuery({ queryKey: FEED_QUERY_KEY, staleTime: 0, queryFn: () => served(HOME.open(app.deps)) });
+        await turn();
+        await client.fetchQuery({ queryKey: commentsKey, staleTime: 0, queryFn: () => served(COMMENTS.open(app.deps)) });
+        await turn();
+      };
+      await comeBack();
+      await comeBack();
+
+      const authors = [...rowsOf(client.getQueryData(FEED_QUERY_KEY), ['posts']), ...rowsOf(client.getQueryData(commentsKey), ['page', 'comments'])].map(({ author }) => author);
+      expect(authors.map(named)).toEqual([ADA, EVE, target, EVE].map(named));
+      expect(app.store.person(target.id)).toMatchObject({ ...named(target), identityVersion: identityVersion(target) });
+      expect(app.sent().filter(([kind]) => kind === 'identities')).toHaveLength(1);
+
+      const reduced = { id: target.id, identityVersion: identityVersion(target) };
+      expect(hydratedListRows([{ participants: [{ userId: target.id, user: reduced }] }], app.store)).toMatchObject({ rows: [{ participants: [{ user: named(target) }] }], unresolved: [] });
+      expect(hydratedMessages([{ sender: { ...reduced, id: 'participant', userId: target.id } }], app.store)).toMatchObject({ rows: [{ sender: named(target) }], unresolved: [] });
+    });
+  });
+});
 
 describe('au fil des relectures', () => {
   test('le fil ouvert garde ses anciennes pages : qui a changé de nom depuis est demandé une fois, jamais à chaque retour', async () => {
