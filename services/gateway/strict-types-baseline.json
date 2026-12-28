@@ -223,7 +223,7 @@
   "src/socketio/broadcastReadStatus.ts": 2,
   "src/socketio/call-initiate-event.ts": 1,
   "src/socketio/call-invite-events.ts": 1,
-  "src/socketio/call-join-event.ts": 5,
+  "src/socketio/call-join-event.ts": 3,
   "src/socketio/call-ring.ts": 2,
   "src/socketio/conversationAudienceRooms.ts": 1,
   "src/socketio/deliverTextTranslation.ts": 1,

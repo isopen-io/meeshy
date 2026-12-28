@@ -23,6 +23,8 @@ import type { CallError, CallJoinAck, CallJoinEvent, CallParticipantJoinedEvent 
 import type { CallEventDeps, CallSocketContext } from './call-event-deps';
 import type { MeeshySocket as Socket } from './typed-socket';
 
+type JoinedSession = NonNullable<CallJoinAck['data']>['callSession'];
+
 export type CallJoinEventDeps = Pick<CallEventDeps,
   | 'bufferedOfferFor'
   | 'callHolders'
@@ -159,7 +161,7 @@ export function registerCallJoinEvent(deps: CallJoinEventDeps, socket: Socket, {
       const seat = { io, callId: data.callId, userId, socketId: socket.id, handshake: socket.handshake };
       if (data.takeOver !== true && data.onRing !== true && await deps.callHolders.refusesReturn({ ...seat, mediaConnectionKept: data.mediaConnectionKept })) {
         dismissLosingDevice(socket, data.callId, { takenOver: true });
-        ack?.({ success: true, data: { callSession: callSession as unknown as CallJoinAck['data']['callSession'], iceServers } });
+        ack?.({ success: true, data: { callSession: callSession as unknown as JoinedSession, iceServers } });
         return;
       }
 
@@ -167,7 +169,7 @@ export function registerCallJoinEvent(deps: CallJoinEventDeps, socket: Socket, {
       if (await deps.callHolders.refusesJoin({ io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id, onRing: data.onRing, takesOver })) {
         socket.leave(ROOMS.call(data.callId));
         socket.emit(CALL_EVENTS.ALREADY_ANSWERED, { callId: data.callId });
-        ack?.({ success: true, data: { callSession: callSession as unknown as CallJoinAck['data']['callSession'], iceServers } });
+        ack?.({ success: true, data: { callSession: callSession as unknown as JoinedSession, iceServers } });
         return;
       }
 
@@ -216,7 +218,7 @@ export function registerCallJoinEvent(deps: CallJoinEventDeps, socket: Socket, {
       };
 
       // ACK with call session and ICE servers (with time-limited TURN credentials)
-      ack?.({ success: true, data: { callSession: callSession as unknown as CallJoinAck['data']['callSession'], iceServers } });
+      ack?.({ success: true, data: { callSession: callSession as unknown as JoinedSession, iceServers } });
 
       // Broadcast to all OTHER call participants with per-user TURN credentials (§3.4)
       // The caller needs iceServers from this event to configure WebRTC before creating SDP offer
