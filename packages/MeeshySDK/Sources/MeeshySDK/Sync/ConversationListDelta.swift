@@ -29,18 +29,21 @@ struct ConversationListDelta: Sendable {
     }
 
     /// Une page de la collection `conversations`, le `seq` ANNONCÉ : sans lui
-    /// la passerelle ne calcule jamais de trou (`routes/sync/index.ts`).
+    /// la passerelle ne calcule jamais de trou (`routes/sync/index.ts`). La
+    /// relecture complète le tait : elle EST la réponse au trou, et une
+    /// passerelle qui en voit un rend des collections vides.
     func page(
         since: String,
         cursor: String? = nil,
         row: SyncConversationRow? = nil,
         validator: String? = nil,
+        announcesSeq: Bool = true,
         credential: SyncDeltaCredential
     ) async -> SyncDeltaOutcome<APIConversation> {
         let demande = SyncDeltaRequest(
             since: since,
             collections: [Self.collection],
-            seq: await SyncSeqTracker.shared.lastSeq.flatMap { Int(exactly: $0) },
+            seq: announcesSeq ? await SyncSeqTracker.shared.lastSeq.flatMap { Int(exactly: $0) } : nil,
             conversationRow: row,
             validateur: validator,
             cursor: cursor

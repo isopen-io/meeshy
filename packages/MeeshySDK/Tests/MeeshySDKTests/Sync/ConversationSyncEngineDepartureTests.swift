@@ -266,4 +266,79 @@ final class ConversationSyncEngineDepartureTests: XCTestCase {
         XCTAssertEqual(route.requests.count, 2)
         assertListWasNotReread()
     }
+
+    /// Fermée entre deux pages, elle est resservie `isActive: false` : la
+    /// dernière ligne servie gagne, le filigrane passant au-delà.
+    func test_fullSync_closureBetweenTwoPages_isApplied() async {
+        await cacheList(["c1", "c5"])
+        route.bodies = [
+            Self.body(modified: [Self.leanRow("c1"), Self.leanRow("c5")], nextCursor: "ancre-p1"),
+            Self.body(modified: [Self.leanRow("c5", isActive: false)]),
+        ]
+
+        let succeeded = await engine.fullSync()
+
+        XCTAssertTrue(succeeded)
+        let ids = await listedIds()
+        XCTAssertEqual(ids, ["c1"])
+        assertListWasNotReread()
+    }
+
+    /// Une page n'est pas la liste : les plus ANCIENNES conversations viennent
+    /// d'abord. Écrite seule, elle retirait les récentes de l'écran jusqu'à la
+    /// page suivante, et pour de bon quand celle-ci ne venait pas.
+    func test_fullSync_secondPageFails_keepsTheWholeList() async {
+        await cacheList(["c1", "c5"])
+        route.bodies = [Self.body(modified: [Self.leanRow("c1")], nextCursor: "ancre-p1")]
+
+        let succeeded = await engine.fullSync()
+
+        XCTAssertFalse(succeeded)
+        XCTAssertEqual(route.requests.count, 2)
+        let ids = await listedIds()
+        XCTAssertEqual(ids, ["c1", "c5"])
+        XCTAssertEqual(engine.lastSyncTimestamp, Self.date(Self.start))
+        assertListWasNotReread()
+    }
+
+    /// Le filigrane passe au-delà de la sortie : aucun rattrapage ne l'annoncera
+    /// plus. La relecture oublie donc le fil, comme un rattrapage ; celui de la
+    /// conversation que l'ancienne passerelle dit partie à tort reste.
+    func test_fullSync_departure_forgetsItsThreadOnly() async throws {
+        await cacheList(["c1", "c9"])
+        for id in ["c1", "c9"] {
+            try await CacheCoordinator.shared.messages.save([TestFactories.makeMessage(conversationId: id)], for: id)
+        }
+        route.bodies = [Self.body(
+            modified: [Self.leanRow("c1")], deleted: [Self.departure("c9"), Self.departure("c1")]
+        )]
+
+        _ = await engine.fullSync()
+
+        let left = await CacheCoordinator.shared.messages.load(for: "c9").snapshot()
+        let kept = await CacheCoordinator.shared.messages.load(for: "c1").snapshot()
+        XCTAssertNil(left)
+        XCTAssertEqual(kept?.count, 1)
+    }
+
+    /// Un `seq` trop ancien fait répondre des collections VIDES (`hasGap`).
+    /// Annoncé par la relecture complète, il viderait la liste ; depuis
+    /// l'époque, il n'y a pas de trou à calculer. Le rattrapage, lui, l'annonce.
+    func test_fullSync_neverAnnouncesTheSequence_theDeltaDoes() async {
+        await SyncSeqTracker.shared.reset()
+        await SyncSeqTracker.shared.observe(7)
+        await cacheList(["c1"])
+        route.bodies = [Self.body(modified: [Self.leanRow("c1")]), Self.body()]
+
+        _ = await engine.fullSync()
+        _ = await engine.syncSinceLastCheckpoint()
+        await SyncSeqTracker.shared.reset()
+
+        let announced = route.requests.map { request in
+            request.url
+                .flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems }?
+                .first { $0.name == "seq" }?.value
+        }
+        XCTAssertEqual(announced, [nil, "7"])
+    }
 }
