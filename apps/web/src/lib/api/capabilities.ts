@@ -11,7 +11,7 @@
  * (`conversations.ts`) ; les versions livrées avant lui ne le reçoivent pas.
  *
  * L'en-tête part avec les seuls appels qui en dépendent (`onboarding.ts`,
- * chaque lecture de la liste par `list-identity-refs.ts`), jamais par le
+ * chaque page et chaque delta de la liste par `list-identity-refs.ts`), jamais par le
  * transport commun : posé là, ses octets entraient dans la
  * première peinture (`budgets.json › first_paint`, plafond atteint). Une
  * capacité de plus s'ajoute à cette liste ; le port qui la consomme pose
