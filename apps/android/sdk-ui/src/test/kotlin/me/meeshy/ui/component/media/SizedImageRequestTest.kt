@@ -56,7 +56,7 @@ class SizedImageRequestTest {
                     .protocol(Protocol.HTTP_1_1)
                     .code(200)
                     .message("OK")
-                    .header("Cache-Control", "public, max-age=31536000, immutable")
+                    .header("Cache-Control", "private, max-age=31536000")
                     .sentRequestAtMillis(System.currentTimeMillis())
                     .receivedResponseAtMillis(System.currentTimeMillis())
                     .body(png().toResponseBody("image/png".toMediaType()))

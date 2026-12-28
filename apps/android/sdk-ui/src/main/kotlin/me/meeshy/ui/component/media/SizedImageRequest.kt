@@ -17,10 +17,13 @@ import me.meeshy.sdk.model.SizedImage
 public fun ImageRequest.Builder.sized(image: SizedImage): ImageRequest.Builder =
     data(image.url).apply { if (image.variants.isNotEmpty()) fetcherFactory(OnDeviceFirst(image)) }
 
+/** Le disque tient-il l'image servie à [url] ? Une lecture de fichier : jamais depuis le fil principal. */
 @OptIn(ExperimentalCoilApi::class)
+internal fun ImageLoader.holdsOnDisk(url: String): Boolean = diskCache?.openSnapshot(url)?.use { true } ?: false
+
 private data class OnDeviceFirst(private val image: SizedImage) : Fetcher.Factory<Uri> {
     override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher = Fetcher {
-        val shown = image.displayedUrl { url -> imageLoader.diskCache?.openSnapshot(url)?.use { true } ?: false }
+        val shown = image.displayedUrl(imageLoader::holdsOnDisk)
         imageLoader.components.newFetcher(Uri.parse(shown), options, imageLoader)?.first?.fetch()
     }
 }
