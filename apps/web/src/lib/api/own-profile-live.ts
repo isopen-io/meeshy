@@ -44,11 +44,17 @@ const ProfileUpdatedWire = z.object({
   }),
 }) satisfies z.ZodMiniType<ProfileUpdatedEventData>;
 
-export function bindOwnProfileLive(params: { readonly socket: SocketClient; readonly queryClient: QueryClient }): () => void {
+export function bindOwnProfileLive(params: {
+  readonly socket: SocketClient;
+  readonly queryClient: QueryClient;
+  /** Les charges arrivées pendant que ce module se chargeait, dans l'ordre (`own-profile-live-binding.ts`). */
+  readonly early?: readonly unknown[];
+}): () => void {
   const handler = (raw: unknown): void => {
     const decoded = ProfileUpdatedWire.safeParse(raw);
     if (decoded.success) takeProfileSnapshot(params.queryClient, decoded.data);
   };
+  params.early?.forEach(handler);
   params.socket.on<unknown>(SERVER_EVENTS.PROFILE_UPDATED, handler);
   return () => params.socket.off<unknown>(SERVER_EVENTS.PROFILE_UPDATED, handler);
 }

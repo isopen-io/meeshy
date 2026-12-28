@@ -5,6 +5,7 @@ import { ownProfileSnapshotIsStale, type OwnProfileSnapshot, type ProfileUpdated
 import type { AccountVault } from './accounts';
 import { relistConversations } from './conversations';
 import { MY_PROFILE_QUERY_KEY } from './me-keys';
+import { ownReadAt } from './own-reads';
 import type { MyProfile } from './profile';
 import type { SessionProfileFields, SessionStoreApi, SessionUser } from './session';
 
@@ -16,15 +17,16 @@ import type { SessionProfileFields, SessionStoreApi, SessionUser } from './sessi
  * profil fait sur CE navigateur l'écrivaient. Une langue, un nom ou une photo
  * changés sur un autre appareil restaient donc absents du web — rechargement
  * compris, puisque `restoreSession` relit le `localStorage` — jusqu'à la
- * prochaine connexion. Et aucun événement ne les apporte : la passerelle
- * n'émet `user:updated` que vers les partenaires, jamais vers soi.
+ * prochaine connexion.
  *
  * `GET /me` devient la source : chaque réponse RÉSEAU de `['me', 'profile']`
  * se projette sur la session et sur la ligne du compte dans la liste de
  * l'appareil — la moitié « serveur » de `confirm()` (`profile-actions.ts`),
  * avec ses champs (`sessionFieldsOfProfile`, écrite une fois pour les deux).
- * Le socket relit cette requête à chaque (re)connexion
- * (`CATCH_UP_FAMILIES`, `socket.ts`).
+ * Le socket relit cette requête à chaque reconnexion (`CATCH_UP_FAMILIES`,
+ * `socket.ts`), et à la première connexion si la page ne vient pas de la lire :
+ * une réponse arrivée avant que cette projection ne soit montée — le temps réel
+ * se charge après le premier contenu — est donc prise au montage (#26652).
  *
  * Ne se projette JAMAIS :
  *  - un cache réhydraté ni une écriture locale (`manual`) : le geste qui
@@ -250,6 +252,10 @@ export function followServedProfile(params: {
     if (relist) relistConversations(queryClient);
   };
   projections.set(queryClient, project);
+  const answered = queryClient.getQueryCache().find<MyProfile>({ queryKey: MY_PROFILE_QUERY_KEY, exact: true });
+  if (answered?.state.data !== undefined && ownReadAt(queryClient, answered) === answered.state.dataUpdatedAt) {
+    takeOrWithhold(queryClient, servedOfProfile(answered.state.data));
+  }
   const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.action.type !== 'success' || event.action.manual === true) return;
     if (!isMyProfileKey(event.query.queryKey)) return;

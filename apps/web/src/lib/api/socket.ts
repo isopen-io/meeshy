@@ -151,10 +151,10 @@ import { TYPING_SAFETY_TIMEOUT_MS, type TypingStoreApi } from './typing-store';
  * - **les MESSAGES FAVORIS** (#7378) parce qu'un `message:starred` posé depuis
  *   un AUTRE appareil dans l'intervalle n'a atteint aucun socket, et que
  *   l'étoile du fil mentirait jusqu'à la prochaine relecture ;
- * - **le PROFIL du lecteur** (#18914) parce qu'aucun événement n'atteint ses
- *   propres sockets quand il change de langue, de nom ou de photo ailleurs :
- *   la session suit `GET /me` (`served-profile-session.ts`), et cette relecture
- *   est ce qui la ramène sans attendre ses trente minutes de fraîcheur.
+ * - **le PROFIL du lecteur** (#18914) parce qu'un `profile:updated` émis dans
+ *   l'intervalle n'a atteint aucun socket : la session suit `GET /me`, sans
+ *   attendre ses trente minutes de fraîcheur. La première connexion s'en passe
+ *   quand la page vient de le lire, comme pour la progression (`justReadHere`).
  *
  * - **le FIL SOCIAL et le RAIL DES STORIES** (#18641) parce que les dix `post:*`
  *   et les six `story:*` de cette connexion n'atteignent un socket qu'une fois

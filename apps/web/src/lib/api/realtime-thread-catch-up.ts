@@ -1,8 +1,11 @@
-import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 
 import { CONVERSATIONS_QUERY_KEY, findCachedConversation } from './conversations';
+import { ENGAGEMENT_PROGRESS_QUERY_KEY } from './game-state-order';
+import { MY_PROFILE_QUERY_KEY } from './me-keys';
 import { findCachedThreadMessage, messagesQueryKey } from './messages';
 import type { MessagesInfiniteData } from './messages-pages';
+import { ownReadAt } from './own-reads';
 
 /**
  * **UN MESSAGE ANNONCÉ FINIT DANS LE FIL OUVERT** (#9291) — retour porteur
@@ -174,6 +177,21 @@ const servedAndAtRest = (query: { readonly state: { readonly dataUpdatedAt: numb
   query.state.dataUpdatedAt > 0 && query.state.fetchStatus !== 'fetching';
 
 /**
+ * **CE QUE LA PAGE VIENT DE LIRE NE SE REDEMANDE PAS À LA CONNEXION** (#26652) — au plus une lecture par minute, la règle
+ * d'iOS (`AuthManager.refreshCurrentUserProfile`) et d'Android (`SessionRepository.revalidateIfStale`). Deux familles
+ * seulement : leurs évènements (`profile:updated`, `game:updated`) portent l'état entier et sa date, le suivant répare
+ * donc ce qu'un évènement émis entre la lecture et l'entrée dans les salles aurait apporté. Les autres gardent leur
+ * relecture. Au-delà d'une minute, une copie du disque ou une donnée invalidée se relisent comme avant.
+ */
+const HELD_BY_OWN_READ: readonly QueryKey[] = [MY_PROFILE_QUERY_KEY, ENGAGEMENT_PROGRESS_QUERY_KEY];
+const OWN_READ_HOLDS_MS = 60_000;
+
+const justReadHere = (queryClient: QueryClient, query: Query): boolean => {
+  const readAt = ownReadAt(queryClient, query);
+  return readAt !== undefined && !query.state.isInvalidated && Date.now() - readAt < OWN_READ_HOLDS_MS;
+};
+
+/**
  * LE RATTRAPAGE DE LA PREMIÈRE CONNEXION (#10573, #18573) — le socket se
  * branche après la première peinture, et ce qui est parti entre la lecture REST
  * et l'entrée dans les rooms n'a atteint aucun gestionnaire.
@@ -213,7 +231,8 @@ const servedAndAtRest = (query: { readonly state: { readonly dataUpdatedAt: numb
  * le prix de la justesse, et c'est le MÊME que les cinq familles personnelles
  * paient déjà — pas une gratuité. Dire « gratuit » serait faux là où ce lot
  * agit le plus : sur un cache restauré, qui est précisément le cas où la
- * fenêtre a emporté quelque chose.
+ * fenêtre a emporté quelque chose. Seuls le profil et la progression s'en
+ * dispensent, quand cette page vient de les lire (`justReadHere`, #26652).
  */
 export type CatchUpFamilyScope = {
   readonly queryKey: readonly unknown[];
@@ -230,7 +249,12 @@ export function catchUpFirstAuthentication(
     predicate: (query) => servedAndAtRest(query) && isListOrLiveThread(query.queryKey),
   });
   for (const { queryKey, exact } of families) {
-    void queryClient.invalidateQueries({ queryKey, exact, predicate: servedAndAtRest });
+    const held = HELD_BY_OWN_READ.includes(queryKey);
+    void queryClient.invalidateQueries({
+      queryKey,
+      exact,
+      predicate: (query) => servedAndAtRest(query) && !(held && justReadHere(queryClient, query)),
+    });
   }
 }
 

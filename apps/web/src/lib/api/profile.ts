@@ -302,13 +302,14 @@ const MY_IMAGE_PATH: Readonly<Record<ProfileImageKind, string>> = {
  * (`profile-actions.ts:129` l'avance optimiste, `:141`/`:214` la valeur
  * SERVIE). Un patch ne passe donc jamais par une relecture.
  *
- * **Ce que la fenêtre coûte, dit à voix haute** : aucun événement socket ne
- * porte `['me', 'profile']` — la passerelle n'émet `user:updated` que vers les
- * partenaires. Un profil modifié depuis un AUTRE appareil arrive donc à la
- * prochaine (re)connexion du socket, qui relit cette requête
- * (`CATCH_UP_FAMILIES`, #18914), ou au plus tard au bout de la
- * fenêtre ; sa réponse rejoint aussi la SESSION, que lit le Prisme
- * (`served-profile-session.ts`). C'est le bon arbitrage sur une donnée que le
+ * **Ce que la fenêtre coûte, dit à voix haute** : `profile:updated` (#18924)
+ * apporte ici, sans relecture, les langues, les noms, le pseudo, la photo et la
+ * bannière écrits sur un AUTRE appareil (`own-profile-live.ts`). Le reste — la
+ * biographie, les coordonnées — et ce qui a changé socket coupée arrivent à la
+ * reconnexion, qui relit cette requête (`CATCH_UP_FAMILIES`, #18914), ou au plus
+ * tard au bout de la fenêtre ; à la PREMIÈRE connexion, une lecture que la page
+ * vient de faire suffit (#26652). Chaque réponse rejoint aussi la SESSION, que
+ * lit le Prisme (`served-profile-session.ts`). C'est le bon arbitrage sur une donnée que le
  * lecteur vient de changer lui-même ailleurs, et un mauvais arbitrage sur tout
  * ce qu'un TIERS fait bouger — d'où la fenêtre plus courte des statistiques
  * ci-dessous.
