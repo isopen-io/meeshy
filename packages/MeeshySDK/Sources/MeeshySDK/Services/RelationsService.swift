@@ -56,9 +56,14 @@ public final class RelationsService: RelationsProviding, Sendable {
     /// écran qui s'ouvre relit, car une baisse reste silencieuse.
     static let linksFreshness: TimeInterval = 10
 
+    /// La table des cercles ne change qu'avec un réglage de la passerelle : une minute la partage entre le relevé du
+    /// Sang, « Mes cercles » et les fiches (#26653).
+    static let configFreshness: TimeInterval = 60
+
     private let api: APIClientProviding
     private let linksRead: SharedRead<[RelationLink]>
     private let identitiesRead: SharedRead<[RelationIdentity]>
+    private let configRead = SharedRead<RelationsConfig>(freshness: RelationsService.configFreshness)
 
     init(api: APIClientProviding = APIClient.shared, linksFreshness: TimeInterval = RelationsService.linksFreshness) {
         self.api = api
@@ -101,11 +106,15 @@ public final class RelationsService: RelationsProviding, Sendable {
     }
 
     /// `GET /relations/config` — niveaux, libellés des sept langues, seuils servis.
+    /// Des lectures simultanées ou rapprochées partagent UNE requête ; un autre compte relit.
     public func config() async throws -> RelationsConfig {
-        let response: APIResponse<RelationsConfig> = try await api.request(
-            RelationsEndpoint.config, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        let api = self.api
+        return try await configRead.value(scope: api.authToken ?? "") {
+            let response: APIResponse<RelationsConfig> = try await api.request(
+                RelationsEndpoint.config, method: "GET", body: nil, queryItems: nil
+            )
+            return response.data
+        }
     }
 
     public func nowPlaying() async throws -> [NowPlayingChanged] {

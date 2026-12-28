@@ -118,6 +118,31 @@ final class RelationsServiceTests: XCTestCase {
         XCTAssertEqual(served.label(for: .blood, language: "fr"), "Sang")
     }
 
+    /// #26653 — le relevé du Sang et « Mes cercles » dans la même minute : une seule lecture de la table.
+    func test_config_readTwiceWithinTheMinute_asksOnce_andAnotherAccountReadsItsOwn() async throws {
+        let (service, api) = makeSUT()
+        api.authToken = "token-a"
+        api.stub("/relations/config", result: APIResponse<RelationsConfig>(success: true, data: RelationsConfig(levels: []), error: nil))
+
+        _ = try await service.config()
+        _ = try await service.config()
+        XCTAssertEqual(api.requestCount, 1)
+
+        api.authToken = "token-b"
+        _ = try await service.config()
+        XCTAssertEqual(api.requestCount, 2)
+    }
+
+    func test_config_thatFailed_isAskedAgain() async throws {
+        let (service, api) = makeSUT()
+        _ = try? await service.config()
+        api.stub("/relations/config", result: APIResponse<RelationsConfig>(success: true, data: RelationsConfig(levels: []), error: nil))
+
+        let served = try await service.config()
+
+        XCTAssertEqual(served.levels.count, 0)
+    }
+
     func test_link_getsTheLinkWithThisPerson() async throws {
         let (service, api) = makeSUT()
         api.stub("/relations/u1", result: APIResponse<RelationLink>(success: true, data: link("u1", .friend), error: nil))
