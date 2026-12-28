@@ -14,6 +14,7 @@ import { SUPPORTED_COLLECTIONS, MAX_ITEMS_PER_COLLECTION, GAP_THRESHOLD, type Sy
 import { syncMessages, syncMessageCollectionSchema, SYNC_MESSAGE_SERVED_FIELDS } from './messages';
 import { syncConversations, syncConversationCollectionSchema, SYNC_CONVERSATION_SERVED_FIELDS } from './conversations';
 import { LIST_ROW, syncListRowCollectionSchema } from './conversation-list-rows';
+import { MAX_WINDOW_MESSAGES, readThreadWindows, threadWindowsSchema } from './thread-windows';
 import { syncReactions, syncReactionCollectionSchema, SYNC_REACTION_SERVED_FIELDS } from './reactions';
 import { syncParticipants, syncParticipantCollectionSchema, SYNC_PARTICIPANT_SERVED_FIELDS } from './participants';
 import type { SyncCollectionResult } from './schema-shared';
@@ -99,6 +100,10 @@ export const syncQuerySchema = z.object({
    * ignorée, comme le paramètre l'est par une passerelle plus ancienne : la réponse dit par `row` ce qu'elle sert.
    */
   conversationRow: z.string().optional(),
+  /** Avec `conversationRow=list` : joindre les N derniers messages des fils de la page (`thread-windows.ts`). */
+  windows: z.coerce.number().int().positive().max(MAX_WINDOW_MESSAGES).optional(),
+  /** Les langues des fenêtres jointes, au sens de `GET /conversations/:id/messages`. */
+  languages: z.string().optional(),
 });
 
 /**
@@ -175,13 +180,14 @@ const syncRateLimitResponseSchema = {
  * plutôt qu'en carte ouverte — une carte `additionalProperties` laisserait
  * entrer une collection neuve non gouvernée, l'état que ce lot referme.
  */
-const syncResponseSchemaWith = <Conversations extends object>(conversations: Conversations) => ({
+const syncResponseSchemaWith = <Conversations extends object, Extra extends object = object>(conversations: Conversations, extra?: Extra) => ({
   type: 'object',
   properties: {
     success: { type: 'boolean' },
     data: {
       type: 'object',
       properties: {
+        ...extra,
         checkpoint: { type: 'string', format: 'date-time' },
         checkpointSeq: { type: 'integer' },
         collections: {
@@ -205,7 +211,7 @@ const syncResponseSchemaWith = <Conversations extends object>(conversations: Con
 export const syncResponseSchema = syncResponseSchemaWith(syncConversationCollectionSchema);
 
 /** La même enveloppe, la ligne de liste à la place de la maigre (#26660) : deux lignes, deux contrats, jamais un mélange. */
-const syncListRowResponseSchema = syncResponseSchemaWith(syncListRowCollectionSchema);
+const syncListRowResponseSchema = syncResponseSchemaWith(syncListRowCollectionSchema, { windows: threadWindowsSchema });
 
 export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
   const prisma = fastify.prisma;
@@ -269,7 +275,7 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
         error: { code: 'INVALID_QUERY', message: parsed.error.issues[0]?.message ?? 'Invalid query' },
       });
     }
-    const { since, collections, seq, limit, scope, cursor, fields, conversationRow } = parsed.data;
+    const { since, collections, seq, limit, scope, cursor, fields, conversationRow, windows: windowSize, languages } = parsed.data;
 
     // Le DÉCOUPAGE de `collections=` passe par la loi partagée
     // (`utils/sparse-fieldset.ts`, #4356/#4173) plutôt que par un `split` écrit
@@ -418,6 +424,11 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
         : await syncParticipants({ prisma, identity, authContext, sinceDate, cap, scope, cursor: syncCursor, fields: champsDe('participants') });
     }
 
+    const changed = collectionsResult.conversations;
+    const windows = windowSize === undefined || changed?.row !== LIST_ROW
+      ? undefined
+      : await readThreadWindows(fastify, request, { rows: [...changed.added, ...changed.modified], limit: windowSize, languages });
+
     const hasMore = Object.values(collectionsResult).some((c) => c.truncated === true);
 
     // Le checkpoint AFFIRME une couverture — « tout ce qui a changé jusqu'ici
@@ -450,6 +461,7 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
       nextCursor: soloNextCursor,
       hasGap,
       gapAction: hasGap ? 'full_resync_required' : null,
+      ...(windows === undefined ? {} : { windows }),
     };
 
     // ETag déterministe — EXCLUT le `checkpoint` wall-clock pour rester stable
@@ -461,7 +473,7 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
     // construction entre deux jeux différents, y compris quand les DEUX
     // rendent une page vide (les clés de premier niveau diffèrent). Preuve :
     // `__tests__/unit/routes/sync-etag-and-validation.test.ts`.
-    const etag = computeETag({
+    const strongETag = computeETag({
       userId: authContext.userId,
       checkpointSeq,
       collections: collectionsResult,
@@ -475,7 +487,11 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
       // le défaut que #4171 nomme comme pire que l'absence de cache.
       fields: projectionForETag(projection.byScope),
       hasGap,
+      // Chaque fenêtre entre par SON validateur : une adresse signée renouvelée ne rend pas la page neuve.
+      ...(windows === undefined ? {} : { windows: Object.entries(windows).map(([id, { etag: own }]) => [id, own]), languages }),
     });
+    // Faible dès qu'une fenêtre est jointe : son propre validateur peut taire des accusés (`live-receipts`).
+    const etag = windows === undefined ? strongETag : `W/${strongETag}`;
     reply.header('Cache-Control', 'no-store');
     reply.header('ETag', etag);
     // #17117 — la collection `conversations` dépend du jeton `external-conversations`.
