@@ -96,7 +96,7 @@ object SharePlanner {
         companion object {
             val None = Offer(emptyList())
             fun plain(vararg actions: ShareAction) = Offer(actions.toList())
-            fun merged(vararg offers: Offer) = Offer(offers.flatMap { it.actions }, offers.flatMap { it.withheld })
+            fun merged(vararg offers: Offer) = Offer(offers.flatMap { it.actions }.distinct(), offers.flatMap { it.withheld })
         }
     }
 
