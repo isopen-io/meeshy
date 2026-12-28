@@ -10,14 +10,15 @@ import MeeshySDK
 /// filet le joue sans elle quand elle ne vient pas.
 @MainActor
 final class ResumeThreadCatchUp {
-    nonisolated deinit { fallback?.cancel() }
+    nonisolated deinit {}
 
     static let patience: Duration = .seconds(10)
 
     private let sleep: @Sendable @concurrent (Duration) async -> Bool
     private let catchUp: @MainActor () -> Void
     private var subscriptions = Set<AnyCancellable>()
-    nonisolated(unsafe) private var fallback: Task<Void, Never>?
+    /// Ne retient pas ce rattrapage : un fil fermé pendant l'attente ne rejoue rien.
+    private var fallback: Task<Void, Never>?
 
     init(
         resumes: AnyPublisher<SocketResumeOutcome, Never>,
