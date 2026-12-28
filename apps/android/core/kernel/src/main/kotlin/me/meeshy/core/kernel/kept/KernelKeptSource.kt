@@ -4,7 +4,6 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.serialization.json.JsonObject
 import me.meeshy.core.kernel.keep.KernelKeepAddress
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepSource
@@ -24,6 +23,7 @@ import me.meeshy.sdk.model.declaresBlur
 import me.meeshy.sdk.model.declaresViewOnce
 import me.meeshy.sdk.model.holdsBlur
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
+import me.meeshy.sdk.model.mayHoldLivePlace
 import me.meeshy.sdk.model.poll.PollReading
 import me.meeshy.sdk.model.poll.PollResults
 import me.meeshy.sdk.model.poll.PollView
@@ -329,7 +329,7 @@ public fun KernelKeptFacts.Companion.reading(message: ApiMessage?, isSent: Boole
         isViewOnce = isViewOnce,
         isBlurred = message?.holdsBlur == true,
         hasProtectedPiece = message?.attachments.orEmpty().any { it.declaresViewOnce || it.declaresBlur || it.sealedProtectionUnknown },
-        hasLivePlace = message?.metadata?.get("liveLocation") is JsonObject,
+        hasLivePlace = message?.mayHoldLivePlace == true,
         isSent = isSent,
         // Le fichier d'une pièce chiffrée n'est pas en clair sur l'appareil : elle se garde seule, ouverte ici (#24618).
         isDecrypted = message != null && !message.isCiphertext && message.attachments.none { it.isEncrypted == true || it.openedOnDevice },

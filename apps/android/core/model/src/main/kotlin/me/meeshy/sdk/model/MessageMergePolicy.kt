@@ -228,6 +228,7 @@ object MessageMergePolicy {
             ephemeralDuration = incoming.ephemeralDuration ?: existing.ephemeralDuration,
             messageSource = incoming.messageSource ?: existing.messageSource,
             location = incoming.location ?: existing.location,
+            locationKind = incoming.locationKind ?: heldLocationKind(existing, incoming),
             sticker = incoming.sticker ?: existing.sticker,
             isEncrypted = incoming.isEncrypted ?: existing.isEncrypted,
             encryptionMode = incoming.encryptionMode ?: existing.encryptionMode,
@@ -237,6 +238,13 @@ object MessageMergePolicy {
             systemEvent = incoming.systemEvent ?: existing.systemEvent,
             trackingLinks = incoming.trackingLinks ?: existing.trackingLinks,
         )
+
+    /** La fiche servie tranche ; un écho sans elle garde ce qu'on savait du MÊME lieu (#26614). */
+    private fun heldLocationKind(existing: ApiMessage, incoming: ApiMessage): String? {
+        val place = incoming.location ?: existing.location
+        val isSamePlace = place?.latitude == existing.location?.latitude && place?.longitude == existing.location?.longitude
+        return existing.locationKind.takeIf { incoming.metadata == null && isSamePlace }
+    }
 
     /**
      * Les pièces servies l'emportent ; une charge sans pièce garde celles du cache. Une pièce servie

@@ -261,6 +261,9 @@ data class ApiMessage(
     /** Lieu partagé, hissé par la passerelle depuis `metadata.location`. */
     @Serializable(with = TolerantSharedPlaceSerializer::class)
     val location: SharedPlace? = null,
+    /** La sorte de [location], que `message:new` peut dire faute de servir la fiche `metadata` (#26614) ; voir [LocationKind]. */
+    @Serializable(with = TolerantWireStringSerializer::class)
+    val locationKind: String? = null,
     /** Sticker en RACINE ; voir [servedSticker] pour la forme repliée sur `metadata.sticker`. */
     @Serializable(with = WireWorthyStickerSerializer::class)
     val sticker: MessageSticker? = null,

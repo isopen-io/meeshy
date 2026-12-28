@@ -1,6 +1,8 @@
 package me.meeshy.sdk.model
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import me.meeshy.sdk.model.push.PushPayload
 import org.junit.Test
 
@@ -282,6 +284,7 @@ class MessageMergePolicyTest {
         isViewOnce = true,
         encryptedContent = "ciphertext==",
         location = SharedPlace(latitude = 48.85, longitude = 2.35),
+        locationKind = LocationKind.FIXED,
         sticker = MessageSticker(emoji = "🔥"),
     )
 
@@ -332,6 +335,41 @@ class MessageMergePolicyTest {
 
         assertThat(merged.content).isEqualTo("secret")
         assertThat(merged.attachments.single().fileUrl).isEqualTo("https://cdn/a1.jpg")
+    }
+
+    private val place = SharedPlace(latitude = 48.85, longitude = 2.35, name = "Paris")
+
+    private fun located(kind: String? = null, sheet: JsonObject? = null) =
+        message().copy(messageType = "location", location = place, locationKind = kind, metadata = sheet)
+
+    private fun sheet(vararg live: Pair<String, JsonElement>) = JsonObject(mapOf("location" to JsonObject(emptyMap()), *live))
+
+    /** #26614 : un lieu arrivé sans sa fiche attend la lecture qui tranche ; un écho muet n'efface pas ce qu'elle en a dit. */
+    @Test
+    fun `a place waits for the read that settles it, and a silent echo keeps what is known`() {
+        fun held(existing: ApiMessage, incoming: ApiMessage) = MessageMergePolicy.merge(existing, incoming).message.mayHoldLivePlace
+
+        assertThat(held(located(), located(sheet = sheet()))).isFalse()
+        assertThat(held(located(sheet = sheet()), located())).isFalse()
+        assertThat(held(located(kind = LocationKind.FIXED), located())).isFalse()
+        assertThat(held(located(sheet = sheet("liveLocation" to JsonObject(emptyMap()))), located())).isTrue()
+        assertThat(held(located(kind = LocationKind.LIVE), located())).isTrue()
+    }
+
+    @Test
+    fun `an echo that says live wins over a fixed place, and the sheet read afterwards settles it`() {
+        val live = MessageMergePolicy.merge(located(kind = LocationKind.FIXED), located(kind = LocationKind.LIVE)).message
+        assertThat(live.mayHoldLivePlace).isTrue()
+
+        assertThat(MessageMergePolicy.merge(live, located(sheet = sheet())).message.mayHoldLivePlace).isFalse()
+    }
+
+    /** Ce qu'on savait d'un lieu ne dit rien d'un autre. */
+    @Test
+    fun `what was known of a place does not vouch for another`() {
+        val moved = located().copy(location = SharedPlace(latitude = 6.13, longitude = 1.22))
+
+        assertThat(MessageMergePolicy.merge(located(kind = LocationKind.FIXED), moved).message.mayHoldLivePlace).isTrue()
     }
 
     @Test

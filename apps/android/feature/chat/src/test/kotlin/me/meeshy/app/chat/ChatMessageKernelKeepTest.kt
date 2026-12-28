@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepSource
 import me.meeshy.core.kernel.keep.KernelKeeping
@@ -29,6 +30,7 @@ import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageDeletedEvent
 import me.meeshy.sdk.model.MessageExpiredEvent
 import me.meeshy.sdk.model.PinAction
+import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.model.poll.PollReading
 import me.meeshy.sdk.model.poll.PollResults
 import me.meeshy.sdk.net.MeeshyConfig
@@ -210,6 +212,18 @@ class ChatMessageKernelKeepTest {
         assertThat(thread(message(), sendState = LocalSendState.SENDING).source(id)).isNull()
         assertThat(thread(message()).source(quotedId)).isNull()
         assertThat(thread(message { copy(messageType = "hologram") }).source(id)).isNotNull()
+    }
+
+    /** #26614 : dans un fil ouvert, `message:new` sert un lieu sans sa fiche ; seule sa sorte dit alors s'il se garde. */
+    @Test
+    fun `a place that just arrived is kept once it is said fixed, never when it is live or nothing says it`() {
+        fun arrived(kind: String?) = message { copy(messageType = "location", location = SharedPlace(4.05, 9.7), locationKind = kind) }
+
+        assertThat(thread(arrived("fixed")).source(id)).isNotNull()
+        assertThat(thread(arrived("live")).source(id)).isNull()
+        assertThat(thread(arrived(null)).source(id)).isNull()
+        val read = arrived(null).copy(metadata = JsonObject(mapOf("location" to JsonObject(emptyMap()))))
+        assertThat(thread(read).source(id)).isNotNull()
     }
 
     @Test
