@@ -8,6 +8,7 @@
 - **Le lecteur garde le recalage de sa pastille** (`conversation:unread-updated`) à chaque lecture, même redondante : une lecture peut avoir été écrite par sa propre réponse sans lui être dite.
 - **Qui écrit annonce.** Deux écritures comptaient sur l'accusé redondant pour être connues : la page `GET …/messages`, qui grave la remise, et la réponse à un Bring depuis l'écran de sonnerie, qui grave la lecture. Elles se disent désormais elles-mêmes.
 - **Exception, le Sang d'un fantôme.** La remise automatique ne nomme qu'un destinataire qui partage ses accusés : le Sang d'un fantôme n'apprend la remise que par l'accusé redondant. Il continue de la recevoir, lui seul.
+- **Reste muet, et c'est admis.** Une lecture faite sans partager ses accusés n'était redite que par l'accusé redondant, une fois le partage rouvert : l'auteur en voit désormais la coche à sa prochaine lecture du fil. De même pour l'envoi hérité par `POST /translate`, qui lit l'arriéré sans le dire et qu'aucun client livré n'emprunte plus.
 
 **Écarté.** Juger sur le seul compte gravé : zéro veut dire « rien de gravé », pas « rien de changé ». Faire rendre au service un résultat plus riche que ce compte : cinq portes et leurs clients le lisent.
 
