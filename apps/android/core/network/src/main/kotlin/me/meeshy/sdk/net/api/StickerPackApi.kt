@@ -22,6 +22,10 @@ interface StickerPackApi {
     @GET(ApiRoutesStickerPacks.INSTALLED)
     suspend fun installed(): ApiResponse<StickerPackList>
 
+    /** Un seul pack et ses stickers, ce que la Boutique ne sert pas. */
+    @GET(ApiRoutesStickerPacks.BY_SLUG)
+    suspend fun detail(@Path("slug") slug: String): ApiResponse<StickerPackSummary>
+
     @PUT(ApiRoutesStickerPacks.BY_SLUG_INSTALL)
     suspend fun install(@Path("slug") slug: String): ApiResponse<StickerPackSummary>
 
