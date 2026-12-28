@@ -9,6 +9,12 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
     private let threadId = "000000000000000000000071"
     private let me = "000000000000000000000011"
 
+    /// Un jeton encore valable : sur un jeton échu, le client demande d'abord un renouvellement qu'aucune session n'ouvre ici.
+    private static let liveToken: String = {
+        let claims = #"{"userId":"000000000000000000000011","exp":4102444800}"#
+        return "e30.\(Data(claims.utf8).base64EncodedString()).signature"
+    }()
+
     override func setUp() {
         super.setUp()
         WindowGateway.reset()
@@ -23,7 +29,7 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
         let session = URLSession(configuration: configuration)
         addTeardownBlock { session.invalidateAndCancel() }
         let api = APIClient(urlSession: session, replayPause: { _ in })
-        api.authToken = "jeton"
+        api.authToken = Self.liveToken
         let receipts = LiveReceiptsContinuity()
         receipts.connected()
         return (MessageService(api: api), receipts, api)
