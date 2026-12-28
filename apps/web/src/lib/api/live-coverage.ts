@@ -92,8 +92,10 @@ export function bindLiveCoverage(params: {
     cut = false;
     status = 'live';
   };
+  /* Une coupure peut précéder la PREMIÈRE authentification : ce que la page a lu avant elle ne dispense de rien (#26652). */
   const onDisconnect = (): void => {
     cut = true;
+    forgetOwnReads(queryClient);
     if (status === 'live') awaitReturn(false);
   };
   socket.on<unknown>(SERVER_EVENTS.AUTHENTICATED, onAuthenticated);
@@ -101,6 +103,7 @@ export function bindLiveCoverage(params: {
 
   return {
     returning: () => {
+      forgetOwnReads(queryClient);
       if (status !== 'down' && net?.rereads !== true) awaitReturn(true);
     },
     proven: () => {

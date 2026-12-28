@@ -179,9 +179,10 @@ const servedAndAtRest = (query: { readonly state: { readonly dataUpdatedAt: numb
 /**
  * **CE QUE LA PAGE VIENT DE LIRE NE SE REDEMANDE PAS À LA CONNEXION** (#26652) — au plus une lecture par minute, la règle
  * d'iOS (`AuthManager.refreshCurrentUserProfile`) et d'Android (`SessionRepository.revalidateIfStale`). Deux familles
- * seulement : leurs évènements (`profile:updated`, `game:updated`) portent l'état entier et sa date, le suivant répare
- * donc ce qu'un évènement émis entre la lecture et l'entrée dans les salles aurait apporté. Les autres gardent leur
- * relecture. Au-delà d'une minute, une copie du disque ou une donnée invalidée se relisent comme avant.
+ * seulement : l'évènement suivant répare ce qu'un évènement émis entre la lecture et l'entrée dans les salles aurait
+ * apporté — `profile:updated` porte l'état de ce que la session affiche et sa date, `game:updated` fait relire toute la
+ * progression. Les autres gardent leur relecture. Au-delà d'une minute, après une coupure même antérieure à la première
+ * connexion (`live-coverage.ts`), une copie du disque ou une donnée invalidée se relisent comme avant.
  */
 const HELD_BY_OWN_READ: readonly QueryKey[] = [MY_PROFILE_QUERY_KEY, ENGAGEMENT_PROGRESS_QUERY_KEY];
 const OWN_READ_HOLDS_MS = 60_000;
