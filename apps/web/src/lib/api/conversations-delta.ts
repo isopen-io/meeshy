@@ -44,10 +44,14 @@ export const FULL_RECONCILE_INTERVAL_MS = 15 * 60_000;
 export type ConversationsDelta = {
   readonly rows: readonly Conversation[];
   readonly deletedIds: readonly string[];
-  /** Faux dès que la page ou les sorties sont tronquées : le delta ne
-   * PROUVE alors pas qu'il a tout vu, et la relecture complète reprend. */
+  /** Faux dès que la page ou les sorties sont tronquées, ou qu'une ligne
+   * arrive sans `updatedAt` : la passerelle ne sert alors pas `list-delta`, et
+   * son delta tait des changements. Il ne PROUVE pas qu'il a tout vu, et la
+   * relecture complète reprend. */
   readonly complete: boolean;
 };
+
+const servedClockOf = (c: Conversation): number => Date.parse(String(c.updatedAt ?? ''));
 
 export async function loadConversationsDelta(params: {
   readonly transport: HttpTransport;
@@ -70,10 +74,9 @@ export async function loadConversationsDelta(params: {
   const deletedIds = Array.isArray(deleted) ? deleted.filter((id): id is string => typeof id === 'string') : [];
   const hasMore = result.cursorPagination?.hasMore ?? result.pagination?.hasMore ?? result.data.length >= DELTA_PAGE_LIMIT;
   const tombstonesTruncated = result.meta?.deletedConversationIdsTruncated !== false;
-  return { ok: true, data: { rows: result.data, deletedIds, complete: !hasMore && !tombstonesTruncated } };
+  const clocked = result.data.every((row) => Number.isFinite(servedClockOf(row)));
+  return { ok: true, data: { rows: result.data, deletedIds, complete: !hasMore && !tombstonesTruncated && clocked } };
 }
-
-const servedClockOf = (c: Conversation): number => Date.parse(String(c.updatedAt ?? ''));
 
 /**
  * Le plus récent `updatedAt` servi dans la PAGE 1, retiré du lag — horloge du
@@ -87,19 +90,6 @@ const servedClockOf = (c: Conversation): number => Date.parse(String(c.updatedAt
 export function deltaWatermark({ pages: [first] }: ConversationsInfiniteData): string | undefined {
   const latest = Math.max(...(first?.conversations ?? []).map(servedClockOf).filter(Number.isFinite));
   return Number.isFinite(latest) ? new Date(latest - DELTA_WATERMARK_LAG_MS).toISOString() : undefined;
-}
-
-/**
- * Une ligne servie SANS `updatedAt` garde celui que le cache tient (#26643) :
- * une passerelle qui ne le sert pas dit qu'elle le tait, jamais que la ligne
- * n'a plus d'horloge. La borne reste alors plus ancienne que la lecture : le
- * delta suivant relit de trop, il ne saute rien. Android garde de même son
- * filigrane devant une page sans horloge (`ConversationCacheSource.persist`) ;
- * iOS retombe sur `createdAt` et relit plus large.
- */
-export function withHeldClock(served: Conversation, held: Conversation | undefined): Conversation {
-  if (held === undefined || Number.isNaN(servedClockOf(held)) || !Number.isNaN(servedClockOf(served))) return served;
-  return { ...served, updatedAt: held.updatedAt };
 }
 
 /**
