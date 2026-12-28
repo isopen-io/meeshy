@@ -14,6 +14,11 @@ final class ConversationViewModelPeekTests: XCTestCase {
     private final class ReadReceiptSpy: ConversationReadReceiptSenderProviding {
         private(set) var sentBatches: [[String]?] = []
         private(set) var sentLanguages: [ConsumedLanguages?] = []
+        private(set) var openings: [Int] = []
+
+        func noteOpening(conversationId: String, unreadCount: Int) {
+            openings.append(unreadCount)
+        }
 
         func send(conversationId: String, messageIds: [String]?, caughtUpId: String?, languages: ConsumedLanguages?) {
             sentBatches.append(messageIds)
@@ -153,6 +158,13 @@ final class ConversationViewModelPeekTests: XCTestCase {
         sut.markAsRead(messageIds: [Self.messageId])
 
         XCTAssertEqual(receipts.sentBatches, [[Self.messageId]])
+    }
+
+    /// #26650 — des non-lus à l'ouverture, et la lecture se redit même si la passerelle l'avait déjà reçue.
+    func test_start_tellsTheReceiptsHowManyUnreadTheRowCounts() throws {
+        let (_, receipts) = try makeSUT(conversationId: "00000000000000000000e0c1", peeking: false)
+
+        XCTAssertEqual(receipts.openings, [3])
     }
 
     func test_noteUserActed_openedNormally_sendsNothingMore() throws {

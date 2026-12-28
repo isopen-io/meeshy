@@ -124,7 +124,11 @@ extension OutboxDispatcher {
         }
     }
 
-    func dispatchMarkAsRead(_ record: OutboxRecord) async throws {
+    func dispatchMarkAsRead(
+        _ record: OutboxRecord,
+        writer: ConversationReceiptWriter = ConversationReceiptWriter(),
+        confirm: @MainActor (ReadReceiptContent, String) async -> Void = { ConfirmedReadReceipts.shared.confirm($0, in: $1) }
+    ) async throws {
         let payload = try decodePayload(record, as: MarkAsReadPayload.self)
         do {
             // Le corps porte les messages RÉELLEMENT affichés. Sans lui, le
@@ -141,7 +145,15 @@ extension OutboxDispatcher {
             let body = (reported.isEmpty && payload.caughtUpToMessageId == nil)
                 ? nil
                 : Self.markAsReadBody(of: payload, reported: reported, endToEnd: endToEnd)
-            try await ConversationReceiptWriter().write(.read, conversationId: payload.conversationId, detail: body)
+            try await writer.write(.read, conversationId: payload.conversationId, detail: body)
+            // Reçu : rouvrir ce fil ne le redira pas (#26650). Le 404 avalé plus bas, lui, ne confirme rien.
+            await confirm(
+                ReadReceiptContent(
+                    messageIds: reported, caughtUpId: payload.caughtUpToMessageId,
+                    languages: (language: payload.language, exceptions: payload.messageLanguages ?? [:])
+                ),
+                payload.conversationId
+            )
             // Le nombre d'ids rapportés est le seul moyen de distinguer, en
             // production, un marquage exact d'un repli par fenêtre : sans lui,
             // un observateur débranché passerait inaperçu.

@@ -4,6 +4,7 @@ import MeeshySDK
 typealias ConsumedLanguages = (language: String?, exceptions: [String: String])
 
 protocol ConversationReadReceiptSenderProviding {
+    func noteOpening(conversationId: String, unreadCount: Int)
     func send(conversationId: String, messageIds: [String]?, caughtUpId: String?, languages: ConsumedLanguages?)
 }
 
@@ -12,11 +13,24 @@ protocol ConversationReadReceiptSenderProviding {
 /// provenance de `caughtUpId` diffère entre les deux.
 struct ConversationReadReceiptSender: ConversationReadReceiptSenderProviding {
     let syncEngine: ConversationSyncEngineProviding
+    var confirmed: any ConfirmedReadReceiptsProviding = ConfirmedReadReceipts.shared
+    var readLedger: ConversationReadLedger = .shared
     var enqueue: (String, [String]?, String?, ConsumedLanguages?) -> Void = {
         ReadReceiptOutbox.enqueue(conversationId: $0, messageIds: $1, caughtUpId: $2, languages: $3)
     }
 
+    /// La ligne compte des non-lus (« marquer non lu », ici ou sur un autre appareil) : ce que la passerelle avait reçu
+    /// ne vaut plus, la lecture se redit.
+    func noteOpening(conversationId: String, unreadCount: Int) {
+        guard unreadCount > 0 else { return }
+        confirmed.forget(conversationId)
+    }
+
     func send(conversationId convId: String, messageIds: [String]?, caughtUpId: String?, languages: ConsumedLanguages?) {
+        // Lu AVANT le marquage local, qui remet ce compte à zéro.
+        let alreadyReceived = readLedger.state(for: convId)?.unreadCount == 0 && confirmed.covers(
+            ReadReceiptContent(messageIds: messageIds, caughtUpId: caughtUpId, languages: languages), in: convId
+        )
         if messageIds == nil || caughtUpId != nil {
             // Les trois surfaces locales d'un seul geste — cache + frontière,
             // lignes @Published + `ConversationStore`, badge d'icône + widget.
@@ -24,6 +38,8 @@ struct ConversationReadReceiptSender: ConversationReadReceiptSenderProviding {
             // compte d'avant jusqu'à un `read-status:updated` serveur.
             ConversationReadSignal.markReadLocally(convId, syncEngine: syncEngine)
         }
+        // Le fil déjà lu qu'on rouvre : la passerelle a tout reçu, rien ne part (#26650).
+        guard !alreadyReceived else { return }
         // 3. Send to server in background (fire-and-forget, queue on failure)
         //
         // PAS de gate client sur showReadReceipts : le gateway gate déjà le
