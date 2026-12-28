@@ -62,8 +62,8 @@ import me.meeshy.sdk.session.AccountTicket
 import me.meeshy.sdk.session.commitOrWrite
 import me.meeshy.sdk.util.isoToEpochMillis
 
-/** Thrown when a conversation revalidation fails; carries the API error message. */
-internal class ConversationSyncException(message: String) : Exception(message)
+/** Thrown when a conversation revalidation fails; carries the API error message and the status answered, if any. */
+internal class ConversationSyncException(message: String, val httpStatus: Int? = null) : Exception(message)
 
 /**
  * Room-backed [SwrCacheSource] for the conversation list (ARCHITECTURE.md §4).
@@ -281,7 +281,7 @@ internal class ConversationCacheSource(
             }
         ) {
             is NetworkResult.Success -> Fetched(result.data, heardPage(result.data.data, requested))
-            is NetworkResult.Failure -> throw ConversationSyncException(result.error.message)
+            is NetworkResult.Failure -> throw ConversationSyncException(result.error.message, result.error.httpStatus)
         }
     }
 
