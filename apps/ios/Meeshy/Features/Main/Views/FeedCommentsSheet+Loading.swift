@@ -27,6 +27,15 @@ extension CommentsSheetView {
         await seedingThread().loadRoots(serverTotal: post.commentCount)
     }
 
+    // MARK: - The rest of the thread
+
+    /// The next page at the served cursor, then the replies of its rows when the server embedded none (#26661).
+    func loadMoreComments() async {
+        let thread = seedingThread()
+        guard await thread.loadMoreRoots() == .network else { return }
+        await thread.preloadReplyPreviews(onlyUnread: true)
+    }
+
     // MARK: - Thread Management
 
     func toggleThread(_ commentId: String) async {

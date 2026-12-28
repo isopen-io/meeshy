@@ -31,7 +31,7 @@ const MediaViewer = lazy(() => import('./media-viewer'));
  * La pièce touchée s'ouvre en clair si elle était floutée (#8008) — elle
  * seule : ses voisines gardent leur substitut dans la visionneuse.
  *
- * LES ACTIONS (#8180, #8884) — Enregistrer, Réagir, Partager, Créer avec ce média, décidées
+ * LES ACTIONS (#8180, #8884) — Enregistrer, Réagir, Partager, Post it, décidées
  * page par page par `mediaPageOffers` sur la pièce ORIGINALE (jamais sa copie
  * révélée). Pas « Répondre » : l'écran ne tient pas le composeur du fil
  * (iOS `MediaHubGalleryCover` non plus) — loi 4, un contrôle existe s'il a un

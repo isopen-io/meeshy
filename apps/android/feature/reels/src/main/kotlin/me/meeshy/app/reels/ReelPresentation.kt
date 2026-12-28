@@ -22,6 +22,7 @@ import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.ReelMediaLayout
 import me.meeshy.sdk.model.FeedMedia
 import me.meeshy.sdk.model.FeedMediaType
+import me.meeshy.sdk.model.SizedImage
 import me.meeshy.sdk.model.SocialAudioSurface
 import me.meeshy.sdk.model.servedAudioUrl
 import me.meeshy.sdk.lang.ReaderPrism
@@ -41,6 +42,8 @@ data class ReelPresentation(
     val layout: ReelMediaLayout = ReelMediaLayout.Empty,
     /** Resolved image URLs, in order — the slides of an image reel or the backdrop of an audio one. */
     val imageUrls: List<String> = emptyList(),
+    /** Celles de [imageUrls] que la passerelle sert aussi en variantes (#26656). */
+    val sizedPhotos: List<SizedImage> = emptyList(),
     val audioUrl: String? = null,
     val username: String? = null,
     val authorId: String?,
@@ -86,6 +89,9 @@ data class ReelPresentation(
     val offersKeepingPermission: Boolean = false,
     val allowsKeeping: Boolean = false,
 ) {
+    /** La photo servie sous [url], avec ses variantes s'il y en a ; sinon l'original seul. */
+    fun photo(url: String): SizedImage = sizedPhotos.firstOrNull { it.original == url } ?: SizedImage(url)
+
     /** Le lien que « Ajouter au Kernel » garde du réel (#26059), sa légende dans la version lue. */
     val kernelMark: KernelLinkMark? get() = KernelLinkMark.publication(id, "REEL", authorName, caption)
 
@@ -147,6 +153,7 @@ object ReelBuilder {
                     posterThumbHash = (video?.thumbHash ?: feedMedia.firstOrNull()?.thumbHash)?.takeIf { it.isNotBlank() },
                     layout = layout,
                     imageUrls = images.mapNotNull { it.url?.let(resolve) },
+                    sizedPhotos = post.media.orEmpty().mapNotNull { it.toSizedPhoto(resolve) },
                     audioUrl = audio,
                     username = post.author?.username?.takeIf { it.isNotBlank() },
                     authorId = post.author?.id,
@@ -192,6 +199,12 @@ object ReelBuilder {
         if (seedIndex <= 0) return reels
         val seedReel = reels[seedIndex]
         return listOf(seedReel) + reels.filterIndexed { index, _ -> index != seedIndex }
+    }
+
+    private fun ApiPostMedia.toSizedPhoto(resolve: (String) -> String): SizedImage? {
+        val url = fileUrl?.takeIf { it.isNotBlank() && mimeType.orEmpty().startsWith("image/") } ?: return null
+        val variants = imageVariants.orEmpty().filter { it.url.isNotBlank() }.map { it.copy(url = resolve(it.url)) }
+        return variants.takeIf { it.isNotEmpty() }?.let { SizedImage(resolve(url), width, it) }
     }
 
     private fun ApiPostMedia.toReelMedia(): FeedMedia? {

@@ -180,6 +180,29 @@ final class ViewOnceOpenedStateTests: XCTestCase {
         XCTAssertEqual(engine.forgetOpenedViewOnceCalls.map(\.messageId), ["vu1"])
     }
 
+    /// #26656 — une bulle, le Fil ou le carrousel montrent une variante servie, pas l'original : ouverte, la photo ne
+    /// laisse sur l'appareil aucune des formes qu'il a pu recevoir.
+    func test_markViewOnceOpenedLocally_leavesNoServedFormOfThePhotoOnTheDevice() async throws {
+        let address = "https://cdn.test/\(UUID().uuidString)"
+        let forms = ["\(address).jpg", "\(address)-thumb.jpg", "\(address)-640.webp", "\(address)-1920.webp"]
+        for form in forms { await CacheCoordinator.shared.images.store(Data([1]), for: form) }
+        let kept = { forms.filter { CacheCoordinator.imageLocalFileURL(for: $0) != nil } }
+        XCTAssertEqual(kept(), forms, "le témoin part d'un appareil qui les a toutes")
+        var message = viewOnceText(isRevealed: true)
+        message.attachments = [MessageAttachment(
+            id: "a1", mimeType: "image/jpeg", fileUrl: forms[0], thumbnailUrl: forms[1],
+            imageVariants: [MeeshyImageVariant(width: 640, height: 480, url: forms[2], size: 1),
+                            MeeshyImageVariant(width: 1920, height: 1440, url: forms[3], size: 1)]
+        )]
+        let sut = try makeSUT(syncEngine: MockConversationSyncEngine())
+        sut.messages = [message]
+
+        await sut.markViewOnceOpenedLocally(messageId: "vu1")
+
+        for _ in 0..<500 where !kept().isEmpty { try await Task.sleep(for: .milliseconds(2)) }
+        XCTAssertEqual(kept(), [])
+    }
+
     private func makeSUT(syncEngine: ConversationSyncEngineProviding = ConversationSyncEngine.shared) throws -> ConversationViewModel {
         let authManager = MockAuthManager()
         authManager.simulateLoggedIn(user: MeeshyUser(id: "me", username: "me", displayName: "Me"))

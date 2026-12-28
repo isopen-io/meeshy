@@ -24,7 +24,8 @@ afterEach(async () => {
 });
 afterAll(() => releaseHappyDomIfRegistered());
 
-const Probe = () => <output>{useOwnMedia({ isOpen: true, canBrowse: true, pending: [], onJoin: () => undefined, onLeave: () => undefined }).tile === undefined ? 'absente' : 'offerte'}</output>;
+const message = { text: '', onText: () => undefined };
+const Probe = () => <output>{useOwnMedia({ isOpen: true, canBrowse: true, pending: [], message, onJoin: () => undefined, onLeave: () => undefined, onClose: () => undefined }).tile === undefined ? 'absente' : 'offerte'}</output>;
 
 const shown = async (status: 'authenticated' | 'anonymous'): Promise<string | null> => {
   sessionStore.setState({ session: { status, user: { id: 'u1' } } as never });
@@ -32,7 +33,7 @@ const shown = async (status: 'authenticated' | 'anonymous'): Promise<string | nu
 };
 
 const Panel = () => {
-  const own = useOwnMedia({ isOpen: true, canBrowse: true, pending: [], onJoin: () => undefined, onLeave: () => undefined });
+  const own = useOwnMedia({ isOpen: true, canBrowse: true, pending: [], message, onJoin: () => undefined, onLeave: () => undefined, onClose: () => undefined });
   return own.panel === null ? <button type="button" data-composer-source="meeshy" onClick={own.tile?.onRequest} /> : <>{own.panel}</>;
 };
 

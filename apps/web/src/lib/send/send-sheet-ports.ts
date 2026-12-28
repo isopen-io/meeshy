@@ -1,7 +1,6 @@
 import { forwardMessages } from '@/lib/api/forward';
 import { apiDeps, postMediaUploadDeps } from '@/lib/api/deps';
 import { createDirectConversation, createGroupConversation, type ConversationsDeps } from '@/lib/api/conversations';
-import { uploadAttachments, uploadShortfall } from '@/lib/api/attachments';
 import { newClientMessageId } from '@/lib/api/client-message-id';
 import { endToEndRegimeLedger, isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
 import { browserImagePreparer, type ImagePreparer } from '@/lib/media/prepare-image-upload';
@@ -12,8 +11,10 @@ import type { PostMediaUploadDeps } from '@/lib/api/post-media-upload';
 import { createTextPost, publishFromAttachment, repostWithCaption } from '@/lib/api/share-publish';
 import type { TusCheckpointStore } from '@/lib/api/tus-checkpoint';
 
+import { createMountedPieces, type MountedPieces } from './mounted-pieces';
 import type { SendSheetPorts } from './send-sheet-run';
-import { DIRECT_UPLOAD_LIMITS, uploadBatchesOf, type UploadBatch, type UploadBatchLimits } from './upload-batches';
+import { DIRECT_UPLOAD_LIMITS, type UploadBatchLimits } from './upload-batches';
+import { uploadPending } from './upload-pending';
 
 /**
  * LES VRAIS PORTS DU MOTEUR D'ENVOI (#8884) — le branchement de
@@ -57,50 +58,47 @@ type UploadRoutes = {
   readonly prepare: ImagePreparer;
   readonly limits: UploadBatchLimits;
   readonly checkpoints?: TusCheckpointStore | null;
+  readonly pieces: SharedPieces;
 };
+
+/** Ce qu'un partage retient d'un essai à l'autre : le nom de chaque fichier, et l'identifiant de ceux que la passerelle a gardés. */
+type SharedPieces = { readonly idOf: (file: File) => string; readonly mounted: MountedPieces };
+
+let sharedPieces = 0;
+
+function createSharedPieces(): SharedPieces {
+  const ids = new WeakMap<File, string>();
+  const idOf = (file: File): string => {
+    const known = ids.get(file);
+    if (known !== undefined) return known;
+    sharedPieces += 1;
+    const fresh = `shared-${sharedPieces}`;
+    ids.set(file, fresh);
+    return fresh;
+  };
+  return { idOf, mounted: createMountedPieces() };
+}
 
 type Uploaded = ApiResult<{ readonly attachmentIds: readonly string[] }>;
 
 /**
- * `POST attachments.upload` ne rend pas d'erreur par fichier : un fichier
- * refusé (MIME) disparaît de la réponse SOUS `success: true`. Moins de pièces
- * que de fichiers est un ÉCHEC d'envoi (`UPLOAD_PARTIAL`), jamais un message
- * amputé (même réconciliation que `perform-send.ts`).
- */
-async function uploadBatch(routes: UploadRoutes, files: readonly File[], batch: UploadBatch): Promise<Uploaded> {
-  if (batch.kind === 'resumable') {
-    const file = files[batch.index];
-    if (file === undefined) return { ok: false, status: 0, error: 'Fichier introuvable' };
-    const { uploadMessageAttachment } = await import('@/lib/api/post-media-upload');
-    const sent = await uploadMessageAttachment({ ...routes.media, file, ...(routes.checkpoints === undefined ? {} : { checkpoints: routes.checkpoints }) });
-    return sent.ok ? { ok: true, data: { attachmentIds: [sent.data.attachmentId] } } : sent;
-  }
-  const pending = batch.indexes.flatMap((index) => (files[index] === undefined ? [] : [{ file: files[index] }]));
-  const result = await uploadAttachments({ ...routes.deps, pending });
-  const failure = uploadShortfall(pending.map((piece) => piece.file), result);
-  if (failure !== null) return failure;
-  if (!result.ok) return result;
-  return { ok: true, data: { attachmentIds: result.data.attachments.map((attachment) => attachment.id) } };
-}
-
-/**
  * UN PARTAGE PART EN LOTS (#12974) — jusqu'à 100 fichiers et 5 Go
- * (`SHARE_LIMITS`), qu'aucune requête unique de la passerelle n'accepte : des
- * requêtes directes de 30 fichiers et 50 Mo au plus, et la reprise (TUS) pour
- * chaque fichier plus lourd (`uploadBatchesOf`). Les lots partent l'un après
- * l'autre, et le premier refus arrête tout : un message ne part jamais amputé.
+ * (`SHARE_LIMITS`), qu'aucune requête unique de la passerelle n'accepte : le
+ * même téléversement que celui d'un message (`upload-pending.ts`), sans bulle
+ * où montrer sa progression. Le premier refus arrête tout : un message ne part
+ * jamais amputé. Les fichiers déjà gardés se retiennent, pour « Réessayer »
+ * comme pour la destination suivante : seul le reste remonte (#26656).
  */
 async function uploadFiles(routes: UploadRoutes, files: readonly File[]): Promise<Uploaded> {
-  const pending = await routes.prepare.prepareUploads(files.map((file) => ({ file })));
-  const prepared = pending.map((piece) => piece.file);
-  const batches = uploadBatchesOf(prepared.map((file) => file.size), routes.limits);
-  const ids: string[] = [];
-  for (const batch of batches) {
-    const sent = await uploadBatch(routes, prepared, batch);
-    if (!sent.ok) return sent;
-    ids.push(...sent.data.attachmentIds);
-  }
-  return { ok: true, data: { attachmentIds: ids } };
+  const pending = await routes.prepare.prepareUploads(files.map((file) => ({ file, localId: routes.pieces.idOf(file) })));
+  const transfer = {
+    media: routes.media,
+    limits: routes.limits,
+    mounted: routes.pieces.mounted,
+    ...(routes.checkpoints === undefined ? {} : { checkpoints: routes.checkpoints }),
+  };
+  const uploaded = await uploadPending({ deps: { ...routes.deps, transfer }, pending });
+  return uploaded.ok ? { ok: true, data: { attachmentIds: uploaded.ids } } : uploaded.failure;
 }
 
 async function downloadFile(
@@ -122,6 +120,7 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
   const mediaDeps = params.media ?? postMediaUploadDeps;
   const fetchImpl = params.fetchImpl ?? fetch;
   const prepare = params.prepare ?? browserImagePreparer;
+  const pieces = createSharedPieces();
 
   return {
     online: params.online ?? browserOnline,
@@ -140,6 +139,7 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
         deps,
         media: mediaDeps,
         prepare,
+        pieces,
         limits: params.uploadLimits ?? DIRECT_UPLOAD_LIMITS,
         ...(params.resumableCheckpoints === undefined ? {} : { checkpoints: params.resumableCheckpoints }),
       }, files),

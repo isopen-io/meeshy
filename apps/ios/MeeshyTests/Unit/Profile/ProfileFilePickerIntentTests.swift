@@ -65,6 +65,6 @@ final class ProfileFilePickerIntentTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent(path)
-        return try String(contentsOf: url, encoding: .utf8)
+        return try AppSourceGuard.slimmedText(at: url)
     }
 }

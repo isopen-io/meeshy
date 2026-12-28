@@ -6,6 +6,7 @@ import { statusPostSelect, trayStorySelect, NOT_DELETED } from './posts/postIncl
 import { postListSelect, storyListSelect, withTopComments, type ListedPost } from './posts/topComments';
 import { withAudienceListFor } from './posts/audienceList';
 import { withMentions, type WireReader } from './posts/postReferences';
+import { STORY_TOMBSTONE_LIMIT, storyDisappearances } from './posts/storyDisappearances';
 import { storyTrayWindow } from './posts/storyTrayWindow';
 import { likedFromReactions, withViewerPostState } from './posts/viewerPostState';
 import { buildFeedVisibilityFilter, viewerPostAudience } from './posts/feedVisibility';
@@ -32,12 +33,6 @@ import { resolveUserLanguagesOrdered } from '@meeshy/shared/utils/conversation-h
 import type { GlobalUserRoleType } from '@meeshy/shared/types/role-types';
 
 const logger = enhancedLogger.child({ module: 'PostFeedService' });
-
-// Plafond des tombstones renvoyés par un delta-sync de stories. Le filtre de
-// visibilité borne déjà au cercle de l'utilisateur : 500 disparitions sur une
-// même fenêtre delta est très large. Au-delà, la troncature est signalée (voir
-// getStories) et le reliquat attend le prochain fetch complet.
-const STORY_TOMBSTONE_LIMIT = 500;
 
 // ============================================
 // SCORING FUNCTIONS
@@ -314,61 +309,20 @@ export class PostFeedService {
       });
     }
 
-    // Tombstones du delta-sync — les DISPARITIONS, que le delta ne peut pas
-    // exprimer autrement (il ne renvoie que ce qui existe encore).
+    // Les DISPARITIONS du delta-sync (`posts/storyDisappearances.ts`) : ce que le
+    // delta, qui ne renvoie que ce que le lecteur peut encore lire, ne dit pas.
     //
-    // Sans elles, une story supprimée pendant que le client était hors-ligne ou
-    // fermé n'était jamais réconciliée : l'event socket `story:deleted` ne se
-    // rejoue pas, et le merge delta côté client est purement additif. La story
-    // restait dans son cache — illisible et indéboulonnable — jusqu'au full
-    // fetch (24 h) ou un pull-to-refresh.
-    //
-    // Couvre aussi l'expiration : `ExpiredStoriesCleanupService` soft-delete
-    // les stories périmées, ce qui pose `deletedAt` et remonte `updatedAt` —
-    // mais seulement une fois passée la fenêtre d'archive auteur
-    // (`EPHEMERAL_AUTHOR_ARCHIVE_MS`), pas à l'échéance. Le client garde donc
-    // bien son propre filtre d'expiry, et pas seulement « pour ne pas dépendre
-    // du passage du balayeur » : entre l'échéance et le masquage, il est le
-    // SEUL à filtrer. (Avant le cycle 54 le balayage n'appariait aucun post et
-    // ne posait jamais `deletedAt` — ce tombstone ne voyait que les
-    // suppressions décidées.)
-    //
-    // Même `visibilityFilter` que le tray : le delta ne doit pas divulguer
-    // l'existence de stories que l'utilisateur n'a jamais eu le droit de voir.
-    // Lancé ici pour s'exécuter en parallèle des requêtes d'enrichissement.
-    //
-    // Ligne SONDE (`take: LIMIT + 1`), même patron que `hasMore` ci-dessus : le
-    // plafond des tombstones n'a AUCUN curseur de reprise, donc sa troncature
-    // doit voyager jusqu'au client, qui n'a alors qu'un seul recours — refetch
-    // complet, dont le remplacement du tray purge les fantômes. Compter
-    // `length === LIMIT` confondrait une page coupée avec une fenêtre de très
-    // exactement LIMIT suppressions, qui est COMPLÈTE : le client escaladerait
-    // pour rien, à chaque delta, tant que la fenêtre reste sur ce nombre.
-    //
-    // PORTÉE : la FENÊTRE, pas la page — d'où le `!cursorData`. Cette clause ne
-    // dépend pas du curseur, elle est identique d'une page à l'autre. Depuis que
-    // le client draine la fenêtre delta (`StoryViewModel.drainStoryPages`,
-    // jusqu'à 6 pages), la relancer à chaque page referait jusqu'à 6 fois la
-    // même lecture de 501 lignes sous filtre de visibilité, pour un résultat que
-    // le client tient déjà depuis la première page. Elle ne court donc que sur
-    // la page qui OUVRE la fenêtre. Sûr parce que le drain fusionne par union
-    // (`formUnion`) et par `||`, jamais par écrasement : une page suivante sans
-    // tombstone ne peut pas effacer ceux de la première.
+    // PORTÉE : la FENÊTRE, pas la page — d'où le `!cursorData`. Ces lectures ne
+    // dépendent pas du curseur, elles sont identiques d'une page à l'autre. Depuis
+    // que le client draine la fenêtre delta (`StoryViewModel.drainStoryPages`,
+    // jusqu'à 6 pages), les relancer à chaque page les referait jusqu'à 6 fois
+    // pour un résultat que le client tient déjà depuis la première. Elles ne
+    // courent donc que sur la page qui OUVRE la fenêtre. Sûr parce que le drain
+    // fusionne par union (`formUnion`) et par `||`, jamais par écrasement : une
+    // page suivante sans disparition ne peut pas effacer celles de la première.
     const updatedSince = options?.updatedSince;
     const deletedIdsFactory: () => Promise<string[]> = updatedSince && !cursorData
-      ? () => this.prisma.post
-          .findMany({
-            where: {
-              type: PostType.STORY,
-              deletedAt: { not: null },
-              updatedAt: { gt: updatedSince },
-              AND: [visibilityFilter, ...trayWindow.heldSince(updatedSince)],
-            },
-            select: { id: true },
-            orderBy: { updatedAt: 'desc' },
-            take: STORY_TOMBSTONE_LIMIT + 1,
-          })
-          .then((rows) => rows.map((r) => r.id))
+      ? () => storyDisappearances({ prisma: this.prisma, userId, since: updatedSince, audience: visibilityFilter, trayWindow })
       : () => Promise.resolve([]);
 
     return this.fetchAndEnrichStories(where, userId, limit, options?.projection === 'tray', deletedIdsFactory, now, options?.viewerRole, storyReader);

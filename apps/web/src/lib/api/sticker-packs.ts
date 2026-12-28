@@ -18,6 +18,7 @@ import * as stickerPacksEndpoints from '@meeshy/shared/api/endpoints/sticker-pac
 import { isStickerPackAssetRef } from '@meeshy/shared/types/sticker-pack-asset';
 import { parseStickerPackAliases, type StickerPackAliases } from '@meeshy/shared/types/sticker-pack-aliases';
 
+import { unwrap } from './client';
 import type { ConversationsDeps } from './conversations';
 import type { ApiResult } from './http';
 import { packQueryKeys } from './pack-query-keys';
@@ -268,14 +269,15 @@ export async function loadMySubmissions(deps: Deps): Promise<ApiResult<readonly 
 const WireSubmissionRules = z.object({ films: z.boolean(), combinations: z.boolean() });
 
 /**
- * Ce que le dépôt admet aujourd'hui (#22860) : films, combinaisons. Une passerelle qui ne connaît pas l'adresse,
- * un réseau absent ou une réponse illisible ferment TOUT : l'éditeur n'offre jamais un contrôle sur une supposition.
+ * Ce que le dépôt admet aujourd'hui (#22860) : films, combinaisons. Une passerelle qui ne connaît pas l'adresse
+ * ou une réponse illisible ferment TOUT ; tout autre refus ÉCHOUE, donc se relit (#26657), et l'éditeur reste fermé
+ * sans règles : il n'offre jamais un contrôle sur une supposition.
  */
 export async function loadSubmissionRules(deps: Deps): Promise<StickerPackSubmissionRules> {
   if (__FIXTURES__ && deps.source === 'fixtures') return { films: true, combinations: true };
   const result = await deps.transport.request<unknown>({ method: 'GET', path: stickerPacksEndpoints.submissionsRules, ...signalOf(deps) });
-  if (!result.ok) return CLOSED_STICKER_PACK_SUBMISSION_RULES;
-  const parsed = WireSubmissionRules.safeParse(result.data);
+  if (!result.ok && result.status === 404) return CLOSED_STICKER_PACK_SUBMISSION_RULES;
+  const parsed = WireSubmissionRules.safeParse(unwrap(result));
   return parsed.success ? parsed.data : CLOSED_STICKER_PACK_SUBMISSION_RULES;
 }
 

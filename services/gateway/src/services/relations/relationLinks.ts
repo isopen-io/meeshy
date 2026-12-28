@@ -21,7 +21,7 @@ import {
   type RelationLinkView,
   type RelationTransition,
 } from '@meeshy/shared/types/relation';
-import { amisAcceptes, niveauEffectif, niveauEffectifUniforme } from '../friendship';
+import { amisAcceptes, lignesPlusProchesDabord, niveauEffectif, niveauEffectifUniforme } from '../friendship';
 import { getBlockRelatedUserIds, isBlockedBetween } from '../../utils/blocking';
 import { effectiveLevelOfRow, grantedByUser, type UserRelationRow } from './userRelationWriter';
 import { loadProgressByPartner, loadRelationProgress, type RelationProgress, type RelationProgressTarget } from './relationProgress';
@@ -229,33 +229,33 @@ export async function loadRelationLinkDetail(
 
 const otherOf = (row: UserRelationRow, viewerId: string): string => (row.userLowId === viewerId ? row.userHighId : row.userLowId);
 
-/** Mes cercles : les liens d'au moins Connaissance, sans les personnes bloquées ni les comptes inutilisables (#19571). */
+/**
+ * Mes cercles : les liens d'au moins Connaissance, sans les personnes bloquées ni les comptes inutilisables (#19571).
+ * Au-delà de {@link MAX_RELATION_LINKS}, ce sont les plus lointains qui manquent, jamais un Sang ni un Proche (#26659).
+ */
 export async function listRelationLinks(
   prisma: RelationLinksDb,
   params: { viewerId: string; now: Date },
 ): Promise<RelationLinkView[]> {
   const { viewerId, now } = params;
   const [rows, blocked, legacyFriends] = await Promise.all([
-    prisma.userRelation.findMany({
-      where: { OR: [{ userLowId: viewerId }, { userHighId: viewerId }] },
-      select: LINK_SELECT,
-      take: MAX_RELATION_LINKS,
-    }) as PromiseLike<LinkRow[]>,
+    lignesPlusProchesDabord(prisma, viewerId, { limit: MAX_RELATION_LINKS }),
     getBlockRelatedUserIds(prisma, viewerId),
     amisAcceptes(prisma, viewerId, { limit: MAX_RELATION_LINKS }),
   ]);
 
-  const known = new Map(rows.map((row) => [otherOf(row, viewerId), row] as const));
+  const known = new Set(rows.map((row) => otherOf(row, viewerId)));
   const belonging = rows
     .map((row) => ({ otherId: otherOf(row, viewerId), row, level: effectiveLevelOfRow(row) }))
-    .filter(({ level }) => relationLevelIfAtLeast(level, 'ACQUAINTANCE') !== null);
+    .filter(({ otherId, level }) => relationLevelIfAtLeast(level, 'ACQUAINTANCE') !== null && !blocked.has(otherId))
+    .slice(0, MAX_RELATION_LINKS);
   // Les amis d'avant les cercles, que le rattrapage n'a pas encore écrits en lien : ils
   // se lisent Ami (l'ancienne loi), et aucun n'est perdu entre le déploiement et lui.
   const awaiting = legacyFriends
-    .filter((id) => !known.has(id))
+    .filter((id) => !known.has(id) && !blocked.has(id))
     .map((otherId) => ({ otherId, row: null as LinkRow | null, level: 'FRIEND' as RelationLevel }));
 
-  const candidates = [...belonging, ...awaiting].filter(({ otherId }) => !blocked.has(otherId));
+  const candidates = [...belonging, ...awaiting];
   const usable = await usableAmong(prisma, candidates.map(({ otherId }) => otherId));
   const entries = candidates.filter(({ otherId }) => usable.has(otherId.toLowerCase()));
   const targets: RelationProgressTarget[] = entries.map(({ otherId, row, level }) => ({

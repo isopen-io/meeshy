@@ -1,6 +1,7 @@
 package me.meeshy.core.kernel.service
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -58,6 +59,7 @@ public class KernelService(
     /** Une session du Kernel n'a pas pu être révoquée : elle s'éteindra seule. Ne reçoit que si la passerelle a répondu. */
     private val onUnrevoked: (gatewayAnswered: Boolean) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
+    private val replayPause: suspend (Long) -> Unit = { delay(it) },
 ) : KernelServiceProviding, KernelKeptServiceProviding, KernelDepositServiceProviding, KernelDepositingServiceProviding, KernelSceneMediaProviding {
 
     /** L'élément que la passerelle tient pour ce `clientItemId` : le dépôt est IDEMPOTENT. */
@@ -90,12 +92,12 @@ public class KernelService(
     private suspend fun trial(route: KernelRoute, body: String, session: String?): KernelCodeTrial? {
         val response = transport.send(KernelRequest("POST", route.path(), json = body, session = session))
         if (isRouteAbsent(response)) return null
-        if (response.status !in 200..299) throw refusal(response.status, response.body, route.path(), leadMs(response))
+        if (response.status !in 200..299) throw refusal(response, route.path())
         return data(KernelCodeTrial.serializer(), response.body)
     }
 
     override suspend fun unlockStart(target: String, startLoginRequest: String, session: String?): KernelUnlockStarted =
-        data(KernelUnlockStarted.serializer(), send("POST", KernelRoute.UNLOCK_START.path(), json = obj("target" to target, "startLoginRequest" to startLoginRequest), session = session))
+        data(KernelUnlockStarted.serializer(), verified(KernelRoute.UNLOCK_START, obj("target" to target, "startLoginRequest" to startLoginRequest), session).body)
 
     override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?): KernelSessionGrant {
         // Ouvrir un dossier se fait sous une session déjà tenue : seule l'ouverture du coffre en pose une.
@@ -104,14 +106,34 @@ public class KernelService(
     }
 
     private suspend fun finishUnlock(body: UnlockFinishBody, session: String?): KernelSessionGrant =
-        grant(exchange("POST", KernelRoute.UNLOCK_FINISH.path(), json = json.encodeToString(UnlockFinishBody.serializer(), body), session = session))
+        grant(verified(KernelRoute.UNLOCK_FINISH, json.encodeToString(UnlockFinishBody.serializer(), body), session))
 
     /** Le code est faux (vu localement) : l'échec est compté tout de suite. Rend toujours une erreur typée. */
     override suspend fun unlockAbort(loginId: String, position: KernelAlertPosition?): KernelServiceError = try {
-        send("POST", KernelRoute.UNLOCK_ABORT.path(), json = json.encodeToString(UnlockAbortBody.serializer(), UnlockAbortBody(loginId, position)))
+        verified(KernelRoute.UNLOCK_ABORT, json.encodeToString(UnlockAbortBody.serializer(), UnlockAbortBody(loginId, position)), session = null)
         KernelServiceError.Server(200)
     } catch (error: KernelServiceError) {
         error
+    }
+
+    /**
+     * La base a manqué pendant l'ouverture : la passerelle dit quand refaire la MÊME demande, et garde l'essai déjà posé (#26665).
+     * Un essai qu'elle ne connaît plus ensuite ne dit rien du code.
+     */
+    private suspend fun verified(route: KernelRoute, body: String, session: String?): KernelResponse {
+        val request = KernelRequest("POST", route.path(), json = body, session = session, replaysItself = true)
+        var replays = 0
+        while (true) {
+            try {
+                return answered(request)
+            } catch (silent: KernelServiceError.ServerSilent) {
+                val pause = silent.retryAfterMs?.takeIf { replays < REPLAYS && it <= LONGEST_REPLAY_PAUSE_MS } ?: throw silent
+                replayPause(pause)
+                replays += 1
+            } catch (refused: KernelServiceError.Server) {
+                throw if (refused.status == 409 && replays > 0) KernelServiceError.ServerSilent(retryAfterMs = null) else refused
+            }
+        }
     }
 
     override suspend fun setAlertPosition(enabled: Boolean, session: String): KernelStatus =
@@ -269,7 +291,7 @@ public class KernelService(
     private suspend fun answered(request: KernelRequest, whenAbsent: Exception = KernelServiceError.Unavailable): KernelResponse {
         val response = transport.send(request)
         if (isRouteAbsent(response)) throw whenAbsent
-        if (response.status !in 200..299) throw refusal(response.status, response.body, request.path, leadMs(response))
+        if (response.status !in 200..299) throw refusal(response, request.path)
         return response
     }
 
@@ -279,10 +301,14 @@ public class KernelService(
 
     private fun grant(response: KernelResponse): KernelSessionGrant = data(KernelSessionGrant.serializer(), response.body).onDeviceClock(leadMs(response))
 
-    private fun refusal(status: Int, body: ByteArray, path: String, leadMs: Long): KernelServiceError {
-        val err = runCatching { json.decodeFromString(ErrorBody.serializer(), body.decodeToString()) }.getOrNull()
+    private fun refusal(response: KernelResponse, path: String): KernelServiceError {
+        val status = response.status
+        val leadMs = leadMs(response)
+        val err = runCatching { json.decodeFromString(ErrorBody.serializer(), response.body.decodeToString()) }.getOrNull()
         val code = err?.code
         val lockedUntil = KernelServerClock.onDevice(err?.lockedUntil, leadMs)
+        // Sans délai, c'est le Kernel fermé, pas une panne.
+        if (status == 503 && path in VERIFYING) replayDelayMs(response)?.let { return KernelServiceError.ServerSilent(it) }
         return when {
             status == 401 -> KernelServiceError.AccountSessionExpired
             code == "KERNEL_DESTROY_UNAVAILABLE" -> KernelServiceError.Server(status)
@@ -318,6 +344,9 @@ public class KernelService(
             else -> KernelServiceError.Server(status)
         }
     }
+
+    private fun replayDelayMs(response: KernelResponse): Long? =
+        response.retryAfter?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }?.let { (it * 1_000).toLong() }
 
     /** Le 404 de Fastify pour une route que cette passerelle ne connaît pas encore (miroir de `GatewayRouteAbsence`). */
     private fun isRouteAbsent(response: KernelResponse): Boolean {
@@ -398,6 +427,12 @@ public class KernelService(
     private companion object {
         /** Un 429 n'y parle que des mots de passe essayés ; ailleurs, c'est la limite commune, d'une minute. */
         val ERASING = setOf(KernelRoute.DESTROY.path(), KernelRoute.DESTROY_CONFIRM.path())
+
+        val VERIFYING = setOf(KernelRoute.UNLOCK_START.path(), KernelRoute.UNLOCK_FINISH.path(), KernelRoute.UNLOCK_ABORT.path())
+
+        /** Trois demandes en tout, et jamais une longue attente : au-delà, la personne attendrait pour rien. */
+        const val REPLAYS = 2
+        const val LONGEST_REPLAY_PAUSE_MS = 5_000L
 
         /** Déposé sans code veut dire gardé, comme validé : il n'y a plus rien à envoyer. */
         val KEPT_STATES = setOf("COMMITTED", "DEPOSITED")

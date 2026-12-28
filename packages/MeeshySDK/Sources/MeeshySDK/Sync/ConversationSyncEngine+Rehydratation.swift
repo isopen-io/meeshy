@@ -43,20 +43,6 @@ extension ConversationSyncEngine {
         return recue.lastMessageAt != existante.lastMessageAt || recue.updatedAt > existante.updatedAt
     }
 
-    /// La borne `updatedSince` qui couvre toutes les lignes à réhydrater. La
-    /// borne serveur est STRICTE (`updatedAt > since`) : une milliseconde en
-    /// deçà de la plus ancienne. `nil` quand rien n'est à réhydrater.
-    static func fenetreDeRehydratation(
-        servies: [MeeshyConversation],
-        cache parId: [String: MeeshyConversation]
-    ) -> Date? {
-        servies
-            .filter { doitEtreRehydratee($0, existante: parId[$0.id]) }
-            .map(\.updatedAt)
-            .min()?
-            .addingTimeInterval(-0.001)
-    }
-
     /// Relit la fenêtre par la route riche et réécrit ses lignes EN ENTIER —
     /// la route riche est la vérité de la ligne de liste —, sauf la facette
     /// qu'un événement a écrite pendant la requête (#18936).
@@ -92,7 +78,7 @@ extension ConversationSyncEngine {
 
         let existing = await cache.conversations.loadIgnoringExpiry(for: "list")?.items ?? []
         let servies = ConversationDeltaRules.gardantLesFacettesEcritesPendantLaRequete(recues, avant: avant, maintenant: existing)
-        let (merged, removedIds) = Self.mergeDeltaConversations(existing: existing, deltas: servies)
+        let (merged, removedIds) = ConversationDeltaRules.mergeDeltaConversations(existing: existing, deltas: servies)
         let removedSet = Set(removedIds)
         for removedId in removedIds {
             await cache.forgetAnnouncedRemoval(of: removedId, listed: existing)

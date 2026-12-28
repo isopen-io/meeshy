@@ -14,6 +14,7 @@ import { InfoHintButton, InfoHintText, useInfoHint } from './info-hint';
 import { MeeshyButton } from './kit/meeshy-button';
 import { Sheet } from './sheet';
 import { FavoriteStar } from './sticker-favorite-star';
+import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { DEFAULT_INSTALLED_PACKS, INSTALLED_PACKS_QUERY_KEY, PACKS_STALE_TIME, loadInstalledPacks } from '@/lib/api/sticker-packs';
@@ -159,22 +160,14 @@ export function ComposerStickerSheet({
 
   const library = useQuery({
     queryKey: STICKERS_QUERY_KEY,
-    queryFn: async ({ signal }) => {
-      const result = await loadMyStickers({ ...apiDeps, signal });
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadMyStickers({ ...apiDeps, signal })),
     staleTime: STICKERS_STALE_TIME,
   });
   const stickers = library.data ?? [];
 
   const installed = useQuery({
     queryKey: INSTALLED_PACKS_QUERY_KEY,
-    queryFn: async ({ signal }) => {
-      const result = await loadInstalledPacks({ ...apiDeps, signal });
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadInstalledPacks({ ...apiDeps, signal })),
     staleTime: PACKS_STALE_TIME,
     placeholderData: DEFAULT_INSTALLED_PACKS,
   });

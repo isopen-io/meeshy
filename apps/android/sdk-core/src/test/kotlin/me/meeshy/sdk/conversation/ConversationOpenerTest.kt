@@ -28,6 +28,7 @@ class ConversationOpenerTest {
 
     private fun conv(id: String = "c1") = ApiConversation(id = id)
     private fun failure(message: String) = NetworkResult.Failure(ApiError(message))
+    private fun refused(status: Int) = NetworkResult.Failure(ApiError("HTTP $status", httpStatus = status))
 
     @Test
     fun `a conversation known in memory navigates at once without touching cache or network`() = runTest {
@@ -78,5 +79,24 @@ class ConversationOpenerTest {
         assertThat(store.fetchCount).isEqualTo(2)
         assertThat(currentTime).isEqualTo(600)
         assertThat(navigated).isFalse()
+    }
+
+    @Test
+    fun `a gateway the network layer already waited for is not asked a second time`() = runTest {
+        listOf(429, 502, 503, 504).forEach { status ->
+            val store = FakeStore(fetches = mutableListOf(refused(status), NetworkResult.Success(conv())))
+            val outcome = ConversationOpener(store).open("c1") { _, _ -> }
+            assertThat(outcome).isEqualTo(ConversationOpenOutcome.Failed("HTTP $status"))
+            assertThat(store.fetchCount).isEqualTo(1)
+        }
+        assertThat(currentTime).isEqualTo(0)
+    }
+
+    @Test
+    fun `a conversation the gateway does not know yet is asked a second time, a push can outrun its creation`() = runTest {
+        val store = FakeStore(fetches = mutableListOf(refused(404), NetworkResult.Success(conv())))
+        val outcome = ConversationOpener(store).open("c1") { _, _ -> }
+        assertThat(outcome).isEqualTo(ConversationOpenOutcome.Fetched)
+        assertThat(currentTime).isEqualTo(600)
     }
 }

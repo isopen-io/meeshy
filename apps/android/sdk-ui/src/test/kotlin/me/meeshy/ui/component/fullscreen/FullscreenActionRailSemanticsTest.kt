@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
+import me.meeshy.sdk.model.piece.MediaPieceAction
 import me.meeshy.ui.R
 import me.meeshy.ui.component.audio.AudioFullscreenActionRail
 import me.meeshy.ui.theme.MeeshyTheme
@@ -22,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Le rail d'actions du plein écran audio : des cibles de 48 dp, un libellé TalkBack par bouton, l'ordre de la charte § 6 et
+ * Le rail d'actions du plein écran audio : des cibles de 48 dp, un libellé TalkBack par bouton, l'ordre de la loi des actions d'un média (#25206) et
  * RIEN quand l'offre est vide — un bouton n'existe que si l'offre le permet.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -37,7 +38,7 @@ class FullscreenActionRailSemanticsTest {
     private val react get() = context.getString(R.string.media_react_title)
     private val reply get() = context.getString(R.string.media_reply_title)
     private val forward get() = context.getString(R.string.a11y_message_actions_forward)
-    private val create get() = context.getString(R.string.media_compose_title)
+    private val create get() = context.getString(MediaPieceAction.POST_IT.labelRes)
 
     private class Taps {
         val received = mutableListOf<String>()
@@ -78,7 +79,7 @@ class FullscreenActionRailSemanticsTest {
     }
 
     @Test
-    fun `les boutons se suivent de haut en bas - reagir, repondre, transferer, creer`() {
+    fun `les boutons se suivent de haut en bas - reagir, repondre, transferer, post it`() {
         show(everything)
 
         val tops = listOf(react, reply, forward, create).map { label ->

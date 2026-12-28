@@ -1,6 +1,7 @@
 import * as adminEndpoints from '@meeshy/shared/api/endpoints/admin';
 
 import { type AdminDeps, asRecord, asText } from './admin';
+import { unwrap } from './client';
 import type { ApiResult } from './http';
 
 /**
@@ -106,11 +107,8 @@ export const adminUserBansQueryKey = (userId: string) => ['admin', 'user', userI
 export function adminUserBansQueryOptions(deps: AdminDeps, userId: string) {
   return {
     queryKey: adminUserBansQueryKey(userId),
-    queryFn: async ({ signal }: { readonly signal?: AbortSignal }): Promise<readonly AdminBan[]> => {
-      const resultat = await loadAdminUserBans({ ...deps, userId, ...(signal === undefined ? {} : { signal }) });
-      if (!resultat.ok) throw new Error(resultat.error);
-      return resultat.data;
-    },
+    queryFn: async ({ signal }: { readonly signal?: AbortSignal }): Promise<readonly AdminBan[]> =>
+      unwrap(await loadAdminUserBans({ ...deps, userId, ...(signal === undefined ? {} : { signal }) })),
     retry: false,
   };
 }

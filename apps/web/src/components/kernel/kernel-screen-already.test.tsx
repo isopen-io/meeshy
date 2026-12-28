@@ -38,6 +38,7 @@ async function opened(readFile: (file: File) => Promise<unknown>) {
       sendPasswordLink={async () => true}
       onLeave={() => undefined}
       onOpenLink={() => undefined}
+      onOpenConversation={() => undefined}
       readFile={async (file) => {
         await readFile(file);
         return kernelIncoming({ source: file, name: file.name, mimeType: file.type });

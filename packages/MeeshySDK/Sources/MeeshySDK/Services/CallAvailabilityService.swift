@@ -21,11 +21,17 @@ public protocol CallAvailabilityServiceProviding: Sendable {
 }
 
 public final class CallAvailabilityService: CallAvailabilityServiceProviding, Sendable {
-    public static let shared = CallAvailabilityService()
+    public static let shared = CallAvailabilityService(deviceSettings: DeviceSettingsReader.shared, personReader: PersonSettingsReader.shared)
     private let api: APIClientProviding
+    let deviceSettings: DeviceSettingsReader
+    let personReader: PersonSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(
+        api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil, personReader: PersonSettingsReader? = nil
+    ) {
         self.api = api
+        self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
+        self.personReader = personReader ?? PersonSettingsReader(api: api)
     }
 
     public func set(_ duration: CallAvailabilityDuration, timezone: String) async -> CallAvailabilitySetOutcome {
@@ -57,10 +63,8 @@ public final class CallAvailabilityService: CallAvailabilityServiceProviding, Se
     }
 
     public func mine() async throws -> CallAvailabilityWindow? {
-        let response: APIResponse<CallAvailabilityMine> = try await api.request(
-            MeEndpoint.callAvailability, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data.window
+        let mine: CallAvailabilityMine = try await deviceSettings.read(.callAvailability) { $0.callAvailability }
+        return mine.window
     }
 
     public func snapshot() async throws -> [CallAvailabilityState] {
@@ -71,10 +75,7 @@ public final class CallAvailabilityService: CallAvailabilityServiceProviding, Se
     }
 
     public func personSettings(userId: String) async throws -> CallAvailabilityPersonSettings {
-        let response: APIResponse<CallAvailabilityPersonSettings> = try await api.request(
-            RelationsEndpoint.byUserIdCallAvailabilitySettings(userId: userId), method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await personReader.read(.callAvailability, of: userId) { $0.callAvailability }
     }
 
     public func updatePersonSettings(userId: String, isShared: Bool) async throws -> CallAvailabilityPersonSettings {

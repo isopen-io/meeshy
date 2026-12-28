@@ -1,9 +1,14 @@
 package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.call.ActiveCallMetadata
 import me.meeshy.sdk.model.call.ActiveCallParticipant
@@ -12,6 +17,7 @@ import me.meeshy.sdk.model.call.ActiveCallSession
 import org.junit.Test
 
 /** #24466 — la reprise au lancement : ligne vivante + pair présent ⇒ reprise ; sinon rien. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class CallLaunchResumeTest {
 
     private fun participant(id: String, name: String? = null, leftAt: String? = null) =
@@ -145,6 +151,20 @@ class CallLaunchResumeTest {
 
         assertThat(before).isEmpty()
         assertThat(after).hasSize(1)
+    }
+
+    /** L'activité recréée (thème, langue) annule son effet pendant la requête : l'appel n'a été ni lu, ni repris. */
+    @Test
+    fun `une relecture annulee avant sa reponse laisse la reprise au suivant`() = runTest {
+        val latch = CallLaunchResumeLatch()
+        val abandoned = CallLaunchResume(flowOf(Unit), { awaitCancellation() }, { "me" }, { true }, latch = latch)
+
+        val reading = launch(UnconfinedTestDispatcher(testScheduler)) { abandoned.resumes().toList() }
+        reading.cancelAndJoin()
+
+        assertThat(latch.isSpent).isFalse()
+        val next = resume(session(participant("me"), participant("bob", "Bob")), latch = latch).resumes().toList()
+        assertThat(next.map { it.callId }).containsExactly("call-1")
     }
 
     @Test

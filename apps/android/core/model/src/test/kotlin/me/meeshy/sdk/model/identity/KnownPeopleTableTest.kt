@@ -55,6 +55,15 @@ class KnownPeopleTableTest {
     }
 
     @Test
+    fun `une identite versionnee remplace entiere une entree gardee sans version, photo et contour retires compris`() {
+        val table = KnownPeopleTable.empty()
+            .remembering(listOf(person(ring = gold, version = null)))
+            .remembering(listOf(person(avatar = null, ring = null, version = "v2")))
+
+        assertThat(table.person("u1")).isEqualTo(person(avatar = null, ring = null, version = "v2"))
+    }
+
+    @Test
     fun `au debordement la table redescend d'un dixieme sous sa capacite en gardant les plus recentes`() {
         val table = (1..11).fold(KnownPeopleTable.empty(capacity = 10)) { t, i -> t.remembering(listOf(person(id = "u$i"))) }
 

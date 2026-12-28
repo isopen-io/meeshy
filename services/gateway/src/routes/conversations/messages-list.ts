@@ -78,6 +78,10 @@ import {
   totalMessageOrderBy,
   withKeysetWindow,
 } from './messages-cursor-window';
+import type { KeysetSide } from '../../utils/keyset-cursor';
+import { receiptContext } from './receipts';
+import { receiveOnReading } from './receipts-announcement';
+import type { ReceiptContext } from './receipts-contracts';
 import { loadCurrentUserConsumptionMap, loadMessageReadStatusMap } from './messages-list-reader-state';
 import { readerFileUrlSignerFromEnv } from '../../services/attachments/readerFileSignature';
 import type { RawMessageRow } from './messages-list-query-types';
@@ -120,7 +124,8 @@ const REFUS_DE_LECTURE: MessagesDeRefusDAcces = {
 export function registerMessagesListRoute(
   fastify: FastifyInstance,
   prisma: PrismaClient,
-  optionalAuth: any
+  optionalAuth: any,
+  receipts: ReceiptContext = receiptContext(fastify, prisma)
 ) {
   fastify.get<{
     Params: ConversationParams;
@@ -554,6 +559,9 @@ export function registerMessagesListRoute(
 
       // #22315 — la lecture BRUTE, avant les retraits. Doctrine : `cursorRawWindow.ts`.
       const rawWindow = cursorRawWindow(messages, limit);
+      // #26651 — les bords LUS, pour la même raison : un éphémère que la fenêtre retire à ce lecteur n'est plus « devant » lui.
+      const [newestRead] = messages;
+      const oldestRead = messages[messages.length - 1];
 
       // #4177 — travail mort retiré (`currentUserReactions` revient au #7936,
       // DÉCLARÉ cette fois — plus bas) : ce bloc calculait `currentUserReactions`
@@ -659,10 +667,7 @@ export function registerMessagesListRoute(
 
       // Mapper les messages avec les champs alignés au type GatewayMessage de @meeshy/shared/types
       // `mappedMessages` reste non annoté (any[], hérité du retour `any` DÉLIBÉRÉ
-      // de `mapMessageRowForList` — voir son doc-comment) : `firstMsg`/`lastMsg`
-      // plus bas alimentent `new Date(...)`, qui n'a pas de surcharge acceptant
-      // un `Date` déjà construit — un typage `MappedMessageRow[]` casserait ces
-      // deux sites pour un gain hors du fichier réservé par ce lot.
+      // de `mapMessageRowForList` — voir son doc-comment).
       const mappedMessages = messages.map((message) => mapMessageRowForList(message, {
         includeTranslations,
         includeReplies,
@@ -765,16 +770,8 @@ export function registerMessagesListRoute(
       // socket authentifiée vivante (page de lien avant l'authentification
       // socket, coque en reprise). Son expéditeur restait à une seule coche.
       if (messages.length > 0 && currentParticipantId) {
-        const participantIdForReceipt = currentParticipantId;
-        void (async () => {
-          try {
-            const { MessageReadStatusService } = await import('../../services/MessageReadStatusService');
-            const readStatusService = new MessageReadStatusService(prisma);
-            await readStatusService.markMessagesAsReceived(participantIdForReceipt, conversationId);
-          } catch (error) {
-            logger.warn('Error marking messages as received:', error);
-          }
-        })().catch((error: unknown) => logger.warn('Error marking messages as received:', error));
+        void receiveOnReading(receipts, { conversationId, participantId: currentParticipantId, userId: userId ?? currentParticipantId, isAnonymous: isAnonymousUser })
+          .catch((error: unknown) => logger.warn('Error marking messages as received:', error));
       }
       timings.markAsReceived = performance.now() - t0; // ~0 : dispatch non-bloquant désormais
 
@@ -790,9 +787,9 @@ export function registerMessagesListRoute(
         keepOnlyWindowRows(rawWindow, messages, mappedMessages);
       } else if (isAroundMode) {
         // `around` construit sa fenêtre par `id: { in: … }` et saute le COUNT :
-        // ni la sonde ni le total ne sont disponibles ici. Comportement
-        // INCHANGÉ — hors périmètre de #6993, qui vise la première page.
-        cursorHasMore = messages.length === limit;
+        // ni la sonde ni le total ne sont disponibles ici. Le verdict se lit
+        // plus bas, au-delà des bords (#26651) ; une fenêtre VIDE n'annonce rien.
+        cursorHasMore = false;
       } else {
         // PREMIÈRE PAGE — la vérité était DÉJÀ dans la réponse (#6993).
         //
@@ -871,43 +868,27 @@ export function registerMessagesListRoute(
           : buildPaginationMeta(totalCount, offset, limit, messages.length);
       }
 
-      // Add around-specific pagination info — « y a-t-il encore ? » lit UNE ligne, jamais un décompte du fil (#26651).
-      if (isAroundMode) {
-        const firstMsg = mappedMessages[0];
-        const lastMsg = mappedMessages[mappedMessages.length - 1];
-        if (firstMsg) {
-          const older = await prisma.message.findFirst({
+      // Mode `around` — « y a-t-il encore ? » lit UNE ligne de chaque côté, jamais un décompte du fil (#26651).
+      // La fenêtre est lue du plus RÉCENT au plus ANCIEN : « plus récent » se cherche au-delà de sa PREMIÈRE ligne,
+      // « plus ancien » en deçà de sa DERNIÈRE. Même clause de vue, même plancher et même masquage que la page (#3893),
+      // et même ordre TOTAL que son curseur (#16684) : une borne sur la seule date tairait un jumeau de milliseconde.
+      if (isAroundMode && messages.length > 0) {
+        const beyond = (side: KeysetSide, edge: RawMessageRow) => withKeysetWindow(
+          applyHistoryFloor<Prisma.MessageWhereInput>({ conversationId, deletedAt: null, ...vue.predicate }, historyStartDate),
+          messageKeysetWindow({ field: 'createdAt', side, value: edge.createdAt, id: String(edge.id) })
+        );
+        const [older, newer] = await Promise.all([
+          prisma.message.findFirst({
             select: { id: true },
-            where: applyPersonalHistoryHiding(
-              applyHistoryFloor(
-                { conversationId, deletedAt: null, createdAt: { lt: new Date(firstMsg.createdAt) } },
-                historyStartDate
-              ),
-              personalHiding
-            )
-          });
-          responsePayload.cursorPagination.hasMore = older !== null;
-        }
-        if (lastMsg) {
-          // #3893 point 4 : seul agrégat de cette route sans le plancher
-          // appliqué EXPLICITEMENT — sûr aujourd'hui car son prédicat `gt`
-          // dérive d'un message déjà borné (`lastMsg` a lui-même passé le
-          // plancher), mais c'est le seul des quatre agrégats à ne pas passer
-          // par `applyHistoryFloor`, sur une route dont le commentaire dit
-          // explicitement « un seul oubli suffirait ». Même patron que
-          // `older` ci-dessus.
-          const newer = await prisma.message.findFirst({
+            where: applyPersonalHistoryHiding(beyond('lower', oldestRead), personalHiding)
+          }),
+          prisma.message.findFirst({
             select: { id: true },
-            where: applyPersonalHistoryHiding(
-              applyHistoryFloor(
-                { conversationId, deletedAt: null, createdAt: { gt: new Date(lastMsg.createdAt) } },
-                historyStartDate
-              ),
-              personalHiding
-            )
-          });
-          responsePayload.hasNewer = newer !== null;
-        }
+            where: applyPersonalHistoryHiding(beyond('higher', newestRead), personalHiding)
+          })
+        ]);
+        responsePayload.cursorPagination.hasMore = older !== null;
+        responsePayload.hasNewer = newer !== null;
       }
 
       // T15 + #19049 — ETag + If-None-Match→304, validateur FORT sauf pour un client `live-receipts`

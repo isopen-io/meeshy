@@ -105,6 +105,10 @@ public interface OutboxDao {
     )
     public suspend fun claimPending(cmid: String, now: Long): Int
 
+    /** Rend la réservation de [claimPending] : `INFLIGHT` → `PENDING`, essais et échéance intacts ; sans effet sur tout autre état. */
+    @Query("UPDATE outbox SET state = 'PENDING', updatedAt = :now WHERE cmid = :cmid AND state = 'INFLIGHT'")
+    public suspend fun releaseInflight(cmid: String, now: Long): Int
+
     /** Crash-safe boot recovery: any row left INFLIGHT becomes PENDING again. */
     @Query("UPDATE outbox SET state = 'PENDING', updatedAt = :now WHERE state = 'INFLIGHT'")
     public suspend fun resetInflight(now: Long): Int

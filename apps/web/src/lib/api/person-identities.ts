@@ -18,6 +18,11 @@ import type { ApiFailure, ApiResult, HttpTransport } from './http';
  * `429 IDENTITY_LOOKUP_BUDGET_EXCEEDED`, `503 IDENTITY_LOOKUP_BUDGET_UNAVAILABLE`)
  * n'est JAMAIS rejoué ici : il laisse le cache intact et remonte à l'appelant,
  * qui relit sa page sans la capacité (#23296).
+ *
+ * Une demande partie pour un compte quitté ne se rejoint pas (#26651) : le
+ * transport ne règle jamais sa réponse (#8674), et la page qui l'attendrait au
+ * retour ne s'afficherait plus. Le départ d'un compte vide le cache, ce qui
+ * oublie avec lui les demandes en vol.
  */
 export const IDENTITIES_BATCH = 100;
 
@@ -44,7 +49,14 @@ const batchesOf = (ids: readonly string[]): readonly (readonly string[])[] =>
   Array.from({ length: Math.ceil(ids.length / IDENTITIES_BATCH) }, (_, index) => ids.slice(index * IDENTITIES_BATCH, (index + 1) * IDENTITIES_BATCH));
 
 export function createIdentityResolver(deps: { readonly store: KnownPeopleStore; readonly load: PersonIdentitiesLoad }): IdentityResolver {
-  const inFlight = new Map<string, Promise<ApiFailure | null>>();
+  type Flights = Map<string, Promise<ApiFailure | null>>;
+  let current: { readonly epoch: number; readonly flights: Flights } = { epoch: deps.store.epoch(), flights: new Map() };
+
+  const flightsNow = (): Flights => {
+    const epoch = deps.store.epoch();
+    if (current.epoch !== epoch) current = { epoch, flights: new Map() };
+    return current.flights;
+  };
 
   const fetchBatch = async (ids: readonly string[]): Promise<ApiFailure | null> => {
     try {
@@ -59,6 +71,7 @@ export function createIdentityResolver(deps: { readonly store: KnownPeopleStore;
 
   return {
     resolve: async (refs) => {
+      const inFlight = flightsNow();
       const needed = deps.store.idsNeedingIdentity(refs);
       const pending = needed.flatMap((id) => {
         const running = inFlight.get(id);

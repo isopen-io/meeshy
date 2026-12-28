@@ -4,12 +4,14 @@ import me.meeshy.sdk.model.PendingSendMenu
 import me.meeshy.sdk.model.PostMenuContext
 import me.meeshy.sdk.model.PostMenuEntry
 import me.meeshy.sdk.model.PostMenuPolicy
+import me.meeshy.sdk.model.piece.MediaPieceAction
 
 /**
  * Une action du menu d'options d'une card de post (l'overflow en haut a droite).
- * Pendant du `MessageActionMenu` du chat : une liste plate, composee purement.
+ * Pendant du `MessageActionMenu` du chat : une liste plate, composee purement. [media] : le geste de média que
+ * l'action est, dont la carte lit le mot dans la table unique (#25206).
  */
-enum class PostAction {
+enum class PostAction(val media: MediaPieceAction? = null) {
     Open,
     Share,
     CopyLink,
@@ -18,9 +20,9 @@ enum class PostAction {
     Quote,
     Bookmark,
     Unbookmark,
-    SaveMedia,
-    KeepInKernel,
-    Imager,
+    SaveMedia(MediaPieceAction.SAVE),
+    KeepInKernel(MediaPieceAction.KEEP_IN_KERNEL),
+    Imager(MediaPieceAction.IMAGER),
     ViewViewers,
     Pin,
     Edit,

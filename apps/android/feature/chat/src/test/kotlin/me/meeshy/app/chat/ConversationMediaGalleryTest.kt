@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.MeeshyImageVariant
 import me.meeshy.ui.component.bubble.BubbleBlurRevealSpec
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.BubbleImage
@@ -65,6 +66,20 @@ class ConversationMediaGalleryTest {
         )
 
         assertThat(gallery.isEmpty).isTrue()
+    }
+
+    @Test
+    fun a_page_opens_the_original_and_lists_the_forms_that_cover_the_wait_sharpest_first() {
+        val variants = listOf(640, 1920, 1080).map { MeeshyImageVariant(width = it, height = it, url = "v/$it.webp", size = it) }
+        val gallery = ConversationMediaGallery.of(
+            listOf(bubble("m1", listOf(img("a1", "u1", thumbnailUrl = "t1").copy(variants = variants), img("a2", "u2", thumbnailUrl = "t2")))),
+            messageId = "m1",
+            imageIndex = 0,
+        )
+
+        assertThat(gallery.imageUrls).containsExactly("u1", "u2").inOrder()
+        assertThat(gallery.previewUrls)
+            .containsExactly(listOf("v/1920.webp", "v/1080.webp", "v/640.webp"), emptyList<String>()).inOrder()
     }
 
     @Test

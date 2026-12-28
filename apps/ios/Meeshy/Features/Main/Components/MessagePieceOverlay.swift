@@ -300,6 +300,13 @@ private struct MessagePiecePage: View {
     let accentHex: String
     let size: CGSize
 
+    @Environment(\.displayScale) private var displayScale
+
+    /// La forme qui couvre l'aperçu, posée sur l'image que la case touchée montrait déjà (#26656).
+    private var imageSource: FeedImageSource {
+        FeedImageSource.of(piece, targetWidthPx: Int((size.width * displayScale).rounded())).coveredFromDevice(piece)
+    }
+
     var body: some View {
         content
             .frame(width: size.width, height: size.height)
@@ -330,12 +337,7 @@ private struct MessagePiecePage: View {
             AnimatedAttachmentImage(mimeType: piece.mimeType, fileUrl: piece.fileUrl,
                                     pointSize: max(size.width, size.height),
                                     byteSize: piece.fileSize, contentMode: .fit) {
-                ProgressiveCachedImage(
-                    thumbHash: piece.thumbHash,
-                    thumbnailUrl: piece.thumbnailUrl?.isEmpty == false ? piece.thumbnailUrl : nil,
-                    fullUrl: piece.fileUrl.isEmpty ? piece.thumbnailUrl : piece.fileUrl,
-                    targetSize: size
-                ) {
+                ProgressiveCachedImage(thumbHash: piece.thumbHash, source: imageSource, targetSize: size) {
                     Color(hex: piece.thumbnailColor).opacity(0.3)
                 }
                 .aspectRatio(contentMode: .fit)

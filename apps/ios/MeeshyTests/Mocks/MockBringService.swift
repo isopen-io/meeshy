@@ -11,6 +11,8 @@ final class MockBringService: BringProviding, @unchecked Sendable {
     /// Ce qui se passe pendant que l'arrêt voyage.
     var onStop: (@Sendable () async -> Void)?
     var settingsResult: Result<RelationPersonSettings, Error> = .failure(NSError(domain: "MockBringService", code: 0))
+    /// Joué UNE fois PENDANT la lecture des réglages, après que la réponse est fixée : le témoin y fait un geste local.
+    var onSettings: (@Sendable () async -> Void)?
     var setBlockedResult: Result<RelationPersonSettings, Error> = .failure(NSError(domain: "MockBringService", code: 0))
 
     private(set) var sentTo: [String] = []
@@ -43,7 +45,11 @@ final class MockBringService: BringProviding, @unchecked Sendable {
     }
 
     func personSettings(userId: String) async throws -> RelationPersonSettings {
-        try settingsResult.get()
+        let result = settingsResult
+        let hook = onSettings
+        onSettings = nil
+        await hook?()
+        return try result.get()
     }
 
     func setReceptionBlocked(_ setting: RelationReceptionSetting, userId: String, blocked: Bool) async throws -> RelationPersonSettings {

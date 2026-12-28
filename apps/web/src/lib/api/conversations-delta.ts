@@ -44,10 +44,14 @@ export const FULL_RECONCILE_INTERVAL_MS = 15 * 60_000;
 export type ConversationsDelta = {
   readonly rows: readonly Conversation[];
   readonly deletedIds: readonly string[];
-  /** Faux dès que la page ou les sorties sont tronquées : le delta ne
-   * PROUVE alors pas qu'il a tout vu, et la relecture complète reprend. */
+  /** Faux dès que la page ou les sorties sont tronquées, ou qu'une ligne
+   * arrive sans `updatedAt` : la passerelle ne sert alors pas `list-delta`, et
+   * son delta tait des changements. Il ne PROUVE pas qu'il a tout vu, et la
+   * relecture complète reprend. */
   readonly complete: boolean;
 };
+
+const servedClockOf = (c: Conversation): number => Date.parse(String(c.updatedAt ?? ''));
 
 export async function loadConversationsDelta(params: {
   readonly transport: HttpTransport;
@@ -61,7 +65,7 @@ export async function loadConversationsDelta(params: {
     params.transport.request<readonly Conversation[]>({
       method: 'GET',
       path: `${conversationsEndpoints.root}?${query.toString()}`,
-      ...(headers !== undefined ? { headers } : {}),
+      headers,
       ...(params.signal !== undefined ? { signal: params.signal } : {}),
     }),
   );
@@ -70,17 +74,21 @@ export async function loadConversationsDelta(params: {
   const deletedIds = Array.isArray(deleted) ? deleted.filter((id): id is string => typeof id === 'string') : [];
   const hasMore = result.cursorPagination?.hasMore ?? result.pagination?.hasMore ?? result.data.length >= DELTA_PAGE_LIMIT;
   const tombstonesTruncated = result.meta?.deletedConversationIdsTruncated !== false;
-  return { ok: true, data: { rows: result.data, deletedIds, complete: !hasMore && !tombstonesTruncated } };
+  const clocked = result.data.every((row) => Number.isFinite(servedClockOf(row)));
+  return { ok: true, data: { rows: result.data, deletedIds, complete: !hasMore && !tombstonesTruncated && clocked } };
 }
 
-/** Le plus récent `updatedAt` SERVI dans le cache, retiré du lag — horloge du
- * serveur, jamais celle du navigateur. `undefined` ⇒ rien pour borner un delta. */
-export function deltaWatermark(data: ConversationsInfiniteData): string | undefined {
-  const latest = data.pages
-    .flatMap((page) => page.conversations)
-    .map((c) => Date.parse(String(c.updatedAt ?? '')))
-    .filter((ms) => !Number.isNaN(ms))
-    .reduce((max, ms) => Math.max(max, ms), Number.NEGATIVE_INFINITY);
+/**
+ * Le plus récent `updatedAt` servi dans la PAGE 1, retiré du lag — horloge du
+ * serveur, jamais celle du navigateur. `undefined` ⇒ rien pour borner un delta.
+ *
+ * La page 1 seule (#26643) : elle est lue la première, les suivantes au
+ * défilement, parfois bien plus tard. Une horloge de page 2 ne dit rien d'un
+ * changement que la page 1 a manqué entre les deux ; la prendre pour borne le
+ * sauterait. Le prix est de relire quelques lignes déjà à jour.
+ */
+export function deltaWatermark({ pages: [first] }: ConversationsInfiniteData): string | undefined {
+  const latest = Math.max(...(first?.conversations ?? []).map(servedClockOf).filter(Number.isFinite));
   return Number.isFinite(latest) ? new Date(latest - DELTA_WATERMARK_LAG_MS).toISOString() : undefined;
 }
 

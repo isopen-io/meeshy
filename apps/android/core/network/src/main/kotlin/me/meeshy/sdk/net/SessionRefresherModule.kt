@@ -4,6 +4,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import okhttp3.OkHttpClient
 import javax.inject.Provider
 import javax.inject.Singleton
 
@@ -21,6 +22,10 @@ internal object SessionRefresherModule {
     fun providesSessionRefresher(
         tokenStore: TokenStore,
         transition: SessionTransitionFlags,
-        api: Provider<MeeshyApi>,
-    ): SessionRefresher = MeeshyApi.sessionRefresher(tokenStore, transition) { api.get() }
+        config: MeeshyConfig,
+        client: Provider<OkHttpClient>,
+    ): SessionRefresher {
+        val renewal by lazy { MeeshyApi.renewalApi(config, client.get()) }
+        return MeeshyApi.sessionRefresher(tokenStore, transition) { renewal }
+    }
 }

@@ -97,23 +97,24 @@ const keepsFiles = (ref: StickerRef | undefined): boolean => ref === undefined |
 
 const above0 = (value: number | undefined): number | undefined => (value !== undefined && value > 0 ? Math.round(value) : undefined);
 
-function transcriptOf({ transcription, translations }: Attachment): KeptPieceDraft['transcript'] {
-  const text = filled(transcriptionTextOf(transcription));
-  if (text === undefined) return undefined;
-  const translated = translationsOf(transcriptTranslationTexts(translations));
-  return { text, ...optional('language', filled(transcription?.language)), ...(translated.length === 0 ? {} : { translations: [...translated] }) };
+type SpokenWords = { readonly text: unknown; readonly language: unknown; readonly translations: Readonly<Record<string, string>> };
+
+function captionOf({ text, language, translations }: SpokenWords, restored: Restore): KeptPieceDraft['alt'] {
+  const words = filled(text);
+  if (words === undefined) return undefined;
+  const translated = translationsOf(translations).map((translation) => ({ ...translation, text: restored(translation.text) }));
+  return { text: restored(words), ...optional('language', filled(language)), ...(translated.length === 0 ? {} : { translations: translated }) };
 }
 
-function altOf({ alt, altLanguage, altTranslations }: Attachment): KeptPieceDraft['alt'] {
-  const text = filled(alt);
-  if (text === undefined) return undefined;
-  const translated = translationsOf(buildPostTranslationRecord(altTranslations));
-  return { text, ...optional('language', filled(altLanguage)), ...(translated.length === 0 ? {} : { translations: [...translated] }) };
-}
+const transcriptOf = ({ transcription, translations }: Attachment, restored: Restore): KeptPieceDraft['transcript'] =>
+  captionOf({ text: transcriptionTextOf(transcription), language: transcription?.language, translations: transcriptTranslationTexts(translations) }, restored);
 
-function pieceOf(attachment: Attachment, messageLanguage: string): KeptPieceDraft {
-  const transcript = transcriptOf(attachment);
-  const caption = filled(attachment.caption);
+const altOf = ({ alt, altLanguage, altTranslations }: Attachment, restored: Restore): KeptPieceDraft['alt'] =>
+  captionOf({ text: alt, language: altLanguage, translations: buildPostTranslationRecord(altTranslations) }, restored);
+
+function pieceOf(attachment: Attachment, messageLanguage: string, restored: Restore): KeptPieceDraft {
+  const transcript = transcriptOf(attachment, restored);
+  const [title, caption] = [filled(attachment.title), filled(attachment.caption)];
   return {
     role: 'original',
     mimeType: attachment.mimeType,
@@ -122,9 +123,9 @@ function pieceOf(attachment: Attachment, messageLanguage: string): KeptPieceDraf
     ...optional('width', above0(attachment.width)),
     ...optional('height', above0(attachment.height)),
     ...optional('durationMs', above0(attachment.duration)),
-    ...optional('title', filled(attachment.title)),
-    ...optional('alt', altOf(attachment)),
-    ...optional('caption', caption === undefined ? undefined : { text: caption, language: messageLanguage }),
+    ...optional('title', title === undefined ? undefined : restored(title)),
+    ...optional('alt', altOf(attachment, restored)),
+    ...optional('caption', caption === undefined ? undefined : { text: restored(caption), language: messageLanguage }),
     ...optional('transcript', transcript),
   };
 }
@@ -146,7 +147,7 @@ export function composeKept(source: KernelKeptSource): KeptComposition {
     messageType: message.messageType,
     ...optional('text', textOf(message, restored)),
     author: authorOf(source),
-    pieces: media.map((attachment) => pieceOf(attachment, message.originalLanguage)),
+    pieces: media.map((attachment) => pieceOf(attachment, message.originalLanguage, restored)),
     ...(sticker === null ? {} : { sticker: { ...optional('ref', sticker.ref), ...optional('emoji', filled(sticker.emoji)), ...optional('alt', packAltOf(sticker.ref)) } }),
     ...optional('place', keptPlaceOf(message)),
     ...optional('poll', keptPollOf(source)),

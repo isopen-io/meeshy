@@ -267,6 +267,36 @@ final class CircleReceptionBlockViewModelTests: XCTestCase {
         XCTAssertTrue(sut.isOn)
     }
 
+    /// La réponse groupée de l'ouverture peut arriver après la relecture : elle est plus ancienne, elle ne la remplace pas.
+    func test_load_answeredAfterANewerReading_keepsTheNewerSetting() async {
+        let service = MockBringService()
+        service.settingsResult = .success(RelationPersonSettings(userId: "bob", bringBlocked: false))
+        let sut = CircleReceptionBlockViewModel(userId: "bob", setting: .bring, service: service)
+        service.onSettings = {
+            service.settingsResult = .success(RelationPersonSettings(userId: "bob", bringBlocked: true))
+            await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "bob", scope: .person, at: nil))
+        }
+
+        await sut.load()
+
+        XCTAssertTrue(sut.isOn)
+    }
+
+    /// Basculer pendant qu'une relecture est en route : sa réponse date d'avant le geste, elle ne le défait pas.
+    func test_setOn_whileAReadingIsStillOut_keepsTheChoice() async {
+        let service = MockBringService()
+        service.settingsResult = .success(RelationPersonSettings(userId: "bob", bringBlocked: false))
+        service.setBlockedResult = .success(RelationPersonSettings(userId: "bob", bringBlocked: true))
+        let sut = CircleReceptionBlockViewModel(userId: "bob", setting: .bring, service: service)
+        await sut.load()
+        service.onSettings = { await sut.setOn(true) }
+
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "bob", scope: .person, at: nil))
+
+        XCTAssertEqual(service.blockedWrites, [true])
+        XCTAssertTrue(sut.isOn)
+    }
+
     func test_settingsChanged_forAnotherPersonOrFamily_rereadsNothing() async {
         let service = MockBringService()
         service.settingsResult = .success(RelationPersonSettings(userId: "bob", bringBlocked: false, talkieBlocked: false))

@@ -92,6 +92,11 @@ public final class FriendshipCache: ObservableObject, @unchecked Sendable {
         state.read { $0.receivedPending.count }
     }
 
+    /// Mes demandes en attente dans les DEUX sens : ce qu'une page commune aux reçues et aux envoyées doit contenir.
+    public var pendingCount: Int {
+        state.read { $0.receivedPending.count + $0.sentPending.count }
+    }
+
     private init() {}
 
     // MARK: - Lookup

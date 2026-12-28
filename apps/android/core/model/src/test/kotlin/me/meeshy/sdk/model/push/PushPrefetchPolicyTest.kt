@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.push
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.socket.ServerCapabilities
 import org.junit.Test
 
 class PushPrefetchPolicyTest {
@@ -42,6 +43,53 @@ class PushPrefetchPolicyTest {
             assertThat(plan.message).isNull()
             assertThat(plan.deliveryReceipt).isEqualTo(PushMessageRef("c1", "m1"))
         }
+    }
+
+    private val arrivals =
+        listOf("new_message", "message_reply", "reply", "message_forwarded", "user_mentioned", "voicemail")
+
+    @Test
+    fun `a message the live socket already delivered is neither fetched nor acknowledged`() {
+        arrivals.forEach { type ->
+            val plan = PushPrefetchPolicy.plan(
+                payload(type),
+                messageHeld = true,
+                liveCapabilities = setOf(ServerCapabilities.AUTO_DELIVERY),
+            )
+            assertThat(plan.isEmpty).isTrue()
+        }
+    }
+
+    @Test
+    fun `a held message is still fetched and acknowledged without a socket or against an earlier gateway`() {
+        listOf(emptySet(), setOf("jeton-inconnu")).forEach { capabilities ->
+            arrivals.forEach { type ->
+                val plan = PushPrefetchPolicy.plan(payload(type), messageHeld = true, liveCapabilities = capabilities)
+                assertThat(plan.message).isEqualTo(PushMessageRef("c1", "m1"))
+                assertThat(plan.deliveryReceipt).isEqualTo(PushMessageRef("c1", "m1"))
+            }
+        }
+    }
+
+    @Test
+    fun `a message the live socket has not brought is fetched and acknowledged`() {
+        val plan = PushPrefetchPolicy.plan(
+            payload("new_message"),
+            messageHeld = false,
+            liveCapabilities = setOf(ServerCapabilities.AUTO_DELIVERY),
+        )
+        assertThat(plan.message).isEqualTo(PushMessageRef("c1", "m1"))
+        assertThat(plan.deliveryReceipt).isEqualTo(PushMessageRef("c1", "m1"))
+    }
+
+    @Test
+    fun `a social push still prefetches its post when the message it names is held`() {
+        val plan = PushPrefetchPolicy.plan(
+            payload("post_comment", postId = "p1"),
+            messageHeld = true,
+            liveCapabilities = setOf(ServerCapabilities.AUTO_DELIVERY),
+        )
+        assertThat(plan).isEqualTo(PushPrefetchPlan(postId = "p1"))
     }
 
     @Test

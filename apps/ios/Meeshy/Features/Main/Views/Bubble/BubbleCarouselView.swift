@@ -53,6 +53,7 @@ struct BubbleCarouselView: View {
     var isDark: Bool = false
     var containerWidth: CGFloat = 260
     @Environment(\.carouselPresentation) private var presentation
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
@@ -227,6 +228,7 @@ struct BubbleCarouselView: View {
                 accentColor: contactColor,
                 messageDeliveryStatus: messageDeliveryStatus,
                 onShareFile: { _ in },
+                displayedURL: attachment.type == .image ? pageImage(attachment).url : nil,
                 displayedImageLanded: landedImageIds.contains(attachment.id)
             )
             .padding(.bottom, MeeshySpacing.sm)
@@ -243,19 +245,31 @@ struct BubbleCarouselView: View {
 
     // MARK: - Image Cell
 
+    /// **L'image d'une page, son badge et son préchargement lisent la MÊME adresse** (#26656) : la forme servie qui
+    /// couvre la largeur du carrousel, jamais l'original. En attendant, la forme que la grille montrait déjà.
+    nonisolated static func imageSource(
+        for attachment: MessageAttachment, containerWidth: CGFloat, displayScale: CGFloat,
+        isOnDevice: (String) -> Bool = BubbleImageSourceLaw.isOnDevice
+    ) -> FeedImageSource {
+        FeedImageSource
+            .of(attachment, targetWidthPx: Int((containerWidth * displayScale).rounded()), isOnDevice: isOnDevice)
+            .coveredFromDevice(attachment, isOnDevice: isOnDevice)
+    }
+
+    private func pageImage(_ attachment: MessageAttachment) -> FeedImageSource {
+        Self.imageSource(for: attachment, containerWidth: containerWidth, displayScale: displayScale)
+    }
+
     @ViewBuilder
     private func carouselImageCell(_ attachment: MessageAttachment) -> some View {
-        let fullUrl = attachment.fileUrl.isEmpty ? nil : attachment.fileUrl
-        let thumbUrl = attachment.thumbnailUrl?.isEmpty == false ? attachment.thumbnailUrl : nil
-        if fullUrl != nil || thumbUrl != nil || attachment.thumbHash != nil {
+        if !attachment.fileUrl.isEmpty || attachment.thumbnailUrl?.isEmpty == false || attachment.thumbHash != nil {
             AnimatedAttachmentImage(mimeType: currentPageID == attachment.id ? attachment.mimeType : "",
                                     fileUrl: attachment.fileUrl, pointSize: containerWidth,
                                     byteSize: attachment.fileSize, contentMode: .fit) {
                 OriginalLandingReload(fileUrl: attachment.fileUrl) { originalLanded in
                     ProgressiveCachedImage(
                         thumbHash: attachment.thumbHash,
-                        thumbnailUrl: thumbUrl,
-                        fullUrl: fullUrl ?? thumbUrl,
+                        source: pageImage(attachment),
                         onFullImageLoaded: { _ = landedImageIds.insert(attachment.id) },
                         reloadToken: originalLanded,
                         byteSize: attachment.fileSize
@@ -339,10 +353,8 @@ struct BubbleCarouselView: View {
             // BUG C fix : pour une vidéo, NE JAMAIS prefetch le body MP4 dans
             // le cache image (téléchargement complet + échec de décodage
             // UIImage). On prefetch le thumbnail uniquement ; si absent, skip.
-            let urlStr: String = attachment.type == .video
-                ? (attachment.thumbnailUrl ?? "")
-                : (attachment.fileUrl.isEmpty ? (attachment.thumbnailUrl ?? "") : attachment.fileUrl)
-            guard !urlStr.isEmpty else { continue }
+            // Une image : l'adresse que sa page affichera, et nulle autre.
+            guard let urlStr = pageImage(attachment).url else { continue }
             Task {
                 _ = await CacheCoordinator.shared.images.image(
                     for: MeeshyConfig.resolveMediaURL(urlStr)?.absoluteString ?? urlStr

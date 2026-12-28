@@ -2,6 +2,7 @@ import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
 
 import type { AdminPermissions } from '@/lib/admin/sections';
 
+import { unwrap } from './client';
 import type { DataSource } from './config';
 import type { ApiResult, HttpTransport } from './http';
 
@@ -160,11 +161,8 @@ export async function loadAdminIdentity(
 export function adminIdentityQueryOptions(deps: AdminDeps) {
   return {
     queryKey: ADMIN_PERMISSIONS_QUERY_KEY,
-    queryFn: async ({ signal }: { readonly signal?: AbortSignal }): Promise<AdminIdentity> => {
-      const resultat = await loadAdminIdentity({ ...deps, ...(signal === undefined ? {} : { signal }) });
-      if (!resultat.ok) throw new Error(resultat.error);
-      return resultat.data;
-    },
+    queryFn: async ({ signal }: { readonly signal?: AbortSignal }): Promise<AdminIdentity> =>
+      unwrap(await loadAdminIdentity({ ...deps, ...(signal === undefined ? {} : { signal }) })),
     staleTime: 5 * 60 * 1000,
     retry: false,
   };

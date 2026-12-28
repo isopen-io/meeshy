@@ -40,11 +40,14 @@ export type KernelLeftover = {
 
 export const isMessage = ({ message }: KernelKeepItem): boolean => message !== undefined;
 
+/** Sa validation est partie sans réponse, ou sa recherche s'est arrêtée avant de conclure : on ne sait pas s'il est dans le Kernel. */
+const mayBeThere = ({ held }: KernelKeepItem): boolean => held?.incoming.provenance.isUnconfirmed() === true || held?.incoming.provenance.isSought() === true;
+
 /** Ce qu'on perd en oubliant ces messages ; `null` : il n'y en a aucun. */
 export const lossOf = (items: readonly KernelKeepItem[]): KernelKeepLoss | null => {
   const messages = items.filter(isMessage);
   if (messages.length === 0) return null;
-  return messages.some(({ held }) => held?.incoming.provenance.isUnconfirmed() === true) ? 'unconfirmed' : 'not-kept';
+  return messages.some(mayBeThere) ? 'unconfirmed' : 'not-kept';
 };
 
 /** Le MÊME élément pour l'essai suivant ; relâché entre-temps, il se relit, et c'en est un autre. */

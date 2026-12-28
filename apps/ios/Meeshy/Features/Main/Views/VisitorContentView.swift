@@ -336,12 +336,7 @@ struct VisitorMediaView: View {
     var body: some View {
         switch media.type {
         case .image:
-            ProgressiveCachedImage(
-                thumbHash: media.thumbHash,
-                thumbnailUrl: media.thumbnailUrl,
-                fullUrl: media.url,
-                autoLoad: true
-            ) {
+            ProgressiveCachedImage(thumbHash: media.thumbHash, source: FeedImageSource.of(media), autoLoad: true) {
                 Color(hex: media.thumbnailColor)
             }
             .aspectRatio(aspectRatio, contentMode: .fit)

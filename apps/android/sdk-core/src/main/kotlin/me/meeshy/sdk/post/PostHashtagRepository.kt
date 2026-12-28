@@ -2,6 +2,7 @@ package me.meeshy.sdk.post
 
 import javax.inject.Inject
 import javax.inject.Singleton
+import me.meeshy.sdk.identity.SurfaceIdentities
 import me.meeshy.sdk.model.ApiHashtag
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.analytics.ContentSurface
@@ -25,6 +26,7 @@ class PostHashtagRepository @Inject constructor(
     private val hashtagApi: HashtagApi,
     private val listings: FeedListingRegistry,
     private val fence: AccountFence? = null,
+    private val identities: SurfaceIdentities = SurfaceIdentities.None,
 ) : PerAccountCache {
     private val firstPages = object : LinkedHashMap<String, PostPage>(CACHED_TAGS, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PostPage>): Boolean =
@@ -36,7 +38,7 @@ class PostHashtagRepository @Inject constructor(
 
     suspend fun posts(tag: String, cursor: String? = null, limit: Int = PAGE_SIZE): NetworkResult<PostPage> {
         val ticket = fence?.currentTicket()
-        return when (val result = pagedApiCall { postApi.getByHashtag(normalizedTag(tag), cursor, limit) }) {
+        return when (val result = pagedApiCall { identities.posts { postApi.getByHashtag(normalizedTag(tag), cursor, limit) } }) {
             is NetworkResult.Failure -> result
             is NetworkResult.Success -> {
                 val page = result.data

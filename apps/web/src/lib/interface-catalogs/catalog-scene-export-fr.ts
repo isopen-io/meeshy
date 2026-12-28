@@ -6,7 +6,6 @@
  */
 const fr = {
   'sceneExport.menu.save': 'Sauvegarder',
-  'sceneExport.menu.imager': 'Imager',
   'sceneExport.tray.preparing': 'Préparation de l’export…',
   'sceneExport.tray.progress': 'Export en cours · {percent} %',
   'sceneExport.tray.delivering': 'Enregistrement du fichier…',

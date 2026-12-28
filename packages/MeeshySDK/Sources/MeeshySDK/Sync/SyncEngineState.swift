@@ -33,16 +33,20 @@ typealias RealtimeMessagePersistor = @Sendable @concurrent (RealtimeMessageMutat
 
 typealias MessageTranslationsReader = @Sendable @concurrent (String) async -> [TranslationRecord]
 
+typealias ServedUnreadObserver = @Sendable @concurrent ([String]) async -> Void
+
 struct SyncEngineState: Sendable {
     var ownership = SyncOwnership<CheckedContinuation<Void, Never>>()
     var apiMessagePersistor: APIMessagePersistor?
     var realtimeMessagePersistor: RealtimeMessagePersistor?
     var messageTranslationsReader: MessageTranslationsReader?
+    var servedUnreadObserver: ServedUnreadObserver?
     var threadSweepStore: ThreadSweepStore?
     var conversationSeals: ServedSignalAdmission.ConversationSeals?
     var lastDeltaSyncAt: Date = .distantPast
     var reconnectCatchUpPending = false
     var listDeltaValidator: ListDeltaValidator?
+    var rankBeforeSend = RowRankBeforeSend()
     /// La liste du cache a été rattrapée depuis la dernière coupure du socket (#26649).
     private(set) var listIsCaughtUp = false
 

@@ -49,4 +49,35 @@ final class ConversationPreferencesWatermarkTests: XCTestCase {
 
         XCTAssertEqual(asked.read { $0 }, [nil, nil], "un autre compte repart de zéro")
     }
+
+    /// Les deux comptes de l'appareil partagent une conversation : l'épingle de l'un ne se pose pas chez l'autre.
+    func test_catchUp_whenTheAccountChangesDuringTheRead_appliesNothing() async {
+        let conversations = ConversationStore(
+            preferenceService: MockPreferenceWriter(),
+            conversationService: MockLifecycleWriter(),
+            outbox: ConversationStateOutbox(
+                dbPath: FileManager.default.temporaryDirectory
+                    .appendingPathComponent("wm-switch-\(UUID().uuidString).db").path))
+        await conversations.hydrate(MeeshyConversation(
+            id: "c1", identifier: "c1", type: .direct,
+            lastMessageAt: stamp, createdAt: stamp, updatedAt: stamp,
+            userState: ConversationUserState(version: 1)))
+        let account = Locked("alice")
+        let saved = ConversationPreferencesWatermarkStore.inMemory()
+        let row = APIConversationPreferences(isPinned: true, version: 2, conversationId: "c1", updatedAt: stamp)
+
+        let answered = await ConversationStoreSocketBridge.catchUpServedPreferences(
+            into: conversations,
+            fetchingWith: { _ in account.mutate { $0 = "bob" }; return [row] },
+            watermark: Locked<Date?>(nil),
+            owner: { account.read { $0 } },
+            persistedIn: saved
+        )
+
+        let state = await conversations.conversation(id: "c1")?.userState
+        XCTAssertEqual(state?.isPinned, false)
+        XCTAssertFalse(answered)
+        XCTAssertNil(saved.load("alice"))
+        XCTAssertNil(saved.load("bob"))
+    }
 }

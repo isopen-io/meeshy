@@ -9,7 +9,7 @@ protocol VoiceConsentGateProviding {
 
 /// Le consentement au clonage vocal, lu et octroyé : les consentements que la
 /// passerelle a CONFIRMÉS d'abord (`PUT /me/consents` à l'octroi, `GET
-/// /me/consents` à chaque relecture des préférences — #6624), le statut REST
+/// /me/consents` à la connexion puis passé sa fenêtre — #6624), le statut REST
 /// voice-profile en repli, pour un compte dont la relecture n'a pas encore eu
 /// lieu sur cet appareil.
 struct VoiceConsentGate: VoiceConsentGateProviding {

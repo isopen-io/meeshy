@@ -5,12 +5,14 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import java.time.ZoneId
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -162,7 +164,76 @@ class ActivationInviteViewModelTest {
 
         assertThat(rig.viewModel.state.value.invite.proven).containsExactly(Channel.EMAIL)
         coVerify(exactly = 1) { rig.auth.closeProvenServerSession("proof-jwt", "proof-session") }
-        coVerify(exactly = 1) { rig.auth.restoreSession() }
+        coVerify(exactly = 1) { rig.auth.refreshAccount() }
+    }
+
+    private fun TestScope.proveTheAddressOf(account: AccountProvingItsEmail): ActivationInviteViewModel {
+        val viewModel = ActivationInviteViewModel(
+            account.repository,
+            InMemoryActivationInviteDayStore { ZoneId.of("UTC") },
+            { noon },
+            account.session.currentUser,
+            MutableStateFlow(false),
+        )
+        advanceUntilIdle()
+        assertThat(viewModel.state.value.isPresented).isTrue()
+        viewModel.onEvent(ActivationInviteEvent.SendCode)
+        advanceUntilIdle()
+        viewModel.onEvent(ActivationInviteEvent.CodeChanged("123456"))
+        viewModel.onEvent(ActivationInviteEvent.Verify)
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    @Test
+    fun `une adresse prouvee dans la minute d'une lecture du compte le fait relire et parait prouvee`() = runTest(dispatcher) {
+        val account = AccountProvingItsEmail()
+        account.repository.restoreSession()
+        assertThat(account.servedAsProven).isFalse()
+
+        val viewModel = proveTheAddressOf(account)
+
+        assertThat(account.reads).isEqualTo(2)
+        assertThat(account.servedAsProven).isTrue()
+        assertThat(viewModel.state.value.invite.proven).containsExactly(Channel.EMAIL)
+    }
+
+    @Test
+    fun `l'adresse parait prouvee sur la feuille sans attendre la relecture du compte`() = runTest(dispatcher) {
+        val account = AccountProvingItsEmail()
+        account.repository.restoreSession()
+        val answer = CompletableDeferred<Unit>()
+        account.readsAnswerOn = answer
+
+        val viewModel = proveTheAddressOf(account)
+
+        assertThat(viewModel.state.value.invite.proven).containsExactly(Channel.EMAIL)
+        assertThat(viewModel.state.value.gate.isVerifying).isFalse()
+        assertThat(account.servedAsProven).isFalse()
+
+        answer.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(account.reads).isEqualTo(2)
+        assertThat(account.servedAsProven).isTrue()
+    }
+
+    @Test
+    fun `une relecture en panne apres la preuve garde le canal prouve et l'ouverture suivante relit`() = runTest(dispatcher) {
+        val account = AccountProvingItsEmail()
+        account.repository.restoreSession()
+        account.readsFail = true
+
+        val viewModel = proveTheAddressOf(account)
+        assertThat(viewModel.state.value.invite.proven).containsExactly(Channel.EMAIL)
+        assertThat(viewModel.state.value.gate.isVerifying).isFalse()
+        assertThat(account.servedAsProven).isFalse()
+
+        account.readsFail = false
+        account.repository.restoreSession()
+
+        assertThat(account.reads).isEqualTo(3)
+        assertThat(account.servedAsProven).isTrue()
     }
 
     @Test

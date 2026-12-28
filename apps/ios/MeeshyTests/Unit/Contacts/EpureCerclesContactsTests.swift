@@ -44,7 +44,7 @@ final class EpureCerclesContactsTests: XCTestCase {
     private func kit() throws -> Catalog { try Self.catalog(Self.kitCatalogPath) }
 
     private func code(_ relativePath: String) throws -> String {
-        AppSourceGuard.stripComments(try String(contentsOf: Self.repoRoot.appendingPathComponent(relativePath), encoding: .utf8))
+        AppSourceGuard.stripComments(try AppSourceGuard.slimmedText(at: Self.repoRoot.appendingPathComponent(relativePath)))
     }
 
     private func served(_ key: String) -> String { Bundle.main.localizedString(forKey: key, value: nil, table: nil) }

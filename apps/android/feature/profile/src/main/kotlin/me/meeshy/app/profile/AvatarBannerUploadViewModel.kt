@@ -55,10 +55,11 @@ data class AvatarBannerUploadUiState(
  * [ImageUploadError] without touching the network → upload the bytes
  * ([MediaRepository]) → optimistically paint the returned URL onto the session
  * (ARCHITECTURE.md §4) → confirm with the avatar/banner PATCH ([UserRepository]) →
- * adopt the server's canonical identity, or roll the session back to the snapshot
- * on failure. Every adoption runs under the account TICKET taken at the pick ([AccountFence.commit], #13568): a
- * logout or another account adopted while the upload or the confirm is in flight never re-adopts the identity of the
- * account that left (`adopt` would rewrite `currentUser` and the persisted `tokenStore.userId`). A single-flight guard drops a second pick while one is in flight, and
+ * merge the server's canonical identity, or put the replaced image back on failure
+ * (that image only: whatever an account read published meanwhile stays). Every write runs under the account TICKET
+ * taken at the pick ([AccountFence.commit], #13568): a logout or another account adopted while the upload or the
+ * confirm is in flight never re-adopts the identity of the account that left (`adopt` would rewrite `currentUser` and
+ * the persisted `tokenStore.userId`). A single-flight guard drops a second pick while one is in flight, and
  * `viewModelScope` work rethrows [CancellationException] so a torn-down scope never
  * leaves a spurious error.
  */
@@ -66,7 +67,7 @@ data class AvatarBannerUploadUiState(
 class AvatarBannerUploadViewModel @Inject constructor(
     mediaRepository: MediaRepository,
     userRepository: UserRepository,
-    private val sessionRepository: SessionRepository,
+    sessionRepository: SessionRepository,
     private val fence: AccountFence,
 ) : ViewModel() {
 
@@ -89,12 +90,11 @@ class AvatarBannerUploadViewModel @Inject constructor(
             return
         }
 
-        val snapshot = sessionRepository.currentUser.value
         val ticket = fence.ticket()
         _state.update { it.copy(uploading = target, error = null) }
         viewModelScope.launch {
             try {
-                when (val outcome = uploader.send(target, item, snapshot, ticket)) {
+                when (val outcome = uploader.send(target, item, ticket)) {
                     is ProfileImageUploadOutcome.Applied -> {
                         _state.update { it.copy(uploading = null) }
                         _effects.trySend(AvatarBannerUploadEffect.Succeeded(target))

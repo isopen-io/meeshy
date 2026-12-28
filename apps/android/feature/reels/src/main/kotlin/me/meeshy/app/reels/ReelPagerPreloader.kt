@@ -2,14 +2,31 @@ package me.meeshy.app.reels
 
 import me.meeshy.sdk.model.ReelPreloadWindow
 import me.meeshy.sdk.model.ReelVisitClock
+import me.meeshy.sdk.model.SizedImage
 
-/** Ce qu'un réel voisin offre à préparer : son fichier vidéo, son poster, les sons qu'il jouera. */
+/**
+ * Ce qu'un réel voisin offre à préparer : son fichier vidéo, son poster, les sons qu'il jouera. [photo] est l'image que
+ * sa page montrera, à la largeur de cette page (#26656) : préparer une autre adresse la ferait télécharger deux fois.
+ */
 internal data class ReelPrepTarget(
     val id: String,
     val videoUrl: String?,
     val posterUrl: String?,
     val audioUrls: List<String> = emptyList(),
+    val photo: SizedImage? = null,
 )
+
+/** Ce que ce réel offre au préchargeur, pour une page large de [pageWidthPx]. */
+internal fun ReelPresentation.prepTarget(pageWidthPx: Int): ReelPrepTarget {
+    val shown = (stage.backdrop as? ReelBackdrop.Picture)?.let { photo(it.url).copy(targetWidthPx = pageWidthPx) }
+    return ReelPrepTarget(
+        id = id,
+        videoUrl = videoUrl.takeIf { stage.showsVideoSurface },
+        posterUrl = if (shown == null) posterUrl ?: imageUrls.firstOrNull() else null,
+        audioUrls = listOfNotNull(audioUrl, scene?.backgroundAudioUrl, scene?.foregroundAudioUrl).distinct(),
+        photo = shown,
+    )
+}
 
 /** Une préparation demandée au pool : [preroll] prépare aussi le lecteur (N±1), [prefetchesAudio] charge le son. */
 internal data class ReelPreparation(

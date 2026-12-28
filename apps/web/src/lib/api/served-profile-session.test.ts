@@ -13,7 +13,7 @@ import { createHttpTransport, type HttpTransport } from './http';
 import { MY_PROFILE_QUERY_KEY, myProfileQueryOptions, type MyProfile } from './profile';
 import { appProfileActionDeps } from './profile-action-deps';
 import { performImageUpdate, performProfileEdit } from './profile-actions';
-import { appQueryClient } from './query-client';
+import { appQueryClient, createAppQueryClient } from './query-client';
 import { followServedProfile } from './served-profile-session';
 import { createSessionStore, sessionStore, type SessionStorage, type SessionStoreApi, type SessionUser } from './session';
 
@@ -143,6 +143,35 @@ describe('la session suit le profil SERVI par GET /me (WEB-01)', () => {
     await readMe(queryClient, transport);
 
     expect(readerOf(session).slice(0, 2)).toEqual(['en', 'es']);
+    stop();
+  });
+
+  /**
+   * Le temps réel se charge après le premier contenu : `GET /me` peut avoir répondu avant lui. La première authentification
+   * ne le relit plus quand la page vient de le lire (#26652), donc cette réponse-là doit suffire.
+   */
+  test('GET /me a répondu AVANT que la projection ne soit montée : la session prend la langue changée ailleurs', async () => {
+    const session = signedIn();
+    const queryClient = createAppQueryClient({ storage: memoryStorage(), buster: 'b' });
+    const { transport } = gateway(() => wireUser({ systemLanguage: 'en', regionalLanguage: 'es' }));
+    await readMe(queryClient, transport);
+
+    const stop = followServedProfile({ queryClient, session, accounts: vaultKnowing(ADA) });
+
+    expect(readerOf(session).slice(0, 2)).toEqual(['en', 'es']);
+    stop();
+  });
+
+  test('un geste a réécrit le profil depuis cette lecture : la projection montée ensuite ne le prend pas pour une réponse', async () => {
+    const session = signedIn();
+    const queryClient = createAppQueryClient({ storage: memoryStorage(), buster: 'b' });
+    const { transport } = gateway(() => wireUser());
+    const served = await readMe(queryClient, transport);
+    queryClient.setQueryData<MyProfile>(MY_PROFILE_QUERY_KEY, { ...served, systemLanguage: 'en' }, { updatedAt: Date.now() + 1_000 });
+
+    const stop = followServedProfile({ queryClient, session, accounts: vaultKnowing(ADA) });
+
+    expect(readerOf(session)[0]).toBe('fr');
     stop();
   });
 

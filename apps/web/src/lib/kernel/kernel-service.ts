@@ -4,6 +4,7 @@ import { KERNEL_KEPT_FOLDER } from '@meeshy/shared/types/kernel-kept';
 import type { SharedLocationFix } from '../shared-locations/shared-location-sending';
 
 import type { Bytes } from './bytes';
+import { askAgain, waitFor } from './kernel-ask-again';
 import { createKernelAvailability, type KernelAvailability } from './kernel-availability';
 import { createKernelOpenings, type KernelOpenings } from './kernel-openings';
 import { isRouteAbsent, KernelRefused, refusalOf, type KernelRefusal } from './kernel-refusal';
@@ -82,14 +83,15 @@ export const isOk = ({ status }: KernelResponse): boolean => status >= 200 && st
 /** Finir ou déclarer faux un essai, révoquer, finir une création : cela part même la page fermée, même le compte changé. */
 const CONCLUDES = { keepalive: true, concludes: true } as const;
 
-export function createKernelService(params: { readonly transport: KernelTransport; readonly availability?: KernelAvailability; readonly openings?: KernelOpenings; /** Le compte au nom de qui ces appels parlent. */ readonly account?: string | null }): KernelService {
+export function createKernelService(params: { readonly transport: KernelTransport; readonly availability?: KernelAvailability; readonly openings?: KernelOpenings; /** Le compte au nom de qui ces appels parlent. */ readonly account?: string | null; readonly wait?: (ms: number) => Promise<void> }): KernelService {
   const { transport } = params;
   const availability = params.availability ?? createKernelAvailability();
   const openings = params.openings ?? createKernelOpenings();
   const account = params.account ?? null;
+  const wait = params.wait ?? waitFor;
 
   const refuse = (response: KernelResponse, request: KernelRequest): never => {
-    throw new KernelRefused(refusalOf(response.status, jsonOf(response.body), { erasing: request.path === meEndpoints.kernelDestroy }));
+    throw new KernelRefused(refusalOf(response.status, jsonOf(response.body), { erasing: request.path === meEndpoints.kernelDestroy, ...(response.retryAfter === undefined ? {} : { retryAfter: response.retryAfter }) }));
   };
 
   const send = async (request: KernelRequest): Promise<KernelResponse> => {
@@ -144,13 +146,16 @@ export function createKernelService(params: { readonly transport: KernelTranspor
       return { loginId: textOf(data.loginId), loginResponse: textOf(data.loginResponse) };
     },
     unlockFinish: (loginId, finishLoginRequest, session, position = null) => {
-      const finish = async (first: boolean): Promise<KernelGrant> => decodeGrant(await post(meEndpoints.kernelUnlockFinish, { loginId, finishLoginRequest, ...withFirst(first), ...withPosition(position) }, session, CONCLUDES));
+      const finish = async (first: boolean): Promise<KernelGrant> => {
+        const proof = { loginId, finishLoginRequest, ...withFirst(first), ...withPosition(position) };
+        return decodeGrant(await askAgain(() => post(meEndpoints.kernelUnlockFinish, proof, session, CONCLUDES), wait));
+      };
       // Un dossier s'ouvre sous une session déjà tenue : seule l'ouverture du coffre en pose une.
       return session === null ? openings.opening(account, finish) : finish(false);
     },
     async unlockAbort(loginId, position = null) {
       try {
-        await post(meEndpoints.kernelUnlockAbort, { loginId, ...withPosition(position) }, undefined, CONCLUDES);
+        await askAgain(() => post(meEndpoints.kernelUnlockAbort, { loginId, ...withPosition(position) }, undefined, CONCLUDES), wait);
         return { kind: 'server', status: 200 };
       } catch (error) {
         return error instanceof KernelRefused ? error.refusal : { kind: 'server', status: 0 };

@@ -470,7 +470,7 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
             id: "c9", identifier: "neuve", type: .direct,
             lastMessageAt: Date(), unreadCount: 0
         )
-        let fusion = ConversationSyncEngine.fusionneLigneDeSync(existante: nil, recue: recue)
+        let fusion = ConversationDeltaRules.fusionneLigneDeSync(existante: nil, recue: recue)
         XCTAssertEqual(fusion.id, "c9")
     }
 }

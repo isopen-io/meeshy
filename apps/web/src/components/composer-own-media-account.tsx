@@ -5,6 +5,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { loadKernelCatalog } from '@/lib/i18n-kernel';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { keepInKernel, kernelOffer } from '@/lib/kernel/kernel-offer';
+import { openInChats } from '@/lib/kernel/kernel-open-chats';
 import { fetchPiece } from '@/lib/media/save-piece';
 
 import OwnMediaPanel, { type OwnMediaDeps, type OwnMediaPanelProps } from './composer-own-media-panel';
@@ -20,7 +21,7 @@ const LazyKernelPage = lazy(async () => {
   };
 });
 
-const deps: OwnMediaDeps = { client: appQueryClient, transport: apiDeps.transport, fetchPiece, kernel: { ...kernelOffer, keep: (asked) => keepInKernel(asked).catch(() => undefined), Page: LazyKernelPage } };
+const deps: OwnMediaDeps = { client: appQueryClient, transport: apiDeps.transport, fetchPiece, kernel: { ...kernelOffer, keep: (asked) => keepInKernel(asked).catch(() => undefined), openConversation: openInChats, Page: LazyKernelPage } };
 
 export const prepareOwnMedia = (): Promise<unknown> => loadKernelCatalog(currentInterfaceLanguage());
 

@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.ConversationAnalysis
+import me.meeshy.sdk.model.ConversationFacts
 import me.meeshy.sdk.model.ConversationMessageStatsResponse
 import me.meeshy.sdk.model.CreateConversationRequest
 import me.meeshy.sdk.model.JoinAuthenticatedResponse
@@ -55,7 +56,8 @@ private abstract class StubJoinApi : ConversationApi {
     ): retrofit2.Response<ApiResponse<List<ApiConversation>>> =
         retrofit2.Response.success(ApiResponse(success = false))
     override suspend fun search(query: String) = ApiResponse<List<ApiConversation>>(success = false)
-    override suspend fun getById(id: String, fields: String?) = ApiResponse<ApiConversation>(success = false)
+    override suspend fun getById(id: String) = ApiResponse<ApiConversation>(success = false)
+    override suspend fun facts(id: String, field: String) = ApiResponse<ConversationFacts>(success = false)
     override suspend fun stats(id: String) = ApiResponse<ConversationMessageStatsResponse>(success = false)
     override suspend fun analysis(id: String) = ApiResponse<ConversationAnalysis>(success = false)
     override suspend fun create(body: CreateConversationRequest) = ApiResponse<ApiConversation>(success = false)

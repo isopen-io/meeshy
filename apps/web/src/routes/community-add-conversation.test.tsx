@@ -107,7 +107,8 @@ async function mountSheet({ online = true, answer, listed = true, more = false, 
   );
   await mounter.settle();
   const rows = () => queryClient.getQueryData<InfiniteData<CommunityConversationPage, number>>(communityConversationsQueryKey('c1'))?.pages[0]?.conversations.map((row) => row.id) ?? [];
-  return { sent, events, rows, release: () => release() };
+  const catchUp = () => void queryClient.refetchQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
+  return { sent, events, rows, release: () => release(), catchUp };
 }
 
 const offered = () => [...document.querySelectorAll<HTMLElement>('[data-community-add-conversation-candidate]')].map((row) => row.getAttribute('data-community-add-conversation-candidate'));
@@ -239,5 +240,20 @@ describe('CommunityAddConversationSheet', () => {
     mounter.type(document, 'input[type="search"]', 'zeta');
     await mounter.settle();
     expect(sent.some((request) => request.method === 'GET' && request.path.includes('before=cursor-2'))).toBe(true);
+  });
+
+  test('chercher plus loin pendant que la liste se relit ne perd pas ce qu’elle allait dire : elle se relit après (#26643)', async () => {
+    const nothing: ApiResult<unknown> = { ok: true, data: [], pagination: { limit: 30, offset: 0, total: 0, hasMore: false } };
+    const { sent, catchUp } = await mountSheet({
+      answer: { ok: true, data: null },
+      more: true,
+      read: (request) => (request.path.includes('before=') ? Promise.resolve(nothing) : new Promise(() => undefined)),
+    });
+    catchUp();
+    await mounter.settle();
+    mounter.type(document, 'input[type="search"]', 'zeta');
+    await mounter.settle();
+    await mounter.settle();
+    expect(sent.map((request) => (request.path.includes('before=') ? 'page 2' : 'page 1'))).toEqual(['page 1', 'page 2', 'page 1']);
   });
 });

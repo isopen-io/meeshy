@@ -2,7 +2,7 @@ import { currentCredential } from '@/lib/api/client';
 import { loadCommunity } from '@/lib/api/communities';
 import { apiDeps } from '@/lib/api/deps';
 import type { FeedPost } from '@/lib/api/feed-pages';
-import type { ApiFailure, ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
+import type { ApiFailure, ApiResult } from '@/lib/api/http';
 import { loadPost, type PublicationDeps } from '@/lib/api/publication-detail';
 import { sessionStore } from '@/lib/api/session';
 import { contentCardModelOf } from '@/lib/feed/content-card';
@@ -12,17 +12,12 @@ import { fetchPiece, type SavableMedia } from '@/lib/media/save-piece';
 import type { KernelLinkTarget } from './kernel-kept';
 import { shownType } from './kernel-library';
 import { endOf, refusedState, type KernelLinkCard } from './kernel-live-links';
+import { unstored } from './kernel-unstored';
 
 export type KernelLinkReader = {
   readonly card: (link: KernelLinkTarget, how: { readonly languages: readonly string[]; readonly signal: AbortSignal }) => Promise<KernelLinkCard>;
   readonly picture: (media: SavableMedia, signal: AbortSignal) => Promise<Blob | null>;
 };
-
-/** Ce que le navigateur, puis le service worker, ne gardent pas : ce qu'on lit depuis le Kernel ne se dépose pas sur le disque. */
-function unstored(transport: HttpTransport): HttpTransport {
-  const request = <T>(asked: HttpRequest): Promise<ApiResult<T>> => transport.request<T>({ ...asked, cache: 'no-store' });
-  return Object.assign((asked: HttpRequest) => request(asked), { request }) as HttpTransport;
-}
 
 const refused = (failure: ApiFailure): KernelLinkCard => ({ state: refusedState(failure) }) as KernelLinkCard;
 const oneLine = (text: string | null | undefined): string => (text ?? '').replace(/\s+/g, ' ').trim();

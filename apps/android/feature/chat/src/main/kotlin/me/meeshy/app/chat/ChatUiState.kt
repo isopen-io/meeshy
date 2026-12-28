@@ -259,6 +259,8 @@ data class ForwardUiState(
     val chosenDurationSeconds: Int? = null,
     /** Per recipient: sending, sent, queued or failed — the optimistic row state. */
     val deliveries: Map<String, me.meeshy.sdk.model.share.ShareDelivery> = emptyMap(),
+    /** False when this message may only leave Meeshy (encrypted, failed send — iOS `sendsInMeeshy`): no recipients, « Partager » alone. */
+    val sendsInMeeshy: Boolean = true,
 ) {
     /** The identity of what leaves: the message, or the one piece of it — two pieces of a message are two shares. */
     val shareId: String get() = pieceAttachmentId?.let { "$sourceMessageId#$it" } ?: sourceMessageId

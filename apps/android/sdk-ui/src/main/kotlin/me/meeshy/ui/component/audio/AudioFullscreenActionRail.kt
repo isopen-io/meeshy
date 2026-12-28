@@ -23,33 +23,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
-import me.meeshy.sdk.model.fullscreen.AudioFullscreenAction
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
 import me.meeshy.sdk.model.fullscreen.FullscreenChromeState
 import me.meeshy.sdk.model.fullscreen.FullscreenOverlay
+import me.meeshy.sdk.model.piece.MediaPieceAction
+import me.meeshy.sdk.model.piece.MediaPieceActionLaw
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.EmojiFullPicker
 import me.meeshy.ui.component.ReactionStripChrome
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
+import me.meeshy.ui.component.fullscreen.MediaPieceRail
+import me.meeshy.ui.component.fullscreen.MediaPieceRailState
 import me.meeshy.ui.component.presentation.MeeshyModalSheet
-import me.meeshy.ui.component.fullscreen.FullscreenActionButton
-import me.meeshy.ui.component.fullscreen.FullscreenActionRail
-import me.meeshy.ui.component.fullscreen.FullscreenActionStyle
-import me.meeshy.ui.component.fullscreen.FullscreenChromeTone
-import me.meeshy.ui.component.fullscreen.FullscreenComposeAction
-import me.meeshy.ui.component.fullscreen.FullscreenForwardAction
-import me.meeshy.ui.component.fullscreen.FullscreenImagerAction
-import me.meeshy.ui.component.fullscreen.FullscreenReactAction
 import me.meeshy.ui.component.fullscreen.FullscreenReactionStrip
-import me.meeshy.ui.component.fullscreen.FullscreenReplyAction
 import me.meeshy.ui.component.kernel.LocalKernelKeep
 import me.meeshy.ui.component.kernel.kernelKeepOffered
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
-import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.DarkMeeshyTokens
@@ -63,11 +55,10 @@ import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyMotionToken
 
 /**
- * **Le rail d'actions du plein écran audio** (iOS `AudioFullscreenPage.actionRail`) : des disques de verre adaptatifs,
- * dans l'ordre de la charte § 6 — Réagir, Répondre, Transférer, Créer — et SEULEMENT ceux que l'[offer] permet. La baguette
- * « Imager » (#16334) se pose avant Créer. « Kernel » ([onKeepInKernel], #24445) ferme la rangée, comme sur iOS, et la
- * fait exister à lui seul ; une offre vide sans Kernel ne pose rien. Chaque bouton a une cible de 48 dp, un libellé et un
- * verbe TalkBack, une haptique au toucher.
+ * **Le rail d'actions du plein écran audio** (iOS `AudioFullscreenPage.actionRail`) : la liste et l'ordre de toute pièce
+ * ([MediaPieceActionLaw.actions], #25206) — Réagir, Répondre, Transférer, Imager, Kernel, Post it — et SEULEMENT ce que
+ * l'[offer] permet. « Kernel » (#24445) n'est là que si [onKeepInKernel] l'est, et fait exister le rail à lui seul. « Enregistrer »
+ * reste au bouton de la barre haute.
  */
 @Composable
 public fun AudioFullscreenActionRail(
@@ -82,58 +73,27 @@ public fun AudioFullscreenActionRail(
     onImager: () -> Unit = {},
     onKeepInKernel: (() -> Unit)? = null,
 ) {
-    if (offer.isEmpty && onKeepInKernel == null) return
-    val style = FullscreenActionStyle.Disc(FullscreenChromeTone.Adaptive)
-    FullscreenActionRail(modifier = modifier) {
-        offer.actions.forEach { action ->
+    MediaPieceRail(
+        actions = MediaPieceActionLaw.actions(offer.pieceOffers(keepInKernel = onKeepInKernel != null)),
+        onAction = { action ->
             when (action) {
-                AudioFullscreenAction.REACT -> FullscreenReactAction(
-                    isOpen = isReactionOpen,
-                    onClick = onReact,
-                    label = stringResource(R.string.media_react_title),
-                    hint = stringResource(R.string.media_react_hint),
-                    style = style,
-                )
-
-                AudioFullscreenAction.REPLY -> FullscreenReplyAction(
-                    onClick = onReply,
-                    isOpen = isReplyOpen,
-                    label = stringResource(R.string.media_reply_title),
-                    hint = stringResource(R.string.media_reply_hint_inPlace),
-                    style = style,
-                )
-
-                AudioFullscreenAction.FORWARD -> FullscreenForwardAction(
-                    onClick = onForward,
-                    label = stringResource(R.string.a11y_message_actions_forward),
-                    hint = stringResource(R.string.media_forward_rail_hint),
-                    style = style,
-                )
-
-                AudioFullscreenAction.IMAGER -> FullscreenImagerAction(
-                    onClick = onImager,
-                    label = stringResource(R.string.media_imager_title),
-                    style = style,
-                )
-
-                AudioFullscreenAction.COMPOSE -> FullscreenComposeAction(
-                    onClick = onCompose,
-                    label = stringResource(R.string.media_compose_title),
-                    hint = stringResource(R.string.media_compose_hint),
-                    style = style,
-                )
+                MediaPieceAction.REACT -> onReact()
+                MediaPieceAction.REPLY -> onReply()
+                MediaPieceAction.FORWARD -> onForward()
+                MediaPieceAction.IMAGER -> onImager()
+                MediaPieceAction.KEEP_IN_KERNEL -> onKeepInKernel?.invoke()
+                MediaPieceAction.POST_IT -> onCompose()
+                MediaPieceAction.SAVE, MediaPieceAction.SHARE -> Unit
             }
-        }
-        onKeepInKernel?.let { keep ->
-            FullscreenActionButton(
-                icon = MeeshyIcons.Lock,
-                label = stringResource(R.string.viewer_keep_in_kernel),
-                hint = stringResource(R.string.viewer_keep_in_kernel_audio_hint),
-                onClick = keep,
-                style = style,
-            )
-        }
-    }
+        },
+        modifier = modifier,
+        state = MediaPieceRailState(
+            isReactionOpen = isReactionOpen,
+            isReplyOpen = isReplyOpen,
+            replyHint = R.string.media_reply_hint_inPlace,
+            kernelHint = R.string.viewer_keep_in_kernel_audio_hint,
+        ),
+    )
 }
 
 /** Le rail posé en bas de la page, côté fin ; il se lève d'une bande de réactions quand celle-ci est ouverte. */

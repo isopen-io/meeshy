@@ -47,7 +47,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import me.meeshy.app.feed.QuoteComposerSheet
 import me.meeshy.app.feed.rememberContentShareOut
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import me.meeshy.feature.reels.R
 import me.meeshy.sdk.model.PostShareLink
 import me.meeshy.sdk.model.PostType
@@ -67,6 +69,7 @@ import me.meeshy.ui.profile.LocalProfileSheetOpener
 import me.meeshy.ui.profile.LocalProfileSheetPresented
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import me.meeshy.app.stories.rememberSceneVideoExport
 import me.meeshy.app.feed.LocalPostCardImager
 
@@ -291,6 +294,8 @@ private fun ReelsPager(
     // la page affichée reprend à sa position au retour (voir ReelPage).
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val election by rememberReelElection(pagerState, reelIds)
+    val windowWidthPx = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
+    val windowWidthNow by rememberUpdatedState(windowWidthPx)
     LaunchedEffect(pagerState, reelIds) {
         snapshotFlow { pagerState.settledPage }
             .distinctUntilChanged()
@@ -300,7 +305,9 @@ private fun ReelsPager(
                 // the pager runs out, so the fetch lands before the user does.
                 if (page >= reelIds.size - LOAD_MORE_THRESHOLD) viewModel.loadMore()
                 // Le suivant ET le précédent se préparent, la fenêtre suit l'usage et les contraintes de l'appareil.
-                preloadViewModel.onSettled(page, reelsNow.map { it.prepTarget() })
+                // Avant la première mesure du pager, la largeur de la fenêtre tient lieu de celle de la page.
+                val pageWidthPx = pagerState.layoutInfo.viewportSize.width.takeIf { it > 0 } ?: windowWidthNow
+                preloadViewModel.onSettled(page, reelsNow.map { it.prepTarget(pageWidthPx) })
             }
     }
     DisposableEffect(preloadViewModel) { onDispose { preloadViewModel.releaseAll() } }
@@ -358,13 +365,5 @@ private fun ReelPresentation.shareCard(context: android.content.Context): ShareC
     val sentence = authorName?.takeIf { it.isNotBlank() }?.let { context.getString(R.string.share_reel_text, it, link) } ?: link
     return ShareCards.reel(id, title = caption.orEmpty(), authorId = authorId, messageText = sentence)
 }
-
-/** Ce qu'un réel voisin offre au préchargeur : son fichier vidéo, son poster, les sons qu'il jouera. */
-private fun ReelPresentation.prepTarget(): ReelPrepTarget = ReelPrepTarget(
-    id = id,
-    videoUrl = videoUrl.takeIf { stage.showsVideoSurface },
-    posterUrl = posterUrl ?: imageUrls.firstOrNull(),
-    audioUrls = listOfNotNull(audioUrl, scene?.backgroundAudioUrl, scene?.foregroundAudioUrl).distinct(),
-)
 
 private const val REEL_RAIL_IMAGER_KEY = "reel-rail-imager"

@@ -44,7 +44,10 @@ final class SyncDeltaClientTests: XCTestCase {
         )!
     }
 
-    private func corpsDeDelta() -> Data {
+    /// La disparition telle que la passerelle la sert (`syncTombstoneSchema`).
+    private static let sortieServie = #"{ "id": "c9", "conversationId": "c9", "deletedAt": "2026-09-04T07:58:00.000Z" }"#
+
+    private func corpsDeDelta(sorties: String = "[\(SyncDeltaClientTests.sortieServie)]") -> Data {
         Data("""
         {
           "success": true,
@@ -57,7 +60,9 @@ final class SyncDeltaClientTests: XCTestCase {
               "conversations": {
                 "added": [{ "id": "c1", "lastMessageAt": "2026-09-04T07:59:00.000Z" }],
                 "modified": [],
-                "deleted": ["c9"]
+                "deleted": \(sorties),
+                "truncated": false,
+                "nextCursor": null
               }
             }
           }
@@ -296,5 +301,34 @@ final class SyncDeltaClientTests: XCTestCase {
         )
         XCTAssertEqual(delta.collections["conversations"]?.deleted, ["c9"])
         XCTAssertEqual(validateur, "\"v2\"")
+    }
+
+    // MARK: - Les disparitions (#26660)
+
+    private func sortiesLues(_ sorties: String) async -> [String]? {
+        let transport = MockSyncDeltaTransport()
+        transport.resultat = .success((corpsDeDelta(sorties: sorties), reponse(200)))
+        guard case let .delta(delta, _) = await demande(transport) else { return nil }
+        return delta.collections["conversations"]?.deleted
+    }
+
+    /// Illisible, une seule disparition rendait la page entière muette, et la
+    /// route historique relisait la liste à sa place.
+    func test_sorties_objetDeLaPasserelleOuChaineNue_rendentLeursIdentifiants() async {
+        let servies = await sortiesLues("[\(Self.sortieServie)]")
+        let chaines = await sortiesLues(#"["c9"]"#)
+        let melangees = await sortiesLues("[\"c8\", \(Self.sortieServie)]")
+
+        XCTAssertEqual(servies, ["c9"])
+        XCTAssertEqual(chaines, ["c9"])
+        XCTAssertEqual(melangees, ["c8", "c9"])
+    }
+
+    /// Une disparition sans identifiant ne se perd pas en silence : la page est
+    /// illisible, et la route historique reprend.
+    func test_sorties_sansIdentifiant_rendentLaPageMuette() async {
+        let lues = await sortiesLues(#"[{ "conversationId": "c9" }]"#)
+
+        XCTAssertNil(lues)
     }
 }

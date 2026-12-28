@@ -81,7 +81,8 @@ final class ProfileUserPostsViewModel: ObservableObject {
 
     /// Groupement, persistance et flush (sortie d'écran / arrière-plan /
     /// relance) portés par `ImpressionBatcher`.
-    private lazy var impressions = ImpressionBatcher(source: "profile", surface: .profile, postService: postService)
+    private lazy var impressions = ImpressionBatcher(source: "profile", surface: .profile, audience: audience)
+    private let audience: (any AudienceEventsRecording)?
     /// « Enregistrer » (#15994) : l'écrivain du fil — cache des favoris et toasts compris.
     private lazy var bookmarker = PostBookmarkWriter()
 
@@ -94,6 +95,7 @@ final class ProfileUserPostsViewModel: ObservableObject {
         languageProvider: LanguageProviding = AuthManagerLanguageProvider(),
         socialSocket: SocialSocketProviding = SocialSocketManager.shared,
         feedCache: any FeedCacheStoring = SharedFeedCache(),
+        audience: (any AudienceEventsRecording)? = nil,
         currentUserIdProvider: @MainActor @escaping () -> String? = { AuthManager.shared.currentUser?.id }
     ) {
         self.userId = userId
@@ -103,6 +105,7 @@ final class ProfileUserPostsViewModel: ObservableObject {
         self.languageProvider = languageProvider
         self.socialSocket = socialSocket
         self.feedCache = feedCache
+        self.audience = audience
         self.currentUserIdProvider = currentUserIdProvider
         subscribeToSocketUpdates()
     }

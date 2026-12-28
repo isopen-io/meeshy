@@ -45,10 +45,13 @@ extension CommentThreadViewModel {
     /// The first replies of the first five roots that have some: the cached
     /// ones first (a story refetches its own), then one reading per thread the
     /// page of roots did not preview — an older gateway —, side by side.
-    func preloadReplyPreviews() async {
+    /// `onlyUnread`, after a next page: the threads already shown stay as they
+    /// are, a story's too — reading them again at every press would ask twice
+    /// and cut an open one back to its first page (#26661).
+    func preloadReplyPreviews(onlyUnread: Bool = false) async {
         await restoreCachedReplies()
         let unknown = previewedRoots.map(\.id).filter { id in
-            entity.isLive ? !replyPreviews.served.contains(id) : replies[id] == nil
+            entity.isLive && !onlyUnread ? !replyPreviews.served.contains(id) : replies[id] == nil
         }
         await withTaskGroup(of: Void.self) { group in
             for id in unknown {

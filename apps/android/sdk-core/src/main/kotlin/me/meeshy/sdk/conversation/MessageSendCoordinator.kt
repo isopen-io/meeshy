@@ -27,6 +27,7 @@ import me.meeshy.sdk.media.MediaServerUnavailable
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiMessageSender
+import me.meeshy.sdk.model.LocationKind
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.MessageEffectsEncoder
@@ -198,6 +199,7 @@ internal class MessageSendCoordinator(
             clientMessageId = cid,
             attachments = attachments,
             location = location,
+            locationKind = LocationKind.FIXED.takeIf { location != null },
             sticker = sticker,
             forwardedFromId = forwardedFromId,
             forwardedFromConversationId = forwardedFromConversationId,

@@ -4,7 +4,8 @@ import { commentDrafts } from '@/lib/comments/comment-draft';
 import { forgetUploadedCommentMedia } from '@/lib/comments/comment-media';
 import { unsentComments, unsentOf, type UnsentComment } from '@/lib/comments/unsent-comments';
 
-import { commentRepliesQueryKey, dropReply, settleReply } from './comment-replies';
+import { commentRepliesQueryKey, dropReply, onlyPreviewed, settleReply } from './comment-replies';
+import { rereadCommentRows } from './comment-reply-previews';
 import type { OwnerCredential } from './owner-session';
 import {
   commentFailureIsFinal,
@@ -57,7 +58,10 @@ const listKeyOf = (entry: UnsentComment) =>
 
 function settle(queryClient: QueryClient, entry: UnsentComment, served: PostComment): void {
   if (entry.parentId !== undefined) {
-    queryClient.setQueryData<CommentInfiniteData>(listKeyOf(entry), (data) => settleReply(data, entry.tempId, served));
+    const queryKey = listKeyOf(entry);
+    queryClient.setQueryData<CommentInfiniteData>(queryKey, (data) => settleReply(data, entry.tempId, served));
+    /* Posée sous un aperçu, elle repoussait la lecture du fil : c'est fait, il se lit. */
+    if (onlyPreviewed(queryClient.getQueryData<CommentInfiniteData>(queryKey))) void queryClient.invalidateQueries({ queryKey, exact: true });
     return;
   }
   queryClient.setQueryData<CommentInfiniteData>(listKeyOf(entry), (data) => {
@@ -113,7 +117,8 @@ export async function replayUnsentComment(deps: ReplayDeps, tempId: string): Pro
       deps.queryClient.setQueryData<CommentInfiniteData>(listKeyOf(entry), (data) =>
         entry.parentId === undefined ? dropComment(data, tempId) : dropReply(data, tempId),
       );
-      void deps.queryClient.invalidateQueries({ queryKey: listKeyOf(entry), exact: true });
+      if (entry.parentId === undefined) void deps.queryClient.invalidateQueries({ queryKey: listKeyOf(entry), exact: true });
+      else void rereadCommentRows(deps.queryClient, { rows: listKeyOf(entry), page: commentsQueryKey(entry.postId) });
     }
     return 'sent';
   }

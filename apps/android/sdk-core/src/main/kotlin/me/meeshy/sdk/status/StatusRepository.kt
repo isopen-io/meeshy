@@ -1,5 +1,6 @@
 package me.meeshy.sdk.status
 
+import me.meeshy.sdk.identity.SurfaceIdentities
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.StatusEntry
@@ -47,6 +48,7 @@ class StatusRepository @Inject constructor(
     private val outbox: OutboxRepository? = null,
     /** La ville d'où part le statut (`originPosition`) ; absente, rien n'est joint. */
     private val origin: PublicationOriginSource? = null,
+    private val identities: SurfaceIdentities = SurfaceIdentities.None,
 ) {
     /**
      * A single cursor page of mood statuses for [mode], carrying the
@@ -63,9 +65,11 @@ class StatusRepository @Inject constructor(
     ): NetworkResult<StatusPage> =
         foldStatusPage(
             rawApiCall {
-                when (mode) {
-                    StatusFeedMode.FRIENDS -> postApi.getStatuses(cursor, limit)
-                    StatusFeedMode.DISCOVER -> postApi.getStatusesDiscover(cursor, limit)
+                identities.posts {
+                    when (mode) {
+                        StatusFeedMode.FRIENDS -> postApi.getStatuses(cursor, limit)
+                        StatusFeedMode.DISCOVER -> postApi.getStatusesDiscover(cursor, limit)
+                    }
                 }
             },
         )

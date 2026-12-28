@@ -543,7 +543,7 @@ export const Composer = memo(function Composer({
     setPending(outcome.list);
   };
 
-  const ownMedia = useOwnMedia({ isOpen: panelOpen, canBrowse: mayAttachHere('application/octet-stream'), pending, onJoin: (files, markOf) => addFiles(files, 'imported', markOf), onLeave: (localId) => { releasePreviewUrl(localId); setPending((list) => removePendingAttachment(list, localId)); } });
+  const ownMedia = useOwnMedia({ isOpen: panelOpen, canBrowse: mayAttachHere('application/octet-stream'), pending, message: { text, onText: writeText }, onJoin: (files, markOf) => addFiles(files, 'imported', markOf), onLeave: (localId) => { releasePreviewUrl(localId); setPending((list) => removePendingAttachment(list, localId)); }, onClose: () => setPanelOpen(false) });
 
   /* LE (+) PORTE LE NOMBRE DE PIÈCES (#21965, iOS `ComposerPlusBadge`, #22110) : le tiroir reste ouvert pendant
      qu'on choisit, la pastille dit ce qui est déjà pris et l'étiquette le dit au lecteur d'écran. */

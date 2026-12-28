@@ -134,6 +134,8 @@ export const listParticipations = ({ userId, withUserId, requests }: ListViewer)
 export type ViewerListScope = {
   /** Des `where` complets et disjoints qui, réunis, font la liste (`idParts`) : au moins un, même vide. */
   readonly parts: readonly Prisma.ConversationWhereInput[];
+  /** Les conversations que nomme chaque part, dans le même ordre. */
+  readonly named: readonly (readonly string[])[];
   /** Le rang du lecteur dans chaque conversation de sa liste. */
   readonly roleIn: ReadonlyMap<string, string>;
 };
@@ -155,7 +157,7 @@ export async function resolveListScope(
     id: idAmong(part),
     OR: await resolvedEmptyDirectVisibility(prisma, { userId: viewer.userId, conversationIds: part, ownIds }),
   })));
-  return { parts, roleIn };
+  return { parts, named: groups, roleIn };
 }
 
 /** Les salons qui se trouvent sans en être membre. */

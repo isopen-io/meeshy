@@ -125,7 +125,9 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
         ]
         if let langItem = Self.languagesQueryItem(languages) { items.append(langItem) }
         return try await identities.messages {
-            try await api.request(ConversationsEndpoint.byIdMessages(id: conversationId), queryItems: items)
+            try await LiveReceiptsContinuity.announcingIfHeld {
+                try await api.request(ConversationsEndpoint.byIdMessages(id: conversationId), queryItems: items)
+            }
         }
     }
 
@@ -174,6 +176,20 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
         return try await identities.messages {
             try await api.request(ConversationsEndpoint.byIdMessages(id: conversationId), queryItems: items)
         }
+    }
+
+    /// Ce message est-il encore servi dans sa conversation ? Aux refus typés : l'appelant distingue la conversation que la
+    /// passerelle ne sert plus d'une panne (#26638).
+    public func stillServes(_ messageId: String, in conversationId: String) async throws -> Bool {
+        let page: MessagesAPIResponse = try await identities.messages {
+            try await api.request(TypedRefusals(ConversationsEndpoint.byIdMessages(id: conversationId)), queryItems: [
+                URLQueryItem(name: "around", value: messageId),
+                URLQueryItem(name: "limit", value: "5"),
+                URLQueryItem(name: "include_replies", value: "false"),
+                URLQueryItem(name: "include_translations", value: "false"),
+            ])
+        }
+        return page.data.contains { $0.id == messageId }
     }
 
     /// #8095 — `?view=media` : l'INDEX des porteurs de médias, feuilleté par

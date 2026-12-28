@@ -21,11 +21,17 @@ public protocol SleepServiceProviding: Sendable {
 }
 
 public final class SleepService: SleepServiceProviding, Sendable {
-    public static let shared = SleepService()
+    public static let shared = SleepService(deviceSettings: DeviceSettingsReader.shared, personReader: PersonSettingsReader.shared)
     private let api: APIClientProviding
+    let deviceSettings: DeviceSettingsReader
+    let personReader: PersonSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(
+        api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil, personReader: PersonSettingsReader? = nil
+    ) {
         self.api = api
+        self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
+        self.personReader = personReader ?? PersonSettingsReader(api: api)
     }
 
     public func report(_ report: SleepReport) async -> SleepReportOutcome {
@@ -49,10 +55,7 @@ public final class SleepService: SleepServiceProviding, Sendable {
     }
 
     public func consentSettings() async throws -> SleepConsentSettings {
-        let response: APIResponse<SleepConsentSettings> = try await api.request(
-            MeEndpoint.deviceSleepSettings, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await deviceSettings.read(.sleep) { $0.sleep }
     }
 
     public func updateConsent(_ update: SleepConsentUpdate) async -> SleepConsentOutcome {
@@ -69,10 +72,7 @@ public final class SleepService: SleepServiceProviding, Sendable {
     }
 
     public func personSettings(userId: String) async throws -> SleepPersonSettings {
-        let response: APIResponse<SleepPersonSettings> = try await api.request(
-            RelationsEndpoint.byUserIdSleepSettings(userId: userId), method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await personReader.read(.sleep, of: userId) { $0.sleep }
     }
 
     public func updatePersonSettings(userId: String, isShared: Bool) async throws -> SleepPersonSettings {

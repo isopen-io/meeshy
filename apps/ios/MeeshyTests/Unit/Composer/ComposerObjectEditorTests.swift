@@ -27,7 +27,7 @@ final class ComposerObjectEditorTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Meeshy/Features/Composer/\(nom)")
-        return AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+        return AppSourceGuard.stripComments(try AppSourceGuard.slimmedText(at: url))
     }
 
     /// **Les gardes lisent l'UNITÉ du meuble, jamais un fichier** (2026-09-01).

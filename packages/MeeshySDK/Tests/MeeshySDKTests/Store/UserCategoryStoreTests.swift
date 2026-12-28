@@ -16,10 +16,15 @@ final class MockCategoryWriter: UserCategoryWriting, @unchecked Sendable {
     private(set) var deleteCalls: [String] = []
     private(set) var reorderCalls: [[(id: String, order: Int)]] = []
 
+    /// La réponse est calculée, elle n'est pas encore arrivée.
+    var onListCategories: (@Sendable @concurrent () async -> Void)?
+
     func listCategories() async throws -> [ConversationCategory] {
         listCallCount += 1
+        let served = listResult
+        await onListCategories?()
         if let e = errorToThrow { throw e }
-        return listResult
+        return served
     }
 
     func createCategory(name: String, color: String?, icon: String?) async throws -> ConversationCategory {
@@ -94,6 +99,68 @@ final class UserCategoryStoreTests: XCTestCase {
         let snapshot = await store.categories()
         XCTAssertEqual(snapshot.map(\.id), ["b", "a"], "Snapshot must be order-sorted")
         XCTAssertEqual(mock.listCallCount, 1)
+    }
+
+    /// #26646 — la réponse a pu être calculée avant l'annonce, et rien ne relira la liste tant que le socket écoute.
+    func test_hydrate_whenAnnouncementsArriveDuringTheRead_keepsWhatTheyTold() async throws {
+        let (store, mock) = makeStore()
+        mock.listResult = [cat("renamed", name: "Old"), cat("deleted", order: 1), cat("moved", order: 2)]
+        mock.onListCategories = {
+            await store.applyRemote(.created(ConversationCategory(
+                id: "new", name: "New", color: nil, icon: nil, order: 3, isExpanded: true)))
+            await store.applyRemote(.updated(ConversationCategory(
+                id: "renamed", name: "Renamed", color: nil, icon: nil, order: 0, isExpanded: true)))
+            await store.applyRemote(.deleted(id: "deleted"))
+            await store.applyRemote(.reordered(updates: [(id: "moved", order: 9)]))
+        }
+
+        try await store.hydrate()
+
+        let snapshot = await store.categories()
+        XCTAssertEqual(snapshot.map(\.id), ["renamed", "new", "moved"])
+        XCTAssertEqual(snapshot.first?.name, "Renamed")
+    }
+
+    /// Une annonce antérieure à la lecture est déjà dans la réponse : la rejouer ferait revenir l'ancien nom.
+    func test_hydrate_afterAnAnnouncement_trustsTheResponse() async throws {
+        let (store, mock) = makeStore()
+        await store.applyRemote(.updated(cat("a", name: "Announced")))
+        mock.listResult = [cat("a", name: "Served")]
+
+        try await store.hydrate()
+
+        let snapshot = await store.categories()
+        XCTAssertEqual(snapshot.map(\.name), ["Served"])
+    }
+
+    func test_hydrate_whenTheReadFails_forgetsTheAnnouncementsItHeard() async throws {
+        let (store, mock) = makeStore()
+        mock.errorToThrow = MeeshyError.server(statusCode: 500, message: "down")
+        mock.onListCategories = {
+            await store.applyRemote(.created(ConversationCategory(
+                id: "a", name: "Announced", color: nil, icon: nil, order: 0, isExpanded: true)))
+        }
+        try? await store.hydrate()
+        mock.errorToThrow = nil
+        mock.onListCategories = nil
+        mock.listResult = [cat("a", name: "Served")]
+
+        try await store.hydrate()
+
+        let snapshot = await store.categories()
+        XCTAssertEqual(snapshot.map(\.name), ["Served"])
+    }
+
+    /// Le compte se ferme pendant la lecture : ses catégories ne paraissent pas chez celui qui s'ouvre.
+    func test_hydrate_whenTheAccountClosesDuringTheRead_publishesNothing() async throws {
+        let (store, mock) = makeStore()
+        mock.listResult = [cat("other-account")]
+        mock.onListCategories = { await store.reset() }
+
+        try await store.hydrate()
+
+        let snapshot = await store.categories()
+        XCTAssertEqual(snapshot.map(\.id), [])
     }
 
     func test_hydrateFromSnapshot_seedsWithoutNetwork() async {

@@ -104,6 +104,29 @@ struct CommentReplyButton: View {
     }
 }
 
+/// **The rest of a thread** (#26661) — the kit's button at the end of the rows
+/// already read, one for the post sheet and the story viewer, absent when the
+/// thread has no rest. Its own ring answers the press at once and refuses a
+/// second one while the page travels; only the look follows the surface.
+struct CommentsNextPageButton: View {
+    let kind: MeeshyButtonKind
+    var tint: Color? = nil
+    let page: CommentsNextPage
+    let load: @MainActor () async -> Void
+
+    var body: some View {
+        if page != .none {
+            MeeshyButton(String(localized: "feed.post.detail.load_more", defaultValue: "Charger plus", bundle: .main),
+                         systemImage: "chevron.down", kind: kind, size: .s36, tint: tint,
+                         isPending: page == .loading) {
+                Task { await load() }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .padding(.vertical, MeeshySpacing.xs)
+        }
+    }
+}
+
 /// **La taille du texte d'un commentaire** (#24744, #24745) — une loi pour la
 /// feuille, le détail et le lecteur de story. Le palier de taille posé à l'envoi
 /// s'applique à DEMI-ÉCART (`MessageTextScale.commentFactor`), et des emojis seuls

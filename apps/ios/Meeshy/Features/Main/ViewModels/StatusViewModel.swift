@@ -108,7 +108,7 @@ class StatusViewModel: ObservableObject {
     // de moods était le seul contenu du produit dont la portée restait à zéro.
     //
     // Même contrat que le feed : une impression par APPARITION de l'humeur sur
-    // un avatar (`countsImpression`), groupée sur 3 s, sans dédoublonnage ; la
+    // un avatar (`countsImpression`), groupée, sans dédoublonnage ; la
     // vue part à CHAQUE ouverture de la bulle, depuis son site unique
     // (`StatusBubbleController.show`).
 

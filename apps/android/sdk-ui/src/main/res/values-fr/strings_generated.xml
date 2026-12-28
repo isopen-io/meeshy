@@ -386,7 +386,6 @@
     <string name="media_caption_see_more">voir plus</string>
     <string name="media_caption_see_more_hint">Affiche la légende entière</string>
     <string name="media_compose_hint">Ouvre le composer avec ce média posé.</string>
-    <string name="media_compose_title">Créer avec ce média</string>
     <string name="media_crop_a11y_handle_bottom">Bord inférieur</string>
     <string name="media_crop_a11y_handle_bottomLeft">Coin inférieur gauche</string>
     <string name="media_crop_a11y_handle_bottomRight">Coin inférieur droit</string>
@@ -404,6 +403,7 @@
     <string name="media_crop_a11y_size">Largeur %1$s, hauteur %2$s</string>
     <string name="media_download">Télécharger</string>
     <string name="media_forward_rail_hint">Envoie ce média dans une autre conversation.</string>
+    <string name="media_imager_rail_hint">Fait du message et de ce média une carte image.</string>
     <string name="media_imager_title">Imager</string>
     <string name="media_label_audio">Audio</string>
     <string name="media_label_file">Fichier</string>
@@ -427,6 +427,7 @@
     <string name="media_react_title">Réagir</string>
     <string name="media_reply_hint_inPlace">Ouvre la zone de saisie au-dessus de ce média, en le citant.</string>
     <string name="media_reply_title">Répondre</string>
+    <string name="media_save_rail_hint">Enregistre ce média sur l\'appareil.</string>
     <string name="media_skipBack10s">Reculer de 10 secondes</string>
     <string name="media_skipForward10s">Avancer de 10 secondes</string>
     <string name="media_summary_file">📎 Fichier</string>
@@ -441,6 +442,7 @@
     <string name="media_voice_message">Message vocal</string>
     <string name="media_voice_recording">Message vocal (%1$s)</string>
     <string name="message_long_read_more">Lire la suite</string>
+    <string name="message_postIt_title">Post it</string>
     <string name="mini_player_a11y_now_playing">Lecture audio de %1$s, %2$s</string>
     <string name="mini_player_a11y_open_hint">Ouvrir la conversation</string>
     <string name="mini_player_close">Fermer le lecteur</string>

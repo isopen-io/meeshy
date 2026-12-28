@@ -9,10 +9,22 @@ import android.net.Uri
  */
 object ChatRouteArgs {
     const val HIGHLIGHT_MESSAGE_ID: String = "messageId"
+    private const val BASE = "chat/"
+
+    /** La conversation que désigne une route, et le message où atterrir. */
+    data class Target(val conversationId: String, val messageId: String?)
 
     fun route(conversationId: String, highlightMessageId: String?): String {
-        val base = "chat/$conversationId"
+        val base = "$BASE$conversationId"
         return if (highlightMessageId.isNullOrBlank()) base
         else "$base?$HIGHLIGHT_MESSAGE_ID=${Uri.encode(highlightMessageId)}"
+    }
+
+    /** L'inverse de [route] ; `null` quand la route n'est pas celle d'une conversation. */
+    fun target(route: String): Target? {
+        val conversationId = route.substringBefore('?').substringAfter(BASE, missingDelimiterValue = "")
+        if (!route.startsWith(BASE) || conversationId.isBlank() || '/' in conversationId) return null
+        val messageId = route.substringAfter("?$HIGHLIGHT_MESSAGE_ID=", missingDelimiterValue = "").substringBefore('&')
+        return Target(conversationId, Uri.decode(messageId).takeIf { it.isNotBlank() })
     }
 }

@@ -30,7 +30,9 @@
  *
  * Le mode `around` reste HORS de cette mesure, comme il l'était déjà : il
  * construit sa fenêtre par `id: { in: … }` et saute le `count()`, donc ni
- * sonde ni total ne s'y lisent.
+ * sonde ni total ne s'y lisent. Ses BORDS se retiennent au même instant,
+ * pour la même raison (#26651) : cherché au-delà de la dernière ligne SERVIE,
+ * « y a-t-il encore ? » retrouvait la ligne que la fenêtre venait de retirer.
  *
  * À appeler **immédiatement après la lecture**, avant toute passe de retrait :
  * c'est la seule fenêtre où le tableau est encore brut.

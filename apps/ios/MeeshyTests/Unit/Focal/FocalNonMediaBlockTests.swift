@@ -284,7 +284,7 @@ final class FocalNonMediaBlockTests: XCTestCase {
             .deletingLastPathComponent()   // .../MeeshyTests
             .deletingLastPathComponent()   // .../apps/ios
             .appendingPathComponent("Meeshy/Features/Focal/Row/\(fileName)")
-        return try String(contentsOf: url, encoding: .utf8)
+        return try AppSourceGuard.slimmedText(at: url)
     }
 
     /// La rangée doit réellement MONTER le bloc — un correctif qui n'ajoute

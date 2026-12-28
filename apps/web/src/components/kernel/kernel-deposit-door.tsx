@@ -75,13 +75,14 @@ async function depositAll({ session, depositor, owner, onEnd, onCode }: KernelDe
   const kept: KernelFolder[] = [];
   const sent = new Set<string>();
   let isMessage = false;
+  let isPieceOnly = false;
   let loss: KernelKeepLoss | null = null;
   const finish = (reason: KernelKeepEnd['reason'], left: readonly KernelKeepItem[]): void => {
     const wanted = stillWanted(claim, left);
     loss = session.leftover.put(wanted) ?? loss;
     const rest = session.leftover.among(wanted.map(({ id }) => id));
     claim.end();
-    if (kept.length + rest.length > 0 || loss !== null) onEnd({ reason: rest.length === 0 ? 'kept' : reason, kept, rest, ...(isMessage ? { isMessage } : {}), ...(loss === null ? {} : { loss }) });
+    if (kept.length + rest.length > 0 || loss !== null) onEnd({ reason: rest.length === 0 ? 'kept' : reason, kept, rest, ...(isMessage ? { isMessage } : {}), ...(isPieceOnly ? { pieceOnly: true } : {}), ...(loss === null ? {} : { loss }) });
   };
   /** `isDoubtful` : la passerelle l'a peut-être gardé. Le reliquat le tient, feuille du code fermée ou non. */
   const askCode = (left: readonly KernelKeepItem[], isDoubtful: boolean): void => {
@@ -136,6 +137,7 @@ async function depositAll({ session, depositor, owner, onEnd, onCode }: KernelDe
       session.leftover.settle(item.id);
       kept.push(read.category);
       isMessage = read.message !== undefined;
+      isPieceOnly ||= item.pieceOnly === true;
       if (content !== null) sent.add(content);
     }
     if (session.account() === owner) finish('kept', []);

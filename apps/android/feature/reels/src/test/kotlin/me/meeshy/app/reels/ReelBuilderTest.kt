@@ -3,6 +3,7 @@ package me.meeshy.app.reels
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostMedia
+import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.translation.AutomaticTranslationRule
 import org.junit.Rule
 import org.junit.Test
@@ -177,6 +178,57 @@ class ReelBuilderTest {
         assertThat(reels[1].videoUrl).isNull()
         assertThat(reels[2].audioUrl).isEqualTo("https://cdn.test/a-0")
         assertThat(reels[3].layout).isInstanceOf(me.meeshy.sdk.model.ReelMediaLayout.ImagesWithAudio::class.java)
+    }
+
+    private fun servedPhoto(imageVariants: String): ReelPresentation = ReelBuilder.build(
+        listOf(
+            ApiPost(
+                id = "p",
+                type = "REEL",
+                media = listOf(
+                    MeeshyApi.json.decodeFromString<ApiPostMedia>(
+                        """{"id":"m0","mimeType":"image/jpeg","fileUrl":"https://cdn.test/original.jpg","width":4000,"height":3000,$imageVariants"order":0}""",
+                    ),
+                ),
+            ),
+        ),
+        mediaBaseUrl = "https://cdn.test",
+    ).single()
+
+    @Test
+    fun `a photo of a reel loads the variant that covers the page, and without variants its original`() {
+        val sized = servedPhoto(""""imageVariants":[{"width":1080,"height":810,"url":"https://cdn.test/1080.webp","size":120000}],""")
+        val original = "https://cdn.test/original.jpg"
+
+        assertThat(sized.imageUrls).containsExactly(original)
+        assertThat(sized.photo(original).copy(targetWidthPx = 1080).url).isEqualTo("https://cdn.test/1080.webp")
+        assertThat(sized.photo(original).copy(targetWidthPx = 1440).url).isEqualTo(original)
+        assertThat(servedPhoto("").photo(original).copy(targetWidthPx = 1080).url).isEqualTo(original)
+        assertThat(servedPhoto("\"imageVariants\":null,").photo(original).copy(targetWidthPx = 1080).url).isEqualTo(original)
+    }
+
+    @Test
+    fun `the neighbour of a photo reel prepares the address its page will show, never its thumbnail nor its original`() {
+        val variants = """"imageVariants":[{"width":640,"height":480,"url":"https://cdn.test/640.webp","size":42000},{"width":1080,"height":810,"url":"https://cdn.test/1080.webp","size":120000}],"thumbnailUrl":"https://cdn.test/thumb.jpg","""
+
+        val prepared = servedPhoto(variants).prepTarget(pageWidthPx = 1080)
+
+        assertThat(prepared.photo?.url).isEqualTo("https://cdn.test/1080.webp")
+        assertThat(prepared.posterUrl).isNull()
+        assertThat(servedPhoto("").prepTarget(pageWidthPx = 1080).photo?.url).isEqualTo("https://cdn.test/original.jpg")
+    }
+
+    @Test
+    fun `the neighbour of a video reel prepares its poster and its file, and no photo`() {
+        val video = mediaPost("v", "video/mp4").let { post ->
+            post.copy(media = post.media.orEmpty().map { it.copy(thumbnailUrl = "https://cdn.test/poster.jpg") })
+        }
+
+        val prepared = ReelBuilder.build(listOf(video), mediaBaseUrl = null).single().prepTarget(pageWidthPx = 1080)
+
+        assertThat(prepared.videoUrl).isEqualTo("https://cdn.test/v-0")
+        assertThat(prepared.posterUrl).isEqualTo("https://cdn.test/poster.jpg")
+        assertThat(prepared.photo).isNull()
     }
 
     @Test

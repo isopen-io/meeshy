@@ -638,7 +638,7 @@ struct StoryViewerView: View {
 
     // MARK: - Right Action Sidebar
 
-    private var isOwnStory: Bool {
+    var isOwnStory: Bool {
         currentGroup?.id == AuthManager.shared.currentUser?.id
     }
 

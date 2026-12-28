@@ -28,7 +28,3 @@ public data class RemoveAttachmentPayload(val conversationId: String, val messag
  */
 @Serializable
 public data class ModerationDeletePayload(val conversationId: String, val reason: String)
-
-/** Charge d'un `MARK_RECEIVED` : la `targetId` de la ligne est la conversation, il n'y a rien d'autre à dire. */
-@Serializable
-public data class MarkReceivedPayload(val conversationId: String? = null)

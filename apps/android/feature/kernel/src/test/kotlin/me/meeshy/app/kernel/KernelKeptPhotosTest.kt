@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -16,6 +17,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.awaitCancellation
 import me.meeshy.core.kernel.kept.KernelKeptAuthor
 import me.meeshy.core.kernel.kept.KernelKeptCaption
+import me.meeshy.core.kernel.kept.KernelKeptImage
 import me.meeshy.core.kernel.kept.KernelKeptMessage
 import me.meeshy.core.kernel.kept.KernelKeptOrigin
 import me.meeshy.core.kernel.kept.KernelKeptPiece
@@ -42,10 +44,10 @@ class KernelKeptPhotosTest {
         KernelKeptPiece.ORIGINAL, rank * 10L, 10, "image/png", name = "photo$rank", width = 1_600, height = height, alt = KernelKeptCaption("Photo $rank"),
     )
 
-    private fun open(count: Int, height: Long, read: KernelKeptRead) = compose.setContent {
+    private fun open(count: Int, height: Long, author: KernelKeptAuthor = KernelKeptAuthor("Awa"), read: KernelKeptRead) = compose.setContent {
         val message = KernelKeptMessage(
             keptAt = "2026-12-24T10:00:00.000Z", sentAt = "2026-12-22T09:30:00.000Z", messageType = "image",
-            author = KernelKeptAuthor("Awa"), ref = KernelKeptOrigin("c1", "m1", wasE2EE = false), pieces = List(count) { photo(it, height) },
+            author = author, ref = KernelKeptOrigin("c1", "m1", wasE2EE = false), pieces = List(count) { photo(it, height) },
         )
         CompositionLocalProvider(LocalReduceMotion provides true) {
             MeeshyTheme {
@@ -109,5 +111,24 @@ class KernelKeptPhotosTest {
         compose.waitForIdle()
 
         assertThat(offersRetry()).isFalse()
+    }
+
+    private fun showsFace() = compose.onAllNodesWithTag(KEPT_PORTRAIT_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    /** #26550 : le visage gardé avec le message prend la place de sa première lettre. */
+    @Test
+    fun `the author shows the face kept with the message`() {
+        open(count = 0, height = 0, author = KernelKeptAuthor("Awa", avatar = KernelKeptImage.of(redPng()))) { _, _ -> KernelKeptBytes.Failed }
+
+        eventually { showsFace() }
+    }
+
+    @Test
+    fun `an author kept without a face is still named, and no face is made up`() {
+        open(count = 0, height = 0) { _, _ -> KernelKeptBytes.Failed }
+        compose.waitForIdle()
+
+        assertThat(compose.onAllNodesWithText("Awa", substring = true).fetchSemanticsNodes()).isNotEmpty()
+        assertThat(showsFace()).isFalse()
     }
 }

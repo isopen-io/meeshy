@@ -65,8 +65,9 @@ private fun KernelPanelContent(
             returnToPanel()
         }
     }
+    val names by rememberUpdatedState(rememberKernelShownNames())
     val pick = remember(viewModel) {
-        KernelPick(KERNEL_PICK_CAP) { entries, decoded -> viewModel.send(entries, decoded) { event -> deliver(event) } }
+        KernelPick(KERNEL_PICK_CAP) { entries, decoded -> viewModel.send(entries, decoded, names::of) { event -> deliver(event) } }
     }
     // Le panneau pose déjà ses onglets au-dessus de la barre de navigation.
     Box(modifier = Modifier.fillMaxSize().consumeWindowInsets(WindowInsets.navigationBars)) {

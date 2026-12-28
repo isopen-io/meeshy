@@ -24,6 +24,7 @@ import me.meeshy.sdk.model.AutoDownloadPolicy
 import me.meeshy.sdk.model.NetworkCondition
 import me.meeshy.sdk.model.mediacache.MediaCacheCategory
 import me.meeshy.ui.component.media.MeeshyMediaCache
+import me.meeshy.ui.component.media.sized
 
 /**
  * Le pool réel du préchargeur : fichier vidéo et son par le cache média (même source que le lecteur), poster par
@@ -43,7 +44,11 @@ internal class CacheReelPreparationPool(
         val cache = MeeshyMediaCache.get(context)
         val target = preparation.target
         jobs[target.id] = scope.launch {
-            quietly { target.posterUrl?.let { context.imageLoader.execute(ImageRequest.Builder(context).data(it).build()) } }
+            quietly {
+                val still = target.photo?.let { ImageRequest.Builder(context).sized(it) }
+                    ?: target.posterUrl?.let { ImageRequest.Builder(context).data(it) }
+                still?.let { context.imageLoader.execute(it.build()) }
+            }
             if (preparation.prefetchesAudio && condition() != NetworkCondition.OFFLINE) {
                 target.audioUrls.forEach { url -> quietly { cache.prefetch(MediaCacheCategory.AUDIO, url) } }
             }

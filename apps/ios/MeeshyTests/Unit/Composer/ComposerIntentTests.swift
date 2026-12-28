@@ -1321,7 +1321,7 @@ final class ComposerIntentTests: XCTestCase {
             throw SourceDeProductionIntrouvable(nom: nomDeFichier)
         }
         for case let url as URL in enumerateur where url.lastPathComponent == nomDeFichier {
-            return try String(contentsOf: url, encoding: .utf8)
+            return try AppSourceGuard.slimmedText(at: url)
         }
         throw SourceDeProductionIntrouvable(nom: nomDeFichier)
     }

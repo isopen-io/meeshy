@@ -22,8 +22,8 @@ export const placeOfEntry = ({ category, kept }: KernelEntry): KernelCategory | 
 /** Ce qu'un étage tient, dans l'ordre du coffre. */
 export const keptOn = ({ entries }: KernelLibraryState, shelf: KernelShelf): readonly KernelEntry[] => (entries.KEPT ?? []).filter((entry) => placeOfEntry(entry) === shelf);
 
-/** Les puces : Récents, puis les étages qui tiennent quelque chose, puis les quatre dossiers. Une puce vide ne paraît pas. */
-export const kernelTabs = (library: KernelLibraryState): readonly KernelTab[] => ['RECENTS', ...KERNEL_SHELVES.filter((shelf) => keptOn(library, shelf).length > 0), ...KERNEL_FOLDER_ORDER];
+/** Les puces, dans l'ordre d'iOS (`KernelHomeChip.scrolling`) : Récents, les trois étages si cette passerelle les garde, même vides (#26081), puis les quatre dossiers. */
+export const kernelTabs = (keepsMessages: boolean): readonly KernelTab[] => ['RECENTS', ...(keepsMessages ? KERNEL_SHELVES : []), ...KERNEL_FOLDER_ORDER];
 
 /** Images et vidéos se reconnaissent à l'œil ; le reste, à son nom. */
 export const isGrid = (tab: KernelTab): boolean => tab === 'RECENTS' || tab === 'IMAGE' || tab === 'VIDEO';
@@ -46,6 +46,12 @@ export function pauseLength(ms: number, language: string): string {
   const inHours = ms >= 3_600_000;
   const value = Math.max(1, Math.round(ms / (inHours ? 3_600_000 : 60_000)));
   return new Intl.NumberFormat(language, { style: 'unit', unit: inHours ? 'hour' : 'minute', unitDisplay: 'long' }).format(value);
+}
+
+/** L'attente avant de pouvoir recommencer. Arrondie vers le haut, comme sur l'iPhone : jamais annoncée trop courte. */
+export function waitLength(ms: number, language: string): string {
+  const unit = ms > 3_600_000 ? 3_600_000 : 60_000;
+  return pauseLength(Math.ceil(ms / unit) * unit, language);
 }
 
 /** Effacer se tape en toutes lettres, avec le mot de passe du compte. */

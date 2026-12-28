@@ -2,7 +2,7 @@ import XCTest
 @testable import Meeshy
 import MeeshySDK
 
-/// Les impressions étaient groupées sur 3 s dans un `Task` local à chaque vue.
+/// Les impressions étaient groupées dans un `Task` local à chaque vue.
 /// Trois façons d'en perdre un lot entier : quitter l'écran (`FeedView`
 /// ANNULAIT explicitement le task en `onDisappear`), passer l'app en
 /// arrière-plan, ou la fermer. Avec la déduplication de session, la perte se
@@ -54,6 +54,29 @@ final class ImpressionBatcherTests: XCTestCase {
             .impression(postId: "p2", source: "feed", surface: nil),
         ]], "Sans surface déclarée, le lot part quand même par la porte unique, clé surface absente.")
         XCTAssertEqual(service.recordedSocialEventsCredentials, [.account])
+    }
+
+    /// #26654 — la fenêtre est FIXE. Réarmée à chaque carte, elle n'envoyait
+    /// rien tant que le défilement durait : trente secondes de fil, aucun lot.
+    func test_record_duringAnEndlessScroll_sendsOneLotPerWindow() async throws {
+        let window = 0.1
+        let (sut, service) = makeSUT(flushDelay: window)
+        let start = Date()
+        var shown = 0
+
+        while service.recordSocialEventsCallCount < 3, Date().timeIntervalSince(start) < 5 {
+            sut.record("p\(shown)")
+            shown += 1
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let lots = service.recordSocialEventsCallCount
+
+        XCTAssertGreaterThanOrEqual(lots, 3, "Aucune pause n'a eu lieu : le défilement seul suffit à envoyer.")
+        XCTAssertLessThanOrEqual(Double(lots), Date().timeIntervalSince(start) / window, "Jamais plus d'un lot par fenêtre.")
+        let expected = (0..<shown).map { "p\($0)" }
+        await sut.flushNow()
+        try await waitForCondition { service.recordedImpressionPostIds.count == expected.count }
+        XCTAssertEqual(service.recordedImpressionPostIds, expected, "Chaque carte est comptée une fois, dans l'ordre.")
     }
 
     /// Une impression par apparition : les répétitions doivent survivre au lot.

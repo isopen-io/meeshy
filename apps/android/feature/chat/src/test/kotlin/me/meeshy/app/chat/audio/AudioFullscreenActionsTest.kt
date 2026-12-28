@@ -30,7 +30,7 @@ import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ConversationClearance
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.ReactionUpdateEvent
-import me.meeshy.sdk.model.fullscreen.AudioFullscreenAction
+import me.meeshy.sdk.model.piece.MediaPieceAction
 import me.meeshy.sdk.model.profile.ProfileSheetUser
 import me.meeshy.sdk.reaction.InMemoryEmojiUsageStore
 import me.meeshy.sdk.reaction.OwnReactionWithdrawals
@@ -144,7 +144,7 @@ class AudioFullscreenActionsTest {
         val r = rig()
 
         assertThat(r.port.offer(source()).actions)
-            .containsExactly(AudioFullscreenAction.REACT, AudioFullscreenAction.REPLY, AudioFullscreenAction.FORWARD)
+            .containsExactly(MediaPieceAction.REACT, MediaPieceAction.REPLY, MediaPieceAction.FORWARD)
             .inOrder()
     }
 
@@ -373,7 +373,7 @@ class AudioFullscreenActionsTest {
         val r = rig(imaging = true)
 
         assertThat(r.port.offer(source()).actions)
-            .containsExactly(AudioFullscreenAction.REACT, AudioFullscreenAction.REPLY, AudioFullscreenAction.FORWARD, AudioFullscreenAction.IMAGER)
+            .containsExactly(MediaPieceAction.REACT, MediaPieceAction.REPLY, MediaPieceAction.FORWARD, MediaPieceAction.IMAGER)
             .inOrder()
         r.port.imager(source())
 

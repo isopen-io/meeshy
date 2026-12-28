@@ -61,6 +61,7 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     var createdEpoch: Int? = null
     var attemptRows: List<KernelAttemptRow> = emptyList()
     val attemptSessions = mutableListOf<String>()
+    var onUnlockStart: suspend () -> Unit = {}
     var onUnlockFinish: suspend () -> Unit = {}
     var onDownloadPart: suspend (Int) -> Unit = {}
     var onStatus: suspend () -> Unit = {}
@@ -153,6 +154,7 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     }
 
     override suspend fun unlockStart(target: String, startLoginRequest: String, session: String?): KernelUnlockStarted {
+        onUnlockStart()
         val id = "login${logins.size}"
         logins[id] = target
         return KernelUnlockStarted(loginId = id, loginResponse = records.getValue(target), expiresAt = "2999-01-01T00:00:00Z")

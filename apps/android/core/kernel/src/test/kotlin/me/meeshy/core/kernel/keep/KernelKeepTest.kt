@@ -125,6 +125,18 @@ class KernelKeepTest {
         assertThat(incoming(pdf, request(name = "  contrat.pdf ")).name).isEqualTo("contrat.pdf")
     }
 
+    /** #26578 : le nom scellé dit ce que c'est, pas ce qu'une app a écrit ; un nom choisi reste. */
+    @Test
+    fun `a name an app made up is not sealed, a name a person chose is`() {
+        fun sealed(name: String, mimeType: String) = incoming(jpeg, request(name = name, mimeType = mimeType)).name
+
+        assertThat(sealed("compressed_3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0.mp4", "video/mp4")).isEqualTo("Vidéo 2026-12-18 10.00.00.mp4")
+        assertThat(sealed("6b2d833944d0c1e157d13f2c.heic", "image/heic")).isEqualTo("Image 2026-12-18 10.00.00.heic")
+        assertThat(sealed("3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0", "image/jpeg")).isEqualTo("Image 2026-12-18 10.00.00.jpg")
+        assertThat(sealed("paste_3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0_plage.jpg", "image/jpeg")).isEqualTo("plage.jpg")
+        assertThat(sealed("Vacances.mp4", "video/mp4")).isEqualTo("Vacances.mp4")
+    }
+
     @Test
     fun `a name the batch already holds is numbered before its extension`() {
         fun named(name: String?, taken: Set<String>) = KernelKeepIncoming.of(

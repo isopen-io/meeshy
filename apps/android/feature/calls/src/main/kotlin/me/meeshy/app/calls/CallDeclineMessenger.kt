@@ -18,11 +18,11 @@ import me.meeshy.sdk.e2ee.libsignal.EndToEndThreadAccess
 import me.meeshy.sdk.friend.OutboxFlushScheduler
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ComposerLanguage
+import me.meeshy.sdk.model.ConversationFact
 import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.call.CallDeclineReplyPlan
 import me.meeshy.sdk.model.call.CallDeclineReplyRule
-import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.theme.otherParticipantUserId
@@ -106,10 +106,10 @@ class CallDeclineMessenger internal constructor(
         val target = conversationId.ifBlank { directWith(peerId) }
         val language = ComposerLanguage.current()
         val plan = CallDeclineReplyRule.plan(true, target, text, language) ?: return CallDeclineOutcome.Failed
-        val known = conversations.cachedById(plan.conversationId)
-            ?: (conversations.getById(plan.conversationId) as? NetworkResult.Success)?.data
-        if (ledger.isSealed(plan.conversationId) || EndToEndRegime.isEndToEnd(known?.encryptionMode)) {
-            return sealedReply(plan, language, user, known)
+        val held = conversations.cachedById(plan.conversationId)
+        if (ledger.isSealed(plan.conversationId) || EndToEndRegime.isEndToEnd(modeOf(plan.conversationId, held))) {
+            // Sceller demande le correspondant : là seulement, la fiche entière et ses membres (#26658).
+            return sealedReply(plan, language, user, held ?: conversations.getById(plan.conversationId).getOrNull())
         }
         return try {
             messages.sendOptimistic(
@@ -127,6 +127,11 @@ class CallDeclineMessenger internal constructor(
             CallDeclineOutcome.Failed
         }
     }
+
+    /** Le mode de la ligne tenue ; sans ligne, ce seul fait se demande au serveur. */
+    private suspend fun modeOf(conversationId: String, held: ApiConversation?): String? =
+        if (held != null) held.encryptionMode
+        else conversations.fact(conversationId, ConversationFact.ENCRYPTION_MODE).getOrNull()?.encryptionMode
 
     private suspend fun directWith(peerId: String): String? {
         if (peerId.isBlank()) return null

@@ -8,6 +8,7 @@ import { mediaHubConversationKey } from './media-hub-cache';
 import type { ConversationsDeps } from './conversations';
 import type { ApiResult } from './http';
 import { decodeMessage } from './decode';
+import { readMessagePage } from './message-identity-refs';
 import { nextMessagesCursor, pageOfMessages, type MessagesPage, type MessagesPageParam } from './messages-pages';
 import type { Message } from './types';
 
@@ -89,11 +90,14 @@ export async function loadMediaHubPage(
     });
     return { ok: true, data: { ...page, messages: [...page.messages].reverse() } };
   }
-  const result = await params.transport.request<readonly Message[]>({
-    method: 'GET',
-    path: mediaHubPath({ conversationId: params.conversationId, kind: params.kind, term: params.term, before: params.before }),
-    ...(params.signal === undefined ? {} : { signal: params.signal }),
-  });
+  const result = await readMessagePage(params, (headers) =>
+    params.transport.request<readonly Message[]>({
+      method: 'GET',
+      path: mediaHubPath({ conversationId: params.conversationId, kind: params.kind, term: params.term, before: params.before }),
+      headers,
+      ...(params.signal === undefined ? {} : { signal: params.signal }),
+    }),
+  );
   if (!result.ok) return result;
   return {
     ok: true,

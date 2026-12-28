@@ -14,6 +14,7 @@ import { adminDate } from '@/lib/admin/interpret/time';
 import { applyGestureToPage } from '@/lib/admin/publication-gestures';
 import { useAdminAction } from '@/lib/admin/use-admin-action';
 import type { AdminDeps } from '@/lib/api/admin';
+import { unwrap } from '@/lib/api/client';
 import {
   ADMIN_PUBLICATIONS_BATCH_MAX,
   ADMIN_PUBLICATIONS_PAGE_SIZE,
@@ -111,11 +112,7 @@ export function AdminUserPublicationsSection({
 
   const page = useQuery({
     queryKey,
-    queryFn: async ({ signal }) => {
-      const result = await loadAdminUserPublications({ ...deps, userId, offset, signal });
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadAdminUserPublications({ ...deps, userId, offset, signal })),
     retry: false,
     placeholderData: keepPreviousData,
   });

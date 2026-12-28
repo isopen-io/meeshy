@@ -33,6 +33,37 @@ final class BubbleCarouselPrefetchPolicyTests: XCTestCase {
         }
     }
 
+    // MARK: - Une adresse par page (#26656)
+
+    private func served(_ type: String, thumbnailUrl: String? = "https://x/thumb.jpg", variants: [Int] = [640, 1080]) -> MessageAttachment {
+        MessageAttachment(id: "x", mimeType: type, fileUrl: "https://x/original", width: 4032, height: 3024,
+                          thumbnailUrl: thumbnailUrl, thumbHash: "hash",
+                          imageVariants: variants.map { MeeshyImageVariant(width: $0, height: $0, url: "https://x/\($0).webp", size: $0) })
+    }
+
+    private func pageAddresses(_ piece: MessageAttachment, onDevice: Set<String> = []) -> [String] {
+        BubbleCarouselView.imageSource(for: piece, containerWidth: 260, displayScale: 3, isOnDevice: onDevice.contains).addresses
+    }
+
+    func test_page_asksOneImage_atTheWidthOfTheCarousel() {
+        XCTAssertEqual(pageAddresses(served("image/jpeg")), ["https://x/1080.webp"])
+    }
+
+    /// La grille a déjà montré sa variante : la page s'ouvre dessus et n'attend que la sienne.
+    func test_page_opensOnTheImageTheGridShowed() {
+        XCTAssertEqual(pageAddresses(served("image/jpeg"), onDevice: ["https://x/640.webp"]),
+                       ["https://x/640.webp", "https://x/1080.webp"])
+        XCTAssertEqual(pageAddresses(served("image/jpeg"), onDevice: ["https://x/1080.webp"]), ["https://x/1080.webp"])
+    }
+
+    /// Le fichier d'une vidéo ne se précharge jamais dans le cache d'images ; un GIF garde l'original, le seul qui joue.
+    func test_page_ofAVideoOrAGIF_asksWhatItCanShow() {
+        XCTAssertEqual(pageAddresses(served("video/mp4", variants: [])), ["https://x/thumb.jpg"])
+        XCTAssertEqual(pageAddresses(served("video/mp4", thumbnailUrl: nil, variants: [])), [])
+        XCTAssertEqual(BubbleCarouselView.imageSource(for: served("image/gif"), containerWidth: 260, displayScale: 3,
+                                                      isOnDevice: { _ in false }).url, "https://x/original")
+    }
+
     // MARK: - Page courante, bornée
 
     /// Le bouton de fermeture lisait `items[max(0, min(i, count - 1))]` : avec un

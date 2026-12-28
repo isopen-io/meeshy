@@ -238,15 +238,16 @@ class FeedViewModelTest {
     }
 
     @Test
-    fun `pinPost delegates to repository and refreshes on success`() = runTest {
+    fun `pinPost delegates to repository and says so without reading the feed again`() = runTest {
         every { repository.feedStream(any(), any()) } returns flowOf(CacheResult.Empty)
         coEvery { repository.pinPost("p1") } returns NetworkResult.Success(Unit)
 
         val vm = viewModel()
         vm.pinPost("p1")
 
+        assertThat(vm.state.value.notice).isEqualTo(FeedNotice.PINNED)
         coVerify(exactly = 1) { repository.pinPost("p1") }
-        coVerify(exactly = 1) { repository.refresh() }
+        coVerify(exactly = 0) { repository.refresh() }
     }
 
     @Test

@@ -9,9 +9,9 @@ import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.conversation.conversationOrNull
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.model.ComposerLanguage
+import me.meeshy.sdk.model.ConversationFact
 import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.MeeshyUser
-import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.outbox.OutboxFlushWorker
 
 /** Ce qu'un envoi de réponse privée devient ; l'écran le traduit en feuille fermée, mots rendus ou refus dit. */
@@ -77,8 +77,8 @@ class StoryReplySender(
         val served = resolution.conversationOrNull ?: return null
         val cachedOnly = resolution is DirectConversationResolution.Found && resolution.fromCache
         if (!cachedOnly || !served.encryptionMode.isNullOrBlank()) return KnownMode(served.encryptionMode)
-        val fresh = (conversations.getById(conversationId) as? NetworkResult.Success)?.data ?: return null
-        conversations.rememberServed(fresh)
+        val fresh = conversations.fact(conversationId, ConversationFact.ENCRYPTION_MODE).getOrNull() ?: return null
+        conversations.rememberServedMode(conversationId, fresh.encryptionMode)
         return KnownMode(fresh.encryptionMode)
     }
 

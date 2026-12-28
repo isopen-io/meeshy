@@ -13,7 +13,7 @@ import type { KernelFolder } from '@/lib/kernel/kernel-wire';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { KernelFolderDoor } from './kernel-gate';
-import { KernelKeepList } from './kernel-keep-list';
+import { KernelKeepList, spokenIds } from './kernel-keep-list';
 import { INK_2, KernelNoticeView, KernelTextProvider, keptText, problemText, TextButton, useKernelText } from './kernel-parts';
 import { KernelThreshold, useKernelThreshold } from './kernel-threshold';
 import { KernelVaultAjar } from './kernel-vault-door';
@@ -46,7 +46,7 @@ export function KernelKeepSheet(props: KernelKeepSheetProps) {
   }, [session, owner, onClose]);
   return (
     <KernelTextProvider value={text}>
-      <Sheet title={text.say('kernel.keep.action')} closeLabel={text.say('kernel.close')} presentation="centered" bodyAs="div" describedBy={summaryId} onClose={onClose}>
+      <Sheet title={text.say('kernel.keep.action')} closeLabel={text.say('kernel.close')} presentation="centered" bodyAs="div" describedBy={spokenIds(summaryId, props.items.length, props.keptBefore?.length ?? 0)} onClose={onClose}>
         {session.account() !== owner ? null : <KeepingAll {...props} summaryId={summaryId} />}
       </Sheet>
     </KernelTextProvider>

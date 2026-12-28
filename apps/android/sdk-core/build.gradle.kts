@@ -97,4 +97,5 @@ dependencies {
     implementation(libs.retrofit)
     // Test-only: SceneAssetFetcherTest serves a media file over a local socket.
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.okhttp.tls)
 }

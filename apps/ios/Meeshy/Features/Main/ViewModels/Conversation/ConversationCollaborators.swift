@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MeeshySDK
 
@@ -27,6 +28,7 @@ struct ConversationCollaborators {
         persistence: MessagePersistenceActor,
         syncEngine: ConversationSyncEngineProviding,
         messageService: MessageServiceProviding,
+        messageSocket: any MessageSocketProviding = MessageSocketManager.shared,
         readReceipts: (any ConversationReadReceiptSenderProviding)? = nil,
         voiceConsent: (any VoiceConsentGateProviding)? = nil,
         cacheReader: (any ConversationCacheReaderProviding)? = nil,
@@ -36,7 +38,9 @@ struct ConversationCollaborators {
         regimeLedger: EndToEndRegimeLedger? = nil,
         encryptionService: (any ConversationEncryptionServiceProviding)? = nil
     ) {
-        self.readReceipts = readReceipts ?? ConversationReadReceiptSender(syncEngine: syncEngine)
+        self.readReceipts = readReceipts ?? ConversationReadReceiptSender(
+            syncEngine: syncEngine, unreadUpdates: messageSocket.unreadUpdated.eraseToAnyPublisher()
+        )
         self.voiceConsent = voiceConsent ?? VoiceConsentGate()
         self.voiceConsentRefresher = VoiceConsentRefresher(gate: self.voiceConsent)
         self.cacheReader = cacheReader ?? ConversationCacheReader()

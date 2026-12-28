@@ -47,6 +47,18 @@ const bench = keepSheetBench(mounter);
 const messageItem = (read: KeepRead, change: Partial<KernelKeptPreview> = {}): KernelKeepItem => ({ id: 'message:m-1', name: 'Awa', category: 'KEPT', message: { ...PREVIEW, ...change }, read });
 const messageSheet = (read: KeepRead, change?: Partial<KernelKeptPreview>) => bench(read, undefined, 'u:lea', [], 'fr', [], messageItem(read, change));
 type Sheet = Awaited<ReturnType<typeof messageSheet>>;
+/** Le Kernel tient déjà ce message. */
+const HOLDS_IT: Parameters<typeof bench>[1] = async ({ another }) => {
+  const maker = another();
+  await maker.create(CODE, 'alphanumeric');
+  await maker.library.add(frozenMessage().incoming);
+  await maker.leave();
+};
+const heldSheet = (read: KeepRead, more: readonly KernelKeepItem[] = []) => {
+  const item = messageItem(read);
+  return bench(item.read, HOLDS_IT, 'u:lea', more, 'fr', [], more.length === 0 ? item : undefined);
+};
+const MAYBE = { kind: 'warning', message: 'Impossible de vérifier si le message est gardé. Regarde dans ton Kernel.', retries: false };
 
 const text = () => kernelTextOf('fr');
 const pills = (s: Sheet) => s.seen.ends.map((end) => keepEndPill(end, text(), () => undefined)).map((pill) => ({ kind: pill.kind, message: pill.message, retries: pill.action !== undefined }));
@@ -207,16 +219,6 @@ describe('le brouillon d’un message ne survit pas à la sortie (#26055)', () =
 });
 
 describe('un message déjà dans le Kernel (#26055, #26489)', () => {
-  const HOLDS_IT: Parameters<typeof bench>[1] = async ({ another }) => {
-    const maker = another();
-    await maker.create(CODE, 'alphanumeric');
-    await maker.library.add(frozenMessage().incoming);
-    await maker.leave();
-  };
-  const heldSheet = (read: KeepRead, more: readonly KernelKeepItem[] = []) => {
-    const item = messageItem(read);
-    return bench(item.read, HOLDS_IT, 'u:lea', more, 'fr', [], more.length === 0 ? item : undefined);
-  };
   const media = (id: string, name: string, read: KeepRead): KernelKeepItem => ({ id, name, category: 'IMAGE', read });
 
   test('la feuille le dit, ne dit pas « gardé », et n’en ajoute pas', async () => {
@@ -313,6 +315,47 @@ describe('verrouillé pendant que la passerelle répond (#26055)', () => {
   });
 });
 
+describe('verrouillé avant de savoir s’il est déjà là (#26055, #26489)', () => {
+  test('pendant la recherche : on ne dit ni « gardé » ni « non gardé »', async () => {
+    const s = await heldSheet(async () => frozenMessage().incoming);
+    const { gateway, vault } = s.bench;
+    const list = { asked: false, go: (): void => undefined };
+    gateway.answer(ITEMS, () => {
+      const request = gateway.seen.at(-1)!;
+      const reply = gateway.respond(request);
+      if (!request.path.includes('KEPT')) return reply;
+      list.asked = true;
+      return new Promise((answer) => (list.go = () => answer(reply)));
+    });
+    await s.typeCode(CODE);
+    await s.until('la recherche partie', () => list.asked);
+    await mounter.unmountAll();
+    await act(async () => void (await vault.lock()));
+    list.go();
+    await s.until('la fin', () => s.seen.ends.length === 1);
+    expect([pills(s), gateway.items.size]).toEqual([[MAYBE], 1]);
+  });
+
+  test('entre la réponse « déjà » et sa lecture : pareil', async () => {
+    const s = await heldSheet(async () => frozenMessage().incoming);
+    const { vault, gateway } = s.bench;
+    const { add } = vault.library;
+    const answers: unknown[] = [];
+    Object.assign(vault.library, {
+      add: async (...given: Parameters<typeof add>) => {
+        answers.push(await add(...given));
+        void vault.lock();
+        return answers[0];
+      },
+    });
+    await s.typeCode(CODE);
+    await s.until('la fin', () => s.seen.closed > 0);
+    await mounter.unmountAll();
+    await act(() => settle(20));
+    expect([answers, pills(s), gateway.items.size]).toEqual([[{ kept: true, already: true }], [MAYBE], 1]);
+  });
+});
+
 describe('un envoi coupé se reprend, jamais deux copies (#26055)', () => {
   test('« Réessayer » dans la feuille repart du même élément', async () => {
     let reads = 0;
@@ -387,7 +430,7 @@ describe('les fichiers du message se lisent en mémoire, tous ou aucun (#26055)'
       requests.push([String(input), init?.cache]);
       return answer(String(input));
     }) as typeof fetch;
-    return { result: await itemOf(asked()).read(new AbortController().signal), requests };
+    return { result: await itemOf(asked(), kernelTextOf('fr')).read(new AbortController().signal), requests };
   };
   const pdf = (text: string): Response => new Response(new Blob([text], { type: 'application/pdf' }), { status: 200, headers: { 'content-type': 'application/pdf' } });
 
@@ -406,6 +449,6 @@ describe('les fichiers du message se lisent en mémoire, tous ou aucun (#26055)'
   });
 
   test('l’élément porte l’identifiant du message : le refaire reprend celui qui attend, jamais un second', () => {
-    expect(itemOf(asked())).toMatchObject({ id: 'message:m-1', category: 'KEPT', message: { author: 'Awa', excerpt: 'Deux fichiers', shape: 'several', pieces: 2 } });
+    expect(itemOf(asked(), kernelTextOf('fr'))).toMatchObject({ id: 'message:m-1', category: 'KEPT', message: { author: 'Awa', excerpt: 'Deux fichiers', shape: 'several', pieces: 2 } });
   });
 });

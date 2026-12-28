@@ -119,7 +119,7 @@ final class FocalMetaColumnSourceGuardTests: XCTestCase {
             .deletingLastPathComponent()   // .../MeeshyTests
             .deletingLastPathComponent()   // .../apps/ios
             .appendingPathComponent("Meeshy/Features/Focal/Row/\(fileName)")
-        return try String(contentsOf: url, encoding: .utf8)
+        return try AppSourceGuard.slimmedText(at: url)
     }
 
     /// **Les deux colonnes existent, et la seconde s'aligne en BAS.** C'est la
@@ -237,7 +237,7 @@ final class FocalMetaColumnWidthTests: XCTestCase {
             let source = try String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)
             XCTAssertFalse(source.contains("BubbleDeliveryCheck(status: status, isOffline: false"), name)
         }
-        let row = try String(contentsOf: root.appendingPathComponent("FocalRow.swift"), encoding: .utf8)
+        let row = try AppSourceGuard.slimmedText(at: root.appendingPathComponent("FocalRow.swift"))
         XCTAssertTrue(row.contains("isOffline: !NetworkMonitor.shared.isOnline"), "FocalRow doit relayer l'état réseau à la colonne")
     }
 }

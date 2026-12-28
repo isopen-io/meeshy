@@ -31,8 +31,9 @@ class PostCommentSettingsRepository @Inject constructor(
         return result
     }
 
+    /** Le seul réglage, jamais la ligne entière : rejouée sur une page lue entre-temps, elle y remettrait ses anciens compteurs. */
     private suspend fun fold(postId: String, disabled: Boolean) {
-        val row = posts.cachedPost(postId) ?: return
-        if (row.commentsDisabled != disabled) posts.applyPostUpdate(row.copy(commentsDisabled = disabled))
+        if (posts.cachedPost(postId) == null) return
+        posts.applyEngagement(postId) { row -> row.copy(commentsDisabled = disabled).takeUnless { it == row } }
     }
 }

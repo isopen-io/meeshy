@@ -263,11 +263,10 @@ specified.
   on iOS. Whether they can be multiplexed into one is an **open gateway
   question**; if the gateway allows it, Android multiplexes (one connection =
   half the radio cost).
-- **Transport is a *verified default*, not a locked decision.** iOS forces HTTP
-  long-polling because WebSocket proved unreliable *against the gateway from
-  iOS*. Phase 3 starts with a **WebSocket-vs-long-polling spike on Android**; if
-  WebSocket works, Android uses it (long-polling wakes the radio every ~25–30 s —
-  a real Doze/battery penalty). Until the spike, long-polling is the safe start.
+- **WebSocket first, long-polling as the fallback** (#26648, same law as iOS and
+  web): an opening refused, or unanswered after 6 s, starts the next one in
+  long-polling, which upgrades by itself where the network allows it. Law:
+  `SocketTransportOpening` (`:core:model`); wiring: `SocketTransportSteering`.
 - **Delivery doctrine — foreground socket / background FCM.** The socket is held
   **only while the app is foreground/visible**. When backgrounded, Android will
   kill a chat socket regardless, so delivery moves to **FCM high-priority data

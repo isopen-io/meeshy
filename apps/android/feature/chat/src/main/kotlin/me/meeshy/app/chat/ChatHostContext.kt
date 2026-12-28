@@ -92,6 +92,20 @@ internal class ChatSheetVisibility {
     var exportCardRequest by mutableStateOf<String?>(null)
 
     val openExportCard: (messageId: String) -> Unit = { exportCardRequest = it }
+
+    val isAnyOpen: Boolean
+        get() = settings || members || stats || info || media || appearance || encryption || securityVerification
+
+    fun closeAll() {
+        settings = false
+        members = false
+        stats = false
+        info = false
+        media = false
+        appearance = false
+        encryption = false
+        securityVerification = false
+    }
 }
 
 /**
@@ -286,7 +300,8 @@ internal class ChatHostActions(
     val openForwardPiece: (String, String) -> Unit,
     val pieceFailures: Flow<PieceFailure>,
     val onHubFileOpen: (String, ApiMessageAttachment) -> Unit,
-    val onFileAttachmentShare: (String, String?) -> Unit,
+    /** « Partager » de la feuille d'envoi (#25206) : le message, sa pièce, et la légende affichée qui part avec elle. */
+    val onFileAttachmentShare: (messageId: String, attachmentId: String?, caption: String?) -> Unit,
     val onReplyPreviewTap: (String) -> Unit,
     /** Le message et la langue à montrer ; `null` : l'original (#26314). */
     val showLanguage: (String, String?) -> Unit = { _, _ -> },

@@ -18,11 +18,13 @@ import me.meeshy.sdk.model.sync.SyncOwnership
 import me.meeshy.sdk.net.api.ConversationApi
 import me.meeshy.sdk.search.LocalSearchIndex
 import me.meeshy.sdk.sync.SyncAccountProvider
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import retrofit2.HttpException
 import retrofit2.Response
 
 @RunWith(RobolectricTestRunner::class)
@@ -59,6 +61,7 @@ class ConversationCacheSourceParallelTest {
         offsets: MutableList<Int> = mutableListOf(),
         failOffset: Int? = null,
         failures: IntArray = intArrayOf(0),
+        failure: () -> Exception = { IOException("page lost") },
         beforeReply: suspend (Int) -> Unit = {},
     ): ConversationApi {
         val all = (0 until total).map { ApiConversation(id = "c$it", title = "Conv $it") }
@@ -70,7 +73,7 @@ class ConversationCacheSourceParallelTest {
             val offset = firstArg<Int?>() ?: 0
             offsets += offset
             beforeReply(offset)
-            if (offset == failOffset && failures[0]-- > 0) throw IOException("page lost")
+            if (offset == failOffset && failures[0]-- > 0) throw failure()
             page(all, offset, secondArg<Int?>() ?: 30)
         }
         return api
@@ -122,6 +125,18 @@ class ConversationCacheSourceParallelTest {
         assertThat(ids).contains("c0")
         assertThat(ids).contains("c150")
         assertThat(ids).doesNotContain("c250")
+    }
+
+    @Test
+    fun `a page an absent gateway refuses is asked twice, not six times, and the list keeps its rows`() = runTest {
+        db.conversationDao().upsertAll(
+            listOf(me.meeshy.core.database.entity.ConversationEntity("keep", "{\"id\":\"keep\"}", 1L, 1L, 0)),
+        )
+        val offsets = mutableListOf<Int>()
+        val absent = { HttpException(Response.error<Unit>(503, "no available server".toResponseBody())) }
+        source(api(total = 300, offsets = offsets, failOffset = 200, failures = intArrayOf(99), failure = absent)).revalidate()
+        assertThat(offsets.count { it == 200 }).isEqualTo(2)
+        assertThat(db.conversationDao().allIds()).contains("keep")
     }
 
     @Test

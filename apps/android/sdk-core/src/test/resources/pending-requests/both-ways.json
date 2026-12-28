@@ -1,0 +1,84 @@
+{
+ "success": true,
+ "data": [
+  {
+   "id": "000000000000000000002000",
+   "senderId": "64c0000000000000000000aa",
+   "receiverId": "000000000000000000001000",
+   "message": null,
+   "status": "pending",
+   "respondedAt": null,
+   "createdAt": "2026-12-27T09:00:00.000Z",
+   "updatedAt": "2026-12-27T09:00:00.000Z",
+   "sender": {
+    "id": "64c0000000000000000000aa",
+    "username": "lecteur",
+    "displayName": "lecteur",
+    "avatar": null,
+    "isOnline": false,
+    "identityVersion": "709faf43a09ffcb7",
+    "firstName": null,
+    "lastName": null,
+    "contactName": null,
+    "lastActiveAt": null
+   },
+   "receiver": {
+    "id": "000000000000000000001000",
+    "username": "p0",
+    "displayName": "p0",
+    "avatar": null,
+    "isOnline": false,
+    "identityVersion": "89094b30ada4f919",
+    "firstName": null,
+    "lastName": null,
+    "contactName": null,
+    "lastActiveAt": null
+   },
+   "targetLevel": "CLOSE",
+   "remindedAt": null,
+   "remindCount": 0,
+   "nextRemindAt": "2026-12-28T09:00:00.000Z"
+  },
+  {
+   "id": "000000000000000000002001",
+   "senderId": "000000000000000000001001",
+   "receiverId": "64c0000000000000000000aa",
+   "message": null,
+   "status": "pending",
+   "respondedAt": null,
+   "createdAt": "2026-12-27T08:59:00.000Z",
+   "updatedAt": "2026-12-27T08:59:00.000Z",
+   "sender": {
+    "id": "000000000000000000001001",
+    "username": "p1",
+    "displayName": "p1",
+    "avatar": null,
+    "isOnline": false,
+    "identityVersion": "3ae6f028757a7f00",
+    "firstName": null,
+    "lastName": null,
+    "contactName": null,
+    "lastActiveAt": null
+   },
+   "receiver": {
+    "id": "64c0000000000000000000aa",
+    "username": "lecteur",
+    "displayName": "lecteur",
+    "avatar": null,
+    "isOnline": false,
+    "identityVersion": "709faf43a09ffcb7",
+    "firstName": null,
+    "lastName": null,
+    "contactName": null,
+    "lastActiveAt": null
+   },
+   "targetLevel": "CLOSE",
+   "remindedAt": null
+  }
+ ],
+ "pagination": {
+  "hasMore": true,
+  "nextCursor": "eyJ2IjoxLCJvIjoiY3JlYXRlZEF0OmRlc2M6ZGF0ZXxpZDpkZXNjOnN0cmluZyIsImsiOnsiY3JlYXRlZEF0IjoiMjAyNi0xMi0yN1QwODo1OTowMC4wMDBaIiwiaWQiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDIwMDEifX0",
+  "limit": 2
+ }
+}

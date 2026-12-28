@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
+import me.meeshy.core.kernel.keep.isPieceOnly
 import me.meeshy.core.kernel.kept.KernelKeptRefusal
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelIncoming
@@ -33,6 +34,9 @@ import me.meeshy.sdk.model.feedback.FeedbackToastKind
 /** Les mots d'une garde finie : ce qui a échoué, par son nom, le message, puis le geste qu'un toucher rend (« Gardé dans Images · Ouvrir »). */
 internal object KernelKeepCopy {
     fun withAction(message: String, action: String): String = "$message · $action"
+
+    /** Sans code, aucune feuille ne s'ouvre : le toast dit que le message n'est pas gardé avec sa pièce (#26551). */
+    fun sayingPieceOnly(message: String, pieceOnly: String): String = "$message. $pieceOnly"
 
     /**
      * Ce qui a échoué, au-dessus de la raison : les premiers noms, puis combien suivent. Un nom vient parfois d'une autre
@@ -112,10 +116,12 @@ class KernelKeepToasts @Inject constructor(
 
     override fun adding() = toasts.show(context.getString(R.string.kernel_keep_adding), FeedbackToastKind.INFO)
 
-    override fun kept(items: List<KernelIncoming>) {
-        val message = items.singleOrNull()
+    override fun kept(items: List<KernelIncoming>, withoutCode: Boolean) {
+        val done = items.singleOrNull()
             ?.let { context.getString(R.string.kernel_keep_done, context.getString(categoryTitleRes(it.category))) }
             ?: context.getString(R.string.kernel_keep_done_many, items.size)
+        val saysPieceOnly = withoutCode && items.any { it.isPieceOnly }
+        val message = if (saysPieceOnly) KernelKeepCopy.sayingPieceOnly(done, context.getString(R.string.kernel_kept_goes_pieceOnly)) else done
         toasts.show(
             KernelKeepCopy.withAction(message, context.getString(R.string.kernel_keep_open)),
             FeedbackToastKind.SUCCESS,
@@ -218,6 +224,9 @@ class KernelKeptToasts @Inject constructor(
         }
         if (retry == null) refuse(message) else offered.offer(again(context.getString(message)), forget, retry)
     }
+
+    override fun pollUnavailable(forget: () -> Unit, retry: () -> Unit) =
+        offered.offer(again(context.getString(R.string.kernel_kept_poll_unavailable)), forget, retry)
 
     override fun tooLarge() = refuse(R.string.kernel_kept_tooLarge)
 

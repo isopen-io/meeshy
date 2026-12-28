@@ -319,6 +319,9 @@ final class KernelBackgroundKeep {
         return .doubtful(parcel)
     }
 
+    /// Un message qui n'avait pas pu se lire, lu au nouvel essai : il prend le chemin d'un nouvel essai, sa conversation quittée ou non.
+    func resume(_ parcel: KernelKeptParcel) { retryMessage(parcel) }
+
     /// La feuille d'un nouvel essai s'est fermée sans avoir gardé : le doute reste entier, et se redit.
     func giveBack(_ parcel: KernelKeptParcel, to account: String?) {
         guard parcel.draft.mayBeKept else { return }

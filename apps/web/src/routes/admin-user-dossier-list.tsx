@@ -4,6 +4,7 @@ import { AdminResponsiveRows, type AdminColumn } from '@/components/admin/respon
 import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminSkeleton } from '@/components/admin/states';
 import type { AdminTarget } from '@/lib/admin/admin-routes';
 import { ADMIN_DOSSIER_PAGE_SIZE, type AdminDossierPage } from '@/lib/api/admin-user-dossier';
+import { ApiError, unwrap } from '@/lib/api/client';
 import type { ApiResult } from '@/lib/api/http';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { useOnline } from '@/lib/net/online';
@@ -18,20 +19,8 @@ import { AdminPager } from '@/components/admin/pager';
  * à 375 px. Un échec se DIT : un vide avalé se lirait comme « ce membre n'a rien ».
  */
 
-/** Un échec qui garde son STATUT : un 403 ne se dit pas comme une panne. */
-export class LectureRefusee extends Error {
-  readonly status: number;
-  constructor(message: string, status: number) {
-    super(message);
-    this.status = status;
-  }
-}
-
-export async function servi<T>(promesse: Promise<ApiResult<T>>): Promise<T> {
-  const resultat = await promesse;
-  if (!resultat.ok) throw new LectureRefusee(resultat.error, resultat.status);
-  return resultat.data;
-}
+/** Un échec garde son STATUT : un 403 ne se dit pas comme une panne. */
+export const servi = async <T,>(promesse: Promise<ApiResult<T>>): Promise<T> => unwrap(await promesse);
 
 type DossierQuery<T> = {
   readonly isPending: boolean;
@@ -54,7 +43,7 @@ export function DossierGate<T>({
   const online = useOnline();
   if (query.isPending) return <AdminSkeleton rows={rows} language={language} />;
   if (query.data !== undefined) return <>{children(query.data)}</>;
-  if (query.error instanceof LectureRefusee && query.error.status === 403) {
+  if (query.error instanceof ApiError && query.error.status === 403) {
     return <AdminDeniedInline language={language} message={translateAdmin(language, 'admin.dossier.restricted')} />;
   }
   return (

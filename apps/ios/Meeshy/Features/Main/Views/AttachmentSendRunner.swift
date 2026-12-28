@@ -271,7 +271,7 @@ final class AttachmentSendRunner: AttachmentSendRunning {
     ) async -> Bool {
         if withdrawn.contains(send.tempId) { return await settleWithdrawn(send, in: batch) }
         if !network.isOnline {
-            guard !send.carriesKernelPiece else { return await refuseKernelPieceOffline(send, in: batch) }
+            guard !send.carriesKernelPiece else { return await keepKernelPiece(send, in: batch, reason: KernelPieceCopy.onlineOnly) }
             if await outbox.enqueueOffline(send, mediaFiles: batch.mediaFiles) { return true }
             return await failUnqueued(send, in: batch, reason: Self.failureToast)
         }
@@ -358,7 +358,9 @@ final class AttachmentSendRunner: AttachmentSendRunning {
                 send, in: batch, reason: GuestAttachmentCopy.serverRefusal(refusal, kinds: batch.guestAllowedKinds)
             )
         }
-        if send.carriesKernelPiece { return await refuseKernelPieceOffline(send, in: batch) }
+        if send.carriesKernelPiece {
+            return await keepKernelPiece(send, in: batch, reason: KernelPieceCopy.unsentReason(error, isOnline: network.isOnline))
+        }
         if await outbox.requeueAfterOnlineFailure(send, mediaFiles: batch.mediaFiles) {
             Logger.messages.info("Group upload failed online — requeued to durable outbox \(send.tempId)")
             return true
@@ -369,11 +371,11 @@ final class AttachmentSendRunner: AttachmentSendRunning {
         )
     }
 
-    /// Une pièce du Kernel ne s'écrit jamais dans l'outbox durable (#22449) : sans réseau,
-    /// sa bulle échoue en le disant, et « Réessayer » la renvoie tant que le fil la tient (#26581).
-    private func refuseKernelPieceOffline(_ send: OutgoingMediaGroup, in batch: AttachmentSendBatch) async -> Bool {
-        if !network.isOnline { refusalToast = KernelPieceCopy.onlineOnly }
-        return await failUnqueued(send, in: batch, reason: KernelPieceCopy.onlineOnly)
+    /// Une pièce du Kernel ne s'écrit jamais dans l'outbox durable (#22449) : sa bulle échoue en disant
+    /// ce qui l'a arrêtée, et « Réessayer » la renvoie tant que le fil la tient (#26581).
+    private func keepKernelPiece(_ send: OutgoingMediaGroup, in batch: AttachmentSendBatch, reason: String?) async -> Bool {
+        if let reason { refusalToast = reason }
+        return await failUnqueued(send, in: batch, reason: reason ?? Self.failureToast)
     }
 
     /// Le texte part EN DERNIER, sur la bulle posée au tap ; sans texte, un lieu part seul.

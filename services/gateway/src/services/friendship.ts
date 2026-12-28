@@ -544,6 +544,58 @@ export function plusProchesDabord(ids: ReadonlyArray<string>, niveaux: ReadonlyM
     .map(({ id }) => id);
 }
 
+/** Les niveaux de `plancher` au Sang, du plus haut au plus bas : l'ordre dans lequel une lecture bornée descend. */
+const cransDepuisLeSang = (plancher: RelationLevel): readonly RelationLevel[] =>
+  RELATION_LEVELS.filter((niveau) => compareRelationLevel(niveau, plancher) >= 0).reverse();
+
+/** Les lignes de `sujet` dont les DEUX accords atteignent `cran`. */
+const lignesAuMoins = (sujet: string, cran: RelationLevel) => {
+  const admis = RELATION_LEVELS.filter((niveau) => compareRelationLevel(niveau, cran) >= 0);
+  return {
+    AND: [
+      { OR: [{ userLowId: sujet }, { userHighId: sujet }] },
+      { grantedByLow: { in: [...admis] } },
+      { grantedByHigh: { in: [...admis] } },
+    ],
+  };
+};
+
+/**
+ * Les LIGNES de `sujet`, pour qui les sert (« Mes cercles », #26659) : toutes, en une lecture, tant qu'elles tiennent
+ * dans `limit`. Au-delà, cette lecture a coupé au hasard : on relit alors cran par cran, du Sang à la Connaissance,
+ * chacun borné à `limit`, les plus récemment touchées d'abord. Une foule de Connaissances n'évince donc ni un Sang ni
+ * un Proche — la règle de {@link comptesAuMoins}, qui rend des comptes et non des lignes. Coupée, la liste va du plus
+ * proche au plus lointain et peut dépasser `limit` (une borne par cran) : l'appelant la rogne.
+ */
+export async function lignesPlusProchesDabord(
+  prisma: Pick<PrismaClient, 'userRelation'>,
+  sujet: string,
+  options: { readonly limit: number }
+): Promise<UserRelationRow[]> {
+  if (!sujet) return [];
+  const select = { ...LINK_SELECT, levelSince: true } as const;
+  const toutes: UserRelationRow[] = await prisma.userRelation.findMany({
+    where: { OR: [{ userLowId: sujet }, { userHighId: sujet }] },
+    select,
+    take: options.limit,
+  });
+  if (toutes.length < options.limit) return toutes;
+
+  const parCran: UserRelationRow[][] = await Promise.all(
+    cransDepuisLeSang('ACQUAINTANCE').map((cran) =>
+      prisma.userRelation.findMany({
+        where: lignesAuMoins(sujet, cran),
+        select,
+        orderBy: { updatedAt: 'desc' },
+        take: options.limit,
+      })
+    )
+  );
+  return [...new Map(parCran.flat().map((ligne) => [otherSide(ligne, sujet), ligne] as const)).values()].sort((a, b) =>
+    compareRelationLevel(grantedMinimum(b), grantedMinimum(a))
+  );
+}
+
 /**
  * Les comptes liés à `sujet` par un niveau effectif d'AU MOINS `plancher`, du plus
  * proche au plus lointain — l'énumérateur des éventails d'entourage (#13929).
@@ -565,19 +617,11 @@ export async function comptesAuMoins(
   options: { readonly limit: number }
 ): Promise<CompteLie[]> {
   if (!sujet || compareRelationLevel(plancher, 'ACQUAINTANCE') < 0) return [];
-  const crans = RELATION_LEVELS.filter((niveau) => compareRelationLevel(niveau, plancher) >= 0).reverse();
 
   const lus = new Set<string>();
-  for (const cran of crans) {
-    const admis = RELATION_LEVELS.filter((niveau) => compareRelationLevel(niveau, cran) >= 0);
+  for (const cran of cransDepuisLeSang(plancher)) {
     const lignes = await prisma.userRelation.findMany({
-      where: {
-        AND: [
-          { OR: [{ userLowId: sujet }, { userHighId: sujet }] },
-          { grantedByLow: { in: [...admis] } },
-          { grantedByHigh: { in: [...admis] } },
-        ],
-      },
+      where: lignesAuMoins(sujet, cran),
       select: { userLowId: true, userHighId: true },
       orderBy: { updatedAt: 'desc' },
       take: options.limit,

@@ -35,6 +35,18 @@ class SheetReturnTest {
         assertThat(memory.onStackChanged(listOf(home, post), listOf(home))).isEqualTo("profile/u1/posts")
     }
 
+    /** #26637 — une notification a ramené à la conversation : la feuille ouverte depuis elle ne revient pas la couvrir. */
+    @Test
+    fun `a conversation returned to by a notification keeps its message in sight`() {
+        val memory = SheetReturnMemory()
+        val kept = posts.copy(destinationId = 42)
+        memory.decide(listOf(home, kept), listOf(home, post))
+
+        val decision = memory.decide(listOf(home, post), listOf(home), reopens = false)
+
+        assertThat(decision).isEqualTo(SheetReturnDecision(reopen = null, forget = listOf(42)))
+    }
+
     @Test
     fun `a sheet simply closed does not come back`() {
         val memory = SheetReturnMemory()

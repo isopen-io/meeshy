@@ -10,6 +10,7 @@ import { AdminEmptyState, AdminErrorState, AdminSkeleton } from '@/components/ad
 import { BRAND, INK2 } from '@/components/admin/tone';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import type { AdminDeps } from '@/lib/api/admin';
+import { unwrap } from '@/lib/api/client';
 import type { AdminUserDetail } from '@/lib/api/admin-user-detail';
 import {
   adminProfileImageCandidatesQueryKey,
@@ -116,11 +117,7 @@ export function AdminUserImageSheet({
 
   const candidates = useQuery({
     queryKey: adminProfileImageCandidatesQueryKey(membre.id),
-    queryFn: async ({ signal }) => {
-      const resultat = await loadAdminProfileImageCandidates({ ...deps, userId: membre.id, offset: 0, signal });
-      if (!resultat.ok) throw new Error(resultat.error);
-      return resultat.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadAdminProfileImageCandidates({ ...deps, userId: membre.id, offset: 0, signal })),
     retry: false,
   });
 

@@ -1,9 +1,13 @@
-import { expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
+
+import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 
 import { exportedFile } from './kernel-export';
 import type { KernelEntry } from './kernel-library';
 
-const typeOf = (mimeType: string): string => exportedFile({ manifest: { name: 'f', mimeType, addedAtMs: 0 } } as KernelEntry, new Blob(['x'])).type;
+beforeAll(async () => void (await loadKernelCatalog('fr')));
+
+const typeOf = (mimeType: string): string => exportedFile({ manifest: { name: 'f', mimeType, addedAtMs: 0 } } as KernelEntry, new Blob(['x']), kernelTextOf('fr')).type;
 
 test('un document de bureau garde son type', () => {
   const kept = [

@@ -8,15 +8,13 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.transformLatest
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CachePolicy
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.cache.SystemCacheClock
+import me.meeshy.sdk.identity.SurfaceIdentities
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.FeedGeneration
 import me.meeshy.sdk.model.FeedMergeLaws
@@ -25,6 +23,7 @@ import me.meeshy.sdk.model.PostReactionSyncLaw
 import me.meeshy.sdk.model.SocketPostReactionSyncData
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.ApiPostTranslationEntry
+import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.DiscoverabilityPrecision
 import me.meeshy.sdk.model.PostEditDraft
 import me.meeshy.sdk.model.PostMentionInput
@@ -86,6 +85,8 @@ class PostRepository @Inject constructor(
     private val fence: AccountFence? = null,
     private val feedDisk: FeedDiskCache = FeedDiskCache.NONE,
     private val readerEvents: ReaderEvents? = null,
+    /** #26651 — chaque page du fil et des commentaires annonce ses identités réduites, puis les complète avant d'être lue. */
+    private val identities: SurfaceIdentities = SurfaceIdentities.None,
 ) : PerAccountCache {
     private val _feedCache = MutableStateFlow<List<ApiPost>?>(null)
     private val _feedSyncedAt = MutableStateFlow<Long?>(null)
@@ -94,6 +95,9 @@ class PostRepository @Inject constructor(
 
     /** Une page demandee avant un tirer-pour-rafraichir est ignoree a son retour : elle suivait une liste qui n'existe plus. */
     private val generation = FeedGeneration()
+
+    /** Ce qui se corrige pendant une lecture du fil se rejoue sur la page servie : jamais une seconde lecture (#26655). */
+    private val corrections = FeedCorrections()
     private val detailMemo = PostDetailMemo()
 
     // Cursor pagination state (port of FeedViewModel.nextCursor / hasMore).
@@ -128,38 +132,16 @@ class PostRepository @Inject constructor(
 
     /**
      * Cache-first feed stream (ARCHITECTURE.md §4). An in-memory L1 cache serves
-     * stale data immediately; background revalidation is triggered on staleness.
+     * stale data immediately; background revalidation is triggered on staleness, never
+     * by a local correction of the rows ([feedStreamOf], #26655).
      */
     fun feedStream(
         policy: CachePolicy = CachePolicy.Feed,
         onSyncError: (Throwable) -> Unit = {},
     ): Flow<CacheResult<List<ApiPost>>> = flow {
         restoreFromDisk()
-        emitAll(cacheFirstFeed(policy, onSyncError))
+        emitAll(feedStreamOf(_feedCache, _feedSyncedAt, policy, clock) { revalidateFeed(onError = onSyncError) })
     }
-
-    private fun cacheFirstFeed(policy: CachePolicy, onSyncError: (Throwable) -> Unit): Flow<CacheResult<List<ApiPost>>> =
-        combine(_feedCache, _feedSyncedAt) { data, syncedAt -> data to syncedAt }
-            .distinctUntilChanged()
-            .transformLatest { (data, syncedAt) ->
-                if (data == null) {
-                    emit(CacheResult.Empty)
-                    revalidateFeed(onError = onSyncError)
-                    return@transformLatest
-                }
-                val age = syncedAt?.let { clock.nowMillis() - it } ?: Long.MAX_VALUE
-                when {
-                    age <= policy.freshForMillis -> emit(CacheResult.Fresh(data, age))
-                    age <= policy.keepForMillis -> {
-                        emit(CacheResult.Stale(data, age))
-                        revalidateFeed(onError = onSyncError)
-                    }
-                    else -> {
-                        emit(CacheResult.Syncing(data))
-                        revalidateFeed(onError = onSyncError)
-                    }
-                }
-            }
 
     /** Le fil gardé sur le disque et son âge, lus AVANT que le flux ne s'abonne : sa première valeur les porte déjà (#14263). */
     private suspend fun restoreFromDisk() {
@@ -202,7 +184,7 @@ class PostRepository @Inject constructor(
      */
     suspend fun toggleLike(postId: String): Boolean {
         val ticket = fence?.currentTicket()
-        val before = rewriteRow(ticket, postId) {
+        val before = rewriteRow(ticket, postId, ::carriedLike) {
             val wasLiked = it.isLikedByMe == true
             it.copy(isLikedByMe = !wasLiked, likeCount = adjustedCount(it.likeCount, wasLiked))
         }.orClosed() ?: return false
@@ -258,7 +240,7 @@ class PostRepository @Inject constructor(
      * outbox mutation, and mirrors the feed cache when the post sits there and differs.
      */
     suspend fun setLiked(postId: String, liked: Boolean) {
-        val flipped = rewriteRow(fence?.currentTicket(), postId) { likeRow(it, liked) }?.before
+        val flipped = rewriteRow(fence?.currentTicket(), postId, ::carriedLike) { likeRow(it, liked) }?.before
         val mutation = OutboxMutation(
             kind = if (liked) OutboxKind.LIKE_POST else OutboxKind.UNLIKE_POST,
             lane = OutboxLanes.SOCIAL,
@@ -271,7 +253,7 @@ class PostRepository @Inject constructor(
 
     /** The bookmark analogue of [setLiked]. */
     suspend fun setBookmarked(postId: String, bookmarked: Boolean) {
-        val flipped = rewriteRow(fence?.currentTicket(), postId) { bookmarkRow(it, bookmarked) }?.before
+        val flipped = rewriteRow(fence?.currentTicket(), postId, ::carriedBookmark) { bookmarkRow(it, bookmarked) }?.before
         val mutation = OutboxMutation(
             kind = if (bookmarked) OutboxKind.BOOKMARK_POST else OutboxKind.UNBOOKMARK_POST,
             lane = OutboxLanes.SOCIAL,
@@ -298,7 +280,7 @@ class PostRepository @Inject constructor(
     suspend fun rollbackLike(postId: String, liked: Boolean, cmid: String? = null, reason: String? = null) {
         val refusal = likeFlips.take(postId, cmid, liked)?.takeUnless { it.overridden } ?: return
         val flip = refusal.trace
-        rewriteRow(fence?.currentTicket(), postId) {
+        rewriteRow(fence?.currentTicket(), postId, ::carriedLike) {
             when {
                 (it.isLikedByMe == true) != flip.state -> null
                 (it.likeCount ?: 0) == flip.count -> likeRow(it, flip.revertTo)
@@ -318,17 +300,30 @@ class PostRepository @Inject constructor(
      * Réécrit la ligne [postId] du fil, lue et remplacée dans UN SEUL `update {}` (aucune mise à jour concurrente perdue,
      * quel que soit le fil d'exécution), sous le compte de [ticket] (celui du geste). `null` : compte fermé, rien n'a été
      * écrit ; sinon la ligne AVANT réécriture, `null` dedans si la ligne est absente ou [transform] sans effet.
+     *
+     * [carry] reporte l'état écrit sur la ligne servie par une lecture du fil déjà en vol, composée avant ce geste ; `null` :
+     * l'écriture est un écart, pas un état, et ne se rejoue pas ([FeedCorrections]).
      */
-    private suspend fun rewriteRow(ticket: AccountTicket?, postId: String, transform: (ApiPost) -> ApiPost?): RowRewrite? =
+    private suspend fun rewriteRow(
+        ticket: AccountTicket?,
+        postId: String,
+        carry: ((served: ApiPost, written: ApiPost) -> ApiPost?)? = null,
+        transform: (ApiPost) -> ApiPost?,
+    ): RowRewrite? =
         fence.commitOrWrite(ticket) {
             var before: ApiPost? = null
+            var written: ApiPost? = null
             _feedCache.update { rows ->
                 before = null
+                written = null
                 val index = rows?.indexOfFirst { it.id == postId } ?: -1
                 val row = rows?.getOrNull(index)
                 val next = row?.let(transform)
                 if (rows == null || row == null || next == null) rows
-                else rows.toMutableList().also { it[index] = next }.also { before = row }
+                else rows.toMutableList().also { it[index] = next }.also { before = row; written = next }
+            }
+            written?.let { row ->
+                if (carry != null) corrections.record { rows -> rows.foldingRow(postId) { served -> carry(served, row) } }
             }
             RowRewrite(before)
         }
@@ -346,7 +341,7 @@ class PostRepository @Inject constructor(
      */
     suspend fun toggleBookmark(postId: String): Boolean {
         val ticket = fence?.currentTicket()
-        val before = rewriteRow(ticket, postId) {
+        val before = rewriteRow(ticket, postId, ::carriedBookmark) {
             val wasBookmarked = it.isBookmarkedByMe == true
             it.copy(isBookmarkedByMe = !wasBookmarked, bookmarkCount = adjustedCount(it.bookmarkCount, wasBookmarked))
         }.orClosed() ?: return false
@@ -379,7 +374,7 @@ class PostRepository @Inject constructor(
     suspend fun rollbackBookmark(postId: String, bookmarked: Boolean, cmid: String? = null, reason: String? = null) {
         val refusal = bookmarkFlips.take(postId, cmid, bookmarked)?.takeUnless { it.overridden } ?: return
         val flip = refusal.trace
-        rewriteRow(fence?.currentTicket(), postId) {
+        rewriteRow(fence?.currentTicket(), postId, ::carriedBookmark) {
             when {
                 (it.isBookmarkedByMe == true) != flip.state -> null
                 (it.bookmarkCount ?: 0) == flip.count -> bookmarkRow(it, flip.revertTo)
@@ -396,7 +391,7 @@ class PostRepository @Inject constructor(
         if (_feedCache.value == null) return false
         val ticket = fence?.currentTicket()
         val token = generation.current()
-        return when (val result = rawApiCall { postApi.getFeed(cursor, FEED_PAGE_SIZE) }) {
+        return when (val result = rawApiCall { identities.posts { postApi.getFeed(cursor, FEED_PAGE_SIZE) } }) {
             is NetworkResult.Success -> {
                 val response = result.data
                 val page = response.data
@@ -418,8 +413,9 @@ class PostRepository @Inject constructor(
 
     private suspend fun revalidateFeed(preserveLoadedPages: Boolean = true, onError: (Throwable) -> Unit = {}) {
         val ticket = fence?.currentTicket()
+        val reading = corrections.opened()
         try {
-            when (val result = rawApiCall { postApi.getFeed(null, FEED_PAGE_SIZE) }) {
+            when (val result = rawApiCall { identities.posts { postApi.getFeed(null, FEED_PAGE_SIZE) } }) {
                 is NetworkResult.Success -> {
                     val response = result.data
                     val page = response.data
@@ -430,12 +426,15 @@ class PostRepository @Inject constructor(
                     val pendingLikes = outboxRepository.pendingLikeStates()
                     var kept: List<ApiPost> = page
                     val committed = fence.commitOrWrite(ticket) {
-                        val revalidated = FeedMergeLaws.revalidated(page, _feedCache.value.orEmpty(), pendingLikes, preserveLoadedPages)
-                        kept = revalidated.posts
-                        _feedCache.value = kept
-                        page.filter { it.id !in pendingLikes }.forEach { likeFlips.forgetPost(it.id); bookmarkFlips.forgetPost(it.id) }
+                        var keepsDeeperCursor = false
+                        _feedCache.update { existing ->
+                            val revalidated = FeedMergeLaws.revalidated(page, existing.orEmpty(), pendingLikes, preserveLoadedPages)
+                            keepsDeeperCursor = revalidated.keepsDeeperCursor
+                            corrections.replayedOn(revalidated.posts, reading).also { kept = it }
+                        }
+                        forgetServedGestures(page.filter { it.id !in pendingLikes }, kept)
                         _feedSyncedAt.value = clock.nowMillis()
-                        if (!revalidated.keepsDeeperCursor) {
+                        if (!keepsDeeperCursor) {
                             feedCursor = response.pagination?.nextCursor
                             _feedHasMore.value = response.pagination?.hasMore ?: false
                         }
@@ -448,6 +447,22 @@ class PostRepository @Inject constructor(
             throw e
         } catch (e: Throwable) {
             onError(e)
+        } finally {
+            corrections.closed(reading)
+        }
+    }
+
+    /**
+     * Une ligne montrée telle que servie n'a plus de geste à défaire ; celle qui garde un geste fait pendant la lecture
+     * ([carriedLike], [carriedBookmark]) garde aussi sa trace, sans quoi un refus laisserait allumé un cœur que le serveur
+     * n'a jamais eu.
+     */
+    private fun forgetServedGestures(served: List<ApiPost>, shown: List<ApiPost>) {
+        val rows = shown.associateBy { it.id }
+        served.forEach { post ->
+            val row = rows[post.id] ?: post
+            if (carriedLike(post, row) == null) likeFlips.forgetPost(post.id)
+            if (carriedBookmark(post, row) == null) bookmarkFlips.forgetPost(post.id)
         }
     }
 
@@ -464,7 +479,7 @@ class PostRepository @Inject constructor(
     }
 
     suspend fun getFeed(cursor: String? = null, limit: Int = 20): NetworkResult<List<ApiPost>> =
-        apiCall { postApi.getFeed(cursor, limit) }
+        apiCall { identities.posts { postApi.getFeed(cursor, limit) } }
 
     /**
      * A single cursor page of the vertical reel thread (`GET /posts/feed/reels`),
@@ -482,7 +497,7 @@ class PostRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = REELS_PAGE_SIZE,
     ): NetworkResult<PostPage> =
-        foldPostPage(rawApiCall { postApi.getReels(seed, cursor, limit) })
+        foldPostPage(rawApiCall { identities.posts { postApi.getReels(seed, cursor, limit) } })
 
     suspend fun create(
         content: String? = null,
@@ -609,7 +624,7 @@ class PostRepository @Inject constructor(
         apiCall { postApi.removeBookmark(postId) }
 
     suspend fun getBookmarks(cursor: String? = null, limit: Int = 20): NetworkResult<List<ApiPost>> =
-        apiCall { postApi.getBookmarks(cursor, limit) }
+        apiCall { identities.posts { postApi.getBookmarks(cursor, limit) } }
 
     /**
      * A single cursor page of the signed-in user's bookmarked posts, carrying the
@@ -622,7 +637,7 @@ class PostRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = BOOKMARKS_PAGE_SIZE,
     ): NetworkResult<PostPage> =
-        foldPostPage(rawApiCall { postApi.getBookmarks(cursor, limit) })
+        foldPostPage(rawApiCall { identities.posts { postApi.getBookmarks(cursor, limit) } })
 
     /**
      * A single cursor page of the given user's authored posts (`GET /posts/user/:id`),
@@ -637,7 +652,7 @@ class PostRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = USER_POSTS_PAGE_SIZE,
     ): NetworkResult<PostPage> =
-        foldPostPage(rawApiCall { postApi.getUserPosts(userId, cursor, limit) })
+        foldPostPage(rawApiCall { identities.posts { postApi.getUserPosts(userId, cursor, limit) } })
 
     /**
      * #16879 — une page des publications d'une communauté, avec son curseur, par la portée canonique
@@ -648,7 +663,9 @@ class PostRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = USER_POSTS_PAGE_SIZE,
     ): NetworkResult<PostPage> =
-        foldPostPage(rawApiCall { postApi.getCommunityFeed(communityId = communityId, cursor = cursor, limit = limit) })
+        foldPostPage(
+            rawApiCall { identities.posts { postApi.getCommunityFeed(communityId = communityId, cursor = cursor, limit = limit) } },
+        )
 
     /**
      * A single cursor page of posts near ([lat], [lng]) within [radiusKm]
@@ -664,13 +681,26 @@ class PostRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = NEARBY_PAGE_SIZE,
     ): NetworkResult<PostPage> =
-        foldPostPage(rawApiCall { postApi.getNearby(lat = lat, lng = lng, radiusKm = radiusKm, cursor = cursor, limit = limit) })
+        foldPostPage(
+            rawApiCall {
+                identities.posts { postApi.getNearby(lat = lat, lng = lng, radiusKm = radiusKm, cursor = cursor, limit = limit) }
+            },
+        )
 
-    suspend fun pinPost(postId: String): NetworkResult<Unit> =
-        apiCall { postApi.pin(postId) }
+    /** Épingle le post, puis le dit sur la ligne du fil gardé (mémoire et disque) sans relire le serveur (#26655). */
+    suspend fun pinPost(postId: String): NetworkResult<Unit> = settingPinned(postId, pinned = true) { postApi.pin(postId) }
 
-    suspend fun unpinPost(postId: String): NetworkResult<Unit> =
-        apiCall { postApi.unpin(postId) }
+    /** Le pendant de [pinPost]. */
+    suspend fun unpinPost(postId: String): NetworkResult<Unit> = settingPinned(postId, pinned = false) { postApi.unpin(postId) }
+
+    private suspend fun settingPinned(postId: String, pinned: Boolean, send: suspend () -> ApiResponse<Unit>): NetworkResult<Unit> {
+        val ticket = fence?.currentTicket()
+        return apiCall(send).also { result ->
+            if (result is NetworkResult.Success) correctFeed(ticket) { rows ->
+                rows.foldingRow(postId) { row -> row.copy(isPinned = pinned).takeIf { it != row } }
+            }
+        }
+    }
 
     suspend fun share(postId: String): NetworkResult<Unit> =
         apiCall { postApi.share(postId) }
@@ -689,9 +719,7 @@ class PostRepository @Inject constructor(
         val ticket = fence?.currentTicket()
         val request = RepostPostRequest(content = content, isQuote = isQuote, targetType = targetType?.name)
         return apiCall { postApi.repost(postId, request, clientMutationId) }.also { result ->
-            if (result is NetworkResult.Success && !result.data.belongsToTray()) correctFeed(ticket) { rows ->
-                if (rows.any { it.id == result.data.id }) rows else listOf(result.data) + rows
-            }
+            if (result is NetworkResult.Success && !result.data.belongsToTray()) correctFeed(ticket) { it.headedBy(result.data) }
         }
     }
 
@@ -732,14 +760,9 @@ class PostRepository @Inject constructor(
 
     /** Remplace dans le fil la ligne [postId] COURANTE par [merge] de cette ligne ; `false` : ligne absente ou fusion sans effet. */
     private fun foldIntoCache(postId: String, merge: (ApiPost) -> ApiPost?): Boolean {
+        corrections.record { rows -> rows.foldingRow(postId, merge) }
         var changed = false
-        _feedCache.update { rows ->
-            changed = false
-            val index = rows?.indexOfFirst { it.id == postId } ?: -1
-            val merged = rows?.getOrNull(index)?.let(merge)
-            if (rows == null || merged == null) rows
-            else rows.toMutableList().also { it[index] = merged; changed = true }
-        }
+        _feedCache.update { rows -> rows?.foldingRow(postId, merge).also { changed = it !== rows } }
         return changed
     }
 
@@ -783,15 +806,14 @@ class PostRepository @Inject constructor(
     } ?: false
 
     /**
-     * A post this device published through the outbox (#13417) joins the head of the feed
-     * cache at once, without waiting for a revalidation; a post the cache already holds (the
+     * A post this device published through the outbox (#13417) joins the head of the feed it
+     * keeps, in memory and on disk, without another reading; a post the feed already holds (the
      * `post:created` echo got there first) is left as it is. Inert before the feed's first
-     * sync: that sync brings the post itself.
+     * sync: that sync brings the post itself. Written under the account whose queue sent it
+     * ([correctFeed]): never into the feed of the account signed in since.
      */
-    fun adoptPublished(post: ApiPost) {
-        _feedCache.update { cached ->
-            if (cached == null || cached.any { it.id == post.id }) cached else listOf(post) + cached
-        }
+    suspend fun adoptPublished(post: ApiPost) {
+        correctFeed(fence?.currentTicket()) { it.headedBy(post) }
     }
 
     /**
@@ -837,6 +859,7 @@ class PostRepository @Inject constructor(
         restoreFromDisk()
         var corrected: List<ApiPost>? = null
         fence.commitOrWrite(ticket) {
+            corrections.record(transform)
             _feedCache.update { rows -> rows?.let(transform).also { corrected = it.takeIf { next -> next !== rows } } }
         }
         val rows = corrected ?: return false
@@ -871,21 +894,21 @@ class PostRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = 20,
     ): NetworkResult<List<ApiPost>> =
-        apiCall { postApi.getUserPosts(userId, cursor, limit) }
+        apiCall { identities.posts { postApi.getUserPosts(userId, cursor, limit) } }
 
     suspend fun getCommunityPosts(
         communityId: String,
         cursor: String? = null,
         limit: Int = 20,
     ): NetworkResult<List<ApiPost>> =
-        apiCall { postApi.getCommunityPosts(communityId, cursor, limit) }
+        apiCall { identities.posts { postApi.getCommunityPosts(communityId, cursor, limit) } }
 
     suspend fun getComments(
         postId: String,
         cursor: String? = null,
         limit: Int = 20,
     ): NetworkResult<List<ApiPostComment>> =
-        apiCall { postApi.getComments(postId, cursor, limit) }
+        apiCall { identities.comments { postApi.getComments(postId, cursor, limit) } }
 
     /**
      * Une page du fil de commentaires avec sa pagination telle que SERVIE — le seul curseur que la passerelle reconnaisse
@@ -896,7 +919,7 @@ class PostRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = 20,
     ): NetworkResult<PagedResult<List<ApiPostComment>>> =
-        pagedApiCall { postApi.getComments(postId, cursor, limit, REPLIES_PREVIEW_SIZE) }
+        pagedApiCall { identities.comments { postApi.getComments(postId, cursor, limit, REPLIES_PREVIEW_SIZE) } }
 
     suspend fun addComment(
         postId: String,
@@ -1028,7 +1051,7 @@ class PostRepository @Inject constructor(
         cursor: String? = null,
         limit: Int = 20,
     ): NetworkResult<PagedResult<List<ApiPostComment>>> =
-        pagedApiCall { postApi.getCommentReplies(postId, commentId, cursor, limit) }
+        pagedApiCall { identities.comments { postApi.getCommentReplies(postId, commentId, cursor, limit) } }
 
     suspend fun likeComment(postId: String, commentId: String): NetworkResult<Unit> =
         apiCall { postApi.likeComment(postId, commentId) }

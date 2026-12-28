@@ -12,6 +12,7 @@ import { translateSceneExport } from '@/lib/i18n-scene-export-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { readingModeScopeOf } from '@/lib/reading-mode/scope';
 import { layerMotion } from '@/lib/view/dialog-exit';
+import { MEDIA_ACTIONS, PUBLICATION_ACTIONS } from '@/lib/view/media-actions';
 import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 import { href, navigate } from '@/routes/route-table';
 
@@ -143,11 +144,11 @@ export function PostMenuPanel(props: PostMenuPanelProps) {
         case 'translate':
           return { id, label: translate(language, 'message.menu.translate'), icon: <Glyph name="translate" size={16} />, run: () => openTranslationSheet(postId) };
         case 'share':
-          return { id, label: translate(language, 'feed.post.action.share'), icon: <GlyphSvg glyph={FEED_GLYPHS.paperPlaneTilt} size={16} />, run: () => onShare?.(postId) };
+          return { id, label: translate(language, PUBLICATION_ACTIONS.send), icon: <GlyphSvg glyph={FEED_GLYPHS.paperPlaneTilt} size={16} />, run: () => onShare?.(postId) };
         case 'saveMedia':
-          return { id, label: translateSceneExport(language, 'sceneExport.menu.save'), icon: <GlyphSvg glyph={THREAD_MENU_GLYPHS.downloadSimple} size={16} />, run: saveScene };
+          return { id, label: translateSceneExport(language, PUBLICATION_ACTIONS.save), icon: <GlyphSvg glyph={THREAD_MENU_GLYPHS.downloadSimple} size={16} />, run: saveScene };
         case 'imager':
-          return { id, label: translateSceneExport(language, 'sceneExport.menu.imager'), icon: <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={16} />, run: image };
+          return { id, label: translate(language, MEDIA_ACTIONS.imager.labelKey), icon: <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={16} />, run: image };
         case 'save':
           return {
             id,

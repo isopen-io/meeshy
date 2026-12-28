@@ -184,14 +184,25 @@ final class MediaSaveCoordinator: ObservableObject {
     ///
     /// Le même message, dont la garde précédente n'a pas eu de réponse, repart avec SON brouillon : il ne se garde pas deux fois.
     func keepInKernel(messageId: String, keeper: KernelBackgroundKeep = .shared,
-                      preparing prepare: (any MediaSaveSourceResolving) async -> KernelKeptPreparation) async {
+                      preparing prepare: @escaping @MainActor (any MediaSaveSourceResolving) async -> KernelKeptPreparation) async {
         await keepWhole(messageId, subject: .message, owner: account(), keeper: keeper, preparing: prepare)
     }
 
     /// Un message, ou le lien d'une publication ou d'une communauté, pour `owner`, le compte du geste.
-    private func keepWhole(_ messageId: String, subject: KernelKeptParcel.Subject, owner: String?, keeper: KernelBackgroundKeep,
-                           preparing prepare: (any MediaSaveSourceResolving) async -> KernelKeptPreparation) async {
-        guard !isProcessing, kernelBatch == nil else { return }
+    /// `unread` : ce que le toast disait quand « Réessayer » a été touché.
+    private func keepWhole(_ messageId: String, subject: KernelKeptParcel.Subject, owner: String?, keeper: KernelBackgroundKeep, unread: String? = nil,
+                           preparing prepare: @escaping @MainActor (any MediaSaveSourceResolving) async -> KernelKeptPreparation) async {
+        func offerRetry(_ reason: String) {
+            keeper.announcer.stopped(reason) { [self] in
+                guard let owner, isUnder(owner) else { return }
+                Task { await keepWhole(messageId, subject: subject, owner: owner, keeper: keeper, unread: reason, preparing: prepare) }
+            }
+        }
+        guard !isProcessing, kernelBatch == nil else {
+            // Le toucher a fermé le toast : sans un autre, la relecture se perdrait en silence.
+            if let unread { offerRetry(unread) }
+            return
+        }
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
@@ -201,8 +212,12 @@ final class MediaSaveCoordinator: ObservableObject {
         case .none: break
         }
         switch await prepare(resolver) {
-        case .ready(let parcel): await routeKernelBatch(KernelKeepBatch(items: [], message: parcel, owner: owner))
+        case .ready(let parcel):
+            let batch = KernelKeepBatch(items: [], message: parcel, owner: owner)
+            guard unread != nil else { return await routeKernelBatch(batch) }
+            if isStillMine(batch) { keeper.resume(parcel) }
         case .refused(let reason): lastOutcome = .failed(reason)
+        case .unread(let reason): offerRetry(reason)
         }
     }
 
