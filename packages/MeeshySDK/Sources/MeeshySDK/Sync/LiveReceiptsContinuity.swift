@@ -69,6 +69,12 @@ public final class LiveReceiptsContinuity: Sendable {
         state.mutate { $0.restart(held: $0.isHeld) }
     }
 
+    /// Taire ses accusés, c'est ne plus voir ceux des autres (#25120) : la passerelle recompte tous mes fils sans qu'aucun
+    /// accusé ne parte. Chacun se relit une fois en entier.
+    func recounted() {
+        state.mutate { $0.restart(held: $0.isHeld) }
+    }
+
     /// Un accusé de ce fil vient d'arriver. À dire AVANT de l'écrire : une page qui se grave au même moment sait ainsi
     /// qu'elle a pu passer derrière lui. Ma propre lecture ne coche aucun de mes messages, mais elle change la page servie.
     public func heard(in threadId: String, fromMe: Bool) {

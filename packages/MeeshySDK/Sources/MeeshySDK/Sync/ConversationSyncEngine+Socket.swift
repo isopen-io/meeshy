@@ -106,6 +106,7 @@ extension ConversationSyncEngine {
             .relay(through: lane) { [weak self] in await self?.handleConversationRestored($0) }
             .store(in: &socketSubscriptions)
         socketSubscriptions.formUnion(ParticipantRosterInvalidation.relays(from: messageSocket, into: cache, on: lane))
+        socketSubscriptions.formUnion(LiveReceiptsRecount.relays(from: messageSocket, into: liveReceipts))
         messageSocket.participantRoleUpdated
             .relay(through: lane) { [weak self] in await ViewerRoleApplier(engine: self)?.apply($0) }
             .store(in: &socketSubscriptions)

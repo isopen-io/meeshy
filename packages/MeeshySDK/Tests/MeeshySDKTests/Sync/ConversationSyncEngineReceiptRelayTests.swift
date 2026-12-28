@@ -252,4 +252,38 @@ final class ConversationSyncEngineReceiptRelayTests: XCTestCase {
         XCTAssertTrue(second)
         await assertNextRead(of: threadId, in: sut.receipts, isConditional: true)
     }
+
+    // MARK: - Les compteurs changent sans accusé
+
+    /// Taire puis rendre mes accusés, ici ou sur un autre appareil : la passerelle recompte, et un 304 ne le dirait pas.
+    func test_userPreferencesUpdated_privacy_makesTheNextReadStrict() async throws {
+        let sut = try await makeSUT()
+
+        sut.socket.userPreferencesUpdated.send(UserPreferencesUpdatedEvent(userId: "u-me", category: "privacy"))
+
+        await assertNextRead(of: threadId, in: sut.receipts, isConditional: false)
+        sut.receipts.readInFull(threadId, since: sut.receipts.departure(of: threadId))
+        await assertNextRead(of: threadId, in: sut.receipts, isConditional: true)
+    }
+
+    func test_userPreferencesUpdated_anotherCategory_keepsTheThreadRevalidable() async throws {
+        let sut = try await makeSUT()
+
+        sut.socket.userPreferencesUpdated.send(UserPreferencesUpdatedEvent(userId: "u-me", category: "audio"))
+
+        await assertNextRead(of: threadId, in: sut.receipts, isConditional: true)
+    }
+
+    /// Celui qui n'avait pas lu s'en va : mon message est désormais lu par tous.
+    func test_participantLeft_rereadsThatThreadOnly() async throws {
+        let sut = try await makeSUT()
+        sut.receipts.readInFull("c-other", since: sut.receipts.departure(of: "c-other"))
+
+        sut.socket.participantSelfLeft.send(try JSONDecoder().decode(
+            ParticipantLeftEvent.self, from: Data(#"{"conversationId":"c-closed","userId":"u-d","leftAt":"2026-12-28T10:00:00.000Z"}"#.utf8)
+        ))
+
+        await assertNextRead(of: threadId, in: sut.receipts, isConditional: false)
+        await assertNextRead(of: "c-other", in: sut.receipts, isConditional: true)
+    }
 }
