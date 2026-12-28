@@ -365,7 +365,7 @@ export async function applyReceipt(
 
   const startedAt = new Date();
   const receipt = { type: params.type, conversationId, participantId: membership.id };
-  const markedCount = await writingReceipt(receipt, () => markFor(ctx, {
+  const markedCount = await writingReceipt(receipt, startedAt, () => markFor(ctx, {
     ...receipt,
     targeted,
     caughtUpToMessageId: params.caughtUpToMessageId,

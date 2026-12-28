@@ -2,6 +2,7 @@ import {
   broadcastReadStatus,
   type ReadStatusBroadcastDeps,
 } from '../../socketio/broadcastReadStatus';
+import { oweReceipt } from '../../socketio/owedReceipts';
 import { RECEIPTS_MAX_WRITE_MESSAGE_IDS } from './receiptLimits';
 
 /**
@@ -47,6 +48,9 @@ export async function announceSenderBacklogRead(params: {
     },
     select: { messageId: true },
     take: RECEIPTS_MAX_WRITE_MESSAGE_IDS,
+  }).catch((error: unknown) => {
+    oweReceipt(params, 'failed', params.frozenSince);
+    throw error;
   });
   if (frozen.length === 0) return;
 
@@ -57,5 +61,6 @@ export async function announceSenderBacklogRead(params: {
     isAnonymous: params.senderUserId === null,
     type: 'read',
     messageIds: frozen.map((entry) => entry.messageId),
+    written: { since: params.frozenSince },
   });
 }

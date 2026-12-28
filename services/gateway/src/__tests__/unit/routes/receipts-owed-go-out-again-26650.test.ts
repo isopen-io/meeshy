@@ -11,12 +11,15 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import type { FastifyInstance } from 'fastify';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { LIVE_RECEIPTS_CAPABILITY } from '@meeshy/shared/types/live-receipts';
+import { MessageReadStatusService } from '../../../services/MessageReadStatusService';
+import { announceSenderBacklogRead } from '../../../services/messaging/senderBacklogRead';
 import { PrivacyPreferencesService } from '../../../services/PrivacyPreferencesService';
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
 import { forgetOwedReceipts } from '../../../socketio/owedReceipts';
 import { autoDeliverToOnlineRecipients } from '../../../socketio/autoDeliveryReceipt';
+import { emitDrainDeliveryReceipts } from '../../../socketio/drainDeliveryReceipt';
 import {
-  asReader, AUTHOR, AUTHOR_TOKEN, CONVERSATION, GHOST, openConversation, openThread, pastDedupWindow, PEER, post, READER, settled, type Receipt,
+  asReader, AUTHOR, AUTHOR_TOKEN, CONVERSATION, GHOST, GUEST, openConversation, openThread, pastDedupWindow, PEER, post, READER, settled, type Receipt,
 } from '../../helpers/receipts-conversation';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
@@ -65,9 +68,9 @@ const emissionOutage = ({ io }: Conversation, isRefused = (rooms: readonly strin
 };
 
 /** Le message arrive chez un lecteur connecté : la passerelle grave sa remise sans attendre d'accusé. */
-const arriveOnline = ({ io, prisma, service }: Conversation, messageId: string) =>
+const arriveOnline = ({ io, prisma, service }: Conversation, messageId: string, online: readonly string[] = [READER.user]) =>
   autoDeliverToOnlineRecipients(
-    { io, prisma, readStatusService: service, connectedUsers: new Map([[READER.user, {}]]), privacyPreferencesService: new PrivacyPreferencesService(prisma as never) } as never,
+    { io, prisma, readStatusService: service, connectedUsers: new Map(online.map((key) => [key, {}])), privacyPreferencesService: new PrivacyPreferencesService(prisma as never) } as never,
     { id: messageId, senderId: AUTHOR.participant },
     CONVERSATION
   );
@@ -162,6 +165,43 @@ describe('un accusé retenu ou perdu repart au lieu de rester muet (#26650)', ()
       expect(receiptsTo(AUTHOR).map(counts)).toEqual([{ deliveredCount: 1, readCount: 0 }]);
     });
 
+    it('plusieurs messages lus partage coupé : rouvrir le fil rend la coche de chacun, pas du seul dernier', async () => {
+      const setting = sharing();
+      const { app, write, receiptsTo } = await openConversation({ privacy: setting.privacy });
+      const messageIds = [write(1), write(2), write(3)];
+      await read(app, { messageIds: [messageIds[0]] });
+      await read(app, { messageIds: messageIds.slice(1) });
+      setting.set(true);
+
+      await openThread(app);
+      await settled();
+      await openThread(app);
+      await settled();
+
+      expect(receiptsTo(AUTHOR).map((receipt) => ({ messageId: receipt.summary.messageId, ...counts(receipt) })))
+        .toEqual(messageIds.map((messageId) => ({ messageId, deliveredCount: 1, readCount: 1 })));
+    });
+
+    it.each([
+      ['lu', async (_conversation: Conversation, app: FastifyInstance, messageId: string) => { await read(app, { messageIds: [messageId] }); }],
+      ['reçu en ligne', async (conversation: Conversation, _app: FastifyInstance, messageId: string) => { await arriveOnline(conversation, messageId); }],
+    ] as const)('un message suivant, %s après la réouverture du partage, ne fait pas oublier ceux d’avant', async (_label, acknowledge) => {
+      const setting = sharing();
+      const conversation = await openConversation({ privacy: setting.privacy });
+      const { app, write, receiptsTo } = conversation;
+      const messageIds = [write(1), write(2)];
+      await read(app, { messageIds });
+      setting.set(true);
+
+      const next = write(3);
+      await acknowledge(conversation, app, next);
+
+      expect(receiptsTo(AUTHOR).map(({ summary }) => summary.messageId)).toEqual([...messageIds, next]);
+      expect(receiptsTo(AUTHOR).slice(0, 2).map(counts)).toEqual([{ deliveredCount: 1, readCount: 1 }, { deliveredCount: 1, readCount: 1 }]);
+      await read(app, { messageIds });
+      expect(receiptsTo(AUTHOR)).toHaveLength(3);
+    });
+
     it('tant que le partage reste coupé, l’accusé redondant reste muet et ne relit pas l’audience', async () => {
       const setting = sharing();
       const conversation = await openConversation({ privacy: setting.privacy });
@@ -218,6 +258,94 @@ describe('un accusé retenu ou perdu repart au lieu de rester muet (#26650)', ()
     expect(receiptsTo(AUTHOR).map(counts)).toEqual([{ deliveredCount: 1, readCount: 1 }]);
   });
 
+  it('les comptes message par message illisibles : seul le dernier est nommé, l’accusé suivant nomme les autres', async () => {
+    const { app, write, receiptsTo } = await openConversation();
+    const messageIds = [write(1), write(2), write(3)];
+    const named = () => receiptsTo(AUTHOR).map(({ summary }) => summary.messageId);
+    const counted = jest.spyOn(MessageReadStatusService.prototype, 'getConversationReadStatuses').mockRejectedValueOnce(new Error('base indisponible'));
+
+    await read(app, { messageIds });
+    counted.mockRestore();
+    expect(named()).toEqual([messageIds[2]]);
+    await read(app, { messageIds: [messageIds[2]] });
+
+    expect(named().slice(1)).toEqual(messageIds);
+  });
+
+  it('répondre lit l’arriéré, et la relecture de ce lot tombe : l’accusé suivant le dit', async () => {
+    const { app, io, prisma, service, write, receiptsTo, disturb } = await openConversation();
+    const messageIds = [write(1), write(2)];
+    const frozenSince = new Date();
+    const frozenCount = await service.markMessagesAsRead(READER.participant, CONVERSATION, messageIds[1]);
+    const repair = disturb('messageStatusEntry', (table) => ({ findMany: (args) => (args.where?.readAt?.gte ? outage() : table.findMany(args)) }));
+
+    await expect(announceSenderBacklogRead({
+      depsProvider: () => ({ io, prisma, readStatusService: service, privacyPreferencesService: new PrivacyPreferencesService(prisma as never) }) as never,
+      frozenCount, frozenSince, participantId: READER.participant, conversationId: CONVERSATION, senderUserId: READER.user,
+    })).rejects.toThrow('base indisponible');
+    repair();
+    pastDedupWindow();
+    await openThread(app);
+    await settled();
+
+    expect(receiptsTo(AUTHOR).map((receipt) => ({ messageId: receipt.summary.messageId, ...counts(receipt) })))
+      .toEqual(messageIds.map((messageId) => ({ messageId, deliveredCount: 1, readCount: 1 })));
+  });
+
+  it('ce qui est dû ne se relit pas : l’accusé du message suivant part quand même, et la dette reste', async () => {
+    const conversation = await openConversation();
+    const { app, write, receiptsTo, disturb } = conversation;
+    const lost = write(1);
+    const repairEmission = emissionOutage(conversation);
+    await read(app, { messageIds: [lost] });
+    repairEmission();
+    const repair = disturb('messageStatusEntry', (table) => ({ findMany: (args) => (args.where?.OR ? outage() : table.findMany(args)) }));
+    const named = () => receiptsTo(AUTHOR).map(({ summary }) => summary.messageId);
+
+    const next = write(2);
+    await read(app, { messageIds: [next] });
+    expect(named()).toEqual([next]);
+    repair();
+    await read(app, { messageIds: [next] });
+
+    expect(named().slice(1)).toEqual([lost, next]);
+  });
+
+  it.each([
+    ['l’émission refusée', (conversation: Conversation) => emissionOutage(conversation, (rooms) => rooms.join() === ROOMS.user(AUTHOR.user))],
+    ['l’audience illisible', audienceOutage],
+  ] as const)('la lecture d’un fantôme destinée à son Sang s’est perdue, %s : l’accusé suivant la lui rend', async (_label, breakDown) => {
+    const conversation = await openConversation({ privacy: { [READER.user]: GHOST }, bonded: true });
+    const { app, write, receiptsTo } = conversation;
+    const messageIds = [write(1)];
+    const repair = breakDown(conversation);
+
+    await read(app, { messageIds });
+    expect(receiptsTo(AUTHOR)).toEqual([]);
+    repair();
+    await read(app, { messageIds });
+    await read(app, { messageIds });
+
+    expect(receiptsTo(AUTHOR).map(counts)).toEqual([{ deliveredCount: 1, readCount: 1 }]);
+    expect(receiptsTo(PEER)).toEqual([]);
+  });
+
+  it('la remise d’un groupe, dite au nom d’un seul, est tombée : un autre destinataire qui rouvre son fil la redit', async () => {
+    const conversation = await openConversation({ withGuest: true });
+    const { app, write, receiptsTo, deliveredTo } = conversation;
+    const arrived = write(1);
+    const repair = emissionOutage(conversation);
+
+    await arriveOnline(conversation, arrived, [READER.user, GUEST.participant]);
+    expect([deliveredTo(READER), deliveredTo(GUEST), receiptsTo(AUTHOR)]).toEqual([[arrived], [arrived], []]);
+    repair();
+    await openThread(app, { 'x-session-token': 'guest-token' });
+    await settled();
+
+    expect(receiptsTo(AUTHOR).map((receipt) => ({ participantId: receipt.participantId, ...counts(receipt) })))
+      .toEqual([{ participantId: GUEST.participant, deliveredCount: 2, readCount: 0 }]);
+  });
+
   it('la remise automatique dont la diffusion est tombée se dit au prochain accusé du destinataire', async () => {
     const conversation = await openConversation();
     const { app, write, receiptsTo, deliveredTo } = conversation;
@@ -261,6 +389,30 @@ describe('un accusé retenu ou perdu repart au lieu de rester muet (#26650)', ()
       expect((await read(app, { caughtUpToMessageId: seen })).statusCode).toBe(200);
 
       expect(receiptsTo(AUTHOR).map(counts)).toEqual([{ deliveredCount: 1, readCount: 1 }]);
+    });
+
+    it('la remise d’un message attendu hors ligne tombe après avoir gravé : rouvrir le fil la dit', async () => {
+      const { app, io, prisma, service, write, receiptsTo, deliveredTo, disturb } = await openConversation();
+      const known = write(1);
+      await openThread(app);
+      await settled();
+      const waited = write(2);
+      const repair = disturb('conversationReadCursor', (table) => ({
+        updateMany: (args) => (args.data?.lastDeliveredMessageId ? outage() : table.updateMany(args)),
+      }));
+
+      await emitDrainDeliveryReceipts(
+        { io, prisma, readStatusService: service, privacyPreferencesService: new PrivacyPreferencesService(prisma as never) } as never,
+        { readerKey: READER.user, isAnonymous: false, pending: [{ messageId: waited, conversationId: CONVERSATION, payload: {}, enqueuedAt: new Date().toISOString(), eventType: 'new' }] },
+      );
+      expect([deliveredTo(READER), receiptsTo(AUTHOR).map(({ summary }) => summary.messageId)]).toEqual([[known, waited], [known]]);
+      repair();
+      pastDedupWindow();
+      await openThread(app);
+      await settled();
+
+      expect(receiptsTo(AUTHOR).slice(1).map((receipt) => ({ messageId: receipt.summary.messageId, ...counts(receipt) })))
+        .toEqual([{ messageId: waited, deliveredCount: 1, readCount: 0 }]);
     });
 
     it('la passerelle a redémarré entre-temps : la remise que le renvoi achève suffit à l’annoncer', async () => {
