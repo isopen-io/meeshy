@@ -312,6 +312,18 @@ describe('#16684 · le curseur du fil ordonne TOTALEMENT', () => {
     expect([...page.ids].sort()).toEqual([A, B, C, D].sort());
     await app.close();
   });
+
+  /* Ouvrir un fil sur un message cité dit « y a-t-il encore ? » de chaque côté : une ligne suffit, un décompte relirait tout le fil (#26651). */
+  it('dit ce qui reste de chaque côté d’une fenêtre `around` sans compter le fil', async () => {
+    const { app, prisma } = await openThread(FRATRIE);
+    const newest = [...FRATRIE].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]!;
+    const page = await readPage(app, `limit=2&around=${newest.id}`);
+
+    expect(page.ids).toContain(newest.id);
+    expect(page.hasMore).toBe(true);
+    expect(prisma.message.count).not.toHaveBeenCalled();
+    await app.close();
+  });
 });
 
 /* `view=pinned` TRIE par date d'épingle et PAGINAIT par date d'écriture : deux
