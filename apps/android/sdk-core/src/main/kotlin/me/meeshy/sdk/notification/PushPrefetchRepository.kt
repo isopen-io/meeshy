@@ -9,6 +9,7 @@ import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.conversation.ConversationRefreshSignal
 import me.meeshy.sdk.conversation.MessageEntityFactory
 import me.meeshy.sdk.conversation.MessageIdReconciliation
+import me.meeshy.sdk.conversation.toLocalMessage
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.lock.sealsContentOf
@@ -68,19 +69,18 @@ class PushPrefetchRepository @Inject constructor(
         plan.deliveryReceipt?.let { swallowing("accusé de remise") { receipts.acknowledge(it.conversationId) } }
     }
 
-    /** Les capacités survivent à la coupure de la connexion qui les a annoncées : elles ne valent que socket ouverte. */
+    /** Ce que la passerelle a promis ne vaut que socket ouverte, y compris l'instant où la coupure n'est pas encore lue. */
     private fun liveCapabilities(): Set<String> =
         if (connection.isConnected) connection.serverCapabilities.value else emptySet()
 
     /**
-     * Le message est en base autrement que par CE push : la ligne minimale que son pré-enregistrement vient d'écrire
-     * ([MinimalMessageSeed]) ne prouve aucune remise.
+     * Le message est en base autrement que par un push : la ligne minimale qu'un pré-enregistrement a écrite, par ce
+     * push ou par un autre du même message ([MinimalMessageSeed.isStillSeed]), ne prouve aucune remise.
      */
     private suspend fun holdsDelivered(payload: PushPayload): Boolean {
         val messageId = payload.messageId ?: return false
         val held = MessageIdReconciliation.locate(database, messageId) ?: return false
-        val seeded = MinimalMessageSeed.fromPush(payload)?.toApiMessage()
-        return seeded == null || held.payload != MessageEntityFactory.cached(seeded, held.cachedAt).payload
+        return !MinimalMessageSeed.isStillSeed(held.toLocalMessage().message)
     }
 
     private suspend fun prefetchMessage(ref: PushMessageRef, payload: PushPayload) {

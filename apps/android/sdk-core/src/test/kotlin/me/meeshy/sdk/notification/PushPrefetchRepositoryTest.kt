@@ -179,6 +179,24 @@ class PushPrefetchRepositoryTest {
     }
 
     @Test
+    fun `the row another push of the same message has seeded does not pass for a delivery either`() = runTest {
+        val otherPushes = listOf(
+            push("user_mentioned"),
+            seedingPush().copy(body = "Hello, corrected"),
+            seedingPush().copy(type = "message_reply", body = "Bonjour"),
+        )
+
+        otherPushes.forEach { other ->
+            val s = Setup(socketOpen = true, announced = AUTO_DELIVERY).also { it.serve(message()) }
+            s.seedFrom(seedingPush())
+
+            s.repository.prefetch(other)
+
+            coVerify(exactly = 1) { s.receipts.acknowledge("c1") }
+        }
+    }
+
+    @Test
     fun `the row this push had seeded counts as delivered once the live socket has completed it`() = runTest {
         val s = Setup(socketOpen = true, announced = AUTO_DELIVERY)
         s.seedFrom(seedingPush())
