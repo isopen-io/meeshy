@@ -65,7 +65,7 @@ final class UpgradeGateController: ObservableObject {
     private let center: NotificationCenter
     /// Combine plutôt que des jetons `NotificationCenter` : ceux-ci exigeraient
     /// un `deinit` qui touche l'état isolé, ce que Swift 6 refuse. Même
-    /// arbitrage que `ImpressionBatcher`.
+    /// arbitrage que `AudienceEventsQueue`.
     private var cancellables = Set<AnyCancellable>()
 
     /// `nonisolated` — pas un choix de style : AVANT ce correctif, cette classe

@@ -1,4 +1,6 @@
 import XCTest
+import Combine
+import UIKit
 @testable import Meeshy
 import MeeshySDK
 
@@ -7,6 +9,7 @@ import MeeshySDK
 @MainActor
 final class AudienceEventsQueueTests: XCTestCase {
     private var databasePath: String = ""
+    private let suiteName = "audience-impressions-\(UUID().uuidString)"
     private let everything = ["view", "impression", "open", "dwell", "dwell-start"]
 
     override func setUp() async throws {
@@ -17,6 +20,7 @@ final class AudienceEventsQueueTests: XCTestCase {
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(atPath: databasePath)
+        UserDefaults.standard.removePersistentDomain(forName: suiteName)
         try await super.tearDown()
     }
 
@@ -30,13 +34,14 @@ final class AudienceEventsQueueTests: XCTestCase {
         window: Duration = .seconds(60),
         account: @escaping @MainActor () -> String? = { "u1" },
         isOnline: @escaping @MainActor () -> Bool = { true },
-        retryLater: @escaping @MainActor () -> Void = {}
+        retryLater: @escaping @MainActor () -> Void = {},
+        notifications: NotificationCenter = NotificationCenter()
     ) -> Fixture {
         let service = MockPostService()
         let outbox = EngagementOutbox(dbPath: databasePath)
         let sut = AudienceEventsQueue(
             postService: service, outbox: outbox, accountId: account,
-            isOnline: isOnline, retryLater: retryLater, window: window
+            isOnline: isOnline, retryLater: retryLater, window: window, notifications: notifications
         )
         return Fixture(sut: sut, service: service, outbox: outbox)
     }
@@ -176,6 +181,193 @@ final class AudienceEventsQueueTests: XCTestCase {
         XCTAssertEqual(fixture.service.recordSocialEventsCallCount, 0)
         XCTAssertEqual(fixture.sut.waitingEvents.map(\.postId), ["r1"])
         XCTAssertEqual(retries.value, 1)
+    }
+
+    // MARK: - Les impressions voyagent dans le même lot
+
+    private func makeImpressions(_ fixture: Fixture, source: String = "feed", surface: ReachSurface = .feed) throws -> ImpressionBatcher {
+        ImpressionBatcher(
+            source: source, surface: surface, audience: fixture.sut, window: .seconds(60),
+            defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)), accountId: { "u1" }
+        )
+    }
+
+    private func impression(_ postId: String, source: String = "feed", surface: ReachSurface = .feed) -> SocialEvent {
+        .impression(postId: postId, source: source, surface: surface)
+    }
+
+    /// Ce qui est COMPTÉ : une impression de carte sans son rang ni sa mesure.
+    private func counted(_ batch: [SocialEvent]) -> [SocialEvent] {
+        batch.map {
+            guard case .impression(let postId, let source, let surface, _, _) = $0 else { return $0 }
+            return .impression(postId: postId, source: source, surface: surface)
+        }
+    }
+
+    private func countedLots(_ fixture: Fixture) -> [[SocialEvent]] {
+        fixture.service.recordedSocialEventBatches.map { counted($0) }
+    }
+
+    private func makeReader(_ fixture: Fixture) -> ReelsViewModel {
+        ReelsViewModel(
+            service: fixture.service, cache: MockReelFeedCache(),
+            postDeletedEvents: Empty().eraseToAnyPublisher(),
+            openSources: DetailOpenSources(), audience: fixture.sut
+        )
+    }
+
+    private func leave(_ session: EngagementSession, in fixture: Fixture) async {
+        await fixture.outbox.beginSession(session)
+        await fixture.outbox.finalizeSession(session)
+        fixture.sut.sendSoon()
+    }
+
+    /// Le geste entier, par le lecteur de réels : l'impression du réel quitté,
+    /// sa durée, la vue et le premier contact du suivant.
+    func test_aSwipedReel_costsOneRequest_itsImpressionIncluded() async {
+        let fixture = makeSUT()
+        fixture.service.recordSocialEventsResult = .success(SocialEventsReceipt(recorded: 1, rejected: 0, accepts: everything))
+        let reader = makeReader(fixture)
+        reader.recordView("r1")
+        await fixture.sut.flushNow()
+
+        let left = session("s1", postId: "r1", dwellMs: 4000)
+        let next = session("s2", postId: "r2")
+        await leave(left, in: fixture)
+        fixture.sut.record([.dwellStart(next)])
+        reader.recordView("r2")
+        await fixture.sut.flushNow()
+
+        XCTAssertEqual(countedLots(fixture).count, 2, "Deux réels, deux requêtes : l'impression n'a pas la sienne.")
+        XCTAssertEqual(countedLots(fixture).last,
+                       [view("r2"), .dwell(left), impression("r1", surface: .reels), .dwellStart(next)])
+        await reader.flushImpressions()
+    }
+
+    func test_closingTheReader_sendsTheLastReelInOneRequest() async {
+        let fixture = makeSUT()
+        let reader = makeReader(fixture)
+        reader.recordView("r1")
+        let left = session("s1", postId: "r1", dwellMs: 4000)
+        await leave(left, in: fixture)
+
+        await reader.flushImpressions()
+
+        XCTAssertEqual(countedLots(fixture).count, 1)
+        XCTAssertEqual(countedLots(fixture).first?.map(\.postId), ["r1", "r1", "r1"])
+        XCTAssertEqual(countedLots(fixture).first?.last, impression("r1", surface: .reels))
+    }
+
+    /// La production n'annonce pas toujours les premiers contacts : eux seuls
+    /// restent à part, l'impression garde sa place dans le lot commun.
+    func test_withoutAnnouncement_theImpressionStillSharesTheCommonLot() async throws {
+        let fixture = makeSUT()
+        let feed = try makeImpressions(fixture)
+        let left = session("s1", postId: "r1", dwellMs: 4000)
+        let next = session("s2", postId: "r2")
+
+        feed.record("p1")
+        await swipe(fixture, from: left, to: next)
+        await fixture.sut.flushNow()
+
+        XCTAssertEqual(fixture.service.recordedSocialEventBatches,
+                       [[view("r2"), .dwell(left), impression("p1")], [.dwellStart(next)]])
+    }
+
+    /// La passerelle n'écrit la mesure d'une impression qu'une fois : un lot
+    /// parti pour une autre raison ne la coupe pas.
+    func test_aCardStillOnScreen_keepsItsImpression_untilItLeaves() async throws {
+        let fixture = makeSUT()
+        let feed = try makeImpressions(fixture)
+        let eventId = try XCTUnwrap(feed.recordListed("p1", position: 0, isVideo: false))
+
+        fixture.sut.record([view("r1")])
+        await fixture.sut.flushNow()
+        XCTAssertEqual(fixture.service.recordedSocialEventBatches, [[view("r1")]])
+
+        feed.noteGone(eventId)
+        fixture.sut.record([view("r2")])
+        await fixture.sut.flushNow()
+
+        XCTAssertEqual(countedLots(fixture).last, [view("r2"), impression("p1")])
+        XCTAssertEqual(fixture.service.recordedStampedSocialEventBatches.last?.last?.stamp.eventId, eventId)
+    }
+
+    func test_leavingTheApp_sendsEverySurfaceInOneLot_cardsOnScreenIncluded() async throws {
+        let notifications = NotificationCenter()
+        let fixture = makeSUT(notifications: notifications)
+        let feed = try makeImpressions(fixture)
+        let stories = try makeImpressions(fixture, source: "story", surface: .story)
+        _ = feed.recordListed("p1", position: 0, isVideo: false)
+        stories.record("s1")
+        fixture.sut.record([view("r1")])
+
+        notifications.post(name: UIApplication.willResignActiveNotification, object: nil)
+        try await waitForCondition { fixture.service.recordSocialEventsCallCount > 0 }
+
+        XCTAssertEqual(countedLots(fixture), [[view("r1"), impression("p1"), impression("s1", source: "story", surface: .story)]])
+    }
+
+    func test_viewsAndImpressions_neverExceedTheGatewayCapTogether() async throws {
+        let fixture = makeSUT()
+        let feed = try makeImpressions(fixture)
+        fixture.sut.record((0..<150).map { view("r\($0)") })
+        (0..<100).forEach { feed.record("p\($0)") }
+
+        await fixture.sut.flushNow()
+
+        XCTAssertEqual(fixture.service.recordedSocialEventBatches.map(\.count), [200, 50])
+        XCTAssertEqual(fixture.service.recordedImpressionPostIds, (0..<100).map { "p\($0)" })
+    }
+
+    func test_aLotLostToTheNetwork_bringsItsImpressionsBack_withTheSameEventIds() async throws {
+        let fixture = makeSUT()
+        let feed = try makeImpressions(fixture)
+        fixture.service.recordSocialEventsResultsQueue = [.failure(MeeshyError.network(.noConnection))]
+        fixture.sut.record([view("r1")])
+        feed.record("p1")
+
+        await fixture.sut.flushNow()
+        XCTAssertEqual(feed.pendingImpressions.map(\.postId), ["p1"], "Une panne ne perd aucune impression.")
+        await fixture.sut.flushNow()
+
+        let attempts = fixture.service.recordedStampedSocialEventBatches.map { $0.map(\.stamp.eventId) }
+        XCTAssertEqual(attempts.count, 2)
+        XCTAssertEqual(attempts.last, attempts.first, "Le rejeu porte les mêmes identifiants : la passerelle ne recompte pas.")
+        XCTAssertTrue(feed.pendingImpressions.isEmpty)
+    }
+
+    /// Un lot mêlé refusé repart famille par famille : l'impression passe, sous
+    /// son identifiant d'origine.
+    func test_aRefusedMixedLot_resendsItsImpressionsAlone_withTheSameEventIds() async throws {
+        let fixture = makeSUT()
+        let feed = try makeImpressions(fixture)
+        fixture.service.recordSocialEventsResultsQueue = [.failure(MeeshyError.server(statusCode: 400, message: "invalid"))]
+        fixture.sut.record([view("r1")])
+        feed.record("p1")
+
+        await fixture.sut.flushNow()
+
+        XCTAssertEqual(fixture.service.recordedSocialEventBatches,
+                       [[view("r1"), impression("p1")], [view("r1")], [impression("p1")]])
+        let stamps = fixture.service.recordedStampedSocialEventBatches
+        XCTAssertEqual(stamps.last?.map(\.stamp.eventId), stamps.first?.suffix(1).map(\.stamp.eventId))
+        XCTAssertTrue(feed.pendingImpressions.isEmpty)
+    }
+
+    /// #10398 — la session expirée n'efface pas ce qui a été vu.
+    func test_anExpiredSession_keepsViewsAndImpressionsForLater() async throws {
+        let fixture = makeSUT()
+        let feed = try makeImpressions(fixture)
+        fixture.service.recordSocialEventsResultsQueue = [.failure(MeeshyError.auth(.sessionExpired))]
+        fixture.sut.record([view("r1")])
+        feed.record("p1")
+
+        await fixture.sut.flushNow()
+
+        XCTAssertEqual(fixture.service.recordSocialEventsCallCount, 1)
+        XCTAssertEqual(fixture.sut.waitingEvents.map(\.postId), ["r1"])
+        XCTAssertEqual(feed.pendingImpressions.map(\.postId), ["p1"])
     }
 
     // MARK: - L'identité

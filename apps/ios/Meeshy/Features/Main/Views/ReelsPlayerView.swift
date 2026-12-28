@@ -215,8 +215,7 @@ struct ReelsPlayerView: View {
             preloader.releaseAll(reels: viewModel.reels, except: viewModel.currentId)
             finalizeReelSession(for: viewModel.currentId)
             NotificationToastManager.shared.onPostClosed(viewModel.currentId)
-            Task { await EngagementTracker.shared.end(surface: .reels) }
-            Task { await viewModel.flushImpressions() }
+            Task { await sendLastReel() }
         }
         .statusBarHidden(true)
     }
@@ -251,6 +250,13 @@ struct ReelsPlayerView: View {
         }()
         EngagementTracker.shared.attachWatch(surface: .reels, watchMs: watchMs,
             mediaDurationMs: durMs, completed: completed, samples: drained.samples)
+    }
+
+    /// Le lecteur se ferme : la durée d'abord, pour que le dernier réel parte
+    /// en UNE requête avec son impression (#26654).
+    private func sendLastReel() async {
+        await EngagementTracker.shared.end(surface: .reels)
+        await viewModel.flushImpressions()
     }
 
     // MARK: Share
