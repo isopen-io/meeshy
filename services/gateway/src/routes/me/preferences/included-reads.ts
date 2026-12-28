@@ -31,6 +31,8 @@ type ReadParams = { readonly userId: string };
 
 const FIRST_PAGE = { limit: INCLUDED_PAGE_SIZE, offset: 0 } as const;
 
+const firstPageOf = <T extends object>(items: T) => ({ type: 'array', items }) as const;
+
 const consentsOf = async (fastify: FastifyInstance, service: ConsentValidationService, userId: string) => {
   const consents = await readMyConsents(fastify.prisma, service, userId);
   if (!consents) throw new Error('account not found');
@@ -41,19 +43,21 @@ export function includedReads(fastify: FastifyInstance, consentService: ConsentV
   const { prisma } = fastify;
   const blocks: AggregateBlocks<PreferenceInclude, ReadParams> = {
     categories: {
-      schema: { type: 'array', items: conversationCategorySchema },
+      schema: firstPageOf(conversationCategorySchema),
       read: ({ userId }) => listCategories(prisma, userId, FIRST_PAGE),
     },
     conversations: {
-      schema: { type: 'array', items: conversationPreferencesSchema },
+      schema: firstPageOf(conversationPreferencesSchema),
       read: ({ userId }) => listConversationPreferences(prisma, userId, FIRST_PAGE),
     },
     consents: { schema: consentsDataSchema, read: ({ userId }) => consentsOf(fastify, consentService, userId) },
     'translation-display': { schema: translationDisplayDocumentSchema, read: () => translationDisplayRulesFor(prisma).document() },
   };
 
+  const schema = { ...blocksSchema(blocks), description: 'Present only with `include`: each named block is exactly the `data` of its own route; a failing block is absent' };
+
   return {
-    schema: { ...blocksSchema(blocks), description: 'Present only with `include`: each named block is exactly the `data` of its own route; a failing block is absent' },
+    schema,
     /** `undefined` sans `include` : la réponse est alors celle d'avant, clé comprise. */
     read: async (request: FastifyRequest, raw: string | undefined, userId: string) => {
       if (raw === undefined) return undefined;

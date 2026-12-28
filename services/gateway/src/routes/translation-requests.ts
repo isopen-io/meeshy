@@ -225,7 +225,7 @@ export async function translationRequestRoutes(fastify: FastifyInstance): Promis
     if (single.success) {
       const answer = await answerFor(userId, single.data.target, single.data.targetLanguage);
       if ('request' in answer) return sendSuccess(reply, answer.request);
-      if (answer.refusal.status === 500) return sendInternalError(reply, answer.error);
+      if (answer.refusal.status === 500) return sendInternalError(reply, NOT_SAVED);
       return sendError(reply, answer.refusal.status, answer.error, { code: answer.refusal.code });
     }
 
