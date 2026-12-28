@@ -12,8 +12,8 @@ extension PostDetailView {
     /// offre est absente ; l'horloge à la place de l'heure dit pourquoi.
     var isPendingPublication: Bool { PendingPublicationMarker.isPending(postId: postId) }
 
-    /// Première apparition : chargement, état d'engagement semé depuis le
-    /// post servi, salle du post, ouverture comptée, brouillon repris.
+    /// Première apparition : ouverture comptée, chargement, état d'engagement
+    /// semé depuis le post servi, salle du post, brouillon repris.
     func openDetail() async {
         ContentOpenTrace.postStage("task")
         // Wire persistence layer on first appearance
@@ -21,9 +21,7 @@ extension PostDetailView {
             viewModel.setupPersistence(persistence: DependencyContainer.shared.feedPersistence)
         }
 
-        if viewModel.post == nil {
-            await viewModel.loadPost(postId)
-        }
+        await viewModel.openPost(postId)
         // Seed liked state from initial/cached post (post.isLiked is derived from
         // APIPost.currentUserReactions / isLikedByMe by the SDK).
         if let post = displayPost, post.isLiked {
@@ -63,10 +61,6 @@ extension PostDetailView {
         // notifications de ce post comme lues (cache local + serveur), le
         // contenu étant consommé.
         NotificationToastManager.shared.onPostOpened(postId)
-        // Une ouverture du détail = une impression ET une vue (#10483),
-        // une seule fois par instance : le `.task` se relance au retour
-        // d'un écran poussé sans que ce soit une nouvelle ouverture.
-        await viewModel.registerDetailOpen(postId)
         // Reprend le brouillon de commentaire laissé sur ce post (cache-first).
         if composerText.isEmpty, let draft = CommentDraftStore.shared.load(postId: postId) {
             composerText = draft

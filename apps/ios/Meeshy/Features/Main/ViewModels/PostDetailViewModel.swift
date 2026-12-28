@@ -68,6 +68,8 @@ class PostDetailViewModel: ObservableObject {
     /// Les posts dont l'ouverture est déjà comptée par CETTE instance (#10483) :
     /// le `.task` du détail se relance au retour d'un écran poussé.
     private var countedOpenPostIds: Set<String> = []
+    /// L'ouverture est comptée, les compteurs affichés ne la montrent pas encore.
+    private var isOpenYetToShow = false
     private var cancellables = Set<AnyCancellable>()
 
     // MARK: - Persistence Layer
@@ -148,8 +150,18 @@ class PostDetailViewModel: ObservableObject {
         await Task { await load() }.value
     }
 
+    /// L'audience de l'ouverture d'abord, le post ensuite (#26654) : l'impression et la vue rejoignent le premier contact
+    /// déposé à la même apparition, dans un seul lot, à l'heure de l'ouverture et non à celle du dernier commentaire.
+    /// Le post déjà là n'est pas relu : l'écran revient, il ne s'ouvre pas.
+    func openPost(_ postId: String) async {
+        await registerDetailOpen(postId)
+        guard post == nil else { return }
+        await loadPost(postId)
+    }
+
     func loadPost(_ postId: String) async {
         await outlivingItsView { await self.readPost(postId) }
+        showCountedOpen()
     }
 
     private func readPost(_ postId: String) async {
@@ -185,9 +197,8 @@ class PostDetailViewModel: ObservableObject {
     /// (chaque ouverture compte, jamais dédupliquée) ET une impression, comptées
     /// IMMÉDIATEMENT — avant et indépendamment du tracking d'engagement (durée de
     /// lecture). Le gateway incrémente `postOpenCount` + `impressionCount` par
-    /// l'impression `source=detail` de `POST /social/events`. On bump les compteurs affichés
-    /// de façon optimiste pour un feedback instantané, puis on enregistre (fire-
-    /// and-forget), impression puis vue.
+    /// l'impression `source=detail` de `POST /social/events`. Les compteurs affichés
+    /// montrent l'ouverture sans attendre le serveur (`showCountedOpen`).
     ///
     /// Une ouverture se compte à la PREMIÈRE apparition de l'instance, pas à
     /// chaque relance du `.task` (#10483). Son ENTRÉE (la marque posée par la
@@ -195,10 +206,8 @@ class PostDetailViewModel: ObservableObject {
     /// source de l'impression et la provenance de la vue ; sans marque, `direct`.
     func registerDetailOpen(_ postId: String) async {
         guard !ClientMutationId.isValid(postId), countedOpenPostIds.insert(postId).inserted else { return }
-        if post != nil {
-            post?.impressionCount += 1
-            post?.postOpenCount += 1
-        }
+        isOpenYetToShow = true
+        if post != nil { showCountedOpen() }
         let entry = openSources.consumeEntry(for: postId)
         // Une seule requête : l'impression et la vue sont deux types qu'un
         // serveur antérieur à #10483 connaît déjà ; la provenance et l'origine
@@ -209,6 +218,15 @@ class PostDetailViewModel: ObservableObject {
             .impression(postId: postId, source: entry.detailImpressionSource, surface: .detail),
             .view(postId: postId, durationMs: nil, surface: .detail, entry: entry),
         ])
+    }
+
+    /// Les compteurs servis précèdent l'ouverture qui vient d'être comptée : le post affiché la porte, une seule fois.
+    /// Un post qui n'est pas venu n'en montre aucune ; relu plus tard, le serveur la lui aura déjà donnée.
+    private func showCountedOpen() {
+        guard isOpenYetToShow else { return }
+        isOpenYetToShow = false
+        post?.impressionCount += 1
+        post?.postOpenCount += 1
     }
 
     private static func traceLabel(_ result: CacheResult<[FeedPost]>) -> String {
