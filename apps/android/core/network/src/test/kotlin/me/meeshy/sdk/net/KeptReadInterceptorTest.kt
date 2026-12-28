@@ -13,8 +13,7 @@ import java.util.Base64
 class KeptReadInterceptorTest {
 
     /** La passerelle : elle rend 304 quand le validateur reçu désigne son corps actuel, comme `conditionalGetOnSend`. */
-    private class Gateway(capacity: Int = 1_000_000) {
-        val memory = KeptReadMemory(capacity)
+    private class Gateway(val memory: KeptReadMemory = KeptReadMemory(1_000_000)) {
         var whileServing: () -> Unit = {}
         val validators = mutableListOf<String?>()
         val statuses = mutableListOf<Int>()
@@ -77,7 +76,7 @@ class KeptReadInterceptorTest {
     }
 
     @Test
-    fun `the first comments page and the sticker packs are kept too, a next page never is`() {
+    fun `the first comments page and the sticker packs are kept too, the next comments page never is`() {
         val gateway = Gateway()
         listOf("posts/$POST/comments?limit=20&replies=2", "sticker-packs", "sticker-packs/installed").forEach {
             gateway.validators.clear()
@@ -85,12 +84,37 @@ class KeptReadInterceptorTest {
             gateway.read(it)
             assertThat(gateway.validators.last()).isEqualTo("\"v1\"")
         }
-        listOf("posts/feed?cursor=abc", "posts/$POST/comments?cursor=abc", "posts/feed/reels", "posts/$POST/views", "conversations").forEach {
+        listOf("posts/$POST/comments?cursor=abc", "posts/search?q=abc", "posts/nearby/density?lat=1", "posts/$POST/views", "conversations").forEach {
             gateway.validators.clear()
             gateway.read(it)
             gateway.read(it)
             assertThat(gateway.validators).containsExactly(null, null)
         }
+    }
+
+    @Test
+    fun `every feed is read again for a 304, its next pages as its first`() {
+        val gateway = Gateway()
+
+        val validators = FEEDS.flatMap { listOf(it, "$it?cursor=abc&limit=20") }.associateWith { feed ->
+            gateway.validators.clear()
+            repeat(2) { gateway.read(feed) }
+            gateway.validators.toList()
+        }
+
+        assertThat(validators.filterValues { it != listOf(null, "\"v1\"") }).isEmpty()
+        assertThat(validators).hasSize(FEEDS.size * 2)
+    }
+
+    @Test
+    fun `scrolling far down a feed does not cost its first page a second download`() {
+        val gateway = Gateway(KeptReadMemory()).apply { served = "x".repeat(150_000) }
+        gateway.read("posts/feed?limit=30")
+        (1..15).forEach { gateway.read("posts/feed?limit=30&cursor=$it") }
+
+        gateway.read("posts/feed?limit=30")
+
+        assertThat(gateway.statuses.last()).isEqualTo(304)
     }
 
     @Test
@@ -179,7 +203,7 @@ class KeptReadInterceptorTest {
 
     @Test
     fun `an account that closed leaves its whole room to the next one`() {
-        val gateway = Gateway(capacity = 100).apply { served = "x".repeat(40) }
+        val gateway = Gateway(KeptReadMemory(100)).apply { served = "x".repeat(40) }
         val first = sessionToken("u1", issuedAt = 1)
         listOf("posts/feed", "posts/$POST").forEach { gateway.read(it, token = first) }
 
@@ -214,7 +238,7 @@ class KeptReadInterceptorTest {
 
     @Test
     fun `the oldest bodies leave when the kept total goes past its bound`() {
-        val gateway = Gateway(capacity = 100)
+        val gateway = Gateway(KeptReadMemory(100))
         val posts = listOf("a", "b", "c").map { it.repeat(24) }
         posts.forEach { gateway.bodies["/api/v1/posts/$it"] = it.first().toString().repeat(40) }
 
@@ -228,6 +252,12 @@ class KeptReadInterceptorTest {
 
     private companion object {
         const val POST = "65f0c0ffee65f0c0ffee65f0"
+
+        /** Les fils dont le corps ne porte aucun identifiant tiré au hasard, en production comme sur dev. */
+        val FEEDS = listOf(
+            "posts/feed", "posts/feed/reels", "posts/feed/stories", "posts/stories/mine", "posts/feed/statuses",
+            "posts/feed/statuses/discover", "posts/bookmarks", "posts/user/$POST", "posts/community/$POST",
+        )
 
         /** La charge de `signSessionToken` (`session-jwt.ts`), la même sur la passerelle de production. */
         fun sessionToken(userId: String, issuedAt: Long): String {

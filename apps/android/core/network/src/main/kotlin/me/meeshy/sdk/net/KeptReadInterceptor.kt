@@ -1,32 +1,54 @@
 package me.meeshy.sdk.net
 
 import me.meeshy.sdk.model.auth.AccountDeletedSignal
+import me.meeshy.sdk.net.routes.ApiRoutesPosts
+import me.meeshy.sdk.net.routes.ApiRoutesSocial
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 
 /**
- * Les lectures que l'application refait telles quelles (#26655) : la première page du fil et des commentaires à chaque
- * reconnexion, un post rouvert, les paquets de stickers à chaque ouverture du panneau. La passerelle sait répondre 304 à
- * toutes ses lectures : encore faut-il lui rendre le validateur, et avoir gardé le corps qu'il désigne.
+ * Les lectures que l'application refait telles quelles (#26655) : les pages de fil, la première comme les suivantes, à chaque
+ * reconnexion ou retour ; la première page des commentaires ; un post rouvert ; les paquets de stickers à chaque ouverture du
+ * panneau. La passerelle sait répondre 304 à toutes ses lectures : encore faut-il lui rendre le validateur, et avoir gardé le
+ * corps qu'il désigne.
  */
 internal object KeptReads {
     private val identifier = Regex("[0-9a-fA-F]{24}")
+    private val roots = setOf("posts", "social", "sticker-packs")
+    private val postReads = listOf(emptyList(), listOf("comments"))
+
+    private val feeds = listOf(
+        ApiRoutesPosts.FEED, ApiRoutesPosts.FEED_REELS, ApiRoutesPosts.FEED_STORIES, ApiRoutesPosts.STORIES_MINE,
+        ApiRoutesPosts.FEED_STATUSES, ApiRoutesPosts.FEED_STATUSES_DISCOVER, ApiRoutesPosts.BOOKMARKS,
+        ApiRoutesPosts.USER_BY_USER_ID, ApiRoutesPosts.COMMUNITY_BY_COMMUNITY_ID, ApiRoutesPosts.HASHTAG_BY_TAG, ApiRoutesSocial.POSTS,
+    )
 
     fun covers(request: Request): Boolean {
         if (request.method != "GET" || request.header("If-None-Match") != null) return false
-        val url = request.url
-        if (url.queryParameter("cursor") != null) return false
-        val path = url.pathSegments.dropWhile { it != "posts" && it != "sticker-packs" }
+        val path = pathOf(request)
+        if (feeds.any { path.reads(it) }) return true
+        if (request.url.queryParameter("cursor") != null) return false
         return when (path.firstOrNull()) {
-            "posts" -> path.drop(1).let { it == listOf("feed") || (it.firstOrNull()?.matches(identifier) == true && it.drop(1) in postReads) }
+            "posts" -> path.getOrNull(1)?.matches(identifier) == true && path.drop(2) in postReads
             "sticker-packs" -> path.drop(1).let { it.isEmpty() || it == listOf("installed") }
             else -> false
         }
     }
 
-    private val postReads = listOf(emptyList(), listOf("comments"))
+    /**
+     * Les pages que la passerelle nomme d'un identifiant tiré au hasard. Celle qui le pose en en-tête le laisse hors de l'`ETag` ;
+     * une passerelle antérieure le hache avec le corps, et son validateur ne revient jamais : la page n'est pas à garder.
+     */
+    fun namesItsPages(request: Request): Boolean =
+        pathOf(request).let { it.reads(ApiRoutesSocial.POSTS) || it.reads(ApiRoutesPosts.HASHTAG_BY_TAG) }
+
+    private fun pathOf(request: Request): List<String> = request.url.pathSegments.dropWhile { it !in roots }
+
+    /** Ce chemin est-il celui de [route], où un emplacement `{nom}` vaut n'importe quel segment ? */
+    private fun List<String>.reads(route: String): Boolean =
+        route.split('/').let { parts -> parts.size == size && parts.zip(this).all { (part, segment) -> part.startsWith('{') || part == segment } }
 }
 
 /**
@@ -38,8 +60,8 @@ internal object KeptReads {
  * sert jamais à un autre : un changement de lecteur ([readerOf]) vide tout, et la clé porte le reste de ce qui personnalise
  * la réponse (capacités annoncées, langue).
  *
- * Les en-têtes sont ceux de la réponse NEUVE, le corps est l'ancien : l'identifiant d'une page de fil se lit donc dans
- * `X-Feed-Request-Id`, jamais dans le `meta.feedRequestId` d'un corps gardé.
+ * Les en-têtes sont ceux de la réponse NEUVE, le corps est l'ancien, à un champ près : l'identifiant d'une page de fil désigne
+ * SA lecture, il vient de `X-Feed-Request-Id` et prend dans le corps gardé la place de celui d'avant, comme sur le web et iOS.
  */
 internal class KeptReadInterceptor(private val memory: KeptReadMemory) : Interceptor {
 
@@ -50,14 +72,16 @@ internal class KeptReadInterceptor(private val memory: KeptReadMemory) : Interce
         val key = keyOf(request)
         val known = memory.lookup(reader, key)
         val answer = chain.proceed(if (known == null) request else request.newBuilder().header("If-None-Match", known.etag).build())
+        val pageId = answer.header(PAGE_ID)
         if (known != null && answer.code == NOT_MODIFIED) {
             answer.close()
-            return answer.newBuilder().code(OK).message("OK").body(known.body.toResponseBody(known.type)).build()
+            return answer.newBuilder().code(OK).message("OK").body(known.bodyNamed(pageId).toResponseBody(known.type)).build()
         }
         val etag = answer.header("ETag")
         val body = answer.body
         if (answer.code != OK || etag == null || body == null) return answer
-        val served = KeptReadMemory.Kept(etag, body.contentType(), body.bytes())
+        if (pageId == null && KeptReads.namesItsPages(request)) return answer
+        val served = KeptReadMemory.Kept(etag, body.contentType(), body.bytes(), pageId)
         memory.keep(reader, key, served)
         return answer.newBuilder().body(served.body.toResponseBody(served.type)).build()
     }
@@ -74,6 +98,8 @@ internal class KeptReadInterceptor(private val memory: KeptReadMemory) : Interce
     private fun keyOf(request: Request): String = (VARYING_HEADERS.map { request.header(it).orEmpty() } + request.url.toString()).joinToString("\n")
 
     private companion object {
+        /** L'identifiant de la page servie, seul endroit où un 304 le porte (`FEED_REQUEST_ID_HEADER` de la passerelle). */
+        const val PAGE_ID = "X-Feed-Request-Id"
         const val OK = 200
         const val NOT_MODIFIED = 304
         val CREDENTIAL_HEADERS = listOf(RequestCredential.AUTHORIZATION, RequestCredential.SESSION_TOKEN)
