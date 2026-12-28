@@ -1,7 +1,7 @@
 import Foundation
 import MeeshySDK
 
-/// Une page du fil (`GET /posts/feed`) telle que le fil la lit (#23301) : elle annonce `identity-ref-feed`, et ses
+/// Une page du fil (`GET /social/posts?scope=home`) telle que le fil la lit (#23301) : elle annonce `identity-ref-feed`, et ses
 /// auteurs réduits à `{ id, identityVersion }` sont complétés depuis `KnownPeopleCache` avant toute conversion ou
 /// écriture en cache. Une page qu'on ne sait pas compléter se relit entière.
 ///
@@ -13,8 +13,9 @@ struct FeedPageReader: Sendable {
     var listings: ListingContextProviding = ListingContextLedger.shared
 
     func page(cursor: String?, limit: Int) async throws -> PaginatedAPIResponse<[APIPost]> {
+        let home = SocialPostsRead(api: api)
         let served = try await identities.posts {
-            try await api.paginatedRequest(PostsEndpoint.feed, cursor: cursor, limit: limit)
+            try await home.page(.home, cursor: cursor, limit: limit)
         }
         return listings.listed(served, on: .feed)
     }

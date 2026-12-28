@@ -36,22 +36,23 @@ public final class StatusService: StatusServiceProviding, Sendable {
         case friends
         case discover
 
-        /// L'adresse servant ce mode.
+        /// Le fil de ce mode, lu par `SocialPostsRead`.
+        var scope: SocialPostsRead.Scope { .statuses(discover: self == .discover) }
+
+        /// L'adresse HISTORIQUE servant ce mode, relue sur un serveur plus ancien.
         ///
         /// Elle rendait deux chemins ÉCRITS À LA MAIN — et l'audit
         /// d'appariement ne les voyait pas, parce qu'il cherche
         /// `endpoint: "…"` au site d'APPEL et qu'ici le chemin vit dans une
         /// propriété calculée. Un chemin peut s'écrire ailleurs qu'à l'appel.
         public var endpoint: any MeeshyEndpoint {
-            switch self {
-            case .friends: return PostsEndpoint.feedStatuses
-            case .discover: return PostsEndpoint.feedStatusesDiscover
-            }
+            scope.alias
         }
     }
 
     public func list(mode: Mode = .friends, cursor: String? = nil, limit: Int = 20) async throws -> PaginatedAPIResponse<[APIPost]> {
-        try await identities.posts { try await api.paginatedRequest(mode.endpoint, cursor: cursor, limit: limit) }
+        let statuses = SocialPostsRead(api: api)
+        return try await identities.posts { try await statuses.page(mode.scope, cursor: cursor, limit: limit) }
     }
 
     public func create(moodEmoji: String, content: String?, originalLanguage: String? = nil, visibility: String = "PUBLIC", visibilityUserIds: [String]? = nil, audioUrl: String? = nil, repostOfId: String? = nil, mentions: [PostMentionInput]? = nil, originPosition: PostOriginPosition? = nil) async throws -> APIPost {

@@ -47,21 +47,21 @@ final class FeedViewModelPaginationRaceTests: XCTestCase {
         let api = MockAPIClientForApp()
         let sut = makeSUT(api: api)
 
-        api.stub("/posts/feed", result: Self.page(0...9, nextCursor: "c2"))
+        api.stub("/social/posts", result: Self.page(0...9, nextCursor: "c2"))
         await sut.loadFeed(forceRefresh: true)
-        api.stub("/posts/feed", result: Self.page(10...19, nextCursor: "c3"))
+        api.stub("/social/posts", result: Self.page(10...19, nextCursor: "c3"))
         await sut.loadMoreIfNeeded(currentPost: try XCTUnwrap(sut.posts.last))
         XCTAssertEqual(sut.posts.count, 20)
 
         // Retour sur l'écran / reconnexion : la page 1 relue, rien de neuf.
-        api.stub("/posts/feed", result: Self.page(0...9, nextCursor: "c2"))
+        api.stub("/social/posts", result: Self.page(0...9, nextCursor: "c2"))
         await sut.refreshHeadKeepingLoadedPages()
 
         XCTAssertEqual(sut.posts.map(\.id), (0...19).map { "p\($0)" },
                        "la relecture silencieuse de la tête ne doit pas jeter les pages déjà chargées")
 
         // La page suivante reprend APRÈS la page 2, pas à la page 2.
-        api.stub("/posts/feed", result: Self.page(20...29, nextCursor: nil))
+        api.stub("/social/posts", result: Self.page(20...29, nextCursor: nil))
         await sut.loadMoreIfNeeded(currentPost: try XCTUnwrap(sut.posts.last))
         XCTAssertEqual(api.paginatedCursors.last, "c3")
         XCTAssertEqual(sut.posts.count, 30)
@@ -72,13 +72,13 @@ final class FeedViewModelPaginationRaceTests: XCTestCase {
         let socket = MockSocialSocket()
         let sut = makeSUT(api: api, socket: socket)
 
-        api.stub("/posts/feed", result: Self.page(0...9, nextCursor: "c2"))
+        api.stub("/social/posts", result: Self.page(0...9, nextCursor: "c2"))
         await sut.loadFeed(forceRefresh: true)
-        api.stub("/posts/feed", result: Self.page(10...19, nextCursor: "c3"))
+        api.stub("/social/posts", result: Self.page(10...19, nextCursor: "c3"))
         await sut.loadMoreIfNeeded(currentPost: try XCTUnwrap(sut.posts.last))
         sut.subscribeToSocketEvents()
 
-        api.stub("/posts/feed", result: Self.page(0...9, nextCursor: "c2"))
+        api.stub("/social/posts", result: Self.page(0...9, nextCursor: "c2"))
         let before = api.requestCount
         socket.didReconnect.send(())
         try await waitForCondition(timeout: 5) { api.requestCount > before }
@@ -91,7 +91,7 @@ final class FeedViewModelPaginationRaceTests: XCTestCase {
         let api = MockAPIClientForApp()
         let sut = makeSUT(api: api)
 
-        api.stub("/posts/feed", result: Self.page(0...9, nextCursor: "c2"))
+        api.stub("/social/posts", result: Self.page(0...9, nextCursor: "c2"))
         await sut.loadFeed(forceRefresh: true)
 
         // La page 2 part, et reste en vol.
@@ -102,13 +102,13 @@ final class FeedViewModelPaginationRaceTests: XCTestCase {
             started.continuation.yield()
             for await _ in release.stream { break }
         }
-        api.stub("/posts/feed", result: Self.page(10...19, nextCursor: "c3"))
+        api.stub("/social/posts", result: Self.page(10...19, nextCursor: "c3"))
         let anchor = try XCTUnwrap(sut.posts.last)
         let loadMore = Task { await sut.loadMoreIfNeeded(currentPost: anchor) }
         for await _ in started.stream { break }
 
         // Tirer pour rafraîchir : une page 1 neuve.
-        api.stub("/posts/feed", result: Self.page(0...9, prefix: "n", nextCursor: "d2"))
+        api.stub("/social/posts", result: Self.page(0...9, prefix: "n", nextCursor: "d2"))
         await sut.refresh()
 
         release.continuation.yield()

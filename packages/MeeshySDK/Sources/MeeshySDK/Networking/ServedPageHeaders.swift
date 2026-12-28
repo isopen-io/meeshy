@@ -27,6 +27,15 @@ extension APIResponseMeta {
             deletedStoryIds: deletedStoryIds, deletedStoryIdsTruncated: deletedStoryIdsTruncated,
             deletedConversationIds: deletedConversationIds,
             deletedConversationIdsTruncated: deletedConversationIdsTruncated,
+            feedRequestId: feedRequestId, searchId: searchId, deletedIds: deletedIds, deletedIdsTruncated: deletedIdsTruncated
+        )
+    }
+
+    func namingStoryTombstones() -> APIResponseMeta {
+        APIResponseMeta(
+            deletedStoryIds: deletedIds, deletedStoryIdsTruncated: deletedIdsTruncated,
+            deletedConversationIds: deletedConversationIds,
+            deletedConversationIdsTruncated: deletedConversationIdsTruncated,
             feedRequestId: feedRequestId, searchId: searchId
         )
     }

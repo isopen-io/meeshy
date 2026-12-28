@@ -25,6 +25,11 @@ public struct APIResponseMeta: Decodable, Sendable {
     /// de troncature », c'est-à-dire exactement le comportement d'avant.
     public let deletedStoryIdsTruncated: Bool?
 
+    /// Les mêmes disparitions sous leur nom de `GET /social/posts?scope=stories` ; vide sur les autres fils.
+    /// `SocialPostsRead` les range sous `deletedStoryIds` : aucun écran ne lit celui-ci.
+    public let deletedIds: [String]?
+    public let deletedIdsTruncated: Bool?
+
     /// Tombstones du delta-sync des conversations
     /// (`GET /conversations?updatedSince=`) : ids des conversations qui ont
     /// QUITTÉ la vue de l'utilisateur depuis le curseur — fermées, quittées,
@@ -72,8 +77,12 @@ public struct APIResponseMeta: Decodable, Sendable {
         deletedConversationIds: [String]? = nil,
         deletedConversationIdsTruncated: Bool? = nil,
         feedRequestId: String? = nil,
-        searchId: String? = nil
+        searchId: String? = nil,
+        deletedIds: [String]? = nil,
+        deletedIdsTruncated: Bool? = nil
     ) {
+        self.deletedIds = deletedIds
+        self.deletedIdsTruncated = deletedIdsTruncated
         self.deletedStoryIds = deletedStoryIds
         self.deletedStoryIdsTruncated = deletedStoryIdsTruncated
         self.deletedConversationIds = deletedConversationIds

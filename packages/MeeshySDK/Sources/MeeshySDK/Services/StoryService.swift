@@ -68,18 +68,9 @@ public final class StoryService: StoryServiceProviding, Sendable {
     }
 
     public func list(cursor: String? = nil, limit: Int = 50, updatedSince: Date? = nil) async throws -> PaginatedAPIResponse<[APIPost]> {
-        var queryItems = [URLQueryItem(name: "limit", value: "\(limit)")]
-        if let cursor {
-            queryItems.append(URLQueryItem(name: "cursor", value: cursor))
-        }
-        if let updatedSince {
-            queryItems.append(URLQueryItem(
-                name: "updatedSince",
-                value: WireDate.string(from: updatedSince)
-            ))
-        }
+        let stories = SocialPostsRead(api: api)
         let response = try await identities.posts {
-            try await api.request(PostsEndpoint.feedStories, method: "GET", body: nil, queryItems: queryItems)
+            try await stories.page(.stories(updatedSince: updatedSince), cursor: cursor, limit: limit)
         }
         cachePosts(response.data)
         return response

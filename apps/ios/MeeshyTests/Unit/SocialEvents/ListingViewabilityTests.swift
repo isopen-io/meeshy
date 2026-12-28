@@ -128,7 +128,7 @@ final class ListingViewabilityTests: XCTestCase {
           {"id":"p1","type":"POST","content":"x","createdAt":"2026-01-15T12:00:00.000Z","rankingSource":"for_you",
            "author":{"id":"a1","username":"alice"}}]}
         """)
-        api.stub("/posts/feed", result: page)
+        api.stub("/social/posts", result: page)
 
         let served = try await FeedPageReader(api: api, listings: ledger).page(cursor: nil, limit: 20)
 
