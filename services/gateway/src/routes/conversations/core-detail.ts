@@ -386,6 +386,7 @@ export function registerConversationDetailRoute(
         );
       }
       const champs: FieldSet = projection.fields;
+      const lectureChoisie = champs !== null;
       const sertTitre = isFieldServed(champs, 'title');
       const sertParticipants = isFieldServed(champs, 'participants');
       const sertEffectif = isFieldServed(champs, 'memberCount');
@@ -525,11 +526,14 @@ export function registerConversationDetailRoute(
       // émet notification:counts pour resynchroniser cloche/badge) et fire-and-forget :
       // effet de bord non essentiel, hors du chemin critique de la réponse
       // (même pattern que posts/interactions.ts pour markPostNotificationsAsRead).
-      fastify.notificationService
-        ?.markConversationNotificationsAsRead(userId, conversationId)
-        .catch((notifError: unknown) => {
-          logger.error('error marking auto notifications for conversation', { conversationId, error: notifError });
-        });
+      // Une lecture choisie (`?fields=`) demande un fait, elle n'ouvre pas la conversation (#26687).
+      if (!lectureChoisie) {
+        fastify.notificationService
+          ?.markConversationNotificationsAsRead(userId, conversationId)
+          .catch((notifError: unknown) => {
+            logger.error('error marking auto notifications for conversation', { conversationId, error: notifError });
+          });
+      }
 
       // NOTE : l'ancien bloc `meta.conversationStats` (getOrCompute + payload)
       // a été retiré — `conversationSchema` ne déclare pas `meta`, donc

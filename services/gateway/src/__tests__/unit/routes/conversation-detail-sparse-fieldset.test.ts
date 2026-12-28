@@ -110,12 +110,14 @@ function makePrisma() {
   } as any;
 }
 
+const mockMarkRead = jest.fn<any>(async () => undefined);
+
 async function buildApp(prisma: any): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
   // Le crochet d'ETag GLOBAL, monté comme dans `server.ts` : c'est lui, et pas
   // la route, qui pose le validateur de `/conversations/:id`.
   app.addHook('onSend', conditionalGetOnSend);
-  app.decorate('notificationService', { markConversationNotificationsAsRead: async () => undefined } as never);
+  app.decorate('notificationService', { markConversationNotificationsAsRead: (...a: any[]) => mockMarkRead(...a) } as never);
   app.decorate('presenceChecker', undefined as never);
   const optionalAuth = async (req: any) => {
     req.authContext = {
@@ -135,6 +137,7 @@ const selectOf = (prisma: any): Record<string, unknown> =>
   prisma.conversation.findFirst.mock.calls[0][0].select as Record<string, unknown>;
 
 beforeEach(() => {
+  mockMarkRead.mockClear();
   mockResolveCallerParticipant.mockClear();
   mockGetUnreadCount.mockClear();
   mockResolveForTargets.mockClear();
@@ -487,5 +490,21 @@ describe('#26649 — l’appel en cours est servi par la fiche, comme par la lig
     const without = jest.fn<any>();
     await read('?fields=id,type', CALL_ID, without);
     expect(without).not.toHaveBeenCalled();
+  });
+});
+
+describe('lire un seul fait n’ouvre pas la conversation (#26687)', () => {
+  it('avec `?fields=`, aucune notification n’est marquée lue ; sans, elles le sont toujours', async () => {
+    const app = await buildApp(makePrisma());
+
+    const choisie = await app.inject({ method: 'GET', url: `/conversations/${CONV_ID}?fields=title` });
+    expect(choisie.statusCode).toBe(200);
+    expect(mockMarkRead).not.toHaveBeenCalled();
+
+    const entiere = await app.inject({ method: 'GET', url: `/conversations/${CONV_ID}` });
+    expect(entiere.statusCode).toBe(200);
+    expect(mockMarkRead).toHaveBeenCalledTimes(1);
+    expect(mockMarkRead).toHaveBeenCalledWith(USER_ID, CONV_ID);
+    await app.close();
   });
 });
