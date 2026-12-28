@@ -35,7 +35,7 @@ class PreferencesCategoryRepositoryTest {
             return response
         }
 
-        override suspend fun getBlocks(ifNoneMatch: String?): Response<ApiResponse<JsonObject>> =
+        override suspend fun getBlocks(ifNoneMatch: String?, include: String): Response<ApiResponse<JsonObject>> =
             throw IOException("not stubbed")
     }
 

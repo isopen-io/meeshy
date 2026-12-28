@@ -46,6 +46,7 @@ class PreferencesCategoryEndpointsTest {
         assertThat(http.only.method).isEqualTo("GET")
         assertThat(http.only.path).isEqualTo("/api/v1/me/preferences")
         assertThat(http.only.header("If-None-Match")).isEqualTo("\"v1\"")
+        assertThat(http.only.query).isEqualTo("include=translation-display")
         assertThat(blocks?.keys).containsExactly("message", "video")
     }
 

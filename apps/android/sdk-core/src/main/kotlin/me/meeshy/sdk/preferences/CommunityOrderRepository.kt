@@ -9,6 +9,18 @@ import me.meeshy.sdk.net.apiCallUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Ce qu'est devenu un ordre donné par glisser-déposer. */
+public sealed interface ReorderOutcome {
+    /** La passerelle l'a accepté. */
+    public data object Sent : ReorderOutcome
+
+    /** Hors ligne : il est retenu et part avec le prochain ordre ou [CommunityOrderRepository.flushPending]. */
+    public data object Queued : ReorderOutcome
+
+    /** La passerelle l'a refusé ; rien n'est retenu. */
+    public data class Rejected(val message: String) : ReorderOutcome
+}
+
 /**
  * Envoie l'ordre complet des communautés (`POST /user-preferences/communities/reorder`). Hors ligne,
  * le dernier ordre est retenu et part avec le prochain appel ; un refus de la passerelle ne retient rien.
