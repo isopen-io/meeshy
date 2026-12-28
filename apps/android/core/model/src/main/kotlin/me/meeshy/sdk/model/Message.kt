@@ -152,6 +152,8 @@ data class ApiMessageSender(
     /** Le décor équipé servi avec l'auteur (#10713) : son contour d'avatar relu hors ligne. */
     @Serializable(with = TolerantServedProfileDecorSerializer::class)
     val profileDecor: ServedProfileDecor? = null,
+    /** La version de l'identité du COMPTE de l'auteur : seule, sans pseudo ni nom, elle désigne une personne à compléter (#23294). */
+    val identityVersion: String? = null,
 ) {
     /** Le nom affiché : surnom, puis nom du compte imbriqué, puis pseudo, puis identifiant. */
     val name: String

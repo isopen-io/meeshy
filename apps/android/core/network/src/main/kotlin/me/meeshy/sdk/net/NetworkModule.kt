@@ -23,6 +23,8 @@ import me.meeshy.sdk.net.api.LinkApi
 import me.meeshy.sdk.net.api.MediaApi
 import me.meeshy.sdk.net.api.MessageApi
 import me.meeshy.sdk.net.api.NotificationApi
+import me.meeshy.sdk.net.api.MessageAuthors
+import me.meeshy.sdk.net.api.AuthorCompletingMessageApi
 import me.meeshy.sdk.net.api.AuthorCompletingPostApi
 import me.meeshy.sdk.net.api.AuthorCompletingStoryApi
 import me.meeshy.sdk.net.api.SurfaceAuthors
@@ -106,7 +108,7 @@ internal object NetworkModule {
     fun providesConversationApi(api: MeeshyApi): ConversationApi = api.conversations
 
     @Provides
-    fun providesMessageApi(api: MeeshyApi): MessageApi = api.messages
+    fun providesMessageApi(api: MeeshyApi, authors: MessageAuthors): MessageApi = AuthorCompletingMessageApi.over(api, authors)
 
     @Provides
     fun providesReactionApi(api: MeeshyApi): ReactionApi = api.reactions

@@ -36,6 +36,9 @@ public enum class ClientCapability(public val wire: String) {
 
     /** #23294 — les auteurs réduits des pages de commentaires et de réponses. Même régime. */
     IDENTITY_REF_COMMENTS("identity-ref-comments"),
+
+    /** #23294 — les auteurs réduits des pages de messages. Même régime. */
+    IDENTITY_REF_MESSAGES("identity-ref-messages"),
 }
 
 /** L'étiquette OkHttp des lectures qui savent compléter ce que [capabilities] retire : elles seules les annoncent. */
