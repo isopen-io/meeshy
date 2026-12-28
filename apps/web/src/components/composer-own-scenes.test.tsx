@@ -236,27 +236,95 @@ describe('la publication entière en carte (#24418)', () => {
 
 const box = (top: number, height: number): DOMRect => ({ x: 0, y: top, left: 0, right: 0, width: 0, top, height, bottom: top + height, toJSON: () => null });
 
-/** Le panneau mesuré à la main : 300 px de haut, les trois sections à 100, 400 et 700 px. */
-const measured = (host: HTMLElement) => {
+/** Le panneau mesuré à la main : 300 px de haut, les trois sections à 100, 400 et 700 px, et un défilement qui s'arrête en bas de liste comme celui du navigateur. */
+const measured = (host: HTMLElement, { tops = [100, 400, 700], height = 300 }: { readonly tops?: readonly number[]; readonly height?: number } = {}) => {
   const body = host.querySelector<HTMLElement>('[data-own-body]');
   const list = host.querySelector<HTMLElement>('[data-scene-list]');
   if (body === null || list === null) throw new Error('le panneau n’est pas là');
-  Object.defineProperties(body, { clientHeight: { configurable: true, value: 300 }, scrollHeight: { configurable: true, value: 1000 } });
-  body.getBoundingClientRect = () => box(0, 300);
+  let reached = 0;
+  Object.defineProperties(body, {
+    clientHeight: { configurable: true, value: height },
+    scrollHeight: { configurable: true, value: 1000 },
+    scrollTop: { configurable: true, get: () => reached, set: (top: number) => void (reached = Math.min(1000 - height, Math.max(0, top))) },
+  });
+  body.getBoundingClientRect = () => box(0, height);
   list.getBoundingClientRect = () => box(100 - body.scrollTop, 900);
-  host.querySelectorAll<HTMLElement>('[data-scene-section]').forEach((section, index) => (section.getBoundingClientRect = () => box(100 + index * 300 - body.scrollTop, 300)));
+  host.querySelectorAll<HTMLElement>('[data-scene-section]').forEach((section, index) => (section.getBoundingClientRect = () => box((tops[index] ?? 0) - body.scrollTop, (tops[index + 1] ?? 1000) - (tops[index] ?? 0))));
   return { body, scrollTo: (top: number) => act(async () => { body.scrollTop = top; body.dispatchEvent(new Event('scroll')); await settle(40); }) };
 };
 
 describe('la poignée par date (#24418)', () => {
   const rail = (host: ParentNode) => host.querySelector<HTMLElement>('[role="slider"]');
+  const bubble = (host: ParentNode): string | undefined => host.querySelector('[data-date-bubble]')?.textContent ?? undefined;
+  const held = (host: ParentNode) => {
+    const target = rail(host);
+    if (target === null) throw new Error('la poignée est partie');
+    target.getBoundingClientRect = () => box(100, 200);
+    return (type: string, clientY: number, button = 0) => act(async () => { target.dispatchEvent(new PointerEvent(type, { bubbles: true, clientY, button, pointerId: 1 })); await settle(5); });
+  };
   const press = (target: HTMLElement | null, key: string) => act(async () => { target?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); await settle(5); });
 
   test('un mois seulement : pas de poignée', async () => {
     const s = await scenes({ answer: (path) => ok(path.includes('kind=story') ? STORIES : []) });
     await s.until('la story', () => s.tiles().length === 1);
     await measured(s.host).scrollTo(0);
-    expect(rail(s.host)).toBeNull();
+    expect([rail(s.host) !== null, s.host.querySelector<HTMLElement>('[data-scene-list]')?.style.paddingInlineEnd]).toEqual([false, '']);
+  });
+
+  test('deux mois : la liste lui laisse sa marge, et elle se tient au bord de fin, donc à gauche en arabe', async () => {
+    const s = await scenes();
+    await s.until('les tuiles', () => s.tiles().length === 4);
+    await measured(s.host).scrollTo(0);
+    const style = rail(s.host)?.style;
+    expect([s.host.querySelector<HTMLElement>('[data-scene-list]')?.style.paddingInlineEnd, style?.insetInlineEnd, style?.left, style?.right]).toEqual(['26px', '-42px', '', '']);
+  });
+
+  test('sous 72 px, sa piste n’a plus où glisser : elle ne se dessine pas', async () => {
+    const s = await scenes();
+    await s.until('les tuiles', () => s.tiles().length === 4);
+    await measured(s.host, { height: 187 }).scrollTo(0);
+    expect(rail(s.host) !== null).toBe(false);
+    await measured(s.host, { height: 188 }).scrollTo(0);
+    expect(rail(s.host)?.style.height).toBe('72px');
+  });
+
+  test('un dernier mois trop court pour remonter en haut reste dit après la touche Fin, jusqu’au défilement suivant', async () => {
+    const s = await scenes();
+    await s.until('les tuiles', () => s.tiles().length === 4);
+    const { body, scrollTo } = measured(s.host, { tops: [100, 400, 900] });
+    await scrollTo(0);
+    await press(rail(s.host), 'End');
+    await scrollTo(body.scrollTop);
+    expect([body.scrollTop, rail(s.host)?.getAttribute('aria-valuetext')]).toEqual([700, 'Nov. 2026']);
+    await scrollTo(690);
+    expect(rail(s.host)?.getAttribute('aria-valuetext')).toBe('Déc. 2026');
+  });
+
+  test('un tirage que le système interrompt rend la main au défilement, et sa bulle part', async () => {
+    const s = await scenes();
+    await s.until('les tuiles', () => s.tiles().length === 4);
+    const { body, scrollTo } = measured(s.host);
+    await scrollTo(0);
+    const point = held(s.host);
+    await point('pointerdown', 290);
+    expect([bubble(s.host), body.scrollTop]).toEqual(['Nov. 2026', 692]);
+    await point('pointercancel', 290);
+    expect(bubble(s.host)).toBeUndefined();
+    await point('pointermove', 110);
+    expect(body.scrollTop).toBe(692);
+    await scrollTo(60);
+    expect([rail(s.host)?.getAttribute('aria-valuetext'), rail(s.host)?.style.height]).toEqual(['Déc. 2026', '244px']);
+  });
+
+  test('un autre bouton que le premier n’y touche pas', async () => {
+    const s = await scenes();
+    await s.until('les tuiles', () => s.tiles().length === 4);
+    const { body, scrollTo } = measured(s.host);
+    await scrollTo(0);
+    const point = held(s.host);
+    await point('pointerdown', 290, 2);
+    await point('pointermove', 290);
+    expect([bubble(s.host), body.scrollTop, rail(s.host)?.getAttribute('aria-valuetext')]).toEqual([undefined, 0, 'Déc. 2026']);
   });
 
   test('elle dit le mois montré, suit le défilement, et chaque flèche mène au mois voisin', async () => {
@@ -283,8 +351,7 @@ describe('la poignée par date (#24418)', () => {
     await scrollTo(0);
     const target = rail(s.host);
     if (target === null) throw new Error('la poignée est partie');
-    target.getBoundingClientRect = () => box(100, 200);
-    const point = (type: string, clientY: number) => act(async () => { target.dispatchEvent(new PointerEvent(type, { bubbles: true, clientY, button: 0, pointerId: 1 })); await settle(5); });
+    const point = held(s.host);
     await point('pointermove', 290);
     expect(body.scrollTop).toBe(0);
     expect(target.style.height).toBe('184px');
