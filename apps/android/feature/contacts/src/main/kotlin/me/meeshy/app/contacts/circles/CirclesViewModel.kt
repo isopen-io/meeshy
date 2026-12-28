@@ -115,6 +115,9 @@ class CirclesViewModel internal constructor(
     private val raiseCmids = mutableMapOf<String, String>()
     private val respondCmids = mutableMapOf<String, Pair<FriendRequest, Boolean>>()
 
+    /** Chaque réponse et chaque retrait donnés ici : une lecture partie avant ne les défait pas (iso `raiseEdits`). */
+    private var raiseEdits = 0
+
     init {
         viewModelScope.launch { events.levelRaised.collect { receiveLevelRaised(it) } }
         viewModelScope.launch { gateway.exhausted.collect { receiveExhausted(it) } }
@@ -169,19 +172,24 @@ class CirclesViewModel internal constructor(
 
     /**
      * Reçues et envoyées en une lecture (#26653). Au-delà de la page commune, chaque sens se lit à part, comme dans l'onglet
-     * Demandes, mais en entier : cet écran n'a pas de page suivante. Un sens illisible garde ses demandes affichées.
+     * Demandes, mais en entier : cet écran n'a pas de page suivante. Un sens illisible montre ce que la page commune en
+     * portait, puis garde ses demandes affichées.
      */
     private suspend fun loadRequests() {
         val links = _state.value.links
+        val edits = raiseEdits
         val shared = gateway.pendingBothWays() ?: return
         val (received, sent) = if (shared.hasMore) pendingEachWay() else shared.requests to shared.requests
+        if (edits != raiseEdits) return
         _state.update { state ->
             state.copy(
-                incomingRaises = received?.let { CirclesLayout.raises(it, links, incoming = true) } ?: state.incomingRaises,
-                outgoingRaises = sent?.let { CirclesLayout.raises(it, links, incoming = false) } ?: state.outgoingRaises,
+                incomingRaises = CirclesLayout.raises(received ?: shared.requests.over(state.incomingRaises), links, incoming = true),
+                outgoingRaises = CirclesLayout.raises(sent ?: shared.requests.over(state.outgoingRaises), links, incoming = false),
             )
         }
     }
+
+    private fun List<FriendRequest>.over(shown: List<FriendRequest>): List<FriendRequest> = (this + shown).distinctBy { it.id }
 
     private suspend fun pendingEachWay(): Pair<List<FriendRequest>?, List<FriendRequest>?> = coroutineScope {
         val received = async { gateway.pendingRequests(FriendRequestDirection.Received) }
@@ -231,6 +239,7 @@ class CirclesViewModel internal constructor(
     private fun respond(request: FriendRequest, accept: Boolean) {
         val snapshot = _state.value.incomingRaises
         if (snapshot.none { it.id == request.id }) return
+        raiseEdits++
         _state.update { it.copy(incomingRaises = it.incomingRaises.filterNot { r -> r.id == request.id }) }
         viewModelScope.launch {
             val cmid = gateway.enqueueRespond(request, accept)
@@ -248,6 +257,7 @@ class CirclesViewModel internal constructor(
     fun cancel(request: FriendRequest) {
         val snapshot = _state.value.outgoingRaises
         if (snapshot.none { it.id == request.id }) return
+        raiseEdits++
         _state.update { it.copy(outgoingRaises = it.outgoingRaises.filterNot { r -> r.id == request.id }) }
         viewModelScope.launch {
             if (gateway.cancel(request)) {

@@ -74,7 +74,7 @@ interface CirclesGateway {
 
     suspend fun config(): RelationsConfig?
 
-    /** Toutes les demandes en attente de [direction], jusqu'à la dernière page ; `null` en panne. */
+    /** Les demandes en attente de [direction], page après page, cinq cents au plus ; `null` si une page est en panne. */
     suspend fun pendingRequests(direction: FriendRequestDirection): List<FriendRequest>?
 
     /**

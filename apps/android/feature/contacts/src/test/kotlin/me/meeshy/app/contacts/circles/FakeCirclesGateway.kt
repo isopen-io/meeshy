@@ -41,6 +41,9 @@ internal class FakeCirclesGateway(
     /** Les lectures de demandes que la passerelle ne rend pas. */
     var unreadable: Set<FriendRequestDirection> = emptySet()
 
+    /** Ce qui se passe à l'écran pendant qu'une lecture de demandes voyage : sa réponse est déjà arrêtée. */
+    var duringRequestRead: () -> Unit = {}
+
     override val exhausted = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     override suspend fun cachedLinks(): List<RelationLink>? = cached
@@ -61,8 +64,9 @@ internal class FakeCirclesGateway(
     /** Une page commune aux deux sens, la demande la plus récente d'abord, coupée à cent comme sur la passerelle. */
     override suspend fun pendingBothWays(): FriendRequestPage? {
         requestReads += FriendRequestDirection.Any
-        if (FriendRequestDirection.Any in unreadable) return null
         val waiting = (received + sent).sortedByDescending { it.createdAt.orEmpty() }
+        duringRequestRead()
+        if (FriendRequestDirection.Any in unreadable) return null
         val hasMore = waiting.size > SHARED_PAGE
         return FriendRequestPage(waiting.take(SHARED_PAGE), nextCursor = "suite".takeIf { hasMore }, hasMore = hasMore)
     }

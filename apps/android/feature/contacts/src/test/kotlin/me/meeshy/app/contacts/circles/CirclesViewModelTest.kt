@@ -247,6 +247,53 @@ class CirclesViewModelTest {
     }
 
     @Test
+    fun `un sens illisible montre aussi ce que la page commune portait deja`() = runTest {
+        val gateway = twoFriends(received = listOf(raiseFrom("a", at = 1)))
+        val vm = viewModel(gateway)
+        vm.load()
+        gateway.received = listOf(raiseFrom("b", at = 300), raiseFrom("a", at = 1))
+        gateway.sent = strangersAsked(100)
+        gateway.unreadable = setOf(FriendRequestDirection.Received)
+
+        vm.load()
+
+        assertThat(vm.state.value.incomingRaises.map { it.senderId }).containsExactly("b", "a").inOrder()
+    }
+
+    @Test
+    fun `une reponse donnee pendant la lecture ne fait pas revenir la demande, la lecture suivante fait foi`() = runTest {
+        val answered = raiseFrom("a", at = 1)
+        val gateway = twoFriends(received = listOf(answered))
+        val vm = viewModel(gateway)
+        vm.load()
+        gateway.duringRequestRead = { vm.decline(answered) }
+
+        vm.load()
+
+        assertThat(vm.state.value.incomingRaises).isEmpty()
+
+        gateway.duringRequestRead = {}
+        gateway.received = listOf(raiseFrom("b", at = 5))
+
+        vm.load()
+
+        assertThat(vm.state.value.incomingRaises.map { it.senderId }).containsExactly("b")
+    }
+
+    @Test
+    fun `un retrait fait pendant la lecture ne fait pas revenir la demande envoyee`() = runTest {
+        val withdrawn = raiseTo("b", at = 1)
+        val gateway = twoFriends(sent = listOf(withdrawn))
+        val vm = viewModel(gateway)
+        vm.load()
+        gateway.duringRequestRead = { vm.cancel(withdrawn) }
+
+        vm.load()
+
+        assertThat(vm.state.value.pendingLevel("b")).isNull()
+    }
+
+    @Test
     fun `la lecture commune en panne garde l'affiche et ne demande rien de plus`() = runTest {
         val gateway = twoFriends(received = listOf(raiseFrom("a", at = 1)))
         val vm = viewModel(gateway)
