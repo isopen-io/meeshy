@@ -23,6 +23,8 @@ let host: HTMLDivElement;
 beforeAll(() => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
+  typingStore.setState({ byConversation: {} });
+  outboxStore.setState({ entries: {} });
 });
 afterEach(() => {
   act(() => root.unmount());
