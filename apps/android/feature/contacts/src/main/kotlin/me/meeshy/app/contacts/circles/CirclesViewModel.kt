@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.FriendRequest
+import me.meeshy.sdk.model.FriendRequestDirection
 import me.meeshy.sdk.model.friend.ConnectionFeedback
 import me.meeshy.sdk.model.friend.resolvedName
 import me.meeshy.sdk.model.relation.CirclePerson
@@ -164,15 +167,26 @@ class CirclesViewModel internal constructor(
         _state.update { it.copy(people = it.people + resolved) }
     }
 
+    /**
+     * Reçues et envoyées en une lecture (#26653). Au-delà de la page commune, chaque sens se lit à part, comme dans l'onglet
+     * Demandes, mais en entier : cet écran n'a pas de page suivante. Un sens illisible garde ses demandes affichées.
+     */
     private suspend fun loadRequests() {
         val links = _state.value.links
-        val pending = gateway.pendingBothWays() ?: return
-        _state.update {
-            it.copy(
-                incomingRaises = CirclesLayout.raises(pending, links, incoming = true),
-                outgoingRaises = CirclesLayout.raises(pending, links, incoming = false),
+        val shared = gateway.pendingBothWays() ?: return
+        val (received, sent) = if (shared.hasMore) pendingEachWay() else shared.requests to shared.requests
+        _state.update { state ->
+            state.copy(
+                incomingRaises = received?.let { CirclesLayout.raises(it, links, incoming = true) } ?: state.incomingRaises,
+                outgoingRaises = sent?.let { CirclesLayout.raises(it, links, incoming = false) } ?: state.outgoingRaises,
             )
         }
+    }
+
+    private suspend fun pendingEachWay(): Pair<List<FriendRequest>?, List<FriendRequest>?> = coroutineScope {
+        val received = async { gateway.pendingRequests(FriendRequestDirection.Received) }
+        val sent = async { gateway.pendingRequests(FriendRequestDirection.Sent) }
+        received.await() to sent.await()
     }
 
     /** Le nom d'une personne : l'annuaire d'abord, puis ce que porte la demande ; jamais inventé (l'écran écrit « ? »). */

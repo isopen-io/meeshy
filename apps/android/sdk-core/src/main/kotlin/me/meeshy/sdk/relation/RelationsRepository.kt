@@ -24,6 +24,7 @@ import me.meeshy.sdk.friend.OutboxFlushScheduler
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.ServedProfileDecor
 import me.meeshy.sdk.model.FriendRequestDirection
+import me.meeshy.sdk.model.FriendRequestPage
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.friend.resolvedName
 import me.meeshy.sdk.model.relation.CirclePerson
@@ -73,12 +74,14 @@ interface CirclesGateway {
 
     suspend fun config(): RelationsConfig?
 
+    /** Toutes les demandes en attente de [direction], jusqu'à la dernière page ; `null` en panne. */
     suspend fun pendingRequests(direction: FriendRequestDirection): List<FriendRequest>?
 
-    /** Toutes mes demandes en attente, reçues et envoyées, en une lecture (#26653) ; `null` en panne. */
-    suspend fun pendingBothWays(): List<FriendRequest>? =
-        listOf(FriendRequestDirection.Received, FriendRequestDirection.Sent).mapNotNull { pendingRequests(it) }
-            .takeIf { it.isNotEmpty() }?.flatten()
+    /**
+     * Mes demandes en attente, reçues et envoyées, en une lecture (#26653) ; `null` en panne. Les deux sens se partagent la
+     * page : quand [FriendRequestPage.hasMore], l'un d'eux peut être coupé, et chacun se lit alors avec [pendingRequests].
+     */
+    suspend fun pendingBothWays(): FriendRequestPage?
 
     /** Ma demande encore en attente auprès de [userId] ; `null` s'il n'y en a pas, ou en panne. */
     suspend fun pendingRequestTo(userId: String): FriendRequest? =
@@ -214,10 +217,9 @@ class RelationsRepository internal constructor(
         configRead.get { (apiCall { api.config() } as? NetworkResult.Success)?.data }
 
     override suspend fun pendingRequests(direction: FriendRequestDirection): List<FriendRequest>? =
-        (friends.pendingRequests(direction, limit = REQUESTS_PAGE) as? NetworkResult.Success)?.data?.requests
+        (friends.allPendingRequests(direction) as? NetworkResult.Success)?.data
 
-    override suspend fun pendingBothWays(): List<FriendRequest>? =
-        (friends.pendingBothWays() as? NetworkResult.Success)?.data?.requests
+    override suspend fun pendingBothWays(): FriendRequestPage? = (friends.pendingBothWays() as? NetworkResult.Success)?.data
 
     override suspend fun pendingRequestTo(userId: String): FriendRequest? =
         (friends.pendingWith(userId) as? NetworkResult.Success)?.data?.firstOrNull { it.receiverId == userId }
@@ -321,7 +323,6 @@ class RelationsRepository internal constructor(
         /** Le temps que durent ensemble une ouverture d'écran et ses voisins ; au-delà, un 304 suffit à dire « rien de neuf ». */
         const val LINKS_FRESH_MILLIS = 30_000L
         const val CONFIG_FRESH_MILLIS = 60_000L
-        const val REQUESTS_PAGE = 50
 
         /** Une liste de cercles est bornée : jamais une rafale de centaines de profils d'un coup. */
         const val PROFILE_FETCH_CAP = 40
