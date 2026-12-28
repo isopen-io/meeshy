@@ -10,6 +10,7 @@ import me.meeshy.sdk.net.routes.ApiRoutesStickerPacks
 import me.meeshy.sdk.net.routes.ApiRoutesTranslationRequests
 import me.meeshy.sdk.net.routes.ApiRoutesUsers
 import me.meeshy.sdk.net.routes.ApiRoutesWorld
+import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
@@ -36,9 +37,9 @@ internal object KeptReads {
      * Les listes, les fiches et les réglages qu'aucun appelant ne revalide lui-même, toutes pages comprises.
      *
      * Deux familles n'y sont pas, à dessein. Celles dont l'appelant tient déjà le validateur avec ce qu'il a enregistré : la
-     * liste des conversations, les liens, la fenêtre d'un fil surtout, dont le validateur tait les accusés. Et la fiche d'une
-     * pièce jointe : on ne la redemande que lorsque l'adresse tenue ne répond plus, et une passerelle antérieure la sert sous
-     * un validateur qui ne suit pas cette adresse.
+     * liste des conversations (à [firstOrShared] près), les liens, la fenêtre d'un fil surtout, dont le validateur tait les
+     * accusés. Et la fiche d'une pièce jointe : on ne la redemande que lorsque l'adresse tenue ne répond plus, et une passerelle
+     * antérieure la sert sous un validateur qui ne suit pas cette adresse.
      */
     private val validated = listOf(
         ApiRoutesDirectory.FRIEND_REQUESTS, ApiRoutesDirectory.BLOCKS, ApiRoutesDirectory.CONTACTS, ApiRoutesDirectory.PEOPLE_BY_HANDLE,
@@ -50,7 +51,7 @@ internal object KeptReads {
         if (request.method != "GET" || request.header("If-None-Match") != null) return false
         val path = pathOf(request)
         if (feeds.any { path.reads(it) } || validated.any { path.reads(it) }) return true
-        if (path.reads(ApiRoutesConversations.ROOT)) return request.url.queryParameter("withUserId") != null
+        if (path.reads(ApiRoutesConversations.ROOT)) return firstOrShared(request.url)
         if (request.url.queryParameter("cursor") != null) return false
         return when (path.firstOrNull()) {
             "posts" -> path.getOrNull(1)?.matches(identifier) == true && path.drop(2) in postReads
@@ -58,6 +59,14 @@ internal object KeptReads {
             else -> false
         }
     }
+
+    /**
+     * Ce qui se garde de la liste des conversations : celles partagées avec une personne, et la première page quand son lecteur
+     * n'a pas de validateur à rendre (la feuille de partage à chaque ouverture, le balayage d'une liste de plusieurs pages). Les
+     * pages suivantes et les différences (`updatedSince`, neuves à chaque lecture) prendraient la place de ce qui se relit.
+     */
+    private fun firstOrShared(url: HttpUrl): Boolean =
+        url.queryParameter("withUserId") != null || (url.queryParameter("offset") == "0" && url.queryParameter("updatedSince") == null)
 
     /**
      * Les pages que la passerelle nomme d'un identifiant tiré au hasard. Celle qui le pose en en-tête le laisse hors de l'`ETag` ;

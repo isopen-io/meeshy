@@ -123,6 +123,11 @@ class KeptValidatedReadsTest {
     }
 
     @Test
+    fun `the conversations a share offers, asked again, cost a 304`() {
+        assertThat(askedAgain(firstConversations).map { it.lastMessage?.content }).containsExactly("Salut")
+    }
+
+    @Test
     fun `the receipts of a conversation asked again cost a 304`() {
         assertThat(askedAgain(receipts).summary.mapValues { it.value.readCount }).containsExactly(MESSAGE, 2)
     }
@@ -284,6 +289,9 @@ class KeptValidatedReadsTest {
 "cursorPagination":{"limit":30,"hasMore":false,"nextCursor":null}}""",
         ) { it.conversations.sharedWith(withUserId = PERSON, limit = 30) }
 
+        /** La même page que la feuille de partage (`LiveShareRecipientSources`) : la première, sans validateur. */
+        val firstConversations = Kept("conversations", sharedConversations.body) { it.conversations.list(offset = 0, limit = 50) }
+
         val receipts = Kept(
             "conversations/507f1f77bcf86cd799439012/receipts",
             """{"success":true,"data":{"detail":"summary","messageIds":["$MESSAGE"],"summary":{"$MESSAGE":{"totalMembers":4,"receivedCount":3,"readCount":2,
@@ -317,7 +325,8 @@ class KeptValidatedReadsTest {
         ) { it.service(StickerPackApi::class.java).aliases() }
 
         val every: List<Kept<*>> = listOf(
-            friendRequests, blocks, contacts, profile, stats, identities, sharedConversations, receipts, preferences, translationRequests, world, stickerAliases,
+            friendRequests, blocks, contacts, profile, stats, identities, sharedConversations, firstConversations, receipts, preferences,
+            translationRequests, world, stickerAliases,
         )
     }
 }

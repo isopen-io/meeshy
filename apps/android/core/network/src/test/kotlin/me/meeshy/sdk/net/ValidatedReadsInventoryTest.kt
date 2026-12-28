@@ -94,9 +94,11 @@ class ValidatedReadsInventoryTest {
     }
 
     @Test
-    fun `the conversations shared with a person are kept, the list itself stays with its caller`() {
-        assertThat(covers("conversations", "?withUserId=$IDENTIFIER&limit=30")).isTrue()
-        assertThat(listOf("", "?offset=30&limit=30", "?updatedSince=2026-12-28T00:00:00.000Z").filter { covers("conversations", it) }).isEmpty()
+    fun `the conversations shared with a person and the first page are kept, the next pages and the differences are not`() {
+        val kept = listOf("?withUserId=$IDENTIFIER&limit=30", "?offset=0&limit=50")
+        val left = listOf("", "?offset=30&limit=30", "?updatedSince=$SINCE", "?offset=0&limit=100&updatedSince=$SINCE")
+
+        assertThat((kept + left).filter { covers("conversations", it) }).isEqualTo(kept)
     }
 
     @Test
@@ -111,30 +113,45 @@ class ValidatedReadsInventoryTest {
         val sources = routes.walkTopDown().filter { it.extension == "ts" && "__tests__" !in it.path }
             .associate { it.relativeTo(routes).invariantSeparatorsPath to it.readText() }
 
-        survey.filterValues { it == KEPT }.keys.forEach { route ->
-            val serving = sources.filter { (file, source) -> registers(route, file, source) }
-            assertWithMessage("$route : aucun fichier de la passerelle ne l'enregistre").that(serving).isNotEmpty()
-            assertWithMessage("$route a perdu son validateur dans ${serving.keys}").that(serving.values.any { hashed in it }).isTrue()
+        (survey.filterValues { it == KEPT }.keys + "conversations").forEach { route ->
+            val handlers = sources.flatMap { (file, source) -> handlersOf(route, file, source) }
+            assertWithMessage("$route : aucun fichier de la passerelle ne l'enregistre").that(handlers).isNotEmpty()
+            assertWithMessage("$route a perdu son validateur").that(handlers.any { hashed in it }).isTrue()
         }
     }
 
-    /** [source] enregistre-t-il [route], entière ou amputée du préfixe que porte le nom de [file] (`directory/blocks.ts`) ? */
-    private fun registers(route: String, file: String, source: String): Boolean {
+    /** Ce qui sert [route] dans [source], enregistrée entière ou amputée du préfixe que porte le nom de [file] (`directory/blocks.ts`). */
+    private fun handlersOf(route: String, file: String, source: String): List<String> {
         val wanted = RetrofitRouteSources.canonical(route)
-        return registration.findAll(source).map { RetrofitRouteSources.canonical(it.groupValues[1]).filter(String::isNotEmpty) }.any { path ->
+        return registration.findAll(source).filter { match ->
+            val path = RetrofitRouteSources.canonical(match.groupValues[1]).filter(String::isNotEmpty)
             val prefix = wanted.dropLast(path.size)
             wanted == prefix + path && file.startsWith(prefix.joinToString("/"))
-        }
+        }.map { match -> blockAt(source, relays[route]?.let(source::indexOf) ?: match.range.first) }.toList()
+    }
+
+    /** Du [start] au gestionnaire suivant : un voisin du même fichier qui hache ne répond pas pour celui qui ne hache plus. */
+    private fun blockAt(source: String, start: Int): String {
+        check(start >= 0) { "le gestionnaire nommé dans `relays` n'existe plus sous ce nom" }
+        return source.substring(start, nextBlock.find(source, start + 1)?.range?.first ?: source.length)
     }
 
     private companion object {
         const val IDENTIFIER = "65f0c0ffee65f0c0ffee65f0"
         const val OWN_VALIDATOR = "@Header(\"If-None-Match\")"
         const val GATEWAY_ROUTES = "services/gateway/src/routes"
+        const val SINCE = "2026-12-28T00:00:00.000Z"
+
+        /** Les routes qui répondent par une fonction nommée ailleurs dans leur fichier : c'est elle qui hache. */
+        val relays = mapOf(
+            "conversations/{conversationId}/receipts" to "getReceipts: guarded(",
+            "social/posts" to "function envoyerFeedUnifie(",
+        )
         val placeholder = Regex("""\{\w+\}""")
         val verb = Regex("""(?=@(?:GET|POST|PUT|PATCH|DELETE|HEAD|HTTP)\()""")
         val get = Regex("""^@GET\(\s*(?:"([^"]*)"|(ApiRoutes\w+\.\w+))\s*\)""")
         val registration = Regex("""\.get\s*(?:<[^()]*>)?\s*\(\s*['"`]([^'"`]*)['"`]""")
+        val nextBlock = Regex("""\n(?:export )?(?:async )?function |\bfastify\.(?:get|post|put|patch|delete|route)\b|\n {4}\w+: guarded\(""")
         val hashed = Regex("""sendWithETag\(|computeETag\(|sendListingPage\(|sha256""")
     }
 }
