@@ -4,9 +4,6 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.test.core.app.ApplicationProvider
-import me.meeshy.ui.R
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
@@ -60,8 +57,7 @@ class AudioTranscriptionBlockStatesTest {
                     ink = Color.White,
                     accent = Color.Red,
                     onSeek = null,
-                    onFullscreen = null,
-                    cardText = { _, _ -> Text("carte") },
+                    cardText = { Text("carte") },
                 )
             }
         }
@@ -71,8 +67,7 @@ class AudioTranscriptionBlockStatesTest {
     }
 
     @Test
-    fun `la bande enrichie coupe a 30 mots sans Voir plus le plein ecran passant par la pastille de pourcentage`() {
-        var opened = 0
+    fun `la bande enrichie rend tous les segments recus, sans Voir plus ecrit`() {
         compose.setContent {
             MeeshyTheme {
                 AudioTranscriptionText(
@@ -82,66 +77,55 @@ class AudioTranscriptionBlockStatesTest {
                     ink = Color.White,
                     accent = Color.Red,
                     onSeek = null,
-                    onFullscreen = { opened++ },
-                    cardText = { _, _ -> },
-                )
-            }
-        }
-
-        compose.onNodeWithText("m29…", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("m30", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("See more", substring = true, ignoreCase = true).assertDoesNotExist()
-        assertThat(opened).isEqualTo(0)
-    }
-
-    @Test
-    fun `la bande enrichie sans plein ecran garde la transcription entiere`() {
-        compose.setContent {
-            MeeshyTheme {
-                AudioTranscriptionText(
-                    segments = words(45),
-                    chrome = AudioPlayerChrome.FlatFocused,
-                    activeIndex = null,
-                    ink = Color.White,
-                    accent = Color.Red,
-                    onSeek = null,
-                    onFullscreen = null,
-                    cardText = { _, _ -> },
+                    cardText = { Text("carte") },
                 )
             }
         }
 
         compose.onNodeWithText("m44", substring = true).assertExists()
+        compose.onNodeWithText("See more", substring = true, ignoreCase = true).assertDoesNotExist()
+        compose.onNodeWithText("carte").assertDoesNotExist()
     }
 
     @Test
-    fun `la carte coupe a 255 caracteres et son chevron la deplie en ligne`() {
-        val long = listOf(MessageTranscriptionSegment(text = "a".repeat(300)))
-        var expandedSeen = false
+    fun `la bande enrichie place la lecture sur le segment touche`() {
+        val sought = mutableListOf<Double>()
         compose.setContent {
             MeeshyTheme {
                 AudioTranscriptionText(
-                    segments = long,
+                    segments = words(45),
+                    chrome = AudioPlayerChrome.FlatFocused,
+                    activeIndex = 2,
+                    ink = Color.White,
+                    accent = Color.Red,
+                    onSeek = { sought += it },
+                    cardText = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("m12 ").performClick()
+
+        assertThat(sought).containsExactly(12.0)
+    }
+
+    @Test
+    fun `la carte rend le texte de l'hote`() {
+        compose.setContent {
+            MeeshyTheme {
+                AudioTranscriptionText(
+                    segments = words(3),
                     chrome = AudioPlayerChrome.Card,
                     activeIndex = null,
                     ink = Color.White,
                     accent = Color.Red,
                     onSeek = null,
-                    onFullscreen = null,
-                    cardText = { shown, expanded ->
-                        expandedSeen = expandedSeen || expanded
-                        Text("n=" + shown.sumOf { it.text.length })
-                    },
+                    cardText = { Text("carte") },
                 )
             }
         }
 
-        compose.onNodeWithText("n=258").assertIsDisplayed()
-        compose.onNodeWithText("See more", substring = true, ignoreCase = true).assertDoesNotExist()
-        compose.onNodeWithContentDescription(
-            ApplicationProvider.getApplicationContext<android.content.Context>().getString(R.string.audio_transcription_expand_a11y),
-        ).performClick()
-        compose.onNodeWithText("n=300").assertIsDisplayed()
-        assertThat(expandedSeen).isTrue()
+        compose.onNodeWithText("carte").assertIsDisplayed()
+        compose.onNodeWithText("m0", substring = true).assertDoesNotExist()
     }
 }
