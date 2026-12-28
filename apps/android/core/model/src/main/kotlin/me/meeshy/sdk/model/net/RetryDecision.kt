@@ -15,6 +15,13 @@ import java.time.format.DateTimeParseException
  * `Retry-After: 5`, puis le nouveau conteneur démarre. 5, 10 puis 20 s, avec une gigue pour que les appareils ne
  * reviennent pas tous au même instant.
  *
+ * | ce qui répond | avant chaque rejeu |
+ * |---|---|
+ * | `429`, ou `503` d'une passerelle qui se vide ou absente | 5, 10, 20 s, ou `Retry-After` s'il demande plus (30 s au plus) |
+ * | `503` signé, sans `Retry-After` | 2, 4 s : elle est debout, un verrou se libère ou une fonction manque |
+ * | `502`, `504` | 5, 10, 20 s pour une lecture ; une écriture ne repart pas |
+ * | `Retry-After` de plus d'une minute | aucun rejeu : le refus se dit tout de suite |
+ *
  * [attempt] compte les réessais DÉJÀ faits : 0 devant la première réponse, 3 devant
  * la quatrième, qui remonte telle quelle à l'appelant.
  */
@@ -23,13 +30,25 @@ public object RetryDecision {
     public const val MAX_ATTEMPTS: Int = 3
     public const val RETRY_AFTER_CEILING_MILLIS: Long = 30_000L
 
-    /** L'attente avant chacun des [MAX_ATTEMPTS] rejeux. */
-    private val LADDER_MILLIS: List<Long> = listOf(5_000L, 10_000L, 20_000L)
+    /** Au-delà, aucun rejeu n'aboutirait. */
+    public const val LONGEST_ACCEPTED_RETRY_AFTER_MILLIS: Long = 60_000L
+
+    /** L'attente avant chacun des [MAX_ATTEMPTS] rejeux, quand la passerelle s'absente ou freine. */
+    private val OUTAGE_LADDER_MILLIS: List<Long> = listOf(5_000L, 10_000L, 20_000L)
+
+    /** Un `503` signé sans consigne d'attente (`SOS_BUSY`, `KERNEL_UNAVAILABLE`) vient d'une passerelle debout. */
+    private val SIGNED_REFUSAL_LADDER_MILLIS: List<Long> = listOf(2_000L, 4_000L)
+
+    /** Le seul `503` signé d'une passerelle qui s'en va. */
+    private const val DRAINING_CODE: String = "SERVICE_SHUTTING_DOWN"
 
     /** La gigue s'AJOUTE à l'attente : personne ne revient avant l'heure que la passerelle a dite. */
     private const val JITTER_SHARE: Double = 0.2
 
     public val RETRYABLE_STATUS_CODES: Set<Int> = setOf(429, 503)
+
+    /** Le routeur n'a pas pu joindre la passerelle, ou n'a pas eu sa réponse : une écriture a peut-être déjà abouti. */
+    private val RETRYABLE_READ_STATUS_CODES: Set<Int> = setOf(502, 504)
 
     /**
      * Une limite QUOTIDIENNE de gestes tient jusqu'à `resetAt`, le mode lent des
@@ -54,14 +73,22 @@ public object RetryDecision {
         "IDENTITY_LOOKUP_BUDGET_UNAVAILABLE",
     )
 
+    /** [isRead] : la requête ne change rien sur la passerelle, donc repartir ne risque aucun doublon. */
+    public fun isRetryable(statusCode: Int, isRead: Boolean): Boolean =
+        statusCode in RETRYABLE_STATUS_CODES || (isRead && statusCode in RETRYABLE_READ_STATUS_CODES)
+
+    /** Un refus que la couche réseau a déjà rejoué : une lecture qui a sa propre boucle ne le multiplie pas. */
+    public fun isAlreadyReplayed(statusCode: Int?): Boolean = statusCode != null && isRetryable(statusCode, isRead = true)
+
     public fun shouldRetry(
         statusCode: Int,
         attempt: Int,
         policy: EndpointRetryPolicy,
         refusalCode: String? = null,
+        isRead: Boolean = false,
     ): Boolean =
         policy == EndpointRetryPolicy.STANDARD &&
-            statusCode in RETRYABLE_STATUS_CODES &&
+            isRetryable(statusCode, isRead) &&
             attempt < MAX_ATTEMPTS &&
             !(statusCode == 429 && refusalCode in NEVER_REPLAYED_429_CODES) &&
             refusalCode !in NEVER_REPLAYED_IDENTITY_BUDGET_CODES
@@ -69,7 +96,7 @@ public object RetryDecision {
     /**
      * Délai avant le prochain essai, en millisecondes, ou `null` quand on ne rejoue pas : le barreau de l'échelle, ou
      * `Retry-After` (entier, décimal ou date HTTP, plafonné à 30 s) quand il demande plus. [jitter], de 0 à 1, y ajoute
-     * jusqu'à un cinquième.
+     * jusqu'à un cinquième. [refusalCode] est le code que la réponse porte : il dit une passerelle debout.
      */
     public fun delayMillis(
         statusCode: Int,
@@ -77,13 +104,19 @@ public object RetryDecision {
         retryAfter: String?,
         nowEpochMillis: Long,
         jitter: Double = 0.0,
+        refusalCode: String? = null,
     ): Long? {
-        if (statusCode !in RETRYABLE_STATUS_CODES) return null
-        val step = LADDER_MILLIS.getOrNull(attempt) ?: return null
+        if (!isRetryable(statusCode, isRead = true)) return null
+        val ladder = if (isSignedRefusal(statusCode, retryAfter, refusalCode)) SIGNED_REFUSAL_LADDER_MILLIS else OUTAGE_LADDER_MILLIS
+        val step = ladder.getOrNull(attempt) ?: return null
         val served = retryAfter?.trim()?.let { parseRetryAfterMillis(it, nowEpochMillis) } ?: 0L
+        if (served > LONGEST_ACCEPTED_RETRY_AFTER_MILLIS) return null
         val wait = maxOf(step, served.coerceAtMost(RETRY_AFTER_CEILING_MILLIS))
         return wait + (wait * JITTER_SHARE * jitter.coerceIn(0.0, 1.0)).toLong()
     }
+
+    private fun isSignedRefusal(statusCode: Int, retryAfter: String?, refusalCode: String?): Boolean =
+        statusCode == 503 && retryAfter == null && refusalCode != null && refusalCode != DRAINING_CODE
 
     private fun parseRetryAfterMillis(raw: String, nowEpochMillis: Long): Long? {
         raw.toDoubleOrNull()?.let { seconds ->
