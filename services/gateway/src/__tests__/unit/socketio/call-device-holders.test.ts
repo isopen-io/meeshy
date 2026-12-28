@@ -508,7 +508,7 @@ describe("createCallDeviceHolders — qui devient détenteur sort des déposséd
   ) => {
     const getStrict = jest.spyOn(shared.store, 'getStrict');
     expect(await holders.refusesSignal({ ...claim('socket-A', { io: back, userId }), candidate: true })).toBe(false);
-    if (userId === USER_ID) expect(getStrict).not.toHaveBeenCalled();
+    expect(getStrict).not.toHaveBeenCalled();
     expect(holders.wasTakenFrom(seat('socket-A', userId))).toBe(false);
   };
 
