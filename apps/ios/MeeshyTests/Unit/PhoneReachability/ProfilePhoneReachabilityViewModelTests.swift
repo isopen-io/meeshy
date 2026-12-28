@@ -138,6 +138,20 @@ final class ProfilePhoneReachabilityViewModelTests: XCTestCase {
         XCTAssertFalse(sut.showsConsentOffer)
     }
 
+    /// La réponse groupée de l'ouverture peut arriver après la relecture : elle est plus ancienne, elle ne la remplace pas.
+    func test_load_answeredAfterANewerReading_keepsTheNewerShare_andOffersNothing() async {
+        let (sut, service, _) = makeSUT()
+        service.onPersonSettings = {
+            service.personSettingsResult = .success(PhoneReachabilityPersonSettings(userId: "peer", isShared: true))
+            await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "peer", scope: .phoneReachability, at: nil))
+        }
+
+        await sut.load(asksConsent: true)
+
+        XCTAssertEqual(sut.settings?.isShared, true)
+        XCTAssertFalse(sut.showsConsentOffer)
+    }
+
     func test_settingsChanged_forAnotherPersonOrFamily_rereadsNothing() async {
         let (sut, service, _) = makeSUT(shared: true)
         await sut.load(asksConsent: false)

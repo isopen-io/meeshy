@@ -285,32 +285,29 @@ final class ProfileCircleViewModel: ObservableObject {
     }
 
     /// Le verrou se demande quand le lien SE MONTRE au Sang, l'instant où les rangées de sa fiche demandent leurs réglages :
-    /// une requête pour tous (#26646), que le lien vienne du cache, même expiré, ou du réseau. Une fois par chargement.
+    /// quand la face Actions est ouverte, une requête pour tous (#26646), que le lien vienne du cache, même expiré, ou du
+    /// réseau. Une fiche ouverte sur la Vitrine n'a pas encore ces rangées : elles en font une de plus en paraissant.
     private func askBloodLockWithTheSheet() {
         guard lockReading == nil, effectiveToolLevel >= .blood else { return }
         lockReading = Task { [weak self] in await self?.loadBloodLock() ?? false }
     }
 
-    /// Une réponse qu'un geste a écartée se redemande, si le lien est encore au Sang.
+    /// Une réponse qu'un geste a écartée, ou une lecture en échec, se redemande une fois, si le lien est encore au Sang.
     private func settleBloodLock() async {
         let isLearned = await lockReading?.value ?? false
         lockReading = nil
         if !isLearned { _ = await loadBloodLock() }
     }
 
-    /// Le verrou n'existe qu'au Sang : sous lui, aucune lecture de plus. Faux quand rien n'est appris : pas un Sang, ou un
-    /// geste a déplacé le lien entre-temps. Après une baisse aboutie, la réponse partie avant elle vient de refermer le centre
-    /// que la baisse avait ouvert : il se rouvre, pour les surfaces qui le lisent.
+    /// Le verrou n'existe qu'au Sang : sous lui, aucune lecture de plus. Faux quand rien n'est appris : pas un Sang, un geste
+    /// a déplacé le lien entre-temps, ou la lecture a échoué — la fiche garde alors ce que le centre sait.
     private func loadBloodLock() async -> Bool {
         guard effectiveToolLevel >= .blood else { return false }
         let edits = linkEdits
         let served = await locks.refresh(userId)
-        guard servedLinkMayApply(since: edits) else {
-            if linkEditsInFlight == 0, effectiveToolLevel < .blood { locks.record(.open, for: userId) }
-            return false
-        }
-        bloodLock = served
-        return true
+        guard servedLinkMayApply(since: edits) else { return false }
+        bloodLock = served ?? locks.lock(for: userId)
+        return served != nil
     }
 
     /// Faux dès qu'un geste local a touché le lien depuis le début de la lecture, ou en touche un maintenant.

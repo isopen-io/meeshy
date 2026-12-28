@@ -56,6 +56,7 @@ final class CircleReceptionBlockViewModel: ObservableObject {
     private let locks: BloodLockProviding
     private let afterGrant: @MainActor () async -> String?
     private var settingsSubscription: AnyCancellable?
+    private var reads = ReadOrder()
 
     nonisolated deinit {}
 
@@ -81,10 +82,13 @@ final class CircleReceptionBlockViewModel: ObservableObject {
     }
 
     func load() async {
+        let asked = reads.ask()
+        let askedLock = locks.willAsk(about: userId)
         guard let served = try? await service.personSettings(userId: userId) else { return }
+        locks.record(served.bloodLock, for: userId, asked: askedLock)
+        guard reads.apply(asked) else { return }
         isOn = personSwitch.isOn(in: served)
         isServed = personSwitch.isServed(in: served)
-        locks.record(served.bloodLock, for: userId)
     }
 
     /// `relation:settings-changed` (#22123) : un autre de MES appareils a changé ce que j'accorde à CETTE personne —
@@ -102,13 +106,14 @@ final class CircleReceptionBlockViewModel: ObservableObject {
         isOn = next
         isSaving = true
         defer { isSaving = false }
+        let askedLock = locks.willAsk(about: userId)
         do {
             isOn = personSwitch.isOn(in: try await write(next))
         } catch {
             isOn = before
             if RelationRefusal.from(error) == .bloodLocked {
                 // Le verrou tient côté serveur : l'écran le sait désormais et retire l'interrupteur, sans erreur brute.
-                locks.record(RelationBloodLock(lockedByLevel: true, ritualSharesLocked: nil), for: userId)
+                locks.record(RelationBloodLock(lockedByLevel: true, ritualSharesLocked: nil), for: userId, asked: askedLock)
                 notice = BloodLockWording.lockedNotice
                 HapticFeedback.light()
                 return false

@@ -31,6 +31,7 @@ final class ProfileBatteryViewModel: ObservableObject {
     private let consent: BatteryConsentRemembering
     private let viewerId: () -> String?
     private var settingsSubscription: AnyCancellable?
+    private var reads = ReadOrder()
 
     nonisolated deinit {}
 
@@ -53,8 +54,7 @@ final class ProfileBatteryViewModel: ObservableObject {
 
     /// `asksConsent` : la personne est à Proche (entre Sangs, le partage est actif d'office).
     func load(asksConsent: Bool) async {
-        guard let served = try? await service.personSettings(userId: userId) else { return }
-        settings = served
+        guard let served = await readSettings() else { return }
         guard asksConsent, !served.isShared, let viewer = viewerId() else {
             showsConsentOffer = false
             return
@@ -65,10 +65,16 @@ final class ProfileBatteryViewModel: ObservableObject {
     /// `relation:settings-changed` (#22123) : un autre de MES appareils a changé ce partage avec CETTE personne — la
     /// fiche relit la route, seule source. Un partage devenu actif retire l'offre ; une offre déjà faite ne revient pas.
     func receive(settingsChanged event: RelationSettingsChangedEvent) async {
-        guard event.concerns(userId: userId, scope: .battery),
-              let served = try? await service.personSettings(userId: userId) else { return }
-        settings = served
+        guard event.concerns(userId: userId, scope: .battery), let served = await readSettings() else { return }
         if served.isShared { showsConsentOffer = false }
+    }
+
+    /// Le réglage servi, le plus récemment demandé quand deux lectures se croisent (#26646) ; `nil` sur un échec.
+    private func readSettings() async -> BatteryPersonSettings? {
+        let asked = reads.ask()
+        guard let served = try? await service.personSettings(userId: userId) else { return nil }
+        if reads.apply(asked) { settings = served }
+        return settings
     }
 
     /// La réponse à l'offre : la case décide, et l'offre ne revient plus — le réglage reste dans la fiche.

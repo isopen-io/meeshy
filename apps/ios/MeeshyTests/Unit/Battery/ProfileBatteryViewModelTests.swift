@@ -106,6 +106,34 @@ final class ProfileBatteryViewModelTests: XCTestCase {
         XCTAssertFalse(sut.showsConsentOffer)
     }
 
+    /// La réponse groupée de l'ouverture peut arriver après la relecture : elle est plus ancienne, elle ne la remplace pas.
+    func test_load_answeredAfterANewerReading_keepsTheNewerShare_andOffersNothing() async {
+        let (sut, service, _) = makeSUT()
+        service.onPersonSettings = {
+            service.personSettingsResult = .success(BatteryPersonSettings(userId: "peer", isShared: true, receive: .all))
+            await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "peer", scope: .battery, at: nil))
+        }
+
+        await sut.load(asksConsent: true)
+
+        XCTAssertEqual(sut.settings?.isShared, true)
+        XCTAssertFalse(sut.showsConsentOffer)
+    }
+
+    /// La relecture échoue : la réponse de l'ouverture reste la seule, elle se montre.
+    func test_load_answeredAfterANewerReadingThatFailed_isShown() async {
+        let (sut, service, _) = makeSUT()
+        service.onPersonSettings = {
+            service.personSettingsResult = .failure(URLError(.timedOut))
+            await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "peer", scope: .battery, at: nil))
+        }
+
+        await sut.load(asksConsent: true)
+
+        XCTAssertEqual(sut.settings?.isShared, false)
+        XCTAssertTrue(sut.showsConsentOffer)
+    }
+
     func test_settingsChanged_forAnotherPersonOrFamily_rereadsNothing() async {
         let (sut, service, _) = makeSUT()
         await sut.load(asksConsent: true)

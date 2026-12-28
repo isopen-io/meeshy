@@ -13,7 +13,7 @@ final class BloodLockSurfacesTests: XCTestCase {
         /// Joué UNE fois PENDANT une lecture, après que la réponse est fixée : le témoin y fait un geste local.
         var refreshHook: (@MainActor () async -> Void)?
         func lock(for userId: String) -> RelationBloodLock { served[userId.lowercased()] ?? .open }
-        func refresh(_ userId: String) async -> RelationBloodLock {
+        func refresh(_ userId: String) async -> RelationBloodLock? {
             refreshes += 1
             let answer = lock(for: userId)
             let hook = refreshHook
@@ -21,6 +21,8 @@ final class BloodLockSurfacesTests: XCTestCase {
             await hook?()
             return answer
         }
+        func willAsk(about userId: String) -> Int { 0 }
+        func record(_ lock: RelationBloodLock, for userId: String, asked: Int) { record(lock, for: userId) }
         func record(_ lock: RelationBloodLock, for userId: String) { served[userId.lowercased()] = lock }
     }
 
@@ -100,7 +102,7 @@ final class BloodLockSurfacesTests: XCTestCase {
     }
 
     /// D'un Sang déjà connu, le verrou se demande avec les réglages de sa fiche (#26646), sans attendre le détail du lien :
-    /// une requête pour tous. Il ne se relit pas ensuite.
+    /// une requête pour tous quand la face Actions est ouverte. Il ne se relit pas ensuite.
     func test_load_aBloodKnownFromTheCache_readsItsLockAtTheOpening_onlyOnce() async throws {
         try await CacheCoordinator.shared.relationLinks.saveAsStale([bloodLink], for: CirclesViewModel.cacheKey)
         let locks = StubLocks()
@@ -219,6 +221,85 @@ final class BloodLockSurfacesTests: XCTestCase {
         await sut.load()
 
         XCTAssertEqual(sut.shownLevel, .blood)
+        XCTAssertFalse(sut.offersSharedLocation)
+        await CacheCoordinator.shared.relationLinks.invalidate(for: CirclesViewModel.cacheKey)
+    }
+
+    /// Une baisse refusée APRÈS le chargement : personne ne relira le verrou, il se reprend au centre, qui l'a appris pendant
+    /// que la baisse voyageait.
+    func test_lower_refusedOnceTheLoadingIsOver_takesTheLockLearnedMeanwhile() async throws {
+        try await CacheCoordinator.shared.relationLinks.saveAsStale([bloodLink], for: CirclesViewModel.cacheKey)
+        let service = MockBringService()
+        service.settingsResult = .success(RelationPersonSettings(userId: "a", bringBlocked: false, bloodLock: full))
+        let relations = MockRelationsService()
+        relations.lowerResult = .failure(URLError(.notConnectedToInternet))
+        let isLoaded = Locked(false)
+        relations.lowerHook = {
+            let deadline = Date().addingTimeInterval(5)
+            while !isLoaded.read({ $0 }), Date() < deadline { await Task.yield() }
+        }
+        let sut = unloadedProfile(locks: BloodLockCenter(service: service), relations: relations)
+        let lowering = Locked<Task<Bool, Never>?>(nil)
+        service.onSettings = {
+            let gesture = Task { await sut.lower() }
+            lowering.mutate { $0 = gesture }
+            let deadline = Date().addingTimeInterval(5)
+            while await sut.shownLevel == .blood, Date() < deadline { await Task.yield() }
+        }
+
+        await sut.load()
+        XCTAssertEqual(sut.shownLevel, .close)
+        isLoaded.mutate { $0 = true }
+        let isSaved = await lowering.read { $0 }?.value
+
+        XCTAssertEqual(isSaved, false)
+        XCTAssertEqual(sut.shownLevel, .blood)
+        XCTAssertFalse(sut.offersSharedLocation)
+        await CacheCoordinator.shared.relationLinks.invalidate(for: CirclesViewModel.cacheKey)
+    }
+
+    /// Les rangées de la fiche reçoivent la même réponse que le verrou : elles non plus ne referment pas un Proche.
+    func test_reception_aReadStartedBeforeALowering_leavesTheCentreOpen() async throws {
+        try await CacheCoordinator.shared.relationLinks.saveAsStale([bloodLink], for: CirclesViewModel.cacheKey)
+        let service = MockBringService()
+        service.settingsResult = .success(RelationPersonSettings(userId: "a", bringBlocked: false, bloodLock: full))
+        let centre = BloodLockCenter(service: service)
+        let profile = unloadedProfile(locks: centre, relations: MockRelationsService())
+        await profile.load()
+        XCTAssertTrue(centre.lock(for: "a").isLocked)
+        let row = CircleReceptionBlockViewModel(userId: "a", personSwitch: .subscription(.news), service: service, locks: centre)
+        service.onSettings = { _ = await profile.lower() }
+
+        await row.load()
+
+        XCTAssertEqual(profile.shownLevel, .close)
+        XCTAssertEqual(centre.lock(for: "a"), .open)
+        await CacheCoordinator.shared.relationLinks.invalidate(for: CirclesViewModel.cacheKey)
+    }
+
+    /// Redevenir Sang referme le centre : la baisse ne fait taire que les lectures parties avant elle.
+    func test_reception_aReadStartedAfterALowering_isHeard() async throws {
+        let service = MockBringService()
+        service.settingsResult = .success(RelationPersonSettings(userId: "a", bringBlocked: false, bloodLock: full))
+        let centre = BloodLockCenter(service: service)
+        centre.record(.open, for: "a")
+        let row = CircleReceptionBlockViewModel(userId: "a", personSwitch: .subscription(.news), service: service, locks: centre)
+
+        await row.load()
+
+        XCTAssertEqual(centre.lock(for: "a"), full)
+    }
+
+    /// Une lecture en échec n'apprend rien : le verrou se redemande une fois, il ne passe pas pour ouvert.
+    func test_load_aFailedLockRead_isAskedOnceMore() async throws {
+        try await CacheCoordinator.shared.relationLinks.saveAsStale([bloodLink], for: CirclesViewModel.cacheKey)
+        let service = MockBringService()
+        let served = RelationPersonSettings(userId: "a", bringBlocked: false, bloodLock: full)
+        service.onSettings = { service.settingsResult = .success(served) }
+        let sut = unloadedProfile(locks: BloodLockCenter(service: service), relations: MockRelationsService())
+
+        await sut.load()
+
         XCTAssertFalse(sut.offersSharedLocation)
         await CacheCoordinator.shared.relationLinks.invalidate(for: CirclesViewModel.cacheKey)
     }
