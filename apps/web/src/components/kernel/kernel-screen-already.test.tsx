@@ -102,6 +102,16 @@ test('sorti du Kernel, un fichier trouvé là retourne dans la file ; retiré ai
   expect(said()).toBeUndefined();
 });
 
+test('plusieurs fichiers choisis d’un geste : leur dossier ne se lit qu’une fois (#26631)', async () => {
+  const s = await opened(async () => undefined);
+  const listings = () => s.gateway.paths().filter((path) => path.startsWith('GET /items?')).length;
+  await s.until('le dossier affiché', () => (s.vault.store.getState().library.entries.DOCUMENT?.length ?? 0) === 1 && s.vault.store.getState().library.listing.length === 0);
+  const before = listings();
+  await s.choose(['a', 'port', 'b', 'c'].map((text) => new File([text], `${text}.pdf`, { type: 'application/pdf' })));
+  await s.until('les trois neufs rangés', () => s.gateway.items.size === 4 && s.session.adding.store.getState().length === 0);
+  expect(listings() - before).toBe(1);
+});
+
 test('sorti du Kernel, un fichier trouvé là et resté là se redit, une fois cherché de nouveau (#26489)', async () => {
   const s = await foundThenReading(true);
   await act(async () => s.vault.lock());

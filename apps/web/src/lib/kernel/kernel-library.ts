@@ -68,7 +68,12 @@ type Adding = { readonly startedAt: number; readonly signal: AbortSignal | undef
 /** Ce que la recherche a lu. `twin` : la ligne qui tient déjà ce même objet. `isListed` : le dossier s'est lu en entier. */
 type Sought = Pick<KernelIdentified, 'manifest' | 'contentDigest'> & { readonly isListed: boolean; readonly twin: string | null };
 /** Une recherche dans un dossier : elle en voit toutes les lignes, jusqu'à ce que `signal` l'arrête. */
-type Searching = { readonly see: KernelLookup['see']; readonly signal: AbortSignal | undefined };
+type Searching = { readonly see: KernelLookup['see']; /** Une page de tant de lignes, celles qui ne s'ouvrent pas comprises. */ readonly page: (rows: number) => void; readonly signal: AbortSignal | undefined };
+/**
+ * Un dossier lu en entier par un lot (#26631) : ses éléments suivants y cherchent sans le relire, tant que la passerelle y
+ * compte autant de lignes. Une ligne lue ne prouve toujours rien : son contenu se rouvre avant de se dire « déjà ».
+ */
+type LotReading = { readonly startedAt: number; readonly lines: readonly OpenedRow[]; readonly count: number };
 
 /** Quelques tâches à la fois ; la première en échec arrête les suivantes. */
 async function pooled(count: number, width: number, task: (index: number) => Promise<void>): Promise<void> {
@@ -103,11 +108,30 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
   let removed: readonly string[] = [];
   /** Leur retrait est parti, qu'il ait abouti ou non : ces lignes ne prouvent plus rien. */
   let doomed: readonly string[] = [];
+  /** Ce que le lot en cours a lu, déchiffré. Tenu ICI seulement : rien n'en survit à la sortie, ni à la fermeture du dossier. */
+  let lotRead: { readonly lot: symbol; readonly folders: ReadonlyMap<KernelFolder, LotReading> } | null = null;
 
   const stillInside = (startedAt: number): void => {
     if (host.epoch() !== startedAt) throw new KernelLeftDuringOperation();
   };
   const inside = (startedAt: number, category: KernelFolder): boolean => host.epoch() === startedAt && host.isReadable(category);
+
+  const readingOf = (lot: symbol | undefined, category: KernelFolder): LotReading | null => {
+    const reading = lot !== undefined && lotRead?.lot === lot ? lotRead.folders.get(category) : undefined;
+    return reading !== undefined && inside(reading.startedAt, category) ? reading : null;
+  };
+  /** `null` : ce qui a été lu de ce dossier ne vaut plus, il se relira. */
+  const keepReading = (lot: symbol | undefined, category: KernelFolder, reading: LotReading | null): void => {
+    if (lot === undefined) return;
+    const others = [...(lotRead?.lot === lot ? lotRead.folders : [])].filter(([folder]) => folder !== category);
+    const isKept = reading !== null && inside(reading.startedAt, category) && reading.count <= LISTING_CEILING;
+    lotRead = { lot, folders: new Map(isKept ? [...others, [category, reading]] : others) };
+  };
+  /** Ce que ce lot a lu compte-t-il encore toutes les lignes servies ? Un état périmé se redemande : c'est moins qu'un dossier. */
+  const isCurrent = async (category: KernelFolder, reading: LotReading): Promise<boolean> => {
+    if (reading.count !== host.servedCount(category)) await host.refresh();
+    return reading.count === host.servedCount(category) && inside(reading.startedAt, category);
+  };
 
   const setListing = (category: KernelFolder, on: boolean): void =>
     host.publish((state) => ({ ...state, listing: [...state.listing.filter((listed) => listed !== category), ...(on ? [category] : [])] }));
@@ -161,7 +185,8 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
       cursor = isWhole ? page.nextCursor : null;
       if (cursor !== null) turned.add(cursor);
       const lines = opened.filter((line) => line !== null);
-      if (search !== undefined) lines.forEach(({ entry, json }) => search.see(entry, json));
+      search?.page(rows.length);
+      lines.forEach(({ entry, json }) => search?.see(entry, json));
       if (isFull()) continue;
       collected = [...collected, ...lines.map(({ entry }) => entry)];
       unreadable = [...unreadable, ...rows.filter((row, at) => row.isDeposit && opened[at] === null)];
@@ -241,8 +266,22 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     return digest;
   };
 
+  /** Lit le dossier pour cette recherche, et le retient pour la suite de son lot s'il s'est lu en entier. */
+  const readForLot = async (category: KernelFolder, search: KernelLookup, { startedAt, signal }: Adding, lot: symbol | undefined): Promise<boolean> => {
+    const lines: OpenedRow[] = [];
+    let count = 0;
+    const page = (rows: number): void => void (count += rows);
+    const see: KernelLookup['see'] = (entry, json) => {
+      search.see(entry, json);
+      if (lot !== undefined && count <= LISTING_CEILING) lines.push({ entry, json });
+    };
+    const isWhole = await loadEntries(category, { see, page, signal });
+    keepReading(lot, category, isWhole ? { startedAt, lines, count } : null);
+    return isWhole;
+  };
+
   /** Est-il déjà là ? Il se cherche à chaque essai, tant que sa validation n'a pas pu partir. */
-  const seek = async (incoming: KernelIncoming, adding: Adding): Promise<Sought> => {
+  const seek = async (incoming: KernelIncoming, adding: Adding, lot: symbol | undefined): Promise<Sought> => {
     const { source, category, provenance } = incoming;
     const { startedAt, signal, check } = adding;
     if (source.size > MAX_PLAIN_SIZE) throw new KernelTooLarge();
@@ -250,8 +289,12 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     check();
     const { manifest, contentDigest, lookup } = await identified(incoming, host.now(), check);
     const search = provenance.mayBeKept() ? null : lookup((entry, upTo) => digestIn(entry, adding, upTo));
+    if (search === null) return { manifest, contentDigest, isListed: false, twin: null };
     const wasRead = host.state().entries[category] !== undefined;
-    const isListed = search !== null && (await loadEntries(category, { see: search.see, signal }));
+    const known = readingOf(lot, category);
+    const isKnown = known !== null && (await isCurrent(category, known));
+    if (isKnown) known.lines.forEach(({ entry, json }) => search.see(entry, json));
+    const isListed = isKnown || (await readForLot(category, search, adding, lot));
     // Écarté pendant la première lecture du dossier : l'écran, lui, l'attend encore.
     if (signal?.aborted === true && !wasRead && inside(startedAt, category)) void loadEntries(category);
     check();
@@ -288,12 +331,21 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     return isListed ? { ...sealed, id: created.id, createdAt: host.now(), isDeposit: false, depositSeal: null, depositKeyId: null, unreadable: false } : null;
   };
 
-  /** Le dossier vient d'être lu : l'élément paraît en tête, sans le relire. */
-  const show = async (row: KernelItemRow, startedAt: number): Promise<void> => {
+  /**
+   * L'élément paraît en tête, sans relire le dossier. Une lecture d'écran plus lente a pu remplacer la liste par celle d'avant
+   * les derniers rangés de ce lot : ils y reviennent, à leur place.
+   */
+  const show = async (row: KernelItemRow, startedAt: number, lot: symbol | undefined): Promise<void> => {
     if (!inside(startedAt, row.category)) return;
     const opened = await withKey(host.categoryKey(row.category), (key) => openRow(row, key));
     if (opened === null || !inside(startedAt, row.category)) return;
-    setEntries(row.category, [opened.entry, ...(host.state().entries[row.category] ?? []).filter(({ id }) => id !== row.id)], []);
+    const before = readingOf(lot, row.category);
+    if (before !== null) keepReading(lot, row.category, { startedAt, lines: [opened, ...before.lines], count: before.count + 1 });
+    const listed = (host.state().entries[row.category] ?? []).filter(({ id }) => id !== row.id);
+    const ids = new Set(listed.map(({ id }) => id));
+    const missing = (before?.lines ?? []).map(({ entry }) => entry).filter(({ id }) => id !== row.id && !ids.has(id));
+    const whole = missing.length === 0 ? listed : [...missing, ...listed].toSorted((a, b) => b.createdAt - a.createdAt);
+    setEntries(row.category, [opened.entry, ...whole], removed);
   };
 
   const removableDeposits = (category: KernelFolder): readonly KernelItemRow[] =>
@@ -318,8 +370,9 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     /**
      * « Garder ces octets » : chiffre ici, envoie les parts scellées une à une, valide. Un échec laisse `incoming` intact,
      * et le reprendre ne crée pas de second élément. `signal` l'arrête avant sa validation, comme quitter le Kernel.
+     * `lot` : les éléments gardés d'un même geste, qui se partagent la lecture de leur dossier.
      */
-    add: (incoming: KernelIncoming, progress: KernelProgress = () => undefined, signal?: AbortSignal): Promise<KernelAddOutcome> =>
+    add: (incoming: KernelIncoming, progress: KernelProgress = () => undefined, signal?: AbortSignal, lot?: symbol): Promise<KernelAddOutcome> =>
       host.working(async () => {
         const startedAt = host.epoch();
         const check = (): void => {
@@ -329,7 +382,7 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         const adding: Adding = { startedAt, signal, check, progress };
         const failed = (error: unknown): KernelProblem => (host.epoch() === startedAt ? host.handle(error) : 'locked');
         if (!isHeld(incoming)) return { kept: false, problem: 'generic' };
-        const sought = await seek(incoming, adding).catch(failed);
+        const sought = await seek(incoming, adding, lot).catch(failed);
         if (typeof sought === 'string') return { kept: false, problem: sought };
         // Quitté depuis la lecture, le Kernel a pu perdre ce qu'on y a trouvé.
         if (host.epoch() !== startedAt) return { kept: false, problem: 'locked' };
@@ -339,10 +392,13 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         }
         const dek = incoming.itemKey();
         if (dek === null) return { kept: false, problem: 'generic' };
+        const { category } = incoming;
         const row = await withKey(dek, (key) => store(incoming, key, sought, adding)).catch(failed);
+        // Nul ne sait s'il est dans le dossier, ou sa ligne n'est pas connue : le suivant relit.
+        if (row === null || typeof row === 'string') keepReading(lot, category, null);
         if (typeof row === 'string') return { kept: false, problem: row };
         incoming.release();
-        if (host.epoch() === startedAt) await Promise.all([row === null ? loadEntries(incoming.category) : show(row, startedAt), host.refresh()]);
+        if (host.epoch() === startedAt) await Promise.all([row === null ? loadEntries(category) : show(row, startedAt, lot), host.refresh()]);
         return { kept: true };
       }),
 
@@ -403,9 +459,15 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         }
       }),
 
+    /** Un dossier à code propre se referme : ce qu'un lot en a lu part avec sa clé. */
+    forgetFolders(closed: readonly KernelFolder[]): void {
+      if (lotRead !== null) lotRead = { ...lotRead, folders: new Map([...lotRead.folders].filter(([folder]) => !closed.includes(folder))) };
+    },
+
     forget(): void {
       removed = [];
       doomed = [];
+      lotRead = null;
     },
   };
 }

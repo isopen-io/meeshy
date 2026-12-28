@@ -81,9 +81,10 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
 
   const add = async (files: readonly File[]): Promise<void> => {
     const owner = session.account();
+    const lot = Symbol('lot');
     const given = new Map<File, KernelIncoming>();
     const give = (file: File, incoming: KernelIncoming): void => {
-      session.adding.add([incoming], owner);
+      session.adding.add([incoming], owner, lot);
       given.set(file, incoming);
     };
     // Un élément neuf paraît dans son dossier ; un fichier déjà là n'y change rien, il faut donc le dire.
