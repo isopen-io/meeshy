@@ -2,10 +2,16 @@ package me.meeshy.sdk.socket
 
 import io.socket.client.IO
 import io.socket.client.Socket
+import me.meeshy.sdk.model.socket.SocketTransportOpening
+import me.meeshy.sdk.network.NetworkPathSource
+import okhttp3.Authenticator
+import okhttp3.Dispatcher
+import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import org.json.JSONObject
 import java.net.URI
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -32,36 +38,82 @@ fun interface SocketFactory {
 }
 
 /**
- * La vraie fabrique : le client OkHttp PARTAGÉ avec REST (prérequis du pinning de certificat)
- * porte le handshake WebSocket.
+ * La vraie fabrique : le client OkHttp PARTAGÉ avec REST (prérequis du pinning de certificat) porte la poignée de main.
+ *
+ * WebSocket d'abord, long-polling en repli (#26648) : la loi est [SocketTransportOpening], [SocketTransportSteering] la
+ * branche sur chaque socket, et la fabrique garde ce qu'elles apprennent du réseau.
  */
 @Singleton
-class IoSocketFactory @Inject constructor(
+class IoSocketFactory internal constructor(
     private val client: OkHttpClient,
+    private val network: NetworkPathSource,
+    private val handshakeGraceMs: Long,
 ) : SocketFactory {
+    @Inject
+    constructor(
+        client: OkHttpClient,
+        network: NetworkPathSource,
+    ) : this(client, network, SocketTransportOpening.HANDSHAKE_GRACE_MS)
+
+    private val memory = AtomicReference(SocketTransportOpening())
+
+    /**
+     * Une WebSocket reste muette entre deux pings : le délai de lecture REST la tuerait. Le délai d'APPEL, lui, ne court
+     * que jusqu'à son ouverture : un proxy qui laisse pendre la montée ne garde ni fil ni connexion.
+     */
+    private val webSockets: OkHttpClient by lazy {
+        client.newBuilder()
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .callTimeout(handshakeGraceMs, TimeUnit.MILLISECONDS)
+            .build()
+    }
+
+    /**
+     * Le long-polling n'est pas du REST : la garde d'URL refuserait le slash final de `/socket.io/`, le journal des
+     * lenteurs noterait chaque attente et une requête pendante prendrait un des cinq appels simultanés de l'API.
+     * L'identité voyage dans la charge de la poignée de main. Le pool et les intercepteurs RÉSEAU (épinglage) restent.
+     */
+    private val polling: OkHttpClient by lazy {
+        client.newBuilder()
+            .apply { interceptors().clear() }
+            .dispatcher(Dispatcher())
+            .authenticator(Authenticator.NONE)
+            .eventListener(EventListener.NONE)
+            .readTimeout(POLLING_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .build()
+    }
+
     override fun create(url: String, auth: Map<String, Any>): RealtimeSocket {
         // Le champ Options.auth est typé Map<String, String>, mais la poignée de main le sérialise
         // en JSON : l'objet `client` imbriqué y passe tel quel.
         @Suppress("UNCHECKED_CAST")
         val handshake = auth as Map<String, String>
-        // Une WebSocket reste muette entre deux pings : le délai de lecture REST la tuerait.
-        // newBuilder() garde pool, répartiteur et intercepteurs du client partagé.
-        val transport = client.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
         val opts = IO.Options().apply {
             this.auth = handshake
-            transports = arrayOf("websocket")
+            forceNew = true
             reconnection = true
             reconnectionAttempts = Int.MAX_VALUE
             reconnectionDelay = 1_000L
             reconnectionDelayMax = 30_000L
-            callFactory = transport
-            webSocketFactory = transport
+            callFactory = polling
+            webSocketFactory = webSockets
         }
-        return IoRealtimeSocket(IO.socket(URI.create(url), opts))
+        val socket = IO.socket(URI.create(url), opts)
+        val steering = SocketTransportSteering(socket.io(), opts, memory, { network.snapshot.value }, handshakeGraceMs)
+        steering.bind()
+        return IoRealtimeSocket(socket, steering)
+    }
+
+    private companion object {
+        /** La passerelle rend une attente au plus tard à son ping (25 s) ; la bibliothèque en laisse 60. */
+        const val POLLING_READ_TIMEOUT_MS = 60_000L
     }
 }
 
-internal class IoRealtimeSocket(private val socket: Socket) : RealtimeSocket {
+internal class IoRealtimeSocket(
+    private val socket: Socket,
+    private val steering: SocketTransportSteering,
+) : RealtimeSocket {
     override val isConnected: Boolean get() = socket.connected()
 
     override fun on(event: String, listener: (Array<Any>) -> Unit) {
@@ -77,10 +129,12 @@ internal class IoRealtimeSocket(private val socket: Socket) : RealtimeSocket {
     }
 
     override fun disconnect() {
+        steering.settle()
         socket.disconnect()
     }
 
     override fun stopReconnecting() {
+        steering.settle()
         socket.io().reconnection(false)
     }
 
