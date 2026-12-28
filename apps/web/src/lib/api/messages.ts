@@ -4,7 +4,7 @@ import { unwrap } from './client';
 import type { ConversationsDeps } from './conversations';
 import { hasOlderMessagesOf, messagesOf, recordSentMessage } from './fixtures';
 import { fixtureHold } from './fixture-hold';
-import type { ApiResult, HttpRequest, HttpTransport } from './http';
+import type { ApiFailure, ApiResult, HttpRequest, HttpTransport } from './http';
 import { writeLive, type LiveWriteOptions } from './live-cache-journal';
 import { readRecentWindow } from './live-receipts';
 import { canSendPlaintext, E2EE_PLAINTEXT_WITHHELD } from '@/lib/end-to-end-regime-ledger';
@@ -129,6 +129,9 @@ export type ServedMessageRows = {
   readonly languages?: string;
 };
 
+/** Une panne, pas un refus ni un abandon : la passerelle n'a rien dit de ce fil. */
+const isOutage = ({ status, code }: ApiFailure): boolean => code !== 'ABORTED' && (status === 0 || status === 429 || status >= 500);
+
 export async function requestMessageRows(
   params: ConversationsDeps & {
     readonly conversationId: string;
@@ -147,6 +150,7 @@ export async function requestMessageRows(
     threadLanguagesKey(params.threadLanguages === undefined ? sessionThreadLanguages(params.transport, params.conversationId) : params.threadLanguages(params.conversationId));
   const languages = wantedNow();
   const { client, conversationId, transport } = params;
+  const reader = transport.identity?.();
   const request: HttpRequest = {
     method: 'GET',
     path: `${conversationsEndpoints.byIdMessages(conversationId)}?${new URLSearchParams({ ...params.query, ...languagesStamp(languages) }).toString()}`,
@@ -158,9 +162,14 @@ export async function requestMessageRows(
       : await readRecentWindow({ client, conversationId, transport, request, cached: () => client.getQueryData<MessagesInfiniteData>(messagesQueryKey(conversationId)) });
   if (!result.ok) return result;
   /* LES LANGUES ONT CHANGÉ PENDANT LA LECTURE (un profil ou une interface relus au démarrage) : la page n'a pas les nouvelles,
-     et tant qu'elle n'est pas en cache rien d'autre ne la relirait. Elle repart une fois dans la liste d'à présent. */
+     et tant qu'elle n'est pas en cache rien d'autre ne la relirait. Elle repart une fois dans la liste d'à présent. Si cette
+     seconde lecture tombe en panne, la première vaut mieux qu'un écran vide : elle garde la marque de ses langues, et la
+     prochaine lecture du fil la relit. */
   const wanted = wantedNow();
-  if (wanted !== undefined && !coversThreadLanguages(languages, wanted)) return requestMessageRows(params);
+  if (wanted !== undefined && !coversThreadLanguages(languages, wanted)) {
+    const again = await requestMessageRows(params);
+    if (again.ok || !isOutage(again) || transport.identity?.() !== reader) return again;
+  }
   /* « MA RÉACTION » DÈS LE CHARGEMENT (#5863, #7936) — lue sur la page
      (`currentUserReactions`), sans requête de plus : `reactions-mine.ts`. */
   seedMineFromPage(result.data, mineBefore);

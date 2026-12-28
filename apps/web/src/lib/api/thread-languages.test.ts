@@ -13,7 +13,7 @@ import { isolateSessionStore } from '@/test-support/session-isolation';
 
 import { httpTransport } from './client';
 import type { ConversationsDeps } from './conversations';
-import { createHttpTransport, type HttpRequest } from './http';
+import { createHttpTransport, type HttpRequest, type HttpTransport } from './http';
 import { loadMessages, messagesInfiniteOptions, messagesQueryKey, patchThreadMessages } from './messages';
 import { flattenMessagePages, type MessagesInfiniteData, type MessagesPage } from './messages-pages';
 import { anchoredMessagesQuery, loadMessagesWindow } from './messages-window';
@@ -96,7 +96,7 @@ const servedRequest = ({ target, targetLanguage }: { readonly target: Translatio
 /** La passerelle : les messages 1 à `newest`, du plus récent au plus ancien ; `ignoresLanguages` = une passerelle qui ne connaît pas le paramètre. */
 function gateway(newest: number, behaviour: { readonly ignoresLanguages?: boolean; readonly asking?: Asking } = {}) {
   const urls: URL[] = [];
-  const line: { held: Promise<void> | null } = { held: null };
+  const line: { held: Promise<void> | null; down: 'network' | number | null } = { held: null, down: null };
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'https://gate.test');
     if (init?.method === 'POST') {
@@ -106,7 +106,10 @@ function gateway(newest: number, behaviour: { readonly ignoresLanguages?: boolea
         : new Response(JSON.stringify({ success: true, data: servedRequest(JSON.parse(String(init.body)), asking) }), { status: 200 });
     }
     urls.push(url);
+    const { down } = line;
     if (line.held !== null) await line.held;
+    if (down === 'network') throw new TypeError('Failed to fetch');
+    if (down !== null) return new Response(JSON.stringify({ success: false, error: 'refus' }), { status: down });
     const asked = url.searchParams.get('languages');
     const wanted = behaviour.ignoresLanguages === true || asked === null ? null : asked.split(',');
     const before = url.searchParams.get('before');
@@ -120,6 +123,8 @@ function gateway(newest: number, behaviour: { readonly ignoresLanguages?: boolea
     transport: createHttpTransport({ base: '', fetchImpl }),
     urls,
     languagesAsked: (from = 0): readonly (string | null)[] => urls.slice(from).map((url) => url.searchParams.get('languages')),
+    /** Les lectures parties ensuite échouent : le réseau, ou ce statut ; `null` : elles aboutissent de nouveau. */
+    breaks: (down: 'network' | number | null): void => void (line.down = down),
     /** Les réponses attendent, jusqu'à ce qu'on les rende. */
     hold: (): (() => void) => {
       const gate = deferred<void>();
@@ -333,6 +338,7 @@ describe('une langue hors des siennes, demandée sur un message (#26651, #26310)
       told,
       states: (): readonly string[] => Object.values(requests.store.getState().entries).map(({ request }) => request.state),
       hold: api.hold,
+      breaks: api.breaks,
       target,
       place,
       asked: (): readonly (readonly [string, string | null])[] => api.urls.slice(before).map((url) => [url.pathname.split('/')[4] ?? '', url.searchParams.get('languages')]),
@@ -411,6 +417,30 @@ describe('une langue hors des siennes, demandée sur un message (#26651, #26310)
     expect(thread.asked()).toHaveLength(2);
     expect(thread.told).toEqual([{ state: 'failed', reads: 'ja' }]);
     expect(thread.states()).toEqual(['failed']);
+    thread.stop();
+  });
+
+  test('la relecture elle-même échoue : l’échec se dit, sans la tenter deux fois', async () => {
+    const thread = await asking(404);
+    thread.breaks('network');
+    await thread.ask();
+    expect(thread.asked()).toHaveLength(1);
+    expect(thread.told).toEqual([{ state: 'failed', reads: 'ja' }]);
+    thread.stop();
+  });
+
+  test('redemandée pendant la relecture : l’échec d’avant ne dit plus rien, la nouvelle demande suit son cours', async () => {
+    const thread = await asking('running');
+    await thread.ask();
+    const release = thread.hold();
+    const stages = [{ kind: 'text', state: 'failed', failure: 'timeout' }] as const;
+    thread.translations.receive({ ...servedRequest({ target: thread.target, targetLanguage: thread.other }, 'running'), state: 'failed', failure: 'timeout', stages });
+    thread.translations.request({ target: thread.target, language: thread.other, place: thread.place });
+    release();
+    for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle(thread.queryClient);
+    expect(thread.told).toEqual([]);
+    expect(thread.states()).toEqual(['running']);
     thread.stop();
   });
 
@@ -586,6 +616,67 @@ describe('changer de langue relit ce qui est ouvert (#26651)', () => {
     expect(shown(queryClient, 100, ['es', 'en'])).toEqual({ text: 'Hola 100', language: 'es' });
     stop();
     thread.stop();
+  });
+
+  /** La première lecture est en vol dans `fr,en` ; les langues changent, et la seconde échoue ainsi. */
+  const secondReadFails = async (down: 'network' | number) => {
+    const api = gateway(120);
+    const source = reader(['fr', 'en']);
+    const queryClient = liveQueryClient({ defaultOptions: { queries: { retry: false } } });
+    const release = api.hold();
+    const thread = openThread(queryClient, depsOf(api.transport, source.read));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    source.become(['es', 'en']);
+    api.breaks(down);
+    release();
+    await settle(queryClient);
+    expect(api.languagesAsked()).toEqual(['fr,en', 'es,en']);
+    return { api, queryClient, thread };
+  };
+
+  for (const down of ['network', 503, 429] as const) test(`la seconde lecture ne passe pas (${down}) : la page déjà reçue s’affiche, et la suivante la relit dans les nouvelles`, async () => {
+    const { api, queryClient, thread } = await secondReadFails(down);
+    expect(thread.observer.getCurrentResult().isError).toBe(false);
+    expect(pages(queryClient).map((page) => page.languages)).toEqual(['fr,en']);
+    expect(shown(queryClient, 100, ['es', 'en'])).toEqual({ text: 'Hello 100', language: 'en' });
+
+    api.breaks(null);
+    await thread.observer.refetch();
+    expect(pages(queryClient).map((page) => page.languages)).toEqual(['es,en']);
+    expect(shown(queryClient, 100, ['es', 'en'])).toEqual({ text: 'Hola 100', language: 'es' });
+    thread.stop();
+  });
+
+  test('un refus de la seconde lecture (403) est un refus : la page d’avant ne le cache pas', async () => {
+    const { queryClient, thread } = await secondReadFails(403);
+    expect(thread.observer.getCurrentResult().isError).toBe(true);
+    expect(pages(queryClient)).toEqual([]);
+    thread.stop();
+  });
+
+  test('ni le lecteur parti, ni le fil refermé pendant la seconde lecture ne reçoivent la page d’avant', async () => {
+    const outcomeOf = async (interrupt: (stage: { readonly close: AbortController; readonly who: { identity: string } }) => void) => {
+      const languages = { now: ['fr', 'en'] as ThreadLanguages };
+      const stage = { close: new AbortController(), who: { identity: 'u:ada' } };
+      const { transport } = gateway(3);
+      const calls = { count: 0 };
+      const request = async (sent: HttpRequest) => {
+        calls.count += 1;
+        if (calls.count === 1) {
+          languages.now = ['es', 'en'];
+          return transport.request(sent);
+        }
+        interrupt(stage);
+        return { ok: false, status: 0, error: 'coupé', ...(stage.close.signal.aborted ? { code: 'ABORTED' } : {}) };
+      };
+      const interrupted = { identity: () => stage.who.identity, request } as unknown as HttpTransport;
+      const { ok } = await loadMessages({ ...depsOf(interrupted, () => languages.now), conversationId: 'c-a', signal: stage.close.signal });
+      expect(calls.count).toBe(2);
+      return ok ? 'page' : 'échec';
+    };
+    expect(await outcomeOf(() => undefined)).toBe('page');
+    expect(await outcomeOf(({ close }) => close.abort())).toBe('échec');
+    expect(await outcomeOf(({ who }) => void (who.identity = 'u:bob'))).toBe('échec');
   });
 
   test('la fenêtre ancrée autour d’un message, jamais relue d’elle-même, l’est aussi', async () => {
