@@ -163,7 +163,7 @@ extension ConversationViewModel {
         let freshMessages = await processAPIMessages(page)
         seedMediaConsumption(from: freshMessages)
         scheduleTranscriptionRetry(for: page)
-        await historyLoader.mergeIntoMessageCache(freshMessages, placement: .authoritative)
+        await historyLoader.mergeIntoMessageCache(freshMessages, placement: .refreshed(by: page))
     }
 
     /// Accès annoncé retiré : le fil se ferme ; seule une conversation en clair est oubliée (#24409, `RevokedAccessStore`).

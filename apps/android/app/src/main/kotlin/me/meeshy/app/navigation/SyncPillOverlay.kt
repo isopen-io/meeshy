@@ -59,6 +59,7 @@ class SyncPillOverlay @Inject constructor(
         val entry by navController.currentBackStackEntryAsState()
         val banner = hiltViewModel<NotificationBannerViewModel>().banner.collectAsState().value
         val visible = SyncPillVisibility.isVisible(entry?.destination?.route, inAppBannerPresenting = banner != null)
+        val navigator = LocalAppNavigator.current
         val density = LocalDensity.current
         val safeBottom = with(density) { WindowInsets.navigationBars.getBottom(density).toDp().value }
         val keyboard = with(density) { WindowInsets.ime.getBottom(density).toDp().value }
@@ -69,7 +70,7 @@ class SyncPillOverlay @Inject constructor(
                 SyncPillHost(
                     toasts = toasts,
                     onOpen = { source ->
-                        SyncPillNavigation.route(source)?.let { route -> navController.navigate(route) { launchSingleTop = true } }
+                        SyncPillNavigation.route(source)?.let { route -> navigator?.follow(route) ?: navController.navigateSingleTop(route) }
                     },
                 )
             }

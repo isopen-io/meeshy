@@ -7,6 +7,7 @@ import type { ApiResult } from '@/lib/api/http';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { watchRecoils } from '@/test-support/recoil-watch';
 
 import { GifPanel, type PickedGif } from './composer-gif-panel';
 
@@ -167,6 +168,35 @@ describe('les GIF du (+)', () => {
     await until(() => $('[data-gif-item="chat"]') !== null);
 
     expect(calls).toBe(3);
+  });
+
+  /** Les attentes entre deux essais, en secondes, face à une passerelle qui rend toujours ce refus. */
+  const recoilsFacing = async (refusal: ApiResult<GifPage>): Promise<readonly number[]> => {
+    const { recoils, restore } = watchRecoils();
+    try {
+      await mountSheet({ load: async () => refusal });
+      await until(() => $('[data-gif-failed]') !== null);
+      expect($('[data-gif-failed]')).not.toBeNull();
+      return recoils.map((ms) => ms / 1000);
+    } finally {
+      restore();
+    }
+  };
+
+  test('la passerelle se vide : la recherche l’attend 5, 10 puis 20 secondes avant de dire l’échec (#26657)', async () => {
+    const recoils = await recoilsFacing({ ok: false, status: 503, error: 'Service momentanément indisponible', code: 'SERVICE_SHUTTING_DOWN', retryAfter: 5 });
+    expect(recoils).toHaveLength(3);
+    [5, 10, 20].forEach((seconds, index) => expect(recoils[index]).toBeGreaterThanOrEqual(seconds));
+  });
+
+  test('un 429 : l’attente demandée se respecte, jamais raccourcie (#26657)', async () => {
+    const recoils = await recoilsFacing({ ok: false, status: 429, error: 'Trop de requêtes. Veuillez patienter.', retryAfter: 40 });
+    expect(recoils).toHaveLength(3);
+    recoils.forEach((seconds) => expect(seconds).toBeGreaterThanOrEqual(40));
+  });
+
+  test('un fournisseur en panne n’est pas une passerelle absente : une seule relance, à une seconde', async () => {
+    expect(await recoilsFacing({ ok: false, status: 502, error: 'GIF provider unavailable', code: 'GIFS_UPSTREAM' })).toEqual([1]);
   });
 
   test('« Voir plus » charge la page suivante', async () => {

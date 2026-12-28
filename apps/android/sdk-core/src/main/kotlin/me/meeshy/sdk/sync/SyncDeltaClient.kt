@@ -3,7 +3,9 @@ package me.meeshy.sdk.sync
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import me.meeshy.sdk.identity.SurfaceIdentities
 import me.meeshy.sdk.model.ApiConversation
+import me.meeshy.sdk.model.chat.MessageWindowQuery
 import me.meeshy.sdk.model.sync.SyncConversationPage
 import me.meeshy.sdk.model.sync.SyncConversationRow
 import me.meeshy.sdk.model.sync.SyncResponse
@@ -54,6 +56,8 @@ sealed interface SyncDeltaOutcome {
         val listed: List<SyncListedPage> = emptyList(),
         /** Les fenêtres jointes à la première page, par conversation ; un fil absent se lit par sa route. */
         val windows: Map<String, SyncThreadWindow> = emptyMap(),
+        /** Les langues que la requête des fenêtres a demandées, gardées avec leur validateur ; `null` : toutes. */
+        val windowLanguages: String? = null,
     ) : SyncDeltaOutcome
 }
 
@@ -75,6 +79,7 @@ fun interface SyncDeltaFetching {
 class SyncDeltaClient @Inject constructor(
     private val api: SyncApi,
     private val seq: SyncSeqTracker,
+    private val identities: SurfaceIdentities = SurfaceIdentities.None,
 ) : SyncDeltaFetching {
 
     override suspend fun conversationsDelta(request: SyncDeltaRequest): SyncDeltaOutcome {
@@ -86,21 +91,16 @@ class SyncDeltaClient @Inject constructor(
         var hasGap = false
         var validator: String? = null
         var windows = emptyMap<String, SyncThreadWindow>()
+        var windowLanguages: String? = null
         var pages = 0
         while (pages < MAX_PAGES) {
             val requested = request.mark()
             val result = try {
-                api.syncConditionalResult(
-                    since = request.since,
-                    collections = SyncResponse.CONVERSATIONS,
-                    scope = request.scope,
-                    seq = seq.lastSeq,
-                    cursor = cursor,
-                    fields = request.fields.takeIf { it.isNotEmpty() }?.joinToString(","),
-                    ifNoneMatch = if (pages == 0) request.validator else null,
-                    conversationRow = SyncConversationPage.LIST_ROW,
-                    windows = if (pages == 0) request.windows else null,
-                )
+                if (pages == 0 && request.windows != null) {
+                    identities.joinedWindows { page(request, request.validator, request.windows, cursor = null) }
+                } else {
+                    page(request, request.validator.takeIf { pages == 0 }, windows = null, cursor)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
@@ -122,6 +122,7 @@ class SyncDeltaClient @Inject constructor(
             if (pages == 1) {
                 validator = data.etag
                 windows = response.windows
+                windowLanguages = data.asked[MessageWindowQuery.LANGUAGES]
             }
             checkpoint = response.checkpoint ?: checkpoint
             hasGap = hasGap || response.hasGap
@@ -141,12 +142,29 @@ class SyncDeltaClient @Inject constructor(
                     validator = validator.takeIf { pages == 1 },
                     listed = listed,
                     windows = windows,
+                    windowLanguages = windowLanguages,
                 )
             }
             cursor = next
         }
-        return SyncDeltaOutcome.Delta(rows, deleted, checkpoint, complete = false, hasGap = hasGap, validator = null, listed = listed, windows = windows)
+        return SyncDeltaOutcome.Delta(
+            rows, deleted, checkpoint, complete = false, hasGap = hasGap, validator = null, listed = listed,
+            windows = windows, windowLanguages = windowLanguages,
+        )
     }
+
+    private suspend fun page(request: SyncDeltaRequest, validator: String?, windows: Int?, cursor: String?): ConditionalResult<SyncResponse> =
+        api.syncConditionalResult(
+            since = request.since,
+            collections = SyncResponse.CONVERSATIONS,
+            scope = request.scope,
+            seq = seq.lastSeq,
+            cursor = cursor,
+            fields = request.fields.takeIf { it.isNotEmpty() }?.joinToString(","),
+            ifNoneMatch = validator,
+            conversationRow = SyncConversationPage.LIST_ROW,
+            windows = windows,
+        )
 
     internal companion object {
         const val MAX_PAGES: Int = 20

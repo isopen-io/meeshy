@@ -386,7 +386,6 @@ export function registerConversationDetailRoute(
         );
       }
       const champs: FieldSet = projection.fields;
-      const lectureChoisie = champs !== null;
       const sertTitre = isFieldServed(champs, 'title');
       const sertParticipants = isFieldServed(champs, 'participants');
       const sertEffectif = isFieldServed(champs, 'memberCount');
@@ -526,8 +525,10 @@ export function registerConversationDetailRoute(
       // émet notification:counts pour resynchroniser cloche/badge) et fire-and-forget :
       // effet de bord non essentiel, hors du chemin critique de la réponse
       // (même pattern que posts/interactions.ts pour markPostNotificationsAsRead).
-      // Une lecture choisie (`?fields=`) demande un fait, elle n'ouvre pas la conversation (#26687).
-      if (!lectureChoisie) {
+      // La fiche COMPLÈTE seulement (#26658, #26687) : `?fields=` lit un fait — le régime
+      // de chiffrement, l'activité, l'ouverture du salon — sans afficher le fil,
+      // donc rien n'y a été consommé.
+      if (champs === null) {
         fastify.notificationService
           ?.markConversationNotificationsAsRead(userId, conversationId)
           .catch((notifError: unknown) => {

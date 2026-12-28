@@ -14,6 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.time.Instant
+import me.meeshy.sdk.identity.SurfaceIdentities
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.core.database.MeeshyDatabase
@@ -54,6 +55,10 @@ internal class MessageHistoryReader(
     private val media: AcknowledgedBubbleMedia? = null,
     /** #19049 — the window sends its validator only while the socket kept its receipts live since its last full read. */
     private val receipts: LiveReceiptsContinuity? = null,
+    /** #26651 — the languages every window asks for; `null`: the pages carry every translation. */
+    private val languages: MessageWindowLanguages? = null,
+    /** #26651 — every page read here completes its reduced senders before it is shown or written. */
+    private val identities: SurfaceIdentities = SurfaceIdentities.None,
 ) {
     /**
      * #5189 — the nominal-flow observe window, per conversation: how many of
@@ -118,7 +123,7 @@ internal class MessageHistoryReader(
     suspend fun loadAround(conversationId: String, messageId: String, limit: Int = OLDER_PAGE_SIZE): MessageLanding {
         if (isObserved(conversationId, messageId)) return MessageLanding.InWindow
         val ticket = fence?.currentTicket()
-        val response = when (val result = rawApiCall { messageApi.listWindowAround(conversationId, messageId, limit) }) {
+        val response = when (val result = rawApiCall { identities.messagePage { messageApi.listWindowAround(conversationId, messageId, limit) } }) {
             is NetworkResult.Success -> result.data
             is NetworkResult.Failure -> throw MessageSyncException(result.error.message)
         }
@@ -143,7 +148,7 @@ internal class MessageHistoryReader(
         val through = window.throughMillis ?: return false
         val ticket = fence?.currentTicket()
         val after = Instant.ofEpochMilli(through).toString()
-        val response = when (val result = rawApiCall { messageApi.listAfter(conversationId, after, pageSize) }) {
+        val response = when (val result = rawApiCall { identities.messagePage { messageApi.listAfter(conversationId, after, pageSize) } }) {
             is NetworkResult.Success -> result.data
             is NetworkResult.Failure -> throw MessageSyncException(result.error.message)
         }
@@ -219,11 +224,8 @@ internal class MessageHistoryReader(
      */
     suspend fun readBack(conversationId: String, messageId: String, limit: Int = 1, networkBudgetMillis: Long? = null): MessageReadBack {
         val ticket = fence?.currentTicket()
-        val result = if (networkBudgetMillis == null) {
-            rawApiCall { messageApi.listAround(conversationId, messageId, limit) }
-        } else {
-            withTimeoutOrNull(networkBudgetMillis) { rawApiCall { messageApi.listAround(conversationId, messageId, limit) } }
-        }
+        val read = suspend { rawApiCall { identities.messages { messageApi.listAround(conversationId, messageId, limit) } } }
+        val result = if (networkBudgetMillis == null) read() else withTimeoutOrNull(networkBudgetMillis) { read() }
         val response = when (result) {
             is NetworkResult.Success -> result.data
             is NetworkResult.Failure, null -> return MessageReadBack.Unknown
@@ -252,10 +254,10 @@ internal class MessageHistoryReader(
             rows.map { row -> row.toLocalMessage().let { translations?.project(it) ?: it } }
         }
 
-    /** Whether the cached window was synced within the messages policy's freshness window. */
+    /** Whether the cached window was synced within the messages policy's freshness window, for the languages of its reader. */
     suspend fun isCacheFresh(conversationId: String): Boolean {
         val syncedAt = syncMetaDao.lastSyncedAt(ThreadSyncKey.of(conversationId)) ?: return false
-        return clock.nowMillis() - syncedAt < CachePolicy.Messages.freshForMillis
+        return clock.nowMillis() - syncedAt < CachePolicy.Messages.freshForMillis && syncMetaDao.threadCovers(conversationId, languages?.asked())
     }
 
     /**
@@ -265,7 +267,7 @@ internal class MessageHistoryReader(
      */
     suspend fun recentMessagesFromNetwork(conversationId: String, limit: Int = PREVIEW_LIMIT): List<ApiMessage>? {
         val ticket = fence?.currentTicket()
-        val response = when (val result = rawApiCall { messageApi.list(conversationId, offset = 0, limit = limit) }) {
+        val response = when (val result = rawApiCall { identities.messages { messageApi.list(conversationId, offset = 0, limit = limit) } }) {
             is NetworkResult.Success -> result.data
             is NetworkResult.Failure -> return null
         }
@@ -295,7 +297,7 @@ internal class MessageHistoryReader(
             else -> null
         } ?: return true
         val response = when (
-            val result = rawApiCall { messageApi.list(conversationId, limit = pageSize, before = cursor.id) }
+            val result = rawApiCall { identities.messages { messageApi.list(conversationId, limit = pageSize, before = cursor.id) } }
         ) {
             is NetworkResult.Success -> result.data
             is NetworkResult.Failure -> throw MessageSyncException(result.error.message)
@@ -361,6 +363,8 @@ internal class MessageHistoryReader(
         revalidations = revalidations,
         streamFreshness = streamFreshness,
         receipts = receipts,
+        languages = languages,
+        identities = identities,
     )
 
     companion object {

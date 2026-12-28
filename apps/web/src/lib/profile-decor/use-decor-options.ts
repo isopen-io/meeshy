@@ -5,6 +5,7 @@ import type { AppearanceDesign } from '@meeshy/shared/types/appearance-design';
 import type { AvatarRingDesign } from '@meeshy/shared/types/avatar-ring-design';
 import type { BannerFrameDesign } from '@meeshy/shared/types/banner-frame-design';
 
+import { unwrap } from '../api/client';
 import { apiDeps } from '../api/deps';
 import { packQueryKeys } from '../api/pack-query-keys';
 import { loadInstalledAvatarRingPacks } from '../api/packs-avatar-ring';
@@ -32,11 +33,7 @@ const LOADERS = { avatarRing: loadInstalledAvatarRingPacks, banner: loadInstalle
 
 const OPTIONS = { avatarRing: ringOptions, banner: bannerOptions, bannerFrame: bannerFrameOptions } as const;
 
-async function loadInstalled(side: DecorSide, signal: AbortSignal): Promise<readonly DesignPackSummary[]> {
-  const result = await LOADERS[side]({ ...apiDeps, signal });
-  if (!result.ok) throw new Error(result.error);
-  return result.data;
-}
+const loadInstalled = async (side: DecorSide, signal: AbortSignal): Promise<readonly DesignPackSummary[]> => unwrap(await LOADERS[side]({ ...apiDeps, signal }));
 
 export function useDecorOptions(side: 'avatarRing'): readonly OptionGroup<AvatarRingDesign>[];
 export function useDecorOptions(side: 'banner'): readonly OptionGroup<AppearanceDesign>[];

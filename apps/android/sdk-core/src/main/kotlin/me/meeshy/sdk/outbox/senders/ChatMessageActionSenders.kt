@@ -27,7 +27,6 @@ import me.meeshy.sdk.outbox.SendFailureClassifier
 import me.meeshy.sdk.outbox.SendResult
 import me.meeshy.sdk.outbox.toSendResult
 import me.meeshy.sdk.outbox.withPayload
-import me.meeshy.sdk.sync.DeliveryReceiptSender
 import javax.inject.Inject
 
 /**
@@ -147,18 +146,6 @@ public class ModerationDeleteHandler @Inject constructor(
     }
 }
 
-/**
- * `MARK_RECEIVED` : l'accusé de réception de toute la conversation (la double coche de l'expéditeur). Il partage son quota
- * avec `mark-as-read` côté passerelle ; rien à défaire s'il est refusé.
- */
-public class MarkReceivedHandler @Inject constructor(
-    private val receipts: DeliveryReceiptSender,
-) : OutboxKindHandler {
-
-    override suspend fun send(row: OutboxEntity): SendResult =
-        receipts.acknowledge(row.targetId).toSendResult(row.targetId)
-}
-
 @Module
 @InstallIn(SingletonComponent::class)
 public interface ChatMessageActionSendersModule {
@@ -182,9 +169,4 @@ public interface ChatMessageActionSendersModule {
     @IntoMap
     @OutboxKindKey(OutboxKind.MODERATION_DELETE)
     public fun moderationDelete(handler: ModerationDeleteHandler): OutboxKindHandler
-
-    @Binds
-    @IntoMap
-    @OutboxKindKey(OutboxKind.MARK_RECEIVED)
-    public fun markReceived(handler: MarkReceivedHandler): OutboxKindHandler
 }

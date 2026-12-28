@@ -33,19 +33,22 @@ struct ConversationListDelta: Sendable {
     }
 
     /// Une page de la collection `conversations`, le `seq` ANNONCÉ : sans lui
-    /// la passerelle ne calcule jamais de trou (`routes/sync/index.ts`).
+    /// la passerelle ne calcule jamais de trou (`routes/sync/index.ts`). La
+    /// relecture complète le tait : elle EST la réponse au trou, et une
+    /// passerelle qui en voit un rend des collections vides.
     func page(
         since: String,
         cursor: String? = nil,
         row: SyncConversationRow? = nil,
         windows: WantedWindows? = nil,
         validator: String? = nil,
+        announcesSeq: Bool = true,
         credential: SyncDeltaCredential
     ) async -> SyncDeltaOutcome<APIConversation> {
         let demande = SyncDeltaRequest(
             since: since,
             collections: [Self.collection],
-            seq: await SyncSeqTracker.shared.lastSeq.flatMap { Int(exactly: $0) },
+            seq: announcesSeq ? await SyncSeqTracker.shared.lastSeq.flatMap { Int(exactly: $0) } : nil,
             conversationRow: row,
             windows: windows.map { _ in ServedThreadWindows.windowSize },
             languages: windows?.languages,
@@ -55,35 +58,27 @@ struct ConversationListDelta: Sendable {
         return await client.demandeLeDelta(demande, creance: credential, rangeant: APIConversation.self)
     }
 
-    /// Au-delà, la fenêtre se relit par le plein : un retour après des semaines d'absence.
-    static let maxPages = 5
-
     /// Ce qui a changé depuis `since`, en lignes COMPLÈTES (#26660) : elles
     /// portent la forme de `GET /conversations`, personnes réduites comprises,
     /// donc elles passent par la même complétion. Des personnes introuvables
     /// rendent `muet` : la route historique reprend, jamais un nom vide.
     ///
-    /// Une page coupée se SUIT (`nextCursor`, #26643) : les pages se fondent en une, dont le `checkpoint` est celui de
-    /// la dernière — la seule qui affirme la fenêtre couverte. Une suite qui manque rend `hasMore`, donc le plein, et
-    /// ce qui a été servi s'applique quand même. Plusieurs pages ne laissent aucun validateur : l'`ETag` de la première
-    /// ne dit rien des suivantes.
+    /// Une page à la fois : `ConversationDeltaRead` suit `cursor`. La première joint les fenêtres des fils changés quand
+    /// une absence reste à rattraper (`ServedThreadWindows`).
     ///
     /// Le PLEIN (`page` depuis l'époque) garde les lignes maigres : juste après
     /// un delta il n'a presque rien à relire, et des lignes complètes y feraient
     /// recomposer l'aperçu de toute la liste.
-    func changes(since: String, validator: String?, credential: SyncDeltaCredential) async -> SyncDeltaOutcome<APIConversation> {
-        let wanted = await wantedWindows(since: since, credential: credential)
-        let first = await completePage(since: since, cursor: nil, windows: wanted, validator: validator, credential: credential)
-        if let wanted { keep(first, for: wanted) }
-        guard case .delta(var window, _) = first, var cursor = window.conversationsCursor else { return first }
-        for _ in 1..<Self.maxPages {
-            let next = await completePage(since: since, cursor: cursor, windows: nil, validator: nil, credential: credential)
-            guard case let .delta(page, _) = next, page.servesListRows == window.servesListRows else { break }
-            window.append(page)
-            guard let following = page.conversationsCursor, following != cursor else { break }
-            cursor = following
-        }
-        return .delta(window, validateur: nil)
+    func changes(
+        since: String,
+        cursor: String? = nil,
+        validator: String?,
+        credential: SyncDeltaCredential
+    ) async -> SyncDeltaOutcome<APIConversation> {
+        let wanted = cursor == nil ? await wantedWindows(since: since, credential: credential) : nil
+        let served = await completePage(since: since, cursor: cursor, windows: wanted, validator: validator, credential: credential)
+        if let wanted { keep(served, for: wanted) }
+        return served
     }
 
     struct WantedWindows: Sendable {
@@ -129,33 +124,6 @@ struct ConversationListDelta: Sendable {
         } catch {
             return .muet
         }
-    }
-}
-
-extension SyncDelta where Row == APIConversation {
-    /// L'ancre de la page suivante, quand il y en a une à lire.
-    var conversationsCursor: String? {
-        guard hasMore, !hasGap else { return nil }
-        return collections[ConversationListDelta.collection]?.nextCursor
-    }
-
-    var servesListRows: Bool { collections[ConversationListDelta.collection]?.servesListRows ?? false }
-
-    /// La page suivante de la MÊME fenêtre. Le plus récent gagne : une ligne resservie remplace la précédente, une
-    /// conversation retirée depuis disparaît des lignes, une revenue quitte les retirées.
-    mutating func append(_ page: SyncDelta<APIConversation>) {
-        hasMore = page.hasMore || page.hasGap
-        checkpoint = page.checkpoint ?? checkpoint
-        guard let later = page.collections[ConversationListDelta.collection],
-              var held = collections[ConversationListDelta.collection] else { return }
-        let served = Set((later.added + later.modified).map(\.id))
-        let replaced = served.union(later.deleted)
-        held.added = held.added.filter { !replaced.contains($0.id) } + later.added
-        held.modified = held.modified.filter { !replaced.contains($0.id) } + later.modified
-        held.deleted = held.deleted.filter { !served.contains($0) } + later.deleted
-        held.truncated = later.truncated
-        held.nextCursor = later.nextCursor
-        collections[ConversationListDelta.collection] = held
     }
 }
 

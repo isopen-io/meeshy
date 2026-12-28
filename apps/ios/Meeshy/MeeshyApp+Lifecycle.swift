@@ -180,6 +180,7 @@ extension MeeshyApp {
         case .resetNotifications:
             NotificationToastManager.shared.reset()
             NotificationCoordinator.shared.reset()
+            ConfirmedReadReceipts.shared.purge()
         case .clearFriendships:
             FriendshipCache.shared.clear()
         case .clearComposerRecents:

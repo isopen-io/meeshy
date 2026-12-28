@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.net
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 class RetryDecisionTest {
@@ -9,6 +10,73 @@ class RetryDecisionTest {
 
     private fun delay(status: Int = 429, attempt: Int = 0, retryAfter: String? = null, jitter: Double = 0.0, code: String? = null) =
         RetryDecision.delayMillis(status, attempt, retryAfter, now, jitter, code)
+
+    /** Une réponse de la passerelle ou du routeur devant elle, et l'attente avant chaque rejeu (aucune : le refus se dit). */
+    private class Answer(
+        val says: String,
+        val status: Int,
+        val waitsSeconds: List<Int>,
+        val code: String? = null,
+        val retryAfter: String? = null,
+        val isRead: Boolean = true,
+    ) {
+        fun waitsMillis(now: Long): List<Long> = generateSequence(0) { it + 1 }
+            .takeWhile { RetryDecision.shouldRetry(status, it, EndpointRetryPolicy.STANDARD, code, isRead) }
+            .map { RetryDecision.delayMillis(status, it, retryAfter, now, refusalCode = code) }
+            .takeWhile { it != null }
+            .filterNotNull()
+            .toList()
+    }
+
+    private val outage = listOf(5, 10, 20)
+    private val standing = listOf(2, 4)
+    private val saidAtOnce = emptyList<Int>()
+
+    /** Les mêmes lignes qu'`APIRetryPolicy` (iOS) ; 502 et 504 suivent `query-retry.ts` (web), qui ne rejoue que des lectures. */
+    private val commonVectors = listOf(
+        Answer("elle se vide avant un redéploiement", 503, outage, code = "SERVICE_SHUTTING_DOWN", retryAfter = "5"),
+        Answer("elle se vide, consigne perdue en route", 503, outage, code = "SERVICE_SHUTTING_DOWN"),
+        Answer("le routeur n'a plus de passerelle", 503, outage),
+        Answer("un verrou est pris", 503, standing, code = "SOS_BUSY"),
+        Answer("un verrou est pris, sur une écriture", 503, standing, code = "SOS_BUSY", isRead = false),
+        Answer("une fonction est absente", 503, standing, code = "KERNEL_UNAVAILABLE"),
+        Answer("une fonction absente demande d'attendre", 503, outage, code = "KERNEL_UNAVAILABLE", retryAfter = "2"),
+        Answer("trop de requêtes", 429, outage),
+        Answer("trop de requêtes, avec un code", 429, outage, code = "RATE_LIMIT_EXCEEDED"),
+        Answer("trop de requêtes, douze secondes", 429, listOf(12, 12, 20), retryAfter = "12"),
+        Answer("trop de requêtes, une minute", 429, listOf(30, 30, 30), retryAfter = "60"),
+        Answer("trop de requêtes, plus d'une minute", 429, saidAtOnce, retryAfter = "61"),
+        Answer("trop de requêtes, un quart d'heure", 429, saidAtOnce, code = "RATE_LIMIT_EXCEEDED", retryAfter = "900"),
+        Answer("absente dix minutes", 503, saidAtOnce, retryAfter = "600"),
+        Answer("le routeur ne la joint plus, sur une lecture", 502, outage),
+        Answer("le routeur l'attend en vain, sur une lecture", 504, outage),
+        Answer("le routeur ne la joint plus, sur une écriture", 502, saidAtOnce, isRead = false),
+        Answer("le routeur l'attend en vain, sur une écriture", 504, saidAtOnce, isRead = false),
+        Answer("elle se trompe", 500, saidAtOnce),
+        Answer("introuvable", 404, saidAtOnce),
+    )
+
+    @Test
+    fun `chaque reponse a son attente, la meme que sur les autres clients`() {
+        commonVectors.forEach { answer ->
+            assertWithMessage(answer.says)
+                .that(answer.waitsMillis(now))
+                .containsExactlyElementsIn(answer.waitsSeconds.map { it * 1_000L })
+                .inOrder()
+        }
+    }
+
+    @Test
+    fun `un refus dont l'heure de retour est a plus d'une minute se dit tout de suite`() {
+        assertThat(delay(retryAfter = "Tue, 14 Nov 2023 22:14:20 GMT")).isEqualTo(30_000L) // dans 60 s
+        assertThat(delay(retryAfter = "Tue, 14 Nov 2023 22:14:21 GMT")).isNull()
+    }
+
+    @Test
+    fun `ce que la couche reseau a deja rejoue ne se redemande pas`() {
+        listOf(429, 502, 503, 504).forEach { assertThat(RetryDecision.isAlreadyReplayed(it)).isTrue() }
+        listOf(500, 404, null).forEach { assertThat(RetryDecision.isAlreadyReplayed(it)).isFalse() }
+    }
 
     @Test
     fun `Retry-After entier donne ce nombre de secondes`() {

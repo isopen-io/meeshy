@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import me.meeshy.sdk.model.AvatarBannerApply
+import me.meeshy.sdk.model.ImageUploadTarget
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.ProfileEditApply
 import me.meeshy.sdk.model.ProfileGuard
@@ -23,6 +25,7 @@ import me.meeshy.sdk.net.SessionTransitionFlags
 import me.meeshy.sdk.net.TokenStore
 import me.meeshy.sdk.net.api.AuthApi
 import me.meeshy.sdk.net.apiCall
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -56,8 +59,21 @@ class SessionRepository @Inject constructor(
     /** Changer de génération et écrire l'identité, ou vérifier la génération et publier l'identité gardée : jamais entrelacés. */
     private val identityTransition = Any()
 
+    /** Le départ de la dernière lecture du compte, tant qu'elle n'a pas échoué : la fenêtre d'une minute court de là. */
     @Volatile
     private var lastRevalidatedAtMillis: Long? = null
+
+    /** Le rang de départ de chaque lecture du compte, pris avec sa fenêtre : la dernière partie, et elle seule, la tient. */
+    private val startedReads = AtomicLong()
+
+    /**
+     * Le rang de la dernière lecture publiée, ou de la dernière partie quand une SESSION s'ouvre ([adopt] : connexion,
+     * preuve par le lien) : une réponse partie avant est plus ancienne et ne la remplace pas. Une écriture d'un seul
+     * champ ([paintProfileImage], [applyProfileEdit]) ne prend pas rang : une lecture en vol, celle d'une preuve
+     * acceptée comprise, garde tout ce que cette écriture ne dit pas.
+     */
+    @Volatile
+    private var publishedRead = 0L
 
     private val _currentUser = MutableStateFlow<MeeshyUser?>(null)
 
@@ -96,6 +112,7 @@ class SessionRepository @Inject constructor(
                 transition.bumpGeneration()
                 lastRevalidatedAtMillis = null
             }
+            publishedRead = startedReads.get()
             _currentUser.value = user
         }
         tokenStore.userId = user.id
@@ -113,6 +130,25 @@ class SessionRepository @Inject constructor(
     fun applyProfileEdit(request: UpdateProfileRequest) {
         val current = _currentUser.value ?: return
         publish(ProfileEditApply.apply(current, request))
+    }
+
+    /**
+     * Peint sur l'identité tenue l'image qui vient d'être envoyée, avant sa confirmation, et rend celle qu'elle remplace.
+     * Sans effet hors session.
+     */
+    fun paintProfileImage(target: ImageUploadTarget, url: String): String? = synchronized(identityTransition) {
+        val current = _currentUser.value ?: return null
+        publish(AvatarBannerApply.apply(current, target, url))
+        AvatarBannerApply.imageOf(current, target)
+    }
+
+    /** Remet [replaced] là où [painted] a été peinte puis refusée, sauf si une autre image a pris sa place entre-temps. */
+    fun restoreProfileImage(target: ImageUploadTarget, painted: String, replaced: String?) {
+        synchronized(identityTransition) {
+            val current = _currentUser.value ?: return
+            if (AvatarBannerApply.imageOf(current, target) != painted) return
+            publish(AvatarBannerApply.apply(current, target, replaced))
+        }
     }
 
     /**
@@ -183,45 +219,74 @@ class SessionRepository @Inject constructor(
      * value untouched (offline-tolerant). The server answer is merged onto the
      * local identity and every profile edit still pending in the outbox is
      * re-applied on top — a restart before confirmation never loses an edit.
+     *
+     * Deux lectures peuvent se croiser : la dernière PARTIE gagne, quel que soit l'ordre d'arrivée, et elle seule tient
+     * la fenêtre de [revalidateIfStale]. Une photo ou une bannière peinte depuis le départ de la lecture reste en place,
+     * sauf si la passerelle en a servi une depuis : la plus récente des deux gagne alors.
      */
     suspend fun refresh() {
         val generation = transition.generation
+        val read = startRead()
+        var published = false
         try {
             if (!tokenStore.isAuthenticated) {
                 clear()
                 return
             }
             restoreRemembered(generation)
-            lastRevalidatedAtMillis = nowMillis()
+            val atDeparture = _currentUser.value
             val result = apiCall { authApi.me() }
             if (generation != transition.generation) return
             if (result is NetworkResult.Success) {
                 val server = result.data.user
                 val pending = pendingEditsFor(server.id)
-                if (generation != transition.generation) return
-                _currentUser.value = ProfileGuard.fold(
-                    ProfileSnapshot.mergingServerUser(server, _currentUser.value),
-                    pending,
-                )
+                published = synchronized(identityTransition) {
+                    val current = generation == transition.generation && read > publishedRead
+                    if (current) {
+                        publishedRead = read
+                        val held = _currentUser.value
+                        val merged = ProfileSnapshot.mergingServerUser(server, held)
+                        _currentUser.value = ProfileGuard.fold(
+                            AvatarBannerApply.keepingImagesPaintedSince(atDeparture, held, merged),
+                            pending,
+                        )
+                    }
+                    current
+                }
+                if (!published) return
                 tokenStore.userId = server.id
                 _currentUser.value?.let(identities::remember)
                 if (_sessionOrigin.value == null) _sessionOrigin.value = SessionOrigin.RESTORED
-            } else {
-                lastRevalidatedAtMillis = null
             }
         } finally {
+            if (!published) closeWindowOf(read)
             _hasResolvedStoredSession.value = true
         }
     }
 
     /**
      * La relecture de mon profil quand une surface s'ouvre (#26652) : au plus UNE par minute, et sans effet hors session.
-     * Une lecture qui a échoué ne compte pas : la surface suivante la retente. Après une écriture, c'est [refresh].
+     * Une lecture qui a échoué ou que son écran a abandonnée ne compte pas : la surface suivante la retente. Après une
+     * écriture, c'est [refresh].
      */
     suspend fun revalidateIfStale() {
         val last = lastRevalidatedAtMillis
         if (last != null && nowMillis() - last < REVALIDATION_WINDOW_MILLIS) return
         refresh()
+    }
+
+    /**
+     * Prend rang et ouvre la fenêtre d'un seul geste, au départ : une lecture que le coffre retarde ne la rouvre pas
+     * après l'échec d'une plus récente.
+     */
+    private fun startRead(): Long = synchronized(identityTransition) {
+        lastRevalidatedAtMillis = nowMillis()
+        startedReads.incrementAndGet()
+    }
+
+    /** La lecture [read] n'a rien publié : la surface suivante relit, sauf si une lecture plus récente tient la fenêtre. */
+    private fun closeWindowOf(read: Long) = synchronized(identityTransition) {
+        if (read == startedReads.get()) lastRevalidatedAtMillis = null
     }
 
     private fun publish(user: MeeshyUser) {

@@ -65,12 +65,13 @@ class JoinedThreadWindowsTest {
         val messages = harness.repository()
         val expected = joining(messages).expect(SINCE)!!
 
-        expected.adopt(mapOf("c1" to SyncThreadWindow(listOf(message(2), message(1)), "w1"), "c9" to SyncThreadWindow(listOf(message(1, "c9")), "w9")))
+        expected.adopt(mapOf("c1" to SyncThreadWindow(listOf(message(2), message(1)), "w1"), "c9" to SyncThreadWindow(listOf(message(1, "c9")), "w9")), "en,fr")
 
         assertThat(messages.shown("c1")).containsExactly("c1-m1", "c1-m2").inOrder()
         assertThat(messages.shown("c9")).containsExactly("c9-m1")
         assertThat(gateway.read).isEmpty()
         assertThat(harness.database.syncMetaDao().etag("messages:c1")).isEqualTo("w1")
+        assertThat(harness.database.syncMetaDao().etagRequestKey("messages:c1")).isEqualTo("en,fr")
         assertThat(messages.isWindowRead("c2")).isFalse()
     }
 
@@ -81,7 +82,7 @@ class JoinedThreadWindowsTest {
         val expected = joining(messages).expect(SINCE)!!
         harness.seedSynced(message(5))
 
-        expected.adopt(mapOf("c1" to SyncThreadWindow(listOf(message(4), message(3), message(1)), "w1")))
+        expected.adopt(mapOf("c1" to SyncThreadWindow(listOf(message(4), message(3), message(1)), "w1")), null)
 
         assertThat(harness.database.messageDao().listForConversation("c1").map { it.id })
             .containsExactly("c1-m1", "c1-m3", "c1-m4", "c1-m5")
@@ -93,7 +94,7 @@ class JoinedThreadWindowsTest {
         harness.seedSynced(message(1, "c9"))
         val expected = joining(messages).expect(SINCE)!!
 
-        expected.adopt(mapOf("c9" to SyncThreadWindow(listOf(message(2, "c9")), "w9")))
+        expected.adopt(mapOf("c9" to SyncThreadWindow(listOf(message(2, "c9")), "w9")), null)
 
         assertThat(harness.database.messageDao().listForConversation("c9").map { it.id }).containsExactly("c9-m1")
         assertThat(messages.isWindowRead("c9")).isFalse()

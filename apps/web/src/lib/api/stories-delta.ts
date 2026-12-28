@@ -1,9 +1,9 @@
 import type { Query } from '@tanstack/react-query';
 
 import { unwrap } from './client';
-import type { ApiResult, HttpRequest, HttpTransport } from './http';
+import { requestPublications, type IdentityRefDeps } from './feed-pages';
+import type { ApiResult, HttpRequest } from './http';
 import { viewedStoryIds } from './story-viewed-store';
-import { readSurface } from './surface-identity-refs';
 import { isWholeReadDue, noteWholeRead } from './whole-reads';
 
 /**
@@ -73,15 +73,15 @@ function withDelta<T extends DeltaStory>(held: readonly T[], { rows, gone }: Del
 }
 
 /** Le `persister` d'un corpus de stories ; `queryFn` reste sa lecture entière. */
-export function rereadsStoriesByDelta<T extends DeltaStory>(transport: HttpTransport, request: HttpRequest, now: () => number = Date.now) {
+export function rereadsStoriesByDelta<T extends DeltaStory>(deps: IdentityRefDeps, request: HttpRequest, now: () => number = Date.now) {
   return async <C extends { readonly signal: AbortSignal }>(readWhole: (context: C) => readonly T[] | Promise<readonly T[]>, context: C, query: Query): Promise<readonly T[]> => {
     const held = () => (query.state.data as readonly T[] | undefined) ?? [];
-    const reading: Reading = { reader: transport.identity?.() ?? null, now: now() };
+    const reading: Reading = { reader: deps.transport.identity?.() ?? null, now: now() };
     const watched = held().some((story) => isMine(story, reading) && !isOver(story, reading));
     const due = isWholeReadDue(query, reading.now, watched ? OWN_COUNTS_INTERVAL_MS : SEEN_ELSEWHERE_INTERVAL_MS);
     const since = due ? undefined : watermarkOf(held());
     if (since !== undefined) {
-      const result = await readSurface<readonly T[]>({ transport }, 'feed', { ...request, path: `${request.path}&updatedSince=${encodeURIComponent(since)}`, signal: context.signal });
+      const result = await requestPublications<T>(deps, { ...request, path: `${request.path}&updatedSince=${encodeURIComponent(since)}`, signal: context.signal });
       if (!result.ok) unwrap(result);
       const delta = result.ok ? deltaOf(result) : null;
       if (delta !== null) return withDelta(held(), delta, reading);

@@ -50,7 +50,7 @@ final class KernelPhone {
         fileprivate(set) var screensClosed = 0
         /// Les lots pour lesquels le pavé s'est ouvert, dans l'ordre.
         fileprivate(set) var asked: [KernelKeepBatch] = []
-        fileprivate var again: KernelKeepBatch?
+        fileprivate(set) var again: KernelKeepBatch?
     }
 
     let gateway: KernelGatewayDouble

@@ -819,7 +819,7 @@ describe('StoryComposeScreen — la publication REMPLACE le studio dans l’hist
   });
 });
 
-describe('StoryComposeScreen — « Créer avec ce média » (#6303)', () => {
+describe('StoryComposeScreen — « Post it » (#6303)', () => {
   test('la pièce déposée par la visionneuse devient le fond de la page, montée comme un fichier choisi', async () => {
     offerStudioSeed(image());
     const el = mount(harness({}).deps);

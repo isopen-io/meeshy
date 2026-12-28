@@ -1,12 +1,12 @@
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, test } from 'bun:test';
 
-import type { HttpRequest } from '@/lib/api/http';
+import { createHttpTransport, type HttpRequest } from '@/lib/api/http';
 
-import { pendingAttachmentOf } from './attachments';
+import { pendingAttachmentOf, type PendingAttachment } from './attachments';
 import { createMountedPieces } from './mounted-pieces';
-import { createOutboxStore } from './outbox-store';
-import type { SendDeps } from './perform-send';
+import { createOutboxStore, entriesOf } from './outbox-store';
+import { performSend, retrySend, type SendDeps } from './perform-send';
 import { createSendProgressStore } from './send-progress';
 import { DIRECT_UPLOAD_LIMITS } from './upload-batches';
 import { uploadPending } from './upload-pending';
@@ -183,6 +183,104 @@ describe('uploadPending — gros fichiers et pièces déjà montées', () => {
     expect(outcome).toMatchObject({ ok: false, failure: { code: 'ABORTED' } });
     expect(calls).toHaveLength(0);
   });
+});
+
+/**
+ * #26656 — UN LOT PARTIELLEMENT REFUSÉ NE RENVOIE QUE LES FICHIERS EN ÉCHEC. Les
+ * réponses sont celles de la passerelle (`attachments-upload-partial.test.ts`) :
+ * elle garde ce qu'elle a su traiter et nomme le reste par son rang dans la
+ * REQUÊTE. Une passerelle d'avant le 2026-12-25 ne nomme rien : tout repart.
+ */
+describe('uploadPending — un lot partiellement refusé', () => {
+  const kept = (name: string) => ({ id: `att-${name}`, messageId: null, fileName: `${name}_1.pdf`, originalName: name, mimeType: 'application/pdf', fileSize: 1_000, fileUrl: `/api/v1/attachments/file/${name}_1.pdf` });
+  type Answer = { readonly attachments: readonly ReturnType<typeof kept>[]; readonly failed?: readonly { readonly index: number; readonly code: string }[] };
+
+  const rig = (answers: readonly Answer[], limits = DIRECT_UPLOAD_LIMITS) => {
+    const requests: Array<{ readonly names: readonly string[]; readonly bytes: number }> = [];
+    const posted: Array<{ readonly attachmentIds: readonly string[] }> = [];
+    const mounted = createMountedPieces({ now: () => 0 });
+    const outbox = createOutboxStore();
+    const transport = createHttpTransport({
+      base: '',
+      timeoutMs: 0,
+      uploadFetchImpl: async (_url, init) => {
+        const files = (init.body as FormData).getAll('files') as File[];
+        const data = answers[requests.length];
+        requests.push({ names: files.map((f) => f.name), bytes: files.reduce((total, f) => total + f.size, 0) });
+        return new Response(JSON.stringify({ success: true, data }), { status: 200 });
+      },
+      fetchImpl: (async (_url: string, init: RequestInit) => {
+        posted.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ success: true, data: { id: 'm1', clientMessageId: 'x', conversationId: 'c-a', senderId: 'u', createdAt: '2026-12-28T10:00:00.000Z' } }), { status: 200 });
+      }) as unknown as typeof fetch,
+    });
+    const deps: SendDeps = { source: 'gateway', transport, queryClient: new QueryClient(), outbox, online: true, transfer: { progress: createSendProgressStore(), media, mounted, limits } };
+    const names = () => requests.map((request) => request.names);
+    const upload = (pending: readonly PendingAttachment[]) => uploadPending({ deps, pending, clientMessageId: 'cm-1' });
+    return { deps, outbox, mounted, requests, posted, names, upload };
+  };
+  const pieces = (...names: readonly string[]) => names.map((name) => pendingAttachmentOf(file(name, 1_000)));
+
+  test('trois fichiers dont un refusé : le réessai n’envoie que lui, et le message part avec les trois, dans l’ordre', async () => {
+    const { deps, outbox, requests, posted } = rig([
+      { attachments: [kept('a.pdf'), kept('c.pdf')], failed: [{ index: 1, code: 'PROCESSING_FAILED' }] },
+      { attachments: [kept('b.pdf')] },
+    ]);
+    await performSend({ conversationId: 'c-a', draft: { content: '', originalLanguage: 'fr', attachments: pieces('a.pdf', 'b.pdf', 'c.pdf') }, viewerId: 'u', deps });
+    const [entry] = entriesOf(outbox.getState(), 'c-a');
+    expect(entry).toMatchObject({ delivery: 'failed', lastError: { status: 200, code: 'UPLOAD_PARTIAL' } });
+    expect(posted).toEqual([]);
+
+    await retrySend({ conversationId: 'c-a', clientMessageId: entry!.message.clientMessageId, deps });
+    expect(requests).toEqual([
+      { names: ['a.pdf', 'b.pdf', 'c.pdf'], bytes: 3_000 },
+      { names: ['b.pdf'], bytes: 1_000 },
+    ]);
+    expect(posted.map((body) => body.attachmentIds)).toEqual([['att-a.pdf', 'att-b.pdf', 'att-c.pdf']]);
+    expect(entriesOf(outbox.getState(), 'c-a')).toEqual([]);
+  });
+
+  test('le rang nommé est celui de la requête : au second réessai, au second lot aussi, c’est la bonne pièce qui repart', async () => {
+    const { upload, names } = rig(
+      [
+        { attachments: [kept('b.pdf')], failed: [{ index: 0, code: 'PROCESSING_FAILED' }] },
+        { attachments: [kept('a.pdf'), kept('c.pdf')] },
+        { attachments: [kept('e.pdf')], failed: [{ index: 0, code: 'PROCESSING_FAILED' }] },
+        { attachments: [kept('d.pdf')] },
+      ],
+      { maxFiles: 2, maxBytes: 1_000_000 },
+    );
+    const pending = pieces('a.pdf', 'b.pdf', 'c.pdf', 'd.pdf', 'e.pdf');
+    expect((await upload(pending)).ok).toBe(false);
+    expect((await upload(pending)).ok).toBe(false);
+    expect(await upload(pending)).toEqual({ ok: true, ids: ['att-a.pdf', 'att-b.pdf', 'att-c.pdf', 'att-d.pdf', 'att-e.pdf'] });
+    expect(names()).toEqual([['a.pdf', 'b.pdf'], ['a.pdf', 'c.pdf'], ['d.pdf', 'e.pdf'], ['d.pdf']]);
+  });
+
+  test('le fichier refusé retiré, ce que la passerelle a gardé ne repart pas', async () => {
+    const { upload, names } = rig([{ attachments: [kept('a.pdf'), kept('c.pdf')], failed: [{ index: 1, code: 'PROCESSING_FAILED' }] }]);
+    const [a, b, c] = pieces('a.pdf', 'b.pdf', 'c.pdf');
+    expect((await upload([a!, b!, c!])).ok).toBe(false);
+    expect(await upload([a!, c!])).toEqual({ ok: true, ids: ['att-a.pdf', 'att-c.pdf'] });
+    expect(names()).toHaveLength(1);
+  });
+
+  const unattributable: readonly (readonly [string, Answer])[] = [
+    ['sans `failed` (passerelle d’avant le 2026-12-25)', { attachments: [kept('a.pdf'), kept('c.pdf')] }],
+    ['`failed` nomme un rang hors de la requête', { attachments: [kept('a.pdf'), kept('c.pdf')], failed: [{ index: 3, code: 'PROCESSING_FAILED' }] }],
+    ['`failed` nomme plus de fichiers qu’il n’en manque', { attachments: [kept('a.pdf'), kept('c.pdf')], failed: [{ index: 0, code: 'PROCESSING_FAILED' }, { index: 1, code: 'PROCESSING_FAILED' }] }],
+    ['`failed` en nomme moins qu’il n’en manque', { attachments: [kept('a.pdf')], failed: [{ index: 1, code: 'PROCESSING_FAILED' }] }],
+  ];
+  for (const [shape, partial] of unattributable) {
+    test(`${shape} : rien n’est attribué, le lot entier repart comme avant`, async () => {
+      const { upload, mounted, names } = rig([partial, { attachments: [kept('a.pdf'), kept('b.pdf'), kept('c.pdf')] }]);
+      const pending = pieces('a.pdf', 'b.pdf', 'c.pdf');
+      expect(await upload(pending)).toMatchObject({ ok: false, failure: { status: 200, code: 'UPLOAD_PARTIAL' } });
+      expect(pending.map((piece) => mounted.recall(piece.localId))).toEqual([undefined, undefined, undefined]);
+      expect(await upload(pending)).toEqual({ ok: true, ids: ['att-a.pdf', 'att-b.pdf', 'att-c.pdf'] });
+      expect(names()).toEqual([['a.pdf', 'b.pdf', 'c.pdf'], ['a.pdf', 'b.pdf', 'c.pdf']]);
+    });
+  }
 });
 
 test('une pièce sortie du Kernel ne laisse aucun point de reprise ; une autre, si (#24421)', async () => {

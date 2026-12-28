@@ -66,6 +66,20 @@ final class AnimatedImageConsumerGuardTests: XCTestCase {
                       "une image de commentaire doit passer par l'enveloppe animée.")
         XCTAssertTrue(media.contains("ProgressiveCachedImage("),
                       "…sans perdre le repli progressif d'une photo, qui est le cas nominal.")
+        XCTAssertTrue(media.contains("animates: AttachmentAnimationRule.mayAnimate(mimeType: media.mimeType)"),
+                      "le chemin animé lit l'ORIGINAL : une photo déclarée ne doit pas le télécharger pour rien (#26656).")
+    }
+
+    /// Une photo déclarée ne lit jamais les octets de son original ; un type que rien ne dit garde l'essai (#26656).
+    func test_mayAnimate_isFalseForADeclaredPhoto_andTrueWhenNothingSaysOtherwise() {
+        for mime in ["image/jpeg", "image/png", "image/heic", "IMAGE/JPEG; charset=binary"] {
+            XCTAssertFalse(AttachmentAnimationRule.mayAnimate(mimeType: mime), mime)
+        }
+        for mime in ["image/gif", "image/webp", "image/apng"] {
+            XCTAssertTrue(AttachmentAnimationRule.mayAnimate(mimeType: mime), mime)
+        }
+        XCTAssertTrue(AttachmentAnimationRule.mayAnimate(mimeType: nil))
+        XCTAssertTrue(AttachmentAnimationRule.mayAnimate(mimeType: ""))
     }
 
     /// L'enveloppe DOIT jouer ce qu'elle décode. Sans ce montage, elle

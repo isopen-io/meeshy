@@ -17,6 +17,8 @@ import type { ApiResult } from './http';
  */
 
 export const GIFS_UNAVAILABLE = 'GIFS_UNAVAILABLE';
+/** Le fournisseur n'a pas répondu ; la passerelle, elle, est là. */
+export const GIFS_UPSTREAM = 'GIFS_UPSTREAM';
 
 const mediaSchema = z.object({ url: z.string(), width: z.number(), height: z.number() });
 const itemSchema = z.object({ id: z.string(), title: z.string(), preview: mediaSchema, full: mediaSchema });

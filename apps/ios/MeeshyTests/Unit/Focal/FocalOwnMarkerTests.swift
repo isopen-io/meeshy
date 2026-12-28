@@ -88,7 +88,7 @@ final class FocalOwnMarkerTests: XCTestCase {
 
     private func source(_ relativeToApp: String) throws -> String {
         let url = AppSourceGuard.appRoot.appendingPathComponent(relativeToApp)
-        return AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+        return AppSourceGuard.stripComments(try AppSourceGuard.slimmedText(at: url))
     }
 
     private func normalized(_ relativeToApp: String) throws -> String {

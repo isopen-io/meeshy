@@ -175,7 +175,7 @@ class FriendRepository @Inject constructor(
     suspend fun friendshipGraph(currentUserId: String): NetworkResult<FriendshipPages> = coroutineScope {
         val readings = listOf(
             async { acceptedFriendRequests() },
-            async { allPending() },
+            async { allPendingRequests(FriendRequestDirection.Any) },
         )
         val pages = readings.map { reading ->
             when (val read = reading.await()) {
@@ -192,22 +192,30 @@ class FriendRepository @Inject constructor(
         NetworkResult.Success(FriendshipPages(sent = acceptedSent + sent, received = acceptedReceived + received))
     }
 
-    /** Received and sent share the pages, so the cap leaves room for both. */
-    private suspend fun allPending(): NetworkResult<List<FriendRequest>> =
-        drainByCursor(cap = 2 * FRIENDS_FETCH_CAP) { cursor ->
-            val page = if (cursor == null) pendingBothWays() else readPending(cursor)
+    /**
+     * Every pending request of [direction], page after page, for a reader that never scrolls for more. In
+     * [FriendRequestDirection.Any], received and sent share the pages: the cap leaves room for both, and the first page is
+     * the one [pendingBothWays] shares.
+     */
+    suspend fun allPendingRequests(direction: FriendRequestDirection): NetworkResult<List<FriendRequest>> =
+        drainByCursor(cap = if (direction == FriendRequestDirection.Any) 2 * FRIENDS_FETCH_CAP else FRIENDS_FETCH_CAP) { cursor ->
+            val page = if (direction == FriendRequestDirection.Any && cursor == null) {
+                pendingBothWays()
+            } else {
+                readPage(direction, STATUS_PENDING, cursor, FRIENDS_PAGE_SIZE)
+            }
             page.map { DrainedPage(it.requests, it.nextCursor, it.hasMore) }
         }
 
-    private suspend fun readPending(cursor: String?): NetworkResult<FriendRequestPage> =
-        readPage(FriendRequestDirection.Any, STATUS_PENDING, cursor, FRIENDS_PAGE_SIZE)
-
     /**
      * Everything pending, received AND sent, in one reading (#26653). Both ways share the page: when
-     * [FriendRequestPage.hasMore], one of them may be cut short — read each way with [pendingRequests]. It is the first
-     * page of the graph: opening the Requests tab right after the friend list asks for nothing ([PeopleReads]).
+     * [FriendRequestPage.hasMore], one of them may be cut short — read each way, by page with [pendingRequests] or whole
+     * with [allPendingRequests]. It is the first page of the graph: opening the Requests tab right after the friend list
+     * asks for nothing ([PeopleReads]).
      */
-    suspend fun pendingBothWays(): NetworkResult<FriendRequestPage> = reads.pending { readPending(cursor = null) }
+    suspend fun pendingBothWays(): NetworkResult<FriendRequestPage> = reads.pending {
+        readPage(FriendRequestDirection.Any, STATUS_PENDING, cursor = null, limit = FRIENDS_PAGE_SIZE)
+    }
 
     /**
      * The requests still pending between the user and [peerId]. A gateway that does not know the filter

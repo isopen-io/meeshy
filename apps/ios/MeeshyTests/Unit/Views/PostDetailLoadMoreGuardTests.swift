@@ -40,6 +40,34 @@ final class PostDetailLoadMoreGuardTests: XCTestCase {
         )
     }
 
+    // MARK: - La suite s'offre sur chaque surface (#26661)
+
+    /// Le détail transmet le compte servi : sans lui, un cache frais ne sait pas qu'il y a une suite.
+    func test_leDetailTransmetLeCompteServi() throws {
+        let source = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/PostDetailView+Opening.swift"))
+        XCTAssertTrue(source.contains("serverTotal: displayPost?.commentCount"))
+    }
+
+    func test_laFeuilleOffreLaSuite_auCurseurDuFil() throws {
+        let sheet = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/FeedCommentsSheet.swift"))
+        XCTAssertTrue(sheet.contains("CommentsNextPageButton("))
+        XCTAssertTrue(sheet.contains("page: thread.nextRootsPage, load: loadMoreComments"))
+        let loading = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/FeedCommentsSheet+Loading.swift"))
+        XCTAssertTrue(loading.contains("await thread.loadMoreRoots()"))
+    }
+
+    func test_laStoryOffreLaSuite_auCurseurDuFil() throws {
+        let overlay = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Stories/Views/StoryCommentsOverlayView.swift"))
+        XCTAssertTrue(overlay.contains("CommentsNextPageButton(kind: .glass, page: nextPage, load: loadNextPage)"))
+        let host = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Stories/Views/StoryViewerView+Content+Comments.swift"))
+        XCTAssertTrue(host.contains("nextPage: thread.nextRootsPage"))
+        XCTAssertTrue(host.contains("await commentSession.loadMoreRoots()"))
+    }
+
     /// **Garde d'aveuglement.** Le test ci-dessus lit 160 caractères après un
     /// littéral ; si la condition est réécrite sur plusieurs lignes ou renommée,
     /// il doit échouer bruyamment plutôt que passer sur une fenêtre vide.

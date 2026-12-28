@@ -130,6 +130,15 @@ describe('une part qui finit en retard', () => {
     expect(await finish()).toMatchObject({ status: 403, code: 'KERNEL_DEPOSIT_TOKEN_INVALID' });
     expect([...w.store.files.keys()]).toEqual([]);
   });
+
+  it('le fichier de la part refusée ne s’efface pas : le refus d’origine est rendu quand même (#26665)', async () => {
+    const w = await kernelWorld();
+    const { data } = await w.start('un');
+    const finish = await late(w, data.id, data.depositToken);
+    await w.abandon(data.id, data.depositToken);
+    w.store.remove = async () => { throw new Error('connection refused'); };
+    expect(await finish()).toMatchObject({ status: 403, code: 'KERNEL_DEPOSIT_TOKEN_INVALID' });
+  });
 });
 
 describe('aucun refus n’est sans sortie', () => {

@@ -7,6 +7,7 @@ import type { HttpTransport } from './http';
 import { ApiError } from './client';
 import { attachmentSrc } from './media-url';
 import { mediaLibraryAvailability } from './media-library-availability';
+import { HORS_DISQUE_PREFIXE } from './souverain';
 
 export type SceneKind = 'story' | 'reel' | 'post';
 
@@ -19,6 +20,9 @@ export type SceneMedia = SavableMedia & {
   /** Le genre servi de sa publication (`POST`, `REEL`, `STORY`…), et son texte. */
   readonly postType: string;
   readonly excerpt: string;
+  /** Sa place dans sa publication, si la passerelle la dit. */
+  readonly mediaIndex?: number;
+  readonly mediaCount?: number;
   /** Une story d'un autre, recopiée sous mon nom, ou dont l'origine ne le dit pas : dans le doute, rien ne se garde. */
   readonly isCopy: boolean;
 };
@@ -33,7 +37,7 @@ const record = (value: unknown): Readonly<Record<string, unknown>> => (typeof va
 
 function sceneMediaOf(raw: unknown): SceneMedia | null {
   const { id, mimeType, fileUrl, thumbnailUrl, duration, fileSize, originalName, origin } = record(raw);
-  const { postId, type, excerpt, createdAt, copiesEphemeralSource } = record(origin);
+  const { postId, type, excerpt, createdAt, mediaIndex, mediaCount, copiesEphemeralSource } = record(origin);
   const postedAt = typeof createdAt === 'string' ? Date.parse(createdAt) : Number.NaN;
   if (typeof id !== 'string' || typeof mimeType !== 'string' || typeof fileUrl !== 'string' || fileUrl === '' || Number.isNaN(postedAt)) return null;
   return {
@@ -47,6 +51,8 @@ function sceneMediaOf(raw: unknown): SceneMedia | null {
     postedAt,
     postId: typeof postId === 'string' ? postId : '',
     postType: typeof type === 'string' ? type : '',
+    ...(typeof mediaIndex === 'number' ? { mediaIndex } : {}),
+    ...(typeof mediaCount === 'number' ? { mediaCount } : {}),
     excerpt: typeof excerpt === 'string' ? excerpt.trim() : '',
     isCopy: copiesEphemeralSource !== false,
   };
@@ -62,8 +68,8 @@ export const pictureOf = ({ thumbnailUrl, mimeType, fileUrl }: SavableMedia): st
 export const keepableOf = ({ postId, postType, isCopy }: SceneMedia, loaded: readonly SceneMedia[]): KernelLinkTarget | null =>
   isCopy || loaded.some((media) => media.postId === postId && media.isCopy) ? null : postLinkOf({ id: postId, type: postType });
 
-export async function fetchMediaLibrary({ transport }: Deps, { kind, cursor, signal }: { readonly kind: SceneKind; readonly cursor: string | null; readonly signal?: AbortSignal }): Promise<SceneMediaPage> {
-  const query = new URLSearchParams({ kind, limit: String(PAGE), ...(cursor === null ? {} : { cursor }) });
+export async function fetchMediaLibrary({ transport }: Deps, { kind, cursor, term = '', signal }: { readonly kind: SceneKind; readonly cursor: string | null; readonly term?: string; readonly signal?: AbortSignal }): Promise<SceneMediaPage> {
+  const query = new URLSearchParams({ kind, limit: String(PAGE), ...(cursor === null ? {} : { cursor }), ...(term === '' ? {} : { q: term }) });
   const answer = await transport.request<unknown>({ method: 'GET', path: `${meEndpoints.mediaLibrary}?${query}`, ...(signal === undefined ? {} : { signal }) });
   if (!answer.ok && answer.status === 404) {
     mediaLibraryAvailability.learnAbsent();
@@ -77,12 +83,17 @@ export async function fetchMediaLibrary({ transport }: Deps, { kind, cursor, sig
 
 /** Les genres qui ont encore une suite, chacun avec son curseur ; `null` : sa première page. */
 export type SceneCursors = Readonly<Partial<Record<SceneKind, string | null>>>;
-export type ScenesPage = { readonly items: readonly SceneMedia[]; readonly next: SceneCursors };
+export type ScenesPage = {
+  readonly items: readonly SceneMedia[];
+  readonly next: SceneCursors;
+  /** La recherche à laquelle cette page répond ; absent, aucune. */
+  readonly term?: string;
+};
 
 /** Un genre en panne ne retire pas les autres et se redemande avec la suite ; tous en panne, la panne se dit. */
-async function fetchScenes(deps: Deps, cursors: SceneCursors, signal?: AbortSignal): Promise<ScenesPage> {
+async function fetchScenes(deps: Deps, cursors: SceneCursors, term: string, signal?: AbortSignal): Promise<ScenesPage> {
   const asked = Object.entries(cursors) as readonly (readonly [SceneKind, string | null])[];
-  const answers = await Promise.allSettled(asked.map(([kind, cursor]) => fetchMediaLibrary(deps, { kind, cursor, ...(signal === undefined ? {} : { signal }) })));
+  const answers = await Promise.allSettled(asked.map(([kind, cursor]) => fetchMediaLibrary(deps, { kind, cursor, term, ...(signal === undefined ? {} : { signal }) })));
   const failure = answers.every(({ status }) => status === 'rejected') ? answers[0] : undefined;
   if (failure?.status === 'rejected') throw failure.reason;
   return {
@@ -94,6 +105,7 @@ async function fetchScenes(deps: Deps, cursors: SceneCursors, signal?: AbortSign
         return answer.value.nextCursor === null ? [] : [[kind, answer.value.nextCursor]];
       }),
     ),
+    ...(term === '' ? {} : { term }),
   };
 }
 
@@ -110,10 +122,13 @@ export function scenesInOrder(pages: readonly ScenesPage[]): readonly SceneMedia
   return items.filter(({ postedAt }) => postedAt >= horizon);
 }
 
-/** « Mes Scènes » du panneau d'ajout, d'un genre ou de tous : la même page revient aussitôt quand on rouvre le panneau. */
-export const mediaLibraryQueryOptions = (deps: Deps, kinds: readonly SceneKind[]) => ({
-  queryKey: ['me', 'scenes', kinds.join()] as const,
-  queryFn: ({ pageParam, signal }: { readonly pageParam: SceneCursors; readonly signal?: AbortSignal }): Promise<ScenesPage> => fetchScenes(deps, pageParam, signal),
+/**
+ * « Mes Scènes » du panneau d'ajout, d'un genre ou de tous : la même page revient aussitôt quand on rouvre le panneau.
+ * Une recherche, elle, ne se range pas sur le disque.
+ */
+export const mediaLibraryQueryOptions = (deps: Deps, kinds: readonly SceneKind[], term = '') => ({
+  queryKey: term === '' ? (['me', 'scenes', kinds.join()] as const) : ([HORS_DISQUE_PREFIXE, 'scenes', kinds.join(), term] as const),
+  queryFn: ({ pageParam, signal }: { readonly pageParam: SceneCursors; readonly signal?: AbortSignal }): Promise<ScenesPage> => fetchScenes(deps, pageParam, term, signal),
   initialPageParam: Object.fromEntries(kinds.map((kind) => [kind, null])) as SceneCursors,
   getNextPageParam: ({ next }: ScenesPage): SceneCursors | undefined => (Object.keys(next).length === 0 ? undefined : next),
 });

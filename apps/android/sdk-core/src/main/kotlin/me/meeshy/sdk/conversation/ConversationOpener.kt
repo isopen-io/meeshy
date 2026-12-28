@@ -3,6 +3,7 @@ package me.meeshy.sdk.conversation
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 import me.meeshy.sdk.model.ApiConversation
+import me.meeshy.sdk.model.net.RetryDecision
 import me.meeshy.sdk.net.NetworkResult
 
 /** Where an open-by-id found its conversation. */
@@ -31,7 +32,8 @@ interface ConversationOpenerStore {
  * Open a conversation BY ID, whatever the entry point (notification, link, widget, shortcut).
  * Mirror of iOS `RootConversationOpener`: in-memory list, then Room cache (navigate at once,
  * refresh quietly), then the network with a second attempt [RETRY_DELAY_MS] later — a push can
- * race the gateway's commit. Never a silent empty screen: a failure is returned with its detail.
+ * race the gateway's commit. A gateway the network layer already waited for (#26657) is not waited for twice.
+ * Never a silent empty screen: a failure is returned with its detail.
  */
 class ConversationOpener(
     private val store: ConversationOpenerStore,
@@ -68,7 +70,10 @@ class ConversationOpener(
                     navigate(conversationId, highlightMessageId)
                     return ConversationOpenOutcome.Fetched
                 }
-                is NetworkResult.Failure -> detail = result.error.message.takeIf { it.isNotBlank() }
+                is NetworkResult.Failure -> {
+                    detail = result.error.message.takeIf { it.isNotBlank() }
+                    if (RetryDecision.isAlreadyReplayed(result.error.httpStatus)) return ConversationOpenOutcome.Failed(detail)
+                }
             }
             if (attempt < ATTEMPTS - 1) pause(RETRY_DELAY_MS)
         }

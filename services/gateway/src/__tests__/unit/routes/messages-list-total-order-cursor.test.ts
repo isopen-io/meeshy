@@ -211,7 +211,7 @@ const pageQueries = (prisma: any): any[] =>
     .map((call: any[]) => call[0])
     .filter((args: any) => args?.select?.content === true);
 
-type Page = { ids: string[]; nextCursor: string | null; hasMore: boolean };
+type Page = { ids: string[]; nextCursor: string | null; hasMore: boolean; hasNewer: boolean };
 
 async function readPage(app: FastifyInstance, query: string): Promise<Page> {
   const res = await app.inject({ method: 'GET', url: `/conversations/${CONV_ID}/messages?${query}` });
@@ -221,6 +221,7 @@ async function readPage(app: FastifyInstance, query: string): Promise<Page> {
     ids: body.data.map((message: { id: string }) => message.id),
     nextCursor: body.cursorPagination?.nextCursor ?? null,
     hasMore: body.cursorPagination?.hasMore ?? false,
+    hasNewer: body.hasNewer ?? false,
   };
 }
 
@@ -323,6 +324,20 @@ describe('#16684 · le curseur du fil ordonne TOTALEMENT', () => {
     expect(page.hasMore).toBe(true);
     expect(prisma.message.count).not.toHaveBeenCalled();
     await app.close();
+  });
+
+  /* Le bord de la fenêtre tombe DANS le groupe d'égalité, et son jumeau est tout ce qui reste de ce côté : borné par la
+   * seule date, « plus ancien » rendait faux et le lecteur ne demandait jamais B (#26651). */
+  it('voit le jumeau de milliseconde resté au-delà d\'un bord de la fenêtre `around`', async () => {
+    const past = await openThread(FRATRIE.filter(({ id }) => id !== A));
+    const landed = await readPage(past.app, `limit=2&around=${D}`);
+    expect(landed).toMatchObject({ ids: [D, C], hasMore: true, hasNewer: false });
+    expect((await readPage(past.app, `limit=2&before=${landed.nextCursor}`)).ids).toEqual([B]);
+    await past.app.close();
+
+    const present = await openThread(FRATRIE.filter(({ id }) => id !== D));
+    expect(await readPage(present.app, `limit=2&around=${A}`)).toMatchObject({ ids: [B, A], hasMore: false, hasNewer: true });
+    await present.app.close();
   });
 });
 

@@ -25,6 +25,9 @@ import me.meeshy.sdk.session.AccountTicket
  * that ticket too: a caller of another account — both members of the thread — or of a new session never joins a flight
  * whose writes its fence would refuse; it starts its own.
  *
+ * #26651 — and by the languages it asked for: a reader who changed them meanwhile would otherwise settle for a page
+ * filtered for the previous ones.
+ *
  * #26651 — a preload of the list is a flight too: a thread opened while it runs joins it instead of asking twice. It gives
  * up where an opening would not (a refusal is never replayed), so its failure is not the reader's: they then start their own.
  */
@@ -33,7 +36,7 @@ internal class ThreadRevalidations {
 
     private class Flight(val job: Deferred<Unit>, val background: Boolean)
 
-    data class Key(val conversationId: String, val ticket: AccountTicket?)
+    data class Key(val conversationId: String, val ticket: AccountTicket?, val languages: String? = null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun join(key: Key, background: Boolean = false, work: suspend () -> Unit) {

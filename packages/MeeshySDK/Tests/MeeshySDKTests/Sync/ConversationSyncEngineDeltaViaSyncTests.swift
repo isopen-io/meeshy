@@ -404,20 +404,6 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
         XCTAssertNil(engine.listDeltaValidator)
     }
 
-    func test_suitePerdue_escaladeVersLePlein_etGardeCeQuiAEteServi() async {
-        _ = await semeLeCache()
-        mockSync.suite = [
-            .delta(json: pageComplete(id: "c1", title: "Un", suite: "a1", checkpoint: "2026-09-04T10:00:00.000Z"), validateur: nil),
-            .muet
-        ]
-
-        _ = await engine.syncSinceLastCheckpoint()
-
-        XCTAssertTrue(mockSync.demandes.contains { $0.since.hasPrefix("1970-01-01") }, "la fenêtre n'est pas prouvée couverte")
-        let cached = await CacheCoordinator.shared.conversations.load(for: "list").snapshot() ?? []
-        XCTAssertEqual(cached.first { $0.id == "c1" }?.title, "Un")
-    }
-
     // MARK: - L'escalade
 
     func test_hasGap_escaladeVersFullSync() async {
@@ -520,7 +506,7 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
             id: "c9", identifier: "neuve", type: .direct,
             lastMessageAt: Date(), unreadCount: 0
         )
-        let fusion = ConversationSyncEngine.fusionneLigneDeSync(existante: nil, recue: recue)
+        let fusion = ConversationDeltaRules.fusionneLigneDeSync(existante: nil, recue: recue)
         XCTAssertEqual(fusion.id, "c9")
     }
 }

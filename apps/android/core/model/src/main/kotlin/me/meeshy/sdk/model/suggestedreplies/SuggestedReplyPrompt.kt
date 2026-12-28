@@ -25,11 +25,18 @@ public object SuggestedReplyPrompt {
         .replaceFirst(WORDS, SuggestedReplyCatalog.REPLY_WORDS.toString())
         .replaceFirst(LANGUAGE, languageName(replyLanguage))
 
+    /** Mes exemples de ton (D11, #26783) précèdent la conversation dans leur propre bloc ; sans exemple, rien. */
     public fun prompt(context: SuggestedReplyContext, replyLanguage: String): String {
         val conversation = context.entries.joinToString("\n") { "${it.speaker}: ${line(it.text)}" }
-        return SuggestedReplyCatalog.PROMPT_TEMPLATE
+        return styleBlock(context.styleExamples) + SuggestedReplyCatalog.PROMPT_TEMPLATE
             .replaceFirst(LANGUAGE, languageName(replyLanguage))
             .replaceFirst(CONVERSATION, conversation)
+    }
+
+    private fun styleBlock(examples: List<String>): String {
+        if (examples.isEmpty()) return ""
+        val lines = examples.joinToString("\n") { "- ${line(it)}" }
+        return SuggestedReplyCatalog.STYLE_TEMPLATE.replaceFirst(STYLE, lines) + "\n"
     }
 
     public fun parse(raw: String): List<SuggestedReplyCandidate> {
@@ -55,6 +62,8 @@ public object SuggestedReplyPrompt {
     private const val WORDS = "{WORDS}"
 
     private const val CONVERSATION = "{CONVERSATION}"
+
+    private const val STYLE = "{STYLE}"
 
     private fun line(text: String): String =
         SuggestedReplyText.jsTrim(SuggestedReplyText.collapseWhitespace(text).replace('<', ' ').replace('>', ' '))

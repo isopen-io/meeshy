@@ -29,7 +29,7 @@ import { usePinnedRail } from '@/lib/view/use-pinned-rail';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { publicWebOrigin } from '@/lib/links/public-origin';
 import { apiDeps } from '@/lib/api/deps';
-import { PAGE_SIZE } from '@/lib/api/conversations';
+import { loadNextConversations, PAGE_SIZE } from '@/lib/api/conversations';
 import { setCategoryExpanded, useConversationCategories } from '@/lib/api/conversation-categories';
 import { refreshListAction, rowAction, useConversations } from '@/lib/api/query';
 import { requestDeparture } from '@/lib/conversation-departure';
@@ -465,7 +465,7 @@ export default function ConversationsScreen() {
        sous les en-têtes, serait intersectée à chaque page et viderait le
        corpus entier pour des sections que personne ne regarde. */
     enabled: paginationState === 'idle' && visible.length > 0 && shownRows > 0,
-    onReach: () => void list.fetchNextPage(),
+    onReach: () => void loadNextConversations(appQueryClient, list),
   });
 
   /* UNE RANGÉE DE LA LENTILLE — partagée par les sections et par World Wide
@@ -680,7 +680,7 @@ export default function ConversationsScreen() {
           <LensPaginationFooter
             state={paginationState}
             showsAllLoadedHint={showsAllLoadedHint(conversations.length, PAGE_SIZE)}
-            onRetry={() => void list.fetchNextPage()}
+            onRetry={() => void loadNextConversations(appQueryClient, list)}
             sentinelRef={observeTail}
             fixedSlot
           />

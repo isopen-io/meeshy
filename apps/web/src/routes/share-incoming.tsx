@@ -3,7 +3,7 @@ import { useStore } from 'zustand/react';
 
 import { apiDeps } from '@/lib/api/deps';
 import { sessionStore } from '@/lib/api/session';
-import { openSendSheet } from '@/lib/send/send-sheet-store';
+import { openIncomingShare } from '@/lib/share-incoming/open-incoming';
 import { enterSharedContent, type ShareEntryDeps } from '@/lib/share-incoming/web-entry';
 import { takeWebShare } from '@/lib/share-incoming/web-inbox';
 import { href, navigate } from '@/routes/route-table';
@@ -27,7 +27,7 @@ export default function ShareIncomingScreen({ deps }: { readonly deps?: Pick<Sha
       sessionStatus,
       source: apiDeps.source,
       take: takeWebShare,
-      open: openSendSheet,
+      open: openIncomingShare,
       navigate: (path, replace) => navigate(path, replace),
       home: href('list'),
       ...deps,

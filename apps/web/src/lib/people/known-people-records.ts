@@ -11,11 +11,19 @@ import type { KnownPersonEntry } from './known-people-store';
  * La lecture est TOLÉRANTE : une entrée illisible se saute, une base
  * indisponible (navigation privée, quota) rend une table vide — le cache n'est
  * alors que celui de l'onglet.
+ *
+ * Une ligne porte la LOI sous laquelle ses personnes ont été apprises. Sous la
+ * première (une liste nue), un surnom de groupe entrait sous la version du
+ * compte : il nommerait la personne dans tous ses autres fils depuis que leurs
+ * auteurs se lisent ici (#26651). Sous la deuxième, un document libre (le canevas
+ * d'une publication) enseignait aussi : un nom inventé y tient la place du vrai,
+ * sous la vraie version, et rien ne le ferait redemander (`person-positions.ts`).
+ * Une ligne d'une autre loi se relit vide, et les personnes se rapprennent.
  */
 export const KNOWN_PEOPLE_DB_NAME = 'meeshy-people';
-/** 2 (#26651) : les entrées d'avant ont pu ranger un nom propre à une conversation sous la version du compte ; elles se réapprennent. */
-const DB_VERSION = 2;
+const DB_VERSION = 1;
 const STORE = 'people';
+const LEARNING_LAW = 3;
 
 export type KnownPeopleRecords = {
   readonly load: (account: string) => Promise<readonly KnownPersonEntry[]>;
@@ -41,6 +49,13 @@ const entriesOf = (value: unknown): readonly KnownPersonEntry[] =>
     return entry === null ? [] : [entry];
   }) : [];
 
+type StoredPeople = { readonly law: number; readonly people: readonly KnownPersonEntry[] };
+
+const storedPeople = (entries: readonly KnownPersonEntry[]): StoredPeople => ({ law: LEARNING_LAW, people: [...entries] });
+
+const learnedPeople = (value: unknown): readonly KnownPersonEntry[] =>
+  typeof value === 'object' && value !== null && (value as Loose)['law'] === LEARNING_LAW ? entriesOf((value as Loose)['people']) : [];
+
 export function memoryKnownPeopleRecords(): KnownPeopleRecords {
   const rows = new Map<string, readonly KnownPersonEntry[]>();
   return {
@@ -56,8 +71,7 @@ const withStore = <T,>(factory: IDBFactory, mode: IDBTransactionMode, work: (sto
     try {
       const open = factory.open(KNOWN_PEOPLE_DB_NAME, DB_VERSION);
       open.onupgradeneeded = () => {
-        if (open.result.objectStoreNames.contains(STORE)) open.result.deleteObjectStore(STORE);
-        open.result.createObjectStore(STORE);
+        if (!open.result.objectStoreNames.contains(STORE)) open.result.createObjectStore(STORE);
       };
       open.onerror = () => reject(open.error);
       open.onsuccess = () => {
@@ -90,8 +104,8 @@ const withStore = <T,>(factory: IDBFactory, mode: IDBTransactionMode, work: (sto
 export function idbKnownPeopleRecords(factory: IDBFactory | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB): KnownPeopleRecords {
   if (factory === undefined) return { load: async () => [], save: async () => undefined };
   return {
-    load: (account) => withStore(factory, 'readonly', (store) => store.get(account), (request) => entriesOf(request.result)).catch(() => []),
+    load: (account) => withStore(factory, 'readonly', (store) => store.get(account), (request) => learnedPeople(request.result)).catch(() => []),
     save: (account, entries) =>
-      withStore(factory, 'readwrite', (store) => store.put([...entries], account), () => undefined).catch(() => undefined),
+      withStore(factory, 'readwrite', (store) => store.put(storedPeople(entries), account), () => undefined).catch(() => undefined),
   };
 }

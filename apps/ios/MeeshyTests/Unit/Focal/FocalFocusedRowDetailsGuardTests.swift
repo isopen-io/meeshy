@@ -32,15 +32,11 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
     /// ne doit ni rougir ni verdir parce que du code a changé de fichier.
     private func normalizedRowUnit() throws -> String {
         try normalized("Meeshy/Features/Focal/Row/FocalRow.swift") + " "
-            + normalized("Meeshy/Features/Focal/Row/FocalRow+Reactions.swift") + " "
             + normalized("Meeshy/Features/Focal/Row/FocalFocusChrome.swift")
     }
 
     private func normalized(_ relativePath: String) throws -> String {
-        let raw = try String(
-            contentsOf: Self.iosRoot.appendingPathComponent(relativePath),
-            encoding: .utf8
-        )
+        let raw = try AppSourceGuard.slimmedText(at: Self.iosRoot.appendingPathComponent(relativePath))
         return AppSourceGuard.stripComments(raw)
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }

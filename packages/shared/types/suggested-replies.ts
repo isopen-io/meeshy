@@ -146,6 +146,11 @@ export type SuggestedReplyContextEntry = {
 
 export type SuggestedReplyContext = {
   readonly entries: readonly SuggestedReplyContextEntry[];
+  /**
+   * Deux à cinq de mes réponses courtes, tirées du SEUL fil courant (D11, #26783), du plus
+   * récent au plus ancien : le modèle y lit mon ton, jamais un contenu à reprendre.
+   */
+  readonly styleExamples: readonly string[];
   /** Les éléments entrés grâce au témoin : la suggestion meurt dès que l'un d'eux en sort. */
   readonly protectedIds: readonly string[];
   /** La plus proche échéance de destruction du contexte : la suggestion meurt avec elle. */

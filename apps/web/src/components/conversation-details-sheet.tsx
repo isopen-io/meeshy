@@ -17,6 +17,7 @@ import { conversationStore, effectiveFlagsOf } from '@/lib/conversation-store';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { translateConversationManage } from '@/lib/i18n-conversation-manage-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { personSettingsDepsOf } from '@/lib/relations/person-settings-reads';
 import { peerOf } from '@/lib/view/conversation';
 import { managementOf } from '@/lib/view/conversation-management';
 import { mayAskGroupChallenge } from '@/lib/view/group-challenge';
@@ -206,6 +207,8 @@ export function ConversationDetailsSheet({
   const askGroupChallenge = mayAskGroupChallenge({ type: conversation.type, signedIn, gameHidden });
   const batteryPeer = peerOf(conversation, viewerId);
   const batteryPeerId = batteryPeer?.userId ?? batteryPeer?.user?.id ?? undefined;
+  /* #26646 — ce que je règle pour elle se lit une fois pour toutes les sections. */
+  const personDeps = personSettingsDepsOf(deps);
   const createdOn = createdOnOf(conversation.createdAt, language);
 
   /* #12966 — la conversation non chiffrée à côté d'un tête-à-tête chiffré : la feuille se referme, le fil s'ouvre. */
@@ -321,18 +324,18 @@ export function ConversationDetailsSheet({
 
         {signedIn && batteryPeerId !== undefined ? (
           <Suspense fallback={null}>
-            <ConversationFallSection userId={batteryPeerId} name={title} language={language} deps={deps} />
-            <ConversationUnwellSection userId={batteryPeerId} name={title} language={language} deps={deps} />
-            <ConversationInactivitySection userId={batteryPeerId} name={title} language={language} deps={deps} />
-            <ConversationCallAvailabilitySection userId={batteryPeerId} name={title} language={language} deps={deps} />
-            <ConversationPhoneCallSection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationFallSection userId={batteryPeerId} name={title} language={language} deps={personDeps} />
+            <ConversationUnwellSection userId={batteryPeerId} name={title} language={language} deps={personDeps} />
+            <ConversationInactivitySection userId={batteryPeerId} name={title} language={language} deps={personDeps} />
+            <ConversationCallAvailabilitySection userId={batteryPeerId} name={title} language={language} deps={personDeps} />
+            <ConversationPhoneCallSection userId={batteryPeerId} name={title} language={language} deps={personDeps} />
             <ConversationLocalTimeSection userId={batteryPeerId} language={language} />
-            <ConversationSleepSection userId={batteryPeerId} name={title} language={language} deps={deps} />
-            <ConversationMotionSection userId={batteryPeerId} name={title} language={language} deps={deps} />
-            <ConversationStepsSection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationSleepSection userId={batteryPeerId} name={title} language={language} deps={personDeps} />
+            <ConversationMotionSection userId={batteryPeerId} name={title} language={language} deps={personDeps} />
+            <ConversationStepsSection userId={batteryPeerId} name={title} language={language} deps={personDeps} />
             <ConversationDistanceSection userId={batteryPeerId} name={title} language={language} />
             <ConversationPhoneReachabilitySection userId={batteryPeerId} language={language} />
-            <ConversationBatterySection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationBatterySection userId={batteryPeerId} name={title} language={language} deps={personDeps} />
           </Suspense>
         ) : null}
 

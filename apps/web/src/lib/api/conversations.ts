@@ -4,6 +4,7 @@ import { isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
 import type { IdentityRefPort } from '@/lib/people/identity-ref-read';
 
 import { unwrap } from './client';
+import type { ThreadLanguages } from './thread-languages';
 import { deltaWatermark, FULL_RECONCILE_INTERVAL_MS, loadConversationsDelta, mergeConversationsDelta } from './conversations-delta';
 import type { ConversationsInfiniteData, ConversationsPage, ConversationsPageParam } from './conversations-pages';
 import { flattenConversationPages, nextConversationsCursor } from './conversations-pages';
@@ -51,13 +52,18 @@ export type ConversationsDeps = {
   /** L'horloge de l'intervalle de réconciliation (#6261) — `Date.now` par défaut. */
   readonly now?: () => number;
   /**
-   * Le cache de personnes et la capacité `identity-ref` (#23274) — absent,
+   * Le cache de personnes et les capacités `identity-ref` (#23274) — absent,
    * celui de l'application pour le transport de la session
-   * (`list-identity-refs.ts`), et aucun pour un autre transport.
+   * (`list-identity-refs.ts`, `message-identity-refs.ts`), et aucun pour un
+   * autre transport.
    */
   readonly identityRefs?: IdentityRefPort;
-  /** Les langues dont un fil lit les textes (#26684) — absent, celles du lecteur pour le transport de la session, aucun filtre pour un autre. */
-  readonly threadLanguages?: () => readonly string[];
+  /**
+   * Les langues qu'une fenêtre de messages demande (`?languages=`, #26651) —
+   * absent, celles de la session pour le transport de l'application
+   * (`thread-languages.ts`), et aucune pour un autre transport.
+   */
+  readonly threadLanguages?: (conversationId: string) => ThreadLanguages;
 };
 
 /**
@@ -104,7 +110,7 @@ export async function loadConversationsPage(
     params.transport.request<readonly Conversation[]>({
       method: 'GET',
       path: `${conversationsEndpoints.root}?${query.toString()}`,
-      ...(headers !== undefined ? { headers } : {}),
+      headers,
       ...(params.signal !== undefined ? { signal: params.signal } : {}),
     }),
   );
@@ -359,6 +365,21 @@ export function refreshConversations(queryClient: QueryClient, deps: Conversatio
   return queryClient
     .fetchInfiniteQuery({ ...conversationsInfiniteOptions(deps), pages: 1, staleTime: 0 })
     .then(() => undefined);
+}
+
+/**
+ * LA PAGE SUIVANTE, SANS PERDRE LA RELECTURE QU'ELLE INTERROMPT (#26643) —
+ * `fetchNextPage` abandonne celle qui court (ouverture, rattrapage), et son
+ * succès tient ensuite la liste ENTIÈRE pour fraîche : ce que la relecture
+ * allait rapporter à la page 1 ne revenait qu'à la suivante. Interrompue, ou
+ * échouée juste avant, elle repart dès la page reçue.
+ */
+export async function loadNextConversations(queryClient: QueryClient, list: { readonly fetchNextPage: () => Promise<unknown> }): Promise<void> {
+  const before = queryClient.getQueryState(CONVERSATIONS_QUERY_KEY);
+  const owed = before !== undefined && (before.isInvalidated || before.fetchStatus !== 'idle');
+  await list.fetchNextPage();
+  if (!owed || queryClient.getQueryState(CONVERSATIONS_QUERY_KEY)?.status !== 'success') return;
+  await queryClient.refetchQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
 }
 
 /**

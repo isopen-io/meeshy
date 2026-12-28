@@ -28,7 +28,7 @@ import me.meeshy.ui.R as UiR
  * La vidéo plein écran d'une conversation (fil, fiche des médias) : le lecteur de Meeshy, et — quand le porteur laisse
  * sortir la pièce ([mayLeave]) — son menu ⋯ avec Enregistrer et Partager, comme la photo voisine. Pendant une sortie le
  * menu le montre ; son résultat (enregistré, échec, partage manqué) se dit dans une capsule sous ce menu, quelques
- * secondes.
+ * secondes. [overlay] : ce que le fil dit par-dessus la vidéo ([PieceShareBanner]).
  */
 @Composable
 internal fun ChatVideoViewer(
@@ -37,6 +37,7 @@ internal fun ChatVideoViewer(
     mayLeave: Boolean,
     onDismiss: () -> Unit,
     actions: ImageViewerActions? = null,
+    overlay: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -64,6 +65,7 @@ internal fun ChatVideoViewer(
         isBusy = busy,
         notice = notice,
         actions = actions,
+        overlay = overlay,
         onExit = { exit ->
             if (!busy) {
                 busy = true

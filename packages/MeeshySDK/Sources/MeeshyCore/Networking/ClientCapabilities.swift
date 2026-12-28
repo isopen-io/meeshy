@@ -38,18 +38,21 @@ public enum ClientCapability: String, CaseIterable, Sendable {
     case identityRefFeed = "identity-ref-feed"
     /// Les personnes réduites des listes de commentaires et de réponses (#23294, #23301).
     case identityRefComments = "identity-ref-comments"
-    /// La fenêtre de messages revalidée sans ses accusés (#19049, #26651) : la passerelle rend 304 quand eux seuls ont
-    /// bougé. Seule la lecture qui tient ces accusés par la socket la porte (`HeldMessageWindows`).
+    /// La fenêtre de messages validée sans ses accusés (#26651, `packages/shared/types/live-receipts.ts`) : un fil dont
+    /// seuls les accusés ont bougé revient en 304. Tout binaire sait la lire, mais elle ne part qu'avec la lecture d'un
+    /// fil dont la socket tient les accusés (`LiveReceiptsContinuity`).
     case liveReceipts = "live-receipts"
 
     /// Une capacité que le processus doit lever lui-même, au lieu que tout binaire la déclare.
-    public var isPerProcess: Bool { self == .identityRef || (isScopedToItsReads && self != .liveReceipts) }
+    public var isPerProcess: Bool { self == .identityRef || reducesASurface }
 
-    /// Une capacité de SURFACE (#23301) : elle ne part qu'avec les lectures qui savent
-    /// compléter ce qu'elle retire (`ClientCapabilities.announcing`). Une autre lecture de la même route, qui ne la
-    /// complète pas, reçoit la charge entière d'avant.
-    public var isScopedToItsReads: Bool {
-        self == .identityRefMessages || self == .identityRefFeed || self == .identityRefComments || self == .liveReceipts
+    /// Une capacité qui ne part qu'avec les lectures qui la portent (`ClientCapabilities.announcing`) : une autre
+    /// lecture de la même route reçoit la charge et le validateur d'avant.
+    public var isScopedToItsReads: Bool { self == .liveReceipts || reducesASurface }
+
+    /// Une capacité de SURFACE (#23301) : ses lectures savent compléter les personnes qu'elle réduit.
+    private var reducesASurface: Bool {
+        self == .identityRefMessages || self == .identityRefFeed || self == .identityRefComments
     }
 }
 
@@ -64,10 +67,10 @@ public enum ClientCapabilities {
     /// Les capacités que la tâche en cours tait, le temps d'une relecture (`withholding`).
     @TaskLocal private static var withheld: Set<ClientCapability> = []
 
-    /// Les capacités de surface que la tâche en cours porte, le temps d'une lecture (`announcing`).
+    /// Les capacités de lecture que la tâche en cours porte, le temps d'une lecture (`announcing`).
     @TaskLocal private static var scoped: Set<ClientCapability> = []
 
-    /// Ce que CE processus annonce : les capacités du binaire, puis celles qu'il a levées — une capacité de surface
+    /// Ce que CE processus annonce : les capacités du binaire, puis celles qu'il a levées — une capacité de lecture
     /// seulement dans la lecture qui la porte —, moins celles que la tâche en cours tait.
     public static var announced: [ClientCapability] {
         (declared + enabled.read { $0 }).filter { capability in
@@ -75,8 +78,8 @@ public enum ClientCapabilities {
         }
     }
 
-    /// Exécute `operation` en annonçant `capability` si le processus l'a levée (#23301) : seules les lectures qui
-    /// complètent les personnes réduites de leur surface passent par ici.
+    /// Exécute `operation` en annonçant `capability`, une capacité de lecture : celle d'une surface part si le processus
+    /// l'a levée (#23301), celle du binaire (`liveReceipts`) part toujours.
     public static func announcing<T>(
         _ capability: ClientCapability,
         isolation: isolated (any Actor)? = #isolation,

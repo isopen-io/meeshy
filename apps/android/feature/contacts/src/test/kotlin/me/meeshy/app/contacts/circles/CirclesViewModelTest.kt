@@ -1,6 +1,7 @@
 package me.meeshy.app.contacts.circles
 
 import com.google.common.truth.Truth.assertThat
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -9,6 +10,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.model.FriendRequest
+import me.meeshy.sdk.model.FriendRequestDirection
 import me.meeshy.sdk.model.relation.CirclePerson
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.relation.RelationLevelLoweredEvent
@@ -48,6 +50,25 @@ class CirclesViewModelTest {
             levelLowered = levelLowered,
         ),
     )
+
+    private fun twoFriends(received: List<FriendRequest> = emptyList(), sent: List<FriendRequest> = emptyList()) = FakeCirclesGateway(
+        served = NetworkResult.Success(listOf(link("a", RelationLevel.FRIEND), link("b", RelationLevel.FRIEND))),
+        received = received,
+        sent = sent,
+    )
+
+    private fun raiseFrom(userId: String, at: Int) = FriendRequest(
+        id = "from-$userId", senderId = userId, receiverId = "me", status = "pending", createdAt = minute(at), targetLevel = "CLOSE",
+    )
+
+    private fun raiseTo(userId: String, at: Int) = FriendRequest(
+        id = "to-$userId", senderId = "me", receiverId = userId, status = "pending", createdAt = minute(at), targetLevel = "CLOSE",
+    )
+
+    /** Des demandes envoyées à des inconnus, plus récentes que les montées : elles remplissent la page commune. */
+    private fun strangersAsked(count: Int) = List(count) { raiseTo("stranger-$it", at = 10 + it) }
+
+    private fun minute(at: Int) = Instant.parse("2026-12-27T00:00:00Z").plusSeconds(60L * at).toString()
 
     @Test
     fun `a froid l'indicateur ne vaut que tant que rien n'est peint, puis les liens servis se rangent par niveau`() = runTest {
@@ -195,6 +216,112 @@ class CirclesViewModelTest {
 
         assertThat(vm.state.value.incomingRaises).isEmpty()
         assertThat(gateway.responses).containsExactly("r1" to true)
+    }
+
+    @Test
+    fun `recues et envoyees s'affichent sur une seule lecture tant que la page commune suffit (#26653)`() = runTest {
+        val gateway = twoFriends(
+            received = listOf(raiseFrom("a", at = 1)),
+            sent = listOf(raiseTo("b", at = 2)) + strangersAsked(98),
+        )
+        val vm = viewModel(gateway)
+
+        vm.load()
+
+        assertThat(vm.state.value.incomingRaises.map { it.senderId }).containsExactly("a")
+        assertThat(vm.state.value.pendingLevel("b")).isEqualTo(RelationLevel.CLOSE)
+        assertThat(gateway.requestReads).containsExactly(FriendRequestDirection.Any)
+    }
+
+    @Test
+    fun `au-dela d'une page commune chaque sens se lit, et la demande la plus ancienne s'affiche (#26653)`() = runTest {
+        val gateway = twoFriends(
+            received = listOf(raiseFrom("a", at = 1)),
+            sent = listOf(raiseTo("b", at = 2)) + strangersAsked(100),
+        )
+        val vm = viewModel(gateway)
+
+        vm.load()
+
+        assertThat(vm.state.value.incomingRaises.map { it.senderId }).containsExactly("a")
+        assertThat(vm.state.value.pendingLevel("b")).isEqualTo(RelationLevel.CLOSE)
+        assertThat(gateway.requestReads)
+            .containsExactly(FriendRequestDirection.Any, FriendRequestDirection.Received, FriendRequestDirection.Sent)
+    }
+
+    @Test
+    fun `un sens illisible garde ses demandes affichees, l'autre se met a jour`() = runTest {
+        val gateway = twoFriends(received = listOf(raiseFrom("a", at = 1)))
+        val vm = viewModel(gateway)
+        vm.load()
+        gateway.sent = listOf(raiseTo("b", at = 2)) + strangersAsked(100)
+        gateway.unreadable = setOf(FriendRequestDirection.Received)
+
+        vm.load()
+
+        assertThat(vm.state.value.incomingRaises.map { it.senderId }).containsExactly("a")
+        assertThat(vm.state.value.outgoingRaises.map { it.receiverId }).containsExactly("b")
+    }
+
+    @Test
+    fun `un sens illisible montre aussi ce que la page commune portait deja`() = runTest {
+        val gateway = twoFriends(received = listOf(raiseFrom("a", at = 1)))
+        val vm = viewModel(gateway)
+        vm.load()
+        gateway.received = listOf(raiseFrom("b", at = 300), raiseFrom("a", at = 1))
+        gateway.sent = strangersAsked(100)
+        gateway.unreadable = setOf(FriendRequestDirection.Received)
+
+        vm.load()
+
+        assertThat(vm.state.value.incomingRaises.map { it.senderId }).containsExactly("b", "a").inOrder()
+    }
+
+    @Test
+    fun `une reponse donnee pendant la lecture ne fait pas revenir la demande, la lecture suivante fait foi`() = runTest {
+        val answered = raiseFrom("a", at = 1)
+        val gateway = twoFriends(received = listOf(answered))
+        val vm = viewModel(gateway)
+        vm.load()
+        gateway.duringRequestRead = { vm.decline(answered) }
+
+        vm.load()
+
+        assertThat(vm.state.value.incomingRaises).isEmpty()
+
+        gateway.duringRequestRead = {}
+        gateway.received = listOf(raiseFrom("b", at = 5))
+
+        vm.load()
+
+        assertThat(vm.state.value.incomingRaises.map { it.senderId }).containsExactly("b")
+    }
+
+    @Test
+    fun `un retrait fait pendant la lecture ne fait pas revenir la demande envoyee`() = runTest {
+        val withdrawn = raiseTo("b", at = 1)
+        val gateway = twoFriends(sent = listOf(withdrawn))
+        val vm = viewModel(gateway)
+        vm.load()
+        gateway.duringRequestRead = { vm.cancel(withdrawn) }
+
+        vm.load()
+
+        assertThat(vm.state.value.pendingLevel("b")).isNull()
+    }
+
+    @Test
+    fun `la lecture commune en panne garde l'affiche et ne demande rien de plus`() = runTest {
+        val gateway = twoFriends(received = listOf(raiseFrom("a", at = 1)))
+        val vm = viewModel(gateway)
+        vm.load()
+        gateway.unreadable = setOf(FriendRequestDirection.Any)
+        gateway.requestReads.clear()
+
+        vm.load()
+
+        assertThat(vm.state.value.incomingRaises.map { it.senderId }).containsExactly("a")
+        assertThat(gateway.requestReads).containsExactly(FriendRequestDirection.Any)
     }
 
     @Test

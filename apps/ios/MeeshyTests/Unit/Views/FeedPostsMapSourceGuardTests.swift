@@ -28,7 +28,7 @@ final class NearbyDiscoverModeSourceGuardTests: XCTestCase {
 
     private func source(_ file: String) throws -> String {
         AppSourceGuard.stripComments(
-            try String(contentsOf: viewsDirectory().appendingPathComponent(file), encoding: .utf8)
+            try AppSourceGuard.slimmedText(at: viewsDirectory().appendingPathComponent(file))
         )
     }
 

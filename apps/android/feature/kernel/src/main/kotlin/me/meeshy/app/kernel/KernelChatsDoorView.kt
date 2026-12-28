@@ -22,6 +22,7 @@ import me.meeshy.core.kernel.kept.KernelChatsSource
 import me.meeshy.core.kernel.kept.KernelKeptOrigin
 import me.meeshy.feature.kernel.R
 import me.meeshy.sdk.conversation.ConversationRepository
+import me.meeshy.sdk.model.ConversationFact
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.MessageApi
 import me.meeshy.sdk.net.apiCall
@@ -84,10 +85,11 @@ class KernelChatsReader @Inject constructor(
     override suspend fun isKnown(conversationId: String): Boolean =
         conversations.cachedById(conversationId)?.let { it.isActive != false } ?: false
 
-    override suspend fun ask(conversationId: String): KernelChatsConversation = when (val read = conversations.getById(conversationId)) {
-        is NetworkResult.Success -> KernelChatsConversation.served(read.data.isActive)
-        is NetworkResult.Failure -> read.refusal
-    }
+    override suspend fun ask(conversationId: String): KernelChatsConversation =
+        when (val read = conversations.fact(conversationId, ConversationFact.IS_ACTIVE)) {
+            is NetworkResult.Success -> KernelChatsConversation.served(read.data.isActive)
+            is NetworkResult.Failure -> read.refusal
+        }
 
     /** Un message retiré manque à la page qui l'entoure ; la page d'une conversation qui n'est plus à nous est refusée. */
     override suspend fun holds(origin: KernelKeptOrigin): KernelChatsHeld =

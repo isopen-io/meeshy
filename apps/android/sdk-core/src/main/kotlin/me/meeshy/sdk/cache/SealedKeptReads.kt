@@ -26,7 +26,7 @@ import me.meeshy.sdk.session.PerAccountCache
 import timber.log.Timber
 
 @Serializable
-private class KeptReadDocument(val etag: String, val type: String?, val body: String)
+private class KeptReadDocument(val etag: String, val type: String?, val body: String, val pageId: String? = null)
 
 /**
  * Les lectures gardées d'un lancement à l'autre (#26655) : un fichier SCELLÉ par lecture ([SealedDocumentStore]), hors des
@@ -56,11 +56,12 @@ class SealedKeptReads internal constructor(
         override fun load(key: String): KeptBody? {
             val kept = documents.read(key, KeptReadDocument.serializer(), owner)
             if (kept == null) documents.remove(key)
-            return kept?.let { KeptBody(it.etag, it.type, it.body.toByteArray(Charsets.UTF_8)) }
+            return kept?.let { KeptBody(it.etag, it.type, it.body.toByteArray(Charsets.UTF_8), it.pageId) }
         }
 
         override fun save(key: String, body: KeptBody) = later {
-            documents.write(key, KeptReadDocument(body.etag, body.type, body.bytes.toString(Charsets.UTF_8)), KeptReadDocument.serializer(), owner)
+            val document = KeptReadDocument(body.etag, body.type, body.bytes.toString(Charsets.UTF_8), body.pageId)
+            documents.write(key, document, KeptReadDocument.serializer(), owner)
         }
 
         override fun drop(key: String) = later { documents.remove(key) }

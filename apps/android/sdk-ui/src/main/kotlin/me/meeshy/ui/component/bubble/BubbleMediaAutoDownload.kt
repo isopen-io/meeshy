@@ -21,10 +21,12 @@ import me.meeshy.sdk.model.MediaAvailability
 import me.meeshy.sdk.model.MediaDownloadPreferences
 import me.meeshy.sdk.model.MediaKind
 import me.meeshy.sdk.model.NetworkCondition
+import me.meeshy.sdk.model.SizedImage
 import me.meeshy.sdk.model.mediacache.MediaCacheCategory
 import me.meeshy.sdk.model.piece.PieceBadge
 import me.meeshy.ui.component.media.MeeshyMediaCache
 import me.meeshy.ui.component.media.rememberThumbHashPainter
+import me.meeshy.ui.component.media.sized
 
 /**
  * La politique de téléchargement automatique des médias du fil (#14639) : le réseau du moment et
@@ -95,12 +97,12 @@ internal fun bubbleFetchesFromNetwork(policy: BubbleMediaAutoDownload?, sizeByte
     policy?.fetches(sizeBytes) ?: true
 
 /**
- * L'image d'une bulle sous la politique de téléchargement : [url] vient du réseau si la politique
- * le permet, sinon du seul cache ; à défaut, [fallbackUrl] (la vignette légère) la remplace.
+ * L'image d'une bulle, à la taille de sa case et sous la politique de téléchargement : [image] vient du réseau si la
+ * politique le permet, sinon du seul cache ; à défaut, [fallbackUrl] (la vignette légère) la remplace.
  */
 @Composable
 internal fun BubblePolicyImage(
-    url: String,
+    image: SizedImage,
     fallbackUrl: String?,
     sizeBytes: Long?,
     contentDescription: String,
@@ -111,9 +113,9 @@ internal fun BubblePolicyImage(
     val fetches = bubbleFetchesFromNetwork(LocalBubbleMediaAutoDownload.current, sizeBytes)
     val context = LocalContext.current
     val painted = remember { PaintedImage() }
-    val request = remember(url, fetches) {
+    val request = remember(image, fetches) {
         ImageRequest.Builder(context)
-            .data(url)
+            .sized(image)
             .networkCachePolicy(if (fetches) CachePolicy.ENABLED else CachePolicy.DISABLED)
             .placeholderMemoryCacheKey(painted.key)
             .build()

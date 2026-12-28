@@ -36,6 +36,13 @@ nonisolated enum AttachmentAnimationRule {
         animatableMimeTypes.contains(normalized(mimeType))
     }
 
+    /// Un type que personne n'a dit ne tranche rien : seuls les octets le feront. Une photo déclarée, elle, ne les lit
+    /// jamais (#26656) : son original de plusieurs mégaoctets se téléchargeait pour rien.
+    static func mayAnimate(mimeType: String?) -> Bool {
+        guard let mimeType, !mimeType.isEmpty else { return true }
+        return declaresAnimatableContainer(mimeType: mimeType)
+    }
+
     static func presentation(mimeType: String, inGrid: Bool) -> AttachmentAnimationPresentation {
         let mime = normalized(mimeType)
         guard animatableMimeTypes.contains(mime) else { return .still }
@@ -141,12 +148,7 @@ struct FeedMediaImage: View {
         AnimatedAttachmentImage(mimeType: animates && media.type == .image ? media.mimeType ?? "" : "",
                                 fileUrl: media.url ?? "", pointSize: pointSize, inGrid: inGrid,
                                 explicitOpen: true, contentMode: contentMode) {
-            ProgressiveCachedImage(
-                thumbHash: media.thumbHash,
-                thumbnailUrl: source.thumbnailURL,
-                fullUrl: source.url,
-                autoLoad: true
-            ) {
+            ProgressiveCachedImage(thumbHash: media.thumbHash, source: source, autoLoad: true) {
                 Color(hex: media.thumbnailColor).shimmer()
             }
             .aspectRatio(contentMode: contentMode)

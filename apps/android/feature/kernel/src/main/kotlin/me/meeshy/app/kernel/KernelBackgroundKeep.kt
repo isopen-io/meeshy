@@ -55,7 +55,8 @@ interface KernelKeepAnnouncing {
     /** Un ajout sans code vient de partir, ou part déjà. */
     fun adding()
 
-    fun kept(items: List<KernelIncoming>)
+    /** [withoutCode] : aucune feuille n'a dit ce qui se garde ; la fin le dit. */
+    fun kept(items: List<KernelIncoming>, withoutCode: Boolean)
 
     /**
      * [problem] : ce que le coffre a refusé ; `null` — on est SORTI du Kernel (arrière-plan, verrouillage ailleurs). [failed] :
@@ -243,6 +244,6 @@ class KernelBackgroundKeep @Inject constructor(
         retries.refuse(refused, run.owner)
         val kept = items.take(done) - refused.toSet()
         if (rest.isNotEmpty()) return retries.offer(rest, run.owner, problem, kept.size, items.size, retry)
-        if (kept.isNotEmpty()) announcer.kept(kept)
+        if (kept.isNotEmpty()) announcer.kept(kept, withoutCode = false)
     }
 }

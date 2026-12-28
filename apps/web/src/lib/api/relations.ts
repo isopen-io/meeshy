@@ -2,9 +2,13 @@ import * as relationsEndpoints from '@meeshy/shared/api/endpoints/relations';
 import { RELATION_LEVELS, type RelationLevel } from '@meeshy/shared/types/relation';
 import type { RelationRitualConsents, RelationRitualPhase } from '@meeshy/shared/types/socketio-events/relation';
 import type { RelationFeature } from '@meeshy/shared/utils/relation-levels';
+import type { QueryClient } from '@tanstack/react-query';
+
+import { servedRingOf } from '@/lib/profile-decor/served-ring';
 
 import { unwrap } from './client';
 import type { DataSource } from './config';
+import type { PersonSummary } from './friend-requests';
 import { FRIENDS_STALE_TIME, RELATION_LINKS_QUERY_KEY } from './friends-keys';
 import type { ApiFailure, ApiResult, HttpTransport } from './http';
 
@@ -15,8 +19,8 @@ import type { ApiFailure, ApiResult, HttpTransport } from './http';
  *
  * `GET relations.root` sert chaque lien d'au moins Connaissance
  * (`RelationLinkView`, `packages/shared/types/relation.ts`) : l'AUTRE personne
- * par son identifiant, jamais un nom, une présence ni un cool-down (RG-07).
- * L'écran nomme la personne par ses propres caches.
+ * par son identifiant, jamais une présence ni un cool-down (RG-07). Son nom et
+ * son visage n'arrivent que demandés (`?expand=identity`, #26653).
  *
  * **Le décodage est tolérant et FERMÉ.** Un niveau que ce client ne connaît pas
  * se lit `PUBLIC`, jamais un niveau plus haut ; une éligibilité illisible se lit
@@ -49,6 +53,11 @@ export type RelationLink = {
   readonly raiseBlockedUntil?: string;
   /** La loi SERVEUR de montée (demande en suspens, éligibilité), servie par `GET /relations/:userId` ; absente, la loi locale décide. */
   readonly canRaise?: boolean;
+  /**
+   * La personne du lien, telle que `?expand=identity` la joint (#26653) ; `null` = demandée et pas servie (passerelle
+   * d'avant #19401, compte illisible) : sa fiche publique la nomme. ABSENTE = cette lecture ne l'a pas demandée.
+   */
+  readonly identity?: PersonSummary | null;
 };
 
 export { RELATION_LINKS_QUERY_KEY } from './friends-keys';
@@ -104,21 +113,51 @@ export function decodeRelationLink(raw: unknown): RelationLink | null {
   };
 }
 
-const withSignal = (signal: AbortSignal | undefined) => (signal === undefined ? {} : { signal });
+const spelledOf = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
 
-export async function loadRelationLinks(deps: RelationDeps & { readonly signal?: AbortSignal }): Promise<ApiResult<readonly RelationLink[]>> {
-  if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: [] };
-  const result = await deps.transport.request<unknown>({ method: 'GET', path: relationsEndpoints.root, ...withSignal(deps.signal) });
-  if (!result.ok) return result;
-  const rows = Array.isArray(result.data) ? result.data : [];
-  return { ok: true, data: rows.flatMap((row) => decodeRelationLink(row) ?? []) };
+function decodeIdentity(userId: string, raw: unknown): PersonSummary | null {
+  const wire = objectOf(raw);
+  const username = spelledOf(wire?.username);
+  if (wire === null || username === null) return null;
+  const ring = servedRingOf({ profileDecor: { avatarRing: wire.avatarRing } });
+  return { id: userId, username, displayName: spelledOf(wire.displayName), avatar: spelledOf(wire.avatar), ...(ring === null ? {} : { ring }) };
 }
 
-export function relationLinksQueryOptions(deps: RelationDeps) {
+const withSignal = (signal: AbortSignal | undefined) => (signal === undefined ? {} : { signal });
+
+/** Joindre à chaque lien l'identité de sa personne ; une passerelle d'avant #19401 ignore la question. */
+type RelationLinksAsk = { readonly identity?: boolean };
+
+export async function loadRelationLinks(
+  deps: RelationDeps & RelationLinksAsk & { readonly signal?: AbortSignal },
+): Promise<ApiResult<readonly RelationLink[]>> {
+  if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: [] };
+  const asked = deps.identity === true;
+  const path = asked ? `${relationsEndpoints.root}?expand=identity` : relationsEndpoints.root;
+  const result = await deps.transport.request<unknown>({ method: 'GET', path, ...withSignal(deps.signal) });
+  if (!result.ok) return result;
+  const rows: readonly unknown[] = Array.isArray(result.data) ? result.data : [];
+  const data = rows.flatMap((row) => {
+    const link = decodeRelationLink(row);
+    if (link === null) return [];
+    return [asked ? { ...link, identity: decodeIdentity(link.userId, objectOf(row)?.identity) } : link];
+  });
+  return { ok: true, data };
+}
+
+const holdsIdentities = (client: QueryClient | undefined): boolean =>
+  client?.getQueryData<readonly RelationLink[]>(RELATION_LINKS_QUERY_KEY)?.some((link) => link.identity !== undefined) === true;
+
+/**
+ * UNE SEULE ENTRÉE, avec ou sans les noms : l'écran qui nomme ses personnes demande `identity`, et tant que l'entrée en
+ * porte, toute relecture les redemande — une relecture nue les effacerait, et chacun coûterait de nouveau une fiche.
+ */
+export function relationLinksQueryOptions(deps: RelationDeps, { identity = false }: RelationLinksAsk = {}) {
   return {
     queryKey: RELATION_LINKS_QUERY_KEY,
     staleTime: RELATION_LINKS_STALE_TIME,
-    queryFn: async ({ signal }: { readonly signal?: AbortSignal }) => unwrap(await loadRelationLinks({ ...deps, ...withSignal(signal) })),
+    queryFn: async ({ client, signal }: { readonly client?: QueryClient; readonly signal?: AbortSignal }) =>
+      unwrap(await loadRelationLinks({ ...deps, ...withSignal(signal), identity: identity || holdsIdentities(client) })),
   };
 }
 

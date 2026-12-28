@@ -109,8 +109,8 @@ extension StoryViewModel {
     /// échec : hors ligne ou refusée en 429, elle était perdue pendant que sa
     /// vue jumelle, durable, arrivait. Elle passe désormais par
     /// `ImpressionBatcher` (persistance, rejeu, découpage, flush en
-    /// arrière-plan). La file partagée survit au lecteur : sa fenêtre de 3 s
-    /// part même quand on vient de le fermer.
+    /// arrière-plan). La file partagée survit au lecteur : sa fenêtre part même
+    /// quand on vient de le fermer.
     func recordStoryImpression(storyId: String) {
         // #4044 — même frontière que `markViewed` ci-dessous, et pour la même
         // raison : un identifiant local n'atteint aucune route /posts/:id/*.

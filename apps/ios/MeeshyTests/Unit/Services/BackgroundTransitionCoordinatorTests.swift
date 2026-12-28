@@ -140,8 +140,8 @@ final class BackgroundTransitionCoordinatorTests: XCTestCase {
     /// `BackgroundSocketKeeperTests`.
     func test_resumeFromBackground_leavesTheListToTheReconnection() throws {
         let src = try sourceOf("Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift")
-        XCTAssertTrue(src.contains("willRebuild: { listCatchUp.followReconnection() }"))
-        XCTAssertTrue(src.contains("if outcome == .kept { listCatchUp.playNow() }"))
+        XCTAssertTrue(src.contains("willRebuild: { catchUp.followReconnection() }"), "le filet s'abonne avant que la reconnexion ne parte")
+        XCTAssertTrue(src.contains("if outcome == .kept { catchUp.playNow() }"))
         XCTAssertFalse(src.contains("syncSinceLastCheckpoint"))
     }
 
@@ -162,6 +162,17 @@ final class BackgroundTransitionCoordinatorTests: XCTestCase {
         let lastLook = try XCTUnwrap(settle.components(separatedBy: "guard ledger.shouldSuspend else {").dropFirst().first)
         let beforeClosing = try XCTUnwrap(lastLook.components(separatedBy: "DatabaseSuspension.suspend()").first)
         XCTAssertTrue(beforeClosing.contains("if !socketKeeper.areSuspended { suspendSocketsUnlessCalling() }"))
+    }
+
+    /// #26647 — le fil ouvert d'un invité n'a plus que ce filet quand son socket tarde à revenir : sa reprise passe par
+    /// `resumeSockets`, qui arme le filet avant de rebâtir.
+    func test_resumeWithoutSession_armsTheFallbackBeforeTheGuestReconnects() throws {
+        let src = try sourceOf("Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift")
+        let start = try XCTUnwrap(src.range(of: "func resumeWithoutSession() {"))
+        let end = try XCTUnwrap(src.range(of: "private func resumeSockets("))
+        let resume = String(src[start.upperBound..<end.lowerBound])
+        XCTAssertTrue(resume.contains("await resumeSockets(epoch)"))
+        XCTAssertTrue(resume.contains("else { return catchUp.playNow() }"), "socket gardé par un appel : aucune reconnexion")
     }
 
     func test_enterBackground_suspendsThroughTheLedger_notAGenerationEquality() throws {

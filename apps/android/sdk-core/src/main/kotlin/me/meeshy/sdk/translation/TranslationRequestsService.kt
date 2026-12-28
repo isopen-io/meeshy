@@ -12,22 +12,36 @@ import me.meeshy.sdk.net.apiCall
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Ce que rend un envoi : la demande servie, un refus, ou pas de réponse (elle repartira). */
+/** Ce que rend un envoi : la demande servie, un refus, un frein ou pas de réponse (dans les deux cas, elle repartira). */
 sealed interface TranslationAskOutcome {
     data class Served(val request: TranslationRequest) : TranslationAskOutcome
     data class Refused(val failure: TranslationRequest.Failure) : TranslationAskOutcome
+
+    /** Trop de demandes à la fois (#26658) : le serveur n'a rien dit de celle-ci, elle repart une fois la minute passée. */
+    data object Throttled : TranslationAskOutcome
     data object NoAnswer : TranslationAskOutcome
 }
 
 interface TranslationRequestsProviding {
     suspend fun ask(target: TranslationRequest.Target, language: String): TranslationAskOutcome
 
-    /** Plusieurs contenus dans une même langue, chacun avec son issue, dans l'ordre. */
+    /** Plusieurs contenus dans une même langue, chacun avec son issue, dans l'ordre. Le premier frein retient ceux qui suivent. */
     suspend fun askTogether(targets: List<TranslationRequest.Target>, language: String): List<TranslationAskOutcome> =
-        targets.map { ask(it, language) }
+        askOneByOne(targets, language)
+
+    /** Le frein vaut pour tout le compte : ce qui suit le premier n'est pas envoyé pour être refusé à son tour. */
+    suspend fun askOneByOne(targets: List<TranslationRequest.Target>, language: String): List<TranslationAskOutcome> =
+        targets.untilThrottled { listOf(ask(it, language)) }
 
     /** `null` : le serveur n'a pas répondu. */
     suspend fun mine(): List<TranslationRequest>?
+}
+
+/** Les issues de chaque envoi, dans l'ordre ; après le premier frein, chaque élément restant est dit freiné sans partir. */
+private inline fun <T> List<T>.untilThrottled(send: (T) -> List<TranslationAskOutcome>): List<TranslationAskOutcome> {
+    val outcomes = mutableListOf<TranslationAskOutcome>()
+    forEach { next -> outcomes += if (TranslationAskOutcome.Throttled in outcomes) listOf(TranslationAskOutcome.Throttled) else send(next) }
+    return outcomes
 }
 
 @Singleton
@@ -44,9 +58,9 @@ class TranslationRequestsService @Inject constructor(private val api: Translatio
         }
 
     override suspend fun askTogether(targets: List<TranslationRequest.Target>, language: String): List<TranslationAskOutcome> =
-        targets.chunked(TranslationRequestBatchBody.MAX_TARGETS).flatMap { batch ->
-            if (batch.size == 1 || isUnitOnly) batch.map { ask(it, language) } else askBatch(batch, language)
-        }
+        targets.chunked(TranslationRequestBatchBody.MAX_TARGETS)
+            .untilThrottled { batch -> if (batch.size == 1 || isUnitOnly) askOneByOne(batch, language) else askBatch(batch, language) }
+            .let { outcomes -> outcomes + List(targets.size - outcomes.size) { TranslationAskOutcome.Throttled } }
 
     private suspend fun askBatch(batch: List<TranslationRequest.Target>, language: String): List<TranslationAskOutcome> =
         when (val result = apiCall { api.askTogether(TranslationRequestBatchBody(batch, language)) }) {
@@ -54,7 +68,7 @@ class TranslationRequestsService @Inject constructor(private val api: Translatio
             is NetworkResult.Failure ->
                 if (result.error.httpStatus == HTTP_BAD_REQUEST) {
                     isUnitOnly = true
-                    batch.map { ask(it, language) }
+                    askOneByOne(batch, language)
                 } else {
                     batch.map { outcomeOf(result.error) }
                 }
@@ -77,6 +91,7 @@ class TranslationRequestsService @Inject constructor(private val api: Translatio
 
         fun outcomeOf(error: ApiError): TranslationAskOutcome {
             val status = error.httpStatus ?: return TranslationAskOutcome.NoAnswer
+            if (status == 429) return TranslationAskOutcome.Throttled
             val code = error.code?.takeIf { it.startsWith("TRANSLATION_") }
             return TranslationAskOutcome.Refused(
                 when {

@@ -12,6 +12,65 @@ nonisolated enum KernelUnlockOutcome: Equatable {
     case error(String)
 }
 
+/// Un essai parti dont la fin est restée sans réponse (#26665). La passerelle le garde deux minutes et refuse tout autre essai
+/// d'ici là : refaire CETTE fin ouvre tout de suite, repartir de zéro ferait attendre. Ni le code ni aucune clé n'est gardé ici.
+@MainActor
+final class KernelUnansweredTry {
+    nonisolated deinit {}
+
+    struct Attempt {
+        weak var service: AnyObject?
+        let owner: String?
+        let target: String
+        /// Ce que le calcul du code a laissé pour lire la réponse de la passerelle.
+        let state: String
+        let started: KernelService.UnlockStarted
+        /// Vu faux ici, sans que la passerelle ait dit l'avoir compté.
+        var isWrong = false
+    }
+
+    /// Un écran du Kernel qu'on ferme puis rouvre retrouve l'essai du précédent.
+    static let shared = KernelUnansweredTry()
+
+    private var held: Attempt?
+    private var expiry: Task<Void, Never>?
+
+    func waiting(on service: any KernelServiceProviding, for owner: String?) -> Attempt? {
+        guard let held, held.service === (service as AnyObject), held.owner == owner, held.started.expiresAt > Date() else { return nil }
+        return held
+    }
+
+    /// La passerelle a tranché : il n'y a plus rien à refaire. Sinon l'essai se garde, jusqu'à son échéance.
+    func settle(_ attempt: Attempt, with answer: (any Error)?) {
+        expiry?.cancel()
+        let waits = answer.map { Self.leavesItWaiting($0) } ?? false
+        held = waits ? attempt : nil
+        guard waits else { return }
+        let left = max(0, attempt.started.expiresAt.timeIntervalSinceNow)
+        expiry = Task { [weak self] in
+            if await cancellableSleep(for: .seconds(left)) { self?.held = nil }
+        }
+    }
+
+    /// Un code faux resté sans réponse se compte avant tout autre : sans lui, rien ne dirait que le suivant est le dernier.
+    /// Rend l'erreur si la passerelle se tait encore.
+    func declareWrongCode(to service: any KernelServiceProviding, for owner: String?,
+                          position: () -> KernelAlertPosition?) async -> KernelServiceError? {
+        guard let attempt = waiting(on: service, for: owner), attempt.isWrong else { return nil }
+        let answer = await service.unlockAbort(loginId: attempt.started.loginId, position: position())
+        settle(attempt, with: answer)
+        return Self.leavesItWaiting(answer) ? answer : nil
+    }
+
+    private static func leavesItWaiting(_ answer: any Error) -> Bool {
+        switch answer as? KernelServiceError {
+        case nil, .unavailable, .accountSessionExpired, .attemptInProgress, .serverSilent(_?): return true
+        case .server(let status): return status == 0 || status == 429 || status >= 500
+        default: return false
+        }
+    }
+}
+
 /// Un code envoyé se vérifie jusqu'au bout, écran fermé ou app en arrière-plan : un essai sans fin compte comme une ouverture
 /// interrompue, et plusieurs peuvent imposer une pause.
 @MainActor
@@ -21,24 +80,60 @@ struct KernelCodeCheck {
     let service: any KernelServiceProviding
     let opaque: any KernelOpaqueClient
     let backgroundTasks: any BackgroundTaskScheduling
+    let owner: String?
     let target: String
     /// La session du coffre, quand le code est celui d'un dossier.
     let session: String?
     /// `false` : le Kernel a été quitté avant que l'essai ne commence. Rien n'est encore parti, aucun essai ne se compte.
     let isWanted: @MainActor () -> Bool
     let position: @MainActor () -> KernelAlertPosition?
+    let unanswered: KernelUnansweredTry
 
     func start(_ code: String, _ login: (state: String, request: String)) -> Task<Passed, any Error> {
         let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.unlock")
         return Task { () async throws -> Passed in
             defer { lease.end() }
-            guard isWanted() else { throw KernelServiceError.sessionRequired }
-            let started = try await service.unlockStart(target: target, startLoginRequest: login.request, session: session)
-            guard let done = try await opaque.finishLogin(code: code, state: login.state, response: started.loginResponse) else {
-                throw await service.unlockAbort(loginId: started.loginId, position: position())
-            }
-            return (try await service.unlockFinish(loginId: started.loginId, finishLoginRequest: done.finishRequest, session: session,
-                                                   position: position()), done.exportKey)
+            if let passed = try await resumed(code) { return passed }
+            if let passed = try await opened(code, login) { return passed }
+            // L'essai est parti avec la panne : une ouverture entière se refait, une seule fois.
+            guard let passed = try await opened(code, opaque.startLogin(code: code)) else { throw KernelServiceError.serverSilent(retryAfter: nil) }
+            return passed
+        }
+    }
+
+    private func resumed(_ code: String) async throws -> Passed? {
+        guard isWanted(), let attempt = unanswered.waiting(on: service, for: owner), attempt.target == target, !attempt.isWrong else { return nil }
+        return try await concluded(code, attempt, isResumed: true)
+    }
+
+    private func opened(_ code: String, _ login: (state: String, request: String)) async throws -> Passed? {
+        guard isWanted() else { throw KernelServiceError.sessionRequired }
+        let started = try await service.unlockStart(target: target, startLoginRequest: login.request, session: session)
+        let attempt = KernelUnansweredTry.Attempt(service: service as AnyObject, owner: owner, target: target, state: login.state, started: started)
+        return try await concluded(code, attempt, isResumed: false)
+    }
+
+    /// `nil` : la passerelle n'a plus cet essai et rien n'a été compté, un autre peut partir.
+    private func concluded(_ code: String, _ attempt: KernelUnansweredTry.Attempt, isResumed: Bool) async throws -> Passed? {
+        let loginId = attempt.started.loginId
+        guard let done = try await opaque.finishLogin(code: code, state: attempt.state, response: attempt.started.loginResponse) else {
+            var wrong = attempt
+            wrong.isWrong = true
+            let refusal = await service.unlockAbort(loginId: loginId, position: position())
+            unanswered.settle(wrong, with: refusal)
+            // Après une panne, l'échec a pu être compté : seul un essai déjà parti AVANT la demande se refait.
+            if isResumed, refusal == .server(status: 409) { return nil }
+            throw refusal
+        }
+        do {
+            let grant = try await service.unlockFinish(loginId: loginId, finishLoginRequest: done.finishRequest, session: session, position: position())
+            unanswered.settle(attempt, with: nil)
+            return (grant, done.exportKey)
+        } catch {
+            unanswered.settle(attempt, with: error)
+            let answer = error as? KernelServiceError
+            guard answer == .serverSilent(retryAfter: nil) || (isResumed && answer == .server(status: 409)) else { throw error }
+            return nil
         }
     }
 }
@@ -95,6 +190,8 @@ enum KernelErrorWords {
         switch error {
         case KernelServiceError.unavailable:
             return String(localized: "kernel.error.unavailable", defaultValue: "My Kernel n'est pas disponible pour le moment.")
+        case KernelServiceError.serverSilent:
+            return String(localized: "kernel.error.serverSilent", defaultValue: "Le serveur ne répond pas. Réessaie dans un instant.")
         case KernelServiceError.sessionRequired:
             return String(localized: "kernel.error.locked", defaultValue: "Ton Kernel s'est verrouillé. Ouvre-le à nouveau.")
         case KernelServiceError.attemptInProgress(let until, let interrupted):

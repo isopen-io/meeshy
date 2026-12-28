@@ -60,7 +60,7 @@ class CertificatePinnerContributorTest {
     @Test
     fun `le pin de secours laisse passer la requete`() {
         val f = fixture()
-        assertThat(get(client(f, current = setOf("autre="), backup = setOf(f.spki)), f)).isEqualTo("ok")
+        assertThat(get(client(f, current = setOf("AAAA="), backup = setOf(f.spki)), f)).isEqualTo("ok")
         f.server.shutdown()
     }
 

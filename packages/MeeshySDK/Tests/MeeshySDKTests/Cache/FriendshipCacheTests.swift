@@ -110,6 +110,24 @@ final class FriendshipCacheTests: XCTestCase {
         XCTAssertEqual(sut.pendingReceivedCount, 1)
     }
 
+    // MARK: - pendingCount
+
+    /// Les deux sens comptent ensemble ; une demande acceptée ou annulée n'attend plus.
+    func test_pendingCount_countsReceivedAndSentStillWaiting() {
+        let sut = makeSUT()
+        XCTAssertEqual(sut.pendingCount, 0)
+        sut.didReceiveRequest(from: "in-1", requestId: "r1")
+        sut.didReceiveRequest(from: "in-2", requestId: "r2")
+        sut.didSendRequest(to: "out-1", requestId: "r3")
+        sut.didSendRequest(to: "out-2", requestId: "r4")
+        XCTAssertEqual(sut.pendingCount, 4)
+
+        sut.didAcceptRequest(from: "in-1")
+        sut.didCancelRequest(to: "out-1")
+
+        XCTAssertEqual(sut.pendingCount, 2)
+    }
+
     // MARK: - didCancelRequest
 
     func test_didCancelRequest_setsStatusToNone() {

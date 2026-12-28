@@ -1,4 +1,4 @@
-import { QueryClient, dehydrate, hydrate, type DehydratedState } from '@tanstack/react-query';
+import { QueryCache, QueryClient, dehydrate, hydrate, type DehydratedState } from '@tanstack/react-query';
 
 import { endToEndRegimeLedger, mayPersistConversationContent } from '@/lib/end-to-end-regime-ledger';
 
@@ -7,6 +7,7 @@ import { ENGAGEMENT_PROGRESS_QUERY_KEY, keepNewerGameState } from './game-state-
 import { pruneGoneEphemerals, withoutMemoryOnlyDetail } from './ephemeral-cache';
 import { apiConfig } from './config';
 import { resetAbsentMedia } from './media-absent';
+import { noteOwnRead } from './own-reads';
 import { reactionStore } from './reaction-store';
 import { retryDelay, shouldRetry, spareBackgroundRetries } from './query-retry';
 import { rereadsOnReturn } from './return-rereads';
@@ -205,7 +206,9 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
   const now = options.now ?? Date.now;
   let buster = options.buster;
 
-  const client = new QueryClient({
+  const client: AppQueryClient = new QueryClient({
+    /* Une LECTURE aboutie, jamais une écriture locale ni une copie restaurée (#26652). */
+    queryCache: new QueryCache({ onSuccess: (_data, query) => noteOwnRead(client, query) }),
     defaultOptions: {
       queries: {
         staleTime: 30_000,
@@ -381,8 +384,13 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
  *    `InfiniteData`.
  *  - **3** (#6972) — `['conversations', <id>, 'messages']` :
  *    `{ messages, hasOlder }` → `InfiniteData<MessagesPage>`.
+ *  - **4** (#26651) — la forme n'a pas changé, le CONTENU ne peut plus être cru :
+ *    les lignes complétées depuis le cache de personnes ont pu recevoir un nom
+ *    inventé (`people/person-positions.ts`), et le delta ne ressert pas une
+ *    conversation que rien n'a touchée. Purgé une fois, avec le cache de
+ *    personnes (`LEARNING_LAW`) : l'un réapprendrait le faux à l'autre.
  *
- * Un cache écrit AVANT un de ces lots et restauré APRÈS ferait lever `select`
+ * Un cache écrit AVANT un des deux premiers lots et restauré APRÈS ferait lever `select`
  * (`flattenConversationPages`, `flattenMessagePages`) sur un `.pages` que la
  * donnée ne porte pas — le buster par IDENTITÉ (`currentBuster`) ne protège
  * pas de ÇA, il protège du compte SUIVANT sur le même navigateur (D-6). Les
@@ -394,7 +402,7 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
  * pas d'ancienne forme à restaurer. Il ne serait apparu que chez les
  * utilisateurs EXISTANTS, au premier chargement, sur l'écran le plus visité.
  */
-export const CACHE_SCHEMA = 3;
+export const CACHE_SCHEMA = 4;
 
 /**
  * Le `buster` d'un cache — le SCHÉMA, l'ORIGINE de l'API (#8674 : un même

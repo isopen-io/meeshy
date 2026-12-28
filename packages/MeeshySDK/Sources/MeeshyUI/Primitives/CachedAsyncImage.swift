@@ -273,7 +273,27 @@ nonisolated struct ProgressiveImageLoadID: Hashable {
     let reloadToken: AnyHashable?
 }
 
+/// Ce que devient la vignette d'une image dont un ThumbHash tient déjà lieu de fond (#26656).
+nonisolated public enum ThumbnailStage: Sendable {
+    /// Elle ne se demande que si rien d'autre ne couvre l'attente.
+    case whenUncovered
+    /// L'hôte l'a élue : son plein format est lourd, elle se demande toujours.
+    case elected
+}
+
 enum MediaFetchGate {
+    /// **Un ThumbHash couvre l'attente : la vignette ne se demande plus** (#26656). Deux requêtes partaient pour une image,
+    /// la seconde recouvrant la première avant qu'on ait pu la voir. La vignette reste l'image quand aucun plein format
+    /// ne vient, et se montre toujours quand elle est déjà sur l'appareil : elle ne coûte alors aucune requête.
+    nonisolated static func asksForThumbnail(
+        hasBackdrop: Bool,
+        fullImageIsComing: Bool,
+        stage: ThumbnailStage,
+        isOnDevice: @autoclosure () -> Bool
+    ) -> Bool {
+        !hasBackdrop || !fullImageIsComing || stage == .elected || isOnDevice()
+    }
+
     /// Les deux dernières questions (le disque, la politique) ne se posent que si les premières n'ont pas tranché :
     /// un chargement forcé ne coûte aucun `stat` sur le fil principal (#25254).
     nonisolated static func shouldSkipNetworkFetch(
@@ -535,6 +555,8 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
     public let reloadToken: AnyHashable?
     /// La taille CONNUE du plein format (#14639) — voir `CachedAsyncImage.byteSize`.
     public let byteSize: Int?
+    /// Sous un ThumbHash, la vignette ne se demande pas (#26656), sauf si l'hôte l'a élue.
+    public let thumbnailStage: ThumbnailStage
     let imageLoader: any MediaImageLoading
     public let placeholder: () -> Placeholder
 
@@ -565,11 +587,13 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
         onFullImageLoaded: (@MainActor () -> Void)? = nil,
         reloadToken: AnyHashable? = nil,
         byteSize: Int? = nil,
+        thumbnailStage: ThumbnailStage = .whenUncovered,
         imageLoader: any MediaImageLoading = CoordinatorImageLoader.images,
         @ViewBuilder placeholder: @escaping () -> Placeholder
     ) {
         self.reloadToken = reloadToken
         self.byteSize = byteSize
+        self.thumbnailStage = thumbnailStage
         self.imageLoader = imageLoader
         self.thumbHash = thumbHash
         self.thumbnailUrl = thumbnailUrl
@@ -605,9 +629,14 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
         }
 
         // Tier 0: decode ThumbHash instantly (< 0.1ms, always available if provided)
-        if cachedFull == nil, let thumbHash, !thumbHash.isEmpty {
-            _thumbHashImage = State(initialValue: UIImage.fromThumbHash(thumbHash))
+        if cachedFull == nil {
+            _thumbHashImage = State(initialValue: Self.backdrop(thumbHash))
         }
+    }
+
+    private static func backdrop(_ thumbHash: String?) -> UIImage? {
+        guard let thumbHash, !thumbHash.isEmpty else { return nil }
+        return UIImage.fromThumbHash(thumbHash)
     }
 
     public var body: some View {
@@ -639,10 +668,7 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
         .animation(revealAnimation, value: thumbnailImage != nil)
         .task(id: ProgressiveImageLoadID(url: thumbnailUrl, reloadToken: reloadToken)) {
             guard fullImage == nil else { return }
-            if thumbnailMayWait {
-                guard await cancellableSleep(for: ProgressiveThumbnailRule.grace), fullImage == nil else { return }
-            }
-            await loadThumbnail()
+            await loadThumbnail(fullImageIsComing: awaitsFullImage)
         }
         .task(id: ProgressiveImageLoadID(url: fullUrl, reloadToken: reloadToken)) {
             await loadFullImage()
@@ -653,12 +679,15 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
             showPlaceholder = true
         }
         .adaptiveOnChange(of: thumbnailUrl) { _, newUrl in
-            guard fullImage == nil else { return }
+            // Sous un plein format, elle ne se voit pas : l'ancienne ne reste pas pour recouvrir le média suivant (#26656).
+            guard fullImage == nil else { thumbnailImage = nil; return }
             guard let newUrl, !newUrl.isEmpty else { thumbnailImage = nil; return }
             let resolved = MeeshyConfig.resolveMediaURL(newUrl)?.absoluteString ?? newUrl
             thumbnailImage = WarmImageProbe.warmedImage(for: resolved)
         }
         .adaptiveOnChange(of: ProgressiveFullSource(url: fullUrl, thumbHash: thumbHash)) { former, next in
+            // Le fond suit le média : aucune vignette ne recouvre plus celui d'une cellule recyclée (#26656).
+            if former.thumbHash != next.thumbHash || thumbHashImage == nil { thumbHashImage = Self.backdrop(next.thumbHash) }
             guard let newUrl = next.url, !newUrl.isEmpty else { fullImage = nil; return }
             let resolved = MeeshyConfig.resolveMediaURL(newUrl)?.absoluteString ?? newUrl
             let cached = WarmImageProbe.warmedImage(for: resolved, maxPixelSize: targetSize.map { DecodeBudget.maxPixelWidth(for: .fitting($0)) })
@@ -703,18 +732,31 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
         )
     }
 
-    private var thumbnailMayWait: Bool {
-        ProgressiveThumbnailRule.waitsForFullImage(
-            hasThumbHash: thumbHashImage != nil,
-            hasFullUrl: !(fullUrl ?? "").isEmpty,
-            fullImageIsWithheld: isWithheld(fullUrl.flatMap { MeeshyConfig.resolveMediaURL($0)?.absoluteString } ?? fullUrl ?? "")
+    private var awaitsFullImage: Bool { !(fullUrl ?? "").isEmpty }
+
+    private func asksForThumbnail(fullImageIsComing: Bool) -> Bool {
+        guard let thumbnailUrl, !thumbnailUrl.isEmpty else { return false }
+        return MediaFetchGate.asksForThumbnail(
+            hasBackdrop: Self.backdrop(thumbHash) != nil,
+            fullImageIsComing: fullImageIsComing,
+            stage: thumbnailStage,
+            isOnDevice: thumbnailUrl != fullUrl
+                && LocalImagePresence.isOnDevice(resolvedURL: MeeshyConfig.resolveMediaURL(thumbnailUrl)?.absoluteString ?? thumbnailUrl)
         )
     }
 
-    private func loadThumbnail() async {
+    /// Le plein format n'arrive pas : la vignette que le ThumbHash dispensait de demander prend sa place, au lieu
+    /// d'un flou sans fin.
+    private func loadThumbnailInstead() async {
+        guard thumbnailUrl != fullUrl, !asksForThumbnail(fullImageIsComing: true) else { return }
+        await loadThumbnail(fullImageIsComing: false)
+    }
+
+    private func loadThumbnail(fullImageIsComing: Bool) async {
         thumbnailDeferredByPolicy = false
         thumbnailFailed = false
-        guard let thumbnailUrl, !thumbnailUrl.isEmpty, thumbnailImage == nil else { return }
+        guard let thumbnailUrl, !thumbnailUrl.isEmpty, thumbnailImage == nil,
+              asksForThumbnail(fullImageIsComing: fullImageIsComing) else { return }
         let resolved = MeeshyConfig.resolveMediaURL(thumbnailUrl)?.absoluteString ?? thumbnailUrl
         // Policy gate: skip network fetch when auto-download is disallowed
         // and the thumbnail isn't already on disk. The thumbHash + parent
@@ -767,21 +809,11 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
         guard let loaded else {
             fetchFailed = true
             onFullImageFailure?()
+            await loadThumbnailInstead()
             return
         }
         withAnimation(revealAnimation) { fullImage = loaded }
         onFullImageLoaded?()
-    }
-}
-
-/// LA VIGNETTE NE PART QUE SI ELLE SERT (#26656). L'empreinte (`thumbHash`) tient déjà la place : une photo légère arrive
-/// avant la fin du délai, et sa vignette n'aurait été qu'un second aller. Sans empreinte, ou quand la politique retient le
-/// plein format, la vignette EST l'image et part tout de suite.
-nonisolated enum ProgressiveThumbnailRule {
-    static let grace: Duration = .milliseconds(400)
-
-    static func waitsForFullImage(hasThumbHash: Bool, hasFullUrl: Bool, fullImageIsWithheld: @autoclosure () -> Bool) -> Bool {
-        hasThumbHash && hasFullUrl && !fullImageIsWithheld()
     }
 }
 

@@ -3,5 +3,4 @@
     <string name="chat_action_history">Historial</string>
     <string name="chat_action_sentiment">Sentimiento</string>
     <string name="chat_action_select">Seleccionar</string>
-    <string name="chat_action_export_card">Crear imagen</string>
 </resources>

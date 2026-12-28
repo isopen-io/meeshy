@@ -22,10 +22,7 @@ data class ApiAuthor(
     /** Présence embarquée par le fil de stories (visibilité décidée par la passerelle) ; absente = aucun point. */
     val isOnline: Boolean? = null,
     val lastActiveAt: String? = null,
-    /**
-     * L'empreinte de son identité (#23242). Une page demandée avec `identity-ref-feed` ou `identity-ref-comments` peut ne servir
-     * QUE lui et l'identifiant ([identityRef]) : la page se complète avant d'atteindre qui que ce soit.
-     */
+    /** L'empreinte de son identité (#23242), seule servie avec l'identifiant quand il est réduit ([identityRef]). */
     val identityVersion: String? = null,
 ) {
     /** Le contour d'avatar équipé, ou `null`. */

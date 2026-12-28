@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ApiResult, HttpRequest } from './http';
 import { mediaLibraryAvailability } from './media-library-availability';
 import { fetchMediaLibrary, keepableOf, mediaLibraryQueryOptions, scenesInOrder, type SceneMedia, type ScenesPage } from './media-library';
+import { estClefNonPersistable } from './souverain';
 
 const row = (over: Record<string, unknown> = {}) => ({
   id: 'm1', mimeType: 'image/jpeg', fileUrl: '/uploads/plage.jpg', thumbnailUrl: '/uploads/plage-mini.jpg', duration: null, fileSize: 42, originalName: null,
@@ -21,9 +22,33 @@ describe('mes Scènes, une à une (#21489)', () => {
     const page = await fetchMediaLibrary({ transport }, { kind: 'story', cursor: 'c1' });
     expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual(['GET /api/v1/me/media-library?kind=story&limit=30&cursor=c1']);
     expect(page).toEqual({
-      items: [{ id: 'm1', mimeType: 'image/jpeg', fileUrl: '/uploads/plage.jpg', thumbnailUrl: '/uploads/plage-mini.jpg', fileSize: 42, originalName: '', postedAt: Date.parse('2026-12-02T10:00:00.000Z'), postId: 'p1', postType: 'STORY', excerpt: 'À la plage', isCopy: false }],
+      items: [{ id: 'm1', mimeType: 'image/jpeg', fileUrl: '/uploads/plage.jpg', thumbnailUrl: '/uploads/plage-mini.jpg', fileSize: 42, originalName: '', postedAt: Date.parse('2026-12-02T10:00:00.000Z'), postId: 'p1', postType: 'STORY', mediaIndex: 0, mediaCount: 1, excerpt: 'À la plage', isCopy: false }],
       nextCursor: 'c2',
     });
+  });
+
+  test('un texte cherché part avec la demande, et la page dit à quelle recherche elle répond (#24418)', async () => {
+    const { sent, transport } = answering({ ok: true, data: [row()], pagination: { nextCursor: 'c2' } as never });
+    const options = mediaLibraryQueryOptions({ transport }, ['story'], 'été & mer');
+    const page = await options.queryFn({ pageParam: options.initialPageParam });
+    expect(sent.map(({ path }) => new URL(path, 'https://x.test').searchParams.get('q'))).toEqual(['été & mer']);
+    expect([page.term, page.next]).toEqual(['été & mer', { story: 'c2' }]);
+  });
+
+  test('sans recherche, la clé et la page restent celles d’avant ; une recherche ne se range pas sur le disque (#24418)', async () => {
+    const { transport } = answering({ ok: true, data: [] });
+    const plain = mediaLibraryQueryOptions({ transport }, ['story', 'reel']);
+    const searched = mediaLibraryQueryOptions({ transport }, ['story', 'reel'], 'mer');
+    expect(plain.queryKey).toEqual(['me', 'scenes', 'story,reel']);
+    expect(await plain.queryFn({ pageParam: plain.initialPageParam })).toEqual({ items: [], next: {} });
+    expect([estClefNonPersistable(plain.queryKey), estClefNonPersistable(searched.queryKey), searched.queryKey.at(-1)]).toEqual([false, true, 'mer']);
+  });
+
+  test('une ancienne passerelle ne dit pas la place du média dans sa publication', async () => {
+    const { mediaIndex: _index, mediaCount: _count, ...older } = row().origin;
+    const { transport } = answering({ ok: true, data: [row({ origin: older })] });
+    const { items } = await fetchMediaLibrary({ transport }, { kind: 'story', cursor: null });
+    expect(items.map((media) => ['mediaIndex' in media, 'mediaCount' in media])).toEqual([[false, false]]);
   });
 
   test('la copie de la story d’un autre se reconnaît, une ligne illisible s’écarte', async () => {

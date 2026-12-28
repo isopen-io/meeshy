@@ -79,18 +79,36 @@ public struct SyncDeltaRequest: Sendable, Equatable {
     }
 }
 
+/// UNE DISPARITION telle que la passerelle la sert : `{ id, conversationId,
+/// deletedAt }` (`syncTombstoneSchema`, `routes/sync/schema-shared.ts`). Seul
+/// `id` sert ici — pour une conversation, `id == conversationId`. Une chaîne
+/// nue se lit encore.
+private struct SyncTombstone: Decodable {
+    let id: String
+
+    private enum CodingKeys: String, CodingKey { case id }
+
+    init(from decoder: Decoder) throws {
+        if let nue = try? decoder.singleValueContainer().decode(String.self) {
+            id = nue
+        } else {
+            id = try decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .id)
+        }
+    }
+}
+
 /// UNE COLLECTION DU DELTA — ajoutées, modifiées, supprimées (des identifiants).
 public struct SyncDeltaCollection<Row: Decodable & Sendable>: Decodable, Sendable {
     public internal(set) var added: [Row]
     public internal(set) var modified: [Row]
-    public internal(set) var deleted: [String]
+    public let deleted: [String]
 
     /// L'ancre de la PAGE SUIVANTE, servie quand la fenêtre a coupé — c'est
     /// elle que la demande suivante relaie (`SyncDeltaRequest.cursor`).
-    public internal(set) var nextCursor: String?
+    public let nextCursor: String?
     /// La fenêtre a COUPÉ cette collection (budget d'octets serveur) : la page
     /// est complète en soi mais la collection ne l'est pas.
-    public internal(set) var truncated: Bool
+    public let truncated: Bool
 
     /// La forme que le serveur a HONORÉE (`SyncDeltaRequest.conversationRow`).
     /// Absente, les lignes sont maigres : passerelle antérieure à #26660.
@@ -103,7 +121,7 @@ public struct SyncDeltaCollection<Row: Decodable & Sendable>: Decodable, Sendabl
         let conteneur = try decoder.container(keyedBy: CodingKeys.self)
         added = try conteneur.decodeIfPresent([Row].self, forKey: .added) ?? []
         modified = try conteneur.decodeIfPresent([Row].self, forKey: .modified) ?? []
-        deleted = try conteneur.decodeIfPresent([String].self, forKey: .deleted) ?? []
+        deleted = try conteneur.decodeIfPresent([SyncTombstone].self, forKey: .deleted)?.map(\.id) ?? []
         nextCursor = try conteneur.decodeIfPresent(String.self, forKey: .nextCursor)
         truncated = try conteneur.decodeIfPresent(Bool.self, forKey: .truncated) ?? false
         row = try conteneur.decodeIfPresent(String.self, forKey: .row)
@@ -112,10 +130,10 @@ public struct SyncDeltaCollection<Row: Decodable & Sendable>: Decodable, Sendabl
 
 /// LE CADRE DU DELTA — ce que `routes/sync/index.ts` rend sous `data`.
 public struct SyncDelta<Row: Decodable & Sendable>: Decodable, Sendable {
-    public internal(set) var checkpoint: String?
+    public let checkpoint: String?
     public let checkpointSeq: Int?
     public let hasGap: Bool
-    public internal(set) var hasMore: Bool
+    public let hasMore: Bool
     public internal(set) var collections: [String: SyncDeltaCollection<Row>]
     /// Les fenêtres jointes (`SyncDeltaRequest.windows`). Illisibles, elles manquent, et chaque fil se lit seul.
     let windows: [String: SyncServedWindow]

@@ -7,6 +7,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -70,6 +71,81 @@ class PostFeedWriteRaceTest {
         loading.await()
 
         assertThat(repository.cachedPost("p1")!!.content).isEqualTo("après")
+    }
+
+    /** Relit le fil, joue [during] pendant que la requête est en vol, puis sert [served] : une page composée AVANT [during]. */
+    private suspend fun TestScope.readAgain(served: ApiPost, during: suspend () -> Unit) {
+        val answer = CompletableDeferred<ApiResponse<List<ApiPost>>>()
+        coEvery { api.getFeed(null, any()) } coAnswers { answer.await() }
+        val reading = async { repository.refresh() }
+        runCurrent()
+        during()
+        answer.complete(page(listOf(served), hasMore = false))
+        reading.await()
+    }
+
+    @Test
+    fun `a like and a bookmark set while the feed is read again survive the page served before them`() = runTest {
+        seed(ApiPost(id = "p1", content = "a", likeCount = 3, bookmarkCount = 1))
+
+        readAgain(served = ApiPost(id = "p1", content = "b", likeCount = 5, bookmarkCount = 1)) {
+            repository.toggleLike("p1")
+            repository.toggleBookmark("p1")
+        }
+
+        assertThat(repository.cachedPost("p1"))
+            .isEqualTo(ApiPost(id = "p1", content = "b", likeCount = 6, isLikedByMe = true, bookmarkCount = 2, isBookmarkedByMe = true))
+    }
+
+    @Test
+    fun `a page that already carries the like set during its reading is not counted twice`() = runTest {
+        seed(ApiPost(id = "p1", content = "a", likeCount = 3))
+
+        readAgain(served = ApiPost(id = "p1", content = "a", likeCount = 4, isLikedByMe = true)) { repository.toggleLike("p1") }
+
+        assertThat(repository.cachedPost("p1")!!.isLikedByMe).isTrue()
+        assertThat(repository.cachedPost("p1")!!.likeCount).isEqualTo(4)
+    }
+
+    @Test
+    fun `a gesture taken back while the feed is read again leaves the row as the page serves it`() = runTest {
+        seed(ApiPost(id = "p1", content = "a", bookmarkCount = 1))
+
+        readAgain(served = ApiPost(id = "p1", content = "a", bookmarkCount = 4)) {
+            repository.toggleBookmark("p1")
+            repository.toggleBookmark("p1")
+        }
+
+        assertThat(repository.cachedPost("p1")!!.isBookmarkedByMe).isNotEqualTo(true)
+        assertThat(repository.cachedPost("p1")!!.bookmarkCount).isEqualTo(4)
+    }
+
+    @Test
+    fun `a bookmark kept over the page is still taken back when the server refuses it`() = runTest {
+        seed(ApiPost(id = "p1", content = "a", bookmarkCount = 1))
+        readAgain(served = ApiPost(id = "p1", content = "a", bookmarkCount = 1)) { repository.toggleBookmark("p1") }
+
+        repository.rollbackBookmark("p1", bookmarked = false)
+
+        assertThat(repository.cachedPost("p1")!!.isBookmarkedByMe).isFalse()
+        assertThat(repository.cachedPost("p1")!!.bookmarkCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `a post published by A never enters the first feed B is reading`() = runTest {
+        seed(ApiPost(id = "p1", content = "a"))
+        val ticketOfA = fence.ticket()
+        owner.id = null
+        transition.bumpGeneration()
+        fence.close { repository.clear() }
+        owner.id = "B"
+        transition.bumpGeneration()
+
+        readAgain(served = ApiPost(id = "b1", content = "de B")) {
+            withAccountTicket(ticketOfA) { repository.adoptPublished(ApiPost(id = "a9", content = "de A")) }
+        }
+
+        assertThat(repository.feedCacheSnapshot!!.map { it.id }).containsExactly("b1")
     }
 
     @Test

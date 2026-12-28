@@ -370,7 +370,6 @@ class LaunchRequestBudgetTest {
             "GroupChallengeLiveBinding" to "rien : une reconnexion seulement",
             "JoinedThreadWindows" to "rien : ses fenêtres voyagent avec la liste",
             "LiveReceiptsBinding" to "rien : il date la connexion",
-            "MeeshyApplication" to "rien : des émissions sur la socket",
             "NotificationGapResyncCoordinator" to "rien : une reconnexion ou un retour seulement",
             "OutboxDrainTriggers" to "rien sans envoi en attente",
             "PeopleReads" to "rien : une reconnexion oublie ce qui est gardé",

@@ -3,13 +3,18 @@ import { useStore } from 'zustand/react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { GlyphSvg, type GlyphShape } from '@/components/glyph';
+import { GLYPHS } from '@/components/glyphs';
+import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import { MeeshyChipRow } from '@/components/kit/meeshy-chip-row';
+import { MeeshyMedallion } from '@/components/kit/meeshy-medallion';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
-import type { KernelText } from '@/lib/i18n-kernel';
+import type { KernelKey, KernelText } from '@/lib/i18n-kernel';
 import type { KernelAddingQueue } from '@/lib/kernel/kernel-adding';
+import type { KernelChatsDoor, KernelChatsPlace } from '@/lib/kernel/kernel-chats-door';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { listingProblem, recentsOf, type KernelEntry, type KernelLibraryState } from '@/lib/kernel/kernel-library';
-import { linkOf, type KernelLinkTarget } from '@/lib/kernel/kernel-kept';
+import { shownKernelName } from '@/lib/kernel/kernel-names';
+import { linkOf, type KernelLinkTarget, type KernelShelf } from '@/lib/kernel/kernel-kept';
 import { groupKept, messageOf } from '@/lib/kernel/kernel-kept-message';
 import type { KernelLinkReader } from '@/lib/kernel/kernel-link-reader';
 import { clockOf, isGrid, isShelf, keptOn, kernelTabs, placeOfEntry, readPart, type KernelTab } from '@/lib/kernel/kernel-screen-laws';
@@ -24,7 +29,7 @@ import { KernelFolderDoor } from './kernel-gate';
 import { keptLine, KeptGroups } from './kernel-kept-list';
 import { KernelKeptReader } from './kernel-kept-reader';
 import { KernelLeftoverNotice } from './kernel-leftover-notice';
-import { CARD, CATEGORY_GLYPHS, DetailLine, FOCUS, INK, INK_2, LoadProblem, problemText, QUIET_FOCUS, rankSaid, SelectionMark, TAB_NAMES, TextButton, useFocusWhenLost, useKernelText, useThumbnailUrl } from './kernel-parts';
+import { CARD, CATEGORY_GLYPHS, DetailLine, FOCUS, INK, INK_2, LoadProblem, problemText, QUIET_FOCUS, rankSaid, SelectionMark, TAB_NAMES, TextButton, useFocusWhenLost, useKeepsMessages, useKernelText, useThumbnailUrl } from './kernel-parts';
 import { NextPage, useKernelWindow } from './kernel-paging';
 import { KernelVaultReveal } from './kernel-vault-door';
 import { KernelViewer } from './kernel-viewer';
@@ -49,12 +54,12 @@ const facts = (entry: KernelEntry, language: string): string => {
 export function GridCell(cell: CellProps) {
   const { entry, rank } = cell;
   const press = usePress(cell);
-  const { name, durationMs } = entry.manifest;
+  const { durationMs } = entry.manifest;
   const text = useKernelText();
   const factsId = useId();
   const said = [durationMs === undefined ? null : clockOf(durationMs), rankSaid(text, rank)].filter((part) => part !== null);
   return (
-    <button type="button" data-kernel-entry={entry.id} aria-label={name} aria-describedby={said.length === 0 ? undefined : factsId} aria-pressed={rank === null ? undefined : rank > 0} {...press} className={`kernel-thumb btn-press relative grid aspect-square place-items-center overflow-hidden rounded-field ${FOCUS}`} style={{ ...CARD, ...INK_2, outlineColor: 'var(--color-ios-brand)' }}>
+    <button type="button" data-kernel-entry={entry.id} aria-label={shownKernelName(entry.manifest, text)} aria-describedby={said.length === 0 ? undefined : factsId} aria-pressed={rank === null ? undefined : rank > 0} {...press} className={`kernel-thumb btn-press relative grid aspect-square place-items-center overflow-hidden rounded-field ${FOCUS}`} style={{ ...CARD, ...INK_2, outlineColor: 'var(--color-ios-brand)' }}>
       <Thumbnail entry={entry} />
       {said.length === 0 ? null : (
         <span id={factsId} className="sr-only">
@@ -77,7 +82,7 @@ export function GridCell(cell: CellProps) {
 
 export type RowLine = { readonly glyph: GlyphShape; readonly title: string; readonly detail: string; /** Les mots de quelqu'un, après `detail`. */ readonly excerpt?: string; /** Faux, toucher ne fait rien hors d'une sélection : la ligne n'est pas un bouton. */ readonly opens: boolean };
 
-const fileLine = (text: KernelText, entry: KernelEntry): RowLine => ({ glyph: CATEGORY_GLYPHS[placeOfEntry(entry)], title: entry.manifest.name, detail: facts(entry, text.language), opens: true });
+const fileLine = (text: KernelText, entry: KernelEntry): RowLine => ({ glyph: CATEGORY_GLYPHS[placeOfEntry(entry)], title: shownKernelName(entry.manifest, text), detail: facts(entry, text.language), opens: true });
 
 export function RowCell({ entry, rank, onPress, onHold, line }: CellProps & { readonly line?: RowLine }) {
   const text = useKernelText();
@@ -113,9 +118,9 @@ function AddingList({ adding }: { readonly adding: KernelAddingQueue }) {
   return (
     <section aria-label={text.say('kernel.web.adding')} className="grid gap-2">
       {list.map(({ incoming, state }) => (
-        <div key={incoming.clientItemId} data-kernel-adding={state.kind} className="flex items-center gap-3 rounded-card px-4 py-2" style={CARD}>
+        <div key={incoming.clientItemId} data-kernel-adding={state.kind} className="flex flex-wrap items-center gap-x-3 rounded-card px-4 py-2" style={CARD}>
           {state.kind === 'sending' ? <MeeshyProgressRing progress={state.fraction} label={text.say('kernel.web.sending')} diameter={28} tint={{ solid: 'var(--color-ios-brand)' }} /> : null}
-          <span className="grid min-w-0 flex-1">
+          <span className="grid min-w-0 flex-1 basis-48">
             <span dir="auto" className="truncate text-body" style={INK}>
               {incoming.name}
             </span>
@@ -123,18 +128,22 @@ function AddingList({ adding }: { readonly adding: KernelAddingQueue }) {
               {state.kind === 'failed' ? problemText(text, state.problem) : text.say(state.kind === 'waiting' ? 'kernel.web.waiting' : 'kernel.web.sending')}
             </span>
           </span>
-          {state.kind === 'failed' ? <TextButton onClick={() => adding.retry(incoming.clientItemId)}>{text.say('kernel.retry')}</TextButton> : null}
-          {state.kind === 'sending' ? null : <TextButton onClick={() => adding.discard(incoming.clientItemId)}>{text.say('kernel.web.discard')}</TextButton>}
+          {state.kind === 'sending' ? null : (
+            <span className="ms-auto flex flex-wrap justify-end">
+              {state.kind === 'failed' ? <TextButton onClick={() => adding.retry(incoming.clientItemId)}>{text.say('kernel.retry')}</TextButton> : null}
+              <TextButton onClick={() => adding.discard(incoming.clientItemId)}>{text.say('kernel.web.discard')}</TextButton>
+            </span>
+          )}
         </div>
       ))}
     </section>
   );
 }
 
-/** La puce choisie ; un étage vidé perd la sienne, et l'écran revient à Récents. */
-export function useKernelTab(library: KernelLibraryState, initial: KernelTab = 'RECENTS') {
+/** La puce choisie ; celle que la passerelle ne sert plus rend l'écran à Récents. */
+export function useKernelTab(initial: KernelTab = 'RECENTS') {
   const [chosen, setTab] = useState<KernelTab>(initial);
-  const tabs = kernelTabs(library);
+  const tabs = kernelTabs(useKeepsMessages());
   const tab = tabs.includes(chosen) ? chosen : 'RECENTS';
   useEffect(() => setTab(tab), [tab]);
   return { tab, tabs, setTab };
@@ -163,10 +172,15 @@ type Shelf = { readonly entries: readonly KernelEntry[]; readonly isListing: boo
 
 /** Ce qu'une puce montre : ses éléments, s'il en vient encore, et ce qui a empêché de tout lire. */
 export function shelfOf(vault: KernelVault, library: KernelLibraryState, tab: KernelTab): Shelf {
-  if (isShelf(tab)) return { entries: groupKept(keptOn(library, tab)).flatMap(({ entries }) => entries), isListing: false, problem: listingProblem(library, ['KEPT']), opened: 1 };
+  if (isShelf(tab)) {
+    const problem = listingProblem(library, ['KEPT']);
+    const { readable, status } = vault.store.getState();
+    const isAwaited = readable.includes('KEPT') || (status?.kept?.itemCount ?? 0) > 0;
+    const isListing = library.listing.includes('KEPT') || (isAwaited && library.entries.KEPT === undefined && problem === null);
+    return { entries: groupKept(keptOn(library, tab)).flatMap(({ entries }) => entries), isListing, problem, opened: 1 };
+  }
   const inherits = (folder: KernelFolder): boolean => folder === 'KEPT' || vault.mode(folder) === 'INHERITED';
-  // Un étage qui n'a pas pu se lire n'a pas de puce : Récents le dit.
-  const problem = listingProblem(library, tab === 'RECENTS' ? (['IMAGE', 'VIDEO', 'KEPT'] as const).filter(inherits) : [tab]);
+  const problem = listingProblem(library, tab === 'RECENTS' ? (['IMAGE', 'VIDEO'] as const).filter(inherits) : [tab]);
   const read = readPart(library, tab === 'RECENTS' || inherits(tab) ? vault.store.getState().readable.filter(inherits) : [tab]);
   const entries = tab === 'RECENTS' ? recentsOf(library.entries, inherits) : library.entries[tab] ?? [];
   const isListing = tab === 'RECENTS' ? library.listing.length > 0 || read < 1 : library.listing.includes(tab) || (library.entries[tab] === undefined && problem === null);
@@ -179,22 +193,21 @@ export function ShelfProblem({ vault, problem }: { readonly vault: KernelVault; 
   return problem === null ? null : <LoadProblem message={problemText(text, problem)} onRetry={() => void vault.library.loadReadable()} />;
 }
 
-/** Rien à montrer : encore en route, ou vide pour de bon. */
-function EmptyShelf({ tab, isListing, onAdd }: { readonly tab: KernelTab; readonly isListing: boolean; readonly onAdd: () => void }) {
+/** Un message, une publication, une communauté se gardent d'ailleurs : la phrase est la marche à suivre. */
+const SHELF_EMPTY: Readonly<Record<KernelShelf, KernelKey>> = { CONVERSATIONS: 'kernel.kept.empty', PUBLICATIONS: 'kernel.bookmark.empty', COMMUNITIES: 'kernel.bookmark.community.empty' };
+
+/** Rien à montrer : encore en route, ou vide pour de bon. `onAdd` absent, on ne range pas de fichier d'ici. */
+export function EmptyShelf({ tab, isListing, tint = 'var(--color-ios-brand)', onAdd }: { readonly tab: KernelTab; readonly isListing: boolean; readonly tint?: string; readonly onAdd?: () => void }) {
   const text = useKernelText();
+  if (isListing) return <MeeshyProgressRing label={text.say(TAB_NAMES[tab])} diameter={40} tint={{ solid: tint }} />;
   return (
-    <div className="grid justify-items-center gap-4 py-16 text-center" role="status">
-      {isListing ? (
-        <MeeshyProgressRing label={text.say(TAB_NAMES[tab])} diameter={40} tint={{ solid: 'var(--color-ios-brand)' }} />
-      ) : (
-        <>
-          <p className="text-body" style={INK_2}>
-            {text.say('kernel.category.empty')}
-          </p>
-          <TextButton onClick={onAdd}>{text.say('kernel.web.add')}</TextButton>
-        </>
-      )}
-    </div>
+    <>
+      {isShelf(tab) ? <MeeshyMedallion glyph={<GlyphSvg glyph={tab === 'CONVERSATIONS' ? KERNEL_GLYPHS.chatCircle : GLYPHS.linkSimple} />} size={52} /> : null}
+      <p className="max-w-sm text-body" style={INK_2}>
+        {text.say(isShelf(tab) ? SHELF_EMPTY[tab] : 'kernel.category.empty')}
+      </p>
+      {isShelf(tab) || onAdd === undefined ? null : <TextButton onClick={onAdd}>{text.say('kernel.web.add')}</TextButton>}
+    </>
   );
 }
 
@@ -275,19 +288,21 @@ export type KernelHomeProps = {
   readonly session: KernelSession;
   readonly landing: KernelLanding | null;
   readonly linkReader: KernelLinkReader;
+  readonly chats: KernelChatsDoor;
   readonly onAdd: () => void;
   readonly onProblem: (problem: string) => void;
   readonly onViewing: (isViewing: boolean) => void;
   readonly onOpenLink: (link: KernelLinkTarget) => void;
+  readonly onOpenConversation: (place: KernelChatsPlace) => void;
 };
 
-export function KernelHome({ vault, session, landing, linkReader, onAdd, onProblem, onViewing, onOpenLink }: KernelHomeProps) {
+export function KernelHome({ vault, session, landing, linkReader, chats, onAdd, onProblem, onViewing, onOpenLink, onOpenConversation }: KernelHomeProps) {
   const text = useKernelText();
   const root = useRef<HTMLDivElement>(null);
   const { selection, rankOf, toggle, hold, start, clear } = useSelection();
   const [shownId, setShownId] = useState<string | null>(null);
   const { library, readable } = useStore(vault.store);
-  const { tab, tabs, setTab } = useKernelTab(library, landing?.tab);
+  const { tab, tabs, setTab } = useKernelTab(landing?.tab);
   const links = useLiveLinks(linkReader);
   const languages = useDisplayLanguages();
   const close = useCallback(() => setShownId(null), []);
@@ -325,7 +340,7 @@ export function KernelHome({ vault, session, landing, linkReader, onAdd, onProbl
     const message = messageOf(shown);
     return (
       <>
-        {message === null ? <KernelViewer key={shown.id} {...viewing} /> : <KernelKeptReader key={shown.id} {...viewing} message={message} />}
+        {message === null ? <KernelViewer key={shown.id} {...viewing} /> : <KernelKeptReader key={shown.id} {...viewing} message={message} chats={chats} onOpenConversation={onOpenConversation} />}
         {question}
       </>
     );
@@ -343,7 +358,9 @@ export function KernelHome({ vault, session, landing, linkReader, onAdd, onProbl
           {entries.length === 0 && problem !== null && !isListing ? (
             <ShelfProblem vault={vault} problem={problem} />
           ) : entries.length === 0 ? (
-            <EmptyShelf tab={tab} isListing={isListing} onAdd={onAdd} />
+            <div className="grid justify-items-center gap-4 py-16 text-center" role="status">
+              <EmptyShelf tab={tab} isListing={isListing} onAdd={onAdd} />
+            </div>
           ) : (
             <>
               <ShelfProblem vault={vault} problem={problem} />

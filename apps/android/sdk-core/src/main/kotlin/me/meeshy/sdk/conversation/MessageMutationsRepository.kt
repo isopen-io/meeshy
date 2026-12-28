@@ -5,13 +5,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
 import me.meeshy.sdk.model.ContentRemovalRequest
-import me.meeshy.sdk.outbox.MarkReceivedPayload
 import me.meeshy.sdk.outbox.MessageHidingPayload
 import me.meeshy.sdk.outbox.ModerationDeletePayload
 import me.meeshy.sdk.outbox.OutboxChatLanes
 import me.meeshy.sdk.outbox.OutboxEnqueueResult
 import me.meeshy.sdk.outbox.OutboxKind
-import me.meeshy.sdk.outbox.OutboxLanes
 import me.meeshy.sdk.outbox.OutboxMutation
 import me.meeshy.sdk.outbox.OutboxRepository
 import me.meeshy.sdk.outbox.RemoveAttachmentPayload
@@ -30,16 +28,9 @@ public enum class ChatMutationAdmission {
 
 /**
  * L'API UNIQUE des actions de message faites hors ligne : « supprimer pour moi », restaurer, retirer une pièce, retrait par
- * la modération avec motif, accusé de réception. Chaque geste suit la même suite — instantané, effet local, ligne d'outbox,
+ * la modération avec motif. Chaque geste suit la même suite — instantané, effet local, ligne d'outbox,
  * retour arrière au refus définitif (les envoyeurs de `outbox/senders/ChatMessageActionSenders.kt`) — de sorte qu'aucun
  * écran n'écrit plus jamais sa propre variante.
- *
- * ## Quota des accusés
- * `mark-as-received` (la route de [markReceived]), `mark-as-read`, `…/receipts` et `…/delivery-receipt` PARTAGENT le même
- * débit côté passerelle : 120 écritures par minute et par COMPTE (`createReceiptWriteRateLimitConfig`, relevé de 30 à 120
- * parce qu'une conversation animée épuisait seule le quota et faisait rejeter des accusés de LECTURE). Un 429 est
- * transitoire : la ligne reste en file et repart après le délai servi. [markReceived] se COALESCE par conversation —
- * une rafale de messages entrants ne pose jamais plus d'un accusé en attente.
  */
 @Singleton
 public class MessageMutationsRepository @Inject constructor(
@@ -112,17 +103,6 @@ public class MessageMutationsRepository @Inject constructor(
         if (admission != ChatMutationAdmission.QUEUED) restore(conversationId, messageId)
         return admission
     }
-
-    /** L'accusé de RÉCEPTION de la conversation (la double coche de l'expéditeur) ; voir le quota en tête de classe. */
-    public suspend fun markReceived(conversationId: String): ChatMutationAdmission =
-        admit(
-            OutboxMutation(
-                kind = OutboxKind.MARK_RECEIVED,
-                lane = OutboxLanes.READ_RECEIPT,
-                targetId = conversationId,
-                payload = json.encodeToString(MarkReceivedPayload.serializer(), MarkReceivedPayload(conversationId)),
-            ),
-        )
 
     private suspend fun admit(mutation: OutboxMutation): ChatMutationAdmission =
         when (outbox.tryEnqueue(mutation)) {

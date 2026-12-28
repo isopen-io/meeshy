@@ -26,6 +26,8 @@ import {
 import { KERNEL_FOLDERS, type KernelFolder } from '@meeshy/shared/types/kernel-kept';
 import type { KernelItem, KernelVault, Prisma } from '@meeshy/shared/prisma/client';
 import type { KernelDepositBudget } from '../../utils/kernel-deposit-budget';
+import { enhancedLogger } from '../../utils/logger-enhanced';
+import { loggablePrismaError } from '../../utils/prisma-error-log';
 import type { MediaObjectStore } from '../storage/objects/MediaObjectStore';
 import { kernelOrigin, type KernelAttemptContext, type KernelSideEffects, type KernelVaultService } from './KernelVaultService';
 import {
@@ -49,6 +51,8 @@ import { erasePendingItem } from './kernel-sweep';
 import { hashKernelToken, isKernelToken, newKernelToken } from './kernel-tokens';
 import { kernelLine, kernelTurns } from './kernel-turns';
 import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
+
+const logger = enhancedLogger.child({ module: 'KernelDeposits' });
 
 /** 0x05 : le type X25519 d'une clé publique sérialisée par libsignal. */
 const X25519 = 0x05;
@@ -367,7 +371,8 @@ export class KernelDepositService {
     await this.options.store.write(key, { body: bytes, size: bytes.length, contentType: 'application/octet-stream' });
     // En retard sous un `_id` vivant, c'est la même part sous la même clé : elle reste, même validée. Un `_id` disparu ne revient jamais.
     if (await this.prisma.kernelItem.findFirst({ where: { id: item.id, vaultId: item.vaultId }, select: { id: true } })) return;
-    await this.removeFiles([key]);
+    // Resté là, ce fichier se lit au journal ; l'appareil, lui, reçoit toujours son refus.
+    await this.removeFiles([key]).catch((error: unknown) => logger.error('kernel part of a refused deposit not removed', loggablePrismaError(error), { key }));
     throw tokenInvalid();
   }
 

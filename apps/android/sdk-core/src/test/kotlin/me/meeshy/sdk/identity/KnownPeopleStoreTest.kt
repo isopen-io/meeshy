@@ -1,6 +1,9 @@
 package me.meeshy.sdk.identity
 
+import android.content.Context
 import com.google.common.truth.Truth.assertThat
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -10,6 +13,7 @@ import me.meeshy.sdk.cache.store.inMemoryDatabase
 import me.meeshy.sdk.model.PackOrigin
 import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.identity.KnownPerson
+import me.meeshy.sdk.net.api.PostApi
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -40,6 +44,31 @@ class KnownPeopleStoreTest {
 
         assertThat(store.person("u1")?.name).isEqualTo("Ada")
         assertThat(store.ring("u1", served = null)).isEqualTo(gold)
+    }
+
+    /** Sans personne, une page réduite coûterait une requête d'identités de plus : rien ne s'annonce. */
+    @Test
+    fun `les surfaces n'annoncent des auteurs reduits que si quelqu'un est connu et le drapeau allume`() = runTest(StandardTestDispatcher()) {
+        var enabled = true
+        val context = mockk<Context> {
+            every { applicationContext } returns this
+            every { getSharedPreferences(IdentityRefAnnouncement.PREFS, any()) } returns mockk {
+                every { getBoolean(IdentityRefAnnouncement.KEY, any()) } answers { enabled }
+            }
+        }
+        ReducedIdentitiesBench(ReducedIdentitiesGateway()).use { bench ->
+            val store = store()
+            val posts = bench.api.service(PostApi::class.java)
+            val identities = KnownPeopleModule.provideSurfaceIdentities(context, store, IdentityRefResolver({ null }, store, backgroundScope))
+
+            identities.posts { posts.getFeed(null, 30) }
+            assertThat(store.knowsSomeone()).isTrue()
+            identities.posts { posts.getFeed(null, 30) }
+            enabled = false
+            identities.posts { posts.getFeed(null, 30) }
+
+            assertThat(bench.gateway.pages.map { it.surfaces }).containsExactly(emptyList<String>(), listOf("identity-ref-feed"), emptyList<String>()).inOrder()
+        }
     }
 
     @Test

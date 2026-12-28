@@ -383,7 +383,6 @@
     <string name="media_caption_see_more">mehr anzeigen</string>
     <string name="media_caption_see_more_hint">Zeigt die vollständige Bildunterschrift</string>
     <string name="media_compose_hint">Öffnet den Composer mit diesem Medium.</string>
-    <string name="media_compose_title">Mit diesem Medium erstellen</string>
     <string name="media_crop_a11y_handle_bottom">Untere Kante</string>
     <string name="media_crop_a11y_handle_bottomLeft">Untere linke Ecke</string>
     <string name="media_crop_a11y_handle_bottomRight">Untere rechte Ecke</string>
@@ -401,6 +400,7 @@
     <string name="media_crop_a11y_size">Breite %1$s, Höhe %2$s</string>
     <string name="media_download">Laden</string>
     <string name="media_forward_rail_hint">Sendet dieses Medium in eine andere Unterhaltung.</string>
+    <string name="media_imager_rail_hint">Macht aus der Nachricht und diesem Medium eine Bildkarte.</string>
     <string name="media_imager_title">Als Bild</string>
     <string name="media_label_audio">Audio</string>
     <string name="media_label_file">Datei</string>
@@ -424,6 +424,7 @@
     <string name="media_react_title">Reagieren</string>
     <string name="media_reply_hint_inPlace">Öffnet das Eingabefeld über diesem Medium und zitiert es.</string>
     <string name="media_reply_title">Antworten</string>
+    <string name="media_save_rail_hint">Speichert dieses Medium auf dem Gerät.</string>
     <string name="media_skipBack10s">10 Sekunden zurück</string>
     <string name="media_skipForward10s">10 Sekunden vor</string>
     <string name="media_summary_file">📎 Datei</string>
@@ -438,6 +439,7 @@
     <string name="media_voice_message">Sprachnachricht</string>
     <string name="media_voice_recording">Sprachnachricht (%1$s)</string>
     <string name="message_long_read_more">Weiterlesen</string>
+    <string name="message_postIt_title">Post it</string>
     <string name="mini_player_a11y_now_playing">Audio von %1$s, %2$s</string>
     <string name="mini_player_a11y_open_hint">Unterhaltung öffnen</string>
     <string name="mini_player_close">Player schließen</string>

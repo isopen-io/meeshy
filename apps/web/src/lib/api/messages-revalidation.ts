@@ -1,6 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
 
 import { timeOf, type MessagesInfiniteData, type MessagesPage } from './messages-pages';
+import { coversThreadLanguages, languagesStamp } from './thread-languages';
+import type { Message } from './types';
 
 /**
  * **REVALIDER UN FIL, C'EST RELIRE SA PAGE 1** (#18918, WEB-09 volet fil).
@@ -22,6 +25,12 @@ import { timeOf, type MessagesInfiniteData, type MessagesPage } from './messages
  * ou entièrement servi : la relecture redevient complète, comme avant. Et une
  * relecture qui DOIT tout relire — un historique vidé, des messages restaurés,
  * une suppression de masse incertaine — le demande (`requestFullThreadRead`).
+ *
+ * Et il n'a lieu qu'entre pages lues dans les MÊMES langues (#26651) : une page
+ * tenue à qui manque une langue que le lecteur demande désormais ne porte pas
+ * ses traductions, et la reprendre du cache les lui refuserait pour de bon. La
+ * décision se lit sur les pages elles-mêmes : elle survit à une relecture
+ * interrompue comme à un rechargement.
  */
 export type StitchedPresent = {
   readonly first: MessagesPage;
@@ -31,6 +40,7 @@ const isUnconfirmedLocal = (message: { readonly id: string }): boolean => (messa
 
 export function stitchedPresent(cached: MessagesInfiniteData | undefined, served: MessagesPage): StitchedPresent | null {
   if (cached === undefined || !Array.isArray(cached.pages) || cached.pages.length < 2 || !served.hasOlder) return null;
+  if (!cached.pages.every((page) => coversThreadLanguages(page.languages, served.languages))) return null;
   const present = cached.pages[0];
   const oldestServed = served.messages[0];
   const newestKnown = present === undefined ? undefined : [...present.messages].reverse().find((m) => !isUnconfirmedLocal(m));
@@ -41,7 +51,7 @@ export function stitchedPresent(cached: MessagesInfiniteData | undefined, served
 
   const servedIds = new Set(served.messages.map((m) => m.id));
   const kept = present.messages.filter((m) => timeOf(m.createdAt) < from && !servedIds.has(m.id));
-  return { first: { messages: [...kept, ...served.messages], hasOlder: present.hasOlder, nextCursor: present.nextCursor } };
+  return { first: { messages: [...kept, ...served.messages], hasOlder: present.hasOlder, nextCursor: present.nextCursor, ...languagesStamp(served.languages) } };
 }
 
 /**
@@ -83,6 +93,30 @@ export function withKnownRowKeys(cached: MessagesInfiniteData | undefined, serve
   };
 }
 
+/**
+ * **UNE RELECTURE NE RETIRE QUE LES LANGUES QU'ELLE A DEMANDÉES** (#26651) — une page filtrée ne dit rien des autres : une
+ * version que le fil tient hors de sa liste (lue par la feuille de traduction, arrivée en direct) reste sous sa rangée tant
+ * que le texte n'a pas changé. Une langue demandée et absente de la réponse, elle, n'existe plus.
+ */
+export function withUnaskedLanguages(cached: MessagesInfiniteData | undefined, served: MessagesPage): MessagesPage {
+  const asked = served.languages?.split(',');
+  if (asked === undefined || cached === undefined || !Array.isArray(cached.pages)) return served;
+  const known = new Map(cached.pages.flatMap((page) => page.messages.map((message) => [message.id, message] as const)));
+  const unaskedOf = (message: Message): Message['translations'] => {
+    const held = known.get(message.id);
+    if (held === undefined || held.content !== message.content) return [];
+    const answered = [...asked, ...(message.translations ?? []).map(({ targetLanguage }) => targetLanguage)];
+    return (held.translations ?? []).filter(({ targetLanguage }) => !answered.some((language) => isSameLanguage(language, targetLanguage)));
+  };
+  return {
+    ...served,
+    messages: served.messages.map((message) => {
+      const unasked = unaskedOf(message);
+      return unasked.length === 0 ? message : { ...message, translations: [...(message.translations ?? []), ...unasked] };
+    }),
+  };
+}
+
 type Revalidation = 'stitched' | 'full';
 
 /** La relecture en cours de chaque fil, par client : recollée, ou complète. */
@@ -102,10 +136,6 @@ export function requestFullThreadRead(client: QueryClient, conversationId: strin
   fullReadsRequested.set(client, requested);
   requested.add(conversationId);
 }
-
-/** Une relecture complète est demandée : elle ne se contente pas d'un « rien n'a changé ». */
-export const wholeReadAwaited = (client: QueryClient | undefined, conversationId: string): boolean =>
-  client !== undefined && fullReadsRequested.get(client)?.has(conversationId) === true;
 
 /**
  * La page 1 d'une lecture du fil : recollée au présent tenu quand c'est sans

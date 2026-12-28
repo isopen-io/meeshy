@@ -104,6 +104,12 @@ export function useThreadOpenScroll(input: {
   const openedFor = useRef<string | null>(null);
   const knownKeys = useRef<ReadonlySet<string>>(new Set());
 
+  /* #26055 — le fil déjà ouvert, son adresse nomme un message : on y va aussi. */
+  useEffect(() => {
+    if (anchorMessageId !== null && openedFor.current === conversationId) onAnchor?.(anchorMessageId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anchorMessageId]);
+
   useEffect(() => {
     const el = scroller.current;
     if (!ready || el === null || tail === undefined || tailKey === undefined) return;

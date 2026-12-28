@@ -27,6 +27,7 @@ import { publicationImageable } from '@/lib/feed/publication-imageable';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { reelStageOf } from '@/lib/reels/scene';
+import { MEDIA_ACTIONS, PUBLICATION_ACTIONS } from '@/lib/view/media-actions';
 import { useInterrupted } from '@/lib/view/use-interrupted';
 import type { ReelImagerOptions } from '@/lib/reels/reel-imager';
 import { reelPreloadOf, type ReelPageMode } from '@/lib/reels/thread';
@@ -411,7 +412,7 @@ function reelActions({
     },
     {
       action: 'share',
-      label: translate(language, 'reels.action.share'),
+      label: translate(language, PUBLICATION_ACTIONS.send),
       glyph: railGlyph('paperPlaneTilt'),
       count: model.stats.shareCount,
       onPress: () => onShare(model.id),
@@ -420,7 +421,7 @@ function reelActions({
     /* LA BAGUETTE IMAGE LE RÉEL (#16333, #16166) — là où le menu « … » l'offre : tout réel qui s'image. */
     {
       action: 'imager',
-      label: translate(language, 'media.viewer.imager'),
+      label: translate(language, MEDIA_ACTIONS.imager.labelKey),
       glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.magicWand} size={GLYPH_SIZE.lg} />,
       onPress: onImager === undefined || !publicationImageable(model) ? undefined : () => void onImager(model),
       onPressQuick: onImager === undefined ? undefined : () => void onImager(model, { quick: true }),

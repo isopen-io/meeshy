@@ -2,8 +2,6 @@ package me.meeshy.sdk.net
 
 import kotlinx.serialization.json.Json
 import me.meeshy.sdk.model.RefreshTokenRequest
-import me.meeshy.sdk.model.net.AnnouncedCapabilities
-import me.meeshy.sdk.model.net.ClientCapability
 import me.meeshy.sdk.net.api.ActiveCallApi
 import me.meeshy.sdk.net.api.AuthApi
 import me.meeshy.sdk.net.api.BlockApi
@@ -27,6 +25,8 @@ import me.meeshy.sdk.net.api.StoryApi
 import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.net.api.TusApi
 import me.meeshy.sdk.net.api.UserApi
+import okhttp3.Call
+import okhttp3.Dispatcher
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -66,16 +66,6 @@ class MeeshyApi private constructor(private val retrofit: Retrofit) {
      */
     fun <T : Any> service(type: Class<T>): T = retrofit.create(type)
 
-    /** La même interface sur le même client, dont CHAQUE requête annonce [capabilities] : à l'appelant de lire ce qu'elles retirent. */
-    fun <T : Any> announcing(type: Class<T>, vararg capabilities: ClientCapability): T {
-        val calls = retrofit.callFactory()
-        val tag = AnnouncedCapabilities(capabilities.toList())
-        return retrofit.newBuilder()
-            .callFactory { request -> calls.newCall(request.newBuilder().tag(AnnouncedCapabilities::class.java, tag).build()) }
-            .build()
-            .create(type)
-    }
-
     companion object {
         val json: Json = Json {
             ignoreUnknownKeys = true
@@ -108,38 +98,55 @@ class MeeshyApi private constructor(private val retrofit: Retrofit) {
             onSessionExpired: () -> Unit = {},
             extraContributors: Collection<HttpClientContributor> = emptyList(),
         ): MeeshyApi {
-            // L'authenticator appelle `auth.refresh` sur l'instance qu'il garde, qui n'existe
-            // pas encore : le rafraichissement ne s'execute que sur un 401, bien apres
-            // l'affectation, et `/auth/refresh` est une route sans authentification.
-            lateinit var api: MeeshyApi
+            // Le renouvellement part par un client derive de celui qu'on assemble, qui n'existe
+            // pas encore : il ne s'execute qu'a la premiere requete, bien apres l'affectation,
+            // et `/auth/refresh` est une route sans authentification.
+            lateinit var renewal: AuthApi
             val transition = SessionTransitionFlags()
-            val contributors = builtInContributors(
-                config, tokenStore, onSessionExpired, sessionRefresher(tokenStore, transition) { api }, transition,
-            ) + extraContributors
-            api = from(buildRetrofit(config, HttpClientAssembler.build(contributors), transition))
-            return api
+            val refresher = sessionRefresher(tokenStore, transition) { renewal }
+            val client = HttpClientAssembler.build(
+                builtInContributors(config, tokenStore, onSessionExpired, refresher, transition) + extraContributors,
+            )
+            renewal = renewalApi(config, client)
+            return from(buildRetrofit(config, client, transition, refresher))
         }
 
         /** Le MEME `MeeshyApi` sur un Retrofit deja assemble (singleton Hilt). */
         fun from(retrofit: Retrofit): MeeshyApi = MeeshyApi(retrofit)
 
+        /** @param refresher renouvelle un jeton échu avant la mise en file de chaque essai ([RenewingCallFactory]). */
         fun buildRetrofit(
             config: MeeshyConfig,
             client: OkHttpClient,
             transition: SessionTransitionFlags = SessionTransitionFlags(),
-        ): Retrofit =
+            refresher: SessionRefresher? = null,
+        ): Retrofit {
+            val sender = refresher?.let { RenewingCallFactory(client, it, transition) } ?: client
+            return retrofitOver(config, MutationIdCallFactory(ReplayingCallFactory(sender, transition)))
+        }
+
+        private fun retrofitOver(config: MeeshyConfig, calls: Call.Factory): Retrofit =
             Retrofit.Builder()
                 .baseUrl(config.apiBaseUrl)
-                .callFactory(MutationIdCallFactory(ReplayingCallFactory(client, transition)))
+                .callFactory(calls)
                 .addConverterFactory(JsonConverterFactory(json, "application/json".toMediaType()))
                 .build()
+
+        /**
+         * `POST /auth/refresh` par le MÊME client (épinglage, en-têtes, connexions), mais sur SON répartiteur et sans rejeu
+         * (#26657) : les appels qui l'attendent peuvent tenir tous les créneaux de l'hôte, il part quand même ; et une
+         * passerelle qui se vide lui répond une fois, sans que tout l'attende sur l'échelle de 5, 10 et 20 secondes. Rien de
+         * l'envoi qui l'a déclenché (clé de mutation) ne le suit.
+         */
+        internal fun renewalApi(config: MeeshyConfig, shared: OkHttpClient): AuthApi =
+            retrofitOver(config, shared.newBuilder().dispatcher(Dispatcher()).build()).create()
 
         internal fun sessionRefresher(
             tokenStore: TokenStore,
             transition: SessionTransitionFlags,
-            api: () -> MeeshyApi,
+            renewal: () -> AuthApi,
         ): SessionRefresher = SessionRefresher(tokenStore, transition) { session ->
-            api().auth.refresh(RefreshTokenRequest(token = tokenStore.jwt ?: session, sessionToken = session))
+            renewal().refresh(RefreshTokenRequest(token = tokenStore.jwt ?: session, sessionToken = session))
                 .takeIf { it.success }?.data?.token
         }
     }

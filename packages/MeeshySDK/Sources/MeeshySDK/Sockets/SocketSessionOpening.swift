@@ -16,9 +16,9 @@ enum SocketSessionLaw {
 enum SocketForegroundProbe {
     static let patience: Double = 2
 
-    static func confirms(_ socket: some SocketAckEmitting) async -> Bool {
+    static func confirms(_ socket: some SocketAckEmitting, foreground: Bool = true) async -> Bool {
         let ack = await socket.emitWithAck(
-            .presenceAppState, ["foreground": true] as [String: Any],
+            .presenceAppState, ["foreground": foreground] as [String: Any],
             as: SocketAckNoPayload.self, payloadAt: .none, timingOutAfter: patience
         )
         return ack == .accepted(SocketAckNoPayload())
@@ -33,10 +33,11 @@ extension MessageSocketManager {
         forceReconnect()
     }
 
-    /// Le socket gardé pendant un court passage en arrière-plan répond-il encore ?
+    /// Le socket gardé pendant un court passage en arrière-plan répond-il encore ? La sonde redit l'état que l'app a
+    /// déclaré (`AppStatePresenceReporter`), jamais « premier plan » d'office : elle a pu repartir entre-temps.
     public func confirmsForeground() async -> Bool {
-        guard isConnected, let socket, socket.status == .connected else { return false }
-        return await SocketForegroundProbe.confirms(socket)
+        guard isConnected, let socket, socket.status == .connected, let foreground = appState.declared else { return false }
+        return await SocketForegroundProbe.confirms(socket, foreground: foreground)
     }
 }
 

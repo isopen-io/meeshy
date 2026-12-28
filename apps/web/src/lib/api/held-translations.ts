@@ -21,7 +21,7 @@ export async function readHeldTranslations(params: {
 }): Promise<boolean> {
   const { deps, queryClient, conversationId, messageId, languages } = params;
   if (languages.length === 0) return false;
-  const served = await requestMessageRows({ ...deps, conversationId, query: { around: messageId, limit: '1' }, languages });
+  const served = await requestMessageRows({ ...deps, conversationId, query: { around: messageId, limit: '1' }, threadLanguages: () => languages });
   const row = served.ok ? served.data.rows.find(({ id }) => id === messageId) : undefined;
   if (row === undefined) return false;
   patchThreadMessages(queryClient, conversationId, (messages) => messages.map((held) => (held.id === messageId && held.content === row.content ? withTranslationsOf(held, row) : held)));

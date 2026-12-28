@@ -14,6 +14,7 @@ import me.meeshy.sdk.model.vanishedFromFirstPage
 import me.meeshy.sdk.model.reactionAggregated
 import me.meeshy.sdk.model.aggregated
 import me.meeshy.sdk.model.CommentRepliesState
+import me.meeshy.sdk.model.CommentThreadSnapshot
 import me.meeshy.sdk.model.CommentThreadState
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -56,6 +57,7 @@ import me.meeshy.sdk.model.SocketCommentTranslationUpdatedData
 import me.meeshy.sdk.model.mention.MentionContext
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.net.PagedResult
 import me.meeshy.sdk.outbox.SendFailureClassifier
 import me.meeshy.sdk.outbox.SendResult
 import me.meeshy.sdk.model.comment.CommentEditRequest
@@ -150,6 +152,9 @@ class PostCommentsViewModel @Inject constructor(
     private val replies = MutableStateFlow(CommentRepliesState())
     private val composer = MutableStateFlow<ReplyTarget?>(null)
     private val replyReader = CommentRepliesReader(postId, postRepository, viewModelScope, replies, likes)
+
+    /** The deletions waiting in the durable queue, each with the thread as it was before it. */
+    private val queuedDeletions = mutableMapOf<String, Pair<CommentThreadState, CommentRepliesState>>()
 
     /** The rows served from the disk and not written back untouched (it would renew their age). */
     private var persistBaseline: List<ApiPostComment>? = null
@@ -299,6 +304,7 @@ class PostCommentsViewModel @Inject constructor(
         viewModelScope.launch {
             socialSocket.commentDeleted.collect { event ->
                 if (event.postId != postId) return@collect
+                queuedDeletions.remove(event.commentId)
                 onCommentDeleted(event.commentId)
             }
         }
@@ -335,12 +341,24 @@ class PostCommentsViewModel @Inject constructor(
         }
     }
 
-    /** After a reconnection the comments emitted during the cut are lost: the first page is read again, silently. */
+    /**
+     * After a reconnection the comments emitted during the cut are lost: the first page is read again, silently. The
+     * replies it carries go to the threads they preview (#26655); a root that moved while the page was on its way keeps
+     * what the room said, which is newer, and so does one whose deletion, or a reply's, has not left the queue. A thread
+     * nothing had filled yet (opened offline) takes the page as its first one, with its end and its hearts.
+     */
     private suspend fun resyncHead() {
         socialSocket.joinPostRoom(postId)
+        val departure = CommentThreadSnapshot(thread.value, replies.value)
+        val deleting = queuedDeletions.mapTo(HashSet()) { (id, before) -> before.second.parentOfReply(id) ?: id }
         try {
             (postRepository.commentPage(postId, null, PAGE_SIZE) as? NetworkResult.Success)?.let { ok ->
-                thread.update { it.headResynced(ok.data.data) }
+                if (!thread.value.hasLoaded) return landed(ok.data, cursor = null)
+                val page = CommentThreadSnapshot(thread.value, replies.value).unmovedSince(departure, ok.data.data).filterNot { it.id in deleting }
+                val known = thread.value.comments.mapTo(HashSet()) { it.id }
+                likes.update { it.seeded(page.filterNot { row -> row.id in known }, HEART_EMOJI) }
+                thread.update { it.headResynced(page, replies.value::pendingRepliesUnder) }
+                replyReader.seed(page, resumable = true)
             }
         } catch (e: CancellationException) {
             throw e
@@ -506,22 +524,7 @@ class PostCommentsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 when (val result = postRepository.commentPage(postId, cursor, PAGE_SIZE)) {
-                    is NetworkResult.Success -> {
-                        val page = result.data.data
-                        val end = result.data.pagination.commentPageEnd()
-                        val served = persistBaseline
-                        persistBaseline = null
-                        networkConfirmed = true
-                        val vanished = if (cursor == null && served != null) vanishedFromFirstPage(served, page, end.canContinue) else emptySet()
-                        thread.update {
-                            if (cursor != null) it.appended(page, end.nextCursor, end.hasMore)
-                            else it.copy(comments = it.comments.filter { row -> row.id !in vanished }).mergedFirstPage(page, end.nextCursor, end.hasMore)
-                        }
-                        likes.update { it.seeded(page, HEART_EMOJI) }
-                        status.update { it.copy(isLoading = false, isLoadingMore = false, error = null) }
-                        replyReader.seed(page, resumable = true)
-                        replyReader.preloadMissing(thread.value.comments)
-                    }
+                    is NetworkResult.Success -> landed(result.data, cursor)
                     is NetworkResult.Failure -> status.update { it.fetchFailed(result.error.message, loadingMore) }
                 }
             } catch (e: CancellationException) {
@@ -530,6 +533,24 @@ class PostCommentsViewModel @Inject constructor(
                 status.update { it.fetchFailed(e.message, loadingMore) }
             }
         }
+    }
+
+    /** A page as the gateway served it, the first one or the one [cursor] asked for: its rows, its end, its hearts, its first replies. */
+    private fun landed(read: PagedResult<List<ApiPostComment>>, cursor: String?) {
+        val page = read.data
+        val end = read.pagination.commentPageEnd()
+        val served = persistBaseline
+        persistBaseline = null
+        networkConfirmed = true
+        val vanished = if (cursor == null && served != null) vanishedFromFirstPage(served, page, end.canContinue) else emptySet()
+        thread.update {
+            if (cursor != null) it.appended(page, end.nextCursor, end.hasMore)
+            else it.copy(comments = it.comments.filter { row -> row.id !in vanished }).mergedFirstPage(page, end.nextCursor, end.hasMore)
+        }
+        likes.update { it.seeded(page, HEART_EMOJI) }
+        status.update { it.copy(isLoading = false, isLoadingMore = false, error = null) }
+        replyReader.seed(page, resumable = true)
+        replyReader.preloadMissing(thread.value.comments)
     }
 
     /**
@@ -1015,8 +1036,6 @@ class PostCommentsViewModel @Inject constructor(
         replies.value = snapshot.second
         status.update { it.copy(notice = CommentNotice.DELETE_FAILED) }
     }
-
-    private val queuedDeletions = mutableMapOf<String, Pair<CommentThreadState, CommentRepliesState>>()
 
     /**
      * Delete a comment the viewer authored (the UI gates the affordance to

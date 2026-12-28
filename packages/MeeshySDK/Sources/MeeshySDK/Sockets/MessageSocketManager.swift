@@ -177,7 +177,9 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     private var reconnectTask: Task<Void, Never>?
     private var hadPreviousConnection = false
     private let opening = SocketTransportOpening()
-    let served = SocketServedCapabilities(windows: .shared, threads: .shared)
+    let served = SocketServedCapabilities(liveReceipts: .shared, threads: .shared)
+    let hearing = SocketHearing()
+    let appState = AppStatePresenceReporter()
     private let transportRetirement = SocketTransportRetirement()
     private var lifecycleCancellables = Set<AnyCancellable>()
 
@@ -365,6 +367,8 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
             self?.handleTransportLost()
         }
 
+        socket.on(clientEvent: .ping) { [hearing] _, _ in hearing.heard() }
+
         socket.on(clientEvent: .reconnectAttempt) { [weak self] _, _ in
             self?.handleReconnectAttempt()
         }
@@ -377,6 +381,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     func handleTransportConnected() {
         opening.settle()
         served.forget()
+        hearing.connected()
         let wasReconnect = handleConnectionEstablished()
 
         Task { @MainActor in
@@ -387,8 +392,8 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         // #26648 — aucun battement applicatif : le pong du moteur (25 s) entretient déjà la présence et la
         // fraîcheur d'`appForeground` côté passerelle (`handleEnginePong`, `lastSeenAt`).
 
-        // CALL-FIX — la première connexion précède l'annonce de l'app : sans ce rejeu, le premier appel partait en CallKit.
-        socket?.emit("presence:app-state", ["foreground": lastAppForeground])
+        // Redit à chaque connexion : sans lui, CallKit sonnerait dans une app ouverte (`AppStatePresenceReporter`).
+        appState.connected(on: socket)
 
         // CALL-FIX — ask the gateway to replay any in-progress
         // (ringing) call so a user who comes online / opens the app mid-ring
@@ -413,11 +418,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         served.forget()
         Task { @MainActor in
             self.isConnected = false
-            if self.hadPreviousConnection {
-                self.connectionState = .reconnecting(attempt: 0)
-            } else {
-                self.connectionState = .disconnected
-            }
+            self.connectionState = self.hadPreviousConnection ? .reconnecting(attempt: 0) : .disconnected
             // Coupure prononcée par la passerelle, sur le socket COURANT :
             // Socket.IO ne la rattrape pas (`SocketDisconnectPolicy`).
             if retries {
@@ -500,6 +501,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         reconnectTask = nil
         opening.settle()
         served.forget()
+        appState.disconnected()
         socket?.disconnect()
         transportRetirement.retire(manager)
         socket = nil
@@ -698,43 +700,22 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
 
     // MARK: - Location Emission
 
-    /// Emits `payload` as a Socket.IO dictionary.
-    ///
-    /// A failed conversion used to abort the emission silently: the user shared
-    /// a location and nothing ever left the device, with no error anywhere.
-    private func emitEncodable<P: Encodable>(_ payload: P, event: String) {
-        do {
-            let data = try JSONEncoder().encode(payload)
-            guard let dict = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                Logger.socket.error("\(event, privacy: .public) not emitted — payload is not a JSON object")
-                return
-            }
-            socket?.emit(event, dict)
-        } catch {
-            Logger.socket.error("\(event, privacy: .public) not emitted — payload encode failed: \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
     public func emitLiveLocationStart(payload: LiveLocationStartPayload) {
-        emitEncodable(payload, event: "location:live-start")
+        SocketEncodedEmission.emit(payload, event: "location:live-start", on: socket)
     }
 
     public func emitLiveLocationUpdate(payload: LiveLocationUpdatePayload) {
-        emitEncodable(payload, event: "location:live-update")
+        SocketEncodedEmission.emit(payload, event: "location:live-update", on: socket)
     }
 
     public func emitLiveLocationStop(conversationId: String) {
         LiveLocationStopEmitter.shared.stop(conversationId: conversationId)
     }
 
-    /// L'état d'app déclaré, rejoué à chaque (re)connexion ; `true` d'office : le socket ne se connecte qu'au premier plan.
-    private var lastAppForeground = true
-
-    /// Au premier plan, un appel sonne par le socket ; en arrière-plan, par un push VoIP (CallKit), la présence s'éteint,
-    /// et un socket vivant ne suffit plus à joindre l'app. À émettre avant toute suspension.
+    /// À dire aux transitions de `scenePhase`, tant que la socket vit (`.inactive` précède la suspension) : `AppStatePresenceReporter`.
     public func emitAppForeground(_ foreground: Bool) {
-        lastAppForeground = foreground
-        socket?.emit("presence:app-state", ["foreground": foreground])
+        if !foreground { served.leftForeground() }
+        appState.declare(foreground)
     }
 
     // MARK: - Decode Helper

@@ -1,5 +1,5 @@
 {
-  "_doc": "My Kernel — signets de publications et de communautés (#26059). `json` : le manifeste DÉCHIFFRÉ ; `partCount` : celui que sert la passerelle ; `expected` = ok | newer | unreadable ; `body` = ce que rend le lecteur : le lien et la date de garde, rien d'autre. Écrit à la main, jamais calculé par un lecteur. Rejoué par Swift et Kotlin.",
+  "_doc": "My Kernel — signets de publications et de communautés (#26059). `json` : le manifeste DÉCHIFFRÉ ; `partCount` : celui que sert la passerelle ; `expected` = ok | newer | unreadable ; `body` = ce que rend le lecteur : le lien et la date de garde, rien d'autre. Écrit à la main, jamais calculé par un lecteur. Rejoué par Swift et Kotlin. `tracked` (#26613) : ce que devient un lien suivi dans la copie gardée d'un message ; `links` : la carte du message ; `restored` : son texte, puis celui de la copie ; `unknown` : un lien suivi que la carte ne connaît pas reste écrit, et rien de ce texte ne s'ouvre ; `untracked` : aucun lien suivi, ces adresses s'ouvrent. `pieces` : le titre, la légende, la description et la transcription d'une pièce passent par la même règle, traductions comprises. Rejoué par le web, l'iPhone et Android.",
   "read": [
     {
       "label": "publication POST",
@@ -183,5 +183,254 @@
       "partCount": 1,
       "expected": "unreadable"
     }
-  ]
+  ],
+  "tracked": {
+    "links": [
+      {
+        "token": "aB3-x",
+        "url": "https://exemple.org/page?a=1"
+      },
+      {
+        "token": "Zk9Q2w",
+        "url": "https://exemple.org/menu"
+      }
+    ],
+    "restored": [
+      {
+        "label": "adresse entière",
+        "text": "Lis https://meeshy.me/l/aB3-x !",
+        "expected": "Lis https://exemple.org/page?a=1 !"
+      },
+      {
+        "label": "forme courte",
+        "text": "Lis m+aB3-x, puis m+Zk9Q2w.",
+        "expected": "Lis https://exemple.org/page?a=1, puis https://exemple.org/menu."
+      },
+      {
+        "label": "sans https://",
+        "text": "Lis www.meeshy.me/l/aB3-x.",
+        "expected": "Lis https://exemple.org/page?a=1."
+      },
+      {
+        "label": "http://",
+        "text": "http://meeshy.me/l/aB3-x",
+        "expected": "https://exemple.org/page?a=1"
+      },
+      {
+        "label": "L majuscule",
+        "text": "https://meeshy.me/L/aB3-x",
+        "expected": "https://exemple.org/page?a=1"
+      },
+      {
+        "label": "sans https://, L majuscule",
+        "text": "www.meeshy.me/L/aB3-x",
+        "expected": "https://exemple.org/page?a=1"
+      },
+      {
+        "label": "domaine en majuscules",
+        "text": "https://WWW.Meeshy.ME/l/aB3-x",
+        "expected": "https://exemple.org/page?a=1"
+      },
+      {
+        "label": "un autre nom du même domaine",
+        "text": "https://staging.meeshy.me/l/aB3-x et https://www.meeshy.me/l/Zk9Q2w",
+        "expected": "https://exemple.org/page?a=1 et https://exemple.org/menu"
+      },
+      {
+        "label": "avec le port, un compte ou le point final du domaine",
+        "text": "https://meeshy.me:443/l/aB3-x https://awa@meeshy.me/l/aB3-x https://meeshy.me./l/aB3-x",
+        "expected": "https://exemple.org/page?a=1 https://exemple.org/page?a=1 https://exemple.org/page?a=1"
+      },
+      {
+        "label": "barre finale",
+        "text": "https://meeshy.me/l/aB3-x/ et www.meeshy.me/l/Zk9Q2w/",
+        "expected": "https://exemple.org/page?a=1 et https://exemple.org/menu"
+      },
+      {
+        "label": "ce qui suit le jeton part avec le lien",
+        "text": "https://meeshy.me/l/aB3-x?via=awa&n=2#haut puis https://meeshy.me/l/Zk9Q2w/x",
+        "expected": "https://exemple.org/page?a=1 puis https://exemple.org/menu"
+      },
+      {
+        "label": "la ponctuation de la phrase reste",
+        "text": "Tu as lu https://meeshy.me/l/aB3-x? (www.meeshy.me/l/Zk9Q2w), https://meeshy.me/l/aB3-x?n=2…",
+        "expected": "Tu as lu https://exemple.org/page?a=1? (https://exemple.org/menu), https://exemple.org/page?a=1…"
+      },
+      {
+        "label": "sous un libellé, ou telle quelle",
+        "text": "[Le menu](https://meeshy.me/l/Zk9Q2w) [[https://meeshy.me/l/Zk9Q2w]] <https://meeshy.me/l/Zk9Q2w>",
+        "expected": "[Le menu](https://exemple.org/menu) [[https://exemple.org/menu]] <https://exemple.org/menu>"
+      },
+      {
+        "label": "en gras, souligné, barré",
+        "text": "**https://meeshy.me/l/Zk9Q2w** __www.meeshy.me/l/Zk9Q2w__ ~~m+Zk9Q2w~~ __m+Zk9Q2w__ **https://meeshy.me/l/Zk9Q2w?n=2**",
+        "expected": "**https://exemple.org/menu** __https://exemple.org/menu__ ~~https://exemple.org/menu~~ __https://exemple.org/menu__ **https://exemple.org/menu**"
+      },
+      {
+        "label": "après une autre adresse",
+        "text": "https://exemple.net/a, m+Zk9Q2w et https://meeshy.me/l/aB3-x",
+        "expected": "https://exemple.net/a, https://exemple.org/menu et https://exemple.org/page?a=1"
+      },
+      {
+        "label": "deux liens séparés par une barre",
+        "text": "m+aB3-x/m+Zk9Q2w",
+        "expected": "https://exemple.org/page?a=1/https://exemple.org/menu"
+      },
+      {
+        "label": "autre domaine",
+        "text": "https://exemple.net/l/aB3-x et www.exemple.net/l/aB3-x",
+        "expected": "https://exemple.net/l/aB3-x et www.exemple.net/l/aB3-x"
+      },
+      {
+        "label": "autre domaine qui ressemble",
+        "text": "https://monmeeshy.me/l/aB3-x https://meeshy.me.exemple.net/l/aB3-x https://meeshy.me@exemple.net/l/aB3-x",
+        "expected": "https://monmeeshy.me/l/aB3-x https://meeshy.me.exemple.net/l/aB3-x https://meeshy.me@exemple.net/l/aB3-x"
+      },
+      {
+        "label": "adresse d'un autre domaine qui en contient une",
+        "text": "https://exemple.net/?u=https://meeshy.me/l/aB3-x https://exemple.net/?q=m+aB3-x www.exemple.net/?u=www.meeshy.me/l/aB3-x",
+        "expected": "https://exemple.net/?u=https://meeshy.me/l/aB3-x https://exemple.net/?q=m+aB3-x www.exemple.net/?u=www.meeshy.me/l/aB3-x"
+      },
+      {
+        "label": "adresse d'un autre domaine, entre parenthèses ou crochets",
+        "text": "https://exemple.net/a_(b)?u[]=m+aB3-x [Ici](https://exemple.net/a)[Le menu](https://meeshy.me/l/Zk9Q2w)",
+        "expected": "https://exemple.net/a_(b)?u[]=m+aB3-x [Ici](https://exemple.net/a)[Le menu](https://exemple.org/menu)"
+      },
+      {
+        "label": "adresse e-mail",
+        "text": "jean.m+aB3-x@exemple.org m+aB3-x@exemple.org",
+        "expected": "jean.m+aB3-x@exemple.org m+aB3-x@exemple.org"
+      },
+      {
+        "label": "autre page de Meeshy",
+        "text": "https://meeshy.me/post/aB3-x https://meeshy.me/link/aB3-x https://meeshy.me/l/",
+        "expected": "https://meeshy.me/post/aB3-x https://meeshy.me/link/aB3-x https://meeshy.me/l/"
+      },
+      {
+        "label": "sans www. ni https://, aucune app n'en fait un lien",
+        "text": "meeshy.me/l/aB3-x",
+        "expected": "meeshy.me/l/aB3-x"
+      },
+      {
+        "label": "collé à un mot",
+        "text": "am+aB3-x 2m+aB3-x xhttps://meeshy.me/l/aB3-x",
+        "expected": "am+aB3-x 2m+aB3-x xhttps://meeshy.me/l/aB3-x"
+      },
+      {
+        "label": "majuscules que les apps n'ouvrent pas",
+        "text": "M+aB3-x HTTPS://meeshy.me/l/aB3-x WWW.meeshy.me/l/aB3-x",
+        "expected": "M+aB3-x HTTPS://meeshy.me/l/aB3-x WWW.meeshy.me/l/aB3-x"
+      },
+      {
+        "label": "écrit comme du code",
+        "text": "`m+aB3-x` et `https://meeshy.me/l/aB3-x`",
+        "expected": "`m+aB3-x` et `https://meeshy.me/l/aB3-x`"
+      },
+      {
+        "label": "écrit dans un bloc de code",
+        "text": "Voici :\n```sh\nm+aB3-x\nhttps://meeshy.me/l/aB3-x\n```\nm+Zk9Q2w\n```\n```\nm+Zk9Q2w",
+        "expected": "Voici :\n```sh\nm+aB3-x\nhttps://meeshy.me/l/aB3-x\n```\nhttps://exemple.org/menu\n```\n```\nhttps://exemple.org/menu"
+      },
+      {
+        "label": "l'adresse d'origine, déjà écrite",
+        "text": "https://exemple.org/page?a=1 et https://exemple.org/menu",
+        "expected": "https://exemple.org/page?a=1 et https://exemple.org/menu"
+      },
+      {
+        "label": "un jeton plus long que celui de la carte",
+        "text": "m+aB3-xyz https://meeshy.me/l/aB3-xyz",
+        "expected": "m+aB3-xyz https://meeshy.me/l/aB3-xyz"
+      },
+      {
+        "label": "collé à une adresse sans https://, qui s'arrête à son nom de domaine",
+        "text": "www.exemple.net,https://meeshy.me/l/aB3-x www.exemple.net,m+Zk9Q2w www.exemple.net:m+Zk9Q2w www.exemple.net;www.meeshy.me/l/aB3-x www.exemple.net(m+Zk9Q2w)",
+        "expected": "www.exemple.net,https://exemple.org/page?a=1 www.exemple.net,https://exemple.org/menu www.exemple.net:https://exemple.org/menu www.exemple.net;https://exemple.org/page?a=1 www.exemple.net(https://exemple.org/menu)"
+      },
+      {
+        "label": "dans la suite d'une adresse sans https://",
+        "text": "www.exemple.net/a,m+aB3-x www.exemple.net?q=m+aB3-x www.exemple.net#m+aB3-x",
+        "expected": "www.exemple.net/a,m+aB3-x www.exemple.net?q=m+aB3-x www.exemple.net#m+aB3-x"
+      },
+      {
+        "label": "collé à une adresse en gras, soulignée, barrée ou en italique",
+        "text": "**https://exemple.net/a**m+Zk9Q2w __www.exemple.net/a__https://meeshy.me/l/aB3-x ~~https://exemple.net~~www.meeshy.me/l/aB3-x *https://exemple.net/a*m+Zk9Q2w __www.exemple.net__m+Zk9Q2w __awa@exemple.net__m+Zk9Q2w",
+        "expected": "**https://exemple.net/a**https://exemple.org/menu __www.exemple.net/a__https://exemple.org/page?a=1 ~~https://exemple.net~~https://exemple.org/page?a=1 *https://exemple.net/a*https://exemple.org/menu __www.exemple.net__https://exemple.org/menu __awa@exemple.net__https://exemple.org/menu"
+      },
+      {
+        "label": "deux liens collés, l'un souligné",
+        "text": "__m+Zk9Q2w__https://meeshy.me/l/aB3-x __https://meeshy.me/l/aB3-x?n=2__m+Zk9Q2w",
+        "expected": "__https://exemple.org/menu__https://exemple.org/page?a=1 __https://exemple.org/page?a=1__https://exemple.org/menu"
+      }
+    ],
+    "unknown": [
+      {
+        "label": "forme courte",
+        "text": "m+Zz9"
+      },
+      {
+        "label": "adresse entière",
+        "text": "Lis https://meeshy.me/l/Zz9 !"
+      },
+      {
+        "label": "sans https://",
+        "text": "Lis www.meeshy.me/l/Zz9."
+      },
+      {
+        "label": "L majuscule",
+        "text": "https://meeshy.me/L/Zz9"
+      },
+      {
+        "label": "après une autre adresse",
+        "text": "https://exemple.net/a puis m+Zz9"
+      }
+    ],
+    "untracked": [
+      {
+        "label": "autre domaine",
+        "text": "https://exemple.net/l/aB3-x"
+      },
+      {
+        "label": "adresse d'un autre domaine qui en contient une",
+        "text": "https://exemple.net/?q=m+aB3-x"
+      },
+      {
+        "label": "autre page de Meeshy",
+        "text": "https://meeshy.me/post/aB3-x"
+      },
+      {
+        "label": "l'adresse d'origine",
+        "text": "https://exemple.org/page?a=1"
+      },
+      {
+        "label": "adresse e-mail",
+        "text": "jean.m+aB3-x@exemple.org"
+      }
+    ],
+    "pieces": [
+      {
+        "field": "title",
+        "text": "Le menu, m+Zk9Q2w",
+        "expected": "Le menu, https://exemple.org/menu"
+      },
+      {
+        "field": "caption",
+        "text": "Tout est sur https://meeshy.me/l/aB3-x !",
+        "expected": "Tout est sur https://exemple.org/page?a=1 !"
+      },
+      {
+        "field": "alt",
+        "text": "Une affiche : www.meeshy.me/l/Zk9Q2w",
+        "expected": "Une affiche : https://exemple.org/menu",
+        "translated": "A poster: www.meeshy.me/l/Zk9Q2w",
+        "expectedTranslated": "A poster: https://exemple.org/menu"
+      },
+      {
+        "field": "transcript",
+        "text": "Va sur m+aB3-x",
+        "expected": "Va sur https://exemple.org/page?a=1",
+        "translated": "Go to m+aB3-x",
+        "expectedTranslated": "Go to https://exemple.org/page?a=1"
+      }
+    ]
+  }
 }

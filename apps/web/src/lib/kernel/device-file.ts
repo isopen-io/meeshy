@@ -1,8 +1,10 @@
 import { attachmentSrc } from '@/lib/api/media-url';
+import type { KernelText } from '@/lib/i18n-kernel';
 import { mediaImageCrossOrigin } from '@/lib/net/api-runtime-cache';
 
 import type { Bytes } from './bytes';
 import { kernelIncoming, type KernelIncoming } from './kernel-incoming';
+import { shownKernelName } from './kernel-names';
 
 /** Même côté que les apps : la vignette vit dans le manifeste, scellée avec le nom. */
 const SIDE = 256;
@@ -95,8 +97,10 @@ export async function portraitShown(address: string): Promise<Bytes | undefined>
   return undefined;
 }
 
-/** Un fichier de l'appareil, prêt à ranger. */
-export async function deviceFile(file: File, origin?: string): Promise<KernelIncoming> {
+/** Un fichier de l'appareil, prêt à ranger, sous un nom qu'une personne reconnaît. */
+export async function deviceFile(file: File, text: KernelText, origin?: string): Promise<KernelIncoming> {
+  const mimeType = file.type === '' ? 'application/octet-stream' : file.type;
+  const name = shownKernelName({ name: file.name, mimeType, addedAtMs: Date.now() }, text);
   const facts = await factsOf(file);
-  return kernelIncoming({ source: file, name: file.name, mimeType: file.type === '' ? 'application/octet-stream' : file.type, ...facts, ...(origin === undefined ? {} : { origin }) });
+  return kernelIncoming({ source: file, name, mimeType, ...facts, ...(origin === undefined ? {} : { origin }) });
 }

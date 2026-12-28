@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
+import { idleUpload } from '@/lib/media/idle-upload';
 import { createFakeKernelGateway } from '@/test-support/fake-kernel-gateway';
+import { FakeXhr } from '@/test-support/fake-xhr';
 
 import { createKernelAvailability, KERNEL_ABSENCE_MS } from './kernel-availability';
 import { createKernelOpenings } from './kernel-openings';
@@ -176,6 +178,31 @@ describe('le transport du Kernel', () => {
     });
     expect((await send({ method: 'GET', path: '/x' })).status).toBe(200);
     expect(calls).toBe(2);
+  });
+
+  test('une part monte par la voie qui dit ses octets, avec les mêmes en-têtes ; le reste, par `fetch` (#26492)', async () => {
+    const seen: (readonly [string, string])[] = [];
+    const send = createKernelTransport({
+      base: 'https://gate',
+      credential: () => token,
+      identity: () => 'u:1',
+      fetchImpl: (async (url: unknown) => (seen.push(['fetch', String(url)]), new Response('{}'))) as unknown as typeof fetch,
+      upload: async (url, { method, headers, body }) => {
+        seen.push(['upload', url]);
+        expect([method, headers?.Authorization, headers?.['X-Kernel-Session'], headers?.['Content-Type'], body]).toEqual(['PUT', 'Bearer jwt', 's1', 'application/octet-stream', bytes]);
+        return new Response('{"data":{}}');
+      },
+    });
+    const bytes = new Uint8Array([1, 2, 3]);
+    await send({ method: 'POST', path: '/items', json: {} });
+    expect((await send({ method: 'PUT', path: '/items/i/parts/0', bytes, session: 's1' })).status).toBe(200);
+    await send({ method: 'GET', path: '/items/i/parts/0' });
+    expect(seen).toEqual([['fetch', 'https://gate/items'], ['upload', 'https://gate/items/i/parts/0'], ['fetch', 'https://gate/items/i/parts/0']]);
+  });
+
+  test('une part figée se dit comme un réseau absent (#26492)', async () => {
+    const send = createKernelTransport({ base: '', credential: () => token, identity: () => 'u:1', upload: (url, init) => idleUpload(20, url, init, () => new FakeXhr()) });
+    expect(await refusal(send({ method: 'PUT', path: '/p', bytes: new Uint8Array(1) }))).toEqual({ kind: 'unreachable' });
   });
 
   test('sans réseau, le refus le dit sans citer la demande', async () => {

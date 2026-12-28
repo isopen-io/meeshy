@@ -12,6 +12,7 @@ import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.model.poll.PollCreateOutcome
 import me.meeshy.sdk.model.poll.PollCreateRequest
 import me.meeshy.sdk.model.poll.PollOptionResult
+import me.meeshy.sdk.model.poll.PollReading
 import me.meeshy.sdk.model.poll.PollResults
 import me.meeshy.sdk.model.poll.PollVoteOutcome
 import me.meeshy.sdk.poll.PollGateway
@@ -41,11 +42,16 @@ class ChatPollControllerTest {
         val votes = mutableListOf<Triple<String, String, List<String>>>()
         var voteOutcome = PollVoteOutcome.DONE
 
-        override suspend fun refresh(conversationId: String, messageId: String): Boolean {
+        override suspend fun read(conversationId: String, messageId: String): PollReading {
             refreshes += conversationId to messageId
             gate?.await()
-            return refreshServes
+            return if (refreshServes) PollReading.Served(served(conversationId, messageId)) else PollReading.Offline
         }
+
+        private fun served(conversationId: String, messageId: String) = PollResults(
+            pollId = "p1", messageId = messageId, conversationId = conversationId, question = "Où ?", multipleChoice = false, anonymous = false,
+            totalVoters = 0, options = emptyList(),
+        )
 
         override suspend fun vote(conversationId: String, messageId: String, optionIds: List<String>): PollVoteOutcome {
             votes += Triple(conversationId, messageId, optionIds)

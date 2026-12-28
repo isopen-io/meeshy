@@ -3,6 +3,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { loadOnboarding } from '@/lib/api/onboarding';
 import { appQueryClient } from '@/lib/api/query-client';
 import { navigate } from '@/lib/router';
+import { href } from '@/routes/route-table';
 
 import { createOnboardingLanding } from './landing';
 
@@ -17,4 +18,5 @@ export const onboardingLanding = createOnboardingLanding({
   queryClient: appQueryClient,
   load: async () => unwrap(await loadOnboarding(apiDeps)),
   navigate: (path) => navigate(path, true),
+  stillHome: () => window.location.pathname === href('list'),
 });

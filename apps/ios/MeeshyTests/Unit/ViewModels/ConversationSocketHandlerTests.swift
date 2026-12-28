@@ -1526,18 +1526,6 @@ final class ConversationSocketHandlerTests: XCTestCase {
             "Handler teardown must clear stale typing indicators on the delegate")
     }
 
-    func test_resumeWithTheSocketsKept_triggersSyncMissedMessages() async throws {
-        let (sut, delegate, _) = makeSUT()
-        _ = sut
-
-        SocketResumeSignal.shared.outcomes.send(.kept)
-
-        try await waitUntil("la resynchronisation part") { delegate.syncMissedCalled }
-
-        XCTAssertTrue(delegate.syncMissedCalled,
-            "Foreground backfill path must call syncMissedMessages when app returns from background")
-    }
-
     // MARK: - armSocketSubscriptions idempotency
 
     func test_armSocketSubscriptions_calledTwice_doesNotDuplicate() async throws {

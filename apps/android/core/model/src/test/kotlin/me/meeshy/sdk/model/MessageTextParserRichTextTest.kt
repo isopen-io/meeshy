@@ -53,6 +53,15 @@ class MessageTextParserRichTextTest {
         ).inOrder()
     }
 
+    /** `m+` ouvre aussi une adresse à étiquette : elle mène au courriel, jamais à une redirection. */
+    @Test fun `an e-mail that starts like a short link stays an e-mail`() {
+        listOf("m+paul@exemple.fr", "m+paul.durand-2@exemple.fr").forEach { address ->
+            assertThat(parse(address, null, null)).containsExactly(MessageSegment.Link(WrittenLink.Verbatim(address, "mailto:$address")))
+            assertThat(MessageTextParser.extractUrls(address)).doesNotContain("https://meeshy.me/l/paul")
+        }
+        assertThat(parse("m+paul, @awa", null, emptySet()).first()).isEqualTo(MessageSegment.MeeshyTokenLink("m+paul", "paul", "https://meeshy.me/l/paul"))
+    }
+
     @Test fun `a hashtag links to its lowercased page`() {
         assertThat(parse("vive #Paris!", null, null)).containsExactly(
             MessageSegment.Text("vive "),

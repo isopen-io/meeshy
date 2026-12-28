@@ -484,9 +484,20 @@ class AuthRepository @Inject constructor(
 
     private fun ApiError.refusesTheSession(): Boolean = SessionRefresher.refuses(httpStatus, code)
 
-    /** Re-hydrates the session on app start when a token is already present — once a minute when the activity alone restarts. */
+    /**
+     * Re-hydrates the session on app start when a token is already present — once a minute when the activity alone restarts.
+     * Only the authentication screen's (re)creation calls it: after a write, it is [refreshAccount].
+     */
     suspend fun restoreSession() {
         sessionRepository.revalidateIfStale()
+    }
+
+    /**
+     * Relit le compte après une preuve que la passerelle vient d'accepter (#26652) : toujours, même dans la minute qui
+     * suit une lecture, puisque cette lecture précède la preuve. iOS `checkExistingSession`, web `settleEmailGate`.
+     */
+    suspend fun refreshAccount() {
+        sessionRepository.refresh()
     }
 
     /**

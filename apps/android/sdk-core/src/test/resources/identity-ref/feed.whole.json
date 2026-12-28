@@ -1,0 +1,68 @@
+{
+ "success": true,
+ "data": [
+  {
+   "id": "000000000000000000000a01",
+   "type": "POST",
+   "visibility": "PUBLIC",
+   "content": "Premier post",
+   "originalLanguage": "fr",
+   "createdAt": "2026-12-27T09:00:00.000Z",
+   "updatedAt": "2026-12-27T09:00:00.000Z",
+   "likeCount": 1,
+   "commentCount": 1,
+   "media": [],
+   "author": {
+    "id": "64c0000000000000000000a1",
+    "username": "awa",
+    "displayName": "Awa",
+    "avatar": "https://cdn.example/awa.jpg",
+    "profileDecor": {
+     "avatarRing": {
+      "pack": "ember",
+      "item": "aurora",
+      "origin": "official",
+      "contract": "0123456789abcdef.json"
+     }
+    },
+    "identityVersion": "84b96da5e252ddd4",
+    "banner": null
+   },
+   "comments": [
+    {
+     "id": "000000000000000000000c01",
+     "content": "bravo",
+     "createdAt": "2026-12-27T09:05:00.000Z",
+     "author": {
+      "id": "64c0000000000000000000b2",
+      "username": "bob",
+      "displayName": "Bob",
+      "avatar": null,
+      "identityVersion": "4119324dc53f551e"
+     }
+    }
+   ],
+   "repostOf": {
+    "id": "000000000000000000000a00",
+    "type": "POST",
+    "content": "La source",
+    "createdAt": "2026-12-26T09:00:00.000Z",
+    "author": {
+     "id": "64c0000000000000000000b2",
+     "username": "bob",
+     "displayName": "Bob",
+     "avatar": null,
+     "identityVersion": "4119324dc53f551e"
+    }
+   }
+  }
+ ],
+ "pagination": {
+  "limit": 30,
+  "hasMore": false,
+  "nextCursor": null
+ },
+ "meta": {
+  "feedRequestId": "fr_-UiMpO8N1bs4sXh8"
+ }
+}

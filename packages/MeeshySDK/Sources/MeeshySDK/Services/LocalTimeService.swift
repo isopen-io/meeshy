@@ -16,11 +16,13 @@ public protocol LocalTimeServiceProviding: Sendable {
 }
 
 public final class LocalTimeService: LocalTimeServiceProviding, Sendable {
-    public static let shared = LocalTimeService()
+    public static let shared = LocalTimeService(deviceSettings: DeviceSettingsReader.shared)
     private let api: APIClientProviding
+    let deviceSettings: DeviceSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil) {
         self.api = api
+        self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
     }
 
     public func report(timeZone: String) async -> LocalTimeReportOutcome {
@@ -42,10 +44,7 @@ public final class LocalTimeService: LocalTimeServiceProviding, Sendable {
     }
 
     public func emitterSettings() async throws -> LocalTimeEmitterSettings {
-        let response: APIResponse<LocalTimeEmitterSettings> = try await api.request(
-            MeEndpoint.deviceTimeZoneSettings, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await deviceSettings.read(.timeZone) { $0.timeZone }
     }
 
     public func updateEmitterSettings(sharingEnabled: Bool) async throws -> LocalTimeEmitterSettings {

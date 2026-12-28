@@ -144,14 +144,14 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
 
   const topMenu = (): HTMLButtonElement | null => dialog().querySelector<HTMLButtonElement>('[data-viewer-top-bar] [data-viewer-menu-button]');
 
-  test('une page qui offre tout (#12424, #21530) : Réagir · Répondre · Créer · Enregistrer dans le rail, l’ordre d’iOS (#12420), aucun menu « … » en double, aucune capsule en bas', async () => {
+  test('une page qui offre tout (#12424, #21530) : Réagir · Répondre · Enregistrer · Post it dans le rail, l’ordre d’iOS (#25205), aucun menu « … » en double, aucune capsule en bas', async () => {
     const items = photos(['a']);
     mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, ALL, () => {}) });
     await settle();
-    expect(railOf()).toEqual(['react', 'reply', 'compose', 'save']);
+    expect(railOf()).toEqual(['react', 'reply', 'save', 'compose']);
     expect(dialog().querySelector('[data-viewer-action="reply"]')?.getAttribute('aria-label')).toBe('Répondre');
     expect(dialog().querySelector('[data-viewer-action="save"]')?.getAttribute('aria-label')).toBe('Enregistrer');
-    expect(dialog().querySelector('[data-viewer-action="compose"]')?.getAttribute('aria-label')).toBe('Créer avec ce média');
+    expect(dialog().querySelector('[data-viewer-action="compose"]')?.getAttribute('aria-label')).toBe('Post it');
     expect(dialog().querySelector('[data-viewer-bottom-bar] [data-viewer-reply]')).toBeNull();
     expect(topMenu()).toBeNull();
   });
@@ -164,7 +164,7 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
       const items = photos(['a']);
       const rerender = mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, ALL, () => {}) });
       await settle();
-      expect(railOf()).toEqual(['react', 'reply', 'compose', 'save', 'keep']);
+      expect(railOf()).toEqual(['react', 'reply', 'save', 'keep', 'compose']);
       expect(dialog().querySelector('[data-viewer-action="keep"]')?.getAttribute('aria-label')).toBe('Ajouter au Kernel');
       rerender({ actionsAt: () => pageOf(items[0]!, { ...ALL, save: false }, () => {}) });
       expect(railOf()).not.toContain('keep');
@@ -184,20 +184,40 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     };
     mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, { ...ALL, share: true }, () => {}, forward) });
     await settle();
-    expect(railOf()).toEqual(['react', 'reply', 'compose', 'save', 'share']);
+    expect(railOf()).toEqual(['react', 'reply', 'share', 'save', 'compose']);
     expect(topMenu()).toBeNull();
     const item = dialog().querySelector<HTMLElement>('[data-viewer-action="share"]')!;
     expect(item.getAttribute('aria-label')).toBe('Transférer');
     act(() => {
       item.click();
     });
-    /* La vue d'envoi porte aussi « Enregistrer » quand la page l'offre (#21307). */
+    /* La vue d'envoi porte aussi « Enregistrer » (#21307) et « Partager » (#25346) quand la page l'offre : elle les tire de la pièce. */
     const sent = sendSheetStore.getState().request;
     expect(sent).toMatchObject(forward);
-    expect(typeof sent?.save).toBe('function');
+    expect(sent?.source).toEqual({ piece: items[0]! });
+    expect(sent?.keep).toBe(undefined);
   });
 
-  test('« Imager » d’un média nu (#13881) : la baguette du rail, après Partager, lance la composition de l’hôte', async () => {
+  test('la feuille « Envoyer » ouverte d’ici offre « Ajouter au Kernel » comme le rail (#26192)', async () => {
+    const { isOffered } = kernelOffer;
+    kernelOffer.isOffered = () => true;
+    await loadMessagePiecesCatalog('fr');
+    try {
+      const items = photos(['a']);
+      const forward: SendSheetRequest = {
+        intent: 'forward',
+        payload: { kind: 'attachment', conversationId: 'c-a', messageId: 'm-a', attachmentId: 'a', mime: 'image/jpeg', previewUrl: '/uploads/a.jpg', exit: { id: 'm-a', pieces: [{ id: 'a', mimeType: 'image/jpeg' }] } },
+      };
+      mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, { ...ALL, share: true }, () => {}, forward) });
+      await settle();
+      act(() => dialog().querySelector<HTMLElement>('[data-viewer-action="share"]')!.click());
+      expect(sendSheetStore.getState().request?.keep?.label).toBe('Ajouter au Kernel');
+    } finally {
+      kernelOffer.isOffered = isOffered;
+    }
+  });
+
+  test('« Imager » d’un média nu (#13881) : la baguette du rail, après Envoyer, lance la composition de l’hôte', async () => {
     const items = photos(['a']);
     const share: SendSheetRequest = { intent: 'share', payload: { kind: 'media', url: '/uploads/a.jpg', mime: 'image/jpeg', name: 'a.jpg', preview: { kind: 'image', thumbUrl: '/uploads/a.jpg' } } };
     const imaged: string[] = [];
@@ -225,7 +245,7 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
       restore = () => {};
     });
 
-    test('le rail ne garde que Réagir, Répondre et Transférer ; Enregistrer, Créer et Imager passent derrière « … », chacun dit une fois', async () => {
+    test('le rail ne garde que Réagir, Répondre et Transférer ; Imager, Enregistrer et Post it passent derrière « … », chacun dit une fois', async () => {
       shorten();
       const items = photos(['a']);
       const forward: SendSheetRequest = {
@@ -241,7 +261,7 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
         topMenu()!.click();
       });
       const keys = Array.from(dialog().querySelectorAll('[data-viewer-top-bar] [role="menuitem"]')).map((el) => el.getAttribute('data-viewer-menu-item'));
-      expect(keys).toEqual(['save', 'compose', 'imager']);
+      expect(keys).toEqual(['imager', 'save', 'compose']);
       expect(traceIn('[data-viewer-menu-item="imager"]')).toBe(traceOf(THREAD_MENU_GLYPHS.imageSquare.body));
       act(() => {
         dialog().querySelector<HTMLElement>('[data-viewer-menu-item="imager"]')!.click();
@@ -260,7 +280,7 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     };
     const menuButtons = (): readonly HTMLElement[] => Array.from(dialog().querySelectorAll<HTMLElement>('[data-viewer-menu-button]'));
 
-    test('sur une vidéo, un seul « ⋯ », dans la colonne : Enregistrer, Créer, Imager, puis les vitesses sur une rangée', async () => {
+    test('sur une vidéo, un seul « ⋯ », dans la colonne : Imager, Enregistrer, Post it, puis les vitesses sur une rangée', async () => {
       shorten();
       const play = HTMLMediaElement.prototype.play;
       const pause = HTMLMediaElement.prototype.pause;
@@ -279,7 +299,7 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
         expect(rail).toEqual(['react', 'reply', 'mute', 'more']);
         act(() => only.click());
         const keys = Array.from(dialog().querySelectorAll('[data-viewer-menu-item]')).map((el) => el.getAttribute('data-viewer-menu-item'));
-        expect(keys).toEqual(['save', 'compose', 'imager', 'speed-1', 'speed-1.25', 'speed-1.5', 'speed-1.75', 'speed-2']);
+        expect(keys).toEqual(['imager', 'save', 'compose', 'speed-1', 'speed-1.25', 'speed-1.5', 'speed-1.75', 'speed-2']);
         const speeds = dialog().querySelector<HTMLElement>('[data-viewer-menu] [role="group"]')!;
         expect(speeds.getAttribute('data-viewer-menu-row')).toBe('');
         expect(Array.from(speeds.querySelectorAll('[role="menuitemradio"]')).map((el) => el.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false']);
@@ -369,7 +389,7 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
   const traceOf = (body: string): string | undefined => /d="([^"]+)"/.exec(body)?.[1];
   const traceIn = (selector: string): string | null | undefined => dialog().querySelector(`${selector} svg path`)?.getAttribute('d');
 
-  test('#16333 — « Créer avec ce média » porte l’icône de POST, plus la baguette', async () => {
+  test('#16333 — « Post it » porte l’icône de POST, plus la baguette', async () => {
     const items = photos(['a']);
     mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, ALL, () => {}) });
     await settle();
@@ -377,12 +397,12 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     expect(traceIn('[data-viewer-action="compose"]')).not.toBe(traceOf(THREAD_MENU_GLYPHS.magicWand.body));
   });
 
-  test('#16333 — la page qu’on sait imager porte la BAGUETTE au rail, après les deux sorties : le toucher image le message et sa pièce', async () => {
+  test('#16333 — la page qu’on sait imager porte la BAGUETTE au rail, après Transférer et avant Enregistrer (#25205) : le toucher image le message et sa pièce', async () => {
     const items = photos(['a']);
     const imaged: string[] = [];
     mount({ items, startIndex: 0, actionsAt: () => ({ ...pageOf(items[0]!, ALL, () => {}), imager: () => imaged.push('a') }) });
     await settle();
-    expect(railOf()).toEqual(['react', 'reply', 'compose', 'save', 'imager']);
+    expect(railOf()).toEqual(['react', 'reply', 'imager', 'save', 'compose']);
     const wand = dialog().querySelector<HTMLButtonElement>('[data-viewer-action="imager"]')!;
     expect(wand.getAttribute('aria-label')).toBe('Imager');
     expect(traceIn('[data-viewer-action="imager"]')).toBe(traceOf(THREAD_MENU_GLYPHS.magicWand.body));
@@ -586,14 +606,14 @@ describe('MediaViewer — « Envoyer » ouvre la feuille d’envoi commune (#888
     });
   };
 
-  test('le bouton d’une publication s’appelle « Envoyer » (#21307), sa place est le rail après Créer, en dernier comme sur iOS, et il remet la demande de l’hôte à la feuille', async () => {
+  test('le bouton d’une publication s’appelle « Envoyer » (#21307), sa place est le rail avant Post it, comme sur iOS (#25205), et il remet la demande de l’hôte à la feuille', async () => {
     const items = photos(['a']);
     mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, { ...SHARE, react: true, compose: true }, undefined, REQUEST) });
     await settle();
     expect(Array.from(dialog().querySelectorAll('[data-viewer-action]')).map((el) => el.getAttribute('data-viewer-action'))).toEqual([
       'react',
-      'compose',
       'share',
+      'compose',
     ]);
     expect(dialog().querySelector('[data-viewer-action="share"]')?.getAttribute('aria-label')).toBe('Envoyer');
     press();

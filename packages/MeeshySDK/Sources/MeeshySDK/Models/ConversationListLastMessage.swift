@@ -31,32 +31,39 @@ public enum ConversationListLastMessage {
         return updated
     }
 
-    /// Le dernier message de la ligne vient d'être supprimé : la ligne revient
-    /// au message PRÉCÉDENT (décision porteur, #7548) — celui que le serveur
-    /// sert désormais, lui qui filtre `deletedAt: null`.
+    /// Le dernier message de la ligne vient de disparaître : la ligne revient
+    /// au message PRÉCÉDENT (décision porteur, #7548) quand l'appareil le
+    /// connaît. Le groupe s'écrit en bloc : vignette, « Vue unique », expiration
+    /// et traductions décrivaient encore le message disparu.
     ///
-    /// - Parameter server: la ligne relue au serveur, `nil` si la lecture a
-    ///   échoué. Seul ce cas-là vide encore la ligne : sans remplaçant connu,
-    ///   un aperçu vide vaut mieux que le texte d'un message supprimé.
+    /// - Parameter previous: le message précédent, `nil` s'il n'est pas en
+    ///   cache. La ligne se vide alors, sans changer de rang : un aperçu vide
+    ///   vaut mieux que le texte d'un message supprimé, et le
+    ///   `conversation:updated` recalculé par la passerelle apporte le précédent.
+    /// - Parameter rankBeforeSend: la place de la ligne avant l'envoi retiré,
+    ///   `nil` pour un message que le serveur a eu. Une ligne vidée la reprend.
     ///
-    /// Rend `nil` quand la ligne ne décrit plus le message supprimé — un
-    /// `conversation:updated` recalculé, ou un message plus récent, est passé
-    /// entre-temps et fait autorité.
+    /// Rend `nil` quand la ligne ne décrit plus le message disparu — ce
+    /// `conversation:updated`, ou un message plus récent, est passé entre-temps
+    /// et fait autorité.
     public static func revertingDeletion(
         of deletedMessageId: String,
         conversationId: String,
-        server: MeeshyConversation?,
+        previous: LastMessageFacet?,
+        rankBeforeSend: Date? = nil,
         in conversations: [MeeshyConversation]
     ) -> [MeeshyConversation]? {
         guard let index = conversations.firstIndex(where: { $0.id == conversationId }),
               conversations[index].lastMessageId == deletedMessageId
         else { return nil }
         var updated = conversations
-        guard let server, server.lastMessageId != deletedMessageId else {
+        guard let previous, previous.id != nil, previous.id != deletedMessageId else {
             updated[index].clearLastMessage()
-            return updated
+            guard let rankBeforeSend else { return updated }
+            updated[index].lastMessageAt = rankBeforeSend
+            return sortedNewestFirst(updated)
         }
-        updated[index].applyLastMessage(LastMessageFacet(conversation: server))
+        updated[index].applyLastMessage(previous)
         return sortedNewestFirst(updated)
     }
 

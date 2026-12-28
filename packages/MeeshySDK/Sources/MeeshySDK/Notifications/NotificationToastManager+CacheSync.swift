@@ -15,17 +15,11 @@ extension NotificationToastManager {
     /// `NotificationConsumption.swift` — la responsabilité « marquer lu », qui
     /// a sa propre optimisation optimiste et son rollback, sortie d'ici pour
     /// tenir le budget de fichier.
-    ///
-    /// Rend ce que la cloche tenait AVANT l'écriture (vide : inconnu). Le relire après elle répondait toujours « rien
-    /// de non lu », et le marquage serveur d'un post ne partait plus (#26645).
-    @discardableResult
-    func applyReadToCache(_ scope: NotificationReadScope) -> Task<[APINotification], Never> {
+    func applyReadToCache(_ scope: NotificationReadScope) {
         Task {
-            let held = await CacheCoordinator.shared.notifications.loadIgnoringExpiry(for: "all")?.items ?? []
             await CacheCoordinator.shared.notifications.update(for: "all") { items in
                 NotificationCachePatch.markingRead(items, scope: scope)
             }
-            return held
         }
     }
 

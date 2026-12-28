@@ -94,6 +94,11 @@ final class DependencyContainer {
 
         Self.guardAnnouncedRemovals(router: router)
 
+        // #26650 — un fil servi non lu que la lecture de cet appareil ramène à zéro : le rouvrir redit la lecture.
+        ConversationSyncEngine.shared.servedUnreadObserver = { conversationIds in
+            await MainActor.run { for id in conversationIds { ConfirmedReadReceipts.shared.forget(id) } }
+        }
+
         // Le message précédent qui reprend la ligne de liste après une suppression relit ici ses traductions, sans
         // réseau : le modèle de message du cache n'en porte pas.
         ConversationSyncEngine.shared.messageTranslationsReader = { [router] messageId in
@@ -398,6 +403,9 @@ final class DependencyContainer {
                 try await MessageEnrichmentWriter.apply(enrichment, into: persistence)
             case let .translationsReceived(translations):
                 try await MessageEnrichmentWriter.save(translations, into: persistence)
+            case let .receiptsCounted(conversationId, summary, authorId):
+                await persistence.bufferReadStatusSummary(
+                    conversationId: conversationId, summary: summary, currentUserId: authorId)
             case .starred, .unstarred:
                 break
             }

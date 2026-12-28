@@ -6,6 +6,7 @@ import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.MeeshyImageVariant
 import me.meeshy.sdk.model.MessageEffectFlags
+import me.meeshy.sdk.net.MeeshyApi
 import org.junit.Test
 
 /**
@@ -273,6 +274,66 @@ class BubbleImagePreviewTest {
         assertThat(build(photo().copy(reactionSummary = reactions, isBlurred = true)).images.single().reactionLabel).isNull()
         assertThat(build(photo().copy(reactionSummary = reactions, isViewOnce = true)).images.single().reactionLabel).isNull()
         assertThat(build(photo().copy(reactionSummary = reactions), effectFlags = MessageEffectFlags.BLURRED.toInt()).images.single().reactionLabel).isNull()
+    }
+
+    /** Une photo telle que la passerelle la sert, lue par le décodeur de l'application. */
+    private fun served(imageVariants: String): BubbleImage = build(
+        MeeshyApi.json.decodeFromString<ApiMessageAttachment>(
+            """
+            {"id":"a1","messageId":"m1","mimeType":"image/jpeg","fileSize":4200000,"fileUrl":"/files/a1.jpg",
+             "thumbnailUrl":"/thumbs/a1.jpg","width":4000,"height":3000,$imageVariants
+             "isViewOnce":false,"isBlurred":false,"isEncrypted":false,"effectFlags":0}
+            """.trimIndent(),
+        ),
+    ).images.single()
+
+    private val servedLadder = """
+        "imageVariants":[{"width":640,"height":480,"url":"/v/640.webp","size":42000,"format":"webp"},
+        {"width":1080,"height":810,"url":"/v/1080.webp","size":120000,"format":"webp"},
+        {"width":1920,"height":1440,"url":"/v/1920.webp","size":300000,"format":"webp"}],
+    """.trimIndent()
+
+    @Test
+    fun `a photo alone in its bubble loads the variant that covers its width, the original address stays the photo's`() {
+        val image = served(servedLadder)
+
+        assertThat(image.soloAt(252).url).isEqualTo("https://cdn.meeshy.me/v/640.webp")
+        assertThat(image.soloAt(662).url).isEqualTo("https://cdn.meeshy.me/v/1080.webp")
+        assertThat(image.soloAt(2000).url).isEqualTo("https://cdn.meeshy.me/files/a1.jpg")
+        assertThat(image.url).isEqualTo("https://cdn.meeshy.me/files/a1.jpg")
+    }
+
+    @Test
+    fun `a photo served without variants loads its original alone in its bubble and its thumbnail in a grid`() {
+        listOf("", "\"imageVariants\":null,", "\"imageVariants\":[],").forEach { field ->
+            val image = served(field)
+
+            assertThat(image.soloAt(662).url).isEqualTo("https://cdn.meeshy.me/files/a1.jpg")
+            assertThat(image.tileAt(326).url).isEqualTo("https://cdn.meeshy.me/thumbs/a1.jpg")
+            assertThat(image.variants).isEmpty()
+        }
+    }
+
+    @Test
+    fun `a grid cell loads the variant that covers its own width`() {
+        val image = served(servedLadder)
+
+        assertThat(image.tileAt(326).url).isEqualTo("https://cdn.meeshy.me/v/640.webp")
+        assertThat(image.tileAt(700).url).isEqualTo("https://cdn.meeshy.me/v/1080.webp")
+    }
+
+    @Test
+    fun `a protected or encrypted photo offers none of its variants`() {
+        val pieces = listOf(
+            photo(isViewOnce = true),
+            photo(isBlurred = true),
+            photo(effectFlags = MessageEffectFlags.VIEW_ONCE),
+            photo(isViewOnce = null, isBlurred = null, effectFlags = null),
+            photo(isEncrypted = true),
+        )
+
+        pieces.forEach { assertThat(build(it).images.single().variants).isEmpty() }
+        assertThat(build(photo(), effectFlags = MessageEffectFlags.VIEW_ONCE.toInt()).images.single().variants).isEmpty()
     }
 
     @Test

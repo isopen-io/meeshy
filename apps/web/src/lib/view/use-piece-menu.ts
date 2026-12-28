@@ -10,7 +10,7 @@ import { isMessagePiecesCatalogLoaded, translateMessagePieces } from '@/lib/i18n
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { findCachedConversation } from '@/lib/api/conversations';
 import { kernelOffer } from '@/lib/kernel/kernel-offer';
-import { openSendSheet } from '@/lib/send/send-sheet-store';
+import { openSendSheet, type SheetKeep } from '@/lib/send/send-sheet-store';
 import { conversationEncrypted } from '@/lib/send/share-entry';
 
 import type { AttachmentReactionOutcome } from './attachment-reaction';
@@ -73,6 +73,12 @@ const loadAttachmentReaction = () => import('./attachment-reaction');
 
 export const prewarmPieceReaction = (): void => {
   void loadAttachmentReaction().catch(() => undefined);
+};
+
+/** « Ajouter au Kernel » tel que la feuille « Envoyer » le reçoit (#26192) : le mot du menu, et son geste. */
+export const keepInSheet = (run: (() => void) | null): SheetKeep | undefined => {
+  const lang = currentInterfaceLanguage();
+  return run === null || !isMessagePiecesCatalogLoaded(lang) ? undefined : { label: translateMessagePieces(lang, 'message.menu.keep'), run };
 };
 
 export function piecePositionLabel(piece: Attachment, index: number, total: number): string {
@@ -170,16 +176,18 @@ export function usePieceMenu(params: {
         if (offers.reply) onReplyToMedia(messageId, pieceId);
         return;
       }
+      const keep = offers.save && kernelOffer.isOffered() ? () => kernelOffer.keep({ media: piece, pieceOnly: true }, announce) : null;
       if (id === 'pieceForward') {
         if (!offers.share) return;
-        openSendSheet(
-          attachmentSendRequest({ attachment: piece, message, now: Date.now(), sourceEncrypted: conversationEncrypted(findCachedConversation(queryClient, conversationId)) }),
-        );
+        openSendSheet({
+          ...attachmentSendRequest({ attachment: piece, message, now: Date.now(), sourceEncrypted: conversationEncrypted(findCachedConversation(queryClient, conversationId)) }),
+          source: { piece },
+          keep: keepInSheet(keep),
+        });
         return;
       }
       if (id === 'pieceKeep') {
-        if (!offers.save || !kernelOffer.isOffered()) return;
-        kernelOffer.keep({ media: piece, pieceOnly: true }, announce);
+        keep?.();
         return;
       }
       if (id === 'pieceSave') {

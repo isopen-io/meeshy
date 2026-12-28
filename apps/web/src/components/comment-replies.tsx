@@ -1,6 +1,8 @@
 import { useId, useMemo, type CSSProperties } from 'react';
 
 import { CommentRow, type CommentGestureHandlers } from '@/components/comment-row';
+import { REPLIES_PER_ROOT } from '@/lib/api/comment-reply-previews';
+import { onlyPreviewed } from '@/lib/api/comment-replies';
 import { flattenCommentPages, type CommentInfiniteData, type PostComment } from '@/lib/api/publication-comments';
 import { useCommentReplies } from '@/lib/api/query';
 import { translate } from '@/lib/i18n-catalog';
@@ -19,9 +21,16 @@ import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
  * sait qu'on vient de répondre à cette racine, et qui la déplie pour que la
  * réponse posée se VOIE. Un fil replié ne coûte aucune requête.
  *
+ * **REPLIÉ, LE FIL MONTRE SES DEUX PREMIÈRES RÉPONSES** (#26655, comme iOS et
+ * Android) quand la page de commentaires les a apportées
+ * (`comment-reply-previews.ts`) ; « Voir plus de réponses » n'existe que s'il
+ * en reste, et c'est lui qui lit le fil. Une passerelle d'avant n'apporte
+ * rien : le fil garde son compte, et rien ne se montre avant le dépliage.
+ *
  * Le compte annoncé est le plus grand de ce que la passerelle dit
  * (`replyCount`) et de ce que la caisse porte : une réponse qu'on vient de
- * poser compte avant que la passerelle l'ait confirmée.
+ * poser compte avant que la passerelle l'ait confirmée. Un aperçu ENTIER fait
+ * foi contre `replyCount`, qui compte aussi les réponses masquées au lecteur.
  */
 export function CommentReplies({
   postId,
@@ -46,31 +55,62 @@ export function CommentReplies({
 }) {
   const listId = useId();
   const query = useCommentReplies(postId, parent.id, { enabled: expanded && parent.pending !== true });
-  const replies = useMemo(() => flattenCommentPages(query.data as CommentInfiniteData | undefined), [query.data]);
-  const served = typeof parent.replyCount === 'number' && Number.isFinite(parent.replyCount) ? parent.replyCount : 0;
-  const count = Math.max(served, replies.length);
+  const data = query.data as CommentInfiniteData | undefined;
+  const replies = useMemo(() => flattenCommentPages(data), [data]);
   const presence = useLayerPresence(expanded ? true : null);
+
+  const previewed = data?.pages[0]?.preview !== undefined;
+  const first = previewed ? replies.slice(0, REPLIES_PER_ROOT) : [];
+  const rest = replies.slice(first.length);
+  const served = typeof parent.replyCount === 'number' && Number.isFinite(parent.replyCount) ? parent.replyCount : 0;
+  const unread = onlyPreviewed(data);
+  const whole = previewed && !unread && data?.pages.at(-1)?.pagination.hasMore !== true;
+  const count = whole ? replies.length : Math.max(served, replies.length);
   if (parent.pending === true || count === 0) return null;
 
+  const failed = (replies.length === 0 || unread) && query.isError && !query.isFetching;
+  const readingMore = query.isFetchingNextPage || (unread && query.isFetching);
   const name = parent.author.displayName ?? parent.author.username ?? '';
+  const listOf = (rows: readonly PostComment[]) =>
+    rows.length === 0 ? null : (
+      <ul data-comment-reply-list aria-label={translate(language, 'comments.replies.label', { name })} className="flex list-none flex-col">
+        {rows.map((reply) => (
+          <CommentRow
+            key={reply.id}
+            comment={reply}
+            postId={postId}
+            language={language}
+            preferredLanguages={preferredLanguages}
+            locale={locale}
+            now={now}
+            {...(gestures === undefined ? {} : { gestures })}
+          />
+        ))}
+      </ul>
+    );
   return (
     <div data-comment-replies={parent.id} className="flex flex-col" style={{ marginInlineStart: 44 }}>
-      <button
-        type="button"
-        data-comment-replies-toggle
-        aria-expanded={expanded}
-        aria-controls={listId}
-        onClick={onToggle}
-        className="self-start rounded-chip px-2 text-check font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ minHeight: 44, marginInlineStart: -8, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-      >
-        {expanded
-          ? translate(language, 'comments.replies.hide')
-          : translate(language, 'comments.replies.show', { count: String(count) })}
-      </button>
+      {listOf(first)}
+      {count > first.length ? (
+        <button
+          type="button"
+          data-comment-replies-toggle
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={onToggle}
+          className="self-start rounded-chip px-2 text-check font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+          style={{ minHeight: 44, marginInlineStart: -8, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
+        >
+          {expanded
+            ? translate(language, 'comments.replies.hide')
+            : first.length > 0
+              ? translate(language, 'comments.replies.more')
+              : translate(language, 'comments.replies.show', { count: String(count) })}
+        </button>
+      ) : null}
       {presence.value !== null ? (
         <div id={listId} {...layerMotion(presence.leaving, { '--layer-shift': '0 -6px', '--layer-scale': '1' } as CSSProperties)}>
-          {replies.length === 0 && query.isError ? (
+          {failed ? (
             <p role="alert" data-comment-replies-state="error" className="flex flex-wrap items-center gap-2">
               <span className="text-caption" style={{ color: 'var(--color-error)' }}>
                 {translate(language, 'comments.replies.error')}
@@ -91,36 +131,17 @@ export function CommentReplies({
               {translate(language, 'comments.loading')}
             </p>
           ) : null}
-          {replies.length > 0 ? (
-            <ul
-              data-comment-reply-list
-              aria-label={translate(language, 'comments.replies.label', { name })}
-              className="flex list-none flex-col"
-            >
-              {replies.map((reply) => (
-                <CommentRow
-                  key={reply.id}
-                  comment={reply}
-                  postId={postId}
-                  language={language}
-                  preferredLanguages={preferredLanguages}
-                  locale={locale}
-                  now={now}
-                  {...(gestures === undefined ? {} : { gestures })}
-                />
-              ))}
-            </ul>
-          ) : null}
-          {query.hasNextPage ? (
+          {listOf(rest)}
+          {query.hasNextPage && !failed ? (
             <button
               type="button"
               data-comment-replies-more
               onClick={() => void query.fetchNextPage()}
-              disabled={query.isFetchingNextPage}
+              disabled={readingMore}
               className="rounded-chip px-2 text-check font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
               style={{ minHeight: 44, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
             >
-              {translate(language, query.isFetchingNextPage ? 'comments.loading' : 'comments.replies.more')}
+              {translate(language, readingMore ? 'comments.loading' : 'comments.replies.more')}
             </button>
           ) : null}
         </div>

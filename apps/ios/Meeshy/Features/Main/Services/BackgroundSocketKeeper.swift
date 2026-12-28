@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 import MeeshySDK
 
@@ -6,15 +5,6 @@ import MeeshySDK
 nonisolated enum SocketResumeOutcome: Equatable, Sendable {
     case kept
     case rebuilding
-}
-
-/// Qui doit rattraper une absence l'apprend ici, une fois par retour, quand le sort des sockets est connu (#26647).
-@MainActor
-final class SocketResumeSignal {
-    nonisolated deinit {}
-    static let shared = SocketResumeSignal()
-
-    let outcomes = PassthroughSubject<SocketResumeOutcome, Never>()
 }
 
 /// Le délai de grâce des sockets (#26647) : un passage de quelques secondes en arrière-plan ne coupe plus rien, et le

@@ -24,9 +24,11 @@ final class UserPreferencesManagerTests: XCTestCase {
         // this, `pendingCategories` from a prior test leaks into this one's
         // `shouldApplyRemote`/`applyRemote`-adjacent assertions.
         manager.pendingCategories.removeAll()
-        // #6624 — `fetchFromBackend()` relit aussi `GET /me/consents` : sans
-        // double, un témoin de relecture appellerait le vrai réseau.
+        // #6624 — `fetchFromBackend()` relit aussi `GET /me/consents` et
+        // `GET /translation-display` : sans double, un témoin de relecture
+        // appellerait le vrai réseau.
         manager.consentService = MockConsentService()
+        manager.translationRulesAPI = MockAPIClient()
         manager.grantedConsents = []
     }
 
@@ -42,6 +44,7 @@ final class UserPreferencesManagerTests: XCTestCase {
         manager.isAuthenticatedOverride = nil
         manager.service = PreferenceService.shared
         manager.consentService = ConsentService.shared
+        manager.translationRulesAPI = APIClient.shared
         manager.grantedConsents = []
         super.tearDown()
     }
@@ -595,7 +598,7 @@ final class UserPreferencesManagerTests: XCTestCase {
         mock.allPreferencesResult = .defaults
         mock.namedPreferencesResult = .defaults
         let cmid = try await chooseAutomaticTranslation(serving: mock)
-        manager.lastReadAt = Date()
+        manager.answeredAt[.preferences] = Date()
 
         await OfflineQueue.shared.publishOutcome(.exhausted(cmid: cmid))
         for _ in 0..<200 where manager.application.translationDisplay != nil { try await Task.sleep(nanoseconds: 10_000_000) }
@@ -993,11 +996,11 @@ final class UserPreferencesManagerTests: XCTestCase {
         manager.isAuthenticatedOverride = { true }
         mock.allPreferencesResult = .defaults
 
-        manager.lastReadAt = Date(timeIntervalSinceNow: -40)
+        manager.answeredAt[.preferences] = Date(timeIntervalSinceNow: -40)
         await manager.fetchFromBackend(maximumAge: 60)
         XCTAssertEqual(mock.getAllPreferencesCallCount, 0)
 
-        manager.lastReadAt = Date(timeIntervalSinceNow: -80)
+        manager.answeredAt[.preferences] = Date(timeIntervalSinceNow: -80)
         await manager.fetchFromBackend(maximumAge: 60)
         XCTAssertEqual(mock.getAllPreferencesCallCount, 1)
     }
@@ -1031,7 +1034,7 @@ final class UserPreferencesManagerTests: XCTestCase {
 
         subject.send(())
         await Self.settleReconnect()
-        manager.lastReadAt = .distantPast
+        manager.answeredAt[.preferences] = .distantPast
         subject.send(())
         await Self.settleReconnect()
 

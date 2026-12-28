@@ -1,12 +1,12 @@
-import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 
 import { CONVERSATIONS_QUERY_KEY, findCachedConversation } from './conversations';
-import { BLOCKED_USERS_QUERY_KEY, FRIEND_SUGGESTIONS_QUERY_KEY, FRIENDS_STALE_TIME } from './friends-keys';
+import { BLOCKED_USERS_QUERY_KEY } from './friends-keys';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY } from './game-state-order';
 import { MY_PROFILE_QUERY_KEY } from './me-keys';
 import { findCachedThreadMessage, messagesQueryKey } from './messages';
 import type { MessagesInfiniteData } from './messages-pages';
-import { sincePageOpened } from './page-age';
+import { ownReadAt } from './own-reads';
 
 /**
  * **UN MESSAGE ANNONCÉ FINIT DANS LE FIL OUVERT** (#9291) — retour porteur
@@ -159,7 +159,7 @@ export function createUnknownRowCatchUp(params: {
  * racine à elles (`CONVERSATION_CATEGORIES_QUERY_KEY = ['conversation-categories']`).
  * Un cliquet de source la tient (`socket-missed-catch-up.test.ts`).
  */
-const isListOrLiveThread = (queryKey: QueryKey): boolean =>
+export const isListOrLiveThread = (queryKey: QueryKey): boolean =>
   queryKey[0] === CONVERSATIONS_QUERY_KEY[0]
   && (queryKey.length === 1 || queryKey.length === 2 || (queryKey.length === 3 && queryKey[2] === 'messages'));
 
@@ -173,9 +173,38 @@ const isListOrLiveThread = (queryKey: QueryKey): boolean =>
  * puisque sa réponse est postérieure à son départ. Dans les deux cas la
  * relancer coûterait une requête de plus sur le chemin de la première
  * peinture, sans rien apprendre.
+ *
+ * Une page DEMANDÉE au défilement ne couvre rien de tel (#26657) : elle apporte
+ * le passé, et peut attendre cinquante secondes une passerelle qui redémarre.
+ * Les pages déjà là se relisent donc sans l'attendre.
  */
-const servedAndAtRest = (query: { readonly state: { readonly dataUpdatedAt: number; readonly fetchStatus: string } }): boolean =>
-  query.state.dataUpdatedAt > 0 && query.state.fetchStatus !== 'fetching';
+const servedAndAtRest = (query: Query): boolean =>
+  query.state.dataUpdatedAt > 0 && (query.state.fetchStatus !== 'fetching' || asksForMore(query));
+
+/** Une page de plus est demandée : relire la requête reprend les pages déjà là, jamais celle-ci. */
+export const asksForMore = (query: Query): boolean => query.state.fetchMeta?.fetchMore !== undefined;
+
+/**
+ * **CE QUE LA PAGE VIENT DE LIRE NE SE REDEMANDE PAS À LA CONNEXION** (#26652) — au plus une lecture par minute, la règle
+ * d'iOS (`AuthManager.refreshCurrentUserProfile`) et d'Android (`SessionRepository.revalidateIfStale`). Deux familles
+ * seulement : l'évènement suivant répare ce qu'un évènement émis entre la lecture et l'entrée dans les salles aurait
+ * apporté — `profile:updated` porte l'état de ce que la session affiche et sa date, `game:updated` fait relire toute la
+ * progression. Les autres gardent leur relecture. Au-delà d'une minute, après une coupure même antérieure à la première
+ * connexion (`live-coverage.ts`), une copie du disque ou une donnée invalidée se relisent comme avant.
+ *
+ * LES BLOQUÉS ne tiennent que dix secondes : un blocage fait ailleurs s'annonce une seule fois (`user:blocked-by-me`), et
+ * rien ne réparerait celui qui passe avant l'entrée dans les salles. Leur montage précède la connexion d'un instant.
+ */
+const HELD_BY_OWN_READ: ReadonlyMap<QueryKey, number> = new Map<QueryKey, number>([
+  [MY_PROFILE_QUERY_KEY, 60_000],
+  [ENGAGEMENT_PROGRESS_QUERY_KEY, 60_000],
+  [BLOCKED_USERS_QUERY_KEY, 10_000],
+]);
+
+const justReadHere = (queryClient: QueryClient, query: Query, holdsMs: number): boolean => {
+  const readAt = ownReadAt(queryClient, query);
+  return readAt !== undefined && !query.state.isInvalidated && Date.now() - readAt < holdsMs;
+};
 
 /**
  * LE RATTRAPAGE DE LA PREMIÈRE CONNEXION (#10573, #18573) — le socket se
@@ -217,41 +246,14 @@ const servedAndAtRest = (query: { readonly state: { readonly dataUpdatedAt: numb
  * le prix de la justesse, et c'est le MÊME que les cinq familles personnelles
  * paient déjà — pas une gratuité. Dire « gratuit » serait faux là où ce lot
  * agit le plus : sur un cache restauré, qui est précisément le cas où la
- * fenêtre a emporté quelque chose.
+ * fenêtre a emporté quelque chose. Seuls le profil, la progression et les bloqués
+ * s'en dispensent, quand cette page vient de les lire (`justReadHere`, #26652).
  */
 export type CatchUpFamilyScope = {
   readonly queryKey: readonly unknown[];
   /** REQUIS : la portée voyage avec la clé, jamais avec la branche (`socket.ts`). */
   readonly exact: boolean;
 };
-
-type HeldState = { readonly queryKey: QueryKey; readonly state: { readonly dataUpdatedAt: number; readonly isInvalidated: boolean } };
-
-const isUnder = (queryKey: QueryKey, prefix: QueryKey): boolean => prefix.every((segment, index) => queryKey[index] === segment);
-
-/**
- * **AUCUN ÉVÈNEMENT NE TIENT LES SUGGESTIONS** (#26647) : une coupure ne leur a donc rien fait perdre, et leur fenêtre de
- * cinq minutes vaut autant après qu'avant. Tout le reste de la famille `['friends']` — demandes, contacts, liens, et les
- * bloqués depuis que `user:blocked-by-me` les tient (#19366) — se relit. Une entrée déjà périmée, ou plus vieille que sa
- * fenêtre, se relit aussi.
- */
-export const mayHaveMissedEvents = ({ queryKey, state }: HeldState): boolean =>
-  state.isInvalidated
-  || Date.now() - state.dataUpdatedAt >= FRIENDS_STALE_TIME
-  || !isUnder(queryKey, FRIEND_SUGGESTIONS_QUERY_KEY);
-
-/**
- * **`/me`, LA PROGRESSION ET LES BLOQUÉS VIENNENT D'ÊTRE LUS PAR CETTE PAGE** (#26652) — leur montage précède la première
- * authentification d'un instant : les relire les doublait à chaque ouverture. Seule une lecture de CETTE page, vieille
- * de moins de {@link JUST_READ_MS}, dispense ; une copie restaurée d'un lancement précédent, ou une connexion lente à
- * s'établir, se relit comme avant.
- */
-const JUST_READ_MS = 10_000;
-
-const justReadByThisPage = ({ queryKey, state }: HeldState): boolean =>
-  !state.isInvalidated
-  && [MY_PROFILE_QUERY_KEY, ENGAGEMENT_PROGRESS_QUERY_KEY, BLOCKED_USERS_QUERY_KEY].some((read) => isUnder(queryKey, read) && queryKey.length === read.length)
-  && Date.now() - state.dataUpdatedAt < Math.min(JUST_READ_MS, sincePageOpened());
 
 export function catchUpFirstAuthentication(
   queryClient: QueryClient,
@@ -262,7 +264,12 @@ export function catchUpFirstAuthentication(
     predicate: (query) => servedAndAtRest(query) && isListOrLiveThread(query.queryKey),
   });
   for (const { queryKey, exact } of families) {
-    void queryClient.invalidateQueries({ queryKey, exact, predicate: (query) => servedAndAtRest(query) && mayHaveMissedEvents(query) && !justReadByThisPage(query) });
+    const holdsMs = HELD_BY_OWN_READ.get(queryKey) ?? 0;
+    void queryClient.invalidateQueries({
+      queryKey,
+      exact,
+      predicate: (query) => servedAndAtRest(query) && !justReadHere(queryClient, query, holdsMs),
+    });
   }
 }
 

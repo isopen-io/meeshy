@@ -505,7 +505,7 @@ public actor TusUploadManager {
                     await store.delete(checkpointKey: checkpointKey)
                     throw refusal.error
                 }
-                throw URLError(.badServerResponse)
+                throw URLError.unreadableUpload(status: patchHttp.statusCode)
             }
         }
 

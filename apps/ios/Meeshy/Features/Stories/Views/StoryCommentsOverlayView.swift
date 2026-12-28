@@ -24,6 +24,10 @@ struct StoryCommentsOverlayView: View {
     /// le bouton « Voir plus de réponses » de chaque `StoryCommentThread`.
     var storyCommentRepliesHasMore: [String: Bool] = [:]
     let isLoadingComments: Bool
+    /// La suite des commentaires racines (#26661), offerte sous le dernier quand
+    /// le serveur en garde.
+    var nextPage: CommentsNextPage = .none
+    var loadNextPage: @MainActor () async -> Void = {}
     /// Vrai quand la story consultée est expirée. Affiche une bannière au-dessus
     /// de la liste pour que les commentaires/réactions restent visibles tout en
     /// indiquant que la story n'est plus accessible.
@@ -191,6 +195,8 @@ struct StoryCommentsOverlayView: View {
                         )
                     }
 
+                    CommentsNextPageButton(kind: .glass, page: nextPage, load: loadNextPage)
+
                     if isLoadingComments {
                         HStack {
                             Spacer()
@@ -215,56 +221,9 @@ struct StoryCommentsOverlayView: View {
                 .padding(.top, MeeshySpacing.xxl)
                 .padding(.bottom, MeeshySpacing.md)
             }
-            .adaptiveOnChange(of: storyComments.count) { _, _ in
-                // Notification → RÉPONSE précise : le parent est chargé
-                // (top-level) mais la cible n'y est pas — c'est une réponse.
-                // Déplier le fil du parent + chasser ses pages de réponses via
-                // la closure du parent, puis scroller sur la rangée de la
-                // réponse elle-même (les ancres `.id(reply.id)` existent déjà).
-                // Repli : scroll sur le parent si la chasse échoue.
-                if !hasScrolledToTargetStoryComment,
-                   let target = targetCommentId,
-                   let parentId = targetParentCommentId, parentId != target,
-                   topLevelComments.contains(where: { $0.id == parentId }),
-                   !topLevelComments.contains(where: { $0.id == target }),
-                   let reveal = revealTargetReply {
-                    hasScrolledToTargetStoryComment = true
-                    Task {
-                        let found = await reveal(parentId, target)
-                        withAnimation(MeeshyMotion.animation(.travel, reduce: reduceMotion)) {
-                            proxy.scrollTo(found ? target : parentId, anchor: .center)
-                        }
-                    }
-                    return
-                }
-                // Notification → commentaire précis : au premier chargement où
-                // la cible (ou son parent de thread) est présente, scroller
-                // dessus au lieu du dernier commentaire. Une seule fois par
-                // présentation ; ensuite comportement historique (suivre le
-                // dernier commentaire).
-                if !hasScrolledToTargetStoryComment,
-                   let anchorId = [targetCommentId, targetParentCommentId]
-                       .compactMap({ $0 })
-                       .first(where: { id in storyComments.contains { $0.id == id } }) {
-                    hasScrolledToTargetStoryComment = true
-                    withAnimation(MeeshyMotion.animation(.travel, reduce: reduceMotion)) {
-                        proxy.scrollTo(anchorId, anchor: .center)
-                    }
-                    return
-                }
-                // Cible hors des pages chargées : demander la chasse paginée
-                // une seule fois — ses pages re-déclencheront ce onChange.
-                if !hasScrolledToTargetStoryComment, !hasRequestedTargetHunt,
-                   targetCommentId != nil || targetParentCommentId != nil,
-                   let hunt = huntTargetComment {
-                    hasRequestedTargetHunt = true
-                    Task { await hunt() }
-                }
-                if let last = storyComments.last {
-                    withAnimation(MeeshyMotion.animation(.travel, reduce: reduceMotion)) {
-                        proxy.scrollTo(last.id, anchor: .bottom)
-                    }
-                }
+            .adaptiveOnChange(of: StoryCommentsTail(of: storyComments)) { before, after in
+                guard after.count != before.count else { return }
+                settle(on: after, from: before, proxy: proxy)
             }
             .adaptiveOnChange(of: replyingToStoryComment?.id) { _, newId in
                 // Bring the target into view so the user sees what they're
@@ -273,6 +232,59 @@ struct StoryCommentsOverlayView: View {
                 withAnimation(MeeshyMotion.animation(.travel, reduce: reduceMotion)) {
                     proxy.scrollTo(id, anchor: .center)
                 }
+            }
+        }
+    }
+
+    /// Des lignes sont arrivées : le commentaire notifié d'abord, sinon la dernière ligne quand elle est à suivre.
+    private func settle(on after: StoryCommentsTail, from before: StoryCommentsTail, proxy: ScrollViewProxy) {
+        // Notification → RÉPONSE précise : le parent est chargé
+        // (top-level) mais la cible n'y est pas — c'est une réponse.
+        // Déplier le fil du parent + chasser ses pages de réponses via
+        // la closure du parent, puis scroller sur la rangée de la
+        // réponse elle-même (les ancres `.id(reply.id)` existent déjà).
+        // Repli : scroll sur le parent si la chasse échoue.
+        if !hasScrolledToTargetStoryComment,
+           let target = targetCommentId,
+           let parentId = targetParentCommentId, parentId != target,
+           topLevelComments.contains(where: { $0.id == parentId }),
+           !topLevelComments.contains(where: { $0.id == target }),
+           let reveal = revealTargetReply {
+            hasScrolledToTargetStoryComment = true
+            Task {
+                let found = await reveal(parentId, target)
+                withAnimation(MeeshyMotion.animation(.travel, reduce: reduceMotion)) {
+                    proxy.scrollTo(found ? target : parentId, anchor: .center)
+                }
+            }
+            return
+        }
+        // Notification → commentaire précis : au premier chargement où
+        // la cible (ou son parent de thread) est présente, scroller
+        // dessus au lieu du dernier commentaire. Une seule fois par
+        // présentation ; ensuite comportement historique (suivre le
+        // dernier commentaire).
+        if !hasScrolledToTargetStoryComment,
+           let anchorId = [targetCommentId, targetParentCommentId]
+               .compactMap({ $0 })
+               .first(where: { id in storyComments.contains { $0.id == id } }) {
+            hasScrolledToTargetStoryComment = true
+            withAnimation(MeeshyMotion.animation(.travel, reduce: reduceMotion)) {
+                proxy.scrollTo(anchorId, anchor: .center)
+            }
+            return
+        }
+        // Cible hors des pages chargées : demander la chasse paginée
+        // une seule fois — ses pages re-déclencheront ce onChange.
+        if !hasScrolledToTargetStoryComment, !hasRequestedTargetHunt,
+           targetCommentId != nil || targetParentCommentId != nil,
+           let hunt = huntTargetComment {
+            hasRequestedTargetHunt = true
+            Task { await hunt() }
+        }
+        if after.isFollowed(from: before), let last = after.lastId {
+            withAnimation(MeeshyMotion.animation(.travel, reduce: reduceMotion)) {
+                proxy.scrollTo(last, anchor: .bottom)
             }
         }
     }
@@ -297,6 +309,26 @@ struct StoryCommentsOverlayView: View {
         .storyOverlayLegible()
     }
 
+}
+
+/// **La fin de la liste, et si l'écran la suit** (#26661). La liste descend à sa
+/// première arrivée et quand sa dernière ligne est plus RÉCENTE qu'avant (un envoi,
+/// un écho). Une page plus ancienne s'ajoute sous le lecteur sans le déplacer.
+nonisolated struct StoryCommentsTail: Equatable {
+    let count: Int
+    let lastId: String?
+    let lastDate: Date?
+
+    init(of comments: [FeedComment]) {
+        count = comments.count
+        lastId = comments.last?.id
+        lastDate = comments.last?.timestamp
+    }
+
+    func isFollowed(from before: StoryCommentsTail) -> Bool {
+        guard count > before.count, lastId != before.lastId, let lastDate else { return false }
+        return before.lastDate.map { lastDate > $0 } ?? true
+    }
 }
 
 /// **L'attente des commentaires** (#25565) : l'anneau indéterminé du kit, au lieu

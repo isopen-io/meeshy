@@ -7,6 +7,7 @@ import { bytesOf } from './bytes';
 import { randomKey } from './kernel-crypto';
 import { generateDepositPair } from './kernel-deposit-crypto';
 import { hardening } from './kernel-deposit-pin';
+import { KernelRefused } from './kernel-refusal';
 import { createKernelSession } from './kernel-session';
 import { KERNEL_FOLDER_ORDER } from './kernel-wire';
 
@@ -319,5 +320,87 @@ describe('ajouter sans code, puis lire avec', () => {
     expect(await vault.library.removeUnreadable('DOCUMENT')).toBeNull();
     expect(vault.store.getState().library.unreadable.DOCUMENT).toEqual([]);
     expect(bench.gateway.items.size).toBe(1);
+  });
+});
+
+describe('« Retirer les ajouts illisibles » n’emporte jamais un ajout qu’on saurait ouvrir', () => {
+  const ITEMS = '/api/v1/me/kernel/items';
+
+  /** Ce navigateur a ouvert avant d'avoir une clé ; un autre appareil a posé la sienne et rangé un fichier. `prove` : elle arrive ici. */
+  async function beforeItsKey() {
+    const bench = await kernelDepositBench();
+    const { gateway } = bench;
+    gateway.answer(KEYS, () => gateway.refuse(503, 'KERNEL_UNAVAILABLE'));
+    const browser = bench.browser();
+    const vault = browser.open();
+    expect(await vault.create(CODE, 'alphanumeric')).toBe('created');
+    await settled(vault);
+    await vault.leave();
+    let release = (): void => undefined;
+    const asked = lots(bench, 'POST /deposit-keys');
+    gateway.answer(KEYS, () => {
+      const request = gateway.seen.findLast(({ path }) => path === KEYS)!;
+      return new Promise((done) => { release = () => done(gateway.respond(request)); });
+    });
+    await vault.unlock(CODE);
+    await until('sa clé est demandée', () => lots(bench, 'POST /deposit-keys') > asked);
+    gateway.restore();
+    const other = bench.browser();
+    const theirs = other.open();
+    await theirs.unlock(CODE);
+    await settled(theirs);
+    await theirs.leave();
+    await deposited(other);
+    expect(gateway.items.size).toBe(1);
+    const shown = () => {
+      const { entries, unreadable } = vault.store.getState().library;
+      return [entries.DOCUMENT?.length ?? 0, unreadable.DOCUMENT?.length ?? 0, vault.library.removableDeposits('DOCUMENT').length];
+    };
+    return { gateway, vault, shown, prove: async () => { release(); await settled(vault); } };
+  }
+
+  test('sa clé se prouve après la lecture : le dossier se relit seul, et l’ajout se montre', async () => {
+    const { vault, shown, prove } = await beforeItsKey();
+    await vault.library.loadEntries('DOCUMENT');
+    expect(shown()).toEqual([0, 1, 0]);
+    await prove();
+    await until('l’ajout se montre', () => shown()[0] === 1);
+    expect(shown()).toEqual([1, 0, 0]);
+  });
+
+  test('la relecture échoue : rien ne s’efface, et on dit pourquoi', async () => {
+    const { gateway, vault, shown, prove } = await beforeItsKey();
+    await vault.library.loadEntries('DOCUMENT');
+    gateway.answer(ITEMS, () => { throw new KernelRefused({ kind: 'unreachable' }); });
+    await prove();
+    await settle(20);
+    expect(shown()).toEqual([0, 1, 1]);
+    expect(await vault.library.removeUnreadable('DOCUMENT')).toBe('offline');
+    expect(gateway.items.size).toBe(1);
+    expect(shown()).toEqual([0, 1, 1]);
+  });
+
+  test('sa clé se prouve pendant la relecture : l’ajout reste, et se montre', async () => {
+    const { gateway, vault, shown, prove } = await beforeItsKey();
+    let end = (): void => undefined;
+    const pages: string[] = [];
+    gateway.answer(ITEMS, () => {
+      const request = gateway.seen.findLast(({ path }) => path.startsWith(ITEMS))!;
+      pages.push(request.path);
+      const reply = gateway.respond(request);
+      if (pages.length > 2) return reply;
+      const page = JSON.parse(new TextDecoder().decode(reply.body)) as { data: unknown[] };
+      const body = { ...page, data: pages.length === 1 ? page.data : [], pagination: { nextCursor: pages.length === 1 ? 'suite' : null, hasMore: pages.length === 1 } };
+      const served = { ...reply, body: new TextEncoder().encode(JSON.stringify(body)) };
+      return pages.length === 1 ? served : new Promise((done) => { end = () => done(served); });
+    });
+    const removing = vault.library.removeUnreadable('DOCUMENT');
+    await until('la seconde page est demandée', () => pages.length === 2);
+    await prove();
+    end();
+    expect(await removing).toBeNull();
+    expect(gateway.items.size).toBe(1);
+    await until('l’ajout se montre', () => shown()[0] === 1);
+    expect(shown()).toEqual([1, 0, 0]);
   });
 });

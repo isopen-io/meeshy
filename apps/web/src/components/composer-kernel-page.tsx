@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
-import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
+import { kernelChatsDoor, type KernelChatsDoor, type KernelChatsPlace } from '@/lib/kernel/kernel-chats-door';
 import { exportedFile } from '@/lib/kernel/kernel-export';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
+import { shownKernelName } from '@/lib/kernel/kernel-names';
 import { linkOf } from '@/lib/kernel/kernel-kept';
 import { messageOf } from '@/lib/kernel/kernel-kept-message';
 import type { KernelEntry } from '@/lib/kernel/kernel-library';
@@ -18,11 +19,11 @@ import { ActionButton } from '@/routes/link-page-parts';
 
 import { BookmarkCell, useLiveLinks } from './kernel/kernel-bookmarks';
 import { KernelFolderDoor } from './kernel/kernel-gate';
-import { GridCell, KernelTabs, RowCell, shelfOf, ShelfProblem, Thumbnail, useFolderVisit, useKernelTab } from './kernel/kernel-home';
+import { EmptyShelf, GridCell, KernelTabs, RowCell, shelfOf, ShelfProblem, Thumbnail, useFolderVisit, useKernelTab } from './kernel/kernel-home';
 import { keptLine, KeptGroups } from './kernel/kernel-kept-list';
 import { KernelKeptReader } from './kernel/kernel-kept-reader';
 import { KernelLeftoverNotice } from './kernel/kernel-leftover-notice';
-import { CARD, INK_2, problemText, QUIET_FOCUS, TAB_NAMES, useFocusWhenLost, useKernelText } from './kernel/kernel-parts';
+import { CARD, INK_2, problemText, QUIET_FOCUS, useFocusWhenLost, useKernelText } from './kernel/kernel-parts';
 import { NextPage, useKernelWindow } from './kernel/kernel-paging';
 import { KernelThreshold, useKernelThreshold } from './kernel/kernel-threshold';
 import { KernelVaultReveal } from './kernel/kernel-vault-door';
@@ -37,6 +38,9 @@ export type KernelPageProps = {
   /** Au-dessus de la ligne de saisie : les pièces choisies et leur pourcentage y paraissent ; sinon, sur place. */
   readonly zone?: HTMLElement | null;
   readonly linkReader?: KernelLinkReader;
+  readonly chats?: KernelChatsDoor;
+  /** Ouvre la conversation d'un message gardé, le Kernel déjà refermé (#26055). */
+  readonly onOpenConversation: (place: KernelChatsPlace) => void;
   /** Quitter My Kernel : l'autre onglet. */
   readonly onExit: () => void;
 };
@@ -79,6 +83,7 @@ type Preparing = { readonly id: string; readonly fraction: number };
 
 /** Déchiffre la sélection en mémoire, puis la joint d'un seul geste : tout, ou rien et on le dit. */
 function useExport({ vault, onJoin }: Pick<KernelPageProps, 'onJoin'> & { readonly vault: KernelVault }) {
+  const text = useKernelText();
   const [preparing, setPreparing] = useState<Preparing | null>(null);
   const [problem, setProblem] = useState<KernelProblem | null>(null);
   const leaving = useRef(new AbortController());
@@ -99,7 +104,7 @@ function useExport({ vault, onJoin }: Pick<KernelPageProps, 'onJoin'> & { readon
         setProblem(read.problem);
         return false;
       }
-      sources.set(exportedFile(entry, read.blob), keyOf(entry));
+      sources.set(exportedFile(entry, read.blob, text), keyOf(entry));
     }
     setPreparing(null);
     onJoin([...sources.keys()], (file) => ({ sourceKey: sources.get(file) ?? '', memoryOnly: true }));
@@ -114,14 +119,14 @@ function useExport({ vault, onJoin }: Pick<KernelPageProps, 'onJoin'> & { readon
   return { preparing, problem, join, cancel };
 }
 
-function Pick({ vault, session, attached, zone = null, linkReader = kernelLinkReader, onJoin, onLeave }: Pick<KernelPageProps, 'session' | 'attached' | 'zone' | 'linkReader' | 'onJoin' | 'onLeave'> & { readonly vault: KernelVault }) {
+function Pick({ vault, session, attached, zone = null, linkReader = kernelLinkReader, chats = kernelChatsDoor, onJoin, onLeave, onOpenConversation }: Pick<KernelPageProps, 'session' | 'attached' | 'zone' | 'linkReader' | 'chats' | 'onJoin' | 'onLeave' | 'onOpenConversation'> & { readonly vault: KernelVault }) {
   const text = useKernelText();
   const root = useRef<HTMLDivElement>(null);
   const [chosen, setChosen] = useState<readonly KernelEntry[]>([]);
   const [readId, setReadId] = useState<string | null>(null);
   const languages = useDisplayLanguages();
   const { library, readable } = useStore(vault.store);
-  const { tab, tabs, setTab } = useKernelTab(library);
+  const { tab, tabs, setTab } = useKernelTab();
   const links = useLiveLinks(linkReader);
   const { preparing, problem, join, cancel } = useExport({ vault, onJoin });
   useFolderVisit(vault, tab);
@@ -155,7 +160,11 @@ function Pick({ vault, session, attached, zone = null, linkReader = kernelLinkRe
     const Cell = isGrid(tab) ? GridCell : RowCell;
     return <Cell key={entry.id} entry={entry} rank={rankOf(entry)} onPress={() => press(entry)} />;
   };
-  if (read !== undefined && message !== null) return <KernelKeptReader key={read.id} library={vault.library} entry={read} message={message} onClose={() => setReadId(null)} />;
+  const openConversation = (place: KernelChatsPlace): void => {
+    void vault.leave();
+    onOpenConversation(place);
+  };
+  if (read !== undefined && message !== null) return <KernelKeptReader key={read.id} library={vault.library} entry={read} message={message} chats={chats} onOpenConversation={openConversation} onClose={() => setReadId(null)} />;
   return (
     <div ref={root} tabIndex={-1} role="group" aria-label={text.say('kernel.title')} data-kernel-pick className={`grid content-start gap-3 ${QUIET_FOCUS}`}>
       <KernelTabs tab={tab} tabs={tabs} onTab={change} />
@@ -172,8 +181,8 @@ function Pick({ vault, session, attached, zone = null, linkReader = kernelLinkRe
           {entries.length === 0 && unread !== null && !isListing ? (
             <ShelfProblem vault={vault} problem={unread} />
           ) : entries.length === 0 ? (
-            <div role="status" className="grid justify-items-center py-10 text-center text-body" style={INK_2}>
-              {isListing ? <MeeshyProgressRing label={text.say(TAB_NAMES[tab])} diameter={40} tint={{ solid: 'var(--accent)' }} /> : text.say('kernel.category.empty')}
+            <div role="status" className="grid justify-items-center gap-4 py-10 text-center">
+              <EmptyShelf tab={tab} isListing={isListing} tint="var(--accent)" />
             </div>
           ) : (
             <>
@@ -196,7 +205,7 @@ function Staged({ entry, fraction }: { readonly entry: KernelEntry; readonly fra
   return (
     <li data-kernel-staged={entry.id} className="kernel-thumb relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-field" style={{ ...CARD, ...INK_2 }}>
       <Thumbnail entry={entry} />
-      <span className="sr-only">{entry.manifest.name}</span>
+      <span className="sr-only">{shownKernelName(entry.manifest, text)}</span>
       {fraction === null ? null : (
         <span className="absolute inset-0 grid place-items-center text-chip font-bold tabular-nums" style={{ backgroundColor: 'var(--color-scrim)', color: 'var(--color-on-media)' }}>
           {percent}

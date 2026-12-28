@@ -13,6 +13,7 @@ import me.meeshy.core.database.dao.SyncMetaDao
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CachePolicy
 import me.meeshy.sdk.cache.CacheResult
+import me.meeshy.sdk.identity.SurfaceIdentities
 import me.meeshy.sdk.media.MediaAdoption
 import me.meeshy.sdk.media.MediaBlobStore
 import me.meeshy.sdk.media.PendingMediaPreviewing
@@ -87,11 +88,17 @@ class MessageRepository internal constructor(
         receipts: LiveReceiptsContinuity? = null,
         /** #26580 — les octets scellés des pièces d'une bulle retirée partent avec elle. */
         blobs: MediaBlobStore? = null,
+        /** #26651 — les langues que chaque fenêtre demande : la page gardée dit pour lesquelles elle a été filtrée. */
+        languages: MessageWindowLanguages? = null,
+        /** #26651 — chaque page de messages annonce ses auteurs réduits et les complète depuis le cache de personnes. */
+        identities: SurfaceIdentities = SurfaceIdentities.None,
     ) : this(
         history = MessageHistoryReader(
             messageApi, database, messageDao, syncMetaDao, clock, fence, regime, events, erasures, TranslationLayer.of(database),
             media = AcknowledgedBubbleMedia(adoption, previews, AcknowledgedBubbleMedia.ORIGIN_PAGE),
             receipts = receipts,
+            languages = languages,
+            identities = identities,
         ),
         sends = MessageSendCoordinator(
             database, messageDao, outboxRepository, clock, regime, adoption, previews = previews, listPreviews = listPreviews, blobs = blobs,

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.KernelManifest
 import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.kept.KernelChatsAnswer
 import me.meeshy.core.kernel.kept.KernelChatsDoor
@@ -187,9 +188,9 @@ class KernelViewModel @Inject constructor(
     /** « Retirer les ajouts illisibles » d'un dossier (#25158) ; le coffre va au bout même l'écran parti. */
     suspend fun discardUnreadable(category: KernelCategory): Boolean = vault?.library?.discardUnreadable(category) ?: true
 
-    /** Envoyer sans confirmation (#23822) : les tuiles paraissent tout de suite, le contenu arrive ensuite. */
-    fun send(entries: List<KernelEntry>, decoded: Map<String, ByteArray> = emptyMap(), deliver: (KernelPickEvent) -> Unit): Job? =
-        vault?.library?.send(entries, decoded, deliver)
+    /** Envoyer sans confirmation (#23822) : les tuiles paraissent tout de suite, sous leur nom montré ; le contenu arrive ensuite. */
+    fun send(entries: List<KernelEntry>, decoded: Map<String, ByteArray>, nameOf: (KernelManifest) -> String, deliver: (KernelPickEvent) -> Unit): Job? =
+        vault?.library?.send(entries, decoded, nameOf, deliver)
 
     fun categoryEntered(category: KernelCategory) {
         vault?.categoryEntered(category)

@@ -235,11 +235,10 @@ struct PeopleDiscoveryView: View {
     }
 
     private func load(forceNetwork: Bool) async {
-        async let received: Void = requestsVM.loadReceived(forceNetwork: forceNetwork)
-        async let sent: Void = requestsVM.loadSent(forceNetwork: forceNetwork)
+        async let requests: Void = requestsVM.load(forceNetwork: forceNetwork)
         async let suggested: Void = suggestionsVM.load(forceNetwork: forceNetwork)
         async let friends: Void = friendsVM.loadFriends(forceNetwork: forceNetwork)
-        _ = await (received, sent, suggested, friends)
+        _ = await (requests, suggested, friends)
     }
 
     private func openProfile(_ suggestion: FriendSuggestion) {

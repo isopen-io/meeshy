@@ -1,9 +1,9 @@
 package me.meeshy.sdk.net
 
-import me.meeshy.sdk.model.net.AnnouncedCapabilities
 import me.meeshy.sdk.model.net.ClientCapabilities
 import me.meeshy.sdk.model.net.ClientCapability
 import me.meeshy.sdk.model.net.IdentityRefOptIn
+import me.meeshy.sdk.model.net.SurfaceIdentityRefOptIn
 import okhttp3.Interceptor
 import okhttp3.Response
 
@@ -42,9 +42,10 @@ class ClientCapabilitiesInterceptor(
         return chain.proceed(builder.build())
     }
 
-    private fun optedIn(request: okhttp3.Request): List<ClientCapability> =
-        listOfNotNull(ClientCapability.IDENTITY_REF.takeIf { request.tag(IdentityRefOptIn::class.java) != null }) +
-            request.tag(AnnouncedCapabilities::class.java)?.capabilities.orEmpty()
+    private fun optedIn(request: okhttp3.Request): List<ClientCapability> = listOfNotNull(
+        ClientCapability.IDENTITY_REF.takeIf { request.tag(IdentityRefOptIn::class.java) != null },
+        request.tag(SurfaceIdentityRefOptIn::class.java)?.capability,
+    )
 
     private companion object {
         const val CANVAS_CAPS_HEADER = "X-Canvas-Caps"

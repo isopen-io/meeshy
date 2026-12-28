@@ -140,4 +140,48 @@ class ImageVariantPickerTest {
         assertThat(ImageVariantPicker.displayWidthPx(widthDp = 124, density = 2.625f)).isEqualTo(326)
         assertThat(ImageVariantPicker.displayWidthPx(widthDp = 0, density = 3f)).isEqualTo(0)
     }
+
+    private fun shown(target: Int, originalWidth: Int? = 4000, vararg onDevice: String): String =
+        SizedImage("/orig.jpg", originalWidth, ladder, target).displayedUrl { it in onDevice }
+
+    @Test
+    fun `nothing on the device asks for the variant that covers the slot`() {
+        assertThat(shown(target = 662)).isEqualTo("/v/1080.webp")
+        assertThat(SizedImage("/orig.jpg", 4000, ladder, 662).url).isEqualTo("/v/1080.webp")
+    }
+
+    @Test
+    fun `an original already on the device is shown as is - its author never downloads it again`() {
+        assertThat(shown(target = 662, onDevice = arrayOf("/orig.jpg"))).isEqualTo("/orig.jpg")
+    }
+
+    @Test
+    fun `the elected variant wins over everything else already on the device`() {
+        assertThat(shown(target = 662, onDevice = arrayOf("/orig.jpg", "/v/1920.webp", "/v/1080.webp"))).isEqualTo("/v/1080.webp")
+    }
+
+    @Test
+    fun `a wider variant already on the device serves the slot before the original`() {
+        assertThat(shown(target = 400, onDevice = arrayOf("/orig.jpg", "/v/1920.webp", "/v/1080.webp"))).isEqualTo("/v/1080.webp")
+    }
+
+    @Test
+    fun `a variant too narrow for the slot is never stretched because it is on the device`() {
+        assertThat(shown(target = 662, onDevice = arrayOf("/v/640.webp"))).isEqualTo("/v/1080.webp")
+    }
+
+    @Test
+    fun `an image served without variants shows its original whatever the slot`() {
+        val plain = SizedImage("/orig.jpg", originalWidth = 4000, variants = emptyList(), targetWidthPx = 662)
+        assertThat(plain.url).isEqualTo("/orig.jpg")
+        assertThat(plain.displayedUrl { false }).isEqualTo("/orig.jpg")
+        assertThat(SizedImage("/orig.jpg").url).isEqualTo("/orig.jpg")
+    }
+
+    @Test
+    fun `the forms that cover a wait run from the sharpest to the narrowest and never list the original`() {
+        assertThat((ladder.shuffled() + variant(2560, "")).sharpestFirst())
+            .containsExactly("/v/1920.webp", "/v/1080.webp", "/v/640.webp").inOrder()
+        assertThat(emptyList<MeeshyImageVariant>().sharpestFirst()).isEmpty()
+    }
 }

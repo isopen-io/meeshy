@@ -13,11 +13,15 @@ import me.meeshy.sdk.call.CallSessionReader
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.ParticipantCacheRepository
 import me.meeshy.sdk.model.ApiConversation
+import me.meeshy.sdk.model.ConversationFact
+import me.meeshy.sdk.model.ConversationFacts
 import me.meeshy.sdk.model.MemberRoster
 import me.meeshy.sdk.model.PaginatedParticipant
 import me.meeshy.sdk.model.call.ActiveCallParticipant
 import me.meeshy.sdk.model.call.ActiveCallParticipantUser
 import me.meeshy.sdk.model.call.ActiveCallSession
+import me.meeshy.sdk.net.ApiError
+import me.meeshy.sdk.net.NetworkResult
 import org.junit.Test
 
 /**
@@ -118,8 +122,22 @@ class GroupCallNameResolverTest {
         assertThat(resolver.isGroupConversation("conv")).isFalse()
 
         coEvery { conversations.cachedById("unknown") } returns null
-        coEvery { conversations.getById("unknown") } throws IllegalStateException("offline")
+        coEvery { conversations.fact("unknown", ConversationFact.TYPE) } throws IllegalStateException("offline")
+        assertThat(resolver.isGroupConversation("unknown")).isFalse()
+        coEvery { conversations.fact("unknown", ConversationFact.TYPE) } returns NetworkResult.Failure(ApiError("offline"))
         assertThat(resolver.isGroupConversation("unknown")).isFalse()
         assertThat(resolver.isGroupConversation("")).isFalse()
+    }
+
+    @Test
+    fun `an uncached conversation gives its type alone, never its whole page (#26658)`() = runTest {
+        coEvery { conversations.cachedById("conv") } returns null
+        mapOf("group" to true, "direct" to false).forEach { (type, isGroup) ->
+            coEvery { conversations.fact("conv", ConversationFact.TYPE) } returns
+                NetworkResult.Success(ConversationFacts(type, null, null, null, served = setOf(ConversationFact.TYPE)))
+            assertThat(resolver.isGroupConversation("conv")).isEqualTo(isGroup)
+        }
+
+        coVerify(exactly = 0) { conversations.getById(any()) }
     }
 }

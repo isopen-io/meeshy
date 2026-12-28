@@ -20,14 +20,13 @@ import XCTest
 final class ScrollMotionGeneralizationTests: XCTestCase {
 
     private func viewSource(_ name: String) throws -> String {
-        try String(
-            contentsOf: URL(fileURLWithPath: #filePath)
+        try AppSourceGuard.slimmedText(
+            at: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent()   // Views/
                 .deletingLastPathComponent()   // Unit/
                 .deletingLastPathComponent()   // MeeshyTests/
                 .deletingLastPathComponent()   // ios/
-                .appendingPathComponent("Meeshy/Features/Main/Views/\(name)"),
-            encoding: .utf8
+                .appendingPathComponent("Meeshy/Features/Main/Views/\(name)")
         )
     }
 

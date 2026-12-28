@@ -568,8 +568,6 @@ const PENDING_CLIENT_ENTRIES = {
   // La table des combinaisons des packs de stickers publiés (#22861) : la passerelle la sert d'abord ; le fil du web
   // la lira à côté de `combinations.json` pour afficher la fusion d'un pack de créateur.
   'stickerCombinations.root': { issue: 22861, reason: 'table des combinaisons des packs publiés, servie avant sa lecture par le fil du web' },
-  // La clé KLIPY de la plateforme (#22989) : l'onglet GIF du web la lira pour chercher chez KLIPY (#22997).
-  'integrations.root': { issue: 22997, reason: 'GET /integrations — la clé KLIPY avec laquelle l\'onglet GIF cherche chez KLIPY' },
   // Le jeton d'Activité en direct d'un partage de position (#19463, chantier #18857) : l'iPhone qui affiche
   // « Léo partage sa position » le confie à la passerelle, qui clôt l'Activité si le partage finit avant son terme.
   'me.liveActivityTokens': { issue: 19463, reason: 'POST /me/live-activity-tokens — l\'Activité en direct close par la passerelle à la fin du partage' },
@@ -696,7 +694,7 @@ const PENDING_CLIENT_ENTRIES = {
 // 264 -> 265 (#26318) : `attachments.byAttachmentIdTranslate` perd son appelant web : la voix se demande par
 // `/translation-requests`. La route reste servie aux versions déjà ouvertes et aux applications installées.
 // 265 -> 264 (#23089) : `attachments.search` a son appelant web, l'onglet « Meeshy » du (+) d'une conversation.
-const BASELINE_DEAD_ENTRIES = 264;
+const BASELINE_DEAD_ENTRIES = 263;
 
 export const readWorld = (root) => {
   const groupFiles = readdirSync(join(root, GROUPS_DIR)).filter((name) => name.endsWith('.ts')).sort();

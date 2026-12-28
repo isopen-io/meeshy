@@ -3,7 +3,6 @@ import type { QueryClient } from '@tanstack/react-query';
 import * as socialEndpoints from '@meeshy/shared/api/endpoints/social';
 
 import { holdViewerPoints } from '@/lib/feed/viewer-points';
-import type { IdentityRefPort } from '@/lib/people/identity-ref-read';
 
 import { unwrap } from './client';
 import type { DataSource } from './config';
@@ -12,13 +11,14 @@ import {
   CANVAS_CAPS_HEADERS,
   flattenFeedPages,
   nextFeedCursor,
+  requestPublications,
   type FeedPage,
   type FeedPageParam,
   type FeedPost,
+  type IdentityRefDeps,
 } from './feed-pages';
 import { rereadsPostsHead } from './head-reread';
-import type { ApiResult, HttpTransport } from './http';
-import { readSurface } from './surface-identity-refs';
+import type { ApiResult } from './http';
 
 /**
  * LE PORT DU FIL DES PUBLICATIONS (#5893) — `source` résolue ICI, jamais
@@ -39,7 +39,7 @@ export { FEED_QUERY_KEY };
  * (§ 3.1 de la spécification). */
 export const FEED_PAGE_SIZE = 20;
 
-export type FeedDeps = { readonly source: DataSource; readonly transport: HttpTransport; readonly identityRefs?: IdentityRefPort };
+export type FeedDeps = IdentityRefDeps & { readonly source: DataSource };
 
 /**
  * La forme BRUTE de `pagination` sur CETTE route — `CursorPaginationAvecForme`
@@ -69,7 +69,7 @@ export async function loadFeedPage(
     limit: String(FEED_PAGE_SIZE),
     ...(params.cursor !== undefined ? { cursor: params.cursor } : {}),
   });
-  const result = await readSurface<readonly FeedPost[]>(params, 'feed', {
+  const result = await requestPublications<FeedPost>(params, {
     method: 'GET',
     path: `${socialEndpoints.posts}?${query.toString()}`,
     headers: CANVAS_CAPS_HEADERS,

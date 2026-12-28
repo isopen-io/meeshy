@@ -1,6 +1,7 @@
 package me.meeshy.sdk.translation
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -64,6 +65,9 @@ class TranslationRequestCenter(
     /** Les contenus à envoyer, par compte et par langue. Seul [scope] y touche. */
     private val gathered = LinkedHashMap<Pair<String?, String>, List<TranslationRequest.Target>>()
 
+    /** Ce qui est en route vers le serveur, par compte : un retour pendant l'envoi ne le renvoie pas. Seul [scope] y touche. */
+    private val leaving = mutableSetOf<Pair<String?, String>>()
+
     private val mutableLedger = MutableStateFlow(TranslationRequestLedger())
     val ledger: StateFlow<TranslationRequestLedger> = mutableLedger.asStateFlow()
 
@@ -85,6 +89,10 @@ class TranslationRequestCenter(
     @Volatile
     private var account: String? = null
     private var lastSyncMillis: Long? = null
+
+    /** L'attente en cours après un frein : une seule, quel que soit le nombre de demandes freinées. */
+    @Volatile
+    private var throttled: Job? = null
 
     @Volatile
     private var isForeground = false
@@ -171,17 +179,55 @@ class TranslationRequestCenter(
         if (account == owner) send(targets, language)
     }
 
-    private suspend fun send(targets: List<TranslationRequest.Target>, language: String) {
+    /** Envoie ce qui attend encore, et rien de ce qu'un autre retour a déjà fait partir. `true` : le serveur a freiné la suite. */
+    private suspend fun send(targets: List<TranslationRequest.Target>, language: String): Boolean {
         val owner = account
-        val outcomes = service.askTogether(targets, language)
-        targets.zip(outcomes).forEach { (target, outcome) ->
-            if (account != owner) return
+        val waiting = targets.map { TranslationRequestLedger.keyOf(it, language) to it }
+            .filter { (key, _) -> (owner to key) !in leaving && ledger.value.entries[key]?.isToSend == true }
+        if (waiting.isEmpty()) return false
+        val departures = waiting.map { (key, _) -> owner to key }.toSet()
+        leaving += departures
+        val outcomes = try {
+            service.askTogether(waiting.map { it.second }, language)
+        } finally {
+            leaving -= departures
+        }
+        waiting.zip(outcomes).forEach { (sent, outcome) ->
+            if (account != owner) return false
             when (outcome) {
                 is TranslationAskOutcome.Served -> adopt(outcome.request)
-                is TranslationAskOutcome.Refused -> settle(TranslationRequestLedger.keyOf(target, language), outcome.failure)
+                is TranslationAskOutcome.Refused -> settle(sent.first, outcome.failure)
+                TranslationAskOutcome.Throttled -> resendAfterThrottle()
                 // Sans réponse du serveur, la demande reste « à envoyer » et repart au prochain retour.
                 TranslationAskOutcome.NoAnswer -> Unit
             }
+        }
+        return outcomes.any { it == TranslationAskOutcome.Throttled }
+    }
+
+    /**
+     * Ce qui attend part ensemble, une suite par langue. Le frein vaut pour tout le compte : au premier, le reste attend la
+     * même minute au lieu d'être refusé à son tour. Rien ne part au nom du compte suivant.
+     */
+    private suspend fun sendUnsent() {
+        val owner = account
+        val suites = ledger.value.unsent.groupBy({ it.request.targetLanguage }, { it.request.target })
+        for ((language, targets) in suites) {
+            if (account != owner || send(targets, language)) return
+        }
+    }
+
+    /**
+     * Un frein n'a pas d'autre déclencheur que le temps : ni le réseau ni l'app ne sont partis. Une demande restée sans
+     * réponse trop longtemps finit par se dire échouée ([sync]). Jumeau de `resendAfterThrottle` sur iOS (#26658).
+     */
+    private fun resendAfterThrottle() {
+        if (throttled != null) return
+        throttled = scope.launch {
+            delay(THROTTLE_WINDOW_MILLIS)
+            throttled = null
+            lastSyncMillis = null
+            sync()
         }
     }
 
@@ -248,7 +294,8 @@ class TranslationRequestCenter(
         lastSyncMillis = now
         val owner = account
         relaySilentDevices()
-        ledger.value.unsent.groupBy { it.request.targetLanguage }.forEach { (language, waiting) -> send(waiting.map { it.request.target }, language) }
+        sendUnsent()
+        if (account != owner) return
         if (ledger.value.isAwaitingServer) {
             val served = service.mine()
             if (account != owner) return
@@ -318,6 +365,8 @@ class TranslationRequestCenter(
     override suspend fun clear() {
         val owner = account
         account = null
+        throttled?.cancel()
+        throttled = null
         storage.withLock { owner?.let { store.save(keyOf(it), EMPTY, nowMillis()) } }
         lastSyncMillis = null
         mutableLedger.update { TranslationRequestLedger() }
@@ -330,6 +379,9 @@ class TranslationRequestCenter(
         const val DEVICE_SILENCE_MILLIS: Long = 45_000
         const val SYNC_INTERVAL_MILLIS: Long = 15_000
         const val GATHER_MILLIS: Long = 40
+
+        /** La passerelle compte ces demandes à la minute. */
+        const val THROTTLE_WINDOW_MILLIS: Long = 60_000
         private const val EMPTY = "{}"
 
         fun keyOf(account: String): String = "translation-requests:$account"

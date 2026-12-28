@@ -165,8 +165,6 @@ export type ApiSuccess<T> = {
    * que ni `data` ni `pagination` ne portent.
    */
   readonly status?: number;
-  /** Le validateur servi, pour l'appelant qui revalide lui-même (`messages-conditional.ts`, #26651). */
-  readonly etag?: string;
   /** Le compte de non-lus que `GET /notifications` sert à côté de sa page (#26645). */
   readonly unreadCount?: number;
   readonly pagination?: PaginationMeta;
@@ -242,6 +240,8 @@ export type HttpRequest = {
   readonly priority?: RequestPriority;
   /** Transmis à `fetch` : `'no-store'` pour une lecture qui ne laisse aucune copie, ni au navigateur ni au service worker (#26059). */
   readonly cache?: RequestCache;
+  /** Les en-têtes d'un SUCCÈS, remis juste avant lui : une lecture qui tient elle-même son validateur y prend l'`ETag` (`live-receipts.ts`, #26651). */
+  readonly onHeaders?: (headers: Headers) => void;
   /**
    * LES OCTETS PARTIS d'un corps `FormData` (#25141) — `fetch` ne rend aucune
    * progression d'envoi : un appel qui la demande part par `XMLHttpRequest`
@@ -391,11 +391,6 @@ function servedMetaOf(meta: unknown, headers: Headers): { readonly meta?: Readon
   return served === undefined ? {} : { meta: served };
 }
 
-const etagOf = (headers: Headers): { readonly etag?: string } => {
-  const etag = headers.get('ETag') ?? '';
-  return etag === '' ? {} : { etag };
-};
-
 /** Le délai demandé, en secondes : le corps le dit, sinon l'en-tête, que la passerelle pose en secondes et expose (#26642). */
 function retryAfterOf(envelope: Readonly<Record<string, unknown>>, headers: Headers): { readonly retryAfter?: number } {
   if (typeof envelope.retryAfter === 'number') return { retryAfter: envelope.retryAfter };
@@ -424,16 +419,16 @@ function retryAfterOf(envelope: Readonly<Record<string, unknown>>, headers: Head
  * `SignupViewModel.applyRejection` (iOS) : « le premier message qui vise un
  * champ gagne ».
  */
-/** Les pseudos de rechange, étalés à la racine par `sendError` comme `field`. */
-function suggestionsOf(envelope: Record<string, unknown>): readonly string[] {
-  const brut = envelope.suggestions;
-  if (!Array.isArray(brut)) return [];
-  return brut.filter((valeur): valeur is string => typeof valeur === 'string');
-}
-
-function rootIdsOf(envelope: Record<string, unknown>, key: 'withoutDeviceUserIds' | 'mediaIds'): readonly string[] | undefined {
+/** Une liste de chaînes étalée à la racine par `sendError` comme `field` : identifiants, ou pseudos de rechange. */
+function rootStringsOf(envelope: Record<string, unknown>, key: 'withoutDeviceUserIds' | 'mediaIds' | 'suggestions'): readonly string[] | undefined {
   const brut = envelope[key];
   return Array.isArray(brut) ? brut.filter((valeur): valeur is string => typeof valeur === 'string') : undefined;
+}
+
+/** Un texte étalé à la racine d'un refus ; vide, il est absent. */
+function rootTextOf<K extends 'resetAt' | 'lockedUntil' | 'reason'>(envelope: Record<string, unknown>, key: K): { readonly [key in K]?: string } {
+  const text = envelope[key];
+  return typeof text === 'string' && text !== '' ? ({ [key]: text } as { readonly [key in K]: string }) : {};
 }
 
 function fieldOf(envelope: Record<string, unknown>): string | undefined {
@@ -607,11 +602,11 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
     if (deletedAccount !== null) options.onAccountDeleted?.(deletedAccount);
 
     if (envelope.success === true) {
+      req.onHeaders?.(response.headers);
       return {
         ok: true,
         data: envelope.data as T,
         status: response.status,
-        ...etagOf(response.headers),
         ...(envelope.pagination !== undefined ? { pagination: envelope.pagination as PaginationMeta } : {}),
         ...(envelope.cursorPagination !== undefined
           ? { cursorPagination: envelope.cursorPagination as CursorPaginationMeta }
@@ -629,8 +624,9 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
     if (guestEnd !== null) options.onGuestAccessEnded?.(guestEnd);
 
     const field = fieldOf(envelope);
-    const withoutDeviceUserIds = rootIdsOf(envelope, 'withoutDeviceUserIds');
-    const mediaIds = rootIdsOf(envelope, 'mediaIds');
+    const withoutDeviceUserIds = rootStringsOf(envelope, 'withoutDeviceUserIds');
+    const mediaIds = rootStringsOf(envelope, 'mediaIds');
+    const suggestions = rootStringsOf(envelope, 'suggestions');
     return {
       ok: false,
       status,
@@ -639,16 +635,16 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
       ...(field !== undefined ? { field } : {}),
       ...retryAfterOf(envelope, response.headers),
       ...(Number.isInteger(envelope.limit) && (envelope.limit as number) > 0 ? { limit: envelope.limit as number } : {}),
-      ...(typeof envelope.resetAt === 'string' && envelope.resetAt !== '' ? { resetAt: envelope.resetAt } : {}),
-      ...(typeof envelope.lockedUntil === 'string' && envelope.lockedUntil !== '' ? { lockedUntil: envelope.lockedUntil } : {}),
-      ...(suggestionsOf(envelope).length > 0 ? { suggestions: suggestionsOf(envelope) } : {}),
+      ...rootTextOf(envelope, 'resetAt'),
+      ...rootTextOf(envelope, 'lockedUntil'),
+      ...(suggestions === undefined || suggestions.length === 0 ? {} : { suggestions }),
       ...(typeof envelope.suggestedNickname === 'string' && envelope.suggestedNickname.trim() !== ''
         ? { suggestedNickname: envelope.suggestedNickname }
         : {}),
       ...(envelope.emailOwner !== undefined && envelope.emailOwner !== null ? { emailOwner: envelope.emailOwner } : {}),
       ...(withoutDeviceUserIds === undefined ? {} : { withoutDeviceUserIds }),
       ...(mediaIds === undefined ? {} : { mediaIds }),
-      ...(typeof envelope.reason === 'string' && envelope.reason !== '' ? { reason: envelope.reason } : {}),
+      ...rootTextOf(envelope, 'reason'),
     };
   }
 

@@ -221,7 +221,7 @@ class ConversationCacheSourceDeltaMergeTest {
         var rattrapages = 0
         override val windowSize = 20
         override suspend fun expect(since: Long) = this
-        override suspend fun adopt(windows: Map<String, SyncThreadWindow>) { adopted += windows.keys }
+        override suspend fun adopt(windows: Map<String, SyncThreadWindow>, languages: String?) { adopted += windows.keys }
         override fun caughtUp() { rattrapages += 1 }
     }
 

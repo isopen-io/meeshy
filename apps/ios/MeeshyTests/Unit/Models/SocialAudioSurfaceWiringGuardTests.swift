@@ -32,7 +32,9 @@ final class SocialAudioSurfaceWiringGuardTests: XCTestCase {
             .deletingLastPathComponent()   // Unit
             .deletingLastPathComponent()   // MeeshyTests
             .deletingLastPathComponent()   // apps/ios
-        let companions = relativePath == Self.files[.reel] ? Self.reelPlayerCompanions : []
+        let pageCompanions = relativePath == Self.files[.audioFullscreen]
+            ? ["Meeshy/Features/Main/Views/AudioFullscreenPage+Actions.swift"] : []
+        let companions = relativePath == Self.files[.reel] ? Self.reelPlayerCompanions : pageCompanions
         return try ([relativePath] + companions)
             .map { try String(contentsOf: root.appendingPathComponent($0), encoding: .utf8) }
             .joined(separator: "\n")

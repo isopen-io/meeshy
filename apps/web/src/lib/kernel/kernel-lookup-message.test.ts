@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'bun:test';
-import { KERNEL_LIMITS, type KernelKeptMessageBody } from '@meeshy/shared/types/kernel-kept';
+import { KERNEL_LIMITS, readKernelKept, type KernelKeptMessageBody } from '@meeshy/shared/types/kernel-kept';
 
 import type { FakeKernelGateway } from '@/test-support/fake-kernel-gateway';
-import { CODE, kernelBench, secretFile } from '@/test-support/kernel-bench';
+import { CODE, kernelBench, secretFile, until } from '@/test-support/kernel-bench';
 import { kernelDepositBench, settled } from '@/test-support/kernel-deposit-bench';
 import { keptMessage } from '@/test-support/kernel-kept-bench';
 import { frozenMessage, MESSAGE_TEXT } from '@/test-support/kernel-kept-parcel';
 
 import { utf8, type Bytes } from './bytes';
-import { openManifestText, sealManifest } from './kernel-crypto';
-import { kernelMessage, type KernelIncoming } from './kernel-incoming';
+import { createKernelAdding } from './kernel-adding';
+import { openManifestText, sealManifest, sealText } from './kernel-crypto';
+import { isHeld, kernelMessage, type KernelIncoming } from './kernel-incoming';
 import { messageOf } from './kernel-kept-message';
 import { identified } from './kernel-lookup';
 import { decodeManifest, encodeManifest, type KernelManifest } from './kernel-manifest';
@@ -19,6 +20,7 @@ import type { KernelVault } from './kernel-vault';
 const ITEMS = '/api/v1/me/kernel/items';
 const ALREADY = { kept: true, already: true } as const;
 const KEPT = { kept: true } as const;
+const SESSION_MS = 15 * 60_000;
 
 /** Le même message, tel qu'il se lit aujourd'hui ; `body` : ce qui a changé depuis. */
 const held = (body: Partial<KernelKeptMessageBody> = {}): KernelIncoming => frozenMessage(body).incoming;
@@ -96,6 +98,34 @@ describe('un message déjà gardé ne se garde pas une seconde fois (#26055, #26
     expect(gateway.items.size).toBe(2);
   });
 
+  test('une ligne que tous les appareils ne lisent pas pareil ne dit pas « déjà » : le vrai se range à côté', async () => {
+    const { vault, gateway } = await opened();
+    const first = held();
+    const dek = keyOf(first);
+    await vault.library.add(first);
+    const row = rowOf(gateway, first);
+    const twice = (await sealedIn(gateway, first, dek)).replace('{', '{"name":"kept",');
+    expect(readKernelKept(twice, 1)).toMatchObject({ state: 'ok', body: { ref: { messageId: 'm-1' } } });
+    gateway.items.set(row.id, { ...row, json: { ...row.json, encryptedManifest: await sealText(utf8(twice), dek, 'manifest:v1') } });
+    expect(await vault.library.add(held())).toEqual(KEPT);
+    expect(gateway.items.size).toBe(2);
+  });
+
+  test('d’un gros message, la dernière part manque : le vrai se range à côté', async () => {
+    const { vault, gateway } = await opened();
+    const big = (): KernelIncoming => {
+      const parcel = held().message;
+      if (parcel === undefined) throw new Error('attendu');
+      return kernelMessage(parcel, new Blob([new Uint8Array(KERNEL_LIMITS.plainPartBytes + 4096)]));
+    };
+    const first = big();
+    await vault.library.add(first);
+    rowOf(gateway, first).parts.delete(1);
+    expect(await vault.library.add(big())).toEqual(KEPT);
+    expect(gateway.items.size).toBe(2);
+    expect(await vault.library.add(big())).toEqual(ALREADY);
+  }, 30_000);
+
   test('sa réponse perdue, le même essai ne se trouve pas lui-même', async () => {
     const { vault, gateway } = await opened();
     const incoming = held();
@@ -122,6 +152,93 @@ describe('un message déjà gardé ne se garde pas une seconde fois (#26055, #26
     refuse('gone');
     expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'kept:gone' });
     expect(gateway.items.size).toBe(1);
+  });
+
+  /** Coupé pendant ses parts, puis gardé par un autre appareil : la reprise trouve ce jumeau. */
+  async function resumed() {
+    const { vault, another: device, gateway, advance } = await opened();
+    const { incoming, refuse } = frozenMessage();
+    gateway.answer(ITEMS, () => {
+      const request = gateway.seen.at(-1)!;
+      const reply = gateway.respond(request);
+      if (request.method === 'POST') gateway.answer(`${ITEMS}/${String([...gateway.items.keys()].at(-1))}/parts/0`, () => gateway.refuse(500, 'INTERNAL_ERROR'));
+      return reply;
+    });
+    expect(await vault.library.add(incoming)).toMatchObject({ kept: false });
+    gateway.restore();
+    const second = device();
+    await second.unlock(CODE);
+    expect(await second.library.add(held())).toEqual(KEPT);
+    const states = () => [...gateway.items.values()].map(({ state }) => state);
+    expect(states()).toEqual(['PENDING', 'COMMITTED']);
+    /** La session du Kernel échoit pendant que la dernière part du jumeau se relit. */
+    const expireOnReread = (): void => {
+      const [twin] = [...gateway.items.values()].filter(({ state }) => state === 'COMMITTED');
+      const path = `${ITEMS}/${String(twin?.id)}/parts/0`;
+      gateway.answer(path, () => {
+        const reply = gateway.respond(gateway.seen.at(-1)!);
+        gateway.restore();
+        advance(SESSION_MS);
+        return reply;
+      });
+    };
+    return { vault, gateway, incoming, refuse, states, expireOnReread };
+  }
+
+  test('repris, il est déjà là : la ligne commencée s’en va', async () => {
+    const { vault, incoming, states } = await resumed();
+    expect(await vault.library.add(incoming)).toEqual(ALREADY);
+    expect(states()).toEqual(['COMMITTED']);
+  });
+
+  test('repris alors qu’il ne se garde plus : le portillon le dit, même s’il est déjà là, et la ligne commencée s’en va', async () => {
+    const { vault, incoming, refuse, states } = await resumed();
+    refuse('gone');
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'kept:gone' });
+    expect(states()).toEqual(['COMMITTED']);
+  });
+
+  test('la session échoit pendant que le jumeau se relit : le Kernel se dit fermé, et l’élément reste entier', async () => {
+    const { vault, incoming, states, expireOnReread } = await resumed();
+    expireOnReread();
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'locked' });
+    expect([isHeld(incoming), states()]).toEqual([true, ['PENDING', 'COMMITTED']]);
+  });
+
+  test('dans la file, il se remet alors à attendre, et repart quand le Kernel se rouvre', async () => {
+    const { vault, incoming, states, expireOnReread } = await resumed();
+    const queue = createKernelAdding(() => vault, () => 'lea');
+    expireOnReread();
+    queue.add([incoming], 'lea');
+    await until('la session échue ferme le Kernel', () => !vault.mayKeep('KEPT'));
+    await until('l’élément attend de nouveau', () => queue.store.getState()[0]?.state.kind === 'waiting');
+    expect(await vault.unlock(CODE)).toEqual({ kind: 'opened' });
+    await queue.run();
+    expect([queue.endOf(incoming), queue.store.getState(), states()]).toEqual(['already', [], ['COMMITTED']]);
+  });
+
+  test('la ligne commencée ne part pas : il est déjà là quand même', async () => {
+    const { vault, gateway, incoming, states } = await resumed();
+    const [begun] = [...gateway.items.keys()];
+    gateway.answer(`${ITEMS}/${String(begun)}`, () => gateway.refuse(500, 'INTERNAL_ERROR'));
+    expect(await vault.library.add(incoming)).toEqual(ALREADY);
+    expect(states()).toEqual(['PENDING', 'COMMITTED']);
+  });
+
+  test('sa ligne commencée n’a pas dit son identifiant : le portillon se relit quand même', async () => {
+    const { vault, another: device, gateway } = await opened();
+    const { incoming, refuse } = frozenMessage();
+    gateway.answer(ITEMS, () => {
+      const reply = gateway.respond(gateway.seen.at(-1)!);
+      return gateway.seen.at(-1)?.method === 'POST' ? Promise.reject(new KernelRefused({ kind: 'unreachable' })) : reply;
+    });
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'offline' });
+    gateway.restore();
+    const second = device();
+    await second.unlock(CODE);
+    await second.library.add(held());
+    refuse('gone');
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'kept:gone' });
   });
 });
 

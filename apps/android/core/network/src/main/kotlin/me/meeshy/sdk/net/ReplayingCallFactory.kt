@@ -31,7 +31,7 @@ private object BackgroundCatchUp {
 }
 
 /**
- * Exécute [block] sans qu'aucune de ses requêtes ne soit rejouée sur un 429 ou un 503 (#26657) : un rattrapage de fond
+ * Exécute [block] sans qu'aucune de ses requêtes ne soit rejouée (#26657) : un rattrapage de fond
  * laisse son déclencheur (reconnexion, retour au premier plan, passe suivante) le relancer. Ses lectures passent par une file
  * étroite ([BackgroundCall]) : elles ne prennent jamais les créneaux d'une lecture d'écran.
  */
@@ -57,9 +57,10 @@ public fun interface ReplayPause {
 }
 
 /**
- * **Le rejeu d'un 429 / 503 vit AUTOUR de l'appel Retrofit, jamais dedans** (#26657). Un appel refusé est TERMINÉ : son fil
- * et son créneau du répartiteur sont rendus, l'attente de [RetryDecision] ne tient aucun fil, et annuler la coroutine
- * appelante la réveille aussitôt. Un intercepteur, lui, dormait jusqu'à 90 s dans le fil de l'appel.
+ * **Le rejeu (429, 503, et 502 / 504 d'une lecture) vit AUTOUR de l'appel Retrofit, jamais dedans** (#26657). Un appel
+ * refusé est TERMINÉ : son fil et son créneau du répartiteur sont rendus, l'attente de [RetryDecision] ne tient aucun
+ * fil, et annuler la coroutine appelante la réveille aussitôt. Un intercepteur, lui, dormait jusqu'à 90 s dans le fil de
+ * l'appel.
  *
  * N'y passent que les appels asynchrones de Retrofit : la poignée de main de la socket, qui prend le client nu, a sa propre
  * échelle. Jamais rejoués : une route dont la politique est « jamais » (`/signal/…`), une méthode [NeverRetried], un
@@ -91,12 +92,14 @@ public class ReplayingCallFactory(
     private fun Request.mayBeReplayed(): Boolean =
         !isNeverRetried() && routePolicy().retryPolicy == EndpointRetryPolicy.STANDARD && body?.isOneShot() != true
 
-    private fun delayBeforeReplay(response: Response, attempt: Int): Long? {
-        if (response.code !in RetryDecision.RETRYABLE_STATUS_CODES) return null
-        val code = refusalCodeOf(response)
-        holds.note(response) { code }
-        if (!RetryDecision.shouldRetry(response.code, attempt, EndpointRetryPolicy.STANDARD, code)) return null
-        return RetryDecision.delayMillis(response.code, attempt, response.header("Retry-After"), clock(), jitter(), code)
+    private fun Request.isRead(): Boolean = method == "GET" || method == "HEAD"
+
+    private fun delayBeforeReplay(response: Response, attempt: Int, isRead: Boolean): Long? {
+        if (!RetryDecision.isRetryable(response.code, isRead)) return null
+        val refusalCode = refusalCodeOf(response)
+        holds.note(response) { refusalCode }
+        if (!RetryDecision.shouldRetry(response.code, attempt, EndpointRetryPolicy.STANDARD, refusalCode, isRead)) return null
+        return RetryDecision.delayMillis(response.code, attempt, response.header("Retry-After"), clock(), jitter(), refusalCode)
     }
 
     private inner class ReplayingCall(private val request: Request) : Call {
@@ -163,7 +166,7 @@ public class ReplayingCallFactory(
             override fun onFailure(call: Call, e: IOException) = callback.onFailure(this@ReplayingCall, e)
 
             override fun onResponse(call: Call, response: Response) {
-                val delayMillis = delayBeforeReplay(response, synchronized(lock) { replays })
+                val delayMillis = delayBeforeReplay(response, synchronized(lock) { replays }, request.isRead())
                     ?: return callback.onResponse(this@ReplayingCall, response)
                 response.close()
                 replayLater(delayMillis, callback)

@@ -4,6 +4,8 @@ import type { PollViewerResults } from '@meeshy/shared/types/poll';
 
 import type { Message } from '@/lib/api/types';
 
+import vectors from '../../../../../packages/shared/fixtures/kernel-kept-links.vectors.json';
+
 import { composeKept } from './kernel-kept-compose';
 import { previewOf } from './kernel-kept-preview';
 import type { KernelKeptSource } from './kernel-kept-source';
@@ -140,6 +142,39 @@ describe('les pièces', () => {
       { role: 'original', mimeType: 'application/pdf', name: 'devis.pdf' },
     ]);
     expect(media.map(({ id }) => id)).toEqual(['plage', 'devis']);
+  });
+
+  test('un lien suivi redevient l’adresse d’origine dans les mots d’une pièce aussi', () => {
+    const { links, pieces } = vectors.tracked;
+    const vector = (field: string) => {
+      const found = pieces.find((candidate) => candidate.field === field);
+      if (found === undefined) throw new Error(`aucun vecteur pour ${field}`);
+      return { ...found, en: found.translated ?? '', enExpected: found.expectedTranslated ?? '' };
+    };
+    const [title, caption, alt, transcript] = [vector('title'), vector('caption'), vector('alt'), vector('transcript')];
+    const file = attachment('voix', {
+      title: title.text,
+      caption: caption.text,
+      alt: alt.text,
+      altLanguage: 'fr',
+      altTranslations: { en: { text: alt.en } },
+      transcription: { type: 'audio', text: transcript.text, language: 'fr' },
+      translations: { en: { type: 'audio', transcription: transcript.en, url: '/files/voix-en' } },
+    });
+
+    const [kept] = body({ originalLanguage: 'fr', trackingLinks: links, attachments: [file] }).pieces ?? [];
+
+    const spoken = ({ expected, enExpected }: { readonly expected: string; readonly enExpected: string }) => ({
+      text: expected,
+      language: 'fr',
+      translations: [{ language: 'en', text: enExpected }],
+    });
+    expect(kept).toMatchObject({
+      title: title.expected,
+      caption: { text: caption.expected, language: 'fr' },
+      alt: spoken(alt),
+      transcript: spoken(transcript),
+    });
   });
 
   test('un vocal garde sa transcription et ses traductions', () => {

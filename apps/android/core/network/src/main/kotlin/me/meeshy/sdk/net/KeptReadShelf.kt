@@ -1,7 +1,19 @@
 package me.meeshy.sdk.net
 
-/** Un corps servi et le validateur qui le désigne : l'un ne sert à rien sans l'autre, ils se rangent ensemble. */
-class KeptBody(val etag: String, val type: String?, val bytes: ByteArray)
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * Un corps servi et le validateur qui le désigne : l'un ne sert à rien sans l'autre, ils se rangent ensemble. [pageId] : pour
+ * une page de fil, l'identifiant sous lequel elle a été servie.
+ */
+class KeptBody(val etag: String, val type: String?, val bytes: ByteArray, val pageId: String? = null) {
+
+    /** Le même corps sous l'identifiant de la lecture qui vient de le confirmer. */
+    internal fun bytesNamed(served: String?): ByteArray =
+        if (served == null || pageId == null) bytes else bytes.decodeToString().replace(named(pageId), named(served)).encodeToByteArray()
+
+    private fun named(id: String): String = "\"feedRequestId\":" + JsonPrimitive(id)
+}
 
 /**
  * Ce que [KeptReadInterceptor] retrouve après un redémarrage (#26655) : les corps gardés, par compte, sous une forme qui ne se

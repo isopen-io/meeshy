@@ -140,7 +140,7 @@ internal fun builtInContributors(
         it.addInterceptor(EndpointPolicyInterceptor())
     },
     HttpClientContributor.of("proactive-refresh", HttpPriority.PROACTIVE_REFRESH) {
-        it.addInterceptor(ProactiveRefreshInterceptor(tokenStore, refresher))
+        it.addInterceptor(ProactiveRefreshInterceptor(refresher))
     },
     HttpClientContributor.of("auth", HttpPriority.AUTH) { it.addInterceptor(AuthInterceptor(tokenStore, transition, visitorKey)) },
     // Annonce ce que ce binaire sait LIRE. Ne se pose qu'apres que la lecture v3 existe :

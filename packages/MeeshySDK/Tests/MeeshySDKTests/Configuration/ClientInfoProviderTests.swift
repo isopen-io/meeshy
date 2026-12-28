@@ -215,12 +215,13 @@ final class ClientInfoProviderTests: XCTestCase {
         XCTAssertEqual(headers["X-Meeshy-Capabilities"]?.split(separator: ",").filter { $0 == "identity-ref" }.count, 1)
     }
 
-    /// #26651 — hors de la lecture qui tient les accusés, un 304 qui les tait figerait les coches.
-    func test_liveReceipts_isAnnouncedOnlyByTheReadThatCarriesIt() async {
-        XCTAssertFalse(ClientCapabilities.announced.contains(.liveReceipts))
-        await ClientCapabilities.announcing(.liveReceipts) {
-            XCTAssertTrue(ClientCapabilities.announced.contains(.liveReceipts))
-        }
+    /// #26651 — sous `live-receipts`, la passerelle valide sans les accusés : seule la lecture qui sait les garder l'annonce.
+    func test_buildHeaders_liveReceipts_isAnnouncedOnlyByTheReadThatCarriesIt() async {
+        let elsewhere = await ClientInfoProvider.shared.buildHeaders()
+        let carried = await ClientCapabilities.announcing(.liveReceipts) { await ClientInfoProvider.shared.buildHeaders() }
+
+        XCTAssertFalse(elsewhere["X-Meeshy-Capabilities"]?.split(separator: ",").contains("live-receipts") ?? true)
+        XCTAssertTrue(carried["X-Meeshy-Capabilities"]?.split(separator: ",").contains("live-receipts") ?? false)
     }
 
     func test_setEnabled_binaryCapability_isIgnored() {

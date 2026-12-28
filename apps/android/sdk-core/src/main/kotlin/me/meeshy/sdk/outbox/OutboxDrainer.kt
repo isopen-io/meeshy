@@ -1,5 +1,8 @@
 package me.meeshy.sdk.outbox
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import me.meeshy.core.database.entity.OutboxEntity
 import me.meeshy.sdk.media.KernelPieceRetry
 import me.meeshy.sdk.media.MediaLocationRefusal
@@ -251,14 +254,22 @@ public class OutboxDrainer(
         )
     }
 
-    /** One row: reserved, sent, its outcome written while the pass still holds it, then settled when it gave up. */
+    /**
+     * One row: reserved, sent, its outcome written while the pass still holds it, then settled when it gave up. A pass cut in
+     * between — the worker replaced or stopped, the network lost — gives the row back before it lets it go (#26656).
+     */
     private suspend fun deliver(ticket: AccountTicket?, sender: MutationSender, kind: OutboxKind, row: OutboxEntity): Step {
         val step = outbox.sendingLive(row.cmid) {
-            when (val sent = sendUnder(ticket, sender, row)) {
-                Attempt.Closed -> Step.Held
-                Attempt.Claimed -> Step.Claimed
-                Attempt.Dropped -> Step.Cancelled
-                is Attempt.Sent -> record(kind, row, sent.result)
+            try {
+                when (val sent = sendUnder(ticket, sender, row)) {
+                    Attempt.Closed -> Step.Held
+                    Attempt.Claimed -> Step.Claimed
+                    Attempt.Dropped -> Step.Cancelled
+                    is Attempt.Sent -> record(kind, row, sent.result)
+                }
+            } catch (cut: CancellationException) {
+                withContext(NonCancellable) { outbox.giveBack(row.cmid) }
+                throw cut
             }
         } ?: Step.Claimed
         if (step is Step.GaveUp) exhaust(ticket, settled(row, step.reason))

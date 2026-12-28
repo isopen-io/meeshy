@@ -16,7 +16,7 @@ import {
   type KernelFolderPair,
   type KernelProvenDepositKey,
 } from './kernel-deposit-crypto';
-import { entering, forgettingFolder, forgettingKeys, hardening, nextSettingVersion, pinning, reading, settingAtOpening, type KernelDepositPin, type KernelDepositPins } from './kernel-deposit-pin';
+import { entering, forgettingFolder, forgettingKeys, hardening, nextSettingVersion, pinning, reading, settingAtOpening, withdrew, type KernelDepositPin, type KernelDepositPins } from './kernel-deposit-pin';
 import { DEPOSIT_BATCH, type KernelConvertedDeposit, type KernelDepositKeeping } from './kernel-deposit-service';
 import { unwrapItemKey } from './kernel-crypto';
 import { KernelLeftDuringOperation } from './kernel-laws';
@@ -28,6 +28,8 @@ export type KernelDepositHost = {
   readonly masterKey: () => Bytes | null;
   readonly categoryKey: (folder: KernelFolder) => Bytes | null;
   readonly readable: () => readonly KernelFolder[];
+  /** La clé d'ajout d'un dossier vient d'être prouvée : ce qu'elle ouvre n'est plus illisible. */
+  readonly proved: (folder: KernelFolder) => void;
 };
 
 export type KernelDepositRingState = {
@@ -51,6 +53,8 @@ export type KernelDepositRing = {
   followFolders(): void;
   /** Ce qui prépare le prochain ajout, borné ; `null` : rien n'est en route. */
   settling(): Promise<void> | null;
+  /** Retire ce que le Kernel fermé n'a pas pu retirer ; un échec reste dû. `true` : quelque chose est parti. */
+  withdraw(remove: (itemId: string) => Promise<void>): Promise<boolean>;
   /** Remet sous la clé de leur dossier les éléments ajoutés sans code, page après page. */
   convert(): Promise<void>;
   /** La DEK d'une ligne, ajoutée avec ou sans le code ; à effacer. */
@@ -147,8 +151,9 @@ export function createKernelDepositRing(deps: KernelDepositRingDeps, host: Kerne
     }
     refused.delete(folder);
     edit((pin) => pinning(pin, proven));
-    if (host.readable().includes(folder)) keys.set(folder, proven);
-    else wipe(proven.privateKey);
+    if (!host.readable().includes(folder)) return wipe(proven.privateKey);
+    keys.set(folder, proven);
+    host.proved(folder);
   };
 
   /** La passerelle garde la PREMIÈRE paire d'un dossier et la rend : la nôtre, ou celle d'un autre appareil, à prouver. */
@@ -259,6 +264,14 @@ export function createKernelDepositRing(deps: KernelDepositRingDeps, host: Kerne
       });
       const work = proofs.then(() => offers);
       return Promise.race([work, late]).finally(() => clearTimeout(timer));
+    },
+    async withdraw(remove) {
+      const due = pins.pin(account)?.withdrawals ?? [];
+      const isGone = (itemId: string): Promise<boolean> => remove(itemId).then(() => true, (error: unknown) => error instanceof KernelRefused && error.refusal.kind === 'server' && error.refusal.status === 404);
+      const answers = await Promise.all(due.map(async (itemId) => ({ itemId, gone: await isGone(itemId) })));
+      const gone = answers.filter((answer) => answer.gone).map(({ itemId }) => itemId);
+      if (gone.length > 0) edit((pin) => withdrew(pin, gone));
+      return gone.length > 0;
     },
     async convert() {
       const startedAt = generation;

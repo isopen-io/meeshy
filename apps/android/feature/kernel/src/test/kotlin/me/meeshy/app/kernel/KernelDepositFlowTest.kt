@@ -136,6 +136,7 @@ class KernelDepositFlowTest {
         until { parts.announcer.kept.isNotEmpty() }
         assertThat(parts.announcer.kept.single().map { it.name }).containsExactly("1.jpg", "2.jpg").inOrder()
         assertThat(parts.announcer.kept.single().all { it.isReleased }).isTrue()
+        assertThat(parts.announcer.keptWithoutCode).containsExactly(true)
         assertThat(parts.navigator.navigation.value).isNull()
         assertThat(gateway.calls).containsExactly("C", "D", "E", "C", "D", "E").inOrder()
         assertThat(gateway.inner.created).isEmpty()

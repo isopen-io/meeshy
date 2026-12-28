@@ -44,7 +44,7 @@ class AuthInterceptor(
         val credential = RequestCredential.of(tokenStore)
             ?: visitorKey?.let { RequestCredential.AnonymousSession(it.readerKey()) }
         val builder = request.newBuilder()
-            .tag(SentCredential::class.java, SentCredential(credential, generation, false))
+            .tag(SentCredential::class.java, SentCredential(credential, generation, false) { chain.call().isCanceled() })
         credential?.applyTo(builder)
         return chain.proceed(builder.build())
     }

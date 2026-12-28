@@ -9,9 +9,11 @@ import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { RichText } from '@/components/rich-text';
 import type { Served } from '@/lib/api/prism';
 import { translate } from '@/lib/i18n-catalog';
+import type { KernelChatsDoor, KernelChatsPlace } from '@/lib/kernel/kernel-chats-door';
 import { tracksLinks } from '@/lib/kernel/kernel-kept-links';
 import { blobOfPiece, originalPieces, portraitOf, servedKept, textOf, trackOf, translatedInto } from '@/lib/kernel/kernel-kept-message';
 import type { KernelEntry, KernelLibrary } from '@/lib/kernel/kernel-library';
+import { chosenKernelName, shownKernelName } from '@/lib/kernel/kernel-names';
 import { coqueCourante } from '@/lib/native-shell';
 import { initialsOf } from '@/lib/view/conversation';
 import { spokenLanguageName } from '@/lib/view/language-name';
@@ -20,6 +22,7 @@ import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 
 import { dayOf, kindOf } from './kernel-kept-list';
+import { KernelOpenConversation } from './kernel-open-conversation';
 import { CARD, FOCUS, INK, INK_2, QUIET_FOCUS, TextButton, useBlobUrl, useFocusWhenLost, useKernelText } from './kernel-parts';
 import { ContentProblem, previewOf, Shown, useContent, ViewerFrame } from './kernel-viewer';
 
@@ -95,11 +98,13 @@ function Piece({ content, piece, message, languages }: Spoken & { readonly conte
   const [isUnreadable, setIsUnreadable] = useState(false);
   const preview = isUnreadable || piece.role !== 'original' ? null : previewOf(played.mimeType, blob);
   const kind = kindOf(text, preview === null || preview === 'text' ? 'file' : preview).name;
-  const name = piece.name ?? piece.title ?? kind;
+  const chosen = chosenKernelName(piece.name ?? '', piece.mimeType) ?? piece.title;
+  const name = chosen ?? kind;
+  const fileName = chosen ?? shownKernelName({ name: piece.name ?? '', mimeType: played.mimeType, addedAtMs: Date.parse(message.sentAt) }, text);
   const alt = piece.alt === undefined ? null : servedKept(piece.alt, languages).text;
   return (
     <figure data-kernel-piece className="grid justify-items-center gap-2">
-      {url === null ? null : <Shown name={name} label={alt || kind} blob={blob} url={url} preview={preview} isPiece onUnreadable={() => setIsUnreadable(true)} />}
+      {url === null ? null : <Shown name={fileName} label={alt || kind} blob={blob} url={url} preview={preview} isPiece onUnreadable={() => setIsUnreadable(true)} />}
       <figcaption className="grid w-full gap-1 text-body" style={INK}>
         {preview === null || preview === 'text' ? <span dir="auto" className="break-words font-medium">{name}</span> : null}
         {said === null || said.text === '' ? null : <span dir="auto" lang={said.language || undefined} className={WRITTEN}>{said.text}</span>}
@@ -184,10 +189,10 @@ function useVersions(message: Message) {
   return { languages, flip: { label, act: () => setIsOther(!isOther) } };
 }
 
-type ReaderProps = { readonly library: KernelLibrary; readonly entry: KernelEntry; readonly message: Message; readonly onDelete?: () => void; readonly onClose: () => void };
+type ReaderProps = { readonly library: KernelLibrary; readonly entry: KernelEntry; readonly message: Message; readonly chats: KernelChatsDoor; /** Referme le Kernel, puis ouvre la conversation. */ readonly onOpenConversation: (place: KernelChatsPlace) => void; readonly onDelete?: () => void; readonly onClose: () => void };
 
 /** Un message gardé, en entier : la copie se lit même quand l'original a disparu (#26055). */
-export function KernelKeptReader({ library, entry, message, onDelete, onClose }: ReaderProps) {
+export function KernelKeptReader({ library, entry, message, chats, onOpenConversation, onDelete, onClose }: ReaderProps) {
   const text = useKernelText();
   const { languages, flip } = useVersions(message);
   const { sticker, forward, quote, poll, place, editedAt } = message;
@@ -209,6 +214,7 @@ export function KernelKeptReader({ library, entry, message, onDelete, onClose }:
           <p className="text-caption" style={INK_2}>
             {[editedAt === undefined ? null : text.say('kernel.kept.editedOn', dayOf(text, editedAt)), text.say('kernel.kept.keptOn', dayOf(text, message.keptAt))].filter(Boolean).join(' · ')}
           </p>
+          <KernelOpenConversation origin={message.ref} chats={chats} onOpen={onOpenConversation} />
         </article>
       </div>
     </ViewerFrame>

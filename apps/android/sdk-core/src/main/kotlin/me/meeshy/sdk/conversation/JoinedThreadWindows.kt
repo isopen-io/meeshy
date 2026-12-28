@@ -36,7 +36,8 @@ internal class ExpectedThreadWindow(
     val newestHeld: Long?,
     /** Rien de ce fil n'est sur l'appareil : une page ne peut rien y contredire. */
     val isUnread: Boolean,
-    val land: suspend (messages: List<ApiMessage>, etag: String?) -> Unit,
+    /** [land] garde avec le validateur les langues que la requête a demandées, comme la lecture du fil. */
+    val land: suspend (messages: List<ApiMessage>, etag: String?, languages: String?) -> Unit,
 )
 
 /** Les fenêtres des fils changés que `/sync` joint à la liste ; [None] : la liste seule, comme avant. */
@@ -47,8 +48,11 @@ interface ThreadWindowJoining {
     interface Expected {
         val windowSize: Int
 
-        /** Range les fenêtres servies ; un fil sans fenêtre se lit par sa route, au préchargement ou à l'ouverture. */
-        suspend fun adopt(windows: Map<String, SyncThreadWindow>)
+        /**
+         * Range les fenêtres servies, demandées dans [languages] ; un fil sans fenêtre se lit par sa route, au préchargement ou
+         * à l'ouverture.
+         */
+        suspend fun adopt(windows: Map<String, SyncThreadWindow>, languages: String?)
 
         /** La liste a répondu : l'absence est rattrapée. */
         fun caughtUp()
@@ -127,14 +131,14 @@ internal class JoinedThreadWindows(
     ) : ThreadWindowJoining.Expected {
         override val windowSize: Int get() = MessagePrefetchPlan.MINIMUM_HELD_WINDOW
 
-        override suspend fun adopt(windows: Map<String, SyncThreadWindow>) = coroutineScope {
-            windows.forEach { (id, window) -> launch { land(id, window) } }
+        override suspend fun adopt(windows: Map<String, SyncThreadWindow>, languages: String?) = coroutineScope {
+            windows.forEach { (id, window) -> launch { land(id, window, languages) } }
         }
 
-        private suspend fun land(id: String, window: SyncThreadWindow) {
+        private suspend fun land(id: String, window: SyncThreadWindow, languages: String?) {
             try {
                 val thread = held[id] ?: expecting(id).takeIf { it.isUnread } ?: return
-                thread.land(window.messages, window.etag)
+                thread.land(window.messages, window.etag, languages)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {

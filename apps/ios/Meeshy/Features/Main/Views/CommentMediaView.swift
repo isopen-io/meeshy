@@ -234,27 +234,31 @@ struct CommentMediaView: View {
 
     /// La largeur maximale d'une image de commentaire — nommée parce qu'elle
     /// sert DEUX fois : au cadrage, et comme plafond de décodage d'un GIF.
-    private static let imageMaxWidth: CGFloat = 260
+    nonisolated private static let imageMaxWidth: CGFloat = 260
+
+    /// Un commentaire est plus étroit qu'une carte : la variante au-dessous de celle du fil lui suffit.
+    nonisolated static func imageSource(
+        for media: FeedMedia, isOnDevice: (String) -> Bool = BubbleImageSourceLaw.isOnDevice
+    ) -> FeedImageSource {
+        FeedImageSource.of(media, targetWidthPx: FeedImageSource.widthPx(points: imageMaxWidth), isOnDevice: isOnDevice)
+    }
 
     private var imageView: some View {
         let aspectRatio: CGFloat? = {
             guard let w = media.width, let h = media.height, w > 0, h > 0 else { return nil }
             return CGFloat(w) / CGFloat(h)
         }()
-        // **Un GIF de commentaire JOUE** (#4925) : l'enveloppe tente les octets
-        // et ne monte le chemin animé que s'ils animent. Une photo — le cas
-        // nominal — garde le chemin progressif, son thumbHash et son coût.
+        // **Un GIF de commentaire JOUE** (#4925) : l'enveloppe lit les octets de
+        // l'original quand le type déclaré peut s'animer, ou quand rien ne le
+        // dit. Une photo — le cas nominal — ne demande que l'image à la largeur
+        // du commentaire (#26656).
         return AnimatedCachedImage(
             urlString: media.url,
+            animates: AttachmentAnimationRule.mayAnimate(mimeType: media.mimeType),
             pointSize: Self.imageMaxWidth,
             contentMode: .scaleAspectFill
         ) {
-            ProgressiveCachedImage(
-                thumbHash: media.thumbHash,
-                thumbnailUrl: media.thumbnailUrl,
-                fullUrl: media.url,
-                autoLoad: true
-            ) {
+            ProgressiveCachedImage(thumbHash: media.thumbHash, source: Self.imageSource(for: media), autoLoad: true) {
                 Color(hex: media.thumbnailColor).shimmer()
             }
         }

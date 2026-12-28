@@ -52,7 +52,9 @@ final class ServedThreadWindowsTests: XCTestCase {
             threads: ThreadSweepStore(cursor: { _ in nil }, engrave: { _, _, _ in true }, holdsMessages: { _ in holdsMessages }),
             servedWindows: windows, requestedLanguages: { ["fr", "en"] }
         )
-        _ = await list.changes(since: Self.since, validator: nil, credential: credential)
+        _ = await list.read(
+            since: Self.since, validator: nil, credential: credential, readerId: "ada", listed: { [] }, stillMine: { true }
+        )
         return client.demandes
     }
 

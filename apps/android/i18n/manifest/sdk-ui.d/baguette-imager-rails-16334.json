@@ -4,7 +4,9 @@
     ":sdk-ui": {
       "resDir": "sdk-ui/src/main/res",
       "entries": [
-        { "catalog": "app", "iosKey": "message.menu.export", "androidName": "media_imager_title", "status": "adopted" }
+        { "catalog": "app", "iosKey": "message.menu.export", "androidName": "media_imager_title", "status": "adopted" },
+        { "catalog": "app", "iosKey": "media.imager.rail.hint", "status": "adopted" },
+        { "catalog": "app", "iosKey": "media.save.rail.hint", "status": "adopted" }
       ]
     }
   }

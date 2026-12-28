@@ -701,7 +701,8 @@ describe('PostFeedService.getStories', () => {
       updatedSince: new Date('2026-07-03T10:00:00Z'),
     });
 
-    expect(mockPostFindMany).toHaveBeenCalledTimes(2);
+    // La page, les suppressions, puis les stories refermées au lecteur (#26655).
+    expect(mockPostFindMany).toHaveBeenCalledTimes(3);
     expect(result.deletedIds).toEqual(['gone-1']);
   });
 

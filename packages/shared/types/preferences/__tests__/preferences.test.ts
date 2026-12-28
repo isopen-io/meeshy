@@ -160,11 +160,17 @@ describe('MessagePreferenceSchema', () => {
       defaultTextAlign: 'left' as const,
       autoTranslateIncoming: false,
       autoTranslateLanguages: ['fr', 'es'],
-      maxCharacterLimit: 5000
+      maxCharacterLimit: 5000,
+      suggestedRepliesEnabled: false
     };
 
     const result = MessagePreferenceSchema.parse(valid);
     expect(result).toEqual(valid);
+  });
+
+  test('les réponses suggérées sont activées quand le document ne les nomme pas (ancien client, D4 #22886)', () => {
+    expect(MessagePreferenceSchema.parse({}).suggestedRepliesEnabled).toBe(true);
+    expect(MESSAGE_PREFERENCE_DEFAULTS.suggestedRepliesEnabled).toBe(true);
   });
 
   test('devrait valider draftExpirationDays entre 1 et 90', () => {

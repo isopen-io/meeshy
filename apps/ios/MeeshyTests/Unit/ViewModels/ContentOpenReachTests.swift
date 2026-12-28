@@ -408,7 +408,8 @@ final class ContentOpenReachTests: XCTestCase {
             userId: "profile-reach-\(UUID().uuidString)",
             postService: service,
             userService: MockUserService(),
-            languageProvider: MockLanguageProvider(preferredLanguages: [])
+            languageProvider: MockLanguageProvider(preferredLanguages: []),
+            audience: service
         )
 
         profile.trackImpression("r1")

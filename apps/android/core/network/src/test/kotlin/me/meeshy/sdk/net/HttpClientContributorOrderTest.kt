@@ -54,4 +54,16 @@ class HttpClientContributorOrderTest {
             "client-capabilities", "device-locale", "auth-expiry", "refresh-authenticator", "slow-request", "logging",
         ).inOrder()
     }
+
+    @Test
+    fun `les lectures gardees sont montees, une fois la requete personnalisee`() {
+        val mounted = HttpClientAssembler.ordered(
+            builtInContributors(MeeshyConfig(enableLogging = true), InMemoryTokenStore(), {}, SessionRefresher(InMemoryTokenStore()) { null }) +
+                KeptReadModule.providesKeptReadContributor(KeptReadMemory()) { KeptReadShelf.NONE },
+        ).map { it.id }
+        assertThat(mounted).containsExactly(
+            "dispatcher", "session-boundary", "upload-timeouts", "url-guard", "endpoint-policy", "proactive-refresh", "auth",
+            "client-capabilities", "device-locale", "auth-expiry", "kept-reads", "refresh-authenticator", "slow-request", "logging",
+        ).inOrder()
+    }
 }

@@ -37,6 +37,7 @@ import type { MeeshyIOServer } from './typed-socket';
 import type { MessageReadStatusService } from '../services/MessageReadStatusService';
 import type { PrivacyPreferencesService } from '../services/PrivacyPreferencesService';
 import { broadcastReadStatus } from './broadcastReadStatus';
+import { oweReceipt, owedReceipt } from './owedReceipts';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 
 const handlerLogger = enhancedLogger.child({ module: 'AutoDeliveryReceipt' });
@@ -134,6 +135,8 @@ type Delivery = {
   readonly messageId: string;
   /** L'audience vivante de la conversation, que la diffusion de l'accusé réutilise. */
   readonly participants: Reader[];
+  /** L'horloge prise avant la première écriture : ce qui n'est pas dit se retrouve par là (`owedReceipts`). */
+  readonly since: Date;
 };
 
 /** Grave la remise de chacun ; rend ceux dont l'écriture est passée et ceux à reprendre. */
@@ -215,7 +218,7 @@ async function writeReceipts(
  */
 async function announceReceipt(
   deps: AutoDeliveryReceiptDeps,
-  { conversationId, messageId, participants }: Delivery,
+  { conversationId, messageId, participants, since }: Delivery,
   written: readonly Reader[]
 ): Promise<void> {
   if (written.length === 0) return;
@@ -232,13 +235,18 @@ async function announceReceipt(
   // L'acteur NOMMÉ par l'accusé doit, lui, partager les siens : diffuser au nom
   // d'un opt-out publierait précisément ce qu'il a demandé de taire. Le
   // `summary` qui l'accompagne applique déjà le même retrait côté service.
-  const firstAcker = written.find((r) => sharesTrace(preferences.get(presenceKey(r)), 'read'));
+  const shares = (r: Reader): boolean => sharesTrace(preferences.get(presenceKey(r)), 'read');
+  const owe = (readers: readonly Reader[], debt: 'withheld' | 'failed'): void =>
+    readers.forEach((r) => oweReceipt({ conversationId, participantId: r.id }, debt, since));
+  owe(written.filter((r) => !shares(r)), 'withheld');
+  const sharing = written.filter(shares);
+  const firstAcker = sharing[0];
   if (!firstAcker) {
     handlerLogger.debug('auto-deliver receipt not broadcast', { conversationId, marked: written.length });
     return;
   }
 
-  await broadcastReadStatus(
+  const announced = broadcastReadStatus(
     {
       io: deps.io,
       prisma: deps.prisma,
@@ -259,9 +267,15 @@ async function announceReceipt(
       // L'audience que ce site a DÉJÀ lue sous `PARTICIPATION_VIVANTE` : la
       // faire relire ajouterait une requête sur le chemin de CHAQUE envoi de
       // message.
-      participants
+      participants,
+      written: { since }
     }
   );
+  // Dite au nom d'un seul, une remise qui tombe manque à tous : le prochain d'entre eux qui rouvre son fil la redit.
+  await announced.finally(() => {
+    const owed = owedReceipt({ conversationId, participantId: firstAcker.id });
+    if (owed && owed.debt !== 'unnamed') owe(sharing, owed.debt);
+  });
   handlerLogger.debug('auto-deliver read-status:updated emitted', { conversationId, messageId });
 }
 
@@ -315,6 +329,7 @@ export async function autoDeliverToOnlineRecipients(
   const senderId = message.senderId;
   if (!senderId) return;
 
+  const since = new Date();
   const participants = await deps.prisma.participant.findMany({
     where: { conversationId, ...PARTICIPATION_VIVANTE },
     select: { id: true, userId: true }
@@ -326,7 +341,7 @@ export async function autoDeliverToOnlineRecipients(
   handlerLogger.debug('auto-deliver', { conversationId, messageId: message.id, participants: participants.length, onlineRecipients: onlineRecipients.length });
   if (onlineRecipients.length === 0) return;
 
-  const delivery: Delivery = { conversationId, messageId: message.id, participants };
+  const delivery: Delivery = { conversationId, messageId: message.id, participants, since };
   const { written, unwritten } = await writeReceipts(deps, delivery, onlineRecipients);
   if (unwritten.length > 0) {
     retryUnwritten(deps, delivery, unwritten).catch((error: unknown) =>

@@ -255,10 +255,8 @@ extension ConversationViewModel {
     }
 
     func evictViewOnceMedia(message: Message) {
-        for attachment in message.attachments {
-            for address in [attachment.fileUrl, attachment.thumbnailUrl].compactMap({ $0 }) where !address.isEmpty {
-                Task { await CacheCoordinator.shared.forgetMedia(at: address) }
-            }
+        for address in CacheMediaAttribution.addresses(servedBy: message) {
+            Task { await CacheCoordinator.shared.forgetMedia(at: address) }
         }
     }
 

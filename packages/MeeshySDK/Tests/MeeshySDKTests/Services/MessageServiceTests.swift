@@ -303,6 +303,20 @@ final class MessageServiceTests: XCTestCase {
         XCTAssertEqual(mock.lastRequest?.method, "GET")
     }
 
+    // MARK: - stillServes (#26638)
+
+    func test_stillServes_looksForTheMessageInThePageAroundIt_andAsksForTypedRefusals() async throws {
+        mock.stub("/conversations/\(convId)/messages", result: makeMessagesResponse())
+
+        let served = try await service.stillServes(msgId, in: convId)
+        let withdrawn = try await service.stillServes("retiré", in: convId)
+
+        XCTAssertTrue(served)
+        XCTAssertFalse(withdrawn)
+        XCTAssertEqual(mock.requests.first?.queryItems?.first { $0.name == "around" }?.value, msgId)
+        XCTAssertEqual(mock.requests.map(\.rejectionPolicy), [.structured, .structured], "un refus de la passerelle garde son code")
+    }
+
     // MARK: - send
 
     func testSendReturnsResponseData() async throws {

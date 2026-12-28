@@ -21,7 +21,7 @@ import {
   type RelationLinkView,
   type RelationTransition,
 } from '@meeshy/shared/types/relation';
-import { amisAcceptes, niveauEffectif, niveauEffectifUniforme } from '../friendship';
+import { amisAcceptes, lignesPlusProchesDabord, niveauEffectif, niveauEffectifUniforme, sansLigneParmi } from '../friendship';
 import { getBlockRelatedUserIds, isBlockedBetween } from '../../utils/blocking';
 import { effectiveLevelOfRow, grantedByUser, type UserRelationRow } from './userRelationWriter';
 import { loadProgressByPartner, loadRelationProgress, type RelationProgress, type RelationProgressTarget } from './relationProgress';
@@ -229,33 +229,10 @@ export async function loadRelationLinkDetail(
 
 const otherOf = (row: UserRelationRow, viewerId: string): string => (row.userLowId === viewerId ? row.userHighId : row.userLowId);
 
-/** Du cercle le plus proche au plus large : ce que CHACUN des deux doit avoir accordé (l'effectif est le plus bas des deux). */
-const NEAREST_FIRST: readonly (readonly RelationLevel[])[] = [['BLOOD'], ['CLOSE', 'BLOOD'], ['FRIEND', 'CLOSE', 'BLOOD'], ['ACQUAINTANCE', 'FRIEND', 'CLOSE', 'BLOOD']];
-
 /**
- * Les lignes d'un compte, au plus {@link MAX_RELATION_LINKS}. Au-delà, les cercles les plus proches
- * passent d'abord (#26686) : cette liste décide aussi des états lus à la connexion, SOS compris, et une
- * coupe sans ordre pouvait taire un Sang. Le compte ordinaire garde sa lecture unique.
+ * Mes cercles : les liens d'au moins Connaissance, sans les personnes bloquées ni les comptes inutilisables (#19571).
+ * Au-delà de {@link MAX_RELATION_LINKS}, ce sont les plus lointains qui manquent, jamais un Sang ni un Proche (#26659).
  */
-async function nearestLinkRows(prisma: RelationLinksDb, viewerId: string): Promise<{ readonly rows: LinkRow[]; readonly truncated: boolean }> {
-  const mine = [{ userLowId: viewerId }, { userHighId: viewerId }];
-  const rows = (await prisma.userRelation.findMany({
-    where: { OR: mine }, select: LINK_SELECT, take: MAX_RELATION_LINKS + 1,
-  })) as LinkRow[];
-  if (rows.length <= MAX_RELATION_LINKS) return { rows, truncated: false };
-
-  const tiers = (await Promise.all(NEAREST_FIRST.map((levels) =>
-    prisma.userRelation.findMany({
-      where: { OR: mine, grantedByLow: { in: [...levels] }, grantedByHigh: { in: [...levels] } },
-      select: LINK_SELECT,
-      orderBy: { id: 'asc' },
-      take: MAX_RELATION_LINKS,
-    })))) as LinkRow[][];
-  const nearest = [...new Map([...tiers.flat(), ...rows].map((row) => [row.id, row] as const)).values()].slice(0, MAX_RELATION_LINKS);
-  return { rows: nearest, truncated: true };
-}
-
-/** Mes cercles : les liens d'au moins Connaissance, sans les personnes bloquées ni les comptes inutilisables (#19571). */
 export async function listRelationLinks(
   prisma: RelationLinksDb,
   params: { viewerId: string; now: Date },
@@ -269,23 +246,26 @@ export async function readRelationLinks(
   params: { viewerId: string; now: Date },
 ): Promise<{ readonly links: RelationLinkView[]; readonly truncated: boolean }> {
   const { viewerId, now } = params;
-  const [{ rows, truncated }, blocked, legacyFriends] = await Promise.all([
-    nearestLinkRows(prisma, viewerId),
+  const [{ lignes: rows, coupee }, blocked, legacyFriends] = await Promise.all([
+    lignesPlusProchesDabord(prisma, viewerId, { limit: MAX_RELATION_LINKS }),
     getBlockRelatedUserIds(prisma, viewerId),
     amisAcceptes(prisma, viewerId, { limit: MAX_RELATION_LINKS }),
   ]);
 
-  const known = new Map(rows.map((row) => [otherOf(row, viewerId), row] as const));
+  const known = new Set(rows.map((row) => otherOf(row, viewerId)));
   const belonging = rows
     .map((row) => ({ otherId: otherOf(row, viewerId), row, level: effectiveLevelOfRow(row) }))
-    .filter(({ level }) => relationLevelIfAtLeast(level, 'ACQUAINTANCE') !== null);
+    .filter(({ otherId, level }) => relationLevelIfAtLeast(level, 'ACQUAINTANCE') !== null && !blocked.has(otherId))
+    .slice(0, MAX_RELATION_LINKS);
   // Les amis d'avant les cercles, que le rattrapage n'a pas encore écrits en lien : ils
   // se lisent Ami (l'ancienne loi), et aucun n'est perdu entre le déploiement et lui.
-  const awaiting = legacyFriends
-    .filter((id) => !known.has(id))
+  // Liste coupée : celui dont la ligne est restée derrière la coupe n'est pas des leurs. Le servir le dirait
+  // Ami sans date, avec un accord qui n'est peut-être pas le mien (#26686).
+  const unread = legacyFriends.filter((id) => !known.has(id) && !blocked.has(id));
+  const awaiting = (coupee ? await sansLigneParmi(prisma, viewerId, unread) : unread)
     .map((otherId) => ({ otherId, row: null as LinkRow | null, level: 'FRIEND' as RelationLevel }));
 
-  const candidates = [...belonging, ...awaiting].filter(({ otherId }) => !blocked.has(otherId));
+  const candidates = [...belonging, ...awaiting];
   const usable = await usableAmong(prisma, candidates.map(({ otherId }) => otherId));
   const entries = candidates.filter(({ otherId }) => usable.has(otherId.toLowerCase()));
   const targets: RelationProgressTarget[] = entries.map(({ otherId, row, level }) => ({
@@ -296,5 +276,5 @@ export async function readRelationLinks(
   const links = entries.map(({ otherId, row, level }) =>
     viewOf({ otherId, level, granted: row ? grantedByUser(row, viewerId) : 'FRIEND', row, progress: progress.get(otherId) }),
   );
-  return { links, truncated };
+  return { links, truncated: coupee };
 }

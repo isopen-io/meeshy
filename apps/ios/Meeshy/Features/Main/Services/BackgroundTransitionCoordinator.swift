@@ -33,7 +33,7 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
     /// premier plan avant sa fin, l'app ne doit perdre ni ses sockets ni sa base ; REPARTIE en arrière-plan
     /// avant sa fin, elle doit les suspendre quand même — c'est le registre qui le dit, pas une génération.
     private var ledger = BackgroundTransitionLedger()
-    private let listCatchUp = ResumeListCatchUp()
+    private let catchUp = ResumeCatchUp.shared
     private let socketKeeper = BackgroundSocketKeeper()
 
     private init() {}
@@ -161,7 +161,7 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
 
     /// `false` : une transition court déjà, ce départ la rejoint.
     private func startsTransition() -> Bool {
-        listCatchUp.cancel()
+        catchUp.cancel()
         return ledger.enterBackground() == .start
     }
 
@@ -190,8 +190,8 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
         let epoch = ledger.resume()
         socketKeeper.release()
         DatabaseSuspension.resume()
-        guard !CallManagerHost.shared.isCallActiveForAudioGuard,
-              let guestSession = APIClient.shared.anonymousSessionToken, !guestSession.isEmpty else { return }
+        guard let guestSession = APIClient.shared.anonymousSessionToken, !guestSession.isEmpty else { return }
+        guard !CallManagerHost.shared.isCallActiveForAudioGuard else { return catchUp.playNow() }
         Task { await resumeSockets(epoch) }
     }
 
@@ -199,13 +199,12 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
     private func resumeSockets(_ epoch: UInt64) async {
         let outcome = await socketKeeper.resume(
             isCurrent: { ledger.isCurrentResume(epoch) },
-            // La reconnexion rattrape la liste ; les envois en attente ne patientent plus derrière elle.
-            willRebuild: { listCatchUp.followReconnection() }
+            // La reconnexion rattrape la liste et le fil ouvert ; les envois en attente ne l'attendent plus.
+            willRebuild: { catchUp.followReconnection() }
         )
         guard let outcome else { return }
         logger.info("Sockets after resume: \(String(describing: outcome), privacy: .public)")
-        if outcome == .kept { listCatchUp.playNow() }
-        SocketResumeSignal.shared.outcomes.send(outcome)
+        if outcome == .kept { catchUp.playNow() }
     }
 
     func resumeFromBackground() async {
@@ -246,8 +245,7 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
             // signaling. Only reconnect when no call is active.
             if CallManagerHost.shared.isCallActiveForAudioGuard {
                 logger.info("Skipping socket resume reconnect — call active (socket kept alive)")
-                listCatchUp.playNow()
-                SocketResumeSignal.shared.outcomes.send(.kept)
+                catchUp.playNow()
             } else {
                 await resumeSockets(epoch)
             }
@@ -265,7 +263,7 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
         await resumeStep(epoch, "push.retryPending") {
             await PushDeliveryReceiptService.shared.flushPending()
             // PendingStatusQueue is also flushed on socket reconnect via
-            // ConversationSocketHandler.triggerSyncIfNeeded(), but that observer
+            // ConversationSocketHandler.flushPending, but that observer
             // only exists while a conversation is open. Flush here to cover the
             // case where the user returns to the foreground on the list screen.
             await PendingStatusQueue.shared.flush()

@@ -1,5 +1,9 @@
+import type { QueryClient } from '@tanstack/react-query';
+
 import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
 
+import { unwrap } from './client';
+import { requestComments } from './feed-pages';
 import type { ApiResult } from './http';
 import { postQueryKey } from './publication-detail';
 import type {
@@ -9,7 +13,6 @@ import type {
   CommentPageParam,
   PostComment,
 } from './publication-comments';
-import { readSurface } from './surface-identity-refs';
 
 /**
  * **LES RÉPONSES D'UN COMMENTAIRE** (#8583, tranche « répondre » de #7118) —
@@ -61,7 +64,7 @@ export async function loadRepliesPage(
     limit: String(REPLIES_PAGE_SIZE),
     ...(params.cursor !== undefined ? { cursor: params.cursor } : {}),
   });
-  const result = await readSurface<readonly PostComment[]>(params, 'comments', {
+  const result = await requestComments<PostComment>(params, {
     method: 'GET',
     path: `${postsEndpoints.byPostIdCommentsByCommentIdReplies(params.postId, params.parentId)}?${query.toString()}`,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
@@ -82,20 +85,40 @@ const nextRepliesCursor = (page: CommentPage): CommentPageParam => {
   return hasMore && typeof nextCursor === 'string' && nextCursor !== '' ? nextCursor : undefined;
 };
 
+/** Le défaut de `query-client.ts` : un fil lu ne se relit pas à chaque dépliage. */
+const REPLIES_STALE_TIME = 30_000;
+
+/** Une réponse posée ici attend encore son envoi. */
+export const awaitsSending = (data: CommentInfiniteData | undefined): boolean =>
+  data?.pages.some(({ comments }) => comments.some(({ pending }) => pending === true)) === true;
+
+/**
+ * **LE FIL N'EST CONNU QUE PAR SON APERÇU** (#26655) — les premières réponses sont arrivées avec la page
+ * (`comment-reply-previews.ts`) et il en reste. Le déplier lit alors sa première page ENTIÈRE, en une requête, les
+ * réponses déjà là restant affichées : l'ordre reste celui de la passerelle même si le temps réel a posé une réponse
+ * entre-temps. Un fil déjà lu sur plusieurs pages, qu'un aperçu neuf a coiffé, les relit de même. Une réponse en cours
+ * d'envoi repousse cette lecture, qui l'effacerait.
+ */
+export const onlyPreviewed = (data: CommentInfiniteData | undefined): boolean => {
+  const head = data?.pages[0];
+  return head?.preview === 'head' && head.pagination.hasMore && !awaitsSending(data);
+};
+
 export function repliesInfiniteOptions(deps: CommentDeps & { readonly postId: string; readonly parentId: string }) {
+  const queryKey = commentRepliesQueryKey(deps.postId, deps.parentId);
   return {
-    queryKey: commentRepliesQueryKey(deps.postId, deps.parentId),
-    queryFn: async ({ pageParam, signal }: { readonly pageParam?: CommentPageParam; readonly signal?: AbortSignal }) => {
-      const result = await loadRepliesPage({
-        source: deps.source,
-        transport: deps.transport,
-        postId: deps.postId,
-        parentId: deps.parentId,
-        ...(pageParam != null ? { cursor: pageParam } : {}),
-        ...(signal !== undefined ? { signal } : {}),
-      });
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
+    queryKey,
+    staleTime: ({ state }: { readonly state: { readonly data: CommentInfiniteData | undefined } }) => (onlyPreviewed(state.data) ? 0 : REPLIES_STALE_TIME),
+    queryFn: async ({ pageParam, signal, client }: { readonly pageParam?: CommentPageParam; readonly signal?: AbortSignal; readonly client?: QueryClient }) => {
+      const page = unwrap(
+        await loadRepliesPage({
+          ...deps,
+          ...(pageParam != null ? { cursor: pageParam } : {}),
+          ...(signal !== undefined ? { signal } : {}),
+        }),
+      );
+      const previewed = pageParam == null && client?.getQueryData<CommentInfiniteData>(queryKey)?.pages[0]?.preview !== undefined;
+      return previewed ? { ...page, preview: 'read' as const } : page;
     },
     initialPageParam: undefined as CommentPageParam,
     getNextPageParam: nextRepliesCursor,

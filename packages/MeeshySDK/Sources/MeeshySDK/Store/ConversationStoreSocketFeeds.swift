@@ -1,4 +1,5 @@
 import Combine
+import Foundation
 
 struct ConversationStoreSocketFeeds {
     let conversationUpdated: AnyPublisher<ConversationUpdatedEvent, Never>
@@ -27,4 +28,23 @@ struct ConversationStoreSocketFeeds {
     /// « le socket n'écoutait pas » : le lancement de l'app en est un cas, pas
     /// une exception.
     let didConnect: AnyPublisher<Void, Never>
+
+    /// Une coupure, avec le dernier signe de vie qui la précède (`SocketHearing`) : c'est lui qui date ce qu'elle a pu
+    /// faire manquer, la coupure étant parfois constatée des heures après (#26646). `nil` : aucun signe connu.
+    let didDisconnect: AnyPublisher<Date?, Never>
+
+    /// Une catégorie change ailleurs, quel que soit le geste.
+    var categoriesAnnounced: AnyPublisher<Void, Never> {
+        Publishers.Merge4(
+            categoryCreated.map { _ in () }, categoryUpdated.map { _ in () },
+            categoryDeleted.map { _ in () }, categoriesReordered.map { _ in () }
+        ).eraseToAnyPublisher()
+    }
+
+    /// Une préférence de conversation change ailleurs.
+    var preferencesAnnounced: AnyPublisher<Void, Never> {
+        Publishers.Merge(
+            userPreferencesUpdated.map { _ in () }, userPreferencesReordered.map { _ in () }
+        ).eraseToAnyPublisher()
+    }
 }

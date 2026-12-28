@@ -11,6 +11,7 @@ import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { MeeshyToggleRow } from '@/components/kit/meeshy-toggle-row';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoHintButton, InfoHintText, useInfoHint } from '@/components/info-hint';
+import { unwrap } from '@/lib/api/client';
 import { createDirectConversation, createGroupConversation, relistConversations } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import { flattenFriendRequests, friendRequestsQueryOptions, type PersonSummary } from '@/lib/api/friend-requests';
@@ -145,11 +146,7 @@ export default function ConversationNewScreen() {
 
   const results = useQuery({
     queryKey: ['users', 'search', trimmed],
-    queryFn: async () => {
-      const result = await searchUsers(apiDeps, trimmed);
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async () => unwrap(await searchUsers(apiDeps, trimmed)),
     enabled: searching,
   });
 

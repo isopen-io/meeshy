@@ -460,27 +460,27 @@ extension ConversationSyncEngine {
     /// Verdict à trois issues, et l'ordre compte : `indisponible` n'est rendu
     /// que sur la PREMIÈRE page (le déploiement ne sert pas la collection —
     /// le chemin historique reprend tout) ; une panne au MILIEU rend
-    /// `echouee` (retenter coûterait moins que rejouer ≈ 100 requêtes, et le
-    /// cache garde la portion déjà peinte).
+    /// `echouee` (retenter coûterait moins que rejouer ≈ 100 requêtes).
+    ///
+    /// La liste ne s'écrit qu'UNE fois, entière : le cache est chaud (#7787), et
+    /// une page seule, dont les lignes viennent des plus anciennes aux plus
+    /// récentes, retirerait de l'écran les conversations du haut.
     private func fullSyncViaSyncPages() async -> IssueDuPleinParSync {
         let liste = listeParSync()
         guard let creance = await liste.credential() else { return .indisponible(.creanceAbsente) }
 
         let userId = await currentUserId()
         let baseline = await cache.conversations.loadIgnoringExpiry(for: "list")?.items ?? []
-        let parId = Dictionary(baseline.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
-        var servies: [MeeshyConversation] = []
-        var idsServis = Set<String>()
+        var relecture = ConversationFullRead(cached: baseline)
         var ancre: String? = nil
         var pages = 0
         let maxPages = 100
         var dernierCheckpoint: String? = nil
-        var fenetre: Date? = nil
 
         while pages < maxPages {
             pages += 1
-            switch await liste.page(since: Self.sinceDeLEpoque, cursor: ancre, credential: creance) {
+            switch await liste.page(since: Self.sinceDeLEpoque, cursor: ancre, announcesSeq: false, credential: creance) {
             case .refuse:
                 return pages == 1 ? .indisponible(.syncRefuse) : .echouee
             case .muet:
@@ -488,59 +488,55 @@ extension ConversationSyncEngine {
             case .inchange:
                 // Un 304 sur un plein sans validateur ne devrait pas tomber ;
                 // s'il tombe, la fenêtre est réputée vide — fin de pagination.
-                return await finaliseLePlein(servies, baseline: baseline, checkpoint: dernierCheckpoint, rehydrater: fenetre)
+                return await finaliseLePlein(relecture, baseline: baseline, checkpoint: dernierCheckpoint)
             case let .delta(delta, _):
                 let collection = delta.collections["conversations"]
                 let recues = (collection?.added ?? []) + (collection?.modified ?? [])
                 let mappees = await Self.mapConversationsOffMain(recues, userId: userId)
-                fenetre = [fenetre, Self.fenetreDeRehydratation(servies: mappees, cache: parId)].compactMap { $0 }.min()
-                for ligne in mappees where !idsServis.contains(ligne.id) {
-                    idsServis.insert(ligne.id)
-                    // Une ligne NEUVE n'entre que riche : la réhydratation l'ajoute.
-                    guard let existante = parId[ligne.id] else { continue }
-                    servies.append(Self.fusionneLigneDeSync(existante: existante, recue: ligne))
-                }
+                relecture.apply(rows: mappees, departures: collection?.deleted ?? [])
                 dernierCheckpoint = delta.checkpoint ?? dernierCheckpoint
-
-                // PREMIÈRE PAGE PEINTE TOUT DE SUITE — le motif
-                // first-page-first du chemin historique : ~300 ms avant les
-                // lignes visibles, le reste en arrière-plan.
-                if pages == 1 && !servies.isEmpty {
-                    guard await saveSorted(servies, to: "list", baseline: baseline) else { return .echouee }
-                    await SearchIndex.shared.indexConversations(servies)
-                    _conversationsDidChange.send()
-                }
 
                 let suite = collection?.nextCursor
                 let continuer = (delta.hasMore || (collection?.truncated ?? false)) && suite != nil
                 if !continuer {
-                    return await finaliseLePlein(servies, baseline: baseline, checkpoint: dernierCheckpoint, rehydrater: fenetre)
+                    return await finaliseLePlein(relecture, baseline: baseline, checkpoint: dernierCheckpoint)
                 }
+                // Une ancre qui n'avance pas : une conversation reste illisible
+                // à la passerelle. La suivre rejouerait la même page, et la
+                // liste relue sans cette conversation l'ôterait de l'écran.
+                guard suite != ancre, await ownsSession() else { return .echouee }
                 ancre = suite
             }
         }
         // Plafond de sécurité atteint : la liste est peut-être incomplète —
         // on la garde peinte mais on signale l'échec, comme la queue
         // séquentielle du chemin historique.
-        _ = await finaliseLePlein(servies, baseline: baseline, checkpoint: nil, rehydrater: fenetre)
+        _ = await finaliseLePlein(relecture, baseline: baseline, checkpoint: nil)
         return .echouee
     }
 
     /// La CLÔTURE du plein : persistance, index, watermark serveur (jamais
     /// l'horloge de l'appareil — R15b), et la fenêtre de réconciliation.
     ///
-    /// Les lignes que `/sync` a laissées en retard (`rehydrater`) passent
+    /// Les conversations parties s'oublient ICI, comme au delta : le watermark
+    /// passe au-delà de leur sortie, qu'aucun delta n'annoncera plus.
+    ///
+    /// Les lignes que `/sync` a laissées en retard (`rereadSince`) passent
     /// ensuite par la route riche ; si elle échoue, le watermark recule sous
     /// leur fenêtre pour que le prochain delta les resserve (#7787).
     @discardableResult
     private func finaliseLePlein(
-        _ servies: [MeeshyConversation],
+        _ relecture: ConversationFullRead,
         baseline: [MeeshyConversation],
-        checkpoint: String?,
-        rehydrater fenetre: Date?
+        checkpoint: String?
     ) async -> IssueDuPleinParSync {
+        let servies = relecture.list
         guard await saveSorted(servies, to: "list", baseline: baseline) else { return .echouee }
-        await SearchIndex.shared.indexConversations(servies.filter(\.isActive))
+        for partie in relecture.departures {
+            await cache.forgetAnnouncedRemoval(of: partie, listed: baseline)
+            await SearchIndex.shared.removeConversation(id: partie)
+        }
+        await SearchIndex.shared.indexConversations(servies)
         _conversationsDidChange.send()
         if let checkpoint,
            let date = WireDate.date(from: checkpoint) {
@@ -549,7 +545,7 @@ extension ConversationSyncEngine {
             lastSyncTimestamp = SyncWatermark.fromFullSync(receivedUpdatedAt: [plusRecente], fallback: lastSyncTimestamp)
         }
         lastFullReconcileAt = Date()
-        guard let fenetre else { return .fait }
+        guard let fenetre = relecture.rereadSince else { return .fait }
         guard await rehydrateDepuisLaRouteRiche(depuis: fenetre) != .echouee else {
             lastSyncTimestamp = min(lastSyncTimestamp, fenetre)
             return .echouee
@@ -651,7 +647,7 @@ extension ConversationSyncEngine {
             // firstIndex / removeAll scan per delta — measurable on a foreground
             // reconnect with hundreds of conversations. The merge order is
             // irrelevant: `saveSorted` below re-sorts the result deterministically.
-            let (merged, removedIds) = Self.mergeDeltaConversations(
+            let (merged, removedIds) = ConversationDeltaRules.mergeDeltaConversations(
                 existing: existing,
                 deltas: deltaConversations,
                 tombstoneIds: response.meta?.deletedConversationIds ?? []

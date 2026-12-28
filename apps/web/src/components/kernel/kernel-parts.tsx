@@ -64,6 +64,7 @@ export const kindName = (link: KernelLinkTarget): KernelKey => (link.kind === 'c
 
 const PROBLEMS: Readonly<Record<KernelProblem, KernelKey>> = {
   unavailable: 'kernel.error.unavailable',
+  'no-answer': 'kernel.error.noAnswer',
   offline: 'kernel.web.offline',
   locked: 'kernel.error.locked',
   password: 'kernel.error.password',

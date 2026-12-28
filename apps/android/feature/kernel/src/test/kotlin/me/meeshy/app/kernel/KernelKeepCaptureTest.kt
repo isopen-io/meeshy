@@ -70,6 +70,14 @@ class KernelKeepCaptureTest {
         assertThat(keptName(photo("2024:07:14 18:32:05"), name = "plage.jpg")).isEqualTo("plage.jpg")
     }
 
+    /** #26578 : un nom fabriqué par une app ne nomme rien, la prise de vue si. */
+    @Test
+    fun `une photo au nom fabrique prend la date de sa prise de vue`() {
+        val made = listOf("3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0.jpg", "image_3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0.jpg")
+
+        assertThat(made.map { keptName(photo("2024:07:14 18:32:05"), name = it) }.toSet()).containsExactly("Photo 2024-07-14 18.32.05.jpg")
+    }
+
     @Test
     fun `une date impossible ne nomme rien`() {
         listOf("0000:00:00 00:00:00", "2024:02:31 10:00:00", "    :  :     :  :  ", "hier", "2024:07:14 18:32:05/../a").forEach {

@@ -1,6 +1,6 @@
 import { mediaRowStorageKeys, type MirrorRowSource } from './mediaMirror';
 
-export type ListedObject = { readonly key: string; readonly lastModified: Date | null };
+export type ListedObject = { readonly key: string; readonly lastModified: Date | null; readonly size?: number };
 
 /** Ce que le balayage demande du seau : l'énumérer et en effacer une clé. */
 export type ObjectLister = { list(): AsyncIterable<ListedObject> };

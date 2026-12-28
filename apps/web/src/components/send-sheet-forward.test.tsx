@@ -145,10 +145,10 @@ describe('Transfert du fil — la feuille d’envoi, cache-first', () => {
     expect(host.textContent).toContain('Équipe déploiement');
   });
 
-  test('la feuille NOMME son geste : « Transférer »', async () => {
+  test('la feuille NOMME son geste : « Envoyer », quelle que soit la source, comme sur iPhone (#25346)', async () => {
     seedCache();
     const host = await mount(forwardOf());
-    expect(host.querySelector('h2')?.textContent).toBe('Transférer');
+    expect(host.querySelector('h2')?.textContent).toBe('Envoyer');
   });
 
   test('choisir une conversation la coche — un choix a un effet', async () => {

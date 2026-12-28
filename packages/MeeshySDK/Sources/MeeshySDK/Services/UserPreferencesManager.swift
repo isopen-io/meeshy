@@ -28,8 +28,8 @@ public final class UserPreferencesManager: ObservableObject {
     @Published public private(set) var application: ApplicationPreferences
 
     /// Les consentements que la passerelle a CONFIRMÉS (#6624) — rendus par
-    /// `PUT /me/consents/{purpose}` à l'octroi, relus par `GET /me/consents` à
-    /// chaque `fetchFromBackend()`. Jamais déduits d'un blob de préférences :
+    /// `PUT /me/consents/{purpose}` à l'octroi, relus par `GET /me/consents`
+    /// selon `BackendRead`. Jamais déduits d'un blob de préférences :
     /// seule la colonne `User` fait foi (#4180). `internal(set)` pour les
     /// témoins `@testable`.
     @Published public internal(set) var grantedConsents: Set<ConsentPurpose>
@@ -47,6 +47,8 @@ public final class UserPreferencesManager: ObservableObject {
     internal var service: PreferenceServiceProviding = PreferenceService.shared
     /// Même couture que `service`, pour `GET`/`PUT /me/consents`.
     internal var consentService: ConsentServiceProviding = ConsentService.shared
+    /// Même couture, pour `GET /translation-display`.
+    internal var translationRulesAPI: any APIClientProviding = APIClient.shared
     private let encoder = JSONEncoder()
     private var syncTasks: [PreferenceCategory: Task<Void, Never>] = [:]
     /// Avance à chaque changement local d'une catégorie (`scheduleSyncToBackend`).
@@ -54,14 +56,30 @@ public final class UserPreferencesManager: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private let refreshLane = OrderedEventLane()
 
-    /// La relecture complète en vol : premier plan, reconnexion et Réglages l'attendent au lieu d'en lancer une autre (#26646).
-    private var refreshing: Task<Bool, Never>?
-    /// Quand les préférences tenues ont été servies pour la dernière fois à CE processus et à CE compte.
-    var lastReadAt: Date?
-    /// Les listes jointes à la dernière lecture, et l'instant de son DÉPART.
+    /// Ce qu'une relecture demande au serveur, chacun avec sa fraîcheur : l'échec de l'un ne passe pas pour une réponse.
+    enum BackendRead {
+        case preferences, consents, translationRules
+    }
+
+    private struct InFlight {
+        let number: Int
+        let answer: Task<Bool, Never>
+    }
+
+    /// Les lectures en vol : premier plan, reconnexion et Réglages les attendent au lieu d'en lancer d'autres (#26646).
+    private var refreshing: [BackendRead: InFlight] = [:] {
+        didSet { if isSyncing == refreshing.isEmpty { isSyncing = !refreshing.isEmpty } }
+    }
+    private var lastReadNumber = 0
+    /// Quand le serveur a répondu pour la dernière fois à CE processus et à CE compte. Un échec n'y entre pas : la
+    /// relecture suivante le redemande.
+    var answeredAt: [BackendRead: Date] = [:]
+    /// Les listes jointes à la dernière lecture des préférences, et l'instant de son DÉPART.
     private var snapshot: (startedAt: Date, served: PreferencesSnapshot)?
-    /// La dernière lecture n'a joint aucun bloc : passerelle antérieure, les lectures unitaires partent avec elle.
+    /// La dernière lecture n'a joint aucun bloc : passerelle antérieure, chaque lecture unitaire part avec elle.
     private var gatewayJoinsNothing = false
+    /// Avance à chaque accord écrit d'ici : ceux qu'une lecture partie avant lui a joints ne s'appliquent plus.
+    private var consentWrites = 0
     /// Avance à la déconnexion : une lecture partie sous un compte ne s'applique jamais au suivant.
     private var sessionGeneration = 0
     /// Les catégories qu'une diffusion vient d'annoncer et qui restent à relire.
@@ -106,6 +124,11 @@ public final class UserPreferencesManager: ObservableObject {
     /// process de la NSE, donc `nonisolated` (constantes immuables Sendable).
     public nonisolated static let appGroupSuiteName = AppGroupPreferences.suiteName
     public nonisolated static let appGroupNotificationPrefsKey = AppGroupPreferences.notificationPreferencesKey
+    private static let minSyncInterval: TimeInterval = 5 * 60
+    /// Accords et paires de langues n'ont pas d'événement : passé cet âge, la première occasion (retour dans l'app,
+    /// reconnexion) apprend l'accord retiré ailleurs et la paire que le serveur ouvre ou referme (#26310). Aucune ne les
+    /// redemande avant.
+    static let unannouncedFreshness: TimeInterval = minSyncInterval
     /// Fenêtre de regroupement des diffusions de catégorie
     /// (`observeRemotePreferenceBroadcast`). `internal` pour que les témoins
     /// dérivent leur attente de la valeur de production plutôt que d'en
@@ -227,6 +250,8 @@ public final class UserPreferencesManager: ObservableObject {
     /// Un octroi refusé LÈVE avant toute écriture locale : ni consentement
     /// supposé, ni feature audio activée.
     public func grantVoiceAutoTranslationConsent() async throws {
+        // Échec compris : une réponse perdue dans une coupure ne dit pas si le serveur a écrit.
+        defer { noteConsentsWritten() }
         let entry = try await consentService.setConsent(.voiceCloning, granted: true)
         guard entry.granted else { throw ConsentServiceError.notGranted(.voiceCloning) }
         recordGrantedConsents(grantedConsents.union(ConsentPurpose.voiceCloning.lineage))
@@ -240,69 +265,114 @@ public final class UserPreferencesManager: ObservableObject {
 
     // MARK: - Backend Sync
 
-    /// La relecture COMPLÈTE : préférences, consentements et paires de langues ouvertes par le serveur, ensemble. Un seul
-    /// jeu de requêtes pour tous ceux qui la demandent en même temps, et aucune si la dernière a moins de `maximumAge` :
-    /// app ouverte, un changement fait ailleurs arrive par diffusion, seuls les consentements n'ont pas d'événement.
+    /// Relit ce qui a vieilli, en une fois : préférences, consentements et paires de langues ouvertes par le serveur. App
+    /// ouverte, un réglage changé ailleurs arrive par diffusion ; une coupure peut l'avoir manquée, donc une reconnexion
+    /// relit les préférences, et elles seules tant que le reste est dans sa fenêtre (`unannouncedFreshness`).
+    /// `maximumAge` impose le même âge aux trois : l'écran qui les montre les veut toutes récentes.
     /// Rend `true` quand les préférences tenues sont celles que le serveur a servies.
     @discardableResult
-    public func fetchFromBackend(maximumAge: TimeInterval = UserPreferencesManager.refreshFreshness) async -> Bool {
-        guard isUserAuthenticated else { return false }
-        if let refreshing { return await refreshing.value }
-        if let lastReadAt, Date().timeIntervalSince(lastReadAt) < maximumAge { return true }
-        let read = Task { await self.refreshEverything() }
-        refreshing = read
-        return await read.value
+    public func fetchFromBackend(maximumAge: TimeInterval? = nil) async -> Bool {
+        await refresh(
+            preferencesWithin: maximumAge ?? Self.refreshFreshness,
+            unannouncedWithin: maximumAge ?? Self.unannouncedFreshness
+        )
     }
 
     /// Les listes jointes à une lecture partie APRÈS `instant` (#26646) : une reconnexion ne rattrape rien avec une
-    /// lecture qui la précède. `nil` : pas de compte, ou lecture en échec.
+    /// lecture qui la précède. `nil` : pas de compte, lecture en échec, ou passerelle qui ne joint rien.
     public func servedLists(readAfter instant: Date) async -> PreferencesSnapshot? {
         guard isUserAuthenticated else { return nil }
-        _ = await refreshing?.value
+        _ = await refreshing[.preferences]?.answer.value
         if let snapshot, snapshot.startedAt >= instant { return snapshot.served }
-        await fetchFromBackend(maximumAge: 0)
+        guard !gatewayJoinsNothing else { return nil }
+        _ = await refresh(preferencesWithin: 0, unannouncedWithin: Self.unannouncedFreshness)
         return snapshot.flatMap { $0.startedAt >= instant ? $0.served : nil }
     }
 
-    private func refreshEverything() async -> Bool {
+    private func refresh(preferencesWithin: TimeInterval, unannouncedWithin: TimeInterval) async -> Bool {
+        guard isUserAuthenticated else { return false }
         let generation = sessionGeneration
-        let service = self.service
-        let startedAt = Date()
-        isSyncing = true
-        async let servedSnapshot = try? await service.getPreferencesSnapshot()
-        if gatewayJoinsNothing { await refreshUnitReads(for: nil, generation: generation) }
-
-        // Un échec réseau ne remet rien à zéro : les valeurs locales restent.
-        let served = await servedSnapshot
-        if let served, generation == sessionGeneration {
-            applyRemote(served.preferences, only: Set(PreferenceCategory.allCases))
-            snapshot = (startedAt, served)
-            let instant = Date()
-            lastReadAt = instant
-            lastSyncDate = instant
-            UserDefaults.standard.set(instant, forKey: Self.lastSyncKey)
-        }
-        if !gatewayJoinsNothing { await refreshUnitReads(for: served, generation: generation) }
+        let asked = Date()
+        let preferences = reading(.preferences, within: preferencesWithin, askedAt: asked)
+        // Cette lecture joint les deux autres : elles ne partent seules que si elle ne les a pas rapportées.
+        if !gatewayJoinsNothing { _ = await preferences?.value }
         guard generation == sessionGeneration else { return false }
-        if let served { gatewayJoinsNothing = served.carriesNoBlock }
-        isSyncing = false
-        refreshing = nil
-        return served != nil
+        let consents = reading(.consents, within: unannouncedWithin, askedAt: asked)
+        let rules = reading(.translationRules, within: unannouncedWithin, askedAt: asked)
+        _ = await consents?.value
+        _ = await rules?.value
+        return await preferences?.value ?? true
     }
 
-    /// Les consentements et les paires de langues : pris de la lecture jointe, sinon chacun à sa route.
-    private func refreshUnitReads(for served: PreferencesSnapshot?, generation: Int) async {
-        let consentService = self.consentService
-        let joinedConsents = served?.consents
-        let joinedRules = served?.translationRules
-        async let rules: Void = { if joinedRules == nil { await TranslationDisplayStore.shared.refreshRules() } }()
-        let consents: [ConsentEntry]?
-        if let joinedConsents { consents = joinedConsents } else { consents = try? await consentService.consents() }
-        await rules
-        guard generation == sessionGeneration else { return }
-        if let joinedRules { TranslationDisplayStore.shared.adoptRules(joinedRules) }
-        // Le serveur fait foi : un retrait fait ailleurs (web, assistant du profil vocal) retire l'octroi local.
-        if let consents { recordGrantedConsents(Set(consents.filter(\.granted).compactMap(\.consentPurpose))) }
+    /// La lecture en vol, partagée ; `nil` quand la réponse tenue a moins de `maximumAge`, ou date d'après `asked`.
+    private func reading(_ read: BackendRead, within maximumAge: TimeInterval, askedAt asked: Date) -> Task<Bool, Never>? {
+        if let inFlight = refreshing[read] { return inFlight.answer }
+        if let answered = answeredAt[read] {
+            let age = Date().timeIntervalSince(answered)
+            if age >= 0, age < maximumAge || answered >= asked { return nil }
+        }
+        lastReadNumber += 1
+        let number = lastReadNumber
+        let answer = Task {
+            let adopt = await self.answer(to: read)
+            // Détachée entre-temps (déconnexion, accord écrit d'ici) : ce qu'elle rapporte est périmé.
+            guard self.refreshing[read]?.number == number else { return false }
+            self.refreshing[read] = nil
+            guard let adopt else { return false }
+            adopt()
+            self.answeredAt[read] = Date()
+            return true
+        }
+        refreshing[read] = InFlight(number: number, answer: answer)
+        return answer
+    }
+
+    /// Ce que la réponse change ici ; `nil` sans réponse, et les valeurs locales restent.
+    private func answer(to read: BackendRead) async -> (@MainActor () -> Void)? {
+        switch read {
+        case .preferences:
+            let startedAt = Date()
+            let writes = consentWrites
+            guard let served = try? await service.getPreferencesSnapshot() else { return nil }
+            return { self.adopt(served, startedAt: startedAt, consentsHeld: writes == self.consentWrites) }
+        case .consents:
+            guard let served = try? await consentService.consents() else { return nil }
+            return { self.adoptConsents(served) }
+        case .translationRules:
+            guard await TranslationDisplayStore.shared.refreshRules(api: translationRulesAPI) else { return nil }
+            return {}
+        }
+    }
+
+    /// Un bloc joint vaut la réponse de sa route ; absent, il laisse sa lecture due.
+    private func adopt(_ served: PreferencesSnapshot, startedAt: Date, consentsHeld: Bool) {
+        applyRemote(served.preferences, only: Set(PreferenceCategory.allCases))
+        snapshot = (startedAt, served)
+        gatewayJoinsNothing = served.carriesNoBlock
+        let instant = Date()
+        if consentsHeld, let consents = served.consents {
+            adoptConsents(consents)
+            answeredAt[.consents] = instant
+        }
+        if let rules = served.translationRules {
+            TranslationDisplayStore.shared.adoptRules(rules)
+            answeredAt[.translationRules] = instant
+        }
+        lastSyncDate = instant
+        UserDefaults.standard.set(instant, forKey: Self.lastSyncKey)
+    }
+
+    /// Le serveur fait foi : un retrait fait ailleurs (web, assistant du profil vocal) retire l'octroi local.
+    private func adoptConsents(_ served: [ConsentEntry]) {
+        recordGrantedConsents(Set(served.filter(\.granted).compactMap(\.consentPurpose)))
+    }
+
+    /// Un accord vient d'être écrit d'ici, ou a pu l'être : une lecture partie avant lui ne s'applique plus, et la
+    /// prochaine reconnexion relit les accords sans attendre leur fenêtre.
+    func noteConsentsWritten() {
+        consentWrites += 1
+        refreshing.removeValue(forKey: .consents)?.answer.cancel()
+        answeredAt[.consents] = nil
     }
 
     public func resetToDefaults() {
@@ -332,12 +402,11 @@ public final class UserPreferencesManager: ObservableObject {
         application = .defaults
         TranslationDisplayStore.shared.reset()
         grantedConsents = []
-        isSyncing = false
         lastSyncDate = nil
         sessionGeneration += 1
-        refreshing?.cancel()
-        refreshing = nil
-        lastReadAt = nil
+        refreshing.values.forEach { $0.answer.cancel() }
+        refreshing = [:]
+        answeredAt = [:]
         snapshot = nil
         gatewayJoinsNothing = false
         announcedCategories = []
@@ -666,8 +735,6 @@ public final class UserPreferencesManager: ObservableObject {
         await fetchFromBackend()
     }
 
-    /// UNE lecture par retour (#26646) : les règles de traduction n'ont pas d'événement et se relisent à chacun (#26310),
-    /// et la passerelle répond 304 quand rien n'a bougé.
     private func observeForeground() {
         let socket = MessageSocketManager.shared
         observeForeground(
@@ -678,14 +745,24 @@ public final class UserPreferencesManager: ObservableObject {
     }
 
     /// `internal` : même couture que `observeSocketReconnection(_:)`.
+    /// Socket coupé, ce retour attend sa reconnexion : une lecture partie avant elle serait à refaire
+    /// (`ForegroundReadTiming`).
     func observeForeground(
-        _ returns: AnyPublisher<Void, Never>, reconnections: AnyPublisher<Void, Never>, isConnected: @escaping () -> Bool
+        _ returns: AnyPublisher<Void, Never>,
+        reconnections: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
+        isConnected: @escaping () -> Bool = { true }
     ) {
         returns
             .map { ForegroundReadTiming.ready(isConnected: isConnected(), reconnections: reconnections) }
             .switchToLatest()
-            .relay(through: refreshLane) { [weak self] _ in await self?.fetchFromBackend() }
+            .relay(through: refreshLane) { [weak self] _ in await self?.refreshWhatAged() }
             .store(in: &cancellables)
+    }
+
+    /// Chaque lecture à SON âge : une reconnexion ne rajeunit que les préférences, et un échec n'a pas d'âge. Un retour
+    /// sans reconnexion (appel en cours) relit donc les accords et les paires dont la fenêtre est passée, eux seuls.
+    private func refreshWhatAged() async {
+        _ = await refresh(preferencesWithin: Self.minSyncInterval, unannouncedWithin: Self.unannouncedFreshness)
     }
 
     // MARK: - Private: Remote broadcast (troisième déclencheur)
@@ -751,14 +828,14 @@ public final class UserPreferencesManager: ObservableObject {
     /// cette écriture et la défaire en aboutissant : l'écho relit alors.
     private func noteAnnounced(_ category: PreferenceCategory) -> Bool {
         let sentAt = ownWrites.removeValue(forKey: category)
-        if let sentAt, refreshing == nil, Date().timeIntervalSince(sentAt) < Self.ownEchoWindow { return false }
+        if let sentAt, refreshing[.preferences] == nil, Date().timeIntervalSince(sentAt) < Self.ownEchoWindow { return false }
         announcedCategories.insert(category)
         return true
     }
 
     private func refreshAnnouncedCategories() async {
         // Une relecture complète partie avant l'annonce ne doit pas s'appliquer après elle.
-        _ = await refreshing?.value
+        _ = await refreshing[.preferences]?.answer.value
         let announced = announcedCategories
         announcedCategories = []
         guard !announced.isEmpty, isUserAuthenticated else { return }
@@ -790,6 +867,8 @@ public final class UserPreferencesManager: ObservableObject {
     /// `CONNECTED` qui se répète. Une reconnexion est la PREUVE d'une fenêtre
     /// pendant laquelle une annonce a pu être manquée — comme la diffusion. Seule
     /// une lecture aboutie à l'instant (`refreshFreshness`) la dispense de relire.
+    /// Accords et paires de langues n'ont pas d'annonce à manquer : ils gardent
+    /// leur fenêtre (`unannouncedFreshness`), et la reconnexion coûte une requête.
     ///
     /// `fetchFromBackend()` est réutilisé tel quel : il porte déjà la garde
     /// d'authentification, le veto `pendingCategories` (via `applyRemote`, qui

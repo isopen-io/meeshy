@@ -195,14 +195,4 @@ class OutboxChatKindsCoalescingTest {
         assertThat(decision.supersededCmids).containsExactly("h1")
         assertThat(decision.row.cmid).isEqualTo("h2")
     }
-
-    @Test
-    fun `a repeated received receipt of the same conversation keeps only the latest`() {
-        val decision = OutboxCoalescer.decide(
-            row("a2", OutboxKind.MARK_RECEIVED, "c1"),
-            listOf(row("a1", OutboxKind.MARK_RECEIVED, "c1")),
-        ) as CoalesceDecision.Replace
-
-        assertThat(decision.supersededCmids).containsExactly("a1")
-    }
 }

@@ -48,8 +48,6 @@ enum APIRequestBuilder {
     ) -> URLRequest {
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = method
-        // Sur un 304 sans les accusés, `URLCache` resservirait les compteurs d'avant : cette lecture tient sa copie.
-        if ClientCapabilities.announced.contains(.liveReceipts) { urlRequest.cachePolicy = .reloadIgnoringLocalCacheData }
         for (key, value) in clientHeaders {
             urlRequest.setValue(value, forHTTPHeaderField: key)
         }
@@ -302,6 +300,18 @@ enum APIFailureVerdict {
 
 // MARK: - Ce que l'on fait d'un 401
 
+/// Le 401 d'une porte qui admet aussi un visiteur (`POST /social/events`, #26654). Elle n'en rend jamais : le compte dont
+/// elle n'admet plus la session y passe pour un visiteur sans clé, refusé en 400. Sous un jeton de compte, ce refus parle
+/// donc de la session ; pris pour un lot invalide, il faisait jeter tout ce qui avait été vu.
+enum UnadmittedSession {
+    static let servedReason = "Missing or invalid session key"
+
+    static func isServed(statusCode: Int, data: Data, decoder: JSONDecoder) -> Bool {
+        guard statusCode == 400 else { return false }
+        return (try? decoder.decode(APIErrorBody.self, from: data))?.error == servedReason
+    }
+}
+
 enum UnauthorizedStep: Equatable {
     /// Aucun jeton de compte présenté : aucune session à rafraîchir, surtout pas
     /// celle du compte actif au moment de la réponse (#10904).
@@ -324,6 +334,8 @@ enum APIRefreshedVerdict {
     static func classify(statusCode: Int, data: Data, decoder: JSONDecoder) -> APIRefreshedVerdict {
         if (200...299).contains(statusCode) { return .success }
         if statusCode == 401 { return .sessionExpired }
+        // Rejouée une fois, pas davantage. La session reste ouverte : seul un vrai 401 la ferme.
+        if UnadmittedSession.isServed(statusCode: statusCode, data: data, decoder: decoder) { return .thrown(.auth(.sessionExpired)) }
         let message = (try? decoder.decode(APIErrorBody.self, from: data))?.served
         return .thrown(.server(statusCode: statusCode, message: message ?? "Erreur après rafraichissement"))
     }

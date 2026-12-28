@@ -181,6 +181,7 @@ function socketRow(raw: SocketIOMessage): Message & { readonly clientMessageId?:
      * serait une jumelle qui dériverait.
      */
     ...(raw.location === undefined || raw.location === null ? {} : { location: raw.location }),
+    ...(raw.locationKind === undefined || raw.locationKind === null ? {} : { locationKind: raw.locationKind }),
     ...(raw.sticker === undefined || raw.sticker === null ? {} : { sticker: raw.sticker }),
     ...(rawPostReplyTo === undefined || rawPostReplyTo === null ? {} : { postReplyTo: rawPostReplyTo }),
     /* Le quatrième hissé (#7827) — même règle : porté BRUT, validé au seul
@@ -582,15 +583,20 @@ export function isReadStatusUpdated(payload: unknown): payload is ReadStatusUpda
  * TOUS-OU-RIEN EN GROUPE conservé — la règle vit dans `view/message.ts`, ce
  * puits ne la réécrit pas.
  *
- * `readByAllAt` (#7347, G-5), lui, EST posé ici quand le résumé l'AFFIRME —
- * même moteur que le REST (`MessageReadStatusService.getConversationReadStatuses`,
- * celui que `GET …/receipts` sert déjà) : `summary.readByAllAt` PRÉSENT
- * (`Date` ou `null`) remplace la valeur connue, `undefined` (repli legacy —
- * gateway pré-G5, ou résumé agrégé sans lot exact) ne la touche pas. Un
- * `null` EFFACE une date déjà connue plutôt que de la préserver : le
- * dénominateur peut grandir (nouveau participant) après que « tous ont lu »
- * a été vrai, et ce résumé est SERVEUR-AUTORITATIF sur ce point précis, comme
- * il l'est déjà pour `deliveredCount`/`readCount` ci-dessus.
+ * **UNE COCHE NE RECULE JAMAIS (#26651)** — deux accusés d'un même message
+ * peuvent arriver dans le désordre : les compteurs prennent le plus HAUT des
+ * deux, le dénominateur annoncé est adopté. Même fusion que
+ * `ReceiptMergePolicy.merged` (Android) et `ReadStatusReceipt.merged` (iOS) ;
+ * seule une page relue fait autorité à la baisse.
+ *
+ * `readByAllAt` (#7347, G-5) — même moteur que le REST
+ * (`MessageReadStatusService.getConversationReadStatuses`, celui que
+ * `GET …/receipts` sert déjà) : `summary.readByAllAt` PRÉSENT est posé,
+ * `undefined` (repli legacy — gateway pré-G5, ou résumé agrégé sans lot exact)
+ * ne touche pas la valeur connue. Un `null` EFFACE la date connue quand les
+ * compteurs fusionnés ne disent plus « lu par tous » : le dénominateur a pu
+ * grandir (nouveau participant). Sinon il vient d'un accusé plus ancien, et la
+ * date reste.
  *
  * **LA FICHE « INFOS DU MESSAGE » SUIT LE MÊME DIRECT (#7352, V4)** — ce
  * puits ne PATCHAIT que les compteurs agrégés ci-dessus ; il n'invalidait
@@ -625,12 +631,13 @@ export function applyReadStatusUpdated(queryClient: QueryClient, data: ReadStatu
   const counted = (message: Message): Message => {
     const counters: Message = {
       ...message,
-      deliveredCount: summary.deliveredCount,
-      readCount: summary.readCount,
+      deliveredCount: Math.max(message.deliveredCount, summary.deliveredCount),
+      readCount: Math.max(message.readCount, summary.readCount),
       recipientCount: summary.totalMembers,
     };
     if (summary.readByAllAt === undefined) return counters;
     if (summary.readByAllAt !== null) return { ...counters, readByAllAt: summary.readByAllAt };
+    if (counters.readCount >= summary.totalMembers) return counters;
     // `exactOptionalPropertyTypes` refuse `{ readByAllAt: undefined }` — un
     // `null` de la charge EFFACE la date connue en RETIRANT la clé, jamais en
     // lui assignant `undefined`.

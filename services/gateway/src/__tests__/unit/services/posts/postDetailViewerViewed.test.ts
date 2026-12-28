@@ -56,11 +56,16 @@ type View = { readonly postId: string; readonly userId: string };
 
 function makePrisma(params: { readonly views?: readonly View[]; readonly visible?: boolean; readonly viewReadFails?: boolean }) {
   const views = params.views ?? [];
-  const postViewFindFirst = jest.fn<any>().mockImplementation(async (args: { where: { postId: string; userId: string } }) => {
-    if (params.viewReadFails) throw new Error('mongo secondary unavailable');
-    const hit = views.find((view) => view.postId === args.where.postId && view.userId === args.where.userId);
-    return hit ? { postId: hit.postId } : null;
-  });
+  // La lecture groupée (`findMany … { in: [...] }`, #7408) honore le `where` :
+  // une vue n'est rendue que pour la paire (publication, lecteur) demandée.
+  const postViewFindMany = jest.fn<any>().mockImplementation(
+    async (args: { where: { userId: string; postId: { in: readonly string[] } } }) => {
+      if (params.viewReadFails) throw new Error('mongo secondary unavailable');
+      return views
+        .filter((view) => view.userId === args.where.userId && args.where.postId.in.includes(view.postId))
+        .map((view) => ({ postId: view.postId }));
+    },
+  );
   const prisma = {
     user: withBlockRawRead({
       findMany: jest.fn().mockResolvedValue([]),
@@ -69,15 +74,16 @@ function makePrisma(params: { readonly views?: readonly View[]; readonly visible
     post: {
       findFirst: jest.fn<any>().mockResolvedValue(params.visible === false ? null : publication()),
       count: jest.fn<any>().mockResolvedValue(0),
+      findMany: jest.fn<any>().mockResolvedValue([]),
     },
     postReaction: { findMany: jest.fn<any>().mockResolvedValue([]) },
-    postBookmark: { findFirst: jest.fn<any>().mockResolvedValue(null) },
-    postView: { findFirst: postViewFindFirst },
+    postBookmark: { findFirst: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
+    postView: { findMany: postViewFindMany },
     friendRequest: { findMany: jest.fn<any>().mockResolvedValue([]) },
     communityMember: { findMany: jest.fn<any>().mockResolvedValue([]) },
     postMention: { findUnique: jest.fn<any>().mockResolvedValue(null), updateMany: jest.fn<any>() },
   };
-  return { prisma, postViewFindFirst };
+  return { prisma, postViewFindMany };
 }
 
 describe('PostService.getPostById — « je l’ai vue » (#21166)', () => {
@@ -90,12 +96,12 @@ describe('PostService.getPostById — « je l’ai vue » (#21166)', () => {
   });
 
   it('sert isViewedByMe: false quand seule la vue d’un AUTRE lecteur existe', async () => {
-    const { prisma, postViewFindFirst } = makePrisma({ views: [{ postId: POST_ID, userId: AUTRE }] });
+    const { prisma, postViewFindMany } = makePrisma({ views: [{ postId: POST_ID, userId: AUTRE }] });
     const post = await new PostService(prisma as never).getPostById(POST_ID, LECTEUR);
 
     expect(post).toMatchObject({ isViewedByMe: false });
-    expect(postViewFindFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { postId: POST_ID, userId: LECTEUR } }),
+    expect(postViewFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: LECTEUR, postId: { in: [POST_ID] } } }),
     );
   });
 
@@ -113,19 +119,19 @@ describe('PostService.getPostById — « je l’ai vue » (#21166)', () => {
   });
 
   it('un lecteur SANS compte lit isViewedByMe: false, sans aucune lecture de vue', async () => {
-    const { prisma, postViewFindFirst } = makePrisma({ views: [{ postId: POST_ID, userId: LECTEUR }] });
+    const { prisma, postViewFindMany } = makePrisma({ views: [{ postId: POST_ID, userId: LECTEUR }] });
     const post = await new PostService(prisma as never).getPostById(POST_ID, undefined);
 
     expect(post).toMatchObject({ isViewedByMe: false, isLikedByMe: false, isBookmarkedByMe: false });
-    expect(postViewFindFirst).not.toHaveBeenCalled();
+    expect(postViewFindMany).not.toHaveBeenCalled();
   });
 
   it('une publication hors audience ne sert AUCUN état', async () => {
-    const { prisma, postViewFindFirst } = makePrisma({ visible: false, views: [{ postId: POST_ID, userId: LECTEUR }] });
+    const { prisma, postViewFindMany } = makePrisma({ visible: false, views: [{ postId: POST_ID, userId: LECTEUR }] });
     const post = await new PostService(prisma as never).getPostById(POST_ID, LECTEUR);
 
     expect(post).toBeNull();
-    expect(postViewFindFirst).not.toHaveBeenCalled();
+    expect(postViewFindMany).not.toHaveBeenCalled();
   });
 
   it('une lecture de vue qui échoue n’emporte pas la fiche : la clé est ABSENTE (« inconnu »), jamais false', async () => {

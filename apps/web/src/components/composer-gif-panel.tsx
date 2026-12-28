@@ -3,9 +3,11 @@ import { useEffect, useState } from 'react';
 
 import type { ProviderMediaRef } from '@meeshy/shared/types/sticker-ref';
 
+import { ApiError, unwrap } from '@/lib/api/client';
 import { gifSource, type GifSource } from '@/lib/api/gif-source';
-import { GIFS_UNAVAILABLE, gifFileOf, gifsQueryKey, type GifItem } from '@/lib/api/gifs';
+import { GIFS_UNAVAILABLE, GIFS_UPSTREAM, gifFileOf, gifsQueryKey, type GifItem } from '@/lib/api/gifs';
 import { KLIPY_SEARCH_PROMPT, klipyReferenceOf } from '@/lib/api/klipy';
+import { retryDelay, shouldRetry } from '@/lib/api/query-retry';
 import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -34,11 +36,9 @@ export type PickedGif = { readonly kind: 'reference'; readonly reference: Provid
 
 const SEARCH_DEBOUNCE_MS = 300;
 
-class GifLoadError extends Error {
-  constructor(readonly code: string | undefined) {
-    super(code ?? 'gifs-failed');
-  }
-}
+/** Le relais répond lui-même : sans clé, rien ne changera ; fournisseur en panne, une relance puis l'écran le dit. */
+const isUnavailable = (error: unknown): boolean => error instanceof ApiError && error.code === GIFS_UNAVAILABLE;
+const isProviderDown = (error: unknown): boolean => error instanceof ApiError && error.code === GIFS_UPSTREAM;
 
 export function GifPanel({
   onPick,
@@ -70,17 +70,14 @@ export function GifPanel({
   const gifs = useInfiniteQuery({
     queryKey: gifsQueryKey(query),
     initialPageParam: 1,
-    queryFn: async ({ pageParam, signal }) => {
-      const result = await load({ query, page: pageParam, signal });
-      if (!result.ok) throw new GifLoadError(result.code);
-      return result.data;
-    },
+    queryFn: async ({ pageParam, signal }) => unwrap(await load({ query, page: pageParam, signal })),
     getNextPageParam: (last) => (last.hasNext ? last.page + 1 : undefined),
     staleTime: 5 * 60 * 1000,
-    retry: (count, error) => !(error instanceof GifLoadError && error.code === GIFS_UNAVAILABLE) && count < 1,
+    retry: (count, error) => (isProviderDown(error) ? count < 1 : !isUnavailable(error) && shouldRetry(count, error)),
+    retryDelay: (count, error) => (isProviderDown(error) ? 1000 : retryDelay(count, error)),
   });
   const items = gifs.data?.pages.flatMap((page) => page.items.map((item) => ({ item, direct: page.direct === true }))) ?? [];
-  const unavailable = gifs.error instanceof GifLoadError && gifs.error.code === GIFS_UNAVAILABLE;
+  const unavailable = isUnavailable(gifs.error);
 
   const pick = async (item: GifItem, direct: boolean) => {
     if (busy) return;

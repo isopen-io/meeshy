@@ -9,14 +9,15 @@ import {
   CANVAS_CAPS_HEADERS,
   flattenFeedPages,
   nextFeedCursor,
+  requestPublications,
   type FeedPage,
   type FeedPageParam,
   type FeedPagination,
   type FeedPost,
+  type IdentityRefDeps,
 } from './feed-pages';
 import { rereadsPostsHead } from './head-reread';
-import type { ApiResult, HttpTransport } from './http';
-import { readSurface } from './surface-identity-refs';
+import type { ApiResult } from './http';
 
 /**
  * **LE PORT DES PUBLICATIONS D'UNE COMMUNAUTÉ** (#6379) —
@@ -36,7 +37,7 @@ import { readSurface } from './surface-identity-refs';
  * caisse comme celle du Flux.
  */
 
-export type CommunityPostsDeps = { readonly source: DataSource; readonly transport: HttpTransport };
+export type CommunityPostsDeps = IdentityRefDeps & { readonly source: DataSource };
 
 export const COMMUNITY_POSTS_PAGE_SIZE = 20;
 
@@ -62,7 +63,7 @@ export async function loadCommunityPosts(
   }
   const query = new URLSearchParams({ scope: 'community', communityId: params.communityId, limit: String(COMMUNITY_POSTS_PAGE_SIZE) });
   if (params.cursor !== undefined) query.set('cursor', params.cursor);
-  const result = await readSurface<readonly FeedPost[]>(params, 'feed', {
+  const result = await requestPublications<FeedPost>(params, {
     method: 'GET',
     path: `${socialEndpoints.posts}?${query.toString()}`,
     headers: CANVAS_CAPS_HEADERS,

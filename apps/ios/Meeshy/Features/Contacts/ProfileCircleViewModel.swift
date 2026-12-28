@@ -41,6 +41,8 @@ final class ProfileCircleViewModel: ObservableObject {
     private var loading: Task<Void, Never>?
     /// Une revalidation par ouverture de la fiche : remonter la face Actions ne relance rien.
     private var hasLoaded = false
+    /// La lecture du verrou de ce chargement, partie dès que le lien s'est montré au Sang.
+    private var lockReading: Task<Bool, Never>?
     /// Les gestes locaux sur le lien (baisse, acceptation) : un lien servi lu AVANT l'un d'eux ne l'écrase pas.
     private var linkEdits = 0
     private var linkEditsInFlight = 0
@@ -267,6 +269,7 @@ final class ProfileCircleViewModel: ObservableObject {
             guard let self, self.servedLinkMayApply(since: edits) else { return }
             self.link = served.first { $0.userId == userId }
             self.hasReadRelation = true
+            self.askBloodLockWithTheSheet()
         }
         let revalidation = await loader.load(fetch: fetch, setLoadState: { _ in }, apply: apply)
         let cached = await cachedReceived()
@@ -274,16 +277,37 @@ final class ProfileCircleViewModel: ObservableObject {
         await revalidation?.value
         await applyServedDetail(await detail, since: edits)
         hasReadRelation = true
+        askBloodLockWithTheSheet()
         let served = await requests
         applyPendingRequest(served, since: edits)
         paintProposal(from: served ?? cached)
-        await loadBloodLock()
+        await settleBloodLock()
     }
 
-    /// Le verrou n'existe qu'au Sang : sous lui, aucune lecture de plus.
-    private func loadBloodLock() async {
-        guard effectiveToolLevel >= .blood else { return }
-        bloodLock = await locks.refresh(userId)
+    /// Le verrou se demande quand le lien SE MONTRE au Sang, l'instant où les rangées de sa fiche demandent leurs réglages :
+    /// quand la face Actions est ouverte, une requête pour tous (#26646), que le lien vienne du cache, même expiré, ou du
+    /// réseau. Une fiche ouverte sur la Vitrine n'a pas encore ces rangées : elles en font une de plus en paraissant.
+    private func askBloodLockWithTheSheet() {
+        guard lockReading == nil, effectiveToolLevel >= .blood else { return }
+        lockReading = Task { [weak self] in await self?.loadBloodLock() ?? false }
+    }
+
+    /// Une réponse qu'un geste a écartée, ou une lecture en échec, se redemande une fois, si le lien est encore au Sang.
+    private func settleBloodLock() async {
+        let isLearned = await lockReading?.value ?? false
+        lockReading = nil
+        if !isLearned { _ = await loadBloodLock() }
+    }
+
+    /// Le verrou n'existe qu'au Sang : sous lui, aucune lecture de plus. Faux quand rien n'est appris : pas un Sang, un geste
+    /// a déplacé le lien entre-temps, ou la lecture a échoué — la fiche garde alors ce que le centre sait.
+    private func loadBloodLock() async -> Bool {
+        guard effectiveToolLevel >= .blood else { return false }
+        let edits = linkEdits
+        let served = await locks.refresh(userId)
+        guard servedLinkMayApply(since: edits) else { return false }
+        bloodLock = served ?? locks.lock(for: userId)
+        return served != nil
     }
 
     /// Faux dès qu'un geste local a touché le lien depuis le début de la lecture, ou en touche un maintenant.
@@ -526,6 +550,7 @@ final class ProfileCircleViewModel: ObservableObject {
             link = current
             toolLevel = toolBefore
             pendingLevel = pendingBefore
+            bloodLock = locks.lock(for: userId)
             notice = String(localized: "circles.notice.lowerFailed", defaultValue: "La modification n'a pas pu être enregistrée.", bundle: .main)
             HapticFeedback.error()
             return false

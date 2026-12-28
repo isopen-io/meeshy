@@ -46,9 +46,11 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
 import me.meeshy.sdk.model.fullscreen.FullscreenChromeState
 import me.meeshy.sdk.model.fullscreen.FullscreenOverlay
-import me.meeshy.sdk.model.fullscreen.MediaGalleryAction
-import me.meeshy.sdk.model.fullscreen.MediaGalleryActions
+import me.meeshy.sdk.model.piece.MediaPieceAction
+import me.meeshy.sdk.model.piece.MediaPieceActionLaw
 import me.meeshy.ui.component.fullscreen.FullscreenChromeDimens
+import me.meeshy.ui.component.fullscreen.MediaPieceRail
+import me.meeshy.ui.component.fullscreen.MediaPieceRailState
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.R
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
@@ -64,11 +66,11 @@ import me.meeshy.ui.haptics.rememberMeeshyHaptics
  *
  * - The black stage covers the whole screen, system bars included; in immersion (a tap on the
  *   media, [FullscreenChromeState.tappingMedia]) the chrome and the system bars leave.
- * - The chrome is the kit's: the close disc, the ⋯ menu (iOS order: save, add to Kernel — #24445, when the host has the
- *   page's address in clear and the Kernel is there — picture it, forward, share outside Meeshy —
- *   absent for a protected page, [ImageViewerExits]) drawn inside the viewer ([ImageViewerMenuHost]), the readability
+ * - The chrome is the kit's: the close disc, the ⋯ menu ([MediaPieceActionLaw.overflow], iOS order: save, add to Kernel —
+ *   #24445, when the host has the page's address in clear and the Kernel is there —, picture it, forward; share outside
+ *   Meeshy only where the send sheet does not open, #25206 — absent for a protected page, [ImageViewerExits]) drawn inside the viewer ([ImageViewerMenuHost]), the readability
  *   scrims, then at the bottom the author line and the folding caption with, on their right, the column of [actions]
- *   (react, reply, save, forward, picture it — [MediaGalleryActions.rail]), and the filmstrip that shows the position.
+ *   (react, reply, forward, picture it, save, add to Kernel — [MediaPieceActionLaw.actions]), and the filmstrip that shows the position.
  * - React opens the emoji row in place; reply and picture it close the viewer to reach the composer or the workshop;
  *   forward lays its sheet over the viewer.
  * - Each page zooms up to ×5 and closes on a swipe down at rest ([ZoomableImagePage]); a page
@@ -89,6 +91,11 @@ public fun MeeshyImageViewer(
      * backdrop while the full image loads, and the filmstrip tile. Never the displayed sharp image.
      */
     thumbnailUrls: List<String?> = emptyList(),
+    /**
+     * Per page, the lighter forms of the image, sharpest first (#26656): the one the thread was showing covers the wait for
+     * the original. Never the server thumbnail.
+     */
+    previewUrls: List<List<String>> = emptyList(),
     /** Per-page author-authored accessibility description (#6739, #6813), aligned with [imageUrls]. */
     altTexts: List<String?> = emptyList(),
     /**
@@ -106,6 +113,8 @@ public fun MeeshyImageViewer(
     secure: Boolean = false,
     /** Réagir, Répondre, Transférer, Imager sur la page (#21926) ; `null` : aucune colonne, le menu ⋯ seul porte les sorties. */
     actions: ImageViewerActions? = null,
+    /** Ce que l'hôte dit PAR-DESSUS la photo : cette fenêtre recouvre la sienne, un avancement ou un échec resterait caché dessous. */
+    overlay: @Composable () -> Unit = {},
 ) {
     if (imageUrls.isEmpty()) return
     ViewerDialog(
@@ -158,17 +167,13 @@ public fun MeeshyImageViewer(
         // que si la page, l'hôte ou le Kernel changent (relecture 2 de la PR #24615).
         val offer = remember(actions, page) { actions?.offer(page) ?: AudioFullscreenOffer.None }
         val canSave = ImageViewerExit.Save in exits
-        val railActions = if (actions == null) emptyList() else MediaGalleryActions.rail(offer, canSave = canSave)
         val pageKeepable = keepable.getOrElse(page) { true }
         val keepRequest = remember(actions, page, kernelOffered, pageKeepable) {
             actions?.takeIf { kernelOffered && pageKeepable }?.kernelKeepRequest(page)
         }
-        val menuEntries = MediaGalleryActions.menu(
-            offer,
-            canSave = canSave,
-            canShare = ImageViewerExit.Share in exits,
-            canKeep = keepRequest != null,
-        )
+        val pieceOffers = offer.pieceOffers(save = canSave, keepInKernel = keepRequest != null, share = ImageViewerExit.Share in exits)
+        val railActions = if (actions == null) emptyList() else MediaPieceActionLaw.actions(pieceOffers)
+        val menuEntries = MediaPieceActionLaw.overflow(pieceOffers)
         val reactionsOpen = chrome.isOpen(FullscreenOverlay.Reactions) && offer.react
         fun runExit(exit: ImageViewerExit) {
             if (busy) return
@@ -190,26 +195,27 @@ public fun MeeshyImageViewer(
             }
         }
 
-        fun runAction(action: MediaGalleryAction) {
+        fun runAction(action: MediaPieceAction) {
             val host = actions
             when (action) {
-                MediaGalleryAction.REACT -> {
+                MediaPieceAction.REACT -> {
                     haptics.light()
                     chrome = chrome.toggling(FullscreenOverlay.Reactions)
                 }
-                MediaGalleryAction.REPLY -> if (host != null) {
+                MediaPieceAction.REPLY -> if (host != null) {
                     haptics.light()
                     host.reply(page)
                     leave()
                 }
-                MediaGalleryAction.FORWARD -> host?.forward(page)
-                MediaGalleryAction.IMAGER -> if (host != null) {
+                MediaPieceAction.FORWARD -> host?.forward(page)
+                MediaPieceAction.IMAGER -> if (host != null) {
                     host.imager(page)
                     leave()
                 }
-                MediaGalleryAction.SAVE, MediaGalleryAction.SHARE -> action.asExit()?.let(::runExit)
+                MediaPieceAction.SAVE, MediaPieceAction.SHARE -> action.asExit()?.let(::runExit)
+                MediaPieceAction.POST_IT -> Unit
                 // La feuille du Kernel se présente sous la visionneuse : celle-ci se referme pour la laisser voir.
-                MediaGalleryAction.KEEP_IN_KERNEL -> keepRequest?.let { request ->
+                MediaPieceAction.KEEP_IN_KERNEL -> keepRequest?.let { request ->
                     kernelKeep.keep(listOf(request))
                     leave()
                 }
@@ -232,6 +238,7 @@ public fun MeeshyImageViewer(
                 ZoomableImagePage(
                     url = imageUrls[index],
                     thumbnailUrl = thumbnailUrls.getOrNull(index),
+                    previews = previewUrls.getOrNull(index).orEmpty(),
                     altText = altTexts.getOrNull(index)?.takeIf { it.isNotBlank() },
                     isActive = index == pagerState.settledPage,
                     onZoomChanged = { zoomed -> if (index == pagerState.settledPage) currentPageZoomed = zoomed },
@@ -272,10 +279,12 @@ public fun MeeshyImageViewer(
                     exit = meeshyReducedFadeOut(),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .statusBarsPadding()
+                        .padding(top = FullscreenChromeDimens.topBarReserve)
                         .navigationBarsPadding(),
                 ) {
                     Column {
-                        Row(verticalAlignment = Alignment.Bottom) {
+                        Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.weight(1f, fill = false)) {
                             Box(Modifier.weight(1f)) {
                                 ImageViewerMetadataBlock(
                                     author = authors.getOrNull(page)?.takeIf { it.isNotBlank() },
@@ -290,12 +299,11 @@ public fun MeeshyImageViewer(
                                 enter = meeshyReducedFadeIn(),
                                 exit = meeshyReducedFadeOut(),
                             ) {
-                                ImageViewerActionRail(
+                                MediaPieceRail(
                                     actions = railActions,
-                                    reactionsOpen = reactionsOpen,
-                                    isBusy = busy,
                                     onAction = ::runAction,
                                     modifier = Modifier.padding(end = FullscreenChromeDimens.edgeInset, bottom = MeeshySpacing.sm),
+                                    state = MediaPieceRailState(reactionsOpen, isBusy = busy, replyHint = R.string.media_reply_a11y_thread),
                                 )
                             }
                         }
@@ -320,6 +328,7 @@ public fun MeeshyImageViewer(
                 )
             }
             ImageViewerMenuHost(menu = menu, entries = menuEntries, onSelect = ::runAction)
+            overlay()
         }
     }
 }

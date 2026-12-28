@@ -11,12 +11,14 @@ import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiMessageReplyPreview
 import me.meeshy.sdk.model.ApiMessageSender
+import me.meeshy.sdk.model.ApiMessageSenderUser
 import me.meeshy.sdk.model.ApiPostReplyTarget
 import me.meeshy.sdk.model.ApiTextTranslation
 import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.model.TrackedLink
 import me.meeshy.sdk.model.poll.PollOptionResult
+import me.meeshy.sdk.model.poll.PollReading
 import me.meeshy.sdk.model.poll.PollResults
 import me.meeshy.sdk.model.sticker.ref.EmojiStickerRef
 import me.meeshy.sdk.model.sticker.ref.UserStickerRef
@@ -43,7 +45,7 @@ class KernelKeptComposerTest {
         languages: List<String> = listOf("fr"),
         onDevice: Set<String> = emptySet(),
     ) = KernelKeptSource(
-        message = message, authorName = "Awa", quoted = quoted, poll = poll, preferredLanguages = languages, conversationTitle = "Famille",
+        message = message, authorName = "Awa", quoted = quoted, poll = poll, readPoll = { PollReading.Offline }, preferredLanguages = languages, conversationTitle = "Famille",
         conversationType = "group", resolve = { if (it.startsWith("/")) "https://media.test$it" else it }, isOnDevice = { it in onDevice }, recheck = { null },
     )
 
@@ -51,6 +53,18 @@ class KernelKeptComposerTest {
 
     private fun photo(id: String = "a1", url: String = "/p.jpg") =
         ApiMessageAttachment(id = id, originalName = "plage.jpg", mimeType = "image/jpeg", fileUrl = url, width = 40, height = 0, alt = "La plage")
+
+    @Test
+    fun `le visage de l'auteur se demande a son adresse, jamais a un fichier de l'appareil`() {
+        fun portraitOf(avatar: String?, account: String? = null) = KernelKeptComposer.compose(
+            source(message { copy(sender = sender?.copy(avatar = avatar, user = ApiMessageSenderUser(id = "u1", avatar = account))) }), now,
+        ).portrait?.url
+
+        assertThat(portraitOf("/awa.jpg")).isEqualTo("https://media.test/awa.jpg")
+        assertThat(portraitOf(null, account = "/compte.jpg")).isEqualTo("https://media.test/compte.jpg")
+        assertThat(portraitOf(null)).isNull()
+        assertThat(portraitOf("file:///data/user/0/secret.jpg")).isNull()
+    }
 
     @Test
     fun `le texte, ses traductions lisibles, son auteur et son origine se gardent`() {
@@ -87,7 +101,7 @@ class KernelKeptComposerTest {
     fun `un lien suivi redevient l'adresse d'origine, un jeton inconnu reste ecrit`() {
         val kept = kept(
             source(
-                message("Va sur m+abc ou https://meeshy.test/l/abc puis m+zzz") {
+                message("Va sur m+abc ou https://meeshy.me/l/abc puis m+zzz") {
                     copy(trackingLinks = listOf(TrackedLink(url = "https://exemple.org/a?b=1", token = "abc")))
                 },
             ),
@@ -227,6 +241,9 @@ class KernelKeptComposerTest {
         val live = SharedPlace(1.0, 2.0)
         assertThat(refusal(message { copy(location = live, metadata = JsonObject(mapOf("liveLocation" to JsonObject(mapOf("id" to JsonPrimitive("l")))))) }))
             .isEqualTo(KernelKeptRefusal.LIVE_PLACE)
+        assertThat(refusal(message { copy(location = live) })).isEqualTo(KernelKeptRefusal.LIVE_PLACE)
+        assertThat(refusal(message { copy(location = live, locationKind = "live") })).isEqualTo(KernelKeptRefusal.LIVE_PLACE)
+        assertThat(refusal(message { copy(location = live, locationKind = "fixed") })).isNull()
         assertThat(refusal(message { copy(messageSource = "system") })).isEqualTo(KernelKeptRefusal.NOT_A_PERSON)
         assertThat(refusal(message(), isSent = false)).isEqualTo(KernelKeptRefusal.NOT_SENT)
         assertThat(refusal(message { copy(isEncrypted = true) })).isEqualTo(KernelKeptRefusal.UNDECRYPTED)

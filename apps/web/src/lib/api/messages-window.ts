@@ -7,6 +7,7 @@ import { messagesOf } from './fixtures';
 import type { ApiResult } from './http';
 import { messagesQueryKey, requestMessageRows } from './messages';
 import { flattenMessagePages, nextMessagesCursor, timeOf, type MessagesPage } from './messages-pages';
+import { languagesStamp } from './thread-languages';
 import type { Message } from './types';
 
 /**
@@ -119,10 +120,11 @@ export async function loadMessagesWindow(
   const served = await requestMessageRows({ ...params, query: queryOf(params.param) });
   if (!served.ok) return served;
   const { rows, hasMore, nextCursor, hasNewer } = served.data;
-  if ('after' in params.param) return { ok: true, data: pageOf(rows, { hasOlder: true, hasNewer: hasMore }) };
+  const stamp = languagesStamp(served.data.languages);
+  if ('after' in params.param) return { ok: true, data: { ...pageOf(rows, { hasOlder: true, hasNewer: hasMore }), ...stamp } };
   return {
     ok: true,
-    data: { messages: [...rows].reverse(), hasOlder: hasMore, nextCursor, hasNewer: 'around' in params.param && hasNewer },
+    data: { messages: [...rows].reverse(), hasOlder: hasMore, nextCursor, hasNewer: 'around' in params.param && hasNewer, ...stamp },
   };
 }
 

@@ -18,11 +18,17 @@ public protocol PhoneCallServiceProviding: Sendable {
 }
 
 public final class PhoneCallService: PhoneCallServiceProviding, Sendable {
-    public static let shared = PhoneCallService()
+    public static let shared = PhoneCallService(deviceSettings: DeviceSettingsReader.shared, personReader: PersonSettingsReader.shared)
     private let api: APIClientProviding
+    let deviceSettings: DeviceSettingsReader
+    let personReader: PersonSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(
+        api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil, personReader: PersonSettingsReader? = nil
+    ) {
         self.api = api
+        self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
+        self.personReader = personReader ?? PersonSettingsReader(api: api)
     }
 
     public func report(active: Bool) async -> PhoneCallReportOutcome {
@@ -42,10 +48,7 @@ public final class PhoneCallService: PhoneCallServiceProviding, Sendable {
     }
 
     public func emitterSettings() async throws -> PhoneCallEmitterSettings {
-        let response: APIResponse<PhoneCallEmitterSettings> = try await api.request(
-            MeEndpoint.deviceCallSettings, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await deviceSettings.read(.call) { $0.call }
     }
 
     public func updateEmitterSettings(sharingEnabled: Bool) async throws -> PhoneCallEmitterSettings {
@@ -56,10 +59,7 @@ public final class PhoneCallService: PhoneCallServiceProviding, Sendable {
     }
 
     public func personSettings(userId: String) async throws -> PhoneCallPersonSettings {
-        let response: APIResponse<PhoneCallPersonSettings> = try await api.request(
-            RelationsEndpoint.byUserIdPhoneCallSettings(userId: userId), method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await personReader.read(.phoneCall, of: userId) { $0.phoneCall }
     }
 
     public func updatePersonSettings(userId: String, isShared: Bool) async throws -> PhoneCallPersonSettings {

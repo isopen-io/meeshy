@@ -9,14 +9,15 @@ import {
   CANVAS_CAPS_HEADERS,
   flattenFeedPages,
   nextFeedCursor,
+  requestPublications,
   type FeedPage,
   type FeedPageParam,
   type FeedPagination,
   type FeedPost,
+  type IdentityRefDeps,
 } from './feed-pages';
 import { rereadsPostsHead } from './head-reread';
-import type { ApiResult, HttpTransport } from './http';
-import { readSurface } from './surface-identity-refs';
+import type { ApiResult } from './http';
 
 /**
  * **LE PORT DES PUBLICATIONS D'UN AUTEUR** (#7083) —
@@ -46,7 +47,7 @@ import { readSurface } from './surface-identity-refs';
  * de ce port.
  */
 
-export type AuthorPostsDeps = { readonly source: DataSource; readonly transport: HttpTransport };
+export type AuthorPostsDeps = IdentityRefDeps & { readonly source: DataSource };
 
 /** La limite par défaut de la route (`LimiteSchema`, `feed.ts:171`) : 1..50, 20 par défaut. */
 export const AUTHOR_POSTS_PAGE_SIZE = 20;
@@ -78,7 +79,7 @@ export async function loadAuthorPosts(
     limit: String(AUTHOR_POSTS_PAGE_SIZE),
   });
   if (params.cursor !== undefined) query.set('cursor', params.cursor);
-  const result = await readSurface<readonly FeedPost[]>(params, 'feed', {
+  const result = await requestPublications<FeedPost>(params, {
     method: 'GET',
     path: `${socialEndpoints.posts}?${query.toString()}`,
     headers: CANVAS_CAPS_HEADERS,
