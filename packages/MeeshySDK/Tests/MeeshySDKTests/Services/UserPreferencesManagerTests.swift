@@ -194,6 +194,14 @@ final class UserPreferencesManagerTests: XCTestCase {
         XCTAssertFalse(manager.message.linkPreviewEnabled)
     }
 
+    /// D4 (#22886, #22911) — couper les réponses suggérées vaut à l'instant sur l'appareil, puis part au serveur.
+    func test_updateMessage_suggestedRepliesOff_appliesAtOnceAndAwaitsSync() {
+        manager.updateMessage { $0.suggestedRepliesEnabled = false }
+
+        XCTAssertFalse(manager.message.suggestedRepliesEnabled)
+        XCTAssertTrue(manager.pendingCategories.contains(.message), "l'écriture est locale d'abord, la synchro suit")
+    }
+
     // MARK: - updateVideo
 
     func test_updateVideo_appliesTransform() {

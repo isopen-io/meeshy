@@ -46,6 +46,14 @@ final class SettingsEpureTests: XCTestCase {
                       "entendu seul, le (i) dit de quoi il parle : \(SettingsInfoNotes.renderedCapture.question)")
     }
 
+    /// D4 (#22911) — entendu seul, le (i) des réponses suggérées dit de quoi il parle, et il est compté parmi les notes.
+    func test_notes_suggestedReplies_questionNamesTheRowItAnswers() {
+        let rowTitle = String(localized: "settings.messages.suggested_replies", defaultValue: "Réponses suggérées", bundle: .main)
+        XCTAssertTrue(SettingsInfoNotes.all.map(\.id).contains(SettingsInfoNotes.suggestedReplies.id))
+        XCTAssertTrue(SettingsInfoNotes.suggestedReplies.question.localizedCaseInsensitiveContains(rowTitle),
+                      "entendu seul, le (i) dit de quoi il parle : \(SettingsInfoNotes.suggestedReplies.question)")
+    }
+
     func test_toggling_aSecondNote_closesTheFirst() {
         let first = SettingsInfoNotes.onlineStatus
         let second = SettingsInfoNotes.analytics

@@ -203,6 +203,42 @@ final class PreferenceModelsTests: XCTestCase {
         XCTAssertEqual(defaults.maxCharacterLimit, 5000)
     }
 
+    // MARK: - MessagePreferences — réponses suggérées (D4, #22886, #22911)
+
+    func test_messagePreferences_defaults_enableSuggestedReplies() {
+        XCTAssertTrue(MessagePreferences.defaults.suggestedRepliesEnabled)
+    }
+
+    /// Un document écrit avant le réglage, ou par un client qui ne le connaît pas, vaut « activé ».
+    func test_messagePreferences_decodingWithoutTheKey_enablesSuggestedReplies() throws {
+        let decoded = try JSONDecoder().decode(MessagePreferences.self, from: Data(#"{"sendOnEnter":false}"#.utf8))
+
+        XCTAssertTrue(decoded.suggestedRepliesEnabled)
+        XCTAssertFalse(decoded.sendOnEnter, "le reste du bloc se lit toujours")
+    }
+
+    /// Le bloc entier part comme corps du PATCH : le réglage coupé doit y voyager, et revenir intact.
+    func test_messagePreferences_suggestedRepliesOff_travelsInTheBodyAndRoundTrips() throws {
+        var preferences = MessagePreferences.defaults
+        preferences.suggestedRepliesEnabled = false
+
+        let data = try JSONEncoder().encode(preferences)
+
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(body["suggestedRepliesEnabled"] as? Bool, false)
+        XCTAssertEqual(try JSONDecoder().decode(MessagePreferences.self, from: data), preferences)
+    }
+
+    /// Le champ est déclaré : il ne passe pas par le canal de compatibilité, qui garde ce qu'il porte.
+    func test_messagePreferences_suggestedRepliesKey_leavesTheExtrasChannelIntact() throws {
+        let json = #"{"suggestedRepliesEnabled":false,"extras":{"sonde":"4589"}}"#
+
+        let decoded = try JSONDecoder().decode(MessagePreferences.self, from: Data(json.utf8))
+
+        XCTAssertFalse(decoded.suggestedRepliesEnabled)
+        XCTAssertEqual(decoded.extras, ["sonde": .string("4589")])
+    }
+
     // MARK: - UserPreferences
 
     func testUserPreferencesDefaultsHasAllCategories() {
