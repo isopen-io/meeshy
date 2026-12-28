@@ -67,11 +67,16 @@ class IoSocketFactory internal constructor(
     /**
      * Une WebSocket reste muette entre deux pings : le délai de lecture REST la tuerait. Le délai d'APPEL, lui, ne court
      * que jusqu'à son ouverture : un proxy qui laisse pendre la montée ne garde ni fil ni connexion.
+     *
+     * Il s'ouvre à l'adresse demandée ou pas du tout : la passerelle ne le renvoie jamais ailleurs, et l'épinglage du
+     * serveur ne juge que cette adresse.
      */
     private val webSockets: OkHttpClient by lazy {
         client.newBuilder()
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .callTimeout(handshakeGraceMs, TimeUnit.MILLISECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .build()
     }
 

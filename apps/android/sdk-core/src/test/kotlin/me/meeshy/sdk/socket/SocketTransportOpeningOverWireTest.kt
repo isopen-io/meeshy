@@ -178,6 +178,25 @@ class SocketTransportOpeningOverWireTest {
         assertThat(gateway.openings()).isEqualTo("webSocket=1 polling=1")
     }
 
+    /** La passerelle ne renvoie jamais une poignée de main ailleurs : une redirection est un refus, et le repli prend la suite. */
+    @Test
+    fun `un WebSocket renvoye vers une autre adresse n'y va pas, et la connexion s'ouvre en long-polling`() {
+        val elsewhere = MockWebServer().apply {
+            enqueue(MockResponse().setResponseCode(404))
+            start()
+        }
+        try {
+            gateway.webSocketGoesTo = elsewhere.url("/").toString()
+
+            Connection().awaitConnected()
+
+            assertThat(elsewhere.requestCount).isEqualTo(0)
+            assertThat(gateway.openings()).isEqualTo("webSocket=1 polling=1")
+        } finally {
+            elsewhere.shutdown()
+        }
+    }
+
     /** Le proxy qui casse le WebSocket est souvent celui qui présente son propre certificat : le jeton ne lui part pas. */
     @Test
     fun `le long-polling refuse un serveur dont le certificat n'est pas celui attendu`() {
@@ -361,6 +380,10 @@ private class FakeEngineGateway : Dispatcher() {
     @Volatile
     var pingMs = NOMINAL_PING_MS
 
+    /** L'adresse vers laquelle chaque ouverture WebSocket est renvoyée. */
+    @Volatile
+    var webSocketGoesTo: String? = null
+
     /** Le temps qu'une attente sans rien à rendre est tenue. */
     @Volatile
     var holdMs = POLL_MS
@@ -425,6 +448,7 @@ private class FakeEngineGateway : Dispatcher() {
 
     private fun answerWebSocket(probing: Boolean): MockResponse {
         if (probing) upgradeAttempts.release() else webSocketOpenings.incrementAndGet()
+        webSocketGoesTo?.let { return MockResponse().setResponseCode(302).setHeader("Location", it) }
         return when (webSocket) {
             Upgrade.ACCEPTED -> MockResponse().withWebSocketUpgrade(EngineSocket(probing))
             Upgrade.REFUSED -> MockResponse().setResponseCode(400)
