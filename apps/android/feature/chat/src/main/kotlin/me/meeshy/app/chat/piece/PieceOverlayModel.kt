@@ -38,9 +38,15 @@ internal data class PiecePage(
     /** La largeur en pixels du fichier et ses formes plus légères ; vides pour une pièce protégée ou sans variante. */
     val pixelWidth: Int? = null,
     val variants: List<MeeshyImageVariant> = emptyList(),
+    /** La vignette servie : l'image d'une vidéo, dont [url] est le fichier entier. */
+    val posterUrl: String? = null,
 ) {
-    /** Ce que la page charge dans une scène de [widthPx] pixels (#26656) : la variante qui la couvre, sinon [url]. */
-    fun shownAt(widthPx: Int): SizedImage? = url?.let { SizedImage(it, pixelWidth, variants, widthPx) }
+    /**
+     * Ce que la page charge dans une scène de [widthPx] pixels (#26656) : la variante qui la couvre, sinon [url]. Le
+     * fichier d'une vidéo n'est pas une image : seule sa vignette l'est (miroir de `FeedImageSource`, iOS).
+     */
+    fun shownAt(widthPx: Int): SizedImage? =
+        if (isVideo) posterUrl?.let { SizedImage(it) } else url?.let { SizedImage(it, pixelWidth, variants, widthPx) }
 }
 
 /**
@@ -147,6 +153,7 @@ internal data class PieceOverlayModel(
                     pixelWidth = piece.width,
                     variants = if (protected || original == null) emptyList()
                     else piece.imageVariants.orEmpty().filter { it.url.isNotEmpty() }.map { it.copy(url = resolveUrl(it.url)) },
+                    posterUrl = if (protected) null else piece.thumbnailUrl?.takeIf { it.isNotBlank() }?.let(resolveUrl),
                 )
             }
             val start = pages.indexOfFirst { it.attachmentId == attachmentId }.coerceAtLeast(0)

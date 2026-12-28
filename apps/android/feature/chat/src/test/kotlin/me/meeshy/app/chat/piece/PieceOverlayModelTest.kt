@@ -75,6 +75,18 @@ class PieceOverlayModelTest {
     }
 
     @Test
+    fun `l'apercu d'une video montre sa vignette, jamais son fichier, et l'enregistrement garde le fichier`() {
+        val video = photo("v").copy(mimeType = "video/mp4")
+        val page = PieceOverlayModel.of(message(photo("a"), video), "a", canReply = true, resolveUrl = resolve)!!.pages.last()
+
+        assertThat(page.shownAt(900)?.url).isEqualTo("https://cdn/thumb/v")
+        assertThat(PieceSaveRoute.of(page)).isEqualTo(PieceSaveRoute.Gallery("https://cdn/full/v", isVideo = true))
+
+        val bare = PieceOverlayModel.of(message(video.copy(thumbnailUrl = null)), "v", canReply = true, resolveUrl = resolve)!!.pages.single()
+        assertThat(bare.shownAt(900)).isNull()
+    }
+
+    @Test
     fun `sans dimensions la piece est un carre`() {
         val model = PieceOverlayModel.of(message(photo("a", w = null, h = null)), "a", canReply = true, resolveUrl = resolve)!!
         assertThat(model.pages.single().ratio).isEqualTo(1f)
