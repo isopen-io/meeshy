@@ -17,6 +17,7 @@ import { menuViewer } from '@/test-support/menu-viewer';
 import { isolateSessionStore } from '@/test-support/session-isolation';
 
 import type { MenuViewer } from './message-actions';
+import { mayHaveOtherLanguages } from './message-translation';
 import { useMessageMenu } from './use-message-menu';
 
 /**
@@ -64,8 +65,9 @@ const PLACE = row({
   metadata: { location: { latitude: 48.8566, longitude: 2.3522, name: 'Hôtel de Ville', address: 'Place de l’Hôtel de Ville, Paris' } },
 });
 const FOREIGN = row({ id: 'm-foreign', content: 'See you tomorrow', originalLanguage: 'en' });
+const UNSERVED = row({ id: 'm-unserved', content: 'Mbe yə ju', originalLanguage: 'byv' });
 const SEALED = row({ id: 'm-sealed', content: '[Encrypted]', isEncrypted: true, encryptionMode: 'e2ee' });
-const MESSAGES = [THEIRS, MINE, FAILED, LINK, PLACE, FOREIGN, SENDING, SEALED];
+const MESSAGES = [THEIRS, MINE, FAILED, LINK, PLACE, FOREIGN, UNSERVED, SENDING, SEALED];
 
 type MenuApi = ReturnType<typeof useMessageMenu>;
 
@@ -271,6 +273,14 @@ describe('useMessageMenu — « Traduire » ouvre la feuille de traduction (#263
 
     test('un message que personne ne retraduira garde « Traduire » : la feuille lira ses autres langues', () => {
       expect(offers('m-theirs')).toBe(true);
+    });
+
+    test('écrit dans une langue que Meeshy ne traduit pas, il n’a aucune autre version : rien ne s’offre', () => {
+      expect(offers('m-unserved')).toBe(false);
+    });
+
+    test('une langue écrite avec sa région, ou que le message ne dit pas, se traduit : « Traduire » reste', () => {
+      for (const originalLanguage of ['en-US', 'EN', 'auto', '']) expect([originalLanguage, mayHaveOtherLanguages('c-a', { ...THEIRS, originalLanguage })]).toEqual([originalLanguage, true]);
     });
 
     test('ni un envoi que la passerelle n’a pas, ni un message sans texte, ni un message scellé', () => {
