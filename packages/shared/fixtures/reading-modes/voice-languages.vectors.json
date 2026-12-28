@@ -1,0 +1,16 @@
+{
+  "$format": "{ _label, input: { origin: string | null, tracks: string[] }, expected: string[] } — les langues que la rangée de drapeaux d'un vocal offre : la langue parlée d'abord, puis chaque piste traduite, dans l'ordre alphabétique de leur langue. Une langue n'y paraît qu'une fois (« fr-FR » et « fr » sont la même) ; moins de deux langues, ou une langue parlée inconnue : aucune. Loi : `voiceLanguages` (`utils/voice-transcript.ts`). Écrits à la main.",
+  "vectors": [
+    {"_label": "sans-piste-traduite-aucune-rangee", "input": {"origin": "fr", "tracks": []}, "expected": []},
+    {"_label": "une-piste-la-langue-parlee-d-abord", "input": {"origin": "fr", "tracks": ["en"]}, "expected": ["fr", "en"]},
+    {"_label": "les-pistes-se-rangent-par-langue", "input": {"origin": "pt", "tracks": ["es", "en", "de"]}, "expected": ["pt", "de", "en", "es"]},
+    {"_label": "une-piste-dans-la-langue-parlee-ne-compte-pas", "input": {"origin": "fr", "tracks": ["fr"]}, "expected": []},
+    {"_label": "la-region-ne-fait-pas-une-autre-langue", "input": {"origin": "fr-FR", "tracks": ["fr", "en"]}, "expected": ["fr-FR", "en"]},
+    {"_label": "un-code-a-trois-lettres-est-la-meme-langue", "input": {"origin": "fra", "tracks": ["fr"]}, "expected": []},
+    {"_label": "deux-pistes-d-une-meme-langue-n-en-font-qu-une", "input": {"origin": "fr", "tracks": ["en-US", "en"]}, "expected": ["fr", "en"]},
+    {"_label": "un-code-vide-ne-compte-pas", "input": {"origin": "fr", "tracks": ["", " ", "en"]}, "expected": ["fr", "en"]},
+    {"_label": "une-langue-sans-drapeau-connu-compte", "input": {"origin": "fr", "tracks": ["xyz"]}, "expected": ["fr", "xyz"]},
+    {"_label": "la-langue-parlee-inconnue-aucune-rangee", "input": {"origin": null, "tracks": ["en", "es"]}, "expected": []},
+    {"_label": "la-langue-parlee-vide-aucune-rangee", "input": {"origin": "", "tracks": ["en", "es"]}, "expected": []}
+  ]
+}
