@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import type { RequestedContentResult } from '../../../services/translation-requests/requestedContent';
 import { translationRequestRoutes } from '../../../routes/translation-requests';
+import { computeETagFromSerialized, conditionalGetOnSend } from '../../../utils/etag';
 
 const mockLoad = jest.fn<() => Promise<RequestedContentResult>>();
 const mockBroadcast = jest.fn();
@@ -51,6 +52,8 @@ const makePrisma = () => {
 const apps: FastifyInstance[] = [];
 const buildApp = async ({ isGuest = false, reader = USER, prisma = makePrisma() } = {}) => {
   const app = Fastify({ logger: false });
+  /* Le crochet de `server.ts`, posé avant les routes comme là-bas : c'est lui qui valide leurs lectures. */
+  app.addHook('onSend', conditionalGetOnSend);
   app.decorate('prisma', prisma as never);
   app.decorate('translationService', Object.assign(new EventEmitter(), { getZmqClient: () => null }) as never);
   app.decorate('authenticate', async (request: FastifyRequest) => {
@@ -112,6 +115,21 @@ describe('demandes de traduction', () => {
     expect(ended.headers.etag).not.toBe(etag);
     expect(ended.json().data).toMatchObject([{ state: 'ready', stages: [{ kind: 'text', state: 'ready' }] }]);
     expect((await mine(app, String(ended.headers.etag))).statusCode).toBe(304);
+  });
+
+  it('le validateur est celui des octets servis : une réponse qui change de forme n’est jamais confirmée en 304 (#26647)', async () => {
+    const app = await buildApp();
+    await ask(app);
+    const served = await mine(app);
+    expect(served.headers.etag).toBe(computeETagFromSerialized(served.body));
+  });
+
+  it('un validateur affaibli en route par un intermédiaire vaut toujours son 304 (#26647)', async () => {
+    const app = await buildApp();
+    await ask(app);
+    const etag = String((await mine(app)).headers.etag);
+    const unchanged = await mine(app, `W/${etag}`);
+    expect([unchanged.statusCode, unchanged.body]).toEqual([304, '']);
   });
 
   it('un contenu retiré depuis quitte la liste au lieu d’être confirmé en 304 (#26647)', async () => {
