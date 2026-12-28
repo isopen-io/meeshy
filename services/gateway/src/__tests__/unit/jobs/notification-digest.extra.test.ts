@@ -30,7 +30,7 @@ function makeMocks(opts: {
       { id: 'n-1', context: { conversationId: 'conv-1' }, delivery: { emailSent: false } },
     ],
     userPrefs = { notification: { emailEnabled: true } },
-    user = { email: 'alice@example.com', displayName: 'Alice', username: 'alice', systemLanguage: 'en', isActive: true },
+    user = { email: 'alice@example.com', displayName: 'Alice', username: 'alice', systemLanguage: 'en', isActive: true, emailVerifiedAt: new Date('2026-01-01') },
     emailResult = { success: true },
     token = 'TOK123',
   } = opts;
@@ -183,7 +183,7 @@ describe('processUser edge cases', () => {
 
   it('uses username as name fallback when displayName is absent', async () => {
     const { prisma, emailService, magicLinkService } = makeMocks({
-      user: { email: 'bob@example.com', displayName: null, username: 'bob99', systemLanguage: 'fr', isActive: true },
+      user: { email: 'bob@example.com', displayName: null, username: 'bob99', systemLanguage: 'fr', isActive: true, emailVerifiedAt: new Date('2026-01-01') },
     });
     const job = new NotificationDigestJob(prisma, emailService, magicLinkService);
 
@@ -195,7 +195,7 @@ describe('processUser edge cases', () => {
 
   it('falls back to "there" when both displayName and username are absent', async () => {
     const { prisma, emailService, magicLinkService } = makeMocks({
-      user: { email: 'x@example.com', displayName: null, username: null, systemLanguage: 'en', isActive: true },
+      user: { email: 'x@example.com', displayName: null, username: null, systemLanguage: 'en', isActive: true, emailVerifiedAt: new Date('2026-01-01') },
     });
     const job = new NotificationDigestJob(prisma, emailService, magicLinkService);
 

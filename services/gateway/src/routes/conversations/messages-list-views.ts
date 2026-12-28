@@ -65,7 +65,7 @@ import { applyPersonalHistoryHiding } from '../../services/personalHistoryFilter
 import { GENRES_DE_MEDIA, lireGenres, predicatDeMedia } from './messages-media-kinds';
 import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
 import { withSearchTerm } from '../../services/messaging/searchTermMatch';
-import { literally, messagesWithTranslatedTerm, type EnsembleDeRechercheParams, type LigneTrouvee } from './messages-list-translated-term';
+import { messagesWithTranslatedTerm, type EnsembleDeRechercheParams, type LigneTrouvee } from './messages-list-translated-term';
 
 /** Les cinq sous-collections que `?view=` sait désigner. */
 export type CollectionView = 'timeline' | 'thread' | 'pinned' | 'search' | 'media';
@@ -305,7 +305,8 @@ export async function resolveSearchMessageIds(
   const { base, hiding, term, wanted } = params;
   const [parContenu, parTraduction] = await Promise.all([
     prisma.message.findMany({
-      where: applyPersonalHistoryHiding(withSearchTerm(base, literally(term)), hiding),
+      // Le terme NU : le client Prisma l'échappe (`utils/prisma-literal-text.ts`), l'échapper ici le ferait deux fois.
+      where: applyPersonalHistoryHiding(withSearchTerm(base, term), hiding),
       orderBy: { createdAt: 'desc' },
       take: wanted,
       select: { id: true, createdAt: true, ...SEARCH_EXIT_LAW_SELECT },

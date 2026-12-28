@@ -5,44 +5,38 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect, jest } from '@jest/globals';
-import { keepUnnamedKeys } from '../../../../../routes/me/preferences/preference-registry';
+import { describe, it, expect } from '@jest/globals';
+import { keptKeysOf } from '../../../../../routes/me/preferences/preference-registry';
+import { columnAfterReplacement } from '../../../../helpers/rewritten-preferences';
 
-const prismaWith = (notification: Record<string, unknown> | null) => ({
-  userPreferences: { findUnique: jest.fn(async () => (notification === null ? null : { notification })) },
-}) as never;
+const replaced = (stored: Record<string, unknown> | null, named: Record<string, unknown>, document: Record<string, unknown>) =>
+  columnAfterReplacement({ category: 'notification', stored, named, document });
 
-describe('keepUnnamedKeys — notification.bringEnabled', () => {
+describe('un remplacement garde notification.bringEnabled', () => {
   it('absent du corps, coupé au stockage : reste coupé', async () => {
-    const out = await keepUnnamedKeys(prismaWith({ bringEnabled: false }), 'u', 'notification', { dndEnabled: true }, { dndEnabled: true, bringEnabled: true });
-    expect(out.bringEnabled).toBe(false);
+    const out = await replaced({ bringEnabled: false }, { dndEnabled: true }, { dndEnabled: true, bringEnabled: true });
+    expect(out).toEqual({ dndEnabled: true, bringEnabled: false });
   });
 
-  it('nommé dans le corps : le corps gagne, sans lecture', async () => {
-    const prisma = prismaWith({ bringEnabled: false });
-    const out = await keepUnnamedKeys(prisma, 'u', 'notification', { bringEnabled: true, talkieEnabled: true, togetherEnabled: true }, { bringEnabled: true, talkieEnabled: true, togetherEnabled: true });
-    expect(out.bringEnabled).toBe(true);
-    expect((prisma as unknown as { userPreferences: { findUnique: jest.Mock } }).userPreferences.findUnique).not.toHaveBeenCalled();
+  it('nommé dans le corps : le corps gagne, rien n’est gardé', async () => {
+    const body = { bringEnabled: true, talkieEnabled: true, togetherEnabled: true };
+    expect(keptKeysOf('notification', body)).toEqual([]);
+    expect(await replaced({ bringEnabled: false }, body, body)).toEqual(body);
   });
 
   it('talkieEnabled, coupé au stockage et absent du corps : reste coupé', async () => {
-    const out = await keepUnnamedKeys(prismaWith({ talkieEnabled: false }), 'u', 'notification', {}, { talkieEnabled: true });
-    expect(out.talkieEnabled).toBe(false);
+    expect(await replaced({ talkieEnabled: false }, {}, { talkieEnabled: true })).toEqual({ talkieEnabled: false });
   });
 
   it('togetherEnabled (#17023), coupé au stockage et absent du corps : reste coupé', async () => {
-    const out = await keepUnnamedKeys(prismaWith({ togetherEnabled: false }), 'u', 'notification', {}, { togetherEnabled: true });
-    expect(out.togetherEnabled).toBe(false);
+    expect(await replaced({ togetherEnabled: false }, {}, { togetherEnabled: true })).toEqual({ togetherEnabled: false });
   });
 
   it('rien de stocké : le document est rendu tel quel', async () => {
-    const out = await keepUnnamedKeys(prismaWith(null), 'u', 'notification', {}, { dndEnabled: false });
-    expect(out).toEqual({ dndEnabled: false });
+    expect(await replaced(null, {}, { dndEnabled: false })).toEqual({ dndEnabled: false });
   });
 
-  it('une catégorie sans clé gardée ne lit rien', async () => {
-    const prisma = prismaWith({ bringEnabled: false });
-    const out = await keepUnnamedKeys(prisma, 'u', 'audio', {}, { a: 1 });
-    expect(out).toEqual({ a: 1 });
+  it('une catégorie sans clé gardée est remplacée entière', async () => {
+    expect(await columnAfterReplacement({ category: 'audio', stored: { bringEnabled: false }, named: {}, document: { a: 1 } })).toEqual({ a: 1 });
   });
 });

@@ -25,6 +25,7 @@ import os from 'os';
 import path from 'path';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { runFfmpegReadingStderr } from './ffmpeg-run';
+import { withFfmpegPlace } from './ffmpeg-places';
 import { mediaInput } from './media-input';
 import { timeMediaStage } from '../metrics/mediaStageMetrics';
 
@@ -63,8 +64,8 @@ const finiteOrNull = (value: unknown): number | null => {
 };
 
 function probeAudio(filePath: string): Promise<AudioProbe | null> {
-  return new Promise((resolve) => {
-    const child = spawn('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,channels,bit_rate:format=bit_rate', '-of', 'json', ...mediaInput(filePath)], { timeout: PROBE_TIMEOUT_MS });
+  return withFfmpegPlace(() => new Promise((resolve) => {
+    const child = spawn('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,channels,bit_rate:format=bit_rate', '-of', 'json', ...mediaInput(filePath)], { timeout: PROBE_TIMEOUT_MS, killSignal: 'SIGKILL' });
     const chunks: Buffer[] = [];
     child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
     child.on('error', () => resolve(null));
@@ -83,7 +84,7 @@ function probeAudio(filePath: string): Promise<AudioProbe | null> {
         resolve(null);
       }
     });
-  });
+  }));
 }
 
 type LoudnormReport = { readonly input_i: string; readonly input_tp: string; readonly input_lra: string; readonly input_thresh: string; readonly target_offset: string; readonly output_i?: string };

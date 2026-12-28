@@ -33,6 +33,7 @@
  */
 
 import crypto from 'crypto';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { ProvenSessionAdoption } from '@meeshy/shared/utils/proven-session-adoption';
 
 /**
@@ -113,6 +114,25 @@ export const clearPendingTwoFactor = (): {
   twoFactorChallengeHash: null,
   twoFactorChallengeExpiresAt: null
 });
+
+/**
+ * Rend le défi qu'on venait de consommer quand la session n'a pas pu s'ouvrir :
+ * une panne de base ne coûte pas une nouvelle saisie du mot de passe. Un défi
+ * plus récent, posé entre-temps, reste le bon.
+ */
+export async function restorePendingTwoFactor(
+  prisma: { readonly user: Pick<PrismaClient['user'], 'updateMany'> },
+  userId: string,
+  challenge: { readonly twoFactorChallengeHash: string },
+): Promise<void> {
+  await prisma.user.updateMany({
+    where: { id: userId, twoFactorChallengeHash: null },
+    data: {
+      twoFactorChallengeHash: challenge.twoFactorChallengeHash,
+      twoFactorChallengeExpiresAt: new Date(Date.now() + PENDING_TWO_FACTOR_TTL_MS)
+    }
+  });
+}
 
 /**
  * Composer le défi d'étape 2 et l'ARMER, puis rendre le jeton BRUT.

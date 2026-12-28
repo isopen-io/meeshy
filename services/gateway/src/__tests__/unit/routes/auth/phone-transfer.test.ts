@@ -55,6 +55,8 @@ import { registerPhoneTransferRoutes } from '../../../../routes/auth/phone-trans
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+const CALLER = 'user-123';
+
 function makePhoneTransferService(overrides: Record<string, any> = {}) {
   return {
     checkPhoneOwnership: jest.fn<any>().mockResolvedValue({ exists: false, maskedInfo: null }),
@@ -85,6 +87,10 @@ async function buildApp(opts: {
   const { phoneTransferService = makePhoneTransferService() } = opts;
 
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
+
+  app.decorate('authenticate', async (request: any) => {
+    request.authContext = { type: 'registered', userId: CALLER, registeredUser: { id: CALLER } };
+  });
 
   const context = {
     fastify: app,
@@ -210,7 +216,7 @@ describe('POST /phone-transfer/initiate — success', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/phone-transfer/initiate',
-      payload: { phoneNumber: '+33612345678', newUserId: 'user-new-123' },
+      payload: { phoneNumber: '+33612345678', newUserId: CALLER },
     });
     expect(res.statusCode).toBe(200);
     const body = res.json();
@@ -226,7 +232,7 @@ describe('POST /phone-transfer/initiate — invalid phone', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/phone-transfer/initiate',
-      payload: { phoneNumber: 'bad', newUserId: 'user-123' },
+      payload: { phoneNumber: 'bad', newUserId: CALLER },
     });
     expect(res.statusCode).toBe(400);
     await app.close();
@@ -242,7 +248,7 @@ describe('POST /phone-transfer/initiate — service failure', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/phone-transfer/initiate',
-      payload: { phoneNumber: '+33612345678', newUserId: 'user-123' },
+      payload: { phoneNumber: '+33612345678', newUserId: CALLER },
     });
     expect(res.statusCode).toBe(400);
     await app.close();

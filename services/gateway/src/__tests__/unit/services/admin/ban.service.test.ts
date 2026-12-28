@@ -83,6 +83,28 @@ describe('BanService', () => {
       expect(ums.updateStatus).not.toHaveBeenCalled();
     });
 
+    it('réactive AVANT de lever : une réactivation qui échoue laisse le ban à lever', async () => {
+      prisma.ban.findUniqueOrThrow.mockResolvedValue({ id: 'ban1', userId: 'u1', liftedAt: null, expiresAt: null });
+      prisma.ban.findMany.mockResolvedValue([]);
+      jest.mocked(ums.updateStatus).mockRejectedValueOnce(new Error('base indisponible'));
+
+      await expect(service.liftBan({ banId: 'ban1', liftedById: 'admin2' })).rejects.toThrow('base indisponible');
+
+      expect(prisma.ban.update).not.toHaveBeenCalled();
+    });
+
+    it('deux bans levés ensemble : le dernier levé rend le compte', async () => {
+      prisma.ban.findUniqueOrThrow.mockResolvedValue({ id: 'ban1', userId: 'u1', liftedAt: null, expiresAt: null });
+      prisma.ban.update.mockResolvedValue(banLeve);
+      // L'autre ban est levé par un second administrateur entre les deux lectures.
+      prisma.ban.findMany.mockResolvedValueOnce([{ id: 'ban2', userId: 'u1', liftedAt: null, expiresAt: null }]).mockResolvedValue([]);
+
+      await service.liftBan({ banId: 'ban1', liftedById: 'admin2' });
+
+      expect(ums.updateStatus).toHaveBeenCalledTimes(1);
+      expect(ums.updateStatus).toHaveBeenCalledWith('u1', { isActive: true });
+    });
+
     it('exclut le ban qu’on lève lui-même de la vérification des bans restants', async () => {
       prisma.ban.findUniqueOrThrow.mockResolvedValue({ id: 'ban1', userId: 'u1', liftedAt: null, expiresAt: null });
       prisma.ban.update.mockResolvedValue(banLeve);
@@ -181,6 +203,19 @@ describe('BanService', () => {
       await service.sweepExpiredBans();
 
       expect(ums.updateStatus).not.toHaveBeenCalled();
+    });
+
+    it('un ban qui échoue n’arrête pas les suivants, et reste à lever', async () => {
+      const [first, second] = ['1', '2'].map((n) => ({ id: `ban${n}`, userId: `u${n}`, liftedAt: null, expiresAt: new Date('2026-09-01T00:00:00Z') }));
+      prisma.ban.findMany.mockImplementation(({ where }: any) => Promise.resolve('id' in (where ?? {}) ? [] : [first, second]));
+      prisma.ban.findUniqueOrThrow.mockImplementation(({ where }: any) => Promise.resolve(where.id === 'ban1' ? first : second));
+      prisma.ban.update.mockImplementation(({ where, data }: any) => Promise.resolve({ id: where.id, ...data }));
+      jest.mocked(ums.updateStatus).mockRejectedValueOnce(new Error('base indisponible'));
+
+      const lifted = await service.sweepExpiredBans();
+
+      expect(lifted.map((ban) => ban.id)).toEqual(['ban2']);
+      expect(prisma.ban.update.mock.calls.map(([{ where }]) => where.id)).toEqual(['ban2']);
     });
 
     it('lève chaque ban expiré indépendamment, pour des utilisateurs distincts', async () => {

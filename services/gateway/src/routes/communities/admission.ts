@@ -25,21 +25,11 @@ import {
   JOIN_REQUEST_COOLDOWN_MS,
   liveJoinRequestWhere
 } from '../../services/community-join-request-lifecycle';
-import { memberReturn } from '../../services/community-activity-pair';
+import { MEMBER_WITH_USER, readMemberRow, writeMemberEntry } from '../../services/community-member-entry';
 
 const logger = enhancedLogger.child({ module: 'CommunityAdmission' });
 
 export { JOIN_REQUEST_COOLDOWN_MS };
-
-const MEMBER_USER_SELECT = {
-  id: true,
-  username: true,
-  displayName: true,
-  avatar: true,
-  isOnline: true,
-  // Lu pour la garde de présence de l'intendant (`gateCoMemberPresence`) ; jamais déclaré au schéma servi.
-  deactivatedAt: true
-} as const;
 
 type Engagement = Pick<EngagementService, 'recordActivity'>;
 
@@ -57,7 +47,8 @@ export type Admission = {
 /**
  * Fait entrer `userId`. Une ligne ACTIVE n'est pas réécrite (rendue telle
  * quelle, `admitted: false`) ; une ligne laissée par un départ se RÉACTIVE
- * (#5760) — créer en sa présence ferait une seconde ligne pour la paire —, et
+ * (#5760) — créer en sa présence ferait une seconde ligne pour la paire, et
+ * deux entrées simultanées n'en font qu'une (`community-member-entry.ts`) —, et
  * le rôle repart de MEMBER et `joinedAt` prend la date de CE retour (les
  * statistiques d'entrée, #19429, se lisent dessus).
  */
@@ -67,23 +58,15 @@ export async function admitCommunityMember(
   admission: Admission
 ) {
   const { communityId, userId, via, joinCountry } = admission;
-  const existing = await fastify.prisma.communityMember.findFirst({
-    where: { communityId, userId },
-    include: { user: { select: MEMBER_USER_SELECT } }
-  });
+  const existing = await readMemberRow(fastify.prisma, { communityId, userId });
   if (existing?.isActive) return { member: existing, admitted: false } as const;
 
-  const entry = { role: CommunityRole.MEMBER as string, joinedVia: via, joinCountry };
-  const member = existing
-    ? await fastify.prisma.communityMember.update({
-        where: { id: existing.id },
-        data: { ...entry, ...memberReturn(), joinedAt: new Date() },
-        include: { user: { select: MEMBER_USER_SELECT } }
-      })
-    : await fastify.prisma.communityMember.create({
-        data: { communityId, userId, ...entry },
-        include: { user: { select: MEMBER_USER_SELECT } }
-      });
+  const { member, entered } = await writeMemberEntry(fastify.prisma, { communityId, userId }, existing, {
+    role: CommunityRole.MEMBER as string,
+    joinedVia: via,
+    joinCountry
+  });
+  if (!entered) return { member, admitted: false } as const;
 
   await afterEntry(fastify, engagement, admission);
 
@@ -135,7 +118,7 @@ export type MembershipAfterFailure =
 function readActiveMember(fastify: FastifyInstance, communityId: string, userId: string) {
   return fastify.prisma.communityMember.findFirst({
     where: { communityId, userId, isActive: true },
-    include: { user: { select: MEMBER_USER_SELECT } }
+    include: MEMBER_WITH_USER
   });
 }
 

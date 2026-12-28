@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { sendError, sendSuccess } from '../../utils/response';
 import { requirePermission } from '../../middleware/authorize';
+import { databaseReadiness } from './database-readiness';
 import {
   baseState,
   countConnections,
@@ -27,11 +28,10 @@ import {
  *
  * ## `/health` n'est PAS une sonde de disponibilité, et ne peut pas le devenir
  *
- * `GET /health` (racine, `route-registration.ts`) compte les utilisateurs
- * (`prisma.user.count()` — un balayage de collection sur MongoDB), interroge
- * le service de traduction, et rend en clair l'environnement, la version, le
- * SHA de build et le nombre de comptes. C'est un point de DIAGNOSTIC, et
- * c'est pourtant lui que le `healthcheck` Docker appelle toutes les 30 s.
+ * `GET /health` (racine, `route-registration.ts`) interroge le service de
+ * traduction et rend en clair l'environnement, la version et le SHA de build.
+ * C'est un point de DIAGNOSTIC, et c'est pourtant lui que le `healthcheck`
+ * Docker appelle. Sa question à la base est celle d'ici (`databaseReadiness`).
  * Le service de traduction a déjà tiré la leçon dans l'autre sens : il
  * expose `/live`, « réponse instantanée, sans await DB/ZMQ/modèles », parce
  * que `/health` flappait sous charge (`docker-compose.prod.yml:194`).
@@ -66,23 +66,6 @@ import {
  * modération : ils demandent les deux réponses à la fois.
  */
 
-/** Durée de mémoïsation du verdict de disponibilité, en millisecondes. */
-const TTL_VERDICT_MS = 2_000;
-
-/**
- * Le verdict est mémoïsé DEUX secondes, et ce n'est pas une optimisation de
- * confort : `/api/v1/health/ready` doit être exempté du limiteur de débit
- * (un orchestrateur qui reçoit 429 conclut « instance morte » et redémarre le
- * conteneur — exactement le défaut décrit dans `middleware/rate-limiter.ts`),
- * et une route exemptée qui touche la base est un amplificateur : un appelant
- * anonyme y déclencherait autant de requêtes qu'il envoie de paquets. Le
- * mémo borne le coût à un ping toutes les 2 s quelle que soit la cadence
- * entrante, ce qui rend l'exemption sûre. Il vit dans la CLÔTURE du plugin,
- * pas au niveau module : chaque enregistrement a le sien, donc un test ne
- * peut pas hériter du verdict d'un autre.
- */
-type Verdict = { readonly pris: number; readonly pret: boolean };
-
 /** Le corps servi par `/health/ready` — sa forme entière, rien d'implicite. */
 type CorpsDisponibilite = { readonly status: 'ready' | 'not-ready' };
 
@@ -95,7 +78,7 @@ type CorpsMetriques = {
 };
 
 export async function healthProbeRoutes(fastify: FastifyInstance): Promise<void> {
-  let memo: Verdict | null = null;
+  const databaseReady = databaseReadiness(fastify.prisma);
 
   /**
    * S0 — sonde de DISPONIBILITÉ, appelée sans aucune identité.
@@ -107,13 +90,7 @@ export async function healthProbeRoutes(fastify: FastifyInstance): Promise<void>
    * d'une dépendance dégradable — la panne inventée par la sonde.
    */
   fastify.get('/ready', async (_request: FastifyRequest, reply: FastifyReply) => {
-    const maintenant = Date.now();
-    if (!memo || maintenant - memo.pris > TTL_VERDICT_MS) {
-      const latence = await pingBase(fastify.prisma);
-      memo = { pris: maintenant, pret: latence !== null };
-    }
-
-    if (!memo.pret) {
+    if (!(await databaseReady())) {
       // `not-ready` est un VERDICT, pas un diagnostic : ni la cause, ni la
       // dépendance en défaut, ni son adresse. Qui doit savoir POURQUOI lit les
       // journaux du service ou `/health/metrics`, derrière la porte S5.

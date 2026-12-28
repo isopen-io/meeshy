@@ -54,6 +54,7 @@ jest.mock('../../../services/EmailService', () => ({
 }));
 
 import { AuthService } from '../../../services/AuthService';
+import { loginAttemptCommands } from '../../helpers/login-attempt-store';
 import { AUTH_USER_SELECT } from '../../../services/auth/auth-user-projection';
 import { AgeBelowMinimumError } from '../../../errors/custom-errors';
 
@@ -82,6 +83,7 @@ const matchesLeaf = (value: unknown, condition: unknown): boolean => {
   const asText = (input: unknown) =>
     typeof input === 'string' && insensitive ? input.toLowerCase() : input;
 
+  if (Array.isArray(clause.equals)) return JSON.stringify(value) === JSON.stringify(clause.equals);
   if ('equals' in clause) return asText(value) === asText(clause.equals);
   if ('gt' in clause) {
     if (!(value instanceof Date) || !(clause.gt instanceof Date)) return false;
@@ -134,6 +136,7 @@ const makeStore = (seed: Row) => {
   return {
     observations,
     client: {
+      $runCommandRaw: loginAttemptCommands(rows),
       user: {
         findFirst: jest.fn(async ({ where, select }: { where: Record<string, unknown>; select?: Select }) =>
           observe(find(where), select)),
@@ -145,7 +148,12 @@ const makeStore = (seed: Row) => {
           Object.assign(row, data);
           return { ...row };
         }),
-        updateMany: jest.fn(async () => ({ count: 0 }))
+        updateMany: jest.fn(async ({ where, data }: { where: Record<string, unknown>; data: Row }) => {
+          const row = find(where);
+          if (!row) return { count: 0 };
+          Object.entries(data).forEach(([key, value]) => { row[key] = (value as { set?: unknown } | null)?.set ?? value; });
+          return { count: 1 };
+        })
       },
       securityEvent: { create: jest.fn(async () => ({ id: 'sec-1' })) }
     } as any
@@ -249,8 +257,9 @@ describe('Une réponse d’authentification ne lit que ce que son select a deman
     );
 
     expect('success' in etape2 && etape2.success === false).toBe(false);
-    expect(store.observations).toHaveLength(2);
-    expect(unaskedReads(store.observations[1])).toEqual([]);
+    // Mot de passe, défi du second facteur, puis relecture des codes de secours avant leur consommation.
+    expect(store.observations).toHaveLength(3);
+    expect(store.observations.flatMap(unaskedReads)).toEqual([]);
   });
 
   it('lien magique (getUserById) : aucun champ lu hors du select', async () => {

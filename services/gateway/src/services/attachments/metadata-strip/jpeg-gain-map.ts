@@ -30,6 +30,7 @@ const ISO_21496_SIGNATURE = Buffer.from('urn:iso:std:iso:ts:21496:-1\0', 'latin1
 const SOI_PREFIX = Buffer.from([0xff, 0xd8, 0xff]);
 const MPF_SEGMENT_LENGTH = 90;
 const MAX_APPENDED_IMAGES = 8;
+const MAX_READ_PACKETS = 8;
 const MP_ENTRY_PRIMARY = 0x20030000;
 const MP_ENTRY_JPEG = 0x00000000;
 const MPF_TIFF_OFFSET_IN_SEGMENT = 8;
@@ -47,6 +48,7 @@ function xmpProperties(image: JpegImage): readonly GainMapProperty[] {
     .filter((segment) => segment.marker === APP1)
     .map((segment) => xmpPacketOf(segment.bytes))
     .filter((packet): packet is string => packet !== null)
+    .slice(0, MAX_READ_PACKETS)
     .flatMap(gainMapProperties);
 }
 
@@ -71,6 +73,7 @@ export function findGainMap(buffer: Buffer, from: number): GainMapImage | null {
 function headroomOf(primary: JpegImage): readonly AppleHeadroomTag[] {
   return primary.dropped
     .filter((segment) => segment.marker === APP1)
+    .slice(0, MAX_READ_PACKETS)
     .map((segment) => appleHeadroomTags(segment.bytes))
     .find((tags) => tags.length > 0) ?? [];
 }

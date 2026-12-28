@@ -63,6 +63,7 @@ jest.mock('../../../../../routes/bring', () => ({
 
 import { createUnifiedAuthMiddleware } from '../../../../../middleware/auth';
 import { userPreferencesRoutes } from '../../../../../routes/me/preferences/index';
+import { makeUserPreferencesStore } from '../../../../helpers/user-preferences-store';
 import {
   PRIVACY_PREFERENCE_DEFAULTS,
   AUDIO_PREFERENCE_DEFAULTS,
@@ -107,17 +108,11 @@ function makeSocketLayer() {
 }
 
 function makePrisma(stored: Record<string, unknown> | null = null) {
-  const upsert = jest.fn<any>(async ({ update }: { update: Record<string, unknown> }) => ({
-    id: 'pref-1',
-    ...update,
-  }));
+  const store = makeUserPreferencesStore({ rows: stored ? { [USER_ID]: stored } : {} });
   return {
-    userPreferences: {
-      findUnique: jest.fn<any>().mockResolvedValue(stored),
-      upsert,
-      update: jest.fn<any>().mockResolvedValue({}),
-      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
-    },
+    store,
+    $runCommandRaw: store.$runCommandRaw,
+    userPreferences: store.userPreferences,
     userPreference: {
       findMany: jest.fn<any>().mockResolvedValue([]),
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
@@ -176,10 +171,7 @@ async function buildApp(opts: {
 
 
 const COUPE = { notification: { bringEnabled: false, dndEnabled: false } };
-const ecrit = (prisma: ReturnType<typeof makePrisma>) =>
-  (prisma.userPreferences.upsert.mock.calls[0]?.[0] as { update: Record<string, Record<string, unknown>> } | undefined)?.update;
-const reinitialise = (prisma: ReturnType<typeof makePrisma>) =>
-  (prisma.userPreferences.updateMany.mock.calls[0]?.[0] as { data: Record<string, unknown> } | undefined)?.data;
+const enBase = (prisma: ReturnType<typeof makePrisma>) => prisma.store.rowOf(USER_ID)?.notification;
 
 beforeEach(() => { jest.clearAllMocks(); });
 
@@ -190,7 +182,7 @@ describe('« Recevoir des Bring » coupé survit aux remplacements et aux réini
     await app.close();
 
     expect(res.statusCode).toBe(200);
-    expect(ecrit(prisma)?.notification).toMatchObject({ dndEnabled: true, bringEnabled: false });
+    expect(enBase(prisma)).toMatchObject({ dndEnabled: true, bringEnabled: false });
   });
 
   it('PATCH /me/preferences?mode=replace sans bringEnabled : il reste coupé', async () => {
@@ -199,7 +191,7 @@ describe('« Recevoir des Bring » coupé survit aux remplacements et aux réini
     await app.close();
 
     expect(res.statusCode).toBe(200);
-    expect(ecrit(prisma)?.notification).toMatchObject({ dndEnabled: true, bringEnabled: false });
+    expect(enBase(prisma)).toMatchObject({ dndEnabled: true, bringEnabled: false });
   });
 
   it('un corps qui NOMME bringEnabled gagne', async () => {
@@ -207,7 +199,7 @@ describe('« Recevoir des Bring » coupé survit aux remplacements et aux réini
     await app.inject({ method: 'PUT', url: '/me/preferences/notification', payload: { bringEnabled: true } });
     await app.close();
 
-    expect(ecrit(prisma)?.notification).toMatchObject({ bringEnabled: true });
+    expect(enBase(prisma)).toMatchObject({ bringEnabled: true });
   });
 
   it('DELETE /me/preferences/notification : les autres réglages reviennent aux défauts, le Bring reste coupé', async () => {
@@ -216,7 +208,7 @@ describe('« Recevoir des Bring » coupé survit aux remplacements et aux réini
     await app.close();
 
     expect(res.statusCode).toBe(200);
-    expect(reinitialise(prisma)).toEqual({ notification: { bringEnabled: false } });
+    expect(enBase(prisma)).toEqual({ bringEnabled: false });
   });
 
   it('la réinitialisation unifiée garde aussi la coupure', async () => {
@@ -225,15 +217,15 @@ describe('« Recevoir des Bring » coupé survit aux remplacements et aux réini
     await app.close();
 
     expect(res.statusCode).toBe(200);
-    expect(reinitialise(prisma)).toMatchObject({ notification: { bringEnabled: false } });
+    expect(enBase(prisma)).toEqual({ bringEnabled: false });
   });
 
   it('rien de coupé : la réinitialisation écrit null, comme avant', async () => {
-    const { app, prisma } = await buildApp({ prisma: makePrisma(null) });
+    const { app, prisma } = await buildApp({ prisma: makePrisma({ notification: { dndEnabled: true } }) });
     await app.inject({ method: 'DELETE', url: '/me/preferences/notification' });
     await app.close();
 
-    expect(reinitialise(prisma)).toEqual({ notification: null });
+    expect(enBase(prisma)).toBeNull();
   });
 });
 

@@ -5,8 +5,9 @@ import { UnifiedAuthRequest } from '../../middleware/auth';
 import { PostAudioService } from '../../services/posts/PostAudioService';
 import { admitCommentThread } from '../../services/posts/commentThreadGate';
 import { voiceCloningAllowedFor } from '../../services/voice-cloning-gate';
+import { voiceConsentOfSender } from '../../services/message-translation/voiceConsentOfSender';
 import { enhancedLogger } from '../../utils/logger-enhanced';
-import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendInternalError } from '../../utils/response';
+import { sendSuccess, sendUnauthorized, sendForbidden, sendBadRequest, sendNotFound, sendInternalError } from '../../utils/response';
 import { createSocialTranslateRateLimitConfig } from './socialRateLimit';
 import type { CommentParams, MobileTranscription } from './types';
 
@@ -117,6 +118,17 @@ export function registerCommentVoiceRoutes(
         return sendSuccess(reply, { status: 'completed', mediaId: voice.id });
       }
 
+      // Sans l'accord de l'auteur, le service n'enverrait rien : répondre « en cours » ferait attendre pour toujours.
+      const { authorId } = thread;
+      const consent = authorId ? await voiceConsentOfSender(prisma, { id: authorId, isGuest: false }) : null;
+      if (!authorId || consent === null) {
+        return sendForbidden(reply, 'The author has not allowed voice transcription', { code: 'AUDIO_TRANSCRIPTION_NOT_ENABLED' });
+      }
+      // Même attente sans fin quand l'auteur a coupé les voix traduites : la transcription est tout ce qui viendra.
+      if (transcribed && !consent.translatedAudio && !parsed.data.force) {
+        return sendSuccess(reply, { status: 'completed', mediaId: voice.id });
+      }
+
       const now = Date.now();
       const since = pending.get(voice.id);
       if (since !== undefined && now - since < PENDING_TTL_MS) {
@@ -133,7 +145,7 @@ export function registerCommentVoiceRoutes(
         postId: thread.postId,
         postMediaId: voice.id,
         fileUrl: voice.fileUrl,
-        authorId: thread.authorId,
+        authorId,
         ...(voice.duration === null || voice.duration === undefined ? {} : { durationMs: voice.duration }),
         ...(transcribed ? { mobileTranscription: transcribed } : {}),
       }).catch((err: unknown) => {

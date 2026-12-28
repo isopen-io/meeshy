@@ -10,14 +10,7 @@
  */
 import { describe, it, expect } from '@jest/globals';
 import { TRACE_PREFERENCE_KEY } from '@meeshy/shared/utils/trace-visibility';
-import { keepUnnamedKeys } from '../../../../routes/me/preferences/preference-registry';
-
-const USER = '507f1f77bcf86cd799439011';
-
-const prismaWith = (privacy: Record<string, unknown> | null) => ({
-  userPreferences: { findUnique: async () => (privacy ? { privacy } : null) },
-  userPreference: { findMany: async () => [] },
-});
+import { columnAfterReplacement } from '../../../helpers/rewritten-preferences';
 
 const NEW_TRACE_KEYS = ['showDeliveryReceipts', 'showStoryViews', 'showConversationPresence', 'showMediaConsumption'] as const;
 
@@ -28,24 +21,22 @@ describe('keptWhenUnnamed — un vieux client ne rouvre pas une trace tue', () =
   });
 
   it.each(NEW_TRACE_KEYS)('un remplacement qui ne nomme pas %s garde le refus stocké', async (key) => {
-    const doc = await keepUnnamedKeys(
-      prismaWith({ showLastSeen: true, [key]: false }) as never,
-      USER,
-      'privacy',
-      { showLastSeen: false },
-      { showLastSeen: false }
-    );
+    const doc = await columnAfterReplacement({
+      category: 'privacy',
+      stored: { showLastSeen: true, [key]: false },
+      named: { showLastSeen: false },
+      document: { showLastSeen: false },
+    });
     expect(doc).toEqual({ showLastSeen: false, [key]: false });
   });
 
   it('un remplacement qui NOMME la clé l’emporte', async () => {
-    const doc = await keepUnnamedKeys(
-      prismaWith({ showStoryViews: false }) as never,
-      USER,
-      'privacy',
-      { showStoryViews: true },
-      { showStoryViews: true }
-    );
+    const doc = await columnAfterReplacement({
+      category: 'privacy',
+      stored: { showStoryViews: false },
+      named: { showStoryViews: true },
+      document: { showStoryViews: true },
+    });
     expect(doc).toEqual({ showStoryViews: true });
   });
 });

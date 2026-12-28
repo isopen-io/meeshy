@@ -66,7 +66,6 @@ describe('MeeshyServer.closeServices', () => {
       'this.expiredMessagesCleanup.stop()',
       'this.translatorForget?.stop()',
       'this.atRestFileSweep?.stop()',
-      'shutdownEncryptionService()',
       'this.agentClient?.close()',
       'this.translationService.close()',
       'this.server.close()',
@@ -78,5 +77,7 @@ describe('MeeshyServer.closeServices', () => {
     expect(inOrder.every((position) => position > -1)).toBe(true);
     expect([...inOrder].sort((a, b) => a - b)).toEqual(inOrder);
     expect(body).toContain('runShutdownSteps(');
+    // Les clés s'effacent dans `stop()`, une fois tout fermé : un travail en cours peut encore sceller.
+    expect(body).not.toContain('shutdownEncryptionService');
   });
 });

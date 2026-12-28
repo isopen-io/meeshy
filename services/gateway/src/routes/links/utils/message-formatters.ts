@@ -64,6 +64,7 @@ export function formatMessageWithUnifiedSender(message: any) {
     content: message.content,
     originalLanguage: message.originalLanguage || 'fr',
     createdAt: message.createdAt,
+    ...mapMessageProtectionFields(message),
     sender: senderInfo,
     translations: transformTranslationsToArray(
       message.id,

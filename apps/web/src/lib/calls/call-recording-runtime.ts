@@ -1,9 +1,10 @@
 import * as callsEndpoints from '@meeshy/shared/api/endpoints/calls';
+import { SMALL_FILE_THRESHOLD } from '@meeshy/shared/types/attachment';
 import type { CallRecordingKind, CallRecordingLinkResult as LinkedRecording } from '@meeshy/shared/types/call-recording';
 
 import { appQueryClient } from '@/lib/api/query-client';
 import { uploadAttachments } from '@/lib/api/attachments';
-import { apiDeps } from '@/lib/api/deps';
+import { apiDeps, postMediaUploadDeps } from '@/lib/api/deps';
 import { speechRecorderOptionsOf } from '@/lib/media/recording-codec';
 import { quickReplyAllowed } from '@/lib/send/served-regime';
 
@@ -187,10 +188,29 @@ export function createBrowserCapture(stream: MediaStream, kind: CallRecordingKin
   };
 }
 
-async function uploadRecording(file: File, durationMs: number): Promise<string | null> {
-  const result = await uploadAttachments({ ...apiDeps, pending: [{ file, durationMs }] });
-  return result.ok ? (result.data.attachments[0]?.id ?? null) : null;
-}
+type RecordingUpload = CallRecorderDeps['upload'];
+
+/**
+ * Une vidéo d'appel n'a pas de plafond de durée : au-delà de la borne d'un envoi direct, elle part
+ * par tranches, comme une pièce de message (`lib/send/upload-batches.ts`).
+ */
+export const createRecordingUpload =
+  (paths: { readonly direct: RecordingUpload; readonly resumable: RecordingUpload }): RecordingUpload =>
+  (file, durationMs) =>
+    (file.size > SMALL_FILE_THRESHOLD ? paths.resumable : paths.direct)(file, durationMs);
+
+const uploadRecording = createRecordingUpload({
+  direct: async (file, durationMs) => {
+    const result = await uploadAttachments({ ...apiDeps, pending: [{ file, durationMs }] });
+    return result.ok ? (result.data.attachments[0]?.id ?? null) : null;
+  },
+  // Sans point de reprise : le fichier ne vit qu'en mémoire, rien ne pourrait le relire.
+  resumable: async (file, durationMs) => {
+    const { uploadMessageAttachment } = await import('@/lib/api/post-media-upload');
+    const result = await uploadMessageAttachment({ ...postMediaUploadDeps, file, durationMs, checkpoints: null });
+    return result.ok ? result.data.attachmentId : null;
+  },
+});
 
 async function linkRecording(target: CallRecorderTarget, attachmentId: string): Promise<CallRecordingLinkResult> {
   const result = await apiDeps.transport.request<LinkedRecording>({

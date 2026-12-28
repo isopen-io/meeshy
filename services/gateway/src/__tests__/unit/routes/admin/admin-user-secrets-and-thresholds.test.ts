@@ -202,8 +202,8 @@ beforeEach(() => {
 
 describe('#4157 R3 — un média protégé ne sort pas par la porte d\'administration', () => {
   it("retire fileUrl et thumbnailUrl d'un média à VUE UNIQUE, et les garde sur l'ordinaire", async () => {
-    const app = monter();
-    const res = await app.inject({ method: 'GET', url: '/admin/users/u1/media' });
+    const app = monter('ADMIN');
+    const res = await app.inject({ method: 'GET', url: '/admin/users/u1/media', query: { reason: 'signalement 4821 à vérifier' } });
 
     expect(res.statusCode).toBe(200);
     const items = res.json().data as Array<Record<string, unknown>>;

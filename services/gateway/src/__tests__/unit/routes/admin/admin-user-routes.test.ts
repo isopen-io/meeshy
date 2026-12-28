@@ -247,7 +247,7 @@ describe('GET /admin/users', () => {
     });
     expect(mockUMS.getUsers).toHaveBeenCalledWith(
       expect.objectContaining({ search: 'foo', role: ['USER'], sortBy: 'username', sortOrder: 'asc' }),
-      expect.any(Object)
+      expect.any(Object), { mayReadEmail: true }
     );
   });
 

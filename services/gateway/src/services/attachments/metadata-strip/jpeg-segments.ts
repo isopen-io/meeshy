@@ -16,6 +16,8 @@
  * l'appelant ré-encode alors plutôt que de laisser partir l'original.
  */
 
+import { assertWithinLimit } from './structure-limits';
+
 const MARKER = 0xff;
 const SOI = 0xd8;
 const EOI = 0xd9;
@@ -25,6 +27,7 @@ const END_OF_IMAGE = Buffer.from([MARKER, EOI]);
 const SEGMENT_HEADER_LENGTH = 4;
 const JFIF_HEADER_LENGTH = 14;
 const JFIF_THUMBNAIL_SIZE_OFFSET = 12;
+const MAX_SEGMENTS = 10_000;
 const DECODING_MARKERS = new Set([0xdb, 0xdc, 0xdd, 0xde, 0xdf, SOS]);
 const COLOUR_SEGMENTS: ReadonlyMap<number, Buffer> = new Map([
   [APP0, Buffer.from('JFIF\0', 'latin1')],
@@ -77,10 +80,13 @@ export function readJpegImage(buffer: Buffer, start: number): JpegImage | null {
   const dropped: DroppedSegment[] = [];
   let scanned = false;
   const closed = (end: number): JpegImage | null => (scanned ? { kept: [...kept, END_OF_IMAGE], dropped, end } : null);
+  let segments = 0;
   let offset = start + 2;
   while (offset + 1 < buffer.length) {
     if (buffer[offset] !== MARKER) return closed(offset);
     const marker = buffer[offset + 1];
+    if (marker !== MARKER) segments += 1;
+    assertWithinLimit(segments, MAX_SEGMENTS, 'segments JPEG');
     if (marker === MARKER) {
       offset += 1;
     } else if (marker === EOI) {
