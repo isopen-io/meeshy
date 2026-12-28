@@ -61,7 +61,7 @@ export async function loadConversationsDelta(params: {
     params.transport.request<readonly Conversation[]>({
       method: 'GET',
       path: `${conversationsEndpoints.root}?${query.toString()}`,
-      ...(headers !== undefined ? { headers } : {}),
+      headers,
       ...(params.signal !== undefined ? { signal: params.signal } : {}),
     }),
   );
@@ -73,15 +73,30 @@ export async function loadConversationsDelta(params: {
   return { ok: true, data: { rows: result.data, deletedIds, complete: !hasMore && !tombstonesTruncated } };
 }
 
+const servedClockOf = (c: Conversation): number => Date.parse(String(c.updatedAt ?? ''));
+
 /** Le plus récent `updatedAt` SERVI dans le cache, retiré du lag — horloge du
  * serveur, jamais celle du navigateur. `undefined` ⇒ rien pour borner un delta. */
 export function deltaWatermark(data: ConversationsInfiniteData): string | undefined {
   const latest = data.pages
     .flatMap((page) => page.conversations)
-    .map((c) => Date.parse(String(c.updatedAt ?? '')))
+    .map(servedClockOf)
     .filter((ms) => !Number.isNaN(ms))
     .reduce((max, ms) => Math.max(max, ms), Number.NEGATIVE_INFINITY);
   return Number.isFinite(latest) ? new Date(latest - DELTA_WATERMARK_LAG_MS).toISOString() : undefined;
+}
+
+/**
+ * Une ligne servie SANS `updatedAt` garde celui que le cache tient (#26643) :
+ * une passerelle qui ne le sert pas dit qu'elle le tait, jamais que la ligne
+ * n'a plus d'horloge. La borne reste alors plus ancienne que la lecture : le
+ * delta suivant relit de trop, il ne saute rien. Même loi que
+ * `SyncWatermark.fromFullSync` (iOS) et `ConversationCacheSource.persist`
+ * (Android), qui gardent leur filigrane devant une page sans horloge.
+ */
+export function withHeldClock(served: Conversation, held: Conversation | undefined): Conversation {
+  if (held === undefined || Number.isNaN(servedClockOf(held)) || !Number.isNaN(servedClockOf(served))) return served;
+  return { ...served, updatedAt: held.updatedAt };
 }
 
 /**

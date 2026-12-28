@@ -1,0 +1,240 @@
+import { QueryClient } from '@tanstack/react-query';
+import { describe, expect, test } from 'bun:test';
+import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
+import * as usersEndpoints from '@meeshy/shared/api/endpoints/users';
+import { identityVersion, reducedToIdentityRef } from '@meeshy/shared/utils/person-identity';
+
+import type { IdentityRefPort } from '@/lib/people/identity-ref-read';
+import { createKnownPeopleStore } from '@/lib/people/known-people-store';
+
+import { CONVERSATIONS_QUERY_KEY, conversationsInfiniteOptions, loadConversationsPage, refreshConversations } from './conversations';
+import { DELTA_WATERMARK_LAG_MS, loadConversationsDelta } from './conversations-delta';
+import type { ConversationsInfiniteData } from './conversations-pages';
+import { createHttpTransport } from './http';
+import { createIdentityResolver, loadPersonIdentities } from './person-identities';
+
+/**
+ * #26643 — `list-delta` et `identity-ref` sont DEUX capacités. Tues ensemble,
+ * une page relue entière arrivait sans `updatedAt` : le filigrane de la liste
+ * disparaissait et chaque rafraîchissement la relisait page après page.
+ *
+ * `servingGateway` rend ce que rend `GET /conversations`, à travers le vrai
+ * transport : `updatedAt` au seul client `list-delta`
+ * (`list-delta-watermark.ts`), les personnes réduites au seul client
+ * `identity-ref` (`list-identity-refs.ts`), par la même loi partagée. Une
+ * passerelle `production` (celle du 2026-12-24) ignore `list-delta` et ne sert
+ * jamais `updatedAt` ; elle sert déjà `?updatedSince=` et ses départs.
+ */
+const ADA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+const VOYAGE = 'cccccccccccccccccccccc01';
+const FAMILLE = 'cccccccccccccccccccccc02';
+const OLDER = '2026-12-20T09:00:00.000Z';
+const LATEST = '2026-12-20T10:00:00.000Z';
+
+const named = { id: ADA, username: 'ada', displayName: 'Ada', avatar: null };
+const ada = { ...named, identityVersion: identityVersion(named) };
+
+const wholeRow = (id: string, updatedAt: string, title: string) => ({
+  id,
+  identifier: `conv-${id.slice(-3)}`,
+  type: 'group',
+  title,
+  isActive: true,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt,
+  lastMessageAt: updatedAt,
+  unreadCount: 0,
+  memberCount: 2,
+  participants: [{ id: `${id}-ada`, userId: ADA, type: 'user', role: 'member', displayName: 'Ada', avatar: null, user: ada }],
+  lastMessage: { id: `${id}-m`, content: 'Hello', originalLanguage: 'en', createdAt: updatedAt, sender: { ...ada, id: `${id}-ada`, userId: ADA, type: 'user' } },
+});
+
+type Row = ReturnType<typeof wholeRow>;
+
+function reducedRow(row: Row): unknown {
+  const participants = row.participants.map(({ displayName: _name, avatar: _avatar, user, ...rest }) => ({ ...rest, user: reducedToIdentityRef(user) }));
+  return { ...row, participants, lastMessage: { ...row.lastMessage, sender: reducedToIdentityRef(row.lastMessage.sender) } };
+}
+
+type World = { rows: readonly Row[]; version: 'dev' | 'production'; identities: 'served' | 'refused' };
+
+type ListRead = { readonly kind: 'page' | 'delta'; readonly since: string | null; readonly listDelta: boolean; readonly identityRef: boolean };
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+function servingGateway(over: Partial<World> = {}) {
+  const world: World = { rows: [wholeRow(VOYAGE, LATEST, 'Voyage'), wholeRow(FAMILLE, OLDER, 'Famille')], version: 'dev', identities: 'served', ...over };
+  const reads: ListRead[] = [];
+
+  const list = (url: URL, capabilities: readonly string[]): Response => {
+    const since = url.searchParams.get('updatedSince');
+    const listDelta = capabilities.includes('list-delta');
+    const identityRef = capabilities.includes('identity-ref');
+    reads.push({ kind: since === null ? 'page' : 'delta', since, listDelta, identityRef });
+    const data = world.rows
+      .filter((row) => since === null || row.updatedAt > since)
+      .map((row) => (identityRef ? (reducedRow(row) as Row) : row))
+      .map(({ updatedAt, ...row }) => (listDelta && world.version === 'dev' ? { ...row, updatedAt } : row));
+    const limit = Number(url.searchParams.get('limit'));
+    return json({
+      success: true,
+      data,
+      pagination: { limit, offset: 0, total: data.length, hasMore: false },
+      cursorPagination: { limit, hasMore: false, nextCursor: null },
+      ...(since === null ? {} : { meta: { deletedConversationIds: [], deletedConversationIdsTruncated: false } }),
+    });
+  };
+
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), 'http://x');
+    if (url.pathname === conversationsEndpoints.root) return list(url, (new Headers(init?.headers).get('X-Meeshy-Capabilities') ?? '').split(','));
+    if (url.pathname !== usersEndpoints.identities) return json({ success: false, error: `non prévu : ${url.pathname}` }, 404);
+    return world.identities === 'served'
+      ? json({ success: true, data: { people: [ada] } })
+      : json({ success: false, error: 'Budget épuisé', code: 'IDENTITY_LOOKUP_BUDGET_EXCEEDED' }, 429);
+  }) as typeof fetch;
+
+  return { world, reads, transport: createHttpTransport({ base: '', fetchImpl }) };
+}
+
+type Gateway = ReturnType<typeof servingGateway>;
+
+function portOn({ transport }: Gateway, enabled = true): IdentityRefPort {
+  const store = createKnownPeopleStore();
+  return { enabled, store, resolver: createIdentityResolver({ store, load: (ids) => loadPersonIdentities(transport, ids) }) };
+}
+
+const announced = (gateway: Gateway) => gateway.reads.map(({ kind, listDelta, identityRef }) => ({ kind, listDelta, identityRef }));
+
+describe('chaque lecture de la liste annonce list-delta, seule identity-ref se retient (#26643)', () => {
+  test('la lecture réduite annonce les deux', async () => {
+    const gateway = servingGateway();
+    await loadConversationsPage({ source: 'gateway', transport: gateway.transport, identityRefs: portOn(gateway) });
+    expect(announced(gateway)).toEqual([{ kind: 'page', listDelta: true, identityRef: true }]);
+  });
+
+  test('la page relue entière, faute d’identités, garde list-delta', async () => {
+    const gateway = servingGateway({ identities: 'refused' });
+    await loadConversationsPage({ source: 'gateway', transport: gateway.transport, identityRefs: portOn(gateway) });
+    expect(announced(gateway)).toEqual([
+      { kind: 'page', listDelta: true, identityRef: true },
+      { kind: 'page', listDelta: true, identityRef: false },
+    ]);
+  });
+
+  test('le drapeau identity-ref coupé ne coupe que lui', async () => {
+    const gateway = servingGateway();
+    await loadConversationsPage({ source: 'gateway', transport: gateway.transport, identityRefs: portOn(gateway, false) });
+    expect(announced(gateway)).toEqual([{ kind: 'page', listDelta: true, identityRef: false }]);
+  });
+
+  test('sans port, la liste part avec list-delta', async () => {
+    const gateway = servingGateway();
+    await loadConversationsPage({ source: 'gateway', transport: gateway.transport });
+    expect(announced(gateway)).toEqual([{ kind: 'page', listDelta: true, identityRef: false }]);
+  });
+
+  test('le delta suit la même loi, sa relecture de repli comprise', async () => {
+    const gateway = servingGateway({ identities: 'refused' });
+    await loadConversationsDelta({ transport: gateway.transport, since: OLDER, identityRefs: portOn(gateway) });
+    expect(announced(gateway)).toEqual([
+      { kind: 'delta', listDelta: true, identityRef: true },
+      { kind: 'delta', listDelta: true, identityRef: false },
+    ]);
+  });
+});
+
+async function openedList(gateway: Gateway, identityRefs: IdentityRefPort | undefined) {
+  const deps = { source: 'gateway' as const, transport: gateway.transport, ...(identityRefs === undefined ? {} : { identityRefs }) };
+  const queryClient = new QueryClient();
+  await queryClient.fetchInfiniteQuery(conversationsInfiniteOptions(deps));
+  gateway.reads.length = 0;
+  const rows = () => queryClient.getQueryData<ConversationsInfiniteData>(CONVERSATIONS_QUERY_KEY)?.pages.flatMap((page) => page.conversations) ?? [];
+  return {
+    pullToRefresh: () => refreshConversations(queryClient, deps),
+    catchUp: () => queryClient.refetchQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true }),
+    titles: () => rows().map((row) => row.title),
+    names: () => rows().map((row) => row.lastMessage?.sender?.displayName),
+    clocks: () => rows().map((row) => String(row.updatedAt)),
+  };
+}
+
+const bounded = (iso: string) => new Date(Date.parse(iso) - DELTA_WATERMARK_LAG_MS).toISOString();
+const kinds = (gateway: Gateway) => gateway.reads.map((read) => read.kind);
+
+describe('le delta survit à une page servie sans personnes réduites (#26643)', () => {
+  test('identités refusées : la page relue entière porte ses horloges, le rattrapage suivant est UN delta', async () => {
+    const gateway = servingGateway({ identities: 'refused' });
+    const list = await openedList(gateway, portOn(gateway));
+    expect(list.names()).toEqual(['Ada', 'Ada']);
+
+    await list.catchUp();
+
+    expect(gateway.reads.map(({ kind, since }) => ({ kind, since }))).toEqual([{ kind: 'delta', since: bounded(LATEST) }]);
+    expect(list.titles()).toEqual(['Voyage', 'Famille']);
+  });
+
+  test('drapeau identity-ref coupé : le rattrapage reste un delta', async () => {
+    const gateway = servingGateway();
+    const list = await openedList(gateway, portOn(gateway, false));
+
+    await list.catchUp();
+
+    expect(kinds(gateway)).toEqual(['delta']);
+  });
+
+  test('sans port : le rattrapage reste un delta', async () => {
+    const gateway = servingGateway();
+    const list = await openedList(gateway, undefined);
+
+    await list.catchUp();
+
+    expect(kinds(gateway)).toEqual(['delta']);
+  });
+});
+
+describe('contre une passerelle qui ne sert pas updatedAt (#9223, #9638)', () => {
+  test('production du 2026-12-24 : la liste se relit entière, avec ses noms, et jamais par un delta sans borne', async () => {
+    const gateway = servingGateway({ version: 'production' });
+    const list = await openedList(gateway, portOn(gateway));
+
+    gateway.world.rows = [wholeRow(VOYAGE, '2026-12-20T11:00:00.000Z', 'Voyage à Lomé'), wholeRow(FAMILLE, OLDER, 'Famille')];
+    await list.catchUp();
+
+    expect(kinds(gateway)).toEqual(['page']);
+    expect(list.titles()).toEqual(['Voyage à Lomé', 'Famille']);
+    expect(list.names()).toEqual(['Ada', 'Ada']);
+  });
+
+  test('une ligne servie sans updatedAt garde celui du cache, le rattrapage suivant reste un delta', async () => {
+    const gateway = servingGateway();
+    const list = await openedList(gateway, portOn(gateway));
+
+    gateway.world.version = 'production';
+    gateway.world.rows = [wholeRow(VOYAGE, LATEST, 'Voyage renommé'), wholeRow(FAMILLE, OLDER, 'Famille')];
+    await list.pullToRefresh();
+    expect(list.titles()).toEqual(['Voyage renommé', 'Famille']);
+    expect(list.clocks()).toEqual([LATEST, OLDER]);
+
+    gateway.reads.length = 0;
+    gateway.world.rows = [wholeRow(VOYAGE, '2026-12-20T11:00:00.000Z', 'Voyage à Lomé'), wholeRow(FAMILLE, OLDER, 'Famille')];
+    await list.catchUp();
+    await list.catchUp();
+
+    expect(gateway.reads.map(({ kind, since }) => ({ kind, since }))).toEqual([
+      { kind: 'delta', since: bounded(LATEST) },
+      { kind: 'delta', since: bounded(LATEST) },
+    ]);
+    expect(list.titles()).toEqual(['Voyage à Lomé', 'Famille']);
+  });
+
+  test('une horloge servie remplace toujours celle du cache', async () => {
+    const gateway = servingGateway();
+    const list = await openedList(gateway, portOn(gateway));
+
+    gateway.world.rows = [wholeRow(VOYAGE, '2026-12-20T11:00:00.000Z', 'Voyage'), wholeRow(FAMILLE, OLDER, 'Famille')];
+    await list.catchUp();
+
+    expect(list.clocks()).toEqual(['2026-12-20T11:00:00.000Z', OLDER]);
+  });
+});

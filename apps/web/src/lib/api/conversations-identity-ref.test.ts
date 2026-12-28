@@ -7,7 +7,7 @@ import { IDENTITY_REF_CAPABILITY, type IdentityRefPort } from '@/lib/people/iden
 import { createKnownPeopleStore } from '@/lib/people/known-people-store';
 import { pathOf, routedTransport } from '@/test-support/routed-transport';
 
-import { CAPABILITIES_HEADER } from './capabilities';
+import { CAPABILITIES_HEADER, CLIENT_CAPABILITIES } from './capabilities';
 import { loadConversationsPage } from './conversations';
 import { loadConversationsDelta } from './conversations-delta';
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
@@ -58,10 +58,11 @@ describe('GET /conversations sous identity-ref (#23274)', () => {
     expect(announces(calls()[0] as HttpRequest)).toBe(true);
   });
 
-  test('sans port, la liste part comme avant, sans la capacité', async () => {
+  test('sans port, la liste part sans la capacité et garde toutes les autres (#26643)', async () => {
     const { transport, calls } = routedTransport(gateway);
     await loadConversationsPage({ source: 'gateway', transport });
     expect(calls().map(announces)).toEqual([false]);
+    expect(calls().map((req) => req.headers)).toEqual([{ [CAPABILITIES_HEADER]: CLIENT_CAPABILITIES.join(',') }]);
   });
 });
 

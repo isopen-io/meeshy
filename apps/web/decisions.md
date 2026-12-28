@@ -6836,13 +6836,14 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 - **Une liste chronologique ne relit que sa tête** (`head-reread.ts`). Une ligne NOMMÉE à corriger (« aimer » refusé, traduction demandée) relit la liste entière, parce qu'elle peut vivre à n'importe quelle page (`rereadWhole`).
 - **Les stories se relisent par delta** (`stories-delta.ts`), ce qui précise D-14 : `story:*` périme toujours le plateau, c'est la LECTURE qui ne demande que ce qui a changé. Une vue ne date pas la story, une audience retirée ne s'annonce pas : lecture entière au lancement, toutes les cinq minutes, toutes les minutes quand une de MES stories est en ligne, et au tirer-pour-rafraîchir.
 - **Les mesures d'audience partent en un lot par fenêtre courte**, vidé quand l'onglet se cache, borné à deux cents événements et au quota de `keepalive`.
+- **`list-delta` part avec CHAQUE lecture de la liste, seule `identity-ref` se retient** (#26643, `list-identity-refs.ts`) : port absent, drapeau coupé, page relue entière faute d'identités. Une page lue sans `list-delta` arrive sans `updatedAt` et la liste se relisait ensuite page après page. Une ligne servie sans `updatedAt` garde celui du cache (`withHeldClock`), comme iOS et Android gardent leur filigrane devant une page sans horloge.
 
 **Ce qui est refusé.**
 - **Ne plus relire une publication ouverte depuis le fil.** La carte ne porte pas ses mentions silencieuses, les compteurs d'un auteur qu'on ne suit pas n'ont aucun événement, et cette lecture est la seule à dire qu'elle a été retirée.
 - **La tête seule pour les enregistrées et les hashtags.** Leurs curseurs suivent la date d'enregistrement et un rang : la tête n'y dit rien de la suite.
 - **Les aperçus de réponses avec les commentaires.** Le web ne lit une réponse qu'au dépli : les demander alourdirait une page sans épargner de requête.
 
-**Gardes.** `relation-states.test.ts`, `my-device-settings.test.ts`, `launch-rereads.test.ts`, `pending-requests-together.test.ts`, `social-events-lot.test.ts`, `story-view-lot.test.ts`, `head-reread.test.ts`, `stories-delta.test.ts`, `feed-request-id.test.ts`. Le compte réel se mesure avec `scripts/mesure-reseau/`.
+**Gardes.** `relation-states.test.ts`, `my-device-settings.test.ts`, `launch-rereads.test.ts`, `pending-requests-together.test.ts`, `social-events-lot.test.ts`, `story-view-lot.test.ts`, `head-reread.test.ts`, `stories-delta.test.ts`, `feed-request-id.test.ts`, `conversations-capabilities.test.ts`. Le compte réel se mesure avec `scripts/mesure-reseau/`.
 
 ## D-287 — La rangée plate lit sa densité dans la loi partagée, une grille de médias suit les rapports de ses pièces, et mes messages gardent leur filet (2026-12-26, #26599 ; applique la décision porteur du 2026-12-20, #25144)
 

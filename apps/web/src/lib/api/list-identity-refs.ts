@@ -10,16 +10,24 @@ import type { Conversation } from './types';
  * l'application pour le transport de la session sur la passerelle ; un témoin
  * qui passe son propre transport lit sans la capacité, sauf à poser son port.
  *
- * La mécanique (`people/identity-ref-read.ts`) et le cache de personnes se
- * chargent À LA DEMANDE, au premier appel : le morceau de la liste reste sous
- * son plafond (`budgets.json` › `conversations`).
+ * **CHAQUE lecture annonce les capacités de l'application, `list-delta`
+ * comprise** (#26643) ; seule `identity-ref` se retient (port absent, drapeau
+ * coupé, page relue entière), comme `withholding(.identityRef)` sur iOS. Une
+ * page lue sans `list-delta` arrive sans `updatedAt` : la liste perd son
+ * filigrane et se relit page après page.
+ *
+ * La mécanique (`people/identity-ref-read.ts`), le cache de personnes et la
+ * liste des capacités se chargent À LA DEMANDE, au premier appel : le morceau
+ * de la liste reste sous son plafond (`budgets.json` › `conversations`).
  */
-export type ListHeaders = Readonly<Record<string, string>> | undefined;
+export type ListHeaders = Readonly<Record<string, string>>;
 
 export function readListRows(
   deps: { readonly source?: string; readonly transport: HttpTransport; readonly identityRefs?: IdentityRefPort },
   read: (headers: ListHeaders) => Promise<ApiResult<readonly Conversation[]>>,
 ): Promise<ApiResult<readonly Conversation[]>> {
-  if (deps.identityRefs === undefined && (deps.source === 'fixtures' || deps.transport !== httpTransport)) return read(undefined);
-  return import('@/lib/people/web-identity-ref-port').then(({ readListWithIdentityRefs }) => readListWithIdentityRefs(deps.identityRefs, read));
+  const ofSession = deps.source !== 'fixtures' && deps.transport === httpTransport;
+  return import('@/lib/people/web-identity-ref-port').then(({ readListWithIdentityRefs, webIdentityRefPort }) =>
+    readListWithIdentityRefs(deps.identityRefs ?? (ofSession ? webIdentityRefPort : undefined), read),
+  );
 }

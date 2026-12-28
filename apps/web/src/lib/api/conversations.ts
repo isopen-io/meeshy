@@ -5,7 +5,7 @@ import type { IdentityRefPort } from '@/lib/people/identity-ref-read';
 
 import { unwrap } from './client';
 import type { ThreadLanguages } from './thread-languages';
-import { deltaWatermark, FULL_RECONCILE_INTERVAL_MS, loadConversationsDelta, mergeConversationsDelta } from './conversations-delta';
+import { deltaWatermark, FULL_RECONCILE_INTERVAL_MS, loadConversationsDelta, mergeConversationsDelta, withHeldClock } from './conversations-delta';
 import type { ConversationsInfiniteData, ConversationsPage, ConversationsPageParam } from './conversations-pages';
 import { flattenConversationPages, nextConversationsCursor } from './conversations-pages';
 import { beginDeltaRead, beginFullRead, CONVERSATIONS_QUERY_KEY, requestFullConversationRead, settledFullReadAt } from './conversations-reread';
@@ -109,7 +109,7 @@ export async function loadConversationsPage(
     params.transport.request<readonly Conversation[]>({
       method: 'GET',
       path: `${conversationsEndpoints.root}?${query.toString()}`,
-      ...(headers !== undefined ? { headers } : {}),
+      headers,
       ...(params.signal !== undefined ? { signal: params.signal } : {}),
     }),
   );
@@ -211,12 +211,18 @@ function heldRowsOf(client: QueryClient): ReadonlyMap<string, Conversation> {
   return new Map(cache.pages.flatMap((page) => page.conversations.map((conversation) => [conversation.id, conversation] as const)));
 }
 
-/** Une page servie, les préférences de chaque ligne arbitrées par version contre celles que le cache tient (#18925). */
-function withNewestPreferencesOn(client: QueryClient | undefined, page: ConversationsPage): ConversationsPage {
+/** Une page servie, chaque ligne lue contre celle que le cache tient : ses préférences arbitrées par version (#18925), son horloge gardée quand le serveur la tait (#26643). */
+function settledOn(client: QueryClient | undefined, page: ConversationsPage): ConversationsPage {
   if (client === undefined) return page;
   const held = heldRowsOf(client);
   if (held.size === 0) return page;
-  return { ...page, conversations: page.conversations.map((served) => withNewestPreferences(served, held.get(served.id))) };
+  return {
+    ...page,
+    conversations: page.conversations.map((served) => {
+      const row = held.get(served.id);
+      return withHeldClock(withNewestPreferences(served, row), row);
+    }),
+  };
 }
 
 function takeMergedPage(client: QueryClient | undefined, pageParam: string): ConversationsPage | undefined {
@@ -264,7 +270,7 @@ export function conversationsInfiniteOptions(deps: ConversationsDeps) {
           ? await loadFirstPage(client, deps, signal)
           : (takeMergedPage(client, pageParam) ??
             unwrap(await loadConversationsPage({ ...deps, before: pageParam, ...(signal !== undefined ? { signal } : {}) })));
-      return withNewestPreferencesOn(client, page);
+      return settledOn(client, page);
     },
     initialPageParam: undefined as ConversationsPageParam,
     getNextPageParam: nextConversationsCursor,

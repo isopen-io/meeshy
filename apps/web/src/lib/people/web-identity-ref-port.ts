@@ -1,6 +1,7 @@
-import { CAPABILITIES_HEADER } from '@/lib/api/capabilities';
+import { CAPABILITIES_HEADER, capabilitiesHeaders } from '@/lib/api/capabilities';
 import { httpTransport } from '@/lib/api/client';
 import type { ApiResult } from '@/lib/api/http';
+import type { ListHeaders } from '@/lib/api/list-identity-refs';
 import { createIdentityResolver, loadPersonIdentities } from '@/lib/api/person-identities';
 
 import { identityRefAnnounced } from './identity-ref-flag';
@@ -14,12 +15,12 @@ export const webIdentityRefPort: IdentityRefPort = {
   resolver: createIdentityResolver({ store: knownPeople, load: (ids) => loadPersonIdentities(httpTransport, ids) }),
 };
 
-/** La lecture d'une page de liste sous `identity-ref`, chargée à la demande par `api/list-identity-refs.ts`. */
+/** La lecture d'une page de liste, chargée à la demande par `api/list-identity-refs.ts` : sous `identity-ref` avec un port, sans elle sinon. Les autres capacités partent toujours (#26643). */
 export function readListWithIdentityRefs<Row extends { readonly participants?: unknown; readonly lastMessage?: unknown }>(
   port: IdentityRefPort | undefined,
-  read: (headers: Readonly<Record<string, string>> | undefined) => Promise<ApiResult<readonly Row[]>>,
+  read: (headers: ListHeaders) => Promise<ApiResult<readonly Row[]>>,
 ): Promise<ApiResult<readonly Row[]>> {
-  return readWithIdentityRefs(port ?? webIdentityRefPort, (announce) => read(announce ? { [CAPABILITIES_HEADER]: IDENTITY_REF_HEADER_VALUE } : undefined), {
+  return readWithIdentityRefs(port, (announce) => read(announce ? { [CAPABILITIES_HEADER]: IDENTITY_REF_HEADER_VALUE } : capabilitiesHeaders()), {
     of: (rows) => rows,
     with: (_rows, hydrated) => hydrated,
   });
