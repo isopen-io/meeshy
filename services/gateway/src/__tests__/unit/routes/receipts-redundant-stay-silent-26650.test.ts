@@ -11,16 +11,11 @@
  * @jest-environment node
  */
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import Fastify, { type FastifyInstance } from 'fastify';
-import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
-import { conversationReceiptsRoutes } from '../../../routes/conversations/receipts';
-import { registerMessagesRoutes } from '../../../routes/conversations/messages';
-import messageReadStatusRoutes from '../../../routes/message-read-status';
-import { MessageReadStatusService } from '../../../services/MessageReadStatusService';
+import type { FastifyInstance } from 'fastify';
+import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
-import { bloodBondWorld, sangRelation, type WorldPrivacy } from '../../helpers/blood-bond-world';
-import { makeChainableIO } from '../../helpers/chainable-io';
-import { FakePrismaStore, nextFakeObjectId } from '../../support/fakePrismaStore';
+import { forgetOwedReceipts } from '../../../socketio/owedReceipts';
+import { asReader, AUTHOR, CONVERSATION, GHOST, GUEST, openConversation, PEER, pastDedupWindow, post, READER } from '../../helpers/receipts-conversation';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }) },
@@ -32,83 +27,12 @@ jest.mock('../../../services/notifications/NotificationService', () => ({
   NotificationService: jest.fn().mockImplementation(() => ({ markConversationNotificationsAsRead: async () => 0 })),
 }));
 
-const READER = { participant: '507f1f77bcf86cd799439711', user: '507f1f77bcf86cd799439712' };
-const AUTHOR = { participant: '507f1f77bcf86cd799439713', user: '507f1f77bcf86cd799439714' };
-const PEER = { participant: '507f1f77bcf86cd799439715', user: '507f1f77bcf86cd799439716' };
-/** Un invité de lien n'a pas de compte : sa ligne `Participant` est sa seule identité. */
-const GUEST = { participant: '507f1f77bcf86cd799439717', user: null };
-const CONVERSATION = '507f1f77bcf86cd799439701';
-const GHOST = { showReadReceipts: false, showDeliveryReceipts: false };
-
-const asReader = async (request: { authContext?: unknown; headers: Record<string, unknown> }) => {
-  request.authContext = request.headers['x-session-token']
-    ? { userId: GUEST.participant, participantId: GUEST.participant, type: 'anonymous', isAuthenticated: true, isAnonymous: true, hasFullAccess: false }
-    : { userId: READER.user, type: 'registered', isAuthenticated: true, isAnonymous: false, hasFullAccess: true };
-};
 jest.mock('../../../middleware/auth', () => ({ createUnifiedAuthMiddleware: () => asReader }));
-
-/** La fenêtre de deux secondes où un accusé identique n'atteint même pas la base. */
-const pastDedupWindow = () =>
-  (MessageReadStatusService as unknown as { recentActionCache: Map<string, number> }).recentActionCache.clear();
-
-type Scene = { readonly privacy?: WorldPrivacy; readonly bonded?: boolean; readonly withGuest?: boolean };
-
-async function openConversation({ privacy, bonded, withGuest }: Scene = {}) {
-  const store = new FakePrismaStore();
-  const people = [READER, AUTHOR, PEER];
-  [...people, ...(withGuest ? [GUEST] : [])].forEach(({ participant, user }) => store.seed('participant', {
-    id: participant, conversationId: CONVERSATION, userId: user, isActive: true, bannedAt: null, role: 'member',
-    joinedAt: new Date('2020-01-01T00:00:00Z'), shareLinkId: null, historyVisibleFrom: null, permissions: null, anonymousSession: null, user: null,
-  }));
-  const world = bloodBondWorld({
-    users: people.map(({ user }) => ({ id: user })),
-    relations: bonded ? [sangRelation(READER.user, AUTHOR.user)] : [],
-    privacy,
-  });
-  const stored = store.asPrismaClient() as Record<string, object>;
-  const accounts = { ...world.prisma, user: { ...world.prisma.user, findFirst: async () => null } };
-  const cursorOutage = { active: false };
-  const prisma = new Proxy({}, {
-    get: (_target, model: string) => {
-      if (model in accounts) return Reflect.get(accounts, model);
-      if (model !== 'conversationReadCursor' || !cursorOutage.active) return stored[model];
-      return Object.assign(Object.create(stored[model]), { findUnique: async () => { throw new Error('base indisponible'); } });
-    },
-  });
-  const io = makeChainableIO();
-  const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
-  app.decorate('prisma', prisma as never);
-  app.decorate('socketIOHandler', { getManager: () => ({ getIO: () => io }) } as never);
-  await app.register(conversationReceiptsRoutes);
-  await app.register(messageReadStatusRoutes);
-  registerMessagesRoutes(app, prisma as never, {} as never, asReader as never, asReader as never);
-  await app.ready();
-
-  const isServed = (send: { rooms: string[]; excepts: string[] }, room: string) =>
-    !send.excepts.includes(room) && (send.rooms.includes(room) || send.rooms.includes(ROOMS.conversation(CONVERSATION)));
-  return {
-    app,
-    cursorOutage,
-    service: new MessageReadStatusService(prisma as never),
-    write: (minute: number): string => {
-      const id = nextFakeObjectId();
-      store.seed('message', { id, conversationId: CONVERSATION, senderId: AUTHOR.participant, deletedAt: null, createdAt: new Date(Date.UTC(2026, 11, 20, 10, minute)) });
-      return id;
-    },
-    deliveredTo: ({ participant }: { readonly participant: string }) =>
-      store.rows('messageStatusEntry').filter((row) => row.participantId === participant && row.deliveredAt).map((row) => row.messageId),
-    receiptsTo: ({ user }: { readonly user: string }) =>
-      io._sendsFor(SERVER_EVENTS.READ_STATUS_UPDATED).filter((send) => isServed(send, ROOMS.user(user))).map((send) => send.payload as { type: string; summary: { messageId?: string; deliveredCount: number; readCount: number } }),
-    badges: () => io._sendsFor(SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED).map((send) => ({ rooms: send.rooms, unreadCount: (send.payload as { unreadCount: number }).unreadCount })),
-  };
-}
-
-const post = (app: FastifyInstance, door: string, payload: object = {}) =>
-  app.inject({ method: 'POST', url: `/conversations/${CONVERSATION}/${door}`, headers: { authorization: 'Bearer test-token' }, payload });
 
 describe('un accusé qui ne change rien ne diffuse rien (#26650)', () => {
   beforeEach(() => {
     pastDedupWindow();
+    forgetOwedReceipts();
     clearPrivacyPreferencesCache();
   });
 
@@ -144,10 +68,10 @@ describe('un accusé qui ne change rien ne diffuse rien (#26650)', () => {
     });
 
     it('un curseur illisible : la diffusion part, comme avant', async () => {
-      const { app, write, receiptsTo, cursorOutage } = await openConversation();
+      const { app, write, receiptsTo, disturb } = await openConversation();
       write(1);
       await post(app, door, payload);
-      cursorOutage.active = true;
+      disturb('conversationReadCursor', () => ({ findUnique: async () => { throw new Error('base indisponible'); } }));
 
       await post(app, door, payload);
 

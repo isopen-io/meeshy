@@ -77,7 +77,7 @@ import {
   type ReceiptReader,
   type ReceiptContext,
 } from './receipts-contracts';
-import { announceReceipt } from './receipts-announcement';
+import { announceReceipt, writingReceipt } from './receipts-announcement';
 import {
   served,
   FAILURES,
@@ -364,19 +364,16 @@ export async function applyReceipt(
   }
 
   const startedAt = new Date();
-  const markedCount = await markFor(ctx, {
-    type: params.type,
-    participantId: membership.id,
-    conversationId,
+  const receipt = { type: params.type, conversationId, participantId: membership.id };
+  const markedCount = await writingReceipt(receipt, () => markFor(ctx, {
+    ...receipt,
     targeted,
     caughtUpToMessageId: params.caughtUpToMessageId,
     language: params.language,
     messageLanguages: params.messageLanguages,
-  });
+  }));
   await announceReceipt(ctx, {
-    type: params.type,
-    conversationId,
-    participantId: membership.id,
+    ...receipt,
     userId: actorKey,
     isAnonymous,
     targeted,

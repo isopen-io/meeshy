@@ -19,6 +19,7 @@ import {
 } from "./emitToConversationParticipants.js";
 import { maskedReadersByMessage } from "./maskedReaders.js";
 import { authorsOfLot } from "./receiptLotAudience.js";
+import { oweReceipt, receiptSaid, type ReceiptDebt } from "./owedReceipts.js";
 import { bridgeComputed, bridgeNotComputed } from "./unreadBridgeField.js";
 
 import { enhancedLogger } from "../utils/logger-enhanced.js";
@@ -446,6 +447,20 @@ export async function broadcastReadStatus(
   deps: ReadStatusBroadcastDeps,
   args: ReadStatusBroadcastArgs,
 ): Promise<void> {
+  const debt = await sayReadStatus(deps, args).catch((error: unknown) => {
+    if (!args.unchanged) oweReceipt(args, "failed");
+    throw error;
+  });
+  if (args.unchanged) return;
+  if (debt) oweReceipt(args, debt);
+  else receiptSaid(args);
+}
+
+/** @returns ce que les autres n'ont pas appris de cet accusé (`owedReceipts`), ou `null` s'ils savent tout. */
+async function sayReadStatus(
+  deps: ReadStatusBroadcastDeps,
+  args: ReadStatusBroadcastArgs,
+): Promise<ReceiptDebt | null> {
   const {
     io,
     prisma,
@@ -457,7 +472,7 @@ export async function broadcastReadStatus(
   // notification ait été marquée ou non (lecture progressive, messages arrivés sans notification).
   if (args.type === "read" && !args.isAnonymous)
     getSharedNotificationService()?.noteReadCursorMoved(args.userId);
-  if (!io) return;
+  if (!io) return "failed";
 
   const actorUserId = args.isAnonymous ? null : args.userId;
   const personalRoomKey = actorUserId ?? args.participantId;
@@ -667,7 +682,7 @@ export async function broadcastReadStatus(
 
   if ((args.unchanged && args.type === "read") || (!shouldShowReadReceipts && !actorUserId)) {
     await emitUnreadUpdate();
-    return;
+    return "withheld";
   }
 
   // L'audience que l'appelant a déjà lue, ou la nôtre — même loi dans les
@@ -705,7 +720,7 @@ export async function broadcastReadStatus(
         });
   if (ghostAudience && ghostAudience.bonded.length === 0) {
     await emitUnreadUpdate();
-    return;
+    return "withheld";
   }
 
   // G-5 (#7347) — le lot EXACT gouverne la forme : présent (et non vide), avec
@@ -861,6 +876,7 @@ export async function broadcastReadStatus(
     authorsOfLot({ prisma, conversationId: args.conversationId, participants: activeParticipants, messageIds: lotIds }),
   ]);
 
+  let isIncomplete = false;
   for (const summary of summaries) {
     const unaware = [...(maskedBy.get(summary.messageId) ?? [])].map((userId) => ROOMS.user(userId));
     // Chaque résumé est ISOLÉ (#20978, audit adversarial). Avant le mode par
@@ -929,6 +945,7 @@ export async function broadcastReadStatus(
         );
       }
     } catch (error) {
+      isIncomplete = true;
       logger.warn(
         "read-status receipt emit failed for one summary — the others still go",
         {
@@ -945,6 +962,7 @@ export async function broadcastReadStatus(
   await Promise.all(
     bloodReaders.map(async (viewerUserId) => {
       const own = await buildSummaries({ viewerUserId }).catch((error: unknown) => {
+        isIncomplete = true;
         logger.warn("blood reader summary unreadable — nothing sent to this reader", {
           conversationId: args.conversationId,
           error,
@@ -955,6 +973,7 @@ export async function broadcastReadStatus(
         try {
           io.to(ROOMS.user(viewerUserId)).emit(SERVER_EVENTS.READ_STATUS_UPDATED, receiptOf(summary));
         } catch (error) {
+          isIncomplete = true;
           logger.warn("blood reader receipt emit failed for one summary", {
             conversationId: args.conversationId,
             messageId: summary.messageId,
@@ -966,4 +985,6 @@ export async function broadcastReadStatus(
   );
 
   await emitUnreadUpdate();
+  if (ghostAudience) return "withheld";
+  return isIncomplete ? "failed" : null;
 }
