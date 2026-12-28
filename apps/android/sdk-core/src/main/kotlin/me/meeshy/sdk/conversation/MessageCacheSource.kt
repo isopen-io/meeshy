@@ -191,6 +191,19 @@ internal class MessageCacheSource(
      */
     suspend fun preload() = inFlight(background = true) { withoutReplay { revalidateNow(Sweeping.SKIPPED) } }
 
+    /**
+     * #26651 — the thread's recent window, about to come joined to the list's `/sync` instead of through its own route. What
+     * is held is read NOW, before that request leaves; the page then lands exactly as a preload's does, in the thread's
+     * flight: a preload asked meanwhile joins it.
+     */
+    suspend fun expectWindow(): ExpectedThreadWindow {
+        val ticket = fence?.currentTicket()
+        val held = heldBefore()
+        return ExpectedThreadWindow(newestHeld = held.upTo, isUnread = !held.threadKnown && held.upTo == null) { messages, etag ->
+            inFlight(background = true) { land(ticket, held, ServedWindow(messages, etag), GapRead(emptyList(), Sweep.Skipped)) }
+        }
+    }
+
     private suspend fun inFlight(background: Boolean = false, work: suspend () -> Unit) {
         val flights = revalidations ?: return work()
         flights.join(ThreadRevalidations.Key(conversationId, fence?.currentTicket()), background, work)
@@ -203,8 +216,12 @@ internal class MessageCacheSource(
         val held = heldBefore()
         val window = readWindow(ticket, held) ?: return
         val gap = if (sweeping == Sweeping.SKIPPED) GapRead(emptyList(), Sweep.Skipped) else readGap(window.messages, held)
+        land(ticket, held, window, gap)
+    }
+
+    private suspend fun land(ticket: AccountTicket?, held: HeldBefore, window: ServedWindow, gap: GapRead) {
         fence.commitOrWrite(ticket) { withAccountTicket(ticket) { persist(window, gap, held) } } ?: return
-        receipts?.readInFull(conversationId, held.receiptsEpoch)
+        receipts?.readInFull(conversationId, held.receiptsEpoch, held.receiptsHeard)
     }
 
     /**
@@ -225,12 +242,14 @@ internal class MessageCacheSource(
         val ids: Set<String>,
         val versions: HeldRowVersions,
         val receiptsEpoch: Long,
+        val receiptsHeard: Long,
         val receiptsLive: Boolean,
         val threadKnown: Boolean,
     )
 
     private suspend fun heldBefore(): HeldBefore {
         val receiptsEpoch = receipts?.epoch() ?: 0L
+        val receiptsHeard = receipts?.heardUpTo() ?: 0L
         return HeldBefore(
             upTo = messageDao.newestSyncedCreatedAt(conversationId),
             contiguity = ThreadContiguity(syncMetaDao.watermark(resourceKey), syncMetaDao.watermark(gapKey)),
@@ -238,9 +257,22 @@ internal class MessageCacheSource(
             ids = messageDao.syncedIds(conversationId).toHashSet(),
             versions = HeldRowVersions.of(messageDao.recentVersions(conversationId, HELD_VERSIONS), HELD_VERSIONS),
             receiptsEpoch = receiptsEpoch,
-            receiptsLive = receipts?.mayRevalidateConditionally(conversationId) ?: true,
+            receiptsHeard = receiptsHeard,
+            receiptsLive = receipts == null || (receipts.mayRevalidateConditionally(conversationId) && !lacksReceipts(receipts)),
             threadKnown = syncMetaDao.lastSyncedAt(resourceKey) != null || database.conversationDao().find(conversationId) != null,
         )
+    }
+
+    /** #26651 — one of my recent messages counts fewer receipts than a later one: a batch was summed up by its last message. */
+    private suspend fun lacksReceipts(receipts: LiveReceiptsContinuity): Boolean {
+        val marks = receipts.heardSince(conversationId).ifEmpty { return false }
+        val held = messageDao.recentForConversation(conversationId, HELD_VERSIONS)
+            .filter { it.sendState == null }
+            .map { it.createdAt to it.toLocalMessage().message }
+        return marks.any { mark ->
+            val (at, described) = held.firstOrNull { it.second.id == mark.messageId } ?: return@any false
+            held.any { (heldAt, older) -> heldAt < at && mark.proves(described, older) }
+        }
     }
 
     /**

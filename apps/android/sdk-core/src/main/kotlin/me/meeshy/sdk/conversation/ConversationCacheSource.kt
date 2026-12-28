@@ -4,6 +4,8 @@ import me.meeshy.sdk.identity.ConversationIdentities
 import me.meeshy.sdk.net.api.IdentityRefConversationListApi
 import androidx.room.withTransaction
 import java.time.Instant
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -100,6 +102,8 @@ internal class ConversationCacheSource(
     private val decoded: (List<ApiConversation>) -> Unit = {},
     /** #23241 / #23275 — le cache de personnes : il apprend chaque page, et complète les personnes réduites avant écriture. */
     private val identities: ConversationIdentities = ConversationIdentities.None,
+    /** #26651 — after an absence, the changed threads' recent windows come joined to the list. */
+    private val joinedWindows: ThreadWindowJoining = ThreadWindowJoining.None,
 ) : SwrCacheSource<List<ApiConversation>> {
 
     /**
@@ -501,14 +505,17 @@ internal class ConversationCacheSource(
         if (conversationDao.allIds().isEmpty()) return false
         val since = Instant.ofEpochMilli(watermark).toString()
         val scope = SYNC_ETAG_SCOPE_PREFIX + since
+        val expected = account?.let { joinedWindows.expect(watermark) }
         val outcome = syncDelta.conversationsDelta(
             SyncDeltaRequest(
                 since = since,
                 validator = currentEtag?.takeIf { currentEtagScope == scope },
                 mark = presenceSink::receipt,
+                windows = expected?.windowSize,
             ),
         )
         if (!ownership.owns(account)) return true
+        if (outcome !is SyncDeltaOutcome.Unavailable) expected?.caughtUp()
         return when (outcome) {
             is SyncDeltaOutcome.Unavailable -> false
             is SyncDeltaOutcome.NotModified -> {
@@ -518,30 +525,44 @@ internal class ConversationCacheSource(
                 }
                 true
             }
-            is SyncDeltaOutcome.Delta -> {
-                if (outcome.hasGap) return false
-                val rich = outcome.listed.flatMap { it.rows }
-                val listed = if (rich.isEmpty()) rich else identities.hydrate(rich) ?: return false
-                if (!ownership.owns(account)) return true
-                val merge = fence.commitOrWrite(ticket) {
-                    presenceSink.seedSweep(outcome.listed.map { it.rows.servedPresence().copy(receipt = it.receipt, requested = it.requested) })
-                    applySyncDelta(outcome, listed, flight)
-                } ?: return true
-                val settled = outcome.complete && !merge.needsRichRefresh
-                if (!settled) return false
-                val checkpoint = outcome.checkpoint?.let(::isoToEpochMillisOrNull)
-                fence.commitOrWrite(ticket) {
-                    syncMetaDao.upsert(
-                        SyncMetaEntity(
-                            RESOURCE_KEY, now, maxOf(watermark, checkpoint ?: watermark),
-                            outcome.validator, scope.takeIf { outcome.validator != null },
-                        ),
-                    )
-                    recordCheckpoint(account, now, pruned = false, fullReconcile = false)
-                }
-                true
+            is SyncDeltaOutcome.Delta -> coroutineScope {
+                if (expected != null && outcome.windows.isNotEmpty()) launch { expected.adopt(outcome.windows) }
+                landSyncDelta(outcome, account, ticket, watermark, now, scope, flight)
             }
         }
+    }
+
+    /** The list part of a `/sync` delta. Returns `false` when the rich route must still answer. */
+    private suspend fun landSyncDelta(
+        outcome: SyncDeltaOutcome.Delta,
+        account: String?,
+        ticket: AccountTicket?,
+        watermark: Long,
+        now: Long,
+        scope: String,
+        flight: Long?,
+    ): Boolean {
+        if (outcome.hasGap) return false
+        val rich = outcome.listed.flatMap { it.rows }
+        val listed = if (rich.isEmpty()) rich else identities.hydrate(rich) ?: return false
+        if (!ownership.owns(account)) return true
+        val merge = fence.commitOrWrite(ticket) {
+            presenceSink.seedSweep(outcome.listed.map { it.rows.servedPresence().copy(receipt = it.receipt, requested = it.requested) })
+            applySyncDelta(outcome, listed, flight)
+        } ?: return true
+        val settled = outcome.complete && !merge.needsRichRefresh
+        if (!settled) return false
+        val checkpoint = outcome.checkpoint?.let(::isoToEpochMillisOrNull)
+        fence.commitOrWrite(ticket) {
+            syncMetaDao.upsert(
+                SyncMetaEntity(
+                    RESOURCE_KEY, now, maxOf(watermark, checkpoint ?: watermark),
+                    outcome.validator, scope.takeIf { outcome.validator != null },
+                ),
+            )
+            recordCheckpoint(account, now, pruned = false, fullReconcile = false)
+        }
+        return true
     }
 
     private suspend fun applySyncDelta(

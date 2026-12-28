@@ -70,6 +70,24 @@ class SyncDeltaClientTest {
         assertThat(outcome.complete).isTrue()
     }
 
+    /** #26651 — les fenêtres ne se joignent qu'à la première page ; une fenêtre illisible manque seule. */
+    @Test
+    fun `les fenetres demandees arrivent avec la premiere page`() = runTest {
+        val joined = listPage("""{"id":"c1"},{"id":"c2"}""", truncated = true, cursor = "abc").removeSuffix("}}") +
+            ""","windows":{"c1":{"success":true,"data":[{"id":"m1","conversationId":"c1"}],"etag":"w1"},"c2":{"data":"?"},"c3":null}}}"""
+        server.enqueue(ok(joined))
+        server.enqueue(ok(listPage("""{"id":"c4"}""")))
+
+        val outcome = client.conversationsDelta(request.copy(windows = 20)) as SyncDeltaOutcome.Delta
+
+        assertThat(server.takeRequest().requestUrl!!.queryParameter("windows")).isEqualTo("20")
+        assertThat(server.takeRequest().requestUrl!!.queryParameter("windows")).isNull()
+        assertThat(outcome.windows.keys).containsExactly("c1")
+        assertThat(outcome.windows.getValue("c1").messages.single().id).isEqualTo("m1")
+        assertThat(outcome.windows.getValue("c1").etag).isEqualTo("w1")
+        assertThat(outcome.listed.flatMap { it.rows }.map { it.id }).containsExactly("c1", "c2", "c4")
+    }
+
     @Test
     fun `une passerelle qui ignore la demande sert ses lignes maigres`() = runTest {
         server.enqueue(ok(page("""{"id":"c1"}""")))

@@ -16,6 +16,7 @@ import me.meeshy.sdk.model.ApiConversationLastMessage
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.Pagination
 import me.meeshy.sdk.model.sync.SyncConversationRow
+import me.meeshy.sdk.model.sync.SyncThreadWindow
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.api.ConversationApi
 import me.meeshy.sdk.search.LocalSearchIndex
@@ -72,10 +73,13 @@ class ConversationCacheSourceDeltaMergeTest {
         )
     }
 
-    private fun source(sync: SyncDeltaFetching) = ConversationCacheSource(
+    private fun source(sync: SyncDeltaFetching) = source(sync, ThreadWindowJoining.None)
+
+    private fun source(sync: SyncDeltaFetching, joinedWindows: ThreadWindowJoining) = ConversationCacheSource(
         db, db.conversationDao(), db.syncMetaDao(), api, clock, LocalSearchIndex(SearchIndexDao(db)),
         accountProvider = SyncAccountProvider { "me" },
         syncDelta = sync,
+        joinedWindows = joinedWindows,
     )
 
     private fun row(lastMessageAt: String = "2023-11-14T10:00:00.000Z", id: String = "c1") = SyncConversationRow(
@@ -210,6 +214,38 @@ class ConversationCacheSourceDeltaMergeTest {
         assertThat(cached("c9")!!.title).isEqualTo("Neuve")
         coVerify(exactly = 1) { api.listConditional(any(), any(), any(), any()) }
         coVerify(exactly = 0) { api.list(any(), any(), any()) }
+    }
+
+    private class Joining : ThreadWindowJoining, ThreadWindowJoining.Expected {
+        val adopted = mutableListOf<String>()
+        var rattrapages = 0
+        override val windowSize = 20
+        override suspend fun expect(since: Long) = this
+        override suspend fun adopt(windows: Map<String, SyncThreadWindow>) { adopted += windows.keys }
+        override fun caughtUp() { rattrapages += 1 }
+    }
+
+    /** #26651 — les fenêtres des fils changés arrivent avec la liste ; une passerelle muette laisse l'absence à rattraper. */
+    @Test
+    fun `les fenetres jointes sont remises au fil, et l'absence n'est rattrapee que si la liste a repondu`() = runTest {
+        source(SyncDeltaFetching.None).revalidate()
+        val joining = Joining()
+
+        source({ SyncDeltaOutcome.Unavailable("404") }, joining).revalidate()
+        assertThat(joining.rattrapages).isEqualTo(0)
+
+        val asked = mutableListOf<Int?>()
+        val served = SyncDeltaFetching { request ->
+            asked += request.windows
+            (listed(seeded.copy(title = "Neuve")).conversationsDelta(request) as SyncDeltaOutcome.Delta)
+                .copy(windows = mapOf("c1" to SyncThreadWindow()))
+        }
+        source(served, joining).revalidate()
+
+        assertThat(asked).containsExactly(20)
+        assertThat(joining.adopted).containsExactly("c1")
+        assertThat(joining.rattrapages).isEqualTo(1)
+        assertThat(cached()!!.title).isEqualTo("Neuve")
     }
 
     @Test

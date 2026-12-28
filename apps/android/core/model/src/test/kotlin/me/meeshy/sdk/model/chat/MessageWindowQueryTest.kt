@@ -28,6 +28,13 @@ class MessageWindowQueryTest {
     }
 
     @Test
+    fun `les fenetres jointes a la liste se demandent dans les memes langues, une synchro sans fenetre ne demande rien`() {
+        val sync = listOf("api", "v1", "sync")
+        assertThat(MessageWindowQuery.additions("GET", sync, setOf("since", "windows"), listOf("fr", "en"))).containsExactly("languages", "fr,en")
+        assertThat(MessageWindowQuery.additions("GET", sync, setOf("since"), listOf("fr", "en"))).isEmpty()
+    }
+
+    @Test
     fun `ce que l appelant a pose n est jamais remplace`() {
         assertThat(additions("languages", "total")).isEmpty()
         assertThat(additions("languages", "view")).containsExactly("total", "false")

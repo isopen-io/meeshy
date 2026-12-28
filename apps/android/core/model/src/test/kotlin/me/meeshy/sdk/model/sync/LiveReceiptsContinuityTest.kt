@@ -53,4 +53,19 @@ class LiveReceiptsContinuityTest {
 
         assertThat(continuity.mayRevalidateConditionally("c1")).isFalse()
     }
+
+    @Test
+    fun `a full read answers for the summaries heard before its request, not for one heard meanwhile`() {
+        val continuity = LiveReceiptsContinuity()
+        continuity.connected()
+        continuity.heard("c1", ReceiptMark("m1", "me", deliveredCount = 1, readCount = 0))
+        val asked = continuity.heardUpTo()
+        continuity.heard("c1", ReceiptMark("m2", "me", deliveredCount = 2, readCount = 2))
+
+        continuity.readInFull("c1", continuity.epoch(), asked)
+
+        assertThat(continuity.heardSince("c1").map { it.messageId }).containsExactly("m2")
+        continuity.connected()
+        assertThat(continuity.heardSince("c1")).isEmpty()
+    }
 }

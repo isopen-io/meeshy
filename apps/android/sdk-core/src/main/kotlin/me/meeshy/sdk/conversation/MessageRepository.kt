@@ -105,7 +105,7 @@ class MessageRepository internal constructor(
             mediaIndex = mediaIndex,
         ),
         enrichment = MessageEnrichmentWriter(CachedMessageUpdater(database, messageDao, fence), TranslationLayer.of(database), clock),
-        receipts = MessageReceiptWriter(database, messageDao, fence),
+        receipts = MessageReceiptWriter(database, messageDao, fence, receipts),
         erasures = erasures,
         searches = MessageSearchReader(messageApi, database, clock, fence, regime, events, erasures),
     )
@@ -127,6 +127,9 @@ class MessageRepository internal constructor(
 
     /** #26651 — the list's preload: the thread's opening read, done ahead, never replayed on a refusal. Throws on failure. */
     internal suspend fun preload(conversationId: String) = history.preload(conversationId)
+
+    /** #26651 — the thread's recent window, about to come joined to the list. */
+    internal suspend fun expectWindow(conversationId: String): ExpectedThreadWindow = history.expectWindow(conversationId)
 
     /** #26651 — whether the thread's recent window was ever read from the server and is still held. */
     internal suspend fun isWindowRead(conversationId: String): Boolean = history.isWindowRead(conversationId)

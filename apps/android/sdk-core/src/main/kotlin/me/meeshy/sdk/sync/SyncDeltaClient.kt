@@ -7,6 +7,7 @@ import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.sync.SyncConversationPage
 import me.meeshy.sdk.model.sync.SyncConversationRow
 import me.meeshy.sdk.model.sync.SyncResponse
+import me.meeshy.sdk.model.sync.SyncThreadWindow
 import me.meeshy.sdk.net.ConditionalResult
 import me.meeshy.sdk.net.api.SyncApi
 import me.meeshy.sdk.net.api.syncConditionalResult
@@ -22,6 +23,8 @@ data class SyncDeltaRequest(
     val validator: String? = null,
     /** Une marque de la carte de présence, prise à la demande puis à l'arrivée de chaque page (#13798). */
     val mark: () -> Long? = { null },
+    /** Joindre les derniers messages des fils changés, au plus tant par fil ; `null` : la liste seule. */
+    val windows: Int? = null,
 )
 
 /** Une page de lignes riches — celles de `GET /conversations` — sous ses deux marques de présence. */
@@ -49,6 +52,8 @@ sealed interface SyncDeltaOutcome {
         val validator: String?,
         /** Les pages que la passerelle a servies en lignes riches (#26660) ; vide avec une passerelle plus ancienne. */
         val listed: List<SyncListedPage> = emptyList(),
+        /** Les fenêtres jointes à la première page, par conversation ; un fil absent se lit par sa route. */
+        val windows: Map<String, SyncThreadWindow> = emptyMap(),
     ) : SyncDeltaOutcome
 }
 
@@ -80,6 +85,7 @@ class SyncDeltaClient @Inject constructor(
         var checkpoint: String? = null
         var hasGap = false
         var validator: String? = null
+        var windows = emptyMap<String, SyncThreadWindow>()
         var pages = 0
         while (pages < MAX_PAGES) {
             val requested = request.mark()
@@ -93,6 +99,7 @@ class SyncDeltaClient @Inject constructor(
                     fields = request.fields.takeIf { it.isNotEmpty() }?.joinToString(","),
                     ifNoneMatch = if (pages == 0) request.validator else null,
                     conversationRow = SyncConversationPage.LIST_ROW,
+                    windows = if (pages == 0) request.windows else null,
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -112,7 +119,10 @@ class SyncDeltaClient @Inject constructor(
             val response = data.data
             val page = response.conversations
             pages++
-            if (pages == 1) validator = data.etag
+            if (pages == 1) {
+                validator = data.etag
+                windows = response.windows
+            }
             checkpoint = response.checkpoint ?: checkpoint
             hasGap = hasGap || response.hasGap
             if (page != null) {
@@ -130,11 +140,12 @@ class SyncDeltaClient @Inject constructor(
                     hasGap = hasGap,
                     validator = validator.takeIf { pages == 1 },
                     listed = listed,
+                    windows = windows,
                 )
             }
             cursor = next
         }
-        return SyncDeltaOutcome.Delta(rows, deleted, checkpoint, complete = false, hasGap = hasGap, validator = null, listed = listed)
+        return SyncDeltaOutcome.Delta(rows, deleted, checkpoint, complete = false, hasGap = hasGap, validator = null, listed = listed, windows = windows)
     }
 
     internal companion object {

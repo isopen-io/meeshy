@@ -11,5 +11,5 @@ import me.meeshy.sdk.net.MeeshyApi
 internal object SyncRoutesModule {
 
     @Provides
-    fun providesSyncApi(api: MeeshyApi): SyncApi = api.service(SyncApi::class.java)
+    fun providesSyncApi(api: MeeshyApi, authors: MessageAuthors): SyncApi = AuthorCompletingSyncApi.over(api, authors)
 }
