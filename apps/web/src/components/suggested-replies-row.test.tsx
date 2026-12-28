@@ -128,6 +128,7 @@ const source = (over: Partial<SuggestedRepliesSource> = {}): SuggestedRepliesSou
   displayLanguages: ['fr'],
   anchorShown: true,
   encryptionMode: null,
+  enabled: true,
   ...over,
 });
 

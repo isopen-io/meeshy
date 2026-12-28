@@ -1,9 +1,6 @@
 import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
-import { fixtureAppPreferences } from '@/lib/api/fixtures-app-preferences';
-import { APP_PREFERENCES_QUERY_KEY } from '@/lib/api/me-keys';
-import { appQueryClient } from '@/lib/api/query-client';
 import type { Conversation, Message } from '@/lib/api/types';
 import type { SafeStorage } from '@/lib/storage';
 import { composerFoldMemory } from '@/lib/view/composer-fold-memory';
@@ -39,7 +36,6 @@ afterAll(async () => {
 const mounter = createActMounter();
 afterEach(() => {
   mounter.unmountAll();
-  appQueryClient.clear();
 });
 
 const disk = (): SafeStorage => {
@@ -67,7 +63,7 @@ const incoming = {
   createdAt: new Date('2026-12-26T09:00:00Z'),
 } as unknown as Message;
 
-const suggestions: SuggestedRepliesSource = {
+const source = (over: Partial<SuggestedRepliesSource> = {}): SuggestedRepliesSource => ({
   conversation: { id: 'c-suggest', type: 'direct', memberCount: 2 } as unknown as Conversation,
   messages: [incoming],
   viewer: { id: 'u-me', handle: 'moi' },
@@ -75,7 +71,9 @@ const suggestions: SuggestedRepliesSource = {
   displayLanguages: ['fr'],
   anchorShown: true,
   encryptionMode: null,
-};
+  enabled: true,
+  ...over,
+});
 
 const chipsOf = (host: ParentNode): HTMLButtonElement[] => [...host.querySelectorAll<HTMLButtonElement>('[data-suggested-replies] button')];
 const fieldOf = (host: ParentNode): HTMLTextAreaElement => host.querySelector<HTMLTextAreaElement>('[aria-label="Écrire un message"]')!;
@@ -84,12 +82,14 @@ const settleFully = async (): Promise<void> => {
   for (let turn = 0; turn < 4; turn += 1) await mounter.settle();
 };
 
-const mount = async (onSend: () => void) => {
-  const host = await mounter.mount(
-    <ThreadComposerChrome fold={{ conversationId: 'c-suggest', memory: composerFoldMemory(disk()) }} suggestions={suggestions}>
-      <Composer onSend={onSend} />
-    </ThreadComposerChrome>,
-  );
+const screen = (onSend: () => void, enabled = true) => (
+  <ThreadComposerChrome fold={{ conversationId: 'c-suggest', memory: composerFoldMemory(disk()) }} suggestions={source({ enabled })}>
+    <Composer onSend={onSend} />
+  </ThreadComposerChrome>
+);
+
+const mount = async (onSend: () => void, enabled = true) => {
+  const host = await mounter.mount(screen(onSend, enabled));
   await settleFully();
   return host;
 };
@@ -139,34 +139,27 @@ describe('les réponses suggérées au-dessus du composer', () => {
 });
 
 /* Les témoins comparent des COMPTES, jamais des éléments : un `toEqual([])` qui échoue sur des
-   nœuds happy-dom fait imprimer leur graphe entier, et le processus meurt faute de mémoire. */
+   nœuds happy-dom fait imprimer leur graphe entier, et le processus meurt faute de mémoire.
+   La LECTURE du réglage dans le cache du compte (#22911) vit hors de ce dossier depuis #26795
+   (`@/lib/api/app-preferences-live.ts`, testée là) — ici, `enabled` n'est qu'un prop. */
 describe('le réglage « Réponses suggérées » du compte (#22911)', () => {
-  const setPreference = (enabled: boolean | undefined): void => {
-    const { suggestedRepliesEnabled: _dropped, ...rest } = fixtureAppPreferences();
-    act(() => {
-      appQueryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, enabled === undefined ? rest : { ...rest, suggestedRepliesEnabled: enabled });
-    });
-  };
-
-  test('coupé dans le cache du compte : aucune puce sur un champ vide', async () => {
-    setPreference(false);
-    const host = await mount(() => {});
+  test('coupé : aucune puce sur un champ vide', async () => {
+    const host = await mount(() => {}, false);
     expect(chipsOf(host).length).toBe(0);
   });
 
-  test('absent du cache (réglage jamais lu, ou cache d’avant le réglage) : les puces restent offertes', async () => {
-    setPreference(undefined);
-    const host = await mount(() => {});
+  test('activé : les puces restent offertes', async () => {
+    const host = await mount(() => {}, true);
     expect(chipsOf(host).length).toBeGreaterThanOrEqual(2);
   });
 
   test('coupé pendant que la conversation est ouverte : les puces disparaissent aussitôt ; rallumé, elles reviennent', async () => {
     const host = await mount(() => {});
     expect(chipsOf(host).length).toBeGreaterThanOrEqual(2);
-    setPreference(false);
+    await mounter.rerender(host, screen(() => {}, false));
     await settleFully();
     expect(chipsOf(host).length).toBe(0);
-    setPreference(true);
+    await mounter.rerender(host, screen(() => {}, true));
     await settleFully();
     expect(chipsOf(host).length).toBeGreaterThanOrEqual(2);
   });

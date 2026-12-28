@@ -10,7 +10,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, setInterfaceLanguage } from '@/lib/interface-language';
 import { isLicencesCatalogLoaded } from '@/lib/i18n-licences-catalog';
 import { isDeviceTranslationCatalogLoaded } from '@/lib/i18n-device-translation-catalog';
-import { suggestedRepliesEnabled } from '@/lib/suggested-replies/setting';
+import { suggestedRepliesEnabledFromCache } from '@/lib/api/app-preferences-live';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -215,7 +215,7 @@ describe('les réponses suggérées, montées (#22911)', () => {
       expect(toggle()?.getAttribute('aria-checked')).toBe('true');
       await mounter.click(toggle());
       expect(toggle()?.getAttribute('aria-checked')).toBe('false');
-      expect(suggestedRepliesEnabled()).toBe(false);
+      expect(suggestedRepliesEnabledFromCache()).toBe(false);
       await until(() => fixtureAppPreferences().suggestedRepliesEnabled === false);
       expect(toggle()?.getAttribute('aria-checked')).toBe('false');
     } finally {
