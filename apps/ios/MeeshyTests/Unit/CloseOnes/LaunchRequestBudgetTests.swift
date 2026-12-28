@@ -84,7 +84,7 @@ final class LaunchRequestBudgetTests: XCTestCase {
         )
         async let blocks = BlockService(api: api).listBlockedUsers()
         async let conversations = engine.fullSync()
-        async let states: Void = readEveryState(through: relations, api: api)
+        async let states: Void = Self.readEveryState(through: relations, api: api)
 
         _ = try await (circles, friends, blocks, states)
         let isListSynced = await conversations
@@ -94,7 +94,7 @@ final class LaunchRequestBudgetTests: XCTestCase {
     }
 
     /// Les treize lecteurs que la connexion de la socket réveille ensemble, chacun avec sa vraie route de repli.
-    private func readEveryState(through relations: RelationsService, api: APIClient) async throws {
+    private static func readEveryState(through relations: RelationsService, api: APIClient) async throws {
         let (opened, open) = AsyncStream<Void>.makeStream()
         let catchUp = CircleStatesCatchUp(
             relations: relations,
