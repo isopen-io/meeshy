@@ -19,8 +19,10 @@ import type { HttpTransport } from '@/lib/api/http';
  * - **Une passerelle plus ancienne ignore `include`** et répond 200 SANS `domains` : ses réglages de base servent, chaque
  *   domaine lit sa route, et la question n'est plus posée jusqu'à la fin de l'onglet.
  * - **La lecture commune en 500, ou refusée pour cette personne** (400, 403, 404), laisse les routes unitaires répondre,
- *   cette fois seulement. Réseau coupé, session refusée ou limite atteinte, l'erreur va aux rangées : les redemander une à
- *   une n'y changerait rien.
+ *   cette fois seulement. Réseau coupé, session refusée, limite atteinte ou délai dépassé, l'erreur va à toutes les
+ *   rangées, qui rejouent (`query-retry.ts`) puis ne se montrent pas : jamais « éteint ». C'est la règle d'iOS et
+ *   d'Android, pour ne pas ajouter onze lectures à une passerelle qui peine. Elle a un prix : un seul bloc lent, ou une
+ *   limite propre à cette adresse, prive toutes les rangées, là où chaque route aurait répondu pour la sienne.
  *
  * Rien n'est gardé entre deux ouvertures : une écriture, un évènement ou un retour sur l'onglet relisent toujours.
  */
