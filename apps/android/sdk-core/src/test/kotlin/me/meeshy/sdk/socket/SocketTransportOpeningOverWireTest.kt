@@ -33,6 +33,7 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * **Le temps réel tient sur un réseau qui bloque le WebSocket** (#26648). La vraie fabrique et la vraie bibliothèque
@@ -192,6 +193,26 @@ class SocketTransportOpeningOverWireTest {
 
             assertThat(elsewhere.requestCount).isEqualTo(0)
             assertThat(gateway.openings()).isEqualTo("webSocket=1 polling=1")
+        } finally {
+            elsewhere.shutdown()
+        }
+    }
+
+    /** La charge de connexion porte le jeton, et un renvoi 307 la ferait repartir entière : la socket se reconnecte à la passerelle. */
+    @Test
+    fun `une emission en long-polling renvoyee vers une autre adresse n'y va pas, et la socket se reconnecte`() {
+        gateway.webSocket = Upgrade.REFUSED
+        val elsewhere = MockWebServer().apply {
+            enqueue(MockResponse().setBody("ok"))
+            start()
+        }
+        try {
+            gateway.nextEmissionGoesTo.set(elsewhere.url("/").toString())
+
+            Connection().awaitConnected()
+
+            assertThat(elsewhere.requestCount).isEqualTo(0)
+            assertThat(gateway.openings()).isEqualTo("webSocket=1 polling=2")
         } finally {
             elsewhere.shutdown()
         }
@@ -384,6 +405,9 @@ private class FakeEngineGateway : Dispatcher() {
     @Volatile
     var webSocketGoesTo: String? = null
 
+    /** L'adresse vers laquelle la prochaine émission en long-polling est renvoyée, une fois. */
+    val nextEmissionGoesTo = AtomicReference<String?>()
+
     /** Le temps qu'une attente sans rien à rendre est tenue. */
     @Volatile
     var holdMs = POLL_MS
@@ -463,6 +487,7 @@ private class FakeEngineGateway : Dispatcher() {
     }
 
     private fun receive(sid: String, packets: String): MockResponse {
+        nextEmissionGoesTo.getAndSet(null)?.let { return MockResponse().setResponseCode(307).setHeader("Location", it) }
         if (packets.startsWith(CONNECT)) {
             identities += packets.removePrefix(CONNECT)
             pending[sid]?.add(CONNECTED)

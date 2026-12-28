@@ -83,7 +83,8 @@ class IoSocketFactory internal constructor(
     /**
      * Le long-polling n'est pas du REST : la garde d'URL refuserait le slash final de `/socket.io/`, le journal des
      * lenteurs noterait chaque attente et une requête pendante prendrait un des cinq appels simultanés de l'API.
-     * Le jeton voyage dans la charge de la poignée de main. Le pool et l'épinglage du serveur restent.
+     * Le jeton voyage dans la charge de la poignée de main : elle ne suit aucune redirection, comme le WebSocket. Le pool
+     * et l'épinglage du serveur restent.
      *
      * L'identité de l'appareil reste aussi : c'est à elle, lue à la première requête, que la passerelle reconnaît un
      * appareil en appel (#26712). Sans elle, il reviendrait d'une coupure comme un autre et perdrait son propre appel.
@@ -95,6 +96,8 @@ class IoSocketFactory internal constructor(
             .authenticator(Authenticator.NONE)
             .eventListener(EventListener.NONE)
             .readTimeout(POLLING_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .build()
     }
 
