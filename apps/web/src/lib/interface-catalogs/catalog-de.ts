@@ -504,6 +504,7 @@ const de = {
   'media.video.position': 'Wiedergabeposition',
   'media.audio.position': 'Wiedergabeposition',
   'media.audio.speed': 'Wiedergabegeschwindigkeit',
+  'media.audio.autoplay': 'Automatische Wiedergabe',
   'media.video.position.value': '{elapsed} von {total}',
   'media.video.duration': 'Dauer',
   'media.video.remaining': 'Verbleibende Zeit',

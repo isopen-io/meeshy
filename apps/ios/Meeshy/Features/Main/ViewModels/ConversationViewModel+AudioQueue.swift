@@ -67,7 +67,8 @@ extension ConversationViewModel {
             receivedAt: message.createdAt,
             trackLanguage: served.language ?? trackOriginLanguage(for: attachment, message: message),
             isTranslatedTrack: served.language != nil,
-            isProtected: Self.isProtectedVoice(message), audioKind: attachment.audioKind, fileName: attachment.originalName
+            isProtected: Self.isProtectedVoice(message), audioKind: attachment.audioKind, fileName: attachment.originalName,
+            mayStartAlone: AudioFullscreenAutoplayLaw.mayStartAlone(message)
         )
     }
 

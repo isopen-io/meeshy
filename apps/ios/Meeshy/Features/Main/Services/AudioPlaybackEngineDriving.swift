@@ -73,6 +73,9 @@ public struct QueuedAudio: Equatable, Identifiable, Sendable {
     /// commentaire ou d'un post) : ces médias se mettent en pause le temps du
     /// vocal, puis reprennent (#24148). Un vocal de conversation les arrête.
     public let playsOverMedia: Bool
+    /// Faux pour un vocal qui s'efface ou qui se cache (vue unique, éphémère, flouté) : la lecture automatique du
+    /// plein écran passe par-dessus, seul un geste le lance (#26782). Le fil ne lit pas ce champ.
+    public let mayStartAlone: Bool
     public var id: String { attachmentId }
 
     public init(attachmentId: String, messageId: String, conversationId: String,
@@ -80,7 +83,7 @@ public struct QueuedAudio: Equatable, Identifiable, Sendable {
                 senderAvatarURL: String?, receivedAt: Date,
                 trackLanguage: String? = nil, isTranslatedTrack: Bool = false,
                 isProtected: Bool = false, playsOverMedia: Bool = false,
-                audioKind: AudioKind? = nil, fileName: String? = nil) {
+                audioKind: AudioKind? = nil, fileName: String? = nil, mayStartAlone: Bool = true) {
         self.attachmentId = attachmentId
         self.messageId = messageId
         self.conversationId = conversationId
@@ -94,6 +97,7 @@ public struct QueuedAudio: Equatable, Identifiable, Sendable {
         self.isProtected = isProtected
         self.playsOverMedia = playsOverMedia
         self.audioKind = audioKind
+        self.mayStartAlone = mayStartAlone
         self.title = Self.title(audioKind: audioKind, fileName: fileName, isProtected: isProtected)
     }
 
@@ -113,7 +117,7 @@ public struct QueuedAudio: Equatable, Identifiable, Sendable {
             fileUrl: url, durationMs: durationMs, senderName: senderName,
             senderAvatarURL: senderAvatarURL, receivedAt: receivedAt,
             trackLanguage: language, isTranslatedTrack: isTranslated, isProtected: isProtected,
-            playsOverMedia: playsOverMedia, audioKind: audioKind, fileName: title
+            playsOverMedia: playsOverMedia, audioKind: audioKind, fileName: title, mayStartAlone: mayStartAlone
         )
     }
 }

@@ -43,6 +43,7 @@ import { useVoiceNowPlaying } from '@/lib/view/use-voice-now-playing';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { fileWeightLabel } from '@/lib/view/file-weight';
+import { startsAlone } from '@/lib/view/voice-starts-alone';
 import { TRANSCRIPT_TEXT_OPACITY } from '@/lib/reading-mode/metrics';
 
 import { MaskedAttachment } from './masked-attachment';
@@ -704,6 +705,7 @@ export function Attachments({
           <MediaViewer
             items={audio}
             startIndex={openAudioIndex}
+            {...(message !== undefined ? { startsAloneAt: (at: number) => audio[at] !== undefined && startsAlone({ message, attachment: audio[at] }) } : {})}
             onClose={() => setOpenAudioIndex(null)}
             languages={languages}
             fallbackLanguage={fallbackLanguage}

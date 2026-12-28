@@ -19,6 +19,7 @@ import { ThreadMediaContext } from '@/lib/view/thread-media-context';
 import { threadMediaEntriesOf } from '@/lib/view/thread-media-list';
 import { readMessage } from '@/lib/view/message-translation';
 import { useMediaHubIndex } from '@/lib/view/use-media-hub-index';
+import { startsAlone } from '@/lib/view/voice-starts-alone';
 
 import { carrierOfMessage } from './media-hub-viewer-host';
 import MediaViewer from './media-viewer';
@@ -142,6 +143,10 @@ export default function ThreadMediaViewer({
         isMineAt={(at) => {
           const message = entries[at]?.message;
           return message !== undefined && isMineOf(message, viewerId);
+        }}
+        startsAloneAt={(at) => {
+          const entry = entries[at];
+          return entry !== undefined && startsAlone(entry);
         }}
         onNearStart={() => {
           if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
