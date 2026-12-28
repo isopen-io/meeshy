@@ -13,25 +13,33 @@ final class DeviceSettingsReaderTests: XCTestCase {
     /// Retient chaque rafale tant que le témoin n'a pas vu tous ses lecteurs s'y joindre : une ouverture, une rafale.
     private actor Gate {
         private var openings = 0
-        private var waiter: CheckedContinuation<Void, Never>?
+        private var isHeld = true
+        private var waiters: [CheckedContinuation<Void, Never>] = []
         private(set) var arrivals = 0
 
         func pass() async {
             arrivals += 1
+            guard isHeld else { return }
             guard openings == 0 else {
                 openings -= 1
                 return
             }
-            await withCheckedContinuation { waiter = $0 }
+            await withCheckedContinuation { waiters.append($0) }
         }
 
         func open() {
-            guard let waiter else {
+            guard !waiters.isEmpty else {
                 openings += 1
                 return
             }
-            self.waiter = nil
-            waiter.resume()
+            waiters.removeFirst().resume()
+        }
+
+        /// Plus rien n'est retenu : une rafale que le témoin n'attend pas se compte, elle ne le suspend pas.
+        func release() {
+            isHeld = false
+            waiters.forEach { $0.resume() }
+            waiters.removeAll()
         }
     }
 
@@ -49,8 +57,19 @@ final class DeviceSettingsReaderTests: XCTestCase {
 
         var requested: [String] { api.requests.map(\.endpoint) }
 
-        func everyoneAsked(_ count: Int) async {
-            while await reader.asked.count < count { await Task.yield() }
+        func everyoneAsked(_ count: Int, file: StaticString = #filePath, line: UInt = #line) async {
+            await expect("\(count) lecteurs joints à la rafale", file: file, line: line) { await reader.asked.count >= count }
+        }
+
+        /// Bornée : une régression rougit le témoin en disant ce qui manque, elle ne le suspend jamais.
+        func expect(
+            _ what: String, file: StaticString = #filePath, line: UInt = #line, _ isMet: () async -> Bool
+        ) async {
+            let deadline = Date().addingTimeInterval(5)
+            while await !isMet() {
+                guard Date() < deadline else { return XCTFail("jamais vu : \(what)", file: file, line: line) }
+                await Task.yield()
+            }
         }
     }
 
@@ -99,9 +118,18 @@ final class DeviceSettingsReaderTests: XCTestCase {
         "wellness": #"{"delayHours":24}"#,
     ]
 
-    /// Une passerelle d'avant la route : le 404 de Fastify, tel qu'`APIClient` le lève.
-    private static let olderGateway = MeeshyError.server(
-        statusCode: 404, message: "Route GET:/api/v1/me/device/settings?domains=battery,sleep not found")
+    /// Une passerelle d'avant la route : le corps du 404 de Fastify, passé par le verdict qu'`APIClient` rend sur cette
+    /// adresse. Une session expirée si ce verdict changeait de nature : aucun témoin de repli n'y survivrait.
+    private static let olderGateway: MeeshyError = {
+        let body = #"{"message":"Route GET:/api/v1/me/device/settings?domains=battery,sleep not found","error":"Not Found","statusCode":404}"#
+        let verdict = APIFailureVerdict.classify(
+            statusCode: 404, data: Data(body.utf8), authKind: MeEndpoint.deviceSettings.authKind,
+            rejectionPolicy: MeEndpoint.deviceSettings.rejectionPolicy, dailyLimit: nil, slowMode: nil,
+            decoder: MeeshyCoders.decoder(.api)
+        )
+        guard case .thrown(let error) = verdict else { return .auth(.sessionExpired) }
+        return error
+    }()
 
     private static func grouped(_ blocks: [String: String]) -> String {
         let domains = blocks.sorted { $0.key < $1.key }.map { "\"\($0.key)\":\($0.value)" }.joined(separator: ",")
@@ -133,6 +161,7 @@ final class DeviceSettingsReaderTests: XCTestCase {
     private func openScreen(_ rig: Rig, gathers: Bool = true) async -> Screen {
         let api = rig.api
         let reader = rig.reader
+        if !gathers { await rig.gate.release() }
         async let activity = try? await DailyActivityService(api: api, deviceSettings: reader).consentSettings()
         async let battery = try? await BatteryService(api: api, deviceSettings: reader).emitterSettings()
         async let call = try? await PhoneCallService(api: api, deviceSettings: reader).emitterSettings()
@@ -228,14 +257,17 @@ final class DeviceSettingsReaderTests: XCTestCase {
         async let firstBattery = BatteryService(api: api, deviceSettings: reader).emitterSettings()
         await rig.everyoneAsked(2)
         await rig.gate.open()
-        while await flight.arrivals < 1 { await Task.yield() }
+        await rig.expect("la réponse commune en vol") { await flight.arrivals == 1 }
 
         api.stubWire("/me/device/battery/settings", json: #"{"success":true,"data":{"sharingEnabled":true}}"#)
         async let secondBattery = BatteryService(api: api, deviceSettings: reader).emitterSettings()
         await rig.everyoneAsked(1)
         await rig.gate.open()
+        await rig.expect("la relecture partie sans attendre la réponse en vol") {
+            rig.requested.contains("/me/device/battery/settings")
+        }
+        await flight.release()
         let after = try await secondBattery
-        await flight.open()
         let before = try await firstBattery
         let consent = try await sleep
 
@@ -272,6 +304,24 @@ final class DeviceSettingsReaderTests: XCTestCase {
         XCTAssertNil(screen.motion)
         XCTAssertEqual(screen.battery, BatteryEmitterSettings(sharingEnabled: false))
         XCTAssertEqual(screen.unwell?.isConsented, true)
+    }
+
+    /// L'autre sens de la même règle : « pas dispo », « jamais » et un accord retiré sont des RÉPONSES. Elles se montrent
+    /// coupées sans relire leur route, où les routes unitaires du banc les diraient allumées.
+    func test_read_settingsServedOff_areShownOff_withoutReadingTheirUnitRoutes() async throws {
+        let off = Self.served.merging([
+            "call-availability": #"{"available":false,"since":null,"availableUntil":null}"#,
+            "sleep": #"{"consentedAt":null,"consentVersion":null,"currentVersion":"2026-11-30"}"#,
+            "wellness": #"{"delayHours":null}"#,
+        ], uniquingKeysWith: { $1 })
+        let rig = try makeRig(blocks: off)
+
+        let screen = await openScreen(rig)
+
+        XCTAssertEqual(rig.requested, [Self.together])
+        XCTAssertNil(screen.callAvailability)
+        XCTAssertEqual(screen.sleep?.isConsented, false)
+        XCTAssertEqual(screen.wellness, InactivityCheckSettings(delay: .off))
     }
 
     func test_read_anAnswerWithoutAnyBlock_readsEveryUnitRoute() async throws {
@@ -319,15 +369,23 @@ final class DeviceSettingsReaderTests: XCTestCase {
 
     // MARK: - Une panne n'est pas une ancienne passerelle
 
-    func test_read_aBrokenGroupedRoute_fallsBackThisTimeOnly() async throws {
-        let rig = try makeRig()
-        rig.api.stubError(Self.together, error: MeeshyError.server(statusCode: 500, message: "panne"))
+    /// Un 200 illisible en entier sort d'`APIClient` en statut 0, jamais en `DecodingError` : le double, lui, rendrait
+    /// l'erreur brute.
+    func test_read_aBrokenOrUnreadableGroupedAnswer_fallsBackThisTimeOnly() async throws {
+        let unreadable = APIFailureMapping.normalize(
+            DecodingError.valueNotFound(DeviceSettingsSnapshot.self, .init(codingPath: [], debugDescription: "data: null"))
+        )
+        let failures: [any Error] = [MeeshyError.server(statusCode: 500, message: "panne"), unreadable]
+        for failure in failures {
+            let rig = try makeRig()
+            rig.api.stubError(Self.together, error: failure)
 
-        let first = await openScreen(rig)
-        _ = await openScreen(rig)
+            let first = await openScreen(rig)
+            _ = await openScreen(rig)
 
-        assertShowsEverySetting(first)
-        XCTAssertEqual(rig.requested.filter { $0 == Self.together }.count, 2)
+            assertShowsEverySetting(first)
+            XCTAssertEqual(rig.requested.filter { $0 == Self.together }.count, 2, "\(failure)")
+        }
     }
 
     func test_read_offlineLimitedOrUnavailable_showsNoValue_withoutFloodingTheUnitRoutes() async throws {

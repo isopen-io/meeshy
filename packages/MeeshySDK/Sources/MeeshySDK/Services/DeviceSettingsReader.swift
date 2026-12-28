@@ -6,7 +6,8 @@ import Foundation
 /// - **Demandés ensemble, une réponse** : les réglages demandés dans la même image partent en un `GET /me/device/settings`.
 ///   Un réglage demandé seul lit sa route.
 /// - **Un bloc absent n'est pas « éteint »** : son lecteur relit la route unitaire, et elle seule. Si elle échoue aussi,
-///   l'erreur remonte : le réglage ne s'affiche pas, il ne se dit jamais coupé.
+///   l'erreur remonte : le réglage ne s'affiche pas, il ne se dit jamais coupé. Une réponse illisible en entier vaut
+///   tous ses blocs absents.
 /// - **Une passerelle plus ancienne** (404) se retient (`GatewayCapabilityMemory`) : les routes unitaires servent, sans
 ///   redemander à chaque ouverture. Hors ligne, limité ou indisponible, l'erreur remonte telle quelle : les routes
 ///   unitaires n'y changeraient rien.
@@ -92,8 +93,9 @@ actor DeviceSettingsReader {
         return response.data
     }
 
+    /// `0` : le statut qu'`APIClient` donne à un 200 qu'il n'a pas su lire ; une coupure du réseau est un `.network`.
     private static func unitRoutesMayAnswer(after error: any Error) -> Bool {
-        if case MeeshyError.server(statusCode: 500, _) = error { return true }
+        if case MeeshyError.server(let status, _) = error, status == 500 || status == 0 { return true }
         return OlderGatewayRefusal.matches(error)
     }
 }
