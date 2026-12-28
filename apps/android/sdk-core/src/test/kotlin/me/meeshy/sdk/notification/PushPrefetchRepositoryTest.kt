@@ -164,15 +164,31 @@ class PushPrefetchRepositoryTest {
         coVerify(exactly = 1) { s.receipts.acknowledge("c1") }
     }
 
+    /** Un push qui décrit assez le message pour que son pré-enregistrement en écrive la ligne minimale. */
+    private fun seedingPush() =
+        push("new_message").copy(body = "Hello", senderId = "u1", createdAt = "2026-06-01T10:00:00.000Z")
+
     @Test
     fun `the row this very push has just written does not pass for a delivery by the socket`() = runTest {
         val s = Setup(socketOpen = true, announced = AUTO_DELIVERY).also { it.serve(message()) }
-        val push = push("new_message").copy(body = "Hello", senderId = "u1", createdAt = "2026-06-01T10:00:00.000Z")
-        s.seedFrom(push)
+        s.seedFrom(seedingPush())
 
-        s.repository.prefetch(push)
+        s.repository.prefetch(seedingPush())
 
         coVerify(exactly = 1) { s.receipts.acknowledge("c1") }
+    }
+
+    @Test
+    fun `the row this push had seeded counts as delivered once the live socket has completed it`() = runTest {
+        val s = Setup(socketOpen = true, announced = AUTO_DELIVERY)
+        s.seedFrom(seedingPush())
+        s.receiveOverSocket()
+
+        s.repository.prefetch(seedingPush())
+
+        coVerify(exactly = 0) { s.messageApi.listAround(any(), any(), any()) }
+        coVerify(exactly = 0) { s.receipts.acknowledge(any()) }
+        assertThat(s.database.messageDao().find("m1")?.payload).contains("Ana")
     }
 
     @Test
