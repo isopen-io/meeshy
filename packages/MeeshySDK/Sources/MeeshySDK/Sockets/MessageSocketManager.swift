@@ -178,6 +178,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     private var hadPreviousConnection = false
     private let opening = SocketTransportOpening()
     let served = SocketServedCapabilities()
+    let appState = AppStatePresenceReporter()
     private let transportRetirement = SocketTransportRetirement()
     private var lifecycleCancellables = Set<AnyCancellable>()
 
@@ -387,13 +388,9 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         // #26648 — aucun battement applicatif : le pong du moteur (25 s) entretient déjà la présence et la
         // fraîcheur d'`appForeground` côté passerelle (`handleEnginePong`, `lastSeenAt`).
 
-        // CALL-FIX — replay the app foreground/background state on
-        // every (re)connect so the gateway always knows whether to deliver
-        // incoming calls via the in-app socket banner (foreground) or a VoIP
-        // push / CallKit (background). The first connect fires before the app's
-        // scenePhase emit lands, so without this replay the gateway would treat
-        // a foreground app as unknown and push CallKit for the first call.
-        socket?.emit("presence:app-state", ["foreground": lastAppForeground])
+        // L'état premier plan / arrière-plan vit par socket : redit à chaque connexion, sans quoi la passerelle
+        // pousserait CallKit vers une app ouverte dès le premier appel (`AppStatePresenceReporter`).
+        appState.connected(on: socket)
 
         // CALL-FIX — ask the gateway to replay any in-progress
         // (ringing) call so a user who comes online / opens the app mid-ring
@@ -732,23 +729,10 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         LiveLocationStopEmitter.shared.stop(conversationId: conversationId)
     }
 
-    /// Reports whether the app is in the FOREGROUND so the gateway can decide,
-    /// per incoming call, between socket delivery (in-app banner) and a VoIP push
-    /// (CallKit). A backgrounded iOS app keeps a live socket for ~45s but is
-    /// suspended and can't ring from a socket event — without this signal the
-    /// gateway thought it was reachable and never sent the VoIP push, so calls
-    /// never rang when the app wasn't foreground. Emit on scenePhase transitions
-    /// (and on connect) while the socket is still alive (`.inactive` fires before
-    /// suspension).
-    /// Last app foreground/background state declared by the app, replayed on every
-    /// (re)connect (see the `.connect` handler). Defaults to `true` because the
-    /// socket only ever connects while the app is foreground (iOS suspends it in
-    /// background), so a fresh connection is foreground by definition.
-    private var lastAppForeground = true
-
+    /// L'app passe au premier plan ou en arrière-plan : à dire aux transitions de `scenePhase`, tant que la socket
+    /// vit (`.inactive` précède la suspension). Accusé, reprise et rejeu à la connexion : `AppStatePresenceReporter`.
     public func emitAppForeground(_ foreground: Bool) {
-        lastAppForeground = foreground
-        socket?.emit("presence:app-state", ["foreground": foreground])
+        appState.declare(foreground, on: socket)
     }
 
     // MARK: - Decode Helper
