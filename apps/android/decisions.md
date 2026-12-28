@@ -1612,6 +1612,7 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 ## Une décision, un fichier (#7711)
 
 - [Le refus d'appel par message vers une directe chiffrée part SCELLÉ ; ce qui ne se scelle pas se garde sur l'appareil (2026-12-24, #22297)](decisions/2026-12-24-le-refus-d-appel-vers-une-directe-chiffree-part-scelle-22297.md)
+- [Les messages, le fil et les commentaires se lisent sans les gens déjà connus (2026-12-28, #26651)](decisions/2026-12-28-les-messages-le-fil-et-les-commentaires-se-lisent-sans-les-gens-deja-connus-26651.md)
 - [Les images hors du fil se chargent à leur taille, l'appareil d'abord (2026-12-28, #26656)](decisions/2026-12-28-les-images-hors-du-fil-se-chargent-a-leur-taille-26656.md)
 - [Un seul fait d'une conversation se lit sans sa fiche (2026-12-28, #26658)](decisions/2026-12-28-un-seul-fait-d-une-conversation-se-lit-sans-sa-fiche-26658.md)
 - [Le plateau des stories se relit en entier à intervalle borné (2026-12-28, #26655)](decisions/2026-12-28-le-plateau-des-stories-se-relit-en-entier-a-intervalle-borne-26655.md)
