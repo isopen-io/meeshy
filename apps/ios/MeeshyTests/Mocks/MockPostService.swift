@@ -259,6 +259,8 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
     var audienceCompanions: [@MainActor () -> (any AudienceLotCompanion)?] = []
     var recordSocialEventsResult: Result<SocialEventsReceipt, Error> = .success(SocialEventsReceipt(recorded: 0, rejected: 0))
     var recordSocialEventsResultsQueue: [Result<SocialEventsReceipt, Error>] = []
+    /// Ce qui se passe à l'écran PENDANT que le lot voyage (#26654).
+    var duringRecordSocialEvents: (@MainActor () async -> Void)?
     var recordedSocialEvents: [SocialEvent] { recordedSocialEventBatches.flatMap { $0 } }
     /// #10500 — les lots v2, tels que partis sur le fil (corps JSON décodé).
     var recordedSocialEventsV2Bodies: [[String: Any]] = []
@@ -844,6 +846,7 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         recordedSocialEventBatches.append(events.map(\.event))
         recordedStampedSocialEventBatches.append(events)
         recordedSocialEventsCredentials.append(credential)
+        await duringRecordSocialEvents?()
         if !recordSocialEventsResultsQueue.isEmpty {
             return try recordSocialEventsResultsQueue.removeFirst().get()
         }

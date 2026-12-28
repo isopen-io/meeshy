@@ -185,9 +185,11 @@ final class AudienceEventsQueueTests: XCTestCase {
 
     // MARK: - Les impressions voyagent dans le même lot
 
-    private func makeImpressions(_ fixture: Fixture, source: String = "feed", surface: ReachSurface = .feed) throws -> ImpressionBatcher {
+    private func makeImpressions(
+        _ fixture: Fixture, source: String = "feed", surface: ReachSurface = .feed, window: Duration = .seconds(60)
+    ) throws -> ImpressionBatcher {
         ImpressionBatcher(
-            source: source, surface: surface, audience: fixture.sut, window: .seconds(60),
+            source: source, surface: surface, audience: fixture.sut, window: window,
             defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)), accountId: { "u1" }
         )
     }
@@ -208,8 +210,11 @@ final class AudienceEventsQueueTests: XCTestCase {
         fixture.service.recordedSocialEventBatches.map { counted($0) }
     }
 
+    /// Le lecteur garde ses impressions dans les réglages réels : il part d'une
+    /// file vide, quoi qu'un autre test y ait laissé.
     private func makeReader(_ fixture: Fixture) -> ReelsViewModel {
-        ReelsViewModel(
+        ImpressionBatcher.purgeAllPendingImpressions()
+        return ReelsViewModel(
             service: fixture.service, cache: MockReelFeedCache(),
             postDeletedEvents: Empty().eraseToAnyPublisher(),
             openSources: DetailOpenSources(), audience: fixture.sut
@@ -306,6 +311,69 @@ final class AudienceEventsQueueTests: XCTestCase {
         try await waitForCondition { fixture.service.recordSocialEventsCallCount > 0 }
 
         XCTAssertEqual(countedLots(fixture), [[view("r1"), impression("p1"), impression("s1", source: "story", surface: .story)]])
+    }
+
+    /// Repris aussitôt, ce qui défile pendant un envoi coûterait un lot par
+    /// aller-retour du réseau : il attend sa propre fenêtre.
+    func test_whatAppearsDuringASend_waitsForItsOwnWindow() async throws {
+        let fixture = makeSUT()
+        let feed = try makeImpressions(fixture)
+        fixture.service.duringRecordSocialEvents = { [weak service = fixture.service, weak sut = fixture.sut, weak feed] in
+            guard let service, service.recordSocialEventsCallCount < 5 else { return }
+            feed?.record("p\(service.recordSocialEventsCallCount)")
+            sut?.record([.view(postId: "r\(service.recordSocialEventsCallCount)", durationMs: nil, surface: .reels)])
+        }
+        feed.record("p0")
+        fixture.sut.record([view("r0")])
+
+        await fixture.sut.flushNow()
+        fixture.service.duringRecordSocialEvents = nil
+
+        XCTAssertEqual(fixture.service.recordedSocialEventBatches, [[view("r0"), impression("p0")]])
+        XCTAssertEqual(feed.pendingImpressions.map(\.postId), ["p1"])
+        XCTAssertEqual(fixture.sut.waitingEvents.map(\.postId), ["r1"])
+    }
+
+    /// Le lecteur se ferme pendant que le lot précédent voyage : ses impressions
+    /// n'attendent pas qu'on le rouvre.
+    func test_aSurfaceClosedDuringASend_stillSendsItsImpressions() async throws {
+        let fixture = makeSUT()
+        fixture.service.duringRecordSocialEvents = { [weak service = fixture.service] in
+            guard service?.recordSocialEventsCallCount == 1 else { return }
+            await self.showThenClose("p1", in: fixture)
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        fixture.sut.record([view("r1")])
+
+        await fixture.sut.flushNow()
+        fixture.service.duringRecordSocialEvents = nil
+
+        XCTAssertEqual(fixture.service.recordedSocialEventBatches, [[view("r1")], [impression("p1")]])
+    }
+
+    /// La file de cette surface disparaît avec elle.
+    private func showThenClose(_ postId: String, in fixture: Fixture) async {
+        guard let closing = try? makeImpressions(fixture) else { return XCTFail("La file n'a pas pu s'ouvrir.") }
+        closing.record(postId)
+        await closing.flushNow()
+    }
+
+    /// Un lot parti pour une autre raison a tout pris : l'ancienne fenêtre ne
+    /// déclenche pas une requête de plus pour la carte qui vient d'apparaître.
+    func test_aLotThatTookTheImpressions_startsAFreshWindow() async throws {
+        let window = 0.4
+        let fixture = makeSUT()
+        let feed = try makeImpressions(fixture, window: .seconds(window))
+        feed.record("p0")
+        try await Task.sleep(nanoseconds: 250_000_000)
+        await fixture.sut.flushNow()
+
+        let shown = Date()
+        feed.record("p1")
+        try await waitForCondition { fixture.service.recordSocialEventsCallCount == 2 }
+
+        XCTAssertGreaterThan(Date().timeIntervalSince(shown), window * 0.9)
+        XCTAssertEqual(fixture.service.recordedSocialEventBatches, [[impression("p0")], [impression("p1")]])
     }
 
     func test_viewsAndImpressions_neverExceedTheGatewayCapTogether() async throws {

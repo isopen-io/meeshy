@@ -48,7 +48,7 @@ struct AudienceCargo {
 /// L'impression d'un réel quitté voyage dans le même lot : sa file la garde et
 /// la mesure, celle-ci l'emporte (`AudienceLotCompanion`).
 ///
-/// Quatre règles tiennent le regroupement :
+/// Cinq règles tiennent le regroupement :
 /// 1. chaque événement garde l'enveloppe posée quand il est DÉPOSÉ (#10500) :
 ///    un lot rejoué après une panne porte les mêmes `eventId` ;
 /// 2. les mesures (`dwell`) restent dans `EngagementOutbox`, et les
@@ -58,7 +58,9 @@ struct AudienceCargo {
 ///    mesure de visibilité. Elle part quand la carte sort, ou quand l'app
 ///    quitte le premier plan ;
 /// 4. un premier contact ne rejoint les autres qu'une fois que la passerelle a
-///    annoncé qu'elle le connaît. Une plus ancienne refuserait le lot entier.
+///    annoncé qu'elle le connaît. Une plus ancienne refuserait le lot entier ;
+/// 5. ce qui arrive PENDANT un envoi attend sa propre fenêtre. Repris aussitôt,
+///    un défilement continu coûterait un lot par aller-retour du réseau.
 ///
 /// La vue d'une story garde l'outbox hors ligne, qui part aussitôt.
 @MainActor
@@ -91,12 +93,17 @@ final class AudienceEventsQueue: AudienceEventsRecording {
 
     private var waiting: [StampedSocialEvent] = []
     private var companions: [WeakCompanion] = []
+    /// Les files à servir au lot suivant, retenues jusque-là : une surface qui se
+    /// ferme pendant un envoi emporterait sinon ses impressions avec elle.
+    private var heldCompanions: [any AudienceLotCompanion] = []
     /// Le compte sous lequel ce qui attend a été VU : rien ne part sous le
     /// jeton d'un autre.
     private var owner: String?
     private var timer: Task<Void, Never>?
     private var isDraining = false
     private var mustDrainAgain = false
+    /// Le dernier lot était plein : ce qui attendait n'y a peut-être pas tenu.
+    private var lotWasFull = false
     private var wasInterrupted = false
     private var mergesFirstContact = false
     private var cancellables = Set<AnyCancellable>()
@@ -156,25 +163,34 @@ final class AudienceEventsQueue: AudienceEventsRecording {
     }
 
     /// Envoie tout ce qui attend, mesures durables comprises. Un appel arrivé
-    /// pendant un envoi est repris par celui-ci.
+    /// pendant un envoi est repris par celui-ci, avec les files qui existent à
+    /// cet instant.
     func flushNow() async {
         timer?.cancel()
         timer = nil
         guard isOnline() else { retryLater(); return }
-        guard !isDraining else { mustDrainAgain = true; return }
+        guard !isDraining else {
+            mustDrainAgain = true
+            heldCompanions = companions.compactMap { $0.value }
+            return
+        }
         isDraining = true
         repeat {
             mustDrainAgain = false
             await drain()
         } while mustDrainAgain && !wasInterrupted && !Task.isCancelled
         isDraining = false
-        if wasInterrupted { retryLater() }
+        heldCompanions = []
+        if wasInterrupted || Task.isCancelled { retryLater() }
     }
 
     // MARK: - Interne
 
+    /// Envoie ce qui attend, en autant de lots pleins qu'il faut. Un lot qui n'est
+    /// pas plein a tout pris : ce qui est arrivé depuis a ouvert sa fenêtre.
     private func drain() async {
         wasInterrupted = false
+        lotWasFull = true
         let account = accountId()
         let dispatcher = EngagementDispatcher(
             record: { sessions in
@@ -182,7 +198,7 @@ final class AudienceEventsQueue: AudienceEventsRecording {
             },
             currentUserId: { account })
         await outbox.flush { sessions in await dispatcher.dispatch(sessions) }
-        while hasSomethingToSend, !wasInterrupted, !Task.isCancelled {
+        while lotWasFull, hasSomethingToSend, !wasInterrupted, !Task.isCancelled {
             _ = await deliver([])
         }
     }
@@ -203,6 +219,7 @@ final class AudienceEventsQueue: AudienceEventsRecording {
         let firstContacts = lot.filter(\.event.isFirstContact)
         let measures = sessions.map { StampedSocialEvent.stamping(.dwell($0), at: now) }
         let impressions = cargos.flatMap { $0.events }
+        lotWasFull = lot.count + measures.count + impressions.count >= Self.lotCap
 
         let fates: [Fate]
         if mergesFirstContact {

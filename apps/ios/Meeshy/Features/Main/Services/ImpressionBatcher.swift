@@ -26,7 +26,8 @@ import MeeshySDK
 /// durées : balayer un réel coûte une requête, son impression comprise. Quand
 /// rien d'autre ne part, une fenêtre fixe déclenche ce lot. Elle s'ouvre à la
 /// première impression et ne se réarme pas : réarmée à chaque carte, elle
-/// n'envoyait rien tant que le défilement durait.
+/// n'envoyait rien tant que le défilement durait. Un lot qui a tout pris la
+/// ferme : l'impression suivante a droit à une fenêtre entière.
 ///
 /// Une carte encore à l'écran garde son impression jusqu'à sa sortie : la
 /// passerelle n'écrit sa mesure de visibilité qu'une fois, et un lot parti une
@@ -168,8 +169,7 @@ final class ImpressionBatcher: ObservableObject, AudienceLotCompanion {
     /// comprises. À appeler quand la surface disparaît — sans quoi le lot en
     /// cours de groupement est perdu.
     func flushNow() async {
-        windowTask?.cancel()
-        windowTask = nil
+        closeWindow()
         releaseOnScreen()
         guard !pending.isEmpty else { return }
         await audience.flushNow()
@@ -189,6 +189,7 @@ final class ImpressionBatcher: ObservableObject, AudienceLotCompanion {
             let boarded = Set(boarding.map(\.stamp.eventId))
             pending.removeAll { boarded.contains($0.stamp.eventId) }
             persist()
+            if !hasReadyEvents { closeWindow() }
         }
         return AudienceCargo(
             events: boarding.map { stampedEvent($0) },
@@ -212,8 +213,9 @@ final class ImpressionBatcher: ObservableObject, AudienceLotCompanion {
 
     // MARK: - Interne
 
-    /// Ouvre la fenêtre d'envoi si aucune n'est ouverte. Un lot parti entre-temps
-    /// l'a peut-être vidée : elle se ferme alors sans rien demander.
+    /// Ouvre la fenêtre d'envoi si aucune n'est ouverte. À son terme, toutes les
+    /// cartes sont peut-être encore à l'écran : elle se ferme alors sans rien
+    /// demander, et la première qui sort en ouvre une autre.
     private func openWindow() {
         guard windowTask == nil else { return }
         windowTask = Task { [weak self] in
@@ -223,6 +225,11 @@ final class ImpressionBatcher: ObservableObject, AudienceLotCompanion {
             guard self.hasReadyEvents else { return }
             await self.audience.flushNow()
         }
+    }
+
+    private func closeWindow() {
+        windowTask?.cancel()
+        windowTask = nil
     }
 
     /// Prête : sa carte a été mesurée, ou n'est pas (ou plus) suivie.
