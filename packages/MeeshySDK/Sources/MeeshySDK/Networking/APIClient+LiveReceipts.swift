@@ -9,8 +9,9 @@ import MeeshyCore
 ///
 /// La copie vit dans le cache HTTP du client, purgé avec lui à la déconnexion, sous une entrée à elle : les mêmes
 /// paramètres dans l'ordre inverse. Celle de la lecture entière garde ainsi son ETag FORT, et un fil où rien n'a bougé lui
-/// revient toujours en 304 après une coupure. Cette seconde copie des messages reste en MÉMOIRE : rien ne justifie de les
-/// écrire deux fois en clair sur le disque pour une page de plus après un redémarrage.
+/// revient toujours en 304 après une coupure. L'app range cette seconde copie des messages en MÉMOIRE : rien ne justifie de
+/// les écrire deux fois en clair sur le disque pour une page de plus après un redémarrage. `URLSession` peut encore garder
+/// la sienne : `.reloadIgnoringLocalCacheData` ne règle que la lecture du cache.
 ///
 /// Une passerelle qui ignore la capacité rend un ETag fort et le corps entier, ou aucun ETag : la page se lit telle quelle.
 struct LiveReceiptsRevalidation {
