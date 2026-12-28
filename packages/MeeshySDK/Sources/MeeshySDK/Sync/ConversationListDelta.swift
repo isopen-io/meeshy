@@ -59,10 +59,17 @@ struct ConversationListDelta: Sendable {
     /// Le PLEIN (`page` depuis l'époque) garde les lignes maigres : juste après
     /// un delta il n'a presque rien à relire, et des lignes complètes y feraient
     /// recomposer l'aperçu de toute la liste.
-    func changes(since: String, validator: String?, credential: SyncDeltaCredential) async -> SyncDeltaOutcome<APIConversation> {
+    func changes(
+        since: String,
+        cursor: String? = nil,
+        validator: String?,
+        credential: SyncDeltaCredential
+    ) async -> SyncDeltaOutcome<APIConversation> {
         do {
             let (served, rows) = try await identities.hydrate(
-                fetching: { await page(since: since, row: .list, validator: validator, credential: credential) },
+                fetching: {
+                    await page(since: since, cursor: cursor, row: .list, validator: validator, credential: credential)
+                },
                 conversations: { $0.listRows }
             )
             return served.replacingListRows(with: rows)

@@ -82,4 +82,19 @@ final class ConversationListDeltaTests: XCTestCase {
         guard case .delta = recovered else { return XCTFail("la relecture entière devait suffire") }
         guard case .muet = silent else { return XCTFail("une personne sans nom ne s'écrit jamais dans la liste") }
     }
+
+    /// Une page suivante passe par la même complétion : sa relecture entière
+    /// redemande CETTE page, jamais la première.
+    func test_changes_unresolvedPeopleOnALaterPage_rereadsThatPage() async {
+        let client = MockSync()
+        client.scripte = .delta(json: Self.delta(row: "list"), validateur: nil)
+        let list = ConversationListDelta(api: MockAPIClient(), client: client, identities: StubHydrator(refusals: 1))
+
+        let outcome = await list.changes(
+            since: "2026-09-04T10:00:00.000Z", cursor: "ancre-p2", validator: nil, credential: .membre(jeton: "jeton")
+        )
+
+        guard case .delta = outcome else { return XCTFail("la relecture entière devait suffire") }
+        XCTAssertEqual(client.demandes.map(\.cursor), ["ancre-p2", "ancre-p2"])
+    }
 }
