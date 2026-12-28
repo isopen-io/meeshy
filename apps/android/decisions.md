@@ -744,6 +744,12 @@ lot qui découpe la bulle (fichier chaud).
 
 **Procédure de rotation.** (1) Générer la future clé hors ligne ; calculer `openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64`. (2) Publier une version qui l'ajoute à `BACKUP` (ancienne `CURRENT` conservée) et repousser la date d'expiration. (3) Attendre l'adoption de cette version (version minimale). (4) Faire émettre le certificat sur la nouvelle clé. (5) Version suivante : la nouvelle clé en `CURRENT`, nouvelle clé de secours en `BACKUP`. Jamais de bascule sèche (rétrocompatibilité de la production).
 
+**Amendement 2026-12-28 (#26648) — le WebSocket vérifie comme les appels REST.** OkHttp n'appelle aucun intercepteur réseau pour un WebSocket : celui du temps réel n'avait que la validation système. `CertificatePinnerContributor` pose donc aussi les empreintes sur le client lui-même (`okhttp3.CertificatePinner`), qu'OkHttp vérifie à la poignée de main TLS de toute connexion, avant la moindre requête. `CertificatePinInterceptor` se pose aux deux étages : à l'ouverture, où il refuse un hôte épinglé demandé en clair et écrit le refus sans la chaîne du serveur ; sur la connexion, comme avant. Une seule politique (`GatewayPins.POLICY`) alimente les trois. Miroir d'iOS (`SocketServerTrust.swift`).
+- **L'échéance se lit à la construction du client**, donc au lancement : un pin-set qui expire en cours de route reste exigé jusqu'au prochain démarrage. Il est alors ignoré, et le journal le dit.
+- **Une empreinte mal recopiée empêche la construction du client** : `SharedClientPinningTest` relit celles de production, pour que l'erreur s'arrête en CI.
+- **Tant que `CURRENT` et `BACKUP` sont vides, rien ne change** : la validation système seule, sur le WebSocket comme sur REST.
+- **Écarté** : vérifier depuis un `HostnameVerifier` (il reçoit la chaîne brute du serveur, pas la chaîne validée) ; vérifier à la réponse du serveur (la demande serait déjà partie).
+
 ---
 
 ## ADR-027 — La fin de session vide aussi le cache VIDÉO Media3, réels publics compris

@@ -11,6 +11,7 @@ import me.meeshy.sdk.model.net.CertificatePinDecision
 import me.meeshy.sdk.model.net.CertificatePinEvaluator
 import me.meeshy.sdk.model.net.CertificatePinMode
 import me.meeshy.sdk.model.net.CertificatePinPolicy
+import okhttp3.CertificatePinner
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.security.cert.X509Certificate
@@ -28,11 +29,28 @@ internal object LogcatPinLogSink : PinLogSink {
     }
 }
 
+/** Un refus déjà écrit au journal. Il ne dit que l'hôte : le message natif d'OkHttp recopie la chaîne du serveur. */
+internal class CertificatePinRefusal(host: String) : SSLPeerUnverifiedException("Certificate pinning failure for $host")
+
 /**
- * Vérifie, sur chaque connexion TLS vers un hôte épinglé, qu'un certificat de la chaîne porte
- * une empreinte SPKI attendue (courante ou de secours). Posé comme intercepteur RÉSEAU du
- * client PARTAGÉ : REST, Socket.IO (polling et WebSocket) passent tous par lui, avant que la
- * moindre requête (donc le moindre jeton) ne parte vers un serveur non conforme.
+ * Les empreintes que la politique exige à l'instant [now], sous la forme qu'OkHttp vérifie à la poignée de main TLS de
+ * TOUTE connexion, WebSocket compris. Hors pin-set ou expirée, la politique ne pose rien : la validation système seule.
+ */
+private fun CertificatePinPolicy.nativePinner(now: Long): CertificatePinner = CertificatePinner.Builder().apply {
+    pinnedHosts.forEach { host ->
+        val mode = modeFor(host, now)
+        if (mode is CertificatePinMode.Enforced) mode.pins.forEach { pin -> add(host, "sha256/$pin") }
+    }
+}.build()
+
+/**
+ * Vérifie qu'un certificat de la chaîne d'un hôte épinglé porte une empreinte SPKI attendue (courante ou de secours).
+ * Posé aux DEUX étages du client PARTAGÉ, à côté de [nativePinner] :
+ * - à l'OUVERTURE (intercepteur d'application), le seul étage qu'un WebSocket traverse : un hôte épinglé ne se joint pas
+ *   en clair, et le refus natif s'écrit au journal, puis remonte, sans la chaîne du serveur ;
+ * - sur la CONNEXION (intercepteur réseau), pour chaque saut d'un appel REST ou du long-polling.
+ *
+ * Aucune requête, donc aucun jeton, ne part vers un serveur non conforme.
  */
 class CertificatePinInterceptor(
     private val policy: CertificatePinPolicy,
@@ -47,9 +65,22 @@ class CertificatePinInterceptor(
         when (val mode = policy.modeFor(host, clock())) {
             CertificatePinMode.Unconfigured -> Unit
             CertificatePinMode.Expired -> warnExpiredOnce()
-            is CertificatePinMode.Enforced -> enforce(chain, host, mode.pins)
+            is CertificatePinMode.Enforced -> {
+                if (chain.connection() == null) return askPinned(chain, host, mode.pins)
+                enforce(chain, host, mode.pins)
+            }
         }
         return chain.proceed(chain.request())
+    }
+
+    private fun askPinned(chain: Interceptor.Chain, host: String, pins: Set<String>): Response {
+        if (!chain.request().isHttps) refuse(host, "Pinned host $host asked without TLS — refused")
+        return try {
+            chain.proceed(chain.request())
+        } catch (refusal: SSLPeerUnverifiedException) {
+            if (refusal is CertificatePinRefusal) throw refusal
+            refuse(host, "TLS peer unverified for $host — refused (${pins.size} pins)")
+        }
     }
 
     private fun enforce(chain: Interceptor.Chain, host: String, pins: Set<String>) {
@@ -57,13 +88,18 @@ class CertificatePinInterceptor(
         val hashes = certificates.map { (it as? X509Certificate)?.let(CertificatePinning::spkiSha256Base64) }
         val decision = CertificatePinEvaluator.evaluate(hashes, pins)
         if (decision.isAllowed) return
-        sink.log(
+        refuse(
+            host,
             when (decision) {
                 CertificatePinDecision.ChainUnreadable -> "SPKI pin check could not read chain for $host — refused"
                 else -> "SPKI pin mismatch for $host — refused (${pins.size} pins)"
             },
         )
-        throw SSLPeerUnverifiedException("Certificate pinning failure for $host")
+    }
+
+    private fun refuse(host: String, reason: String): Nothing {
+        sink.log(reason)
+        throw CertificatePinRefusal(host)
     }
 
     private fun warnExpiredOnce() {
@@ -74,16 +110,25 @@ class CertificatePinInterceptor(
 }
 
 object CertificatePinnerContributor {
-    /** Entre l'intercepteur de garde d'URL et le réseau : un intercepteur réseau, l'ordre est local. */
     const val ID = "certificate-pinning"
-    const val PRIORITY = 50
 
+    /** Au plus près du réseau : même le journal des requêtes ne voit qu'un refus qui tait la chaîne du serveur. */
+    const val PRIORITY = HttpPriority.LOGGING + 1_000
+
+    /**
+     * L'échéance se lit UNE fois, à la construction du client : les trois vérifications en tirent le même mode, et un
+     * pin-set qui expire en cours de route reste exigé jusqu'au prochain démarrage.
+     */
     fun of(
         policy: CertificatePinPolicy = GatewayPins.POLICY,
         clock: () -> Long = System::currentTimeMillis,
         sink: PinLogSink = LogcatPinLogSink,
     ): HttpClientContributor = HttpClientContributor.granted(ID, PRIORITY, MediaClientRole.CERTIFICATE_PINNING) {
-        it.addNetworkInterceptor(CertificatePinInterceptor(policy, clock, sink))
+        val builtAt = clock()
+        val interceptor = CertificatePinInterceptor(policy, { builtAt }, sink)
+        it.certificatePinner(policy.nativePinner(builtAt))
+            .addInterceptor(interceptor)
+            .addNetworkInterceptor(interceptor)
     }
 }
 

@@ -3,6 +3,7 @@ package me.meeshy.sdk.socket
 import io.socket.client.IO
 import io.socket.client.Socket
 import me.meeshy.sdk.model.socket.SocketTransportOpening
+import me.meeshy.sdk.net.CertificatePinInterceptor
 import me.meeshy.sdk.net.ClientInfoInterceptor
 import me.meeshy.sdk.network.NetworkPathSource
 import okhttp3.Authenticator
@@ -39,7 +40,9 @@ fun interface SocketFactory {
 }
 
 /**
- * La vraie fabrique : le client OkHttp PARTAGÉ avec REST (prérequis du pinning de certificat) porte la poignée de main.
+ * La vraie fabrique : le client OkHttp PARTAGÉ avec REST porte la poignée de main, donc la même vérification du
+ * certificat du serveur. OkHttp n'appelle aucun intercepteur réseau pour un WebSocket : ce sont les empreintes posées sur
+ * le client lui-même qui le refusent, dès la connexion TLS et avant que le jeton ne parte.
  *
  * WebSocket d'abord, long-polling en repli (#26648) : la loi est [SocketTransportOpening], [SocketTransportSteering] la
  * branche sur chaque socket, et la fabrique garde ce qu'elles apprennent du réseau.
@@ -72,14 +75,14 @@ class IoSocketFactory internal constructor(
     /**
      * Le long-polling n'est pas du REST : la garde d'URL refuserait le slash final de `/socket.io/`, le journal des
      * lenteurs noterait chaque attente et une requête pendante prendrait un des cinq appels simultanés de l'API.
-     * Le jeton voyage dans la charge de la poignée de main. Le pool et les intercepteurs RÉSEAU (épinglage) restent.
+     * Le jeton voyage dans la charge de la poignée de main. Le pool et l'épinglage du serveur restent.
      *
      * L'identité de l'appareil reste aussi : c'est à elle, lue à la première requête, que la passerelle reconnaît un
      * appareil en appel (#26712). Sans elle, il reviendrait d'une coupure comme un autre et perdrait son propre appel.
      */
     private val polling: OkHttpClient by lazy {
         client.newBuilder()
-            .apply { interceptors().retainAll { it is ClientInfoInterceptor } }
+            .apply { interceptors().retainAll { it is ClientInfoInterceptor || it is CertificatePinInterceptor } }
             .dispatcher(Dispatcher())
             .authenticator(Authenticator.NONE)
             .eventListener(EventListener.NONE)

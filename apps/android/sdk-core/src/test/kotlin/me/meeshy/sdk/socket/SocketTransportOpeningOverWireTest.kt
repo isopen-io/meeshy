@@ -3,6 +3,7 @@ package me.meeshy.sdk.socket
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.net.CertificatePinPolicy
 import me.meeshy.sdk.net.CertificatePinnerContributor
+import me.meeshy.sdk.net.CertificatePinning
 import me.meeshy.sdk.net.ClientInfoInterceptor
 import me.meeshy.sdk.net.ClientInfoProvider
 import me.meeshy.sdk.net.HttpClientAssembler
@@ -17,6 +18,8 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Test
@@ -60,10 +63,10 @@ class SocketTransportOpeningOverWireTest {
         runCatching { server.shutdown() }
     }
 
-    private inner class Connection(factory: SocketFactory = nominalFactory) {
+    private inner class Connection(factory: SocketFactory = nominalFactory, to: MockWebServer = server) {
         private val connects = Semaphore(0)
         val refusals = Semaphore(0)
-        val socket: RealtimeSocket = factory.create(server.url("/").toString(), mapOf("token" to "t"))
+        val socket: RealtimeSocket = factory.create(to.url("/").toString(), mapOf("token" to "t"))
 
         init {
             opened += this
@@ -129,7 +132,7 @@ class SocketTransportOpeningOverWireTest {
         gateway.webSocket = Upgrade.REFUSED
         val policy = CertificatePinPolicy(
             pinnedHosts = setOf(server.hostName),
-            currentPins = setOf("a="),
+            currentPins = setOf(OTHER_PIN),
             backupPins = emptySet(),
             expiresAtEpochMillis = Long.MAX_VALUE,
         )
@@ -141,6 +144,42 @@ class SocketTransportOpeningOverWireTest {
         assertThat(connection.socket.isConnected).isFalse()
         assertThat(gateway.openings()).endsWith("polling=0")
         assertThat(gateway.identities).isEmpty()
+    }
+
+    /**
+     * Un serveur TLS que le système accepte : seule l'empreinte attendue décide, sur le WebSocket comme sur son repli, et
+     * chaque refus s'écrit au journal.
+     */
+    @Test
+    fun `le temps reel ne s'ouvre qu'avec un serveur au certificat attendu, et rien ne parvient a un autre`() {
+        val held = HeldCertificate.Builder().commonName("gate.test").addSubjectAlternativeName(server.hostName).build()
+        val trusted = HandshakeCertificates.Builder().addTrustedCertificate(held.certificate).build()
+        val secured = MockWebServer().apply {
+            useHttps(HandshakeCertificates.Builder().heldCertificate(held).build().sslSocketFactory(), false)
+            dispatcher = gateway
+            start()
+        }
+        val journal = CopyOnWriteArrayList<String>()
+        fun factory(pin: String): IoSocketFactory {
+            val policy = CertificatePinPolicy(setOf(secured.hostName), setOf(pin), emptySet(), Long.MAX_VALUE)
+            val pinning = CertificatePinnerContributor.of(policy, sink = { journal += it })
+            val base = OkHttpClient.Builder().sslSocketFactory(trusted.sslSocketFactory(), trusted.trustManager)
+            return IoSocketFactory(HttpClientAssembler.build(listOf(pinning), base), network)
+        }
+        try {
+            val refused = Connection(factory(OTHER_PIN), to = secured)
+            assertThat(refused.refusals.tryAcquire(2, WAIT_S, TimeUnit.SECONDS)).isTrue()
+            assertThat(refused.socket.isConnected).isFalse()
+            assertThat(gateway.openings()).isEqualTo("webSocket=0 polling=0")
+            assertThat(journal.size).isAtLeast(2)
+            refused.socket.disconnect()
+
+            Connection(factory(checkNotNull(CertificatePinning.spkiSha256Base64(held.certificate))), to = secured).awaitConnected()
+            assertThat(gateway.openings()).isEqualTo("webSocket=1 polling=0")
+        } finally {
+            opened.forEach { it.socket.disconnect() }
+            runCatching { secured.shutdown() }
+        }
     }
 
     @Test
@@ -222,6 +261,9 @@ class SocketTransportOpeningOverWireTest {
     }
 
     private companion object {
+        /** Une empreinte bien formée qui n'est celle d'aucun certificat d'ici. */
+        const val OTHER_PIN = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+
         /** Assez court pour le témoin, assez long pour qu'une ouverture normale y tienne sur une machine chargée. */
         const val SHORT_GRACE_MS = 1_500L
 
