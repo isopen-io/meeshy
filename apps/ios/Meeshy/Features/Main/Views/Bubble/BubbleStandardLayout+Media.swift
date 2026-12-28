@@ -714,6 +714,16 @@ fileprivate struct BubbleGridImageView: View {
         )
     }
 
+    /// N6 — sous une variante allégée, le thumbHash couvre déjà le remplissage
+    /// instantané : pas de vignette, pour ne pas télécharger vignette ET
+    /// variante. Sur l'original, elle ne se demande que s'il est lourd (#26656).
+    private func waitingThumbnail(for shown: String?) -> String? {
+        guard let shown else { return attachment.thumbnailUrl?.isEmpty == false ? attachment.thumbnailUrl : nil }
+        guard shown == attachment.fileUrl else { return nil }
+        return FeedImageSource.showing(shown, of: attachment,
+                                       targetWidthPx: Int((cellPointWidth * displayScale).rounded())).thumbnailURL
+    }
+
     /// L'original posé sur l'appareil par le bouton de la bulle relit la
     /// source affichée et relance le chargement retenu par la politique.
     var body: some View {
@@ -724,26 +734,20 @@ fileprivate struct BubbleGridImageView: View {
 
     @ViewBuilder
     private func image(originalLanded: Bool) -> some View {
-        let originalFull = attachment.fileUrl.isEmpty ? nil : attachment.fileUrl
-        let thumbUrl = attachment.thumbnailUrl?.isEmpty == false ? attachment.thumbnailUrl : nil
         let selectedFull = Self.displayedURL(for: attachment, cellPointWidth: cellPointWidth,
                                              displayScale: displayScale)
-        // N6 — quand une variante allégée est choisie (≠ original), le thumbHash
-        // couvre déjà le remplissage instantané : on saute le tier thumbnail pour
-        // ne pas télécharger thumbnail + variante.
-        let pickedLighterVariant = selectedFull != nil && selectedFull != originalFull
-        let effectiveThumb = pickedLighterVariant ? nil : thumbUrl
-        let urlStr = selectedFull ?? thumbUrl ?? ""
+        let thumbnail = waitingThumbnail(for: selectedFull)
 
-        if !urlStr.isEmpty {
+        if selectedFull != nil || thumbnail != nil {
             ProgressiveCachedImage(
                 thumbHash: attachment.thumbHash,
-                thumbnailUrl: effectiveThumb,
+                thumbnailUrl: thumbnail,
                 fullUrl: selectedFull,
                 targetSize: CGSize(width: cellPointWidth, height: cellPointWidth),
                 onFullImageLoaded: onFullImageLoaded,
                 reloadToken: originalLanded,
-                byteSize: attachment.fileSize
+                byteSize: attachment.fileSize,
+                thumbnailStage: .elected
             ) {
                 Color(hex: attachment.thumbnailColor).shimmer()
             }

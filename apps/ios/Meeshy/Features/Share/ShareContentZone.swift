@@ -276,7 +276,8 @@ struct ShareContentZone: View {
         let thumbUrl = attachment.thumbnailUrl?.isEmpty == false ? attachment.thumbnailUrl : nil
         let fullUrl = attachment.type == .image && !attachment.fileUrl.isEmpty ? attachment.fileUrl : nil
         if thumbUrl != nil || fullUrl != nil || attachment.thumbHash != nil {
-            ProgressiveCachedImage(thumbHash: attachment.thumbHash, thumbnailUrl: thumbUrl, fullUrl: fullUrl ?? thumbUrl) {
+            // Une tuile de 64 points montre la miniature servie, et elle seule : l'original n'y ajoutait rien (#26656).
+            ProgressiveCachedImage(thumbHash: attachment.thumbHash, thumbnailUrl: nil, fullUrl: thumbUrl ?? fullUrl) {
                 Color(hex: accentColor).opacity(MeeshyOpacity.medium)
             }
             .aspectRatio(contentMode: .fill)

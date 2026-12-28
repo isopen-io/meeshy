@@ -281,12 +281,7 @@ struct ReelFeedCard: View, Equatable {
             // dégradé animé n'est le repli que lorsqu'il n'y a aucun visuel.
             if let cover = audioCover {
                 let source = FeedImageSource.of(cover)
-                ProgressiveCachedImage(
-                    thumbHash: cover.thumbHash,
-                    thumbnailUrl: source.thumbnailURL,
-                    fullUrl: source.url,
-                    autoLoad: true
-                ) {
+                ProgressiveCachedImage(thumbHash: cover.thumbHash, source: source, autoLoad: true) {
                     Color(hex: cover.thumbnailColor)
                         .shimmer()
                 }

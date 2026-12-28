@@ -92,15 +92,22 @@ struct ConversationBackgroundPhoto: Equatable, Codable {
     /// téléchargement de la pièce, qui vérifie l'appartenance à CHAQUE lecture (un ancien membre ne
     /// la voit plus : le chargement échoue et le fond retombe sur Signature).
     static func resolve(attachmentId: String, known: MeeshyMessageAttachment?, remembered: ConversationBackgroundPhoto?, serverOrigin: String) -> ConversationBackgroundPhoto {
-        if let known {
-            return ConversationBackgroundPhoto(thumbnailUrl: known.thumbnailUrl, fullUrl: known.fileUrl, thumbHash: known.thumbHash)
-        }
+        if let known { return ConversationBackgroundPhoto(known) }
         if let remembered { return remembered }
         return ConversationBackgroundPhoto(
             thumbnailUrl: nil,
             fullUrl: serverOrigin + AttachmentsEndpoint.byAttachmentId(attachmentId: attachmentId).path,
             thumbHash: nil
         )
+    }
+}
+
+extension ConversationBackgroundPhoto {
+    /// Un fond remplit l'écran : la forme servie qui couvre le plafond du décodeur suffit, l'original de plusieurs
+    /// mégaoctets n'y ajouterait aucun pixel (#26656).
+    init(_ attachment: MeeshyMessageAttachment, isOnDevice: (String) -> Bool = BubbleImageSourceLaw.isOnDevice) {
+        let source = FeedImageSource.of(attachment, targetWidthPx: Int(DiskCacheStore.fullFormatPixelCap), isOnDevice: isOnDevice)
+        self.init(thumbnailUrl: source.thumbnailURL, fullUrl: source.url ?? attachment.fileUrl, thumbHash: attachment.thumbHash)
     }
 }
 
