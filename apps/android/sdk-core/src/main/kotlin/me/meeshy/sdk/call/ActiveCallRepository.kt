@@ -48,7 +48,8 @@ class ActiveCallRepository @Inject constructor(
 
     /**
      * The caller's OWN live call whatever the conversation (`GET /calls/active`, iOS `ownActiveCall`) — read at the
-     * first connected socket to resume a call the server still holds (#9111). 404 `NO_ACTIVE_CALL` and every failure
+     * first connected socket to resume a call the server still holds (#9111). « Aucun appel » is asked as an answer and
+     * read in `data: null` (#26649); the 404 `NO_ACTIVE_CALL` of a gateway that predates it, and every failure,
      * degrade to `null`.
      */
     suspend fun ownActiveCall(): ActiveCallSession? =
