@@ -28,4 +28,20 @@ describe(`${NAME} dans l’infrastructure`, () => {
   it.each(['docker/compose/.env.staging.template', 'envs/.env.example'])('%s la propose éteinte', (file) => {
     expect(linesOf(file).filter((line) => line.startsWith(NAME))).toEqual([`${NAME}=false`]);
   });
+
+  /** Une base remise à une date passée ne connaît plus les éléments ajoutés depuis : le délai de grâce n'y suffit pas. */
+  it.each(['docker/compose/docker-compose.prod.yml', 'docker/compose/docker-compose.staging.yml', 'docker/compose/.env.staging.template', 'envs/.env.example'])('%s dit, au-dessus d’elle, de l’éteindre avant de restaurer la base', (file) => {
+    const lines = linesOf(file);
+    const at = lines.findIndex((line) => line.replace(/^- /, '').startsWith(`${NAME}=`));
+    const comment = lines.slice(0, at).reverse().findIndex((line) => !line.startsWith('#'));
+    expect(lines.slice(at - comment, at).join(' ').replace(/ # /g, ' ')).toContain('Eteindre avant toute restauration de la base');
+  });
+
+  it.each(['docs/BACKUP_SYSTEM.md', 'docs/GUIDE_BACKUP_FR.md', 'scripts/production/meeshy-restore-backup.sh'])('%s le dit avant la commande qui restaure', (file) => {
+    const text = fs.readFileSync(path.join(INFRASTRUCTURE, '..', file), 'utf8');
+    const restoring = { md: './meeshy.sh prod restore', sh: 'read -p "Voulez-vous continuer?' }[file.split('.').at(-1) as 'md' | 'sh'];
+    const said = text.indexOf(NAME);
+    expect(said).toBeGreaterThan(-1);
+    expect(said).toBeLessThan(text.indexOf(restoring));
+  });
 });
