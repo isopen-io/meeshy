@@ -32,9 +32,13 @@ private object BackgroundCatchUp {
 
 /**
  * Exécute [block] sans qu'aucune de ses requêtes ne soit rejouée sur un 429 ou un 503 (#26657) : un rattrapage de fond
- * laisse son déclencheur (reconnexion, retour au premier plan, passe suivante) le relancer.
+ * laisse son déclencheur (reconnexion, retour au premier plan, passe suivante) le relancer. Ses lectures passent par une file
+ * étroite ([BackgroundCall]) : elles ne prennent jamais les créneaux d'une lecture d'écran.
  */
 public suspend fun <T> withoutReplay(block: suspend () -> T): T = withContext(BackgroundCatchUp.element()) { block() }
+
+/** `true` dans un bloc [withoutReplay] : la requête construite ici ne sera pas rejouée. */
+public val runsWithoutReplay: Boolean get() = BackgroundCatchUp.isRunning
 
 /** Arme `resume` dans `delayMillis` sans occuper de fil, et rend de quoi le désarmer. */
 public fun interface ReplayPause {
@@ -72,22 +76,28 @@ public class ReplayingCallFactory(
     private val jitter: () -> Double = { Random.nextDouble() },
 ) : Call.Factory {
 
-    override fun newCall(request: Request): Call =
-        if (BackgroundCatchUp.isRunning || !request.mayBeReplayed()) delegate.newCall(request) else ReplayingCall(request)
+    private val holds = ServerHolds(clock)
+    private val background = BackgroundTraffic(holds, pause) { transition.generation }
+
+    override fun newCall(request: Request): Call = when {
+        BackgroundCatchUp.isRunning -> if (request.method == "GET") backgroundCall(request) else delegate.newCall(request)
+        request.mayBeReplayed() -> ReplayingCall(request)
+        else -> delegate.newCall(request)
+    }
+
+    private fun backgroundCall(request: Request): Call =
+        BackgroundCall(delegate.newCall(request), background) { backgroundCall(request) }
 
     private fun Request.mayBeReplayed(): Boolean =
         !isNeverRetried() && routePolicy().retryPolicy == EndpointRetryPolicy.STANDARD && body?.isOneShot() != true
 
     private fun delayBeforeReplay(response: Response, attempt: Int): Long? {
         if (response.code !in RetryDecision.RETRYABLE_STATUS_CODES) return null
-        if (!RetryDecision.shouldRetry(response.code, attempt, EndpointRetryPolicy.STANDARD, refusalCodeOf(response))) return null
-        return RetryDecision.delayMillis(response.code, attempt, response.header("Retry-After"), clock(), jitter())
+        val code = refusalCodeOf(response)
+        holds.note(response) { code }
+        if (!RetryDecision.shouldRetry(response.code, attempt, EndpointRetryPolicy.STANDARD, code)) return null
+        return RetryDecision.delayMillis(response.code, attempt, response.header("Retry-After"), clock(), jitter(), code)
     }
-
-    private fun refusalCodeOf(response: Response): String? = runCatching {
-        val body = response.peekBody(PEEK_LIMIT_BYTES).string()
-        MeeshyApi.json.parseToJsonElement(body).jsonObject["code"]?.jsonPrimitive?.contentOrNull
-    }.getOrNull()
 
     private inner class ReplayingCall(private val request: Request) : Call {
         private val askedUnder = transition.generation
@@ -160,8 +170,12 @@ public class ReplayingCallFactory(
             }
         }
     }
-
-    private companion object {
-        const val PEEK_LIMIT_BYTES = 8_192L
-    }
 }
+
+private const val PEEK_LIMIT_BYTES = 8_192L
+
+/** Le code machine d'un refus, lu sans consommer le corps. */
+internal fun refusalCodeOf(response: Response): String? = runCatching {
+    val body = response.peekBody(PEEK_LIMIT_BYTES).string()
+    MeeshyApi.json.parseToJsonElement(body).jsonObject["code"]?.jsonPrimitive?.contentOrNull
+}.getOrNull()

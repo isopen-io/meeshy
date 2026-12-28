@@ -7,8 +7,8 @@ class RetryDecisionTest {
 
     private val now = 1_700_000_000_000L
 
-    private fun delay(status: Int = 429, attempt: Int = 0, retryAfter: String? = null, jitter: Double = 0.0) =
-        RetryDecision.delayMillis(status, attempt, retryAfter, now, jitter)
+    private fun delay(status: Int = 429, attempt: Int = 0, retryAfter: String? = null, jitter: Double = 0.0, code: String? = null) =
+        RetryDecision.delayMillis(status, attempt, retryAfter, now, jitter, code)
 
     @Test
     fun `Retry-After entier donne ce nombre de secondes`() {
@@ -57,8 +57,32 @@ class RetryDecisionTest {
     }
 
     @Test
-    fun `Retry-After superieur a 30 s est plafonne`() {
-        assertThat(delay(retryAfter = "120")).isEqualTo(30_000L)
+    fun `Retry-After de 30 s a une minute est plafonne, au-dela le refus se dit tout de suite (#26688)`() {
+        assertThat(delay(retryAfter = "45")).isEqualTo(30_000L)
+        assertThat(delay(retryAfter = "60")).isEqualTo(30_000L)
+        assertThat(delay(retryAfter = "61")).isNull()
+        assertThat(delay(status = 503, attempt = 2, retryAfter = "3600")).isNull()
+        assertThat(delay(retryAfter = "Tue, 14 Nov 2023 22:15:00 GMT")).isNull()
+    }
+
+    @Test
+    fun `un 503 signe d'une passerelle debout se rejoue vite, une passerelle qui se vide garde l'echelle entiere`() {
+        assertThat((0..2).map { delay(status = 503, attempt = it, code = "SOS_BUSY") }).containsExactly(2_000L, 4_000L, null).inOrder()
+        assertThat(delay(status = 503, code = "SERVICE_SHUTTING_DOWN")).isEqualTo(5_000L)
+        assertThat(delay(status = 503, retryAfter = "5", code = "SOS_BUSY")).isEqualTo(5_000L)
+        assertThat(delay(status = 429, code = "RATE_LIMITED")).isEqualTo(5_000L)
+    }
+
+    @Test
+    fun `seule une consigne courte et generale retient les rattrapages de fond`() {
+        fun hold(status: Int, retryAfter: String?, code: String? = null) = RetryDecision.holdMillis(status, retryAfter, now, code)
+
+        assertThat(hold(503, "5")).isEqualTo(5_000L)
+        assertThat(hold(429, "45")).isEqualTo(30_000L)
+        assertThat(hold(503, null)).isNull()
+        assertThat(hold(429, "3600")).isNull()
+        assertThat(hold(429, "10", "NEWCOMER_SLOW_MODE")).isNull()
+        assertThat(hold(200, "5")).isNull()
     }
 
     @Test

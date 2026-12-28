@@ -12,8 +12,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.Response
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import okio.BufferedSink
 import org.junit.Test
 import retrofit2.http.GET
@@ -22,6 +24,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class ReplayingCallFactoryTest {
 
@@ -105,10 +108,82 @@ class ReplayingCallFactoryTest {
         }
 
     @Test
-    fun `Retry-After superieur a 30 s est plafonne`() =
+    fun `une attente de plus d'une minute est abandonnee et remonte tout de suite (#26688)`() =
         harness(status(429, retryAfter = "600"), status(200)) {
-            get("/api/v1/conversations")
-            assertThat(pause.armed).containsExactly(30_000L)
+            assertThat(get("/api/v1/conversations")).isEqualTo(429)
+            assertThat(server.requestCount).isEqualTo(1)
+            assertThat(pause.armed).isEmpty()
+        }
+
+    @Test
+    fun `apres un Retry-After un rattrapage de fond attend l'heure dite, une lecture d'ecran non`() =
+        harness(status(503, retryAfter = "5"), status(200), status(200), resumesAtOnce = false) {
+            send(runBlocking { withoutReplay { factory.newCall(request("/api/v1/sync")) } }).get(10, TimeUnit.SECONDS)
+
+            val held = send(runBlocking { withoutReplay { factory.newCall(request("/api/v1/relations/states")) } })
+            assertThat(pause.armed.single()).isIn(1L..5_000L)
+            assertThat(get("/api/v1/conversations")).isEqualTo(200)
+            assertThat(server.requestCount).isEqualTo(2)
+
+            pause.release()
+            assertThat(held.get(10, TimeUnit.SECONDS)).isEqualTo(200)
+        }
+
+    @Test
+    fun `six lectures lentes de fond ne retardent pas une lecture d'ecran, et quatre au plus courent de front`() {
+        val gate = CountDownLatch(1)
+        val running = AtomicInteger()
+        val most = AtomicInteger()
+        val server = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.path != "/fond") return status(200)
+                    most.accumulateAndGet(running.incrementAndGet(), ::maxOf)
+                    gate.await(10, TimeUnit.SECONDS)
+                    running.decrementAndGet()
+                    return status(200)
+                }
+            }
+            start()
+        }
+        try {
+            val transition = SessionTransitionFlags()
+            val contributors = builtInContributors(
+                MeeshyConfig(), InMemoryTokenStore(), {}, SessionRefresher(InMemoryTokenStore()) { null }, transition,
+            ).filter { it.id == "dispatcher" }
+            val factory = ReplayingCallFactory(HttpClientAssembler.build(contributors), transition)
+            fun get(path: String) = Request.Builder().url(server.url(path)).build()
+            fun answerOf(call: Call) = CompletableFuture<Int>().also { answer ->
+                call.enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) { answer.completeExceptionally(e) }
+                    override fun onResponse(call: Call, response: Response) { answer.complete(response.use { it.code }) }
+                })
+            }
+            val slow = runBlocking { withoutReplay { List(6) { answerOf(factory.newCall(get("/fond"))) } } }
+
+            assertThat(answerOf(factory.newCall(get("/ecran"))).get(5, TimeUnit.SECONDS)).isEqualTo(200)
+            assertThat(slow.none { it.isDone }).isTrue()
+
+            gate.countDown()
+            assertThat(slow.map { it.get(10, TimeUnit.SECONDS) }.toSet()).containsExactly(200)
+            assertThat(most.get()).isEqualTo(4)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun `un rattrapage annule dans la file rend sa place`() =
+        harness(status(503, retryAfter = "5"), status(200), resumesAtOnce = false) {
+            send(runBlocking { withoutReplay { factory.newCall(request("/api/v1/sync")) } }).get(10, TimeUnit.SECONDS)
+            val call = runBlocking { withoutReplay { factory.newCall(request("/api/v1/sync")) } }
+            val answer = send(call)
+
+            call.cancel()
+            pause.release()
+
+            assertThat(failureOf(answer)).hasMessageThat().isEqualTo("Canceled")
+            assertThat(server.requestCount).isEqualTo(1)
         }
 
     @Test

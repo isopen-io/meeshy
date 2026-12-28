@@ -1,6 +1,7 @@
 package me.meeshy.sdk.net
 
 import me.meeshy.sdk.model.media.MediaClientRole
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 
@@ -53,6 +54,9 @@ internal fun HttpClientContributor.mediaRole(): MediaClientRole? = (this as? Fun
 
 /** Les priorités du socle ; un lot ultérieur choisit une valeur ENTRE elles. */
 object HttpPriority {
+    /** Combien d'appels courent de front vers la passerelle. */
+    const val DISPATCHER = 10
+
     /** Outermost: a response that outlives the session which asked for it is dropped (#13558). */
     const val SESSION_BOUNDARY = 50
 
@@ -107,6 +111,14 @@ object HttpClientAssembler {
 }
 
 /**
+ * OkHttp n'ouvre que CINQ appels de front par serveur, et la passerelle est le seul serveur de l'API : un rattrapage qui en
+ * tient quatre faisait attendre l'écran (#26657). HTTP/2 les porte sur une connexion ; la file de fond, elle, reste étroite.
+ */
+private fun gatewayDispatcher(): Dispatcher = Dispatcher().apply { maxRequestsPerHost = MAX_CALLS_PER_HOST }
+
+private const val MAX_CALLS_PER_HOST = 16
+
+/**
  * Le socle historique de [MeeshyApi.create], décomposé en contributeurs ordonnés. Le rejeu des 429 / 503 n'y est PAS : il
  * enveloppe l'appel Retrofit ([ReplayingCallFactory]), pour ne jamais dormir dans le fil d'un appel (#26657).
  */
@@ -118,6 +130,7 @@ internal fun builtInContributors(
     transition: SessionTransitionFlags = SessionTransitionFlags(),
     visitorKey: VisitorReaderKeyProviding? = null,
 ): List<HttpClientContributor> = listOfNotNull(
+    HttpClientContributor.of("dispatcher", HttpPriority.DISPATCHER) { it.dispatcher(gatewayDispatcher()) },
     HttpClientContributor.granted("session-boundary", HttpPriority.SESSION_BOUNDARY, MediaClientRole.SESSION_BOUNDARY) {
         it.addInterceptor(SessionBoundaryInterceptor(transition))
     },
