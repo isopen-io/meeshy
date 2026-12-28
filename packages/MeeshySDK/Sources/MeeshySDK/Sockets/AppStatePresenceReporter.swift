@@ -10,71 +10,80 @@ import os
 /// avant la fin de l'authentification, la sonnerie n'en tient pas compte, et il est redit UNE fois, à `authenticated`.
 /// Sans accusé dans le délai (passerelle antérieure, socket endormie), rien ne repart : la connexion suivante redira
 /// l'état. Même rôle que `AppStatePresenceReporter.kt` (Android) et `app-state-presence.ts` (web).
+///
+/// La socket se donne UNE fois, à sa connexion : tout ce qui suit (changement d'état, reprise) part sur elle, sans
+/// qu'un appelant ait à la redonner. Elle est tenue FAIBLEMENT : le gestionnaire en reste seul propriétaire.
 final class AppStatePresenceReporter: Sendable {
     static let acknowledgementDelay: Double = 3
     static let notAuthenticated = "NOT_AUTHENTICATED"
 
     /// Ce que la connexion courante a appris de sa déclaration : un refus et `authenticated` arrivent dans un ordre ou
     /// dans l'autre, et l'état n'est redit qu'à leur rencontre.
-    private enum Standing: Sendable {
+    private enum Standing {
         case silent
         case refused
         case authenticated
         case restated
     }
 
-    private struct State: Sendable {
+    private struct State {
         var foreground = true
         var connection = 0
         var standing = Standing.silent
+        weak var emitter: (any SocketAckEmitting)?
+
+        var statement: Statement { Statement(foreground: foreground, connection: connection, emitter: emitter) }
     }
 
-    private struct Statement: Sendable {
+    private struct Statement {
         let foreground: Bool
         let connection: Int
+        let emitter: (any SocketAckEmitting)?
     }
 
-    private let state = Locked(State())
+    private let state = Locked(uncheckedState: State())
 
     /// L'app change d'état : il part tout de suite, et il est retenu pour les connexions suivantes.
-    func declare(_ foreground: Bool, on emitter: (any SocketAckEmitting)?) {
-        let statement = state.mutate { (known: inout State) -> Statement in
+    func declare(_ foreground: Bool) {
+        let statement = state.mutateUnchecked { (known: inout State) -> Statement in
             known.foreground = foreground
-            return Statement(foreground: foreground, connection: known.connection)
+            return known.statement
         }
-        emit(statement, on: emitter)
+        emit(statement)
     }
 
     /// Une socket fraîche ne sait rien : le dernier état dit lui est redit, et ce que la précédente avait appris tombe.
     func connected(on emitter: (any SocketAckEmitting)?) {
-        let statement = state.mutate { (known: inout State) -> Statement in
+        let statement = state.mutateUnchecked { (known: inout State) -> Statement in
             known.connection += 1
             known.standing = .silent
-            return Statement(foreground: known.foreground, connection: known.connection)
+            known.emitter = emitter
+            return known.statement
         }
-        emit(statement, on: emitter)
+        emit(statement)
     }
 
     /// `authenticated` : la passerelle connaît maintenant le compte de la socket.
-    func authenticated(_ data: [Any], on emitter: (any SocketAckEmitting)?) {
+    func authenticated(_ data: [Any]) {
         guard (data.first as? [String: Any])?["success"] as? Bool == true else { return }
-        restate(onMeeting: .authenticated, from: nil, on: emitter)
+        restate(onMeeting: .authenticated, from: nil)
     }
 
-    private func emit(_ statement: Statement, on emitter: (any SocketAckEmitting)?) {
+    private func emit(_ statement: Statement) {
         let payload: [String: Bool] = ["foreground": statement.foreground]
-        emitter?.sendAck(
+        let connection = statement.connection
+        statement.emitter?.sendAck(
             SocketEvent.presenceAppState.rawValue, payload, timeout: AppStatePresenceReporter.acknowledgementDelay
-        ) { [weak self, weak emitter] items in
+        ) { [weak self] items in
             let ack = SocketAck<SocketAckNoPayload>.parse(items.first, payloadAt: .none)
             guard case .refused(let refusal) = ack, refusal.code == AppStatePresenceReporter.notAuthenticated else { return }
-            self?.restate(onMeeting: .refused, from: statement.connection, on: emitter)
+            self?.restate(onMeeting: .refused, from: connection)
         }
     }
 
     /// `connection` nomme la connexion qui a reçu le refus : celui d'une connexion passée ne dit rien de la courante.
-    private func restate(onMeeting news: Standing, from connection: Int?, on emitter: (any SocketAckEmitting)?) {
-        let due = state.mutate { (known: inout State) -> Statement? in
+    private func restate(onMeeting news: Standing, from connection: Int?) {
+        let due = state.mutateUnchecked { (known: inout State) -> Statement? in
             guard connection == nil || connection == known.connection else { return nil }
             switch (known.standing, news) {
             case (.silent, _):
@@ -82,13 +91,13 @@ final class AppStatePresenceReporter: Sendable {
                 return nil
             case (.refused, .authenticated), (.authenticated, .refused):
                 known.standing = .restated
-                return Statement(foreground: known.foreground, connection: known.connection)
+                return known.statement
             default:
                 return nil
             }
         }
         guard let due else { return }
         Logger.socket.info("MessageSocket: app state refused before authentication — restated now that the socket is authenticated")
-        emit(due, on: emitter)
+        emit(due)
     }
 }

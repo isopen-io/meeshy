@@ -732,7 +732,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     /// L'app passe au premier plan ou en arrière-plan : à dire aux transitions de `scenePhase`, tant que la socket
     /// vit (`.inactive` précède la suspension). Accusé, reprise et rejeu à la connexion : `AppStatePresenceReporter`.
     public func emitAppForeground(_ foreground: Bool) {
-        appState.declare(foreground, on: socket)
+        appState.declare(foreground)
     }
 
     // MARK: - Decode Helper

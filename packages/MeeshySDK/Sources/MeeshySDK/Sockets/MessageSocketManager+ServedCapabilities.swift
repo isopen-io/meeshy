@@ -1,5 +1,4 @@
 import Foundation
-import SocketIO
 
 /// Ce que la passerelle annonce dans `authenticated`, pour CETTE connexion (`SERVER_CAPABILITIES`,
 /// `packages/shared/types/socketio-events/auth.ts`). Un jeton absent rend le chemin d'avant : passerelle plus
@@ -33,9 +32,9 @@ extension MessageSocketManager {
     /// `authenticated` : la connexion apprend ce que la passerelle sert, et redit l'état « premier plan » refusé
     /// avant l'authentification (`AppStatePresenceReporter`).
     var capabilityRoutes: [SocketInboundRoute] {
-        [.raw(.authenticated) { [served, appState, weak self] data in
+        [.raw(.authenticated) { [served, appState] data in
             served.learn(data)
-            appState.authenticated(data, on: self?.socket)
+            appState.authenticated(data)
         }]
     }
 }
