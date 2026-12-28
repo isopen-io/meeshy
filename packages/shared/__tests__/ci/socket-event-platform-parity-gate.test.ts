@@ -287,12 +287,13 @@ const ASYMETRIES: readonly {
     events: ['call:peer-reconnected', 'call:peer-reconnecting'],
   },
   {
-    absents: ['web', 'ios'],
+    absents: ['web'],
     raison:
       'un geste fait sur un AUTRE de mes appareils (baisser un lien, bloquer, débloquer), annoncé à ma seule room '
-      + '(#19366). Android périme par lui ses lectures partagées des cercles et des blocages. Le web et iOS relisent '
-      + '`GET /relations/:userId` et `GET /directory/blocks` : ils voient le geste à la lecture suivante, pas en '
-      + 'direct. Un RETARD mesuré — il sort d\'ici dans le commit qui livre son lecteur.',
+      + '(#19366). Android périme par lui ses lectures partagées des cercles et des blocages ; iOS '
+      + '(`OwnRelationGestures`) l\'écrit dans ses caches. Le web relit `GET /relations/:userId` et '
+      + '`GET /directory/blocks` : il voit le geste à la lecture suivante, pas en direct. Un RETARD mesuré — il sort '
+      + 'd\'ici dans le commit qui livre son lecteur.',
     events: ['relation:level-lowered', 'user:blocked-by-me', 'user:unblocked-by-me'],
   },
 ];
