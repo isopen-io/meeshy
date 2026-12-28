@@ -3,6 +3,7 @@ import type { Query } from '@tanstack/react-query';
 import { unwrap } from './client';
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
 import { viewedStoryIds } from './story-viewed-store';
+import { readSurface } from './surface-identity-refs';
 import { isWholeReadDue, noteWholeRead } from './whole-reads';
 
 /**
@@ -71,7 +72,7 @@ export function rereadsStoriesByDelta<T extends DeltaStory>(transport: HttpTrans
     const due = isWholeReadDue(query, reading.now, watched ? OWN_COUNTS_INTERVAL_MS : SEEN_ELSEWHERE_INTERVAL_MS);
     const since = due ? undefined : watermarkOf(held());
     if (since !== undefined) {
-      const result = await transport.request<readonly T[]>({ ...request, path: `${request.path}&updatedSince=${encodeURIComponent(since)}`, signal: context.signal });
+      const result = await readSurface<readonly T[]>({ transport }, 'feed', { ...request, path: `${request.path}&updatedSince=${encodeURIComponent(since)}`, signal: context.signal });
       if (!result.ok) unwrap(result);
       const delta = result.ok ? deltaOf(result) : null;
       if (delta !== null) return withDelta(held(), delta, reading);

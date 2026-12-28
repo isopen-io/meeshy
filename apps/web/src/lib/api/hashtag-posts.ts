@@ -7,6 +7,7 @@ import { unwrap } from './client';
 import type { DataSource } from './config';
 import { CANVAS_CAPS_HEADERS, type FeedPost } from './feed-pages';
 import type { ApiResult, HttpTransport } from './http';
+import { readSurface } from './surface-identity-refs';
 
 /**
  * **LE PORT D'UN HASHTAG** (#7032) — `GET social.posts?scope=hashtag&tag=<tag>`
@@ -66,7 +67,7 @@ export async function loadHashtagPage(
     limit: String(HASHTAG_PAGE_SIZE),
     cursor: String(cursor),
   });
-  const result = await params.transport.request<readonly FeedPost[]>({
+  const result = await readSurface<readonly FeedPost[]>(params, 'feed', {
     method: 'GET',
     path: `${socialEndpoints.posts}?${query.toString()}`,
     headers: CANVAS_CAPS_HEADERS,

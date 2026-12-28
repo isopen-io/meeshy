@@ -6,6 +6,7 @@ import type { DataSource } from './config';
 import { CANVAS_CAPS_HEADERS } from './feed-pages';
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
 import { rereadsStoriesByDelta, type DeltaStory } from './stories-delta';
+import { readSurface } from './surface-identity-refs';
 
 /**
  * **LE PORT DU RAIL DE STORIES** (#6080) — motif EXISTANT `loadConversations`
@@ -135,7 +136,7 @@ export async function loadStoryTray(
     const { withoutFixtureRemovals } = await import('./fixture-story-removals');
     return { ok: true, data: withoutFixtureRemovals([...posted, ...STORY_TRAY]) };
   }
-  return params.transport.request<readonly StoryTrayPost[]>({
+  return readSurface<readonly StoryTrayPost[]>(params, 'feed', {
     ...TRAY_REQUEST,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   });
@@ -196,7 +197,7 @@ export async function loadStatusMoods(
     }));
     return { ok: true, data: [...posted, ...STATUS_MOODS] };
   }
-  return params.transport.request<readonly StatusMoodPost[]>({
+  return readSurface<readonly StatusMoodPost[]>(params, 'feed', {
     method: 'GET',
     path: `${socialEndpoints.posts}?scope=statuses&limit=50`,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
@@ -299,7 +300,7 @@ export async function loadStoryFeed(
     const { withoutFixtureRemovals } = await import('./fixture-story-removals');
     return { ok: true, data: withoutFixtureRemovals(STORY_FEED) };
   }
-  return params.transport.request<readonly StoryFeedPost[]>({
+  return readSurface<readonly StoryFeedPost[]>(params, 'feed', {
     ...FEED_REQUEST,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   });

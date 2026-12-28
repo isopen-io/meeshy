@@ -15,6 +15,7 @@ import {
   type FeedPost,
 } from './feed-pages';
 import type { ApiResult, HttpTransport } from './http';
+import { readSurface } from './surface-identity-refs';
 
 /**
  * **LE PORT DES PUBLICATIONS ENREGISTRÉES** (#7286) —
@@ -83,7 +84,7 @@ export async function loadBookmarkedPostsPage(
   }
   const query = new URLSearchParams({ scope: 'bookmarks', limit: String(BOOKMARKS_PAGE_SIZE) });
   if (params.cursor !== undefined) query.set('cursor', params.cursor);
-  const result = await params.transport.request<readonly FeedPost[]>({
+  const result = await readSurface<readonly FeedPost[]>(params, 'feed', {
     method: 'GET',
     path: `${socialEndpoints.posts}?${query.toString()}`,
     headers: CANVAS_CAPS_HEADERS,
