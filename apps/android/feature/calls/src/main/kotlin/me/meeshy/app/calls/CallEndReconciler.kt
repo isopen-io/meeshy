@@ -71,7 +71,8 @@ class CallEndReconciler @Inject constructor(
         }
     }
 
-    private fun counted(callId: String) = synchronized(lock) { emission = emission.acknowledged(callId) }
+    /** La passerelle a pris la fin de [callId] en compte, par la socket ou par REST : elle n'est plus due. */
+    internal fun counted(callId: String) = synchronized(lock) { emission = emission.acknowledged(callId) }
 
     private fun stillOwed(callId: String): Boolean = synchronized(lock) { emission.owes(callId) }
 
