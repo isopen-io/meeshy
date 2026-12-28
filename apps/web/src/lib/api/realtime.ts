@@ -289,9 +289,9 @@ function syncConnection(): void {
    frappe) se vident dès qu'elle change (#8674, `identity-scoped-stores.ts`). */
 watchIdentityScopedStores({ session: sessionStore, outbox: outboxStore, conversations: conversationStore, typing: typingStore, engagement: engagementStore, endToEndRegime: endToEndRegimeLedger });
 /* LA SESSION SUIT LE PROFIL SERVI (#18914) — une langue, un nom ou une photo
-   changés sur un autre appareil arrivent par `GET /me`, relu à chaque
-   (re)connexion (`CATCH_UP_FAMILIES`), avec le même assemblage que
-   les gestes du profil. */
+   changés sur un autre appareil arrivent par `GET /me` — la réponse que la
+   page a déjà reçue, puis chaque relecture de reconnexion
+   (`CATCH_UP_FAMILIES`) —, avec le même assemblage que les gestes du profil. */
 followServedProfile(appProfileActionDeps());
 /* CHANGER DE LANGUE RELIT LES FILS TENUS (#26651) — une fenêtre lue sans une
    langue que le lecteur demande désormais n'en porte pas les traductions. */

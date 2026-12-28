@@ -12,6 +12,9 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { bringMessageClientId } from '@meeshy/shared/utils/bring-message';
 import { bringPhraseDepsOf } from '../../../../services/bring/bringPhrasesDeps';
 import { MessageReadStatusService } from '../../../../services/MessageReadStatusService';
+import { PrivacyPreferencesService } from '../../../../services/PrivacyPreferencesService';
+import { broadcastReadStatus } from '../../../../socketio/broadcastReadStatus';
+import { forgetOwedReceipts } from '../../../../socketio/owedReceipts';
 import { clearPrivacyPreferencesCache } from '../../../../services/preferences/privacy-cache';
 import { makeChainableIO } from '../../../helpers/chainable-io';
 import { FakePrismaStore, nextFakeObjectId } from '../../../support/fakePrismaStore';
@@ -56,13 +59,14 @@ function conversationWithABring() {
   const io = makeChainableIO();
   const log = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
   const fastify = { prisma: store.asPrismaClient(), log, socketIOHandler: { getManager: () => ({ getIO: () => io }) } };
-  return { io, deps: bringPhraseDepsOf(fastify as unknown as FastifyInstance), rung: write(RINGER.id, 1, bringMessageClientId({ bringId: BRING, direction: 'sent' })), write };
+  return { io, prisma: fastify.prisma, deps: bringPhraseDepsOf(fastify as unknown as FastifyInstance), rung: write(RINGER.id, 1, bringMessageClientId({ bringId: BRING, direction: 'sent' })), write };
 }
 
 describe('la réponse d’un Bring', () => {
   beforeEach(() => {
     (MessageReadStatusService as unknown as { recentActionCache: Map<string, number> }).recentActionCache.clear();
     clearPrivacyPreferencesCache();
+    forgetOwedReceipts();
   });
 
   it('dit à celui qui a sonné que son message est lu', async () => {
@@ -74,6 +78,26 @@ describe('la réponse d’un Bring', () => {
     expect(receipts.map(({ payload }) => payload)).toEqual([
       expect.objectContaining({ type: 'read', userId: RUNG.userId, summary: expect.objectContaining({ messageId: rung, readCount: 1 }) }),
     ]);
+  });
+
+  it('la lecture gravée tombe avant de se dire : l’accusé suivant de celui qui a répondu la dit', async () => {
+    const { io, prisma, deps, rung, write } = conversationWithABring();
+    const readBy = MessageReadStatusService.prototype.markMessagesAsRead;
+    const interrupted = jest.spyOn(MessageReadStatusService.prototype, 'markMessagesAsRead').mockImplementationOnce(async function (this: MessageReadStatusService, ...args) {
+      await readBy.apply(this, args);
+      throw new Error('base indisponible');
+    });
+    const receipts = () => io._sendsFor(SERVER_EVENTS.READ_STATUS_UPDATED).filter(({ rooms }) => rooms.includes(ROOMS.user(RINGER.userId)));
+
+    await deps.afterWrite(wrote('reply', RUNG, write(RUNG.id, 2, null)));
+    expect([interrupted.mock.calls.length, receipts()]).toEqual([1, []]);
+    interrupted.mockRestore();
+    await broadcastReadStatus(
+      { io, prisma, readStatusService: new MessageReadStatusService(prisma), privacyPreferencesService: new PrivacyPreferencesService(prisma) } as never,
+      { conversationId: CONVERSATION, participantId: RUNG.id, userId: RUNG.userId, isAnonymous: false, type: 'received', unchanged: true },
+    );
+
+    expect(receipts().map(({ payload }) => payload)).toContainEqual(expect.objectContaining({ summary: expect.objectContaining({ messageId: rung, readCount: 1 }) }));
   });
 
   it('faire sonner ne lit rien, donc ne dit rien', async () => {

@@ -20,5 +20,5 @@ export function noteOwnRead(queryClient: QueryClient, query: ReadQuery): void {
 
 export const ownReadAt = (queryClient: QueryClient, query: ReadQuery): number | undefined => reads.get(queryClient)?.get(query);
 
-/** Une connexion se ferme : ce que la page avait lu ne dit rien de ce que la suivante aura manqué. */
+/** Une connexion se coupe ou se ferme, ou le réseau revient : ce que la page avait lu ne dit rien de ce qu'elle a manqué depuis. */
 export const forgetOwnReads = (queryClient: QueryClient): void => void reads.delete(queryClient);

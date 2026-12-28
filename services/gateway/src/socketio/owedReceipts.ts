@@ -61,6 +61,16 @@ export function oweReceipt(reader: ReceiptReader, debt: ReceiptDebt, since: Date
   OWED.set(keyOf(reader), { debt, since: isOlder ? held.since : since });
 }
 
+/** Une écriture qui lève a pu graver avant de tomber : l'accusé suivant ne trouvera plus rien à graver, et la dira. */
+export async function writingReceipt<Result>(reader: ReceiptReader, since: Date, write: () => Promise<Result>): Promise<Result> {
+  try {
+    return await write();
+  } catch (error) {
+    oweReceipt(reader, 'failed', since);
+    throw error;
+  }
+}
+
 /** Pour l'isolation des tests, comme `clearPrivacyPreferencesCache`. */
 export const forgetOwedReceipts = (): void => OWED.clear();
 

@@ -116,8 +116,8 @@ export async function loadEngagementProgress(params: {
 
 /**
  * **LA PROGRESSION EN MARGE D'UN ÉCRAN** (#26652) — la barre du joueur, les alertes photo et la bannière de ma fiche.
- * `game:updated` et l'authentification du temps réel la font déjà relire ; cinq minutes couvrent ce qui bouge avec
- * l'HORLOGE (élan, série) et une socket muette. Les écrans Progression gardent la fraîcheur courte de l'application.
+ * `game:updated` et la connexion du temps réel, sauf la première quand cette page vient de la lire, la font déjà relire ;
+ * cinq minutes couvrent ce qui bouge avec l'HORLOGE (élan, série) et une socket muette. Les écrans Progression gardent la fraîcheur courte de l'application.
  */
 const ENGAGEMENT_AMBIENT_STALE_TIME = 5 * 60_000;
 

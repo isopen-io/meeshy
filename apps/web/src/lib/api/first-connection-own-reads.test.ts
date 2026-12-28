@@ -122,6 +122,7 @@ function openPage(disk = createDisk()) {
 
   const connect = () => {
     const wire = createWire();
+    const online = new Set<() => void>();
     const connection = createRealtimeConnection(
       { token: 't', sessionToken: 's' },
       {
@@ -133,7 +134,7 @@ function openPage(disk = createDisk()) {
         outbox: createOutboxStore(),
         viewerId: () => 'a'.repeat(24),
         onClearSession: () => undefined,
-        windowTarget: { addEventListener: () => undefined, removeEventListener: () => undefined },
+        windowTarget: { addEventListener: (_type, listener) => void online.add(listener), removeEventListener: (_type, listener) => void online.delete(listener) },
       },
     );
     running.push(connection.destroy);
@@ -147,6 +148,7 @@ function openPage(disk = createDisk()) {
         wire.state.connected = false;
         wire.fire('disconnect');
       },
+      networkReturns: (): void => [...online].forEach((listener) => listener()),
       close: connection.destroy,
     };
   };
@@ -275,6 +277,34 @@ describe('après une coupure, la relecture part toujours', () => {
     expect(page.language()).toBe('es');
   });
 
+  test('même coupée avant de s’être authentifiée une première fois', async () => {
+    setSystemTime(new Date(T0));
+    const page = openPage();
+    const live = page.connect();
+    await page.openScreens();
+    after(SECOND);
+    live.cut();
+    page.served.language = 'es';
+    await live.authenticate();
+    expect(page.reads).toEqual({ me: 2, engagement: 2 });
+    expect(page.language()).toBe('es');
+  });
+
+  test('et quand le réseau est tombé pendant que le temps réel s’ouvrait', async () => {
+    setSystemTime(new Date(T0));
+    const page = openPage();
+    const live = page.connect();
+    await page.openScreens();
+    network(false);
+    after(40 * SECOND);
+    page.served.language = 'es';
+    network(true);
+    live.networkReturns();
+    await live.authenticate();
+    expect(page.reads).toEqual({ me: 2, engagement: 2 });
+    expect(page.language()).toBe('es');
+  });
+
   test('et quand la connexion est refaite sous un jeton renouvelé', async () => {
     setSystemTime(new Date(T0));
     const page = openPage();
@@ -282,7 +312,6 @@ describe('après une coupure, la relecture part toujours', () => {
     await page.openScreens();
     await before.authenticate();
     after(SECOND);
-    before.cut();
     before.close();
     page.served.language = 'es';
     await page.connect().authenticate();

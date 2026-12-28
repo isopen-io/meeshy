@@ -96,6 +96,8 @@ jest.mock('../../../utils/logger', () => ({
 import { MessagingService } from '../../../services/MessagingService';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { resetParticipantLookupCache } from '../../../utils/participant-lookup-cache';
+import { broadcastReadStatus } from '../../../socketio/broadcastReadStatus';
+import { forgetOwedReceipts } from '../../../socketio/owedReceipts';
 
 describe('MessagingService — la réponse diffuse l’arriéré marqué lu (G-8, #7347)', () => {
   const testUserId = '507f1f77bcf86cd799439011';
@@ -108,6 +110,7 @@ describe('MessagingService — la réponse diffuse l’arriéré marqué lu (G-8
   beforeEach(() => {
     jest.clearAllMocks();
     resetParticipantLookupCache();
+    forgetOwedReceipts();
     global.fetch = jest.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ language: 'en' }) }) as any;
     mockHandleNewMessage.mockResolvedValue(undefined);
     mockPrisma = {
@@ -178,5 +181,38 @@ describe('MessagingService — la réponse diffuse l’arriéré marqué lu (G-8
       );
       const ids = emitted.filter((e) => e.event === 'read-status:updated').map((e) => e.payload.summary.messageId);
       expect([...new Set(ids)]).toEqual(BACKLOG);
+    });
+
+    it('la lecture gravée par la réponse tombe avant de se dire : l’accusé suivant de ce lecteur la dit (#26650)', async () => {
+      const BACKLOG = ['507f1f77bcf86cd799439201', '507f1f77bcf86cd799439202'];
+      const emitted: Array<{ event: string; payload: any }> = [];
+      const chain = (): any => ({ to: chain, except: chain, emit: (event: string, payload: any) => emitted.push({ event, payload }) });
+      const named = () => [...new Set(emitted.filter((e) => e.event === 'read-status:updated').map((e) => e.payload.summary.messageId))];
+      const deps = {
+        io: { to: chain },
+        prisma: {
+          messageStatusEntry: { findMany: async () => [...BACKLOG].reverse().map((messageId) => ({ messageId })) },
+          conversationReadCursor: { findUnique: async () => null },
+          participant: { findMany: async () => [{ id: 'peer-p', userId: 'peer-u' }] },
+        },
+        readStatusService: {
+          getLatestMessageSummary: jest.fn(),
+          measureUnreadCount: async () => ({ count: 0, complete: true }),
+          getConversationReadStatuses: async () => new Map(BACKLOG.map((id) => [id, { totalMembers: 1, receivedCount: 1, readCount: 1, readByAllAt: null }])),
+        },
+        privacyPreferencesService: { shouldShowReadReceipts: async () => true, readersWithholdingTrace: async () => new Set<string>() },
+      } as any;
+      mockPrisma.conversation.update.mockResolvedValue({});
+      mockMarkMessagesAsRead.mockRejectedValueOnce(new Error('base indisponible'));
+
+      await new MessagingService(mockPrisma as unknown as PrismaClient, mockTranslationService, undefined, () => deps)
+        .handleMessage({ conversationId: testConversationId, content: 'Hello' }, testParticipantId);
+      for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+      expect(named()).toEqual([]);
+      await broadcastReadStatus(deps, {
+        conversationId: testConversationId, participantId: testParticipantId, userId: testUserId, isAnonymous: false, type: 'received', unchanged: true,
+      });
+
+      expect(named()).toEqual(BACKLOG);
     });
 });

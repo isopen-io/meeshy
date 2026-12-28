@@ -7,7 +7,7 @@
  * Le lecteur, lui, garde le recalage de sa pastille : une lecture peut avoir été écrite sans lui être dite.
  */
 import { broadcastReadStatus } from '../../socketio/broadcastReadStatus';
-import { maySayOwed, oweReceipt, type ReceiptReader } from '../../socketio/owedReceipts';
+import { maySayOwed } from '../../socketio/owedReceipts';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import type { ReceiptContext, ReceiptType } from './receipts-contracts';
 
@@ -39,16 +39,6 @@ export type WrittenReceipt = {
  */
 const namedBy = ({ type, targeted }: Pick<WrittenReceipt, 'type' | 'targeted'>): readonly string[] | undefined =>
   type === 'received' ? undefined : targeted;
-
-/** Une écriture qui lève a pu graver avant de tomber : le renvoi ne trouvera plus rien à graver, et l'annoncera. */
-export async function writingReceipt(reader: ReceiptReader, startedAt: Date, write: () => Promise<number>): Promise<number> {
-  try {
-    return await write();
-  } catch (error) {
-    oweReceipt(reader, 'failed', startedAt);
-    throw error;
-  }
-}
 
 /**
  * Rien de figé ne veut pas dire rien de changé : relire après « marquer non lu » avance le curseur sur des messages
