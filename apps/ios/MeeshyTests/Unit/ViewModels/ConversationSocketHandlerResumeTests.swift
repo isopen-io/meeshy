@@ -114,6 +114,46 @@ final class ConversationSocketHandlerResumeTests: XCTestCase {
         XCTAssertEqual(harness.reads, 2)
     }
 
+    /// Réseau instable : le socket se coupe et revient trois fois pendant une lecture lente. Une seule relecture la suit,
+    /// partie après la dernière reconnexion ; une par reconnexion les empilerait derrière elle.
+    func test_severalReconnectionsDuringOneRead_readOnlyOnceMore() async {
+        let harness = makeHarness()
+        let gate = SocketOrderGate()
+        harness.delegate.syncMissedGate = { await gate.wait() }
+
+        harness.socket.simulateReconnect()
+        await waitUntil { harness.reads == 1 }
+        for _ in 0..<3 { harness.socket.simulateReconnect() }
+        await settle()
+        XCTAssertEqual(harness.reads, 1)
+
+        await gate.open()
+        await waitUntil { harness.journal.flushes == 2 }
+        await settle()
+
+        XCTAssertEqual(harness.reads, 2)
+        XCTAssertEqual(harness.journal.flushes, 2)
+    }
+
+    /// Le câblage de l'app, sans l'injecter : un retour que la reprise déclare non couvert atteint le fil ouvert.
+    func test_uncoveredReturnOfTheApp_reachesTheOpenThread() async {
+        let delegate = MockConversationSocketDelegate()
+        let sut = ConversationSocketHandler(
+            conversationId: conversationId,
+            currentUserId: "000000000000000000000001",
+            messageSocket: MockMessageSocket(),
+            flushPending: {}
+        )
+        sut.delegate = delegate
+        sut.armSocketSubscriptions()
+
+        ResumeCatchUp.shared.uncovered.send(())
+        await waitUntil { delegate.syncMissedCalls == 1 }
+
+        XCTAssertEqual(delegate.syncMissedCalls, 1)
+        withExtendedLifetime(sut) {}
+    }
+
     func test_socketsKeptOpenByACall_readTheThreadAtOnce() async {
         let harness = makeHarness()
 

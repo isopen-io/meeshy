@@ -15,12 +15,17 @@ extension ConversationSocketHandler {
 
     /// Une lecture partie avant que la socket ne retrouve ses salles ne couvre pas ce que la coupure a fait manquer
     /// (#26647) : une reconnexion relit toujours, sans fenêtre d'anti-rafale, et DERRIÈRE une lecture encore en vol —
-    /// lancée à côté, `ConversationCatchUpGate` la ferait rejoindre celle d'avant.
+    /// lancée à côté, `ConversationCatchUpGate` la ferait rejoindre celle d'avant. Une lecture qui attend encore son tour
+    /// partira après elle : elle la couvre. Un socket qui se coupe et revient plusieurs fois pendant une lecture lente
+    /// n'en ajoute donc qu'UNE, comme pour la liste.
     private func triggerSync() {
         lastSyncTriggerAt = Date()
+        guard !missedMessagesReadIsWaiting else { return }
+        missedMessagesReadIsWaiting = true
         let earlierRead = missedMessagesRead
         let read = Task { [weak self] in
             await earlierRead?.value
+            self?.missedMessagesReadIsWaiting = false
             await self?.delegate?.syncMissedMessages()
         }
         missedMessagesRead = read

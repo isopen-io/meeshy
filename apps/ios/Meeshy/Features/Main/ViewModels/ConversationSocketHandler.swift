@@ -506,4 +506,6 @@ final class ConversationSocketHandler {
     var lastSyncTriggerAt: Date = .distantPast
     /// La dernière lecture du rattrapage : la suivante part derrière elle.
     var missedMessagesRead: Task<Void, Never>?
+    /// Cette lecture n'est pas encore partie : elle couvrira aussi ce qui la demande d'ici là.
+    var missedMessagesReadIsWaiting = false
 }
