@@ -20,12 +20,11 @@ import { triggerMediaCaptionTranslations, writeMediaCaption, type WrittenMediaCa
 import { triggerMediaAltTranslations, writeMediaAlt, type WrittenMediaAlt } from './posts/mediaAltWrites';
 import { creditEngagedReaderView } from './posts/postViewCredit';
 import { recordEngagementBatch, recordView, type EngagementSessionInput } from './posts/postReach';
-import { anonymousPostViewerState, loadViewerViewed } from './posts/viewerViewed';
 import { recordAnonymousView } from './posts/anonymousReach';
 import { qualifiesAsReel } from '@meeshy/shared/utils/reel-composition';
 import { isPrivilegedPlatformRole } from '@meeshy/shared/utils/platform-privilege';
 import { ephemeralExpiresAt } from './posts/ephemeralPosts';
-import { isEphemeralPostType, type RepostPassage } from './posts/postVisibility';
+import { type RepostPassage } from './posts/postVisibility';
 import {
   isRepostVisibilityAllowed,
   repostVisibilityInheritsAudienceList,
@@ -41,6 +40,7 @@ import { ZMQSingleton } from './ZmqSingleton';
 import { authorSelect, mediaInclude, postInclude } from './posts/postIncludes';
 import { projectReferencesForViewer, toPostReferences } from './posts/postReferences';
 import { attachReferenceAccess } from './posts/referenceAccess';
+import { withViewerPostState } from './posts/viewerPostState';
 import { remapStoryEffectsMediaIds } from './posts/storyEffectsMediaRemap';
 import { withBackgroundMediaUrls } from './posts/storyBackgroundMediaUrl';
 import { storyEffectsWithoutCredits } from './posts/repostCreditChips';
@@ -672,63 +672,11 @@ export class PostService {
     });
     if (!visible && accessed.referenceAccess !== 'granted') return null;
 
-    // Anonymous read: no viewer-specific state to resolve.
-    if (!viewerUserId) return { ...accessed, mentions, ...anonymousPostViewerState() };
-
-    // Personal-state enrichment, identical to PostFeedService so the post
-    // detail hydrates the SAME flags as the feed and the reel viewer
-    // (single source of truth). Without these, the detail always rendered
-    // « non liké / non bookmarké / non reposté » even when the post was
-    // liked, saved or reposted (absent field → SDK decodes `?? false`).
-    //
-    // Repost simple → racine (chantier reposts cohérents & watermark, tâche
-    // 9) : `isLikedByMe`/`currentUserReactions` d'un repost `isQuote:false`
-    // reflètent l'état de l'utilisateur sur sa RACINE (`originalRepostOfId ??
-    // repostOfId`), jamais sur le repost lui-même — un repost simple n'a pas
-    // de vie sociale propre. Une citation garde son propre état. Bookmark et
-    // `isRepostedByMe` restent ceux du post AFFICHÉ, inchangés.
-    //
-    // EXCLUSION ÉPHÉMÈRE (review task-9, critique #1, miroir de
-    // `resolveRedirectTarget` dans postVisibility.ts) : quand la racine est
-    // une STORY/STATUS, ce repost porte son propre instantané et garde donc
-    // SA PROPRE vie sociale — sinon la lecture (ce flag) et l'écriture
-    // (like/unlike, désormais posés sur le repost lui-même) divergeraient :
-    // « j'ai liké mais ça s'affiche en non-liké ». `post.repostOf.type`
-    // (déjà chargé par `postInclude`) suffit : un repost simple non-citation
-    // a toujours `repostOf` renseigné, et c'est la RACINE elle-même pour la
-    // très large majorité des reposts (chaîne d'un seul niveau).
-    const repostRootIsEphemeral = post.repostOf != null && isEphemeralPostType(post.repostOf.type);
-    const reactionRootId = (!post.isQuote && post.repostOfId && !repostRootIsEphemeral)
-      ? (post.originalRepostOfId ?? post.repostOfId)
-      : post.id;
-
-    const [userReactions, viewerBookmark, viewerRepostCount, viewed] = await Promise.all([
-      this.prisma.postReaction.findMany({
-        where: { userId: viewerUserId, postId: reactionRootId },
-        select: { postId: true, emoji: true },
-      }),
-      this.prisma.postBookmark.findFirst({
-        where: { userId: viewerUserId, postId: post.id },
-        select: { postId: true },
-      }),
-      // A repost is any non-deleted post authored by the viewer whose
-      // `repostOfId` points at this post — mirrors PostFeedService.
-      this.prisma.post.count({
-        where: { authorId: viewerUserId, repostOfId: post.id, deletedAt: NOT_DELETED },
-      }),
-      loadViewerViewed(this.prisma, viewerUserId, post.id),
-    ]);
-    const currentUserReactions = userReactions.map((r) => r.emoji);
-
-    return {
-      ...accessed,
-      mentions,
-      currentUserReactions,
-      isLikedByMe: currentUserReactions.length > 0,
-      isBookmarkedByMe: viewerBookmark !== null,
-      isRepostedByMe: viewerRepostCount > 0,
-      ...viewed,
-    };
+    // L'état du lecteur vient de la fonction partagée des listes (#7408).
+    // `viewerPoints` reste à la route `GET` seule : jamais servi ici, donc
+    // jamais périmé dans une réponse d'écriture.
+    const [served] = await withViewerPostState(this.prisma, viewerUserId, [accessed], { viewerPoints: false });
+    return { ...served, mentions };
   }
 
   /**

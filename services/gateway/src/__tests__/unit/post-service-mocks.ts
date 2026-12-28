@@ -15,6 +15,9 @@ export function createMockPrisma() {
       create: jest.fn(),
       update: jest.fn(),
       count: jest.fn(),
+      // `[]` par défaut : `withViewerPostState` lit les republications du
+      // lecteur par un `findMany … { in: ids }` groupé (#7408).
+      findMany: jest.fn().mockResolvedValue([]),
     },
     postComment: {
       findFirst: jest.fn(),
@@ -45,10 +48,13 @@ export function createMockPrisma() {
       upsert: jest.fn(),
       delete: jest.fn(),
       findFirst: jest.fn(),
+      // `[]` par défaut : les favoris du lecteur se lisent par `findMany` groupé (#7408).
+      findMany: jest.fn().mockResolvedValue([]),
     },
     postView: {
       findUnique: jest.fn(),
-      findMany: jest.fn(),
+      // `[]` par défaut : les vues du lecteur se lisent par `findMany` groupé (#7408).
+      findMany: jest.fn().mockResolvedValue([]),
       create: jest.fn(),
       update: jest.fn(),
       count: jest.fn(),
