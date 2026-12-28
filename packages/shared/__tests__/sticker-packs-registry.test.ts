@@ -35,6 +35,7 @@ import {
   LEGACY_IDENTITIES_FILE,
   MEESHY_STICKER_PACKS,
   PACK_ASSETS_DIR,
+  PACK_RETAINED_FILES_FILE,
   REGISTRY_FILE,
   REPO_ROOT,
   RETAINED_FILE,
@@ -733,17 +734,74 @@ describe('une version ne change jamais : un manifeste qui change monte d’un cr
   });
 
   it('un pack qui quitte le catalogue garde sa version publiée : elle entre dans retained, depuis le registre comme depuis la base', () => {
-    const departed: StickerRegistryEntry = { slug: 'meeshy-ancien', version: 2, contract: { src: 'aaaaaaaaaaaaaaaa.json', bytes: 10, sha256: 'a'.repeat(64) } };
+    const departed: StickerRegistryEntry = {
+      slug: 'meeshy-ancien',
+      version: 2,
+      contract: { src: 'aaaaaaaaaaaaaaaa.json', bytes: 10, sha256: 'a'.repeat(64) },
+      cover: { src: 'bbbbbbbbbbbbbbbb.webp', bytes: 10, sha256: 'b'.repeat(64) },
+    };
     const fromRegistry = buildStickerPacks({ ...sources, registry: [...versioned, departed] });
     expect(fromRegistry.retained).toEqual({ ...sources.retained, 'meeshy-ancien@2': departed.contract });
+    expect(fromRegistry.retainedCovers['sticker/meeshy-ancien@2']).toEqual(['bbbbbbbbbbbbbbbb.webp']);
     expect(fromRegistry.registry.map((entry) => entry['slug'])).not.toContain('meeshy-ancien');
     const fromBase = buildStickerPacks({ ...sources, baseline: [...versioned, departed] });
     expect(fromBase.retained).toEqual({ ...sources.retained, 'meeshy-ancien@2': departed.contract });
+    expect(fromBase.retainedCovers['sticker/meeshy-ancien@2']).toEqual(['bbbbbbbbbbbbbbbb.webp']);
+  });
+
+  it('deux versions d’un pack parti qui partagent la même couverture gardent la plus haute sous retainedCovers', () => {
+    const cover = { src: 'cccccccccccccccc.webp', bytes: 10, sha256: 'c'.repeat(64) };
+    const first: StickerRegistryEntry = { slug: 'meeshy-ancien', version: 1, contract: { src: 'aaaaaaaaaaaaaaaa.json', bytes: 10, sha256: 'a'.repeat(64) }, cover };
+    const second: StickerRegistryEntry = { slug: 'meeshy-ancien', version: 2, contract: { src: 'dddddddddddddddd.json', bytes: 10, sha256: 'd'.repeat(64) }, cover };
+    const regenerated = buildStickerPacks({ ...sources, registry: [...versioned, first, second] });
+    expect(regenerated.retained['meeshy-ancien@1']).toEqual(first.contract);
+    expect(regenerated.retained['meeshy-ancien@2']).toEqual(second.contract);
+    expect(regenerated.retainedCovers['sticker/meeshy-ancien@2']).toEqual(['cccccccccccccccc.webp']);
+  });
+
+  it('un pack parti sans couverture, ou dont la couverture n’est pas une référence, n’écrit aucune clé de couverture, sans planter', () => {
+    const withoutCover: StickerRegistryEntry = { slug: 'meeshy-sans-couverture', version: 1, contract: { src: 'aaaaaaaaaaaaaaaa.json', bytes: 10, sha256: 'a'.repeat(64) } };
+    const withBadCover: StickerRegistryEntry = {
+      slug: 'meeshy-mauvaise-couverture',
+      version: 1,
+      contract: { src: 'dddddddddddddddd.json', bytes: 10, sha256: 'd'.repeat(64) },
+      cover: 'pas-une-reference',
+    };
+    const regenerated = buildStickerPacks({ ...sources, registry: [...versioned, withoutCover, withBadCover] });
+    expect(regenerated.retained['meeshy-sans-couverture@1']).toEqual(withoutCover.contract);
+    expect(regenerated.retained['meeshy-mauvaise-couverture@1']).toEqual(withBadCover.contract);
+    expect(Object.keys(regenerated.retainedCovers).filter((key) => key.startsWith('sticker/meeshy-sans-couverture@') || key.startsWith('sticker/meeshy-mauvaise-couverture@'))).toEqual([]);
   });
 
   it('la version courante passe toujours au-dessus d’une version retenue', () => {
     const regenerated = buildStickerPacks({ ...sources, retained: { 'meo-emotions@7': (entries[0] as PackIndexEntry).contract } });
     expect(regenerated.registry.find((entry) => entry['slug'] === 'meo-emotions')?.['version']).toBe(8);
+  });
+});
+
+describe('les couvertures retenues au dépôt (design/packs/retained.json)', () => {
+  const packRetained = readJson(PACK_RETAINED_FILES_FILE) as Readonly<Record<string, readonly string[]>>;
+
+  it('chaque clé sticker/* nomme un fichier présent au magasin : aucune clé morte', () => {
+    const stickerKeys = Object.keys(packRetained).filter((key) => key.startsWith('sticker/'));
+    expect(stickerKeys.length).toBeGreaterThan(0);
+    const missing = stickerKeys.flatMap((key) => packRetained[key] ?? []).filter((file) => !existsSync(join(PACK_ASSETS_DIR, file)));
+    expect(missing).toEqual([]);
+  });
+
+  it('meeshy-instants, parti, garde sa couverture sous sa plus haute version publiée, et une seule clé', () => {
+    expect(Object.keys(packRetained).filter((key) => key.startsWith('sticker/meeshy-instants@'))).toEqual(['sticker/meeshy-instants@2']);
+    expect(packRetained['sticker/meeshy-instants@2']).toEqual(['e6c0d738e2194d48.webp']);
+  });
+
+  it('la couverture de meeshy-instants reste au magasin, à la taille et à l’empreinte que son nom porte', () => {
+    const path = join(PACK_ASSETS_DIR, 'e6c0d738e2194d48.webp');
+    const bytes = existsSync(path) ? readFileSync(path) : null;
+    expect({ present: bytes !== null, bytes: bytes?.length ?? 0, sha256: bytes === null ? '' : digest(bytes).slice(0, 16) }).toEqual({
+      present: true,
+      bytes: 11140,
+      sha256: 'e6c0d738e2194d48',
+    });
   });
 });
 

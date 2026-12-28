@@ -1,6 +1,7 @@
 import { editedByThirdParty } from '@meeshy/shared/utils/message-edit-attribution';
 
 import { isAfterReadMessage } from './after-read';
+import { agentGeneratedLabel, isAgentGenerated } from './agent-generated-label';
 import { kindOf } from './message';
 import type { Delivery } from './message';
 import { forwardAttributionOf, forwardLabelOf, systemRowLabel, systemRowOf } from './message-badges';
@@ -376,6 +377,7 @@ export function composeMessageLabel({
      « modifié »/« épinglé » descendent le catalogue (93w, #20326) : FR
      byte-identique, les six autres langues portées de l'iOS déjà relu
      (`a11y.message.edited` / `a11y.message.pinned`). */
+  if (isAgentGenerated(message)) segments.push(agentGeneratedLabel(language));
   if (message.isEdited) segments.push(editedByThirdParty(message) ? translate(language, 'message.editedByModerator') : translate(language, 'message.edited.a11y'));
   if (message.pinnedAt !== undefined) segments.push(translate(language, 'message.pinned.a11y'));
   /**

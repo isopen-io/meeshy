@@ -10,6 +10,7 @@ import me.meeshy.sdk.model.sleep.SleepPersonSettingsBody
 import me.meeshy.sdk.model.sleep.SleepPersonSettingsWire
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.relation.LeveledSettings
 import org.junit.Test
 
 /** L'accord du sommeil (#18740) : versionné, optimiste, refusé sous 15 ans ; le partage par personne n'a aucun défaut. */
@@ -35,9 +36,8 @@ class SleepSettingsRepositoryTest {
             read = { NetworkResult.Success(served()) },
             grant = { body -> sent.grants += body; grant(body) },
             withdraw = { body -> sent.withdrawals += body; withdraw(body) },
-            person = { NetworkResult.Success(SleepPersonSettingsWire("u2")) },
+            person = { LeveledSettings(RelationLevel.of(level), SleepPersonSettingsWire("u2")) },
             setPerson = { id, body -> sent.shares += id to body; setPerson(id, body) },
-            level = { level },
             now = { "2026-11-30T08:00:00Z" },
         ),
     )

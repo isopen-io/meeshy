@@ -1,4 +1,3 @@
 # Dette héritée de taille (CONVENTIONS.md, règle 13) : « chemin plafond ».
 # Cliquet : un fichier listé peut rétrécir, jamais grandir. Un lot de découpage qui
 # ramène un fichier sous le plafond retire sa ligne ; on n'y AJOUTE jamais un fichier.
-feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatViewModel.kt 1204

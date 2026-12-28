@@ -8,6 +8,7 @@ import { ReachabilityBusyError } from '../../services/phoneReachability/phoneRea
 import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendError, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
+import { itemsOf, type PersonSettingsParams, type RelationBlocks } from './blocks';
 import { errorResponses, otherUserOf, relationLimiter, userIdParams } from './shared';
 
 /** Le statut servi, déclaré CHAMP PAR CHAMP : rien d'autre que ce que `CallAvailabilityState` porte ne quitte la passerelle. */
@@ -24,10 +25,13 @@ const callAvailabilityErrors = { ...errorResponses, 503: errorResponseSchema } a
  * « DISPO POUR UN APPEL » de mes liens (#18743) : le rattrapage des statuts en cours, et l'exclusion d'une
  * personne du mien (jamais verrouillée). Le direct passe par `call-availability:updated` / `:cleared`.
  */
-export function registerRelationCallAvailability(fastify: FastifyInstance): void {
+export function registerRelationCallAvailability(fastify: FastifyInstance): RelationBlocks {
   const reads = relationLimiter(fastify, 'rel:call-availability:r', 120);
   const writes = relationLimiter(fastify, 'rel:call-availability:w', 30);
   const relayOf = () => callAvailabilityRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
+  const states = ({ readerId }: { readonly readerId: string }) => callAvailabilitySnapshotFor(relayOf(), readerId);
+  const personSettings = ({ prisma, ownerId, otherId, now }: PersonSettingsParams) =>
+    readCallAvailabilityPersonSettings(prisma, { ownerId, otherId, now });
 
   fastify.get('/call-availability', {
     onRequest: [fastify.authenticate],
@@ -36,12 +40,12 @@ export function registerRelationCallAvailability(fastify: FastifyInstance): void
       description: 'Which of my links currently said they are free for a call, since when (to the minute) and until when (rounded up).',
       tags: ['relations'],
       summary: 'Call availability of my links',
-      response: { 200: envelope({ type: 'object', properties: { items: { type: 'array', items: callAvailabilityStateResponseSchema } } }), ...callAvailabilityErrors },
+      response: { 200: envelope(itemsOf(callAvailabilityStateResponseSchema)), ...callAvailabilityErrors },
       security: [{ bearerAuth: [] }],
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await callAvailabilitySnapshotFor(relayOf(), request.user!.userId));
+      return sendSuccess(reply, await states({ readerId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Call availability snapshot error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -63,7 +67,7 @@ export function registerRelationCallAvailability(fastify: FastifyInstance): void
     const otherId = otherUserOf(request, reply);
     if (!otherId) return reply;
     try {
-      return sendSuccess(reply, await readCallAvailabilityPersonSettings(fastify.prisma, { ownerId: request.user!.userId, otherId, now: new Date() }));
+      return sendSuccess(reply, await personSettings({ prisma: fastify.prisma, ownerId: request.user!.userId, otherId, now: new Date() }));
     } catch (error) {
       logError(fastify.log, 'Call availability settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -106,4 +110,9 @@ export function registerRelationCallAvailability(fastify: FastifyInstance): void
       return sendInternalError(reply, 'Erreur interne du serveur');
     }
   });
+
+  return {
+    states: { schema: itemsOf(callAvailabilityStateResponseSchema), limiter: reads, read: states },
+    personSettings: { schema: personSettingsSchema, limiter: reads, read: personSettings },
+  };
 }

@@ -28,6 +28,8 @@ import me.meeshy.sdk.friend.FriendshipCache
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.FriendRequestDirection
+import me.meeshy.sdk.model.profile.ProfileStanding
+import me.meeshy.sdk.model.profile.ProfileStandingCircle
 import me.meeshy.sdk.model.relation.CirclePerson
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.relation.RelationLink
@@ -336,6 +338,81 @@ class ProfileActionsViewModelTest {
     private fun circleLink(userId: String, level: RelationLevel, eligibleFor: RelationLevel? = null) =
         RelationLink(userId, level, level, eligibleFor = eligibleFor)
 
+    /** La fiche s'ouvre et sa face Actions se montre : c'est elle qui lit le lien entier (#26653). */
+    private fun ProfileActionsViewModel.openActionsOf(userId: String, callsAvailable: Boolean = false) {
+        bind(userId, isAnonymous = false, callsAvailable = callsAvailable)
+        openActions()
+    }
+
+    private fun standing(level: RelationLevel, blocked: Boolean = false, tools: RelationLevel = level) = ProfileStanding(
+        blockedByViewer = blocked,
+        circle = ProfileStandingCircle(toolLevel = tools, commonLevel = level, grantedByMe = level),
+    )
+
+    @Test
+    fun `la fiche servie avec son cercle ne coute aucune requete de plus (#26653)`() = runTest {
+        val circles = ProfileCirclesFake(cached = listOf(circleLink("u2", RelationLevel.FRIEND)))
+        val vm = viewModel(circles = circles)
+
+        vm.bind("u2", isAnonymous = false)
+        assertThat(vm.state.value.circle?.level).isEqualTo(RelationLevel.FRIEND)
+        vm.stand("u2", standing(RelationLevel.CLOSE))
+
+        assertThat(vm.state.value.circle?.level).isEqualTo(RelationLevel.CLOSE)
+        assertThat(vm.state.value.toolLevel).isEqualTo(RelationLevel.CLOSE)
+        assertThat(circles.reads).isEmpty()
+        coVerify(exactly = 0) { blockRepository.listBlocked() }
+    }
+
+    @Test
+    fun `la face Actions lit le lien entier et ma demande, une fois`() = runTest {
+        val circles = ProfileCirclesFake(sent = listOf(FriendRequest(id = "r1", senderId = "me", receiverId = "u2", status = "pending", targetLevel = "CLOSE")))
+        circles.gate = RelationRaiseGate(link = circleLink("u2", RelationLevel.FRIEND, RelationLevel.CLOSE))
+        val vm = viewModel(circles = circles)
+        vm.bind("u2", isAnonymous = false)
+        vm.stand("u2", standing(RelationLevel.FRIEND))
+
+        vm.openActions()
+        vm.openActions()
+
+        assertThat(circles.reads).containsExactly("sent", "gate")
+        assertThat(vm.state.value.circle?.link?.eligibleFor).isEqualTo(RelationLevel.CLOSE)
+        assertThat(vm.state.value.circle?.pending).isEqualTo(RelationLevel.CLOSE)
+    }
+
+    @Test
+    fun `une passerelle qui ne sert ni blocage ni cercle garde les lectures d'avant`() = runTest {
+        val circles = ProfileCirclesFake(served = NetworkResult.Success(listOf(circleLink("u2", RelationLevel.CLOSE))))
+        val vm = viewModel(circles = circles)
+        vm.bind("u2", isAnonymous = false)
+
+        vm.stand("u2", ProfileStanding())
+
+        assertThat(vm.state.value.circle?.level).isEqualTo(RelationLevel.CLOSE)
+        coVerify(exactly = 1) { blockRepository.listBlocked() }
+    }
+
+    @Test
+    fun `une personne que j'ai bloquee depuis un autre appareil se montre bloquee`() = runTest {
+        val vm = viewModel()
+        vm.bind("u2", isAnonymous = false)
+
+        vm.stand("u2", standing(RelationLevel.PUBLIC, blocked = true))
+
+        assertThat(vm.state.value.plan!!.layout).isEqualTo(ProfileLayout.BLOCKED_BY_ME)
+        assertThat(vm.state.value.circle).isNull()
+    }
+
+    @Test
+    fun `la fiche d'une autre personne ne touche pas celle que je regarde`() = runTest {
+        val vm = viewModel()
+        vm.bind("u2", isAnonymous = false)
+
+        vm.stand("u3", standing(RelationLevel.BLOOD))
+
+        assertThat(vm.state.value.circle).isNull()
+    }
+
     @Test
     fun `le profil montre le niveau commun servi a l'appelant, cache d'abord`() = runTest {
         val circles = ProfileCirclesFake(
@@ -344,7 +421,7 @@ class ProfileActionsViewModelTest {
         )
         val vm = viewModel(circles = circles)
 
-        vm.bind("u2", isAnonymous = false)
+        vm.openActionsOf("u2")
 
         assertThat(vm.state.value.circle?.level).isEqualTo(RelationLevel.CLOSE)
     }
@@ -352,7 +429,7 @@ class ProfileActionsViewModelTest {
     @Test
     fun `sans lien servi la fiche garde son badge d'avant, et une panne garde le cache`() = runTest {
         val none = viewModel(circles = ProfileCirclesFake(served = NetworkResult.Success(listOf(circleLink("x", RelationLevel.BLOOD)))))
-        none.bind("u2", isAnonymous = false)
+        none.openActionsOf("u2")
         assertThat(none.state.value.circle).isNull()
 
         val offline = viewModel(
@@ -361,7 +438,7 @@ class ProfileActionsViewModelTest {
                 served = NetworkResult.Failure(ApiError("offline", code = "NETWORK")),
             ),
         )
-        offline.bind("u2", isAnonymous = false)
+        offline.openActionsOf("u2")
         assertThat(offline.state.value.circle?.level).isEqualTo(RelationLevel.FRIEND)
     }
 
@@ -370,7 +447,7 @@ class ProfileActionsViewModelTest {
         val circles = ProfileCirclesFake(served = NetworkResult.Success(listOf(circleLink("u2", RelationLevel.FRIEND, RelationLevel.CLOSE))))
         val vm = viewModel(circles = circles)
         val seen = events(vm)
-        vm.bind("u2", isAnonymous = false)
+        vm.openActionsOf("u2")
 
         vm.requestRaise()
 
@@ -385,7 +462,7 @@ class ProfileActionsViewModelTest {
     fun `un cran verrouille ne se demande pas`() = runTest {
         val circles = ProfileCirclesFake(served = NetworkResult.Success(listOf(circleLink("u2", RelationLevel.FRIEND))))
         val vm = viewModel(circles = circles)
-        vm.bind("u2", isAnonymous = false)
+        vm.openActionsOf("u2")
 
         vm.requestRaise()
 
@@ -400,7 +477,7 @@ class ProfileActionsViewModelTest {
         val reply = CompletableDeferred<NetworkResult<RelationLink>>()
         circles.lowerReply = reply
         val vm = viewModel(circles = circles)
-        vm.bind("u2", isAnonymous = false)
+        vm.openActionsOf("u2")
 
         vm.lowerCircle()
 
@@ -414,7 +491,7 @@ class ProfileActionsViewModelTest {
     fun `a Connaissance le bouton annule le lien et le cercle quitte la fiche`() = runTest {
         val circles = ProfileCirclesFake(served = NetworkResult.Success(listOf(circleLink("u2", RelationLevel.ACQUAINTANCE))))
         val vm = viewModel(circles = circles)
-        vm.bind("u2", isAnonymous = false)
+        vm.openActionsOf("u2")
 
         vm.lowerCircle()
 
@@ -428,7 +505,7 @@ class ProfileActionsViewModelTest {
         circles.lowerReply = CompletableDeferred(NetworkResult.Failure(ApiError("refused", code = "RELATION_NOT_A_DROP")))
         val vm = viewModel(circles = circles)
         val seen = events(vm)
-        vm.bind("u2", isAnonymous = false)
+        vm.openActionsOf("u2")
 
         vm.lowerCircle()
 
@@ -442,7 +519,7 @@ class ProfileActionsViewModelTest {
         circles.gate = RelationRaiseGate(accessLevel = RelationLevel.BLOOD)
         val vm = viewModel(circles = circles)
 
-        vm.bind("u2", isAnonymous = false)
+        vm.openActionsOf("u2")
 
         assertThat(vm.state.value.circle).isNull()
         assertThat(vm.state.value.receptionsOnProfile)
@@ -453,13 +530,13 @@ class ProfileActionsViewModelTest {
     fun `sans niveau d'outils servi, ou quand le lien ouvre deja tout, aucun blocage n'est propose sur la fiche`() = runTest {
         val bare = ProfileCirclesFake()
         val vmBare = viewModel(circles = bare)
-        vmBare.bind("u2", isAnonymous = false)
+        vmBare.openActionsOf("u2")
         assertThat(vmBare.state.value.receptionsOnProfile).isEmpty()
 
         val linked = ProfileCirclesFake(served = NetworkResult.Success(listOf(circleLink("u2", RelationLevel.CLOSE))))
         linked.gate = RelationRaiseGate(accessLevel = RelationLevel.BLOOD)
         val vmLinked = viewModel(circles = linked)
-        vmLinked.bind("u2", isAnonymous = false)
+        vmLinked.openActionsOf("u2")
         assertThat(vmLinked.state.value.circle?.level).isEqualTo(RelationLevel.CLOSE)
         assertThat(vmLinked.state.value.receptionsOnProfile).isEmpty()
     }
@@ -470,7 +547,7 @@ class ProfileActionsViewModelTest {
         circles.gate = RelationRaiseGate(accessLevel = RelationLevel.BLOOD)
         val vm = viewModel(circles = circles)
 
-        vm.bind("u2", isAnonymous = false)
+        vm.openActionsOf("u2")
 
         assertThat(vm.state.value.circle?.level).isEqualTo(RelationLevel.FRIEND)
         assertThat(vm.state.value.receptionsOnProfile)
@@ -484,7 +561,7 @@ class ProfileActionsViewModelTest {
         val reply = CompletableDeferred<NetworkResult<RelationLink>>()
         circles.lowerReply = reply
         val vm = viewModel(circles = circles)
-        vm.bind("u2", isAnonymous = false)
+        vm.openActionsOf("u2")
 
         vm.lowerCircle()
 
@@ -501,7 +578,7 @@ class ProfileActionsViewModelTest {
         val circles = ProfileCirclesFake(served = NetworkResult.Success(listOf(circleLink("u2", RelationLevel.ACQUAINTANCE))))
         circles.gate = RelationRaiseGate(accessLevel = RelationLevel.BLOOD)
         val vm = viewModel(circles = circles)
-        vm.bind("u2", isAnonymous = false)
+        vm.openActionsOf("u2")
 
         vm.lowerCircle()
 
@@ -517,7 +594,7 @@ class ProfileActionsViewModelTest {
         val reply = CompletableDeferred<NetworkResult<RelationLink>>()
         circles.lowerReply = reply
         val vm = viewModel(circles = circles)
-        vm.bind("u2", isAnonymous = false)
+        vm.openActionsOf("u2")
 
         vm.lowerCircle()
 
@@ -535,10 +612,10 @@ class ProfileActionsViewModelTest {
         val circles = ProfileCirclesFake()
         circles.gate = RelationRaiseGate(accessLevel = RelationLevel.BLOOD)
         val vm = viewModel(circles = circles)
-        vm.bind("u2", isAnonymous = false)
+        vm.openActionsOf("u2")
 
         circles.gate = null
-        vm.bind("u2", isAnonymous = false, callsAvailable = true)
+        vm.openActionsOf("u2", callsAvailable = true)
 
         assertThat(vm.state.value.toolLevel).isEqualTo(RelationLevel.BLOOD)
         assertThat(vm.state.value.receptionsOnProfile)
@@ -551,7 +628,7 @@ class ProfileActionsViewModelTest {
         circles.gate = RelationRaiseGate(accessLevel = RelationLevel.BLOOD)
         circles.lowerReply = CompletableDeferred(NetworkResult.Failure(ApiError("refused")))
         val vm = viewModel(circles = circles)
-        vm.bind("u2", isAnonymous = false)
+        vm.openActionsOf("u2")
 
         vm.lowerCircle()
 
@@ -565,7 +642,7 @@ class ProfileActionsViewModelTest {
         val circles = ProfileCirclesFake(served = NetworkResult.Success(listOf(circleLink("u2", RelationLevel.FRIEND, RelationLevel.CLOSE))))
         circles.gate = RelationRaiseGate(raiseBlockedUntil = "2999-01-01T00:00:00Z")
         val vm = viewModel(circles = circles)
-        vm.bind("u2", isAnonymous = false)
+        vm.openActionsOf("u2")
 
         assertThat(vm.state.value.circle?.offeredRaise).isNull()
         vm.requestRaise()
@@ -582,10 +659,18 @@ internal class ProfileCirclesFake(
     val raises = mutableListOf<Pair<String, RelationLevel>>()
     override val exhausted = MutableSharedFlow<String>(extraBufferCapacity = 8)
     override suspend fun cachedLinks(): List<RelationLink>? = cached
-    override suspend fun refreshLinks(): NetworkResult<List<RelationLink>> = served
+
+    /** Ce qui est parti à la passerelle, dans l'ordre. */
+    val reads = mutableListOf<String>()
+    override suspend fun refreshLinks(): NetworkResult<List<RelationLink>> {
+        reads += "links"
+        return served
+    }
     override suspend fun config(): RelationsConfig? = null
-    override suspend fun pendingRequests(direction: FriendRequestDirection): List<FriendRequest>? =
-        if (direction == FriendRequestDirection.Sent) sent else emptyList()
+    override suspend fun pendingRequests(direction: FriendRequestDirection): List<FriendRequest>? {
+        reads += direction.wire
+        return if (direction == FriendRequestDirection.Sent) sent else emptyList()
+    }
     override suspend fun enqueueRaise(userId: String, target: RelationLevel): String? {
         raises += userId to target
         return "cmid-raise"
@@ -607,5 +692,8 @@ internal class ProfileCirclesFake(
         lowers += userId to level
         return lowerReply?.await() ?: NetworkResult.Success(RelationLink(userId, level, level))
     }
-    override suspend fun raiseGate(userId: String): RelationRaiseGate? = gate
+    override suspend fun raiseGate(userId: String): RelationRaiseGate? {
+        reads += "gate"
+        return gate
+    }
 }

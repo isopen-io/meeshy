@@ -10,6 +10,8 @@ import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendError, sendInternalError, sendSuccess } from '../../utils/response';
 import { errorResponses, relationLimiter } from '../relations/shared';
+import { oncePerServer } from '../../utils/aggregate-blocks';
+import type { DeviceSettingsBlock } from './device-settings-block';
 
 const envelope = (data: Record<string, unknown>) => ({ type: 'object', properties: { success: { type: 'boolean' }, data } }) as const;
 const sessionIdOfRequest = (request: FastifyRequest): string | null => (request as UnifiedAuthRequest).authContext?.sessionId ?? null;
@@ -23,6 +25,13 @@ const REFUSAL = {
 
 const busy = (error: unknown): boolean => error instanceof ReachabilityBusyError;
 
+/** Ce que `GET /me/device/motion/settings` sert, tel que `GET /me/device/settings` le réunit (#26646). */
+export const motionSettingsBlock = oncePerServer((fastify): DeviceSettingsBlock => ({
+  schema: emitterSettingsSchema,
+  limiter: relationLimiter(fastify, 'me:motion:s', 30),
+  read: ({ prisma, userId }) => readMotionEmitterSettings(prisma, userId),
+}));
+
 /**
  * LE MODE DE DÉPLACEMENT côté ÉMETTEUR (#18742, TEL-06) : le rapport du téléphone suivi (un mode et son
  * début — rien d'autre, jamais une position) et la coupure globale. Un autre appareil, ou une collecte
@@ -31,7 +40,8 @@ const busy = (error: unknown): boolean => error instanceof ReachabilityBusyError
  */
 export default async function deviceMotionMeRoutes(fastify: FastifyInstance): Promise<void> {
   const reports = relationLimiter(fastify, 'me:motion:r', 30);
-  const settingsLimiter = relationLimiter(fastify, 'me:motion:s', 30);
+  const served = motionSettingsBlock(fastify);
+  const settingsLimiter = served.limiter;
   const relayOf = () => motionRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
 
   fastify.post('/device/motion', {
@@ -70,7 +80,7 @@ export default async function deviceMotionMeRoutes(fastify: FastifyInstance): Pr
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await readMotionEmitterSettings(fastify.prisma, request.user!.userId));
+      return sendSuccess(reply, await served.read({ prisma: fastify.prisma, userId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Motion settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

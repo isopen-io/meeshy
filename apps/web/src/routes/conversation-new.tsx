@@ -11,7 +11,7 @@ import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { MeeshyToggleRow } from '@/components/kit/meeshy-toggle-row';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoHintButton, InfoHintText, useInfoHint } from '@/components/info-hint';
-import { createDirectConversation, createGroupConversation, CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
+import { createDirectConversation, createGroupConversation, relistConversations } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import { flattenFriendRequests, friendRequestsQueryOptions, type PersonSummary } from '@/lib/api/friend-requests';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -191,7 +191,7 @@ export default function ConversationNewScreen() {
         return;
       }
       setCreationFailure(null);
-      void queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
+      relistConversations(queryClient);
       navigate(href('thread', { conversation: outcome.conversationId }));
     },
     onError: () => {
@@ -211,7 +211,7 @@ export default function ConversationNewScreen() {
       if (outcome.kind === 'open') {
         setGroupField(null);
         setGroupMessage(null);
-        void queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
+        relistConversations(queryClient);
         navigate(href('thread', { conversation: outcome.conversationId }));
         return;
       }

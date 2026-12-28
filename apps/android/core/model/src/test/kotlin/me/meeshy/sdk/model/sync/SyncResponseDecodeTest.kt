@@ -43,4 +43,29 @@ class SyncResponseDecodeTest {
         assertThat(response.conversations!!.rows).isEmpty()
         assertThat(response.conversations!!.truncated).isFalse()
     }
+
+    /** #26660 — `row: "list"` dit que la passerelle a servi la ligne de `GET /conversations` ; sans ce mot, la ligne est maigre. */
+    @Test
+    fun `une page annoncee list se lit en lignes riches, sinon en lignes maigres`() {
+        val row = """{"id":"c1","type":"group","unreadCount":4,"lastMessage":{"id":"m1","content":"Bonjour"}}"""
+        val rich = json.decodeFromString<SyncResponse>("""{"collections":{"conversations":{"row":"list","modified":[$row]}}}""").conversations!!
+        val thin = json.decodeFromString<SyncResponse>("""{"collections":{"conversations":{"modified":[$row]}}}""").conversations!!
+
+        assertThat(rich.listed.single().lastMessage?.content).isEqualTo("Bonjour")
+        assertThat(rich.listed.single().unreadCount).isEqualTo(4)
+        assertThat(rich.rows).isEmpty()
+        assertThat(thin.rows.single().id).isEqualTo("c1")
+        assertThat(thin.listed).isEmpty()
+    }
+
+    @Test
+    fun `une page riche garde ses disparitions et son curseur`() {
+        val page = json.decodeFromString<SyncResponse>(
+            """{"collections":{"conversations":{"row":"list","deleted":[{"id":"c3"}],"truncated":true,"nextCursor":"abc"}}}""",
+        ).conversations!!
+
+        assertThat(page.deleted.single().id).isEqualTo("c3")
+        assertThat(page.truncated).isTrue()
+        assertThat(page.nextCursor).isEqualTo("abc")
+    }
 }

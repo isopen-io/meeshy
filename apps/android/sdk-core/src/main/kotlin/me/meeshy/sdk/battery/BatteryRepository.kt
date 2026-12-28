@@ -32,15 +32,16 @@ import me.meeshy.sdk.model.battery.BatteryAnnouncement
 import me.meeshy.sdk.model.battery.BatteryEvent
 import me.meeshy.sdk.model.battery.BatteryRoster
 import me.meeshy.sdk.model.battery.BatteryRosterSnapshot
+import me.meeshy.sdk.model.battery.BatterySnapshotWire
 import me.meeshy.sdk.model.battery.BatteryState
+import me.meeshy.sdk.model.relation.RelativeStateKind
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.BatteryApi
 import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.RelativeStatesReader
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.BatterySocketEventsManager
-import me.meeshy.sdk.socket.SocketConnectionState
-import me.meeshy.sdk.socket.SocketManager
 
 /** Une annonce à faire défiler dans la SyncPill : la passerelle ne l'envoie que si mon canal pour ce palier est `socket`. */
 data class BatteryNotice(val userId: String, val announcement: BatteryAnnouncement)
@@ -136,15 +137,15 @@ class BatteryRepository internal constructor(
         @ApplicationContext context: Context,
         api: BatteryApi,
         sockets: BatterySocketEventsManager,
-        socketManager: SocketManager,
+        states: RelativeStatesReader,
         sessionRepository: SessionRepository,
         json: Json,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : this(
         BatterySources(
             events = sockets.events,
-            connected = socketManager.connectionState.map { it == SocketConnectionState.CONNECTED },
-            snapshot = { (apiCall { api.snapshot() } as? NetworkResult.Success)?.data?.served(json) },
+            connected = states.catchUps(RelativeStateKind.BATTERY),
+            snapshot = { states.read(RelativeStateKind.BATTERY, BatterySnapshotWire.serializer()) { api.snapshot() }?.served(json) },
             fetch = { userId ->
                 when (val result = apiCall { api.stateOf(userId) }) {
                     is NetworkResult.Success -> BatteryFetch.Served(result.data.state?.served())

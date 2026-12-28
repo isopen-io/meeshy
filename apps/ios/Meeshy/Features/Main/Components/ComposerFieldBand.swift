@@ -6,7 +6,7 @@ import MeeshyUI
 /// `docs/product/barre-de-saisie-vue-finale.md`, #22692). Elle vit à l'emplacement où l'éphémère montrait ses
 /// options, au-dessus de la rangée d'outils, et UNE chose l'occupe à la fois :
 /// les mentions, puis le détail d'une protection qui vient d'être armée, puis
-/// les emojis tirés du texte. La baguette n'y ouvre plus son menu : c'est le
+/// l'offre de tout traduire (#26427), puis les emojis tirés du texte. La baguette n'y ouvre plus son menu : c'est le
 /// menu système, comme la langue (#24546). Le
 /// panneau du (+) ouvert la ferme, et une prise vocale aussi : la bande du
 /// vocal prend alors sa place (`ComposerVoiceBand`, #24360).
@@ -14,6 +14,7 @@ nonisolated enum ComposerFieldBandOccupant: Equatable {
     case mentions
     case toolOptions
     case protectionNotice
+    case translationOffer(ConversationTranslationOffer)
     case textEmojis([String])
     case empty
 
@@ -28,13 +29,14 @@ nonisolated enum ComposerFieldBandOccupant: Equatable {
     /// tapé) — au repos, 44 pt d'emojis couvriraient l'image qu'on regarde.
     static func resolve(recording: Bool, panelOpen: Bool, optionsOpen: Bool = false, mentionsOpen: Bool,
                         mentionTyped: Bool = false,
-                        noticeShowing: Bool, textEmojis: [String],
+                        noticeShowing: Bool, translationOffer: ConversationTranslationOffer = .none, textEmojis: [String],
                         emojisAtRest: Bool = true, engaged: Bool = true) -> ComposerFieldBandOccupant {
         if recording || panelOpen { return .empty }
         if mentionsOpen { return .mentions }
         if mentionTyped { return .empty }
         if optionsOpen { return .toolOptions }
         if noticeShowing { return .protectionNotice }
+        if translationOffer != .none { return .translationOffer(translationOffer) }
         guard emojisAtRest || engaged else { return .empty }
         if !textEmojis.isEmpty { return .textEmojis(textEmojis) }
         return .empty
@@ -99,32 +101,37 @@ struct ComposerFieldBand<Options: View>: View {
     @ViewBuilder let options: Options
 
     @State private var notice: ComposerProtectionNotice?
+    @Environment(\.composerTranslationVisit) private var translationVisit
 
     /// « Réduire les animations » ET l'économie d'énergie réduisent l'entrée à
     /// un fondu, sans mouvement (lois 9 et 12).
     private var still: Bool { reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled }
 
     var body: some View {
-        Group {
+        ComposerTranslationAwareFieldBand(visit: translationVisit ?? .idle, text: text, railOpen: railOpen) { offer in
             if let mentions {
-                ComposerMentionAwareFieldBand(controller: mentions.controller, band: content)
+                ComposerMentionAwareFieldBand(controller: mentions.controller) { mentionsOpen, memberIds in
+                    content(offer: offer, mentionsOpen: mentionsOpen, memberIds: memberIds)
+                }
             } else {
-                content(mentionsOpen: false, memberIds: [])
+                content(offer: offer, mentionsOpen: false, memberIds: [])
             }
         }
         .modifier(ComposerProtectionNoticeTimer(armed: armed, reduceMotion: still, notice: $notice))
     }
 
-    private func content(mentionsOpen: Bool, memberIds: Set<String>) -> ComposerFieldBandContent<Options> {
+    private func content(
+        offer: ConversationTranslationOffer, mentionsOpen: Bool, memberIds: Set<String>
+    ) -> ComposerFieldBandContent<Options> {
         let emojis = ComposerTextEmojis.band(reading: reading, railOpen: railOpen || keyboard.isEmojiKeyboard, recents: fallbackEmojis,
                                              defaults: ComposerTextEmojis.everyday)
         return ComposerFieldBandContent(
             occupant: .resolve(recording: recording, panelOpen: panelOpen, optionsOpen: optionsOpen, mentionsOpen: mentionsOpen,
                                mentionTyped: ComposerMentionQuery.trailingHandle(in: text) != nil,
-                               noticeShowing: notice != nil, textEmojis: emojis,
+                               noticeShowing: notice != nil, translationOffer: offer, textEmojis: emojis,
                                emojisAtRest: emojisAtRest, engaged: engaged),
             notice: notice, effectTint: effectTint, still: still, mentions: mentions, memberIds: memberIds,
-            onMoreEmojis: onMoreEmojis, onInsertEmoji: onInsertEmoji, options: options)
+            onMoreEmojis: onMoreEmojis, onInsertEmoji: onInsertEmoji, translationVisit: translationVisit, options: options)
     }
 }
 
@@ -139,6 +146,7 @@ struct ComposerFieldBandContent<Options: View>: View {
     let memberIds: Set<String>
     let onMoreEmojis: (() -> Void)?
     let onInsertEmoji: (String) -> Void
+    let translationVisit: ConversationTranslationVisit?
     let options: Options
 
     private var transition: AnyTransition {
@@ -159,6 +167,10 @@ struct ComposerFieldBandContent<Options: View>: View {
                 options.transition(transition)
             case .protectionNotice:
                 if let notice { ComposerProtectionNoticeChip(notice: notice, effectTint: effectTint).id(notice).transition(transition) }
+            case .translationOffer(let offer):
+                if let translationVisit {
+                    ComposerTranslationOfferBand(offer: offer, tint: effectTint, visit: translationVisit).transition(transition)
+                }
             case .textEmojis(let emojis):
                 emojiRow(emojis).padding(.top, MeeshySpacing.xs).transition(transition)
             case .empty:

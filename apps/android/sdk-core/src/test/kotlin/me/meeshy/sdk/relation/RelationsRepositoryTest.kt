@@ -8,6 +8,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import java.io.IOException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.sdk.cache.KeyedJsonCache
@@ -22,6 +24,7 @@ import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.PublicProfile
 import me.meeshy.sdk.model.relation.CirclePerson
 import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.sdk.model.relation.RelationLinkIdentityWire
 import me.meeshy.sdk.model.relation.RelationLinkWire
 import me.meeshy.sdk.model.relation.RelationProgressWire
 import me.meeshy.sdk.model.relation.RelationRitualPhase
@@ -32,6 +35,8 @@ import me.meeshy.sdk.net.api.RelationsApi
 import me.meeshy.sdk.model.relation.RelationRaiseGate
 import me.meeshy.sdk.outbox.OutboxRepository
 import me.meeshy.sdk.user.UserRepository
+import me.meeshy.sdk.notModifiedResponse
+import me.meeshy.sdk.servedResponse
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -49,6 +54,7 @@ class RelationsRepositoryTest {
     private val users = mockk<UserRepository>()
     private val outbox = mockk<OutboxRepository>(relaxed = true)
     private var flushes = 0
+    private var nowMillis = 1_000L
 
     @Before fun setUp() { db = inMemoryDatabase() }
 
@@ -63,6 +69,8 @@ class RelationsRepositoryTest {
         outbox = outbox,
         users = users,
         flush = { flushes++ },
+        viewerId = { "me" },
+        now = { nowMillis },
     )
 
     private val friendLink = RelationLinkWire(
@@ -74,7 +82,7 @@ class RelationsRepositoryTest {
 
     @Test
     fun `a froid rien n'est peint, puis les liens servis reviennent du disque sans reseau`() = runTest {
-        coEvery { api.links() } returns ApiResponse(success = true, data = listOf(friendLink))
+        coEvery { api.links(any(), any()) } returns servedResponse(listOf(friendLink))
         val repository = repository()
 
         assertThat(repository.cachedLinks()).isNull()
@@ -86,13 +94,75 @@ class RelationsRepositoryTest {
 
     @Test
     fun `une panne garde les derniers liens connus`() = runTest {
-        coEvery { api.links() } returnsMany listOf(ApiResponse(success = true, data = listOf(friendLink)))
+        coEvery { api.links(any(), any()) } returns servedResponse(listOf(friendLink))
         val repository = repository()
         repository.refreshLinks()
-        coEvery { api.links() } throws IOException("offline")
+        coEvery { api.links(any(), any()) } throws IOException("offline")
+        repository.linksChanged()
 
         assertThat(repository.refreshLinks()).isInstanceOf(NetworkResult.Failure::class.java)
         assertThat(repository.cachedLinks()?.map { it.userId }).containsExactly("u1")
+    }
+
+    @Test
+    fun `des ecrans qui s'ouvrent ensemble ne lisent les liens qu'une fois (#26653)`() = runTest {
+        coEvery { api.links(any(), any()) } returns servedResponse(listOf(friendLink))
+        val repository = repository()
+
+        List(4) { async { repository.refreshLinks() } }.awaitAll()
+        nowMillis += 5_000
+        repository.refreshLinks()
+
+        coVerify(exactly = 1) { api.links(any(), any()) }
+    }
+
+    @Test
+    fun `la relecture rejoue le validateur, et un 304 rend les liens gardes`() = runTest {
+        coEvery { api.links(null, "identity") } returns servedResponse(listOf(friendLink), etag = "\"v1\"")
+        coEvery { api.links("\"v1\"", "identity") } returns notModifiedResponse()
+        val repository = repository()
+        val first = repository.refreshLinks()
+        nowMillis += 60_000
+
+        assertThat(repository.refreshLinks()).isEqualTo(first)
+        coVerify(exactly = 1) { api.links("\"v1\"", "identity") }
+        assertThat(repository.cachedLinks()?.map { it.userId }).containsExactly("u1")
+    }
+
+    @Test
+    fun `un lien qui vient de changer se relit sans attendre`() = runTest {
+        coEvery { api.links(any(), any()) } returnsMany
+            listOf(servedResponse(listOf(friendLink)), servedResponse(listOf(friendLink.copy(effectiveLevel = "CLOSE"))))
+        val repository = repository()
+        repository.refreshLinks()
+        repository.linksChanged()
+
+        val served = (repository.refreshLinks() as NetworkResult.Success).data
+
+        assertThat(served.single().effectiveLevel).isEqualTo(RelationLevel.CLOSE)
+    }
+
+    @Test
+    fun `les noms servis avec les liens evitent une fiche par personne`() = runTest {
+        val identity = RelationLinkIdentityWire(
+            username = "awa",
+            displayName = "Awa",
+            avatar = "https://cdn/a.jpg",
+            avatarRing = buildJsonObject { put("pack", "rings"); put("item", "aurora") },
+        )
+        coEvery { api.links(any(), any()) } returns servedResponse(listOf(friendLink.copy(identity = identity), friendLink.copy(userId = "u2")))
+        coEvery { friendList.cachedSnapshot() } returns emptyList()
+        coEvery { users.getPublicProfile("u2", emptySet()) } returns
+            NetworkResult.Success(PublicProfile(user = MeeshyUser(id = "u2", username = "paul")))
+        val repository = repository()
+        repository.refreshLinks()
+
+        val people = repository.people(listOf("u1", "u2"))
+
+        assertThat(people.getValue("u1"))
+            .isEqualTo(CirclePerson("u1", "Awa", "awa", "https://cdn/a.jpg", ServedProfileDecorItem(pack = "rings", item = "aurora")))
+        assertThat(people.getValue("u2").username).isEqualTo("paul")
+        coVerify(exactly = 0) { users.getPublicProfile("u1", any()) }
     }
 
     @Test
@@ -143,7 +213,7 @@ class RelationsRepositoryTest {
     @Test
     fun `retrograder poste le cran vise et reecrit le lien en cache`() = runTest {
         val close = friendLink.copy(userId = "u1", effectiveLevel = "CLOSE", grantedByMe = "CLOSE")
-        coEvery { api.links() } returns ApiResponse(success = true, data = listOf(close, friendLink.copy(userId = "u2")))
+        coEvery { api.links(any(), any()) } returns servedResponse(listOf(close, friendLink.copy(userId = "u2")))
         coEvery { api.lower("u1", RelationLowerBody("FRIEND")) } returns ApiResponse(success = true, data = friendLink)
         val repository = repository()
         repository.refreshLinks()
@@ -157,7 +227,7 @@ class RelationsRepositoryTest {
 
     @Test
     fun `annuler le lien retire la personne du cache des cercles et de l'amitie`() = runTest {
-        coEvery { api.links() } returns ApiResponse(success = true, data = listOf(friendLink))
+        coEvery { api.links(any(), any()) } returns servedResponse(listOf(friendLink))
         coEvery { api.lower("u1", RelationLowerBody("PUBLIC")) } returns
             ApiResponse(success = true, data = friendLink.copy(effectiveLevel = "PUBLIC", grantedByMe = "PUBLIC"))
         val friendship = FriendshipCache().apply { didAcceptRequest("u1") }
@@ -172,7 +242,7 @@ class RelationsRepositoryTest {
 
     @Test
     fun `un refus de la passerelle remonte type et laisse le cache intact`() = runTest {
-        coEvery { api.links() } returns ApiResponse(success = true, data = listOf(friendLink))
+        coEvery { api.links(any(), any()) } returns servedResponse(listOf(friendLink))
         coEvery { api.lower("u1", any()) } returns
             ApiResponse(success = false, error = "Une montée se demande", code = "RELATION_NOT_A_DROP")
         val repository = repository()

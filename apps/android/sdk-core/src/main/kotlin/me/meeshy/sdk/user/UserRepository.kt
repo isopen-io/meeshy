@@ -1,5 +1,6 @@
 package me.meeshy.sdk.user
 
+import me.meeshy.sdk.cache.HeldAnswer
 import me.meeshy.sdk.model.AccountDeletionStatus
 import me.meeshy.sdk.model.Achievement
 import me.meeshy.sdk.model.ChangeEmailRequest
@@ -48,6 +49,10 @@ class UserRepository @Inject constructor(
     private val sessionRepository: SessionRepository,
     private val outboxRepository: OutboxRepository,
 ) {
+    private val myStats = HeldAnswer<UserStats>(owner = { sessionRepository.currentUserId })
+    private val servedStats = ServedStats(viewer = { sessionRepository.currentUserId }, nowMillis = System::currentTimeMillis)
+    private val myTimeline = HeldAnswer<List<TimelinePoint>>(owner = { sessionRepository.currentUserId })
+
     suspend fun searchUsers(
         query: String,
         limit: Int = 20,
@@ -155,9 +160,17 @@ class UserRepository @Inject constructor(
         handle: String,
         expand: Set<ProfileExpansion> = ProfileExpansion.DEFAULT,
     ): NetworkResult<PublicProfile> =
+        if (ProfileExpansion.STATS in expand) {
+            servedStats.carriedBy(handle) { publicProfile(handle, expand) }
+        } else {
+            publicProfile(handle, expand)
+        }
+
+    private suspend fun publicProfile(handle: String, expand: Set<ProfileExpansion>): NetworkResult<PublicProfile> =
         apiCall { userApi.getPublicProfile(handle, ProfileExpansion.query(expand)) }
 
-    suspend fun getMyStats(): NetworkResult<UserStats> = apiCall { userApi.getMyStats() }
+    /** Mes statistiques ; rouvrir ma page sans activité nouvelle coûte un 304 (#26652). */
+    suspend fun getMyStats(): NetworkResult<UserStats> = myStats.read { userApi.getMyStats(it) }
 
     suspend fun getMyAchievements(): NetworkResult<List<Achievement>> =
         apiCall { userApi.getMyAchievements() }
@@ -204,10 +217,15 @@ class UserRepository @Inject constructor(
     /**
      * Les statistiques de [userId]. Les siennes passent par `users/me/stats` — jamais
      * `users/{monId}/stats` ; un profil tiers lit les siennes dans [getPublicProfile]
-     * (`expand=stats`), cette route n'etant gardee que pour les appelants non migres.
+     * (`expand=stats`), que l'onglet Publications de la meme fiche retrouve ici (#26653) ; la
+     * route par personne ne sert plus que sans fiche recente.
      */
     suspend fun getUserStats(userId: String): NetworkResult<UserStats> =
-        if (userId == sessionRepository.currentUserId) getMyStats() else apiCall { userApi.getUserStats(userId) }
+        if (userId == sessionRepository.currentUserId) {
+            getMyStats()
+        } else {
+            servedStats.of(userId)?.let { NetworkResult.Success(it) } ?: apiCall { userApi.getUserStats(userId) }
+        }
 
     /**
      * The signed-in user's daily message-activity timeline. This is a `me`-only
@@ -216,5 +234,5 @@ class UserRepository @Inject constructor(
      * clamped to the gateway-accepted `7..90` window.
      */
     suspend fun getUserStatsTimeline(days: Int = 30): NetworkResult<List<TimelinePoint>> =
-        apiCall { userApi.getUserStatsTimeline(days.coerceIn(7, 90)) }
+        myTimeline.read { userApi.getUserStatsTimeline(days.coerceIn(7, 90), it) }
 }

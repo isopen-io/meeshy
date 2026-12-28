@@ -3,6 +3,7 @@ package me.meeshy.sdk.post
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.cache.CacheClock
@@ -33,9 +34,9 @@ class PostRepositoryFeedDiskTest {
     private class MemoryFeedDisk(var stored: KeyedJsonDocument<List<ApiPost>>? = null) : FeedDiskCache {
         val writes = mutableListOf<List<ApiPost>>()
         override suspend fun read(): KeyedJsonDocument<List<ApiPost>>? = stored
-        override fun keep(posts: List<ApiPost>, ticket: AccountTicket?) {
+        override fun keep(posts: List<ApiPost>, ticket: AccountTicket?, fetchedAt: Long?) {
             writes += posts
-            stored = KeyedJsonDocument(posts, NOW)
+            stored = KeyedJsonDocument(posts, fetchedAt ?: NOW)
         }
     }
 
@@ -127,6 +128,57 @@ class PostRepositoryFeedDiskTest {
             assertThat(awaitItem().postIds()).containsExactly("n1")
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun `a deleted post leaves the feed and the disk without another reading of the feed`() = runTest {
+        val readAt = NOW - 10 * MINUTE
+        val disk = MemoryFeedDisk(KeyedJsonDocument(listOf(ApiPost(id = "p1"), ApiPost(id = "p2")), readAt))
+        coEvery { api.delete("p1") } returns ApiResponse(success = true, data = Unit)
+        val repo = repository(disk)
+
+        repo.delete("p1")
+
+        assertThat(repo.feedCacheSnapshot?.map { it.id }).containsExactly("p2")
+        assertThat(disk.stored?.value?.map { it.id }).containsExactly("p2")
+        assertThat(disk.stored?.fetchedAt).isEqualTo(readAt)
+        coVerify(exactly = 0) { api.getFeed(any(), any()) }
+    }
+
+    @Test
+    fun `a refused deletion keeps the post in the feed and on the disk`() = runTest {
+        val disk = MemoryFeedDisk(KeyedJsonDocument(listOf(ApiPost(id = "p1")), NOW))
+        coEvery { api.delete("p1") } throws IOException("offline")
+
+        repository(disk).delete("p1")
+
+        assertThat(disk.writes).isEmpty()
+    }
+
+    @Test
+    fun `a repost joins the head of the feed and of the disk without another reading of the feed`() = runTest {
+        val disk = MemoryFeedDisk(KeyedJsonDocument(listOf(ApiPost(id = "p1")), NOW - 10 * MINUTE))
+        coEvery { api.repost("p1", any(), any()) } returns ApiResponse(success = true, data = ApiPost(id = "mine", type = "POST"))
+        val repo = repository(disk)
+
+        repo.repost("p1")
+        repo.repost("p1")
+
+        assertThat(repo.feedCacheSnapshot?.map { it.id }).containsExactly("mine", "p1").inOrder()
+        assertThat(disk.stored?.value?.map { it.id }).containsExactly("mine", "p1").inOrder()
+        coVerify(exactly = 0) { api.getFeed(any(), any()) }
+    }
+
+    @Test
+    fun `a repost served as a story or a status never enters the feed`() = runTest {
+        val disk = MemoryFeedDisk(KeyedJsonDocument(listOf(ApiPost(id = "p1")), NOW))
+        coEvery { api.repost("p1", any(), any()) } returnsMany listOf("STORY", "STATUS").map { ApiResponse(success = true, data = ApiPost(id = it, type = it)) }
+        val repo = repository(disk)
+
+        repo.repost("p1")
+        repo.repost("p1")
+
+        assertThat(disk.writes).isEmpty()
     }
 
     private companion object {

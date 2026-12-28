@@ -968,6 +968,7 @@ const it = {
   ...itComposerLine,
   'composer.viewOnce.active': 'Modalità visione unica attiva',
   'conversation.composer.fold': 'Riduci la barra dei messaggi',
+  'conversation.composer.suggestedReplies': 'Risposte suggerite',
   'conversation.composer.unfold': 'Mostra la barra dei messaggi',
   'composer.protection.ephemeral.state': 'Modalità effimera attiva',
   'composer.protection.blur.state': 'Modalità sfocatura attiva',

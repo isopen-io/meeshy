@@ -145,7 +145,6 @@ const makeWorld = (response: Record<string, unknown>) => {
     }]]),
     socketToUser: new Map([['socket-1', USER_ID]]),
     stats: { messages_processed: 0, errors: 0 },
-    agentClient: { sendEvent: async () => undefined },
     attachmentService: {
       getAttachment: async () => ({ id: ATTACHMENT_ID, uploadedBy: USER_ID }),
       getAttachmentsByIds: async (ids: readonly string[]) => ids.map((id) => ({ id, uploadedBy: USER_ID })),

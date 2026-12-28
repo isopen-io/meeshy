@@ -36,6 +36,20 @@ class PreferencesCategoryEndpointsTest {
     }
 
     @Test
+    fun `every block is read at once, under the kept validator`() = runTest {
+        val http = RecordingHttp(
+            responseBody = """{"success":true,"data":{"message":{"sendOnEnter":false},"video":{"futureKnob":1}}}""",
+        )
+
+        val blocks = http.serve(PreferencesCategoryApi::class.java).getBlocks("\"v1\"").body()?.data
+
+        assertThat(http.only.method).isEqualTo("GET")
+        assertThat(http.only.path).isEqualTo("/api/v1/me/preferences")
+        assertThat(http.only.header("If-None-Match")).isEqualTo("\"v1\"")
+        assertThat(blocks?.keys).containsExactly("message", "video")
+    }
+
+    @Test
     fun `patching sends the full snapshot with the extras flattened`() = runTest {
         val http = RecordingHttp()
         val codec = PreferenceCategoryCodecs.video

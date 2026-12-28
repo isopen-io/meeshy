@@ -32,12 +32,29 @@ export interface AuthenticatedEventUser {
   readonly isAnonymous: boolean;
 }
 
+/**
+ * Ce que LA passerelle qui vient d'admettre cette socket tient pour elle (#26650).
+ *
+ * `autoDelivery` : un message livré par CETTE socket (`message:new`) est déjà
+ * marqué remis côté serveur, le client n'a pas d'accusé à envoyer. Jeton absent
+ * → le client envoie son accusé, comme avant. Les avis système
+ * (`messageType: 'system'`) arrivent sans remise automatique : leur accusé reste
+ * au client dans tous les cas.
+ */
+export const SERVER_CAPABILITIES = {
+  autoDelivery: 'auto-delivery',
+} as const;
+
+export type ServerCapability = (typeof SERVER_CAPABILITIES)[keyof typeof SERVER_CAPABILITIES];
+
 export interface AuthenticatedEventData {
   readonly success: boolean;
   readonly user?: AuthenticatedEventUser;
   readonly error?: string;
   /** `APP_VERSION` de la passerelle — émis par les deux producteurs. */
   readonly version?: string;
+  /** Jetons de `SERVER_CAPABILITIES`. Champ absent = passerelle antérieure ; un jeton inconnu s'ignore. */
+  readonly capabilities?: readonly string[];
 }
 
 /**

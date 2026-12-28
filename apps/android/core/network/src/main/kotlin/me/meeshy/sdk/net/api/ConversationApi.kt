@@ -115,8 +115,12 @@ interface ConversationApi {
         @Header("If-None-Match") ifNoneMatch: String? = null,
     ): Response<ApiResponse<List<ApiConversation>>>
 
+    /**
+     * Une conversation. [fields] borne la réponse aux colonnes nommées, plus `id` (#26658) : ni participants ni présence ;
+     * une passerelle qui ignore le paramètre sert la fiche entière, une qui refuse un nom répond 400 `UNKNOWN_FIELD`.
+     */
     @GET("conversations/{id}")
-    suspend fun getById(@Path("id") id: String): ApiResponse<ApiConversation>
+    suspend fun getById(@Path("id") id: String, @Query("fields") fields: String? = null): ApiResponse<ApiConversation>
 
     /** Aggregated message statistics for the conversation dashboard — gateway `conversations/stats.ts`. */
     @GET("conversations/{id}/stats")

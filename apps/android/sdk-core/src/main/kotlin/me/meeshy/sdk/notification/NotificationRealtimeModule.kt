@@ -6,6 +6,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
+import me.meeshy.sdk.net.withoutReplay
 import me.meeshy.sdk.socket.RealtimeBinding
 import timber.log.Timber
 
@@ -24,7 +25,7 @@ internal abstract class NotificationRealtimeModule {
         @Provides
         fun runner(repository: NotificationRepository): NotificationResyncRunner =
             NotificationResyncRunner {
-                repository.resync()?.let { Timber.w("Relecture des notifications en échec (%s)", it.javaClass.simpleName) }
+                withoutReplay { repository.resync() }?.let { Timber.w("Relecture des notifications en échec (%s)", it.javaClass.simpleName) }
             }
     }
 }

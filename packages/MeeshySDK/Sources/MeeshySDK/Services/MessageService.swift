@@ -120,6 +120,8 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
             URLQueryItem(name: "offset", value: "\(offset)"),
             URLQueryItem(name: "include_replies", value: "\(includeReplies)"),
             URLQueryItem(name: "include_translations", value: "\(includeTranslations)"),
+            // Aucun appelant ne lit le nombre total de messages : la passerelle n'a pas à le compter (#26651).
+            URLQueryItem(name: "total", value: "false"),
         ]
         if let langItem = Self.languagesQueryItem(languages) { items.append(langItem) }
         return try await identities.messages {

@@ -22,6 +22,7 @@ final class DailyActivityCenter {
     private(set) var consent: DailyActivityConsentSettings?
 
     private let service: DailyActivityServiceProviding
+    private let states: CircleStateSource<DailyActivityState>
     private let pedometer: DailyActivityPedometerSourcing
     private let viewerId: () -> String?
     private let now: () -> Date
@@ -33,6 +34,7 @@ final class DailyActivityCenter {
     /// Avance à chaque changement de compte : une lecture ou une réponse partie sous un compte ne s'applique jamais à un
     /// autre.
     private var accountGeneration = 0
+    private var consentFreshness = OwnConsentFreshness()
     private var cancellables = Set<AnyCancellable>()
 
     nonisolated deinit {}
@@ -50,10 +52,12 @@ final class DailyActivityCenter {
         connected: AnyPublisher<Bool, Never>,
         becameActive: AnyPublisher<Void, Never>,
         ticks: AnyPublisher<Void, Never>,
-        cacheOwner: DailyActivityCacheOwnerStoring = UserDefaultsDailyActivityCacheOwner()
+        cacheOwner: DailyActivityCacheOwnerStoring = UserDefaultsDailyActivityCacheOwner(),
+        states: CircleStateSource<DailyActivityState>? = nil
     ) {
         self.store = store
         self.service = service
+        self.states = states ?? .unit { try await service.snapshot() }
         self.pedometer = pedometer
         self.viewerId = viewerId
         self.now = now
@@ -76,6 +80,9 @@ final class DailyActivityCenter {
         becameActive.merge(with: ticks)
             .relay(through: lane) { [weak self] _ in await self?.remind() }
             .store(in: &cancellables)
+        self.states.opened
+            .relay(through: lane) { [weak self] _ in await self?.catchUp() }
+            .store(in: &cancellables)
         lane.store(in: &cancellables)
     }
 
@@ -95,7 +102,7 @@ final class DailyActivityCenter {
     func catchUp() async {
         let generation = accountGeneration
         let viewer = viewerId()
-        guard viewer != nil, let items = try? await service.snapshot(), generation == accountGeneration, viewer == viewerId() else { return }
+        guard viewer != nil, let items = try? await states.read(), generation == accountGeneration, viewer == viewerId() else { return }
         store.reconcile(with: items.filter { $0.userId != viewer })
     }
 
@@ -105,6 +112,7 @@ final class DailyActivityCenter {
     func refreshConsent() async {
         let generation = accountGeneration
         guard viewerId() != nil, let served = try? await service.consentSettings(), generation == accountGeneration else { return }
+        consentFreshness.noteRead(at: now())
         apply(consent: served)
     }
 
@@ -150,7 +158,7 @@ final class DailyActivityCenter {
 
     private func reconnected() async {
         await catchUp()
-        await refreshConsent()
+        if consentFreshness.isStale(at: now()) { await refreshConsent() }
         await remind()
     }
 
@@ -164,6 +172,7 @@ final class DailyActivityCenter {
         account = userId
         guard previous != userId else { return }
         accountGeneration += 1
+        consentFreshness.forget()
         consent = nil
         reporter.reset()
         if userId == nil || previous != nil || cacheOwner.owner != userId {
@@ -195,7 +204,10 @@ extension DailyActivityCenter {
         becameActive: NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
             .map { _ in () }
             .eraseToAnyPublisher(),
-        ticks: Timer.publish(every: 300, on: .main, in: .common).autoconnect().map { _ in () }.eraseToAnyPublisher()
+        ticks: Timer.publish(every: 300, on: .main, in: .common).autoconnect().map { _ in () }.eraseToAnyPublisher(),
+        states: CircleStatesCatchUp.shared.source(.activity, from: { $0.activity }, unit: {
+            try await DailyActivityService.shared.snapshot()
+        })
     )
 
     private static var accountWatch: AnyCancellable?

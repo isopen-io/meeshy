@@ -30,15 +30,14 @@ import me.meeshy.sdk.model.localtime.LocalTimeAnnouncement
 import me.meeshy.sdk.model.localtime.LocalTimeEvent
 import me.meeshy.sdk.model.localtime.LocalTimeRoster
 import me.meeshy.sdk.model.localtime.LocalTimeRosterSnapshot
+import me.meeshy.sdk.model.localtime.LocalTimeSnapshotWire
 import me.meeshy.sdk.model.localtime.LocalTimeState
-import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.model.relation.RelativeStateKind
 import me.meeshy.sdk.net.api.LocalTimeApi
-import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.RelativeStatesReader
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.LocalTimeSocketEventsManager
-import me.meeshy.sdk.socket.SocketConnectionState
-import me.meeshy.sdk.socket.SocketManager
 
 /** Une annonce à faire défiler : « Awa est maintenant à l'heure de Tokyo » — [timeZone] est son NOUVEAU fuseau. */
 data class LocalTimeNotice(val userId: String, val timeZone: String, val announcement: LocalTimeAnnouncement)
@@ -116,15 +115,15 @@ class LocalTimeRepository internal constructor(
         @ApplicationContext context: Context,
         api: LocalTimeApi,
         sockets: LocalTimeSocketEventsManager,
-        socketManager: SocketManager,
+        states: RelativeStatesReader,
         sessionRepository: SessionRepository,
         json: Json,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : this(
         LocalTimeSources(
             events = sockets.events,
-            connected = socketManager.connectionState.map { it == SocketConnectionState.CONNECTED },
-            snapshot = { (apiCall { api.snapshot() } as? NetworkResult.Success)?.data?.served(json) },
+            connected = states.catchUps(RelativeStateKind.LOCAL_TIMES),
+            snapshot = { states.read(RelativeStateKind.LOCAL_TIMES, LocalTimeSnapshotWire.serializer()) { api.snapshot() }?.served(json) },
             viewerId = { sessionRepository.currentUserId },
             cache = FileLocalTimeRosterCache(context, json),
         ),

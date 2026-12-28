@@ -3,6 +3,7 @@ import * as z from 'zod/mini';
 import * as callsEndpoints from '@meeshy/shared/api/endpoints/calls';
 import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
 
+import { activeCallOf, type ConversationActiveCall } from './call-keys';
 import type { CallsDeps } from './calls';
 import type { ApiResult } from './http';
 
@@ -13,8 +14,9 @@ import type { ApiResult } from './http';
  *
  * - `GET calls.active` — l'appel dont le lecteur est encore membre :
  *   la bannière « Reprendre l'appel » et la reprise après rechargement (#3586,
- *   E7), miroir `ActiveCallService` d'iOS. `404 NO_ACTIVE_CALL` est une
- *   RÉPONSE (« aucun »), jamais une panne ;
+ *   E7), miroir `ActiveCallService` d'iOS. `?absence=ok` (#26649) demande
+ *   « aucun » en `200 null` ; d'une passerelle d'avant, le même se lit dans
+ *   `404 NO_ACTIVE_CALL` — une RÉPONSE, jamais une panne ;
  * - `GET calls.byCallId` — le lien profond `/call/:callId` (A12) ;
  *   introuvable et interdit se confondent volontairement : la fiche dit
  *   « appel introuvable » sans révéler qu'il existe ;
@@ -45,9 +47,8 @@ export type CallSession = {
   readonly reactionCounts: CallReactionCounts;
 };
 
-export const ACTIVE_CALL_QUERY_KEY = ['calls', 'active'] as const;
 export const callSessionQueryKey = (callId: string) => ['calls', 'session', callId] as const;
-export const conversationActiveCallQueryKey = (conversationId: string) => ['calls', 'in', conversationId] as const;
+export { ACTIVE_CALL_QUERY_KEY, conversationActiveCallQueryKey, type ConversationActiveCall } from './call-keys';
 
 const TERMINAL = new Set(['ended', 'missed', 'rejected', 'failed']);
 
@@ -119,7 +120,7 @@ export async function loadActiveCall(deps: Deps, signal?: AbortSignal): Promise<
     const { fixtureActiveCall } = await import('./fixtures-calls');
     return { ok: true, data: fixtureActiveCall() };
   }
-  const result = await deps.transport.request<unknown>({ method: 'GET', path: callsEndpoints.active, ...withSignal(signal) });
+  const result = await deps.transport.request<unknown>({ method: 'GET', path: `${callsEndpoints.active}?absence=ok`, ...withSignal(signal) });
   if (!result.ok) return result.status === 404 ? { ok: true, data: null } : result;
   const session = decodeCallSession(result.data);
   return { ok: true, data: session !== null && session.live ? session : null };
@@ -134,8 +135,6 @@ export async function loadCallSession(deps: Deps, callId: string, signal?: Abort
   if (!result.ok) return result.status === 400 || result.status === 403 || result.status === 404 ? { ok: true, data: null } : result;
   return { ok: true, data: decodeCallSession(result.data) };
 }
-
-export type ConversationActiveCall = { readonly callId: string; readonly media: CallSession['media'] };
 
 export async function loadConversationActiveCall(deps: Deps, conversationId: string, signal?: AbortSignal): Promise<ApiResult<ConversationActiveCall | null>> {
   if (__FIXTURES__ && deps.source === 'fixtures') {
@@ -168,5 +167,5 @@ export function joinableCall(
 ): ConversationActiveCall | null {
   if (served !== undefined) return served;
   if (probe.failed || hint === null) return null;
-  return { callId: hint.id, media: hint.kind === 'video' ? 'video' : 'audio' };
+  return activeCallOf(hint);
 }

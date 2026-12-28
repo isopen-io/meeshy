@@ -21,9 +21,10 @@ extension ConversationSyncEngine {
         // jeton, elle ne s'écrit ni dans le cache ni dans la base locale d'un
         // compte arrivé pendant la requête.
         let owner = await currentUserId()
+        let languages = await ReaderPrism.requestedLanguages()
         do {
             let response = try await messageService.list(
-                conversationId: conversationId, offset: 0, limit: 30, includeReplies: true, includeTranslations: true, languages: nil
+                conversationId: conversationId, offset: 0, limit: 30, includeReplies: true, includeTranslations: true, languages: languages
             )
             await Self.$syncOwner.withValue(owner) {
                 await absorbFetchedWindow(response, into: conversationId)
@@ -33,7 +34,22 @@ extension ConversationSyncEngine {
         }
     }
 
-    private func absorbFetchedWindow(_ response: MessagesAPIResponse, into conversationId: String) async {
+    public func ensureMessages(for conversationId: String, holding messageId: String?) async {
+        let owner = await currentUserId()
+        let settled = await Self.$syncOwner.withValue(owner) {
+            guard let messageId, let store = threadSweepStore else { return false }
+            switch await ThreadSweep(store: store, messageService: messageService).bring(messageId, into: conversationId) {
+            case .unproven: return false
+            case .unreachable: return true
+            case .brought(let page):
+                await absorbFetchedWindow(page, into: conversationId, engraved: true)
+                return true
+            }
+        }
+        if !settled { await ensureMessages(for: conversationId, force: true) }
+    }
+
+    private func absorbFetchedWindow(_ response: MessagesAPIResponse, into conversationId: String, engraved: Bool = false) async {
         guard await ownsSession() else {
             Self.logger.notice("[SyncEngine] fenêtre de messages refusée : le compte a changé pendant la requête")
             return
@@ -55,15 +71,16 @@ extension ConversationSyncEngine {
         // so the conversation timeline (GRDB-backed) is already current
         // when the user opens it — the push-notification handler routes
         // through here with `force: true` precisely for that purpose.
-        await apiMessagePersistor?(response.data)
+        if !engraved { await apiMessagePersistor?(response.data) }
         _messagesDidChange.send(conversationId)
     }
 
     public func fetchOlderMessages(for conversationId: String, before messageId: String) async {
         let owner = await currentUserId()
+        let languages = await ReaderPrism.requestedLanguages()
         do {
             let response = try await messageService.listBefore(
-                conversationId: conversationId, before: messageId, limit: 30, includeReplies: true, includeTranslations: true, languages: nil
+                conversationId: conversationId, before: messageId, limit: 30, includeReplies: true, includeTranslations: true, languages: languages
             )
             await Self.$syncOwner.withValue(owner) {
                 await absorbOlderWindow(response, into: conversationId)

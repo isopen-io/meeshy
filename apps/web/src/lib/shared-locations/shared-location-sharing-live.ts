@@ -7,10 +7,11 @@ import { loadOwnSharedLocation } from '@/lib/api/shared-locations';
 import { sessionStore, type SessionStoreApi } from '@/lib/api/session';
 import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
 import type { SocketClient } from '@/lib/net/socket';
+import { relationStates } from '@/lib/relations/relation-states';
 import { safeLocalStorage, type SafeStorage } from '@/lib/storage';
 
 import { readSharedLocationAck, sharedLocationFixOf, sharedLocationStopAccepted, type SharedLocationVerdict } from './shared-location-sending';
-import { sharedLocationWithdrawalsKey } from './shared-location-roster';
+import { rosterOps, sharedLocationWithdrawalsKey } from './shared-location-roster';
 import { createSharedLocationSharingCenter, sharedLocationAcrossTabs, type SharedLocationEmitter, type SharedLocationFixSource, type SharedLocationSharingCenter } from './shared-location-sharing';
 
 /**
@@ -109,6 +110,10 @@ const accountOf = (session: SessionStoreApi): string | null => {
  * appareil du compte a démarré ou arrêté) recale aussi. Un autre onglet du même compte qui
  * change la liste (événement `storage`) la fait relire ici, et chaque opération attend que
  * celles des autres onglets du compte soient finies (`navigator.locks`, #18431).
+ *
+ * Un compte qui ne garde ni partage ni retrait en attente, et dont aucun lien n'atteint le niveau où une position se
+ * montre, n'a rien à recaler : la connexion ne relit alors rien (#26659). Un partage démarré ailleurs arrive par
+ * `location:share-own-changed`, qui relit toujours.
  */
 export function createSharedLocationSharingHolder({
   session,
@@ -116,6 +121,7 @@ export function createSharedLocationSharingHolder({
   fixes = browserSharedLocationFixSource(),
   storage = safeLocalStorage(),
   served = () => loadOwnSharedLocation(apiDeps),
+  reachable = () => relationStates.reaches('location'),
   locks = globalThis.navigator?.locks,
   schedule = (delay, run) => {
     const id = setTimeout(run, delay);
@@ -127,6 +133,8 @@ export function createSharedLocationSharingHolder({
   readonly fixes?: SharedLocationFixSource;
   readonly storage?: SafeStorage;
   readonly served?: () => Promise<SharedLocationOwnSnapshot | null>;
+  /** Un de mes liens peut-il recevoir ma position ? Le doute répond oui. */
+  readonly reachable?: () => Promise<boolean>;
   /** `navigator.locks` : les onglets du compte sérialisent leurs opérations (#18431). */
   readonly locks?: unknown;
   readonly schedule?: (delayMs: number, run: () => void) => () => void;
@@ -159,7 +167,11 @@ export function createSharedLocationSharingHolder({
     globalThis.addEventListener?.('storage', onStorage);
     const unwatchSocket = watch((live) => {
       socket = live;
-      const ready = (): void => void center.sync().then(() => center.reconcile());
+      const catchUp = (): void => void center.sync().then(() => center.reconcile());
+      const ready = (): void => {
+        if (!rosterOps.isEmpty(center.store.getState().roster)) return catchUp();
+        void reachable().then((may) => (may ? catchUp() : undefined));
+      };
       const changedElsewhere = (): void => void center.sync();
       live.on('connect', ready);
       live.on(SHARED_LOCATION_SERVER_EVENTS.SHARED_LOCATION_OWN_CHANGED, changedElsewhere);

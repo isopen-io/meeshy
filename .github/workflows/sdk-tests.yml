@@ -80,6 +80,10 @@ on:
       - 'packages/shared/fixtures/trace-visibility.vectors.json'
       # Les lois de l'atelier Imager (#25964) : ImagerVectorTests rejoue ces quatre fichiers.
       - 'packages/shared/fixtures/imager/**'
+      # Les lois des réponses suggérées (#22901–#22904) : les tests de MeeshySDKTests/SuggestedReplies
+      # rejouent ces vecteurs, partagés avec la loi TypeScript — une PR TypeScript seule doit rejouer le miroir Swift.
+      - 'packages/shared/fixtures/suggested-replies/**'
+      - 'packages/shared/utils/suggested-replies/**'
       - 'packages/shared/utils/trace-visibility.ts'
       # La loi d'appariement des stickers à deux (#22857) : StickerPairingVectorTests rejoue ces
       # vecteurs, partagés avec la loi TypeScript — une PR TypeScript seule doit rejouer le miroir Swift.
@@ -209,6 +213,10 @@ on:
       - 'packages/shared/fixtures/trace-visibility.vectors.json'
       # Les lois de l'atelier Imager (#25964) : ImagerVectorTests rejoue ces quatre fichiers.
       - 'packages/shared/fixtures/imager/**'
+      # Les lois des réponses suggérées (#22901–#22904) : les tests de MeeshySDKTests/SuggestedReplies
+      # rejouent ces vecteurs, partagés avec la loi TypeScript — une PR TypeScript seule doit rejouer le miroir Swift.
+      - 'packages/shared/fixtures/suggested-replies/**'
+      - 'packages/shared/utils/suggested-replies/**'
       - 'packages/shared/utils/trace-visibility.ts'
       # La loi d'appariement des stickers à deux (#22857) : StickerPairingVectorTests rejoue ces
       # vecteurs, partagés avec la loi TypeScript — une PR TypeScript seule doit rejouer le miroir Swift.

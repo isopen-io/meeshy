@@ -420,6 +420,7 @@ export async function registerCoreRoutes(
           description: validatedData.description !== undefined ? SecuritySanitizer.sanitizePlainText(validatedData.description) : undefined,
           avatar: validatedData.avatar,
           isPrivate: validatedData.isPrivate ?? true,
+          requiresJoinApproval: validatedData.requiresJoinApproval ?? false,
           createdBy: userId,
           // Automatiquement ajouter le createur comme membre avec le role ADMIN
           members: {

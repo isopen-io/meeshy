@@ -77,6 +77,7 @@ export type SystemNoticeInput = {
 export type SocketNoticeGateway = {
   getManager(): {
     broadcastMessage?: (message: never, conversationId: string) => Promise<void>;
+    autoDeliverToOnlineRecipients?: (message: Pick<Message, 'id' | 'senderId'>, conversationId: string, among: readonly string[]) => Promise<void>;
     getIO?: () => ServerEmitIO;
   } | null | undefined;
 } | null | undefined;
@@ -101,13 +102,15 @@ export function noticeBroadcast(gateway: SocketNoticeGateway): SystemNoticeDeps[
  * l'instance. La remise ciblée ne porte que `message:new` : ni
  * `conversation:updated`, ni non-lu, ni file hors ligne — une conversation que
  * la liste tait n'a pas de ligne à faire remonter, et son créateur relit le fil
- * à l'ouverture.
+ * à l'ouverture. Une ligne de MEMBRE y est accusée ici, comme par la diffusion
+ * ordinaire (#26650) ; l'accusé d'un avis système reste au client.
  */
 export function noticeDelivery(gateway: SocketNoticeGateway): Pick<SystemNoticeDeps, 'broadcast' | 'deliverTo'> {
   return {
     broadcast: noticeBroadcast(gateway),
     deliverTo: async (message, conversationId, recipients) => {
-      const io = gateway?.getManager()?.getIO?.();
+      const manager = gateway?.getManager();
+      const io = manager?.getIO?.();
       if (!io) return;
       const notice = message as Message;
       const translations = transformTranslationsToArray(notice.id, (message as { translations?: Record<string, MessageTranslationJSON> | null }).translations);
@@ -117,7 +120,9 @@ export function noticeDelivery(gateway: SocketNoticeGateway): Pick<SystemNoticeD
         metadata: notice.metadata || undefined,
       });
       const rooms = participantUserRooms(recipients); // vide, `io.to([])` s'adresserait à TOUT le monde
-      if (rooms.length > 0) io.to(rooms).emit(SERVER_EVENTS.MESSAGE_NEW, payload);
+      if (rooms.length === 0) return;
+      io.to(rooms).emit(SERVER_EVENTS.MESSAGE_NEW, payload);
+      if (notice.messageType !== SYSTEM_LINE.messageType) await manager?.autoDeliverToOnlineRecipients?.(notice, conversationId, recipients.map(({ id }) => id));
     },
   };
 }

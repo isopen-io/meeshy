@@ -13,6 +13,7 @@ import coil.request.ImageResult
 import coil.request.SuccessResult
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.util.Base64
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
@@ -67,5 +68,12 @@ class MeeshyImageLoaderTest {
     @Test
     fun `des octets en memoire sans type s affichent a l endroit`() {
         assertThat(load(MeeshyImageLoader.build(context), capturedWithoutExtension().readBytes()).size()).isEqualTo(20 to 40)
+    }
+
+    @Test
+    fun `une image portee par son adresse s affiche`() {
+        val bytes = Base64.getEncoder().encodeToString(capturedWithoutExtension().readBytes())
+
+        assertThat(load(MeeshyImageLoader.build(context), "data:image/jpeg;base64,$bytes").size()).isEqualTo(20 to 40)
     }
 }

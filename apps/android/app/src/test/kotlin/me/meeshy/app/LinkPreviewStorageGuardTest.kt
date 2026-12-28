@@ -8,7 +8,8 @@ import org.junit.Test
 /**
  * Le cache des aperçus de lien ne quitte jamais l'appareil (#19120, miroir Android d'IOS-05 #12768) : le titre, la
  * description et l'image qu'un site a rendus pour une adresse lue dans un message ne vivent qu'en MÉMOIRE
- * ([me.meeshy.app.chat.LinkPreviewStore]), et l'image de l'aperçu dans le cache disque par défaut de Coil, sous
+ * ([me.meeshy.app.chat.LinkPreviewStore], et pour le compte [me.meeshy.sdk.link.GatewayLinkPreviewFetcher], dont l'image
+ * tient dans la réponse), et l'image d'un aperçu lu par l'appareil dans le cache disque par défaut de Coil, sous
  * `cacheDir`, qu'Android ne sauvegarde ni ne transfère jamais. Les règles d'extraction et `allowBackup` sont épinglées
  * par [NetworkSecurityGuardTest].
  *
@@ -24,6 +25,7 @@ class LinkPreviewStorageGuardTest {
         "feature/chat/src/main/kotlin/me/meeshy/app/chat/LinkPreviewStore.kt",
         "sdk-core/src/main/kotlin/me/meeshy/sdk/link/LinkPreviewCache.kt",
         "sdk-core/src/main/kotlin/me/meeshy/sdk/link/LinkPreviewFetcher.kt",
+        "sdk-core/src/main/kotlin/me/meeshy/sdk/link/GatewayLinkPreviewFetcher.kt",
         "sdk-core/src/main/kotlin/me/meeshy/sdk/link/LinkPreviewParser.kt",
         "sdk-core/src/main/kotlin/me/meeshy/sdk/link/LinkPreviewState.kt",
         "sdk-core/src/main/kotlin/me/meeshy/sdk/link/LinkMetadata.kt",

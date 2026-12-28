@@ -10,6 +10,7 @@
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach, jest } from '@jest/globals';
 import { NotificationService } from '../services/notifications/NotificationService';
+import { holdWrites } from './helpers/held-writes';
 
 // `CreateNotificationParams` n'a jamais été exporté par `NotificationService.ts`
 // — c'est le seul TS2305 qui empêchait cette suite de se charger. Il vit dans
@@ -580,9 +581,10 @@ describe('Notifications Integration - Sans Firebase', () => {
 
       prisma.user.findUnique.mockResolvedValue({ username: 'sender', displayName: 'Sender', avatar: null });
       prisma.conversation.findUnique.mockResolvedValue({ id: 'conv123', title: 'Test Group', type: 'group', avatar: null, participants: [] });
-      prisma.notification.create.mockImplementation((args: any) =>
-        Promise.resolve({ id: `notif-${args.data.userId}`, ...args.data, isRead: false, createdAt: new Date() })
-      );
+      const writes = holdWrites((args: { data: { userId: string } }) => ({
+        id: `notif-${args.data.userId}`, ...args.data, isRead: false, createdAt: new Date()
+      }));
+      prisma.notification.create.mockImplementation(writes.write);
       prisma.notification.createMany.mockResolvedValue({ count: 5 });
       prisma.notification.findMany.mockResolvedValue(
         mentionedUserIds.map((userId, index) => ({
@@ -602,21 +604,22 @@ describe('Notifications Integration - Sans Firebase', () => {
         }))
       );
 
-      const startTime = Date.now();
-      const count = await service.createMentionNotificationsBatch(
+      const batch = service.createMentionNotificationsBatch(
         mentionedUserIds,
         commonData,
         memberIds
       );
-      const duration = Date.now() - startTime;
+      const together = await writes.startedTogether(5);
+      writes.release();
 
-      expect(count).toBe(5);
+      expect(await batch).toBe(5);
+      // « Efficace » = les cinq partent ENSEMBLE, jamais l'une après l'autre.
+      expect(together).toBe(5);
       // MESURE, pas aspiration : `createMentionNotificationsBatch` écrit une
       // ligne PAR destinataire et n'a jamais appelé `createMany`. L'écart est
       // porté par #7156 — c'est CE témoin qui rougira quand il sera livré.
       expect(prisma.notification.createMany).not.toHaveBeenCalled();
       expect(prisma.notification.create).toHaveBeenCalledTimes(5);
-      expect(duration).toBeLessThan(100); // Rapide
     });
 
     it('Gère un grand nombre de notifications concurrentes', async () => {

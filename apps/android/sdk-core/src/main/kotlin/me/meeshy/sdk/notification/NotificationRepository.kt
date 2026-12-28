@@ -7,8 +7,6 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,13 +15,16 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.core.common.IoDispatcher
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CachePolicy
@@ -65,6 +66,9 @@ class NotificationRepository @Inject constructor(
     private val _notificationsSyncedAt = MutableStateFlow<Long?>(null)
     private val _unreadCount = MutableStateFlow(0)
     private val _hasMore = MutableStateFlow(false)
+
+    /** Vrai dès que le SERVEUR a donné le compteur de ce compte (page, socket, relecture) ; une valeur relue du disque ne compte pas. */
+    private val countServed = MutableStateFlow(false)
 
     /** Les consommations par conversation / post en vol : un second appel identique se confond avec le premier. */
     private val consumptionsInFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -141,31 +145,46 @@ class NotificationRepository @Inject constructor(
         emitAll(liveStream(policy, onSyncError))
     }
 
+    /** Ce que le flux porte jusqu'à son lecteur, dans l'ordre où c'est arrivé : un état du cache, ou l'échec de sa relecture. */
+    private sealed interface StreamStep {
+        data class Reading(val result: CacheResult<List<ApiNotification>>) : StreamStep
+        data class SyncFailed(val error: Throwable) : StreamStep
+    }
+
+    /**
+     * L'échec d'une relecture suit le MÊME chemin que l'état qu'il commente. Dit à côté du flux, il arrivait avant lui
+     * quand la panne est immédiate : l'écran effaçait l'erreur en lisant l'état vide, et gardait son squelette.
+     */
     private fun liveStream(
         policy: CachePolicy,
         onSyncError: (Throwable) -> Unit,
     ): Flow<CacheResult<List<ApiNotification>>> =
         combine(_notificationsCache, _notificationsSyncedAt) { data, syncedAt -> data to syncedAt }
             .distinctUntilChanged()
-            .transformLatest { (data, syncedAt) ->
-                if (data == null) {
-                    emit(CacheResult.Empty)
-                    revalidateNotifications(onSyncError)
-                    return@transformLatest
-                }
-                val age = syncedAt?.let { clock.nowMillis() - it } ?: Long.MAX_VALUE
-                when {
-                    age <= policy.freshForMillis -> emit(CacheResult.Fresh(data, age))
-                    age <= policy.keepForMillis -> {
-                        emit(CacheResult.Stale(data, age))
-                        revalidateNotifications(onSyncError)
-                    }
-                    else -> {
-                        emit(CacheResult.Syncing(data))
-                        revalidateNotifications(onSyncError)
-                    }
+            .transformLatest<_, StreamStep> { (data, syncedAt) ->
+                val result = readingOf(data, syncedAt, policy)
+                emit(StreamStep.Reading(result))
+                if (result is CacheResult.Fresh) return@transformLatest
+                var failure: Throwable? = null
+                revalidateNotifications { failure = it }
+                failure?.let { emit(StreamStep.SyncFailed(it)) }
+            }
+            .transform { step ->
+                when (step) {
+                    is StreamStep.Reading -> emit(step.result)
+                    is StreamStep.SyncFailed -> onSyncError(step.error)
                 }
             }
+
+    private fun readingOf(data: List<ApiNotification>?, syncedAt: Long?, policy: CachePolicy): CacheResult<List<ApiNotification>> {
+        if (data == null) return CacheResult.Empty
+        val age = syncedAt?.let { clock.nowMillis() - it } ?: Long.MAX_VALUE
+        return when {
+            age <= policy.freshForMillis -> CacheResult.Fresh(data, age)
+            age <= policy.keepForMillis -> CacheResult.Stale(data, age)
+            else -> CacheResult.Syncing(data)
+        }
+    }
 
     /**
      * Forces a revalidation regardless of freshness — the pull-to-refresh and « Réessayer » entry point. Rend l'échec de
@@ -176,7 +195,7 @@ class NotificationRepository @Inject constructor(
 
     /**
      * La relecture silencieuse des 30 dernières notifications (resynchro après un trou, une reconnexion ou un retour au
-     * premier plan). Le compteur est lu INDÉPENDAMMENT de la liste et posé même quand la liste échoue ; un échec
+     * premier plan). Le compteur vient AVEC la liste, et se relit à part seulement quand elle échoue ; un échec
      * laisse le cache intact et se rend à l'appelant, qui le journalise. `null` = tout a abouti.
      */
     suspend fun resync(): Throwable? {
@@ -344,8 +363,19 @@ class NotificationRepository @Inject constructor(
     fun applyCounts(unread: Int) {
         synchronized(flightLock) {
             _unreadCount.value = unread
+            countServed.value = true
             flights = flights.mapValues { (_, changes) -> changes.counted() }
         }
+    }
+
+    /**
+     * Le filet du compteur à l'ouverture d'une session (#26645) : la passerelle le pousse (`notification:counts`) à la
+     * socket qu'elle vient d'authentifier, et la page de notifications le porte. Une lecture à part ne part que si rien
+     * n'est arrivé au bout de [graceMillis] : passerelle antérieure, ou socket qui ne s'ouvre pas.
+     */
+    suspend fun ensureUnreadCount(graceMillis: Long = COUNT_GRACE_MILLIS) {
+        if (withTimeoutOrNull(graceMillis) { countServed.first { it } } == true) return
+        unreadCount().getOrNull()?.let(::applyCounts)
     }
 
     /**
@@ -364,7 +394,7 @@ class NotificationRepository @Inject constructor(
     ): NetworkResult<List<ApiNotification>> =
         apiCall {
             notificationApi.list(
-                offset = if (cursor === null) offset else null,
+                offset = rankOf(offset, cursor),
                 limit = limit,
                 unreadOnly = if (unreadOnly) true else null,
                 cursor = cursor,
@@ -387,7 +417,7 @@ class NotificationRepository @Inject constructor(
         when (
             val result = pagedApiCall {
                 notificationApi.list(
-                    offset = if (cursor === null) offset else null,
+                    offset = rankOf(offset, cursor),
                     limit = limit,
                     unreadOnly = if (scope.unreadOnly) true else null,
                     cursor = cursor,
@@ -405,6 +435,9 @@ class NotificationRepository @Inject constructor(
             )
             is NetworkResult.Failure -> result
         }
+
+    /** Le rang ne part que s'il en est un : une PREMIÈRE page demandée sans lui est servie au curseur, sans compter la boîte (#26645). */
+    private fun rankOf(offset: Int, cursor: String?): Int? = offset.takeIf { cursor === null && it > 0 }
 
     /** Les totaux de toute la boîte par type brut, tels que le serveur les compte (même prédicat que la liste). */
     suspend fun counts(): NetworkResult<NotificationCounts> = apiCall { notificationApi.counts() }
@@ -708,27 +741,26 @@ class NotificationRepository @Inject constructor(
      * la page a calculé AVEC elle (`unreadCount` à la racine de `GET /notifications`), corrigé du journal par
      * [NotificationFlightLanding.land] (une arrivée que la page ne sert pas, une lecture, un retrait) ; un
      * `notification:counts` reçu pendant le vol fait foi, et le compteur vivant reste. Le compte d'une AUTRE requête
-     * (`unread-count`, lancée en même temps) ne s'ordonne pas par rapport à une arrivée : calculé après elle, il la
-     * contient déjà, et la correction la comptait deux fois. Il n'est plus qu'un repli, pour une passerelle qui ne sert pas
-     * le compte de sa page, et pour le compteur qu'une relecture dont la page échoue peut encore poser ([landCount]) ; il
-     * est abandonné dès que la page porte le sien.
+     * (`unread-count`) ne s'ordonne pas par rapport à une arrivée : calculé après elle, il la contient déjà, et la
+     * correction la comptait deux fois. Il n'est donc qu'un REPLI, demandé APRÈS la page et seulement quand elle ne porte
+     * pas le sien (passerelle ancienne) ou qu'elle échoue ([landCount]), et posé seulement si rien n'a bougé pendant le
+     * vol : une relecture ne coûte qu'une requête (#26645).
      *
      * L'échec d'une relecture du compte qui part ([clear] depuis son départ) ne remonte jamais à l'appelant : il n'est
      * l'affaire d'aucun compte présent (#19141 D1).
      */
-    private suspend fun revalidateNotifications(onError: (Throwable) -> Unit = {}) = coroutineScope {
+    private suspend fun revalidateNotifications(onError: (Throwable) -> Unit = {}) {
         val flight = openFlight()
         try {
-            val count = async { unreadCount() }
             var pageUnread: Int? = null
-            val page = pagedApiCall { notificationApi.list(0, PAGE_SIZE, null).also { pageUnread = it.unreadCount } }
+            val page = pagedApiCall { notificationApi.list(null, PAGE_SIZE, null).also { pageUnread = it.unreadCount } }
             when (page) {
                 is NetworkResult.Success -> {
-                    val servedUnread = pageUnread?.also { count.cancel() } ?: count.await().getOrNull()
-                    landPage(flight, page.data.data, page.data.pagination, servedUnread)
+                    val fallback = if (pageUnread == null) unreadCount().getOrNull() else null
+                    landPage(flight, page.data.data, page.data.pagination, pageUnread, fallback)
                 }
                 is NetworkResult.Failure -> {
-                    count.await().getOrNull()?.let { landCount(flight, it) }
+                    unreadCount().getOrNull()?.let { landCount(flight, it) }
                     if (synchronized(flightLock) { flight.epoch == epoch }) onError(Exception(page.error.message))
                 }
             }
@@ -753,14 +785,18 @@ class NotificationRepository @Inject constructor(
      * [revalidateNotifications]). A page of the account that left ([clear] since the flight opened)
      * lands nothing.
      */
-    private fun landPage(flight: Flight, items: List<ApiNotification>, pagination: Pagination?, servedUnread: Int?) {
+    private fun landPage(flight: Flight, items: List<ApiNotification>, pagination: Pagination?, pageUnread: Int?, fallbackUnread: Int?) {
         synchronized(flightLock) {
             if (flight.epoch != epoch) return
             val changes = flights[flight.id] ?: NotificationFlightChanges.NONE
             flights = flights - flight.id
             listVersion.incrementAndGet()
+            val servedUnread = pageUnread ?: fallbackUnread?.takeIf { changes == NotificationFlightChanges.NONE }
             val landing = NotificationFlightLanding.land(items, servedUnread, _notificationsCache.value, changes)
-            landing.unreadCount?.let { _unreadCount.value = it }
+            landing.unreadCount?.let {
+                _unreadCount.value = it
+                countServed.value = true
+            }
             _hasMore.value = pagination?.hasMore ?: false
             _nextCursor.value = pagination?.nextCursor
             _notificationsCache.value = landing.items
@@ -777,6 +813,7 @@ class NotificationRepository @Inject constructor(
         synchronized(flightLock) {
             if (flight.epoch != epoch || flights[flight.id] != NotificationFlightChanges.NONE) return
             _unreadCount.value = servedUnread
+            countServed.value = true
         }
     }
 
@@ -809,6 +846,7 @@ class NotificationRepository @Inject constructor(
             _notificationsCache.value = null
             _notificationsSyncedAt.value = null
             _unreadCount.value = 0
+            countServed.value = false
             _hasMore.value = false
             _nextCursor.value = null
             scopedLists.clear()
@@ -898,6 +936,9 @@ class NotificationRepository @Inject constructor(
 
     private companion object {
         const val PAGE_SIZE = 30
+
+        /** Le temps laissé à la socket pour s'ouvrir, s'authentifier et pousser le compteur avant de le lire en REST. */
+        const val COUNT_GRACE_MILLIS = 5_000L
         const val PERSIST_DEBOUNCE_MILLIS = 200L
         const val INVALID_ARGUMENT = "INVALID_ARGUMENT"
     }

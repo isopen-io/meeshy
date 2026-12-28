@@ -63,6 +63,7 @@ fun SettingsScreen(
     onOpenProfile: (String) -> Unit,
     onOpenSecurity: () -> Unit = {},
     onOpenNotificationSettings: () -> Unit = {},
+    onOpenAgent: () -> Unit = {},
     onOpenAutoDownload: () -> Unit = {},
     onOpenMediaCache: () -> Unit = {},
     onOpenPacks: () -> Unit = {},
@@ -133,6 +134,7 @@ fun SettingsScreen(
                             viewModel = viewModel,
                             onOpenSecurity = onOpenSecurity,
                             onOpenNotificationSettings = onOpenNotificationSettings,
+                            onOpenAgent = onOpenAgent,
                             onOpenAutoDownload = onOpenAutoDownload,
                             onOpenMediaCache = onOpenMediaCache,
                             onOpenPacks = onOpenPacks,
@@ -212,6 +214,7 @@ private fun sectionTitle(id: SettingsHubSectionId): Int = when (id) {
     SettingsHubSectionId.ABOUT -> R.string.settings_section_about
     SettingsHubSectionId.ACCOUNT -> R.string.settings_section_account
     SettingsHubSectionId.NOTIFICATIONS -> R.string.settings_section_notifications
+    SettingsHubSectionId.AGENT -> R.string.agent_title
     SettingsHubSectionId.APPEARANCE -> R.string.settings_section_appearance
     SettingsHubSectionId.VOICE -> R.string.settings_section_voice
     SettingsHubSectionId.TRANSCRIPTION -> R.string.settings_section_transcription
@@ -227,6 +230,7 @@ private fun SettingsHubSectionHost(
     viewModel: SettingsViewModel,
     onOpenSecurity: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
+    onOpenAgent: () -> Unit,
     onOpenAutoDownload: () -> Unit,
     onOpenMediaCache: () -> Unit,
     onOpenPacks: () -> Unit,
@@ -249,6 +253,7 @@ private fun SettingsHubSectionHost(
     when (section.id) {
         SettingsHubSectionId.ACCOUNT -> SettingsAccountSection(rows, onOpenPrivacy, onOpenSecurity, onOpenBlockedUsers)
         SettingsHubSectionId.NOTIFICATIONS -> SettingsNotificationsSection(rows, onOpenNotificationSettings)
+        SettingsHubSectionId.AGENT -> SettingsAgentSection(rows, onOpenAgent)
         SettingsHubSectionId.APPEARANCE -> SettingsAppearanceSection(rows, state, viewModel, onOpenShop = onOpenPacks)
         SettingsHubSectionId.VOICE -> SettingsVoiceSection(rows, onOpenVoiceProfile)
         SettingsHubSectionId.TRANSCRIPTION -> TranscriptionSection()

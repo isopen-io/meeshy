@@ -62,9 +62,11 @@ final class HeaderCallButtonsViewTests: XCTestCase {
         guard let range = source.range(of: "private func reconcileActiveCall() async {") else {
             XCTFail("reconcileActiveCall introuvable"); return
         }
-        let end = source.index(range.lowerBound, offsetBy: 500, limitedBy: source.endIndex) ?? source.endIndex
+        let end = source.index(range.lowerBound, offsetBy: 600, limitedBy: source.endIndex) ?? source.endIndex
         let body = String(source[range.lowerBound..<end])
         XCTAssertTrue(body.contains("guard CallHeaderPresentation.shouldReconcile(snapshot: snapshot) else { return }"))
+        XCTAssertTrue(body.contains("guard await ActiveCallProbe().isNeeded(in: conversationId) else {"),
+                      "la ligne à jour de la liste répond avant le réseau (#26649)")
         XCTAssertTrue(body.contains("ActiveCallService.shared.activeCall(conversationId: conversationId)"),
                       "le REST appartient au SDK ; l'app décide seulement QUAND l'appeler")
     }

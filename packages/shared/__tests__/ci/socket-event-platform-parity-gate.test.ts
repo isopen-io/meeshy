@@ -94,7 +94,7 @@ const ASYMETRIES: readonly {
     events: ['conversation:join-error', 'conversation:joined', 'conversation:left', 'conversation:stats'],
   },
   {
-    absents: ['web'],
+    absents: ['web', 'ios'],
     raison:
       'chemin RETIRÉ du web par décision, jamais porté puis perdu : le battement applicatif du web a été '
       + "supprimé au cycle 78 — « le web en émettait un à 90 s, NU : aucun `latencyHintMs` calculable, aucun "
@@ -104,7 +104,8 @@ const ASYMETRIES: readonly {
       + "RTT » : mesuré FAUX par #20791, Android émet le battement — `SocketManager.kt:301` — et écoute son "
       + "ack l. 257. C'était le SECOND site de la phrase que #20791 a corrigée dans "
       + "`AuthHandler.handleEnginePong` ; corriger une affirmation chez un porteur ne la corrige pas chez "
-      + "les autres, et seule l'ABSENCE du web est ici la mesure.)",
+      + "les autres, et seule l'ABSENCE du web est ici la mesure.) iOS a retiré le sien avec #26648, pour la "
+      + "même raison : le pong du moteur, toutes les 25 s, tient la présence.",
     events: ['heartbeat:ack'],
   },
   {
@@ -236,17 +237,6 @@ const ASYMETRIES: readonly {
       + "`PreferencesSocketManager.kt` — une NÉGATION comptée comme un lecteur. Plus aucun client ne le "
       + "cite : il est passé à l'inventaire de l'orphan gate, #20267.)",
     events: ['attachment:ready'],
-  },
-  {
-    absents: ['android', 'ios'],
-    raison:
-      "`authenticated` est l'avis de fin d'authentification du SOCKET, et le WEB l'écoute — c'est lui qui "
-      + 'déclenche ses rattrapages de reconnexion (#18573, `socket.ts` et `call-socket-bridge.ts`). iOS et '
-      + "Android lisent l'ACCUSÉ de la poignée de main et n'ont aucun rattrapage à déclencher dessus. "
-      + 'Mesuré au cycle 207 (#20267) : le relevé ne RÉSOLVAIT pas ce nom — il est déclaré dans '
-      + '`session-event-names.ts`, une des cartes de domaine que `SERVER_EVENTS` répand —, si bien que '
-      + "l'orphan gate le portait comme « cité par AUCUN client », ce qui était faux du web.",
-    events: ['authenticated'],
   },
   {
     absents: ['web'],

@@ -7,6 +7,7 @@ import * as usersEndpoints from '@meeshy/shared/api/endpoints/users';
 
 import type { ServedProfileDecor } from '@meeshy/shared/types/profile-decor';
 
+import { decodeActivation, type Activation } from './activation';
 import { unwrap } from './client';
 import { CONTACT_MASK, maskEmail } from './email-mask';
 import type { DataSource } from './config';
@@ -70,6 +71,8 @@ export type MyProfile = {
   /** La date de la DERNIÈRE écriture du compte, telle que la passerelle la sert (`GET /me` et les `PATCH` du
    * profil) ; absente = ancien serveur. Elle dit si une réponse est plus ancienne que ce que la session tient. */
   readonly updatedAt?: string;
+  /** Où en est la preuve de l'adresse (#8238) — une phase, une échéance et les canaux qui manquent, jamais une adresse. */
+  readonly activation?: Activation;
   /** Le contour et la bannière de design équipés (#10632) ; absent = ancien serveur, les sélecteurs ne s'ouvrent pas. */
   readonly profileDecor?: ServedProfileDecor;
 };
@@ -117,7 +120,13 @@ const WireUser = z.object({
   createdAt: z.optional(z.unknown()),
   updatedAt: z.optional(z.unknown()),
   profileDecor: z.optional(z.unknown()),
+  activation: z.optional(z.unknown()),
 });
+
+const activationOf = (raw: unknown): { readonly activation?: Activation } => {
+  const activation = decodeActivation(raw);
+  return activation === null ? {} : { activation };
+};
 
 const decorOf = (raw: unknown): { readonly profileDecor?: ServedProfileDecor } => {
   const profileDecor = readProfileDecor(raw);
@@ -151,6 +160,7 @@ export function decodeMyProfile(raw: unknown): MyProfile | null {
     phone: phone === null ? null : { masked: maskPhone(phone), verified: isStamped(user.phoneVerifiedAt) },
     createdAt: typeof user.createdAt === 'string' ? user.createdAt : null,
     ...(typeof user.updatedAt === 'string' ? { updatedAt: user.updatedAt } : {}),
+    ...activationOf(user.activation),
     ...decorOf(raw),
   };
 }

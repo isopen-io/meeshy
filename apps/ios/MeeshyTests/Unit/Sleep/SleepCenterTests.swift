@@ -320,6 +320,23 @@ final class SleepCenterTests: XCTestCase {
         XCTAssertEqual(rig.service.reportCalls, [SleepReport(state: .asleep, since: at(19, 23), source: .inferred)])
     }
 
+    /// L'ouverture de la session et la première socket tombent ensemble : l'accord ne se lit qu'une fois (#26646).
+    func test_signInThenTheFirstSocket_readTheConsentOnce_andALaterSocketReadsItAgain() async {
+        let rig = makeSUT(viewer: nil, consented: false)
+        rig.service.consentSettingsResult = .success(MockSleepService.consented)
+        rig.session.viewer = "me"
+        rig.sut.accountChanged(to: "me")
+        rig.connected.send(true)
+        await rig.sut.settle()
+        XCTAssertEqual(rig.service.consentSettingsCallCount, 1)
+
+        rig.connected.send(false)
+        rig.session.now = rig.session.now.addingTimeInterval(OwnConsentFreshness.window)
+        rig.connected.send(true)
+        await rig.sut.settle()
+        XCTAssertEqual(rig.service.consentSettingsCallCount, 2)
+    }
+
     func test_firstAccountOfTheLaunch_keepsTheCache_onlyWhenItIsTheCacheOwner() async {
         let owner = makeSUT(viewer: nil, cacheOwner: "me")
         await owner.sut.receive(updated(.asleep, since: at(19, 23), woke: false))

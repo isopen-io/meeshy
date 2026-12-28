@@ -35,7 +35,9 @@ export const CreateCommunitySchema = z.object({
   identifier: z.string().regex(/^[a-zA-Z0-9\-_@]*$/, 'Identifier can only contain letters, numbers, hyphens, underscores, and @').optional(),
   description: z.string().optional(),
   avatar: identityImage.optional(),
-  isPrivate: z.boolean().default(true)
+  isPrivate: z.boolean().default(true),
+  // Posable dès la création (#19503) ; absent = entrée directe (défaut false à l'écriture).
+  requiresJoinApproval: z.boolean().optional()
 });
 
 export const UpdateCommunitySchema = z.object({

@@ -1,69 +1,39 @@
 package me.meeshy.sdk.conversation
 
-import me.meeshy.sdk.e2ee.PlaintextErasureLedger
-import me.meeshy.sdk.session.AccountFence
-import me.meeshy.sdk.session.commitOrWrite
-
-import androidx.room.withTransaction
 import javax.inject.Inject
 import javax.inject.Singleton
-import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.dao.MessageDao
-import me.meeshy.sdk.cache.CacheClock
-import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.chat.HeldMessageWindow
-import me.meeshy.sdk.net.NetworkResult
-import me.meeshy.sdk.net.api.MessageApi
-import me.meeshy.sdk.net.rawApiCall
 
 /**
- * La table Room que le fil PEINT avant tout réseau : lue pour savoir ce qui est déjà détenu,
- * écrite avec la page préchargée. Une ligne optimiste (`sendState` non nul) compte dans la
- * fenêtre, jamais dans l'instant serveur le plus récent.
+ * La table Room que le fil PEINT avant tout réseau, lue pour savoir ce qui est déjà détenu. Une ligne optimiste
+ * (`sendState` non nul) compte dans la fenêtre et parmi les identités tenues, jamais dans l'instant serveur le plus récent.
  */
 @Singleton
 internal class RoomMessagePrefetchStore @Inject constructor(
-    private val database: MeeshyDatabase,
     private val messageDao: MessageDao,
-    private val clock: CacheClock,
-    /** #13792 — chaque page préchargée nourrit le registre des régimes : jamais absent. */
-    private val regime: EndToEndRegimeKeeper,
-    private val fence: AccountFence? = null,
-    /** #14655 — un message chiffré que la page préchargée dit parti inscrit son effacement. */
-    private val erasures: PlaintextErasureLedger? = null,
+    private val messages: MessageRepository,
 ) : MessagePrefetchStore {
 
     override suspend fun heldWindow(conversationId: String, limit: Int): HeldMessageWindow {
         val rows = messageDao.recentForConversation(conversationId, limit)
-        val served = rows.filter { it.sendState == null }
         return HeldMessageWindow(
             count = rows.size,
-            serverIds = served.map { it.id }.toSet(),
-            newestServerCreatedAtMillis = served.maxOfOrNull { it.createdAt },
+            heldIds = rows.flatMap { listOfNotNull(it.id, it.serverId) }.toSet(),
+            newestServerCreatedAtMillis = rows.filter { it.sendState == null }.maxOfOrNull { it.createdAt },
+            isWindowRead = messages.isWindowRead(conversationId),
         )
-    }
-
-    override suspend fun persist(page: List<ApiMessage>, conversationId: String): Boolean {
-        val ticket = fence?.currentTicket()
-        val now = clock.nowMillis()
-        return fence.commitOrWrite(ticket) {
-            database.withTransaction {
-                MessageIngestPipeline(database, regime = regime, erasures = erasures).mergeInTransaction(page, now, conversationId)
-            }
-            true
-        } ?: false
     }
 }
 
-/** `GET /conversations/:id/messages?offset=0&limit=` sous le jeton courant (intercepteur d'auth). */
+/**
+ * La lecture d'ouverture du fil, faite d'avance (#26651) : même requête, même écriture, même instant de fraîcheur que
+ * [MessageRepository.refresh]. Le registre des régimes (#13792) et la garde du compte y sont ceux du fil.
+ */
 @Singleton
-internal class ApiMessagePrefetchPageSource @Inject constructor(
-    private val messageApi: MessageApi,
-) : MessagePrefetchPageSource {
+internal class ThreadPreloadReader @Inject constructor(
+    private val messages: MessageRepository,
+) : MessagePrefetchReader {
 
-    override suspend fun fetchLatestPage(conversationId: String, limit: Int): List<ApiMessage>? {
-        val result = rawApiCall { messageApi.list(conversationId, offset = 0, limit = limit) }
-        val body = (result as? NetworkResult.Success)?.data ?: return null
-        return body.data?.takeIf { body.success }
-    }
+    override suspend fun preload(conversationId: String) = messages.preload(conversationId)
 }

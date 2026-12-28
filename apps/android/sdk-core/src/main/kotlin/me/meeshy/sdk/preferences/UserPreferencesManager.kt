@@ -144,10 +144,10 @@ class UserPreferencesManager(
         return NetworkResult.Success(Unit)
     }
 
-    /** Relit les sept catégories (le veto des attentes s'applique à chacune) puis les consentements confirmés. */
+    /** Relit les sept catégories en une lecture partagée (le veto des attentes reste par catégorie), puis les consentements. */
     suspend fun fetchFromBackend() {
         if (!sync.hasSession()) return
-        PreferenceCategory.entries.forEach { coordinator.refreshCategory(it.routeSegment) }
+        coordinator.hydrateCachedCategories()
         consents.refresh()
         lastFetchMillis = nowMillis()
     }

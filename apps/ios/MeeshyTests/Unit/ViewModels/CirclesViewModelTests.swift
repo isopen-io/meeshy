@@ -263,12 +263,10 @@ final class CirclesViewModelTests: XCTestCase {
     func test_requests_keepOnlyPendingOnesFromAndToPeopleAlreadyInTheCircles() async {
         let rig = makeRig()
         rig.relations.linksResult = .success([link("a", .friend), link("b", .friend)])
-        rig.friends.receivedRequestsResult = .success(page([
+        rig.friends.allFriendRequestsResult = .success(page([
             request(id: "r1", from: "a", to: "me", level: "CLOSE"),
             request(id: "r2", from: "stranger", to: "me"),
             request(id: "r3", from: "b", to: "me", level: "CLOSE", status: "accepted"),
-        ]))
-        rig.friends.sentRequestsResult = .success(page([
             request(id: "s1", from: "me", to: "b", level: "CLOSE"),
             request(id: "s2", from: "me", to: "stranger"),
         ]))
@@ -280,10 +278,47 @@ final class CirclesViewModelTests: XCTestCase {
         XCTAssertEqual(rig.sut.pendingLevel(for: "b"), .close, "ma demande envoyée se lit sur la ligne de la personne")
     }
 
+    // MARK: - Une lecture pour les deux sens (#26653)
+
+    func test_load_readsThePendingRequestsOnce_forBothDirections() async {
+        let rig = makeRig()
+        rig.relations.linksResult = .success([link("a", .friend)])
+
+        await rig.sut.load()
+
+        XCTAssertEqual(rig.friends.allFriendRequestsCallCount, 1)
+        XCTAssertEqual(rig.friends.lastAllFriendRequestsStatus, "pending")
+        XCTAssertEqual(rig.friends.receivedRequestsCallCount + rig.friends.sentRequestsCallCount, 0)
+        XCTAssertEqual(rig.relations.configCallCount, 1)
+    }
+
+    func test_levelRaisedEvent_doesNotReadTheLevelNamesAgain() async {
+        let rig = makeRig()
+        rig.relations.linksResult = .success([link("a", .acquaintance)])
+        await rig.sut.load()
+
+        await rig.sut.receive(levelRaised: RelationLevelRaisedEvent(userId: "a", level: .friend, at: nil))
+
+        XCTAssertEqual(rig.relations.configCallCount, 1)
+        XCTAssertEqual(rig.friends.allFriendRequestsCallCount, 2)
+    }
+
+    func test_load_pendingRequestsFail_keepsTheOnesShown() async {
+        let rig = makeRig()
+        rig.relations.linksResult = .success([link("a", .friend)])
+        rig.friends.allFriendRequestsResult = .success(page([request(id: "r1", from: "a", to: "me", level: "CLOSE")]))
+        await rig.sut.load()
+        rig.friends.allFriendRequestsResult = .failure(NSError(domain: "test", code: 503))
+
+        await rig.sut.load()
+
+        XCTAssertEqual(rig.sut.incomingRaises.map(\.id), ["r1"])
+    }
+
     func test_accept_aRaiseBelowBlood_isRemovedLocallyAndQueuedAsAnAcceptance() async throws {
         let rig = makeRig()
         rig.relations.linksResult = .success([link("a", .friend)])
-        rig.friends.receivedRequestsResult = .success(page([request(id: "r1", from: "a", to: "me", level: "CLOSE")]))
+        rig.friends.allFriendRequestsResult = .success(page([request(id: "r1", from: "a", to: "me", level: "CLOSE")]))
         await rig.sut.load()
 
         await rig.sut.accept(try XCTUnwrap(rig.sut.incomingRaises.first))
@@ -298,7 +333,7 @@ final class CirclesViewModelTests: XCTestCase {
     func test_accept_aBloodRequest_opensTheRitualInsteadOfAcceptingByPatch() async throws {
         let rig = makeRig(people: [CirclePerson(id: "a", name: "Alice", username: nil, avatarURL: nil)])
         rig.relations.linksResult = .success([link("a", .close)])
-        rig.friends.receivedRequestsResult = .success(page([request(id: "r1", from: "a", to: "me", level: "BLOOD")]))
+        rig.friends.allFriendRequestsResult = .success(page([request(id: "r1", from: "a", to: "me", level: "BLOOD")]))
         await rig.sut.load()
 
         await rig.sut.accept(try XCTUnwrap(rig.sut.incomingRaises.first))
@@ -312,7 +347,7 @@ final class CirclesViewModelTests: XCTestCase {
     func test_decline_isQueuedAsARefusal_andRestoredWhenTheQueueRefuses() async throws {
         let rig = makeRig()
         rig.relations.linksResult = .success([link("a", .friend)])
-        rig.friends.receivedRequestsResult = .success(page([request(id: "r1", from: "a", to: "me", level: "CLOSE")]))
+        rig.friends.allFriendRequestsResult = .success(page([request(id: "r1", from: "a", to: "me", level: "CLOSE")]))
         await rig.sut.load()
         rig.queue.enqueueResult = .failure(NSError(domain: "test", code: 1))
 
@@ -325,7 +360,7 @@ final class CirclesViewModelTests: XCTestCase {
     func test_cancelOutgoing_removesItAndRestoresItWhenTheServerRefuses() async throws {
         let rig = makeRig()
         rig.relations.linksResult = .success([link("b", .friend)])
-        rig.friends.sentRequestsResult = .success(page([request(id: "s1", from: "me", to: "b", level: "CLOSE")]))
+        rig.friends.allFriendRequestsResult = .success(page([request(id: "s1", from: "me", to: "b", level: "CLOSE")]))
         await rig.sut.load()
         rig.friends.deleteResult = .failure(NSError(domain: "test", code: 1))
 
@@ -337,5 +372,64 @@ final class CirclesViewModelTests: XCTestCase {
         rig.friends.deleteResult = .success(())
         await rig.sut.cancel(try XCTUnwrap(rig.sut.outgoingRaises.first))
         XCTAssertTrue(rig.sut.outgoingRaises.isEmpty)
+    }
+}
+
+/// Nommer les personnes des cercles (#26653) : une lecture pour tout le monde, une fiche seulement pour qui reste.
+@MainActor
+final class CirclePeopleDirectoryTests: XCTestCase {
+
+    private final class StubIdentities: RelationIdentitiesProviding, @unchecked Sendable {
+        var result: Result<[RelationIdentity], Error> = .success([])
+        private(set) var reads = 0
+
+        func identities() async throws -> [RelationIdentity] {
+            reads += 1
+            return try result.get()
+        }
+    }
+
+    private func makeSUT() -> (sut: CirclePeopleDirectory, users: MockUserService, identities: StubIdentities) {
+        let users = MockUserService()
+        let identities = StubIdentities()
+        return (CirclePeopleDirectory(users: users, identities: identities), users, identities)
+    }
+
+    func test_people_areNamedByOneRead_withoutAnyProfile() async {
+        let (sut, users, identities) = makeSUT()
+        identities.result = .success([
+            RelationIdentity(userId: "dir-1", username: "alice", displayName: "Alice", avatar: "https://a/1.png"),
+            RelationIdentity(userId: "dir-2", username: "bob"),
+            RelationIdentity(userId: "dir-9", username: "zoe"),
+        ])
+
+        let people = await sut.people(for: ["dir-1", "dir-2"])
+        _ = await sut.people(for: ["dir-1", "dir-2"])
+
+        XCTAssertEqual(people["dir-1"], CirclePerson(id: "dir-1", name: "Alice", username: "alice", avatarURL: "https://a/1.png"))
+        XCTAssertEqual(people["dir-2"]?.name, "bob", "sans nom affiché, le nom d'utilisateur")
+        XCTAssertNil(people["dir-9"], "seules les personnes demandées sont rendues")
+        XCTAssertEqual(identities.reads, 1)
+        XCTAssertEqual(users.getProfileByIdCallCount, 0)
+    }
+
+    func test_people_whenTheGatewayServesNoIdentity_areReadOneByOne() async {
+        for served in [Result<[RelationIdentity], Error>.success([]), .failure(NSError(domain: "test", code: 503))] {
+            let (sut, users, identities) = makeSUT()
+            identities.result = served
+
+            _ = await sut.people(for: ["dir-3", "dir-4"])
+
+            XCTAssertEqual(users.getProfileByIdCallCount, 2)
+        }
+    }
+
+    func test_people_onePersonAlone_costsItsProfileOnly() async {
+        let (sut, users, identities) = makeSUT()
+
+        _ = await sut.people(for: ["dir-5"])
+
+        XCTAssertEqual(identities.reads, 0)
+        XCTAssertEqual(users.getProfileByIdCallCount, 1)
     }
 }

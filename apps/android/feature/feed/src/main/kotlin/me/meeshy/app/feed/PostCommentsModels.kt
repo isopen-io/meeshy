@@ -135,6 +135,8 @@ data class ReplyThreadUiState(
     val replies: List<CommentPresentation>,
     val isPreview: Boolean = false,
     val hiddenReplyCount: Int = 0,
+    /** Le fil déplié a une suite servie par la passerelle : « Voir N réponses de plus » se pose en bas (#26661). */
+    val canLoadMore: Boolean = false,
 )
 
 /**

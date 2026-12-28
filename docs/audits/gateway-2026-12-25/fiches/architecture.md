@@ -238,7 +238,7 @@ Lot 2 : les tests qui espionnent `console.error` à travers utils/logger devront
 
 **Vérifié dans le code** : RoutePlugin dit le vrai type d'un greffon, strictBindCallApply est activé, et un cliquet par fichier (services/gateway/scripts/strict-types-ratchet.mjs) refuse toute erreur stricte neuve ; type-check le joue, donc la CI aussi. 949 erreurs strictes avant, 815 après ; src/routes/index.ts passe de 118 à 0.
 
-**Ce qui reste** : Les 814 erreurs restantes, fichier par fichier : la référence ne peut que baisser.
+**Ce qui reste** : Les 797 erreurs restantes, fichier par fichier : la référence ne peut que baisser.
 
 ### Preuve
 

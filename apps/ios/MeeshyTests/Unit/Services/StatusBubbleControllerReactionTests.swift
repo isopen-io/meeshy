@@ -8,7 +8,7 @@ import MeeshySDK
 final class StatusBubbleControllerReactionTests: XCTestCase {
 
     private func makeSUT(currentUserId: String? = "me") -> StatusBubbleController {
-        let sut = StatusBubbleController(postService: MockPostService(), currentUserId: { currentUserId })
+        let sut = StatusBubbleController(audience: MockPostService(), currentUserId: { currentUserId })
         sut.reactionHandler = MoodReactionHandler(react: { _, _ in .sent }, placed: { _ in [] })
         return sut
     }
@@ -33,7 +33,7 @@ final class StatusBubbleControllerReactionTests: XCTestCase {
     }
 
     func test_reactions_noHandlerWired_servesNothing() {
-        let sut = StatusBubbleController(postService: MockPostService(), currentUserId: { "me" })
+        let sut = StatusBubbleController(audience: MockPostService(), currentUserId: { "me" })
 
         XCTAssertNil(sut.reactions(for: makeEntry(userId: "author")))
     }

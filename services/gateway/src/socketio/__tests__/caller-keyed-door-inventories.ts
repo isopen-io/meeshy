@@ -114,6 +114,10 @@ export const PORTES_DELIBEREMENT_LARGES: ReadonlyMap<string, string> = new Map([
     "Aucune PORTE : le chemin de l'accusé a déjà admis ce participant quand il demande d'où partent ses accusés (#26466). La lecture ne sert rien et n'autorise rien, elle rend une BORNE. Resserrer ferait manquer la ligne d'un membre sorti entre-temps, donc rendrait « aucune borne » : l'accusé graverait toute l'histoire d'avant lui, plus LARGE que ce que la loi veut fermer.",
   ],
   [
+    'services/official-agent/agentConversation.ts#clause:conversationId, userId: agentId, conversation: { type: \'direct\' }',
+    "Aucun APPELANT : la clause nomme le COMPTE DE L'AGENT et dit seulement si cette conversation est un tête-à-tête avec lui (#24284). Elle sert à NE PAS mentionner, nourrir ni annoncer l'agent ailleurs, et n'ouvre rien : la réponse, elle, passe par l'accord de la personne et par la garde d'auteur du pont. Resserrer à la participation vivante ferait oublier à un échange quitté qu'il était celui de l'agent.",
+  ],
+  [
     'routes/conversation-encryption.ts#prédicat:(participant) => participant.userId === userId',
     "DÉJÀ INSTRUIT par l'inventaire FRÈRE, qui nomme `memberOf`. `audience-law-inventories.ts` porte `routes/conversation-encryption.ts#0` en `DELIBERATELY_WIDE` : « la lecture UNIQUE des trois routes de régime porte TROIS questions : une PORTE (`memberOf`), un REFUS par égalité exacte (`pairOfMembers` — un tête-à-tête chiffré reste à DEUX, #16188) et une AUDIENCE (`participantUserRooms`). Resserrer servirait la troisième et casserait la deuxième — sur le chemin que rien ne ramène en clair (#12949). C'est la famille de convergence #20093, et elle se tranche là, pas ici. » La CLAUSE doit donc rester large ; le correctif de la PORTE est la loi EN CODE dans `memberOf` (`participationEstVivante(p)`, le patron de `communities/core.ts:780`), jamais un resserrement de `REGIME_SELECT`. Suivi : #20254 pour le prédicat, #20093 pour la convergence de la clause. Reclasser cette ligne en « pas encore instruit » — ce que la première version de cet inventaire faisait — est exactement la confusion que ce fichier existe pour empêcher, prise par l'autre bout.",
   ],
@@ -197,7 +201,6 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['routes/conversations/core-lifecycle.ts#clause:conversationId: conversationId, userId: userId, isActive: true [0]', 'clause-d-appartenance'],
   ['routes/conversations/core-lifecycle.ts#clause:conversationId: conversationId, userId: userId, isActive: true [1]', 'clause-d-appartenance'],
   ['routes/conversations/core-lifecycle.ts#prédicat:(p: any) => p.userId === userId', 'predicat-d-identite-en-code'],
-  ['routes/conversations/core-list.ts#prédicat:(p) => isAnonymousViewer ? p.id === userId : p.userId === userId', 'predicat-d-identite-en-code'],
   ['routes/conversations/delete-for-me.ts#clause:conversationId, userId, isActive: true', 'clause-d-appartenance'],
   ['routes/conversations/leave.ts#clause:conversationId: id, userId, isActive: true', 'clause-d-appartenance'],
   ['routes/conversations/link-admission-registered.ts#clause:id: entry.participantId', 'clause-par-cle-primaire'],
@@ -220,6 +223,7 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['routes/conversations/restore-for-me.ts#clause:conversationId, userId', 'clause-d-appartenance'],
   ['routes/conversations/restore-for-me.ts#clause:id: participant.id', 'clause-par-cle-primaire'],
   ['routes/conversations/shared-translations.ts#clause:id: caller.id', 'clause-par-cle-primaire'],
+  ['routes/conversations/utils/list-row-reader.ts#prédicat:(p) => (isGuest ? p.id === reader.viewerId : p.userId === reader.view...', 'predicat-d-identite-en-code'],
   ['routes/messages-reads.ts#clause:userId: userId, isActive: true', 'clause-par-utilisateur-sans-conversation'],
   ['routes/reports/target.ts#clause:conversationId, userId: qui.userId, isActive: true', 'clause-d-appartenance'],
   ['routes/reports/target.ts#clause:id: qui.participantId, conversationId, isActive: true', 'clause-d-appartenance'],
@@ -288,7 +292,8 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['services/voice-cloning-gate.ts#clause:id: participantId', 'clause-par-cle-primaire'],
   ['services/world/worldConversation.ts#clause:conversationId, userId: account.id', 'clause-d-appartenance'],
   ['services/world/worldParticipantCard.ts#clause:id: participantId, conversationId: world.id', 'clause-d-appartenance'],
-  ['socketio/MeeshySocketIOManager.ts#clause:id: message.senderId', 'clause-par-cle-primaire'],
+  // #24282 — DÉMÉNAGÉE du manager avec la réaction de l'agent : l'auteur du message, à prévenir.
+  ['socketio/agent-reaction-bridge.ts#clause:id: message.senderId', 'clause-par-cle-primaire'],
   ['socketio/MeeshySocketIOManager.ts#clause:id: userId', 'clause-par-cle-primaire'],
   ['socketio/agent-response-bridge.ts#clause:userId: response.asUserId, conversationId: response.conversationId, i...', 'clause-d-appartenance'],
   ['socketio/call-invite-events.ts#clause:conversationId: request.conversationId, userId: request.inviterUserId...', 'clause-d-appel'],

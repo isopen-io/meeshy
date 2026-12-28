@@ -58,6 +58,20 @@ async function mount(params: { readonly messages?: readonly Message[]; readonly 
   return () => latest;
 }
 
+type SupportLoader = (importer?: () => Promise<{ readonly opusMtSupports: (source: string, target: string) => boolean }>) => Promise<void>;
+
+async function resetSupport(): Promise<void> {
+  const mod = (await import('./device-translation-request')) as unknown as { readonly resetDeviceTranslationSupportForTests?: unknown };
+  expect(typeof mod.resetDeviceTranslationSupportForTests).toBe('function');
+  (mod.resetDeviceTranslationSupportForTests as () => void)();
+}
+
+async function loadSupport(): Promise<void> {
+  const mod = (await import('./device-translation-request')) as unknown as { readonly loadDeviceTranslationSupport?: unknown };
+  expect(typeof mod.loadDeviceTranslationSupport).toBe('function');
+  await (mod.loadDeviceTranslationSupport as SupportLoader)();
+}
+
 const untranslated = row('m-1', { translations: [] });
 
 let restoreNetwork: RendreGlobal = () => {};
@@ -106,6 +120,8 @@ describe('ce qu’un fil a le droit de demander (#26314)', () => {
   });
 
   test('chiffré de bout en bout : seul l’appareil peut traduire, et seulement ce qu’il sait traduire', async () => {
+    /* Le prédicat Opus-MT se charge au repos (#24667) : chargé ici, la loi est celle d’avant. */
+    await loadSupport();
     const { canRequest } = (await mount({ conversation: conversationOf('e2ee'), device: 'available' }))().host;
     expect(canRequest(untranslated)).toBe(true);
     expect(canRequest(row('m-1', { translations: [], senderId: 'u-me' }))).toBe(false);
@@ -120,6 +136,43 @@ describe('ce qu’un fil a le droit de demander (#26314)', () => {
     /* En espagnol : la langue du navigateur des témoins (`en-US`) compte parmi celles que cette personne sait lire. */
     const { offers } = (await mount({ hasAccount: false }))();
     expect([offers(row('m-1', { originalLanguage: 'es' })), offers(row('m-1', { originalLanguage: 'es', translations: [] }))]).toEqual([true, false]);
+  });
+});
+
+describe('le prédicat Opus-MT du fil se charge au repos (#24667)', () => {
+  type IdleHost = { requestIdleCallback?: ((run: () => void, options?: unknown) => number) | undefined; cancelIdleCallback?: ((handle: number) => void) | undefined };
+  const idleHost = globalThis as unknown as IdleHost;
+  let saved: IdleHost = {};
+  let scheduled: Array<() => void> = [];
+
+  beforeEach(async () => {
+    await resetSupport();
+    saved = { requestIdleCallback: idleHost.requestIdleCallback, cancelIdleCallback: idleHost.cancelIdleCallback };
+    scheduled = [];
+    idleHost.requestIdleCallback = (run: () => void): number => {
+      scheduled.push(run);
+      return scheduled.length;
+    };
+    idleHost.cancelIdleCallback = () => undefined;
+  });
+
+  afterEach(() => {
+    idleHost.requestIdleCallback = saved.requestIdleCallback;
+    idleHost.cancelIdleCallback = saved.cancelIdleCallback;
+  });
+
+  test('avant le repos, l’appareil ne se dit pas capable de traduire ; après, la loi Opus-MT', async () => {
+    const api = await mount({ conversation: conversationOf('e2ee'), device: 'available' });
+    expect(scheduled.length).toBeGreaterThan(0);
+    expect(api().host.canRequest(untranslated)).toBe(false);
+    expect(api().host.canRequest(row('m-1', { translations: [], originalLanguage: 'de' }))).toBe(false);
+    await act(async () => {
+      scheduled.forEach((run) => run());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(api().host.canRequest(untranslated)).toBe(true);
+    expect(api().host.canRequest(row('m-1', { translations: [], originalLanguage: 'de' }))).toBe(true);
+    expect(api().host.canRequest(row('m-1', { translations: [], originalLanguage: 'sw' }))).toBe(false);
   });
 });
 

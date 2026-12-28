@@ -10,10 +10,11 @@ import MeeshyUI
 // MARK: - Story Comment Row View
 //
 // Modern bubble-style row used by the story viewer comments overlay.
-// - The author's accent sliver on the leading edge, then the three tiers of
-//   `CommentRowAnatomy` (#24936): author and « … », the text, the actions.
-// - The language flags switch between original and translation; the translate
-//   icon opens the comment's translation sheet.
+// - The author's accent sliver on the leading edge, then the tiers of
+//   `CommentRowAnatomy` (#24936, #26425): author and « … », the text, the
+//   translation mark, the actions.
+// - « Voir en français » sits at the foot of the text and switches between
+//   original and translation; a long press opens the comment's translation sheet.
 struct StoryCommentRowView: View, Equatable {
     let comment: FeedComment
     /// Les quatre réactions de la ligne (#24713), telles que le registre les rend.
@@ -99,10 +100,11 @@ struct StoryCommentRowView: View, Equatable {
 
     private var bubbleColor: Color { Color(hex: comment.authorColor) }
 
-    /// Flat row sans box : le liseré coloré de l'auteur à gauche, puis les trois
-    /// étages de `CommentRowAnatomy` (#24936) — l'auteur, le texte juste sous
-    /// l'avatar à un pas du liseré, les actions. Les rows sont séparées par un
-    /// `Divider()` côté `StoryCommentsOverlayView.commentsList`.
+    /// Flat row sans box : le liseré coloré de l'auteur à gauche, puis les
+    /// étages de `CommentRowAnatomy` (#24936, #26425) — l'auteur, le texte juste
+    /// sous l'avatar à un pas du liseré, la marque de traduction au pied de ce
+    /// texte, les actions. Les rows sont séparées par un `Divider()` côté
+    /// `StoryCommentsOverlayView.commentsList`.
     var body: some View {
         HStack(alignment: .top, spacing: MeeshySpacing.sm) {
             Capsule(style: .continuous)
@@ -112,10 +114,11 @@ struct StoryCommentRowView: View, Equatable {
                 .padding(.vertical, MeeshySpacing.xxs)
 
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                ForEach(CommentRowAnatomy.tiers, id: \.self) { tier in
+                ForEach(CommentRowAnatomy.tiers(showsTranslation: showsTranslationMark), id: \.self) { tier in
                     switch tier {
                     case .identity: headerRow
                     case .body: bodyTier
+                    case .translation: translationTier
                     case .actions: actionRow
                     }
                 }
@@ -209,18 +212,12 @@ struct StoryCommentRowView: View, Equatable {
             default: EmptyView()
             }
         } meta: {
-            CommentMetaLine(
-                content: translatable, translation: translation,
-                separatorFont: MeeshyFont.relative(MeeshyFont.captionSize),
-                separatorColor: overlayColor.opacity(MeeshyOpacity.strong),
-                tint: overlayColor.opacity(MeeshyOpacity.intense),
-                time: Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
-                    .font(MeeshyFont.relative(MeeshyFont.captionSize))
-                    .foregroundColor(overlayColor.opacity(MeeshyOpacity.heavy))
-                    .lineLimit(1)
-                    .fixedSize()
-                    .accessibilityLabel(RelativeTimeFormatter.fullString(for: comment.timestamp))
-            )
+            Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
+                .font(MeeshyFont.relative(MeeshyFont.captionSize))
+                .foregroundColor(overlayColor.opacity(MeeshyOpacity.heavy))
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityLabel(RelativeTimeFormatter.fullString(for: comment.timestamp))
         }
         // Halo lisibilité (cf. StoryActionButton sidebar) — l'en-tête reste net
         // sur n'importe quel fond de story, clair comme foncé. Pas de box.
@@ -272,6 +269,26 @@ struct StoryCommentRowView: View, Equatable {
             // suit `colorScheme` : noir pour détacher un texte clair d'un fond
             // clair, blanc pour détacher un texte sombre d'un fond sombre/chargé.
             .storyOverlayLegible(strong: true, isLightText: colorScheme == .dark)
+    }
+
+    /// Pendant la modification, le texte n'est plus à l'écran : la marque n'a rien à traduire sous l'éditeur.
+    private var showsTranslationMark: Bool {
+        !isEditing && translation.offersMark(for: translatable)
+    }
+
+    /// « Voir en français » ou « Voir l'original », au pied du texte et avant Répondre (#26425) : l'encre et le halo
+    /// du reste de la rangée ; l'appui long ouvre la feuille de traduction. Les réactions, juste dessous, ne
+    /// prennent pas le toucher de son verbe.
+    private var translationTier: some View {
+        translatable.map {
+            SocialTranslationMark(
+                content: $0, translation: translation,
+                tint: Self.legibleOverlayColor(for: colorScheme).opacity(MeeshyOpacity.intense),
+                statusInk: Self.legibleOverlayColor(for: colorScheme)
+            )
+        }
+        .storyOverlayLegible(isLightText: colorScheme == .dark)
+        .padding(.bottom, CommentReactionBar.clearanceAbove)
     }
 
     /// Les quatre réactions à gauche (#24713) — la mienne à l'accent de

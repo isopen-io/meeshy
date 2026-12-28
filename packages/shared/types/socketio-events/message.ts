@@ -679,7 +679,7 @@ export interface SocketIOMessage {
    * chiffré sans le MODE ne dit pas sous quel régime déchiffrer.
    */
   readonly isEncrypted?: boolean;
-  readonly encryptionMode?: string;
+  readonly encryptionMode?: string | null;
   readonly encryptedContent?: string;
   readonly encryptionMetadata?: unknown;
   readonly encryptedPayload?: unknown;

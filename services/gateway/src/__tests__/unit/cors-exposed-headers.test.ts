@@ -20,8 +20,9 @@ import cors from '@fastify/cors';
 import fs from 'fs';
 import path from 'path';
 
-import { CORS_METHODS, CORS_EXPOSED_HEADERS } from '../../config/cors-methods';
+import { CORS_METHODS, CORS_EXPOSED_HEADERS, CORS_MAX_AGE_SECONDS } from '../../config/cors-methods';
 import { fastifyCorsOrigin } from '../../config/cors-origins';
+import { FEED_REQUEST_ID_HEADER } from '../../services/social/listingContext';
 
 const USER_ID = '507f1f77bcf86cd799439000';
 const FOREIGN_ORIGIN = 'https://meeshy.me';
@@ -64,6 +65,7 @@ async function buildApp(): Promise<FastifyInstance> {
     credentials: true,
     methods: CORS_METHODS,
     exposedHeaders: CORS_EXPOSED_HEADERS,
+    maxAge: CORS_MAX_AGE_SECONDS,
   });
   app.decorate('prisma', makePrisma() as never);
   app.decorate('redis', null as never);
@@ -90,11 +92,62 @@ describe('CORS — issue #5015 : ETag exposé aux clients d’une autre origine'
     await app.close();
   });
 
+  it('le web a le droit de lire l’identifiant de page d’un fil relu en 304 (#26655)', () => {
+    const exposed = CORS_EXPOSED_HEADERS.toLowerCase().split(',').map((name) => name.trim());
+    expect(exposed).toContain(FEED_REQUEST_ID_HEADER.toLowerCase());
+  });
+
   it('`server.ts` déclare `exposedHeaders` avec la MÊME constante — un seul endroit', () => {
     const serverSource = fs.readFileSync(
       path.resolve(__dirname, '..', '..', 'server.ts'),
       'utf8'
     );
     expect(serverSource).toMatch(/exposedHeaders:\s*CORS_EXPOSED_HEADERS/);
+  });
+});
+
+describe('CORS — issue #26642 : une adresse déjà autorisée ne se redemande pas', () => {
+  const preflight = (app: FastifyInstance) =>
+    app.inject({
+      method: 'OPTIONS',
+      url: `/sync?since=${SINCE}&collections=conversations`,
+      headers: {
+        origin: FOREIGN_ORIGIN,
+        'access-control-request-method': 'GET',
+        'access-control-request-headers': 'authorization',
+      },
+    });
+
+  it('le pré-vol porte une durée de garde de deux heures, le plafond de Chromium', async () => {
+    const app = await buildApp();
+    const res = await preflight(app);
+
+    expect(res.statusCode).toBe(204);
+    expect(res.headers['access-control-max-age']).toBe('7200');
+    await app.close();
+  });
+
+  it.each(['retry-after', 'x-ratelimit-remaining', 'x-ratelimit-reset'])(
+    'le web a le droit de lire la consigne d’attente `%s`',
+    async (header) => {
+      const app = await buildApp();
+      const res = await app.inject({
+        method: 'GET',
+        url: `/sync?since=${SINCE}&collections=conversations`,
+        headers: { origin: FOREIGN_ORIGIN },
+      });
+
+      const exposed = String(res.headers['access-control-expose-headers'] ?? '')
+        .toLowerCase()
+        .split(',')
+        .map((name) => name.trim());
+      expect(exposed).toContain(header);
+      await app.close();
+    }
+  );
+
+  it('`server.ts` déclare `maxAge` avec la MÊME constante — un seul endroit', () => {
+    const serverSource = fs.readFileSync(path.resolve(__dirname, '..', '..', 'server.ts'), 'utf8');
+    expect(serverSource).toMatch(/maxAge:\s*CORS_MAX_AGE_SECONDS/);
   });
 });

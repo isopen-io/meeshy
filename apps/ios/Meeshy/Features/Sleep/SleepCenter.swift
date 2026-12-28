@@ -22,6 +22,7 @@ final class SleepCenter {
     let reporter: SleepReporter
 
     private let service: SleepServiceProviding
+    private let states: CircleStateSource<SleepState>
     private let viewerId: () -> String?
     private let displayName: @Sendable @concurrent (String) async -> String?
     private let isCharging: () -> Bool?
@@ -30,6 +31,7 @@ final class SleepCenter {
     private var account: String?
     /// Avance à chaque changement de compte : une lecture partie sous un compte ne s'applique jamais à un autre.
     private var accountGeneration = 0
+    private var consentFreshness = OwnConsentFreshness()
     private let cacheOwner: SleepCacheOwnerStoring
     private var cancellables = Set<AnyCancellable>()
 
@@ -52,12 +54,14 @@ final class SleepCenter {
         wentInactive: AnyPublisher<Void, Never>,
         chargeChanges: AnyPublisher<Void, Never>,
         connected: AnyPublisher<Bool, Never>,
-        cacheOwner: SleepCacheOwnerStoring = UserDefaultsSleepCacheOwner()
+        cacheOwner: SleepCacheOwnerStoring = UserDefaultsSleepCacheOwner(),
+        states: CircleStateSource<SleepState>? = nil
     ) {
         self.store = store
         self.announcer = announcer
         self.consent = consent
         self.service = service
+        self.states = states ?? .unit { try await service.snapshot() }
         self.viewerId = viewerId
         self.displayName = displayName
         self.isCharging = isCharging
@@ -89,6 +93,9 @@ final class SleepCenter {
             .removeDuplicates()
             .sink { [weak self] settings in self?.consentChanged(settings) }
             .store(in: &cancellables)
+        self.states.opened
+            .relay(through: lane) { [weak self] _ in await self?.catchUp() }
+            .store(in: &cancellables)
         lane.store(in: &cancellables)
     }
 
@@ -113,16 +120,17 @@ final class SleepCenter {
     func catchUp() async {
         let generation = accountGeneration
         let viewer = viewerId()
-        guard let items = try? await service.snapshot(), generation == accountGeneration, viewer == viewerId() else { return }
+        guard let items = try? await states.read(), generation == accountGeneration, viewer == viewerId() else { return }
         store.reconcile(with: items.filter { $0.userId != viewer })
     }
 
     // MARK: - L'émetteur
 
-    /// L'accord global relu : à l'ouverture d'une session et à chaque socket accrochée.
+    /// L'accord global relu : à l'ouverture d'une session, et à une socket accrochée quand la dernière lecture a vieilli.
     func refreshConsent() async {
         let generation = accountGeneration
         guard viewerId() != nil, let served = try? await service.consentSettings(), generation == accountGeneration else { return }
+        consentFreshness.noteRead(at: now())
         consent.set(served)
     }
 
@@ -162,7 +170,7 @@ final class SleepCenter {
 
     private func reconnected() async {
         await catchUp()
-        await refreshConsent()
+        if consentFreshness.isStale(at: now()) { await refreshConsent() }
         await flushIfCollecting()
     }
 
@@ -178,6 +186,7 @@ final class SleepCenter {
 
     /// 403 `SLEEP_CONSENT_REQUIRED` : l'accord n'est plus là ; on le relira, rien ne part d'ici là.
     private func consentRefusedByServer() {
+        consentFreshness.forget()
         consent.set(consent.settings?.withdrawn)
     }
 
@@ -197,6 +206,7 @@ final class SleepCenter {
         account = userId
         guard previous != userId else { return }
         accountGeneration += 1
+        consentFreshness.forget()
         consent.set(nil)
         if userId == nil || previous != nil || cacheOwner.owner != userId {
             store.reset()
@@ -231,7 +241,10 @@ extension SleepCenter {
         becameActive: DeviceSleepSignals.becameActive,
         wentInactive: DeviceSleepSignals.wentInactive,
         chargeChanges: DeviceSleepSignals.chargeChanges,
-        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher()
+        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher(),
+        states: CircleStatesCatchUp.shared.source(.sleep, from: { $0.sleep }, unit: {
+            try await SleepService.shared.snapshot()
+        })
     )
 
     private static var accountWatch: AnyCancellable?
