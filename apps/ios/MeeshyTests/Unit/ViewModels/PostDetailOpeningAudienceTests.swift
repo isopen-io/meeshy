@@ -26,21 +26,28 @@ final class PostDetailOpeningAudienceTests: XCTestCase {
     /// Le post puis ses commentaires mettent chacun cinq fenêtres d'envoi à venir : trois secondes de commentaires pour
     /// une fenêtre d'une seconde, en plus court.
     func test_openPost_whileThePostAndItsCommentsLoad_sendsOneLot_firstContactIncluded() async {
-        let fixture = makeSUT(gateway: Self.announcingGateway)
+        let fixture = makeSUT(gateway: Self.announcingGateway, window: .milliseconds(200))
         await learnTheGateway(fixture)
         fixture.service.readDelay = .seconds(1)
+        let commentsAskedWhenItLeft = LockBox<[Int]>([])
+        fixture.service.duringRecordSocialEvents = { [weak service = fixture.service] in
+            guard let service else { return }
+            commentsAskedWhenItLeft.mutate { $0.append(service.getCommentsCallCount) }
+        }
 
         await appear(fixture)
         await fixture.audience.flushNow()
+        fixture.service.duringRecordSocialEvents = nil
 
         XCTAssertEqual(Array(lots(fixture).dropFirst()), [["impression", "view", "dwell-start"]],
-                       "L'ouverture est une seule requête, partie sans attendre les commentaires.")
+                       "L'ouverture est une seule requête.")
+        XCTAssertEqual(commentsAskedWhenItLeft.value, [0], "Elle part avant même que le post soit là.")
     }
 
     /// Une passerelle qui n'annonce rien refuserait le lot pour un premier contact : lui seul reste à part, et
     /// l'impression et la vue ne l'attendent pas.
     func test_openPost_withAGatewayThatAnnouncesNothing_leavesOnlyTheFirstContactApart() async {
-        let fixture = makeSUT(gateway: Self.silentGateway)
+        let fixture = makeSUT(gateway: Self.silentGateway, window: .milliseconds(200))
         await learnTheGateway(fixture)
         fixture.service.readDelay = .seconds(1)
 
@@ -85,6 +92,19 @@ final class PostDetailOpeningAudienceTests: XCTestCase {
         await fixture.sut.openPost(postId)
         await fixture.sut.openPost(postId)
 
+        XCTAssertEqual(fixture.sut.post?.impressionCount, 11)
+        XCTAssertEqual(fixture.sut.post?.postOpenCount, 5)
+    }
+
+    /// Le post gardé sur l'appareil s'affiche sans être relu : il montre l'ouverture comme un post servi.
+    func test_openPost_ofAPostKeptOnTheDevice_showsTheOpening_withoutReadingIt() async throws {
+        let fixture = makeSUT(gateway: Self.announcingGateway)
+        try await CacheCoordinator.shared.feed.save([servedPost(impressions: 10, openings: 4).toFeedPost()], for: postId)
+
+        await fixture.sut.openPost(postId)
+        await CacheCoordinator.shared.feed.invalidate(for: postId)
+
+        XCTAssertEqual(fixture.service.getPostCallCount, 0)
         XCTAssertEqual(fixture.sut.post?.impressionCount, 11)
         XCTAssertEqual(fixture.sut.post?.postOpenCount, 5)
     }
@@ -137,7 +157,9 @@ final class PostDetailOpeningAudienceTests: XCTestCase {
         let tracker: EngagementTracker
     }
 
-    private func makeSUT(gateway: SocialEventsReceipt, window: Duration = .milliseconds(200)) -> Fixture {
+    /// Fenêtre longue par défaut : un témoin qui vide la file lui-même ne doit pas croiser l'envoi de la fenêtre, qui
+    /// rendrait la main avant que le lot soit parti.
+    private func makeSUT(gateway: SocialEventsReceipt, window: Duration = .seconds(60)) -> Fixture {
         let service = MockPostService()
         service.recordSocialEventsResult = .success(gateway)
         let audience = AudienceEventsQueue(
@@ -230,6 +252,8 @@ final class PostDetailOpeningAudienceTests: XCTestCase {
 /// Le premier contact du traceur, déposé dans la file du témoin au lieu de celle de l'app.
 @MainActor
 private final class FirstContactSink: EngagementSinking {
+    nonisolated deinit {}
+
     private let audience: AudienceEventsQueue
 
     init(audience: AudienceEventsQueue) { self.audience = audience }
@@ -244,6 +268,8 @@ private final class FirstContactSink: EngagementSinking {
 /// Retient combien de lectures étaient déjà parties quand l'ouverture a été comptée.
 @MainActor
 private final class OpeningOrderRecorder: AudienceEventsRecording {
+    nonisolated deinit {}
+
     private let service: MockPostService
     private(set) var events: [SocialEvent] = []
     private(set) var readsBeforeTheOpening: Int?
