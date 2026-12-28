@@ -57,6 +57,7 @@ import type { ComposerDraftReport } from '@/lib/view/use-draft';
 import { useDraftPieces, type DraftPiecesPort } from '@/lib/view/use-draft-pieces';
 import type { ReplyToPreview } from '@/lib/view/use-reply-preview';
 import { useComposerInserts } from '@/lib/view/composer-insert';
+import type { ComposeLanguageMemoryPort } from '@/lib/send/compose-language-memory';
 import { useComposeLanguage } from '@/lib/view/use-compose-language';
 import { useComposeLanguageQuestion } from '@/lib/view/use-compose-language-question';
 import { useComposerProtection } from '@/lib/view/use-composer-protection';
@@ -150,6 +151,7 @@ export const Composer = memo(function Composer({
   refill,
   voicemail,
   draftPieces,
+  composeMemory,
   translationOffer,
 }: {
   onSend: (payload: {
@@ -208,6 +210,8 @@ export const Composer = memo(function Composer({
   voicemail?: ComposerVoicemail;
   /** Les pièces du brouillon (#24425) : reprises au montage, rangées à chaque sélection. Absent ⇒ rien de durable. */
   draftPieces?: DraftPiecesPort | undefined;
+  /** La langue que CETTE conversation retient (#26727) : lue à l'ouverture, écrite après un texte parti. Absent ⇒ l'interface. */
+  composeMemory?: ComposeLanguageMemoryPort | undefined;
   /** « Toujours traduire cette conversation » (#26427), tenue par le fil ; écrire ou envoyer la retire. */
   translationOffer?: ConversationOffer | undefined;
   /**
@@ -303,7 +307,7 @@ export const Composer = memo(function Composer({
   const isRecording = recorder.state.status === 'recording';
 
   /* LA LANGUE D'ÉCRITURE (#26317) : l'interface, ou le choix de l'auteur ; la pastille dit ce qui partira. */
-  const compose = useComposeLanguage({ initialLanguage: draft?.language });
+  const compose = useComposeLanguage({ initialLanguage: draft?.language, memory: composeMemory });
   const gate = useComposeLanguageQuestion(compose, 'message');
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
   const languagePillRef = useRef<HTMLButtonElement>(null);
@@ -498,7 +502,7 @@ export const Composer = memo(function Composer({
     onSend({ text: own, attachments, language, protection, place, ...(origin === undefined ? {} : { origin }) });
     scale.preview(0);
     wand.recordSent();
-    compose.noteSent();
+    compose.noteSent({ text: own, language });
     resetAfterSend({ keepFocus });
   };
 

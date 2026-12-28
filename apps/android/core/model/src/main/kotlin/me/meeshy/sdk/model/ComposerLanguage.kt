@@ -4,7 +4,10 @@ import me.meeshy.sdk.lang.LanguageCodeNormalizer
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.translation.TranslationDisplaySettings
 
-/** La langue dans laquelle un contenu créé part (#26317), partout où l'auteur n'en a pas choisi une autre. */
+/**
+ * La langue dans laquelle un contenu créé part (#26317), partout où l'auteur n'en a pas choisi une autre ; dans une
+ * conversation, la dernière langue qu'on y a écrite passe devant elle ([ComposerLanguageState], #26727).
+ */
 public object ComposerLanguage {
 
     /** Tant que l'application n'a pas dit sa langue. */

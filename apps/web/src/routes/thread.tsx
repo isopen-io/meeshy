@@ -944,7 +944,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
             stickyProtection={compose.stickyProtection}
             /* `replyToId` COMPOSÉ PAR `useThreadCompose` (#6175, #7429) — `Composer` ne connaît que la citation PRÉ-ADRESSÉE. */
             onDraftChange={compose.reportComposerDraft}
-            draftPieces={compose.draftPieces}
+            {...compose.ports}
             translationOffer={translation.conversationOffer}
             {...composerAccess}
             {...(compose.replyTo

@@ -203,6 +203,23 @@ class TranslationLawVectorParityTest {
     }
 
     @Test
+    fun `la langue qu'une conversation retient`() = replay("compose-language-memory", atLeast = 17) { raw ->
+        val input = raw.jsonObject
+        val remembered = input.text("remembered")
+        val resolved = ComposeLanguageMemory.resolve(
+            chosen = input.text("chosen"),
+            draft = input.text("draft"),
+            remembered = remembered,
+            interfaceLanguage = input.text("interfaceLanguage"),
+        )
+        obj(
+            "language" to resolved.language,
+            "source" to resolved.source.wire,
+            "remembered" to ComposeLanguageMemory.remember(input.text("text").orEmpty(), sent = resolved.language, remembered = remembered),
+        )
+    }
+
+    @Test
     fun `la feuille`() = replay("translation-sheet", atLeast = 48) { raw ->
         val input = raw.jsonObject
         val sheet = TranslationSheetLaw.resolve(

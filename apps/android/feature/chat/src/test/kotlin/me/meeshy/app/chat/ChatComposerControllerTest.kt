@@ -153,7 +153,7 @@ class ChatComposerControllerTest {
     }
 
     @Test
-    fun `the answer sends in the chosen language, once, and the pill comes back`() = runTest {
+    fun `the answer sends in the chosen language, once, and the conversation keeps it`() = runTest {
         val r = rig(identifier = LanguageIdentifying { LanguageIdentification("en", 0.99) })
         r.controller.onDraftChange("Hello there my dear friend")
         r.controller.send()
@@ -164,7 +164,7 @@ class ChatComposerControllerTest {
 
         coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "Hello there my dear friend", "en", me, null, origin = any()) }
         assertThat(r.state.languageQuestion).isNull()
-        assertThat(r.state.composerLanguageCode).isEqualTo("fr")
+        assertThat(r.state.composerLanguageCode).isEqualTo("en")
     }
 
     @Test

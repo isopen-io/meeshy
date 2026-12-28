@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import type { Message } from '@/lib/api/types';
 import type { PendingAttachment } from '@/lib/send/attachments';
 import { withAttachmentReply } from '@/lib/send/attachment-reply';
+import { composeLanguagePort, deviceComposeLanguageMemory, type ComposeLanguageMemory, type ComposeLanguageMemoryPort } from '@/lib/send/compose-language-memory';
 import type { ComposeProtection } from '@/lib/send/compose-protection';
 import type { ComposerDraft, DraftStore } from '@/lib/send/draft-store';
 import type { StickyProtection } from '@/lib/send/protection-preference';
@@ -42,7 +43,9 @@ export type ThreadComposeState = {
   readonly imposedProtection: ImposedReplyProtection;
   readonly reportComposerDraft: (report: ComposerDraftReport) => void;
   /** Les pièces du brouillon (#24425) — même clé que le texte ; absent tant que la conversation n'est pas résolue. */
-  readonly draftPieces: DraftPiecesPort | undefined;
+  /** Ce que le composeur garde d'une visite à l'autre, sous la liaison (lecteur, conversation) : les pièces du brouillon
+   * (#24425) et la langue retenue (#26727). Sans conversation résolue, aucun port. */
+  readonly ports: { readonly draftPieces: DraftPiecesPort | undefined; readonly composeMemory: ComposeLanguageMemoryPort | undefined };
   readonly onSend: (input: ThreadComposeSendInput) => void;
   readonly onCancelReply: () => void;
   /** LE MODE ÉDITION (#10581) — armé par « Modifier » du menu, rendu par `MessageEditDock`. */
@@ -96,6 +99,8 @@ export function useThreadCompose(params: {
   readonly replyable: (message: Message) => boolean;
   /** LES STICKERS À DEUX (#22853) — la moitié qu'un sticker choisi complète : sans citation armée, il part EN RÉPONSE à elle. */
   readonly stickerReplyTarget?: (sticker: MessageSticker) => string | null;
+  /** Où la langue retenue se range (#26727) ; l'appareil par défaut. */
+  readonly composeMemory?: ComposeLanguageMemory;
 }): ThreadComposeState {
   const { store, scope, conversation, messages, readerLanguages, send, replyable, stickerReplyTarget } = params;
   const conversationId = conversation?.id;
@@ -111,6 +116,14 @@ export function useThreadCompose(params: {
     conversationId,
   });
   const draftPieces = useDraftPiecesPort({ scope, conversationId, encryptionMode: conversation?.encryptionMode });
+  const languageMemory = params.composeMemory;
+  const ports = useMemo(
+    () => ({
+      draftPieces,
+      composeMemory: conversationId === undefined ? undefined : composeLanguagePort(languageMemory ?? deviceComposeLanguageMemory(), scope, conversationId),
+    }),
+    [draftPieces, languageMemory, scope, conversationId],
+  );
 
   /**
    * LA CITATION DU COMPOSEUR PRÉ-ADRESSÉ (#5695, écart 8 ; revue-correction
@@ -190,5 +203,5 @@ export function useThreadCompose(params: {
 
   const onCancelReply = useCallback(() => setReplyTarget(null), [setReplyTarget]);
 
-  return { initialDraft, stickyProtection, setReplyTarget, setReplyToMedia, replyTo, imposedProtection, reportComposerDraft, draftPieces, onSend, onCancelReply, edit, beginEdit: edit.begin };
+  return { initialDraft, stickyProtection, setReplyTarget, setReplyToMedia, replyTo, imposedProtection, reportComposerDraft, ports, onSend, onCancelReply, edit, beginEdit: edit.begin };
 }
