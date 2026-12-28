@@ -136,6 +136,7 @@ function makePrisma(rows: Row[]) {
     reaction: { findMany: jest.fn(async () => []) },
     callSession: { findMany: jest.fn(async () => []) },
     conversationReadCursor: { findMany: jest.fn(async () => []) },
+    userConversationPreferences: { findMany: jest.fn(async () => []) },
   };
 }
 

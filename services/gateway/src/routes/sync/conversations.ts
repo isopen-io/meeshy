@@ -14,6 +14,7 @@ import { EXTERNAL_CONVERSATION_TYPE } from '@meeshy/shared/types/external-conver
 import { emptyDirectVisibility } from '../conversations/utils/list-viewer-scope';
 import { memberCountsServedTo } from './conversation-member-counts';
 import { byUpdate, changedSince, loadOwnClocks, readPageWithOwnClocks, type OwnClocks } from '../../services/conversations/ownClock';
+import { loadPreferenceMoves, withPreferenceMoves } from '../../services/conversations/preferenceMoves';
 import { LIST_ROW, listedRoles, readListRowPage, syncConversationRowSchema, type ChangedConversations, type ListRowRequest } from './conversation-list-rows';
 
 /**
@@ -290,6 +291,8 @@ type ChangedWindow = {
 const changedWhere = (window: {
   readonly identity: SyncIdentity;
   readonly clocks: OwnClocks;
+  /** #26643 — les conversations de ses horloges PROPRES : une préférence date une ligne, elle ne la rend pas visible. */
+  readonly ownIds: readonly string[];
   readonly conversationIds: readonly string[];
   readonly sinceDate: Date;
   readonly cursor?: CursorKey;
@@ -298,7 +301,7 @@ const changedWhere = (window: {
   id: { in: [...window.conversationIds] },
   ...(window.servesExternal ? {} : { type: { not: EXTERNAL_CONVERSATION_TYPE } }),
   // #26042 — une conversation silencieuse n'existe que chez qui l'a créée, comme dans la liste.
-  ...(window.identity.kind === 'user' ? { AND: [{ OR: emptyDirectVisibility(window.identity.userId, [...window.clocks.keys()]) }] } : {}),
+  ...(window.identity.kind === 'user' ? { AND: [{ OR: emptyDirectVisibility(window.identity.userId, window.ownIds) }] } : {}),
   ...changedSince(window.clocks, window.cursor ? { at: new Date(window.cursor.u), id: window.cursor.i } : { at: window.sinceDate }),
 });
 
@@ -389,8 +392,13 @@ export async function syncConversations(opts: {
   });
 
   const readChanged = async (): Promise<ChangedConversations> => {
-    const clocks = await loadOwnClocks(prisma, identity.kind === 'user' ? identity.userId : null);
-    const window = { identity, clocks, sinceDate, cursor: cursor?.c, servesExternal: opts.servesExternal };
+    const userId = identity.kind === 'user' ? identity.userId : null;
+    const [ownClocks, moves] = await Promise.all([
+      loadOwnClocks(prisma, userId),
+      loadPreferenceMoves(prisma, { userId, since: cursor?.c ? new Date(cursor.c.u) : sinceDate }),
+    ]);
+    const clocks = withPreferenceMoves(ownClocks, moves);
+    const window = { identity, clocks, ownIds: [...ownClocks.keys()], sinceDate, cursor: cursor?.c, servesExternal: opts.servesExternal };
     if (!listRow) {
       const where = changedWhere({ ...window, conversationIds: membership.conversationIds });
       return readLeanPage(prisma, { identity, membership, clocks, where, cap }, opts.fields ?? null);

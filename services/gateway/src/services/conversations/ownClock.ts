@@ -97,6 +97,13 @@ export async function loadClocksOfReaders(prisma: ClockPrisma, conversationId: s
   return new Map(clocks.map((clock) => [clock.userId, clock]));
 }
 
+/** Celles de ces conversations : une part de la liste ne compare que les siennes (`read-by-ids.ts`). */
+export const clocksAmong = (clocks: OwnClocks, conversationIds: readonly string[]): OwnClocks =>
+  new Map(conversationIds.flatMap((id) => {
+    const clock = clocks.get(id);
+    return clock ? [[id, clock] as const] : [];
+  }));
+
 const later = (a: Date | null | undefined, b: Date | null | undefined): Date | null => (a && b ? (a >= b ? a : b) : a ?? b ?? null);
 
 type ClockedRow = {

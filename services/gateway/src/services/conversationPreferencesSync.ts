@@ -18,6 +18,10 @@
  * declares and the iOS `ConversationStoreSocketBridge` already maps onto
  * `userState`.
  *
+ * A device that missed (3) catches up through a delta read, which dates the
+ * change by this row's `@updatedAt` (`conversations/preferenceMoves.ts`): a
+ * write that bypasses Prisma owes that column too.
+ *
  * The batch reorder (`reorderConversationPreferences`) is the one write that
  * legitimately skips (2): order is broadcast by `USER_PREFERENCES_REORDERED`,
  * which carries no version. It still owes (1) and (3), and it owed neither —
