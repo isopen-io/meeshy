@@ -369,6 +369,13 @@ export interface ReadStatusBroadcastArgs {
    * pas lisible de ce fichier. Les deux seuls producteurs du dépôt l'épellent.
    */
   participants?: readonly ParticipantRoomTarget[];
+  /**
+   * L'écriture n'a rien changé (#26650) : les autres ont déjà ces coches, rien ne part vers eux. Restent deux envois.
+   * La pastille du lecteur se recale à chaque lecture, qui a pu être écrite sans lui être dite. Et une remise se dit
+   * encore au titre du SANG : la remise automatique ne nomme qu'un seul destinataire qui partage ses accusés, si bien
+   * que le Sang d'un fantôme n'apprend la remise que par cet accusé-ci.
+   */
+  unchanged?: boolean;
 }
 
 /**
@@ -658,7 +665,7 @@ export async function broadcastReadStatus(
     );
   };
 
-  if (!shouldShowReadReceipts && !actorUserId) {
+  if ((args.unchanged && args.type === "read") || (!shouldShowReadReceipts && !actorUserId)) {
     await emitUnreadUpdate();
     return;
   }
@@ -801,7 +808,7 @@ export async function broadcastReadStatus(
 
   const noSummaries: readonly ReadStatusSummary[] = [];
   const [summaries, activeParticipants] = await Promise.all([
-    ghostAudience ? noSummaries : buildSummaries(),
+    ghostAudience || args.unchanged ? noSummaries : buildSummaries(),
     ghostAudience ? ghostAudience.readers : loadAudience(),
   ]);
 

@@ -319,12 +319,13 @@ class SocketManager internal constructor(
         }
     }
 
+    /** Un refus n'annonce rien : seule une socket admise engage la passerelle (iso iOS, `SocketServedCapabilities.learn`). */
     private fun onAuthenticated(args: Array<Any>) {
-        val payload = args.firstOrNull() as? JSONObject
-        val announced = payload?.optJSONArray("capabilities")
+        val admission = (args.firstOrNull() as? JSONObject)?.takeIf { it.optBoolean("success") }
+        val announced = admission?.optJSONArray("capabilities")
         _serverCapabilities.value =
             announced?.let { tokens -> (0 until tokens.length()).map(tokens::optString).toSet() }.orEmpty()
-        if (payload?.optBoolean("success") == true) _authenticated.tryEmit(Unit)
+        if (admission != null) _authenticated.tryEmit(Unit)
     }
 
     private fun onHeartbeatAck(args: Array<Any>) {

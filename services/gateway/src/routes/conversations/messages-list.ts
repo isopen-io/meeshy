@@ -79,6 +79,9 @@ import {
   withKeysetWindow,
 } from './messages-cursor-window';
 import type { KeysetSide } from '../../utils/keyset-cursor';
+import { receiptContext } from './receipts';
+import { receiveOnReading } from './receipts-announcement';
+import type { ReceiptContext } from './receipts-contracts';
 import { loadCurrentUserConsumptionMap, loadMessageReadStatusMap } from './messages-list-reader-state';
 import { readerFileUrlSignerFromEnv } from '../../services/attachments/readerFileSignature';
 import type { RawMessageRow } from './messages-list-query-types';
@@ -121,7 +124,8 @@ const REFUS_DE_LECTURE: MessagesDeRefusDAcces = {
 export function registerMessagesListRoute(
   fastify: FastifyInstance,
   prisma: PrismaClient,
-  optionalAuth: any
+  optionalAuth: any,
+  receipts: ReceiptContext = receiptContext(fastify, prisma)
 ) {
   fastify.get<{
     Params: ConversationParams;
@@ -766,16 +770,8 @@ export function registerMessagesListRoute(
       // socket authentifiée vivante (page de lien avant l'authentification
       // socket, coque en reprise). Son expéditeur restait à une seule coche.
       if (messages.length > 0 && currentParticipantId) {
-        const participantIdForReceipt = currentParticipantId;
-        void (async () => {
-          try {
-            const { MessageReadStatusService } = await import('../../services/MessageReadStatusService');
-            const readStatusService = new MessageReadStatusService(prisma);
-            await readStatusService.markMessagesAsReceived(participantIdForReceipt, conversationId);
-          } catch (error) {
-            logger.warn('Error marking messages as received:', error);
-          }
-        })().catch((error: unknown) => logger.warn('Error marking messages as received:', error));
+        void receiveOnReading(receipts, { conversationId, participantId: currentParticipantId, userId, isAnonymous: isAnonymousUser })
+          .catch((error: unknown) => logger.warn('Error marking messages as received:', error));
       }
       timings.markAsReceived = performance.now() - t0; // ~0 : dispatch non-bloquant désormais
 
