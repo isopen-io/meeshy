@@ -143,7 +143,7 @@ describe('StoriesMineView — les trois états', () => {
 
   test('ouvrir l’écran ne lit les stories qu’UNE fois ; le plateau en cache se peint en attendant (#26655)', async () => {
     const mienne: StoryTrayPost = { id: 'st-neuve', type: 'STORY', createdAt: new Date().toISOString(), author: { id: 'u-moi', username: 'moi' } };
-    appQueryClient.setQueryData(STORY_TRAY_QUERY_KEY, [mienne]);
+    appQueryClient.setQueryData(STORY_TRAY_QUERY_KEY, [mienne], { updatedAt: Date.now() - 10 * 60_000 });
     const { stories } = await openedOnGateway([mienne]);
     expect(stories()).toHaveLength(1);
     expect(stories()[0]).not.toContain('projection=tray');
