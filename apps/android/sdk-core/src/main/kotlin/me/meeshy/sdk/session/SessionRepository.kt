@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import me.meeshy.sdk.model.AvatarBannerApply
+import me.meeshy.sdk.model.ImageUploadTarget
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.ProfileEditApply
 import me.meeshy.sdk.model.ProfileGuard
@@ -62,8 +64,10 @@ class SessionRepository @Inject constructor(
     private val startedReads = AtomicLong()
 
     /**
-     * Le rang de la dernière lecture publiée, ou de la dernière partie quand une identité est adoptée (connexion, preuve
-     * par le lien) : une réponse partie avant est plus ancienne et ne la remplace pas.
+     * Le rang de la dernière lecture publiée, ou de la dernière partie quand une SESSION s'ouvre ([adopt] : connexion,
+     * preuve par le lien) : une réponse partie avant est plus ancienne et ne la remplace pas. Une écriture d'un seul
+     * champ ([paintProfileImage], [applyProfileEdit]) ne prend pas rang : une lecture en vol, celle d'une preuve
+     * acceptée comprise, garde tout ce que cette écriture ne dit pas.
      */
     @Volatile
     private var publishedRead = 0L
@@ -120,6 +124,25 @@ class SessionRepository @Inject constructor(
     fun applyProfileEdit(request: UpdateProfileRequest) {
         val current = _currentUser.value ?: return
         publish(ProfileEditApply.apply(current, request))
+    }
+
+    /**
+     * Peint sur l'identité tenue l'image qui vient d'être envoyée, avant sa confirmation, et rend celle qu'elle remplace.
+     * Sans effet hors session.
+     */
+    fun paintProfileImage(target: ImageUploadTarget, url: String): String? = synchronized(identityTransition) {
+        val current = _currentUser.value ?: return null
+        publish(AvatarBannerApply.apply(current, target, url))
+        AvatarBannerApply.imageOf(current, target)
+    }
+
+    /** Remet [replaced] là où [painted] a été peinte puis refusée, sauf si une autre image a pris sa place entre-temps. */
+    fun restoreProfileImage(target: ImageUploadTarget, painted: String, replaced: String?) {
+        synchronized(identityTransition) {
+            val current = _currentUser.value ?: return
+            if (AvatarBannerApply.imageOf(current, target) != painted) return
+            publish(AvatarBannerApply.apply(current, target, replaced))
+        }
     }
 
     /**
@@ -192,7 +215,7 @@ class SessionRepository @Inject constructor(
      * re-applied on top — a restart before confirmation never loses an edit.
      *
      * Deux lectures peuvent se croiser : la dernière PARTIE gagne, quel que soit l'ordre d'arrivée, et elle seule tient
-     * la fenêtre de [revalidateIfStale].
+     * la fenêtre de [revalidateIfStale]. Une photo ou une bannière changée depuis le départ de la lecture reste en place.
      */
     suspend fun refresh() {
         val generation = transition.generation
@@ -205,6 +228,7 @@ class SessionRepository @Inject constructor(
             }
             restoreRemembered(generation)
             lastRevalidatedAtMillis = nowMillis()
+            val atDeparture = _currentUser.value
             val result = apiCall { authApi.me() }
             if (generation != transition.generation) return
             if (result is NetworkResult.Success) {
@@ -214,8 +238,10 @@ class SessionRepository @Inject constructor(
                     val current = generation == transition.generation && read > publishedRead
                     if (current) {
                         publishedRead = read
+                        val held = _currentUser.value
+                        val merged = ProfileSnapshot.mergingServerUser(server, held)
                         _currentUser.value = ProfileGuard.fold(
-                            ProfileSnapshot.mergingServerUser(server, _currentUser.value),
+                            AvatarBannerApply.keepingImagesChangedSince(atDeparture, held, merged),
                             pending,
                         )
                     }
