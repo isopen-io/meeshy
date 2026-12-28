@@ -7,20 +7,27 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.conversation.ConversationRefreshSignal
 import me.meeshy.sdk.conversation.MessageEntityFactory
+import me.meeshy.sdk.conversation.MessageIngestPipeline
+import me.meeshy.sdk.conversation.MinimalMessageIngest
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.MinimalMessageSeed
 import me.meeshy.sdk.model.push.PushPayload
+import me.meeshy.sdk.model.socket.ServerCapabilities
 import me.meeshy.sdk.net.InMemoryTokenStore
+import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.TokenStore
 import me.meeshy.sdk.net.api.MessageApi
+import me.meeshy.sdk.socket.SocketManager
 import me.meeshy.sdk.sync.DeliveryReceiptSender
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,12 +39,19 @@ class PushPrefetchRepositoryTest {
     private class Setup(
         signedIn: Boolean = true,
         locks: ConversationLockStore = InMemoryConversationLockStore(),
+        socketOpen: Boolean = false,
+        announced: Set<String> = emptySet(),
     ) {
         val database: MeeshyDatabase = Room.inMemoryDatabaseBuilder(
             ApplicationProvider.getApplicationContext(), MeeshyDatabase::class.java,
         ).allowMainThreadQueries().build()
         val messageApi = mockk<MessageApi>()
         val receipts = mockk<DeliveryReceiptSender> { coEvery { acknowledge(any()) } returns NetworkResult.Success(Unit) }
+        val connection = mockk<SocketManager> {
+            every { isConnected } returns socketOpen
+            every { serverCapabilities } returns MutableStateFlow(announced)
+        }
+        val clock = object : CacheClock { override fun nowMillis() = 42L }
         val prefetchedPosts = mutableListOf<String>()
         val tokens: TokenStore = InMemoryTokenStore().apply {
             if (signedIn) {
@@ -47,10 +61,11 @@ class PushPrefetchRepositoryTest {
         }
         val repository = PushPrefetchRepository(
             database = database,
-            clock = object : CacheClock { override fun nowMillis() = 42L },
+            clock = clock,
             signal = ConversationRefreshSignal(),
             messageApi = messageApi,
             receipts = receipts,
+            connection = connection,
             posts = PushPostPrefetcher { prefetchedPosts += it },
             tokenStore = tokens,
             lockStore = locks,
@@ -59,6 +74,25 @@ class PushPrefetchRepositoryTest {
         fun serve(message: ApiMessage) {
             coEvery { messageApi.listAround("c1", "m1", any()) } returns ApiResponse(success = true, data = listOf(message))
         }
+
+        /** Le message tel que `message:new` l'a posé en base : la charge servie, par le vrai décodeur et la vraie fusion. */
+        suspend fun receiveOverSocket() {
+            MessageIngestPipeline(database).ingest(listOf(MeeshyApi.json.decodeFromString<ApiMessage>(MESSAGE_NEW)), 41L)
+        }
+
+        /** Le même push, tel que son pré-enregistrement (`MessagePrePersistObserver`) l'a écrit juste avant. */
+        suspend fun seedFrom(push: PushPayload) {
+            MinimalMessageIngest(database, clock, ConversationRefreshSignal())
+                .ingest(checkNotNull(MinimalMessageSeed.fromPush(push)))
+        }
+    }
+
+    private companion object {
+        val AUTO_DELIVERY = setOf(ServerCapabilities.AUTO_DELIVERY)
+
+        const val MESSAGE_NEW = """{"id":"m1","conversationId":"c1","senderId":"p1","content":"Hello","originalLanguage":"en",
+            "messageType":"text","messageSource":"user","createdAt":"2026-06-01T10:00:00.000Z",
+            "sender":{"id":"p1","userId":"u1","displayName":"Ana","type":"user"},"translations":[]}"""
     }
 
     private fun message(content: String = "Hello") =
@@ -85,6 +119,60 @@ class PushPrefetchRepositoryTest {
         s.repository.prefetch(push("message_reply"))
 
         assertThat(s.database.messageDao().find("m1")?.payload).contains("Rich")
+    }
+
+    @Test
+    fun `a message the live socket delivered costs neither a read nor a receipt`() = runTest {
+        val s = Setup(socketOpen = true, announced = AUTO_DELIVERY)
+        s.receiveOverSocket()
+
+        listOf("new_message", "message_reply", "user_mentioned").forEach { s.repository.prefetch(push(it)) }
+
+        coVerify(exactly = 0) { s.messageApi.listAround(any(), any(), any()) }
+        coVerify(exactly = 0) { s.receipts.acknowledge(any()) }
+        assertThat(s.database.messageDao().find("m1")?.payload).contains("Ana")
+    }
+
+    @Test
+    fun `a gateway that announces nothing still gets its receipt for a held message`() = runTest {
+        val s = Setup(socketOpen = true).also { it.serve(message()) }
+        s.receiveOverSocket()
+
+        s.repository.prefetch(push("new_message"))
+
+        coVerify(exactly = 1) { s.messageApi.listAround("c1", "m1", any()) }
+        coVerify(exactly = 1) { s.receipts.acknowledge("c1") }
+    }
+
+    @Test
+    fun `a socket closed in the background vouches for nothing, whatever its last connection announced`() = runTest {
+        val s = Setup(socketOpen = false, announced = AUTO_DELIVERY).also { it.serve(message()) }
+        s.receiveOverSocket()
+
+        s.repository.prefetch(push("new_message"))
+
+        coVerify(exactly = 1) { s.receipts.acknowledge("c1") }
+    }
+
+    @Test
+    fun `a message the live socket has not brought yet is fetched and acknowledged`() = runTest {
+        val s = Setup(socketOpen = true, announced = AUTO_DELIVERY).also { it.serve(message("Hello")) }
+
+        s.repository.prefetch(push("new_message"))
+
+        assertThat(s.database.messageDao().find("m1")?.payload).contains("Hello")
+        coVerify(exactly = 1) { s.receipts.acknowledge("c1") }
+    }
+
+    @Test
+    fun `the row this very push has just written does not pass for a delivery by the socket`() = runTest {
+        val s = Setup(socketOpen = true, announced = AUTO_DELIVERY).also { it.serve(message()) }
+        val push = push("new_message").copy(body = "Hello", senderId = "u1", createdAt = "2026-06-01T10:00:00.000Z")
+        s.seedFrom(push)
+
+        s.repository.prefetch(push)
+
+        coVerify(exactly = 1) { s.receipts.acknowledge("c1") }
     }
 
     @Test
