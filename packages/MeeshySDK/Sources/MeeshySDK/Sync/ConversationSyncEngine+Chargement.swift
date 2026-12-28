@@ -501,7 +501,10 @@ extension ConversationSyncEngine {
                 if !continuer {
                     return await finaliseLePlein(relecture, baseline: baseline, checkpoint: dernierCheckpoint)
                 }
-                guard await ownsSession() else { return .echouee }
+                // Une ancre qui n'avance pas : une conversation reste illisible
+                // à la passerelle. La suivre rejouerait la même page, et la
+                // liste relue sans cette conversation l'ôterait de l'écran.
+                guard suite != ancre, await ownsSession() else { return .echouee }
                 ancre = suite
             }
         }

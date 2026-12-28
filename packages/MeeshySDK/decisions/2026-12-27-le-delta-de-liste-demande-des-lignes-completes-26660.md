@@ -8,3 +8,4 @@
 - Le filigrane avance au `checkpoint` de la DERNIÈRE page, qui seul couvre la fenêtre. Un `ETag` ne se garde que d'une page unique : il hache un corps, pas une fenêtre.
 - Une page qui manque laisse le filigrane en place ; ce qui a été lu est écrit, et `GET /conversations?updatedSince=` rejoue la même fenêtre, comme quand la première page manque et comme sur Android. Sans ce repli, une page qui échoue toujours figerait les conversations les plus récentes, servies en dernier.
 - La relecture complète reste le filet d'un trou (`hasGap`), du plafond de pages, d'un curseur qui n'avance plus (la passerelle garde `truncated` tant qu'une conversation lui reste illisible) et d'une page MAIGRE coupée, celle d'une passerelle antérieure.
+- La relecture complète s'arrête elle aussi quand son curseur n'avance plus, sans rien écrire : la même page se rejouait jusqu'à 100 fois, puis la liste s'écrivait sans la conversation illisible.
