@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.QueuedAudio
+import me.meeshy.sdk.model.fullscreen.AudioFullscreenAutoplay
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenChromeTiming
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenDismissDrag
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenDownloadOffer
@@ -96,13 +98,28 @@ public interface AudioFullscreenPlayer {
      * sans variantes, une doublure). La page ne l'appelle que pendant l'écoute, ou au toucher Lire (iOS `syncActiveTrack`).
      */
     public fun switchTrack(source: AudioFullscreenSource): Boolean = false
+
+    /** « Lecture automatique » (#26782) : la fin d'un vocal passe-t-elle au suivant ? Désactivée tant que personne n'a choisi. */
+    public val autoplay: StateFlow<Boolean> get() = AUTOPLAY_OFF
+
+    /** Le choix, retenu d'une ouverture à l'autre par l'hôte. */
+    public fun setAutoplay(on: Boolean): Unit = Unit
+
+    /** Tant que [held], ce qui suit la fin d'un vocal obéit à [autoplay] ; ensuite, la file de la conversation reprend la main. */
+    public fun decideTrackEnd(held: Boolean): Unit = Unit
+
+    /** Le moteur montre encore [attachmentId], mais plus aucune file ne le tient (la lecture s'est arrêtée à sa fin) : Lire le relance. */
+    public fun needsRestart(attachmentId: String): Boolean = false
 }
+
+private val AUTOPLAY_OFF: StateFlow<Boolean> = MutableStateFlow(AudioFullscreenAutoplay.DEFAULT_ON)
 
 /**
  * **Le plein écran audio** (iOS `AudioFullscreenView`) : les vocaux [sources], triés par date de réception, se balaient
  * de page en page ; la page posée joue ([AudioFullscreenPaging] : la page d'entrée sans attendre, une page traversée au
- * doigt après 160 ms — celles qu'on ne fait que traverser ne partent jamais) ; la fin d'un vocal enchaîne sur la page
- * voisine, et l'écran SUIT la piste. Le chrome s'efface après trois secondes d'écoute ([AudioFullscreenChromeTiming]),
+ * doigt après 160 ms — celles qu'on ne fait que traverser ne partent jamais) ; la fin d'un vocal arrête la lecture, sauf
+ * « Lecture automatique » activée ([AudioFullscreenAutoplayToggle]) : elle passe alors à la page voisine, et l'écran SUIT la
+ * piste. Le chrome s'efface après trois secondes d'écoute ([AudioFullscreenChromeTiming]),
  * revient au toucher, à la pause et à la fin. Un glissement franc vers le bas ferme ([AudioFullscreenDismissDrag]) —
  * la lecture continue : rien ici n'arrête le moteur ; la conversation reprend sa file ([conversationTail]).
  *
@@ -132,7 +149,6 @@ public fun AudioFullscreenScreen(
     val latestOrdered by rememberUpdatedState(ordered)
     val latestIds by rememberUpdatedState(ids)
     val latestPlayer by rememberUpdatedState(player)
-    val latestTail by rememberUpdatedState(conversationTail)
     val pagerState = rememberPagerState(initialPage = AudioFullscreenPaging.index(startAttachmentId, ids) ?: 0) { ordered.size }
     val memory = remember { AudioFullscreenTurnMemory() }
     val heard = remember { mutableStateMapOf<String, Long>() }
@@ -206,12 +222,7 @@ public fun AudioFullscreenScreen(
         chrome = chrome.autoHiding()
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            val active = latestPlayer.activeAttachmentId.value ?: return@onDispose
-            if (active in latestIds) latestPlayer.replaceUpcoming(latestTail(active))
-        }
-    }
+    AudioFullscreenQueueHold(player, ids, conversationTail)
 
     val dismiss: () -> Unit = {
         latestIds.getOrNull(pagerState.currentPage)

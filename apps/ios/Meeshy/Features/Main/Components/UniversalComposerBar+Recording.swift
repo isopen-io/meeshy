@@ -207,8 +207,9 @@ extension UniversalComposerBar {
 }
 
 /// Le témoin d'une prise vocale : le point rouge et la durée, puis, sous un
-/// plafond (#21184), une jauge qui passe à l'orange avec « encore N s » sur les
-/// dix dernières secondes, annoncées par une vibration légère.
+/// plafond (#21184), « encore N s » en orange sur les dix dernières secondes,
+/// annoncées par une vibration légère. Le temps qui reste se dessine autour de
+/// la marque, en rond (`ComposerCountdownRing`, #26781).
 struct ComposerRecordingTimer: View {
     let duration: TimeInterval
     let limit: TimeInterval?
@@ -218,8 +219,6 @@ struct ComposerRecordingTimer: View {
     var isProminent: Bool = false
     /// Faux quand l'hôte porte déjà le point (le grand point clignotant de la bande) : un seul témoin rouge.
     var showsDot: Bool = true
-    /// Faux quand l'hôte étire la jauge sur toute la pastille (`ComposerVoiceProgress`).
-    var showsGauge: Bool = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -250,7 +249,6 @@ struct ComposerRecordingTimer: View {
                         .font(.system(.caption2, design: .monospaced).weight(.semibold))
                         .foregroundStyle(MeeshyColors.warning)
                 }
-                if limit != nil, showsGauge { gauge }
             }
         }
         .frame(minWidth: 54, alignment: isProminent ? .leading : .trailing)
@@ -261,18 +259,6 @@ struct ComposerRecordingTimer: View {
         .adaptiveOnChange(of: countdown.isClosing) { _, closing in
             if closing { HapticFeedback.light() }
         }
-    }
-
-    private var gauge: some View {
-        Capsule(style: .continuous)
-            .fill(timerColor.opacity(0.2))
-            .frame(width: 44, height: 3)
-            .overlay(alignment: .leading) {
-                Capsule(style: .continuous)
-                    .fill(countdown.isClosing ? MeeshyColors.warning : timerColor)
-                    .frame(width: 44 * CaptureCountdown.fraction(elapsed: duration, limit: limit), height: 3)
-            }
-            .accessibilityHidden(true)
     }
 
     private var spokenValue: String {

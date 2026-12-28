@@ -502,6 +502,7 @@ const ar = {
   'media.video.position': 'موضع التشغيل',
   'media.audio.position': 'موضع التشغيل',
   'media.audio.speed': 'سرعة التشغيل',
+  'media.audio.autoplay': 'التشغيل التلقائي',
   'media.video.position.value': '{elapsed} من {total}',
   'media.video.duration': 'المدة',
   'media.video.remaining': 'الوقت المتبقي',

@@ -33,11 +33,23 @@ public object ComposerVoiceBandLaw {
     /** La hauteur de la bande : celle d'une cible tactile, le ■ compris. */
     public const val HEIGHT_DP: Float = 44f
 
+    /** Le disque rouge du ■, dans sa cible tactile. */
+    public const val STOP_DIAMETER_DP: Float = 28f
+
     /** L'onde qu'on voit sous « Réduire les animations », ou quand l'hôte ne relaie pas le micro (I11). */
     public val STILL_PROFILE: List<Float> = listOf(0.22f, 0.4f, 0.62f, 0.48f, 0.8f, 0.56f, 0.7f, 0.36f, 0.5f, 0.28f)
 
     public fun mark(fingerDown: Boolean, phase: RecordingGesturePhase): Mark =
         if (fingerDown && phase == RecordingGesturePhase.HOLDING) Mark.DOT else Mark.STOP
+
+    /**
+     * Le bord extérieur de l'anneau du temps qui reste (iOS `ComposerCountdownRingLaw`, #26781) : il longe le ■ mains
+     * libres ; pendant le maintien, c'est un cercle plus grand autour du point rouge.
+     */
+    public fun ringDiameterDp(mark: Mark): Float = when (mark) {
+        Mark.STOP -> 38f
+        Mark.DOT -> 42f
+    }
 
     /** Les niveaux lus par l'onde : vivants, ou le profil fixe (I11). */
     public fun levels(live: List<Float>, reduceMotion: Boolean): List<Float> =

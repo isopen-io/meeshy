@@ -135,6 +135,11 @@ public final class ConversationAudioCoordinator: ObservableObject {
     /// Le post, le réel ou la story sous le vocal d'un commentaire : en pause
     /// le temps du vocal, rendus à sa fin (#24148). Remplaçable par les témoins.
     var mediaHold = MediaUnderVoiceHold()
+    /// Qui décide de la suite quand une piste FINIT d'elle-même : le plein
+    /// écran audio, le temps qu'il est ouvert (#26782). Personne ⇒ la file
+    /// s'enchaîne (fil, mini-lecteur). Tenu faiblement : un écran parti ne
+    /// retient jamais la file du fil.
+    weak var trackEndDecider: (any AudioTrackEndDeciding)?
     /// Une piste vient d'être confiée au moteur et n'a pas encore pris la
     /// parole : la retombée à l'arrêt qu'il publie en se rechargeant (langue
     /// changée, piste suivante) n'est pas la fin du vocal.
@@ -641,6 +646,15 @@ public final class ConversationAudioCoordinator: ObservableObject {
         mediaHold.begin()
     }
 
+    /// La fin NATURELLE d'une piste (ou son échec de chargement) — jamais un
+    /// « suivant » touché, qui est un geste et avance toujours.
+    private func advanceAtTrackEnd() {
+        if let trackEndDecider, let head = queue.first {
+            queue = [head] + trackEndDecider.upcoming(atTrackEnd: Array(queue.dropFirst()))
+        }
+        advanceQueue()
+    }
+
     private func advanceQueue() {
         // Capture before removal so the publisher reports the audio that finished,
         // not the next head.
@@ -684,7 +698,7 @@ public final class ConversationAudioCoordinator: ObservableObject {
         engine.speedPublisher.assign(to: &$speed)
         engine.onPlaybackFinished = { [weak self] in
             guard let self else { return }
-            Task { @MainActor in self.advanceQueue() }
+            Task { @MainActor in self.advanceAtTrackEnd() }
         }
         engine.isPlayingPublisher
             .filter { $0 }

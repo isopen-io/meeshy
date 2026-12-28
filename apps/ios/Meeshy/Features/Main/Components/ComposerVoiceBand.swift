@@ -33,6 +33,9 @@ nonisolated enum ComposerVoiceBandLaw {
     /// La hauteur de la bande : celle d'une cible tactile, le ■ compris.
     static let height: CGFloat = 44
 
+    /// Le disque rouge du ■, dans sa cible tactile.
+    static let stopDiameter: Double = 28
+
     /// L'onde qu'on voit sous « Réduire les animations », ou quand l'hôte ne relaie pas le micro (I11).
     static let stillProfile: [Double] = [0.22, 0.4, 0.62, 0.48, 0.8, 0.56, 0.7, 0.36, 0.5, 0.28]
 
@@ -90,9 +93,8 @@ struct ComposerVoiceBand: View {
     var body: some View {
         ZStack {
             ComposerVoiceSpectrum(levels: levels, reduceMotion: reduceMotion)
-            ComposerVoiceCounter(duration: duration, limit: limit, textColor: textColor) { markView }
+            ComposerVoiceCounter(duration: duration, limit: limit, textColor: textColor, mark: mark) { markView }
         }
-        .overlay(alignment: .bottom) { ComposerVoiceProgress(duration: duration, limit: limit, textColor: textColor) }
         .frame(height: ComposerVoiceBandLaw.height)
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.top, MeeshySpacing.xs)
@@ -119,7 +121,7 @@ struct ComposerVoiceBand: View {
                 Circle().fill(MeeshyColors.error)
                 RoundedRectangle(cornerRadius: 2, style: .continuous).fill(Color.white).frame(width: 10, height: 10)
             }
-            .frame(width: 28, height: 28)
+            .frame(width: ComposerVoiceBandLaw.stopDiameter, height: ComposerVoiceBandLaw.stopDiameter)
             .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
             .contentShape(Rectangle())
         }
@@ -146,18 +148,21 @@ struct ComposerVoiceSpectrum: View {
     }
 }
 
-/// « ● 0:04 » posé PAR-DESSUS le spectre, sur une pastille de verre qui le garde lisible (#24717).
-struct ComposerVoiceCounter<Mark: View>: View {
+/// « ● 0:04 » posé PAR-DESSUS le spectre, sur une pastille de verre qui le garde lisible (#24717). Sous un plafond,
+/// l'anneau du temps qui reste entoure la marque : le ■ mains libres, le point rouge pendant le maintien (#26781).
+struct ComposerVoiceCounter<MarkView: View>: View {
     let duration: TimeInterval
     let limit: TimeInterval?
     let textColor: Color
-    @ViewBuilder let mark: () -> Mark
+    let mark: ComposerVoiceBandLaw.Mark
+    @ViewBuilder let markView: () -> MarkView
 
     var body: some View {
         HStack(spacing: MeeshySpacing.xs) {
-            mark()
+            markView()
+                .modifier(ComposerCountdownRing(mark: mark, duration: duration, limit: limit, ink: textColor))
             ComposerRecordingTimer(duration: duration, limit: limit, isRecording: true, timerColor: textColor,
-                                   showsDot: false, showsGauge: false)
+                                   showsDot: false)
         }
         .padding(.horizontal, MeeshySpacing.sm)
         .frame(minHeight: 28)
@@ -179,29 +184,6 @@ struct ComposerRecordingDot: View {
             .animation(reduceMotion ? nil : .linear(duration: 0.5).repeatForever(autoreverses: true), value: dimmed)
             .onAppear { dimmed = !reduceMotion }
             .accessibilityHidden(true)
-    }
-}
-
-/// La jauge du plafond (#21184) : d'un bord à l'autre de la pastille, sous le spectre, orange sur les dix dernières secondes.
-struct ComposerVoiceProgress: View {
-    let duration: TimeInterval
-    let limit: TimeInterval?
-    let textColor: Color
-
-    var body: some View {
-        if limit != nil {
-            let closing = CaptureCountdown.of(elapsed: duration, limit: limit).isClosing
-            GeometryReader { proxy in
-                Capsule(style: .continuous).fill(textColor.opacity(0.2))
-                    .overlay(alignment: .leading) {
-                        Capsule(style: .continuous)
-                            .fill(closing ? MeeshyColors.warning : textColor)
-                            .frame(width: proxy.size.width * CaptureCountdown.fraction(elapsed: duration, limit: limit))
-                    }
-            }
-            .frame(height: 3)
-            .accessibilityHidden(true)
-        }
     }
 }
 

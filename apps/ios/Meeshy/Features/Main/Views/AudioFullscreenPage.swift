@@ -38,6 +38,10 @@ struct AudioFullscreenPage: View, Equatable {
     /// La suite que le lecteur partagé joue après cette page, dans l'ordre de
     /// réception (`AudioFullscreenSequence.upcoming`).
     let upcomingQueue: () -> [QueuedAudio]
+    /// « Lecture automatique » (#26782) — `nil` quand rien ne peut suivre.
+    let autoplay: AudioFullscreenAutoplaySwitch?
+    /// La page posée lance-t-elle son vocal (`AudioFullscreenAutoplayLaw`).
+    let startsOnArrival: () -> Bool
     var moodEmojiProvider: ((String) -> String?)?
     var moodTapProvider: ((String) -> ((CGPoint) -> Void)?)?
     var onDismiss: () -> Void
@@ -85,6 +89,8 @@ struct AudioFullscreenPage: View, Equatable {
          isReactionOpen: Bool = false,
          isReplyOpen: Bool = false,
          upcomingQueue: @escaping () -> [QueuedAudio] = { [] },
+         autoplay: AudioFullscreenAutoplaySwitch? = nil,
+         startsOnArrival: @escaping () -> Bool = { true },
          moodEmojiProvider: ((String) -> String?)? = nil,
          moodTapProvider: ((String) -> ((CGPoint) -> Void)?)? = nil,
          onDismiss: @escaping () -> Void,
@@ -107,6 +113,8 @@ struct AudioFullscreenPage: View, Equatable {
         self.isReactionOpen = isReactionOpen
         self.isReplyOpen = isReplyOpen
         self.upcomingQueue = upcomingQueue
+        self.autoplay = autoplay
+        self.startsOnArrival = startsOnArrival
         self.moodEmojiProvider = moodEmojiProvider
         self.moodTapProvider = moodTapProvider
         self.onDismiss = onDismiss
@@ -161,6 +169,7 @@ struct AudioFullscreenPage: View, Equatable {
             && lhs.offer == rhs.offer
             && lhs.isReactionOpen == rhs.isReactionOpen
             && lhs.isReplyOpen == rhs.isReplyOpen
+            && lhs.autoplay?.isOn == rhs.autoplay?.isOn
     }
 
     var attachment: MessageAttachment { item.attachment }
@@ -224,7 +233,7 @@ struct AudioFullscreenPage: View, Equatable {
             if delay > 0 {
                 guard await cancellableSleep(for: .seconds(delay)), !Task.isCancelled else { return }
             }
-            startPlayback()
+            arrive()
         }
         // Pas de `.onDisappear` : fermer le plein écran laisse la lecture
         // continuer (mini-player + carte système) — le moteur est
@@ -355,9 +364,12 @@ struct AudioFullscreenPage: View, Equatable {
                     .meeshyGlass(in: Capsule(), tone: .theme, density: .dense)
                     .contentTransition(.numericText())
                     .meeshyMotion(.morph, value: pageIndex)
+                    .fixedSize()
             }
         } trailing: {
-            EmptyView()
+            if let autoplay {
+                AudioFullscreenAutoplayToggle(control: autoplay, accent: accent, isDark: isDark)
+            }
         }
     }
 
@@ -747,8 +759,9 @@ struct AudioFullscreenPage: View, Equatable {
     /// Sinon, démarre une nouvelle session.
     ///
     /// **Dans les trois cas, la suite est celle du plein écran** (#10383) :
-    /// tous les vocaux reçus après celui-ci, dans l'ordre de réception — la fin
-    /// d'un vocal enchaîne donc sur la page voisine. Le conteneur rend la file
+    /// tous les vocaux reçus après celui-ci, dans l'ordre de réception. La fin
+    /// d'un vocal n'y passe que si « Lecture automatique » est activée (#26782) ;
+    /// un « suivant » touché, toujours. Le conteneur rend la file
     /// de la conversation (les non écoutés) en se refermant.
     func playThroughCoordinator(urlString: String) {
         let coordinator = ConversationAudioCoordinator.sharedForTesting

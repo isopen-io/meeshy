@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import me.meeshy.sdk.model.QueuedAudio
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenArrangement
+import me.meeshy.sdk.model.fullscreen.AudioFullscreenAutoplay
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenLayout
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenPageProgress
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenPlaybackScope
@@ -59,9 +60,9 @@ import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyMotionToken
 
 /**
- * **Une page du plein écran audio** (iOS `AudioFullscreenPage`) : en haut la croix, le compteur « i / n » et le
- * téléchargement ; au centre le portrait de l'auteur — sa décoration de profil et sa présence SERVIE (hors ligne : aucun
- * point) — au cœur du cadran qui porte le spectre et la progression ; dessous, le nom et la date, la transcription, puis
+ * **Une page du plein écran audio** (iOS `AudioFullscreenPage`) : en haut la croix, le compteur « i / n », la lecture
+ * automatique et le téléchargement ; au centre le portrait de l'auteur — sa décoration de profil et sa présence SERVIE
+ * (hors ligne : aucun point) — au cœur du cadran qui porte le spectre et la progression ; dessous, le nom et la date, la transcription, puis
  * le transport. Toucher le portrait ou le nom ouvre la fiche de l'auteur ; toucher le fond efface ou rend le chrome.
  */
 @Composable
@@ -147,7 +148,7 @@ internal fun AudioFullscreenPage(
                         onSkip = { seconds -> if (isLoaded) player.skip(seconds) },
                         onPlayPause = {
                             when {
-                                !isLoaded -> player.start(source, upcoming())
+                                !isLoaded || player.needsRestart(source.id) -> player.start(source, upcoming())
                                 !playback.isPlaying && player.switchTrack(source) -> Unit
                                 else -> player.togglePlayPause()
                             }
@@ -157,7 +158,7 @@ internal fun AudioFullscreenPage(
                 }
             }
             val topBar: @Composable () -> Unit = {
-                AudioFullscreenTopBar(source, pageIndex, pageCount, chromeVisible, onClose, onRevealChrome, onChromeInteraction, onDownload)
+                AudioFullscreenTopBar(source, pageIndex, pageCount, player, accent, chromeVisible, onClose, onRevealChrome, onChromeInteraction, onDownload)
             }
             val lyrics: @Composable (Modifier, LyricsPlacement) -> Unit = { lyricsModifier, placement ->
                 AudioFullscreenLyrics(source, playback, transcripts, accent, placement, lyricsModifier, seekToSeconds)
@@ -183,12 +184,14 @@ internal fun AudioFullscreenPage(
     }
 }
 
-/** La barre haute : la croix, le compteur « i / n » et le téléchargement ; elle s'efface avec le chrome. */
+/** La barre haute : la croix, le compteur « i / n », « Lecture automatique » et le téléchargement ; elle s'efface avec le chrome. */
 @Composable
 internal fun AudioFullscreenTopBar(
     source: AudioFullscreenSource,
     pageIndex: Int,
     pageCount: Int,
+    player: AudioFullscreenPlayer,
+    accent: Color,
     chromeVisible: Boolean,
     onClose: () -> Unit,
     onRevealChrome: () -> Unit,
@@ -211,6 +214,10 @@ internal fun AudioFullscreenTopBar(
                 }
             },
             trailing = {
+                if (AudioFullscreenAutoplay.isOffered(pageCount)) {
+                    val button = if (onDownload != null) FullscreenChromeDimens.tapTarget + FullscreenChromeDimens.barSpacing else 0.dp
+                    AudioFullscreenAutoplayToggle(player, accent, reserved = button + FullscreenChromeDimens.barSpacing, onInteraction = onChromeInteraction)
+                }
                 if (onDownload != null) {
                     FullscreenChromeButton(
                         icon = FullscreenChromeSymbol.Save.icon,

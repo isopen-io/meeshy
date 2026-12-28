@@ -65,6 +65,18 @@ public object PlaybackModule {
     @IntoSet
     public fun coordinatorOnLogout(coordinator: ConversationAudioCoordinator): PerAccountCache = coordinator
 
+    @Provides
+    @Singleton
+    public fun audioFullscreenAutoplayPreferences(@ApplicationContext context: Context): SharedPreferencesAudioFullscreenAutoplayStore =
+        SharedPreferencesAudioFullscreenAutoplayStore(context)
+
+    @Provides
+    public fun audioFullscreenAutoplayStore(store: SharedPreferencesAudioFullscreenAutoplayStore): AudioFullscreenAutoplayStore = store
+
+    @Provides
+    @IntoSet
+    public fun audioFullscreenAutoplayOnLogout(store: SharedPreferencesAudioFullscreenAutoplayStore): PerAccountCache = store
+
     @OptIn(UnstableApi::class)
     private fun exoPortFactory(context: Context, sources: AudioPlaybackSources?): AudioPlayerPortFactory =
         AudioPlayerPortFactory {

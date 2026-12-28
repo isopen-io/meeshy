@@ -44,6 +44,8 @@ struct AudioFullscreenSource: Identifiable {
     /// Le serveur a le droit de lire cette voix : lui seul peut alors la transcrire ou en produire une version. Faux par
     /// défaut (chiffrée, protégée, ou provenance inconnue).
     let serverMayRead: Bool
+    /// Faux pour un vocal qui s'efface ou qui se cache : lui seul attend un geste (#26782).
+    let mayStartAlone: Bool
 
     var authorName: String { author.displayName ?? author.username }
     var authorAvatarURL: String? { author.avatarURL }
@@ -61,7 +63,8 @@ struct AudioFullscreenSource: Identifiable {
          conversationId: String? = nil,
          nowPlayingContextName: String? = nil,
          queueTailProvider: (() -> [QueuedAudio])? = nil,
-         serverMayRead: Bool = false) {
+         serverMayRead: Bool = false,
+         mayStartAlone: Bool = true) {
         self.id = id
         self.attachment = attachment
         self.transcription = transcription
@@ -75,6 +78,7 @@ struct AudioFullscreenSource: Identifiable {
         self.nowPlayingContextName = nowPlayingContextName ?? (author.displayName ?? author.username)
         self.queueTailProvider = queueTailProvider
         self.serverMayRead = serverMayRead
+        self.mayStartAlone = mayStartAlone
     }
 
     /// Chemin conversation : dérive l'auteur et les métadonnées du `Message`.
@@ -101,7 +105,8 @@ struct AudioFullscreenSource: Identifiable {
             conversationId: conversationId ?? item.message.conversationId,
             nowPlayingContextName: nowPlayingContextName,
             queueTailProvider: queueTailProvider,
-            serverMayRead: serverMayRead
+            serverMayRead: serverMayRead,
+            mayStartAlone: AudioFullscreenAutoplayLaw.mayStartAlone(item.message)
         )
     }
 
@@ -119,7 +124,8 @@ struct AudioFullscreenSource: Identifiable {
             senderAvatarURL: authorAvatarURL,
             receivedAt: createdAt,
             audioKind: attachment.audioKind,
-            fileName: attachment.originalName
+            fileName: attachment.originalName,
+            mayStartAlone: mayStartAlone
         )
     }
 }
@@ -226,6 +232,8 @@ struct AudioFullscreenView: View {
     /// La piste que l'écran a lui-même demandée — tenue hors du rendu : la
     /// noter ne doit refaire aucune page.
     @State private var turnMemory = AudioFullscreenTurnMemory()
+    /// « Lecture automatique » (#26782) : ce qui suit la FIN d'un vocal, tant que cet écran est ouvert.
+    @StateObject private var autoplay = AudioFullscreenAutoplay()
 
     private var coordinator: ConversationAudioCoordinator { .sharedForTesting }
     private var ids: [String] { allAudioItems.map(\.id) }
@@ -283,16 +291,7 @@ struct AudioFullscreenView: View {
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .observingKeyboardTransition($replyKeyboard)
         .statusBarHidden(true)
-        .onAppear {
-            // Filet : `scrollPosition(id:)` honore la valeur posée à l'`init`,
-            // mais une présentation qui recycle un état revient sur la pièce
-            // réellement touchée.
-            if let idx = allAudioItems.firstIndex(where: { $0.attachment.id == startAttachmentId }),
-               currentPageID != allAudioItems[idx].id {
-                currentIndex = idx
-                currentPageID = allAudioItems[idx].id
-            }
-        }
+        .onAppear(perform: enter)
         .onReceive(coordinator.$isPlaying) { playing in
             isPlaying = playing
             // Une pause — ou la fin du dernier vocal — ramène le chrome : on
@@ -323,6 +322,18 @@ struct AudioFullscreenView: View {
             }
         }
         .withStatusBubble()
+    }
+
+    private func enter() {
+        coordinator.trackEndDecider = autoplay
+        // Filet : `scrollPosition(id:)` honore la valeur posée à l'`init`,
+        // mais une présentation qui recycle un état revient sur la pièce
+        // réellement touchée.
+        if let idx = allAudioItems.firstIndex(where: { $0.attachment.id == startAttachmentId }),
+           currentPageID != allAudioItems[idx].id {
+            currentIndex = idx
+            currentPageID = allAudioItems[idx].id
+        }
     }
 
     // MARK: - Une page
@@ -357,6 +368,10 @@ struct AudioFullscreenView: View {
             isReactionOpen: chrome.isOpen(.reactions) && index == currentIndex,
             isReplyOpen: replyTarget?.id == item.id,
             upcomingQueue: { upcomingQueue(after: item.id) },
+            autoplay: autoplaySwitch,
+            startsOnArrival: {
+                AudioFullscreenAutoplayLaw.startsOnArrival(mayStartAlone: item.mayStartAlone, isOpening: memory.requested == nil)
+            },
             moodEmojiProvider: moodEmojiProvider,
             moodTapProvider: moodTapProvider,
             onDismiss: { dismiss() },
@@ -374,6 +389,15 @@ struct AudioFullscreenView: View {
             onPrevious: AudioFullscreenSequence.previous(before: item.id, in: ids).map { id in { turn(to: id) } },
             onPlaybackRequested: { memory.requested = $0 }
         )
+    }
+
+    /// Un seul vocal n'a pas de suite : pas d'interrupteur (loi 4).
+    private var autoplaySwitch: AudioFullscreenAutoplaySwitch? {
+        guard allAudioItems.count > 1 else { return nil }
+        return AudioFullscreenAutoplaySwitch(isOn: autoplay.isOn) { isOn in
+            autoplay.set(isOn)
+            chromeTouches += 1
+        }
     }
 
     private func turn(to id: String) {
@@ -399,8 +423,9 @@ struct AudioFullscreenView: View {
 
     /// **En sortant, la conversation reprend SA file** — les vocaux non
     /// écoutés après celui qui joue. L'ordre de réception n'appartient qu'au
-    /// plein écran.
+    /// plein écran, comme l'interrupteur « Lecture automatique ».
     private func restoreConversationQueue() {
+        if coordinator.trackEndDecider === autoplay { coordinator.trackEndDecider = nil }
         guard let activeId = coordinator.activeContext?.attachmentId,
               let source = allAudioItems.first(where: { $0.id == activeId }),
               let conversationTail = source.queueTailProvider else { return }

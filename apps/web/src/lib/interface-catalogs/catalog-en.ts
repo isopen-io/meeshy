@@ -504,6 +504,7 @@ const en = {
   'media.video.position': 'Playback position',
   'media.audio.position': 'Playback position',
   'media.audio.speed': 'Playback speed',
+  'media.audio.autoplay': 'Autoplay',
   'media.video.position.value': '{elapsed} of {total}',
   'media.video.duration': 'Duration',
   'media.video.remaining': 'Time remaining',

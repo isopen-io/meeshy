@@ -21,6 +21,10 @@ export const VOICE_CANCEL_DISTANCE_PX = 72;
 
 export const voiceMark = (fingerDown: boolean): VoiceMark => (fingerDown ? 'dot' : 'stop');
 
+/** Le diamètre de l'anneau du temps qui reste (#26781) : autour du ■ mains libres, un cercle plus grand autour du point
+ * rouge pendant le maintien. Les deux tiennent dans la place de 44 px de la marque, jumeaux de `ComposerCountdownRingLaw`. */
+export const VOICE_RING_DIAMETER: Readonly<Record<VoiceMark, number>> = { stop: 38, dot: 42 };
+
 export type VoiceRelease = 'handsFree' | 'send' | 'cancel';
 
 /** Ce que fait le doigt qui se lève : un toucher passe en mains libres, un maintien envoie — sauf sous la durée

@@ -122,7 +122,9 @@ public fun ComposerHoldCapsule(
             ) {
                 ComposerVoiceSpectrum(levels = session.levels, modifier = Modifier.fillMaxSize())
                 ComposerVoiceCounter(session = session, limitSeconds = limitSeconds) {
-                    ComposerRecordingDot(alpha = session.recordingDotOpacity(reduceMotion = LocalReduceMotion.current))
+                    ComposerCountdownRing(mark = ComposerVoiceBandLaw.Mark.DOT, elapsedSeconds = session.elapsedSeconds, limitSeconds = limitSeconds) {
+                        ComposerRecordingDot(alpha = session.recordingDotOpacity(reduceMotion = LocalReduceMotion.current))
+                    }
                 }
             }
             Row(
