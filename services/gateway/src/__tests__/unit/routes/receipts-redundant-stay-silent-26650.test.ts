@@ -35,11 +35,15 @@ jest.mock('../../../services/notifications/NotificationService', () => ({
 const READER = { participant: '507f1f77bcf86cd799439711', user: '507f1f77bcf86cd799439712' };
 const AUTHOR = { participant: '507f1f77bcf86cd799439713', user: '507f1f77bcf86cd799439714' };
 const PEER = { participant: '507f1f77bcf86cd799439715', user: '507f1f77bcf86cd799439716' };
+/** Un invité de lien n'a pas de compte : sa ligne `Participant` est sa seule identité. */
+const GUEST = { participant: '507f1f77bcf86cd799439717', user: null };
 const CONVERSATION = '507f1f77bcf86cd799439701';
 const GHOST = { showReadReceipts: false, showDeliveryReceipts: false };
 
-const asReader = async (request: { authContext?: unknown }) => {
-  request.authContext = { userId: READER.user, type: 'registered', isAuthenticated: true, isAnonymous: false, hasFullAccess: true };
+const asReader = async (request: { authContext?: unknown; headers: Record<string, unknown> }) => {
+  request.authContext = request.headers['x-session-token']
+    ? { userId: GUEST.participant, participantId: GUEST.participant, type: 'anonymous', isAuthenticated: true, isAnonymous: true, hasFullAccess: false }
+    : { userId: READER.user, type: 'registered', isAuthenticated: true, isAnonymous: false, hasFullAccess: true };
 };
 jest.mock('../../../middleware/auth', () => ({ createUnifiedAuthMiddleware: () => asReader }));
 
@@ -47,12 +51,12 @@ jest.mock('../../../middleware/auth', () => ({ createUnifiedAuthMiddleware: () =
 const pastDedupWindow = () =>
   (MessageReadStatusService as unknown as { recentActionCache: Map<string, number> }).recentActionCache.clear();
 
-type Scene = { readonly privacy?: WorldPrivacy; readonly bonded?: boolean };
+type Scene = { readonly privacy?: WorldPrivacy; readonly bonded?: boolean; readonly withGuest?: boolean };
 
-async function openConversation({ privacy, bonded }: Scene = {}) {
+async function openConversation({ privacy, bonded, withGuest }: Scene = {}) {
   const store = new FakePrismaStore();
   const people = [READER, AUTHOR, PEER];
-  people.forEach(({ participant, user }) => store.seed('participant', {
+  [...people, ...(withGuest ? [GUEST] : [])].forEach(({ participant, user }) => store.seed('participant', {
     id: participant, conversationId: CONVERSATION, userId: user, isActive: true, bannedAt: null, role: 'member',
     joinedAt: new Date('2020-01-01T00:00:00Z'), shareLinkId: null, historyVisibleFrom: null, permissions: null, anonymousSession: null, user: null,
   }));
@@ -91,6 +95,8 @@ async function openConversation({ privacy, bonded }: Scene = {}) {
       store.seed('message', { id, conversationId: CONVERSATION, senderId: AUTHOR.participant, deletedAt: null, createdAt: new Date(Date.UTC(2026, 11, 20, 10, minute)) });
       return id;
     },
+    deliveredTo: ({ participant }: { readonly participant: string }) =>
+      store.rows('messageStatusEntry').filter((row) => row.participantId === participant && row.deliveredAt).map((row) => row.messageId),
     receiptsTo: ({ user }: { readonly user: string }) =>
       io._sendsFor(SERVER_EVENTS.READ_STATUS_UPDATED).filter((send) => isServed(send, ROOMS.user(user))).map((send) => send.payload as { type: string; summary: { messageId?: string; deliveredCount: number; readCount: number } }),
     badges: () => io._sendsFor(SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED).map((send) => ({ rooms: send.rooms, unreadCount: (send.payload as { unreadCount: number }).unreadCount })),
@@ -204,8 +210,8 @@ describe('un accusé qui ne change rien ne diffuse rien (#26650)', () => {
   });
 
   describe('ouvrir un fil, comme une version installée : sa page de messages, puis son accusé', () => {
-    const open = (app: FastifyInstance) =>
-      app.inject({ method: 'GET', url: `/conversations/${CONVERSATION}/messages`, headers: { authorization: 'Bearer test-token' } });
+    const open = (app: FastifyInstance, headers: Record<string, string> = { authorization: 'Bearer test-token' }) =>
+      app.inject({ method: 'GET', url: `/conversations/${CONVERSATION}/messages`, headers });
     const written = () => new Promise((resolve) => setTimeout(resolve, 50));
 
     it('la page grave la remise et le dit à l’auteur, l’accusé qui la suit n’ajoute rien', async () => {
@@ -219,6 +225,29 @@ describe('un accusé qui ne change rien ne diffuse rien (#26650)', () => {
 
       await post(app, 'mark-as-received');
       expect(receiptsTo(AUTHOR)).toHaveLength(1);
+    });
+
+    it('l’invité d’un lien est nommé par sa participation, jamais par un compte', async () => {
+      const { app, write, receiptsTo } = await openConversation({ withGuest: true });
+      const arrived = write(1);
+
+      expect((await open(app, { 'x-session-token': 'guest-token' })).statusCode).toBe(200);
+      await written();
+
+      expect(receiptsTo(AUTHOR)).toEqual([
+        expect.objectContaining({ type: 'received', participantId: GUEST.participant, userId: null, summary: expect.objectContaining({ messageId: arrived, deliveredCount: 1 }) }),
+      ]);
+    });
+
+    it('un fantôme ouvre son fil : sa remise se grave, et personne ne l’apprend', async () => {
+      const { app, write, receiptsTo, deliveredTo } = await openConversation({ privacy: { [READER.user]: GHOST } });
+      const arrived = write(1);
+
+      expect((await open(app)).statusCode).toBe(200);
+      await written();
+
+      expect(deliveredTo(READER)).toEqual([arrived]);
+      expect([...receiptsTo(AUTHOR), ...receiptsTo(PEER)]).toEqual([]);
     });
 
     it('rouvrir un fil déjà remis ne dit rien', async () => {
