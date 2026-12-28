@@ -10,6 +10,8 @@ import { routedTransport } from '@/test-support/routed-transport';
 
 import { conversationsInfiniteOptions, CONVERSATIONS_QUERY_KEY, refreshConversations, relistConversations } from './conversations';
 import type { ApiResult, HttpRequest } from './http';
+import { createAppQueryClient } from './query-client';
+import { createSessionStore } from './session';
 
 /**
  * **CE QUE LE DELTA NE PEUT PAS PORTER SE RELIT EN ENTIER** (#26643). Tant que
@@ -83,6 +85,32 @@ describe('la relecture de la liste après un geste, et après une coupure (#2664
     await reread();
     expect(kinds()).toEqual(['entière', 'delta']);
   });
+});
+
+const memoryStorage = () => {
+  const raw = new Map<string, string>();
+  return { getItem: (key: string) => raw.get(key) ?? null, setItem: (key: string, value: string) => void raw.set(key, value), removeItem: (key: string) => void raw.delete(key) };
+};
+
+test('la lecture entière d’un compte ne vaut pas pour le suivant : revenu, il relit la sienne en entier (#8674)', async () => {
+  const session = createSessionStore({ storage: memoryStorage() });
+  const signIn = (id: string) => session.getState().establish({ user: { id, username: id }, token: `jwt-${id}`, sessionToken: `s-${id}`, expiresIn: 86_400 });
+  signIn('b');
+  const queryClient = createAppQueryClient({ storage: memoryStorage(), buster: 'b', busterOf: (userId) => String(userId), session });
+  const { transport, calls } = routedTransport(listOf);
+  const deps = { source: 'gateway' as const, transport };
+  const kinds = () => calls().map((call) => (call.path.includes('updatedSince=') ? 'delta' : 'entière'));
+  const open = () => queryClient.fetchInfiniteQuery({ ...conversationsInfiniteOptions(deps), staleTime: 0 });
+
+  await open();
+  signIn('a');
+  await open();
+  signIn('b');
+  expect(queryClient.getQueryData(CONVERSATIONS_QUERY_KEY)).toBeDefined();
+  await open();
+  await open();
+
+  expect(kinds()).toEqual(['entière', 'entière', 'entière', 'delta']);
 });
 
 /**
