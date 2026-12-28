@@ -10,7 +10,7 @@ import { createKnownPeopleStore } from '@/lib/people/known-people-store';
 import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
 
 import { httpTransport } from './client';
-import { CONVERSATIONS_QUERY_KEY, conversationsInfiniteOptions, loadConversationsPage, refreshConversations, requestFullConversationRead } from './conversations';
+import { CONVERSATIONS_QUERY_KEY, conversationsInfiniteOptions, loadConversationsPage, loadNextConversations, refreshConversations, requestFullConversationRead } from './conversations';
 import { DELTA_WATERMARK_LAG_MS, loadConversationsDelta } from './conversations-delta';
 import type { ConversationsInfiniteData } from './conversations-pages';
 import { createHttpTransport } from './http';
@@ -67,7 +67,7 @@ function reducedRow(row: Row): unknown {
 
 const pinned = (row: Row): Row => ({ ...row, userPreferences: [{ isPinned: true, version: 2 }] });
 
-type World = { rows: readonly Row[]; version: 'dev' | 'production'; identities: 'served' | 'refused'; departed: readonly string[] };
+type World = { rows: readonly Row[]; version: 'dev' | 'production'; identities: 'served' | 'refused'; departed: readonly string[]; down?: 'silent' | 'failing' };
 
 type ListRead = { readonly kind: 'page' | 'delta'; readonly since: string | null; readonly listDelta: boolean; readonly identityRef: boolean };
 
@@ -100,7 +100,11 @@ function servingGateway(over: Partial<World> = {}) {
 
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://x');
-    if (url.pathname === conversationsEndpoints.root) return list(url, (new Headers(init?.headers).get('X-Meeshy-Capabilities') ?? '').split(','));
+    if (url.pathname === conversationsEndpoints.root) {
+      const answer = list(url, (new Headers(init?.headers).get('X-Meeshy-Capabilities') ?? '').split(','));
+      if (world.down === 'silent') return new Promise<Response>(() => undefined);
+      return world.down === 'failing' ? json({ success: false, error: 'Erreur interne' }, 500) : answer;
+    }
     if (url.pathname !== usersEndpoints.identities) return json({ success: false, error: `non prévu : ${url.pathname}` }, 404);
     return world.identities === 'served'
       ? json({ success: true, data: { people: [ada] } })
@@ -177,14 +181,14 @@ describe('la liste de la session lit sous le port de l’application (#23274, #2
 
 async function openedList(gateway: Gateway, identityRefs: IdentityRefPort | undefined, pages = 1) {
   const deps = { source: 'gateway' as const, transport: gateway.transport, ...(identityRefs === undefined ? {} : { identityRefs }) };
-  const queryClient = new QueryClient();
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await queryClient.fetchInfiniteQuery({ ...conversationsInfiniteOptions(deps), pages });
   gateway.reads.length = 0;
   const rows = () => queryClient.getQueryData<ConversationsInfiniteData>(CONVERSATIONS_QUERY_KEY)?.pages.flatMap((page) => page.conversations) ?? [];
   const catchUp = () => queryClient.refetchQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
   return {
     pullToRefresh: () => refreshConversations(queryClient, deps),
-    scrollToNextPage: () => new InfiniteQueryObserver(queryClient, conversationsInfiniteOptions(deps)).fetchNextPage(),
+    scrollToNextPage: () => loadNextConversations(queryClient, new InfiniteQueryObserver(queryClient, conversationsInfiniteOptions(deps))),
     catchUp,
     rereadWhole: () => {
       requestFullConversationRead(queryClient);
@@ -241,6 +245,33 @@ describe('le delta survit à une page servie sans personnes réduites (#26643)',
       expect([list.titles()[0], list.unread()[0]]).toEqual(['Message de 10 h 04', 3]);
     });
   }
+
+  for (const [interrupted, down] of [['encore en vol', 'silent'], ['qui vient d’échouer', 'failing']] as const) {
+    test(`un rattrapage ${interrupted} n’est pas perdu quand je fais défiler : il repart après la page, le message manqué est là`, async () => {
+      const gateway = servingGateway({ rows: twoPages() });
+      const list = await openedList(gateway, portOn(gateway));
+      gateway.world.rows = gateway.world.rows.map((row, index) => (index === 0 ? wholeRow(row.id, minutesFrom(LATEST, 4), 'Message manqué') : row));
+
+      gateway.world.down = down;
+      const caughtUp = list.catchUp();
+      while (gateway.reads.length === 0) await new Promise((resolve) => setTimeout(resolve, 1));
+      if (down === 'failing') await caughtUp;
+      delete gateway.world.down;
+      await list.scrollToNextPage();
+
+      expect(list.titles()).toHaveLength(35);
+      expect(list.titles()[0]).toBe('Message manqué');
+      expect(kinds(gateway)).toEqual(['delta', 'page', 'delta']);
+    });
+  }
+
+  test('la page suivante d’une liste au repos ne relit rien d’autre', async () => {
+    const gateway = servingGateway({ rows: twoPages() });
+    const list = await openedList(gateway, portOn(gateway));
+    await list.scrollToNextPage();
+    expect(list.titles()).toHaveLength(35);
+    expect(kinds(gateway)).toEqual(['page']);
+  });
 
   test('drapeau identity-ref coupé : le rattrapage reste un delta', async () => {
     const gateway = servingGateway();

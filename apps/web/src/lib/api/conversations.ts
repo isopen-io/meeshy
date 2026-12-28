@@ -367,6 +367,21 @@ export function refreshConversations(queryClient: QueryClient, deps: Conversatio
 }
 
 /**
+ * LA PAGE SUIVANTE, SANS PERDRE LA RELECTURE QU'ELLE INTERROMPT (#26643) —
+ * `fetchNextPage` abandonne celle qui court (ouverture, rattrapage), et son
+ * succès tient ensuite la liste ENTIÈRE pour fraîche : ce que la relecture
+ * allait rapporter à la page 1 ne revenait qu'à la suivante. Interrompue, ou
+ * échouée juste avant, elle repart dès la page reçue.
+ */
+export async function loadNextConversations(queryClient: QueryClient, list: { readonly fetchNextPage: () => Promise<unknown> }): Promise<void> {
+  const before = queryClient.getQueryState(CONVERSATIONS_QUERY_KEY);
+  const owed = before !== undefined && (before.isInvalidated || before.fetchStatus !== 'idle');
+  await list.fetchNextPage();
+  if (!owed || queryClient.getQueryState(CONVERSATIONS_QUERY_KEY)?.status !== 'success') return;
+  await queryClient.refetchQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
+}
+
+/**
  * `createDirectConversation` (#5652, bloc D) — `POST conversations.root`
  * (`services/gateway/src/routes/conversations/core-lifecycle.ts:77-91`,
  * `requiredAuth`), § 3.5 de la spécification. IDEMPOTENT côté serveur : un
