@@ -5,7 +5,14 @@ import type { ListHeaders } from '@/lib/api/list-identity-refs';
 import { createIdentityResolver, loadPersonIdentities } from '@/lib/api/person-identities';
 
 import { identityRefAnnounced } from './identity-ref-flag';
-import { IDENTITY_REF_HEADER_VALUE, readWithIdentityRefs, type IdentityRefPort } from './identity-ref-read';
+import {
+  IDENTITY_REF_HEADER_VALUE,
+  MESSAGE_ROWS,
+  MESSAGES_IDENTITY_REF_CAPABILITY,
+  readSurfaceWithIdentityRefs,
+  readWithIdentityRefs,
+  type IdentityRefPort,
+} from './identity-ref-read';
 import { knownPeople } from './known-people-instance';
 
 /** Le port `identity-ref` de l'application : le cache de l'onglet, le transport de la session, le drapeau de construction. */
@@ -24,4 +31,12 @@ export function readListWithIdentityRefs<Row extends { readonly participants?: u
     of: (rows) => rows,
     with: (_rows, hydrated) => hydrated,
   });
+}
+
+/** La lecture d'une page de messages, chargée à la demande par `api/message-identity-refs.ts` : sous `identity-ref-messages`, ou sans en-tête. */
+export function readMessagesWithIdentityRefs<Row extends { readonly sender?: unknown }>(
+  port: IdentityRefPort,
+  read: (headers: ListHeaders) => Promise<ApiResult<readonly Row[]>>,
+): Promise<ApiResult<readonly Row[]>> {
+  return readSurfaceWithIdentityRefs(port, (announce) => read(announce ? { [CAPABILITIES_HEADER]: MESSAGES_IDENTITY_REF_CAPABILITY } : {}), { of: (rows) => rows, with: (_rows, hydrated) => hydrated }, MESSAGE_ROWS);
 }

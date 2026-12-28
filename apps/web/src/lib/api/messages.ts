@@ -7,6 +7,7 @@ import { fixtureHold } from './fixture-hold';
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
 import { writeLive, type LiveWriteOptions } from './live-cache-journal';
 import { readRecentWindow } from './live-receipts';
+import { readMessagePage } from './message-identity-refs';
 import { canSendPlaintext, E2EE_PLAINTEXT_WITHHELD } from '@/lib/end-to-end-regime-ledger';
 import type { SharedPlace } from '@/lib/send/shared-place';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
@@ -152,10 +153,12 @@ export async function requestMessageRows(
     path: `${conversationsEndpoints.byIdMessages(conversationId)}?${new URLSearchParams({ ...params.query, ...languagesStamp(languages) }).toString()}`,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   };
-  const result =
+  /* LES AUTEURS DÉJÀ CONNUS NE VOYAGENT PLUS (#26651) — complétés ici, avant tout ce qui lit la page. */
+  const result = await readMessagePage(params, (headers) =>
     client === undefined
-      ? await transport.request<readonly Message[]>(request)
-      : await readRecentWindow({ client, conversationId, transport, request, cached: () => client.getQueryData<MessagesInfiniteData>(messagesQueryKey(conversationId)) });
+      ? transport.request<readonly Message[]>({ ...request, headers })
+      : readRecentWindow({ client, conversationId, transport, request: { ...request, headers }, cached: () => client.getQueryData<MessagesInfiniteData>(messagesQueryKey(conversationId)) }),
+  );
   if (!result.ok) return result;
   /* LES LANGUES ONT CHANGÉ PENDANT LA LECTURE (un profil ou une interface relus au démarrage) : la page n'a pas les nouvelles,
      et tant qu'elle n'est pas en cache rien d'autre ne la relirait. Elle repart une fois dans la liste d'à présent. */

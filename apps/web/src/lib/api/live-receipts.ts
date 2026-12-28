@@ -101,6 +101,9 @@ function replayOf({ read }: HeldWindow, cached: MessagesInfiniteData | undefined
   };
 }
 
+/** À côté de ce que l'appelant annonce déjà (`identity-ref-messages`) : la page gardée est alors réduite, et l'appelant la complète après un 304 comme après un 200. */
+const withLiveReceipts = ({ headers }: HttpRequest): string => [headers?.[CAPABILITIES_HEADER], LIVE_RECEIPTS_CAPABILITY].filter((capability) => capability !== undefined).join(',');
+
 /**
  * Lit la fenêtre récente d'un fil : sans la capacité tant qu'elle n'est pas
  * permise, avec elle ensuite. Une passerelle qui l'ignore valide le corps
@@ -123,7 +126,7 @@ export async function readRecentWindow(params: {
   let etag = null as string | null;
   const read = await transport.request<readonly Message[]>({
     ...request,
-    ...(announced ? { headers: { ...request.headers, [CAPABILITIES_HEADER]: LIVE_RECEIPTS_CAPABILITY, 'If-None-Match': kept.etag } } : {}),
+    ...(announced ? { headers: { ...request.headers, [CAPABILITIES_HEADER]: withLiveReceipts(request), 'If-None-Match': kept.etag } } : {}),
     onHeaders: (headers) => {
       etag = headers.get('ETag');
     },

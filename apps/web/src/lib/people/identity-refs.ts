@@ -19,6 +19,12 @@ import type { IdentityRef, KnownPeopleStore, ObservedPerson } from './known-peop
  * en aval lit la même charge qu'avant. Contrat de lecture (#23274) : au niveau
  * participant, `displayName`/`avatar` ABSENT vaut celui du compte, `null`
  * reste `null`.
+ *
+ * `hydratedMessages` fait de même pour l'auteur de chaque message d'une fenêtre
+ * (#26651, capacité `identity-ref-messages`), la seule personne versionnée que
+ * `messages-list-query.ts` y pose. L'auteur SEUL, comme sur iOS : le reste d'un
+ * message porte ce que des gens y ont écrit, et une imitation de personne
+ * réduite n'y trouverait jamais d'identité.
  */
 
 type Loose = Readonly<Record<string, unknown>>;
@@ -30,12 +36,23 @@ const ringOf = (record: Loose): ServedProfileDecorItem | null => parsePersonProf
 const MAX_DEPTH = 8;
 const MAX_NODES = 40_000;
 
+/**
+ * L'AUTEUR D'UN MESSAGE EST UN PARTICIPANT, versionné comme son COMPTE : le nom
+ * et la photo qu'il porte peuvent être ceux de CETTE conversation (un surnom).
+ * Rangés sous la version du compte, ils nommeraient la personne ainsi partout.
+ */
+const mayWearLocalName = (record: Loose, account: string): boolean => {
+  const id = text(record['id']);
+  return id !== null && id !== account && text(record['identityVersion']) !== null;
+};
+
 function personOf(record: Loose, carrierRing: ServedProfileDecorItem | null | undefined): ObservedPerson | null {
   const id = text(record['userId']) ?? text(record['id']);
   const username = text(record['username']);
   if (id === null || username === null) return null;
   const identityVersion = text(record['identityVersion']);
   const ring = 'profileDecor' in record ? ringOf(record) : carrierRing;
+  if (mayWearLocalName(record, id)) return { id, username, ...(ring == null ? {} : { ring }) };
   const complete = identityVersion !== null;
   return {
     id,
@@ -104,6 +121,8 @@ export function identityRefsOfListRows(rows: readonly ListRowShape[]): readonly 
 
 type Lookup = Pick<KnownPeopleStore, 'person'>;
 
+export type HydratedRows<R> = { readonly rows: readonly R[]; readonly unresolved: readonly string[] };
+
 const resolvedEntry = (lookup: Lookup, ref: IdentityRef | null) => {
   if (ref === null) return null;
   const entry = lookup.person(ref.id);
@@ -148,7 +167,7 @@ function hydratedSender(sender: unknown, lookup: Lookup, unresolved: string[]): 
  * réduites, et l'appelant relit la page sans la capacité plutôt que de les
  * dessiner sans nom.
  */
-export function hydratedListRows<R extends ListRowShape>(rows: readonly R[], lookup: Lookup): { readonly rows: readonly R[]; readonly unresolved: readonly string[] } {
+export function hydratedListRows<R extends ListRowShape>(rows: readonly R[], lookup: Lookup): HydratedRows<R> {
   const unresolved: string[] = [];
   const hydrated = rows.map((row) => {
     if (rowRefs(row).length === 0) return row;
@@ -159,5 +178,22 @@ export function hydratedListRows<R extends ListRowShape>(rows: readonly R[], loo
       ...(isReduced(sender) && isRecord(row.lastMessage) ? { lastMessage: { ...row.lastMessage, sender: hydratedSender(sender, lookup, unresolved) } } : {}),
     } as R;
   });
+  return { rows: hydrated, unresolved: [...new Set(unresolved)] };
+}
+
+type MessageRowShape = { readonly sender?: unknown };
+
+/** Les auteurs réduits d'une page de `GET …/messages`. */
+export function identityRefsOfMessages(rows: readonly MessageRowShape[]): readonly IdentityRef[] {
+  return rows.flatMap(({ sender }) => {
+    const ref = isReduced(sender) ? refOf(sender, undefined) : null;
+    return ref === null ? [] : [ref];
+  });
+}
+
+/** Les mêmes messages, chaque auteur réduit complété depuis le cache ; un message servi entier reste le MÊME objet. */
+export function hydratedMessages<R extends MessageRowShape>(rows: readonly R[], lookup: Lookup): HydratedRows<R> {
+  const unresolved: string[] = [];
+  const hydrated = rows.map((row) => (isReduced(row.sender) ? ({ ...row, sender: hydratedSender(row.sender, lookup, unresolved) } as R) : row));
   return { rows: hydrated, unresolved: [...new Set(unresolved)] };
 }

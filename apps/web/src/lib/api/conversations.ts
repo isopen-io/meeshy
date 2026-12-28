@@ -52,9 +52,10 @@ export type ConversationsDeps = {
   /** L'horloge de l'intervalle de réconciliation (#6261) — `Date.now` par défaut. */
   readonly now?: () => number;
   /**
-   * Le cache de personnes et la capacité `identity-ref` (#23274) — absent,
+   * Le cache de personnes et les capacités `identity-ref` (#23274) — absent,
    * celui de l'application pour le transport de la session
-   * (`list-identity-refs.ts`), et aucun pour un autre transport.
+   * (`list-identity-refs.ts`, `message-identity-refs.ts`), et aucun pour un
+   * autre transport.
    */
   readonly identityRefs?: IdentityRefPort;
   /**

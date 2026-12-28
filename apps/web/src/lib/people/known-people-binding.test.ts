@@ -62,4 +62,15 @@ describe('le cache de personnes suit le compte et le cache de requêtes (#23240)
     expect(restored.map((entry) => entry.id)).toEqual([ADA]);
     expect(KNOWN_PEOPLE_DB_NAME).toBe('meeshy-people');
   });
+
+  test('ce qu’une version d’avant a rangé ne se relit pas : un surnom y tenait la place du nom du compte (#26651)', async () => {
+    const fake = createFakeIndexedDB();
+    const nicknamed = { id: ADA, username: 'ada', displayName: 'Surnom d’un groupe', avatar: null, ring: null, identityVersion: 'v1' };
+    fake.seed(KNOWN_PEOPLE_DB_NAME, 'people', 'me', [nicknamed]);
+    const records = idbKnownPeopleRecords(fake as unknown as IDBFactory);
+    expect(await records.load('me')).toEqual([]);
+
+    await records.save('me', [{ ...nicknamed, displayName: 'Ada' }]);
+    expect((await records.load('me')).map((entry) => entry.displayName)).toEqual(['Ada']);
+  });
 });

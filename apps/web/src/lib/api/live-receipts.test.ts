@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
+import { withIdentityVersion } from '@meeshy/shared/utils/person-identity';
 
 import { revalidatedThread, servedRow, VIEWER, type BrowserKind, type GatewayKind, type ServedRow } from '@/test-support/revalidated-thread';
+import { createKnownPeopleStore } from '@/lib/people/known-people-store';
 import { deliveryOf } from '@/lib/view/message';
 
 import { patchThreadMessages } from './messages';
@@ -53,6 +55,31 @@ async function answeredThread(mineBefore: Partial<ServedRow> = {}) {
 }
 
 describe('la socket tient les accusés : la lecture annonce la capacité', () => {
+  test('à côté des auteurs déjà connus : l’accusé seul rend toujours un 304, et l’auteur garde son nom', async () => {
+    const BOB = withIdentityVersion({ username: 'bob', displayName: 'Bob', avatar: null });
+    const store = createKnownPeopleStore();
+    store.remember([{ id: 'u-bob', ...BOB }]);
+    const sender = { id: 'p-bob', userId: 'u-bob', type: 'user', ...BOB };
+    const app = revalidatedThread({
+      rows: { 'c-a': [servedRow('c-a', 1, { senderId: 'p-bob', sender }), servedRow('c-a', 2)] },
+      identityRefs: { enabled: true, store, resolver: { resolve: async () => null } },
+    });
+    running.push(app.destroy);
+    app.authenticate();
+    await app.visit();
+    app.receipt('c-a-m2', { deliveredCount: 1, readCount: 0 });
+    await app.visit();
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 });
+
+    expect(await app.visit()).toEqual([{ ...LIVE, status: 304, bytes: 0 }]);
+    const [first, second] = app.wire;
+    expect([first, second].map((read) => [read?.announces, read?.status])).toEqual([[false, 200], [true, 200]]);
+    /* La relecture entière sous `live-receipts` reste réduite : le même poids que la première. */
+    expect(second?.bytes).toBe(first?.bytes);
+    expect(app.row('c-a-m1')?.sender).toMatchObject({ displayName: 'Bob', user: { username: 'bob' } });
+    expect(app.row('c-a-m2')).toMatchObject({ deliveredCount: 2, readCount: 2 });
+  });
+
   test('un accusé seul rend un 304 sans corps, et l’écran garde le compteur reçu par la socket', async () => {
     const app = await heldThread();
     app.receipt('c-a-m2', { deliveredCount: 2, readCount: 1 });

@@ -3,6 +3,7 @@ import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversati
 import { unwrap } from './client';
 import type { ConversationsDeps } from './conversations';
 import type { ApiResult } from './http';
+import { readMessagePage } from './message-identity-refs';
 import type { Message } from './types';
 
 export const PINNED_MESSAGES_LIMIT = 50;
@@ -22,11 +23,14 @@ export async function loadPinnedMessages(
     const { messagesOf } = await import('./fixtures');
     return { ok: true, data: messagesOf(params.conversationId).filter((message) => message.pinnedAt != null) };
   }
-  const result = await params.transport.request<readonly Message[]>({
-    method: 'GET',
-    path: pinnedMessagesPath(params.conversationId),
-    ...(params.signal === undefined ? {} : { signal: params.signal }),
-  });
+  const result = await readMessagePage(params, (headers) =>
+    params.transport.request<readonly Message[]>({
+      method: 'GET',
+      path: pinnedMessagesPath(params.conversationId),
+      headers,
+      ...(params.signal === undefined ? {} : { signal: params.signal }),
+    }),
+  );
   if (!result.ok) return result;
   return { ok: true, data: Array.isArray(result.data) ? result.data : [] };
 }
