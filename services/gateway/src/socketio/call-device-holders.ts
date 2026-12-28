@@ -393,11 +393,20 @@ export function createCallDeviceHolders(
 
   const refusesReturn = async (seat: CallDeviceReturn & { readonly mediaConnectionKept?: boolean }): Promise<boolean> => {
     const stored = await read(seat);
-    const chosen = (stored === undefined ? known.get(keyOf(seat))?.hold : stored?.hold)?.chosen;
+    const held = stored === undefined ? known.get(keyOf(seat))?.hold : stored?.hold;
+    const chosen = held?.chosen;
     const born = seat.handshake?.issued;
     const device = deviceSignatureOf(seat.handshake);
     if (!chosen || born === undefined || born <= chosen.at || device === chosen.device) return false;
     if (seat.mediaConnectionKept !== true && device !== chosen.over) return false;
+    // Reconnu, et non déclaré : seule la PREMIÈRE jointure d'une socket est sa rejointe de reconnexion ; la suivante
+    // peut être le geste d'un client qui ne marque pas les siens (iOS « Rejoindre », #9223) : elle signale de nouveau.
+    if (seat.mediaConnectionKept !== true && held?.dispossessed?.includes(seat.socketId)) {
+      await rewrite(seat, (current) => current
+        ? { ...current, dispossessed: (current.dispossessed ?? []).filter((id) => id !== seat.socketId) }
+        : null);
+      return false;
+    }
     // Présence PROUVÉE de l'appareil choisi, parmi les sockets de CE compte : salle illisible, rien n'est refusé.
     const account = await socketsIn(seat, ROOMS.user(seat.userId));
     const inCall = await socketsIn(seat, ROOMS.call(seat.callId));

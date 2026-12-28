@@ -580,6 +580,28 @@ describe('#26712 — le retour d’un autre appareil après une reprise par gest
     expect(await holders.refusesSignal(claim('socket-back', { io: ioListing(both) }))).toBe(true);
   });
 
+  it('#9223 — le revenant RECONNU n’est écarté qu’une fois par socket : sa jointure sans marque suivante est un geste (iOS « Rejoindre »), comme avant', async () => {
+    const holders = await cutThenChosen();
+    expect(await holders.refusesReturn(seat('socket-back', laptop, both))).toBe(true);
+
+    expect(await holders.refusesReturn(seat('socket-back', laptop, both))).toBe(false);
+    expect(holders.wasTakenFrom({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-back' })).toBe(false);
+  });
+
+  it('un retour DÉCLARÉ reste écarté à chaque jointure de la socket : seul le retour de socket le déclare', async () => {
+    const holders = await cutThenChosen();
+    expect(await holders.refusesReturn({ ...seat('socket-back', laptop, both), mediaConnectionKept: true })).toBe(true);
+
+    expect(await holders.refusesReturn({ ...seat('socket-back', laptop, both), mediaConnectionKept: true })).toBe(true);
+  });
+
+  it('une socket NEUVE du revenant reconnu est de nouveau écartée : une seconde coupure ne reprend pas l’appel', async () => {
+    const holders = await cutThenChosen();
+    expect(await holders.refusesReturn(seat('socket-back', laptop, both))).toBe(true);
+
+    expect(await holders.refusesReturn(seat('socket-back-2', laptop, socketsOf(['socket-phone', phone], ['socket-back-2', laptop])))).toBe(true);
+  });
+
   it('refuse un retour DÉCLARÉ (média gardé) même sans coupure vue', async () => {
     const holders = await chosenOverConnected();
 

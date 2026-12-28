@@ -695,6 +695,26 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     20_000,
   );
 
+  it('#26712 — #9223 : le revenant écarté, sa jointure sans marque SUIVANTE (le « Rejoindre » d’iOS) reprend l’appel comme avant', async () => {
+    const { callId, owner, peer, other } = await takenAway({ cutSeen: true });
+    skewMs += 2_000;
+    const back = await device(owner, LAPTOP);
+    await join(back, callId);
+    await settle();
+    expect(takenOverMarks(back)).toBe(1);
+
+    skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
+    const again = await join(back, callId);
+    await settle();
+
+    expect(again.success).toBe(true);
+    expect(takenOverMarks(back)).toBe(1);
+    await send(back, callId, candidate(owner, peer, 9));
+    await settle();
+    expect(takenOverMarks(back)).toBe(1);
+    expect(signalsOf(other)).toContain(candidateLine(9));
+  }, 20_000);
+
   it('#26712 — l’appareil choisi qui perd à son tour le réseau revient : il garde l’appel, même l’ancienne socket encore tenue', async () => {
     const { callId, owner, phone } = await takenAway({ cutSeen: true });
     skewMs += 5_000;
