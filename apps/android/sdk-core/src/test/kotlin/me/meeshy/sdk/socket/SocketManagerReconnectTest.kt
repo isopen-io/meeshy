@@ -76,6 +76,19 @@ class SocketManagerReconnectTest {
     }
 
     @Test
+    fun `un refus d'authentification n'annonce aucune capacite`() = runTest {
+        val rig = Rig(this)
+        val socket = rig.open()
+
+        socket.fire("authenticated", JSONObject("""{"success":false,"capabilities":["auto-delivery"]}"""))
+        assertThat(rig.manager.serverCapabilities.value).isEmpty()
+
+        socket.fire("authenticated", JSONObject("""{"success":true,"capabilities":["auto-delivery"]}"""))
+        socket.fire("authenticated", JSONObject("""{"success":false,"capabilities":["auto-delivery"]}"""))
+        assertThat(rig.manager.serverCapabilities.value).isEmpty()
+    }
+
+    @Test
     fun `une coupure de transport laisse Socket IO reconnecter sans echelle`() = runTest {
         val rig = Rig(this)
         val first = rig.open()
