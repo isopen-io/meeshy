@@ -197,10 +197,10 @@ describe('MessageMenu — l’aperçu d’une pièce (#9907)', () => {
 describe('MessageMenu — les actions d’une pièce (#9908)', () => {
   test('la liste est celle de la pièce, « Tout le message » en dernier', () => {
     open(2);
-    expect(listLabels()).toEqual(['Répondre à ce média', 'Enregistrer ce média', 'Transférer ce média', 'Supprimer ce média', 'Tout le message']);
+    expect(listLabels()).toEqual(['Répondre', 'Transférer', 'Enregistrer', 'Supprimer le média', 'Tout le message']);
   });
 
-  test('« Supprimer ce média » rend l’action de la pièce', () => {
+  test('« Supprimer le média » rend l’action de la pièce', () => {
     const journal = open(2);
     act(() => document.querySelector<HTMLButtonElement>('[data-action="pieceDelete"]')!.click());
     expect(journal.actions).toEqual(['pieceDelete']);

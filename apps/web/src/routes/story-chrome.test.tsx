@@ -384,7 +384,7 @@ describe('la barre haute de la story est la barre commune des plein écrans', ()
     const order = Array.from(el.querySelector('[role="menu"]')?.children ?? []).map((node) => node.getAttribute('data-viewer-menu-item') ?? (node.hasAttribute('data-viewer-menu-separator') ? '—' : '?'));
     expect(order).toEqual(['share', 'compose', 'save', 'imager', '—', 'report']);
     const compose = el.querySelector('[role="menuitem"][data-viewer-menu-item="compose"]');
-    expect(compose?.textContent).toContain('Créer avec ce média');
+    expect(compose?.textContent).toContain('Post it');
     expect(compose?.querySelector('svg path')?.getAttribute('d')).toBe(/d="([^"]+)"/.exec(THREAD_MENU_GLYPHS.notePencil.body)?.[1]);
     click(compose);
     expect(calls).toEqual(['compose']);

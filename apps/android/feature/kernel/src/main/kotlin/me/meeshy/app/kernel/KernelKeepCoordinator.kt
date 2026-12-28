@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.chosenName
 import me.meeshy.core.kernel.deposit.KernelDepositDecision
 import me.meeshy.core.kernel.deposit.KernelDepositLot
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
@@ -133,7 +134,7 @@ object KernelKeepPreparation {
 
     private fun refused(read: List<KernelIncoming>, reason: KernelKeepRefusal, request: KernelKeepRequest): Outcome {
         KernelKeepRun.discard(read)
-        return Outcome.Refused(reason, request.name?.takeIf { it.isNotBlank() })
+        return Outcome.Refused(reason, request.chosenName)
     }
 }
 

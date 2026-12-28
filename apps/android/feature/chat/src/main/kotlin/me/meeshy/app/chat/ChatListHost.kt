@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.navigation.PresentedSurfaceKind
 import me.meeshy.sdk.model.reading.focal.FocalMetrics
 import me.meeshy.sdk.model.reading.focal.FocalRowDensity
 import me.meeshy.sdk.model.reading.mode.ConversationReadingMode
@@ -91,6 +92,7 @@ internal fun ChatListHost(
     modifier: Modifier = Modifier,
     topInset: Dp = 0.dp,
     bottomInset: Dp = 0.dp,
+    media: ChatMediaHost = rememberChatMediaHost(host.actions.dismissImageViewer),
 ) {
     val state = host.state
     val actions = host.actions
@@ -275,10 +277,11 @@ internal fun ChatListHost(
     )
     val metaAlpha = remember(metaAlphaState) { { metaAlphaState.value } }
     var scrollAffordance by remember { mutableStateOf(ScrollAffordanceState()) }
-    val media = rememberChatMediaHost(actions.dismissImageViewer)
     LaunchedEffect(audioPlayer, media) { audioPlayer?.fullscreenRequests?.collect { id -> media.open(MediaPresentation.Audio(id)) } }
     LaunchedEffect(state.imageViewer == null) { if (state.imageViewer == null) media.onImageViewerClosed() }
     BackHandler(enabled = media.active != null && media.active !is MediaPresentation.Image) { media.close() }
+    // #26637 — un message rejoint depuis une notification ou un lien ne reste pas sous le plein écran d'un média.
+    LaunchedEffect(host.landing.highlightedMessageId) { if (host.landing.highlightedMessageId != null) media.close() }
     var pieceOverlay by remember { mutableStateOf<PieceOverlayModel?>(null) }
     val currentMessages by rememberUpdatedState(state.messages)
     val haptics = rememberMeeshyHaptics()
@@ -289,6 +292,11 @@ internal fun ChatListHost(
         MessageMenuKeyboard.open(id, { focusManager.clearFocus(force = true); keyboardController?.hide() }, actions.onMessageLongPress)
     }
     var openedDocument by remember { mutableStateOf<FileViewerRequest?>(null) }
+    CoversThread(media.active != null || pieceOverlay != null || openedDocument != null, PresentedSurfaceKind.MEDIA_GALLERY) {
+        media.close()
+        pieceOverlay = null
+        openedDocument = null
+    }
     val rowActions = remember(actions, bubbleFrames, profileTap, haptics, capReachedMessage, host.navigation, media, state.quickReactions) {
         ChatMessageRowActions(
             onReply = { messageId -> actions.startReply(messageId) },
@@ -486,6 +494,7 @@ internal fun ChatListHost(
                 mayLeave = presented.mayLeave,
                 onDismiss = media::close,
                 actions = rememberVideoPieceActions(presented, host),
+                overlay = { PieceShareBanner(host, listOfNotNull(presented.attachmentId)) },
             )
         is MediaPresentation.Place -> LocationFullscreen(
             place = presented.place,

@@ -134,6 +134,15 @@ class MessagePieceTargetTest {
     }
 
     @Test
+    fun `une piece que Meeshy ne recopie pas mais qui peut sortir garde Envoyer, comme sur iPhone`() {
+        val leaves = menu(canForward = false).copy(canShare = true)
+
+        assertThat(MessagePieceTarget.actions(leaves)).contains(MessagePieceTarget.Action.FORWARD)
+        assertThat(MessagePieceTarget.actions(leaves.copy(exits = blurredExits))).doesNotContain(MessagePieceTarget.Action.FORWARD)
+        assertThat(MessagePieceTarget.actions(leaves.copy(isProtected = true))).doesNotContain(MessagePieceTarget.Action.FORWARD)
+    }
+
+    @Test
     fun `un lecteur sans le droit d'ecrire ne cite pas mais garde enregistrer et copier`() {
         val actions = MessagePieceTarget.actions(menu(canReply = false))
         assertThat(actions).doesNotContain(MessagePieceTarget.Action.REPLY)

@@ -12,7 +12,8 @@ export type KernelWrongCode = {
 
 /** Les refus du Kernel, lus dans le corps de l'erreur, dans le même ordre que les apps. */
 export type KernelRefusal =
-  | { readonly kind: 'unavailable' }
+  /** `retryAfterMs` : la passerelle est là mais n'a pas pu répondre, la même demande se refait. Absent : elle n'a pas de Kernel. */
+  | { readonly kind: 'unavailable'; readonly retryAfterMs?: number }
   /** Aucune réponse : hors ligne, délai passé. La passerelle a pu recevoir la demande. */
   | { readonly kind: 'unreachable' }
   | { readonly kind: 'account-expired' }
@@ -20,7 +21,11 @@ export type KernelRefusal =
   | { readonly kind: 'exists' }
   | { readonly kind: 'destroyed' }
   | { readonly kind: 'locked'; readonly until: number | null }
-  | { readonly kind: 'attempt-in-progress'; readonly interrupted: boolean }
+  /** `until` : l'heure où la place se libère ; `null` si la passerelle ne la dit pas, ou pas lisiblement. */
+  | { readonly kind: 'attempt-in-progress'; readonly interrupted: boolean; readonly until: number | null }
+  /** L'essai n'est plus en place. `attempt-lost` : la passerelle l'a rendu pendant une panne (#26665), rien n'a été compté. */
+  | { readonly kind: 'no-attempt' }
+  | { readonly kind: 'attempt-lost' }
   | { readonly kind: 'wrong-code'; readonly failure: KernelWrongCode }
   | { readonly kind: 'session-required' }
   | { readonly kind: 'full' }
@@ -49,6 +54,7 @@ export const isRouteAbsent = (status: number, body: unknown): boolean =>
 
 const CODES: Readonly<Record<string, KernelRefusal>> = {
   KERNEL_NO_VAULT: { kind: 'no-vault' },
+  KERNEL_NO_ATTEMPT: { kind: 'no-attempt' },
   KERNEL_VAULT_EXISTS: { kind: 'exists' },
   KERNEL_VAULT_DESTROYED: { kind: 'destroyed' },
   KERNEL_SESSION_REQUIRED: { kind: 'session-required' },
@@ -61,14 +67,23 @@ const CODES: Readonly<Record<string, KernelRefusal>> = {
   KERNEL_DEPOSIT_TOKEN_INVALID: { kind: 'deposit-token-invalid' },
 };
 
-export function refusalOf(status: number, body: unknown, options: { readonly erasing: boolean }): KernelRefusal {
+const RETRY_AFTER_MS = 2_000;
+
+/** Le délai dit dans la réponse, sinon dans son en-tête. Sans notre code, un 503 vient de ce qui précède la passerelle : elle va revenir. */
+function unavailable(code: string, served: unknown, header: string | null | undefined): KernelRefusal {
+  const seconds = typeof served === 'number' ? served : /^\d+$/.test(header ?? '') ? Number(header) : null;
+  if (seconds === null && code === 'KERNEL_UNAVAILABLE') return { kind: 'unavailable' };
+  return { kind: 'unavailable', retryAfterMs: seconds === null ? RETRY_AFTER_MS : Math.max(0, seconds * 1000) };
+}
+
+export function refusalOf(status: number, body: unknown, options: { readonly erasing: boolean; /** L'en-tête `Retry-After`. */ readonly retryAfter?: string | null }): KernelRefusal {
   const e = isObject(body) ? body : {};
   const code = typeof e.code === 'string' ? e.code : '';
   if (status === 401) return { kind: 'account-expired' };
   if (code === 'KERNEL_DESTROY_UNAVAILABLE') return { kind: 'server', status };
-  if (status === 503) return { kind: 'unavailable' };
+  if (status === 503) return unavailable(code, e.retryAfter, options.retryAfter);
   if (code === 'KERNEL_LOCKED' || status === 423) return { kind: 'locked', until: dateOf(e.lockedUntil) };
-  if (code === 'KERNEL_ATTEMPT_IN_PROGRESS') return { kind: 'attempt-in-progress', interrupted: e.reason === 'interrupted' };
+  if (code === 'KERNEL_ATTEMPT_IN_PROGRESS') return { kind: 'attempt-in-progress', interrupted: e.reason === 'interrupted', until: dateOf(e.retryAt) };
   if (code === 'KERNEL_WRONG_CODE') {
     return {
       kind: 'wrong-code',

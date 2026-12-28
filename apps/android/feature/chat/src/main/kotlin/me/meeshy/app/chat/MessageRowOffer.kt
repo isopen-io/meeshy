@@ -77,10 +77,12 @@ internal data class MessageRowOffer(
 
     companion object {
         fun of(bubble: BubbleContent, canWrite: Boolean): MessageRowOffer {
-            val offered = MessageActionMenu.actions(bubble.actionContext(canWrite = canWrite))
+            val context = bubble.actionContext(canWrite = canWrite)
+            val offered = MessageActionMenu.actions(context)
             return MessageRowOffer(
                 canReply = MessageAction.Reply in offered,
-                canForward = MessageAction.Forward in offered,
+                // iOS `sendsInMeeshy` (#25206) : ce qui ne peut que sortir de Meeshy s'ouvre au menu, jamais d'un glisser.
+                canForward = MessageAction.Forward in offered && context.offersForward,
             )
         }
     }

@@ -85,13 +85,10 @@ export type MessageMenuPiece = {
 
 type ListItem = MessageMenuItem | PieceMenuItem;
 
-/** Le libellé d'une entrée — celles d'une pièce vivent dans leur propre catalogue (`i18n-message-pieces-catalog`). */
-const PIECE_ACTION_IDS: ReadonlySet<string> = new Set<PieceActionId>(['pieceReply', 'pieceSave', 'pieceKeep', 'pieceForward', 'pieceDelete', 'wholeMessage']);
-const isPieceItem = (item: ListItem): item is PieceMenuItem => PIECE_ACTION_IDS.has(item.id);
-const labelOf = (language: InterfaceLanguage, item: ListItem): string => {
-  if (isPieceItem(item)) return translateMessagePieces(language, item.labelKey);
-  return item.catalog === 'pieces' ? translateMessagePieces(language, item.labelKey) : translate(language, item.labelKey);
-};
+/** Une pièce n'a qu'un groupe : ses entrées ne le nomment pas. */
+const isPieceItem = (item: ListItem): item is PieceMenuItem => !('group' in item);
+const labelOf = (language: InterfaceLanguage, item: ListItem): string =>
+  item.catalog === 'pieces' ? translateMessagePieces(language, item.labelKey) : translate(language, item.labelKey);
 
 /**
  * LES GROUPES SE VOIENT (#11210) — un trait sépare principal, organiser,

@@ -149,7 +149,7 @@ enum APIMessageUpsert {
             },
             callSummaryJson: api.callSummary.flatMap { encoder.encodeOrLog($0, field: "callSummaryJson", id: api.id) },
             joinNoticeJson: api.systemNoticeJson(encoder: encoder),
-            locationJson: MessageRecord.encodeJSONText(api.location, field: "locationJson", id: api.id),
+            locationJson: MessageRecord.encodePlace(api.location, id: api.id),
             stickerJson: MessageRecord.encodeJSONText(api.sticker, field: "stickerJson", id: api.id),
             trackedLinksJson: MessageRecord.encodeJSONText(
                 api.trackingLinks.flatMap { $0.isEmpty ? nil : $0 }, field: "trackedLinksJson", id: api.id),

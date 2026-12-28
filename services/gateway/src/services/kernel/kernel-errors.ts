@@ -45,3 +45,6 @@ export function refusalOrRetry(error: unknown): KernelServiceError {
   if (!isWriteConflict(error)) logger.error('kernel database call not finished', loggablePrismaError(error));
   return kernelRetryLater();
 }
+
+/** Tant qu'aucune place n'est prise pour lui, l'appareil n'a qu'à refaire sa demande (#26665). */
+export const orAskAgain = <T>(work: Promise<T>): Promise<T> => work.catch((error: unknown) => { throw refusalOrRetry(error); });

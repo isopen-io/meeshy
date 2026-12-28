@@ -83,8 +83,13 @@ nonisolated struct KernelItemTransfer: Sendable {
         return content
     }
 
-    /// L'élément tient-il encore son contenu ? La passerelle a pu effacer ses fichiers avant sa ligne, le premier d'abord.
-    @concurrent func stands() async -> Bool { (try? await openedPart(0)) != nil }
+    /// L'élément tient-il encore son contenu ? La passerelle a pu effacer ses fichiers avant sa ligne : le premier et le dernier se rouvrent.
+    @concurrent func stands() async -> Bool {
+        for index in Set([0, partCount - 1]).sorted() {
+            guard (try? await openedPart(index)) != nil else { return false }
+        }
+        return true
+    }
 
     /// Une part lue puis ouverte seule : sa forme scellée ne survit pas à la tâche.
     @concurrent private func openedPart(_ index: Int) async throws -> Data {

@@ -2,6 +2,7 @@ import { Suspense, useMemo } from 'react';
 
 import type { FeedCardModel } from '@/lib/feed/card-model';
 import { publicationShareUrl } from '@/lib/feed/share-url';
+import { postLinkOf } from '@/lib/kernel/kernel-kept';
 import type { SendSheetRequest } from '@/lib/send/send-sheet-store';
 import { sharePage } from '@/lib/view/viewer-page-offers';
 import { preloadable } from '@/lib/view/preloadable';
@@ -99,6 +100,7 @@ export function SceneFullscreenGallery({ request, models, preferredLanguages, on
 
   if (request === null || composed === undefined) return null;
   const { lot, carrier, found } = composed;
+  const link = postLinkOf({ id: found.id, type: found.otherType ?? (found.isReel ? 'REEL' : 'POST') });
 
   return (
     <Suspense fallback={null}>
@@ -112,7 +114,7 @@ export function SceneFullscreenGallery({ request, models, preferredLanguages, on
         carrier={carrier}
         actionsAt={(index) => {
           const page = lot.items[index];
-          return page === undefined ? null : sharePage(page, publicationRequest(found, page.thumbnailUrl));
+          return page === undefined ? null : sharePage(page, publicationRequest(found, page.thumbnailUrl), link === null ? undefined : { link, title: found.author.name });
         }}
       />
     </Suspense>

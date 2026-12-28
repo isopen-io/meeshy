@@ -6,12 +6,6 @@
       "entries": [
         {
           "catalog": "app",
-          "iosKey": "action.share",
-          "androidName": "chat_action_share",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "media.save.title",
           "androidName": "chat_action_save_media",
           "status": "adopted"

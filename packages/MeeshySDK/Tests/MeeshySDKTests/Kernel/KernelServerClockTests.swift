@@ -65,6 +65,15 @@ struct KernelServerClockTests {
         #expect(abs(try #require(status.unlockRetryAt).timeIntervalSince(Date()) - 3_600) < 10)
     }
 
+    /// #26665 — l'essai gardé après une panne se juge à cette échéance : elle suit l'horloge de l'appareil.
+    @Test func anAttempt_expiresOnTheDeviceClock() async throws {
+        let text = Date().addingTimeInterval(-7_080).formatted(.iso8601)
+        let kernel = try service(200, #"{"success":true,"data":{"loginId":"l","loginResponse":"r","expiresAt":"\#(text)"}}"#,
+                                 serverIsBehindBy: 7_200)
+        let started = try await kernel.unlockStart(target: "VAULT", startLoginRequest: "l", session: nil)
+        #expect(abs(started.expiresAt.timeIntervalSince(Date()) - 120) < 10)
+    }
+
     @Test(arguments: [(#","reason":"interrupted""#, true), ("", false)])
     func anOpeningThatMustWait_saysUntilWhen_andWhy(reason: String, interrupted: Bool) async throws {
         let text = Date().addingTimeInterval(-3_600).formatted(.iso8601)

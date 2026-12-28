@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.chat.ChatRouterBus
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.ConversationUnlockSessionStore
@@ -33,6 +34,7 @@ class ChatLockGateViewModel @Inject constructor(
     private val unlockSession: ConversationUnlockSessionStore,
     private val conversations: ConversationRepository,
     private val sessionRepository: SessionRepository,
+    private val chats: ChatRouterBus,
 ) : ViewModel() {
 
     private val reducer = LockPinReducer(object : LockPinOracle {
@@ -65,6 +67,14 @@ class ChatLockGateViewModel @Inject constructor(
                 ?.displayTitle(sessionRepository.currentUser.value?.id)
                 .orEmpty()
         }
+    }
+
+    /**
+     * Code abandonné : ce qui avait été demandé à cette conversation (un message où atterrir, la recherche, une réponse)
+     * part avec lui, pour que rien ne s'applique à sa prochaine ouverture (iOS `Router.abandonLockedOpening`).
+     */
+    fun abandon(conversationId: String) {
+        chats.consume(conversationId)
     }
 
     fun onDigit(conversationId: String, digit: Int) {

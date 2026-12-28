@@ -73,13 +73,12 @@ class MessageMenuIosEntriesTest {
     }
 
     @Test
-    fun a_text_offers_translate_share_and_reactions_where_ios_puts_them() {
+    fun a_text_offers_translate_copy_and_reactions_where_ios_puts_them() {
         val actions = menu(bubble())
         assertThat(actions).containsAtLeast(
             MessageAction.Forward,
             MessageAction.Translate,
             MessageAction.Copy,
-            MessageAction.Share,
             MessageAction.Reactions,
             MessageAction.Report,
         ).inOrder()
@@ -99,9 +98,9 @@ class MessageMenuIosEntriesTest {
     }
 
     @Test
-    fun a_single_photo_is_saved_and_shared() {
+    fun a_single_photo_is_sent_and_saved() {
         val actions = menu(bubble(text = "", images = listOf(photo)))
-        assertThat(actions).containsAtLeast(MessageAction.SaveMedia, MessageAction.Share).inOrder()
+        assertThat(actions).containsAtLeast(MessageAction.Forward, MessageAction.SaveMedia).inOrder()
         assertThat(actions).doesNotContain(MessageAction.Transcription)
     }
 
@@ -113,10 +112,18 @@ class MessageMenuIosEntriesTest {
     }
 
     @Test
-    fun a_video_is_saved_and_transcribed_and_shared_through_its_file_entry() {
+    fun a_video_is_sent_saved_opened_and_transcribed() {
         val actions = menu(bubble(text = "", files = listOf(video)))
-        assertThat(actions).containsAtLeast(MessageAction.SaveMedia, MessageAction.ShareFile, MessageAction.Transcription)
-        assertThat(actions).doesNotContain(MessageAction.Share)
+        assertThat(actions)
+            .containsAtLeast(MessageAction.Forward, MessageAction.SaveMedia, MessageAction.OpenFile, MessageAction.Transcription).inOrder()
+    }
+
+    @Test
+    fun a_text_of_an_end_to_end_conversation_opens_the_send_sheet_to_leave_meeshy_only() {
+        val bubble = bubble()
+        assertThat(menu(bubble, conversationIsEndToEnd = true)).contains(MessageAction.Forward)
+        assertThat(bubble.actionContext(canWrite = true, conversationIsEndToEnd = true).offersForward).isFalse()
+        assertThat(menu(bubble(text = "", images = listOf(photo)), conversationIsEndToEnd = true)).doesNotContain(MessageAction.Forward)
     }
 
     @Test
@@ -137,12 +144,12 @@ class MessageMenuIosEntriesTest {
             assertThat(menu(candidate)).containsNoneOf(
                 MessageAction.Translate,
                 MessageAction.SaveMedia,
-                MessageAction.Share,
                 MessageAction.OpenLink,
                 MessageAction.Transcription,
             )
         }
         assertThat(menu(bubble(isViewOnce = true))).doesNotContain(MessageAction.Reactions)
+        assertThat(bubble(isEndToEndSealed = true).actionContext(canWrite = true).offersSendSheet).isFalse()
     }
 
     @Test
@@ -153,7 +160,6 @@ class MessageMenuIosEntriesTest {
             MessageAction.CopyLink,
             MessageAction.Thread,
             MessageAction.Translate,
-            MessageAction.Share,
             MessageAction.Transcription,
             MessageAction.Reactions,
         )
@@ -168,7 +174,6 @@ class MessageMenuIosEntriesTest {
             MessageAction.Thread,
             MessageAction.Translate,
             MessageAction.SaveMedia,
-            MessageAction.Share,
             MessageAction.Transcription,
             MessageAction.Reactions,
         )

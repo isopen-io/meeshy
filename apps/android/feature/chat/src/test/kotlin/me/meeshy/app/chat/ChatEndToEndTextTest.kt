@@ -60,6 +60,11 @@ class ChatEndToEndTextTest {
 
         assertThat(opened.isEndToEndOpened).isTrue()
         assertThat(opened.isEndToEndSealed).isFalse()
-        assertThat(MessageActionMenu.actions(opened.actionContext(canWrite = true))).doesNotContain(MessageAction.Forward)
+        // « Transférer » ouvre la feuille d'envoi SANS destinataire (#25206) : son texte part par « Partager », jamais dans Meeshy.
+        val offered = opened.actionContext(canWrite = true)
+        assertThat(offered.offersForward).isFalse()
+        assertThat(offered.offersSendSheet).isTrue()
+        assertThat(MessageRowOffer.of(opened, canWrite = true).canForward).isFalse()
+        assertThat(SelectionOffer.of(listOf(opened), canWrite = true, nowMillis = 0).forward).isFalse()
     }
 }

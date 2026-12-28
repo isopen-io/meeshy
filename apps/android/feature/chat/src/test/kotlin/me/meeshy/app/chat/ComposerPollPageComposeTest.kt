@@ -44,6 +44,7 @@ import me.meeshy.sdk.composer.SlowModeState
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.model.poll.PollCreateOutcome
 import me.meeshy.sdk.model.poll.PollCreateRequest
+import me.meeshy.sdk.model.poll.PollReading
 import me.meeshy.sdk.model.poll.PollResults
 import me.meeshy.sdk.model.poll.PollVoteOutcome
 import me.meeshy.sdk.poll.PollGateway
@@ -72,7 +73,7 @@ class ComposerPollPageComposeTest {
         val created = mutableListOf<PollCreateRequest>()
         var outcome = PollCreateOutcome.SENT
         override val polls: StateFlow<Map<String, PollResults>> = MutableStateFlow(emptyMap())
-        override suspend fun refresh(conversationId: String, messageId: String) = true
+        override suspend fun read(conversationId: String, messageId: String): PollReading = PollReading.Offline
         override suspend fun vote(conversationId: String, messageId: String, optionIds: List<String>) = PollVoteOutcome.DONE
         override suspend fun create(conversationId: String, request: PollCreateRequest): PollCreateOutcome {
             created += request

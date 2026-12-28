@@ -123,7 +123,7 @@ extension APIMessageUpsert {
         next.callSummaryJson = guards.staleLiveCall
             ? next.callSummaryJson
             : (columns.callSummaryJson ?? next.callSummaryJson)
-        next.locationJson = columns.locationJson ?? next.locationJson
+        next.locationJson = mergedPlaceJson(columns.locationJson, of: api, over: next.locationJson)
         next.stickerJson = columns.stickerJson ?? next.stickerJson
         next.trackedLinksJson = columns.trackedLinksJson ?? next.trackedLinksJson
         next.effectFlags = columns.effectFlags
@@ -131,6 +131,16 @@ extension APIMessageUpsert {
         next.expiresAt = api.expiresAt ?? next.expiresAt
         next.ephemeralDuration = api.ephemeralDuration ?? next.ephemeralDuration
         return next
+    }
+
+    /// Un écho qui ne prouve rien du lieu n'efface pas ce qu'une lecture en a déjà dit (#26614).
+    static func mergedPlaceJson(_ served: String?, of api: APIMessage, over known: String?) -> String? {
+        guard let place = api.location, let hint = place.hint,
+              let held = MessageRecord.decodePlace(known, id: api.id),
+              held.latitude == place.latitude, held.longitude == place.longitude,
+              held.live != nil || (hint == .unread && held.hint == nil)
+        else { return served ?? known }
+        return known
     }
 
     static func mergedReferences(

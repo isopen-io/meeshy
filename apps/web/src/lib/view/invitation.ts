@@ -35,7 +35,7 @@ export const TEXTE_INVITATION = 'Rejoins-moi sur Meeshy — on s’y écrit dans
 type DonneesPartage = { title: string; text: string; url: string };
 
 type NavigateurPartage = {
-  readonly share?: (donnees: DonneesPartage) => Promise<void>;
+  share?(donnees: Omit<DonneesPartage, 'url'> & { url?: string }): Promise<void>;
   readonly clipboard?: { readonly writeText: (texte: string) => Promise<void> };
 };
 
@@ -65,7 +65,8 @@ export function portailDe(hote: {
   // `exactOptionalPropertyTypes` : une clé optionnelle s'OMET, elle ne se pose
   // pas à `undefined` — d'où la composition par épandage conditionnel.
   const partage = typeof nav.share === 'function'
-    ? { share: (d: DonneesPartage) => nav.share!(d) }
+    /* Une adresse VIDE serait, pour le navigateur, celle de la page : un texte seul part sans elle (#25346). */
+    ? { share: ({ url, ...reste }: DonneesPartage) => nav.share!(url === '' ? reste : { ...reste, url }) }
     : pont !== null
       ? {
           share: async (d: DonneesPartage) => {

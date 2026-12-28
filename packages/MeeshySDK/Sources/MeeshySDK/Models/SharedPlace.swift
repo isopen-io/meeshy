@@ -28,10 +28,13 @@ public struct SharedPlace: Codable, Equatable, Hashable, Sendable {
     /// La fenêtre d'un partage EN DIRECT (#24831) : `nil` pour un lieu fixe. Lue depuis `metadata.liveLocation`,
     /// gardée dans `locationJson` avec le reste du lieu, donc effacée avec lui par chaque loi de confidentialité.
     public let live: SharedPlaceLive?
+    /// Ce qui empêche de dire ce lieu fixe quand il est arrivé sans la fiche de son message (#26614). Gardé avec le
+    /// lieu ; `nil` dès qu'une lecture a tranché, et pour un lieu choisi ici.
+    public let hint: SharedPlaceHint?
 
     public init(latitude: Double, longitude: Double,
                 name: String? = nil, address: String? = nil, category: String? = nil,
-                id: String? = nil, live: SharedPlaceLive? = nil) {
+                id: String? = nil, live: SharedPlaceLive? = nil, hint: SharedPlaceHint? = nil) {
         self.latitude = latitude
         self.longitude = longitude
         self.name = name
@@ -39,6 +42,7 @@ public struct SharedPlace: Codable, Equatable, Hashable, Sendable {
         self.category = category
         self.id = id
         self.live = live
+        self.hint = hint
     }
 
     public var clLocationCoordinate: CLLocationCoordinate2D {

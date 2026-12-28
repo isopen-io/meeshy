@@ -104,7 +104,6 @@ class MessageOverlayMenuTest {
                     onTranslate = {},
                     onReport = {},
                     onOpenFile = {},
-                    onShareFile = {},
                     onDismiss = { events.dismissed++ },
                     signalClearance = ConversationClearance.CLEAR,
                 )

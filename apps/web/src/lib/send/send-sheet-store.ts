@@ -1,7 +1,8 @@
 import type { ShareDestination } from '@/lib/api/social-events-v2-types';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
-import type { NoticeKey } from '@/lib/media/save-piece';
+import type { Message } from '@/lib/api/types';
+import type { NoticeKey, SavableMedia } from '@/lib/media/save-piece';
 
 import type { SendPayload } from './send-sheet-plan';
 
@@ -14,10 +15,23 @@ import type { SendPayload } from './send-sheet-plan';
  *
  * Sans dépendance à la vue (motif `conversation-store.ts`, `zustand/vanilla`) :
  * mémoire seule, rien de persisté. `intent` ne change PAS ce qui part (le plan
- * dépend du contenu et des cibles) mais le VOCABULAIRE de la feuille —
- * « Transférer » pour un message, « Envoyer » pour le reste (#21307).
+ * dépend du contenu et des cibles) mais le mot du BOUTON qui l'ouvre —
+ * « Transférer » depuis une conversation, « Envoyer » ailleurs. La feuille, elle,
+ * dit toujours « Envoyer », comme sur iPhone (#25346).
  */
 export type SendSheetIntent = 'forward' | 'share';
+
+/** Le message ou sa pièce : la feuille en tire « Partager » hors de Meeshy et « Enregistrer » (`source-exits.ts`). */
+export type SendSheetSource = {
+  readonly message?: Message;
+  /** La pièce choisie : elle seule sort, sans le texte du message. */
+  readonly piece?: SavableMedia;
+  /** Le texte que la bulle AFFICHE, dans la langue choisie par le lecteur. */
+  readonly text?: string | undefined;
+};
+
+/** Ses mots, et le geste ; `leaving` : ce que la feuille tient encore, pièces retirées comprises. */
+export type SheetKeep = { readonly label: string; readonly run: (leaving: SendPayload) => void };
 
 export type SendSheetRequest = {
   readonly payload: SendPayload;
@@ -47,6 +61,12 @@ export type SendSheetRequest = {
    * ce geste à la place de la feuille du système sur le lien, puis se ferme.
    */
   readonly shareOut?: () => void;
+  /** Ce qui part d'un message (#25346). Absent d'une sélection : la feuille partage alors son propre texte. */
+  readonly source?: SendSheetSource;
+  /** « Ajouter au Kernel » (#26192), posé par l'entrée qui l'offre déjà à son menu : même offre, même geste. */
+  readonly keep?: SheetKeep | undefined;
+  /** L'entrée ne sait pas encore si le Kernel est servi : le bouton paraît à sa réponse. */
+  readonly askKeep?: () => Promise<SheetKeep | undefined>;
 };
 
 export type SendSheetState = {

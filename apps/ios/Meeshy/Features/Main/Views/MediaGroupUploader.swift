@@ -101,7 +101,9 @@ struct TusMediaGroupUploader: MediaGroupUploading {
     ) async throws -> UploadedMediaGroup {
         let uploader = self.uploader
         let credential = self.credential
-        let keepsLocalCopies = self.keepsLocalCopies
+        // Le serveur peut encore refuser le message : la copie d'une pièce du Kernel resterait ici sans lui (#26581).
+        // Accepté, l'accusé la range sous son adresse, comme toute autre.
+        let keepsLocalCopies = self.keepsLocalCopies && !send.carriesKernelPiece
         let plannedBytes = items.reduce(Int64(0)) { $0 + TusMediaGroupUploader.fileSize(of: $1.fileURL) }
         await uploader.setExpectedBatch(totalFiles: items.count, totalBytes: plannedBytes)
 
@@ -116,7 +118,7 @@ struct TusMediaGroupUploader: MediaGroupUploading {
 
         var attachments: [MeeshyMessageAttachment] = []
         for (item, result) in zip(items, results) {
-            await seedCaches(for: item, result: result)
+            await seedCaches(for: item, result: result, fromKernel: send.carriesKernelPiece)
             attachments.append(PreparationTracking.promoted(
                 result.toMessageAttachment(uploadedBy: currentUserId), capturedInApp: item.capturedInApp,
                 origin: item.provenance.origin, audioKind: item.provenance.audioKind))
@@ -132,18 +134,20 @@ struct TusMediaGroupUploader: MediaGroupUploading {
 
     /// Le fichier est DÉJÀ dans le cache typé, copié par `TusUploadManager` sous la clé de
     /// rendu : aucun octet n'est relu. L'aperçu de la bulle optimiste change seulement de clé.
-    private func seedCaches(for item: MediaGroupUploadItem, result: TusUploadResult) async {
+    /// Une pièce du Kernel n'y met rien : son message peut encore être refusé.
+    private func seedCaches(for item: MediaGroupUploadItem, result: TusUploadResult, fromKernel: Bool) async {
+        // #25459 — le ratio d'affichage mesuré sur la vidéo locale suit l'adresse servie : la bulle qui
+        // change d'URL à l'accusé garde la forme qu'elle a déjà, sans remesurer l'asset.
+        if let ratio = VideoDisplayAspectCache.memorized(for: item.fileURL.absoluteString) {
+            VideoDisplayAspectCache.memorize(ratio, for: result.fileUrl)
+        }
+        guard !fromKernel else { return }
         let renderKey = TusUploadManager.renderCacheKey(forFileUrl: result.fileUrl)
         if item.isAudio, keepsLocalCopies {
             await CacheCoordinator.shared.audio.seed(copyingLocalFile: item.fileURL, for: item.fileURL.absoluteString)
         }
         if item.isImage, let preview = DiskCacheStore.cachedImage(for: item.fileURL.absoluteString) {
             DiskCacheStore.cacheImageForPreview(preview, key: renderKey)
-        }
-        // #25459 — le ratio d'affichage mesuré sur la vidéo locale suit l'adresse servie : la bulle qui
-        // change d'URL à l'accusé garde la forme qu'elle a déjà, sans remesurer l'asset.
-        if let ratio = VideoDisplayAspectCache.memorized(for: item.fileURL.absoluteString) {
-            VideoDisplayAspectCache.memorize(ratio, for: result.fileUrl)
         }
         guard !item.isAudio, let poster = thumbnails[item.attachmentId] else { return }
         let videoUrl = item.mimeType.hasPrefix("video/") ? result.fileUrl : nil

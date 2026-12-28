@@ -204,11 +204,12 @@ describe('la forme du menu rapide', () => {
     expect(all.slice(-2)).toEqual(['delete', 'more']);
   });
 
-  test('sous le plafond, Sélectionner suit Modifier, et Imager suit Copier', () => {
+  test('sous le plafond, Sélectionner suit Modifier, et Imager suit Transférer (#25205)', () => {
     const ctx = ctxOf(row({ senderId: 'u-viewer', translations: [] }), scopeOf(), { canEdit: true, canSave: false });
     const primary = ids(messageMenuGroups(ctx).primary);
     expect(primary.indexOf('select')).toBe(primary.indexOf('edit') + 1);
-    expect(primary.indexOf('export')).toBe(primary.indexOf('copy') + 1);
+    expect(primary.indexOf('export')).toBe(primary.indexOf('forward') + 1);
+    expect(primary.indexOf('export')).toBeGreaterThan(primary.indexOf('copy'));
   });
 
   test('les groupes se suivent dans l’ordre principal · destructif · modération · plus, et « Plus… » ferme la liste', () => {

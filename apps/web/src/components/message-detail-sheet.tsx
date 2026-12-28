@@ -2,6 +2,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { Attachment } from '@/lib/api/types';
+import { MEDIA_ACTIONS } from '@/lib/view/media-actions';
 import type { MessagePinEntry } from '@/lib/view/use-message-pin';
 import type { MessageStarEntry } from '@/lib/view/use-message-star';
 
@@ -93,7 +94,7 @@ export function MessageDetailSheet({
   /** Le favori du message, CONNU — `null` quand rien ne peut être offert sans mentir. */
   readonly star: MessageStarEntry | null;
   /**
-   * « CRÉER » (#8693) — le (>) de « Plus… » déplie « Composer » ET « Imager ».
+   * « CRÉER » (#8693) — le (>) de « Plus… » déplie « Post it » ET « Imager ».
    * `null` : l'entrée n'a pas d'effet sur CE message (pas de photo ni de vidéo
    * à composer ; rien à imager, ou message protégé) et ne s'offre pas.
    */
@@ -115,8 +116,8 @@ export function MessageDetailSheet({
   const language = currentInterfaceLanguage();
 
   const creations = [
-    { id: 'compose', run: create.onCompose, labelKey: 'message.menu.compose', glyph: THREAD_MENU_GLYPHS.notePencil },
-    { id: 'image', run: create.onImage, labelKey: 'message.menu.export', glyph: THREAD_MENU_GLYPHS.imageSquare },
+    { id: 'compose', run: create.onCompose, ...MEDIA_ACTIONS.postIt },
+    { id: 'image', run: create.onImage, ...MEDIA_ACTIONS.imager },
   ] as const;
 
   return (
@@ -168,7 +169,7 @@ export function MessageDetailSheet({
               className="flex w-full items-center gap-2.5 px-4 text-start text-body"
               style={{ minHeight: 44, color: 'var(--color-ios-ink)' }}
             >
-              <GlyphSvg glyph={entry.glyph} size={18} style={{ color: 'var(--accent)' }} />
+              <GlyphSvg glyph={THREAD_MENU_GLYPHS[entry.glyph]} size={18} style={{ color: 'var(--accent)' }} />
               <span className="flex-1">{translate(language, entry.labelKey)}</span>
             </button>
           </li>

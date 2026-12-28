@@ -108,12 +108,18 @@ class RootIntentOverlay @Inject constructor(
     override fun Content(navController: NavHostController) {
         val authViewModel: AuthViewModel = hiltViewModel()
         val authState by authViewModel.state.collectAsStateWithLifecycle()
+        Arrivals(navController, authState.isAuthenticated)
+    }
+
+    @Composable
+    internal fun Arrivals(navController: NavHostController, sessionIsOpen: Boolean) {
         val backStack by navController.currentBackStackEntryAsState()
         val displayedId = backStack
             ?.takeIf { it.destination.route == Routes.CHAT }
             ?.arguments?.getString(ChatViewModel.CONVERSATION_ID_ARG)
-        val isAuthenticated by rememberUpdatedState(authState.isAuthenticated)
+        val isAuthenticated by rememberUpdatedState(sessionIsOpen)
         val displayed by rememberUpdatedState(displayedId)
+        val navigator by rememberUpdatedState(LocalAppNavigator.current)
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
 
@@ -126,12 +132,12 @@ class RootIntentOverlay @Inject constructor(
         }
         LaunchedEffect(displayedId) { reporting.report(displayedId) }
 
-        LaunchedEffect(authState.isAuthenticated) { router.replayPendingPush(authState.isAuthenticated) }
+        LaunchedEffect(sessionIsOpen) { router.replayPendingPush(sessionIsOpen) }
 
         LaunchedEffect(Unit) {
             opener.events.collect { event ->
                 when (event) {
-                    is ConversationOpenEvent.Navigate -> navigateReplacingStack(navController, event.route, displayed)
+                    is ConversationOpenEvent.Navigate -> arrive(event.route, navigator) { navigateReplacingStack(navController, it, displayed) }
                     is ConversationOpenEvent.ShowError -> Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
                 }
             }
@@ -156,6 +162,12 @@ class RootIntentOverlay @Inject constructor(
                 }
             }
         }
+    }
+
+    /** Lien, widget, carte de lecture, « > » d'un toast : une conversation deja ouverte se rejoint (#26637), sinon [replace]. */
+    private fun arrive(route: String, navigator: AppNavigator?, replace: (String) -> Unit) {
+        val chat = ChatRouteArgs.target(route)
+        if (navigator == null || chat == null) replace(route) else navigator.openConversation(chat.conversationId, chat.messageId, replace)
     }
 
     /**

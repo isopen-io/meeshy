@@ -56,8 +56,8 @@ const ctx = (overrides: Partial<MessageMenuContext> = {}): MessageMenuContext =>
 });
 
 describe('messageMenuItems — miroir MessageActionResolver.primaryActions, réduit (#5814 §1.2)', () => {
-  test('message standard, deux langues ⇒ reply, select, copy, export, forward, translate · more — Sélectionner et Imager comptent dans les six, comme iOS', () => {
-    expect(messageMenuItems(ctx()).map((i) => i.id)).toEqual(['reply', 'select', 'copy', 'export', 'forward', 'translate', 'more']);
+  test('message standard, deux langues ⇒ reply, select, copy, forward, export, translate · more — Sélectionner et Imager comptent dans les six, comme iOS', () => {
+    expect(messageMenuItems(ctx()).map((i) => i.id)).toEqual(['reply', 'select', 'copy', 'forward', 'export', 'translate', 'more']);
   });
 
   test('message SANS texte (m3) ⇒ reply, select, forward · more — ni copy ni translate', () => {
@@ -69,7 +69,7 @@ describe('messageMenuItems — miroir MessageActionResolver.primaryActions, réd
   });
 
   test('une seule langue ⇒ pas de translate, copy reste', () => {
-    expect(messageMenuItems(ctx({ languageCount: 1 })).map((i) => i.id)).toEqual(['reply', 'select', 'copy', 'export', 'forward', 'more']);
+    expect(messageMenuItems(ctx({ languageCount: 1 })).map((i) => i.id)).toEqual(['reply', 'select', 'copy', 'forward', 'export', 'more']);
   });
 
   /**
@@ -87,7 +87,7 @@ describe('messageMenuItems — miroir MessageActionResolver.primaryActions, réd
       copy: 'message.menu.copy',
       forward: 'message.menu.forward',
       reply: 'message.menu.reply',
-      export: 'message.menu.export',
+      export: 'media.viewer.imager',
       more: 'message.menu.more',
     });
   });
@@ -106,8 +106,8 @@ describe('messageMenuItems — miroir MessageActionResolver.primaryActions, réd
       'Reply',
       'Select',
       'Copy',
-      'Make an image',
       'Forward',
+      'Picture it',
       'Translate',
       'More…',
     ]);
@@ -115,8 +115,8 @@ describe('messageMenuItems — miroir MessageActionResolver.primaryActions, réd
       'رد',
       'تحديد',
       'نسخ',
-      'تحويل إلى صورة',
       'إعادة توجيه',
+      'حوِّل إلى صورة',
       'ترجمة',
       'المزيد…',
     ]);
@@ -194,9 +194,10 @@ describe('messageMenuContextOf — dérivé du message, jamais une seconde loi d
 });
 
 describe('« Exporter en image » suit la garde de « Copier »', () => {
-  test('un message texte ordinaire s’exporte, juste après « Copier »', () => {
+  test('un message texte ordinaire s’exporte, après « Copier » et « Transférer » (#25205)', () => {
     const ids = messageMenuItems(ctx()).map((i) => i.id);
-    expect(ids.indexOf('export')).toBe(ids.indexOf('copy') + 1);
+    expect(ids.indexOf('export')).toBe(ids.indexOf('forward') + 1);
+    expect(ids.indexOf('export')).toBeGreaterThan(ids.indexOf('copy'));
   });
 
   test('un message PROTÉGÉ ne s’exporte pas : ce qui ne se copie pas ne se peint pas', () => {
@@ -214,7 +215,7 @@ describe('« Exporter en image » suit la garde de « Copier »', () => {
 
   test('le menu rapide dit « Imager », jamais « Composer » (#8693)', () => {
     const items = messageMenuItems(ctx({ hasImageableMedia: true }));
-    expect(items.find((i) => i.id === 'export')?.labelKey).toBe('message.menu.export');
+    expect(items.find((i) => i.id === 'export')?.labelKey).toBe('media.viewer.imager');
     expect(items.map((i) => i.id)).not.toContain('compose');
   });
 
@@ -401,21 +402,21 @@ describe('« Enregistrer » — un message à exactement une pièce enregistrabl
 
   test('« Ajouter au Kernel » (#22603) : juste après « Enregistrer », et seulement avec lui', () => {
     const keeping = (over: Partial<MessageMenuContext> = {}) => messageMenuItems(photo({ canSave: true, canKeep: true, piecesLabels: true, ...over })).map((i) => i.id);
-    expect(keeping()).toEqual(['reply', 'select', 'export', 'forward', 'save', 'keep', 'delete', 'more']);
+    expect(keeping()).toEqual(['reply', 'select', 'forward', 'export', 'save', 'keep', 'delete', 'more']);
     const refused: readonly Partial<MessageMenuContext>[] = [{ canKeep: false }, { canSave: false }, { isProtected: true }, { leaves: false }, { isViewOnce: true }, { gone: true }, { sticker: { inLibrary: true, hasPicture: true } }];
     for (const over of refused) expect(keeping(over)).not.toContain('keep');
   });
 
   test('un message entier se garde (#26055), avec ou sans pièce, et cède sa place à « Copier » et « Répondre »', () => {
     const idsOf = (over: Partial<MessageMenuContext>) => messageMenuItems(ctx({ keepsWhole: true, piecesLabels: true, ...over })).map((i) => i.id);
-    expect(idsOf({ hasText: true, languageCount: 1 })).toEqual(['reply', 'select', 'copy', 'export', 'forward', 'keep', 'delete', 'more']);
-    expect(messageMenuItems(photo({ canSave: true, keepsWhole: true, piecesLabels: true })).map((i) => i.id)).toEqual(['reply', 'select', 'export', 'forward', 'save', 'keep', 'delete', 'more']);
-    expect(idsOf({ hasText: true, languageCount: 2 })).toEqual(['reply', 'select', 'copy', 'export', 'forward', 'translate', 'delete', 'more']);
+    expect(idsOf({ hasText: true, languageCount: 1 })).toEqual(['reply', 'select', 'copy', 'forward', 'export', 'keep', 'delete', 'more']);
+    expect(messageMenuItems(photo({ canSave: true, keepsWhole: true, piecesLabels: true })).map((i) => i.id)).toEqual(['reply', 'select', 'forward', 'export', 'save', 'keep', 'delete', 'more']);
+    expect(idsOf({ hasText: true, languageCount: 2 })).toEqual(['reply', 'select', 'copy', 'forward', 'export', 'translate', 'delete', 'more']);
     for (const over of [{ isViewOnce: true }, { gone: true }, { notice: true }, { piecesLabels: false }]) expect(idsOf({ hasText: true, ...over })).not.toContain('keep');
   });
 
   test('dans le groupe principal, après « Transférer », comme la loi partagée le range (#11210)', () => {
-    expect(messageMenuItems(photo({ canSave: true })).map((i) => i.id)).toEqual(['reply', 'select', 'export', 'forward', 'save', 'more']);
+    expect(messageMenuItems(photo({ canSave: true })).map((i) => i.id)).toEqual(['reply', 'select', 'forward', 'export', 'save', 'more']);
   });
 
   test('le mot est celui de la visionneuse, le glyphe celui de la pièce', async () => {

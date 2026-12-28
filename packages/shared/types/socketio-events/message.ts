@@ -11,6 +11,7 @@ import type { ParticipantType } from '../participant.js';
 import type { E2EEEnvelope, LIBSIGNAL_PROTOCOL } from '../e2ee-directory.js';
 import type { PersonProfileDecor } from '../profile-decor.js';
 import type { MessageSticker } from '../message-sticker.js';
+import type { MessageLocationKind } from '../message-live-location.js';
 import type { LastMessageSystemEvent } from '../conversation-preview.js';
 
 /**
@@ -671,6 +672,8 @@ export interface SocketIOMessage {
 
   /** Hissés depuis `metadata` par les producteurs, pour être lisibles en direct. */
   readonly location?: unknown;
+  /** #26614 — un lieu fixe, ou la carte d'un partage en direct même fini ; absente sans lieu. */
+  readonly locationKind?: MessageLocationKind;
   readonly sticker?: MessageSticker;
   readonly trackingLinks?: readonly unknown[];
 

@@ -7,6 +7,7 @@ import { createKernelDepositRing } from '@/lib/kernel/kernel-deposit-ring';
 import { createKernelDepositService } from '@/lib/kernel/kernel-deposit-service';
 import { createKernelDepositor, type KernelDepositor } from '@/lib/kernel/kernel-depositor';
 import { createKernelService } from '@/lib/kernel/kernel-service';
+import type { KernelTransport } from '@/lib/kernel/kernel-transport';
 import { createKernelVault, type KernelVault } from '@/lib/kernel/kernel-vault';
 import { opaqueEngine } from '@/lib/kernel/opaque-engine';
 import type { SafeStorage } from '@/lib/storage';
@@ -36,8 +37,10 @@ export async function kernelDepositBench(options: Omit<FakeKernelGatewayOptions,
   let clock = Date.parse('2026-12-24T10:00:00Z');
   const now = (): number => clock;
   const gateway = await createFakeKernelGateway({ ...options, now });
-  const service = createKernelDepositService(gateway.transport);
-  const browser = (loading: () => Promise<KernelDepositBox> = depositBox): KernelBrowser => {
+  /** `through` : le réseau entre ce navigateur et la passerelle. */
+  const browser = (loading: () => Promise<KernelDepositBox> = depositBox, through: (gateway: KernelTransport) => KernelTransport = (transport) => transport): KernelBrowser => {
+    const transport = through(gateway.transport);
+    const service = createKernelDepositService(transport);
     const values = new Map<string, string>();
     const storage = { values, getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value), removeItem: (key: string) => void values.delete(key) };
     const pins = createKernelDepositPins(() => storage);
@@ -46,7 +49,7 @@ export async function kernelDepositBench(options: Omit<FakeKernelGatewayOptions,
       pins,
       open: () =>
         createKernelVault({
-          service: createKernelService({ transport: gateway.transport }),
+          service: createKernelService({ transport }),
           opaque: opaqueEngine,
           now,
           deposits: (host) => createKernelDepositRing({ service, box: loading, pins, account: LEA }, host),

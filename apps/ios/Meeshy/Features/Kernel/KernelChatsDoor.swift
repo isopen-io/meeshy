@@ -157,14 +157,17 @@ struct KernelChatsDoor {
     }
     /// Supprimée pour tous, une conversation est encore servie, `isActive` à faux.
     var ask: @MainActor (String) async throws -> Bool? = { try await ConversationService.shared.facts(.isActive, of: $0).isActive }
-    /// Le serveur sert-il encore ce message ? `nil` : hors ligne ou trop lent, on n'en affirme rien. Un message retiré manque à
-    /// la page qui l'entoure.
-    var holds: @MainActor (KernelKeptOrigin) async -> Bool? = { origin in
-        await PublicationDeadline.within(KernelChatsDoor.patience) {
-            try? await MessageService.shared.listAround(conversationId: origin.conversationId, around: origin.messageId, limit: 5,
-                                                        includeReplies: false, includeTranslations: false)
-                .data.contains { $0.id == origin.messageId }
+    /// Le serveur sert-il encore ce message ? `nil` : trop lent, on n'en affirme rien. Un message retiré manque à la page qui
+    /// l'entoure ; un refus sort tel quel, il peut nommer la conversation.
+    var holds: @MainActor (KernelKeptOrigin) async throws -> Bool? = { origin in
+        let read: Result<Bool, any Error>? = await PublicationDeadline.within(KernelChatsDoor.patience) {
+            do {
+                return .success(try await MessageService.shared.stillServes(origin.messageId, in: origin.conversationId))
+            } catch {
+                return .failure(error)
+            }
         }
+        return try read?.get()
     }
 
     @MainActor
@@ -176,15 +179,23 @@ struct KernelChatsDoor {
                 return Self.isGone(error) ? .gone : .unreachable
             }
         }
-        return await holds(origin) == false ? .messageGone : .reachable
+        do {
+            return try await holds(origin) == false ? .messageGone : .reachable
+        } catch {
+            // Ce que ce téléphone sait peut dater (#26638) ; tout autre refus, ou une coupure, n'affirme rien.
+            return Self.namesTheConversation(error) ? .gone : .reachable
+        }
     }
+
+    /// Un refus de la passerelle dont le code dit que c'est la conversation qui n'est plus servie.
+    static func namesTheConversation(_ error: Error) -> Bool { NotificationReplyRegime.isDefinitive(error) }
 
     /// Le serveur répond le même 404 si elle n'existe plus ou n'est plus à nous ; le reste est une panne, qui se retente.
     /// Un 404 sans l'enveloppe de la passerelle vient d'un intermédiaire : il ne prouve rien.
     static func isGone(_ error: Error) -> Bool {
         switch error {
         case MeeshyError.rejected(let refusal): refusal.isGatewayEnvelope && [404, 410].contains(refusal.statusCode)
-        default: false
+        default: namesTheConversation(error)
         }
     }
 

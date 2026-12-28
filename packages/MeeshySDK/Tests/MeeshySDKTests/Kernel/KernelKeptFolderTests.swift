@@ -40,6 +40,7 @@ private actor FakeKeptGateway: KernelKeptServiceProviding {
     func loseDeleteAnswers(_ count: Int) { unansweredDeletes = count }
     /// La passerelle s'arrête à mi-chemin : les parts sont effacées, la ligne reste.
     func dropParts() { parts = [:] }
+    func dropPart(_ index: Int) { parts = parts.filter { !$0.key.hasSuffix("/\(index)") } }
     func repeatCursor(_ cursor: String) { repeatedCursor = cursor }
     func whenUploading(_ hook: @escaping @Sendable () async -> Void) { onUpload = hook }
     func whenCommitting(_ hook: @escaping @Sendable () async -> Void) { onCommit = hook }
@@ -765,5 +766,18 @@ struct KernelKeptFolderTests {
         #expect(await !folder.stands(deleted))
         await gateway.dropParts()
         #expect(await !folder.stands(emptied))
+    }
+
+    @Test("une ligne dont seule la fin est partie ne tient lieu de rien non plus")
+    func shortenedLine() async throws {
+        let gateway = FakeKeptGateway(), folder = try await folder(gateway)
+        let long = Data(repeating: 4, count: KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize + 10)
+        _ = try await folder.keep(KeptSample.draft(KeptSample.message(pieces: [KeptSample.piece("a.mov")]), files: [long])) { nil }
+        let entry = try #require(try await folder.page(preferredLanguages: []).entries.first)
+        #expect(await folder.stands(entry))
+
+        await gateway.dropPart(1)
+
+        #expect(await !folder.stands(entry))
     }
 }

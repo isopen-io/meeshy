@@ -7,19 +7,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.outlined.Flag
@@ -52,6 +48,8 @@ import me.meeshy.sdk.model.MessageMenuEntries
 import me.meeshy.sdk.model.PinAction
 import me.meeshy.sdk.model.PlainSignalAdmission
 import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.fullscreen.icon
+import me.meeshy.ui.component.fullscreen.labelRes
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -79,7 +77,6 @@ internal fun MessageActionsSheet(
     onTranslate: () -> Unit,
     onReport: () -> Unit,
     onOpenFile: () -> Unit,
-    onShareFile: () -> Unit,
     onDismiss: () -> Unit,
     hostedEntries: Set<MessageAction> = emptySet(),
     onViews: () -> Unit = {},
@@ -99,7 +96,6 @@ internal fun MessageActionsSheet(
     /** #26055 — le serveur garde des messages, et celui-ci peut l'être entier. */
     keepsWholeMessage: Boolean = false,
     onKeepInKernel: () -> Unit = {},
-    onSharePiece: (attachmentId: String) -> Unit = {},
     onTranscription: () -> Unit = {},
     onReactions: () -> Unit = {},
     /** #13790 — réagir, épingler et supprimer pour tous n'existent que vers une conversation connue claire ; fermé par défaut. */
@@ -125,23 +121,14 @@ internal fun MessageActionsSheet(
     )
     val entryFacts = bubble.menuEntryFacts(hasThread, conversationIsEndToEnd, nowMillis, offersKernel, keepsWholeMessage)
     val kernelYields = MessageMenuEntries.kernelYields(entryFacts)
-    val shareTitle = stringResource(R.string.chat_action_share)
     val tiers = remember(ctx, bubble.isViewOnce, bubble.isDeleted, kernelYields) {
         MessageActionResolver.split(MessageActionMenu.actions(ctx), contentHidden = bubble.isViewOnce || bubble.isDeleted, kernelYields = kernelYields)
     }
     val shownActions = if (showAllActions) tiers.primary + tiers.more else tiers.primary
     val rows = shownActions.map { action ->
         when (action) {
-            MessageAction.Reply -> OverlayRowSpec(
-                icon = Icons.AutoMirrored.Filled.Reply,
-                label = stringResource(R.string.chat_action_reply),
-                onClick = onReply,
-            )
-            MessageAction.Forward -> OverlayRowSpec(
-                icon = Icons.AutoMirrored.Filled.Send,
-                label = stringResource(R.string.chat_action_forward),
-                onClick = onForward,
-            )
+            MessageAction.Reply -> mediaRow(action, onReply)
+            MessageAction.Forward -> mediaRow(action, onForward)
             MessageAction.Copy -> OverlayRowSpec(
                 icon = Icons.Filled.ContentCopy,
                 label = stringResource(R.string.chat_action_copy),
@@ -155,14 +142,6 @@ internal fun MessageActionsSheet(
                 label = stringResource(R.string.chat_action_open_file),
                 onClick = {
                     onOpenFile()
-                    onDismiss()
-                },
-            )
-            MessageAction.ShareFile -> OverlayRowSpec(
-                icon = Icons.Filled.Share,
-                label = stringResource(R.string.chat_action_share_file),
-                onClick = {
-                    onShareFile()
                     onDismiss()
                 },
             )
@@ -233,11 +212,7 @@ internal fun MessageActionsSheet(
                 label = stringResource(R.string.chat_action_select),
                 onClick = { onSelect(); onDismiss() },
             )
-            MessageAction.ExportCard -> OverlayRowSpec(
-                icon = Icons.Filled.Image,
-                label = stringResource(R.string.chat_action_export_card),
-                onClick = { onExportCard(); onDismiss() },
-            )
+            MessageAction.ExportCard -> mediaRow(action) { onExportCard(); onDismiss() }
             MessageAction.OpenLink -> OverlayRowSpec(
                 icon = MeeshyIcons.OpenExternal,
                 label = stringResource(R.string.chat_action_open_link),
@@ -264,29 +239,8 @@ internal fun MessageActionsSheet(
                 label = stringResource(R.string.chat_action_translate),
                 onClick = onTranslate,
             )
-            MessageAction.SaveMedia -> OverlayRowSpec(
-                icon = MeeshyIcons.Download,
-                label = stringResource(R.string.chat_action_save_media),
-                onClick = { onSaveMedia(); onDismiss() },
-            )
-            MessageAction.KeepInKernel -> OverlayRowSpec(
-                icon = MeeshyIcons.Lock,
-                label = stringResource(R.string.chat_action_keep_in_kernel),
-                onClick = { onKeepInKernel(); onDismiss() },
-            )
-            MessageAction.Share -> OverlayRowSpec(
-                icon = MeeshyIcons.Share,
-                label = shareTitle,
-                onClick = {
-                    when (MessageMenuEntries.shareTarget(entryFacts)) {
-                        MessageMenuEntries.ShareTarget.TEXT ->
-                            MessageExitTransport.share(bubble.text, bubble.exitOffer) { shareMessageText(context, it, shareTitle) }
-                        MessageMenuEntries.ShareTarget.PIECE -> bubble.onlyPieceId?.let(onSharePiece)
-                        null -> Unit
-                    }
-                    onDismiss()
-                },
-            )
+            MessageAction.SaveMedia -> mediaRow(action) { onSaveMedia(); onDismiss() }
+            MessageAction.KeepInKernel -> mediaRow(action) { onKeepInKernel(); onDismiss() }
             MessageAction.Transcription -> OverlayRowSpec(
                 icon = MeeshyIcons.Waveform,
                 label = stringResource(R.string.chat_action_transcription),
@@ -390,6 +344,13 @@ private fun EndToEndMenuNotice(@StringRes text: Int) {
             color = MeeshyTheme.tokens.textMuted,
         )
     }
+}
+
+/** Une entrée qui est un geste de média prend son mot et son icône dans la table unique (#25206), jamais les siens. */
+@Composable
+private fun mediaRow(action: MessageAction, onClick: () -> Unit): OverlayRowSpec {
+    val media = requireNotNull(action.media) { "$action n'est pas un geste de média" }
+    return OverlayRowSpec(icon = media.icon, label = stringResource(media.labelRes), onClick = onClick)
 }
 
 /** Une entrée du menu d'appui long, rendue par [OverlayActionRow]. */

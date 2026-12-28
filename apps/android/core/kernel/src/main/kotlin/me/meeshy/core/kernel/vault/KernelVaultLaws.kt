@@ -42,7 +42,7 @@ public enum class KernelDestroyCause {
 }
 
 /** Ce qu'un échec dit à l'utilisateur ; l'écran le traduit dans sa langue. */
-public enum class KernelProblem { UNAVAILABLE, LOCKED, PASSWORD, PASSWORD_NOT_SET, TOO_MANY_ATTEMPTS, TOO_MANY_CODE_CHANGES, CATEGORY_CLOSED, CODE_NOT_PROVEN, DESTROYED, INTERRUPTED, OPENING_IN_PROGRESS, FULL, GENERIC }
+public enum class KernelProblem { UNAVAILABLE, LOCKED, PASSWORD, PASSWORD_NOT_SET, TOO_MANY_ATTEMPTS, TOO_MANY_CODE_CHANGES, CATEGORY_CLOSED, CODE_NOT_PROVEN, DESTROYED, INTERRUPTED, OPENING_IN_PROGRESS, NOT_RESPONDING, FULL, GENERIC }
 
 /**
  * L'issue d'une création (N1). `UNCONFIRMED` : la requête finale est partie et sa réponse s'est perdue — seul cas
@@ -57,6 +57,8 @@ public sealed interface KernelUnlockOutcome {
     public data object Destroyed : KernelUnlockOutcome
     /** Un échec de plus effacerait le Kernel et personne ne l'a accepté : le code n'est pas parti (#26547). */
     public data object LastTry : KernelUnlockOutcome
+    /** Un essai occupe déjà la place, et le serveur dit quand elle se libère (#26664). [interrupted] : après plusieurs ouvertures interrompues. */
+    public data class Waiting(val untilEpochMs: Long, val interrupted: Boolean) : KernelUnlockOutcome
     public data class Failed(val problem: KernelProblem) : KernelUnlockOutcome
 }
 
@@ -108,6 +110,14 @@ public object KernelPhases {
         else -> null
     }
 
+    /** Une ouverture n'a pas eu lieu : l'attente que le serveur chiffre, sauf si l'écran de pause ([phase]) la compte déjà. */
+    public fun unopened(error: KernelServiceError, phase: KernelPhase, now: Long): KernelUnlockOutcome {
+        val pending = error as? KernelServiceError.AttemptInProgress
+        val until = epochMs(pending?.until)
+        if (pending == null || until == null || until <= now || phase is KernelPhase.PausedUntil) return KernelUnlockOutcome.Failed(problem(error))
+        return KernelUnlockOutcome.Waiting(until, pending.interrupted)
+    }
+
     private fun paused(until: String?, failures: Int, now: Long): KernelPhase.PausedUntil? =
         epochMs(until)?.takeIf { it > now }?.let { KernelPhase.PausedUntil(it, failures) }
 
@@ -157,6 +167,7 @@ public object KernelPhases {
         is KernelCodeNotProven -> KernelProblem.CODE_NOT_PROVEN
         is KernelServiceError.Destroyed -> KernelProblem.DESTROYED
         is KernelServiceError.AttemptInProgress -> if (error.interrupted) KernelProblem.INTERRUPTED else KernelProblem.OPENING_IN_PROGRESS
+        is KernelServiceError.ServerSilent -> KernelProblem.NOT_RESPONDING
         is KernelServiceError.VaultFull -> KernelProblem.FULL
         else -> KernelProblem.GENERIC
     }
