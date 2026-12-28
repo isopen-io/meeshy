@@ -18,6 +18,8 @@ extension APIClient {
         let data: Data
         let response: HTTPURLResponse
         let networkMs: Double
+        /// La page est celle qu'on gardait, revalidée sans ses accusés (`LiveReceiptsRevalidation`).
+        var receiptsAreLocal = false
 
         var statusCode: Int { response.statusCode }
     }
@@ -125,6 +127,13 @@ extension APIClient {
     }
 
     private func perform(_ urlRequest: URLRequest) async throws -> Exchange {
+        guard let live = LiveReceiptsRevalidation(urlRequest, cache: urlSession.configuration.urlCache) else {
+            return try await roundTrip(urlRequest)
+        }
+        return live.settled(try await roundTrip(live.request))
+    }
+
+    private func roundTrip(_ urlRequest: URLRequest) async throws -> Exchange {
         let networkStart = CFAbsoluteTimeGetCurrent()
         let (data, response) = try await urlSession.data(for: urlRequest)
         let networkMs = (CFAbsoluteTimeGetCurrent() - networkStart) * 1000
@@ -199,18 +208,15 @@ extension APIClient {
             )
             var replay = urlRequest
             replay.setValue("Bearer \(freshToken)", forHTTPHeaderField: "Authorization")
-            let (retryData, retryResponse) = try await urlSession.data(for: replay)
-            guard let retryHTTPResponse = retryResponse as? HTTPURLResponse else {
-                throw MeeshyError.server(statusCode: 0, message: "Aucune donnee recue")
-            }
-            switch APIRefreshedVerdict.classify(statusCode: retryHTTPResponse.statusCode, data: retryData, decoder: decoder) {
+            let replayed = try await perform(replay)
+            switch APIRefreshedVerdict.classify(statusCode: replayed.statusCode, data: replayed.data, decoder: decoder) {
             case .success:
-                return try await Self.decodeOffMain(T.self, from: retryData)
+                return try await Self.decoded(T.self, from: replayed)
             case .sessionExpired:
                 await AuthManager.shared.handleUnauthorized(presentedToken: freshToken)
                 throw MeeshyError.auth(.sessionExpired)
             case .thrown(let error):
-                UpgradeGateSignal.signal(statusCode: retryHTTPResponse.statusCode, body: retryData)
+                UpgradeGateSignal.signal(statusCode: replayed.statusCode, body: replayed.data)
                 throw error
             }
         } catch let abandoned as CancellationError {
@@ -228,7 +234,7 @@ extension APIClient {
         _ exchange: Exchange, request: URLRequest, method: String, label: String
     ) async throws -> T {
         let decodeStart = CFAbsoluteTimeGetCurrent()
-        let decoded = try await Self.decodeOffMain(T.self, from: exchange.data)
+        let decoded = try await Self.decoded(T.self, from: exchange)
         let result = Self.completed(decoded) { exchange.response.value(forHTTPHeaderField: $0) }
         let decodeMs = (CFAbsoluteTimeGetCurrent() - decodeStart) * 1000
         let totalMs = exchange.networkMs + decodeMs
@@ -237,6 +243,12 @@ extension APIClient {
             logger.warning("Slow request: \(method) \(label)\(qs) → \(exchange.statusCode) network=\(Int(exchange.networkMs))ms decode=\(Int(decodeMs))ms total=\(Int(totalMs))ms size=\(exchange.data.count)B")
         }
         return result
+    }
+
+    private static func decoded<T: Decodable>(_ type: T.Type, from exchange: Exchange) async throws -> T {
+        let decoded = try await decodeOffMain(type, from: exchange.data)
+        guard exchange.receiptsAreLocal, let page = decoded as? MessagesAPIResponse else { return decoded }
+        return page.keepingLocalReceipts() as? T ?? decoded
     }
 
     private func logDecodingFailure(_ error: Error, method: String, label: String) {

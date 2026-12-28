@@ -16,8 +16,15 @@ nonisolated struct HistoryPage {
 
 nonisolated enum CachePlacement {
     case authoritative
+    /// La page gardée, que la passerelle confirme à ses accusés près (#26651) : les messages sont ceux d'une page qui fait
+    /// autorité, leurs accusés ceux que le cache tient.
+    case revalidated
     case older
     case newer
+
+    static func refreshed(by page: [APIMessage]) -> CachePlacement {
+        page.contains(where: \.receiptsAreLocal) ? .revalidated : .authoritative
+    }
 }
 
 @MainActor
@@ -45,16 +52,20 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
     private let persistence: MessagePersistenceActor
     /// Les langues du lecteur, relues à chaque fenêtre (`?languages=`, #26651).
     private let requestedLanguages: @MainActor () -> [String]?
+    /// Dit si la fenêtre récente peut se revalider sans ses accusés : la socket les tient depuis la dernière lecture entière.
+    private let liveReceipts: LiveReceiptsContinuity
     /// Celles de la dernière fenêtre lue avec ses traductions : une langue de plus les redemande, cache chaud ou non.
     private var languagesHeld: [String]?
 
     init(
         conversationId: String, messageService: MessageServiceProviding, persistence: MessagePersistenceActor,
+        liveReceipts: LiveReceiptsContinuity = .shared,
         requestedLanguages: @escaping @MainActor () -> [String]? = { ReaderPrism.requestedLanguages() }
     ) {
         self.conversationId = conversationId
         self.messageService = messageService
         self.persistence = persistence
+        self.liveReceipts = liveReceipts
         self.requestedLanguages = requestedLanguages
     }
 
@@ -89,10 +100,12 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         let languages = requestedLanguages()
         let needsTranslations = !warmCache || (languagesHeld != nil && languagesHeld != languages)
         do {
-            let response = try await messageService.list(
-                conversationId: conversationId, offset: 0, limit: 30,
-                includeReplies: true, includeTranslations: needsTranslations, languages: languages
-            )
+            let response = try await liveReceipts.window(of: conversationId) {
+                try await messageService.list(
+                    conversationId: conversationId, offset: 0, limit: 30,
+                    includeReplies: true, includeTranslations: needsTranslations, languages: languages
+                )
+            }
             if needsTranslations { languagesHeld = languages }
             let base = try? await ConversationContiguity.base(of: conversationId, on: persistence)
             let extent = base.flatMap { ConversationContiguity.extent(ofRefresh: response.data.map(\.createdAt), over: $0) }
@@ -224,6 +237,10 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         switch placement {
         case .authoritative:
             return sorted(messages + cached.filter { !incomingIds.contains($0.id) })
+        case .revalidated:
+            let held = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+            let kept = messages.map { message in held[message.id].map { message.keepingReceipts(of: $0) } ?? message }
+            return merged(kept, into: cached, placement: .authoritative)
         case .older:
             return sorted(messages.filter { !cachedIds.contains($0.id) } + cached)
         case .newer:

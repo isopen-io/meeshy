@@ -163,6 +163,7 @@ extension APIMessageUpsert {
             next.reactionsJson = columns.reactionsJson
             next.reactionCount = columns.reactionCount
         }
+        guard !api.receiptsAreLocal else { return next }
         next.adoptServedReceipts(
             deliveredCount: columns.deliveredCount, readCount: columns.readCount,
             recipientCount: api.recipientCount,

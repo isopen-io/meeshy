@@ -1,0 +1,119 @@
+import Combine
+import GRDB
+import XCTest
+@testable import MeeshySDK
+
+/// #26651 — un accusé reçu conversation FERMÉE atteint la table que le fil lit, et un accusé arrivé seul pour plusieurs
+/// messages fait relire le fil en entier : sans quoi un 304 garderait des coches en retard.
+final class ConversationSyncEngineReceiptRelayTests: XCTestCase {
+
+    private let threadId = "c-closed"
+
+    private struct SUT {
+        let engine: ConversationSyncEngine
+        let socket: MockMessageSocket
+        let cache: CacheCoordinator
+        let receipts: LiveReceiptsContinuity
+        let relayed: RealtimeMutationCollector
+    }
+
+    private func makeSUT() async throws -> SUT {
+        let db = try DatabaseQueue()
+        try AppDatabase.runMigrations(on: db)
+        let socket = MockMessageSocket()
+        let cache = CacheCoordinator(messageSocket: socket, socialSocket: MockSocialSocket(), db: db)
+        let receipts = LiveReceiptsContinuity()
+        let engine = ConversationSyncEngine(
+            cache: cache,
+            conversationService: MockConversationService(),
+            messageService: MockMessageService(),
+            messageSocket: socket,
+            socialSocket: MockSocialSocket(),
+            api: MockAPIClient(),
+            syncDelta: MockSyncDeltaMuet(),
+            liveReceipts: receipts,
+            currentUserId: { "u-me" }
+        )
+        let relayed = RealtimeMutationCollector()
+        engine.realtimeMessagePersistor = { await relayed.append($0) }
+        await engine.startSocketRelay()
+        receipts.connected()
+        receipts.readInFull(threadId, epoch: receipts.epoch())
+        return SUT(engine: engine, socket: socket, cache: cache, receipts: receipts, relayed: relayed)
+    }
+
+    private func waitUntil(timeout: TimeInterval = 2, _ condition: () async -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if await condition() { return true }
+            try? await Task.sleep(nanoseconds: 15_000_000)
+        }
+        return await condition()
+    }
+
+    private func mine(_ id: String, at seconds: TimeInterval) -> MeeshyMessage {
+        MeeshyMessage(id: id, conversationId: threadId, senderId: "u-me", content: id,
+                      createdAt: Date(timeIntervalSince1970: seconds), deliveryStatus: .sent, isMe: true)
+    }
+
+    private func read(_ messageId: String, by reader: String, members: Int = 1) -> ReadStatusUpdateEvent {
+        ReadStatusUpdateEvent(
+            conversationId: threadId, participantId: "p-\(reader)", userId: reader, type: "read", updatedAt: Date(),
+            summary: ReadStatusSummary(totalMembers: members, deliveredCount: members, readCount: members, messageId: messageId)
+        )
+    }
+
+    func test_readStatusUpdated_conversationClosed_reachesTheCanonicalStore() async throws {
+        let sut = try await makeSUT()
+        let event = read("m1", by: "u-peer")
+
+        sut.socket.readStatusUpdated.send(event)
+
+        let received = await waitUntil {
+            await sut.relayed.mutations.contains(
+                .receiptsCounted(conversationId: threadId, summary: event.summary, authorId: "u-me")
+            )
+        }
+        XCTAssertTrue(received, "l'accusé ne vit plus seulement dans le cache que le fil ne lit pas")
+    }
+
+    /// Ma lecture ne coche aucun de mes messages, et un dénominateur nul est le chemin d'erreur de la passerelle : ni l'un ni
+    /// l'autre n'écrit. L'accusé du pair, parti le dernier, borne l'attente.
+    func test_readStatusUpdated_sayingNothingOfMyMessages_writesNothing() async throws {
+        let sut = try await makeSUT()
+
+        sut.socket.readStatusUpdated.send(read("theirs", by: "u-me"))
+        sut.socket.readStatusUpdated.send(read("m0", by: "u-peer", members: 0))
+        sut.socket.readStatusUpdated.send(read("m1", by: "u-peer"))
+
+        let settled = await waitUntil { await !sut.relayed.mutations.isEmpty }
+        XCTAssertTrue(settled)
+        let relayed = await sut.relayed.mutations
+        XCTAssertEqual(relayed, [
+            .receiptsCounted(conversationId: threadId, summary: read("m1", by: "u-peer").summary, authorId: "u-me")
+        ])
+    }
+
+    /// Le pair a tout lu sans le déclarer : seul le dernier message est annoncé. Le fil se relit en entier.
+    func test_readStatusUpdated_oneReceiptForSeveralMessages_makesTheNextReadStrict() async throws {
+        let sut = try await makeSUT()
+        try await sut.cache.messages.save([mine("m1", at: 1), mine("m2", at: 2)], for: threadId)
+
+        sut.socket.readStatusUpdated.send(read("m2", by: "u-peer"))
+
+        let strict = await waitUntil { !sut.receipts.mayRevalidateConditionally(threadId) }
+        XCTAssertTrue(strict)
+    }
+
+    func test_readStatusUpdated_oneReceiptPerMessage_keepsTheThreadRevalidable() async throws {
+        let sut = try await makeSUT()
+        try await sut.cache.messages.save([mine("m1", at: 1), mine("m2", at: 2)], for: threadId)
+
+        sut.socket.readStatusUpdated.send(read("m1", by: "u-peer"))
+        sut.socket.readStatusUpdated.send(read("m2", by: "u-peer"))
+
+        let both = await waitUntil { await sut.relayed.mutations.count == 2 }
+        XCTAssertTrue(both)
+        XCTAssertTrue(sut.receipts.mayRevalidateConditionally(threadId))
+    }
+}

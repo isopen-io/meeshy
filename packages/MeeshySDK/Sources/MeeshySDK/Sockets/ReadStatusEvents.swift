@@ -25,7 +25,7 @@ import Foundation
 ///
 /// Les deux consommateurs iOS — la base GRDB que la bulle lit
 /// (`MessagePersistenceActor+ReadStatusReceipt.swift`) et le cache de
-/// `ConversationSyncEngine.applyReadReceipt` — lisent `messageId` depuis #7433
+/// `ConversationSyncEngine` (`ReadStatusReceipt.applied`) — lisent `messageId` depuis #7433
 /// : un résumé ne touche que le message qu'il décrit, et seulement si
 /// l'utilisateur courant en est l'auteur (`ReadStatusReceipt`). Ils l'appliquaient auparavant à
 /// TOUT message envoyé avant `updatedAt`, instant d'ÉMISSION de l'événement —
@@ -33,7 +33,7 @@ import Foundation
 /// désormais aussi le message de son résumé agrégé
 /// (`getLatestMessageSummary`) ; le repli sur le dernier message du fil ne
 /// sert plus qu'à une passerelle plus ancienne.
-public struct ReadStatusSummary: Decodable, Sendable {
+public struct ReadStatusSummary: Decodable, Equatable, Sendable {
     public let totalMembers: Int
     public let deliveredCount: Int
     public let readCount: Int

@@ -703,52 +703,21 @@ extension ConversationSyncEngine {
         // #7433 — le résumé ne touche que le message qu'il décrit, s'il est
         // le mien (`ReadStatusReceipt`), même règle que la base GRDB.
         let summary = event.summary
-        await cache.messages.update(for: event.conversationId) { messages in
-            Self.applyReadReceipt(to: messages, summary: summary)
+        let threadId = event.conversationId
+        await cache.messages.update(for: threadId) { [liveReceipts] messages in
+            let updated = Self.applyReadReceipt(to: messages, summary: summary)
+            if ReadStatusReceipt.leavesOlderBehind(summary, in: updated) { liveReceipts.missedReceipts(in: threadId) }
+            return updated
         }
-        _messagesDidChange.send(event.conversationId)
+        _messagesDidChange.send(threadId)
+        // #26651 — un fil FERMÉ grave aussi l'accusé : sa prochaine ouverture peut revenir en 304, qui n'en dit rien.
+        // Ma propre lecture ne change les coches d'aucun de mes messages.
+        guard summary.totalMembers > 0, eventUserId != userId else { return }
+        await realtimeMessagePersistor?(.receiptsCounted(conversationId: threadId, summary: summary, authorId: userId))
     }
 
-    /// Pose un résumé d'accusé sur le SEUL message qu'il décrit — celui qu'il
-    /// nomme, sinon le dernier message acquitté du fil (passerelle d'avant
-    /// #7433) — et seulement si ce message est le mien. Compteurs fusionnés
-    /// sans recul, coche dérivée des compteurs (tout-ou-rien en groupe) et
-    /// jamais rétrogradée. Pure + testable.
-    nonisolated static func applyReadReceipt(
-        to messages: [MeeshyMessage],
-        summary: ReadStatusSummary
-    ) -> [MeeshyMessage] {
-        let inFlight: Set<MeeshyMessage.DeliveryStatus> = [.sending, .invisible, .clock, .slow, .failed]
-        let latestAcked = messages
-            .filter { !inFlight.contains($0.deliveryStatus) }
-            .max { $0.createdAt < $1.createdAt }
-        guard let targetId = ReadStatusReceipt.describedMessageId(of: summary, latestMessageId: latestAcked?.id),
-              let index = messages.firstIndex(where: { $0.id == targetId }),
-              messages[index].isMe
-        else { return messages }
-        let target = messages[index]
-        let current = ReadStatusReceipt.Counters(
-            deliveredCount: target.deliveredCount,
-            readCount: target.readCount,
-            recipientCount: target.recipientCount,
-            readByAllAt: target.readByAllAt
-        )
-        let next = ReadStatusReceipt.merged(current, with: summary)
-        guard next != current else { return messages }
-        var updated = messages
-        updated[index].deliveredCount = next.deliveredCount
-        updated[index].readCount = next.readCount
-        updated[index].recipientCount = next.recipientCount
-        updated[index].readByAllAt = next.readByAllAt
-        let derived = DeliveryStatusResolver.fromCounts(
-            deliveredCount: next.deliveredCount,
-            readCount: next.readCount,
-            recipientCount: next.recipientCount
-        )
-        if derived.isBetterThan(target.deliveryStatus) {
-            updated[index].deliveryStatus = derived
-        }
-        return updated
+    nonisolated static func applyReadReceipt(to messages: [MeeshyMessage], summary: ReadStatusSummary) -> [MeeshyMessage] {
+        ReadStatusReceipt.applied(summary, to: messages)
     }
 
     /// Classe un `message:edited` : un message porteur d'un résumé d'appel

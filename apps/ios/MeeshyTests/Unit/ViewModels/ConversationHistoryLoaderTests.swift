@@ -10,6 +10,7 @@ final class ConversationHistoryLoaderTests: XCTestCase {
 
     private func makeLoader(
         service: MockMessageService = MockMessageService(),
+        liveReceipts: LiveReceiptsContinuity = LiveReceiptsContinuity(),
         requestedLanguages: @escaping @MainActor () -> [String]? = { ["fr"] }
     ) throws -> ConversationHistoryLoader {
         let pool = try DatabaseQueue()
@@ -18,6 +19,7 @@ final class ConversationHistoryLoaderTests: XCTestCase {
             conversationId: conversationId,
             messageService: service,
             persistence: MessagePersistenceActor(dbWriter: pool),
+            liveReceipts: liveReceipts,
             requestedLanguages: requestedLanguages
         )
     }
@@ -114,6 +116,66 @@ final class ConversationHistoryLoaderTests: XCTestCase {
         let result = await loader.refreshLatest(warmCache: false, readerPrism: [])
 
         guard case .unavailable = result else { return XCTFail("indisponible attendu") }
+    }
+
+    // MARK: - Accusés tenus par la socket (#26651)
+
+    /// La fenêtre d'ouverture lue en entier, socket tenue, autorise la suivante à revenir en 304 ; aucune autre lecture ne compte.
+    func test_refreshLatest_whileTheSocketHoldsTheReceipts_makesTheThreadRevalidable() async throws {
+        let service = MockMessageService()
+        service.listResult = .success(response(ids: ids(3)))
+        let receipts = LiveReceiptsContinuity()
+        receipts.connected()
+        let loader = try makeLoader(service: service, liveReceipts: receipts)
+
+        _ = try await loader.fetchOlder(before: "c1")
+        XCTAssertFalse(receipts.mayRevalidateConditionally(conversationId))
+
+        _ = await loader.refreshLatest(warmCache: true, readerPrism: [])
+        XCTAssertTrue(receipts.mayRevalidateConditionally(conversationId))
+    }
+
+    func test_refreshLatest_failed_leavesTheThreadToBeReadInFull() async throws {
+        let service = MockMessageService()
+        service.listResult = .failure(MeeshyError.server(statusCode: 500, message: "boom"))
+        let receipts = LiveReceiptsContinuity()
+        receipts.connected()
+        let loader = try makeLoader(service: service, liveReceipts: receipts)
+
+        _ = await loader.refreshLatest(warmCache: true, readerPrism: [])
+
+        XCTAssertFalse(receipts.mayRevalidateConditionally(conversationId))
+    }
+
+    private func sent(_ id: String, content: String, reads: Int, status: MeeshyMessage.DeliveryStatus) -> MeeshyMessage {
+        MeeshyMessage(id: id, conversationId: conversationId, senderId: "me", content: content,
+                      createdAt: Date(timeIntervalSince1970: 1_000), deliveryStatus: status, isMe: true,
+                      deliveredCount: 1, readCount: reads)
+    }
+
+    /// Une page rejouée par un 304 rend ses messages, jamais ses comptes d'avant : la coche bleue du cache reste.
+    func test_merged_revalidatedPage_keepsTheReceiptsOfTheCache() {
+        let cached = [sent("m1", content: "avant", reads: 1, status: .read)]
+        let page = [sent("m1", content: "après", reads: 0, status: .delivered), sent("m2", content: "neuf", reads: 0, status: .delivered)]
+
+        let merged = ConversationHistoryLoader.merged(page, into: cached, placement: .revalidated)
+
+        let first = merged.first { $0.id == "m1" }
+        XCTAssertEqual(merged.count, 2)
+        XCTAssertEqual(first?.content, "après")
+        XCTAssertEqual(first?.readCount, 1)
+        XCTAssertEqual(first?.deliveryStatus, .read)
+    }
+
+    /// Une page servie en entier fait autorité, ses comptes compris.
+    func test_merged_servedPage_takesItsReceipts() {
+        let cached = [sent("m1", content: "avant", reads: 1, status: .read)]
+        let page = [sent("m1", content: "avant", reads: 0, status: .delivered)]
+
+        let merged = ConversationHistoryLoader.merged(
+            page, into: cached, placement: .refreshed(by: response(ids: ids(1)).data))
+
+        XCTAssertEqual(merged.map(\.readCount), [0])
     }
 
     func test_fetchOlder_usesTheCursor_andReadsPaginationFromTheServer() async throws {

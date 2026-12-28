@@ -147,4 +147,85 @@ final class ReadStatusReceiptTests: XCTestCase {
         )
         XCTAssertEqual(updated[0].deliveryStatus, .read)
     }
+
+    // MARK: - leavesOlderBehind (#26651)
+
+    private func summary(delivered: Int, read: Int, of messageId: String?, members: Int = 3) -> ReadStatusSummary {
+        ReadStatusSummary(totalMembers: members, deliveredCount: delivered, readCount: read, messageId: messageId)
+    }
+
+    private func counted(_ message: MeeshyMessage, delivered: Int, read: Int) -> MeeshyMessage {
+        var next = message
+        next.deliveredCount = delivered
+        next.readCount = read
+        return next
+    }
+
+    /// Le pair ouvre le fil sans dire ce qu'il a lu : un seul résumé part, celui du dernier message.
+    func test_leavesOlderBehind_oneSummaryForAWholeReading_isAGap() {
+        let messages = [own("m1", at: 1), counted(own("m2", at: 2), delivered: 1, read: 1)]
+
+        XCTAssertTrue(ReadStatusReceipt.leavesOlderBehind(summary(delivered: 1, read: 1, of: "m2", members: 1), in: messages))
+        XCTAssertTrue(ReadStatusReceipt.leavesOlderBehind(summary(delivered: 1, read: 1, of: nil, members: 1), in: messages))
+    }
+
+    /// Un lot déclaré, du plus ancien au plus récent : chaque message arrive avec son accusé, rien ne manque.
+    func test_leavesOlderBehind_everyMessageAnnounced_isNoGap() {
+        let start = [own("m1", at: 1), own("m2", at: 2), own("m3", at: 3)]
+
+        let gaps = ["m1", "m2", "m3"].reduce(into: (messages: start, found: [Bool]())) { state, id in
+            let next = summary(delivered: 1, read: 1, of: id, members: 1)
+            state.messages = ReadStatusReceipt.applied(next, to: state.messages)
+            state.found.append(ReadStatusReceipt.leavesOlderBehind(next, in: state.messages))
+        }.found
+
+        XCTAssertEqual(gaps, [false, false, false])
+    }
+
+    /// Le dernier message est celui d'un pair : ma propre lecture y compte, pas dans les miens.
+    func test_leavesOlderBehind_peersMessage_admitsMyOwnReading() {
+        let messages = [own("mine", at: 1), theirs("theirs", at: 2)]
+
+        XCTAssertFalse(ReadStatusReceipt.leavesOlderBehind(summary(delivered: 1, read: 1, of: "theirs"), in: messages))
+        XCTAssertTrue(ReadStatusReceipt.leavesOlderBehind(summary(delivered: 2, read: 2, of: "theirs"), in: messages))
+        XCTAssertTrue(ReadStatusReceipt.leavesOlderBehind(summary(delivered: 2, read: 0, of: "theirs"), in: messages))
+    }
+
+    func test_leavesOlderBehind_nothingToCompare_isNoGap() {
+        let sending = own("sending", at: 1, status: .sending)
+        let read = summary(delivered: 1, read: 1, of: "m2", members: 1)
+
+        XCTAssertFalse(ReadStatusReceipt.leavesOlderBehind(read, in: []))
+        XCTAssertFalse(ReadStatusReceipt.leavesOlderBehind(read, in: [sending, own("m2", at: 2)]))
+        XCTAssertFalse(ReadStatusReceipt.leavesOlderBehind(read, in: [theirs("t", at: 1), own("m2", at: 2), own("m3", at: 3)]))
+        XCTAssertFalse(
+            ReadStatusReceipt.leavesOlderBehind(summary(delivered: 0, read: 0, of: "m2", members: 0), in: [own("m1", at: 1)]),
+            "un dénominateur nul est le chemin d'erreur de la passerelle"
+        )
+    }
+
+    // MARK: - keepingReceipts (#26651)
+
+    func test_keepingReceipts_servedPageSaysNothingOfThem_keepsTheHeldOnes() {
+        let lastReader = Date(timeIntervalSince1970: 9)
+        var held = counted(own("m", at: 1, status: .read), delivered: 2, read: 2)
+        held.recipientCount = 2
+        held.readByAllAt = lastReader
+        var served = counted(own("m", at: 1, status: .delivered), delivered: 1, read: 0)
+        served.content = "corrigé"
+
+        let kept = served.keepingReceipts(of: held)
+
+        XCTAssertEqual(kept.content, "corrigé", "seuls les accusés viennent de l'appareil")
+        XCTAssertEqual(kept.deliveryStatus, .read)
+        XCTAssertEqual([kept.deliveredCount, kept.readCount, kept.recipientCount], [2, 2, 2])
+        XCTAssertEqual(kept.readByAllAt, lastReader)
+    }
+
+    /// La page prouve que l'envoi est arrivé : la copie locale encore en vol n'a aucun accusé à garder.
+    func test_keepingReceipts_heldStillInFlight_takesTheServedOnes() {
+        let served = counted(own("m", at: 1, status: .delivered), delivered: 1, read: 0)
+
+        XCTAssertEqual(served.keepingReceipts(of: own("m", at: 1, status: .sending)).deliveryStatus, .delivered)
+    }
 }

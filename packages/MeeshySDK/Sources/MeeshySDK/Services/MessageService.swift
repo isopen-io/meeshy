@@ -125,7 +125,9 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
         ]
         if let langItem = Self.languagesQueryItem(languages) { items.append(langItem) }
         return try await identities.messages {
-            try await api.request(ConversationsEndpoint.byIdMessages(id: conversationId), queryItems: items)
+            try await LiveReceiptsContinuity.announcingIfHeld {
+                try await api.request(ConversationsEndpoint.byIdMessages(id: conversationId), queryItems: items)
+            }
         }
     }
 

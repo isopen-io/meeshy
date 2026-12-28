@@ -177,7 +177,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     private var reconnectTask: Task<Void, Never>?
     private var hadPreviousConnection = false
     private let opening = SocketTransportOpening()
-    let served = SocketServedCapabilities()
+    let served = SocketServedCapabilities(liveReceipts: .shared)
     let appState = AppStatePresenceReporter()
     private let transportRetirement = SocketTransportRetirement()
     private var lifecycleCancellables = Set<AnyCancellable>()
@@ -729,9 +729,9 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         LiveLocationStopEmitter.shared.stop(conversationId: conversationId)
     }
 
-    /// L'app passe au premier plan ou en arrière-plan : à dire aux transitions de `scenePhase`, tant que la socket
-    /// vit (`.inactive` précède la suspension). Accusé, reprise et rejeu à la connexion : `AppStatePresenceReporter`.
+    /// À dire aux transitions de `scenePhase`, tant que la socket vit (`.inactive` précède la suspension) : `AppStatePresenceReporter`.
     public func emitAppForeground(_ foreground: Bool) {
+        if !foreground { served.leftForeground() }
         appState.declare(foreground)
     }
 

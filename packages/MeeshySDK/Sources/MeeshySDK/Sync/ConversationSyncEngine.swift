@@ -62,6 +62,8 @@ public enum RealtimeMessageMutation: Sendable, Equatable {
     case attachmentEnriched(AttachmentEnrichment)
     /// `message:translation` (#18934) — les traductions d'un message, même site.
     case translationsReceived([TranslationData])
+    /// `read-status:updated` (#26651) — l'accusé du message que `summary` décrit, s'il est à `authorId`.
+    case receiptsCounted(conversationId: String, summary: ReadStatusSummary, authorId: String)
 }
 
 extension RealtimeMessageMutation {
@@ -431,6 +433,7 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
     /// Le compte ACTIF — injecté pour que les témoins changent de compte
     /// pendant une synchronisation (#8651).
     private let currentUserIdProvider: @Sendable @concurrent () async -> String
+    /* partagé entre les fichiers du moteur (#4172) */ let liveReceipts: LiveReceiptsContinuity
 
     init(
         cache: CacheCoordinator = .shared,
@@ -442,11 +445,13 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
         syncDelta: SyncDeltaClientProviding? = nil,
         fullReconcileInterval: TimeInterval = 86_400,
         markAsReceivedWindow: TimeInterval = 1.0,
+        liveReceipts: LiveReceiptsContinuity = .shared,
         currentUserId: @escaping @Sendable @concurrent () async -> String = {
             await MainActor.run { AuthManager.shared.currentUser?.id ?? "" }
         }
     ) {
         self.currentUserIdProvider = currentUserId
+        self.liveReceipts = liveReceipts
         self.syncDeltaOverride = syncDelta
         self.cache = cache
         self.conversationService = conversationService

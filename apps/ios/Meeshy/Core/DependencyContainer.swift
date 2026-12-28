@@ -394,6 +394,9 @@ final class DependencyContainer {
                 try await MessageEnrichmentWriter.apply(enrichment, into: persistence)
             case let .translationsReceived(translations):
                 try await MessageEnrichmentWriter.save(translations, into: persistence)
+            case let .receiptsCounted(conversationId, summary, authorId):
+                await persistence.bufferReadStatusSummary(
+                    conversationId: conversationId, summary: summary, currentUserId: authorId)
             case .starred, .unstarred:
                 break
             }
