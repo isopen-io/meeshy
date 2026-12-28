@@ -3196,6 +3196,32 @@
             ]
            }
           },
+          "mediaCount": {
+           "optional": true,
+           "type": {
+            "union": [
+             {
+              "primitive": "number"
+             },
+             {
+              "primitive": "undefined"
+             }
+            ]
+           }
+          },
+          "mediaIndex": {
+           "optional": true,
+           "type": {
+            "union": [
+             {
+              "primitive": "number"
+             },
+             {
+              "primitive": "undefined"
+             }
+            ]
+           }
+          },
           "postedAt": {
            "optional": false,
            "type": {
@@ -3270,6 +3296,19 @@
      "optional": false,
      "type": {
       "named": "lib.es5.d.ts#Readonly<Partial<Record<SceneKind, string | null>>>"
+     }
+    },
+    "term": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
      }
     }
    }
