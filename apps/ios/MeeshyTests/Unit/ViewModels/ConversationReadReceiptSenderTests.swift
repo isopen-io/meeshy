@@ -164,6 +164,22 @@ final class ConversationReadReceiptSenderTests: XCTestCase {
         XCTAssertEqual(outbox.calls.map(\.caughtUpId), ["m3"])
     }
 
+    /// La ligne qu'un lien tire du cache dit encore 0, le registre a déjà reçu le « non lu » d'un autre appareil. Ouvrir
+    /// remet le registre à zéro avant que le premier message ne soit vu.
+    func test_noteOpening_ledgerAheadOfTheRow_enqueuesOnce() throws {
+        let (sut, _, outbox, readLedger) = try makeReadThread()
+        readLedger.apply(.serverUnread(conversationId: "conv-1", unreadCount: 1))
+
+        sut.noteOpening(conversationId: "conv-1", unreadCount: 0)
+        readLedger.apply(.localMarkRead(conversationId: "conv-1"))
+        sut.send(
+            conversationId: "conv-1", messageIds: ["m2", "m3"], caughtUpId: "m3",
+            languages: (language: "fr", exceptions: [:])
+        )
+
+        XCTAssertEqual(outbox.calls.map(\.caughtUpId), ["m3"])
+    }
+
     /// Un message survolé à la visite d'avant n'a jamais été déclaré lu : son expéditeur attend encore l'accusé.
     func test_send_messageNeverReported_enqueuesOnce() throws {
         let (sut, _, outbox, _) = try makeReadThread()

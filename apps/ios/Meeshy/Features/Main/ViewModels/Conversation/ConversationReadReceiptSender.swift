@@ -19,10 +19,11 @@ struct ConversationReadReceiptSender: ConversationReadReceiptSenderProviding {
         ReadReceiptOutbox.enqueue(conversationId: $0, messageIds: $1, caughtUpId: $2, languages: $3)
     }
 
-    /// La ligne compte des non-lus (« marquer non lu », ici ou sur un autre appareil) : ce que la passerelle avait reçu
-    /// ne vaut plus, la lecture se redit.
+    /// Des non-lus à l'ouverture (« marquer non lu », ici ou sur un autre appareil) : ce que la passerelle avait reçu ne
+    /// vaut plus, la lecture se redit. Le registre se lit ICI, l'ouverture le remet à zéro juste après ; il est en avance
+    /// sur la ligne qu'un lien ou une notification a tirée du cache.
     func noteOpening(conversationId: String, unreadCount: Int) {
-        guard unreadCount > 0 else { return }
+        guard unreadCount > 0 || (readLedger.state(for: conversationId)?.unreadCount ?? 0) > 0 else { return }
         confirmed.forget(conversationId)
     }
 

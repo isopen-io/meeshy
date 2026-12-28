@@ -9,6 +9,11 @@ final class ConfirmedReadReceiptsTests: XCTestCase {
     private static let door = "/conversations/conv-1/receipts"
     private static let alias = "/conversations/conv-1/mark-read"
 
+    @MainActor
+    private final class ActiveReader {
+        var id = "alice"
+    }
+
     private func makeDefaults() throws -> UserDefaults {
         let suite = "meeshy.tests.confirmed-receipts.\(UUID().uuidString)"
         addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
@@ -101,8 +106,11 @@ final class ConfirmedReadReceiptsTests: XCTestCase {
         )
     }
 
-    private func dispatchReading(through api: MockAPIClientForApp) async throws -> ConfirmedReadReceipts {
-        let sut = ConfirmedReadReceipts(defaults: try makeDefaults(), account: { "alice" })
+    @discardableResult
+    private func dispatchReading(
+        through api: MockAPIClientForApp, into memory: ConfirmedReadReceipts? = nil
+    ) async throws -> ConfirmedReadReceipts {
+        let sut = try memory ?? ConfirmedReadReceipts(defaults: makeDefaults(), account: { "alice" })
         let writer = ConversationReceiptWriter(
             api: api, capabilities: GatewayCapabilityMemory(defaults: try makeDefaults()), origin: { "https://gate.test" }
         )
@@ -110,7 +118,7 @@ final class ConfirmedReadReceiptsTests: XCTestCase {
             clientMutationId: "cm-1", conversationId: "conv-1", messageIds: ["m1", "m2"],
             language: "fr", messageLanguages: ["m1": "en"], caughtUpToMessageId: "m2"
         ))
-        try? await OutboxDispatcher().dispatchMarkAsRead(record, writer: writer) { sut.confirm($0, in: $1) }
+        try? await OutboxDispatcher().dispatchMarkAsRead(record, writer: writer) { sut.departing(from: $0) }
         return sut
     }
 
@@ -142,6 +150,33 @@ final class ConfirmedReadReceiptsTests: XCTestCase {
 
         XCTAssertEqual(api.requestEndpoints, [Self.door, Self.alias])
         XCTAssertTrue(sut.covers(reading, in: "conv-1"))
+    }
+
+    /// La réponse revient après un changement de compte : le suivant n'hérite pas d'une lecture qu'il n'a pas déclarée.
+    func test_dispatchMarkAsRead_acceptedAfterAnAccountSwitch_confirmsNothing() async throws {
+        let reader = ActiveReader()
+        let sut = ConfirmedReadReceipts(defaults: try makeDefaults(), account: { reader.id })
+        let api = MockAPIClientForApp()
+        api.stub(Self.door, result: accepted)
+        api.requestGate = { _ in await MainActor.run { reader.id = "bob" } }
+
+        try await dispatchReading(through: api, into: sut)
+
+        XCTAssertEqual(api.requestEndpoints, [Self.door])
+        XCTAssertFalse(sut.covers(reading, in: "conv-1"))
+    }
+
+    /// Le fil a été marqué non lu puis rouvert pendant que l'accusé d'avant voyageait : sa réponse ne solde pas ce non-lu.
+    func test_dispatchMarkAsRead_acceptedAfterTheThreadReopenedUnread_confirmsNothing() async throws {
+        let sut = ConfirmedReadReceipts(defaults: try makeDefaults(), account: { "alice" })
+        let api = MockAPIClientForApp()
+        api.stub(Self.door, result: accepted)
+        api.requestGate = { _ in await MainActor.run { sut.forget("conv-1") } }
+
+        try await dispatchReading(through: api, into: sut)
+
+        XCTAssertEqual(api.requestEndpoints, [Self.door])
+        XCTAssertFalse(sut.covers(reading, in: "conv-1"))
     }
 
     func test_dispatchMarkAsRead_refused_confirmsNothing() async throws {

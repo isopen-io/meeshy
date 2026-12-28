@@ -19,6 +19,9 @@ nonisolated struct ReadReceiptContent: Equatable, Sendable {
     var isOpenEnded: Bool { readings.isEmpty && caughtUpId == nil }
 }
 
+/// Inscrit un accusé que la passerelle vient d'accepter.
+typealias ReadReceiptConfirmation = @MainActor (ReadReceiptContent) async -> Void
+
 /// Les accusés de lecture que la passerelle a ACCEPTÉS, fil par fil, pour le compte actif (#26650).
 ///
 /// Rouvrir un fil redit le même accusé et la passerelle n'en retient rien : `readAt` ne s'y écrit qu'une fois. Un
@@ -53,6 +56,7 @@ final class ConfirmedReadReceipts: ConfirmedReadReceiptsProviding {
     private let defaults: UserDefaults
     private let account: @MainActor () -> String?
     private var memory: Memory?
+    private var forgets: [String: Int] = [:]
 
     init(
         defaults: UserDefaults = .standard,
@@ -69,6 +73,17 @@ final class ConfirmedReadReceipts: ConfirmedReadReceiptsProviding {
         return frontierIsKnown && receipt.readings.isSubset(of: known.readings)
     }
 
+    /// À prendre au DÉPART d'un accusé. Sa réponse peut revenir sous un autre compte, ou après qu'une réouverture a
+    /// trouvé le fil non lu : elle n'inscrit alors rien, et la lecture se redira.
+    func departing(from conversationId: String) -> ReadReceiptConfirmation {
+        let owner = account()
+        let forgotten = forgets[conversationId]
+        return { receipt in
+            guard self.account() == owner, self.forgets[conversationId] == forgotten else { return }
+            self.confirm(receipt, in: conversationId)
+        }
+    }
+
     /// Les identifiants suivent l'ordre d'écriture des messages : la borne garde les plus récents, ceux qu'une
     /// réouverture remontre.
     func confirm(_ receipt: ReadReceiptContent, in conversationId: String) {
@@ -83,6 +98,7 @@ final class ConfirmedReadReceipts: ConfirmedReadReceiptsProviding {
     }
 
     func forget(_ conversationId: String) {
+        forgets[conversationId, default: 0] += 1
         let others = threads.filter { $0.conversationId != conversationId }
         guard others.count < threads.count else { return }
         store(others)
