@@ -29,17 +29,17 @@ class RealtimeSessionCoordinatorTest {
     )
 
     @Test
-    fun `signing in connects then attaches every feature manager`() {
+    fun `signing in attaches every feature manager then connects`() {
         coordinator().onAuthenticatedChanged(isAuthenticated = true)
 
         verifyOrder {
-            socketManager.connect()
             messageSocketManager.attach()
             socialSocketManager.attach()
             categorySocketManager.attach()
             preferencesSocketManager.attach()
             callSignalManager.attach()
             preferencesSyncCoordinator.start()
+            socketManager.connect()
         }
     }
 
@@ -158,7 +158,7 @@ class RealtimeSessionCoordinatorTest {
     }
 
     @Test
-    fun `a binding attaches after the connection is requested and again after a re-arm`() {
+    fun `a binding attaches before the connection is requested and again after a re-arm`() {
         val binding = RecordingBinding()
         val coordinator = coordinator(setOf(binding))
 
@@ -168,8 +168,11 @@ class RealtimeSessionCoordinatorTest {
 
         assertEquals(listOf("attach", "detach", "attach"), binding.events)
         verifyOrder {
-            socketManager.connect()
             messageSocketManager.attach()
+            socketManager.connect()
+            socketManager.disconnect()
+            messageSocketManager.attach()
+            socketManager.connect()
         }
     }
 }

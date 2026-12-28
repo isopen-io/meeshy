@@ -6,11 +6,11 @@ import org.junit.Test
 class RealtimeLifecyclePlanTest {
 
     @Test
-    fun `signing in connects then attaches, in that order`() {
+    fun `signing in attaches then connects, in that order`() {
         val commands = RealtimeLifecyclePlan.commandsFor(wasAuthenticated = false, isAuthenticated = true)
 
         assertThat(commands)
-            .containsExactly(RealtimeCommand.Connect, RealtimeCommand.Attach)
+            .containsExactly(RealtimeCommand.Attach, RealtimeCommand.Connect)
             .inOrder()
     }
 
@@ -36,10 +36,10 @@ class RealtimeLifecyclePlanTest {
     }
 
     @Test
-    fun `attach never precedes connect on sign-in`() {
+    fun `connect never precedes attach on sign-in`() {
         val commands = RealtimeLifecyclePlan.commandsFor(wasAuthenticated = false, isAuthenticated = true)
 
-        assertThat(commands.indexOf(RealtimeCommand.Connect))
-            .isLessThan(commands.indexOf(RealtimeCommand.Attach))
+        assertThat(commands.indexOf(RealtimeCommand.Attach))
+            .isLessThan(commands.indexOf(RealtimeCommand.Connect))
     }
 }
