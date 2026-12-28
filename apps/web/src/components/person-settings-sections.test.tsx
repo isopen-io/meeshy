@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { act } from 'react';
 
 import { httpTransport } from '@/lib/api/client';
 import type { ConversationsDeps } from '@/lib/api/conversations';
@@ -76,13 +77,13 @@ const REFUSED: Answer = { ok: false, status: 404, error: 'Introuvable' };
 
 const isPersonSettings = (path: string): boolean => new RegExp(`/relations/${SANG}/(?:[a-z-]+/)?settings(?:\\?|$)`, 'u').test(path);
 
-function gateway(settingsAt: (path: string) => Answer) {
+function gateway(settingsAt: (path: string, write: HttpRequest['body']) => Answer | Promise<Answer>) {
   const asked: string[] = [];
   const transport = {
-    request: async ({ method, path }: HttpRequest) => {
+    request: async ({ method, path, body }: HttpRequest) => {
       if (isPersonSettings(path)) {
         asked.push(`${method} ${path.replace('/api/v1/relations/', '').replace(SANG, 'sang')}`);
-        return settingsAt(path);
+        return settingsAt(path, body);
       }
       if (path === '/api/v1/relations') return ok([LINK]);
       return path.includes('/me/') ? ok({ sharingEnabled: true, currentVersion: 'v1', consentVersion: 'v1', consentedAt: '2026-10-01T00:00:00.000Z' }) : REFUSED;
@@ -137,6 +138,7 @@ const appears = async (marker: string): Promise<void> => {
   if (switchOf(marker) === null) throw new Error(`interrupteur jamais montré : ${marker}`);
 };
 
+const SWITCHES = ['fall', 'unwell', 'inactivity', 'call-availability', 'phone-call', 'sleep', 'motion', 'steps', 'phone-reachability', 'battery'] as const;
 const WHOLE_PROFILE = 'GET sang/settings?include=activity,battery,call-availability,fall,inactivity,motion,phone-call,phone-reachability,sleep,unwell';
 
 describe('la fiche d’un Sang', () => {
@@ -194,5 +196,39 @@ describe('la fiche d’un Sang', () => {
     await appears('steps');
     expect(asked).toHaveLength(10);
     expect([switchOf('fall'), switchOf('sleep'), switchOf('motion')]).toEqual(['true', 'false', 'false']);
+  });
+
+  test('basculés pendant une relecture encore en vol, ils gardent tous ce que je viens de choisir', async () => {
+    let release = (): void => undefined;
+    const late = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let slow = false;
+    const { asked, deps } = gateway(async (path, write) => {
+      if (write !== undefined) return ok({ ...personBlockAt(path), ...(write as object) });
+      const readBefore = current(path);
+      if (slow) await late;
+      return readBefore;
+    });
+    await openProfile({ deps: personSettingsDepsOf(deps) });
+    await appears('steps');
+    await appears('battery');
+    const before = SWITCHES.map(switchOf);
+    expect(before).not.toContain(null);
+
+    slow = true;
+    void appQueryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey.includes(SANG) && queryKey.some((part) => String(part).endsWith('settings')) });
+    for (let turn = 0; turn < 200 && asked.length < 2; turn += 1) {
+      await settle();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(asked).toEqual([WHOLE_PROFILE, WHOLE_PROFILE]);
+    for (const marker of SWITCHES) await act(async () => document.querySelector<HTMLButtonElement>(`[data-${marker}-share]`)?.click());
+    await settle();
+    release();
+    await settle();
+    await settle();
+    expect(asked.filter((one) => one.startsWith('PUT'))).toHaveLength(SWITCHES.length);
+    expect(SWITCHES.map(switchOf)).toEqual(before.map((one) => (one === 'true' ? 'false' : 'true')));
   });
 });

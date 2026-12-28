@@ -98,6 +98,7 @@ function usePersonSettings(userId: string, deps: CallAvailabilityDeps, client: Q
     const before = client.getQueryData<CallAvailabilityPersonShare>(queryKey);
     if (before === undefined) return;
     setProblem(null);
+    await client.cancelQueries({ queryKey });
     client.setQueryData<CallAvailabilityPersonShare>(queryKey, { shared });
     await send(shared, before);
   };

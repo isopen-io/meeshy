@@ -96,6 +96,7 @@ function usePersonSettings(userId: string, deps: UnwellDeps, client: QueryClient
     const before = client.getQueryData<UnwellPersonShare>(queryKey);
     if (before === undefined) return;
     setProblem(null);
+    await client.cancelQueries({ queryKey });
     client.setQueryData<UnwellPersonShare>(queryKey, { shared });
     await send(shared, before);
   };

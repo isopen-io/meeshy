@@ -60,6 +60,7 @@ function useOptimisticSetting<T>(client: QueryClient, queryKey: readonly unknown
     const before = client.getQueryData<T>(queryKey);
     if (before === undefined) return;
     setProblem(null);
+    await client.cancelQueries({ queryKey });
     client.setQueryData<T>(queryKey, next);
     const result = await send(next);
     if (result.ok) return void client.setQueryData<T>(queryKey, result.data);

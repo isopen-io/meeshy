@@ -66,6 +66,7 @@ function usePersonSettings(userId: string, deps: InactivityDeps, client: QueryCl
     const before = client.getQueryData<InactivityPersonSettings>(queryKey);
     if (before === undefined) return;
     setProblem(null);
+    await client.cancelQueries({ queryKey });
     client.setQueryData<InactivityPersonSettings>(queryKey, { shared });
     const result = await saveInactivityPersonSettings(deps, userId, shared);
     if (result.ok) return void client.setQueryData<InactivityPersonSettings>(queryKey, result.data);

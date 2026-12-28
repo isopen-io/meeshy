@@ -99,6 +99,7 @@ function usePersonSettings(userId: string, deps: StepsDeps, client: QueryClient,
     const before = client.getQueryData<StepsPersonShare>(queryKey);
     if (before === undefined) return;
     setProblem(null);
+    await client.cancelQueries({ queryKey });
     client.setQueryData<StepsPersonShare>(queryKey, { shared });
     await send(shared, before);
   };

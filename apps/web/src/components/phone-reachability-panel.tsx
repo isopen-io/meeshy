@@ -67,6 +67,7 @@ function usePersonSettings(userId: string, deps: PhoneReachabilityDeps, client: 
     const before = client.getQueryData<PhoneReachabilityPersonSettings>(queryKey);
     if (before === undefined) return;
     setProblem(null);
+    await client.cancelQueries({ queryKey });
     client.setQueryData<PhoneReachabilityPersonSettings>(queryKey, { shared });
     const result = await savePhoneReachabilityPersonSettings(deps, userId, shared);
     if (result.ok) return void client.setQueryData<PhoneReachabilityPersonSettings>(queryKey, result.data);

@@ -105,6 +105,7 @@ function usePersonSettings(userId: string, deps: BatteryDeps, client: QueryClien
     const before = client.getQueryData<BatteryPersonSettings>(queryKey);
     if (before === undefined) return;
     setProblem(null);
+    await client.cancelQueries({ queryKey });
     client.setQueryData<BatteryPersonSettings>(queryKey, { ...before, ...update });
     const result = await saveBatteryPersonSettings(deps, userId, update);
     if (result.ok) return void client.setQueryData<BatteryPersonSettings>(queryKey, result.data);
