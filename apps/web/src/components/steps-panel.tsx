@@ -223,6 +223,7 @@ function useMeSteps(deps: StepsDeps, client: QueryClient, retryMs: number) {
     if (before === undefined) return;
     setProblem(null);
     const optimistic: ActivityConsentSettings = consented ? { ...before, consentedAt: new Date().toISOString(), consentVersion: before.currentVersion } : { ...before, consentedAt: null, consentVersion: null };
+    void client.cancelQueries({ queryKey: STEPS_CONSENT_QUERY_KEY });
     client.setQueryData(STEPS_CONSENT_QUERY_KEY, optimistic);
     const result = await saveStepsConsent(deps, consented ? { consented: true, version: before.currentVersion } : { consented: false });
     if (result.ok) return void client.setQueryData(STEPS_CONSENT_QUERY_KEY, result.data);
@@ -230,8 +231,8 @@ function useMeSteps(deps: StepsDeps, client: QueryClient, retryMs: number) {
     setProblem(key);
     if (!consented && key === 'steps.problem.busy') return replayWithdrawal();
     client.setQueryData(STEPS_CONSENT_QUERY_KEY, before);
+    void client.invalidateQueries({ queryKey: STEPS_CONSENT_QUERY_KEY, exact: true });
     if (key === 'steps.problem.minor') setMinor(true);
-    if (key === 'steps.problem.stale' || key === 'steps.problem.busy') void client.invalidateQueries({ queryKey: STEPS_CONSENT_QUERY_KEY });
   };
   return { consent, minor, problem, saveConsent };
 }

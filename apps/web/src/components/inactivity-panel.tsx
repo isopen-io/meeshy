@@ -85,10 +85,12 @@ function useWellnessSettings(deps: InactivityDeps, client: QueryClient) {
     const before = client.getQueryData<InactivityCheckSettings>(queryKey);
     if (before === undefined) return;
     setProblem(null);
+    void client.cancelQueries({ queryKey });
     client.setQueryData<InactivityCheckSettings>(queryKey, { delayHours });
     const result = await saveWellnessSettings(deps, delayHours);
     if (result.ok) return void client.setQueryData<InactivityCheckSettings>(queryKey, result.data);
     client.setQueryData<InactivityCheckSettings>(queryKey, before);
+    void client.invalidateQueries({ queryKey, exact: true });
     setProblem(settingsFailure(result));
   };
   return { settings: query.data ?? null, problem, save };

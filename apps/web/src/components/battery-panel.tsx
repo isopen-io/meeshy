@@ -126,10 +126,12 @@ function useEmitterSettings(deps: BatteryDeps, client: QueryClient) {
     const before = client.getQueryData<BatteryEmitterSettings>(BATTERY_EMITTER_SETTINGS_QUERY_KEY);
     if (before === undefined) return;
     setProblem(null);
+    void client.cancelQueries({ queryKey: BATTERY_EMITTER_SETTINGS_QUERY_KEY });
     client.setQueryData<BatteryEmitterSettings>(BATTERY_EMITTER_SETTINGS_QUERY_KEY, { sharingEnabled });
     const result = await saveBatteryEmitterSettings(deps, sharingEnabled);
     if (result.ok) return void client.setQueryData<BatteryEmitterSettings>(BATTERY_EMITTER_SETTINGS_QUERY_KEY, result.data);
     client.setQueryData<BatteryEmitterSettings>(BATTERY_EMITTER_SETTINGS_QUERY_KEY, before);
+    void client.invalidateQueries({ queryKey: BATTERY_EMITTER_SETTINGS_QUERY_KEY, exact: true });
     setProblem(settingsFailure(result));
   };
   return { settings: query.data ?? null, problem, save };

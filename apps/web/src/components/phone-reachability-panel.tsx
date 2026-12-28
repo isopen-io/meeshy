@@ -86,10 +86,12 @@ function useEmitterSettings(deps: PhoneReachabilityDeps, client: QueryClient) {
     const before = client.getQueryData<PhoneReachabilityEmitterSettings>(queryKey);
     if (before === undefined) return;
     setProblem(null);
+    void client.cancelQueries({ queryKey });
     client.setQueryData<PhoneReachabilityEmitterSettings>(queryKey, { sharingEnabled });
     const result = await savePhoneReachabilityEmitterSettings(deps, sharingEnabled);
     if (result.ok) return void client.setQueryData<PhoneReachabilityEmitterSettings>(queryKey, result.data);
     client.setQueryData<PhoneReachabilityEmitterSettings>(queryKey, before);
+    void client.invalidateQueries({ queryKey, exact: true });
     setProblem(settingsFailure(result));
   };
   return { settings: query.data ?? null, problem, save };
