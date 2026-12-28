@@ -51,7 +51,7 @@ extension OutgoingMessage {
     /// L'origine déclarée n'y figure JAMAIS (D8, #22890) : elle voyage scellée
     /// (`E2EEContent.origin`), comme sur Android. Retirer `suggested` seul du
     /// clair aurait fait de son ABSENCE, à côté de `typed` et `pasted`, le signe
-    /// d'une suggestion (audit adversarial du 2026-12-28).
+    /// d'une suggestion.
     public func libsignalWireRequest(
         context: SendAttemptContext,
         wireEffectFlags: UInt32?,
