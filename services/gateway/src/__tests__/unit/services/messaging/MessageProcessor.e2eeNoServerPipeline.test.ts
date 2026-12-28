@@ -367,7 +367,7 @@ describe('conversation en clair — les pipelines serveur restent intacts (non-r
 });
 
 describe('conversation e2ee — l’origine suggested ne s’écrit jamais en clair (D8, #22890)', () => {
-  it('un chiffré qui déclare suggested à côté est écrit sans origine ; typed y reste', async () => {
+  it('un chiffré qui déclare suggested à côté est écrit sans origine ; le typed d’un ancien client iOS y reste (#21240)', async () => {
     const { prisma, processor } = harness(E2EE);
 
     await processor.saveMessage({ ...send, ...sealed, content: '[Encrypted]', origin: 'suggested' });

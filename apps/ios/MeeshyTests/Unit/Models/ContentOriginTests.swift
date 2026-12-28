@@ -303,15 +303,6 @@ final class ContentOriginTests: XCTestCase {
         XCTAssertNil(PreparationTracking.promoted(prete, capturedInApp: false, origin: .suggested).origin)
     }
 
-    func test_inClear_suggestedNeverTravelsBesideACiphertext_everyOtherOriginIsUnchanged() {
-        XCTAssertNil(ContentOrigin.suggested.inClear(endToEnd: true))
-        XCTAssertEqual(ContentOrigin.suggested.inClear(endToEnd: false), .suggested)
-        for origin in ContentOrigin.allCases where origin != .suggested {
-            XCTAssertEqual(origin.inClear(endToEnd: true), origin, "\(origin)")
-            XCTAssertEqual(origin.inClear(endToEnd: false), origin, "\(origin)")
-        }
-    }
-
     func test_plainSendPaths_declareSuggested() {
         let suggested = outgoing(content: "Avec plaisir", origin: .suggested)
 
@@ -329,14 +320,21 @@ final class ContentOriginTests: XCTestCase {
         )
     }
 
-    func test_libsignalWireRequest_neverWritesSuggestedInClear_andKeepsTypedAndPasted() throws {
+    func test_libsignalWireRequest_neverWritesSuggestedInClear() throws {
         let request = libsignalRequest(outgoing(content: "Avec plaisir", origin: .suggested))
         let wire = String(decoding: try JSONEncoder().encode(request), as: UTF8.self)
 
         XCTAssertNil(request.origin)
         XCTAssertFalse(wire.contains("suggested"), "la provenance d'une suggestion ne voyage que dans le chiffré")
-        XCTAssertEqual(libsignalRequest(outgoing(content: "Salut", origin: .typed)).origin, "typed")
-        XCTAssertEqual(libsignalRequest(outgoing(content: "Salut", origin: .pasted)).origin, "pasted")
+    }
+
+    func test_libsignalWireRequest_suggestedTypedAndPasted_areIndistinguishableInClear() throws {
+        let encoded = try [ContentOrigin.suggested, .typed, .pasted].map {
+            String(decoding: try JSONEncoder().encode(libsignalRequest(outgoing(content: "Avec plaisir", origin: $0))), as: UTF8.self)
+        }
+
+        XCTAssertEqual(Set(encoded).count, 1, "l'absence d'origine ne doit désigner aucune suggestion")
+        XCTAssertFalse(encoded[0].contains("\"origin\""))
     }
 
     private static let sealedConversation = "6ab16c0b67c87be0efa9a51f"

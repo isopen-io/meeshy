@@ -220,9 +220,11 @@ clair continue de partir tant que des lecteurs livrés ne connaissent que lui (#
 
 ## L'origine scellée (`origin`, D8 #22890)
 
-L'origine du texte, déclarée par l'auteur, voyage dans le contenu sous `origin` (cas `suggested-reply`). C'est le SEUL endroit
-où une conversation chiffrée de bout en bout porte `suggested` : le client ne l'écrit pas dans le champ `origin` en clair du
-message, et la passerelle ne la garde pas si un client l'y écrit (`originInClear`, `packages/shared/types/content-origin.ts`).
+L'origine du texte, déclarée par l'auteur (`typed`, `pasted`, `suggested`…), voyage dans le contenu sous `origin` (cas
+`suggested-reply`). C'est le SEUL endroit où une conversation chiffrée de bout en bout porte une origine : l'envoi libsignal
+n'en écrit AUCUNE dans le champ `origin` en clair du message — retirer `suggested` seul ferait de son absence, à côté de
+`typed` et `pasted`, le signe d'une suggestion. La passerelle ne garde jamais `suggested` si un client l'y écrit
+(`originInClear`, `packages/shared/types/content-origin.ts`).
 Sa lecture est TOLÉRANTE : une valeur que l'auteur ne peut pas déclarer (`forwarded`, une valeur inconnue) ou qui n'est pas une
 chaîne tombe, le texte reste lisible (`origin-unknown`, `origin-of-another-type`). L'encodeur refuse d'écrire une telle valeur.
 

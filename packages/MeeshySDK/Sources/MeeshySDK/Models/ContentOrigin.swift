@@ -2,7 +2,7 @@ import Foundation
 
 /// Miroir de `packages/shared/types/content-origin.ts`. `suggested` (D8, #22890) : un texte né d'une réponse
 /// suggérée locale, sans marqueur (D14, #22896) ; en conversation chiffrée de bout en bout, il voyage DANS le
-/// contenu scellé (`E2EEContent.origin`), jamais en clair à côté (`inClear(endToEnd:)`).
+/// contenu scellé (`E2EEContent.origin`), et l'envoi libsignal ne porte aucune origine en clair.
 public enum ContentOrigin: String, Codable, Sendable, CaseIterable {
     case captured, typed, pasted, imported, forwarded, suggested
 
@@ -23,10 +23,6 @@ public enum ContentOrigin: String, Codable, Sendable, CaseIterable {
 
     /// Ce qu'une PIÈCE JOINTE peut déclarer (`parseDeclaredAttachmentOrigin`) : une suggestion n'est que du texte.
     public var declarableForAttachment: ContentOrigin? { self == .suggested ? nil : declarable }
-
-    /// L'origine qu'un message porte EN CLAIR (`originInClear`) : `suggested` ne part jamais à côté d'un chiffré
-    /// de bout en bout.
-    public func inClear(endToEnd: Bool) -> ContentOrigin? { endToEnd && self == .suggested ? nil : self }
 
     public static func marksExternal(message: ContentOrigin?, attachments: [ContentOrigin?]) -> Bool {
         ([message] + attachments).contains { $0?.isExternal == true }

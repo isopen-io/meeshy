@@ -25,7 +25,7 @@ import MeeshySDK
 /// client antérieur l'ignore, et une valeur d'un autre type tombe sans emporter le `text`.
 ///
 /// L'origine du texte (D8, #22890) voyage DEDANS : `origin`. C'est le seul endroit où une conversation chiffrée de
-/// bout en bout porte `suggested` (`ContentOrigin.inClear(endToEnd:)`). Lue tolérante : seule une origine que
+/// bout en bout porte une origine : l'envoi libsignal n'en écrit aucune en clair. Lue tolérante : seule une origine que
 /// l'auteur peut déclarer se garde ; `forwarded`, une valeur inconnue ou d'un autre type tombe, le `text` reste.
 /// L'envoi refuse d'en écrire une autre (`originOutsideContract`). Vecteurs `content.vectors.json`
 /// (`suggested-reply`, `origin-unknown`, `origin-of-another-type`).

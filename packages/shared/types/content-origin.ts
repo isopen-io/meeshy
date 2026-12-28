@@ -7,11 +7,13 @@
  * elle a elle-même admis un transfert. `null` = origine inconnue (message
  * historique ou ancien client) ⇒ aucun marqueur.
  *
- * Métadonnée EN CLAIR, conversations E2EE comprises, comme `lensSlug` — sauf
- * `suggested` (D8, #22890) : un texte né d'une réponse suggérée locale porte
- * cette provenance (AI Act, art. 50(2)), et en conversation chiffrée de bout en
- * bout elle voyage DANS la charge chiffrée (`E2EEContentV1.origin`), jamais à
- * côté (`originInClear`). Elle n'affiche aucun marqueur (D14, #22896).
+ * Métadonnée EN CLAIR hors E2EE. `suggested` (D8, #22890) : un texte né d'une
+ * réponse suggérée locale porte cette provenance (AI Act, art. 50(2)), sans
+ * marqueur (D14, #22896). En conversation chiffrée de bout en bout, l'origine
+ * déclarée voyage DANS la charge chiffrée (`E2EEContentV1.origin`) et les
+ * clients n'en écrivent AUCUNE en clair : retirer `suggested` seul ferait de son
+ * absence le signe d'une suggestion. La passerelle garde le `typed`/`pasted` en
+ * clair d'un ancien client iOS (#21240), jamais `suggested` (`originInClear`).
  * @see docs/product/planche-origine-et-audios.html
  * @see docs/product/reponses-suggerees-locales.md
  */
