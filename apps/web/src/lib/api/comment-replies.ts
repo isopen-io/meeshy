@@ -1,3 +1,5 @@
+import type { QueryClient } from '@tanstack/react-query';
+
 import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
 
 import type { ApiResult } from './http';
@@ -81,10 +83,26 @@ const nextRepliesCursor = (page: CommentPage): CommentPageParam => {
   return hasMore && typeof nextCursor === 'string' && nextCursor !== '' ? nextCursor : undefined;
 };
 
+/** Le défaut de `query-client.ts` : un fil lu ne se relit pas à chaque dépliage. */
+const REPLIES_STALE_TIME = 30_000;
+
+/**
+ * **LE FIL N'EST CONNU QUE PAR SON APERÇU** (#26655) — les premières réponses sont arrivées avec la page
+ * (`comment-reply-previews.ts`) et il en reste. Le déplier lit alors sa première page ENTIÈRE, en une requête, les
+ * réponses déjà là restant affichées : l'ordre reste celui de la passerelle même si le temps réel a posé une réponse
+ * entre-temps. Une réponse en cours d'envoi repousse cette lecture, qui l'effacerait.
+ */
+export const onlyPreviewed = (data: CommentInfiniteData | undefined): boolean => {
+  const [head, ...next] = data?.pages ?? [];
+  return head?.preview === 'head' && next.length === 0 && head.pagination.hasMore && !head.comments.some(({ pending }) => pending === true);
+};
+
 export function repliesInfiniteOptions(deps: CommentDeps & { readonly postId: string; readonly parentId: string }) {
+  const queryKey = commentRepliesQueryKey(deps.postId, deps.parentId);
   return {
-    queryKey: commentRepliesQueryKey(deps.postId, deps.parentId),
-    queryFn: async ({ pageParam, signal }: { readonly pageParam?: CommentPageParam; readonly signal?: AbortSignal }) => {
+    queryKey,
+    staleTime: ({ state }: { readonly state: { readonly data: CommentInfiniteData | undefined } }) => (onlyPreviewed(state.data) ? 0 : REPLIES_STALE_TIME),
+    queryFn: async ({ pageParam, signal, client }: { readonly pageParam?: CommentPageParam; readonly signal?: AbortSignal; readonly client?: QueryClient }) => {
       const result = await loadRepliesPage({
         source: deps.source,
         transport: deps.transport,
@@ -94,7 +112,8 @@ export function repliesInfiniteOptions(deps: CommentDeps & { readonly postId: st
         ...(signal !== undefined ? { signal } : {}),
       });
       if (!result.ok) throw new Error(result.error);
-      return result.data;
+      const previewed = pageParam == null && client?.getQueryData<CommentInfiniteData>(queryKey)?.pages[0]?.preview !== undefined;
+      return previewed ? { ...result.data, preview: 'read' as const } : result.data;
     },
     initialPageParam: undefined as CommentPageParam,
     getNextPageParam: nextRepliesCursor,

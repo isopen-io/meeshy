@@ -4,7 +4,7 @@ import { commentDrafts } from '@/lib/comments/comment-draft';
 import { forgetUploadedCommentMedia } from '@/lib/comments/comment-media';
 import { unsentComments, unsentOf, type UnsentComment } from '@/lib/comments/unsent-comments';
 
-import { commentRepliesQueryKey, dropReply, settleReply } from './comment-replies';
+import { commentRepliesQueryKey, dropReply, onlyPreviewed, settleReply } from './comment-replies';
 import type { OwnerCredential } from './owner-session';
 import {
   commentFailureIsFinal,
@@ -57,7 +57,10 @@ const listKeyOf = (entry: UnsentComment) =>
 
 function settle(queryClient: QueryClient, entry: UnsentComment, served: PostComment): void {
   if (entry.parentId !== undefined) {
-    queryClient.setQueryData<CommentInfiniteData>(listKeyOf(entry), (data) => settleReply(data, entry.tempId, served));
+    const queryKey = listKeyOf(entry);
+    queryClient.setQueryData<CommentInfiniteData>(queryKey, (data) => settleReply(data, entry.tempId, served));
+    /* Posée sous un aperçu, elle repoussait la lecture du fil : c'est fait, il se lit. */
+    if (onlyPreviewed(queryClient.getQueryData<CommentInfiniteData>(queryKey))) void queryClient.invalidateQueries({ queryKey, exact: true });
     return;
   }
   queryClient.setQueryData<CommentInfiniteData>(listKeyOf(entry), (data) => {

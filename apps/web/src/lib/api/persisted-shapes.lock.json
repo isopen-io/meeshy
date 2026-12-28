@@ -3631,6 +3631,22 @@
        }
       }
      }
+    },
+    "preview": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "\"head\""
+       },
+       {
+        "primitive": "\"read\""
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
     }
    }
   },

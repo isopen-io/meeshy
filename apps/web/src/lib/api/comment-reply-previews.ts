@@ -1,0 +1,78 @@
+import { notifyManager, type QueryClient } from '@tanstack/react-query';
+
+import { commentRepliesQueryKey } from './comment-replies';
+import type { CommentInfiniteData, CommentPage, PostComment } from './publication-comments';
+
+/**
+ * **LES PREMIÈRES RÉPONSES ARRIVENT AVEC LA PAGE DE COMMENTAIRES** (#26655) — `?replies=2` joint à chaque racine
+ * `repliesPreview: { items, hasMore, nextCursor }`, la première page de son fil. Miroir de
+ * `CommentThreadViewModel+ReplyPreviews.swift` et de `CommentRepliesReader.kt`.
+ *
+ * L'aperçu AMORCE la caisse des réponses de la racine au lieu de rester sur elle : le temps réel, l'envoi et les gestes
+ * écrivent déjà dans cette caisse, une seconde copie leur échapperait.
+ *
+ * Un aperçu VIDE est une réponse (toutes les réponses sont masquées à ce lecteur). Un aperçu ABSENT n'en est pas une :
+ * racine sans réponse, passerelle d'avant ou budget d'aperçus atteint. Le fil se lit alors au dépliage.
+ */
+export const REPLIES_PER_ROOT = 2;
+
+export type ServedReplies = { readonly rootId: string; readonly head: CommentPage | null };
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === 'object' && value !== null;
+
+const isServedReply = (value: unknown): value is PostComment => isRecord(value) && typeof value.id === 'string';
+
+const headOf = (preview: unknown): CommentPage | null => {
+  if (!isRecord(preview) || !Array.isArray(preview.items)) return null;
+  const { nextCursor } = preview;
+  return {
+    comments: preview.items.filter(isServedReply),
+    pagination: { limit: REPLIES_PER_ROOT, hasMore: preview.hasMore === true, nextCursor: typeof nextCursor === 'string' ? nextCursor : null },
+    preview: 'head',
+  };
+};
+
+/** Les racines sans leur aperçu, et ce que la page dit du fil de chacune. */
+export function splitServedReplies(roots: readonly (PostComment & { readonly repliesPreview?: unknown })[]): {
+  readonly comments: readonly PostComment[];
+  readonly replies: readonly ServedReplies[];
+} {
+  return {
+    comments: roots.map(({ repliesPreview: _preview, ...comment }) => comment),
+    replies: roots.map(({ id, repliesPreview }) => ({ rootId: id, head: headOf(repliesPreview) })),
+  };
+}
+
+/** L'aperçu neuf, puis ce qu'il ne dit pas : une réponse en attente d'envoi, et celles déjà lues au-delà de sa fin. */
+const underHead = (head: CommentPage, held: CommentInfiniteData | undefined): CommentInfiniteData => {
+  const served = new Set(head.comments.map(({ id }) => id));
+  const end = Date.parse(head.comments.at(-1)?.createdAt ?? '');
+  const beyond = ({ createdAt }: PostComment): boolean => head.pagination.hasMore && !(Date.parse(createdAt) < end);
+  const kept = (held?.pages ?? []).flatMap(({ comments }) => comments).filter((reply) => !served.has(reply.id) && (reply.pending === true || beyond(reply)));
+  return { pages: [{ ...head, comments: [...head.comments, ...kept] }], pageParams: [undefined] };
+};
+
+const awaitsSending = (held: CommentInfiniteData | undefined): boolean =>
+  held?.pages.some(({ comments }) => comments.some(({ pending }) => pending === true)) === true;
+
+/**
+ * Range ce que la page dit de chaque fil. Un fil DÉPLIÉ se lit lui-même, et un fil écrit depuis le départ de la page
+ * (`startedAt` : une réponse supprimée, reçue, envoyée) en sait plus qu'elle : la page n'y touche pas. Un fil replié
+ * prend l'aperçu neuf ; si la page n'en porte plus, il revient à sa lecture au dépliage plutôt que de montrer un aperçu
+ * que plus rien ne rafraîchit.
+ */
+export function adoptServedReplies(
+  queryClient: QueryClient,
+  { postId, replies, startedAt }: { readonly postId: string; readonly replies: readonly ServedReplies[]; readonly startedAt: number },
+): void {
+  notifyManager.batch(() =>
+    replies.forEach(({ rootId, head }) => {
+      const queryKey = commentRepliesQueryKey(postId, rootId);
+      const query = queryClient.getQueryCache().find<CommentInfiniteData>({ queryKey, exact: true });
+      if (query !== undefined && (query.isActive() || query.state.dataUpdatedAt > startedAt)) return;
+      const held = query?.state.data;
+      if (head !== null) queryClient.setQueryData<CommentInfiniteData>(queryKey, underHead(head, held));
+      else if (held?.pages[0]?.preview !== undefined && !awaitsSending(held)) void queryClient.resetQueries({ queryKey, exact: true });
+    }),
+  );
+}
