@@ -14,6 +14,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -25,6 +26,7 @@ import me.meeshy.sdk.model.ApiAuthor
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.net.MeeshyConfig
+import me.meeshy.sdk.net.runsWithoutReplay
 import me.meeshy.sdk.model.SocketPostRepostedData
 import me.meeshy.sdk.model.SocketStoryCreatedData
 import me.meeshy.sdk.model.SocketStoryDeletedData
@@ -586,6 +588,25 @@ class StoriesViewModelTest {
         advanceUntilIdle()
 
         coVerify(exactly = 1) { repo.catchUp() }
+    }
+
+    @Test
+    fun `a reconnection replays its read only while the tray has nothing to show`() = runTest(dispatcher) {
+        val replayable = listOf(
+            flowOf(CacheResult.Fresh(emptyList(), ageMillis = 0)),
+            flow<CacheResult<List<ApiPost>>> { throw RuntimeException("offline") },
+        ).map { stream ->
+            var isReplayable: Boolean? = null
+            val repo = repositoryReturning(stream)
+            coEvery { repo.catchUp() } coAnswers { isReplayable = !runsWithoutReplay }
+            viewModel(repo)
+            advanceUntilIdle()
+            reconnectedFlow.tryEmit(Unit)
+            advanceUntilIdle()
+            isReplayable
+        }
+
+        assertThat(replayable).containsExactly(false, true).inOrder()
     }
 
     @Test

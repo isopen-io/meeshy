@@ -22,6 +22,7 @@ import me.meeshy.sdk.model.belongsToTray
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.model.contentcard.FeedFocus
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.net.catchingUp
 import me.meeshy.sdk.network.InMemoryNetworkMonitor
 import me.meeshy.sdk.network.NetworkMonitor
 import me.meeshy.sdk.outbox.OutboxFlushWorker
@@ -267,7 +268,7 @@ class FeedViewModel @Inject constructor(
         viewModelScope.launch {
             // Reconnexion de la socket : les evenements emis pendant la coupure sont perdus, la tete se relit en silence
             // (la fusion garde les pages defilees et la tete temps reel) — iOS `didReconnect`.
-            socialSocket.reconnected.collect { postRepository.refresh() }
+            socialSocket.reconnected.collect { catchingUp(isShown = _state.value.posts.isNotEmpty()) { postRepository.refresh() } }
         }
     }
 

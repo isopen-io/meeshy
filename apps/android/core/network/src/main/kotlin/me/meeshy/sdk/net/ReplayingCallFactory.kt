@@ -37,6 +37,12 @@ private object BackgroundCatchUp {
  */
 public suspend fun <T> withoutReplay(block: suspend () -> T): T = withContext(BackgroundCatchUp.element()) { block() }
 
+/**
+ * La relecture qu'un ÉCRAN fait à la reconnexion (#26657) : un rattrapage de fond ([withoutReplay]) dès que [isShown], parce
+ * que le contenu reste sous les yeux du lecteur ; une lecture d'écran, rejouée, quand l'écran n'a encore rien à montrer.
+ */
+public suspend fun <T> catchingUp(isShown: Boolean, block: suspend () -> T): T = if (isShown) withoutReplay(block) else block()
+
 /** `true` dans un bloc [withoutReplay] : la requête construite ici ne sera pas rejouée. */
 public val runsWithoutReplay: Boolean get() = BackgroundCatchUp.isRunning
 

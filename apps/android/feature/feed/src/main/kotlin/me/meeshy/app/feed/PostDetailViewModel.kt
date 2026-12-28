@@ -30,6 +30,7 @@ import me.meeshy.sdk.model.PublicationViewersAccess
 import me.meeshy.sdk.model.QualifiedView
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.net.catchingUp
 import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.report.ReportRepository
 import me.meeshy.sdk.net.toContentFetchFailure
@@ -320,7 +321,7 @@ class PostDetailViewModel @Inject constructor(
         }
         listen(socialSocket.reconnected) {
             socialSocket.joinPostRoom(postId)
-            load(silentWhenShown = true)
+            catchingUp(isShown = rawPost.value != null) { load(silentWhenShown = true) }
         }
     }
 
