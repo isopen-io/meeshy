@@ -66,9 +66,9 @@ import org.junit.Test
 
 /**
  * #26647 — the list is on screen, the socket drops and comes back: the list is read again ONCE. The real [SocketManager]
- * decides what a reconnection is, the real [ConversationSyncCoordinator] — attached when the session opens, before any
- * screen — answers it through the single lane of the list ([SharedPass]), and the screen follows the pass that lands. A
- * catch-up never joins a pass already flying (#18927), so a screen asking for its own would cost a second one.
+ * decides what a reconnection is, the real [ConversationSyncCoordinator] — attached with the session, whatever the screen —
+ * answers it through the single lane of the list ([SharedPass]), and the screen follows the pass that lands. A catch-up
+ * never joins a pass already flying (#18927), so a screen asking for its own would cost a second one.
  *
  * The transport only ever fires `connect` and `disconnect`: a gateway that announces no capability serves nothing more.
  */
@@ -131,13 +131,17 @@ class ConversationListReconnectionTest {
             coEvery { it.catchUpSilently() } coAnswers { lane.catchUp().let { true } }
         }
 
-        val transport = Transport()
+        private val transports = mutableListOf<Transport>()
+
+        /** The transport in use: the socket builds a new one after a suspension. */
+        val transport: Transport get() = transports.last()
+        val foreground = AppForegroundSignal()
         val completions = ConversationSyncCompletions()
         private val tokens = InMemoryTokenStore(sessionToken = "session")
         val socket = SocketManager(
             config = MeeshyConfig(apiBaseUrl = "http://x", socketUrl = "http://x"),
             tokenStore = tokens,
-            factory = { _, _ -> transport },
+            factory = { _, _ -> Transport().also { transports += it } },
             clientIdentity = { IDENTITY },
             refresher = SessionRefresher(tokens) { null },
             ioDispatcher = io,
@@ -149,7 +153,7 @@ class ConversationListReconnectionTest {
                 override suspend fun run(): Boolean = repository.syncSilently()
                 override suspend fun catchUp(): Boolean = repository.catchUpSilently()
             },
-            foreground = AppForegroundSignal(),
+            foreground = foreground,
             socket = socket,
             seq = SyncSeqTracker(),
             completions = completions,
@@ -262,6 +266,25 @@ class ConversationListReconnectionTest {
         }
 
         assertThat(session.reads).isEqualTo(2)
+    }
+
+    /** Suspended in the background, the socket reopens on return: the foreground leaves the reread to that reconnection. */
+    @Test
+    fun `coming back to the app with the list open reads it once`() = runTest(dispatcher) {
+        val session = Session(dispatcher).apply { start() }
+        openList(session)
+        session.transport.open()
+        settle()
+        session.socket.suspendForBackground()
+        settle()
+
+        session.socket.resumeFromBackground()
+        session.foreground.notifyEntered()
+        advanceTimeBy(READ_MILLIS)
+        session.transport.open()
+        settle()
+
+        assertThat(session.reads).isEqualTo(1)
     }
 
     /** #18927 — a pass built before the socket came back missed the same events: the catch-up starts after the reconnection. */
