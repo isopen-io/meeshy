@@ -1,4 +1,4 @@
-import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 
 import { CONVERSATIONS_QUERY_KEY, findCachedConversation } from './conversations';
 import { findCachedThreadMessage, messagesQueryKey } from './messages';
@@ -169,9 +169,16 @@ export const isListOrLiveThread = (queryKey: QueryKey): boolean =>
  * puisque sa réponse est postérieure à son départ. Dans les deux cas la
  * relancer coûterait une requête de plus sur le chemin de la première
  * peinture, sans rien apprendre.
+ *
+ * Une page DEMANDÉE au défilement ne couvre rien de tel (#26657) : elle apporte
+ * le passé, et peut attendre cinquante secondes une passerelle qui redémarre.
+ * Les pages déjà là se relisent donc sans l'attendre.
  */
-const servedAndAtRest = (query: { readonly state: { readonly dataUpdatedAt: number; readonly fetchStatus: string } }): boolean =>
-  query.state.dataUpdatedAt > 0 && query.state.fetchStatus !== 'fetching';
+const servedAndAtRest = (query: Query): boolean =>
+  query.state.dataUpdatedAt > 0 && (query.state.fetchStatus !== 'fetching' || asksForMore(query));
+
+/** Une page de plus est demandée : relire la requête reprend les pages déjà là, jamais celle-ci. */
+export const asksForMore = (query: Query): boolean => query.state.fetchMeta?.fetchMore !== undefined;
 
 /**
  * LE RATTRAPAGE DE LA PREMIÈRE CONNEXION (#10573, #18573) — le socket se

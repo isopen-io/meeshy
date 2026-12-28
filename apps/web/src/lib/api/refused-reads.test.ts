@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 
 import { loadPhotoSource } from '@/lib/appearance/photo-source';
 import { listPage, row, settle } from '@/test-support/live-relecture';
-import { openHeldConnection } from '@/test-support/live-connection';
+import { openHeldConnection, type HeldConnection } from '@/test-support/live-connection';
 import { watchRecoils } from '@/test-support/recoil-watch';
 import { SERVED_COMMENTS_PAGE, SERVED_POST } from '@/test-support/served-comments-page';
 
@@ -56,14 +56,14 @@ const COMMENTS: Read = { kind: 'list', options: (deps) => commentsInfiniteOption
 /** Le temps réel quand la lecture part : tenu, en train de se prouver après un sommeil, coupé, ou jamais encore accepté. Absent : aucune connexion n'existe. */
 type Realtime = 'tenu' | 'en preuve' | 'coupé' | 'jamais accepté';
 
-async function reading(read: Read, answers: readonly (() => Response)[], cache: { readonly held?: unknown; readonly realtime?: Realtime } = {}) {
+async function reading(read: Read, answers: readonly (() => Response)[], cache: { readonly held?: unknown; readonly heldSince?: number; readonly realtime?: Realtime } = {}) {
   const asked: string[] = [];
   const answerAt = (index: number) => answers[Math.min(index, answers.length - 1)] ?? draining;
   const fetchImpl = async (input: RequestInfo | URL): Promise<Response> => answerAt(asked.push(String(input)) - 1)();
   const transport = createHttpTransport({ base: 'https://gate.test', fetchImpl: fetchImpl as typeof fetch, timeoutMs: 0 });
   const queryClient = createAppQueryClient({ storage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined }, buster: 'b' });
   const options = read.options({ source: 'gateway', transport });
-  if (cache.held !== undefined) queryClient.setQueryData(options.queryKey, cache.held, { updatedAt: 1 });
+  if (cache.held !== undefined) queryClient.setQueryData(options.queryKey, cache.held, { updatedAt: cache.heldSince ?? 1 });
   const net = cache.realtime === undefined ? undefined : openHeldConnection(queryClient);
   if (net !== undefined) undo.push(() => net.connection.destroy());
   if (net !== undefined && cache.realtime !== 'jamais accepté') net.authenticate();
@@ -190,11 +190,13 @@ describe('un écran déjà rempli, passerelle absente (#26657)', () => {
     expect((await reading(LIST, [draining], { held: heldList, realtime: 'tenu' })).asked).toHaveLength(4);
   });
 
-  test('au réveil, une connexion qui prouve qu’elle vit relit ce qui n’a pas été rejoué', async () => {
-    const { asked, proves } = await reading(LIST, [draining, servedList], { held: heldList, realtime: 'en preuve' });
-    expect(asked).toHaveLength(1);
-    await proves();
-    expect(asked).toHaveLength(2);
+  test('au réveil, une connexion qui prouve qu’elle vit relit ce qui n’a pas été rejoué, même gardé depuis une minute', async () => {
+    for (const heldSince of [1, Date.now() - 60_000]) {
+      const { asked, proves } = await reading(LIST, [draining, servedList], { held: heldList, heldSince, realtime: 'en preuve' });
+      expect(asked).toHaveLength(1);
+      await proves();
+      expect(asked).toHaveLength(2);
+    }
   });
 
   test('connexion jamais encore acceptée : la liste attend la première, qui la relit', async () => {
@@ -218,6 +220,59 @@ describe('un écran déjà rempli, passerelle absente (#26657)', () => {
 
   test('sans aucune connexion, personne ne relira : la liste garde ses rejeux', async () => {
     expect((await reading(LIST, [draining], { held: heldList })).asked).toHaveLength(4);
+  });
+});
+
+/**
+ * **UNE PAGE DEMANDÉE AU DÉFILEMENT GARDE SES REJEUX** (#26657) — la reconnexion
+ * relit les pages déjà là, jamais celle qu'on n'a pas encore : ne pas la rejouer
+ * montrait « Réessayer » au premier refus, devant quelqu'un qui attend.
+ */
+describe('la page suivante, demandée passerelle absente (#26657)', () => {
+  const held = { pages: [{ ...listPage([row({ id: 'c-a', title: 'Avant' })]), cursorPagination: { limit: 30, hasMore: true, nextCursor: 'c-a' } }], pageParams: [undefined] };
+  const served = (id: string, title: string, nextCursor: string | null) =>
+    signed(200, { success: true, data: [row({ id, title })], pagination: { limit: 30, offset: 0, total: 2, hasMore: false }, cursorPagination: { limit: 30, hasMore: nextCursor !== null, nextCursor } });
+  const olderPage = served('c-b', 'Plus ancienne', null);
+
+  async function scrolling(answer: (path: string, index: number, net: HeldConnection) => Response, realtime: 'coupé' | 'jamais accepté') {
+    const asked: string[] = [];
+    const queryClient = createAppQueryClient({ storage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined }, buster: 'b' });
+    const net = openHeldConnection(queryClient);
+    if (realtime === 'coupé') {
+      net.authenticate();
+      net.drop();
+    }
+    const fetchImpl = async (input: RequestInfo | URL): Promise<Response> => answer(String(input), asked.push(String(input)) - 1, net);
+    const transport = createHttpTransport({ base: 'https://gate.test', fetchImpl: fetchImpl as typeof fetch, timeoutMs: 0 });
+    queryClient.setQueryData(CONVERSATIONS_QUERY_KEY, held);
+    const observer = new InfiniteQueryObserver(queryClient, conversationsInfiniteOptions({ source: 'gateway', transport }));
+    const { recoils, restore } = watchRecoils();
+    undo.push(() => net.connection.destroy(), restore, () => queryClient.clear(), observer.subscribe(() => undefined));
+    await observer.fetchNextPage();
+    await settle(queryClient);
+    const titles = queryClient.getQueryData<ConversationsInfiniteData>(CONVERSATIONS_QUERY_KEY)?.pages.map((page) => page.conversations[0]?.title);
+    return { asked, recoils: recoils.map((ms) => ms / 1000), titles, result: observer.getCurrentResult() };
+  }
+
+  test('temps réel coupé : elle se rejoue à 5 puis 10 secondes, et s’affiche au retour', async () => {
+    for (const realtime of ['coupé', 'jamais accepté'] as const) {
+      const { asked, recoils, titles, result } = await scrolling((_path, index) => (index < 2 ? draining() : olderPage()), realtime);
+      expect(asked).toHaveLength(3);
+      expectRecoils(recoils, [5, 10]);
+      expect(titles).toEqual(['Avant', 'Plus ancienne']);
+      expect(result.isFetchNextPageError).toBe(false);
+    }
+  });
+
+  test('la connexion s’ouvre pendant l’attente : ce qui est déjà à l’écran se relit quand même', async () => {
+    for (const realtime of ['coupé', 'jamais accepté'] as const) {
+      const { titles } = await scrolling((path, index, net) => {
+        if (index === 0) return draining();
+        if (index === 1) net.authenticate();
+        return path.includes('before=') ? olderPage() : served('c-a', 'Après', 'c-a')();
+      }, realtime);
+      expect(titles?.[0]).toBe('Après');
+    }
   });
 });
 

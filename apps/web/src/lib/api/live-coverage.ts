@@ -5,7 +5,7 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 import type { SocketClient } from '@/lib/net/socket';
 
 import { CONVERSATIONS_QUERY_KEY } from './conversations-reread';
-import { isListOrLiveThread } from './realtime-thread-catch-up';
+import { asksForMore, isListOrLiveThread } from './realtime-thread-catch-up';
 import { installReturnAuthority, LIVE_NET_MS, type ReturningQuery } from './return-rereads';
 
 /**
@@ -91,7 +91,7 @@ export function bindLiveCoverage(params: {
     },
     /* Le rattrapage d'`authenticated` (`socket.ts`) : la première connexion ne relit des conversations que la liste, les fiches et les fils vivants. */
     relaunches: (query) => {
-      if (status === 'live') return false;
+      if (status === 'live' || asksForMore(query)) return false;
       return authenticatedOnce ? isAmong(families, query) : isListOrLiveThread(query.queryKey) || isAmong(params.families, query);
     },
   });
