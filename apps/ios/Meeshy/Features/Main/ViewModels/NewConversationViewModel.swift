@@ -94,7 +94,7 @@ final class NewConversationViewModel: ObservableObject {
     // MARK: - Dependencies
 
     private let api: APIClientProviding
-    private let friendService: FriendServiceProviding
+    private let friendsReader: AcceptedFriendsReader
     private let currentUserIdProvider: @MainActor () -> String?
     private let platformRoleProvider: @MainActor () -> String?
     private var searchTask: Task<Void, Never>?
@@ -103,19 +103,9 @@ final class NewConversationViewModel: ObservableObject {
     /// iOS lit ET écrit le bout en bout d'un tête-à-tête : là où la règle le
     /// permet, il est choisissable dès la création.
     static let endToEndSupported = true
-    /// Taille de page des relations acceptées — même valeur que
-    /// `ContactsListViewModel`, le budget `limit` étant plafonné à 100 côté
-    /// gateway.
-    private static let friendsPageSize = 100
-    /// Borne de sécurité : au-delà, on cesse de paginer plutôt que de suivre
-    /// indéfiniment un `hasMore` qui ne retomberait jamais. Même sémantique
-    /// et même valeur que `ForwardPickerViewModel.friendsFetchCap`.
-    private static let friendsFetchCap = 500
-
     /// Reuses the same GRDB cache the Contacts directory populates
     /// (`ContactsListViewModel`) so a user who has visited Contacts sees their
-    /// list here instantly. Read-only from this VM — `ContactsListViewModel`
-    /// remains the single writer of that cache.
+    /// list here instantly. Rewritten by `AcceptedFriendsReader.shared`.
     private let contactsCacheKey = FriendshipCache.PersistenceKeys.friendsList
 
     init(
@@ -125,7 +115,7 @@ final class NewConversationViewModel: ObservableObject {
         platformRoleProvider: @MainActor @escaping () -> String? = { ConversationEncryptionActivationPolicy.currentPlatformRole() }
     ) {
         self.api = api
-        self.friendService = friendService
+        self.friendsReader = .reader(for: friendService)
         self.currentUserIdProvider = currentUserIdProvider
         self.platformRoleProvider = platformRoleProvider
     }
@@ -245,35 +235,11 @@ final class NewConversationViewModel: ObservableObject {
         await fetchContactsFromNetwork()
     }
 
-    /// Fetches accepted friends from the gateway and aggregates them through
-    /// `FriendListAggregator` (the shared "who is a contact" definition). Does
-    /// NOT write the friends cache — `ContactsListViewModel` owns that store;
-    /// this VM only reads it to avoid a two-writer race.
-    ///
-    /// Même source et même boucle que `ContactsListViewModel
-    /// .fetchFriendsFromNetwork` : `/friend-requests/received` filtre `pending`
-    /// EN DUR côté serveur, donc une relation acceptée où l'utilisateur est le
-    /// RECEVEUR n'y apparaît jamais. Les deux écrans partageant la clé de cache
-    /// `friendsList`, celui-ci lisait la liste réparée puis l'écrasait à la
-    /// revalidation avec une liste incomplète.
+    /// Mes amis acceptés, par la lecture que partagent toutes les surfaces
+    /// (`AcceptedFriendsReader`, #26653).
     private func fetchContactsFromNetwork() async {
         do {
-            var collected: [FriendRequest] = []
-            var cursor: String?
-            while collected.count < Self.friendsFetchCap {
-                let page = try await friendService.friendRequests(
-                    direction: .any, status: "accepted", q: nil, cursor: cursor, limit: Self.friendsPageSize
-                )
-                collected.append(contentsOf: page.data)
-                let more = page.pagination?.hasMore ?? (page.data.count == Self.friendsPageSize)
-                cursor = page.pagination?.nextCursor
-                if !more || page.data.isEmpty || cursor == nil { break }
-            }
-
-            let friends = FriendListAggregator.aggregate(
-                received: collected,
-                currentUserId: currentUserIdProvider() ?? ""
-            )
+            let friends = try await friendsReader.friends(currentUserId: currentUserIdProvider() ?? "")
             contacts = friends.map(SearchedUser.init(friend:))
             isLoadingContacts = false
         } catch {
