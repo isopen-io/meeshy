@@ -10,7 +10,8 @@ import type { IdentityRef, KnownPeopleStore, ObservedPerson } from './known-peop
  * endroit où le web annonce une capacité `identity-ref`, et donc le seul où il
  * reçoit des personnes réduites : `GET /conversations` (la page et le delta) et
  * `GET …/messages` (la fenêtre récente, l'historique, la fenêtre ancrée, les
- * épinglés, l'index des médias). Une capacité par surface : la passerelle ne
+ * épinglés, l'index des médias), chaque liste de publications et de
+ * commentaires (`api/feed-pages.ts`). Une capacité par surface : la passerelle ne
  * réduit que celle que l'appelant sait compléter. La page réduite est rendue
  * ENTIÈRE avant d'entrer dans le cache de requêtes : chaque surface en aval
  * (liste, fil, fiches, hôtes de « Tu es où ? », `known-people-cache.ts`) lit la
@@ -44,7 +45,7 @@ type ListRowShape = { readonly participants?: unknown; readonly lastMessage?: un
 type MessageRowShape = { readonly sender?: unknown };
 
 /** Ce qu'une surface sait de ses lignes : qui y est réduit, comment les compléter, et ce qu'elles apprennent au cache. */
-type IdentitySurface<Row> = {
+export type IdentitySurface<Row> = {
   readonly refs: (rows: readonly Row[]) => readonly IdentityRef[];
   readonly hydrated: <R extends Row>(rows: readonly R[], lookup: Pick<KnownPeopleStore, 'person'>) => HydratedRows<R>;
   readonly teaches: (rows: readonly Row[]) => readonly ObservedPerson[];

@@ -4,6 +4,7 @@ import type { ApiResult } from '@/lib/api/http';
 import type { ListHeaders } from '@/lib/api/list-identity-refs';
 import { createIdentityResolver, loadPersonIdentities } from '@/lib/api/person-identities';
 
+import { AUTHORED_SURFACES, type AuthoredSurface } from './authored-identity-refs';
 import { identityRefAnnounced } from './identity-ref-flag';
 import {
   IDENTITY_REF_HEADER_VALUE,
@@ -39,4 +40,19 @@ export function readMessagesWithIdentityRefs<Row extends { readonly sender?: unk
   read: (headers: ListHeaders) => Promise<ApiResult<readonly Row[]>>,
 ): Promise<ApiResult<readonly Row[]>> {
   return readSurfaceWithIdentityRefs(port, (announce) => read(announce ? { [CAPABILITIES_HEADER]: MESSAGES_IDENTITY_REF_CAPABILITY } : {}), { of: (rows) => rows, with: (_rows, hydrated) => hydrated }, MESSAGE_ROWS);
+}
+
+/** La lecture d'une page de publications ou de commentaires, chargée à la demande par `api/feed-pages.ts` : sous la capacité de sa surface, ou sans en-tête. */
+export function readAuthoredWithIdentityRefs<Row>(
+  port: IdentityRefPort,
+  surface: AuthoredSurface,
+  read: (capability: ListHeaders) => Promise<ApiResult<readonly Row[]>>,
+): Promise<ApiResult<readonly Row[]>> {
+  const { capability, rows } = AUTHORED_SURFACES[surface];
+  return readSurfaceWithIdentityRefs<readonly Row[], Row>(
+    port,
+    (announce) => read(announce ? { [CAPABILITIES_HEADER]: capability } : {}),
+    { of: (served) => (Array.isArray(served) ? served : []), with: (_served, completed) => completed },
+    rows,
+  );
 }

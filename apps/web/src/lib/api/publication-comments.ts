@@ -24,8 +24,8 @@ import { writeCommentsDisabled } from './comment-settings';
 import { unwrap } from './client';
 import { newClientMessageId } from './client-message-id';
 import type { DataSource } from './config';
-import type { FeedAuthor, FeedMedia } from './feed-pages';
-import type { ApiFailure, ApiResult, Credential, HttpTransport } from './http';
+import { requestComments, type FeedAuthor, type FeedMedia, type IdentityRefDeps } from './feed-pages';
+import type { ApiFailure, ApiResult, Credential } from './http';
 import type { OwnerCredential } from './owner-session';
 import type { PostMediaUploadResult } from './post-media-upload';
 import { dailyGestureLimitOf, type DailyGestureLimit } from './daily-gesture-limit';
@@ -139,7 +139,7 @@ export const COMMENTS_PAGE_SIZE = 20;
  * fil, et le fil ne relance jamais le Flux entier. */
 export const commentsQueryKey = (postId: string) => [...postQueryKey(postId), 'comments'] as const;
 
-export type CommentDeps = { readonly source: DataSource; readonly transport: HttpTransport };
+export type CommentDeps = IdentityRefDeps & { readonly source: DataSource };
 
 type RawCommentPagination = { readonly limit?: number; readonly hasMore?: boolean; readonly nextCursor?: string | null };
 
@@ -155,7 +155,7 @@ export async function loadCommentsPage(
     replies: String(REPLIES_PER_ROOT),
     ...(params.cursor !== undefined ? { cursor: params.cursor } : {}),
   });
-  const result = await params.transport.request<readonly PostComment[]>({
+  const result = await requestComments<PostComment>(params, {
     method: 'GET',
     path: `${postsEndpoints.byPostIdComments(params.postId)}?${query.toString()}`,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
@@ -695,9 +695,7 @@ export function commentsInfiniteOptions(deps: CommentDeps & { readonly postId: s
     const startedAt = Date.now();
     const { page, replies } = unwrap(
       await loadCommentsPage({
-        source: deps.source,
-        transport: deps.transport,
-        postId: deps.postId,
+        ...deps,
         ...(pageParam != null ? { cursor: pageParam } : {}),
         ...(signal !== undefined ? { signal } : {}),
       }),

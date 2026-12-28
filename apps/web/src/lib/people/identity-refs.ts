@@ -24,12 +24,13 @@ import type { IdentityRef, KnownPeopleStore, ObservedPerson } from './known-peop
  * (#26651, capacité `identity-ref-messages`), la seule personne versionnée que
  * `messages-list-query.ts` y pose. L'auteur SEUL, comme sur iOS : le reste d'un
  * message porte ce que des gens y ont écrit, et une imitation de personne
- * réduite n'y trouverait jamais d'identité.
+ * réduite n'y trouverait jamais d'identité. Les auteurs du fil et des
+ * commentaires se lisent dans `authored-identity-refs.ts`.
  */
 
-type Loose = Readonly<Record<string, unknown>>;
+export type Loose = Readonly<Record<string, unknown>>;
 
-const isRecord = (value: unknown): value is Loose => typeof value === 'object' && value !== null && !Array.isArray(value);
+export const isRecord = (value: unknown): value is Loose => typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 const ringOf = (record: Loose): ServedProfileDecorItem | null => parsePersonProfileDecor(record['profileDecor'])?.avatarRing ?? null;
 
@@ -44,6 +45,12 @@ const MAX_NODES = 40_000;
  * relus d'une page ancienne gardée par l'appareil, ils feraient oublier la
  * version connue, et chaque ouverture du fil redemanderait la personne : ce que
  * dit un auteur CÈDE à l'identité déjà connue.
+ *
+ * L'auteur d'une PUBLICATION ou d'un COMMENTAIRE est un compte, mais une liste
+ * gardée porte de même celui d'une lecture passée, sous la tête relue
+ * (`head-reread.ts`) : dans une liste il cède aussi, et c'est la page fraîche
+ * qui apprend (`authored-identity-refs.ts`). Une publication lue seule vient
+ * d'être servie : son auteur fait foi.
  */
 const isParticipant = (record: Loose): boolean => {
   const id = text(record['id']);
@@ -51,7 +58,7 @@ const isParticipant = (record: Loose): boolean => {
   return id !== null && account !== null && id !== account;
 };
 
-/** Ce que l'objet qui porte une personne dit d'elle : son contour, et si elle est (ou vient d')un auteur de message. */
+/** Ce que l'objet qui porte une personne dit d'elle : son contour, et si elle est (ou vient d')un auteur qui cède. */
 type Carrier = { readonly ring?: ServedProfileDecorItem | null; readonly author?: boolean };
 
 const NO_CARRIER: Carrier = {};
@@ -71,18 +78,18 @@ function personOf(record: Loose, carrier: Carrier): ObservedPerson | null {
     ...('avatar' in record ? { avatar: text(record['avatar']) } : {}),
     ...(ring !== undefined && (ring !== null || complete) ? { ring } : complete ? { ring: null } : {}),
     ...(complete ? { identityVersion } : {}),
-    ...(carrier.author === true && !complete ? { yields: true as const } : {}),
+    ...(carrier.author === true ? { yields: true as const } : {}),
   };
 }
 
 export function observedPeople(value: unknown): readonly ObservedPerson[] {
   const found: ObservedPerson[] = [];
   let budget = MAX_NODES;
-  const visit = (node: unknown, depth: number, carrier: Carrier): void => {
+  const visit = (node: unknown, depth: number, carrier: Carrier, listed: boolean): void => {
     if (depth > MAX_DEPTH || budget <= 0) return;
     budget -= 1;
     if (Array.isArray(node)) {
-      node.forEach((child) => visit(child, depth + 1, NO_CARRIER));
+      node.forEach((child) => visit(child, depth + 1, NO_CARRIER, true));
       return;
     }
     if (!isRecord(node)) return;
@@ -90,23 +97,24 @@ export function observedPeople(value: unknown): readonly ObservedPerson[] {
     if (person !== null) found.push(person);
     const carrierOf = (key: string, child: unknown): Carrier => {
       if (key === 'user') return { ...(isRecord(child) && 'profileDecor' in node ? { ring: ringOf(node) } : {}), author: person?.yields === true };
+      if (key === 'author') return { author: listed };
       return key === 'sender' ? { author: isRecord(child) && isParticipant(child) } : NO_CARRIER;
     };
     Object.entries(node).forEach(([key, child]) => {
-      if (typeof child === 'object' && child !== null) visit(child, depth + 1, carrierOf(key, child));
+      if (typeof child === 'object' && child !== null) visit(child, depth + 1, carrierOf(key, child), listed);
     });
   };
-  visit(value, 0, NO_CARRIER);
+  visit(value, 0, NO_CARRIER, false);
   return found;
 }
 
 type ReducedPerson = Loose & { readonly identityVersion: string };
 
-const isReduced = (value: unknown): value is ReducedPerson =>
+export const isReduced = (value: unknown): value is ReducedPerson =>
   isRecord(value) && text(value['identityVersion']) !== null && !('username' in value);
 
 /** Le COMPTE d'abord, comme `personOf` : l'`id` d'un auteur de message est celui de son participant, que `users.identities` ne connaît pas (#26643). */
-const refOf = (person: Loose, fallbackId: unknown): IdentityRef | null => {
+export const refOf = (person: Loose, fallbackId: unknown): IdentityRef | null => {
   const id = text(person['userId']) ?? text(person['id']) ?? text(fallbackId);
   const identityVersion = text(person['identityVersion']);
   return id === null || identityVersion === null ? null : { id, identityVersion };
@@ -164,19 +172,20 @@ function hydratedParticipant(participant: unknown, lookup: Lookup, unresolved: s
   };
 }
 
-/** Un nom absent tel que la passerelle le sert à un auteur entier (`userMinimalSchema.displayName` n'est pas nullable) : l'écran teste la chaîne vide. */
-const SERVED_NAMELESS = '';
-
-function hydratedSender(sender: unknown, lookup: Lookup, unresolved: string[]): unknown {
-  if (!isReduced(sender)) return sender;
-  const ref = refOf(sender, undefined);
+/** Une personne réduite rendue entière ; `nameless` : ce que sa route sert pour un compte sans nom affiché. */
+export function completedPerson(person: unknown, { lookup, unresolved, nameless }: { readonly lookup: Lookup; readonly unresolved: string[]; readonly nameless: '' | null }): unknown {
+  if (!isReduced(person)) return person;
+  const ref = refOf(person, undefined);
   const entry = resolvedEntry(lookup, ref);
   if (entry === null) {
     if (ref !== null) unresolved.push(ref.id);
-    return sender;
+    return person;
   }
-  return { ...sender, username: entry.username, displayName: entry.displayName ?? SERVED_NAMELESS, avatar: entry.avatar, ...decorOf(entry.ring) };
+  return { ...person, username: entry.username, displayName: entry.displayName ?? nameless, avatar: entry.avatar, ...decorOf(entry.ring) };
 }
+
+/** Le schéma des messages ne sert pas de nom nul (`userMinimalSchema.displayName` n'est pas nullable) : l'écran teste la chaîne vide. */
+const hydratedSender = (sender: unknown, lookup: Lookup, unresolved: string[]): unknown => completedPerson(sender, { lookup, unresolved, nameless: '' });
 
 /**
  * Les lignes réduites rendues entières depuis le cache. `unresolved` nomme les

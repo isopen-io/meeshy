@@ -3,6 +3,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
 
 import { unwrap } from './client';
+import { requestComments } from './feed-pages';
 import type { ApiResult } from './http';
 import { postQueryKey } from './publication-detail';
 import type {
@@ -63,7 +64,7 @@ export async function loadRepliesPage(
     limit: String(REPLIES_PAGE_SIZE),
     ...(params.cursor !== undefined ? { cursor: params.cursor } : {}),
   });
-  const result = await params.transport.request<readonly PostComment[]>({
+  const result = await requestComments<PostComment>(params, {
     method: 'GET',
     path: `${postsEndpoints.byPostIdCommentsByCommentIdReplies(params.postId, params.parentId)}?${query.toString()}`,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
@@ -111,10 +112,7 @@ export function repliesInfiniteOptions(deps: CommentDeps & { readonly postId: st
     queryFn: async ({ pageParam, signal, client }: { readonly pageParam?: CommentPageParam; readonly signal?: AbortSignal; readonly client?: QueryClient }) => {
       const page = unwrap(
         await loadRepliesPage({
-          source: deps.source,
-          transport: deps.transport,
-          postId: deps.postId,
-          parentId: deps.parentId,
+          ...deps,
           ...(pageParam != null ? { cursor: pageParam } : {}),
           ...(signal !== undefined ? { signal } : {}),
         }),

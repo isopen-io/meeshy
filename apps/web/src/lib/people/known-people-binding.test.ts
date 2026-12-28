@@ -27,6 +27,22 @@ describe('le cache de personnes suit le compte et le cache de requêtes (#23240)
     expect(people.person(ADA)?.displayName).toBe('Ada');
   });
 
+  test('une publication lue seule fait foi de son auteur ; dans une liste, une ligne gardée d’avant cède (#26651)', async () => {
+    const people = createKnownPeopleStore();
+    const queryClient = new QueryClient();
+    bindKnownPeople({ store: people, records: memoryKnownPeopleRecords(), accounts: source(accounts('me')), queryClient, saveDelayMs: 0 });
+    const publication = (displayName: string, identityVersion: string) => ({ id: 'p', author: { id: ADA, username: 'ada', displayName, avatar: null, identityVersion } });
+    people.remember([{ id: ADA, username: 'ada', displayName: 'Ada', identityVersion: 'v1' }]);
+
+    await queryClient.fetchQuery({ queryKey: ['post', 'p'], queryFn: async () => publication('Ada King', 'v2') });
+    await flush();
+    expect(people.person(ADA)).toMatchObject({ displayName: 'Ada King', identityVersion: 'v2' });
+
+    await queryClient.fetchQuery({ queryKey: ['posts'], queryFn: async () => ({ pages: [{ posts: [publication('Ada', 'v1')] }] }) });
+    await flush();
+    expect(people.person(ADA)).toMatchObject({ displayName: 'Ada King', identityVersion: 'v2' });
+  });
+
   test('persisté par compte : un autre compte ne relit pas les personnes du premier, le premier les retrouve', async () => {
     const records = memoryKnownPeopleRecords();
     const session = accounts('me');
