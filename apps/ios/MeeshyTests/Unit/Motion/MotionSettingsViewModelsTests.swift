@@ -72,6 +72,26 @@ final class MotionSettingsViewModelsTests: XCTestCase {
         XCTAssertTrue(sut.canShare)
     }
 
+    /// La rangée demande son réglage avec les autres de la fiche (#26646) : attendre d'abord la coupure globale la laisserait
+    /// partir seule, dans une requête de plus.
+    func test_person_load_asksItsSettingWhileTheGlobalSwitchIsStillRead() async {
+        let service = MockMotionService()
+        let sut = ProfileMotionViewModel(userId: "peer", service: service, sharing: sharing(nil))
+        let askedMeanwhile = Locked(0)
+        service.emitterSettingsHook = { [unowned service] in
+            let deadline = Date().addingTimeInterval(5)
+            while service.personSettingsCallCount == 0, Date() < deadline { await Task.yield() }
+            askedMeanwhile.mutate { $0 = service.personSettingsCallCount }
+        }
+
+        await sut.load()
+
+        XCTAssertEqual(askedMeanwhile.read { $0 }, 1)
+        XCTAssertEqual(service.personSettingsCallCount, 1)
+        XCTAssertTrue(sut.canShare)
+        XCTAssertEqual(sut.settings?.isShared, false)
+    }
+
     func test_person_setShared_opensIt_andTheDeviceStartsCounting() async {
         let service = MockMotionService()
         let store = sharing(true)

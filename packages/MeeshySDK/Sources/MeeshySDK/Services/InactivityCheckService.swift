@@ -18,13 +18,17 @@ public protocol InactivityCheckServiceProviding: Sendable {
 }
 
 public final class InactivityCheckService: InactivityCheckServiceProviding, Sendable {
-    public static let shared = InactivityCheckService(deviceSettings: DeviceSettingsReader.shared)
+    public static let shared = InactivityCheckService(deviceSettings: DeviceSettingsReader.shared, personReader: PersonSettingsReader.shared)
     private let api: APIClientProviding
     let deviceSettings: DeviceSettingsReader
+    let personReader: PersonSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil) {
+    init(
+        api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil, personReader: PersonSettingsReader? = nil
+    ) {
         self.api = api
         self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
+        self.personReader = personReader ?? PersonSettingsReader(api: api)
     }
 
     public func snapshot() async throws -> [InactivityAlertState] {
@@ -46,10 +50,7 @@ public final class InactivityCheckService: InactivityCheckServiceProviding, Send
     }
 
     public func personSettings(userId: String) async throws -> InactivityPersonSettings {
-        let response: APIResponse<InactivityPersonSettings> = try await api.request(
-            RelationsEndpoint.byUserIdInactivitySettings(userId: userId), method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await personReader.read(.inactivity, of: userId) { $0.inactivity }
     }
 
     public func updatePersonSettings(userId: String, isShared: Bool) async throws -> InactivityPersonSettings {

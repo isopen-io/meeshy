@@ -269,6 +269,7 @@ final class ProfileCircleViewModel: ObservableObject {
             self.hasReadRelation = true
         }
         let revalidation = await loader.load(fetch: fetch, setLoadState: { _ in }, apply: apply)
+        async let lockAtOpening = loadBloodLock()
         let cached = await cachedReceived()
         paintProposal(from: cached)
         await revalidation?.value
@@ -277,13 +278,18 @@ final class ProfileCircleViewModel: ObservableObject {
         let served = await requests
         applyPendingRequest(served, since: edits)
         paintProposal(from: served ?? cached)
-        await loadBloodLock()
+        if await !lockAtOpening { _ = await loadBloodLock() }
     }
 
-    /// Le verrou n'existe qu'au Sang : sous lui, aucune lecture de plus.
-    private func loadBloodLock() async {
-        guard effectiveToolLevel >= .blood else { return }
-        bloodLock = await locks.refresh(userId)
+    /// Le verrou n'existe qu'au Sang : sous lui, aucune lecture de plus. D'un Sang déjà connu il se lit dès l'ouverture, avec
+    /// les réglages de sa fiche (#26646). Faux quand rien n'est appris : pas un Sang, ou un geste l'a déplacé entre-temps.
+    private func loadBloodLock() async -> Bool {
+        guard effectiveToolLevel >= .blood else { return false }
+        let edits = linkEdits
+        let served = await locks.refresh(userId)
+        guard servedLinkMayApply(since: edits) else { return false }
+        bloodLock = served
+        return true
     }
 
     /// Faux dès qu'un geste local a touché le lien depuis le début de la lecture, ou en touche un maintenant.
@@ -508,6 +514,7 @@ final class ProfileCircleViewModel: ObservableObject {
             link = current
             toolLevel = toolBefore
             pendingLevel = pendingBefore
+            bloodLock = locks.lock(for: userId)
             notice = String(localized: "circles.notice.lowerFailed", defaultValue: "La modification n'a pas pu être enregistrée.", bundle: .main)
             HapticFeedback.error()
             return false

@@ -146,9 +146,11 @@ final class ProfileSleepViewModel: ObservableObject {
     /// L'interrupteur ne s'ouvre que derrière l'accord global.
     var canShare: Bool { isGloballyConsented }
 
+    /// Le réglage se demande AVEC ceux des autres rangées de la fiche (#26646), sans attendre d'abord l'accord global.
     func load() async {
+        async let person = try? service.personSettings(userId: userId)
         await consent.loadIfUnknown(from: service)
-        guard let served = try? await service.personSettings(userId: userId) else { return }
+        guard let served = await person else { return }
         settings = served
     }
 

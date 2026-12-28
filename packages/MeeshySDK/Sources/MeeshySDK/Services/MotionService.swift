@@ -21,13 +21,17 @@ public protocol MotionServiceProviding: Sendable {
 }
 
 public final class MotionService: MotionServiceProviding, Sendable {
-    public static let shared = MotionService(deviceSettings: DeviceSettingsReader.shared)
+    public static let shared = MotionService(deviceSettings: DeviceSettingsReader.shared, personReader: PersonSettingsReader.shared)
     private let api: APIClientProviding
     let deviceSettings: DeviceSettingsReader
+    let personReader: PersonSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil) {
+    init(
+        api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil, personReader: PersonSettingsReader? = nil
+    ) {
         self.api = api
         self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
+        self.personReader = personReader ?? PersonSettingsReader(api: api)
     }
 
     public func report(_ report: MotionReport) async -> MotionReportOutcome {
@@ -60,10 +64,7 @@ public final class MotionService: MotionServiceProviding, Sendable {
     }
 
     public func personSettings(userId: String) async throws -> MotionPersonSettings {
-        let response: APIResponse<MotionPersonSettings> = try await api.request(
-            RelationsEndpoint.byUserIdMotionSettings(userId: userId), method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await personReader.read(.motion, of: userId) { $0.motion }
     }
 
     public func updatePersonSettings(userId: String, isShared: Bool) async throws -> MotionPersonSettings {

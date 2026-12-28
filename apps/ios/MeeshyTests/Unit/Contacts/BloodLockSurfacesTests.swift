@@ -9,8 +9,18 @@ final class BloodLockSurfacesTests: XCTestCase {
 
     private final class StubLocks: BloodLockProviding {
         var served: [String: RelationBloodLock] = [:]
+        private(set) var refreshes = 0
+        /// Joué UNE fois PENDANT une lecture, après que la réponse est fixée : le témoin y fait un geste local.
+        var refreshHook: (@MainActor () async -> Void)?
         func lock(for userId: String) -> RelationBloodLock { served[userId.lowercased()] ?? .open }
-        func refresh(_ userId: String) async -> RelationBloodLock { lock(for: userId) }
+        func refresh(_ userId: String) async -> RelationBloodLock {
+            refreshes += 1
+            let answer = lock(for: userId)
+            let hook = refreshHook
+            refreshHook = nil
+            await hook?()
+            return answer
+        }
         func record(_ lock: RelationBloodLock, for userId: String) { served[userId.lowercased()] = lock }
     }
 
@@ -45,12 +55,17 @@ final class BloodLockSurfacesTests: XCTestCase {
         XCTAssertTrue(sut.canAsk("bob"))
     }
 
+    private let bloodLink = RelationLink(userId: "a", effectiveLevel: .blood, grantedByMe: .blood)
+
+    private func unloadedProfile(locks: BloodLockProviding, relations: MockRelationsService) -> ProfileCircleViewModel {
+        relations.linksResult = .success([bloodLink])
+        return ProfileCircleViewModel(userId: "a", relations: relations, friendService: MockFriendService(),
+                                      offlineQueue: MockOfflineQueue(), networkMonitor: FakeNetworkMonitor(isOnline: true),
+                                      forgetFriendship: { _ in }, locks: locks)
+    }
+
     private func profile(locks: BloodLockProviding) async -> ProfileCircleViewModel {
-        let relations = MockRelationsService()
-        relations.linksResult = .success([RelationLink(userId: "a", effectiveLevel: .blood, grantedByMe: .blood)])
-        let sut = ProfileCircleViewModel(userId: "a", relations: relations, friendService: MockFriendService(),
-                                         offlineQueue: MockOfflineQueue(), networkMonitor: FakeNetworkMonitor(isOnline: true),
-                                         forgetFriendship: { _ in }, locks: locks)
+        let sut = unloadedProfile(locks: locks, relations: MockRelationsService())
         await sut.load()
         return sut
     }
@@ -81,6 +96,62 @@ final class BloodLockSurfacesTests: XCTestCase {
         let sut = await profile(locks: locks)
 
         XCTAssertTrue(sut.offersSharedLocation)
+    }
+
+    /// D'un Sang déjà connu, le verrou se demande avec les réglages de sa fiche (#26646), sans attendre le détail du lien :
+    /// une requête pour tous. Il ne se relit pas ensuite.
+    func test_load_aBloodKnownFromTheCache_readsItsLockAtTheOpening_onlyOnce() async throws {
+        try await CacheCoordinator.shared.relationLinks.saveAsStale([bloodLink], for: CirclesViewModel.cacheKey)
+        let locks = StubLocks()
+        locks.served["a"] = full
+        let relations = MockRelationsService()
+        let readBeforeTheDetail = Locked(0)
+        relations.linkHook = {
+            let deadline = Date().addingTimeInterval(5)
+            while await locks.refreshes == 0, Date() < deadline { await Task.yield() }
+            let reads = await locks.refreshes
+            readBeforeTheDetail.mutate { $0 = reads }
+        }
+        let sut = unloadedProfile(locks: locks, relations: relations)
+
+        await sut.load()
+
+        XCTAssertEqual(readBeforeTheDetail.read { $0 }, 1)
+        XCTAssertEqual(locks.refreshes, 1)
+        XCTAssertFalse(sut.offersSharedLocation)
+        await CacheCoordinator.shared.relationLinks.invalidate(for: CirclesViewModel.cacheKey)
+    }
+
+    /// Le verrou lu avant une baisse ne ferme pas la fiche du Proche qu'elle vient de poser.
+    func test_load_aLockReadBeforeALowering_doesNotCloseTheLoweredProfile() async throws {
+        try await CacheCoordinator.shared.relationLinks.saveAsStale([bloodLink], for: CirclesViewModel.cacheKey)
+        let locks = StubLocks()
+        locks.served["a"] = full
+        let sut = unloadedProfile(locks: locks, relations: MockRelationsService())
+        locks.refreshHook = { _ = await sut.lower() }
+
+        await sut.load()
+
+        XCTAssertEqual(sut.shownLevel, .close)
+        XCTAssertTrue(sut.offersSharedLocation)
+        await CacheCoordinator.shared.relationLinks.invalidate(for: CirclesViewModel.cacheKey)
+    }
+
+    /// Une baisse que le serveur refuse rend le Sang tel que le serveur l'a dit, verrou compris.
+    func test_lower_refusedWhileTheLockIsRead_keepsTheServedLock() async throws {
+        try await CacheCoordinator.shared.relationLinks.saveAsStale([bloodLink], for: CirclesViewModel.cacheKey)
+        let locks = StubLocks()
+        locks.served["a"] = full
+        let relations = MockRelationsService()
+        relations.lowerResult = .failure(URLError(.notConnectedToInternet))
+        let sut = unloadedProfile(locks: locks, relations: relations)
+        locks.refreshHook = { _ = await sut.lower() }
+
+        await sut.load()
+
+        XCTAssertEqual(sut.shownLevel, .blood)
+        XCTAssertFalse(sut.offersSharedLocation)
+        await CacheCoordinator.shared.relationLinks.invalidate(for: CirclesViewModel.cacheKey)
     }
 
     func test_reception_blockedByTheLock_rollsBackWithoutARawError() async {
