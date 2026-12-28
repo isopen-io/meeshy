@@ -329,13 +329,13 @@ describe('ReactionHandler', () => {
     });
 
     it('returns schema error when validation fails', async () => {
-      (validateSocketEvent as jest.Mock<any>).mockReturnValueOnce({ success: false, error: 'emoji required' });
+      (validateSocketEvent as jest.Mock<any>).mockReturnValueOnce({ success: false, error: 'emoji required', code: 'VALIDATION_ERROR' });
       const { handler } = buildHandler();
       const callback = jest.fn<any>();
 
       await handler.handleReactionRemove(makeSocket(), { messageId: MESSAGE_ID, emoji: '' }, callback);
 
-      expect(callback).toHaveBeenCalledWith({ success: false, error: 'emoji required' });
+      expect(callback).toHaveBeenCalledWith({ success: false, error: 'emoji required', code: 'VALIDATION_ERROR' });
     });
 
     it('returns error when participant cannot be resolved (optimistic messageId)', async () => {

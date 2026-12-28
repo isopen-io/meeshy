@@ -528,6 +528,8 @@ export interface MessageSendWithAttachmentsData {
 export interface MessageEditData {
   readonly messageId: string;
   readonly content: string;
+  /** Language of the edited text (#26658). Absent: the stored one is kept. */
+  readonly originalLanguage?: string;
 }
 
 /**
