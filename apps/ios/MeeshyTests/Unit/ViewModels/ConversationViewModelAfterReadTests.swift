@@ -98,7 +98,7 @@ final class ConversationViewModelAfterReadTests: XCTestCase {
             .deletingLastPathComponent().appendingPathComponent("Meeshy/Features/Main")
         let hosts = ["Views/ThemedMessageBubble.swift", "../Focal/Row/FocalRow.swift", "../River/View/RiverBubbleView.swift"]
         for host in hosts {
-            let source = try String(contentsOf: root.appendingPathComponent(host), encoding: .utf8)
+            let source = try AppSourceGuard.slimmedText(at: root.appendingPathComponent(host))
             XCTAssertTrue(source.contains(".afterReadWatermark(content.protection.isAfterRead"), host)
         }
         let summary = try String(contentsOf: root.appendingPathComponent("../Focal/Summary/SummaryProtectionsView.swift"), encoding: .utf8)

@@ -27,7 +27,7 @@ final class ScrollPillStateTests: XCTestCase {
             .deletingLastPathComponent()   // .../MeeshyTests
             .deletingLastPathComponent()   // .../apps/ios
             .appendingPathComponent(relativePath)
-        return try String(contentsOf: url, encoding: .utf8)
+        return try AppSourceGuard.slimmedText(at: url)
     }
 
     /// L'UNITÉ de la liste (`ConversationListView.swift` + `ConversationListView+*.swift`) : le rail de

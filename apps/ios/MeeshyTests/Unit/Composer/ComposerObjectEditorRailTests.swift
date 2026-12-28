@@ -83,13 +83,13 @@ final class ComposerObjectEditorRailTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Meeshy/Features/Composer/ComposerObjectEditorView.swift")
-        let source = try String(contentsOf: url, encoding: .utf8)
+        let source = try AppSourceGuard.slimmedText(at: url)
         XCTAssertTrue(
-            source.contains("@State private var selectedTool: ComposerObjectEditorSection ="),
+            source.contains("@State var selectedTool: ComposerObjectEditorSection ="),
             "la sélection du rail doit être NON optionnelle — un `ComposerObjectEditorSection?` "
             + "rendrait le bas vide représentable, et le vide est le défaut que cet écran ferme")
         XCTAssertFalse(
-            source.contains("@State private var selectedTool: ComposerObjectEditorSection?"),
+            source.contains("var selectedTool: ComposerObjectEditorSection?"),
             "un point d'interrogation ici rouvre exactement le défaut du dépliant")
     }
 

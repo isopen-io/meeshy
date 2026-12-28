@@ -7,7 +7,7 @@ final class RouterHashtagResultsGuardTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent(path)
-        let raw = try String(contentsOf: url, encoding: .utf8)
+        let raw = try AppSourceGuard.slimmedText(at: url)
         return raw
             .replacingOccurrences(of: #"//[^\n]*"#, with: "", options: .regularExpression)
             .replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)

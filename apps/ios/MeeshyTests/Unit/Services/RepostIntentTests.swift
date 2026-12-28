@@ -697,7 +697,7 @@ final class RepostIntentTests: XCTestCase {
             throw SourceIntrouvable(nom: nomDeFichier)
         }
         for case let url as URL in enumerateur where url.lastPathComponent == nomDeFichier {
-            return try String(contentsOf: url, encoding: .utf8)
+            return try AppSourceGuard.slimmedText(at: url)
         }
         throw SourceIntrouvable(nom: nomDeFichier)
     }

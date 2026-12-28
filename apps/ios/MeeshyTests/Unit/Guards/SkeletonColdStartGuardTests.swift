@@ -172,7 +172,7 @@ final class SkeletonColdStartGuardTests: XCTestCase {
     }
 
     private func text(atRelativePath path: String) throws -> String {
-        try String(contentsOf: iosRoot.appendingPathComponent("Meeshy/\(path)"), encoding: .utf8)
+        try AppSourceGuard.slimmedText(at: iosRoot.appendingPathComponent("Meeshy/\(path)"))
     }
 
     /// Toutes les sources de l'app ET du SDK concaténées : deux des cinq

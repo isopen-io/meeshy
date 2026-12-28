@@ -161,7 +161,7 @@ final class FocalAuthorAvatarTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent(relativePath)
-        let source = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.slimmedText(at: url))
         return source.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }
