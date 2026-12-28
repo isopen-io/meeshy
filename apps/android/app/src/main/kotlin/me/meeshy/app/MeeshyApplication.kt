@@ -124,12 +124,12 @@ class MeeshyApplication : Application(), Configuration.Provider, ImageLoaderFact
      * l'état foreground/background du process au gateway (`presence:app-state`)
      * pour qu'un device app-ouverte reçoive l'appel entrant par la socket et
      * non par un push full-screen en double. ON_START/ON_STOP du process
-     * lifecycle = transitions ; chaque (re)connexion socket re-déclare l'état
-     * courant (la donnée serveur est par-socket), et `authenticated` le redit
-     * une fois s'il est arrivé trop tôt pour être pris en compte (#26647).
+     * lifecycle = transitions ; chaque authentification de la socket re-déclare
+     * l'état courant (la donnée serveur est par-socket, #26647).
      */
     private fun installAppStatePresence() {
         val processOwner = ProcessLifecycleOwner.get()
+        presenceReporter.bind(processOwner.lifecycleScope)
         processOwner.lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
                 when (event) {
@@ -148,7 +148,6 @@ class MeeshyApplication : Application(), Configuration.Provider, ImageLoaderFact
         )
         processOwner.lifecycleScope.launch {
             socketManager.connected.collect {
-                presenceReporter.onSocketConnected()
                 // Replay de sonnerie (parité iOS/web) : une socket qui (re)naît
                 // mid-ring a manqué le call:initiated live — le gateway rejoue
                 // les appels encore sonnants (< 60 s), le client dédoublonne.
@@ -158,9 +157,6 @@ class MeeshyApplication : Application(), Configuration.Provider, ImageLoaderFact
                 // call:end est idempotent, un rejeu tardif est un no-op.
                 declinedCalls.drain().forEach { callSignalManager.emitEnd(it, reason = "rejected") }
             }
-        }
-        processOwner.lifecycleScope.launch {
-            socketManager.authenticated.collect { presenceReporter.onSocketAuthenticated() }
         }
     }
 }
