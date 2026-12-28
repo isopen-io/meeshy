@@ -12,6 +12,7 @@ public final class SharedRead<Value: Sendable>: Sendable {
 
     private struct State {
         var generation: UInt64 = 0
+        var forgets: UInt64 = 0
         var scope = ""
         var inFlight: Task<Value, Error>?
         var kept: Kept?
@@ -43,9 +44,19 @@ public final class SharedRead<Value: Sendable>: Sendable {
         }
     }
 
+    /// Comme `value`, et une réponse partie avant un `forget()` ne se rend pas : la lecture repart, une fois. Un autre
+    /// compte arrivé entre-temps n'est pas servi à celui qui attendait.
+    public func current(scope: String = "", fetch: @escaping @Sendable () async throws -> Value) async throws -> Value {
+        let before = state.mutateUnchecked { $0.forgets }
+        let served = try await value(scope: scope, fetch: fetch)
+        let isOutdated = state.mutateUnchecked { $0.scope == scope && $0.forgets != before }
+        return isOutdated ? try await value(scope: scope, fetch: fetch) : served
+    }
+
     public func forget() {
         state.mutateUnchecked { state in
             state.generation &+= 1
+            state.forgets &+= 1
             state.inFlight = nil
             state.kept = nil
         }

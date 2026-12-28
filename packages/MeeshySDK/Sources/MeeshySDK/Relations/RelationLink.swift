@@ -144,6 +144,24 @@ public struct RelationLink: Codable, CacheIdentifiable, Identifiable, Sendable, 
         )
     }
 
+    /// Le lien après une baisse faite sur un autre de mes appareils (`relation:level-lowered`) : les deux niveaux servis sont
+    /// recopiés, l'éligibilité valait pour l'ancien. Un outil jugé AU-DESSUS du lien (l'équipe, #16623) ne dépend pas de
+    /// lui et reste. Le même geste reçu deux fois ne change rien.
+    public func lowered(by event: RelationLevelLoweredEvent) -> RelationLink {
+        guard effectiveLevel != event.effectiveLevel || grantedByMe != event.grantedByMe else { return self }
+        return RelationLink(
+            userId: userId,
+            effectiveLevel: event.effectiveLevel,
+            grantedByMe: event.grantedByMe,
+            since: since,
+            progress: progress,
+            eligibleFor: nil,
+            raiseBlockedUntil: raiseBlockedUntil,
+            canRaise: canRaise,
+            accessLevel: accessLevel.map { $0 <= effectiveLevel ? min($0, event.effectiveLevel) : $0 }
+        )
+    }
+
     private static func instant(_ wire: String?) -> Date? {
         guard let wire else { return nil }
         return WireDate.date(from: wire)

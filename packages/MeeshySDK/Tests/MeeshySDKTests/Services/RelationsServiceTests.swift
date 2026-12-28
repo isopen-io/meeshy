@@ -57,6 +57,23 @@ final class RelationsServiceTests: XCTestCase {
         XCTAssertEqual(api.requestCount, 2)
     }
 
+    /// Un geste d'un autre appareil arrive pendant ma lecture : la réponse partie avant lui ne se rend pas.
+    func test_links_forgottenDuringTheRead_areReadAgainForTheWaitingCaller() async throws {
+        let (service, api) = makeSUT()
+        api.stubWireSequence("/relations", jsons: [
+            #"{"success":true,"data":[{"userId":"u1","effectiveLevel":"CLOSE","grantedByMe":"CLOSE"}]}"#,
+            #"{"success":true,"data":[{"userId":"u1","effectiveLevel":"FRIEND","grantedByMe":"FRIEND"}]}"#,
+        ])
+        api.beforeResponse = { _, _ in
+            if api.requestCount == 1 { service.forgetLinks() }
+        }
+
+        let served = try await service.links()
+
+        XCTAssertEqual(served.map(\.effectiveLevel), [.friend])
+        XCTAssertEqual(api.requestCount, 2)
+    }
+
     func test_links_isReadAgainAfterMyLowering() async throws {
         let (service, api) = makeSUT()
         api.stub("/relations", result: APIResponse<[RelationLink]>(success: true, data: [link("u1", .close)], error: nil))
