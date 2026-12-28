@@ -52,9 +52,7 @@ import { loadViewerViewedForPage, servedViewerViewed } from './viewerViewed';
  * `audienceList.ts`). C'est ici qu'elle se projette parce que c'est le seul
  * point où une liste connaît à la fois sa page et son lecteur ; sans lecteur,
  * elle ne part pour personne. Une lecture dont le résultat ROUTE encore une
- * diffusion ne doit donc pas passer par ici telle quelle : `getPostById` nourrit
- * la relecture d'une création (`routes/posts/core.ts`, `onDuplicate` →
- * `runPublicationEffects`), qui adresse la diffusion avec cette liste.
+ * diffusion ne doit donc pas passer par ici telle quelle.
  *
  * ## Republication simple → l'état sur l'ORIGINAL
  *

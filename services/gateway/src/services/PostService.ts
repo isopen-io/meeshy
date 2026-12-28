@@ -607,10 +607,9 @@ export class PostService {
   /// must call `recordView()` explicitly (e.g., the dedicated POST /:id/view
   /// route). Previously, every fetch silently inflated viewCount.
   ///
-  /// The result still CARRIES `visibilityUserIds` : the creation replay feeds it
-  /// to `runPublicationEffects`, which routes the broadcast and the notifications
-  /// with it. It is stripped where the post is SERVED — `servePublishedPost`
-  /// keeps it for the author only (#7407, `posts/audienceList.ts`).
+  /// `visibilityUserIds` leaves here for the AUTHOR only (`withViewerPostState`,
+  /// #7407) : a caller that routes a broadcast must not take its audience from
+  /// this result.
   async getPostById(postId: string, viewerUserId?: string) {
     const visibilityFilter = await this.buildVisibilityFilter(viewerUserId);
     // Un `select`, jamais un `include` : `postInclude` est un `PostSelect`

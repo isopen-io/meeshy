@@ -8,6 +8,7 @@ import { loadLaunchActivation } from '@/lib/activation/launch-me';
 import { conversationStore } from '@/lib/conversation-store';
 import type { SocketClient, SocketHandler } from '@/lib/net/socket';
 import { createOutboxStore } from '@/lib/send/outbox-store';
+import { stubGlobal } from '@/test-support/global-patch';
 
 import { ambientEngagementQueryOptions, ENGAGEMENT_PROGRESS_PATH } from './engagement';
 import { ENGAGEMENT_PROGRESS_FIXTURE } from './engagement-fixture';
@@ -57,14 +58,17 @@ const servedMe = (systemLanguage: string) => ({
   },
 });
 
-const realOnLine = Object.getOwnPropertyDescriptor(globalThis.navigator, 'onLine');
-const network = (onLine: boolean): void => void Object.defineProperty(globalThis.navigator, 'onLine', { configurable: true, get: () => onLine });
+let restoreOnLine = (): void => undefined;
+const network = (onLine: boolean): void => {
+  restoreOnLine();
+  restoreOnLine = stubGlobal(globalThis.navigator, 'onLine', onLine);
+};
 
 const running: (() => void)[] = [];
 afterEach(() => {
   running.splice(0).forEach((stop) => stop());
-  if (realOnLine === undefined) Reflect.deleteProperty(globalThis.navigator, 'onLine');
-  else Object.defineProperty(globalThis.navigator, 'onLine', realOnLine);
+  restoreOnLine();
+  restoreOnLine = () => undefined;
   setSystemTime();
 });
 
