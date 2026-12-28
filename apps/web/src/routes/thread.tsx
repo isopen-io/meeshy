@@ -21,7 +21,6 @@ import { ThreadWriteLock } from '@/components/thread-write-lock';
 import { ThreadComposerChrome } from '@/components/thread-composer-chrome';
 import { ThreadError, ThreadRefused, ThreadSkeleton } from '@/components/thread-states';
 import { apiConfig } from '@/lib/api/config';
-import { useSuggestedRepliesEnabledFromCache } from '@/lib/api/app-preferences-live';
 import { appearanceReadingModeOf } from '@/lib/reading-mode/appearance-reading-mode';
 import { apiDeps } from '@/lib/api/deps';
 import { useConversationsSnapshot, useSealedThread, useThreadData } from '@/lib/api/query';
@@ -333,7 +332,6 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
   useSharedTranslations({ conversationId, messages: threadData.messages, readerLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });
   const interfaceLanguage = currentInterfaceLanguage();
   const translation = useThreadTranslation({ conversationId, conversation, messages, viewerId: viewer.id ?? '', hasAccount: signedIn });
-  const suggestedRepliesEnabled = useSuggestedRepliesEnabledFromCache();
   const { placed, stickerReplyTarget } = useThreadStickerDuos({ messages, translationOf: translation.translationOf, interfaceLanguage, readerLanguage: readerLanguages[0], viewerId: viewer.id ?? '' });
   const group = conversation !== undefined && isGroup(conversation);
   /** LES TROIS QUI PARLENT LE PLUS dans ce qui est chargé (#7830) — groupe seulement. */
@@ -937,7 +935,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
         /* La barre est transparente ; sa plaque de verre ne paraît que sous une bande ou un panneau (#25712,
            `ThreadComposerChrome`). Jamais un dégradé de masquage (#6537). */
         <ThreadWriteLock conversationId={conversationId} conversation={conversation} messages={threadData.messages} viewerId={viewer.id ?? ''} title={title}>
-        <ThreadComposerChrome onFocus={chrome.onComposerFocus} onBlur={chrome.onComposerBlur} fold={{ conversationId }} suggestions={{ conversation, messages, viewer, readerLanguage: readerLanguages[0], displayLanguages, chosenOf: messageMenu.displayLanguageOf, anchorShown: chrome.nearBottom, encryptionMode: conversationEncryptionMode, enabled: suggestedRepliesEnabled }}>
+        <ThreadComposerChrome onFocus={chrome.onComposerFocus} onBlur={chrome.onComposerBlur} fold={{ conversationId }} suggestions={{ conversation, messages, viewer, readerLanguage: readerLanguages[0], displayLanguages, chosenOf: messageMenu.displayLanguageOf, anchorShown: chrome.nearBottom, encryptionMode: conversationEncryptionMode }}>
           <MessageEditDock edit={compose.edit}>
           <Composer
             onSend={sendAndReplayFlame}

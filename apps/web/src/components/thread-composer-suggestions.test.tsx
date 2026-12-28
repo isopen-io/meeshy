@@ -1,6 +1,8 @@
 import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { APP_PREFERENCES_QUERY_KEY } from '@/lib/api/me-keys';
+import { appQueryClient } from '@/lib/api/query-client';
 import type { Conversation, Message } from '@/lib/api/types';
 import type { SafeStorage } from '@/lib/storage';
 import { composerFoldMemory } from '@/lib/view/composer-fold-memory';
@@ -36,6 +38,7 @@ afterAll(async () => {
 const mounter = createActMounter();
 afterEach(() => {
   mounter.unmountAll();
+  appQueryClient.removeQueries({ queryKey: APP_PREFERENCES_QUERY_KEY });
 });
 
 const disk = (): SafeStorage => {
@@ -63,7 +66,7 @@ const incoming = {
   createdAt: new Date('2026-12-26T09:00:00Z'),
 } as unknown as Message;
 
-const source = (over: Partial<SuggestedRepliesSource> = {}): SuggestedRepliesSource => ({
+const source: Omit<SuggestedRepliesSource, 'enabled'> = {
   conversation: { id: 'c-suggest', type: 'direct', memberCount: 2 } as unknown as Conversation,
   messages: [incoming],
   viewer: { id: 'u-me', handle: 'moi' },
@@ -71,9 +74,12 @@ const source = (over: Partial<SuggestedRepliesSource> = {}): SuggestedRepliesSou
   displayLanguages: ['fr'],
   anchorShown: true,
   encryptionMode: null,
-  enabled: true,
-  ...over,
-});
+};
+
+/** Le réglage tel que le cache du compte le tient. */
+const setAccountSetting = (enabled: boolean): void => {
+  appQueryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, { suggestedRepliesEnabled: enabled });
+};
 
 const chipsOf = (host: ParentNode): HTMLButtonElement[] => [...host.querySelectorAll<HTMLButtonElement>('[data-suggested-replies] button')];
 const fieldOf = (host: ParentNode): HTMLTextAreaElement => host.querySelector<HTMLTextAreaElement>('[aria-label="Écrire un message"]')!;
@@ -82,14 +88,14 @@ const settleFully = async (): Promise<void> => {
   for (let turn = 0; turn < 4; turn += 1) await mounter.settle();
 };
 
-const screen = (onSend: () => void, enabled = true) => (
-  <ThreadComposerChrome fold={{ conversationId: 'c-suggest', memory: composerFoldMemory(disk()) }} suggestions={source({ enabled })}>
+const screen = (onSend: () => void) => (
+  <ThreadComposerChrome fold={{ conversationId: 'c-suggest', memory: composerFoldMemory(disk()) }} suggestions={source}>
     <Composer onSend={onSend} />
   </ThreadComposerChrome>
 );
 
-const mount = async (onSend: () => void, enabled = true) => {
-  const host = await mounter.mount(screen(onSend, enabled));
+const mount = async (onSend: () => void) => {
+  const host = await mounter.mount(screen(onSend));
   await settleFully();
   return host;
 };
@@ -140,26 +146,28 @@ describe('les réponses suggérées au-dessus du composer', () => {
 
 /* Les témoins comparent des COMPTES, jamais des éléments : un `toEqual([])` qui échoue sur des
    nœuds happy-dom fait imprimer leur graphe entier, et le processus meurt faute de mémoire.
-   La LECTURE du réglage dans le cache du compte (#22911) vit hors de ce dossier depuis #26795
-   (`@/lib/api/app-preferences-live.ts`, testée là) — ici, `enabled` n'est qu'un prop. */
+   Le réglage se coupe dans le cache du compte (#22911), là où l'habillage le lit : le témoin
+   dit que la rangée ouverte s'éteint, pas seulement qu'une prop se propage. */
 describe('le réglage « Réponses suggérées » du compte (#22911)', () => {
   test('coupé : aucune puce sur un champ vide', async () => {
-    const host = await mount(() => {}, false);
+    setAccountSetting(false);
+    const host = await mount(() => {});
     expect(chipsOf(host).length).toBe(0);
   });
 
   test('activé : les puces restent offertes', async () => {
-    const host = await mount(() => {}, true);
+    setAccountSetting(true);
+    const host = await mount(() => {});
     expect(chipsOf(host).length).toBeGreaterThanOrEqual(2);
   });
 
   test('coupé pendant que la conversation est ouverte : les puces disparaissent aussitôt ; rallumé, elles reviennent', async () => {
     const host = await mount(() => {});
     expect(chipsOf(host).length).toBeGreaterThanOrEqual(2);
-    await mounter.rerender(host, screen(() => {}, false));
+    act(() => setAccountSetting(false));
     await settleFully();
     expect(chipsOf(host).length).toBe(0);
-    await mounter.rerender(host, screen(() => {}, true));
+    act(() => setAccountSetting(true));
     await settleFully();
     expect(chipsOf(host).length).toBeGreaterThanOrEqual(2);
   });
