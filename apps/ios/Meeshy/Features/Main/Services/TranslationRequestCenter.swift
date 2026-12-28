@@ -70,6 +70,11 @@ final class TranslationRequestCenter: ObservableObject {
         let ledger: TranslationRequestLedger
     }
 
+    private struct Outgoing {
+        let target: TranslationRequest.Target
+        let language: String
+    }
+
     private struct WeakHost {
         weak var value: (any TranslationContentHost)?
     }
@@ -86,6 +91,9 @@ final class TranslationRequestCenter: ObservableObject {
     private var lastSync: Date?
     private let sleep: @Sendable @concurrent (Duration) async -> Bool
     private var throttled: Task<Void, Never>?
+    /// Les demandes d'un même geste, qui partent ensemble au tour suivant (#26658).
+    private var outgoing: [Outgoing] = []
+    private var departure: Task<Void, Never>?
     private var cancellables: Set<AnyCancellable> = []
 
     init(
@@ -163,7 +171,24 @@ final class TranslationRequestCenter: ObservableObject {
         guard bindAccount(), !isRunning(target, language: language) else { return }
         ledger.begin(target, language: language, place: place, engine: .meeshy, mayReachServer: true, now: now())
         save()
-        Task { await send(target, language: language) }
+        outgoing.append(Outgoing(target: target, language: language))
+        guard departure == nil else { return }
+        departure = Task {
+            let leaving = outgoing
+            outgoing = []
+            departure = nil
+            for envelope in Self.envelopes(leaving) { Task { await send(envelope.targets, language: envelope.language) } }
+        }
+    }
+
+    /// Une langue par envoi, vingt contenus au plus.
+    private static func envelopes(_ leaving: [Outgoing]) -> [(language: String, targets: [TranslationRequest.Target])] {
+        let byLanguage = Dictionary(grouping: leaving, by: \.language)
+        return byLanguage.flatMap { language, asked in
+            stride(from: 0, to: asked.count, by: TranslationRequestsService.batchLimit).map { start in
+                (language: language, targets: asked[start...].prefix(TranslationRequestsService.batchLimit).map(\.target))
+            }
+        }
     }
 
     /// L'appareil traduit ce contenu. S'il n'y arrive pas, la demande passe à Meeshy quand le contenu peut sortir.
@@ -184,26 +209,37 @@ final class TranslationRequestCenter: ObservableObject {
         }
         ledger.begin(target, language: language, place: place, engine: .meeshy, mayReachServer: true, now: now())
         save()
-        await send(target, language: language)
+        await send([target], language: language)
     }
 
     private func isRunning(_ target: TranslationRequest.Target, language: String) -> Bool {
         ledger.entries[TranslationRequestLedger.key(target, language: language)].map { !$0.request.state.isSettled } ?? false
     }
 
-    private func send(_ target: TranslationRequest.Target, language: String) async {
+    private func send(_ targets: [TranslationRequest.Target], language: String) async {
         let owner = account
+        let answers: [Result<TranslationRequest, any Error>]
         do {
-            let served = try await service.ask(target, language: language)
-            guard account == owner else { return }
-            receive(served)
+            answers = targets.count == 1
+                ? [.success(try await service.ask(targets[0], language: language))]
+                : try await service.askAll(targets, language: language)
         } catch {
-            // Sans réponse du serveur, la demande reste « à envoyer » et repart au prochain retour.
-            guard account == owner else { return }
-            if TranslationRequest.Failure.isThrottled(error) { resendAfterThrottle() }
-            guard let failure = TranslationRequest.Failure.reading(error) else { return }
-            settle(TranslationRequestLedger.key(target, language: language), failure: failure)
+            answers = targets.map { _ in .failure(error) }
         }
+        guard account == owner else { return }
+        for (target, answer) in zip(targets, answers) {
+            switch answer {
+            case .success(let served): receive(served)
+            case .failure(let error): refused(target, language: language, error)
+            }
+        }
+    }
+
+    /// Sans réponse du serveur, la demande reste « à envoyer » et repart au prochain retour.
+    private func refused(_ target: TranslationRequest.Target, language: String, _ error: any Error) {
+        if TranslationRequest.Failure.isThrottled(error) { resendAfterThrottle() }
+        guard let failure = TranslationRequest.Failure.reading(error) else { return }
+        settle(TranslationRequestLedger.key(target, language: language), failure: failure)
     }
 
     /// Un frein n'a pas d'autre déclencheur que le temps : ni le réseau ni l'app ne sont partis. Une seule attente à la
@@ -260,7 +296,8 @@ final class TranslationRequestCenter: ObservableObject {
         lastSync = now()
         let owner = account
         relaySilentDevices()
-        for entry in ledger.unsent { await send(entry.request.target, language: entry.request.targetLanguage) }
+        let waiting = ledger.unsent.map { Outgoing(target: $0.request.target, language: $0.request.targetLanguage) }
+        for envelope in Self.envelopes(waiting) { await send(envelope.targets, language: envelope.language) }
         if ledger.isWaiting, let served = try? await BackgroundCatchUp.withoutReplay({ try await service.mine() }), account == owner { served.forEach(receive) }
         guard account == owner else { return }
         ledger.expire(now: now())
@@ -310,6 +347,7 @@ final class TranslationRequestCenter: ObservableObject {
         let current = currentAccount()
         guard current != account else { return current != nil }
         account = current
+        outgoing = []
         lastSync = nil
         awaitedLanguages = [:]
         sheetContentId = nil
@@ -329,6 +367,7 @@ final class TranslationRequestCenter: ObservableObject {
         storage.removeObject(forKey: Self.storageKey)
         ledger = TranslationRequestLedger()
         account = nil
+        outgoing = []
         lastSync = nil
         awaitedLanguages = [:]
         sheetContentId = nil

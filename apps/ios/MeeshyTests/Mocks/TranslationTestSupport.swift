@@ -36,7 +36,16 @@ final class MockTranslationRequestsService: TranslationRequestsProviding, @unche
     private var _mine: [TranslationRequest] = []
     private var _answeredAt = Date(timeIntervalSince1970: 10_000)
     private var _listings = 0
+    private var _envelopes: [Int] = []
+    private var _refused: Set<String> = []
 
+    /// Le nombre de cibles de chaque envoi, seul ou groupé.
+    var envelopes: [Int] { lock.withLock { _envelopes } }
+    /// Les contenus d'un envoi groupé que le serveur dit disparus.
+    var refused: Set<String> {
+        get { lock.withLock { _refused } }
+        set { lock.withLock { _refused = newValue } }
+    }
     var listings: Int { lock.withLock { _listings } }
     var asked: [Asked] { lock.withLock { _asked } }
     var answer: Result<TranslationRequest.State, Error> {
@@ -53,8 +62,24 @@ final class MockTranslationRequestsService: TranslationRequestsProviding, @unche
         set { lock.withLock { _mine = newValue } }
     }
 
+    func askAll(_ targets: [TranslationRequest.Target], language: String) async throws -> [Result<TranslationRequest, any Error>] {
+        lock.withLock {
+            _envelopes.append(targets.count)
+            _asked += targets.map { Asked(target: $0, language: language) }
+        }
+        let state = try answer.get()
+        return targets.map {
+            refused.contains($0.id)
+                ? .failure(MeeshyError.server(statusCode: 404, message: ""))
+                : .success(.fixture($0, language: language, state: state, at: answeredAt))
+        }
+    }
+
     func ask(_ target: TranslationRequest.Target, language: String) async throws -> TranslationRequest {
-        lock.withLock { _asked.append(Asked(target: target, language: language)) }
+        lock.withLock {
+            _envelopes.append(1)
+            _asked.append(Asked(target: target, language: language))
+        }
         return .fixture(target, language: language, state: try answer.get(), at: answeredAt)
     }
 
