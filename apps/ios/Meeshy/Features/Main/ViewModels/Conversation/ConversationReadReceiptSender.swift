@@ -29,6 +29,7 @@ final class ConversationReadReceiptSender: ConversationReadReceiptSenderProvidin
     private let confirmed: any ConfirmedReadReceiptsProviding
     private let readLedger: ConversationReadLedger
     private let unreadUpdates: AnyPublisher<UnreadUpdateEvent, Never>
+    private let isOffline: () -> Bool
     private let enqueue: (String, [String]?, String?, ConsumedLanguages?) -> Void
     private var firstServedCount: AnyCancellable?
     private var silenced: Receipt?
@@ -38,6 +39,7 @@ final class ConversationReadReceiptSender: ConversationReadReceiptSenderProvidin
         confirmed: any ConfirmedReadReceiptsProviding = ConfirmedReadReceipts.shared,
         readLedger: ConversationReadLedger = .shared,
         unreadUpdates: AnyPublisher<UnreadUpdateEvent, Never> = MessageSocketManager.shared.unreadUpdated.eraseToAnyPublisher(),
+        isOffline: @escaping () -> Bool = { NetworkMonitor.shared.isOffline },
         enqueue: @escaping (String, [String]?, String?, ConsumedLanguages?) -> Void = {
             ReadReceiptOutbox.enqueue(conversationId: $0, messageIds: $1, caughtUpId: $2, languages: $3)
         }
@@ -46,6 +48,7 @@ final class ConversationReadReceiptSender: ConversationReadReceiptSenderProvidin
         self.confirmed = confirmed
         self.readLedger = readLedger
         self.unreadUpdates = unreadUpdates
+        self.isOffline = isOffline
         self.enqueue = enqueue
     }
 
@@ -93,8 +96,9 @@ final class ConversationReadReceiptSender: ConversationReadReceiptSenderProvidin
             // compte d'avant jusqu'à un `read-status:updated` serveur.
             ConversationReadSignal.markReadLocally(convId, syncEngine: syncEngine)
         }
-        // Le fil déjà lu qu'on rouvre : la passerelle a tout reçu, rien ne part (#26650).
-        guard !alreadyReceived else {
+        // Le fil déjà lu qu'on rouvre : la passerelle a tout reçu, rien ne part (#26650). Hors ligne, rien ne dit que
+        // c'est encore vrai, et la requête qui solde ses notifications vient d'échouer : l'accusé attend dans la file.
+        guard !alreadyReceived || isOffline() else {
             if firstServedCount != nil, caughtUpId != nil || silenced == nil {
                 silenced = Receipt(messageIds: messageIds, caughtUpId: caughtUpId, languages: languages)
             }

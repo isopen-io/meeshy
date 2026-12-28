@@ -20,14 +20,14 @@ final class ConversationReadReceiptSenderTests: XCTestCase {
 
     private func makeSUT(
         confirmed: ConfirmedReadReceipts? = nil, readLedger: ConversationReadLedger = ConversationReadLedger(),
-        served: PassthroughSubject<UnreadUpdateEvent, Never> = PassthroughSubject()
+        served: PassthroughSubject<UnreadUpdateEvent, Never> = PassthroughSubject(), isOffline: Bool = false
     ) throws -> (sut: ConversationReadReceiptSender, engine: MockConversationSyncEngine, outbox: OutboxSpy) {
         let engine = MockConversationSyncEngine()
         let outbox = OutboxSpy()
         let receipts = try confirmed ?? makeConfirmed()
         let sut = ConversationReadReceiptSender(
             syncEngine: engine, confirmed: receipts, readLedger: readLedger,
-            unreadUpdates: served.eraseToAnyPublisher()
+            unreadUpdates: served.eraseToAnyPublisher(), isOffline: { isOffline }
         ) { conversationId, messageIds, caughtUpId, languages in
             outbox.calls.append(Enqueued(
                 conversationId: conversationId, messageIds: messageIds, caughtUpId: caughtUpId,
@@ -90,7 +90,7 @@ final class ConversationReadReceiptSenderTests: XCTestCase {
 
     /// Un fil lu jusqu'à `m3`, dont la passerelle a accepté l'accusé.
     private func makeReadThread(
-        served: PassthroughSubject<UnreadUpdateEvent, Never> = PassthroughSubject(),
+        served: PassthroughSubject<UnreadUpdateEvent, Never> = PassthroughSubject(), isOffline: Bool = false,
         confirmed: ConfirmedReadReceipts? = nil
     ) throws -> (
         sut: ConversationReadReceiptSender, engine: MockConversationSyncEngine, outbox: OutboxSpy, readLedger: ConversationReadLedger
@@ -103,7 +103,7 @@ final class ConversationReadReceiptSenderTests: XCTestCase {
             in: "conv-1"
         )
         let (sut, engine, outbox) = try makeSUT(
-            confirmed: confirmed, readLedger: readLedger, served: served
+            confirmed: confirmed, readLedger: readLedger, served: served, isOffline: isOffline
         )
         return (sut, engine, outbox, readLedger)
     }
@@ -309,6 +309,16 @@ final class ConversationReadReceiptSenderTests: XCTestCase {
 
         confirmed.forget("conv-1")
         readLedger.apply(.snapshot(rows: [ConversationReadRow(conversationId: "conv-1", unreadCount: 0, isMuted: false)], source: .server))
+        reopen(sut)
+
+        XCTAssertEqual(outbox.calls.map(\.caughtUpId), ["m3"])
+    }
+
+    /// Fil déjà lu, notification en attente, pas de réseau : la requête qui la solderait échoue, l'accusé en file la solde
+    /// au retour.
+    func test_reopening_offline_enqueuesOnce() throws {
+        let (sut, _, outbox, _) = try makeReadThread(isOffline: true)
+
         reopen(sut)
 
         XCTAssertEqual(outbox.calls.map(\.caughtUpId), ["m3"])
