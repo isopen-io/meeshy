@@ -125,6 +125,7 @@ export async function freezeMessageStatus(
     field === 'readAt' ? normalizeLanguageCode(params.language) : undefined;
   const perMessage = field === 'readAt' ? params.messageLanguages : undefined;
   const declaresLanguage = Boolean(defaultLanguage) || Boolean(perMessage && Object.keys(perMessage).length);
+  let frozen = 0;
   try {
     const messages = await prisma.message.findMany({
       where: {
@@ -188,7 +189,7 @@ export async function freezeMessageStatus(
         ),
       })))?.count ?? missing.length,
     );
-    let frozen = created;
+    frozen = created;
 
     // Write-once: ne renseigne le champ que sur les entrées où il est encore
     // nul (ex: une entrée créée par la livraison reçoit ensuite son `readAt`).
@@ -291,7 +292,8 @@ export async function freezeMessageStatus(
       error,
     );
     // Ne jette jamais : une erreur de gel ne doit pas faire échouer le
-    // marquage du curseur. Rien n'a été figé, le compte est donc nul.
-    return 0;
+    // marquage du curseur. Ce qui était figé avant elle le reste, et se compte :
+    // un zéro dirait « rien de nouveau » et tairait l'accusé (#26650).
+    return frozen;
   }
 }

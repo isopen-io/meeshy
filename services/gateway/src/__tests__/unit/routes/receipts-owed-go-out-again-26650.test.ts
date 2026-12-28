@@ -212,6 +212,21 @@ describe('un accusé retenu ou perdu repart au lieu de rester muet (#26650)', ()
   });
 
   describe('une écriture interrompue après avoir gravé', () => {
+    it('la fin du gel tombe : la lecture gravée s’annonce quand même', async () => {
+      const { app, write, receiptsTo, readBy, disturb } = await openConversation();
+      write(1);
+      const jumpedTo = write(2);
+      disturb('messageStatusEntry', (table) => ({
+        updateMany: (args) => (args.data?.exactReadAt ? outage() : table.updateMany(args)),
+      }));
+
+      const answer = await read(app, { messageIds: [jumpedTo] });
+
+      expect(readBy(READER)).toEqual([jumpedTo]);
+      expect(answer.json().data.markedCount).toBe(1);
+      expect(receiptsTo(AUTHOR).map(({ summary }) => summary)).toEqual([expect.objectContaining({ messageId: jumpedTo, readCount: 1 })]);
+    });
+
     it('l’accusé refusé en 500 a déjà gravé : son renvoi l’annonce', async () => {
       const { app, write, receiptsTo, readBy, disturb } = await openConversation();
       const seen = write(1);
