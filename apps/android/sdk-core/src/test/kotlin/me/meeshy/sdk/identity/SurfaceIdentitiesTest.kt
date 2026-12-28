@@ -9,6 +9,7 @@ import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.MessagesApiResponse
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.identity.KnownPerson
 import me.meeshy.sdk.net.ConditionalResult
 import me.meeshy.sdk.net.MeeshyApi
@@ -138,6 +139,31 @@ class SurfaceIdentitiesTest {
             bench.store.remember(listOf(renamed, unchanged))
             assertThat(bench.messages()).isEqualTo(wholeMessages)
             assertThat(bench.gateway.announced()).containsExactly(listOf("identity-ref-messages"), emptyList<String>()).inOrder()
+        }
+    }
+
+    @Test
+    fun `quelqu'un dont l'appareil n'a qu'un ancien nom et que la reponse d'identites omet fait relire la page entiere`() {
+        val renamed = KnownPerson.of(ReducedIdentitiesGateway.AWA, "Ancien nom", "ancien", null, null, "version-d-avant")
+
+        bench(ReducedIdentitiesGateway { ids -> ReducedIdentitiesGateway.identitiesOf(ids - ReducedIdentitiesGateway.AWA) }) { bench ->
+            bench.store.remember(listOf(renamed))
+
+            assertThat(bench.messages()).isEqualTo(wholeMessages)
+            assertThat(bench.gateway.announced()).containsExactly(listOf("identity-ref-messages"), emptyList<String>()).inOrder()
+        }
+    }
+
+    @Test
+    fun `une photo et un contour retires ne reviennent pas d'une entree gardee sans version`() {
+        val ring = ServedProfileDecorItem(pack = "ember", item = "aurora")
+        val beforeVersions = KnownPerson.of(ReducedIdentitiesGateway.BOB, "Bob", "bob", "https://cdn.example/retiree.jpg", ring, null)
+
+        bench(ReducedIdentitiesGateway()) { bench ->
+            bench.store.remember(listOf(beforeVersions))
+
+            assertThat(bench.messages()).isEqualTo(wholeMessages)
+            assertThat(bench.feed().data).isEqualTo(wholeFeed.data)
         }
     }
 

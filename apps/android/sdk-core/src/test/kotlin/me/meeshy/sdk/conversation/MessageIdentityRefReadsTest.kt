@@ -83,6 +83,47 @@ class MessageIdentityRefReadsTest {
             assertThat(bench.gateway.identityLookups).isEmpty()
         }
 
+    @Test
+    fun `les messages manques pendant une absence s'ecrivent avec leurs auteurs complets`() {
+        var tens = 0
+        val gateway = ReducedIdentitiesGateway(
+            turned = { url, body -> if (url.queryParameter("after") != null) body.later(1).last() else body.later(tens) },
+        )
+        onThread(gateway) { history, bench ->
+            history.refresh(CONVERSATION)
+            tens = 2
+            history.refresh(CONVERSATION)
+
+            assertThat(history.cachedNames()).isEqualTo(NAMES + NAMES + NAMES)
+            assertThat(bench.gateway.surfaces()).isEqualTo(List(3) { listOf("identity-ref-messages") })
+            assertThat(bench.gateway.identityLookups).hasSize(1)
+        }
+    }
+
+    @Test
+    fun `redescendre d'un message ancien vers le present ecrit la suite avec ses auteurs complets`() {
+        val gateway = ReducedIdentitiesGateway(
+            turned = { url, body -> if (url.queryParameter("after") != null) body.later(1).last() else body.replaceFirst("{", "{\"hasNewer\":true,") },
+        )
+        onThread(gateway) { history, bench ->
+            history.loadAround(CONVERSATION, FIRST_MESSAGE)
+            val more = history.loadNewer(CONVERSATION)
+
+            assertThat(more).isFalse()
+            assertThat(history.cachedNames()).isEqualTo(NAMES + NAMES)
+            assertThat(bench.gateway.surfaces()).isEqualTo(List(2) { listOf("identity-ref-messages") })
+        }
+    }
+
+    private suspend fun MessageHistoryReader.cachedNames(): List<Pair<String?, String?>> =
+        recentMessages(CONVERSATION, limit = 50).map { it.message.sender?.displayName to it.message.sender?.avatar }
+
+    /** Les mêmes auteurs, [tens] fois dix minutes plus tard : d'autres messages du même fil. */
+    private fun String.later(tens: Int): String =
+        replace("507f1f77bcf86cd7994393", "507f1f77bcf86cd799439${3 + tens}").replace("T10:3", "T10:${3 + tens}")
+
+    private fun String.last(): String = replace("\"hasMore\": true", "\"hasMore\": false")
+
     private companion object {
         const val CONVERSATION = "507f1f77bcf86cd799439101"
         const val FIRST_MESSAGE = "507f1f77bcf86cd799439301"
@@ -96,5 +137,6 @@ class MessageIdentityRefReadsTest {
             Triple("507f1f77bcf86cd799439304", "Bob", null),
             Triple("507f1f77bcf86cd799439305", "Awa", AWA_PHOTO),
         )
+        val NAMES = SENDERS.map { (_, name, photo) -> name to photo }
     }
 }

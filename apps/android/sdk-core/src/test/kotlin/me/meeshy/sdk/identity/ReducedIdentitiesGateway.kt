@@ -11,6 +11,7 @@ import me.meeshy.sdk.net.InMemoryTokenStore
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.api.PersonIdentitiesApi
+import okhttp3.HttpUrl
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -19,11 +20,12 @@ import okio.ByteString.Companion.encodeUtf8
 
 /**
  * La passerelle, sur les pages qu'elle a sérialisées (`identity-ref/…`, relevées à travers `servedPeopleForSurface`) :
- * réduites quand la lecture annonce SA surface, entières sinon. [olderServer] ignore l'annonce ; [answer] répond à
- * `GET /users/identities`.
+ * réduites quand la lecture annonce SA surface, entières sinon. [olderServer] ignore l'annonce ; [turned] dit ce que la page
+ * est devenue à cette adresse (d'autres messages, d'autres curseurs) ; [answer] répond à `GET /users/identities`.
  */
 internal class ReducedIdentitiesGateway(
     private val olderServer: Boolean = false,
+    private val turned: (HttpUrl, String) -> String = { _, body -> body },
     private val answer: (List<String>) -> MockResponse = ::identitiesOf,
 ) : Dispatcher() {
 
@@ -42,7 +44,7 @@ internal class ReducedIdentitiesGateway(
         if (request.isIdentityLookup) return answer(request.askedIds())
         val (page, surface) = served(request.path())
         val reduced = !olderServer && surface.wire in request.surfaces()
-        val body = recorded("$page.${if (reduced) "reduced" else "whole"}")
+        val body = turned(requireNotNull(request.requestUrl), recorded("$page.${if (reduced) "reduced" else "whole"}"))
         val etag = "\"${body.encodeUtf8().sha256().hex()}\""
         if (request.getHeader("If-None-Match") == etag) return MockResponse().setResponseCode(304).setHeader("ETag", etag)
         return json(body).setHeader("ETag", etag)

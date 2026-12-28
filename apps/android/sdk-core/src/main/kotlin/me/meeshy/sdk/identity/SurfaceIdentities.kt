@@ -117,17 +117,16 @@ class KnownPeopleSurfaceIdentities(
     }
 
     /**
-     * Les personnes réduites, lues une fois après résolution ; `null` dès que l'une manque. Une identité d'une AUTRE version que
-     * celle servie ne vaut que si la route d'identités a répondu : après son échec, l'ancien nom resterait en cache tant que la
-     * page ne change pas (son validateur la dirait à jour), alors que la page entière sert le nouveau.
+     * Les personnes réduites, lues une fois après résolution ; `null` dès que l'une manque dans la version SERVIE (la règle du
+     * web, `resolvedEntry`). Un nom connu sous une autre version resterait en cache tant que la page ne change pas (son
+     * validateur la dirait à jour), alors que la page entière sert le bon : la route d'identités peut avoir échoué, ou avoir
+     * répondu sans cette personne, ce qui n'est pas une erreur pour elle.
      */
     private suspend fun known(refs: List<IdentityRef>): Map<String, KnownPerson>? {
         if (refs.isEmpty()) return emptyMap()
-        val resolved = resolver.resolveAll(refs)
+        resolver.resolveAll(refs)
         return refs.associate { ref ->
-            val person = store.person(ref.id)
-                ?.takeIf { it.identityVersion == ref.identityVersion || (resolved && it.identityVersion != null) }
-                ?: return null
+            val person = store.person(ref.id)?.takeIf { it.identityVersion == ref.identityVersion } ?: return null
             ref.id to person
         }
     }
