@@ -52,6 +52,17 @@ final class AcceptedFriendsReaderTests: XCTestCase {
         XCTAssertEqual(service.allFriendRequestsCallCount, 2)
     }
 
+    /// Le compte quitté pendant la lecture : ses amis n'entrent pas dans le cache que le suivant lira.
+    func test_anAccountLeftDuringTheRead_leavesNothingInTheCache() async throws {
+        let kept = Kept()
+        let reader = AcceptedFriendsReader(friendService: onePage(), save: { kept.friends.append($0) },
+                                           friendshipVersion: { kept.version }, isSignedIn: { $0 == "someoneElse" })
+
+        _ = try await reader.friends(currentUserId: "me")
+
+        XCTAssertTrue(kept.friends.isEmpty)
+    }
+
     // MARK: - La feuille « ajouter à l'appel »
 
     func test_callSheet_withAFreshCache_asksNothing() async {

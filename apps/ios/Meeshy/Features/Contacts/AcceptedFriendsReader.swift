@@ -13,7 +13,10 @@ import MeeshySDK
 final class AcceptedFriendsReader {
     nonisolated deinit {}
 
-    static let shared = AcceptedFriendsReader(friendService: FriendService.shared, save: AcceptedFriendsReader.saveCache)
+    static let shared = AcceptedFriendsReader(
+        friendService: FriendService.shared, save: AcceptedFriendsReader.saveCache,
+        isSignedIn: { AuthManager.shared.currentUser?.id == $0 }
+    )
 
     /// La limite de page de la passerelle.
     static let pageSize = 100
@@ -23,17 +26,20 @@ final class AcceptedFriendsReader {
     private let friendService: FriendServiceProviding
     private let save: @MainActor @Sendable ([FriendRequestUser]) async -> Void
     private let friendshipVersion: @MainActor () -> Int
+    private let isSignedIn: @MainActor (_ userId: String) -> Bool
     private let read = SharedRead<[FriendRequestUser]>(freshness: 0)
     private var latestScope = ""
 
     init(
         friendService: FriendServiceProviding,
         save: @escaping @MainActor @Sendable ([FriendRequestUser]) async -> Void = { _ in },
-        friendshipVersion: @escaping @MainActor () -> Int = { FriendshipCache.shared.version }
+        friendshipVersion: @escaping @MainActor () -> Int = { FriendshipCache.shared.version },
+        isSignedIn: @escaping @MainActor (_ userId: String) -> Bool = { _ in true }
     ) {
         self.friendService = friendService
         self.save = save
         self.friendshipVersion = friendshipVersion
+        self.isSignedIn = isSignedIn
     }
 
     /// Le lecteur commun pour le service de l'app ; le sien pour un autre service (un témoin), qui n'écrit nulle part.
@@ -47,14 +53,14 @@ final class AcceptedFriendsReader {
         latestScope = scope
         return try await read.value(scope: scope) { [weak self] in
             let friends = try await Self.walk(service, currentUserId: currentUserId)
-            await self?.keep(friends, scope: scope)
+            await self?.keep(friends, of: currentUserId, scope: scope)
             return friends
         }
     }
 
     /// Une réponse partie avant une amitié plus récente, ou d'un compte quitté, n'écrase pas le cache.
-    private func keep(_ friends: [FriendRequestUser], scope: String) async {
-        guard scope == latestScope else { return }
+    private func keep(_ friends: [FriendRequestUser], of userId: String, scope: String) async {
+        guard scope == latestScope, isSignedIn(userId) else { return }
         await save(friends)
     }
 
