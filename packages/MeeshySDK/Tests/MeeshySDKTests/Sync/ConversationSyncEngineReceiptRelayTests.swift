@@ -174,4 +174,39 @@ final class ConversationSyncEngineReceiptRelayTests: XCTestCase {
         XCTAssertTrue(relayed)
         await assertNextRead(of: threadId, in: sut.receipts, isConditional: false)
     }
+
+    // MARK: - En groupe : un compte ne dit pas QUI a lu
+
+    /// B a lu `m4`, puis C lit tout depuis sa liste : un seul résumé part, « `m5` lu par un ». `m4` est lu par les deux, et
+    /// les comptes, égaux, ne le disent pas.
+    func test_readStatusUpdated_groupReadingAnnouncedByItsLastMessage_makesTheNextReadStrict() async throws {
+        let sut = try await makeSUT()
+        try await sut.cache.messages.save(
+            [mine("m4", at: 4, delivered: 2, read: 1), mine("m5", at: 5, delivered: 2)], for: threadId
+        )
+
+        sut.socket.readStatusUpdated.send(read("m5", by: "u-c", members: 2, readers: 1))
+
+        let relayed = await waitUntil { await !sut.relayed.mutations.isEmpty }
+        XCTAssertTrue(relayed)
+        await assertNextRead(of: threadId, in: sut.receipts, isConditional: false)
+    }
+
+    /// Chacun annonce chaque message : rien ne manque, et le fil garde ses 304 bien que `m4` n'ait pas encore été lu par tous
+    /// quand B lit `m5`.
+    func test_readStatusUpdated_groupReadingAnnouncedMessageByMessage_keepsTheThreadRevalidable() async throws {
+        let sut = try await makeSUT()
+        try await sut.cache.messages.save(
+            [mine("m4", at: 4, delivered: 2), mine("m5", at: 5, delivered: 2)], for: threadId
+        )
+
+        sut.socket.readStatusUpdated.send(read("m4", by: "u-b", members: 2, readers: 1))
+        sut.socket.readStatusUpdated.send(read("m5", by: "u-b", members: 2, readers: 1))
+        sut.socket.readStatusUpdated.send(read("m4", by: "u-c", members: 2, readers: 2))
+        sut.socket.readStatusUpdated.send(read("m5", by: "u-c", members: 2, readers: 2))
+
+        let all = await waitUntil { await sut.relayed.mutations.count == 4 }
+        XCTAssertTrue(all)
+        await assertNextRead(of: threadId, in: sut.receipts, isConditional: true)
+    }
 }

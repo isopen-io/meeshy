@@ -28,6 +28,8 @@ public final class LiveReceiptsContinuity: Sendable {
         var heardFromOthers = 0
         /// `heard` au départ de la dernière lecture entière ; `nil` tant que le fil est à relire.
         var heardAtFullRead: Int?
+        /// La date du dernier message où les accusés de chaque pair l'ont compté.
+        var countedUpTo: [String: [ReadStatusReceipt.PeerAct: Date]] = [:]
     }
 
     private struct State {
@@ -82,6 +84,30 @@ public final class LiveReceiptsContinuity: Sendable {
         heard(in: event.conversationId, fromMe: act == nil)
         guard act != nil, event.summary.totalMembers <= 0 else { return }
         missedReceipts(in: event.conversationId)
+    }
+
+    /// L'accusé est posé sur `messages`. S'il en laisse d'autres derrière lui, le fil se relit en entier ; dans les deux cas
+    /// ce pair y est désormais compté jusqu'au message annoncé, par ses accusés ou par la relecture.
+    func placed(_ event: ReadStatusUpdateEvent, by act: ReadStatusReceipt.PeerAct?, on messages: [MeeshyMessage]) {
+        let threadId = event.conversationId
+        let peer = event.userId ?? event.participantId
+        let counted = act.flatMap { peerCountedUpTo(peer, by: $0, in: threadId) }
+        if ReadStatusReceipt.leavesOlderBehind(event.summary, by: act, peerCountedUpTo: counted, in: messages) {
+            missedReceipts(in: threadId)
+        }
+        guard let act, let reach = ReadStatusReceipt.reach(of: event.summary, in: messages) else { return }
+        state.mutate { known in
+            let latest = max(known.threads[threadId]?.countedUpTo[peer]?[act] ?? reach, reach)
+            known.threads[threadId, default: Receipts()].countedUpTo[peer, default: [:]][act] = latest
+        }
+    }
+
+    /// Qui a lu un message l'a reçu : une lecture vaut aussi réception.
+    private func peerCountedUpTo(_ peer: String, by act: ReadStatusReceipt.PeerAct, in threadId: String) -> Date? {
+        state.read { known in
+            let counted = known.threads[threadId]?.countedUpTo[peer]
+            return [counted?[.read], act == .received ? counted?[.received] : nil].compactMap { $0 }.max()
+        }
     }
 
     /// Un accusé de ce fil n'est pas arrivé en entier (`ReadStatusReceipt.leavesOlderBehind`), ou l'appareil ne tient plus

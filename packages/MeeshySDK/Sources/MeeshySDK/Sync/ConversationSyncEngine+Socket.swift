@@ -708,9 +708,7 @@ extension ConversationSyncEngine {
         liveReceipts.heard(event, by: act)
         await cache.messages.update(for: threadId) { [liveReceipts] messages in
             let updated = Self.applyReadReceipt(to: messages, summary: summary)
-            if ReadStatusReceipt.leavesOlderBehind(summary, by: act, in: updated) {
-                liveReceipts.missedReceipts(in: threadId)
-            }
+            liveReceipts.placed(event, by: act, on: updated)
             return updated
         }
         _messagesDidChange.send(threadId)

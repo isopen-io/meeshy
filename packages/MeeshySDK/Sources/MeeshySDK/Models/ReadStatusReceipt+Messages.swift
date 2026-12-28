@@ -3,7 +3,7 @@ import Foundation
 extension ReadStatusReceipt {
     /// Ce qu'un AUTRE que moi vient d'acquitter (#26651). `nil` pour mes propres accusés, dont le rejeu que la passerelle
     /// m'adresse à chaque entrée dans une salle.
-    enum PeerAct: Sendable {
+    enum PeerAct: Hashable, Sendable {
         case received
         case read
 
@@ -51,30 +51,49 @@ extension ReadStatusReceipt {
         return updated
     }
 
-    /// Ce résumé compte-t-il plus de monde que MON message d'avant (#26651) ?
+    /// Ce résumé laisse-t-il derrière lui un de MES messages dont l'accusé n'est pas arrivé (#26651) ?
     ///
     /// Un lecteur qui ne déclare pas ce qu'il a lu fait partir un seul résumé, celui du dernier message : qui a lu
     /// celui-ci a pourtant lu ceux d'avant. L'écart dit que leurs accusés ne sont pas arrivés, et que le fil se relit une
     /// fois en entier. Un message du pair compte MA lecture, que les miens ne comptent pas : d'où l'unité d'écart admise.
     ///
-    /// Celui qui acquitte, lui, a lu ou reçu au moins une fois tout ce qui précède : le dernier message peut être le sien,
-    /// que personne n'a lu, et son accusé vaut quand même pour les miens.
+    /// Un compte ne dit pas QUI a acquitté : en groupe, « lu par un » sur mes deux derniers messages peut nommer deux
+    /// personnes. Celui qui acquitte a lu ou reçu tout ce qui précède : mon message d'avant doit donc compter tout le
+    /// monde, ou ce pair (`peerCountedUpTo`, la date du dernier message où ses accusés l'ont compté).
     static func leavesOlderBehind(
-        _ summary: ReadStatusSummary, by act: PeerAct? = nil, in messages: [MeeshyMessage]
+        _ summary: ReadStatusSummary, by act: PeerAct? = nil, peerCountedUpTo: Date? = nil, in messages: [MeeshyMessage]
     ) -> Bool {
         guard summary.totalMembers > 0 else { return false }
-        let described = summary.messageId == nil
-            ? latestSettled(in: messages)
-            : messages.first { $0.id == summary.messageId }
+        let described = Self.described(by: summary, in: messages)
+        guard let mineBefore = latestMine(before: described, in: messages) else { return false }
+        let mayCountMe = described?.isMe == true ? 0 : 1
+        let isOutnumbered = mineBefore.readCount < max(summary.readCount - mayCountMe, act == .read ? 1 : 0)
+            || mineBefore.deliveredCount < max(summary.deliveredCount - mayCountMe, act == nil ? 0 : 1)
+        guard !isOutnumbered, let act else { return isOutnumbered }
+        let countsEveryone = mineBefore.deliveredCount >= summary.totalMembers
+            && (act == .received || mineBefore.readCount >= summary.totalMembers)
+        let countsThisPeer = peerCountedUpTo.map { $0 >= mineBefore.createdAt } ?? false
+        return !countsEveryone && !countsThisPeer
+    }
+
+    /// Jusqu'où va l'acte que ce résumé annonce : la date du message décrit, ou de mon dernier si l'appareil ne le tient pas.
+    static func reach(of summary: ReadStatusSummary, in messages: [MeeshyMessage]) -> Date? {
+        guard summary.totalMembers > 0 else { return nil }
+        let described = Self.described(by: summary, in: messages)
+        return (described ?? latestMine(before: nil, in: messages))?.createdAt
+    }
+
+    private static func described(by summary: ReadStatusSummary, in messages: [MeeshyMessage]) -> MeeshyMessage? {
+        guard let id = summary.messageId else { return latestSettled(in: messages) }
+        return messages.first { $0.id == id }
+    }
+
+    private static func latestMine(before described: MeeshyMessage?, in messages: [MeeshyMessage]) -> MeeshyMessage? {
         let horizon = described?.createdAt ?? .distantFuture
-        let mineBefore = messages
+        return messages
             .filter { $0.isMe && $0.deletedAt == nil && !inFlight.contains($0.deliveryStatus) }
             .filter { $0.id != described?.id && $0.createdAt <= horizon }
             .max { $0.createdAt < $1.createdAt }
-        guard let mineBefore else { return false }
-        let mayCountMe = described?.isMe == true ? 0 : 1
-        return mineBefore.readCount < max(summary.readCount - mayCountMe, act == .read ? 1 : 0)
-            || mineBefore.deliveredCount < max(summary.deliveredCount - mayCountMe, act == nil ? 0 : 1)
     }
 
     private static func latestSettled(in messages: [MeeshyMessage]) -> MeeshyMessage? {

@@ -154,6 +154,8 @@ final class ReadStatusReceiptTests: XCTestCase {
         ReadStatusSummary(totalMembers: members, deliveredCount: delivered, readCount: read, messageId: messageId)
     }
 
+    private func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
+
     private func counted(_ message: MeeshyMessage, delivered: Int, read: Int) -> MeeshyMessage {
         var next = message
         next.deliveredCount = delivered
@@ -201,9 +203,23 @@ final class ReadStatusReceiptTests: XCTestCase {
 
         XCTAssertFalse(ReadStatusReceipt.leavesOlderBehind(one, by: nil, in: unread), "ma propre lecture ne dit rien des miens")
         XCTAssertTrue(ReadStatusReceipt.leavesOlderBehind(one, by: .received, in: unread))
-        XCTAssertFalse(ReadStatusReceipt.leavesOlderBehind(one, by: .received, in: delivered))
+        XCTAssertFalse(ReadStatusReceipt.leavesOlderBehind(one, by: .received, peerCountedUpTo: at(1), in: delivered))
         XCTAssertTrue(ReadStatusReceipt.leavesOlderBehind(one, by: .read, in: delivered))
-        XCTAssertFalse(ReadStatusReceipt.leavesOlderBehind(one, by: .read, in: read))
+        XCTAssertFalse(ReadStatusReceipt.leavesOlderBehind(one, by: .read, peerCountedUpTo: at(1), in: read))
+    }
+
+    /// `m4` lu par B seul, `m5` lu par C seul : les comptes sont égaux, et C a pourtant lu `m4`. Seul son propre accusé, ou un
+    /// message qui compte tout le monde, dit que rien ne manque.
+    func test_leavesOlderBehind_equalCountsInAGroup_areAGapUntilThisPeerIsCounted() {
+        let one = summary(delivered: 2, read: 1, of: "m5", members: 2)
+        let byAnother = [counted(own("m4", at: 4), delivered: 2, read: 1), counted(own("m5", at: 5), delivered: 2, read: 1)]
+        let byAll = [counted(own("m4", at: 4), delivered: 2, read: 2), counted(own("m5", at: 5), delivered: 2, read: 1)]
+
+        XCTAssertTrue(ReadStatusReceipt.leavesOlderBehind(one, by: .read, in: byAnother))
+        XCTAssertTrue(ReadStatusReceipt.leavesOlderBehind(one, by: .read, peerCountedUpTo: at(3), in: byAnother))
+        XCTAssertFalse(ReadStatusReceipt.leavesOlderBehind(one, by: .read, peerCountedUpTo: at(4), in: byAnother))
+        XCTAssertFalse(ReadStatusReceipt.leavesOlderBehind(one, by: .read, in: byAll))
+        XCTAssertFalse(ReadStatusReceipt.leavesOlderBehind(one, by: .received, in: byAnother), "remis à tous, `m4` ne perd aucune remise")
     }
 
     func test_leavesOlderBehind_nothingToCompare_isNoGap() {
