@@ -1034,6 +1034,7 @@ extension MockPostService: AudienceEventsRecording {
             guard !cargo.events.isEmpty else { continue }
             do {
                 _ = try await recordSocialEvents(cargo.events, credential: .account)
+                cargo.settle()
             } catch {
                 cargo.takeBack()
             }
