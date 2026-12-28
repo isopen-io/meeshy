@@ -1,9 +1,10 @@
 package me.meeshy.sdk.net
 
 import okhttp3.Interceptor
-import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 
 /**
@@ -27,6 +28,14 @@ internal object KeptReads {
     }
 
     private val postReads = listOf(emptyList(), listOf("comments"))
+
+    /** Une publication à lecture comptée ou voilée ne va jamais sur le disque : son droit de lecture se dépense en ligne. */
+    fun mayRestOnDisk(body: ByteArray): Boolean = body.toString(Charsets.UTF_8).let { text -> guardedMarks.none { it.containsMatchIn(text) } }
+
+    private val guardedMarks = listOf(
+        Regex("\"referenceAccess\"\\s*:\\s*[^n\\s]"),
+        Regex("\"(copiesEphemeralSource|isViewOnce|isBlurred|isEncrypted)\"\\s*:\\s*true"),
+    )
 }
 
 /**
@@ -35,16 +44,21 @@ internal object KeptReads {
  *
  * La passerelle juge CHAQUE lecture, rien n'est donc servi plus vieux que ce qu'elle confirme. Le corps d'une identité ne
  * sert jamais à une autre : la clé porte ce qui le personnalise (jeton, session, capacités annoncées, langue), et un
- * changement de jeton vide tout. Le total gardé est borné, les plus anciens sortent d'abord ; rien ne va sur le disque.
+ * changement de jeton vide tout. Le total gardé est borné, les plus anciens sortent d'abord.
+ *
+ * Après un redémarrage, le corps se retrouve sur le [KeptReadShelf] du compte connecté (chiffré, borné, vidé avec le compte) :
+ * la première lecture repart avec son validateur au lieu de tout reprendre. Un visiteur et une publication protégée n'y vont
+ * jamais, et aucun jeton n'y est écrit.
  *
  * Les en-têtes sont ceux de la réponse NEUVE, le corps est l'ancien : l'identifiant d'une page de fil se lit donc dans
  * `X-Feed-Request-Id`, jamais dans le `meta.feedRequestId` d'un corps gardé.
  */
-internal class KeptReadInterceptor(private val capacityBytes: Int = CAPACITY_BYTES) : Interceptor {
+internal class KeptReadInterceptor(
+    private val capacityBytes: Int = CAPACITY_BYTES,
+    private val shelf: () -> KeptReadShelf = { KeptReadShelf.NONE },
+) : Interceptor {
 
-    private class Kept(val etag: String, val type: MediaType?, val body: ByteArray)
-
-    private val kept = LinkedHashMap<String, Kept>(16, 0.75f, true)
+    private val kept = LinkedHashMap<String, KeptBody>(16, 0.75f, true)
     private var identity: String? = null
     private var held = 0
 
@@ -53,22 +67,30 @@ internal class KeptReadInterceptor(private val capacityBytes: Int = CAPACITY_BYT
         if (!KeptReads.covers(request)) return chain.proceed(request)
         val reader = identityOf(request)
         val key = keyOf(request)
-        val known = lookup(reader, key)
+        val disk = if (request.header(ACCOUNT_HEADER) == null) null else shelf().reader()
+        val known = lookup(reader, key) ?: disk?.load(key)?.also { keep(reader, key, it) }
         val answer = chain.proceed(if (known == null) request else request.newBuilder().header("If-None-Match", known.etag).build())
         if (known != null && answer.code == NOT_MODIFIED) {
             answer.close()
-            return answer.newBuilder().code(OK).message("OK").body(known.body.toResponseBody(known.type)).build()
+            return answer.newBuilder().code(OK).message("OK").body(known.toResponseBody()).build()
         }
         val etag = answer.header("ETag")
         val body = answer.body
+        if (answer.code in GONE) disk?.drop(key)
         if (answer.code != OK || etag == null || body == null) return answer
-        val served = Kept(etag, body.contentType(), body.bytes())
+        val served = KeptBody(etag, body.contentType()?.toString(), body.bytes())
         keep(reader, key, served)
-        return answer.newBuilder().body(served.body.toResponseBody(served.type)).build()
+        disk?.rest(key, served)
+        return answer.newBuilder().body(served.toResponseBody()).build()
     }
 
+    private fun KeptReadShelf.Reader.rest(key: String, served: KeptBody) =
+        if (served.bytes.size <= capacityBytes / 2 && KeptReads.mayRestOnDisk(served.bytes)) save(key, served) else drop(key)
+
+    private fun KeptBody.toResponseBody(): ResponseBody = bytes.toResponseBody(type?.toMediaTypeOrNull())
+
     @Synchronized
-    private fun lookup(reader: String, key: String): Kept? {
+    private fun lookup(reader: String, key: String): KeptBody? {
         if (identity != reader) {
             kept.clear()
             held = 0
@@ -78,15 +100,15 @@ internal class KeptReadInterceptor(private val capacityBytes: Int = CAPACITY_BYT
     }
 
     @Synchronized
-    private fun keep(reader: String, key: String, served: Kept) {
+    private fun keep(reader: String, key: String, served: KeptBody) {
         if (identity != reader) return
-        kept.remove(key)?.let { held -= it.body.size }
-        if (served.body.size > capacityBytes / 2) return
+        kept.remove(key)?.let { held -= it.bytes.size }
+        if (served.bytes.size > capacityBytes / 2) return
         kept[key] = served
-        held += served.body.size
+        held += served.bytes.size
         val oldest = kept.entries.iterator()
         while (held > capacityBytes && oldest.hasNext()) {
-            held -= oldest.next().value.body.size
+            held -= oldest.next().value.bytes.size
             oldest.remove()
         }
     }
@@ -99,7 +121,10 @@ internal class KeptReadInterceptor(private val capacityBytes: Int = CAPACITY_BYT
         const val OK = 200
         const val NOT_MODIFIED = 304
         const val CAPACITY_BYTES = 1_500_000
-        val IDENTITY_HEADERS = listOf("Authorization", "X-Session-Token")
+        /** Le contenu n'existe plus, ou n'est plus servi à ce compte. */
+        val GONE = setOf(403, 404, 410)
+        const val ACCOUNT_HEADER = "Authorization"
+        val IDENTITY_HEADERS = listOf(ACCOUNT_HEADER, "X-Session-Token")
         val VARYING_HEADERS = listOf("X-Canvas-Caps", "X-Meeshy-Capabilities", "X-Device-Locale")
     }
 }
