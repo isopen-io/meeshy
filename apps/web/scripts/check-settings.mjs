@@ -188,8 +188,10 @@ try {
       await unfoldAnnex(page);
       check((await page.$('text=Cet écran arrive bientôt.')) === null, `${label} : l'écran d'attente a disparu`);
       check((await textOf(page, 'h1')) === 'Réglages', `${label} : le titre (« ${await textOf(page, 'h1')} »)`);
+      /* « Messages » (#22911) attend les réglages du compte et ses mots, chargés à la demande. */
+      await page.waitForSelector('#settings-messages');
       const sections = await page.$$eval('#contenu section h2', (els) => els.map((el) => (el.textContent ?? '').trim()));
-      const strata = ['COMPTE', 'NOTIFICATIONS', 'APPARENCE', 'MÉDIAS', "FONCTIONS DE L'INTERFACE", 'DONNÉES ET STOCKAGE', 'À PROPOS'];
+      const strata = ['COMPTE', 'NOTIFICATIONS', 'APPARENCE', 'MESSAGES', 'MÉDIAS', "FONCTIONS DE L'INTERFACE", 'DONNÉES ET STOCKAGE', 'À PROPOS'];
       check(
         JSON.stringify(sections.filter((title) => strata.includes(title))) === JSON.stringify(strata) && !sections.includes('OUTILS'),
         `${label} : les blocs d'iOS dans l'ordre des deux strates, plus d'« Outils » (${JSON.stringify(sections)})`,
@@ -200,8 +202,17 @@ try {
       });
       check(footer === '/account/deletion', `${label} : la suppression du compte est la dernière rangée (${footer})`);
       /* LES VOLETS (#21807) — l'accueil ne déroule plus les bascules de la passerelle : Confidentialité et
-         Notifications sont des rangées qui ouvrent leur volet, comme les feuilles d'iOS. */
-      check((await page.$$('[role="switch"]:not([data-setting="deviceTranslation"]):not([data-settings-auto-translation] *)')).length === 0, `${label} : l'accueil ne déroule aucune bascule de la passerelle`);
+         Notifications sont des rangées qui ouvrent leur volet, comme les feuilles d'iOS. Deux exceptions,
+         celles qu'iOS pose aussi à l'accueil : « Traduire automatiquement » (#26314) et « Réponses
+         suggérées » (#22911, bloc Messages). */
+      check(
+        (await page.$$('[role="switch"]:not([data-setting="deviceTranslation"]):not([data-settings-auto-translation] *):not([data-settings-suggested-replies] *)')).length === 0,
+        `${label} : l'accueil ne déroule aucune bascule de la passerelle`,
+      );
+      check(
+        (await page.$$('section[aria-labelledby="settings-messages"] [role="switch"][data-setting="suggestedRepliesEnabled"]')).length === 1,
+        `${label} : « Réponses suggérées » se règle dans le bloc Messages, sans déplier les annexes (#22911)`,
+      );
       check((await page.$$('[data-settings-media-download], select[data-media-download]')).length === 0, `${label} : l'accueil ne déroule pas le téléchargement auto, une rangée l'ouvre (iso SettingsLayout.media)`);
       check((await page.getAttribute('[data-settings-media]', 'href')) === '/settings?volet=medias', `${label} : « Téléchargement auto » ouvre le volet des médias`);
       check((await page.getAttribute('[data-settings-privacy]', 'href')) === '/settings?volet=confidentialite', `${label} : « Confidentialité » ouvre son volet`);

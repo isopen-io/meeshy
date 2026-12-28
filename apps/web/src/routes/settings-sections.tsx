@@ -270,6 +270,59 @@ function DeviceTranslationRow({ language, toggle }: { readonly language: Interfa
   );
 }
 
+/** « Réponses suggérées » (#22911) : l'état lu au cache du compte, et l'écriture optimiste qui le change. */
+export type SuggestedRepliesSetting = {
+  readonly enabled: boolean;
+  /** Hors ligne : le réglage appartient au compte, il attend le réseau pour s'écrire. */
+  readonly disabled: boolean;
+  readonly onToggle: (enabled: boolean) => void;
+};
+
+/* LE BLOC « MESSAGES » (#22911, D4 #22886) — miroir du bloc `messages` de `SettingsLayout.swift` :
+   UN réglage par surface, et celui des messages se trouve dans la vie de Meeshy, sans déplier le
+   pli. Ses mots voyagent avec ceux de la traduction sur l'appareil (`i18n-device-translation-catalog.ts`),
+   le catalogue d'interface étant à son plafond : tant qu'ils ne sont pas là, ou tant que les
+   réglages du compte ne sont pas lus, le bloc ne laisse aucune trace (une bascule par défaut de
+   lecture mentirait). Le nom suffit au repos ; le (i) dit en une ligne que rien ne quitte
+   l'appareil. Synchronisée par le compte, la bascule est grisée hors ligne, comme toute bascule
+   de la passerelle. */
+export function MessagesSection({ language, suggestedReplies }: { readonly language: InterfaceLanguage; readonly suggestedReplies?: SuggestedRepliesSetting }) {
+  const noteId = useId();
+  const loaded = useDeviceTranslationCatalog(language);
+  if (suggestedReplies === undefined || !loaded) return null;
+  const name = translateDeviceTranslation(language, 'settings.suggested_replies');
+  return (
+    <GroupedSection
+      id="settings-messages"
+      title={translateDeviceTranslation(language, 'settings.section.messages').toLocaleUpperCase(language)}
+      icon={SECTION_ICON({ set: 'ecran', name: 'chatText' })}
+    >
+      <div data-settings-suggested-replies className="flex items-center gap-3 px-3.5 py-2.5" style={{ minHeight: 52 }}>
+        <RowIcon tint="var(--ios-indigo-400)">
+          <IconOf icon={{ set: 'ecran', name: 'chatText' }} size={15} />
+        </RowIcon>
+        <RowText
+          label={name}
+          note={{
+            label: translateDeviceTranslation(language, 'settings.suggested_replies.question'),
+            text: translateDeviceTranslation(language, 'settings.suggested_replies.info'),
+            glyph: SETTINGS_GLYPHS.info,
+          }}
+          noteId={noteId}
+        />
+        <SettingsSwitch
+          name={name}
+          checked={suggestedReplies.enabled}
+          disabled={suggestedReplies.disabled}
+          describedBy={noteId}
+          setting="suggestedRepliesEnabled"
+          onToggle={suggestedReplies.onToggle}
+        />
+      </div>
+    </GroupedSection>
+  );
+}
+
 export { NotificationsSection, PrivacySection, type BooleanPreference, type PreferencesView } from '@/routes/settings-preference-sections';
 
 /* LE BLOC « NOTIFICATIONS » DE L'ACCUEIL (#21807) — une rangée vers le volet,

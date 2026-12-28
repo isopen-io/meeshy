@@ -7,7 +7,7 @@ import { isGroup } from '@/lib/view/conversation';
 import { chromeSuggestedReplyEngine } from './chrome-engine';
 import { createSuggestedRepliesCoordinator, type SuggestedRepliesRow } from './coordinator';
 import { unavailableSuggestedReplyEngine, type SuggestedReplyEngine } from './engine';
-import { SUGGESTED_REPLIES_ENABLED } from './setting';
+import { useSuggestedRepliesEnabled } from './setting';
 import { forgetShownProtected, shownProtectedAt, shownProtectedSnapshot, subscribeShownProtected } from './shown-protected';
 import { suggestedReplyItemsOf, suggestedReplyWitnessOf } from './thread-items';
 
@@ -90,6 +90,7 @@ export function useSuggestedReplies({
     });
   }, [conversationId, flameShown]);
   const displayedIds = displayed.conversationId === conversationId ? displayed.ids : null;
+  const enabled = useSuggestedRepliesEnabled();
 
   useEffect(() => {
     const now = Date.now();
@@ -99,14 +100,14 @@ export function useSuggestedReplies({
       witness: suggestedReplyWitnessOf({ shown: shownProtectedAt(now), displayed: displayedIds ?? new Set() }),
       now,
       readerLanguage: readerLanguage ?? null,
-      enabled: SUGGESTED_REPLIES_ENABLED,
+      enabled,
       composerEmpty,
       anchorDisplayed: anchorShown,
       readOnly: false,
       isGroup: conversation !== undefined && isGroup(conversation),
       ...(conversation === undefined ? {} : { activeMembers: conversation.memberCount }),
     });
-  }, [coordinator, conversationId, encryptionMode, items, shown, displayedIds, readerLanguage, composerEmpty, anchorShown, conversation]);
+  }, [coordinator, conversationId, encryptionMode, items, shown, displayedIds, readerLanguage, enabled, composerEmpty, anchorShown, conversation]);
 
   return useSyncExternalStore(coordinator.subscribe, coordinator.row, coordinator.row);
 }

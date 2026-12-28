@@ -3,13 +3,14 @@ import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { APP_PREFERENCES_QUERY_KEY } from '@/lib/api/app-preferences';
-import { fixtureAppPreferences } from '@/lib/api/fixtures-app-preferences';
+import { fixtureAppPreferences, fixturePatchAppPreferences } from '@/lib/api/fixtures-app-preferences';
 import { appQueryClient } from '@/lib/api/query-client';
 import { NOTIFICATIONS_PANEL, PRIVACY_PANEL, settingsPanelIn } from '@/lib/settings/panels';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, setInterfaceLanguage } from '@/lib/interface-language';
 import { isLicencesCatalogLoaded } from '@/lib/i18n-licences-catalog';
 import { isDeviceTranslationCatalogLoaded } from '@/lib/i18n-device-translation-catalog';
+import { suggestedRepliesEnabled } from '@/lib/suggested-replies/setting';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -199,6 +200,26 @@ describe('l’annonce des réglages', () => {
       expect(region?.className).toBe('sr-only');
       expect(region?.parentElement?.className).toContain('relative');
       mounter.unmountAll();
+    }
+  });
+});
+
+describe('les réponses suggérées, montées (#22911)', () => {
+  test('on les trouve sans déplier les annexes ; un toucher les coupe à l’instant, puis l’écrit au compte', async () => {
+    try {
+      at('/settings');
+      const host = await mounter.mount(screen());
+      const toggle = () => host.querySelector<HTMLElement>('[data-setting="suggestedRepliesEnabled"]');
+      await until(() => toggle() !== null && toggle()?.hasAttribute('disabled') === false);
+      expect(host.querySelector('[data-settings-annex]')?.getAttribute('aria-expanded')).toBe('false');
+      expect(toggle()?.getAttribute('aria-checked')).toBe('true');
+      await mounter.click(toggle());
+      expect(toggle()?.getAttribute('aria-checked')).toBe('false');
+      expect(suggestedRepliesEnabled()).toBe(false);
+      await until(() => fixtureAppPreferences().suggestedRepliesEnabled === false);
+      expect(toggle()?.getAttribute('aria-checked')).toBe('false');
+    } finally {
+      fixturePatchAppPreferences({ suggestedRepliesEnabled: true });
     }
   });
 });

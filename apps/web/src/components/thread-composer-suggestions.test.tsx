@@ -1,6 +1,9 @@
 import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { fixtureAppPreferences } from '@/lib/api/fixtures-app-preferences';
+import { APP_PREFERENCES_QUERY_KEY } from '@/lib/api/me-keys';
+import { appQueryClient } from '@/lib/api/query-client';
 import type { Conversation, Message } from '@/lib/api/types';
 import type { SafeStorage } from '@/lib/storage';
 import { composerFoldMemory } from '@/lib/view/composer-fold-memory';
@@ -34,7 +37,10 @@ afterAll(async () => {
 });
 
 const mounter = createActMounter();
-afterEach(() => mounter.unmountAll());
+afterEach(() => {
+  mounter.unmountAll();
+  appQueryClient.clear();
+});
 
 const disk = (): SafeStorage => {
   const map = new Map<string, string>();
@@ -129,5 +135,39 @@ describe('les réponses suggérées au-dessus du composer', () => {
     );
     await settleFully();
     expect(host.querySelector('[data-suggested-replies]')).toBeNull();
+  });
+});
+
+/* Les témoins comparent des COMPTES, jamais des éléments : un `toEqual([])` qui échoue sur des
+   nœuds happy-dom fait imprimer leur graphe entier, et le processus meurt faute de mémoire. */
+describe('le réglage « Réponses suggérées » du compte (#22911)', () => {
+  const setPreference = (enabled: boolean | undefined): void => {
+    const { suggestedRepliesEnabled: _dropped, ...rest } = fixtureAppPreferences();
+    act(() => {
+      appQueryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, enabled === undefined ? rest : { ...rest, suggestedRepliesEnabled: enabled });
+    });
+  };
+
+  test('coupé dans le cache du compte : aucune puce sur un champ vide', async () => {
+    setPreference(false);
+    const host = await mount(() => {});
+    expect(chipsOf(host).length).toBe(0);
+  });
+
+  test('absent du cache (réglage jamais lu, ou cache d’avant le réglage) : les puces restent offertes', async () => {
+    setPreference(undefined);
+    const host = await mount(() => {});
+    expect(chipsOf(host).length).toBeGreaterThanOrEqual(2);
+  });
+
+  test('coupé pendant que la conversation est ouverte : les puces disparaissent aussitôt ; rallumé, elles reviennent', async () => {
+    const host = await mount(() => {});
+    expect(chipsOf(host).length).toBeGreaterThanOrEqual(2);
+    setPreference(false);
+    await settleFully();
+    expect(chipsOf(host).length).toBe(0);
+    setPreference(true);
+    await settleFully();
+    expect(chipsOf(host).length).toBeGreaterThanOrEqual(2);
   });
 });
