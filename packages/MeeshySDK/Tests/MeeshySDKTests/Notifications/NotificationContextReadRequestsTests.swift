@@ -1,0 +1,319 @@
+import XCTest
+@testable import MeeshySDK
+
+/// #26645 — ouvrir une conversation ou un post ne dit « lu » à la passerelle que s'il reste quelque chose à lire. Ce qu'on
+/// compte ici : les POST qui partent, sur une cloche remplie par une vraie page de `GET /notifications`.
+///
+/// La décision lit le cache AVANT qu'il soit patché : le patch remis devant elle, la ligne non lue serait déjà lue quand on
+/// la cherche, et sa requête ne partirait plus. Le compteur servi est donc laissé un temps en retard (`unread: 0`) : seule
+/// la ligne dit alors qu'il reste à lire.
+@MainActor
+final class NotificationContextReadRequestsTests: XCTestCase {
+
+    private struct Refused: Error {}
+
+    private actor Gateway {
+        private(set) var conversations: [String] = []
+        private(set) var posts: [String] = []
+        private var refusals: Int
+
+        init(refusals: Int) { self.refusals = refusals }
+
+        func markConversation(_ id: String) throws {
+            conversations.append(id)
+            guard refusals > 0 else { return }
+            refusals -= 1
+            throw Refused()
+        }
+
+        func markPost(_ id: String) {
+            posts.append(id)
+        }
+    }
+
+    private let manager = NotificationToastManager.shared
+    private let coordinator = NotificationCoordinator.shared
+
+    override func setUp() async throws {
+        try await super.setUp()
+        try await startAfresh()
+    }
+
+    override func tearDown() async throws {
+        try await startAfresh()
+        manager.readUnreadCount = { try await NotificationService.shared.unreadCount() }
+        manager.sendConversationRead = { _ = try await NotificationService.shared.markConversationRead(conversationId: $0) }
+        manager.sendPostRead = { _ = try await NotificationService.shared.markPostRead(postId: $0) }
+        try await super.tearDown()
+    }
+
+    private func startAfresh() async throws {
+        manager.reset()
+        manager.forgetOpenConversations()
+        manager.lastUnreadRefreshAt = nil
+        coordinator.counter = NotificationCounterFreshness()
+        coordinator.setInAppNotificationUnread(0)
+        try await CacheCoordinator.shared.notifications.save([], for: "all")
+        await CacheCoordinator.shared.notifications.flushDirtyKeys()
+    }
+
+    private func serving(refusals: Int = 0) -> Gateway {
+        let gateway = Gateway(refusals: refusals)
+        manager.readUnreadCount = { await NotificationCoordinator.shared.inAppNotificationUnread }
+        manager.sendConversationRead = { try await gateway.markConversation($0) }
+        manager.sendPostRead = { await gateway.markPost($0) }
+        return gateway
+    }
+
+    // MARK: - La cloche
+
+    private func row(_ id: String, conversation: String, read: Bool) -> String {
+        row(id, type: "message_reaction", context: #""conversationId": "\#(conversation)", "messageId": "m-1""#, read: read)
+    }
+
+    private func row(_ id: String, post: String, read: Bool) -> String {
+        row(id, type: "post_comment", context: #""postId": "\#(post)", "commentId": "co-1""#, read: read)
+    }
+
+    private func row(_ id: String, type: String, context: String, read: Bool) -> String {
+        let readAt = read ? #""2026-12-27T10:00:00.000Z""# : "null"
+        return """
+        {
+          "id": "\(id)", "userId": "u1", "type": "\(type)", "priority": "normal",
+          "title": "Alice", "subtitle": null, "content": "Bravo",
+          "actor": { "id": "a1", "username": "alice", "displayName": "Alice", "avatar": null },
+          "context": { \(context) },
+          "metadata": {},
+          "state": { "isRead": \(read), "readAt": \(readAt), "createdAt": "2026-12-27T09:00:00.000Z" },
+          "delivery": { "emailSent": false, "pushSent": true }
+        }
+        """
+    }
+
+    /// Ce que laisse la relecture d'une reprise : la page servie au cache, son compteur à la cloche.
+    private func bell(_ rows: [String], unread: Int) async throws {
+        let page = """
+        {
+          "success": true,
+          "data": [\(rows.joined(separator: ","))],
+          "pagination": { "total": 40, "offset": 0, "limit": 30, "hasMore": false, "nextCursor": null, "form": "offset" },
+          "unreadCount": \(unread)
+        }
+        """
+        let reading = coordinator.counterReading
+        let served = try JSONDecoder().decode(NotificationListResponse.self, from: Data(page.utf8))
+        try await CacheCoordinator.shared.notifications.save(served.data, for: "all")
+        manager.adoptUnreadCount(try XCTUnwrap(served.unreadCount), read: reading)
+    }
+
+    private func arrive(_ row: String) async throws {
+        let arrived = try JSONDecoder().decode(APINotification.self, from: Data(row.utf8))
+        await CacheCoordinator.shared.notifications.prependToExisting(arrived, for: "all")
+    }
+
+    private func unreadRows() async -> [String] {
+        let cached = await CacheCoordinator.shared.notifications.loadIgnoringExpiry(for: "all")
+        return (cached?.items ?? []).filter { !$0.isRead }.map(\.id)
+    }
+
+    // MARK: - Les gestes
+
+    private func openConversation(_ id: String) async {
+        manager.onConversationOpened(id)
+        await manager.conversationReadTasks[id]?.value
+        manager.onConversationClosed(id)
+    }
+
+    private func openPost(_ id: String) async {
+        manager.onPostOpened(id)
+        await manager.postReadTasks[id]?.value
+        manager.onPostClosed(id)
+    }
+
+    // MARK: - Une conversation
+
+    func test_openingAConversation_theBellHoldsNothingUnreadForIt_sendsNothing() async throws {
+        let gateway = serving()
+        try await bell([row("n1", conversation: "c-lue", read: true), row("n2", conversation: "c-autre", read: false)], unread: 0)
+
+        await openConversation("c-lue")
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, [])
+        let unread = await unreadRows()
+        XCTAssertEqual(unread, ["n2"], "les lignes des autres conversations restent non lues")
+
+        await openConversation("c-autre")
+        let sentNext = await gateway.conversations
+        XCTAssertEqual(sentNext, ["c-autre"])
+    }
+
+    func test_openingAConversation_withAnUnreadRow_sendsOneRequest_andReadsTheRow() async throws {
+        let gateway = serving()
+        try await bell([row("n1", conversation: "c1", read: false)], unread: 0)
+
+        await openConversation("c1")
+
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, ["c1"])
+        let unread = await unreadRows()
+        XCTAssertEqual(unread, [])
+    }
+
+    /// Une cloche vide ne sait rien, la requête part ; sa première page servie, c'est la ligne qui décide.
+    func test_openingAConversation_onAnEmptyBell_sendsOneRequest() async throws {
+        let gateway = serving()
+        try await bell([], unread: 0)
+
+        await openConversation("c1")
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, ["c1"])
+
+        try await bell([row("n1", conversation: "c2", read: false)], unread: 0)
+        await openConversation("c2")
+        let sentNext = await gateway.conversations
+        XCTAssertEqual(sentNext, ["c1", "c2"])
+    }
+
+    func test_reopeningAConversation_withinFiveSeconds_sendsNothingMore() async throws {
+        let gateway = serving()
+        try await bell([row("n1", conversation: "c1", read: false)], unread: 0)
+
+        await openConversation("c1")
+        try await arrive(row("n2", conversation: "c1", read: false))
+        await openConversation("c1")
+
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, ["c1"])
+    }
+
+    /// Le push touché puis l'écran qui s'ouvre : deux gestes dans le même tour, une seule requête.
+    func test_consumingAndOpeningAConversationAtOnce_sendsOneRequest() async throws {
+        let gateway = serving()
+        try await bell([row("n1", conversation: "c1", read: false)], unread: 0)
+
+        manager.onConversationMarkedRead("c1")
+        await openConversation("c1")
+
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, ["c1"])
+    }
+
+    // MARK: - Une conversation, quand la cloche ne sait pas tout
+
+    /// Un fil déjà lu n'envoie plus d'accusé (#26650) : une réaction au-delà des trente lignes gardées resterait non lue.
+    func test_openingAConversation_theGatewayCountsMoreUnreadThanTheBellHolds_sendsOneRequest() async throws {
+        let gateway = serving()
+        try await bell([row("n1", conversation: "c1", read: true), row("n2", conversation: "c2", read: false)], unread: 4)
+
+        await openConversation("c1")
+
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, ["c1"])
+    }
+
+    /// Démarrage à froid, ou coupure : la cloche gardée date d'avant, rien ne dit qu'elle est complète.
+    func test_openingAConversation_noCountSinceTheConnectionWasLost_sendsOneRequest() async throws {
+        let gateway = serving()
+        try await bell([row("n1", conversation: "c1", read: true)], unread: 0)
+        coordinator.counter.connectionLost()
+
+        await openConversation("c1")
+
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, ["c1"])
+    }
+
+    /// Lue ici, refusée là-bas : le compteur de la passerelle garde la ligne, la réouverture suivante la redit.
+    func test_openingAConversation_afterARefusal_tellsTheGatewayAgain() async throws {
+        let gateway = serving(refusals: 1)
+        try await bell([row("n1", conversation: "c1", read: false)], unread: 1)
+
+        await openConversation("c1")
+        manager.lastConversationReadAt = [:]
+        await openConversation("c1")
+
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, ["c1", "c1"])
+    }
+
+    // MARK: - Un post
+
+    func test_openingAPost_theBellHoldsNothingUnreadForIt_sendsNothing() async throws {
+        let gateway = serving()
+        try await bell([row("n1", post: "p-lu", read: true), row("n2", post: "p-autre", read: false)], unread: 1)
+
+        await openPost("p-lu")
+        let sent = await gateway.posts
+        XCTAssertEqual(sent, [])
+        let unread = await unreadRows()
+        XCTAssertEqual(unread, ["n2"])
+
+        await openPost("p-autre")
+        let sentNext = await gateway.posts
+        XCTAssertEqual(sentNext, ["p-autre"])
+    }
+
+    func test_openingAPost_withAnUnreadRow_sendsOneRequest_andReadsTheRow() async throws {
+        let gateway = serving()
+        try await bell([row("n1", post: "p1", read: false)], unread: 1)
+
+        await openPost("p1")
+
+        let sent = await gateway.posts
+        XCTAssertEqual(sent, ["p1"])
+        let unread = await unreadRows()
+        XCTAssertEqual(unread, [])
+    }
+
+    func test_openingAPost_onAnEmptyBell_sendsOneRequest() async throws {
+        let gateway = serving()
+        try await bell([], unread: 0)
+
+        await openPost("p1")
+        let sent = await gateway.posts
+        XCTAssertEqual(sent, ["p1"])
+
+        try await bell([row("n1", post: "p2", read: false)], unread: 1)
+        await openPost("p2")
+        let sentNext = await gateway.posts
+        XCTAssertEqual(sentNext, ["p1", "p2"])
+    }
+
+    func test_reopeningAPost_withinFiveSeconds_sendsNothingMore() async throws {
+        let gateway = serving()
+        try await bell([row("n1", post: "p1", read: false)], unread: 1)
+
+        await openPost("p1")
+        try await arrive(row("n2", post: "p1", read: false))
+        await openPost("p1")
+
+        let sent = await gateway.posts
+        XCTAssertEqual(sent, ["p1"])
+    }
+
+    /// Les cinq secondes protègent une requête partie : une ouverture muette ne fait pas taire la suivante.
+    func test_reopeningAPost_afterASilentOpening_tellsTheCommentThatCameSince() async throws {
+        let gateway = serving()
+        try await bell([row("n1", post: "p1", read: true)], unread: 0)
+
+        await openPost("p1")
+        try await arrive(row("n2", post: "p1", read: false))
+        await openPost("p1")
+
+        let sent = await gateway.posts
+        XCTAssertEqual(sent, ["p1"])
+    }
+
+    /// Chaque slide est un post : la passerelle les marque à leur première vue, douter coûterait dix requêtes.
+    func test_openingAStoryOfTenSlides_whoseRowsAreNotInTheBell_sendsNothing() async throws {
+        let gateway = serving()
+        try await bell([row("n1", post: "p-autre", read: false)], unread: 40)
+
+        for slide in 0..<10 {
+            await openPost("slide-\(slide)")
+        }
+
+        let sent = await gateway.posts
+        XCTAssertEqual(sent, [])
+    }
+}

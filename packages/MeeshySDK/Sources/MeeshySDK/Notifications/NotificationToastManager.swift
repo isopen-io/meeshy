@@ -275,6 +275,9 @@ public final class NotificationToastManager: ObservableObject {
     // unitairement par `handleNewNotification`, donc sauter un POST redondant
     // dans la fenêtre de cooldown n'introduit pas de dérive durable.
     var conversationReadTasks: [String: Task<Void, Never>] = [:]
+    /// Les deux écritures de lecture. Remplaçables en test : combien partent est ce que #26645 mesure.
+    var sendConversationRead: @Sendable @concurrent (String) async throws -> Void = { _ = try await NotificationService.shared.markConversationRead(conversationId: $0) }
+    var sendPostRead: @Sendable @concurrent (String) async throws -> Void = { _ = try await NotificationService.shared.markPostRead(postId: $0) }
     var lastConversationReadAt: [String: Date] = [:]
     static let conversationReadMinInterval: TimeInterval = 5
 

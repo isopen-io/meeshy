@@ -73,8 +73,8 @@ extension NotificationToastManager {
     /// Ce qu'une conversation consommée déclenche, en UN site (#6999).
     ///
     /// On informe d'abord la liste in-app (mise à jour optimiste instantanée),
-    /// puis on marque côté serveur (qui ré-émet `notification:counts` → la
-    /// cloche et le badge se recalent, le compteur étant ensuite rafraîchi),
+    /// puis on solde le cache et, s'il reste quelque chose à dire, le serveur
+    /// (qui ré-émet `notification:counts` → la cloche et le badge se recalent),
     /// et enfin — c'est le geste qui MANQUAIT — on retire du centre iOS les
     /// bannières du fil : le contenu était réputé consommé partout sauf là où
     /// l'utilisateur allait le relire.
@@ -85,7 +85,6 @@ extension NotificationToastManager {
     /// ajouté à l'autre pour rester vrai.
     private func consumeConversationLocally(_ conversationId: String) {
         conversationNotificationsRead.send(conversationId)
-        applyReadToCache(.conversation(id: conversationId))
         markConversationNotificationsRead(conversationId)
         deliveredBannerPurger?(.conversation(id: conversationId))
     }
@@ -132,7 +131,6 @@ extension NotificationToastManager {
     /// d'être un site unique, mêmes deux appelants jumeaux.
     private func consumePostLocally(_ postId: String) {
         postNotificationsRead.send(postId)
-        applyReadToCache(.post(id: postId))
         markPostNotificationsRead(postId)
         deliveredBannerPurger?(.post(id: postId))
     }
@@ -165,8 +163,10 @@ extension NotificationToastManager {
 
     private func markPostNotificationsRead(_ postId: String) {
         guard postReadTasks[postId] == nil else { return }
+        let scope = NotificationReadScope.post(id: postId)
         if let last = lastPostReadAt[postId],
            Date().timeIntervalSince(last) < Self.conversationReadMinInterval {
+            applyReadToCache(scope)
             // #7000 — le cooldown protège le POST, jamais la LECTURE du
             // compteur. Sortir sec sautait aussi `ensureUnreadCount()` : une
             // réouverture dans les cinq secondes laissait la pastille sur sa
@@ -175,46 +175,70 @@ extension NotificationToastManager {
             Task { [weak self] in await self?.ensureUnreadCount() }
             return
         }
+        let send = sendPostRead
         postReadTasks[postId] = Task { [weak self] in
-            // Chaque slide de story est un post distinct : sans ce filtre, une
-            // story de dix slides émettrait dix POST. Quand le cache de la
-            // cloche est peuplé et ne référence AUCUNE notification non lue pour
-            // ce post, il n'y a rien à marquer. Cache vide ou inconnu → on
-            // appelle quand même, le serveur fait autorité.
-            if await Self.hasNoKnownUnreadNotification(forPost: postId) {
+            if await self?.settleRead(scope, send: { try await send(postId) }) == true {
+                await self?.ensureUnreadCount()
                 self?.stampPostRead(postId)
-                self?.postReadTasks[postId] = nil
-                return
             }
-            do {
-                try await NotificationService.shared.markPostRead(postId: postId)
-            } catch {
-                logger.error("Failed to mark post \(postId) read: \(error.localizedDescription)")
-            }
-            await self?.ensureUnreadCount()
-            self?.stampPostRead(postId)
             self?.postReadTasks[postId] = nil
         }
     }
 
-    /// `true` seulement quand on SAIT qu'il n'y a rien à marquer — c'est-à-dire
-    /// quand le cache de la cloche est peuplé et ne contient aucune ligne non
-    /// lue portant ce `postId`. Un cache vide répond `false` (« je ne sais
-    /// pas »), ce qui laisse partir la requête.
-    private static func hasNoKnownUnreadNotification(forPost postId: String) async -> Bool {
-        guard let cached = await CacheCoordinator.shared.notifications.loadIgnoringExpiry(for: "all"),
-              !cached.items.isEmpty else { return false }
-        return !cached.items.contains { !$0.isRead && $0.context?.postId == postId }
+    /// **Décider, PUIS patcher le cache, puis écrire** (#26645). Patché
+    /// d'abord, le cache ne montrait plus aucune ligne non lue à la décision :
+    /// c'est ce qui taisait le POST des posts. Rend `true` quand la requête est
+    /// partie, le seul cas qui ouvre la fenêtre de cinq secondes.
+    private func settleRead(
+        _ scope: NotificationReadScope, send: @Sendable @concurrent () async throws -> Void
+    ) async -> Bool {
+        let cached = await CacheCoordinator.shared.notifications.loadIgnoringExpiry(for: "all")?.items ?? []
+        guard !Task.isCancelled else { return false }
+        if NotificationCachePatch.unreadCount(cached, scope: scope) > 0 {
+            await CacheCoordinator.shared.notifications.update(for: "all") { items in
+                NotificationCachePatch.markingRead(items, scope: scope)
+            }
+        } else if accountsForEveryUnread(cached, scope: scope) {
+            return false
+        }
+        do {
+            try await send()
+        } catch {
+            logger.error("Failed to mark \(String(describing: scope)) read: \(error.localizedDescription)")
+        }
+        return true
     }
 
-    /// Émet le `POST /notifications/conversation/:id/read` au plus une fois
-    /// par conversation et par fenêtre de `conversationReadMinInterval`, et
-    /// jamais deux fois en vol simultanément. Voir le commentaire des
-    /// propriétés `conversationReadTasks` / `lastConversationReadAt`.
+    /// L'absence d'une ligne non lue pour `scope` prouve-t-elle qu'il n'y en a
+    /// aucune ? Jamais sur un cache vide : le serveur fait autorité.
+    ///
+    /// **Post** : oui dès qu'il est peuplé. La passerelle marque elle-même les
+    /// notifications d'un post à sa première vue, et chaque slide de story est
+    /// un post : douter coûterait dix POST pour une story de dix slides.
+    ///
+    /// **Conversation** : seulement s'il porte TOUS les non-lus que la
+    /// passerelle compte. Elle les marque avec l'accusé de lecture, qu'un fil
+    /// déjà lu n'envoie plus (#26650) : sans ce POST, une réaction que le cache
+    /// ignore (trente lignes relues, démarrage à froid) resterait non lue. Un
+    /// POST refusé repart de même : lue ici, la ligne compte encore là-bas.
+    private func accountsForEveryUnread(_ cached: [APINotification], scope: NotificationReadScope) -> Bool {
+        guard !cached.isEmpty else { return false }
+        guard case .conversation = scope else { return true }
+        guard let served = NotificationCoordinator.shared.knownUnreadCount else { return false }
+        return NotificationCachePatch.unreadCount(cached, scope: .all) >= served
+    }
+
+    /// Émet le `POST /notifications/conversation/:id/read` quand il a quelque
+    /// chose à dire, au plus une fois par conversation et par fenêtre de
+    /// `conversationReadMinInterval`, et jamais deux fois en vol simultanément.
+    /// Voir le commentaire des propriétés `conversationReadTasks` /
+    /// `lastConversationReadAt`.
     private func markConversationNotificationsRead(_ conversationId: String) {
         guard conversationReadTasks[conversationId] == nil else { return }
+        let scope = NotificationReadScope.conversation(id: conversationId)
         if let last = lastConversationReadAt[conversationId],
            Date().timeIntervalSince(last) < Self.conversationReadMinInterval {
+            applyReadToCache(scope)
             // #7000 — même correction que sur le chemin post : le cooldown
             // protège le POST, pas la LECTURE. `ensureUnreadCount()` est
             // lui-même coalescé (1,5 s + tâche partagée), donc le redemander
@@ -222,14 +246,11 @@ extension NotificationToastManager {
             Task { [weak self] in await self?.ensureUnreadCount() }
             return
         }
+        let send = sendConversationRead
         conversationReadTasks[conversationId] = Task { [weak self] in
-            do {
-                try await NotificationService.shared.markConversationRead(conversationId: conversationId)
-            } catch {
-                logger.error("Failed to mark conversation \(conversationId) read: \(error.localizedDescription)")
-            }
+            let sent = await self?.settleRead(scope, send: { try await send(conversationId) }) == true
             await self?.ensureUnreadCount()
-            if let self {
+            if let self, sent {
                 self.lastConversationReadAt = Self.stampingCooldown(
                     self.lastConversationReadAt, key: conversationId, at: Date(), window: Self.conversationReadMinInterval)
             }

@@ -374,6 +374,9 @@ public final class NotificationCoordinator: ObservableObject {
     /// Le socket tient le compteur : le redemander ne dirait rien de plus.
     var holdsLiveCount: Bool { counter.isLive(at: Date()) }
 
+    /// Le compteur, si la passerelle l'a dit depuis la dernière coupure ; `nil` : rien ne l'appuie encore.
+    var knownUnreadCount: Int? { counter.isKnown ? inAppNotificationUnread : nil }
+
     func wasCountServed(since instant: Date) -> Bool { counter.wasServed(since: instant) }
 
     /// Set the in-app notification unread count directly (e.g. after a REST refresh).

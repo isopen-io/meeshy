@@ -91,6 +91,11 @@ public enum NotificationCachePatch {
         items.filter { $0.id != id }
     }
 
+    /// Combien de lignes un marquage de `scope` ferait basculer.
+    static func unreadCount(_ items: [APINotification], scope: NotificationReadScope) -> Int {
+        items.filter { !$0.isRead && matches($0, scope) }.count
+    }
+
     private static func matches(_ item: APINotification, _ scope: NotificationReadScope) -> Bool {
         switch scope {
         case .all:

@@ -22,6 +22,8 @@ struct NotificationCounterFreshness: Equatable, Sendable {
     private var pushes = 0
     private var pushedOnThisConnection = false
     private var servedAt: Date?
+    /// La passerelle l'a dit, poussé ou lu, depuis la dernière coupure : ce qui a bougé ensuite s'est annoncé.
+    private(set) var isKnown = false
 
     var reading: NotificationCounterReading { NotificationCounterReading(pushes: pushes) }
 
@@ -29,17 +31,20 @@ struct NotificationCounterFreshness: Equatable, Sendable {
         pushes += 1
         pushedOnThisConnection = true
         servedAt = now
+        isKnown = true
     }
 
     /// `false` : une poussée est arrivée depuis le départ de cette lecture, elle est plus fraîche.
     mutating func admits(_ reading: NotificationCounterReading, at now: Date) -> Bool {
         guard reading == self.reading else { return false }
         servedAt = now
+        isKnown = true
         return true
     }
 
     mutating func connectionLost() {
         pushedOnThisConnection = false
+        isKnown = false
     }
 
     /// Le compte change : une lecture partie pour l'ancien n'écrit rien sous le nouveau.
@@ -47,6 +52,7 @@ struct NotificationCounterFreshness: Equatable, Sendable {
         pushes += 1
         pushedOnThisConnection = false
         servedAt = nil
+        isKnown = false
     }
 
     func isLive(at now: Date) -> Bool {
