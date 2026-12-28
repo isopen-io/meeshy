@@ -230,18 +230,19 @@ type HeldState = { readonly queryKey: QueryKey; readonly state: { readonly dataU
 const isUnder = (queryKey: QueryKey, prefix: QueryKey): boolean => prefix.every((segment, index) => queryKey[index] === segment);
 
 /**
- * **AUCUN ÉVÈNEMENT NE TIENT LES BLOQUÉS NI LES SUGGESTIONS** (#26647) : une coupure ne leur a donc rien fait perdre, et
- * leur fenêtre de cinq minutes vaut autant après qu'avant. Tout le reste de la famille `['friends']` — demandes,
- * contacts, liens — se relit. Une entrée déjà périmée, ou plus vieille que sa fenêtre, se relit aussi.
+ * **AUCUN ÉVÈNEMENT NE TIENT LES SUGGESTIONS** (#26647) : une coupure ne leur a donc rien fait perdre, et leur fenêtre de
+ * cinq minutes vaut autant après qu'avant. Tout le reste de la famille `['friends']` — demandes, contacts, liens, et les
+ * bloqués depuis que `user:blocked-by-me` les tient (#19366) — se relit. Une entrée déjà périmée, ou plus vieille que sa
+ * fenêtre, se relit aussi.
  */
 export const mayHaveMissedEvents = ({ queryKey, state }: HeldState): boolean =>
   state.isInvalidated
   || Date.now() - state.dataUpdatedAt >= FRIENDS_STALE_TIME
-  || ![BLOCKED_USERS_QUERY_KEY, FRIEND_SUGGESTIONS_QUERY_KEY].some((held) => isUnder(queryKey, held));
+  || !isUnder(queryKey, FRIEND_SUGGESTIONS_QUERY_KEY);
 
 /**
- * **`/me` ET LA PROGRESSION VIENNENT D'ÊTRE LUES PAR CETTE PAGE** (#26652) — leur montage précède la première
- * authentification d'un instant : les relire doublait les deux à chaque ouverture. Seule une lecture de CETTE page, vieille
+ * **`/me`, LA PROGRESSION ET LES BLOQUÉS VIENNENT D'ÊTRE LUS PAR CETTE PAGE** (#26652) — leur montage précède la première
+ * authentification d'un instant : les relire les doublait à chaque ouverture. Seule une lecture de CETTE page, vieille
  * de moins de {@link JUST_READ_MS}, dispense ; une copie restaurée d'un lancement précédent, ou une connexion lente à
  * s'établir, se relit comme avant.
  */
@@ -249,7 +250,7 @@ const JUST_READ_MS = 10_000;
 
 const justReadByThisPage = ({ queryKey, state }: HeldState): boolean =>
   !state.isInvalidated
-  && [MY_PROFILE_QUERY_KEY, ENGAGEMENT_PROGRESS_QUERY_KEY].some((read) => isUnder(queryKey, read) && queryKey.length === read.length)
+  && [MY_PROFILE_QUERY_KEY, ENGAGEMENT_PROGRESS_QUERY_KEY, BLOCKED_USERS_QUERY_KEY].some((read) => isUnder(queryKey, read) && queryKey.length === read.length)
   && Date.now() - state.dataUpdatedAt < Math.min(JUST_READ_MS, sincePageOpened());
 
 export function catchUpFirstAuthentication(

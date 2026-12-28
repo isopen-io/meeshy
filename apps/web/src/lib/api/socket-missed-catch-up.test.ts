@@ -994,6 +994,7 @@ describe('#20438 — toute famille écrite par un écouteur socket est rattrapé
   const UNRESOLVED_WRITES: ReadonlyMap<string, string> = new Map([
     ['lib/api/community-live.ts queryKey', 'la clé vient d’une LECTURE du cache (`getQueriesData(…).forEach`) : elle ne nomme aucune famille neuve — celle qu’elle touche est nommée par la lecture, résolue par ailleurs sous `communities`'],
     ['lib/api/community-member-live.ts queryKey', 'la clé vient d’une LECTURE du cache (`getQueriesData(LIST_KEY)`) : la famille qu’elle touche est celle de la lecture, résolue par ailleurs sous `communities/list`'],
+    ['lib/api/own-relation-gestures-live.ts queryKey', 'paramètre de `patchHeld`, et clés de fiche LUES du cache (`profileKeysFor`) : les liens, les bloqués et les demandes acceptées vivent sous `friends`, la fiche sous `PUBLIC_PROFILE_QUERY_PREFIX`, toutes déclarées et sondées'],
     ['lib/packs/installation-sync.ts keys.catalogue', 'membre de l’objet rendu par `packQueryKeys(domain)` : ses quatre racines sont déclarées et sondées (`PACK_CATCH_UP_ROOTS`)'],
     ['lib/packs/installation-sync.ts keys.installed', 'membre du même objet : l’étagère du domaine vit sous `PACKS_QUERY_ROOT` ou `STICKER_PACKS_QUERY_ROOT`, tous deux déclarés et sondés'],
     ['lib/packs/installation-sync.ts keys.detail(slug)', 'membre du même objet : la fiche vit sous `PACK_DETAIL_QUERY_ROOT` ou `STICKER_PACK_DETAIL_QUERY_ROOT`, tous deux déclarés et sondés'],

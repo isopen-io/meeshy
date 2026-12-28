@@ -53,7 +53,7 @@ const settle = async (queryClient: QueryClient): Promise<void> => {
  * leurs bornes.
  */
 describe('#26652 / #26647 — ce que l’authentification ne relit pas', () => {
-  const JUST_READ = [['/me', MY_PROFILE_QUERY_KEY], ['la progression', ENGAGEMENT_PROGRESS_QUERY_KEY]] as const;
+  const JUST_READ = [['/me', MY_PROFILE_QUERY_KEY], ['la progression', ENGAGEMENT_PROGRESS_QUERY_KEY], ['les bloqués', BLOCKED_USERS_QUERY_KEY]] as const;
 
   for (const [nom, queryKey] of JUST_READ) {
     test(`${nom} : lue par cette page à l’instant ⇒ une seule lecture ; à la reconnexion, relue`, async () => {
@@ -83,17 +83,16 @@ describe('#26652 / #26647 — ce que l’authentification ne relit pas', () => {
     });
   }
 
-  test('après une coupure : demandes, contacts et liens relus ; bloqués et suggestions récents, non', () => {
+  test('après une coupure : demandes, contacts, liens et bloqués relus ; suggestions récentes, non', () => {
     const { socket, queryClient, destroy } = connect();
-    const held = [BLOCKED_USERS_QUERY_KEY, FRIEND_SUGGESTIONS_QUERY_KEY] as const;
-    const moved = [[...FRIENDS_QUERY_PREFIX, 'received'], [...FRIENDS_QUERY_PREFIX, 'sent'], RELATION_LINKS_QUERY_KEY] as const;
+    const moved = [[...FRIENDS_QUERY_PREFIX, 'received'], [...FRIENDS_QUERY_PREFIX, 'sent'], RELATION_LINKS_QUERY_KEY, BLOCKED_USERS_QUERY_KEY] as const;
     socket.fire(SERVER_EVENTS.AUTHENTICATED, { success: true });
-    [...held, ...moved].forEach((queryKey) => queryClient.setQueryData(queryKey, { quoi: 'servi avant la coupure' }));
+    [FRIEND_SUGGESTIONS_QUERY_KEY, ...moved].forEach((queryKey) => queryClient.setQueryData(queryKey, { quoi: 'servi avant la coupure' }));
 
     socket.fire(SERVER_EVENTS.AUTHENTICATED, { success: true });
 
-    expect(moved.map((queryKey) => isInvalidated(queryClient, queryKey))).toEqual([true, true, true]);
-    expect(held.map((queryKey) => isInvalidated(queryClient, queryKey))).toEqual([false, false]);
+    expect(moved.map((queryKey) => isInvalidated(queryClient, queryKey))).toEqual([true, true, true, true]);
+    expect(isInvalidated(queryClient, FRIEND_SUGGESTIONS_QUERY_KEY)).toBe(false);
     destroy();
   });
 

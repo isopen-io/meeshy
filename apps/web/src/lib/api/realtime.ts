@@ -34,6 +34,7 @@ import { bindPreferencesLiveLazily } from './preferences-live';
 import { appRowGestures, replayAppRowGestures } from './app-row-gestures';
 import { bindCommunityLiveLazily } from './community-live-binding';
 import { bindOwnProfileLiveLazily } from './own-profile-live-binding';
+import { bindOwnRelationGesturesLazily } from './own-relation-gestures-binding';
 import { bindPresenceLive } from './presence-live';
 import { presenceStore } from './presence-store';
 import { apiDeps } from './deps';
@@ -169,6 +170,8 @@ function bridgeCalls(next: RealtimeConnection | null): void {
   next.socket.on<unknown>(SERVER_EVENTS.AUTHENTICATED, replayAppRowGestures);
   /* `profile:updated` (#18924) : mes langues, mon nom, ma photo et ma bannière changés sur un autre appareil, sans relire `GET /me`. */
   const unprofile = bindOwnProfileLiveLazily({ socket: next.socket, queryClient: appQueryClient });
+  /* Un lien baissé, une personne bloquée ou débloquée sur un autre de mes appareils (#19366). */
+  const unrelations = bindOwnRelationGesturesLazily({ socket: next.socket, queryClient: appQueryClient });
   /* `community:updated` (#18435) et `community:member-*` (#18766) : un renommage, une entrée, un départ ou un rôle se voient chez chaque membre. */
   /* Les interlocuteurs des directes relus à chaque (ré)authentification (#23311) : un nom, une photo ou un contour changés hors ligne repeignent la liste, au plus 300, au plus toutes les 5 min. */
   const uninterlocutors = bindInterlocutorRevalidationLazily({
@@ -202,6 +205,7 @@ function bridgeCalls(next: RealtimeConnection | null): void {
     unpreferences();
     next.socket.off<unknown>(SERVER_EVENTS.AUTHENTICATED, replayAppRowGestures);
     unprofile();
+    unrelations();
     uninterlocutors();
     uncommunity();
     unpresence();
