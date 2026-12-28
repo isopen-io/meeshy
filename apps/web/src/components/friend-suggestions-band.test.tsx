@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { fixtureFriendSuggestions, resetFixtureFriendSuggestionsForTests } from '@/lib/api/fixtures-friend-suggestions';
 import { resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
+import { BLOCKED_USERS_QUERY_KEY, type BlockedData } from '@/lib/api/blocks';
 import { FRIENDS_QUERY_PREFIX, friendRequestsQueryKey, type FriendRequestsData } from '@/lib/api/friend-requests';
 import { FRIEND_SUGGESTIONS_QUERY_KEY, type FriendSuggestionsResponse } from '@/lib/api/friend-suggestions';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -118,8 +119,11 @@ describe('la bande des suggestions, sur le port', () => {
     expect(announced).toEqual(['Suggestion écartée']);
   });
 
-  /** Une reconnexion relit les demandes et les cercles, jamais les suggestions (#26647) : la bande suit les deux. */
-  test('qui m’a écrit la première, ou est devenue mon amie, quitte la bande sans relire les suggestions', async () => {
+  /**
+   * Une reconnexion relit les demandes et les cercles, jamais les suggestions (#26647) : la bande suit les deux. La
+   * passerelle ne propose ni qui m'a écrit, ni qui m'est déjà lié d'au moins Connaissance, ni qui est bloqué.
+   */
+  test('qui m’a écrit la première, m’est désormais liée ou est bloquée quitte la bande sans relire les suggestions', async () => {
     monter();
     await attendre(() => cartes().length === 3);
     const servies = appQueryClient.getQueryState(FRIEND_SUGGESTIONS_QUERY_KEY)?.dataUpdatedAt;
@@ -135,10 +139,16 @@ describe('la bande des suggestions, sur le port', () => {
     expect(cartes()).toEqual(['u-tiago', 'u-nora']);
 
     act(() => {
-      appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [lien('u-tiago', 'FRIEND'), lien('u-nora', 'ACQUAINTANCE')]);
+      appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [lien('u-ailleurs', 'FRIEND'), lien('u-tiago', 'ACQUAINTANCE')]);
     });
     await attendre(() => cartes().length === 1);
     expect(cartes()).toEqual(['u-nora']);
+
+    act(() => {
+      appQueryClient.setQueryData<BlockedData>(BLOCKED_USERS_QUERY_KEY, { pages: [{ users: [{ id: 'u-nora', username: 'nora', displayName: null, avatar: null }], nextCursor: null }], pageParams: [null] });
+    });
+    await attendre(() => cartes().length === 0);
+    expect(cartes()).toEqual([]);
     expect(appQueryClient.getQueryState(FRIEND_SUGGESTIONS_QUERY_KEY)?.dataUpdatedAt).toBe(servies);
   });
 

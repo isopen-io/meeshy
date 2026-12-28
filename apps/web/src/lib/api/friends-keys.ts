@@ -37,7 +37,8 @@ export const FRIEND_SUGGESTIONS_QUERY_KEY = [...FRIENDS_QUERY_PREFIX, 'suggestio
  *
  * Les SUGGESTIONS (une fournée par jour) et les BLOQUÉS (mes propres gestes ; aucun événement écouté) n'y sont pas :
  * ils se relisent à leur fenêtre de cinq minutes, comme sur iOS et Android, où aucune reconnexion ne les relit. Une
- * personne devenue amie ou demandeuse pendant la coupure quitte les suggestions par les demandes et les cercles
- * (`relationshipIndexOf`). `socket-friends-catch-up.test.ts` exige une décision pour toute branche neuve.
+ * personne liée ou demandeuse pendant la coupure quitte les suggestions par les demandes et les cercles
+ * (`suggestedPeopleOf`), et n'y revient pas quand on lui répond (`suggestionsAnsweredBy`, `friend-actions.ts`).
+ * `socket-friends-catch-up.test.ts` exige une décision pour toute branche neuve.
  */
 export const FRIENDS_CATCH_UP_ROOTS = [FRIEND_REQUESTS_QUERY_ROOT, RELATION_LINKS_QUERY_KEY] as const;

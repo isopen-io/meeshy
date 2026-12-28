@@ -11,6 +11,7 @@ import { resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
 import { FRIENDS_QUERY_PREFIX, friendRequestsQueryKey, type FriendRequestsData } from '@/lib/api/friend-requests';
 import { FRIEND_SUGGESTIONS_QUERY_KEY, type FriendSuggestionsResponse } from '@/lib/api/friend-suggestions';
 import { appQueryClient } from '@/lib/api/query-client';
+import { RELATION_LINKS_QUERY_KEY, decodeRelationLink, type RelationLink } from '@/lib/api/relations';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadMyFriendsCatalog } from '@/lib/i18n-my-friends-catalog';
 import { createRouter, navigate } from '@/lib/router';
@@ -309,6 +310,25 @@ describe('les gestes de la section « Suggestions »', () => {
     }
     expect(sections()).toEqual(['received', 'friends', 'sent']);
     expect(chips()).toEqual([]);
+  });
+});
+
+describe('les suggestions suivent mes cercles (#26647)', () => {
+  test('une personne qui vient d’entrer dans mes cercles quitte « Suggestions », sans relire la file', async () => {
+    await ouvrir('/discover');
+    await toutVoir();
+    await attendre(() => appQueryClient.getQueryState(RELATION_LINKS_QUERY_KEY)?.fetchStatus === 'idle');
+    const servies = appQueryClient.getQueryState(FRIEND_SUGGESTIONS_QUERY_KEY)?.dataUpdatedAt;
+
+    act(() => {
+      appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [
+        decodeRelationLink({ userId: 'u-tiago', effectiveLevel: 'ACQUAINTANCE', grantedByMe: 'ACQUAINTANCE', since: null, progress: {}, eligibleFor: null }) as RelationLink,
+      ]);
+    });
+    await attendre(() => rows('suggestions', '[data-suggestion]').length === 2);
+
+    expect(rows('suggestions', '[data-suggestion]').map((el) => el.getAttribute('data-suggestion'))).toEqual(['u-selma', 'u-nora']);
+    expect(appQueryClient.getQueryState(FRIEND_SUGGESTIONS_QUERY_KEY)?.dataUpdatedAt).toBe(servies);
   });
 });
 
