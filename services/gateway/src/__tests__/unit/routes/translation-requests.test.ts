@@ -23,11 +23,13 @@ jest.mock('../../../services/messaging/translationRequestCredit', () => ({
 }));
 
 const USER = '507f1f77bcf86cd799439001';
+const SOMEONE_ELSE = '507f1f77bcf86cd799439002';
 const PAYLOAD = { target: { kind: 'message', id: '507f1f77bcf86cd799439011' }, targetLanguage: 'en' };
 
 const makePrisma = () => {
   const rows: Record<string, unknown>[] = [];
   return {
+    translationPairDay: { upsert: async () => ({}) },
     translationRequest: {
       create: async ({ data }: { data: object }) => {
         const row = { id: `r${rows.length}`, engine: 'meeshy', ...data };
@@ -46,15 +48,15 @@ const makePrisma = () => {
 };
 
 const apps: FastifyInstance[] = [];
-const buildApp = async ({ isGuest = false } = {}) => {
+const buildApp = async ({ isGuest = false, reader = USER, prisma = makePrisma() } = {}) => {
   const app = Fastify({ logger: false });
-  app.decorate('prisma', makePrisma() as never);
+  app.decorate('prisma', prisma as never);
   app.decorate('translationService', Object.assign(new EventEmitter(), { getZmqClient: () => null }) as never);
   app.decorate('authenticate', async (request: FastifyRequest) => {
     Object.assign(request, {
       authContext: isGuest
         ? { type: 'anonymous', isAuthenticated: true, isAnonymous: true, userId: 'p1' }
-        : { type: 'user', isAuthenticated: true, isAnonymous: false, userId: USER, registeredUser: { id: USER, role: 'USER' }, hasFullAccess: true },
+        : { type: 'user', isAuthenticated: true, isAnonymous: false, userId: reader, registeredUser: { id: reader, role: 'USER' }, hasFullAccess: true },
     });
   });
   await app.register(translationRequestRoutes);
@@ -63,7 +65,7 @@ const buildApp = async ({ isGuest = false } = {}) => {
   return app;
 };
 const ask = (app: FastifyInstance, payload: object = PAYLOAD) => app.inject({ method: 'POST', url: '/translation-requests', payload });
-const mine = (app: FastifyInstance) => app.inject({ method: 'GET', url: '/translation-requests' });
+const mine = (app: FastifyInstance, etag?: string) => app.inject({ method: 'GET', url: '/translation-requests', headers: etag ? { 'if-none-match': etag } : {} });
 
 beforeEach(() => {
   [mockLoad, mockBroadcast, mockCredit].forEach((mock) => mock.mockReset());
@@ -87,10 +89,43 @@ describe('demandes de traduction', () => {
     expect(mockCredit).toHaveBeenCalledTimes(1);
   });
 
+  it('ses demandes se relisent en 304 tant que rien ne change, et en entier dès que l’une aboutit (#26647)', async () => {
+    const app = await buildApp();
+    await ask(app);
+    const first = await mine(app);
+    const etag = String(first.headers.etag);
+    expect([first.statusCode, first.json().data.length]).toEqual([200, 1]);
+    expect(first.headers['cache-control']).toBe('private, no-cache');
+    const unchanged = await mine(app, etag);
+    expect([unchanged.statusCode, unchanged.body, unchanged.headers.etag]).toEqual([304, '', etag]);
+    expect(unchanged.headers['cache-control']).toBe('private, no-cache');
+
+    mockLoad.mockResolvedValue({
+      found: true,
+      content: { sourceLanguage: 'fr', contentVersion: 'original', stages: [{ kind: 'text', state: 'ready' }] },
+    });
+    const ended = await mine(app, etag);
+    expect(ended.statusCode).toBe(200);
+    expect(ended.headers.etag).not.toBe(etag);
+    expect(ended.json().data).toMatchObject([{ state: 'ready', stages: [{ kind: 'text', state: 'ready' }] }]);
+    expect((await mine(app, String(ended.headers.etag))).statusCode).toBe(304);
+  });
+
+  it('le validateur d’un compte ne confirme rien à un autre : il reçoit sa propre liste (#26647)', async () => {
+    const prisma = makePrisma();
+    const app = await buildApp({ prisma });
+    await ask(app);
+    const etag = String((await mine(app)).headers.etag);
+    const other = await mine(await buildApp({ prisma, reader: SOMEONE_ELSE }), etag);
+    expect([other.statusCode, other.json().data]).toEqual([200, []]);
+    expect(other.headers.etag).toMatch(/^"[0-9a-f]{64}"$/);
+  });
+
   it('un invité n’a pas de mémoire ici', async () => {
     const app = await buildApp({ isGuest: true });
     expect((await ask(app)).statusCode).toBe(403);
     expect((await mine(app)).statusCode).toBe(403);
+    expect((await mine(app, '*')).statusCode).toBe(403);
     expect(mockLoad).not.toHaveBeenCalled();
   });
 

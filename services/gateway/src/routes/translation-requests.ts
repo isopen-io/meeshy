@@ -5,7 +5,7 @@
  *   la même chose rend la même demande, sans relancer de travail.
  * - `GET /translation-requests` : ce que la personne a demandé, à jour. C'est ce
  *   qu'une app lit à son retour ; entre-temps, `translation:request-updated` lui
- *   arrive à elle seule.
+ *   arrive à elle seule. Une liste inchangée se relit en 304 (#26647).
  *
  * Réservé aux comptes : un invité garde les anciennes routes, sans mémoire. Aucune
  * réponse ne porte de texte ; la traduction se lit là où se lit le contenu.
@@ -29,6 +29,7 @@ import { TranslationQualityCounters } from '../services/translation-quality/Tran
 import { translationLauncher } from '../services/translation-requests/launchTranslation';
 import { listenToPipeline } from '../services/translation-requests/pipelineSignals';
 import type { RequestRefusal } from '../services/translation-requests/requestedContent';
+import { sendWithETag } from '../utils/etag';
 import { guardedInterval } from '../utils/guarded-timer';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { sendBadRequest, sendError, sendForbidden, sendInternalError, sendSuccess } from '../utils/response';
@@ -194,9 +195,10 @@ export async function translationRequestRoutes(fastify: FastifyInstance): Promis
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     const userId = accountOf(request);
     if (!userId) return refuseGuest(reply);
-    reply.header('cache-control', 'private, no-store');
     try {
-      return sendSuccess(reply, await requests.list(userId));
+      const asked = await requests.list(userId);
+      if (sendWithETag(request, reply, asked)) return reply;
+      return sendSuccess(reply, asked);
     } catch (error) {
       onError(error);
       return sendInternalError(reply, 'Vos traductions n’ont pas pu être relues');
