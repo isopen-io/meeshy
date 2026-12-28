@@ -33,6 +33,7 @@ final class ConversationReadReceiptSender: ConversationReadReceiptSenderProvidin
     private let enqueue: (String, [String]?, String?, ConsumedLanguages?) -> Void
     private var firstServedCount: AnyCancellable?
     private var silenced: Receipt?
+    private var hasSentSinceOpening = false
 
     init(
         syncEngine: ConversationSyncEngineProviding,
@@ -65,6 +66,7 @@ final class ConversationReadReceiptSender: ConversationReadReceiptSenderProvidin
     /// lecture : un message neuf a son propre accusé, et « marquer non lu » sur un autre appareil est un geste à garder.
     private func listenForTheFirstServedCount(of conversationId: String) {
         silenced = nil
+        hasSentSinceOpening = false
         firstServedCount = unreadUpdates
             .filter { $0.conversationId == conversationId }
             .first()
@@ -72,12 +74,15 @@ final class ConversationReadReceiptSender: ConversationReadReceiptSenderProvidin
             .sink { [weak self] event in self?.judgeSilence(in: event) }
     }
 
+    /// Aucun message encore vu : l'oubli suffit, le premier accusé partira. Un accusé déjà parti répond de ce non-lu, et
+    /// oublier annulerait sa confirmation en route.
     private func judgeSilence(in event: UnreadUpdateEvent) {
         let receipt = silenced
         silenced = nil
         firstServedCount = nil
-        guard event.unreadCount > 0, let receipt else { return }
+        guard event.unreadCount > 0, receipt != nil || !hasSentSinceOpening else { return }
         confirmed.forget(event.conversationId)
+        guard let receipt else { return }
         send(
             conversationId: event.conversationId, messageIds: receipt.messageIds, caughtUpId: receipt.caughtUpId,
             languages: receipt.languages
@@ -114,6 +119,7 @@ final class ConversationReadReceiptSender: ConversationReadReceiptSenderProvidin
         // ConversationListViewModel pour la même raison ; avec le gate, un
         // utilisateur accusés-OFF gardait un badge fantôme sur ses autres
         // appareils et sur l'icône de l'app.
+        hasSentSinceOpening = true
         enqueue(convId, messageIds, caughtUpId, languages)
     }
 }

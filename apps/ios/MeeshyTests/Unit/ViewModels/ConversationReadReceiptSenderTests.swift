@@ -265,6 +265,44 @@ final class ConversationReadReceiptSenderTests: XCTestCase {
         XCTAssertEqual(outbox.calls.map(\.messageIds), [["m2", "m3"]])
     }
 
+    /// La jonction répond avant le premier message vu, puis la liste revient avec zéro, comme pour tout fil ouvert : le
+    /// registre ne dit plus rien du non-lu, l'accusé part quand même.
+    func test_servedUnread_beforeTheFirstReceipt_enqueuesExactlyOnce() async throws {
+        let served = PassthroughSubject<UnreadUpdateEvent, Never>()
+        let (sut, _, outbox, readLedger) = try makeReadThread(served: served)
+        sut.noteOpening(conversationId: "conv-1", unreadCount: 0)
+
+        readLedger.apply(.serverUnread(conversationId: "conv-1", unreadCount: 1))
+        served.send(servedCount(1))
+        await settle()
+        readLedger.apply(.snapshot(rows: [ConversationReadRow(conversationId: "conv-1", unreadCount: 0, isMuted: false)], source: .server))
+        sut.send(
+            conversationId: "conv-1", messageIds: ["m2", "m3"], caughtUpId: "m3",
+            languages: (language: "fr", exceptions: [:])
+        )
+
+        XCTAssertEqual(outbox.calls.map(\.caughtUpId), ["m3"])
+    }
+
+    /// L'accusé est en route quand la passerelle rend le compte d'avant lui : sa réponse s'inscrit quand même, et la
+    /// réouverture suivante se tait.
+    func test_servedUnread_whileAReceiptIsOnItsWay_keepsItsConfirmation() async throws {
+        let served = PassthroughSubject<UnreadUpdateEvent, Never>()
+        let confirmed = try makeConfirmed()
+        let (sut, _, outbox, _) = try makeReadThread(served: served, confirmed: confirmed)
+        let accepted = confirmed.departing(from: "conv-1")
+        reopen(sut, showing: ["m3", "m4"], newest: "m4")
+
+        served.send(servedCount(1))
+        await settle()
+        await accepted(ReadReceiptContent(
+            messageIds: ["m3", "m4"], caughtUpId: "m4", languages: (language: "fr", exceptions: [:])
+        ))
+        reopen(sut, showing: ["m3", "m4"], newest: "m4")
+
+        XCTAssertEqual(outbox.calls.count, 1)
+    }
+
     /// La jonction confirme zéro. Le message qui arrive ensuite a son propre accusé, et « marquer non lu » ailleurs pendant
     /// que le fil est affiché ici reste ce que la personne a voulu.
     func test_servedUnread_afterTheGatewayConfirmedZero_enqueuesNothing() async throws {
