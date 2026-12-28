@@ -128,6 +128,8 @@ final class MockFriendService: FriendServiceProviding, @unchecked Sendable {
 
     /// Les curseurs REÇUS, dans l'ordre. `nil` en tête = la première page.
     var friendRequestsCursors: [String?] = []
+    /// Joué UNE fois PENDANT la lecture des demandes, avant sa réponse : ce qui est déjà parti pendant qu'elle est en vol.
+    var friendRequestsHook: (@Sendable () async -> Void)?
 
     func friendRequests(
         direction: FriendRequestDirection,
@@ -137,6 +139,9 @@ final class MockFriendService: FriendServiceProviding, @unchecked Sendable {
         limit: Int
     ) async throws -> PaginatedAPIResponse<[FriendRequest]> {
         friendRequestsCursors.append(cursor)
+        let hook = friendRequestsHook
+        friendRequestsHook = nil
+        await hook?()
         let depart = Self.offset(fromCursor: cursor)
         // **`direction` décide QUEL endpoint répond**, exactement comme le pont
         // du SDK : `.received` → `receivedRequests`, `.sent` → `sentRequests`,

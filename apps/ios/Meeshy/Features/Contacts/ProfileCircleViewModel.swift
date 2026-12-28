@@ -41,6 +41,8 @@ final class ProfileCircleViewModel: ObservableObject {
     private var loading: Task<Void, Never>?
     /// Une revalidation par ouverture de la fiche : remonter la face Actions ne relance rien.
     private var hasLoaded = false
+    /// La lecture du verrou de ce chargement, partie dès que le lien s'est montré au Sang.
+    private var lockReading: Task<Bool, Never>?
     /// Les gestes locaux sur le lien (baisse, acceptation) : un lien servi lu AVANT l'un d'eux ne l'écrase pas.
     private var linkEdits = 0
     private var linkEditsInFlight = 0
@@ -267,27 +269,46 @@ final class ProfileCircleViewModel: ObservableObject {
             guard let self, self.servedLinkMayApply(since: edits) else { return }
             self.link = served.first { $0.userId == userId }
             self.hasReadRelation = true
+            self.askBloodLockWithTheSheet()
         }
         let revalidation = await loader.load(fetch: fetch, setLoadState: { _ in }, apply: apply)
-        async let lockAtOpening = loadBloodLock()
         let cached = await cachedReceived()
         paintProposal(from: cached)
         await revalidation?.value
         await applyServedDetail(await detail, since: edits)
         hasReadRelation = true
+        askBloodLockWithTheSheet()
         let served = await requests
         applyPendingRequest(served, since: edits)
         paintProposal(from: served ?? cached)
-        if await !lockAtOpening { _ = await loadBloodLock() }
+        await settleBloodLock()
     }
 
-    /// Le verrou n'existe qu'au Sang : sous lui, aucune lecture de plus. D'un Sang déjà connu il se lit dès l'ouverture, avec
-    /// les réglages de sa fiche (#26646). Faux quand rien n'est appris : pas un Sang, ou un geste l'a déplacé entre-temps.
+    /// Le verrou se demande quand le lien SE MONTRE au Sang, l'instant où les rangées de sa fiche demandent leurs réglages :
+    /// une requête pour tous (#26646), que le lien vienne du cache, même expiré, ou du réseau. Une fois par chargement.
+    private func askBloodLockWithTheSheet() {
+        guard lockReading == nil, effectiveToolLevel >= .blood else { return }
+        lockReading = Task { [weak self] in await self?.loadBloodLock() ?? false }
+    }
+
+    /// Une réponse qu'un geste a écartée se redemande, si le lien est encore au Sang.
+    private func settleBloodLock() async {
+        let isLearned = await lockReading?.value ?? false
+        lockReading = nil
+        if !isLearned { _ = await loadBloodLock() }
+    }
+
+    /// Le verrou n'existe qu'au Sang : sous lui, aucune lecture de plus. Faux quand rien n'est appris : pas un Sang, ou un
+    /// geste a déplacé le lien entre-temps. Après une baisse aboutie, la réponse partie avant elle vient de refermer le centre
+    /// que la baisse avait ouvert : il se rouvre, pour les surfaces qui le lisent.
     private func loadBloodLock() async -> Bool {
         guard effectiveToolLevel >= .blood else { return false }
         let edits = linkEdits
         let served = await locks.refresh(userId)
-        guard servedLinkMayApply(since: edits) else { return false }
+        guard servedLinkMayApply(since: edits) else {
+            if linkEditsInFlight == 0, effectiveToolLevel < .blood { locks.record(.open, for: userId) }
+            return false
+        }
         bloodLock = served
         return true
     }

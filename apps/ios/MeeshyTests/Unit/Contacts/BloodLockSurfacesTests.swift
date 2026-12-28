@@ -57,9 +57,10 @@ final class BloodLockSurfacesTests: XCTestCase {
 
     private let bloodLink = RelationLink(userId: "a", effectiveLevel: .blood, grantedByMe: .blood)
 
-    private func unloadedProfile(locks: BloodLockProviding, relations: MockRelationsService) -> ProfileCircleViewModel {
+    private func unloadedProfile(locks: BloodLockProviding, relations: MockRelationsService,
+                                 friends: MockFriendService = MockFriendService()) -> ProfileCircleViewModel {
         relations.linksResult = .success([bloodLink])
-        return ProfileCircleViewModel(userId: "a", relations: relations, friendService: MockFriendService(),
+        return ProfileCircleViewModel(userId: "a", relations: relations, friendService: friends,
                                       offlineQueue: MockOfflineQueue(), networkMonitor: FakeNetworkMonitor(isOnline: true),
                                       forgetFriendship: { _ in }, locks: locks)
     }
@@ -119,6 +120,74 @@ final class BloodLockSurfacesTests: XCTestCase {
         XCTAssertEqual(readBeforeTheDetail.read { $0 }, 1)
         XCTAssertEqual(locks.refreshes, 1)
         XCTAssertFalse(sut.offersSharedLocation)
+        await CacheCoordinator.shared.relationLinks.invalidate(for: CirclesViewModel.cacheKey)
+    }
+
+    /// Au-delà d'un jour, le lien gardé se peint encore avant la liste relue : ses rangées demandent leurs réglages aussitôt,
+    /// et le verrou part avec elles. L'attendre après la liste ferait deux requêtes de la même ouverture.
+    func test_load_aBloodPaintedFromAnExpiredCache_readsItsLockWhileTheListIsStillRead() async throws {
+        try await CacheCoordinator.shared.relationLinks.save([bloodLink], for: CirclesViewModel.cacheKey)
+        await CacheCoordinator.shared.relationLinks.debugRewindFetchTimestamp(by: 25 * 3600, for: CirclesViewModel.cacheKey)
+        let locks = StubLocks()
+        locks.served["a"] = full
+        let relations = MockRelationsService()
+        let readBeforeTheList = Locked(0)
+        relations.linksHook = {
+            let deadline = Date().addingTimeInterval(5)
+            while await locks.refreshes == 0, Date() < deadline { await Task.yield() }
+            let reads = await locks.refreshes
+            readBeforeTheList.mutate { $0 = reads }
+        }
+        let sut = unloadedProfile(locks: locks, relations: relations)
+
+        await sut.load()
+
+        XCTAssertEqual(readBeforeTheList.read { $0 }, 1)
+        XCTAssertEqual(locks.refreshes, 1)
+        XCTAssertFalse(sut.offersSharedLocation)
+        await CacheCoordinator.shared.relationLinks.invalidate(for: CirclesViewModel.cacheKey)
+    }
+
+    /// Entre deux comptes de l'équipe, c'est le détail qui ouvre les outils du Sang (#16623), sans lien : ses rangées
+    /// demandent alors leurs réglages, et le verrou part avec elles sans attendre les demandes en cours.
+    func test_load_aBloodOpenedByTheServedVerdict_readsItsLockWithoutWaitingForTheRequests() async {
+        await CacheCoordinator.shared.relationLinks.invalidate(for: CirclesViewModel.cacheKey)
+        let locks = StubLocks()
+        locks.served["a"] = full
+        let friends = MockFriendService()
+        let readBeforeTheRequests = Locked(0)
+        friends.friendRequestsHook = {
+            let deadline = Date().addingTimeInterval(5)
+            while await locks.refreshes == 0, Date() < deadline { await Task.yield() }
+            let reads = await locks.refreshes
+            readBeforeTheRequests.mutate { $0 = reads }
+        }
+        let relations = MockRelationsService()
+        let sut = unloadedProfile(locks: locks, relations: relations, friends: friends)
+        relations.linksResult = .success([])
+        relations.linkResult = .success(RelationLink(userId: "a", effectiveLevel: .public, grantedByMe: .public, accessLevel: .blood))
+
+        await sut.load()
+
+        XCTAssertEqual(readBeforeTheRequests.read { $0 }, 1)
+        XCTAssertEqual(locks.refreshes, 1)
+        XCTAssertFalse(sut.offersSharedLocation)
+        await CacheCoordinator.shared.relationLinks.invalidate(for: CirclesViewModel.cacheKey)
+    }
+
+    /// Les autres surfaces lisent le centre : une réponse partie avant la baisse ne le laisse pas refermé sur un Proche.
+    func test_load_aLockReadBeforeALowering_leavesTheCentreOpen() async throws {
+        try await CacheCoordinator.shared.relationLinks.saveAsStale([bloodLink], for: CirclesViewModel.cacheKey)
+        let service = MockBringService()
+        service.settingsResult = .success(RelationPersonSettings(userId: "a", bringBlocked: false, bloodLock: full))
+        let centre = BloodLockCenter(service: service)
+        let sut = unloadedProfile(locks: centre, relations: MockRelationsService())
+        service.onSettings = { _ = await sut.lower() }
+
+        await sut.load()
+
+        XCTAssertEqual(sut.shownLevel, .close)
+        XCTAssertEqual(centre.lock(for: "a"), .open)
         await CacheCoordinator.shared.relationLinks.invalidate(for: CirclesViewModel.cacheKey)
     }
 
