@@ -218,6 +218,18 @@ describe('GET /links/:identifier/messages — link not found by DB id', () => {
   });
 });
 
+describe('GET /links/:identifier/messages — malformed address', () => {
+  it('returns 404 when the address is neither a linkId nor a well-formed id', async () => {
+    const prisma = makePrisma({
+      conversationShareLink: { findUnique: jest.fn<any>().mockRejectedValue(new Error('Malformed ObjectID')) },
+    });
+    const app = await buildApp({ prisma });
+    const res = await app.inject({ method: 'GET', url: '/links/undefined/messages' });
+    expect(res.statusCode).toBe(404);
+    await app.close();
+  });
+});
+
 // ─── GET /links/:identifier/messages — no access ─────────────────────────────
 
 describe('GET /links/:identifier/messages — unauthenticated, no anonymous participant', () => {

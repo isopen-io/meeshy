@@ -23,6 +23,8 @@ import {
   countOnlineAnonymousParticipants
 } from './utils/prisma-queries';
 import { formatMessageWithUnifiedSender } from './utils/message-formatters';
+import { formatLinkPage } from './utils/link-page-protection';
+import { keepAliveForReader } from '../../services/messaging/quoteCascade';
 import { allowedAttachmentKindsJsonSchema } from '@meeshy/shared/types/guest-attachment-kinds';
 import { guestAttachmentKindsOf } from '../../services/attachments/ContentSignature';
 import {
@@ -238,7 +240,10 @@ export async function registerRetrievalRoutes(fastify: FastifyInstance) {
 
       const totalMessages = await countConversationMessages(fastify.prisma, shareLink.conversationId, { historyFloor });
 
-      const formattedMessages = messages.map(formatMessageWithUnifiedSender);
+      // La même loi que `GET /links/:identifier/messages` : ce qui est mort pour ce lecteur ne se sert pas.
+      const readerParticipantId = memberRow?.id ?? hybridRequest.anonymousParticipant?.id ?? undefined;
+      const readerPage = await keepAliveForReader(fastify.prisma, messages, readerParticipantId, new Date());
+      const formattedMessages = await formatLinkPage(fastify.prisma, readerPage, readerParticipantId, formatMessageWithUnifiedSender);
 
       // Déterminer le type d'utilisateur et les données de l'utilisateur actuel
       let userType: 'anonymous' | 'member';

@@ -250,7 +250,7 @@ describe('#16639 — créer une conversation n\'admet dans la communauté que ce
 
     expect(prisma.conversation.create).toHaveBeenCalledTimes(1);
     expect(prisma.communityMember.createMany).toHaveBeenCalledWith({
-      data: [{ communityId: COMMUNITY, userId: INVITE, role: 'member' }],
+      data: [{ id: expect.any(String), communityId: COMMUNITY, userId: INVITE, role: 'member' }],
     });
   });
 });

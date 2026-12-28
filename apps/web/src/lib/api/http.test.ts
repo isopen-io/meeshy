@@ -386,6 +386,20 @@ describe('createHttpTransport — le champ d’un refus (#5555, T1)', () => {
     if (result.ok) throw new Error('unreachable');
     expect('lockedUntil' in result).toBe(false);
   });
+
+  test('un pseudo déjà pris rend les pseudos libres, et rien d’autre que des textes', async () => {
+    const { impl } = fakeFetch({ status: 409, body: { success: false, error: 'Pris', code: 'USERNAME_TAKEN', suggestions: ['aicha2', 7, 'aicha3'] } });
+    const result = await createHttpTransport({ base: '', fetchImpl: impl }).request({ method: 'POST', path: '/api/v1/auth/register' });
+    if (result.ok) throw new Error('unreachable');
+    expect(result.suggestions).toEqual(['aicha2', 'aicha3']);
+  });
+
+  test('un refus aux champs vides n’en rend aucun', async () => {
+    const { impl } = fakeFetch({ status: 409, body: { success: false, error: 'Pris', suggestions: [], resetAt: '', lockedUntil: '', reason: '' } });
+    const result = await createHttpTransport({ base: '', fetchImpl: impl }).request({ method: 'POST', path: '/api/v1/auth/register' });
+    expect(result).toEqual({ ok: false, status: 409, error: 'Pris' });
+    expect(Object.keys(result)).toEqual(['ok', 'status', 'error']);
+  });
 });
 
 describe('createHttpTransport — l’annulation', () => {

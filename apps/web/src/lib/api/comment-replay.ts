@@ -5,6 +5,7 @@ import { forgetUploadedCommentMedia } from '@/lib/comments/comment-media';
 import { unsentComments, unsentOf, type UnsentComment } from '@/lib/comments/unsent-comments';
 
 import { commentRepliesQueryKey, dropReply, onlyPreviewed, settleReply } from './comment-replies';
+import { rereadCommentRows } from './comment-reply-previews';
 import type { OwnerCredential } from './owner-session';
 import {
   commentFailureIsFinal,
@@ -116,7 +117,8 @@ export async function replayUnsentComment(deps: ReplayDeps, tempId: string): Pro
       deps.queryClient.setQueryData<CommentInfiniteData>(listKeyOf(entry), (data) =>
         entry.parentId === undefined ? dropComment(data, tempId) : dropReply(data, tempId),
       );
-      void deps.queryClient.invalidateQueries({ queryKey: listKeyOf(entry), exact: true });
+      if (entry.parentId === undefined) void deps.queryClient.invalidateQueries({ queryKey: listKeyOf(entry), exact: true });
+      else void rereadCommentRows(deps.queryClient, { rows: listKeyOf(entry), page: commentsQueryKey(entry.postId) });
     }
     return 'sent';
   }

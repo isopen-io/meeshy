@@ -93,9 +93,31 @@ object AvatarBannerUpload {
  * and a confirmed delivery never visibly re-paints.
  */
 object AvatarBannerApply {
-    fun apply(user: MeeshyUser, target: ImageUploadTarget, url: String): MeeshyUser =
+    fun apply(user: MeeshyUser, target: ImageUploadTarget, url: String?): MeeshyUser =
         when (target) {
             ImageUploadTarget.AVATAR -> user.copy(avatar = url)
             ImageUploadTarget.BANNER -> user.copy(banner = url)
         }
+
+    /** The image [user] currently wears at [target]. */
+    fun imageOf(user: MeeshyUser, target: ImageUploadTarget): String? =
+        when (target) {
+            ImageUploadTarget.AVATAR -> user.avatar
+            ImageUploadTarget.BANNER -> user.banner
+        }
+
+    /**
+     * [served], the answer to a read that left while the identity was [atDeparture]: an image painted since on the [held]
+     * identity stays, because that answer cannot know about it. A paint never moves [MeeshyUser.updatedAt]; an identity
+     * the gateway has served since does, and [ProfileSnapshot.mergingServerUser] has then told which of the two images is
+     * the newer.
+     */
+    fun keepingImagesPaintedSince(atDeparture: MeeshyUser?, held: MeeshyUser?, served: MeeshyUser): MeeshyUser {
+        if (atDeparture == null || held == null || held.id != served.id) return served
+        if (held.updatedAt != atDeparture.updatedAt) return served
+        return ImageUploadTarget.entries.fold(served) { user, target ->
+            val image = imageOf(held, target)
+            if (image == imageOf(atDeparture, target)) user else apply(user, target, image)
+        }
+    }
 }

@@ -75,6 +75,12 @@ const MESSAGE_SIGNALE = {
   messageType: 'text',
   createdAt: new Date('2026-08-01'),
   deletedAt: null,
+  isViewOnce: false,
+  isBlurred: false,
+  effectFlags: 0,
+  expiresAt: null,
+  isEncrypted: false,
+  encryptionMode: null,
 };
 
 const REPORT_FIXTURE = {
@@ -89,14 +95,14 @@ const REPORT_FIXTURE = {
   resolvedAt: null,
 };
 
-function buildPrisma() {
+function buildPrisma(message: Record<string, unknown> = MESSAGE_SIGNALE) {
   return {
     user: { findUnique: jest.fn(async () => ({ id: 'u1' })) },
     participant: { findMany: jest.fn(async () => [{ id: 'p1' }]) },
     message: {
       findMany: jest.fn()
         .mockResolvedValueOnce([{ id: 'msg1' }])
-        .mockResolvedValueOnce([MESSAGE_SIGNALE]),
+        .mockResolvedValueOnce([message]),
     },
     report: {
       findMany: jest.fn(async () => [REPORT_FIXTURE]),
@@ -108,9 +114,9 @@ function buildPrisma() {
   };
 }
 
-function monter(role: string): FastifyInstance {
+function monter(role: string, message?: Record<string, unknown>): FastifyInstance {
   const app = Fastify({ logger: false });
-  app.decorate('prisma', buildPrisma() as never);
+  app.decorate('prisma', buildPrisma(message) as never);
   app.decorate('authenticate', async (request: { authContext: unknown }) => {
     request.authContext = {
       isAuthenticated: true,
@@ -175,6 +181,20 @@ describe("#4494 — le CONTENU d'un message signalé ne voyage plus vers AUDIT",
     expect(res.statusCode).toBe(200);
     const data = res.json().data as Array<{ message: { content: string | null } | null }>;
     expect(data[0].message?.content).toBe('texte privé du message signalé');
+
+    await app.close();
+  });
+
+  it.each([
+    ['à vue unique', { isViewOnce: true }],
+    ['flouté', { isBlurred: true }],
+    ['expiré', { expiresAt: new Date('2026-08-01') }],
+  ])('un message signalé %s garde sa ligne et tait son texte, modération comprise', async (_cas, protection) => {
+    const app = monter('MODERATOR', { ...MESSAGE_SIGNALE, ...protection });
+    const res = await app.inject({ method: 'GET', url: '/admin/users/u1/reported-messages' });
+
+    const [{ message }] = res.json().data as Array<{ message: Record<string, unknown> }>;
+    expect(message).toEqual({ id: 'msg1', content: null, conversationId: 'conv1', messageType: 'text', createdAt: expect.any(String), deletedAt: null });
 
     await app.close();
   });

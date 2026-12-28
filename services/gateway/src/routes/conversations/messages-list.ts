@@ -79,6 +79,9 @@ import {
   withKeysetWindow,
 } from './messages-cursor-window';
 import type { KeysetSide } from '../../utils/keyset-cursor';
+import { receiptContext } from './receipts';
+import { receiveOnReading } from './receipts-announcement';
+import type { ReceiptContext } from './receipts-contracts';
 import { loadCurrentUserConsumptionMap, loadMessageReadStatusMap } from './messages-list-reader-state';
 import { readerFileUrlSignerFromEnv } from '../../services/attachments/readerFileSignature';
 import type { RawMessageRow } from './messages-list-query-types';
@@ -121,7 +124,8 @@ const REFUS_DE_LECTURE: MessagesDeRefusDAcces = {
 export function registerMessagesListRoute(
   fastify: FastifyInstance,
   prisma: PrismaClient,
-  optionalAuth: any
+  optionalAuth: any,
+  receipts: ReceiptContext = receiptContext(fastify, prisma)
 ) {
   fastify.get<{
     Params: ConversationParams;
@@ -555,6 +559,9 @@ export function registerMessagesListRoute(
 
       // #22315 — la lecture BRUTE, avant les retraits. Doctrine : `cursorRawWindow.ts`.
       const rawWindow = cursorRawWindow(messages, limit);
+      // #26651 — les bords LUS, pour la même raison : un éphémère que la fenêtre retire à ce lecteur n'est plus « devant » lui.
+      const [newestRead] = messages;
+      const oldestRead = messages[messages.length - 1];
 
       // #4177 — travail mort retiré (`currentUserReactions` revient au #7936,
       // DÉCLARÉ cette fois — plus bas) : ce bloc calculait `currentUserReactions`
@@ -763,16 +770,8 @@ export function registerMessagesListRoute(
       // socket authentifiée vivante (page de lien avant l'authentification
       // socket, coque en reprise). Son expéditeur restait à une seule coche.
       if (messages.length > 0 && currentParticipantId) {
-        const participantIdForReceipt = currentParticipantId;
-        void (async () => {
-          try {
-            const { MessageReadStatusService } = await import('../../services/MessageReadStatusService');
-            const readStatusService = new MessageReadStatusService(prisma);
-            await readStatusService.markMessagesAsReceived(participantIdForReceipt, conversationId);
-          } catch (error) {
-            logger.warn('Error marking messages as received:', error);
-          }
-        })().catch((error: unknown) => logger.warn('Error marking messages as received:', error));
+        void receiveOnReading(receipts, { conversationId, participantId: currentParticipantId, userId: userId ?? currentParticipantId, isAnonymous: isAnonymousUser })
+          .catch((error: unknown) => logger.warn('Error marking messages as received:', error));
       }
       timings.markAsReceived = performance.now() - t0; // ~0 : dispatch non-bloquant désormais
 
@@ -788,9 +787,9 @@ export function registerMessagesListRoute(
         keepOnlyWindowRows(rawWindow, messages, mappedMessages);
       } else if (isAroundMode) {
         // `around` construit sa fenêtre par `id: { in: … }` et saute le COUNT :
-        // ni la sonde ni le total ne sont disponibles ici. Comportement
-        // INCHANGÉ — hors périmètre de #6993, qui vise la première page.
-        cursorHasMore = messages.length === limit;
+        // ni la sonde ni le total ne sont disponibles ici. Le verdict se lit
+        // plus bas, au-delà des bords (#26651) ; une fenêtre VIDE n'annonce rien.
+        cursorHasMore = false;
       } else {
         // PREMIÈRE PAGE — la vérité était DÉJÀ dans la réponse (#6993).
         //
@@ -870,12 +869,10 @@ export function registerMessagesListRoute(
       }
 
       // Mode `around` — « y a-t-il encore ? » lit UNE ligne de chaque côté, jamais un décompte du fil (#26651).
-      // La fenêtre est servie du plus RÉCENT au plus ANCIEN : « plus récent » se cherche au-delà de sa PREMIÈRE ligne,
+      // La fenêtre est lue du plus RÉCENT au plus ANCIEN : « plus récent » se cherche au-delà de sa PREMIÈRE ligne,
       // « plus ancien » en deçà de sa DERNIÈRE. Même clause de vue, même plancher et même masquage que la page (#3893),
       // et même ordre TOTAL que son curseur (#16684) : une borne sur la seule date tairait un jumeau de milliseconde.
-      const [newestServed] = messages;
-      const oldestServed = messages[messages.length - 1];
-      if (isAroundMode && newestServed && oldestServed) {
+      if (isAroundMode && messages.length > 0) {
         const beyond = (side: KeysetSide, edge: RawMessageRow) => withKeysetWindow(
           applyHistoryFloor<Prisma.MessageWhereInput>({ conversationId, deletedAt: null, ...vue.predicate }, historyStartDate),
           messageKeysetWindow({ field: 'createdAt', side, value: edge.createdAt, id: String(edge.id) })
@@ -883,11 +880,11 @@ export function registerMessagesListRoute(
         const [older, newer] = await Promise.all([
           prisma.message.findFirst({
             select: { id: true },
-            where: applyPersonalHistoryHiding(beyond('lower', oldestServed), personalHiding)
+            where: applyPersonalHistoryHiding(beyond('lower', oldestRead), personalHiding)
           }),
           prisma.message.findFirst({
             select: { id: true },
-            where: applyPersonalHistoryHiding(beyond('higher', newestServed), personalHiding)
+            where: applyPersonalHistoryHiding(beyond('higher', newestRead), personalHiding)
           })
         ]);
         responsePayload.cursorPagination.hasMore = older !== null;

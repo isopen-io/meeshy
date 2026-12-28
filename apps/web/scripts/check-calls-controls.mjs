@@ -416,6 +416,11 @@ const centerOfSelector = async (page, selector) => {
  * défiler » (`room: 0`), ou une boîte nulle. On relit donc la piste dans la
  * page à chaque image, et une piste qui ne se pose jamais fait LEVER en disant
  * ce qu'on a vu, au lieu de passer pour vide.
+ *
+ * Deux images identiques ne suffisent pas (#26737) : le Montage MONTE du bas à
+ * son ouverture, et sous charge ses premières images sont encore au départ de
+ * la montée. Le doigt visait alors 90 px sous la piste, à côté d'elle (5 rouges
+ * sur 45). On attend donc que rien n'anime plus la piste ni ce qui la porte.
  */
 const POSE_LIMIT = 8000;
 const poseTrack = async (page, selector, index, edge) => {
@@ -432,13 +437,14 @@ const poseTrack = async (page, selector, index, edge) => {
           const hit = point === null ? null : document.elementFromPoint(point.x, point.y);
           const owns = element !== null && element.isConnected && room > 1 && hit !== null && element.contains(hit);
           const still = element !== null && previous !== null && previous.element === element && Math.abs(box.left - previous.box.left) < 0.5 && Math.abs(box.top - previous.box.top) < 0.5 && Math.abs(box.width - previous.box.width) < 0.5 && Math.abs(box.height - previous.box.height) < 0.5;
-          if (owns && previous?.owns && still) {
+          const carried = element !== null && document.getAnimations().some((animation) => animation.playState === 'running' && animation.effect?.target?.contains(element));
+          if (owns && previous?.owns && still && !carried) {
             element.dataset.gateDragged = String(started);
             resolve({ posed: true, token: String(started), room, box: { x: box.left, y: box.top, width: box.width, height: box.height } });
             return;
           }
           if (performance.now() - started > limit) {
-            resolve({ posed: false, seen: element === null ? 'aucune piste' : { connected: element.isConnected, room: Math.round(room), box: box && [Math.round(box.left), Math.round(box.top), Math.round(box.width), Math.round(box.height)], occupant: hit === null ? 'rien' : `${hit.tagName}${hit.className === '' ? '' : `.${String(hit.className).slice(0, 48)}`}` } });
+            resolve({ posed: false, seen: element === null ? 'aucune piste' : { connected: element.isConnected, carried, room: Math.round(room), box: box && [Math.round(box.left), Math.round(box.top), Math.round(box.width), Math.round(box.height)], occupant: hit === null ? 'rien' : `${hit.tagName}${hit.className === '' ? '' : `.${String(hit.className).slice(0, 48)}`}` } });
             return;
           }
           previous = { element, box, owns };

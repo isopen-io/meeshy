@@ -71,9 +71,6 @@ public enum class OutboxKind {
     /** Un message retiré par la modération avec son motif : le 404 d'un rejeu vaut succès. */
     MODERATION_DELETE,
 
-    /** L'accusé de RÉCEPTION de toute une conversation : informatif, jamais compté dans la pastille de synchronisation. */
-    MARK_RECEIVED,
-
     /** Le repost PRIVÉ d'une story dans une conversation (iOS `repostStory`) : la cible est la story, la charge porte la conversation. */
     REPOST_STORY,
 
@@ -292,7 +289,6 @@ public object OutboxLaneMap {
         OutboxKind.REMOVE_ATTACHMENT,
         OutboxKind.MODERATION_DELETE,
         -> OutboxLaneAssignment.Shared(OutboxChatLanes.CONTENT_REMOVAL)
-        OutboxKind.MARK_RECEIVED -> OutboxLaneAssignment.Shared(OutboxLanes.READ_RECEIPT)
         OutboxKind.REPOST_STORY -> OutboxLaneAssignment.Shared(OutboxLanes.SOCIAL)
         OutboxKind.MARK_STORY_VIEWED -> OutboxLaneAssignment.Shared(OutboxLanes.STORY_VIEW)
         OutboxKind.DELETE_COMMENT,

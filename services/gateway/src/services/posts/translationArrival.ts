@@ -14,7 +14,7 @@ const VEILS =
 type ArrivalFilter = Record<string, null | string | { readonly $not: { readonly $bitsAnySet: number } }>;
 
 /** `sourceText` manque quand la passerelle a redémarré pendant la tâche : seule la suppression se vérifie alors. */
-export const stillTheTranslatedText = (field: 'content' | 'caption', sourceText: string | undefined): ArrivalFilter =>
+export const stillTheTranslatedText = (field: 'content' | 'caption' | 'alt', sourceText: string | undefined): ArrivalFilter =>
   sourceText === undefined ? {} : { [field]: sourceText };
 
 export const NOT_DELETED: ArrivalFilter = { deletedAt: null };

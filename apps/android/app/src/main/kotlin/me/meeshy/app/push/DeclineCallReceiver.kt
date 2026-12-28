@@ -5,9 +5,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import me.meeshy.app.calls.BackgroundCallDecline
 import me.meeshy.app.calls.CallDeclineMessenger
+import me.meeshy.app.calls.CallEndReconciler
 import me.meeshy.sdk.socket.CallSignalManager
-import me.meeshy.sdk.socket.SocketManager
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -19,12 +24,11 @@ import javax.inject.Inject
  *  2. Taire une redélivrance : le callId est mémorisé dans le
  *     [IncomingCallRingStore], donc un ring push retardataire/retenté du même
  *     appel ne re-sonne pas un appel déjà refusé.
- *  3. Prévenir le CORRESPONDANT — sans quoi il sonne 60 s dans le vide :
- *     `call:end` immédiat si la socket est vivante, sinon via le
- *     [DeclinedCallStore] que [me.meeshy.app.MeeshyApplication] draine à la
- *     prochaine connexion (le process vient d'être réveillé par FCM, la
- *     connexion suit en général de quelques secondes ; `call:end` est
- *     idempotent côté gateway, un rejeu tardif est un no-op).
+ *  3. Prévenir le CORRESPONDANT — sans quoi il sonne 60 s dans le vide : le
+ *     refus part par le [CallEndReconciler], comme celui de l'écran d'appel, et
+ *     reste dû jusqu'à l'accusé de la passerelle. Le process vient d'être
+ *     réveillé par FCM et la socket est en général froide : [BackgroundCallDecline]
+ *     l'envoie alors tout de suite par REST.
  */
 @AndroidEntryPoint
 class DeclineCallReceiver : BroadcastReceiver() {
@@ -33,10 +37,10 @@ class DeclineCallReceiver : BroadcastReceiver() {
     lateinit var signalManager: CallSignalManager
 
     @Inject
-    lateinit var socketManager: SocketManager
+    lateinit var callEnds: CallEndReconciler
 
     @Inject
-    lateinit var declinedCalls: DeclinedCallStore
+    lateinit var backgroundDecline: BackgroundCallDecline
 
     @Inject
     lateinit var ringStore: IncomingCallRingStore
@@ -55,11 +59,8 @@ class DeclineCallReceiver : BroadcastReceiver() {
         // #25299 : la relecture des appels en cours, à la reconnexion, ne doit pas resonner ce refus — socket froide ou non.
         signalManager.noteDeclined(callId)
 
-        if (socketManager.isConnected) {
-            signalManager.emitEnd(callId, reason = REASON_REJECTED)
-        } else {
-            declinedCalls.markDeclined(callId)
-        }
+        callEnds.decline(callId)
+        deliverWithoutSocket(callId)
 
         // Le refus part d'abord ; le message ensuite, par l'outbox : il n'attend jamais l'envoi.
         val reply = IncomingCallNotificationFactory.replyText(intent)?.takeIf { it.isNotBlank() } ?: return
@@ -70,8 +71,14 @@ class DeclineCallReceiver : BroadcastReceiver() {
         )
     }
 
-    private companion object {
-        /** Raison wire d'un refus explicite — le journal de l'appelant dit « refusé », pas « manqué ». */
-        const val REASON_REJECTED = "rejected"
+    private fun deliverWithoutSocket(callId: String) {
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            try {
+                backgroundDecline.deliver(callId)
+            } finally {
+                pending.finish()
+            }
+        }
     }
 }

@@ -155,7 +155,7 @@ struct ReelsPlayerView: View {
             // Consommation des notifications du réel affiché (voir .task) —
             // fermeture conditionnelle à l'identité puis ouverture du suivant.
             if let old { NotificationToastManager.shared.onPostClosed(old) }
-            if let newId { NotificationToastManager.shared.onPostOpened(newId) }
+            if let newId { NotificationToastManager.shared.onPostOpened(newId, trustsFirstView: !isOwnReel(newId)) }
             // Order matters: finalize the PREVIOUS reel's session (real watch-time +
             // heartbeat samples + completed) and `end` it BEFORE `begin` of the next —
             // both in the SAME Task so `begin` never races ahead of the deferred `end`
@@ -481,6 +481,12 @@ private extension ReelsPlayerView {
     func noteDisplayed(_ reelId: String) {
         ReelsPresenter.shared.noteDisplayed(reelId)
         zoomFocus?.show(reelId)
+    }
+
+    /// Balayé, le réel d'autrui s'en remet à sa première vue, qui marque déjà ses notifications ; le sien les dit (#26645).
+    func isOwnReel(_ reelId: String) -> Bool {
+        guard let me = AuthManager.shared.currentUser?.id else { return false }
+        return viewModel.reels.first { $0.id == reelId }?.authorId == me
     }
 }
 

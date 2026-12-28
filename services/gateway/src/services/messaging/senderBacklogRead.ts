@@ -2,7 +2,7 @@ import {
   broadcastReadStatus,
   type ReadStatusBroadcastDeps,
 } from '../../socketio/broadcastReadStatus';
-import { RECEIPTS_MAX_WRITE_MESSAGE_IDS } from '../../routes/conversations/receipts-contracts';
+import { RECEIPTS_MAX_WRITE_MESSAGE_IDS } from './receiptLimits';
 
 /**
  * Les collaborateurs de la diffusion, résolus au moment d'émettre — `io` et le

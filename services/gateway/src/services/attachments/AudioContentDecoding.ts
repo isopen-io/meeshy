@@ -151,6 +151,9 @@ const ISO_TOP_LEVEL_BOXES = new Set(['ftyp', 'moov', 'mdat', 'free', 'skip', 'wi
 
 type IsoBox = { readonly type: string; readonly start: number; readonly bodyStart: number; readonly end: number };
 
+/** Un MP4 fragmenté d'invité (25 Mo au plus) en porte quelques milliers. */
+const MAX_ISO_BOXES = 65_536;
+
 /** Les boîtes enfants de `[from, to)`, ou `null` si elles ne couvrent pas exactement l'intervalle. */
 function isoBoxes(buffer: Buffer, from: number, to: number): readonly IsoBox[] | null {
   const boxes: IsoBox[] = [];
@@ -164,6 +167,7 @@ function isoBoxes(buffer: Buffer, from: number, to: number): readonly IsoBox[] |
     const size = size32 === 0 ? to - offset : largeSize ? Number(buffer.readBigUInt64BE(offset + 8)) : size32;
     const headerLength = largeSize ? 16 : 8;
     if (size < headerLength || offset + size > to) return null;
+    if (boxes.length >= MAX_ISO_BOXES) return null;
     boxes.push({ type, start: offset, bodyStart: offset + headerLength, end: offset + size });
     offset += size;
   }
@@ -224,11 +228,18 @@ function readEbmlHeader(buffer: Buffer, offset: number): EbmlHeader | null {
   const sizeLength = vintLength(buffer[sizeOffset]);
   if (sizeLength === 0 || sizeOffset + sizeLength > buffer.length) return null;
   const marker = 0xff >> sizeLength;
-  const bytes = [buffer[sizeOffset] & marker, ...buffer.subarray(sizeOffset + 1, sizeOffset + sizeLength)];
-  const unknown = bytes[0] === marker && bytes.slice(1).every((byte) => byte === 0xff);
-  const size = bytes.reduce((acc, byte) => acc * 256 + byte, 0);
+  let size = buffer[sizeOffset] & marker;
+  let unknown = size === marker;
+  for (let index = 1; index < sizeLength; index += 1) {
+    const byte = buffer[sizeOffset + index];
+    unknown = unknown && byte === 0xff;
+    size = size * 256 + byte;
+  }
   return { id, dataStart: sizeOffset + sizeLength, size: unknown ? null : size };
 }
+
+/** Un en-tête ou une liste de pistes réels portent quelques dizaines d'éléments. */
+const MAX_EBML_CHILDREN = 4_096;
 
 function ebmlChildren(buffer: Buffer, from: number, to: number): readonly EbmlHeader[] | null {
   const children: EbmlHeader[] = [];
@@ -236,6 +247,7 @@ function ebmlChildren(buffer: Buffer, from: number, to: number): readonly EbmlHe
   while (offset < to) {
     const header = readEbmlHeader(buffer, offset);
     if (!header || header.size === null || header.dataStart + header.size > to) return null;
+    if (children.length >= MAX_EBML_CHILDREN) return null;
     children.push(header);
     offset = header.dataStart + header.size;
   }

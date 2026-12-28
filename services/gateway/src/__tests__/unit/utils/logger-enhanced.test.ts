@@ -9,6 +9,7 @@
  * @jest-environment node
  */
 
+import { createHash } from 'crypto';
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 
 // ─── gwLog ────────────────────────────────────────────────────────────────────
@@ -200,11 +201,17 @@ describe('redactPII', () => {
     expect(out.profile.voiceProfileConsentAt.toISOString()).toBe('2026-05-26T12:00:00.000Z');
   });
 
-  it('keeps the abcd...hash format for string PII fields', async () => {
+  it('replaces a string PII field by a keyed digest, with no readable character left', async () => {
     const { redactPII } = await import('../../../utils/logger-enhanced');
     const out = redactPII({ userId: 'user-123456' });
-    expect(out.userId).toMatch(/^user\.\.\.[0-9a-f]{16}$/);
-    expect(out.userId).not.toContain('user-123456');
+    expect(out.userId).toMatch(/^#[0-9a-f]{16}$/);
+    expect(out.userId).toBe(redactPII({ userId: 'user-123456' }).userId);
+    expect(out.userId).not.toContain(createHash('sha256').update('user-123456').digest('hex').slice(0, 16));
+  });
+
+  it.each(['newUserId', 'newEmail', 'pendingEmail', 'ip', 'phone', 'displayName', 'firstName', 'lastName', 'identifier'])('masks %s', async (field) => {
+    const { redactPII } = await import('../../../utils/logger-enhanced');
+    expect(redactPII({ [field]: 'valeur-privée' })[field]).toMatch(/^#[0-9a-f]{16}$/);
   });
 
   it('redacts a Date-valued PII field (birthDate) as [redacted]', async () => {

@@ -5,7 +5,8 @@ import org.junit.Test
 
 /**
  * `outbox.kind` stores the enum NAME. A build must read what an older one wrote, so the list is
- * append-only: renaming or reordering a kind is a data migration, not a refactor.
+ * append-only: renaming or reordering a kind is a data migration, not a refactor. A kind may only leave
+ * when no build ever wrote it, and its name then moves to [retired].
  */
 class OutboxKindDiskValuesLockTest {
 
@@ -50,7 +51,6 @@ class OutboxKindDiskValuesLockTest {
         "RESTORE_FOR_ME",
         "REMOVE_ATTACHMENT",
         "MODERATION_DELETE",
-        "MARK_RECEIVED",
         "REPOST_STORY",
         "MARK_STORY_VIEWED",
         "DELETE_COMMENT",
@@ -61,6 +61,15 @@ class OutboxKindDiskValuesLockTest {
         "DELETE_CONVERSATION_FOR_ALL",
         "REPORT_CONTENT_CAPTURE",
     )
+
+    /** `MARK_RECEIVED` never had a caller (#26650). The name is burnt: no other gesture may take it. */
+    private val retired = listOf("MARK_RECEIVED")
+
+    @Test
+    fun `a retired disk name is never reused, and a row carrying it reads as unknown`() {
+        assertThat(OutboxKind.entries.map { it.name }).containsNoneIn(retired)
+        retired.forEach { assertThat(OutboxKindCatalog.fromDiskValue(it)).isNull() }
+    }
 
     @Test
     fun `the frozen disk names are still the first kinds of the enum, in order`() {

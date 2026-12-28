@@ -383,7 +383,7 @@ class AudioMessagePipeline:
         logger.info(f"[PIPELINE]    Sender ID: {sender_id}")
         logger.info(f"[PIPELINE]    Duration: {audio_duration_ms}ms")
         logger.info(f"[PIPELINE]    📝 User Language (defined by sender): {user_language or 'None'}")
-        logger.info(f"[PIPELINE]    🌍 Target Languages (from Gateway): {target_languages or 'None (will auto-detect)'}")
+        logger.info(f"[PIPELINE]    🌍 Target Languages (from Gateway): {'None (will auto-detect)' if target_languages is None else target_languages}")
         logger.info(f"[PIPELINE]    🎤 Generate Voice Clone: {generate_voice_clone}")
         logger.info(f"[PIPELINE]    🔊 Use Original Voice: {use_original_voice}")
         logger.info(f"[PIPELINE]    📊 Model Type: {model_type}")
@@ -468,7 +468,8 @@ class AudioMessagePipeline:
         # ═══════════════════════════════════════════════════════════════
         logger.info("[PIPELINE] Stage 2: Target languages")
 
-        if not target_languages:
+        # Une liste VIDE est une réponse : transcrire, sans aucune voix traduite.
+        if target_languages is None:
             target_languages = await self._get_target_languages(
                 conversation_id=conversation_id,
                 source_language=transcription.language,

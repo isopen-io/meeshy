@@ -8,7 +8,7 @@ import { servedRingOf } from '@/lib/profile-decor/served-ring';
 
 import { unwrap } from './client';
 import type { DataSource } from './config';
-import { FRIENDS_STALE_TIME } from './friends-keys';
+import { FRIEND_REQUESTS_QUERY_ROOT, FRIENDS_STALE_TIME } from './friends-keys';
 import type { ApiResult, HttpTransport } from './http';
 import { readPendingRequests } from './pending-friend-requests';
 
@@ -80,7 +80,7 @@ export type PendingRequests = { readonly count: number; readonly more: boolean }
 export type FriendRequestsDeps = { readonly source: DataSource; readonly transport: HttpTransport };
 
 export { FRIENDS_QUERY_PREFIX, FRIENDS_STALE_TIME } from './friends-keys';
-export const friendRequestsQueryKey = (bucket: FriendRequestBucket) => ['friends', 'requests', bucket] as const;
+export const friendRequestsQueryKey = (bucket: FriendRequestBucket) => [...FRIEND_REQUESTS_QUERY_ROOT, bucket] as const;
 
 const optionalText = z.optional(z.nullable(z.string()));
 
@@ -214,8 +214,10 @@ const readBucket = async (deps: FriendRequestsDeps, bucket: FriendRequestBucket,
  *   d'amitié (`friend-request:new`, `:cancelled`, `:accepted`, `:rejected`) —
  *   donc une demande reçue, annulée, acceptée ou refusée ARRIVE, quelle que
  *   soit la fenêtre ;
- * - `socket.ts:469` rejoue cette invalidation à chaque RE-authentification,
- *   ce qui couvre le trou d'une coupure de socket ;
+ * - chaque (ré)authentification du socket relit les demandes et les cercles
+ *   (`FRIENDS_CATCH_UP_ROOTS`), ce qui couvre le trou d'une coupure ; les
+ *   suggestions et les bloqués, qu'aucun événement ne nourrit, n'ont que la
+ *   fenêtre (#26647) ;
  * - `friend-actions.ts:66`/`:85`/`:107` écrit le cache sur les gestes locaux.
  *
  * Une fenêtre longue n'est donc pas un pari sur l'immobilité de la donnée :

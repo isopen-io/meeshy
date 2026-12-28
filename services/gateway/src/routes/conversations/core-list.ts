@@ -9,7 +9,8 @@ import { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { UnifiedAuthRequest } from '../../middleware/auth';
-import { changedSince, loadOwnClocks } from '../../services/conversations/ownClock';
+import { changedSince, clocksAmong, loadOwnClocks } from '../../services/conversations/ownClock';
+import { loadPreferenceMoves, NO_PREFERENCE_MOVES, withPreferenceMoves } from '../../services/conversations/preferenceMoves';
 import type { MessageRequestListMode } from '../../services/messaging/messageRequests';
 import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
 import { sendWithETag } from '../../utils/etag';
@@ -29,6 +30,12 @@ import { conversationListRowSelect } from './utils/list-rows';
 import { externalVisibilityClauses, resolveListScope } from './utils/list-viewer-scope';
 
 const logger = enhancedLogger.child({ module: 'conversations/core' });
+
+/** La borne d'une page delta ; absente ou illisible, la page est celle de la liste. */
+const deltaBound = (updatedSince: string | undefined): Date | null => {
+  const since = updatedSince ? new Date(updatedSince) : null;
+  return since === null || isNaN(since.getTime()) ? null : since;
+};
 
 /**
  * Enregistre `GET /conversations` (liste paginée des conversations de
@@ -130,7 +137,8 @@ export function registerConversationListRoute(
       const typeFilter = request.query.type;
       const withUserId = request.query.withUserId;
       const beforeCursor = request.query.before;
-      const updatedSince = request.query.updatedSince;
+      const deltaSince = deltaBound(request.query.updatedSince);
+      const isDeltaPage = deltaSince !== null;
 
       // === PERFORMANCE INSTRUMENTATION ===
       const perfStart = performance.now();
@@ -158,43 +166,44 @@ export function registerConversationListRoute(
         return sendBadRequest(reply, 'Unknown pagination cursor', { code: 'INVALID_CURSOR' });
       }
       // La borne du curseur porte sur le RANG de la ligne (#9026) : elle est posée
-      // par `loadRankedConversationPageAcross`, pas sur `filters`.
+      // par `loadRankedConversationPageAcross`, pas sur `parts`.
 
       // Le PÉRIMÈTRE — ce que CE lecteur a le droit d'ouvrir (#20209), la paire demandée, la visibilité d'un DM vide
       // (Prisme 2026-08-04) et la boîte de demandes (#14107) — vit dans `utils/list-viewer-scope.ts`. Il NOMME ses
       // conversations : un filtre de relation ferait lire à chaque appel celles de toute la plateforme (#26456).
-      const scope = await resolveListScope(prisma, { userId, withUserId, requests: request.query.requests, ownIds: [...ownClocks.keys()] });
-      const filters: Prisma.ConversationWhereInput = {
-        ...(typeFilter ? { type: typeFilter } : {}),
-        // #17117 — un ancien client ne reçoit pas de conversation externe (`utils/list-viewer-scope.ts`).
-        AND: externalVisibilityClauses(announcesCapability(request.headers, CLIENT_CAPABILITIES.externalConversations)),
-      };
+      // Ses horloges PROPRES disent ce qu'il voit et à quel rang ; celles d'un delta y ajoutent ses préférences écrites
+      // depuis (#26643), qui datent une ligne sans la révéler (`preferenceMoves.ts`).
+      const [scope, preferenceMoves] = await Promise.all([
+        resolveListScope(prisma, { userId, withUserId, requests: request.query.requests, ownIds: [...ownClocks.keys()] }),
+        deltaSince ? loadPreferenceMoves(prisma, { userId, since: deltaSince }) : NO_PREFERENCE_MOVES
+      ]);
+      const pageClocks = withPreferenceMoves(ownClocks, preferenceMoves);
+      // #17117 — un ancien client ne reçoit pas de conversation externe (`utils/list-viewer-scope.ts`).
+      const externalClauses = externalVisibilityClauses(announcesCapability(request.headers, CLIENT_CAPABILITIES.externalConversations));
 
-      // Filtre delta-sync. DEUX consommateurs, qui doivent rester d'accord sur
+      // Filtre delta-sync. TROIS consommateurs, qui doivent rester d'accord sur
       // ce que « mis à jour » veut dire :
-      //   - iOS   : `ConversationSyncEngine.deltaSyncCore`
-      //   - web   : `syncConversationsDelta` (use-conversations-delta-sync.ts)
-      // Il porte son propre index (`@@index([isActive, updatedAt])`). La borne
-      // est STRICTE (`gt`) : un client qui repasse son dernier `updatedAt` ne
-      // re-télécharge pas la ligne qu'il détient déjà.
-      let isDeltaPage = false;
-      let deltaSince: Date | null = null;
-      if (updatedSince) {
-        const sinceDate = new Date(updatedSince);
-        if (!isNaN(sinceDate.getTime())) {
-          filters.AND = [filters.AND ?? [], changedSince(ownClocks, { at: sinceDate })].flat();
-          isDeltaPage = true;
-          deltaSince = sinceDate;
-        }
-      }
+      //   - web     : `loadConversationsDelta` (`lib/api/conversations-delta.ts`)
+      //   - iOS     : `ConversationSyncEngine.deltaSyncCore`, en repli de `/sync`
+      //   - Android : `ConversationCacheSource.revalidate`, en repli de `/sync`
+      // « Mis à jour » = la conversation a changé pour tous, ou pour CE lecteur
+      // (ses lignes masquées, ses préférences) ; un message lu sur un autre
+      // appareil n'y est pas. La borne est STRICTE (`gt`) : un client qui repasse
+      // son dernier `updatedAt` ne re-télécharge pas la ligne qu'il détient déjà.
+      const clocksOf = scope.named.map((ids) => clocksAmong(pageClocks, ids));
+      const parts = scope.parts.map((part, n): Prisma.ConversationWhereInput => ({
+        ...part,
+        ...(typeFilter ? { type: typeFilter } : {}),
+        AND: [...externalClauses, ...(deltaSince ? [changedSince(clocksOf[n], { at: deltaSince })] : [])]
+      }));
 
       // Le delta ci-dessus est UPSERT-ONLY : son périmètre exige une
       // conversation `isActive` et un participant actif sans `deletedForMe`,
       // donc une conversation qui SORT de la vue (fermée, quittée, bannie,
       // supprimée-pour-moi depuis un autre appareil) ne revient dans aucune
-      // réponse. Rien ne la retirait du cache client avant la réconciliation
-      // complète — 24 h sur iOS (`fullReconcileInterval`) comme sur le web
-      // (`FULL_RECONCILE_INTERVAL_MS`).
+      // réponse. Sans les tombstones, seule la relecture complète la retirait du
+      // cache client : 24 h sur iOS (`fullReconcileInterval`) et sur Android
+      // (`ReconcilePlan`), 15 min sur le web (`FULL_RECONCILE_INTERVAL_MS`).
       //
       // Les tombstones partent EN PARALLÈLE de la page (elles ne dépendent que
       // de `since`), sont ids-only, cappées, et n'existent QUE sur une page
@@ -218,7 +227,6 @@ export function registerConversationListRoute(
       t0 = performance.now();
       // L'ORDRE est le RANG de la ligne (#9026) — toute activité (réaction, appel, épingle) la remonte pour
       // tous ; une page delta garde `updatedAt asc`. Raisons et fusion des deux flux : `utils/list-rank.ts`.
-      const parts = scope.parts.map((part) => ({ ...part, ...filters }));
       const page = await loadRankedConversationPageAcross({
         prisma,
         readRows: ({ where, orderBy, skip, take }) =>
@@ -228,7 +236,8 @@ export function registerConversationListRoute(
         deltaOrder: isDeltaPage,
         limit,
         offset: beforeCursor ? 0 : offset,
-        ownClocks
+        ownClocks: pageClocks,
+        clocksOf
       });
       perfTimings.conversationsQuery = performance.now() - t0;
 
@@ -274,10 +283,10 @@ export function registerConversationListRoute(
         lastConversation?.id ?? null
       );
 
-      // NOTE: Cannot use sendSuccess() — response includes top-level `pagination` and
-      // `cursorPagination` fields that iOS SDK (ConversationListResponse) and web
-      // (conversations.service.ts) parse at root level. Migration to sendSuccess requires
-      // a coordinated client update (breaking change).
+      // Jamais `sendSuccess()` : les trois clients lisent `pagination` et
+      // `cursorPagination` à la RACINE de l'enveloppe (iOS
+      // `ConversationListResponseBody`, web `lib/api/conversations.ts`, Android
+      // `pagedApiCall`).
       const tombstones = tombstonesPromise ? await tombstonesPromise : null;
 
       // #23242 — un client qui garde les personnes les reçoit réduites ; `Vary: X-Meeshy-Capabilities` est déjà posé plus haut.

@@ -392,8 +392,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         // #26648 — aucun battement applicatif : le pong du moteur (25 s) entretient déjà la présence et la
         // fraîcheur d'`appForeground` côté passerelle (`handleEnginePong`, `lastSeenAt`).
 
-        // L'état premier plan / arrière-plan vit par socket : redit à chaque connexion, sans quoi la passerelle
-        // pousserait CallKit vers une app ouverte dès le premier appel (`AppStatePresenceReporter`).
+        // Redit à chaque connexion : sans lui, CallKit sonnerait dans une app ouverte (`AppStatePresenceReporter`).
         appState.connected(on: socket)
 
         // CALL-FIX — ask the gateway to replay any in-progress
@@ -502,6 +501,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         reconnectTask = nil
         opening.settle()
         served.forget()
+        appState.disconnected()
         socket?.disconnect()
         transportRetirement.retire(manager)
         socket = nil

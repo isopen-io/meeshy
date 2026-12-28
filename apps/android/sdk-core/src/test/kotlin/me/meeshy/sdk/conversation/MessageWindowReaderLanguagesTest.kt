@@ -2,17 +2,25 @@ package me.meeshy.sdk.conversation
 
 import com.google.common.truth.Truth.assertThat
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.cache.valueOrNull
 import me.meeshy.sdk.lang.DisplayedLanguages
 import me.meeshy.sdk.lang.PrismTranslationResolver
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.net.HttpClientContributor
+import me.meeshy.sdk.net.HttpPriority
 import me.meeshy.sdk.net.InMemoryTokenStore
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.MeeshyConfig
@@ -44,8 +52,19 @@ class MessageWindowReaderLanguagesTest {
     private class Gateway(private val ignoresLanguages: Boolean) : Dispatcher() {
         val requests = CopyOnWriteArrayList<RecordedRequest>()
 
+        /** En panne : chaque lecture échoue, et le transport ne la rejoue pas de lui-même (il le ferait d'un 503). */
+        @Volatile
+        var isDown = false
+
+        /** Une lecture demandée dans ces langues attend ce verrou avant sa réponse. */
+        @Volatile
+        var heldBack: Pair<String, CountDownLatch>? = null
+
         override fun dispatch(request: RecordedRequest): MockResponse {
             requests += request
+            val asked = request.requestUrl?.queryParameter("languages")
+            heldBack?.takeIf { (tongues, _) -> tongues == asked }?.second?.await(HOLD_SECONDS, TimeUnit.SECONDS)
+            if (isDown) return MockResponse().setResponseCode(500)
             val body = pageFor(requireNotNull(request.requestUrl)) ?: return MockResponse().setResponseCode(500)
             val etag = "\"${body.encodeUtf8().sha256().hex()}\""
             if (request.getHeader("If-None-Match") == etag) return MockResponse().setResponseCode(304).setHeader("ETag", etag)
@@ -80,17 +99,26 @@ class MessageWindowReaderLanguagesTest {
     private fun gateway(ignoresLanguages: Boolean = false): Gateway =
         Gateway(ignoresLanguages).also { gateway -> server.dispatcher = gateway }
 
-    private fun MessageCollaboratorHarness.history(): MessageHistoryReader {
+    private fun MessageCollaboratorHarness.history(vararg contributors: HttpClientContributor): MessageHistoryReader {
         clock.now = System.currentTimeMillis()
         val api = MeeshyApi.create(
             MeeshyConfig(apiBaseUrl = server.url("/api/v1/").toString(), socketUrl = "x"),
             InMemoryTokenStore(),
-            extraContributors = listOf(MessageWindowLanguagesModule.providesMessageWindowContributor(languages)),
+            extraContributors = listOf(MessageWindowLanguagesModule.providesMessageWindowContributor(languages)) + contributors,
         )
         return MessageHistoryReader(
             api.service(MessageApi::class.java), database, database.messageDao(), database.syncMetaDao(), clock, languages = languages,
         )
     }
+
+    /** L'app démarre à froid : le jeton se renouvelle d'abord, et le lecteur n'est connu qu'une fois la demande partie. */
+    private fun readerKnownWhileAsking(user: MeeshyUser): HttpClientContributor =
+        HttpClientContributor.of("reader-known-while-asking", HttpPriority.PROACTIVE_REFRESH) { client ->
+            client.addInterceptor { chain ->
+                reader.compareAndSet(null, user)
+                chain.proceed(chain.request())
+            }
+        }
 
     /** Ce que [this] montre à son lecteur quand il lit traduit : le texte, ou la piste qui se joue. */
     private fun LocalMessage.painted(): String? {
@@ -195,6 +223,72 @@ class MessageWindowReaderLanguagesTest {
     }
 
     @Test
+    fun `une page garde les langues que sa requete portait, meme si son lecteur n etait pas connu au depart`() = runHarnessTest { harness ->
+        val gateway = gateway()
+        reader.value = null
+        val history = harness.history(readerKnownWhileAsking(FRENCH_THEN_SPANISH))
+
+        repeat(2) { history.refresh(CONVERSATION) }
+        val freshForItsReader = history.isCacheFresh(CONVERSATION)
+        reader.value = GERMAN_FIRST
+
+        assertThat(gateway.languages).containsExactly("fr,es", "fr,es").inOrder()
+        assertThat(gateway.validators.map { it != null }).containsExactly(false, true).inOrder()
+        assertThat(freshForItsReader).isTrue()
+        assertThat(history.isCacheFresh(CONVERSATION)).isFalse()
+        val translated = history.messagesStream(CONVERSATION).first { it is CacheResult.Fresh && GERMAN_TEXT in it.painted() }
+        assertThat(translated.painted()).containsExactly(GERMAN_TEXT, GERMAN_VOICE).inOrder()
+    }
+
+    @Test
+    fun `une page demandee dans l ancienne langue et recue apres la nouvelle ne reprend pas le fil`() = runHarnessTest { harness ->
+        val gateway = gateway()
+        val history = harness.history()
+        val release = CountDownLatch(1)
+        gateway.heldBack = "fr,es" to release
+
+        coroutineScope {
+            val late = async { history.refresh(CONVERSATION) }
+            withContext(Dispatchers.IO) { while (gateway.requests.isEmpty()) delay(POLL_MILLIS) }
+            reader.value = GERMAN_FIRST
+            history.refresh(CONVERSATION)
+            release.countDown()
+            late.await()
+        }
+
+        assertThat(gateway.languages).containsExactly("fr,es", "de,fr,es").inOrder()
+        assertThat(history.painted()).containsExactly(GERMAN_TEXT, GERMAN_VOICE).inOrder()
+        assertThat(history.messagesStream(CONVERSATION).first { it is CacheResult.Fresh }.painted())
+            .containsExactly(GERMAN_TEXT, GERMAN_VOICE).inOrder()
+    }
+
+    @Test
+    fun `gagner une langue pendant une panne garde le fil a l ecran, ne boucle pas, et se reprend a la lecture suivante`() = runHarnessTest { harness ->
+        val gateway = gateway()
+        val history = harness.history()
+        history.refresh(CONVERSATION)
+        val seen = CopyOnWriteArrayList<CacheResult<List<LocalMessage>>>()
+        val failed = CompletableDeferred<Unit>()
+        gateway.isDown = true
+
+        coroutineScope {
+            val watching = launch { history.messagesStream(CONVERSATION, onSyncError = { failed.complete(Unit) }).collect { seen += it } }
+            reader.value = GERMAN_FIRST
+            failed.await()
+            withContext(Dispatchers.IO) { delay(QUIET_MILLIS) }
+            assertThat(gateway.languages).containsExactly("fr,es", "de,fr,es").inOrder()
+            assertThat(seen.map { it.valueOrNull.orEmpty().size }.distinct()).containsExactly(2)
+            assertThat(seen.last().painted()).containsExactly(SPANISH_TEXT, SPANISH_VOICE).inOrder()
+            watching.cancel()
+        }
+
+        gateway.isDown = false
+        val recovered = history.messagesStream(CONVERSATION).first { it is CacheResult.Fresh && GERMAN_TEXT in it.painted() }
+        assertThat(recovered.painted()).containsExactly(GERMAN_TEXT, GERMAN_VOICE).inOrder()
+        assertThat(gateway.validators).containsExactly(null, null, null)
+    }
+
+    @Test
     fun `une passerelle qui ignore les langues et sert toutes les traductions peint le meme fil`() = runHarnessTest { harness ->
         val gateway = gateway(ignoresLanguages = true)
         val history = harness.history()
@@ -211,6 +305,11 @@ class MessageWindowReaderLanguagesTest {
     }
 
     private companion object {
+        const val HOLD_SECONDS = 20L
+        const val POLL_MILLIS = 5L
+
+        /** Le temps qu'une boucle de relectures se montrerait. */
+        const val QUIET_MILLIS = 300L
         const val CONVERSATION = "507f1f77bcf86cd799439101"
         const val TEXT_MESSAGE = "507f1f77bcf86cd799439210"
         const val SPANISH_TEXT = "Nos vemos en la estación"

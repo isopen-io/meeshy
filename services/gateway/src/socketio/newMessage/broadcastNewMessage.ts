@@ -1,7 +1,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { Message } from '@meeshy/shared/types/index';
 import { ROOMS, type SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
-import { carriesForwardSource } from '@meeshy/shared/utils/forward-source-visibility';
+import { revealsForwardSource } from '../../services/preferences/forward-source-visibility';
 import { resolveUsernamesToIds } from '../../services/MentionService';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { emitMentionCreated } from '../emitMentionCreated';
@@ -176,7 +176,7 @@ export async function broadcastNewMessage(deps: NewMessageBroadcastDeps, broadca
     ...(await buildNewMessagePayload(deps.prisma, message, { conversationId, translations: broadcast.translations })),
     ...broadcast.extraFields,
   };
-  const readFirst = message.replyTo || carriesForwardSource(payload) ? readParticipants() : undefined;
+  const readFirst = message.replyTo || revealsForwardSource(payload) ? readParticipants() : undefined;
   const { quote, peerPayload, offlineSigned, liveAudience } = await emitLive(deps, broadcast, payload, await readFirst);
   // Lus une fois ; une seconde seulement si la première lecture est tombée.
   const participants = (await readFirst) ?? (await readParticipants());

@@ -3,6 +3,7 @@ package me.meeshy.app.auth
 import io.mockk.coEvery
 import io.mockk.mockk
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import me.meeshy.sdk.auth.AuthRepository
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.MeEnvelope
@@ -27,6 +28,9 @@ internal class AccountProvingItsEmail {
     /** Le réseau tombe : la lecture du compte échoue, la preuve passe encore. */
     var readsFail = false
 
+    /** Le réseau traîne : la lecture du compte part, sa réponse n'arrive qu'une fois ce signal donné. */
+    var readsAnswerOn: CompletableDeferred<Unit>? = null
+
     private var emailProven = false
 
     private val api = mockk<AuthApi>().also {
@@ -41,8 +45,9 @@ internal class AccountProvingItsEmail {
 
     val servedAsProven: Boolean get() = session.currentUser.value?.emailVerifiedAt == PROVEN_AT
 
-    private fun read(): ApiResponse<MeEnvelope> {
+    private suspend fun read(): ApiResponse<MeEnvelope> {
         reads++
+        readsAnswerOn?.await()
         if (readsFail) throw IOException("hors ligne")
         return MeeshyApi.json.decodeFromString(
             ApiResponse.serializer(MeEnvelope.serializer()),

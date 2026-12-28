@@ -54,22 +54,16 @@ struct DeviceSettingsSnapshot: Decodable, Sendable {
     init(from decoder: Decoder) throws {
         let blocks = try? decoder.container(keyedBy: CodingKeys.self)
             .nestedContainer(keyedBy: DeviceSettingsDomain.self, forKey: .domains)
-        activity = Self.block(.activity, in: blocks)
-        battery = Self.block(.battery, in: blocks)
-        call = Self.block(.call, in: blocks)
-        callAvailability = Self.block(.callAvailability, in: blocks)
-        fall = Self.block(.fall, in: blocks)
-        motion = Self.block(.motion, in: blocks)
-        reachability = Self.block(.reachability, in: blocks)
-        sleep = Self.block(.sleep, in: blocks)
-        timeZone = Self.block(.timeZone, in: blocks)
-        unwell = Self.block(.unwell, in: blocks)
-        wellness = Self.block(.wellness, in: blocks)
-    }
-
-    private static func block<Block: Decodable>(
-        _ domain: DeviceSettingsDomain, in blocks: KeyedDecodingContainer<DeviceSettingsDomain>?
-    ) -> Block? {
-        try? blocks?.decodeIfPresent(Block.self, forKey: domain)
+        activity = blocks?.groupedBlock(.activity)
+        battery = blocks?.groupedBlock(.battery)
+        call = blocks?.groupedBlock(.call)
+        callAvailability = blocks?.groupedBlock(.callAvailability)
+        fall = blocks?.groupedBlock(.fall)
+        motion = blocks?.groupedBlock(.motion)
+        reachability = blocks?.groupedBlock(.reachability)
+        sleep = blocks?.groupedBlock(.sleep)
+        timeZone = blocks?.groupedBlock(.timeZone)
+        unwell = blocks?.groupedBlock(.unwell)
+        wellness = blocks?.groupedBlock(.wellness)
     }
 }

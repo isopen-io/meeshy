@@ -13,9 +13,10 @@ import { withdrawRitualSharesOfUser } from '../relations/ritualShareWithdrawal';
 import { hashPassword } from '../../utils/password-hash';
 import { normalizeEmail } from '../../utils/normalize';
 import { AdminIdentifierTakenError, rethrowIdentifierTaken } from './admin-identifier-taken';
+import { AccountRemovedError } from './admin-account-removed';
+import { unsetOrNull } from '../../utils/prisma-unset';
 import { assertEmailDomainAllowed } from '../auth/email-domain-guard';
 import { logger, logWarn } from '../../utils/logger';
-import { unsetOrNull } from '../../utils/prisma-unset';
 import { recipientLanguage } from '../../utils/recipient-language';
 import { searchTokensFor } from '../../utils/search-tokens';
 import { candidatsDePseudo } from '../../utils/username-candidates';
@@ -80,6 +81,12 @@ export type PasswordResetNotifier = (target: PasswordResetNotificationTarget) =>
 
 export type UserManagementServiceDeps = {
   readonly revokeSessions?: SessionRevoker;
+  /**
+   * Ferme en BASE les sessions d'un compte dont l'administration réinitialise le mot de passe. Distincte de
+   * `revokeSessions`, qui ne coupe que les connexions : une suspension ne passe pas ici, `isActive` ferme déjà
+   * l'accès, et fermer les sessions effacerait les messages chiffrés qui attendent les appareils du membre.
+   */
+  readonly endSessions?: SessionRevoker;
   /**
    * Résolu PARESSEUSEMENT, comme `deactivatedUserSessionRevoker` : le manager
    * n'existe pas encore quand les routes s'enregistrent. Absent = pas de
@@ -152,11 +159,15 @@ export class UserManagementService {
   ) {}
 
   /**
-   * Récupère la liste des utilisateurs avec filtres et pagination
+   * Récupère la liste des utilisateurs avec filtres et pagination.
+   *
+   * `mayReadEmail` : chercher ou trier par adresse la fait connaître autant que
+   * l'afficher ; seul un lecteur à qui elle est servie en clair le peut.
    */
   async getUsers(
     filters: UserFilters,
-    pagination: { offset: number; limit: number }
+    pagination: { offset: number; limit: number },
+    { mayReadEmail = false }: { readonly mayReadEmail?: boolean } = {}
   ): Promise<{ users: FullUser[]; total: number }> {
     const { offset, limit } = pagination;
 
@@ -172,7 +183,7 @@ export class UserManagementService {
         { displayName: { contains: filters.search, mode: 'insensitive' } },
         { firstName: { contains: filters.search, mode: 'insensitive' } },
         { lastName: { contains: filters.search, mode: 'insensitive' } },
-        { email: { contains: filters.search, mode: 'insensitive' } }
+        ...(mayReadEmail ? [{ email: { contains: filters.search, mode: 'insensitive' } }] : [])
       ];
     }
 
@@ -214,7 +225,10 @@ export class UserManagementService {
       }
     }
 
-    const orderBy = { [resolveUserSortKey(filters.sortBy)]: resolveSortOrder(filters.sortOrder) };
+    const sortKey = resolveUserSortKey(filters.sortBy);
+    const orderBy = {
+      [sortKey === 'email' && !mayReadEmail ? 'createdAt' : sortKey]: resolveSortOrder(filters.sortOrder)
+    };
 
     // Exécution de la requête
     const [users, totalUsers] = await Promise.all([
@@ -486,7 +500,9 @@ export class UserManagementService {
   }
 
   /**
-   * Active ou désactive un utilisateur
+   * Active ou désactive un utilisateur. Un compte supprimé ne se réactive pas
+   * (`AccountRemovedError`), même supprimé pendant l'appel : c'est l'écriture
+   * qui le vérifie. `restoreUser` le rend.
    */
   async updateStatus(
     userId: string,
@@ -498,12 +514,15 @@ export class UserManagementService {
     // se lit qu'au premier appel, donc après l'écriture.
     const formerEmitters = sharedFormerEmitters(this.prisma, userId);
     const user = await this.prisma.user.update({
-      where: { id: userId },
+      where: { id: userId, ...(data.isActive ? unsetOrNull('deletedAt') : {}) },
       data: {
         isActive: data.isActive,
         deactivatedAt: data.isActive ? null : new Date(),
         updatedAt: new Date()
       },
+    }).catch((error: unknown) => {
+      const unmatched = (error as { code?: unknown } | null)?.code === 'P2025';
+      throw data.isActive && unmatched ? new AccountRemovedError() : error;
     });
 
     if (!data.isActive) {
@@ -565,15 +584,12 @@ export class UserManagementService {
   }
 
   /**
-   * Révoque les sessions actives d'un compte après une écriture qui doit les
-   * invalider — désactivation/bannissement (`updateStatus`, `deleteUser`) ou
-   * réinitialisation de mot de passe par un admin (`resetPassword`, #5569) :
-   * un compte compromis dont le mot de passe est réinitialisé en réponse à un
-   * incident garde sinon ses sessions REST valides jusqu'à expiration du JWT
-   * (jusqu'à 24h). Un socket qui resterait ouvert continuerait de recevoir
-   * ses fils temps réel, d'émettre des `typing:start` (lus « en ligne ») et de
-   * voir la présence des autres. Après l'écriture, jamais avant ; best-effort :
-   * la ligne est déjà posée, une coupure qui échoue ne rend pas l'opération.
+   * Coupe les connexions ouvertes d'un compte après une désactivation, une
+   * suppression ou une réinitialisation de mot de passe. Un socket resté ouvert
+   * continuerait de recevoir ses fils temps réel, d'émettre des `typing:start`
+   * (lus « en ligne ») et de voir la présence des autres. N'écrit rien en base :
+   * c'est `endSessions` qui ferme les sessions. Après l'écriture, jamais avant ;
+   * best-effort : une coupure qui échoue ne rend pas l'opération.
    */
   private async revokeSessionsBestEffort(userId: string, reason: string): Promise<void> {
     const revoke = this.deps.revokeSessions;
@@ -641,14 +657,19 @@ export class UserManagementService {
       where: { id: userId },
       data: {
         password: hashedPassword,
+        lastPasswordChange: new Date(),
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        lockedReason: null,
         updatedAt: new Date()
       },
     });
 
     // #5569 — un mot de passe réinitialisé par un admin (ex: réponse à un
-    // incident, compte compromis signalé) doit couper les sessions déjà
-    // ouvertes, exactement comme la réinitialisation libre-service
-    // (`PasswordResetService.ts`) le fait déjà pour son propre chemin.
+    // incident, compte compromis signalé) ferme les sessions déjà ouvertes,
+    // comme la réinitialisation libre-service (`PasswordResetService.ts`). Un
+    // échec ici n'est pas avalé : l'administrateur doit le savoir et rejouer.
+    await this.deps.endSessions?.(userId);
     await this.revokeSessionsBestEffort(userId, 'password reset');
 
     // #6831 — `sendEmail` est un OPT-IN explicite de l'admin, jamais le

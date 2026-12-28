@@ -92,6 +92,20 @@ class SurfaceIdentitiesTest {
         }
 
     @Test
+    fun `une fenetre completee garde la question a laquelle la passerelle a repondu`() =
+        bench(ReducedIdentitiesGateway()) { bench ->
+            val asked = mapOf("languages" to "fr,en")
+            val served = recorded<ApiResponse<List<ApiMessage>>>("messages.reduced").data.orEmpty()
+
+            val window = bench.identities.messageWindow {
+                ConditionalResult.Fresh(data = served, pagination = null, etag = "\"page\"", asked = asked)
+            } as ConditionalResult.Fresh
+
+            assertThat(window.data).isEqualTo(wholeMessages.data)
+            assertThat(window.asked).isEqualTo(asked)
+        }
+
+    @Test
     fun `une passerelle qui ignore l'annonce sert la page entiere, lue telle quelle en une requete`() =
         bench(ReducedIdentitiesGateway(olderServer = true)) { bench ->
             assertThat(bench.messages()).isEqualTo(wholeMessages)

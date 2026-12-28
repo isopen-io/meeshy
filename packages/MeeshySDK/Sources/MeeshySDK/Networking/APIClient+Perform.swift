@@ -153,6 +153,9 @@ extension APIClient {
         slowMode: NewcomerSlowMode?
     ) async throws -> T {
         emitRefusalSignals(urlRequest: prepared.urlRequest, statusCode: exchange.statusCode, data: exchange.data)
+        if prepared.bearer != nil, UnadmittedSession.isServed(statusCode: exchange.statusCode, data: exchange.data, decoder: decoder) {
+            return try await resolveUnauthorized(prepared, authKind: resolved.authKind)
+        }
         let verdict = APIFailureVerdict.classify(
             statusCode: exchange.statusCode, data: exchange.data, authKind: resolved.authKind,
             rejectionPolicy: resolved.rejectionPolicy, dailyLimit: dailyLimit, slowMode: slowMode, decoder: decoder

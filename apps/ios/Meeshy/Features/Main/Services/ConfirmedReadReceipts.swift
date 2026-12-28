@@ -27,6 +27,9 @@ typealias ReadReceiptConfirmation = @MainActor (ReadReceiptContent) async -> Voi
 /// Rouvrir un fil redit le même accusé et la passerelle n'en retient rien : `readAt` ne s'y écrit qu'une fois. Un
 /// accusé encore en file n'entre pas ici, il peut échouer. Chaque message est retenu, pas la seule frontière : un
 /// message survolé n'a jamais été déclaré lu, et son expéditeur attend encore l'accusé.
+///
+/// Tenue dans les préférences de l'app : des identifiants et des codes de langue, aucun texte. La table des messages les
+/// garde déjà en colonnes lisibles (`serverId`, `conversationId`, `originalLanguage`) ; la déconnexion vide les deux.
 protocol ConfirmedReadReceiptsProviding {
     func covers(_ receipt: ReadReceiptContent, in conversationId: String) -> Bool
     func confirm(_ receipt: ReadReceiptContent, in conversationId: String)

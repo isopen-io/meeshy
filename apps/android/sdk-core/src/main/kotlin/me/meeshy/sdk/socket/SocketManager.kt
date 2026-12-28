@@ -181,7 +181,10 @@ class SocketManager internal constructor(
 
     private val _serverCapabilities = MutableStateFlow<Set<String>>(emptySet())
 
-    /** Les capacités annoncées par la passerelle de LA connexion courante ; vide pour une passerelle qui n'en annonce pas. */
+    /**
+     * Les capacités annoncées par la passerelle de LA connexion courante, vides dès qu'elle tombe (iso iOS,
+     * `SocketServedCapabilities.forget`) et pour une passerelle qui n'en annonce pas.
+     */
     val serverCapabilities: StateFlow<Set<String>> = _serverCapabilities.asStateFlow()
 
     /** Événement `error` du serveur : exposé, jamais cause de déconnexion. */
@@ -304,11 +307,17 @@ class SocketManager internal constructor(
 
     private fun onTransportDisconnected(socket: RealtimeSocket, reason: String?) {
         if (_socket === socket) {
-            heartbeat.stop()
+            forgetConnection()
             updateLink { it.transportLost() }
         }
         _disconnected.tryEmit(Unit)
         if (_socket === socket && SocketDisconnectPolicy.retries(reason)) scheduleReconnect()
+    }
+
+    /** Ce qui ne vaut que le temps d'une connexion : le battement, et ce que sa passerelle a promis. */
+    private fun forgetConnection() {
+        heartbeat.stop()
+        _serverCapabilities.value = emptySet()
     }
 
     private fun startHeartbeat(socket: RealtimeSocket) {
@@ -319,12 +328,13 @@ class SocketManager internal constructor(
         }
     }
 
+    /** Un refus n'annonce rien : seule une socket admise engage la passerelle (iso iOS, `SocketServedCapabilities.learn`). */
     private fun onAuthenticated(args: Array<Any>) {
-        val payload = args.firstOrNull() as? JSONObject
-        val announced = payload?.optJSONArray("capabilities")
+        val admission = (args.firstOrNull() as? JSONObject)?.takeIf { it.optBoolean("success") }
+        val announced = admission?.optJSONArray("capabilities")
         _serverCapabilities.value =
             announced?.let { tokens -> (0 until tokens.length()).map(tokens::optString).toSet() }.orEmpty()
-        if (payload?.optBoolean("success") == true) _authenticated.tryEmit(Unit)
+        if (admission != null) _authenticated.tryEmit(Unit)
     }
 
     private fun onHeartbeatAck(args: Array<Any>) {
@@ -369,7 +379,7 @@ class SocketManager internal constructor(
 
     /** Retire le transport courant sans fermer les accusés en vol : plus d'écouteur, plus de boucle, fermeture différée. */
     private fun retireCurrentTransport() {
-        heartbeat.stop()
+        forgetConnection()
         refreshJob?.cancel()
         refreshJob = null
         _socket?.let { socket ->
@@ -486,7 +496,7 @@ class SocketManager internal constructor(
     }
 
     private fun closeTransport(keepHistory: Boolean) {
-        heartbeat.stop()
+        forgetConnection()
         reconnectJob?.cancel()
         reconnectJob = null
         backoff = backoff.reset()

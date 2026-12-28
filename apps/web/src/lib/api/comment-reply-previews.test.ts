@@ -13,6 +13,7 @@ import {
   withoutReplyPreviews,
 } from '@/test-support/served-comments-page';
 
+import { performCommentLike } from './comment-gestures';
 import { appendReply, commentRepliesQueryKey, repliesInfiniteOptions } from './comment-replies';
 import { replayUnsentComment } from './comment-replay';
 import { createHttpTransport } from './http';
@@ -34,18 +35,19 @@ import {
  */
 const THREAD = SERVED_REPLIES_PAGE.data.map(({ id }) => id);
 
-type Gateway = { page: unknown; slowness: number; readonly asked: string[]; readonly refuse: Set<string>; replies: (cursor: string | null) => unknown };
+type Gateway = { page: unknown; slowness: number; readonly asked: string[]; readonly refuse: Set<string>; replies: (cursor: string | null) => unknown; writeRefused: number | null };
 
 const reply = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 const world = (page: unknown = SERVED_COMMENTS_PAGE) => {
-  const gateway: Gateway = { page, slowness: 0, asked: [], refuse: new Set(), replies: () => SERVED_REPLIES_PAGE };
+  const gateway: Gateway = { page, slowness: 0, asked: [], refuse: new Set(), replies: () => SERVED_REPLIES_PAGE, writeRefused: null };
   const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(String(input));
     const method = init?.method ?? 'GET';
     gateway.asked.push(`${method} ${url.pathname.replace(/^.*\/posts\//, '')}${url.search}`);
     if (method === 'POST') {
+      if (gateway.writeRefused !== null) return reply(gateway.writeRefused, { success: false, error: 'refus' });
       const { content, parentId } = JSON.parse(String(init?.body)) as { readonly content: string; readonly parentId: string };
       return reply(201, { success: true, data: { ...SERVED_REPLIES_PAGE.data[0], id: 'reponse-envoyee', content, parentId, createdAt: '2026-12-28T08:00:00.000Z' } });
     }
@@ -314,6 +316,50 @@ describe('une réponse partie au rejeu', () => {
     expect(await replayUnsentComment({ ...deps, queryClient, owner: ownerPresent }, row.id)).toBe('sent');
     await settled(() => repliesAsked().length > 0);
     expect(idsOf(LONG_ROOT)).toEqual(THREAD);
+    leave();
+  });
+});
+
+describe('un fil replié se relit par la page qui porte ses premières réponses', () => {
+  const opened = async () => {
+    const seen = world();
+    const page = new InfiniteQueryObserver(seen.queryClient, commentsInfiniteOptions({ ...seen.deps, postId: SERVED_POST }));
+    const leavePage = page.subscribe(() => undefined);
+    await settled(() => seen.idsOf(LONG_ROOT).length > 0);
+    const threads = [seen.thread(LONG_ROOT), seen.thread(SHORT_ROOT)];
+    seen.gateway.asked.splice(0);
+    return { ...seen, leave: () => [leavePage, ...threads.map(({ leave }) => leave)].forEach((close) => close()) };
+  };
+
+  test('réaction refusée pour plafond atteint : la réponse visible reprend ses réactions servies', async () => {
+    const { gateway, queryClient, deps, held, leave } = await opened();
+    const [first, second] = SERVED_REPLIES_PAGE.data;
+    gateway.writeRefused = 409;
+    gateway.page = pageWith(LONG_ROOT, {
+      repliesPreview: { items: [first, { ...second, reactionSummary: { '🔥': 5 } }], hasMore: true, nextCursor: 'curseur' },
+    });
+    const result = await performCommentLike({ postId: SERVED_POST, commentId: THREAD[1] ?? '', parentId: LONG_ROOT, on: true, emoji: '🎉', deps: { ...deps, queryClient } });
+    expect(result.ok).toBe(false);
+    await settled(() => gateway.asked.length > 1);
+    expect(gateway.asked).toEqual([`POST ${SERVED_POST}/comments/${THREAD[1]}/like`, `GET ${SERVED_POST}/comments?limit=20&replies=2`]);
+    expect(flattenCommentPages(held(LONG_ROOT)).at(1)?.reactionSummary).toEqual({ '🔥': 5 });
+    leave();
+  });
+
+  test('réponse déjà créée au rejeu (410) : elle revient avec la page, elle ne disparaît pas', async () => {
+    const { gateway, queryClient, deps, idsOf, leave } = await opened();
+    const row: PostComment = { id: 'cid_deja', content: 'déjà partie', createdAt: '2026-12-28T08:00:00.000Z', author: { id: 'u-me' }, parentId: SHORT_ROOT, pending: true };
+    queryClient.setQueryData<CommentInfiniteData>(commentRepliesQueryKey(SERVED_POST, SHORT_ROOT), (data) => appendReply(data, row));
+    unsentComments.getState().park({ tempId: row.id, scope: 'u_me', postId: SERVED_POST, parentId: SHORT_ROOT, clientMutationId: 'cmid_deja', body: { content: row.content, parentId: SHORT_ROOT }, row, pieces: [], state: 'unsent' });
+    const [only] = SERVED_COMMENTS_PAGE.data[0]?.repliesPreview?.items ?? [];
+    gateway.writeRefused = 410;
+    gateway.page = pageWith(SHORT_ROOT, {
+      replyCount: 2,
+      repliesPreview: { items: [only, { ...SERVED_REPLIES_PAGE.data[0], id: 'servie', parentId: SHORT_ROOT, createdAt: '2026-12-28T08:00:00.000Z' }], hasMore: false, nextCursor: null },
+    });
+    expect(await replayUnsentComment({ ...deps, queryClient, owner: ownerPresent }, row.id)).toBe('sent');
+    await settled(() => gateway.asked.length > 1);
+    expect(idsOf(SHORT_ROOT)).toEqual(['0000000000000000000000dd', 'servie']);
     leave();
   });
 });

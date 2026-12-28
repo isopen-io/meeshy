@@ -1,4 +1,4 @@
-import { QueryClient, dehydrate, hydrate, type DehydratedState } from '@tanstack/react-query';
+import { QueryCache, QueryClient, dehydrate, hydrate, type DehydratedState } from '@tanstack/react-query';
 
 import { endToEndRegimeLedger, mayPersistConversationContent } from '@/lib/end-to-end-regime-ledger';
 
@@ -7,6 +7,7 @@ import { ENGAGEMENT_PROGRESS_QUERY_KEY, keepNewerGameState } from './game-state-
 import { pruneGoneEphemerals, withoutMemoryOnlyDetail } from './ephemeral-cache';
 import { apiConfig } from './config';
 import { resetAbsentMedia } from './media-absent';
+import { noteOwnRead } from './own-reads';
 import { reactionStore } from './reaction-store';
 import { retryDelay, shouldRetry, spareBackgroundRetries } from './query-retry';
 import { rereadsOnReturn } from './return-rereads';
@@ -205,7 +206,9 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
   const now = options.now ?? Date.now;
   let buster = options.buster;
 
-  const client = new QueryClient({
+  const client: AppQueryClient = new QueryClient({
+    /* Une LECTURE aboutie, jamais une écriture locale ni une copie restaurée (#26652). */
+    queryCache: new QueryCache({ onSuccess: (_data, query) => noteOwnRead(client, query) }),
     defaultOptions: {
       queries: {
         staleTime: 30_000,

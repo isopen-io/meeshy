@@ -10,6 +10,7 @@ import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 // /links` (`routes/links/creation.ts`). Ce fichier n'en est plus qu'un
 // ADAPTATEUR mince — voir le commentaire du handler `/new-link` plus bas.
 import { mintConversationShareLink } from '../links/utils/share-link-mint';
+import { LINK_DESCRIPTION_MAX_LENGTH, LINK_NAME_MAX_LENGTH } from '../links/types';
 import { sendSuccess, sendBadRequest, sendUnauthorized, sendNotFound, sendInternalError, sendError } from '../../utils/response';
 // #4353 — `POST /conversations/join/:linkId` DÉLÈGUE désormais à la loi
 // d'admission UNIQUE (#4167, `services/conversations/linkAdmission.ts`) via
@@ -125,8 +126,8 @@ export function registerSharingRoutes(
       body: {
         type: 'object',
         properties: {
-          name: { type: 'string', description: 'Link name for identification' },
-          description: { type: 'string', description: 'Link description' },
+          name: { type: 'string', maxLength: LINK_NAME_MAX_LENGTH, description: 'Link name for identification' },
+          description: { type: 'string', maxLength: LINK_DESCRIPTION_MAX_LENGTH, description: 'Link description' },
           maxUses: { type: 'number', description: 'Maximum number of times link can be used' },
           maxConcurrentUsers: { type: 'number', description: 'Maximum concurrent users via this link' },
           maxUniqueSessions: { type: 'number', description: 'Maximum unique sessions' },

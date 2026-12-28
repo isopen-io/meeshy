@@ -204,3 +204,17 @@ describe('GET /me/account/deletion — l’état de la demande', () => {
     await app.close();
   });
 });
+
+describe('POST /account/deletion — le mot de passe ne se devine pas', () => {
+  it('se ferme au onzième mot de passe faux', async () => {
+    mockCompare.mockReset().mockResolvedValue(false);
+    const app = await monter(buildApp({ email: 'a@example.com' }).prisma);
+    const statuts: number[] = [];
+    for (let i = 0; i < 11; i += 1) statuts.push((await ouvrir(app, { confirmationPhrase: PHRASE, currentPassword: 'faux' })).statusCode);
+
+    expect(statuts[10]).toBe(429);
+    expect(statuts.slice(0, 10)).not.toContain(429);
+    expect(mockCompare).toHaveBeenCalledTimes(10);
+    await app.close();
+  });
+});

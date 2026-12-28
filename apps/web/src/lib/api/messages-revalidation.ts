@@ -1,7 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
 
 import { timeOf, type MessagesInfiniteData, type MessagesPage } from './messages-pages';
 import { coversThreadLanguages, languagesStamp } from './thread-languages';
+import type { Message } from './types';
 
 /**
  * **REVALIDER UN FIL, C'EST RELIRE SA PAGE 1** (#18918, WEB-09 volet fil).
@@ -87,6 +89,30 @@ export function withKnownRowKeys(cached: MessagesInfiniteData | undefined, serve
     messages: served.messages.map((message) => {
       const key = known.get(message.id);
       return key === undefined || (message as Keyed).clientMessageId === key ? message : { ...message, clientMessageId: key };
+    }),
+  };
+}
+
+/**
+ * **UNE RELECTURE NE RETIRE QUE LES LANGUES QU'ELLE A DEMANDÉES** (#26651) — une page filtrée ne dit rien des autres : une
+ * version que le fil tient hors de sa liste (lue par la feuille de traduction, arrivée en direct) reste sous sa rangée tant
+ * que le texte n'a pas changé. Une langue demandée et absente de la réponse, elle, n'existe plus.
+ */
+export function withUnaskedLanguages(cached: MessagesInfiniteData | undefined, served: MessagesPage): MessagesPage {
+  const asked = served.languages?.split(',');
+  if (asked === undefined || cached === undefined || !Array.isArray(cached.pages)) return served;
+  const known = new Map(cached.pages.flatMap((page) => page.messages.map((message) => [message.id, message] as const)));
+  const unaskedOf = (message: Message): Message['translations'] => {
+    const held = known.get(message.id);
+    if (held === undefined || held.content !== message.content) return [];
+    const answered = [...asked, ...(message.translations ?? []).map(({ targetLanguage }) => targetLanguage)];
+    return (held.translations ?? []).filter(({ targetLanguage }) => !answered.some((language) => isSameLanguage(language, targetLanguage)));
+  };
+  return {
+    ...served,
+    messages: served.messages.map((message) => {
+      const unasked = unaskedOf(message);
+      return unasked.length === 0 ? message : { ...message, translations: [...(message.translations ?? []), ...unasked] };
     }),
   };
 }

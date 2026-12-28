@@ -101,20 +101,28 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         let needsTranslations = !warmCache || (languagesHeld != nil && languagesHeld != languages)
         do {
             let response = try await liveReceipts.window(of: conversationId) {
-                try await messageService.list(
+                let page = try await messageService.list(
                     conversationId: conversationId, offset: 0, limit: 30,
                     includeReplies: true, includeTranslations: needsTranslations, languages: languages
                 )
+                await persistRefreshed(page.data, readerPrism: readerPrism)
+                return page
             }
             if needsTranslations { languagesHeld = languages }
-            let base = try? await ConversationContiguity.base(of: conversationId, on: persistence)
-            let extent = base.flatMap { ConversationContiguity.extent(ofRefresh: response.data.map(\.createdAt), over: $0) }
-            await persist(response.data, readerPrism: readerPrism, extendingContiguityTo: extent)
             return .page(response.data)
         } catch let error as MeeshyError {
             return Self.refreshOutcome(for: error)
         } catch {
             return .unavailable
+        }
+    }
+
+    /// Une page que la base n'a pas prise ne tient aucun accusé : la prochaine lecture se fait en entier.
+    private func persistRefreshed(_ page: [APIMessage], readerPrism: [String]) async {
+        let base = try? await ConversationContiguity.base(of: conversationId, on: persistence)
+        let extent = base.flatMap { ConversationContiguity.extent(ofRefresh: page.map(\.createdAt), over: $0) }
+        guard await persist(page, readerPrism: readerPrism, extendingContiguityTo: extent) else {
+            return liveReceipts.missedReceipts(in: conversationId)
         }
     }
 
@@ -149,12 +157,19 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         await persist(messages, readerPrism: readerPrism, extendingContiguityTo: nil)
     }
 
-    /// Le filigrane n'avance que si la page est bien sur le disque.
-    private func persist(_ messages: [APIMessage], readerPrism: [String], extendingContiguityTo extent: Date?) async {
-        await bestEffort("conversationHistoryLoader.messages.upsertFromAPIMessages", category: .grdb) {
+    /// Le filigrane n'avance que si la page est bien sur le disque. Rend si elle y est.
+    @discardableResult
+    private func persist(
+        _ messages: [APIMessage], readerPrism: [String], extendingContiguityTo extent: Date?
+    ) async -> Bool {
+        let written = await bestEffort(
+            "conversationHistoryLoader.messages.upsertFromAPIMessages", category: .grdb
+        ) { () async throws -> Bool in
             try await persistence.upsertFromAPIMessages(messages, preferredLanguages: readerPrism)
             if let extent { try await ConversationContiguity.extend(conversationId, to: extent, on: persistence) }
+            return true
         }
+        return written == true
     }
 
     /// D'où repart le rattrapage `after` : la fin du fil détenu SANS TROU (#18929), jamais un message
@@ -217,6 +232,7 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         await CacheCoordinator.shared.participants.invalidate(for: conversationId)
         let localCopy = try? await RevokedAccessStore(persistence: persistence).relinquish(conversationId: conversationId)
         guard localCopy == .forgotten else { return }
+        liveReceipts.missedReceipts(in: conversationId)
         await CacheCoordinator.shared.messages.invalidate(for: conversationId)
         await CacheCoordinator.shared.conversations.invalidate(for: conversationId)
         await bestEffort("conversationHistoryLoader.contiguity.forget", category: .grdb) {
@@ -224,9 +240,12 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         }
     }
 
+    /// Un accusé arrivé entre la page et ce cache y serait effacé, et un 304 ne le rendrait pas : le fil se relit (#26651).
     func mergeIntoMessageCache(_ messages: [Message], placement: CachePlacement) async {
-        await CacheCoordinator.shared.messages.mergeUpdate(for: conversationId) { cached in
-            Self.merged(messages, into: cached, placement: placement)
+        await CacheCoordinator.shared.messages.mergeUpdate(for: conversationId) { [conversationId, liveReceipts] cached in
+            let next = Self.merged(messages, into: cached, placement: placement)
+            if ReadStatusReceipt.lowersReceipts(of: cached, with: next) { liveReceipts.missedReceipts(in: conversationId) }
+            return next
         }
     }
 

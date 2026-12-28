@@ -4,11 +4,13 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect, jest } from '@jest/globals';
+import { beforeEach, describe, it, expect, jest } from '@jest/globals';
 
-jest.mock('../../../utils/logger-enhanced', () => ({
-  enhancedLogger: { child: () => ({ error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() }) },
-}));
+const mockLog = jest.fn();
+jest.mock('../../../utils/logger-enhanced', () => {
+  const log = (...args: unknown[]) => mockLog(...args);
+  return { enhancedLogger: { child: () => ({ error: log, warn: log, info: jest.fn(), debug: jest.fn() }) } };
+});
 
 import {
   FORGET_GIVE_UP_AFTER_MS,
@@ -128,5 +130,50 @@ describe('l’oubli au translator', () => {
     expect(await forget.replay()).toBe(0);
     gate.open();
     expect(await first).toBe(FORGET_REPLAY_BATCH);
+  });
+
+  describe('quand le magasin est en panne', () => {
+    const enPanne = (send: (request: CacheForgetRequest) => Promise<void>) =>
+      translatorForget({
+        store: { put: async () => { throw new Error('ECONNREFUSED'); }, remove: async () => undefined, all: async () => ({}) },
+        send,
+      });
+    const journal = () => mockLog.mock.calls.map(([message]) => String(message)).join(' | ');
+
+    beforeEach(() => mockLog.mockClear());
+
+    it('la demande part quand même, une fois, et le journal ne promet aucun rejeu', async () => {
+      const sent: CacheForgetRequest[] = [];
+      await enPanne(async (request) => { sent.push(request); }).forget({ attachmentIds: [PIECE] });
+      expect(sent).toEqual([{ requestId: expect.any(String), attachmentIds: [PIECE], messageIds: [] }]);
+      expect(journal()).toContain('sans inscription confirmée');
+      expect(journal()).not.toContain('il sera rejoué');
+    });
+
+    it('ni partie ni inscrite : le journal dit qu’elle est perdue', async () => {
+      await enPanne(async () => { throw new Error('translator absent'); }).forget({ attachmentIds: [PIECE] });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(journal()).toContain('ni parti ni inscrit');
+      expect(journal()).not.toContain('il sera rejoué');
+    });
+
+    it('un rejeu dont l’inscription échoue part aussi : la demande reste inscrite d’avant', async () => {
+      const { forget, sent, store, clock } = harness();
+      await forget.forget({ attachmentIds: [PIECE] });
+      const saine = store.put;
+      store.put = async () => { throw new Error('ECONNREFUSED'); };
+      clock.now += FORGET_RESEND_AFTER_MS;
+      expect(await forget.replay()).toBe(1);
+      expect(sent).toHaveLength(2);
+      store.put = saine;
+      expect(store.rows.size).toBe(1);
+    });
+  });
+
+  it('inscrite mais non partie : le journal annonce le rejeu', async () => {
+    mockLog.mockClear();
+    await harness({ failSend: true }).forget.forget({ attachmentIds: [PIECE] });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(mockLog.mock.calls.map(([message]) => String(message))).toEqual([expect.stringContaining('il sera rejoué')]);
   });
 });

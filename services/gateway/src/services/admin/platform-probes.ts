@@ -28,7 +28,7 @@ export type ServedCircuitBreaker = {
   readonly lastFailure: string | null;
 };
 
-type RawCommandClient = { $runCommandRaw: (cmd: Record<string, unknown>) => Promise<unknown> };
+type RawCommandClient = { $runCommandRaw: (cmd: { readonly ping: 1 }) => Promise<unknown> };
 
 /**
  * Le ping de disponibilité. `$runCommandRaw({ ping: 1 })` plutôt qu'un

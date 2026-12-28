@@ -2,7 +2,7 @@ import XCTest
 import Combine
 import UIKit
 @testable import Meeshy
-import MeeshySDK
+@testable import MeeshySDK
 
 /// #26654 — les événements d'audience d'un compte partent en un lot par
 /// fenêtre : combien de requêtes, lesquelles, et ce qu'une panne garde.
@@ -186,11 +186,12 @@ final class AudienceEventsQueueTests: XCTestCase {
     // MARK: - Les impressions voyagent dans le même lot
 
     private func makeImpressions(
-        _ fixture: Fixture, source: String = "feed", surface: ReachSurface = .feed, window: Duration = .seconds(60)
+        _ fixture: Fixture, source: String = "feed", surface: ReachSurface = .feed, window: Duration = .seconds(60),
+        account: @escaping @MainActor () -> String? = { "u1" }
     ) throws -> ImpressionBatcher {
         ImpressionBatcher(
             source: source, surface: surface, audience: fixture.sut, window: window,
-            defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)), accountId: { "u1" }
+            defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)), accountId: account
         )
     }
 
@@ -263,8 +264,9 @@ final class AudienceEventsQueueTests: XCTestCase {
         XCTAssertEqual(countedLots(fixture).first?.last, impression("r1", surface: .reels))
     }
 
-    /// La production n'annonce pas toujours les premiers contacts : eux seuls
-    /// restent à part, l'impression garde sa place dans le lot commun.
+    /// Avant la première réponse de la passerelle, ou devant une plus ancienne
+    /// qui n'annonce rien : les premiers contacts seuls restent à part,
+    /// l'impression garde sa place dans le lot commun.
     func test_withoutAnnouncement_theImpressionStillSharesTheCommonLot() async throws {
         let fixture = makeSUT()
         let feed = try makeImpressions(fixture)
@@ -438,7 +440,48 @@ final class AudienceEventsQueueTests: XCTestCase {
         XCTAssertEqual(feed.pendingImpressions.map(\.postId), ["p1"])
     }
 
+    /// Le refus RÉEL de la route : elle admet aussi un visiteur, donc elle ne rend
+    /// jamais 401 à un compte dont la session n'est plus admise.
+    func test_aSessionTheRouteNoLongerAdmits_keepsViewsAndImpressionsForLater() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [UnadmittedSessionGateway.self]
+        let api = APIClient(urlSession: URLSession(configuration: configuration))
+        api.authToken = UnadmittedSessionGateway.liveToken
+        UnadmittedSessionGateway.refusals.mutate { $0 = 0 }
+        let sut = AudienceEventsQueue(
+            postService: PostService(api: api), outbox: EngagementOutbox(dbPath: databasePath), accountId: { "u1" },
+            isOnline: { true }, retryLater: {}, window: .seconds(60), notifications: NotificationCenter()
+        )
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let feed = ImpressionBatcher(source: "feed", surface: .feed, audience: sut, window: .seconds(60), defaults: defaults, accountId: { "u1" })
+        sut.record([view("r1")])
+        feed.record("p1")
+
+        await sut.flushNow()
+
+        XCTAssertEqual(UnadmittedSessionGateway.refusals.value, 1, "la route a répondu, et rien n'est reparti famille par famille")
+        XCTAssertEqual(sut.waitingEvents.map(\.postId), ["r1"])
+        XCTAssertEqual(feed.pendingImpressions.map(\.postId), ["p1"])
+    }
+
     // MARK: - L'identité
+
+    /// Un lot refusé repart famille par famille. Le compte a changé entre-temps :
+    /// le reste attend le sien, il ne part pas sous le jeton de l'autre.
+    func test_aRefusedLot_isNotResentUnderAnotherAccount() async throws {
+        let account = LockBox("u1")
+        let fixture = makeSUT(account: { account.value })
+        let feed = try makeImpressions(fixture, account: { account.value })
+        fixture.service.recordSocialEventsResultsQueue = [.failure(MeeshyError.server(statusCode: 400, message: "invalid"))]
+        fixture.service.duringRecordSocialEvents = { account.mutate { $0 = "u2" } }
+        fixture.sut.record([view("r1")])
+        feed.record("p1")
+
+        await fixture.sut.flushNow()
+        fixture.service.duringRecordSocialEvents = nil
+
+        XCTAssertEqual(fixture.service.recordSocialEventsCallCount, 1)
+    }
 
     func test_whatOneAccountSaw_neverLeavesUnderAnother() async {
         let account = LockBox("u1")
@@ -452,4 +495,30 @@ final class AudienceEventsQueueTests: XCTestCase {
 
         XCTAssertEqual(fixture.service.recordedSocialEventBatches, [[view("r2")]])
     }
+}
+
+/// `POST /social/events` devant un compte dont la session n'est plus admise.
+nonisolated private final class UnadmittedSessionGateway: URLProtocol, @unchecked Sendable {
+    static let refusals = LockBox(0)
+    /// `exp` lointain : seul le refus de la route parle de la session.
+    static let liveToken = "eyJhbGciOiJIUzI1NiJ9."
+        + Data(#"{"userId":"u1","exp":4102444800}"#.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")
+        + ".sig"
+    private static let body = Data(
+        #"{"success":false,"error":"Missing or invalid session key","message":"Missing or invalid session key","code":"VALIDATION_ERROR"}"#.utf8)
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.refusals.mutate { $0 += 1 }
+        guard let url = request.url, let response = HTTPURLResponse(
+            url: url, statusCode: 400, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
+        ) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Self.body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

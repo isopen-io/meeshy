@@ -35,7 +35,7 @@ const isHtml = (contentType: string): boolean => contentType === 'text/html' || 
 const isImage = (contentType: string): boolean => contentType.startsWith('image/') && !contentType.includes('svg');
 
 /** L'image d'une page lue en https se demande en https, même quand le site l'annonce en http. */
-function imageTargetOf(raw: string, page: URL): URL | null {
+export function imageTargetOf(raw: string, page: URL): URL | null {
   const target = webUrlOf(raw, page.href);
   if (target !== null && page.protocol === 'https:' && target.protocol === 'http:') target.protocol = 'https:';
   return target;

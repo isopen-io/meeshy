@@ -4,15 +4,16 @@ import { unwrap } from './client';
 import type { ConversationsDeps } from './conversations';
 import { hasOlderMessagesOf, messagesOf, recordSentMessage } from './fixtures';
 import { fixtureHold } from './fixture-hold';
-import type { ApiResult, HttpTransport } from './http';
+import type { ApiFailure, ApiResult, HttpRequest, HttpTransport } from './http';
 import { writeLive, type LiveWriteOptions } from './live-cache-journal';
+import { readRecentWindow } from './live-receipts';
 import { canSendPlaintext, E2EE_PLAINTEXT_WITHHELD } from '@/lib/end-to-end-regime-ledger';
 import type { SharedPlace } from '@/lib/send/shared-place';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
 
 import { nextMessagesCursor, pageOfMessages, threadWindowOf } from './messages-pages';
-import { cachedOlderThreadPage, firstThreadPage, withKnownRowKeys } from './messages-revalidation';
+import { cachedOlderThreadPage, firstThreadPage, withKnownRowKeys, withUnaskedLanguages } from './messages-revalidation';
 import type { MessagesInfiniteData, MessagesPage, MessagesPageParam } from './messages-pages';
 import type { Message } from './types';
 import { seedMineFromPage, snapshotMine } from './reactions-mine';
@@ -51,6 +52,8 @@ export async function loadMessages(
     readonly conversationId: string;
     readonly before?: MessagesPageParam;
     readonly signal?: AbortSignal;
+    /** Le cache où cette page entre : sa relecture peut alors revenir en 304 sous `live-receipts` (`live-receipts.ts`). */
+    readonly client?: QueryClient;
   },
 ): Promise<ApiResult<MessagesPage>> {
   if (__FIXTURES__ && params.source === 'fixtures') {
@@ -126,11 +129,16 @@ export type ServedMessageRows = {
   readonly languages?: string;
 };
 
+/** Une panne, pas un refus ni un abandon : la passerelle n'a rien dit de ce fil. */
+const isOutage = ({ status, code }: ApiFailure): boolean => code !== 'ABORTED' && (status === 0 || status === 429 || status >= 500);
+
 export async function requestMessageRows(
   params: ConversationsDeps & {
     readonly conversationId: string;
     readonly query: Readonly<Record<string, string>>;
     readonly signal?: AbortSignal;
+    /** La fenêtre RÉCENTE seule : une page d'historique ou une fenêtre ancrée n'en porte pas. */
+    readonly client?: QueryClient;
   },
 ): Promise<ApiResult<ServedMessageRows>> {
   const mineBefore = snapshotMine();
@@ -141,16 +149,27 @@ export async function requestMessageRows(
   const wantedNow = (): string | undefined =>
     threadLanguagesKey(params.threadLanguages === undefined ? sessionThreadLanguages(params.transport, params.conversationId) : params.threadLanguages(params.conversationId));
   const languages = wantedNow();
-  const result = await params.transport.request<readonly Message[]>({
+  const { client, conversationId, transport } = params;
+  const reader = transport.identity?.();
+  const request: HttpRequest = {
     method: 'GET',
-    path: `${conversationsEndpoints.byIdMessages(params.conversationId)}?${new URLSearchParams({ ...params.query, ...languagesStamp(languages) }).toString()}`,
+    path: `${conversationsEndpoints.byIdMessages(conversationId)}?${new URLSearchParams({ ...params.query, ...languagesStamp(languages) }).toString()}`,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
-  });
+  };
+  const result =
+    client === undefined
+      ? await transport.request<readonly Message[]>(request)
+      : await readRecentWindow({ client, conversationId, transport, request, cached: () => client.getQueryData<MessagesInfiniteData>(messagesQueryKey(conversationId)) });
   if (!result.ok) return result;
   /* LES LANGUES ONT CHANGÉ PENDANT LA LECTURE (un profil ou une interface relus au démarrage) : la page n'a pas les nouvelles,
-     et tant qu'elle n'est pas en cache rien d'autre ne la relirait. Elle repart une fois dans la liste d'à présent. */
+     et tant qu'elle n'est pas en cache rien d'autre ne la relirait. Elle repart une fois dans la liste d'à présent. Si cette
+     seconde lecture tombe en panne, la première vaut mieux qu'un écran vide : elle garde la marque de ses langues, et la
+     prochaine lecture du fil la relit. */
   const wanted = wantedNow();
-  if (wanted !== undefined && !coversThreadLanguages(languages, wanted)) return requestMessageRows(params);
+  if (wanted !== undefined && !coversThreadLanguages(languages, wanted)) {
+    const again = await requestMessageRows(params);
+    if (again.ok || !isOutage(again) || transport.identity?.() !== reader) return again;
+  }
   /* « MA RÉACTION » DÈS LE CHARGEMENT (#5863, #7936) — lue sur la page
      (`currentUserReactions`), sans requête de plus : `reactions-mine.ts`. */
   seedMineFromPage(result.data, mineBefore);
@@ -179,18 +198,20 @@ export async function requestMessageRows(
  * la MÊME absence que `nextCursor` d'un fil épuisé.
  */
 export function messagesInfiniteOptions(deps: ConversationsDeps, conversationId: string) {
-  const load = async (before: MessagesPageParam, signal: AbortSignal | undefined): Promise<MessagesPage> =>
-    unwrap(await loadMessages({ ...deps, conversationId, ...(before != null ? { before } : {}), ...(signal !== undefined ? { signal } : {}) }));
+  const load = async (part: { readonly before?: string; readonly client?: QueryClient }, signal: AbortSignal | undefined): Promise<MessagesPage> =>
+    unwrap(await loadMessages({ ...deps, conversationId, ...part, ...(signal !== undefined ? { signal } : {}) }));
   const cachedOf = (client: QueryClient | undefined) => client?.getQueryData<MessagesInfiniteData>(messagesQueryKey(conversationId));
   return {
     queryKey: messagesQueryKey(conversationId),
     /* LA PAGE 1 SEULE à la relecture d'un fil déjà chargé, recollée au présent
        tenu, les pages anciennes reprises du cache (#18918, `messages-revalidation.ts`).
-       Toute page venue du réseau garde la clé de rangée que le cache connaît (#25130). */
+       Toute page venue du réseau garde la clé de rangée que le cache connaît (#25130), et les traductions qu'elle n'a pas
+       demandées (#26651). */
     queryFn: async ({ pageParam, signal, client }: { readonly pageParam?: MessagesPageParam; readonly signal?: AbortSignal; readonly client?: QueryClient }) => {
       const cached = cachedOf(client);
-      if (pageParam == null) return firstThreadPage({ client, conversationId, cached, served: withKnownRowKeys(cached, await load(undefined, signal)) });
-      return cachedOlderThreadPage({ client, conversationId, cached, cursor: pageParam }) ?? withKnownRowKeys(cached, await load(pageParam, signal));
+      const withKnown = (page: MessagesPage): MessagesPage => withUnaskedLanguages(cached, withKnownRowKeys(cached, page));
+      if (pageParam == null) return firstThreadPage({ client, conversationId, cached, served: withKnown(await load(client === undefined ? {} : { client }, signal)) });
+      return cachedOlderThreadPage({ client, conversationId, cached, cursor: pageParam }) ?? withKnown(await load({ before: pageParam }, signal));
     },
     initialPageParam: undefined as MessagesPageParam,
     getNextPageParam: nextMessagesCursor,
@@ -458,7 +479,7 @@ export function findCachedThreadMessage(
  * Un message du serveur ne porte pas de `clientMessageId`, et `undefined` ne
  * peut égaler aucun `id` : la comparaison est donc juste dans les deux sens.
  */
-const isUnconfirmedLocalMessage = (message: Message): boolean =>
+export const isUnconfirmedLocalMessage = (message: Message): boolean =>
   (message as { readonly clientMessageId?: string }).clientMessageId === message.id;
 
 /**

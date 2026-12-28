@@ -44,6 +44,9 @@ data class EmailGateUiState(
  * PLACE. L'utilisateur est déjà connecté : la session que rend la preuve n'est PAS rouverte, seul le compte est
  * relu (`/auth/me`) pour que l'adresse apparaisse prouvée. « Plus tard » ou la feuille glissée tranchent `false` :
  * l'action qui attendait reçoit son refus, le brouillon reste.
+ *
+ * Le verdict n'attend pas cette relecture (iOS `onProven()`, web `settleEmailGate`) : elle suit, la feuille refermée,
+ * dans la portée de ce modèle, qui vit autant que l'écran hôte des surcouches.
  */
 @HiltViewModel
 class EmailVerificationGateViewModel @Inject constructor(
@@ -98,12 +101,12 @@ class EmailVerificationGateViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = authRepository.confirmEmail(EmailVerificationRequest.code(code = current.code, email = request.email))) {
                 is NetworkResult.Success -> {
+                    _state.update { it.copy(isSubmitting = false) }
+                    gate.settle(true)
                     (result.data as? LoginOutcome.Authenticated)?.session?.let {
                         authRepository.closeProvenServerSession(it.token, it.sessionToken)
                     }
                     authRepository.refreshAccount()
-                    _state.update { it.copy(isSubmitting = false) }
-                    gate.settle(true)
                 }
                 is NetworkResult.Failure -> _state.update {
                     it.copy(

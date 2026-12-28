@@ -23,6 +23,7 @@ import me.meeshy.sdk.cache.SwrCacheSource
 import me.meeshy.sdk.e2ee.PlaintextErasureLedger
 import me.meeshy.sdk.identity.SurfaceIdentities
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.chat.MessageWindowQuery
 import me.meeshy.sdk.model.isoToEpochMillis
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.model.sync.LiveReceiptsContinuity
@@ -231,7 +232,7 @@ internal class MessageCacheSource(
      * - [versions]: the newest rows' versions — a row another write moved during the flight keeps what the page may not
      *   undo (#18915);
      * - [upTo] and [contiguity]: where the sweep starts, and whether a validator may be sent (#19046 F12);
-     * - [asked]: the languages the page is asked for, kept with it; [etag] is the validator held for those very ones (#26651);
+     * - [asked]: the languages the reader wants as the read starts; [etag] is the validator held for those very ones (#26651);
      * - [receiptsEpoch] and [receiptsLive]: the socket connection the read starts under, and whether the receipts held
      *   are live enough for a 304 to keep them (#19049);
      * - [threadKnown]: whether the thread existed on the device (its sync key or its conversation row) — what tells,
@@ -277,8 +278,11 @@ internal class MessageCacheSource(
     /**
      * The recent window as the server served it, and the validator to keep with it. Nothing in it says the history below
      * it is deleted (#22313): neither its pagination nor a read before it, both bounded by the reader's history floor.
+     *
+     * [languages]: those its own request carried (#26651), never those expected as the read started. A token renewed first,
+     * or a reader known only then, sends others; a page then kept as unfiltered would pass for one holding every translation.
      */
-    private class ServedWindow(val messages: List<ApiMessage>, val etag: String?)
+    private class ServedWindow(val messages: List<ApiMessage>, val etag: String?, val languages: String?)
 
     /** The messages read beyond the window, and how far that read went. */
     private class GapRead(val messages: List<ApiMessage>, val sweep: Sweep)
@@ -380,7 +384,7 @@ internal class MessageCacheSource(
                 }
                 null
             }
-            is ConditionalResult.Fresh -> ServedWindow(served.data, served.etag)
+            is ConditionalResult.Fresh -> ServedWindow(served.data, served.etag, served.asked[MessageWindowQuery.LANGUAGES])
             is ConditionalResult.Failure -> throw MessageSyncException(served.error.message)
         }
     }
@@ -388,7 +392,7 @@ internal class MessageCacheSource(
     /**
      * The ONE write of a revalidation: the window and its gap under the field-level merge (a message served by both
      * keeps the gap's copy, read last), the prune of what the window declares gone ([prune]), the contiguity it proves,
-     * and `sync_meta` with the window's validator and the languages it was asked for.
+     * and `sync_meta` with the window's validator and the languages its request carried.
      *
      * The validator is kept only when the page describes every row it served. A row another write touched during the
      * flight keeps its reactions and its pin over the page ([HeldBefore.versions]); when the page served other values for
@@ -404,7 +408,7 @@ internal class MessageCacheSource(
             val merged = ingestion.mergeInTransaction(window.messages + gap.messages, now, conversationId, settlements, held.versions)
             prune(window.messages, held.ids)
             syncMetaDao.upsert(
-                SyncMetaEntity(resourceKey, now, contiguity.watermark, window.etag.takeUnless { merged.disavowedServed }, held.asked),
+                SyncMetaEntity(resourceKey, now, contiguity.watermark, window.etag.takeUnless { merged.disavowedServed }, window.languages),
             )
             if (contiguity.gapTop == null) syncMetaDao.delete(gapKey) else syncMetaDao.upsert(SyncMetaEntity(gapKey, now, contiguity.gapTop))
         }

@@ -2,11 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { isPlatformTeam } from '@meeshy/shared/types/role-types';
 
 import { adminIdentityQueryOptions } from '@/lib/api/admin';
-import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { GRANTABLE_TEAM_SHARES, type PersonSettingsDeps, type TeamShare } from '@/lib/relations/person-settings';
+import { personSettingsDeps } from '@/lib/relations/person-settings-reads';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { PersonSettingSwitch } from '@/routes/circle-reception-block';
 
@@ -60,7 +60,7 @@ export function ProfileTeamShares({
   online,
   onNotice,
   grantable = GRANTABLE_TEAM_SHARES,
-  deps = apiDeps,
+  deps = personSettingsDeps,
 }: {
   readonly language: InterfaceLanguage;
   readonly person: { readonly id: string; readonly username: string; readonly displayName: string | null };

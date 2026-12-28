@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { logError, logWarn } from '../../utils/logger';
 import { sendSuccess, sendBadRequest, sendUnauthorized, sendInternalError } from '../../utils/response.js';
-import { normalizeContacts, MAX_CONTACTS_PER_SYNC } from '../../utils/contact-identifiers';
+import { normalizeContactsInTurns, MAX_CONTACTS_PER_SYNC } from '../../utils/contact-identifiers';
 import {
   countContactIdentifiers,
   refuseContactIdentifierBudget,
@@ -63,7 +63,7 @@ export async function synchroniser(
     const parLots = syncStartedAt !== undefined || isFinalBatch !== undefined;
 
     const totalContacts = body.contacts.length;
-    const contacts = normalizeContacts(body.contacts, body.defaultCountry as string | undefined);
+    const contacts = await normalizeContactsInTurns(body.contacts, body.defaultCountry as string | undefined);
 
     const budget = await spendContactIdentifierBudget(fastify, moi, countContactIdentifiers(contacts));
     if (!budget.allowed) return refuseContactIdentifierBudget(reply, budget.retryAfter);

@@ -1,5 +1,5 @@
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
-import { RECEIPTS_MAX_WRITE_MESSAGE_IDS } from "../routes/conversations/receipts-contracts";
+import { RECEIPTS_MAX_WRITE_MESSAGE_IDS } from "../services/messaging/receiptLimits";
 import {
   READ_FLOOR_SELECT,
   type ReadFloorCursor,
@@ -19,12 +19,18 @@ import {
 } from "./emitToConversationParticipants.js";
 import { maskedReadersByMessage } from "./maskedReaders.js";
 import { authorsOfLot } from "./receiptLotAudience.js";
+import { oweReceipt, receiptSaid, type ReceiptDebt } from "./owedReceipts.js";
 import { bridgeComputed, bridgeNotComputed } from "./unreadBridgeField.js";
 
+import { KeyedMutex } from "../utils/keyed-mutex.js";
 import { enhancedLogger } from "../utils/logger-enhanced.js";
 import { getSharedNotificationService } from "../services/notifications/notification-service-registry.js";
 
 const logger = enhancedLogger.child({ module: "BroadcastReadStatus" });
+
+// #26650 — les accusés d'un lecteur sur un fil partent à leur TOUR, chacun lisant son résumé au sien : la remise dite
+// par la page de messages arrivait sinon après la lecture qui la suit, et faisait redescendre la coche.
+const turns = new KeyedMutex();
 
 /**
  * Le plafond du mode PAR MESSAGE — au-delà, le lot cesse d'être DÉCLARÉ et la
@@ -369,6 +375,13 @@ export interface ReadStatusBroadcastArgs {
    * pas lisible de ce fichier. Les deux seuls producteurs du dépôt l'épellent.
    */
   participants?: readonly ParticipantRoomTarget[];
+  /**
+   * L'écriture n'a rien changé (#26650) : les autres ont déjà ces coches, rien ne part vers eux. Restent deux envois.
+   * La pastille du lecteur se recale à chaque lecture, qui a pu être écrite sans lui être dite. Et une remise se dit
+   * encore au titre du SANG : la remise automatique ne nomme qu'un seul destinataire qui partage ses accusés, si bien
+   * que le Sang d'un fantôme n'apprend la remise que par cet accusé-ci.
+   */
+  unchanged?: boolean;
 }
 
 /**
@@ -439,6 +452,22 @@ export async function broadcastReadStatus(
   deps: ReadStatusBroadcastDeps,
   args: ReadStatusBroadcastArgs,
 ): Promise<void> {
+  await turns.runExclusive(`${args.conversationId}:${args.participantId}`, async () => {
+    const debt = await sayReadStatus(deps, args).catch((error: unknown) => {
+      if (!args.unchanged) oweReceipt(args, "failed");
+      throw error;
+    });
+    if (args.unchanged) return;
+    if (debt) oweReceipt(args, debt);
+    else receiptSaid(args);
+  });
+}
+
+/** @returns ce que les autres n'ont pas appris de cet accusé (`owedReceipts`), ou `null` s'ils savent tout. */
+async function sayReadStatus(
+  deps: ReadStatusBroadcastDeps,
+  args: ReadStatusBroadcastArgs,
+): Promise<ReceiptDebt | null> {
   const {
     io,
     prisma,
@@ -450,7 +479,7 @@ export async function broadcastReadStatus(
   // notification ait été marquée ou non (lecture progressive, messages arrivés sans notification).
   if (args.type === "read" && !args.isAnonymous)
     getSharedNotificationService()?.noteReadCursorMoved(args.userId);
-  if (!io) return;
+  if (!io) return "failed";
 
   const actorUserId = args.isAnonymous ? null : args.userId;
   const personalRoomKey = actorUserId ?? args.participantId;
@@ -658,9 +687,9 @@ export async function broadcastReadStatus(
     );
   };
 
-  if (!shouldShowReadReceipts && !actorUserId) {
+  if ((args.unchanged && args.type === "read") || (!shouldShowReadReceipts && !actorUserId)) {
     await emitUnreadUpdate();
-    return;
+    return "withheld";
   }
 
   // L'audience que l'appelant a déjà lue, ou la nôtre — même loi dans les
@@ -698,7 +727,7 @@ export async function broadcastReadStatus(
         });
   if (ghostAudience && ghostAudience.bonded.length === 0) {
     await emitUnreadUpdate();
-    return;
+    return "withheld";
   }
 
   // G-5 (#7347) — le lot EXACT gouverne la forme : présent (et non vide), avec
@@ -801,7 +830,7 @@ export async function broadcastReadStatus(
 
   const noSummaries: readonly ReadStatusSummary[] = [];
   const [summaries, activeParticipants] = await Promise.all([
-    ghostAudience ? noSummaries : buildSummaries(),
+    ghostAudience || args.unchanged ? noSummaries : buildSummaries(),
     ghostAudience ? ghostAudience.readers : loadAudience(),
   ]);
 
@@ -854,6 +883,7 @@ export async function broadcastReadStatus(
     authorsOfLot({ prisma, conversationId: args.conversationId, participants: activeParticipants, messageIds: lotIds }),
   ]);
 
+  let isIncomplete = false;
   for (const summary of summaries) {
     const unaware = [...(maskedBy.get(summary.messageId) ?? [])].map((userId) => ROOMS.user(userId));
     // Chaque résumé est ISOLÉ (#20978, audit adversarial). Avant le mode par
@@ -922,6 +952,7 @@ export async function broadcastReadStatus(
         );
       }
     } catch (error) {
+      isIncomplete = true;
       logger.warn(
         "read-status receipt emit failed for one summary — the others still go",
         {
@@ -938,6 +969,7 @@ export async function broadcastReadStatus(
   await Promise.all(
     bloodReaders.map(async (viewerUserId) => {
       const own = await buildSummaries({ viewerUserId }).catch((error: unknown) => {
+        isIncomplete = true;
         logger.warn("blood reader summary unreadable — nothing sent to this reader", {
           conversationId: args.conversationId,
           error,
@@ -948,6 +980,7 @@ export async function broadcastReadStatus(
         try {
           io.to(ROOMS.user(viewerUserId)).emit(SERVER_EVENTS.READ_STATUS_UPDATED, receiptOf(summary));
         } catch (error) {
+          isIncomplete = true;
           logger.warn("blood reader receipt emit failed for one summary", {
             conversationId: args.conversationId,
             messageId: summary.messageId,
@@ -959,4 +992,6 @@ export async function broadcastReadStatus(
   );
 
   await emitUnreadUpdate();
+  if (ghostAudience) return "withheld";
+  return isIncomplete ? "failed" : null;
 }

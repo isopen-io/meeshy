@@ -12,7 +12,6 @@ import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.outbox.OutboxChatLanes
 import me.meeshy.sdk.outbox.OutboxEnqueueResult
 import me.meeshy.sdk.outbox.OutboxKind
-import me.meeshy.sdk.outbox.OutboxLanes
 import me.meeshy.sdk.outbox.OutboxMutation
 import me.meeshy.sdk.outbox.OutboxRepository
 import org.junit.Test
@@ -93,15 +92,5 @@ class MessageMutationsRepositoryTest {
         assertThat(sent.captured.kind).isEqualTo(OutboxKind.MODERATION_DELETE)
         assertThat(MeeshyApi.json.parseToJsonElement(sent.captured.payload).jsonObject["reason"]?.jsonPrimitive?.content)
             .isEqualTo("spam")
-    }
-
-    @Test
-    fun `marking received rides the read-receipt lane keyed by the conversation`() = runTest {
-        val result = answering(accepted).markReceived("c1")
-
-        assertThat(result).isEqualTo(ChatMutationAdmission.QUEUED)
-        assertThat(sent.captured.kind).isEqualTo(OutboxKind.MARK_RECEIVED)
-        assertThat(sent.captured.lane).isEqualTo(OutboxLanes.READ_RECEIPT)
-        assertThat(sent.captured.targetId).isEqualTo("c1")
     }
 }

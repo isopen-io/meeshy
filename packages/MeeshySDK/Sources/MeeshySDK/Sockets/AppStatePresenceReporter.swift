@@ -4,10 +4,16 @@ import os
 /// `presence:app-state` de la socket de messages : l'app dit si elle est au PREMIER PLAN, et la passerelle choisit, à
 /// chaque appel entrant, entre la sonnerie dans l'app (socket) et la poussée VoIP (CallKit) — une app en arrière-plan
 /// garde sa socket une quarantaine de secondes sans pouvoir sonner. L'état vit PAR SOCKET : il est redit à chaque
-/// connexion, et vaut « premier plan » tant que l'app n'a rien dit, une socket ne se connectant qu'app ouverte.
+/// connexion.
+///
+/// Tant que l'app n'a rien dit, rien ne part. Un appel VoIP ou un talkie réveille le processus et connecte sa socket sans
+/// qu'aucun écran ne soit ouvert : se dire au premier plan ferait sonner l'appel suivant dans une app que personne ne
+/// regarde. Une socket muette vaut l'arrière-plan pour la sonnerie, et `applicationBecameActive` parle à l'ouverture.
 ///
 /// La passerelle ACCUSE l'état une fois appliqué au compte de la socket (#26647). `NOT_AUTHENTICATED` : il est arrivé
 /// avant la fin de l'authentification, la sonnerie n'en tient pas compte, et il est redit UNE fois, à `authenticated`.
+/// `success` répond pour la PRÉSENCE du compte. La sonnerie lit l'état par un autre chemin, qui n'accuse rien et se tait
+/// au-delà de 30 déclarations par minute : l'accusé ne prouve pas qu'elle l'a retenu.
 /// Sans accusé dans le délai (passerelle antérieure, socket endormie), rien ne repart : la connexion suivante redira
 /// l'état. Même rôle que `AppStatePresenceReporter.kt` (Android) et `app-state-presence.ts` (web).
 ///
@@ -27,12 +33,22 @@ final class AppStatePresenceReporter: Sendable {
     }
 
     private struct State {
-        var foreground = true
+        /// `nil` tant que l'app n'a rien dit.
+        var foreground: Bool?
         var connection = 0
         var standing = Standing.silent
         weak var emitter: (any SocketAckEmitting)?
 
-        var statement: Statement { Statement(foreground: foreground, connection: connection, emitter: emitter) }
+        var statement: Statement? {
+            foreground.map { Statement(foreground: $0, connection: connection, emitter: emitter) }
+        }
+
+        /// Ce que la socket précédente avait appris tombe avec elle.
+        mutating func bind(to socket: (any SocketAckEmitting)?) {
+            connection += 1
+            standing = .silent
+            emitter = socket
+        }
     }
 
     private struct Statement {
@@ -45,22 +61,30 @@ final class AppStatePresenceReporter: Sendable {
 
     /// L'app change d'état : il part tout de suite, et il est retenu pour les connexions suivantes.
     func declare(_ foreground: Bool) {
-        let statement = state.mutateUnchecked { (known: inout State) -> Statement in
+        let statement = state.mutateUnchecked { (known: inout State) -> Statement? in
             known.foreground = foreground
             return known.statement
         }
         emit(statement)
     }
 
-    /// Une socket fraîche ne sait rien : le dernier état dit lui est redit, et ce que la précédente avait appris tombe.
+    /// Une socket fraîche ne sait rien : le dernier état dit lui est redit.
     func connected(on emitter: (any SocketAckEmitting)?) {
-        let statement = state.mutateUnchecked { (known: inout State) -> Statement in
-            known.connection += 1
-            known.standing = .silent
-            known.emitter = emitter
+        let statement = state.mutateUnchecked { (known: inout State) -> Statement? in
+            known.bind(to: emitter)
             return known.statement
         }
         emit(statement)
+    }
+
+    /// La socket est démontée : l'état dit d'ici la suivante est retenu, jamais remis à celle qui s'en va.
+    func disconnected() {
+        state.mutateUnchecked { known in known.bind(to: nil) }
+    }
+
+    /// L'état part-il sur cette socket ?
+    func isBound(to socket: any SocketAckEmitting) -> Bool {
+        state.mutateUnchecked { known in known.emitter === socket }
     }
 
     /// `authenticated` : la passerelle connaît maintenant le compte de la socket.
@@ -69,7 +93,8 @@ final class AppStatePresenceReporter: Sendable {
         restate(onMeeting: .authenticated, from: nil)
     }
 
-    private func emit(_ statement: Statement) {
+    private func emit(_ statement: Statement?) {
+        guard let statement else { return }
         let payload: [String: Bool] = ["foreground": statement.foreground]
         let connection = statement.connection
         statement.emitter?.sendAck(

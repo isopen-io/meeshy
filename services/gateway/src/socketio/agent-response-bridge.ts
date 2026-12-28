@@ -169,12 +169,12 @@ async function uploadIllustration(deps: AgentResponseBridgeDeps, response: Agent
     })();
     const result = await withBudget(work, budgetMs);
     if (result === BUDGET_EXCEEDED) {
-      logger.warn(`[Agent] Illustration budget exceeded (${budgetMs}ms) — conv=${response.conversationId} source=${sourceUrl}`);
+      logger.warn(`[Agent] Illustration budget exceeded (${budgetMs}ms) — conv=${response.conversationId}`);
       return undefined;
     }
     return result;
   } catch (error) {
-    logger.warn(`[Agent] Illustration abandonnée (${Date.now() - startedAt}ms) — conv=${response.conversationId} source=${sourceUrl}`, error);
+    logger.warn(`[Agent] Illustration abandonnée (${Date.now() - startedAt}ms) — conv=${response.conversationId}`, error);
     return undefined;
   }
 }

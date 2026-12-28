@@ -1,19 +1,23 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import type { ActionConversation } from '@meeshy/shared/utils/message-action-policy';
 
+import { apiDeps } from '@/lib/api/deps';
 import { message, minutesAgo } from '@/lib/api/fixtures-base';
+import { sessionStore } from '@/lib/api/session';
 import type { Message } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
 import { closeTranslationSheet, translationSheetOpener } from '@/lib/translation/sheet-opener';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { menuViewer } from '@/test-support/menu-viewer';
+import { isolateSessionStore } from '@/test-support/session-isolation';
 
 import type { MenuViewer } from './message-actions';
+import { mayHaveOtherLanguages } from './message-translation';
 import { useMessageMenu } from './use-message-menu';
 
 /**
@@ -24,6 +28,7 @@ import { useMessageMenu } from './use-message-menu';
  * booléen calculé par l'écran.
  */
 
+isolateSessionStore();
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 beforeAll(async () => {
@@ -51,6 +56,7 @@ const row = (overrides: Partial<Message> & { readonly id: string }): Message =>
 const THEIRS = row({ id: 'm-theirs' });
 const MINE = row({ id: 'm-mine', senderId: 'u-viewer' });
 const FAILED = row({ id: 'cid_failed', senderId: 'u-viewer' });
+const SENDING = { ...row({ id: 'cid_sending', senderId: 'u-viewer' }), clientMessageId: 'cid_sending' };
 const LINK = row({ id: 'm-link', content: 'Le programme : https://meeshy.me/programme.' });
 const PLACE = row({
   id: 'm-place',
@@ -59,7 +65,9 @@ const PLACE = row({
   metadata: { location: { latitude: 48.8566, longitude: 2.3522, name: 'Hôtel de Ville', address: 'Place de l’Hôtel de Ville, Paris' } },
 });
 const FOREIGN = row({ id: 'm-foreign', content: 'See you tomorrow', originalLanguage: 'en' });
-const MESSAGES = [THEIRS, MINE, FAILED, LINK, PLACE, FOREIGN];
+const UNSERVED = row({ id: 'm-unserved', content: 'Mbe yə ju', originalLanguage: 'byv' });
+const SEALED = row({ id: 'm-sealed', content: '[Encrypted]', isEncrypted: true, encryptionMode: 'e2ee' });
+const MESSAGES = [THEIRS, MINE, FAILED, LINK, PLACE, FOREIGN, UNSERVED, SENDING, SEALED];
 
 type MenuApi = ReturnType<typeof useMessageMenu>;
 
@@ -245,6 +253,52 @@ describe('useMessageMenu — « Traduire » ouvre la feuille de traduction (#263
     const { api, open } = mount();
     open('m-theirs');
     expect(ids(api())).not.toContain('translate');
+  });
+
+  describe('la page du fil ne porte que mes langues (#26651) : ce qui lui manque ne se compte pas', () => {
+    const deps = apiDeps as { source: typeof apiDeps.source };
+    const { source } = apiDeps;
+    beforeEach(() => {
+      deps.source = 'gateway';
+      sessionStore.setState({ session: { status: 'authenticated', user: { id: 'u-viewer', username: 'moi', systemLanguage: 'fr' }, token: 't' } as never });
+    });
+    afterEach(() => {
+      deps.source = source;
+    });
+    const offers = (id: string): boolean => {
+      const { api, open } = mount({ canTranslate: () => false });
+      open(id);
+      return ids(api()).includes('translate');
+    };
+
+    test('un message que personne ne retraduira garde « Traduire » : la feuille lira ses autres langues', () => {
+      expect(offers('m-theirs')).toBe(true);
+    });
+
+    test('écrit dans une langue que Meeshy ne traduit pas, il n’a aucune autre version : rien ne s’offre', () => {
+      expect(offers('m-unserved')).toBe(false);
+    });
+
+    test('une langue écrite avec sa région, ou que le message ne dit pas, se traduit : « Traduire » reste', () => {
+      for (const originalLanguage of ['en-US', 'EN', 'auto', '']) expect([originalLanguage, mayHaveOtherLanguages('c-a', { ...THEIRS, originalLanguage })]).toEqual([originalLanguage, true]);
+    });
+
+    test('ni un envoi que la passerelle n’a pas, ni un message sans texte, ni un message scellé', () => {
+      expect(offers('cid_sending')).toBe(false);
+      act(() => root.unmount());
+      expect(offers('m-place')).toBe(false);
+      act(() => root.unmount());
+      expect(offers('m-sealed')).toBe(false);
+    });
+
+    test('un invité a tout reçu avec le fil, comme un fil de démonstration : le compte dit vrai', () => {
+      deps.source = 'fixtures';
+      expect(offers('m-theirs')).toBe(false);
+      act(() => root.unmount());
+      deps.source = 'gateway';
+      sessionStore.setState({ session: { status: 'anonymous' } });
+      expect(offers('m-theirs')).toBe(false);
+    });
   });
 });
 

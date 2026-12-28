@@ -23,7 +23,7 @@ import { ConflictError } from '../../errors/custom-errors';
 import { MentionService } from '../../services/MentionService';
 import { servedCommentMentions } from '../../services/posts/commentMentions';
 import { createPostRouteRateLimitConfig } from '../../middleware/rate-limiter';
-import { createSocialTranslateRateLimitConfig } from './socialRateLimit';
+import { createSocialTranslateRateLimitConfig, hardenedRateLimitConfig } from './socialRateLimit';
 import { withMutationLog, withMutationVerdict } from '../../utils/withMutationLog';
 import { SecuritySanitizer } from '../../utils/sanitize.js';
 import { admitQuotedPostMedia } from '../../services/posts/quotedPostMediaSnapshot';
@@ -648,6 +648,7 @@ export function registerCommentRoutes(
   // POST /posts/:postId/comments/:commentId/like — Like a comment
   fastify.post('/posts/:postId/comments/:commentId/like', {
     preValidation: [requiredAuth],
+    config: { rateLimit: hardenedRateLimitConfig(createPostRouteRateLimitConfig('like')) },
   }, async (request: FastifyRequest<{ Params: CommentParams }>, reply: FastifyReply) => {
     try {
       const authContext = (request as UnifiedAuthRequest).authContext;
@@ -688,9 +689,9 @@ export function registerCommentRoutes(
       // racine. Jumeau REST de l'invariant que porte `CommentReactionHandler`.
       const commentPostId = thread.postId;
 
-      // Broadcast comment liked via Socket.IO
+      // Seule une réaction NOUVELLE s'annonce : redire le même « j'aime » ne redit rien à personne.
       const socialEvents = fastify.socialEvents;
-      if (socialEvents && result.authorId) {
+      if (socialEvents && result.authorId && result.isNewReaction) {
         safeBroadcast('comment:liked', () => {
           socialEvents.broadcastCommentLiked({
             postId: commentPostId,
@@ -705,7 +706,7 @@ export function registerCommentRoutes(
       // Notify comment author — l'extrait du commentaire liké voyage en
       // subtitle pour identifier QUEL commentaire reçoit la réaction.
       const notifService = fastify.notificationService;
-      if (notifService && result.authorId) {
+      if (notifService && result.authorId && result.isNewReaction) {
         // Le type de l'entité portant le commentaire est le discriminant qui
         // décide de la surface ouverte au tap (lecteur de réel / viewer
         // éphémère / détail de post) — sans lui le client retombe sur une

@@ -85,7 +85,10 @@ function usePersonSettings(userId: string, deps: UnwellDeps, client: QueryClient
     }
     const key = unwellFailure(result);
     setProblem(key);
-    if (key !== 'unwell.problem.busy') return void client.setQueryData<UnwellPersonShare>(queryKey, before);
+    if (key !== 'unwell.problem.busy') {
+      client.setQueryData<UnwellPersonShare>(queryKey, before);
+      return void client.invalidateQueries({ queryKey, exact: true });
+    }
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;
@@ -96,6 +99,7 @@ function usePersonSettings(userId: string, deps: UnwellDeps, client: QueryClient
     const before = client.getQueryData<UnwellPersonShare>(queryKey);
     if (before === undefined) return;
     setProblem(null);
+    await client.cancelQueries({ queryKey });
     client.setQueryData<UnwellPersonShare>(queryKey, { shared });
     await send(shared, before);
   };
@@ -208,10 +212,14 @@ function useMeUnwell(deps: UnwellDeps, client: QueryClient) {
   const [problem, setProblem] = useState<MeProblem | null>(null);
   const [status, setStatus] = useState<'betterSent' | null>(null);
   const [busy, setBusy] = useState(false);
-  const fail = (key: MeProblem): void => {
+  const say = (key: MeProblem): void => {
     setProblem(key);
     if (key === 'unwell.problem.minor') setMinor(true);
-    if (key === 'unwell.problem.consentRequired' || key === 'unwell.problem.stale' || key === 'unwell.problem.busy') void client.invalidateQueries({ queryKey: UNWELL_CONSENT_QUERY_KEY });
+  };
+  const rereadConsent = (): void => void client.invalidateQueries({ queryKey: UNWELL_CONSENT_QUERY_KEY, exact: true });
+  const fail = (key: MeProblem): void => {
+    say(key);
+    if (key === 'unwell.problem.consentRequired' || key === 'unwell.problem.stale' || key === 'unwell.problem.busy') rereadConsent();
   };
   const saveConsent = async (consented: boolean): Promise<void> => {
     const before = client.getQueryData<UnwellConsentSettings>(UNWELL_CONSENT_QUERY_KEY);
@@ -219,6 +227,7 @@ function useMeUnwell(deps: UnwellDeps, client: QueryClient) {
     setProblem(null);
     setStatus(null);
     const optimistic: UnwellConsentSettings = consented ? { ...before, consentedAt: new Date().toISOString(), consentVersion: before.currentVersion } : { ...before, consentedAt: null, consentVersion: null };
+    void client.cancelQueries({ queryKey: UNWELL_CONSENT_QUERY_KEY });
     client.setQueryData(UNWELL_CONSENT_QUERY_KEY, optimistic);
     const result = await saveUnwellConsent(deps, consented ? { consented: true, version: before.currentVersion } : { consented: false });
     if (result.ok) {
@@ -227,7 +236,8 @@ function useMeUnwell(deps: UnwellDeps, client: QueryClient) {
       return;
     }
     client.setQueryData(UNWELL_CONSENT_QUERY_KEY, before);
-    fail(unwellFailure(result));
+    rereadConsent();
+    say(unwellFailure(result));
   };
   const declare = async (): Promise<void> => {
     const before = client.getQueryData<MyUnwell | null>(UNWELL_MINE_QUERY_KEY) ?? null;

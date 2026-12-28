@@ -436,7 +436,9 @@ crypto/auth payloads is a dedicated test gate.
 ---
 
 ## ADR-015 — Real-time transport & delivery doctrine
-**Date:** 2026-05 · **Status:** amended (review §3)
+**Date:** 2026-05 · **Status:** amended (review §3), then on transport by
+[2026-12-28, #26648](decisions/2026-12-28-la-socket-s-ouvre-en-websocket-et-le-long-polling-est-un-repli-26648.md):
+WebSocket first, long-polling as the fallback
 
 **Context.** iOS runs two independent sockets (message + social) forced to HTTP
 long-polling — WebSocket proved unreliable *against the gateway from iOS* (audit
@@ -740,7 +742,13 @@ lot qui découpe la bulle (fichier chaud).
 
 **Expiration.** `GatewayPins.EXPIRES_AT_EPOCH_MILLIS` : passé ce jour, le pin-set est ignoré, la validation système reste, un avertissement est journalisé une fois par processus. Pas de brique silencieuse : l'application ne cesse pas de fonctionner parce qu'une rotation a été oubliée, mais l'oubli est visible.
 
-**Procédure de rotation.** (1) Générer la future clé hors ligne ; calculer `openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64`. (2) Publier une version qui l'ajoute à `BACKUP` (ancienne `CURRENT` conservée) et repousser la date d'expiration. (3) Attendre l'adoption de cette version (version minimale). (4) Faire émettre le certificat sur la nouvelle clé. (5) Version suivante : la nouvelle clé en `CURRENT`, nouvelle clé de secours en `BACKUP`. Jamais de bascule sèche (rétrocompatibilité de la production).
+**Procédure de rotation.** (1) Générer la future clé hors ligne, en RSA 2048 ou 4096, ou en EC P-256 ou P-384 : l'application refuse toute autre clé (RSA 3072, P-521, Ed25519), même avec la bonne empreinte. Calculer `openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64` et recopier la sortie telle quelle : 44 caractères, le « = » final compris, sans préfixe `sha256/` ni espace. (2) Publier une version qui l'ajoute à `BACKUP` (ancienne `CURRENT` conservée) et repousser la date d'expiration. (3) Attendre l'adoption de cette version (version minimale). (4) Faire émettre le certificat sur la nouvelle clé. (5) Version suivante : la nouvelle clé en `CURRENT`, nouvelle clé de secours en `BACKUP`. Jamais de bascule sèche (rétrocompatibilité de la production). Une clé hors du pin-set ne se sert ni avant l'échéance, ni le jour même : une application restée ouverte exige encore l'ancien pin-set jusqu'à son prochain démarrage. L'ancienne clé reste donc servie quelques jours APRÈS l'échéance.
+
+**Amendement 2026-12-28 (#26648) — le WebSocket vérifie comme les appels REST.** OkHttp n'appelle aucun intercepteur réseau pour un WebSocket : celui du temps réel n'avait que la validation système. `CertificatePinnerContributor` pose donc aussi les empreintes sur le client lui-même (`okhttp3.CertificatePinner`), qu'OkHttp vérifie à la poignée de main TLS de toute connexion, avant la moindre requête. `CertificatePinInterceptor` se pose aux deux étages : à l'ouverture, où il refuse un hôte épinglé demandé en clair et écrit chaque refus sans la chaîne du serveur, même quand l'appel était parti vers un autre hôte ; sur la connexion, comme avant. Le temps réel ne suit aucune redirection, en WebSocket comme en long-polling : il s'ouvre à l'adresse demandée ou pas du tout. Une seule politique (`GatewayPins.POLICY`) alimente les trois. Miroir d'iOS (`SocketServerTrust.swift`).
+- **L'échéance se lit à la construction du client**, donc au lancement : un pin-set qui expire en cours de route reste exigé jusqu'au prochain démarrage. Il est alors ignoré, et le journal le dit.
+- **Une empreinte mal recopiée s'arrête en CI** : `SharedClientPinningTest` exige la forme exacte que l'application compare. Illisible, elle empêcherait la construction du client ; lisible sous une autre forme (sans son « = » final), elle ne correspondrait à aucun certificat et refuserait toute connexion.
+- **Tant que `CURRENT` et `BACKUP` sont vides, rien ne change** : la validation système seule, sur le WebSocket comme sur REST.
+- **Écarté** : vérifier depuis un `HostnameVerifier` (il reçoit la chaîne brute du serveur, pas la chaîne validée) ; vérifier à la réponse du serveur (la demande serait déjà partie).
 
 ---
 
@@ -1619,6 +1627,7 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 - [Le jeton se renouvelle avant la mise en file, jamais dans le fil d'un appel (2026-12-28, #26657)](decisions/2026-12-28-le-jeton-se-renouvelle-avant-la-mise-en-file-26657.md)
 - [Une traduction freinée n'est pas un échec (2026-12-28, #26658)](decisions/2026-12-28-une-traduction-freinee-n-est-pas-un-echec-26658.md)
 - [Ce que plusieurs écrans demandent ensemble se lit une fois (2026-12-27, #26644, #26646, #26652, #26653, #26654, #26655, #26656, #26659, #26661)](decisions/2026-12-27-ce-que-plusieurs-ecrans-demandent-ensemble-se-lit-une-fois-26644.md)
+- [La socket s'ouvre en WebSocket, et le long-polling est un repli (2026-12-28, #26648)](decisions/2026-12-28-la-socket-s-ouvre-en-websocket-et-le-long-polling-est-un-repli-26648.md)
 - [Ouvrir l'app et une conversation ne redemande que ce qui a bougé (2026-12-27, #26647, #26648, #26649, #26651, #26657, #26660)](decisions/2026-12-27-ouvrir-l-app-et-une-conversation-ne-redemande-que-ce-qui-a-bouge-26651.md)
 - [L'écran de l'agent Meeshy tient la dernière intention, et finit ses gestes même fermé (2026-12-26, #24284, #24282)](decisions/2026-12-26-l-ecran-de-l-agent-meeshy-tient-la-derniere-intention-et-finit-ses-gestes-24284.md)
 - [« Ajouter au Kernel » lit un média de l'appareil par plages ; un média du réseau, du cache ou d'une autre app reste borné par la mémoire (2026-12-25, #24620)](decisions/2026-12-25-un-media-du-reseau-se-garde-borne-par-la-memoire-celui-de-l-appareil-par-plages-24620.md)

@@ -10,11 +10,13 @@ import type { Conversation } from './types';
  * l'application pour le transport de la session sur la passerelle ; un témoin
  * qui passe son propre transport lit sans la capacité, sauf à poser son port.
  *
- * **CHAQUE lecture annonce les capacités de l'application, `list-delta`
- * comprise** (#26643) ; seule `identity-ref` se retient (port absent, drapeau
+ * **Chaque lecture qui passe ici annonce les capacités de l'application,
+ * `list-delta` comprise** (#26643) ; seule `identity-ref` se retient (port absent, drapeau
  * coupé, page relue entière), comme `withholding(.identityRef)` sur iOS. Une
  * page lue sans `list-delta` arrive sans `updatedAt` : la liste perd son
- * filigrane et se relit page après page.
+ * filigrane et se relit page après page. Les conversations communes avec une
+ * personne (`shared-conversations.ts`, même adresse) n'entrent pas dans la
+ * liste et ne passent pas ici.
  *
  * La mécanique (`people/identity-ref-read.ts`), le cache de personnes et la
  * liste des capacités se chargent À LA DEMANDE, au premier appel : le morceau

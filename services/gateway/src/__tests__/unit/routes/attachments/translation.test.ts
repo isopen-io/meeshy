@@ -287,6 +287,19 @@ describe('POST /attachments/:id/translate — la route lit UNE SEULE FOIS et pas
 });
 
 describe('POST /attachments/:id/translate — translate service error', () => {
+  it('rend 413 et son motif quand l’audio est trop lourd', async () => {
+    const { app } = await buildApp({
+      translateService: makeTranslateService({
+        translate: jest.fn<any>().mockResolvedValue({ success: false, errorCode: 'AUDIO_TOO_LARGE', error: 'Audio too large to translate' }),
+      }),
+    });
+    const res = await app.inject({ method: 'POST', url: `/attachments/${ATTACHMENT_ID}/translate`, payload: { targetLanguages: ['fr'] } });
+
+    expect(res.statusCode).toBe(413);
+    expect(res.json()).toMatchObject({ success: false, error: 'AUDIO_TOO_LARGE', message: 'Audio too large to translate' });
+    await app.close();
+  });
+
   it('returns 404 when service returns ATTACHMENT_NOT_FOUND error', async () => {
     const translateService = makeTranslateService();
     translateService.translate = jest.fn<any>().mockResolvedValue({

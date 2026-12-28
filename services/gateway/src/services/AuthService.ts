@@ -2,7 +2,6 @@ import { PrismaClient } from '@meeshy/shared/prisma/client';
 import crypto from 'crypto';
 import { generateNumericCode } from '../utils/verification-code';
 import { SocketIOUser } from '@meeshy/shared/types';
-import { normalizePhoneNumber } from '../utils/normalize';
 import { RequestContext } from './GeoIPService';
 import { EmailService } from './EmailService';
 import {
@@ -23,8 +22,11 @@ import { redactEmailForLog, redactIdentifierForLog, redactPhoneForLog } from '..
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../utils/recipient-language';
 import { resolveAutoTranslateEnabled } from '../utils/auto-translate-preference';
 import {
+  MAX_FAILED_LOGIN_ATTEMPTS,
   isAccountLocked,
   recordFailedLoginAttempt,
+  reserveLoginAttempt,
+  releaseLoginAttempt,
   clearFailedLoginAttempts,
   lockIsVisibleTo
 } from './LoginAttemptService';
@@ -41,8 +43,11 @@ import {
   mintPendingTwoFactorChallenge,
   pendingTwoFactorWhere,
   clearPendingTwoFactor,
+  restorePendingTwoFactor,
 } from './auth/pending-two-factor';
+import { SessionLookupUnavailableError } from './auth/session-admission';
 import { AUTH_USER_SELECT } from './auth/auth-user-projection';
+import { readLoginIdentifier } from '../utils/login-identifier';
 import {
   registerAccount,
   type RegisterData,
@@ -58,12 +63,14 @@ import {
 } from './auth/account-from-email';
 import { verifyEmailProof, type EmailProof, type EmailProofResult } from './auth/email-proof.service';
 import { emailCodeLink, mintEmailCodePair, verificationTtlMinutes } from './auth/email-code';
-import { isPhoneVerified, sendPhoneVerificationCode, verifyPhoneCode } from './auth/phone-verification';
+import { giveBackSecondFactor, takeSecondFactor, withSecondFactor, type SecondFactorStores } from './auth/second-factor';
+import { isPhoneVerified, sendPhoneVerificationCode, verifyPhoneCode, type PhoneCodeSendResult } from './auth/phone-verification';
 import { isActivationBlocked, resolveAccountActivation } from './auth/account-activation';
 
 // Logger dédié pour AuthService
 const logger = enhancedLogger.child({ module: 'AuthService' });
 
+const ACCOUNT_LOCKED_MESSAGE = 'Compte temporairement verrouillé après trop de tentatives. Réessayez plus tard.';
 
 export interface LoginCredentials {
   username: string;
@@ -110,7 +117,7 @@ export type AuthServiceOptions = {
    * Le magasin qui compte les envois de code par adresse et par IP (#8033).
    * Absent ⇒ le singleton `getCacheStore()`, résolu à l'appel.
    */
-  readonly accountThrottle?: Pick<CacheStore, 'get' | 'set'>;
+  readonly accountThrottle?: Pick<CacheStore, 'setnx' | 'del'>;
   /** L'horloge du délai de grâce (#8238) — injectée par les témoins. Absente ⇒ l'horloge murale. */
   readonly now?: () => Date;
 };
@@ -121,7 +128,7 @@ export class AuthService {
   private emailService: EmailService;
   private frontendUrl: string;
   private readonly resolveSocketManager?: () => GlobalMembershipSocketManager | null | undefined;
-  private readonly accountThrottle?: Pick<CacheStore, 'get' | 'set'>;
+  private readonly accountThrottle?: Pick<CacheStore, 'setnx' | 'del'>;
   private readonly now: () => Date;
 
   constructor(prisma: PrismaClient, jwtSecret: string, options: AuthServiceOptions = {}) {
@@ -154,24 +161,20 @@ export class AuthService {
    */
   async authenticate(credentials: LoginCredentials, requestContext?: RequestContext): Promise<AuthResult | null> {
     try {
-      // Normaliser l'identifiant selon son type
-      const normalizedIdentifier = credentials.username.trim().toLowerCase();
-      // Normaliser le téléphone au format E.164 si c'est un numéro
-      const normalizedPhone = normalizePhoneNumber(credentials.username);
+      const { text: normalizedIdentifier, phoneNumber } = readLoginIdentifier(credentials.username);
 
       logger.info(`[AUTH_SERVICE] Recherche utilisateur avec identifiant=${redactIdentifierForLog(normalizedIdentifier)}`);
-      if (normalizedPhone && normalizedPhone !== credentials.username) {
-        logger.info(`[AUTH_SERVICE] Téléphone normalisé=${redactPhoneForLog(normalizedPhone)}`);
+      if (phoneNumber && phoneNumber !== credentials.username) {
+        logger.info(`[AUTH_SERVICE] Téléphone normalisé=${redactPhoneForLog(phoneNumber)}`);
       }
 
-      // Rechercher l'utilisateur par username, email ou téléphone
-      // Pour le téléphone, on cherche avec le format normalisé E.164
+      // Rechercher l'utilisateur par username, email ou téléphone (E.164)
       const user = await this.prisma.user.findFirst({
         where: {
           OR: [
             { username: { equals: normalizedIdentifier, mode: 'insensitive' } },
             { email: { equals: normalizedIdentifier, mode: 'insensitive' } },
-            { phoneNumber: normalizedPhone }
+            ...(phoneNumber ? [{ phoneNumber }] : [])
           ],
           isActive: true
         },
@@ -205,39 +208,51 @@ export class AuthService {
        * Rien n'est compté ici, et le refus DIT la porte à prendre.
        */
       if (!user.password) {
-        logger.info(`[AUTH_SERVICE] compte sans mot de passe — lien magique requis: ${user.username}`);
+        logger.info(`[AUTH_SERVICE] compte sans mot de passe — lien magique requis`, { username: user.username });
         throw new PasswordNotSetError();
       }
 
-      // Vérifier le mot de passe
+      // L'essai se réserve AVANT la comparaison : le plafond vaut aussi pour des
+      // essais simultanés. Au plafond, plus rien n'est comparé, et la
+      // réponse reste celle d'un mauvais mot de passe.
+      const attempt = await reserveLoginAttempt(this.prisma, user.id);
+      if (!attempt) {
+        logger.warn(`[AUTH_SERVICE] 🔒 Essai refusé, plafond du verrou atteint`, { username: user.username });
+        return null;
+      }
+
       const passwordValid = await verifyPassword(credentials.password, user.password);
       if (!passwordValid) {
-        // L'échec se COMPTE, et le seuil ferme le compte. Sans cette ligne, les
-        // trois colonnes du verrou, l'erreur 423 et le job de déverrouillage
-        // décrivaient une protection que rien n'armait (#4138).
-        const { lockedUntil } = await recordFailedLoginAttempt(this.prisma, user.id);
+        const lockedUntil = await recordFailedLoginAttempt(this.prisma, user.id, attempt);
         logger.warn(
-          `[AUTH_SERVICE] ❌ Mot de passe invalide pour user.username=${user.username}` +
-          (lockedUntil ? ` — compte verrouillé jusqu'à ${lockedUntil.toISOString()}` : '')
+          `[AUTH_SERVICE] ❌ Mot de passe invalide` +
+          (lockedUntil ? ` — compte verrouillé jusqu'à ${lockedUntil.toISOString()}` : ''),
+          { username: user.username }
         );
         return null;
       }
+
+      // Un mot de passe juste rend son essai : ce qui reste, ce sont des échecs.
+      const remaining = await releaseLoginAttempt(this.prisma, user.id);
 
       // Le verrou se lit APRÈS la vérification du mot de passe, et il ne se DIT
       // qu'à qui vient de prouver qu'il connaît ce mot de passe. Le refuser plus
       // tôt fabriquerait un oracle : cinq essais sur un compte inexistant
       // rendent cinq « identifiants invalides », cinq essais sur un compte réel
       // en rendraient un sixième DIFFÉRENT — de quoi énumérer les comptes.
-      if (isAccountLocked(user.lockedUntil) && lockIsVisibleTo(passwordValid)) {
-        logger.warn(`[AUTH_SERVICE] 🔒 Connexion refusée, compte verrouillé: ${user.username}`);
-        throw new UserLockedError(user.lockedUntil ?? undefined);
+      if (remaining.lockedUntil && lockIsVisibleTo(passwordValid)) {
+        logger.warn(`[AUTH_SERVICE] 🔒 Connexion refusée, compte verrouillé`, { username: user.username });
+        throw new UserLockedError(remaining.lockedUntil);
       }
 
-      if (user.failedLoginAttempts > 0 || user.lockedUntil) {
+      // Avec un second facteur, l'authentification n'a pas encore abouti : c'est
+      // `completeAuthWith2FA` qui solde le compteur, sinon chaque mot de passe
+      // juste rendait cinq essais de code.
+      if (!user.twoFactorEnabledAt && remaining.attempts > 0) {
         await clearFailedLoginAttempts(this.prisma, user.id);
       }
 
-      logger.info(`[AUTH_SERVICE] ✅ Mot de passe valide pour user.username=${user.username}`);
+      logger.info(`[AUTH_SERVICE] ✅ Mot de passe valide`, { username: user.username });
 
       /**
        * LE DÉLAI DE GRÂCE DE L'ADRESSE (#8238, qui remplace le blocage
@@ -251,7 +266,7 @@ export class AuthService {
        * de présence : un compte bloqué ne passe pas « en ligne ».
        */
       if (isActivationBlocked(user, this.now())) {
-        logger.info(`[AUTH_SERVICE] délai de grâce passé (adresse à prouver, aucun numéro): ${user.username}`);
+        logger.info(`[AUTH_SERVICE] délai de grâce passé (adresse à prouver, aucun numéro)`, { username: user.username });
         throw new ActivationRequiresEmailProofError(user.email);
       }
 
@@ -328,7 +343,7 @@ export class AuthService {
         }
       });
 
-      logger.info(`[AUTH_SERVICE] ✅ Session créée pour: ${user.username} - ID session.id=${session.id}`);
+      logger.info(`[AUTH_SERVICE] ✅ Session créée - ID session.id=${session.id}`, { username: user.username });
 
       return {
         user: socketIOUser,
@@ -354,7 +369,7 @@ export class AuthService {
       if (error instanceof Error) {
         logger.error(`[AUTH_SERVICE] Détails`, error.message);
       }
-      return null;
+      throw new SessionLookupUnavailableError(error);
     }
   }
 
@@ -393,8 +408,7 @@ export class AuthService {
         // seul à les confronter.
         select: {
           ...AUTH_USER_SELECT,
-          twoFactorSecret: true,
-          twoFactorBackupCodes: true
+          twoFactorSecret: true
         }
       });
 
@@ -406,80 +420,46 @@ export class AuthService {
       // Ici, le verrou se DIT : détenir un `twoFactorToken` valide prouve déjà
       // qu'on a passé l'étape du mot de passe, donc l'annonce n'apprend rien
       // qu'on ne sache — contrairement au chemin `/login` (voir `lockIsVisibleTo`).
-      if (isAccountLocked(user.lockedUntil)) {
-        logger.warn(`[AUTH_SERVICE] 🔒 Second facteur refusé, compte verrouillé: ${user.username}`);
-        return { success: false, error: 'Compte temporairement verrouillé après trop de tentatives. Réessayez plus tard.' };
+      // L'essai se réserve avant la comparaison : au-delà du seuil aucun code
+      // n'est comparé, et l'essai qui n'a pas eu lieu se rend. Le verrou se pose
+      // d'abord : un refus sans verrou n'aurait pas de fin.
+      const attempt = isAccountLocked(user.lockedUntil) ? null : await reserveLoginAttempt(this.prisma, user.id);
+      const refused = attempt !== null && (attempt.lockedUntil !== null || attempt.attempts > MAX_FAILED_LOGIN_ATTEMPTS);
+      if (refused) {
+        await recordFailedLoginAttempt(this.prisma, user.id, attempt);
+        await releaseLoginAttempt(this.prisma, user.id);
+      }
+      if (!attempt || refused) {
+        logger.warn(`[AUTH_SERVICE] 🔒 Second facteur refusé, compte verrouillé`, { username: user.username });
+        return { success: false, error: ACCOUNT_LOCKED_MESSAGE };
       }
 
-      // Verify 2FA code
-      const cleanCode = code.replace(/-/g, '').toUpperCase();
-      let isValid = false;
-      // RESTAURÉ EN REVUE (2026-09-06) — le balayage `noUnusedLocals` de
-      // 158ac8beb4 a retiré cette déclaration et son affectation en les
-      // croyant mortes : le SEUL usage est la propriété ABRÉGÉE
-      // `usedBackupCode` du littéral rendu plus bas, que `tsc` a aussitôt
-      // rougie (TS18004). Le gateway ne compilait plus, et le drapeau que
-      // l'appelant lit pour dire « vous venez d'utiliser un code de secours »
-      // avait disparu du contrat.
-      let usedBackupCode = false;
+      const factors: SecondFactorStores = { prisma: this.prisma, store: getCacheStore() };
+      const taken = await takeSecondFactor(factors, {
+        userId: user.id,
+        secret: user.twoFactorSecret,
+        code,
+        acceptsBackupCode: true
+      });
 
-      // Try TOTP code first (6 digits)
-      if (/^\d{6}$/.test(cleanCode) && user.twoFactorSecret) {
-        const speakeasy = await import('speakeasy');
-        isValid = speakeasy.default.totp.verify({
-          secret: user.twoFactorSecret,
-          encoding: 'base32',
-          token: cleanCode,
-          window: 1
-        });
-      }
-
-      // Try backup code if TOTP failed (8 alphanumeric chars)
-      if (!isValid && /^[A-Z0-9]{8}$/.test(cleanCode)) {
-        const backupCodeHash = crypto.createHash('sha256').update(cleanCode).digest('hex');
-        const backupCodeIndex = user.twoFactorBackupCodes.indexOf(backupCodeHash);
-
-        if (backupCodeIndex !== -1) {
-          // Remove used backup code
-          const updatedCodes = [...user.twoFactorBackupCodes];
-          updatedCodes.splice(backupCodeIndex, 1);
-
-          await this.prisma.user.update({
-            where: { id: user.id },
-            data: { twoFactorBackupCodes: updatedCodes }
-          });
-
-          isValid = true;
-          usedBackupCode = true;
-          logger.info(`[AUTH_SERVICE] 🔑 Code de secours utilisé pour: ${user.username} - Restants: ${updatedCodes.length}`);
-        }
-      }
-
-      if (!isValid) {
+      if (!taken) {
         // Le code TOTP tourne toutes les trente secondes ; les CODES DE SECOURS,
-        // eux, ne tournent pas et n'expirent jamais. Sans ce comptage, ils
-        // étaient attaquables indéfiniment (#4138).
-        const { lockedUntil } = await recordFailedLoginAttempt(this.prisma, user.id);
+        // eux, ne tournent pas et n'expirent jamais. L'essai réservé plus haut
+        // reste donc compté (#4138).
+        const lockedUntil = await recordFailedLoginAttempt(this.prisma, user.id, attempt);
         logger.warn(
-          `[AUTH_SERVICE] ❌ Code 2FA invalide pour user.username=${user.username}` +
-          (lockedUntil ? ` — compte verrouillé jusqu'à ${lockedUntil.toISOString()}` : '')
+          `[AUTH_SERVICE] ❌ Code 2FA invalide` +
+          (lockedUntil ? ` — compte verrouillé jusqu'à ${lockedUntil.toISOString()}` : ''),
+          { username: user.username }
         );
-        return {
-          success: false,
-          error: lockedUntil
-            ? 'Compte temporairement verrouillé après trop de tentatives. Réessayez plus tard.'
-            : 'Code 2FA invalide'
-        };
+        return { success: false, error: lockedUntil ? ACCOUNT_LOCKED_MESSAGE : 'Code 2FA invalide' };
       }
 
-      if (user.failedLoginAttempts > 0 || user.lockedUntil) {
-        await clearFailedLoginAttempts(this.prisma, user.id);
+      logger.info(`[AUTH_SERVICE] ✅ Code 2FA valide`, { username: user.username });
+      if (taken.kind === 'backup') {
+        logger.info(`[AUTH_SERVICE] 🔑 Code de secours utilisé - Restants: ${taken.left.length}`, { username: user.username });
       }
 
-      logger.info(`[AUTH_SERVICE] ✅ Code 2FA valide pour user.username=${user.username}`);
-
-
-      // Create full session
       const socketIOUser = this.userToSocketIOUser(user);
       const sessionToken = generateSessionToken();
       const defaultContext: RequestContext = {
@@ -489,20 +469,37 @@ export class AuthService {
         deviceInfo: null
       };
 
-      // #9927 — même ordre que le mot de passe : la session (et son refus de
-      // l'âge minimal) vient APRÈS un second facteur valide, la trace de
-      // connexion après la session.
-      const session = await createSession({
-        userId: user.id,
-        token: sessionToken,
-        requestContext: requestContext || defaultContext,
-        loginMethod: 'two_factor'
+      // Tant que la session n'est pas ouverte, un échec rend le code et le défi.
+      const session = await withSecondFactor(factors, taken, async () => {
+        await clearFailedLoginAttempts(this.prisma, user.id);
+
+        // Le défi se consomme AVANT la session : deux requêtes simultanées n'en ouvrent qu'une.
+        const claimed = await this.prisma.user.updateMany({ where: { id: user.id, ...challenge }, data: clearPendingTwoFactor() });
+        if (claimed.count !== 1) return null;
+
+        // #9927 — même ordre que le mot de passe : la session (et son refus de
+        // l'âge minimal) vient APRÈS un second facteur valide, la trace de
+        // connexion après la session.
+        return createSession({
+          userId: user.id,
+          token: sessionToken,
+          requestContext: requestContext || defaultContext,
+          loginMethod: 'two_factor'
+        }).catch(async (error: unknown) => {
+          await restorePendingTwoFactor(this.prisma, user.id, challenge)
+            .catch((failure: unknown) => logger.warn('[AUTH_SERVICE] Défi 2FA non rendu', { error: failure }));
+          throw error;
+        });
       });
+      if (!session) {
+        await giveBackSecondFactor(factors, taken);
+        return { success: false, error: 'Token 2FA invalide ou expiré. Veuillez vous reconnecter.' };
+      }
+
       // Clear the temporary token and complete login
       await this.prisma.user.update({
         where: { id: user.id },
         data: {
-          ...clearPendingTwoFactor(),
           isOnline: true,
           lastActiveAt: new Date(),
           lastLoginAt: new Date(),
@@ -513,20 +510,20 @@ export class AuthService {
         }
       });
 
-      logger.info(`[AUTH_SERVICE] ✅ Session 2FA créée pour: ${user.username} - ID: ${session.id}`);
+      logger.info(`[AUTH_SERVICE] ✅ Session 2FA créée - ID: ${session.id}`, { username: user.username });
 
       return {
         user: socketIOUser,
         sessionToken,
         session,
         requires2FA: false,
-        usedBackupCode
+        usedBackupCode: taken.kind === 'backup'
       };
 
     } catch (error) {
       if (error instanceof SessionOpeningRefusedError) throw error;
       logger.error('[AUTH_SERVICE] ❌ Erreur dans completeAuthWith2FA', error);
-      return { success: false, error: 'Erreur lors de la vérification 2FA' };
+      throw new SessionLookupUnavailableError(error);
     }
   }
 
@@ -786,7 +783,7 @@ export class AuthService {
   }
 
   /** Envoyer le code SMS de vérification du numéro — `./auth/phone-verification`. */
-  async sendPhoneVerificationCode(phoneNumber: string): Promise<{ success: boolean; error?: string }> {
+  async sendPhoneVerificationCode(phoneNumber: string): Promise<PhoneCodeSendResult> {
     return sendPhoneVerificationCode(this.prisma, phoneNumber);
   }
 

@@ -11,12 +11,15 @@
  * l'appelant ré-encode alors plutôt que de laisser partir l'original.
  */
 
+import { assertWithinLimit } from './structure-limits';
+
 const RIFF_HEADER_LENGTH = 12;
 const CHUNK_HEADER_LENGTH = 8;
 const KEPT_CHUNKS = new Set(['VP8X', 'ICCP', 'ANIM', 'ANMF', 'ALPH', 'VP8 ', 'VP8L']);
 const IMAGE_CHUNKS = new Set(['ANMF', 'VP8 ', 'VP8L']);
 const VP8X_EXIF_FLAG = 0x08;
 const VP8X_XMP_FLAG = 0x04;
+const MAX_CHUNKS = 100_000;
 
 type WebpChunk = { readonly type: string; readonly bytes: Buffer };
 
@@ -31,6 +34,7 @@ function readWebpChunks(buffer: Buffer): readonly WebpChunk[] | null {
     const end = offset + CHUNK_HEADER_LENGTH + size + (size & 1);
     if (offset + CHUNK_HEADER_LENGTH + size > riffEnd) break;
     chunks.push({ type: buffer.toString('latin1', offset, offset + 4), bytes: buffer.subarray(offset, Math.min(end, riffEnd)) });
+    assertWithinLimit(chunks.length, MAX_CHUNKS, 'blocs WebP');
     offset = end;
   }
   return chunks;

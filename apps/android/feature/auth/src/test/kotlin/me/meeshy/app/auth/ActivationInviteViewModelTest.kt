@@ -5,6 +5,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import java.time.ZoneId
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -195,6 +196,26 @@ class ActivationInviteViewModelTest {
         assertThat(account.reads).isEqualTo(2)
         assertThat(account.servedAsProven).isTrue()
         assertThat(viewModel.state.value.invite.proven).containsExactly(Channel.EMAIL)
+    }
+
+    @Test
+    fun `l'adresse parait prouvee sur la feuille sans attendre la relecture du compte`() = runTest(dispatcher) {
+        val account = AccountProvingItsEmail()
+        account.repository.restoreSession()
+        val answer = CompletableDeferred<Unit>()
+        account.readsAnswerOn = answer
+
+        val viewModel = proveTheAddressOf(account)
+
+        assertThat(viewModel.state.value.invite.proven).containsExactly(Channel.EMAIL)
+        assertThat(viewModel.state.value.gate.isVerifying).isFalse()
+        assertThat(account.servedAsProven).isFalse()
+
+        answer.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(account.reads).isEqualTo(2)
+        assertThat(account.servedAsProven).isTrue()
     }
 
     @Test

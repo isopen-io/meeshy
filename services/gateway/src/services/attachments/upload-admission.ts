@@ -8,8 +8,9 @@
  * `UPLOAD_CEILING_{IMAGE,AUDIO,VIDEO,DOCUMENT}_BYTES`,
  * `UPLOAD_DAILY_QUOTA_{REGISTERED,ANONYMOUS}_BYTES`. Un anonyme suit toujours
  * les plafonds divisés par `ANONYMOUS_UPLOAD_DIVISOR`.
+ * `UPLOAD_DIRECT_MAX_BYTES` borne une requête d'envoi direct, lue en mémoire.
  */
-import type { AttachmentType } from '@meeshy/shared/types/attachment';
+import { SMALL_FILE_THRESHOLD, type AttachmentType } from '@meeshy/shared/types/attachment';
 import {
   DAILY_UPLOAD_QUOTA_BYTES,
   UPLOAD_REFUSAL_CODES,
@@ -54,6 +55,16 @@ export function uploadLimitPolicyFromEnv(env: Env = process.env): UploadLimitPol
       anonymous: positiveBytes(env.UPLOAD_DAILY_QUOTA_ANONYMOUS_BYTES, DAILY_UPLOAD_QUOTA_BYTES.anonymous),
     },
   };
+}
+
+/**
+ * Ce qu'une requête d'envoi DIRECT peut faire tenir en mémoire : deux fois le plus gros lot qu'un client y envoie
+ * (`SMALL_FILE_THRESHOLD`). Au-delà, l'envoi en continu, qui écrit au fil de l'eau.
+ */
+export const DIRECT_UPLOAD_MAX_BYTES = 2 * SMALL_FILE_THRESHOLD;
+
+export function directUploadBudget(env: Env = process.env): number {
+  return positiveBytes(env.UPLOAD_DIRECT_MAX_BYTES, DIRECT_UPLOAD_MAX_BYTES);
 }
 
 /** Le plus grand fichier qu'un rôle quelconque peut envoyer — ce que TUS annonce (`Tus-Max-Size`). */

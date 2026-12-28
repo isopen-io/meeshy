@@ -108,14 +108,15 @@ describe('runTwoPhaseShutdown (#19280)', () => {
       drainMs: 15000,
       sleep: async (ms) => { events.push(`sleep:${ms}:draining=${drain.isDraining()}`); },
       close: async () => { events.push('close'); },
+      wipeKeys: async () => { events.push('wipeKeys'); },
     });
-    expect(events).toEqual(['sleep:15000:draining=true', 'close']);
+    expect(events).toEqual(['sleep:15000:draining=true', 'close', 'wipeKeys']);
   });
 
   it('ne dort pas quand la durée est nulle, mais passe quand même en vidange', async () => {
     const drain = createShutdownDrain();
     const sleep = jest.fn(async () => undefined);
-    await runTwoPhaseShutdown({ drain, drainMs: 0, sleep, close: async () => undefined });
+    await runTwoPhaseShutdown({ drain, drainMs: 0, sleep, close: async () => undefined, wipeKeys: async () => undefined });
     expect(sleep).not.toHaveBeenCalled();
     expect(drain.isDraining()).toBe(true);
   });
@@ -125,20 +126,48 @@ describe('runTwoPhaseShutdown (#19280)', () => {
     const wake: Array<() => void> = [];
     const sleep = jest.fn((_ms: number) => new Promise<void>((resolve) => { wake.push(resolve); }));
     const close = jest.fn(async () => undefined);
-    const first = runTwoPhaseShutdown({ drain, drainMs: 20000, sleep, close });
-    const second = runTwoPhaseShutdown({ drain, drainMs: 20000, sleep, close });
+    const wipeKeys = jest.fn(async () => undefined);
+    const first = runTwoPhaseShutdown({ drain, drainMs: 20000, sleep, close, wipeKeys });
+    const second = runTwoPhaseShutdown({ drain, drainMs: 20000, sleep, close, wipeKeys });
     await Promise.resolve();
     wake.forEach((resolve) => resolve());
     await Promise.all([first, second]);
     expect(sleep).toHaveBeenCalledTimes(1);
     expect(close).toHaveBeenCalledTimes(1);
+    expect(wipeKeys).toHaveBeenCalledTimes(1);
   });
 
   it('ferme même si l attente échoue', async () => {
     const drain = createShutdownDrain();
     const close = jest.fn(async () => undefined);
-    await runTwoPhaseShutdown({ drain, drainMs: 10, sleep: async () => { throw new Error('boom'); }, close });
+    await runTwoPhaseShutdown({ drain, drainMs: 10, sleep: async () => { throw new Error('boom'); }, close, wipeKeys: async () => undefined });
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('attend la fin de la fermeture pour effacer les clés', async () => {
+    const events: string[] = [];
+    await runTwoPhaseShutdown({
+      drain: createShutdownDrain(),
+      drainMs: 0,
+      sleep: async () => undefined,
+      close: async () => {
+        await new Promise((resolve) => setImmediate(resolve));
+        events.push('fermé');
+      },
+      wipeKeys: async () => { events.push('clés effacées'); },
+    });
+    expect(events).toEqual(['fermé', 'clés effacées']);
+  });
+
+  it('efface les clés même quand la fermeture échoue, et rend l échec de la fermeture', async () => {
+    const wipeKeys = jest.fn(async () => undefined);
+    const stopping = runTwoPhaseShutdown({
+      drain: createShutdownDrain(), drainMs: 0, sleep: async () => undefined,
+      close: async () => { throw new Error('fermeture impossible'); },
+      wipeKeys,
+    });
+    await expect(stopping).rejects.toThrow('fermeture impossible');
+    expect(wipeKeys).toHaveBeenCalledTimes(1);
   });
 });
 

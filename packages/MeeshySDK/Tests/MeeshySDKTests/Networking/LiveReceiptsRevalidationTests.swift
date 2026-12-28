@@ -9,6 +9,12 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
     private let threadId = "000000000000000000000071"
     private let me = "000000000000000000000011"
 
+    /// Un jeton encore valable : sur un jeton échu, le client demande d'abord un renouvellement qu'aucune session n'ouvre ici.
+    private static let liveToken: String = {
+        let claims = #"{"userId":"000000000000000000000011","exp":4102444800}"#
+        return "e30.\(Data(claims.utf8).base64EncodedString()).signature"
+    }()
+
     override func setUp() {
         super.setUp()
         WindowGateway.reset()
@@ -23,19 +29,47 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
         let session = URLSession(configuration: configuration)
         addTeardownBlock { session.invalidateAndCancel() }
         let api = APIClient(urlSession: session, replayPause: { _ in })
-        api.authToken = "jeton"
+        api.authToken = Self.liveToken
         let receipts = LiveReceiptsContinuity()
         receipts.connected()
         return (MessageService(api: api), receipts, api)
     }
 
     private func openThread(_ sut: SUT) async throws -> MessagesAPIResponse {
-        try await sut.receipts.window(of: threadId) {
-            try await sut.service.list(
-                conversationId: threadId, offset: 0, limit: 30,
-                includeReplies: true, includeTranslations: true, languages: ["fr"]
-            )
-        }
+        try await sut.receipts.window(of: threadId) { try await latestWindow(sut) }
+    }
+
+    private func latestWindow(_ sut: SUT) async throws -> MessagesAPIResponse {
+        try await sut.service.list(
+            conversationId: threadId, offset: 0, limit: 30,
+            includeReplies: true, includeTranslations: true, languages: ["fr"]
+        )
+    }
+
+    /// Un pair acquitte le fil, la socket le dit.
+    private func peerAcknowledges(_ sut: SUT) {
+        sut.receipts.heard(in: threadId, fromMe: false)
+    }
+
+    private func makeStore(
+        _ receipts: LiveReceiptsContinuity = LiveReceiptsContinuity()
+    ) throws -> (base: MessagePersistenceActor, queue: DatabaseQueue) {
+        let queue = try DatabaseQueue()
+        try MessageDatabaseMigrations.runAll(on: queue)
+        return (MessagePersistenceActor(dbWriter: queue, currentUserId: me, liveReceipts: receipts), queue)
+    }
+
+    private func heldRow(in queue: DatabaseQueue) async throws -> MessageRecord? {
+        try await queue.read { db in try MessageRecord.fetchOne(db) }
+    }
+
+    /// L'accusé du pair, tel que la socket l'écrit dans la base.
+    private func countRead(in store: MessagePersistenceActor) async throws -> Bool {
+        try await store.applyReadStatusSummarySync(
+            conversationId: threadId,
+            summary: ReadStatusSummary(totalMembers: 1, deliveredCount: 1, readCount: 1, messageId: "00000000000000000000a001"),
+            currentUserId: me
+        )
     }
 
     private func serve(content: String = "On se retrouve à la gare", delivered: Int, read: Int) {
@@ -53,11 +87,14 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
 
     func test_list_onlyReceiptsMoved_isA304_whoseReceiptsAreTheLocalOnes() async throws {
         let sut = makeSUT()
-        serve(delivered: 1, read: 0)
+        serve(delivered: 0, read: 0)
         _ = try await openThread(sut)
+        serve(delivered: 1, read: 0)
+        peerAcknowledges(sut)
         _ = try await openThread(sut)
 
         serve(delivered: 1, read: 1)
+        peerAcknowledges(sut)
         let page = try await openThread(sut)
 
         XCTAssertEqual(WindowGateway.exchanges.map(\.isLive), [false, true, true])
@@ -70,26 +107,99 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
     /// La coche posée par la socket survit au rejeu de la page d'avant, qui la disait encore non lue.
     func test_list_replayedPage_leavesTheReceiptTheSocketWrote() async throws {
         let sut = makeSUT()
-        let queue = try DatabaseQueue()
-        try MessageDatabaseMigrations.runAll(on: queue)
-        let store = MessagePersistenceActor(dbWriter: queue, currentUserId: me)
+        let store = try makeStore()
         serve(delivered: 1, read: 0)
-        try await store.upsertFromAPIMessages(try await openThread(sut).data)
-        try await store.upsertFromAPIMessages(try await openThread(sut).data)
+        try await store.base.upsertFromAPIMessages(try await openThread(sut).data)
+        peerAcknowledges(sut)
+        try await store.base.upsertFromAPIMessages(try await openThread(sut).data)
 
         serve(delivered: 1, read: 1)
-        let counted = try await store.applyReadStatusSummarySync(
-            conversationId: threadId,
-            summary: ReadStatusSummary(totalMembers: 1, deliveredCount: 1, readCount: 1, messageId: "00000000000000000000a001"),
-            currentUserId: me
-        )
+        peerAcknowledges(sut)
+        let counted = try await countRead(in: store.base)
         XCTAssertTrue(counted)
-        try await store.upsertFromAPIMessages(try await openThread(sut).data)
+        try await store.base.upsertFromAPIMessages(try await openThread(sut).data)
 
         XCTAssertEqual(WindowGateway.exchanges.last?.status, 304)
-        let row = try await queue.read { db in try MessageRecord.fetchOne(db) }
+        let row = try await heldRow(in: store.queue)
         XCTAssertEqual(row?.readCount, 1)
         XCTAssertEqual(row?.toMessage(currentUserId: me).deliveryStatus, .read)
+    }
+
+    /// Une autre page du même fil — préchargée, ramenée par un push, une recherche — partie avant l'accusé et gravée après :
+    /// elle baisse la coche, et un 304 ne la rendrait pas.
+    func test_list_anotherPageLowersTheReceipt_theThreadIsReadInFull() async throws {
+        let sut = makeSUT()
+        let store = try makeStore(sut.receipts)
+        serve(delivered: 1, read: 0)
+        try await store.base.upsertFromAPIMessages(try await openThread(sut).data)
+        peerAcknowledges(sut)
+        let late = try await openThread(sut).data
+        try await store.base.upsertFromAPIMessages(late)
+
+        serve(delivered: 1, read: 1)
+        peerAcknowledges(sut)
+        let counted = try await countRead(in: store.base)
+        XCTAssertTrue(counted)
+        try await store.base.upsertFromAPIMessages(late)
+        try await store.base.upsertFromAPIMessages(try await openThread(sut).data)
+
+        XCTAssertEqual(WindowGateway.exchanges.map(\.isLive), [false, true, false])
+        let row = try await heldRow(in: store.queue)
+        XCTAssertEqual(row?.readCount, 1)
+    }
+
+    /// La page rejouée prouve l'arrivée d'un envoi que la base croit encore en vol : la bulle ne reste pas « en cours ».
+    func test_list_replayedPage_settlesASendingStillInFlight() async throws {
+        let sut = makeSUT()
+        let store = try makeStore()
+        serve(delivered: 1, read: 0)
+        try await store.base.upsertFromAPIMessages(try await openThread(sut).data)
+        peerAcknowledges(sut)
+        try await store.base.upsertFromAPIMessages(try await openThread(sut).data)
+        try await store.queue.write { db in try db.execute(sql: "UPDATE messages SET state = 'sending'") }
+
+        try await store.base.upsertFromAPIMessages(try await openThread(sut).data)
+
+        XCTAssertEqual(WindowGateway.exchanges.last?.status, 304)
+        let row = try await heldRow(in: store.queue)
+        XCTAssertEqual(row?.state, .delivered)
+    }
+
+    /// Rien n'a bougé depuis la lecture entière : la demande reste celle d'avant, que son ETag fort suffit à valider.
+    func test_list_noReceiptMoved_isAskedWithoutTheCapability() async throws {
+        let sut = makeSUT()
+        serve(delivered: 1, read: 0)
+        _ = try await openThread(sut)
+        _ = try await openThread(sut)
+
+        XCTAssertEqual(WindowGateway.exchanges.map(\.isLive), [false, false])
+    }
+
+    /// Le pair lit pendant que la page voyage : écrite après l'accusé, elle décoche la bulle. La lecture suivante part sans la
+    /// capacité et recoche ; avec elle, un 304 aurait gardé la fausse coche.
+    func test_list_pageOvertakenByAReceipt_isRepairedByTheNextRead() async throws {
+        let sut = makeSUT()
+        let store = try makeStore()
+        serve(delivered: 1, read: 0)
+        try await store.base.upsertFromAPIMessages(try await openThread(sut).data)
+        sut.receipts.leftForeground()
+
+        _ = try await sut.receipts.window(of: threadId) {
+            let page = try await latestWindow(sut)
+            peerAcknowledges(sut)
+            _ = try await countRead(in: store.base)
+            try await store.base.upsertFromAPIMessages(page.data)
+            return page
+        }
+        let overtaken = try await heldRow(in: store.queue)
+        XCTAssertEqual(overtaken?.readCount, 0)
+
+        serve(delivered: 1, read: 1)
+        try await store.base.upsertFromAPIMessages(try await openThread(sut).data)
+
+        XCTAssertEqual(WindowGateway.exchanges.map(\.isLive), [false, false, false])
+        let repaired = try await heldRow(in: store.queue)
+        XCTAssertEqual(repaired?.readCount, 1)
     }
 
     /// Un message modifié rend le corps entier, dont les compteurs sont frais : ils font autorité, à la baisse aussi.
@@ -97,11 +207,13 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
         let sut = makeSUT()
         serve(delivered: 1, read: 1)
         _ = try await openThread(sut)
+        peerAcknowledges(sut)
         _ = try await openThread(sut)
 
         serve(content: "Plutôt au café", delivered: 1, read: 0)
         let page = try await openThread(sut)
 
+        XCTAssertEqual(WindowGateway.exchanges.map(\.isLive), [false, true, true])
         XCTAssertEqual(WindowGateway.exchanges.last?.status, 200)
         XCTAssertEqual(page.data.map(\.content), ["Plutôt au café"])
         XCTAssertEqual(page.data.map(\.receiptsAreLocal), [false])
@@ -114,6 +226,7 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
         let sut = makeSUT()
         serve(delivered: 1, read: 0)
         _ = try await openThread(sut)
+        peerAcknowledges(sut)
         _ = try await openThread(sut)
 
         sut.receipts.interrupted()
@@ -121,6 +234,7 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
         _ = try await openThread(sut)
         sut.receipts.connected()
         let page = try await openThread(sut)
+        peerAcknowledges(sut)
         _ = try await openThread(sut)
 
         XCTAssertEqual(WindowGateway.exchanges.map(\.isLive), [false, true, false, false, true])
@@ -132,9 +246,11 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
         let sut = makeSUT()
         serve(delivered: 1, read: 0)
         _ = try await openThread(sut)
+        peerAcknowledges(sut)
 
         sut.receipts.leftForeground()
         _ = try await openThread(sut)
+        peerAcknowledges(sut)
         _ = try await openThread(sut)
 
         XCTAssertEqual(WindowGateway.exchanges.map(\.isLive), [false, false, true])
@@ -145,10 +261,9 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
         let sut = makeSUT()
         serve(delivered: 1, read: 0)
         _ = try await openThread(sut)
+        peerAcknowledges(sut)
 
-        _ = try await sut.service.list(
-            conversationId: threadId, offset: 0, limit: 30, includeReplies: true, includeTranslations: true, languages: ["fr"]
-        )
+        _ = try await latestWindow(sut)
         _ = try await sut.receipts.window(of: threadId) {
             try await sut.service.listBefore(
                 conversationId: threadId, before: "2026-12-28T09:00:00.000Z", limit: 30,
@@ -165,6 +280,7 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
         let sut = makeSUT()
         serve(delivered: 1, read: 0)
         _ = try await openThread(sut)
+        peerAcknowledges(sut)
         _ = try await openThread(sut)
 
         let urls = WindowGateway.exchanges.map(\.url)
@@ -180,11 +296,13 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
         let sut = makeSUT()
         serve(delivered: 1, read: 0)
         _ = try await openThread(sut)
+        peerAcknowledges(sut)
         _ = try await openThread(sut)
 
         sut.api.clearHTTPCache()
         _ = try await openThread(sut)
 
+        XCTAssertEqual(WindowGateway.exchanges.map(\.isLive), [false, true, true])
         XCTAssertEqual(WindowGateway.exchanges.map(\.status), [200, 200, 200])
         XCTAssertEqual(WindowGateway.exchanges.map(\.ifNoneMatch), [nil, nil, nil])
     }
@@ -197,6 +315,7 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
         let sut = makeSUT()
         serve(delivered: 1, read: 0)
         _ = try await openThread(sut)
+        peerAcknowledges(sut)
         _ = try await openThread(sut)
 
         serve(delivered: 1, read: 1)
@@ -215,6 +334,7 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
         let sut = makeSUT()
         serve(delivered: 1, read: 0)
         _ = try await openThread(sut)
+        peerAcknowledges(sut)
         _ = try await openThread(sut)
         serve(delivered: 1, read: 1)
 
@@ -224,6 +344,54 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
         XCTAssertEqual(WindowGateway.exchanges.map(\.ifNoneMatch), [nil, nil, nil])
         XCTAssertEqual(page.data.map(\.readCount), [1])
         XCTAssertEqual(page.data.map(\.receiptsAreLocal), [false])
+    }
+
+    // MARK: - La copie gardée
+
+    private func liveRequest() throws -> URLRequest {
+        var request = URLRequest(url: try XCTUnwrap(
+            URL(string: "https://gate.example.test/api/v1/conversations/\(threadId)/messages?limit=30&offset=0")
+        ))
+        request.setValue("live-receipts", forHTTPHeaderField: "X-Meeshy-Capabilities")
+        return request
+    }
+
+    private func servedPage(for request: URLRequest) throws -> APIClient.Exchange {
+        let response = try XCTUnwrap(HTTPURLResponse(
+            url: try XCTUnwrap(request.url), statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/json", "Cache-Control": "private, no-cache", "ETag": "W/\"a\""]
+        ))
+        return APIClient.Exchange(data: Data(#"{"success":true,"data":[]}"#.utf8), response: response, networkMs: 0)
+    }
+
+    /// La lecture entière a déjà sa copie sur le disque : celle-ci, seconde copie des mêmes messages, n'y va pas.
+    func test_settled_keepsItsOwnCopyInMemoryOnly() throws {
+        let cache = HeldResponses(memoryCapacity: 0, diskCapacity: 0)
+        let revalidation = try XCTUnwrap(LiveReceiptsRevalidation(try liveRequest(), cache: cache))
+
+        _ = revalidation.settled(try servedPage(for: revalidation.request))
+
+        XCTAssertEqual(cache.cachedResponse(for: revalidation.request)?.storagePolicy, .allowedInMemoryOnly)
+    }
+
+    /// Le vrai `URLCache`, qui range en différé : la demande suivante retrouve la page et porte son validateur.
+    func test_settled_withTheRealCache_theNextRequestCarriesTheValidator() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let cache = URLCache(memoryCapacity: 1_024 * 1_024, diskCapacity: 4 * 1_024 * 1_024, directory: directory)
+        let request = try liveRequest()
+        let first = try XCTUnwrap(LiveReceiptsRevalidation(request, cache: cache))
+        XCTAssertNil(first.request.value(forHTTPHeaderField: "If-None-Match"))
+
+        _ = first.settled(try servedPage(for: first.request))
+
+        var validator: String?
+        let deadline = Date().addingTimeInterval(5)
+        while validator == nil, Date() < deadline {
+            validator = LiveReceiptsRevalidation(request, cache: cache)?.request.value(forHTTPHeaderField: "If-None-Match")
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(validator, "W/\"a\"")
     }
 }
 

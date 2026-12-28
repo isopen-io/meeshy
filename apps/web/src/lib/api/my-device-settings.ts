@@ -54,7 +54,7 @@ const TOGETHER: readonly string[] = [
 
 /** Chaque panneau arrive de son chunk et de son catalogue : l'instant de les laisser demander. */
 const GATHER_MS = 80;
-/** Un bloc demandé d'avance sert UNE fois, au panneau qui arrive juste derrière ; au-delà il se relit. */
+/** Un bloc demandé d'avance sert UNE fois, au panneau qui arrive juste derrière ; au-delà, ou après mon geste, il se relit. */
 const AHEAD_MS = 5_000;
 
 export function createMyDeviceSettingsDeps({
@@ -106,7 +106,7 @@ export function createMyDeviceSettingsDeps({
     });
   };
 
-  return { source: deps.source, transport: rerouted(deps.transport, read) };
+  return { source: deps.source, transport: rerouted(deps.transport, read, (path) => void ahead.delete(path)) };
 }
 
 /** Les dépendances des panneaux « Mon téléphone », partagées par l'onglet. */

@@ -5,6 +5,7 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 import type { SocketClient } from '@/lib/net/socket';
 
 import { CONVERSATIONS_QUERY_KEY } from './conversations-reread';
+import { forgetOwnReads } from './own-reads';
 import { installReturnAuthority, LIVE_NET_MS, type ReturningQuery } from './return-rereads';
 
 /**
@@ -111,6 +112,7 @@ export function bindLiveCoverage(params: {
     dispose: () => {
       disarm();
       uninstall();
+      forgetOwnReads(queryClient);
       socket.off<unknown>(SERVER_EVENTS.AUTHENTICATED, onAuthenticated);
       socket.off<unknown>('disconnect', onDisconnect);
     },

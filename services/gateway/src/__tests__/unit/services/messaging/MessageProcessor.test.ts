@@ -60,7 +60,7 @@ jest.mock('../../../../services/MentionService', () => ({
 
 const mockSealAtRest = jest.fn() as jest.Mock<any>;
 jest.mock('../../../../services/EncryptionService', () => ({
-  EncryptionService: jest.fn().mockImplementation(() => ({
+  getEncryptionService: jest.fn(async () => ({
     sealAtRest: (...a: any[]) => mockSealAtRest(...a),
     openAtRest: jest.fn(async () => { throw new Error('not opened in these tests'); }),
   })),

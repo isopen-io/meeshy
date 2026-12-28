@@ -148,6 +148,10 @@ export async function registerTranslationRoutes(
             description: 'Attachment not found',
             ...errorResponseSchema
           },
+          413: {
+            description: 'Audio too large to be translated (AUDIO_TOO_LARGE)',
+            ...errorResponseSchema
+          },
           501: {
             description: 'Not implemented - attachment type not supported for translation',
             ...errorResponseSchema
@@ -243,6 +247,7 @@ export async function registerTranslationRoutes(
           const statusCode = result.errorCode === 'ATTACHMENT_NOT_FOUND' ? 404 :
                             result.errorCode === 'ACCESS_DENIED' ? 403 :
                             result.errorCode === 'NOT_IMPLEMENTED' ? 501 :
+                            result.errorCode === 'AUDIO_TOO_LARGE' ? 413 :
                             400;
           return reply.status(statusCode).send({
             success: false,

@@ -75,9 +75,7 @@ class KnownPeopleSurfaceIdentities(
     ): ConditionalResult<List<ApiMessage>> =
         identified(ClientCapability.IDENTITY_REF_MESSAGES, read) { result ->
             if (result !is ConditionalResult.Fresh) return@identified result
-            completedMessages(result.data)?.let {
-                ConditionalResult.Fresh(data = it, pagination = result.pagination, etag = result.etag, meta = result.meta)
-            }
+            completedMessages(result.data)?.let { result.copy(data = it) }
         }
 
     override suspend fun posts(read: suspend () -> ApiResponse<List<ApiPost>>): ApiResponse<List<ApiPost>> =

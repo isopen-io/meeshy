@@ -1,7 +1,8 @@
-import { notifyManager, type QueryClient } from '@tanstack/react-query';
+import { notifyManager, type QueryClient, type QueryKey } from '@tanstack/react-query';
 
 import { awaitsSending, commentRepliesQueryKey } from './comment-replies';
 import type { CommentInfiniteData, CommentPage, PostComment } from './publication-comments';
+import { rereadWhole } from './whole-reads';
 
 /**
  * **LES PREMIÈRES RÉPONSES ARRIVENT AVEC LA PAGE DE COMMENTAIRES** (#26655) — `?replies=2` joint à chaque racine
@@ -81,4 +82,13 @@ export function adoptServedReplies(
       else if (held?.pages[0]?.preview !== undefined && !awaitsSending(held)) void queryClient.resetQueries({ queryKey, exact: true });
     }),
   );
+}
+
+/**
+ * Relit la caisse d'une rangée. Un fil REPLIÉ ne se lit pas lui-même : les réponses qu'on y voit viennent de la page de
+ * commentaires, c'est donc `page` qui se relit et qui les rafraîchit.
+ */
+export function rereadCommentRows(queryClient: QueryClient, { rows, page }: { readonly rows: QueryKey; readonly page: QueryKey }): Promise<void> {
+  const readsItself = queryClient.getQueryCache().find({ queryKey: rows, exact: true })?.isActive() === true;
+  return rereadWhole(queryClient, { queryKey: readsItself ? rows : page });
 }

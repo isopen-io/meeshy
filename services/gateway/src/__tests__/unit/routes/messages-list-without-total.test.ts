@@ -172,6 +172,8 @@ type Reader = {
   readonly historyVisibleFrom?: Date;
   readonly clearHistoryBefore?: Date;
   readonly hiddenMessageIds?: readonly string[];
+  /** Les éphémères dont le décompte de CE lecteur a fini il y a plus d'une heure : lus en base, plus servis. */
+  readonly lapsedMessageIds?: readonly string[];
 };
 
 const PARENT_ID = '507f1f77bcf86cd799439144';
@@ -201,6 +203,7 @@ async function readAround(rows: readonly MongoDocument[], query: string, reader:
     attachmentStatusEntry: { findMany: jest.fn<any>().mockResolvedValue([]) },
     userConversationPreferences: { findFirst: jest.fn<any>().mockResolvedValue({ clearHistoryBefore: reader.clearHistoryBefore ?? null }) },
     userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue((reader.hiddenMessageIds ?? []).map((messageId) => ({ messageId }))) },
+    messageStatusEntry: { findMany: jest.fn<any>().mockResolvedValue((reader.lapsedMessageIds ?? []).map((messageId) => ({ messageId, participantId: PARTICIPANT_ID, ephemeralExpiresAt: at(0) }))) },
   } as any;
   const auth = async (req: any) => {
     req.authContext = { type: 'registered', isAuthenticated: true, isAnonymous: false, userId: USER_ID, registeredUser: { id: USER_ID, role: 'USER' } };
@@ -270,6 +273,30 @@ describe('GET /conversations/:id/messages?around= says what is left on each side
   it('promises none of the messages deleted for everyone', async () => {
     const rows = threadOf(9, (index) => (index < 2 ? { deletedAt: at(0) } : {}));
     expect(await readAround(rows, `limit=${LIMIT}&around=${idOf(3)}`)).toMatchObject({ ranks: [2, 3, 4, 5], hasOlder: true, hasNewer: false });
+  });
+
+  /* Un éphémère échu pour ce lecteur est LU par la fenêtre puis retiré d'elle : il est derrière lui, pas devant. */
+  it.each([
+    ['newest', [0, 1], 2, [2, 3, 4], true, false],
+    ['oldest', [7, 8], 6, [4, 5, 6], false, true],
+  ])('promises none of the ephemerals its own window just withheld, at its %s end', async (_label, lapsed, target, ranks, hasOlder, hasNewer) => {
+    const rows = threadOf(9, (index) => (lapsed.includes(index) ? { ephemeralDuration: 30 } : {}));
+    const page = await readAround(rows, `limit=${LIMIT}&around=${idOf(target)}`, { lapsedMessageIds: lapsed.map(idOf) });
+    expect(page).toMatchObject({ ranks, hasOlder, hasNewer });
+  });
+
+  it('announces nothing around a message whose whole window has lapsed for this reader', async () => {
+    const page = await readAround(threadOf(9, () => ({ ephemeralDuration: 30 })), `limit=1&around=${idOf(4)}`, { lapsedMessageIds: [idOf(4)] });
+    expect(page).toMatchObject({ ranks: [], hasOlder: false, hasNewer: undefined, nextCursor: null });
+  });
+
+  /* Ce que les trois clients font du verdict : `before=<nextCursor>` vers le passé, `after=<date du plus récent>` vers le présent. */
+  it.each(Array.from({ length: 9 }, (_, target) => target))('says yes exactly when the page a client would ask next holds something (target %i)', async (target) => {
+    const rows = threadOf(9);
+    const page = await readAround(rows, `limit=${LIMIT}&around=${idOf(target)}`);
+    const older = await readAround(rows, `limit=${LIMIT}&before=${page.nextCursor}`);
+    const newer = await readAround(rows, `limit=${LIMIT}&after=${at(page.ranks[0] as number).toISOString()}`);
+    expect({ hasOlder: page.hasOlder, hasNewer: page.hasNewer }).toEqual({ hasOlder: older.ranks.length > 0, hasNewer: newer.ranks.length > 0 });
   });
 
   it('falls back to the present when the target is unknown, and says so', async () => {

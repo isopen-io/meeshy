@@ -20,7 +20,6 @@ import me.meeshy.sdk.outbox.ModerationDeletePayload
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.RemoveAttachmentPayload
 import me.meeshy.sdk.outbox.SendResult
-import me.meeshy.sdk.sync.DeliveryReceiptSender
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
 import retrofit2.HttpException
@@ -31,7 +30,6 @@ class OutboxChatKindsTest {
 
     private val messageApi = mockk<MessageChatRestApi>()
     private val mediaApi = mockk<MediaApi>()
-    private val receipts = mockk<DeliveryReceiptSender>()
     private val removals = mockk<ContentRemovalClient>()
     private val messages = mockk<MessageRepository>(relaxed = true)
 
@@ -163,27 +161,5 @@ class OutboxChatKindsTest {
             .send(outboxRow(OutboxKind.MODERATION_DELETE, "m1", "nope"))
 
         assertThat(result).isInstanceOf(SendResult.PermanentFailure::class.java)
-    }
-
-    @Test
-    fun `mark received posts the delivery cursor of the conversation`() = runTest {
-        coEvery { receipts.acknowledge("c1") } returns NetworkResult.Success(Unit)
-
-        val result = MarkReceivedHandler(receipts).send(outboxRow(OutboxKind.MARK_RECEIVED, "c1"))
-
-        assertThat(result).isEqualTo(SendResult.Success)
-        coVerify(exactly = 1) { receipts.acknowledge("c1") }
-    }
-
-    @Test
-    fun `mark received is retried on a rate limit and refused for good on a 403`() = runTest {
-        val handler = MarkReceivedHandler(receipts)
-        val row = outboxRow(OutboxKind.MARK_RECEIVED, "c1")
-
-        coEvery { receipts.acknowledge("c1") } returns failure(429, "RATE_LIMITED")
-        assertThat(handler.send(row)).isEqualTo(SendResult.TransientFailure)
-
-        coEvery { receipts.acknowledge("c1") } returns failure(403, "GONE")
-        assertThat(handler.send(row)).isInstanceOf(SendResult.PermanentFailure::class.java)
     }
 }

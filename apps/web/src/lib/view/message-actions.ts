@@ -261,7 +261,7 @@ export type MessageMenuContext = {
   readonly regimeKnown?: boolean;
   /** LE MESSAGE A UN CLAIR SUR CET APPAREIL — le web ne déchiffre pas le bout en bout (`offeredMessagesOf`). */
   readonly deviceClear?: boolean;
-  /** Un moteur a le droit de traduire ce message pour ce lecteur (#26314, `useThreadTranslation`). */
+  /** Un moteur a le droit de traduire ce message pour ce lecteur (#26314, `useThreadTranslation`), ou le fil n'en tient que ses langues (#26651, `mayHaveOtherLanguages`). */
   readonly canTranslate?: boolean;
   /** UN VOCAL QUE LE SERVEUR PEUT TRANSCRIRE (#11370, `transcribablePieceOf`) — pas encore transcrit, ni local, ni voilé. */
   readonly transcribable?: boolean;

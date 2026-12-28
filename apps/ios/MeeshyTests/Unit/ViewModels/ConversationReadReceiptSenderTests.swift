@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Meeshy
 import MeeshySDK
@@ -18,13 +19,15 @@ final class ConversationReadReceiptSenderTests: XCTestCase {
     }
 
     private func makeSUT(
-        confirmed: ConfirmedReadReceipts? = nil, readLedger: ConversationReadLedger = ConversationReadLedger()
+        confirmed: ConfirmedReadReceipts? = nil, readLedger: ConversationReadLedger = ConversationReadLedger(),
+        served: PassthroughSubject<UnreadUpdateEvent, Never> = PassthroughSubject(), isOffline: Bool = false
     ) throws -> (sut: ConversationReadReceiptSender, engine: MockConversationSyncEngine, outbox: OutboxSpy) {
         let engine = MockConversationSyncEngine()
         let outbox = OutboxSpy()
         let receipts = try confirmed ?? makeConfirmed()
         let sut = ConversationReadReceiptSender(
-            syncEngine: engine, confirmed: receipts, readLedger: readLedger
+            syncEngine: engine, confirmed: receipts, readLedger: readLedger,
+            unreadUpdates: served.eraseToAnyPublisher(), isOffline: { isOffline }
         ) { conversationId, messageIds, caughtUpId, languages in
             outbox.calls.append(Enqueued(
                 conversationId: conversationId, messageIds: messageIds, caughtUpId: caughtUpId,
@@ -86,17 +89,22 @@ final class ConversationReadReceiptSenderTests: XCTestCase {
     // MARK: - Rouvrir un fil (#26650)
 
     /// Un fil lu jusqu'à `m3`, dont la passerelle a accepté l'accusé.
-    private func makeReadThread() throws -> (
+    private func makeReadThread(
+        served: PassthroughSubject<UnreadUpdateEvent, Never> = PassthroughSubject(), isOffline: Bool = false,
+        confirmed: ConfirmedReadReceipts? = nil
+    ) throws -> (
         sut: ConversationReadReceiptSender, engine: MockConversationSyncEngine, outbox: OutboxSpy, readLedger: ConversationReadLedger
     ) {
-        let confirmed = try makeConfirmed()
+        let confirmed = try confirmed ?? makeConfirmed()
         let readLedger = ConversationReadLedger()
         readLedger.apply(.serverUnread(conversationId: "conv-1", unreadCount: 0))
         confirmed.confirm(
             ReadReceiptContent(messageIds: ["m1", "m2", "m3"], caughtUpId: "m3", languages: (language: "fr", exceptions: [:])),
             in: "conv-1"
         )
-        let (sut, engine, outbox) = try makeSUT(confirmed: confirmed, readLedger: readLedger)
+        let (sut, engine, outbox) = try makeSUT(
+            confirmed: confirmed, readLedger: readLedger, served: served, isOffline: isOffline
+        )
         return (sut, engine, outbox, readLedger)
     }
 
@@ -225,5 +233,132 @@ final class ConversationReadReceiptSenderTests: XCTestCase {
         sut.send(conversationId: "conv-1", messageIds: nil, caughtUpId: nil, languages: nil)
 
         XCTAssertEqual(outbox.calls.count, 1)
+    }
+
+    // MARK: - Le silence se vérifie (#26650)
+
+    /// `conversation:unread-updated` tel que la passerelle l'émet après « marquer non lu » : sans pont.
+    private func servedCount(_ unread: Int, in conversationId: String = "conv-1") -> UnreadUpdateEvent {
+        JSONStub.decode(#"{"conversationId":"\#(conversationId)","unreadCount":\#(unread)}"#)
+    }
+
+    /// Les comptes servis se jugent au tour de boucle suivant.
+    private func settle() async {
+        try? await Task.sleep(nanoseconds: 50_000_000)
+    }
+
+    /// Marqué non lu sur un autre appareil, rouvert ici avant de l'avoir appris : sans l'accusé, l'autre appareil garde sa
+    /// pastille sur un fil lu.
+    func test_servedUnread_afterASilentOpening_enqueuesExactlyOnce() async throws {
+        let served = PassthroughSubject<UnreadUpdateEvent, Never>()
+        let (sut, _, outbox, readLedger) = try makeReadThread(served: served)
+        reopen(sut)
+        XCTAssertEqual(outbox.calls, [])
+
+        readLedger.apply(.serverUnread(conversationId: "conv-1", unreadCount: 1))
+        served.send(servedCount(1))
+        await waitUntil { !outbox.calls.isEmpty }
+        served.send(servedCount(1))
+        await settle()
+
+        XCTAssertEqual(outbox.calls.map(\.caughtUpId), ["m3"])
+        XCTAssertEqual(outbox.calls.map(\.messageIds), [["m2", "m3"]])
+    }
+
+    /// La jonction répond avant le premier message vu, puis la liste revient avec zéro, comme pour tout fil ouvert : le
+    /// registre ne dit plus rien du non-lu, l'accusé part quand même.
+    func test_servedUnread_beforeTheFirstReceipt_enqueuesExactlyOnce() async throws {
+        let served = PassthroughSubject<UnreadUpdateEvent, Never>()
+        let (sut, _, outbox, readLedger) = try makeReadThread(served: served)
+        sut.noteOpening(conversationId: "conv-1", unreadCount: 0)
+
+        readLedger.apply(.serverUnread(conversationId: "conv-1", unreadCount: 1))
+        served.send(servedCount(1))
+        await settle()
+        readLedger.apply(.snapshot(rows: [ConversationReadRow(conversationId: "conv-1", unreadCount: 0, isMuted: false)], source: .server))
+        sut.send(
+            conversationId: "conv-1", messageIds: ["m2", "m3"], caughtUpId: "m3",
+            languages: (language: "fr", exceptions: [:])
+        )
+
+        XCTAssertEqual(outbox.calls.map(\.caughtUpId), ["m3"])
+    }
+
+    /// L'accusé est en route quand la passerelle rend le compte d'avant lui : sa réponse s'inscrit quand même, et la
+    /// réouverture suivante se tait.
+    func test_servedUnread_whileAReceiptIsOnItsWay_keepsItsConfirmation() async throws {
+        let served = PassthroughSubject<UnreadUpdateEvent, Never>()
+        let confirmed = try makeConfirmed()
+        let (sut, _, outbox, _) = try makeReadThread(served: served, confirmed: confirmed)
+        let accepted = confirmed.departing(from: "conv-1")
+        reopen(sut, showing: ["m3", "m4"], newest: "m4")
+
+        served.send(servedCount(1))
+        await settle()
+        await accepted(ReadReceiptContent(
+            messageIds: ["m3", "m4"], caughtUpId: "m4", languages: (language: "fr", exceptions: [:])
+        ))
+        reopen(sut, showing: ["m3", "m4"], newest: "m4")
+
+        XCTAssertEqual(outbox.calls.count, 1)
+    }
+
+    /// La jonction confirme zéro. Le message qui arrive ensuite a son propre accusé, et « marquer non lu » ailleurs pendant
+    /// que le fil est affiché ici reste ce que la personne a voulu.
+    func test_servedUnread_afterTheGatewayConfirmedZero_enqueuesNothing() async throws {
+        let served = PassthroughSubject<UnreadUpdateEvent, Never>()
+        let (sut, _, outbox, _) = try makeReadThread(served: served)
+        reopen(sut)
+
+        served.send(servedCount(0))
+        served.send(servedCount(1))
+        await settle()
+
+        XCTAssertEqual(outbox.calls, [])
+    }
+
+    func test_servedUnread_ofAnotherConversation_enqueuesNothing() async throws {
+        let served = PassthroughSubject<UnreadUpdateEvent, Never>()
+        let (sut, _, outbox, _) = try makeReadThread(served: served)
+        reopen(sut)
+
+        served.send(servedCount(4, in: "conv-2"))
+        await settle()
+
+        XCTAssertEqual(outbox.calls, [])
+    }
+
+    /// Un accusé parti de lui-même ne se redit pas, même si la passerelle compte encore ce qu'il vient de lire.
+    func test_servedUnread_afterAReceiptThatLeft_enqueuesNothingMore() async throws {
+        let served = PassthroughSubject<UnreadUpdateEvent, Never>()
+        let (sut, _, outbox, _) = try makeReadThread(served: served)
+        reopen(sut, showing: ["m3", "m4"], newest: "m4")
+
+        served.send(servedCount(1))
+        await settle()
+
+        XCTAssertEqual(outbox.calls.map(\.caughtUpId), ["m4"])
+    }
+
+    /// L'instantané ne dit plus rien du non-lu servi : la frontière locale l'a ramené à zéro avant le registre.
+    func test_reopening_afterAServedUnreadLoweredHere_enqueuesOnce() throws {
+        let confirmed = try makeConfirmed()
+        let (sut, _, outbox, readLedger) = try makeReadThread(confirmed: confirmed)
+
+        confirmed.forget("conv-1")
+        readLedger.apply(.snapshot(rows: [ConversationReadRow(conversationId: "conv-1", unreadCount: 0, isMuted: false)], source: .server))
+        reopen(sut)
+
+        XCTAssertEqual(outbox.calls.map(\.caughtUpId), ["m3"])
+    }
+
+    /// Fil déjà lu, notification en attente, pas de réseau : la requête qui la solderait échoue, l'accusé en file la solde
+    /// au retour.
+    func test_reopening_offline_enqueuesOnce() throws {
+        let (sut, _, outbox, _) = try makeReadThread(isOffline: true)
+
+        reopen(sut)
+
+        XCTAssertEqual(outbox.calls.map(\.caughtUpId), ["m3"])
     }
 }

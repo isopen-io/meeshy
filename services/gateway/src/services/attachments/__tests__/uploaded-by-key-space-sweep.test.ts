@@ -77,7 +77,7 @@ const FROZEN: Readonly<Record<string, readonly KeySpace[]>> = {
   // déjà attribués. Hygiène de la colonne : #20114.
   'services/achievements/GlobalAchievements.ts': ['account-blind-to-legacy'],
   'routes/admin/user-member-stats.ts': ['account-blind-to-legacy'],
-  'routes/admin/users.ts': ['account-blind-to-legacy'],
+  'routes/admin/user-media.ts': ['account-blind-to-legacy'],
 };
 
 describe('#20113 — l’espace de clés de `uploadedBy`', () => {

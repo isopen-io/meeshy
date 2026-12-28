@@ -8,10 +8,9 @@
  * - une conversation FERMÉE n'est pas dans la liste, donc elle n'a pas de ligne : elle sort par `deleted`.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { UnifiedAuthContext } from '../../middleware/auth';
 import { rolesByConversation } from '../../services/conversations/memberConversations';
-import { byUpdate, readPageWithOwnClocks, type OwnClocks } from '../../services/conversations/ownClock';
 import { conversationListWithEngagementResponseSchema } from '../conversations/engagement';
 import { rowsForClient } from '../conversations/list-identity-refs';
 import { CONVERSATION_LIST_PAGINATION } from '../conversations/list-querystring';
@@ -19,6 +18,7 @@ import { composeConversationListRows } from '../conversations/utils/list-row-com
 import { conversationListRowSelect } from '../conversations/utils/list-rows';
 import { listedParticipation } from '../conversations/utils/list-viewer-scope';
 import { SYNC_MAX_PAGE_BYTES, trimToByteBudget } from './budget';
+import { readChangedRows, type ChangedWindow } from './changed-page';
 import { makeSyncCollectionSchema, type SyncCollectionResult } from './schema-shared';
 
 export const LIST_ROW = 'list';
@@ -53,28 +53,18 @@ export type ChangedConversations = {
 export const listedRoles = (prisma: PrismaClient, viewerId: string): Promise<ReadonlyMap<string, string>> =>
   rolesByConversation(prisma, listedParticipation(viewerId));
 
-const readChanged = (prisma: PrismaClient, viewerId: string, page: { readonly clocks: OwnClocks; readonly where: Prisma.ConversationWhereInput; readonly take: number }) => {
-  const read = (where: Prisma.ConversationWhereInput, { take }: { readonly take: number }) => prisma.conversation.findMany({
-    where,
-    select: { ...conversationListRowSelect(viewerId), closedAt: true },
-    orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
-    take,
-  });
-  return readPageWithOwnClocks({ ...page, read, compare: byUpdate });
-};
-
 export async function readListRowPage(
   prisma: PrismaClient,
   { fastify, request, authContext, viewerId }: ListRowRequest,
-  { clocks, where, cap, roleIn }: {
-    readonly clocks: OwnClocks;
-    readonly where: Prisma.ConversationWhereInput;
+  { changed, cap, roleIn }: {
+    readonly changed: ChangedWindow;
     readonly cap: number;
     readonly roleIn: ReadonlyMap<string, string>;
   },
 ): Promise<ChangedConversations> {
   const limit = Math.min(cap, CONVERSATION_LIST_PAGINATION.maxLimit);
-  const read = await readChanged(prisma, viewerId, { clocks, where, take: limit + 1 });
+  const read = await readChangedRows(prisma, changed, limit + 1, ({ where, orderBy, take }) =>
+    prisma.conversation.findMany({ where, orderBy, take, select: { ...conversationListRowSelect(viewerId), closedAt: true } }));
   const page = read.slice(0, limit);
   const listed = page.filter((row) => row.isActive).map(({ closedAt: _closedAt, ...columns }) => columns);
   const composed = await composeConversationListRows(prisma, {

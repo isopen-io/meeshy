@@ -23,12 +23,14 @@
 
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { TwoFactorService } from '../services/TwoFactorService';
+import { announceTotpSealing } from '../services/auth/totp-secret';
 import { validateBody } from '../validation/helpers.js';
 import { EnableBodySchema, DisableBodySchema, VerifyBodySchema, BackupCodesBodySchema } from '../validation/two-factor-schemas.js';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { sendSuccess, sendInternalError, sendBadRequest } from '../utils/response';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { createTwoFactorAccountRateLimiter } from '../utils/rate-limiter.js';
+import { passwordConfirmGuard } from '../utils/password-confirm-guard';
 
 const logger = enhancedLogger.child({ module: 'TwoFactorRoutes' });
 
@@ -52,6 +54,7 @@ interface RegenerateBackupCodesBody {
 
 export async function twoFactorRoutes(fastify: FastifyInstance) {
   const twoFactorService = new TwoFactorService(fastify.prisma);
+  announceTotpSealing();
   // Vérifier un code et régénérer les codes de secours étaient sans plafond :
   // un jeton volé permettait de deviner un code TOTP sans limite (#4138).
   const twoFactorAccountRateLimiter = createTwoFactorAccountRateLimiter(fastify.redis ?? undefined);
@@ -169,12 +172,13 @@ export async function twoFactorRoutes(fastify: FastifyInstance) {
             }
           }
         },
-        400: errorResponseSchema
+        400: errorResponseSchema,
+        429: errorResponseSchema
       },
       security: [{ bearerAuth: [] }]
     },
     preValidation: [fastify.authenticate],
-    preHandler: [validateBody(EnableBodySchema)]
+    preHandler: [twoFactorAccountRateLimiter.middleware(), validateBody(EnableBodySchema)]
   }, async (request: FastifyRequest<{ Body: EnableBody }>, reply: FastifyReply) => {
     try {
       const userId = request.user!.userId;
@@ -225,12 +229,13 @@ export async function twoFactorRoutes(fastify: FastifyInstance) {
             }
           }
         },
-        400: errorResponseSchema
+        400: errorResponseSchema,
+        429: errorResponseSchema
       },
       security: [{ bearerAuth: [] }]
     },
     preValidation: [fastify.authenticate],
-    preHandler: [validateBody(DisableBodySchema)]
+    preHandler: [twoFactorAccountRateLimiter.middleware(), passwordConfirmGuard(fastify.redis ?? undefined), validateBody(DisableBodySchema)]
   }, async (request: FastifyRequest<{ Body: DisableBody }>, reply: FastifyReply) => {
     try {
       const userId = request.user!.userId;
