@@ -64,6 +64,14 @@ const emissionOutage = ({ io }: Conversation, isRefused = (rooms: readonly strin
   return () => { io.to.mockImplementation(to); };
 };
 
+/** Le message arrive chez un lecteur connecté : la passerelle grave sa remise sans attendre d'accusé. */
+const arriveOnline = ({ io, prisma, service }: Conversation, messageId: string) =>
+  autoDeliverToOnlineRecipients(
+    { io, prisma, readStatusService: service, connectedUsers: new Map([[READER.user, {}]]), privacyPreferencesService: new PrivacyPreferencesService(prisma as never) } as never,
+    { id: messageId, senderId: AUTHOR.participant },
+    CONVERSATION
+  );
+
 const settingsOutage = ({ disturb }: Conversation) => {
   clearPrivacyPreferencesCache();
   const repair = disturb('userPreferences', () => ({ findMany: outage }));
@@ -137,6 +145,23 @@ describe('un accusé retenu ou perdu repart au lieu de rester muet (#26650)', ()
       expect(receiptsTo(AUTHOR).slice(1).map(counts)).toEqual([{ deliveredCount: 1, readCount: 1 }]);
     });
 
+    it('reçu en ligne pendant que le partage était coupé, jamais lu : rouvrir le fil dit la remise', async () => {
+      const setting = sharing();
+      const conversation = await openConversation({ privacy: setting.privacy });
+      const { app, write, receiptsTo, deliveredTo } = conversation;
+      const arrived = write(1);
+      await arriveOnline(conversation, arrived);
+      expect([deliveredTo(READER), receiptsTo(AUTHOR)]).toEqual([[arrived], []]);
+      setting.set(true);
+
+      await openThread(app);
+      await settled();
+      await openThread(app);
+      await settled();
+
+      expect(receiptsTo(AUTHOR).map(counts)).toEqual([{ deliveredCount: 1, readCount: 0 }]);
+    });
+
     it('tant que le partage reste coupé, l’accusé redondant reste muet et ne relit pas l’audience', async () => {
       const setting = sharing();
       const conversation = await openConversation({ privacy: setting.privacy });
@@ -195,15 +220,11 @@ describe('un accusé retenu ou perdu repart au lieu de rester muet (#26650)', ()
 
   it('la remise automatique dont la diffusion est tombée se dit au prochain accusé du destinataire', async () => {
     const conversation = await openConversation();
-    const { app, io, prisma, service, write, receiptsTo, deliveredTo } = conversation;
+    const { app, write, receiptsTo, deliveredTo } = conversation;
     const arrived = write(1);
     const repair = emissionOutage(conversation);
 
-    await autoDeliverToOnlineRecipients(
-      { io, prisma, readStatusService: service, connectedUsers: new Map([[READER.user, {}]]), privacyPreferencesService: new PrivacyPreferencesService(prisma as never) } as never,
-      { id: arrived, senderId: AUTHOR.participant },
-      CONVERSATION
-    );
+    await arriveOnline(conversation, arrived);
     expect([deliveredTo(READER), receiptsTo(AUTHOR)]).toEqual([[arrived], []]);
     repair();
     await post(app, 'mark-as-received');

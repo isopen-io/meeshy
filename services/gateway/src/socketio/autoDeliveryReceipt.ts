@@ -37,6 +37,7 @@ import type { MeeshyIOServer } from './typed-socket';
 import type { MessageReadStatusService } from '../services/MessageReadStatusService';
 import type { PrivacyPreferencesService } from '../services/PrivacyPreferencesService';
 import { broadcastReadStatus } from './broadcastReadStatus';
+import { oweReceipt } from './owedReceipts';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 
 const handlerLogger = enhancedLogger.child({ module: 'AutoDeliveryReceipt' });
@@ -232,7 +233,9 @@ async function announceReceipt(
   // L'acteur NOMMÉ par l'accusé doit, lui, partager les siens : diffuser au nom
   // d'un opt-out publierait précisément ce qu'il a demandé de taire. Le
   // `summary` qui l'accompagne applique déjà le même retrait côté service.
-  const firstAcker = written.find((r) => sharesTrace(preferences.get(presenceKey(r)), 'read'));
+  const shares = (r: Reader): boolean => sharesTrace(preferences.get(presenceKey(r)), 'read');
+  written.filter((r) => !shares(r)).forEach((r) => oweReceipt({ conversationId, participantId: r.id, type: 'received' }, 'withheld'));
+  const firstAcker = written.find(shares);
   if (!firstAcker) {
     handlerLogger.debug('auto-deliver receipt not broadcast', { conversationId, marked: written.length });
     return;
