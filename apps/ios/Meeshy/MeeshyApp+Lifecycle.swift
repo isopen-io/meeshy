@@ -52,6 +52,8 @@ extension MeeshyApp {
             MessageSocketManager.shared.emitAppForeground(true)
             ConversationViewingReporter.shared.setForeground(true)
             ConversationPeekReporter.shared.setForeground(true)
+            NotificationToastManager.shared.setAway(false)
+            ReaderAbsence.setAway(false)
             // Only rearm the socket + backfill if we ACTUALLY backgrounded.
             // A transient .inactive→.active (Control Center, notification
             // banner, app-switcher peek, Face ID) never suspended the
@@ -82,6 +84,8 @@ extension MeeshyApp {
             MessageSocketManager.shared.emitAppForeground(false)
             ConversationViewingReporter.shared.setForeground(false)
             ConversationPeekReporter.shared.setForeground(false)
+            NotificationToastManager.shared.setAway(true)
+            ReaderAbsence.setAway(true)
             LastScreenKeeper.shared.markProven()
             // Delegate the whole background entry to a single
             // coordinator guarded by a beginBackgroundTask. The
@@ -132,8 +136,9 @@ extension MeeshyApp {
         case .hydrateFriendships:
             Task { await FriendshipCache.shared.hydrate() }
         case .reconnectSockets:
-            MessageSocketManager.shared.forceReconnect()
-            SocialSocketManager.shared.forceReconnect()
+            // L'écran racine a pu connecter le socket juste avant (#26644) : sa poignée de main se garde.
+            MessageSocketManager.shared.openForSession()
+            SocialSocketManager.shared.openForSession()
         case .activateConversationStoreBridge:
             ConversationStoreSocketBridge.shared.activate(
                 onReadingModePreferenceChanged: { conversationId, rawReadingMode in
@@ -221,12 +226,12 @@ extension MeeshyApp {
             BackgroundTransitionCoordinator.shared.resumeWithoutSession()
             return
         }
-        // Coordinator rearms the sockets (force reconnect), flushes pending
-        // delivery receipts and drives the conversation sync. We do NOT
-        // check `isConnected` here — that flag is unreliable after iOS
-        // suspension because the Socket.IO `disconnect` callback may not
-        // fire when the OS kills the WebSocket. The coordinator forces a
-        // fresh disconnect + connect cycle regardless of the flag state.
+        // Coordinator rearms the sockets, flushes pending delivery receipts and
+        // drives the conversation sync. We do NOT check `isConnected` here —
+        // that flag is unreliable after iOS suspension because the Socket.IO
+        // `disconnect` callback may not fire when the OS kills the WebSocket.
+        // Within the background grace the coordinator PROBES the socket (acked
+        // event, #26647); past it, it forces a fresh disconnect + connect cycle.
         await BackgroundTransitionCoordinator.shared.resumeFromBackground()
     }
 }

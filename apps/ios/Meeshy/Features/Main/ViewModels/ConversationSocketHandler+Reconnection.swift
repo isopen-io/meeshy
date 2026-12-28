@@ -1,7 +1,6 @@
 import Foundation
 import Combine
 import MeeshySDK
-import UIKit
 import os
 
 extension ConversationSocketHandler {
@@ -36,21 +35,13 @@ extension ConversationSocketHandler {
                 self.typingUserOrder.removeAll()
                 self.typingUserEntries.removeAll()
                 self.delegate?.typingParticipants.removeAll()
-                self.triggerSyncIfNeeded()
             }
             .store(in: &cancellables)
 
-        // Foreground backfill: if the socket stayed connected while the app was
-        // backgrounded (APNs / NSE delivered messages but the socket never
-        // disconnected), `didReconnect` never fires and those messages won't be
-        // fetched. Subscribe to willEnterForeground as a second trigger so the
-        // watermark sync runs regardless of reconnect state.
-        NotificationCenter.default
-            .publisher(for: UIApplication.willEnterForegroundNotification)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.triggerSyncIfNeeded()
-            }
-            .store(in: &cancellables)
+        threadCatchUp = ResumeThreadCatchUp(
+            resumes: SocketResumeSignal.shared.outcomes.eraseToAnyPublisher(),
+            reconnections: messageSocket.didReconnect.eraseToAnyPublisher(),
+            catchUp: { [weak self] in self?.triggerSyncIfNeeded() }
+        )
     }
 }

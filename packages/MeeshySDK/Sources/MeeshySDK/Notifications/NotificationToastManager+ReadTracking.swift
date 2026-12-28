@@ -85,8 +85,10 @@ extension NotificationToastManager {
     /// ajouté à l'autre pour rester vrai.
     private func consumeConversationLocally(_ conversationId: String) {
         conversationNotificationsRead.send(conversationId)
-        applyReadToCache(.conversation(id: conversationId))
-        markConversationNotificationsRead(conversationId)
+        // Le compteur se lit avant toute écriture : la requête le comparera à ce que la cloche tenait.
+        let serverUnread = NotificationCoordinator.shared.inAppNotificationUnread
+        let held = applyReadToCache(.conversation(id: conversationId))
+        markConversationNotificationsRead(conversationId, held: held, serverUnread: serverUnread)
         deliveredBannerPurger?(.conversation(id: conversationId))
     }
 
@@ -132,8 +134,7 @@ extension NotificationToastManager {
     /// d'être un site unique, mêmes deux appelants jumeaux.
     private func consumePostLocally(_ postId: String) {
         postNotificationsRead.send(postId)
-        applyReadToCache(.post(id: postId))
-        markPostNotificationsRead(postId)
+        markPostNotificationsRead(postId, held: applyReadToCache(.post(id: postId)))
         deliveredBannerPurger?(.post(id: postId))
     }
 
@@ -163,7 +164,7 @@ extension NotificationToastManager {
         return kept
     }
 
-    private func markPostNotificationsRead(_ postId: String) {
+    private func markPostNotificationsRead(_ postId: String, held: Task<[APINotification], Never>) {
         guard postReadTasks[postId] == nil else { return }
         if let last = lastPostReadAt[postId],
            Date().timeIntervalSince(last) < Self.conversationReadMinInterval {
@@ -181,7 +182,7 @@ extension NotificationToastManager {
             // cloche est peuplé et ne référence AUCUNE notification non lue pour
             // ce post, il n'y a rien à marquer. Cache vide ou inconnu → on
             // appelle quand même, le serveur fait autorité.
-            if await Self.hasNoKnownUnreadNotification(forPost: postId) {
+            guard await NotificationReadNeed.mustAsk(held.value, scope: .post(id: postId)) else {
                 self?.stampPostRead(postId)
                 self?.postReadTasks[postId] = nil
                 return
@@ -197,21 +198,15 @@ extension NotificationToastManager {
         }
     }
 
-    /// `true` seulement quand on SAIT qu'il n'y a rien à marquer — c'est-à-dire
-    /// quand le cache de la cloche est peuplé et ne contient aucune ligne non
-    /// lue portant ce `postId`. Un cache vide répond `false` (« je ne sais
-    /// pas »), ce qui laisse partir la requête.
-    private static func hasNoKnownUnreadNotification(forPost postId: String) async -> Bool {
-        guard let cached = await CacheCoordinator.shared.notifications.loadIgnoringExpiry(for: "all"),
-              !cached.items.isEmpty else { return false }
-        return !cached.items.contains { !$0.isRead && $0.context?.postId == postId }
-    }
-
     /// Émet le `POST /notifications/conversation/:id/read` au plus une fois
     /// par conversation et par fenêtre de `conversationReadMinInterval`, et
     /// jamais deux fois en vol simultanément. Voir le commentaire des
     /// propriétés `conversationReadTasks` / `lastConversationReadAt`.
-    private func markConversationNotificationsRead(_ conversationId: String) {
+    ///
+    /// Rien ne part quand la cloche tenue dit qu'il n'y a rien à marquer (#26645, `NotificationReadNeed`).
+    private func markConversationNotificationsRead(
+        _ conversationId: String, held: Task<[APINotification], Never>, serverUnread: Int
+    ) {
         guard conversationReadTasks[conversationId] == nil else { return }
         if let last = lastConversationReadAt[conversationId],
            Date().timeIntervalSince(last) < Self.conversationReadMinInterval {
@@ -222,9 +217,15 @@ extension NotificationToastManager {
             Task { [weak self] in await self?.ensureUnreadCount() }
             return
         }
-        conversationReadTasks[conversationId] = Task { [weak self] in
+        conversationReadTasks[conversationId] = Task { [weak self, sendConversationRead] in
+            guard await NotificationReadNeed.mustAsk(
+                held.value, scope: .conversation(id: conversationId), serverUnread: serverUnread
+            ) else {
+                self?.conversationReadTasks[conversationId] = nil
+                return
+            }
             do {
-                try await NotificationService.shared.markConversationRead(conversationId: conversationId)
+                try await sendConversationRead(conversationId)
             } catch {
                 logger.error("Failed to mark conversation \(conversationId) read: \(error.localizedDescription)")
             }

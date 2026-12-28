@@ -34,6 +34,7 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
     /// avant sa fin, elle doit les suspendre quand même — c'est le registre qui le dit, pas une génération.
     private var ledger = BackgroundTransitionLedger()
     private let listCatchUp = ResumeListCatchUp()
+    private let socketKeeper = BackgroundSocketKeeper()
 
     private init() {}
 
@@ -47,7 +48,7 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
             return
         }
         defer { ledger.finishTransition() }
-        var socketsSuspended = false
+        socketKeeper.beginTransition()
 
         let taskId = UIApplication.shared.beginBackgroundTask(withName: "meeshy.background.transition") { [weak self] in
             // #7059 — L'OS ANNONCE LA SUSPENSION : c'est exactement l'instant du
@@ -56,7 +57,10 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
             // de s'exécuter avant que le processus ne soit gelé, et ce qui roule
             // encore sur `DatabasePool.writer` tiendrait son verrou pendant le
             // gel. `suspend()` ne fait que poster une notification : aucun
-            // besoin du main actor, aucune attente.
+            // besoin du main actor, aucune attente. Les sockets d'abord (#26647) :
+            // la grâce a pu les laisser ouverts, et la base ne se ferme jamais
+            // sous un socket vivant. UIKit appelle ce bloc sur le fil principal.
+            MainActor.assumeIsolated { _ = self?.suspendSocketsUnlessCalling() }
             DatabaseSuspension.suspend()
             // OS is telling us time is up. End the task from the main actor so
             // we don't leave it dangling and trigger the 0x8BADF00D watchdog.
@@ -87,25 +91,6 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
         await withBudget("push.flushPendingReceipts") {
             await PushDeliveryReceiptService.shared.flushPending()
         }
-        await withBudget("sockets.prepareForBackground") {
-            // CALL-FIX — NEVER tear down the realtime sockets while a
-            // call is active. CallKit + UIBackgroundModes(voip/audio) keep the app
-            // running in background during a call; suspending the socket here kills
-            // the WebRTC signaling channel mid-call (gateway sees "client namespace
-            // disconnect" ~seconds after initiate), the offer/answer/ICE exchange
-            // never completes and the call gets stuck on "connecting" + leaves a
-            // phantom. Keep the socket alive; Socket.IO auto-reconnect still covers
-            // a genuine transport drop.
-            if CallManagerHost.shared.isCallActiveForAudioGuard {
-                logger.info("Skipping socket suspend — call active (keep signaling channel)")
-            } else if !ledger.shouldSuspend {
-                logger.info("Skipping socket suspend — app resumed during the transition")
-            } else {
-                MessageSocketManager.shared.prepareForBackground()
-                SocialSocketManager.shared.prepareForBackground()
-                socketsSuspended = true
-            }
-        }
         // BG tasks are only useful for authenticated users — scheduling them
         // for guests would burn quota and fail at execution time.
         if AuthManager.shared.authToken != nil {
@@ -131,25 +116,45 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
             }
         }
 
+        await settleSocketsThenDatabase()
+
+        endBackgroundTask()
+    }
+
+    /// Les sockets restent ouverts un court moment (#26647) : revenir dans l'app aussitôt ne rebâtit rien. Puis ils se
+    /// coupent, ce qu'ils ont livré pendant la grâce se grave, et la base se ferme aux verrous — toujours dans cet ordre.
+    private func settleSocketsThenDatabase() async {
+        if ledger.shouldSuspend, !CallManagerHost.shared.isCallActiveForAudioGuard {
+            await socketKeeper.holdGrace(remaining: UIApplication.shared.backgroundTimeRemaining)
+        }
+        // Déjà coupés : l'OS a expiré la garde pendant la grâce, et la base est fermée — rien à graver.
+        if ledger.shouldSuspend, !socketKeeper.areSuspended, suspendSocketsUnlessCalling() {
+            await withBudget("cache.flushAfterGrace") { await CacheCoordinator.shared.flushAll() }
+        }
         // #7059 — DERNIER GESTE AVANT DE RENDRE LA GARDE, et l'ordre n'est pas
         // négociable : suspendre plus tôt ferait échouer les steps ci-dessus en
         // SQLITE_INTERRUPT, à commencer par `db.maintenance`. À partir d'ici,
         // plus personne ne prend de verrou sur le fichier — c'est ce qui manquait
         // aux cinq suppressions 0xDEAD10CC mesurées sur l'appareil du porteur,
         // toutes venues d'écrivains que la garde de maintenance ne couvrait pas.
-        if ledger.shouldSuspend {
-            // Repartie en arrière-plan après une reprise survenue pendant la transition : les sockets
-            // n'avaient pas été coupés à leur step — ils le sont ici.
-            if !socketsSuspended && !CallManagerHost.shared.isCallActiveForAudioGuard {
-                MessageSocketManager.shared.prepareForBackground()
-                SocialSocketManager.shared.prepareForBackground()
-            }
-            DatabaseSuspension.suspend()
-        } else {
-            logger.info("Skipping database suspend — app resumed during the transition")
+        guard ledger.shouldSuspend else {
+            logger.info("Skipping suspension — app resumed during the transition")
+            return
         }
+        DatabaseSuspension.suspend()
+    }
 
-        endBackgroundTask()
+    /// CALL-FIX — NEVER tear down the realtime sockets while a call is active: CallKit + UIBackgroundModes(voip/audio)
+    /// keep the app running, and the socket carries the WebRTC signaling (offer/answer/ICE). Socket.IO auto-reconnect
+    /// still covers a genuine transport drop.
+    @discardableResult
+    private func suspendSocketsUnlessCalling() -> Bool {
+        guard !CallManagerHost.shared.isCallActiveForAudioGuard else {
+            logger.info("Skipping socket suspend — call active (keep signaling channel)")
+            return false
+        }
+        socketKeeper.suspend()
+        return true
     }
 
     /// `false` : une transition court déjà, ce départ la rejoint.
@@ -180,11 +185,25 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
     /// jamais reconstruit : aucun chemin de reconnexion n'existe sans jeton de compte.
     func resumeWithoutSession() {
         logger.info("Foreground resume (no account session)")
-        ledger.resume()
+        let epoch = ledger.resume()
+        socketKeeper.release()
         DatabaseSuspension.resume()
         guard !CallManagerHost.shared.isCallActiveForAudioGuard,
               let guestSession = APIClient.shared.anonymousSessionToken, !guestSession.isEmpty else { return }
-        MessageSocketManager.shared.connectAnonymous(sessionToken: guestSession)
+        Task { await resumeSockets(epoch) }
+    }
+
+    /// Gardés vivants par la grâce, les sockets sont sondés ; sinon, ils se rebâtissent (#26647).
+    private func resumeSockets(_ epoch: UInt64) async {
+        let outcome = await socketKeeper.resume(
+            isCurrent: { ledger.isCurrentResume(epoch) },
+            // La reconnexion rattrape la liste ; les envois en attente ne patientent plus derrière elle.
+            willRebuild: { listCatchUp.followReconnection() }
+        )
+        guard let outcome else { return }
+        logger.info("Sockets after resume: \(String(describing: outcome), privacy: .public)")
+        if outcome == .kept { listCatchUp.playNow() }
+        SocketResumeSignal.shared.outcomes.send(outcome)
     }
 
     func resumeFromBackground() async {
@@ -193,6 +212,7 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
         // vidages de l'outbox) ; un départ pendant la reprise la laissait reconstruire les sockets et
         // écrire dans une base déjà suspendue. Chaque step vérifie désormais que SA reprise est la courante.
         let epoch = ledger.resume()
+        socketKeeper.release()
         // #7059 — PREMIER GESTE, avant tout ce qui écrit. Les consommateurs
         // ci-dessous gravent en base dès la première ligne ; les laisser tourner
         // sur une base encore suspendue échangerait le plantage contre une
@@ -225,11 +245,9 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
             if CallManagerHost.shared.isCallActiveForAudioGuard {
                 logger.info("Skipping socket resume reconnect — call active (socket kept alive)")
                 listCatchUp.playNow()
+                SocketResumeSignal.shared.outcomes.send(.kept)
             } else {
-                // #26647 — la reconnexion rattrape la liste ; les envois en attente ne patientent plus derrière elle.
-                listCatchUp.followReconnection()
-                MessageSocketManager.shared.resumeFromBackground()
-                SocialSocketManager.shared.resumeFromBackground()
+                await resumeSockets(epoch)
             }
         }
         await resumeStep(epoch, "audio.resume") {

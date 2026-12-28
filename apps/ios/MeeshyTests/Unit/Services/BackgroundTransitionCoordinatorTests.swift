@@ -136,19 +136,29 @@ final class BackgroundTransitionCoordinatorTests: XCTestCase {
     }
 
     /// #26647 — la reconnexion rattrape la liste : un delta attendu ici relirait la même fenêtre, et retiendrait les
-    /// envois en attente derrière lui.
+    /// envois en attente derrière lui. L'ordre (le filet s'abonne, PUIS les sockets se rebâtissent) est tenu par
+    /// `BackgroundSocketKeeperTests`.
     func test_resumeFromBackground_leavesTheListToTheReconnection() throws {
         let src = try sourceOf("Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift")
-        let follow = try XCTUnwrap(src.range(of: "listCatchUp.followReconnection()"))
-        let rebuild = try XCTUnwrap(src.range(of: "MessageSocketManager.shared.resumeFromBackground()"))
-        XCTAssertLessThan(follow.lowerBound, rebuild.lowerBound, "le filet s'abonne avant que la reconnexion ne parte")
+        XCTAssertTrue(src.contains("willRebuild: { listCatchUp.followReconnection() }"))
+        XCTAssertTrue(src.contains("if outcome == .kept { listCatchUp.playNow() }"))
         XCTAssertFalse(src.contains("syncSinceLastCheckpoint"))
+    }
+
+    /// #26647 / #7059 — la grâce laisse des sockets ouverts en arrière-plan : la base ne se ferme jamais sous eux.
+    func test_everyDatabaseSuspension_cutsTheSocketsFirst() throws {
+        let src = AppSourceGuard.stripComments(try sourceOf("Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift"))
+        let beforeEach = src.components(separatedBy: "DatabaseSuspension.suspend()").dropLast()
+        XCTAssertEqual(beforeEach.count, 2, "le chemin nominal et l'expiration")
+        for before in beforeEach {
+            XCTAssertTrue(before.suffix(700).contains("suspendSocketsUnlessCalling()"))
+        }
     }
 
     func test_enterBackground_suspendsThroughTheLedger_notAGenerationEquality() throws {
         let src = try sourceOf("Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift")
         XCTAssertFalse(src.contains("guard !isTransitioning else { return }"), "la ré-entrée ne s'avale plus en silence")
         XCTAssertFalse(src.contains("generation == transitionGeneration"), "l'égalité de génération sautait la suspension d'une app repartie")
-        XCTAssertTrue(src.contains("if ledger.shouldSuspend {"))
+        XCTAssertTrue(src.contains("guard ledger.shouldSuspend else {"))
     }
 }

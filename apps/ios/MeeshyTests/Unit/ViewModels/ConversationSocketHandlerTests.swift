@@ -1526,12 +1526,11 @@ final class ConversationSocketHandlerTests: XCTestCase {
             "Handler teardown must clear stale typing indicators on the delegate")
     }
 
-    func test_willEnterForeground_triggersSyncMissedMessages() async throws {
+    func test_resumeWithTheSocketsKept_triggersSyncMissedMessages() async throws {
         let (sut, delegate, _) = makeSUT()
         _ = sut
 
-        NotificationCenter.default.post(
-            name: UIApplication.willEnterForegroundNotification, object: nil)
+        SocketResumeSignal.shared.outcomes.send(.kept)
 
         try await waitUntil("la resynchronisation part") { delegate.syncMissedCalled }
 

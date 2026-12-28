@@ -95,6 +95,11 @@ public final class NotificationToastManager: ObservableObject {
     /// l'utilisateur n'a pas agi dedans (`onConversationReadingStarted`).
     var peekingConversationIds: Set<String> = []
 
+    /// L'app est en arrière-plan, son socket encore vivant (`setAway`).
+    var isAway = false
+    /// Les conversations dont une notification est arrivée pendant l'absence.
+    var arrivedWhileAway: Set<String> = []
+
     /// Vrai tant qu'au moins un écran affiche cette conversation, dans
     /// n'importe quelle fenêtre.
     public func isConversationOpen(_ conversationId: String) -> Bool {
@@ -108,6 +113,8 @@ public final class NotificationToastManager: ObservableObject {
         openConversationStack.removeAll()
         openConversationCounts.removeAll()
         peekingConversationIds.removeAll()
+        isAway = false
+        arrivedWhileAway.removeAll()
         activeConversationId = nil
         MessageSocketManager.shared.activeConversationId = nil
         MessageSocketManager.shared.openConversationIds = []
@@ -276,6 +283,10 @@ public final class NotificationToastManager: ObservableObject {
     // dans la fenêtre de cooldown n'introduit pas de dérive durable.
     var conversationReadTasks: [String: Task<Void, Never>] = [:]
     var lastConversationReadAt: [String: Date] = [:]
+    /// Remplaçable en test : combien partent est ce que #26645 mesure.
+    var sendConversationRead: @Sendable @concurrent (String) async throws -> Void = {
+        _ = try await NotificationService.shared.markConversationRead(conversationId: $0)
+    }
     static let conversationReadMinInterval: TimeInterval = 5
 
     // Même protection anti-rafale pour les posts / stories : le viewer de story
@@ -342,6 +353,7 @@ public final class NotificationToastManager: ObservableObject {
         openConversationStack.removeAll()
         openConversationCounts.removeAll()
         peekingConversationIds.removeAll()
+        arrivedWhileAway.removeAll()
         activePostId = nil
         conversationReadTasks.values.forEach { $0.cancel() }
         conversationReadTasks = [:]

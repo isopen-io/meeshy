@@ -57,6 +57,8 @@ final class ConversationSocketHandler {
     nonisolated(unsafe) var typingChannel: TypingChannel?
     /// Le relais chiffré de la frappe : `true` quand il l'a prise.
     let endToEndTyping: (@MainActor (Bool) -> Bool)?
+    /// Le rattrapage du fil au retour dans l'app et à la reconnexion.
+    var threadCatchUp: ResumeThreadCatchUp?
 
     nonisolated enum TypingChannel { case clear, endToEnd }
     static let typingDebounceInterval: TimeInterval = 3.0
