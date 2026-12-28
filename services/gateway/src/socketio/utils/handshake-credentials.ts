@@ -32,6 +32,7 @@
  * | `auth.client` | `readClientSessionAuth`, `readSocketVersionClaim` | pendant l'authentification |
  * | `auth.capabilities` | `readClientCapabilities` | **APRÈS**, et sur une socket DISTANTE (`callRoomRecipients`) |
  * | `headers['x-forwarded-for']` | `attestedSocketAddress` | **APRÈS** — l'authentification MANUELLE y limite son débit |
+ * | `headers['user-agent']`, `headers['x-meeshy-platform']` | `deviceSignatureOf` (#26712) | **APRÈS**, et sur une socket DISTANTE — aucune créance |
  *
  * `auth.capabilities` est la raison pour laquelle le `handshake` ne peut pas
  * être vidé en bloc : `callRoomRecipients` le lit sur le RÉSULTAT d'un
@@ -72,7 +73,7 @@ export const HANDSHAKE_AUTH_SERVED_KEYS: readonly string[] = [
 ];
 
 /** Les clés de `handshake.headers` qu'un lecteur du dépôt consomme. */
-export const HANDSHAKE_HEADERS_SERVED_KEYS: readonly string[] = ['x-forwarded-for'];
+export const HANDSHAKE_HEADERS_SERVED_KEYS: readonly string[] = ['x-forwarded-for', 'user-agent', 'x-meeshy-platform'];
 
 /** Aucun lecteur : `handshake.query` part en entier. */
 export const HANDSHAKE_QUERY_SERVED_KEYS: readonly string[] = [];
