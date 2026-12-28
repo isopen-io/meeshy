@@ -1,5 +1,5 @@
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
-import { RECEIPTS_MAX_WRITE_MESSAGE_IDS } from "../routes/conversations/receipts-contracts";
+import { RECEIPTS_MAX_WRITE_MESSAGE_IDS } from "../services/messaging/receiptLimits";
 import {
   READ_FLOOR_SELECT,
   type ReadFloorCursor,
