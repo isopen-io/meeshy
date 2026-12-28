@@ -4,6 +4,7 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 
 import { IDENTITIES_BATCH, type PersonIdentitiesLoad } from '@/lib/api/person-identities';
 import type { SocketClient } from '@/lib/net/socket';
+import { safeLocalStorage, type SafeStorage } from '@/lib/storage';
 
 import type { KnownPeopleStore, KnownPersonEntry } from './known-people-store';
 
@@ -27,6 +28,10 @@ import type { KnownPeopleStore, KnownPersonEntry } from './known-people-store';
  * injectée pour que ce module chargé à la demande n'importe pas le chunk
  * `realtime`) : une liste déjà juste garde son identité, aucun rendu inutile.
  * Un échec de la route ne touche à rien et n'est pas rejoué.
+ *
+ * La date de la dernière relecture RÉUSSIE se garde sur l'appareil, par compte (#26652) : recharger la page dans les cinq
+ * minutes ne relit pas les mêmes personnes. Un autre compte, une date à venir (horloge reculée) ou un stockage refusé
+ * relisent comme avant.
  */
 export const REVALIDATION_LIMIT = 300;
 export const REVALIDATION_INTERVAL_MS = 300_000;
@@ -78,6 +83,25 @@ const listLags = (data: unknown, person: KnownPersonEntry): boolean =>
 const batchesOf = (ids: readonly string[]): readonly (readonly string[])[] =>
   Array.from({ length: Math.ceil(ids.length / IDENTITIES_BATCH) }, (_, index) => ids.slice(index * IDENTITIES_BATCH, (index + 1) * IDENTITIES_BATCH));
 
+const REVALIDATED_KEY = 'meeshy.interlocutors.revalidated';
+
+function keptRevalidation(storage: SafeStorage, account: string): number | null {
+  try {
+    const held: unknown = JSON.parse(storage.getItem(REVALIDATED_KEY) ?? 'null');
+    return isRecord(held) && held['account'] === account && typeof held['at'] === 'number' ? held['at'] : null;
+  } catch {
+    return null;
+  }
+}
+
+function keepRevalidation(storage: SafeStorage, account: string, at: number): void {
+  try {
+    storage.setItem(REVALIDATED_KEY, JSON.stringify({ account, at }));
+  } catch {
+    /* Stockage plein : la prochaine page relira. */
+  }
+}
+
 export type InterlocutorRevalidationDeps = {
   readonly store: KnownPeopleStore;
   readonly load: PersonIdentitiesLoad;
@@ -86,6 +110,7 @@ export type InterlocutorRevalidationDeps = {
   readonly repaint: (entry: KnownPersonEntry) => void;
   readonly now?: () => number;
   readonly intervalMs?: number;
+  readonly storage?: SafeStorage;
 };
 
 export type InterlocutorRevalidation = {
@@ -95,12 +120,18 @@ export type InterlocutorRevalidation = {
 export function createInterlocutorRevalidation(deps: InterlocutorRevalidationDeps): InterlocutorRevalidation {
   const now = deps.now ?? Date.now;
   const interval = deps.intervalMs ?? REVALIDATION_INTERVAL_MS;
-  let lastRevalidationAt = Number.NEGATIVE_INFINITY;
+  const storage = deps.storage ?? safeLocalStorage();
+  let last: { readonly account: string; readonly at: number } | null = null;
 
-  const revalidateBatch = async (ids: readonly string[]): Promise<void> => {
+  const isRecent = (account: string, at: number): boolean => {
+    const held = last?.account === account ? last.at : keptRevalidation(storage, account);
+    return held !== null && at >= held && at - held < interval;
+  };
+
+  const revalidateBatch = async (ids: readonly string[]): Promise<boolean> => {
     const before = new Map(ids.map((id) => [id, deps.store.person(id)?.identityVersion ?? null] as const));
     const result = await deps.load(ids).catch(() => null);
-    if (result === null || !result.ok) return;
+    if (result === null || !result.ok) return false;
     deps.store.remember(result.data);
     result.data.forEach((served) => {
       const entry = deps.store.person(served.id);
@@ -108,16 +139,19 @@ export function createInterlocutorRevalidation(deps: InterlocutorRevalidationDep
       const stale = entry.identityVersion !== before.get(served.id) || listLags(deps.queryClient.getQueryData(CONVERSATIONS_KEY), entry);
       if (stale) deps.repaint(entry);
     });
+    return true;
   };
 
   return {
     revalidate: async (options = {}) => {
       const at = now();
-      if (options.force !== true && at - lastRevalidationAt < interval) return;
-      const ids = directPeerIds(deps.queryClient.getQueryData(CONVERSATIONS_KEY), deps.viewerId());
+      const account = deps.viewerId();
+      if (options.force !== true && isRecent(account, at)) return;
+      const ids = directPeerIds(deps.queryClient.getQueryData(CONVERSATIONS_KEY), account);
       if (ids.length === 0) return;
-      lastRevalidationAt = at;
-      await Promise.all(batchesOf(ids).map(revalidateBatch));
+      last = { account, at };
+      const read = await Promise.all(batchesOf(ids).map(revalidateBatch));
+      if (read.every((ok) => ok)) keepRevalidation(storage, account, at);
     },
   };
 }
