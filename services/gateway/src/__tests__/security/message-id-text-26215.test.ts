@@ -25,7 +25,7 @@ import { MessageHandler } from '../../socketio/handlers/MessageHandler';
 
 const polls: Door['register'] = (app, prisma) => registerPollRoutes(app, prisma, authenticate, () => ({}) as never, null);
 const TEXT_DOORS: readonly Door[] = [
-  { name: 'lire les traductions', register: (app, prisma) => registerMessagesReadRoutes(app, { prisma, requiredAuth: authenticate } as never), request: { method: 'GET', url: `/messages/${MESSAGE}/translations` } },
+  { name: 'lire les traductions', register: (app, prisma) => registerMessagesReadRoutes(app, { prisma, requiredAuth: authenticate, readerAuth: authenticate } as never), request: { method: 'GET', url: `/messages/${MESSAGE}/translations` } },
   { name: 'lire un sondage', register: polls, request: { method: 'GET', url: `${at}/poll` } },
   { name: 'voter', register: polls, request: { method: 'PUT', url: `${at}/poll/vote`, payload: { optionIds: ['o1'] } } },
   { name: 'retirer son vote', register: polls, request: { method: 'DELETE', url: `${at}/poll/vote` } },
