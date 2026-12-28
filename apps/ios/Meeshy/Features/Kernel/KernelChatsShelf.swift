@@ -145,9 +145,7 @@ struct KernelChatRowView: View {
     var body: some View {
         if let conversation = row.conversation {
             MeeshyPersonRow(title: conversation.displayName, subtitle: KernelKeptRowView.shortDay(conversation.lastMessageAt), onPress: onOpen) {
-                MeeshyAvatar(name: conversation.displayName, context: .conversationList,
-                             kind: conversation.type == .direct ? .user : .entity, accentColor: conversation.accentColor,
-                             avatarURL: conversation.type == .direct ? conversation.participantAvatarURL : conversation.avatar)
+                avatar(of: conversation)
             } trailing: {
                 if conversation.userState.unreadCount > 0 { MeeshyBadge(.count(conversation.userState.unreadCount), kind: .accent) }
             }
@@ -156,6 +154,20 @@ struct KernelChatRowView: View {
                 MeeshyMedallion(systemImage: "bubble.left.fill", kind: .neutral, shape: .squircle, size: .s44)
             }
         }
+    }
+
+    /// Le visage d'un direct porte la présence et le contour servis pour son pair ; un groupe n'en a pas.
+    private func avatar(of conversation: MeeshyConversation) -> some View {
+        let isDirect = conversation.type == .direct
+        return MeeshyAvatar(name: conversation.displayName, context: .conversationList, kind: isDirect ? .user : .entity,
+                            accentColor: conversation.accentColor,
+                            avatarURL: isDirect ? conversation.participantAvatarURL : conversation.avatar,
+                            presenceState: Self.peer(of: conversation).flatMap { PresenceManager.shared.knownPresenceState(for: $0) },
+                            ring: isDirect ? conversation.participantRing : nil)
+    }
+
+    static func peer(of conversation: MeeshyConversation) -> String? {
+        conversation.type == .direct ? conversation.participantUserId : nil
     }
 }
 

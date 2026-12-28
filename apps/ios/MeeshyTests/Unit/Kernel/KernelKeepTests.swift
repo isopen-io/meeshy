@@ -921,7 +921,7 @@ final class KernelKeepEverywhereTests: XCTestCase {
         let surfaces = [
             ("Features/Main/Views/ConversationLayers/ConversationBodyPresentations.swift", ".environment(\\.composerPanelTint, Color(hex: accentColor))"),
             ("Features/Main/Views/ConversationMediaGalleryView+Menu.swift", ".mediaSaveFlow(saveCoordinator).environment(\\.composerPanelTint, Color(hex: accentColor))"),
-            ("Features/Main/Views/AudioFullscreenPage.swift", ".mediaSaveFlow(saveCoordinator).environment(\\.composerPanelTint, accent)"),
+            ("Features/Main/Views/AudioFullscreenPage+Actions.swift", ".mediaSaveFlow(saveCoordinator).environment(\\.composerPanelTint, accent)"),
             ("Features/Kernel/KernelKeepSheet.swift", ".mediaSaveFlow(coordinator).environment(\\.composerPanelTint, Color(hex: sheet.accentColor))"),
             ("Features/Composer/MeeshyComposerHost+Pickers.swift", "accentColor: ComposerAddPanelSeed.accentColor(of: selectedFormat"),
             ("Features/Main/Views/FeedPostCard.swift", ".mediaSaveFlow(mediaSaveCoordinator, accentColor: accentColor)"),

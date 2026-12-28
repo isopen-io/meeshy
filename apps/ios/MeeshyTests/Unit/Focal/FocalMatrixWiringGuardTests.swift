@@ -206,12 +206,13 @@ final class FocalMatrixWiringGuardTests: XCTestCase {
 
     /// Un drapeau touché au pied d'un vocal passe par le canal de CE message, dans les deux rendus du fil et pour chaque
     /// vocal d'une pile : c'est lui que suivent la piste, la transcription et la file de lecture.
+    /// `BubbleStandardLayout` se lit avec ses extensions : deux lecteurs, dont celui de `+Attachments`.
     func test_audioFlags_chooseTheLanguageOfTheirMessage_inBothRenderings() throws {
         let bubble = try stripped("Meeshy/Features/Main/Views/ThemedMessageBubble.swift")
         XCTAssertTrue(bubble.contains("onChooseAudioLanguage: onSetActiveDisplayLanguage.map"))
         XCTAssertTrue(try stripped(rowPath).contains("onChooseAudioLanguage: actions.onSetActiveDisplayLanguage.map"))
         let relays = [
-            ("Main/Views/Bubble/BubbleStandardLayout.swift", 1),
+            ("Main/Views/Bubble/BubbleStandardLayout.swift", 2),
             ("Main/Views/Bubble/BubbleStandardLayout+Attachments.swift", 1),
             ("Main/Views/Bubble/AudioStackView.swift", 1),
             ("Focal/Row/FocalAudioBlock.swift", 2)

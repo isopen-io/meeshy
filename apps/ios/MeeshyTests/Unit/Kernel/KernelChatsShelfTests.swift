@@ -46,6 +46,17 @@ final class KernelChatsShelfTests: XCTestCase {
         XCTAssertNil(rows.first?.conversation)
     }
 
+    /// Le visage d'un direct porte la présence de son pair ; un groupe n'a personne à montrer en ligne.
+    func test_peer_isTheOtherPersonOfADirectChat_andNobodyInAGroup() {
+        var direct = MeeshyConversation(id: "d", identifier: "d", type: .direct, title: "Awa")
+        direct.participantUserId = "awa"
+        var group = makeConversation("g", minutesAgo: 1)
+        group.participantUserId = "awa"
+
+        XCTAssertEqual(KernelChatRowView.peer(of: direct), "awa")
+        XCTAssertNil(KernelChatRowView.peer(of: group))
+    }
+
     // MARK: - Un Kernel qui n'existe plus rend ses chats
 
     func test_isGone_onlyWhenTheKernelDoesNotExist_neverOnADoubt() {
