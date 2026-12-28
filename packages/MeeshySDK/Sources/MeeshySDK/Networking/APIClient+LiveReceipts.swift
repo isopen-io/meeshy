@@ -14,19 +14,24 @@ import MeeshyCore
 /// Une passerelle qui ignore la capacité rend un ETag fort et le corps entier, ou aucun ETag : la page se lit telle quelle.
 struct LiveReceiptsRevalidation {
     let request: URLRequest
+    /// La demande sous laquelle la page se range et se retrouve : sans validateur ni consigne de cache, qui n'appartiennent
+    /// qu'à l'envoi.
+    private let entry: URLRequest
     private let held: CachedURLResponse?
     private let cache: URLCache?
 
     /// `nil` pour une requête qui n'annonce pas la capacité : elle part comme avant.
     init?(_ original: URLRequest, cache: URLCache?) {
         guard Self.announcesLiveReceipts(original), let url = original.url else { return nil }
-        var conditional = original
-        conditional.url = Self.ownEntry(of: url)
-        conditional.cachePolicy = .reloadIgnoringLocalCacheData
-        let copy = cache?.cachedResponse(for: conditional)
+        var entry = original
+        entry.url = Self.ownEntry(of: url)
+        let copy = cache?.cachedResponse(for: entry)
         let etag = copy.flatMap(Self.etag(of:))
+        var conditional = entry
+        conditional.cachePolicy = .reloadIgnoringLocalCacheData
         conditional.setValue(etag, forHTTPHeaderField: "If-None-Match")
         self.request = conditional
+        self.entry = entry
         self.held = etag == nil ? nil : copy
         self.cache = cache
     }
@@ -40,7 +45,7 @@ struct LiveReceiptsRevalidation {
             )
         }
         let page = CachedURLResponse(response: served.response, data: served.data)
-        if Self.etag(of: page) != nil { cache?.storeCachedResponse(page, for: request) }
+        if Self.etag(of: page) != nil { cache?.storeCachedResponse(page, for: entry) }
         return served
     }
 

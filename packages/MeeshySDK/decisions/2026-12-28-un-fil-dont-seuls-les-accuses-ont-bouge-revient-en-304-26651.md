@@ -4,8 +4,11 @@
 
 **Décision.**
 - `LiveReceiptsContinuity` tient la règle d'Android : la fenêtre récente n'annonce la capacité que si ce fil a été lu en entier pendant la connexion en cours. Une coupure, une nouvelle connexion ou un départ en arrière-plan font relire chaque fil une fois sans elle. Ici, une connexion compte à partir d'`authenticated`, salles rejointes.
+- Un fil lu en entier dont aucun accusé n'a bougé n'annonce rien : son ETag fort lui vaut déjà un 304. Sans cette règle, rouvrir deux fois un fil calme aurait payé une page entière de plus par connexion.
+- Une page que l'accusé d'un pair a doublée en route ne compte pas comme une lecture entière : écrite après lui, elle décoche la bulle, et un 304 l'aurait laissée décochée jusqu'à la coupure suivante. La page se grave donc DANS `window`, avant d'être jugée, et l'accusé se dit avant d'être écrit.
+- Une page que la base n'a pas prise, un fil oublié, un accusé sans dénominateur (chemin d'erreur de la passerelle) : le fil se relit en entier.
 - Un fil fermé grave les accusés qu'il reçoit (`RealtimeMessageMutation.receiptsCounted`).
-- Un accusé qui compte plus de monde que mon message d'avant dit qu'un lecteur en a lu plusieurs sans les nommer : le fil se relit une fois en entier (`ReadStatusReceipt.leavesOlderBehind`).
+- Un accusé qui compte plus de monde que mon message d'avant dit qu'un lecteur en a lu plusieurs sans les nommer : le fil se relit une fois en entier (`ReadStatusReceipt.leavesOlderBehind`). De même quand le dernier message est celui du pair qui acquitte : son accusé vaut pour les miens, que le résumé ne décrit pas.
 - Une page rejouée par un 304 faible marque ses messages `receiptsAreLocal` : la base et le cache gardent leurs compteurs. Une page servie en entier fait autorité, compteurs compris.
 - La page validée sans accusés a son entrée à elle dans le cache HTTP. Celle de la lecture entière garde son ETag fort : après une coupure, un fil où rien n'a bougé revient toujours en 304.
 

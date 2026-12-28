@@ -704,15 +704,19 @@ extension ConversationSyncEngine {
         // le mien (`ReadStatusReceipt`), même règle que la base GRDB.
         let summary = event.summary
         let threadId = event.conversationId
+        let act = ReadStatusReceipt.PeerAct(event, me: userId)
+        liveReceipts.heard(event, by: act)
         await cache.messages.update(for: threadId) { [liveReceipts] messages in
             let updated = Self.applyReadReceipt(to: messages, summary: summary)
-            if ReadStatusReceipt.leavesOlderBehind(summary, in: updated) { liveReceipts.missedReceipts(in: threadId) }
+            if ReadStatusReceipt.leavesOlderBehind(summary, by: act, in: updated) {
+                liveReceipts.missedReceipts(in: threadId)
+            }
             return updated
         }
         _messagesDidChange.send(threadId)
         // #26651 — un fil FERMÉ grave aussi l'accusé : sa prochaine ouverture peut revenir en 304, qui n'en dit rien.
         // Ma propre lecture ne change les coches d'aucun de mes messages.
-        guard summary.totalMembers > 0, eventUserId != userId else { return }
+        guard summary.totalMembers > 0, act != nil else { return }
         await realtimeMessagePersistor?(.receiptsCounted(conversationId: threadId, summary: summary, authorId: userId))
     }
 

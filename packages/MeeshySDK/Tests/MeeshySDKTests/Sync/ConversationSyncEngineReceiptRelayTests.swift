@@ -38,7 +38,7 @@ final class ConversationSyncEngineReceiptRelayTests: XCTestCase {
         engine.realtimeMessagePersistor = { await relayed.append($0) }
         await engine.startSocketRelay()
         receipts.connected()
-        receipts.readInFull(threadId, epoch: receipts.epoch())
+        receipts.readInFull(threadId, since: receipts.departure(of: threadId))
         return SUT(engine: engine, socket: socket, cache: cache, receipts: receipts, relayed: relayed)
     }
 
@@ -56,9 +56,11 @@ final class ConversationSyncEngineReceiptRelayTests: XCTestCase {
                       createdAt: Date(timeIntervalSince1970: seconds), deliveryStatus: .sent, isMe: true)
     }
 
-    private func read(_ messageId: String, by reader: String, members: Int = 1) -> ReadStatusUpdateEvent {
+    private func read(
+        _ messageId: String, by reader: String, members: Int = 1, type: String = "read"
+    ) -> ReadStatusUpdateEvent {
         ReadStatusUpdateEvent(
-            conversationId: threadId, participantId: "p-\(reader)", userId: reader, type: "read", updatedAt: Date(),
+            conversationId: threadId, participantId: "p-\(reader)", userId: reader, type: type, updatedAt: Date(),
             summary: ReadStatusSummary(totalMembers: members, deliveredCount: members, readCount: members, messageId: messageId)
         )
     }
@@ -115,5 +117,54 @@ final class ConversationSyncEngineReceiptRelayTests: XCTestCase {
         let both = await waitUntil { await sut.relayed.mutations.count == 2 }
         XCTAssertTrue(both)
         XCTAssertTrue(sut.receipts.mayRevalidateConditionally(threadId))
+        XCTAssertTrue(sut.receipts.receiptsMovedSinceFullRead(of: threadId), "la prochaine ouverture annonce la capacité")
+    }
+
+    /// La page est partie, l'accusé du pair arrive avant qu'elle se grave : elle ne vaut pas une lecture entière.
+    func test_readStatusUpdated_whileAPageIsOnItsWay_makesTheNextReadStrict() async throws {
+        let sut = try await makeSUT()
+        let asked = sut.receipts.departure(of: threadId)
+
+        sut.socket.readStatusUpdated.send(read("m1", by: "u-peer"))
+
+        let received = await waitUntil { await !sut.relayed.mutations.isEmpty }
+        XCTAssertTrue(received)
+        sut.receipts.readInFull(threadId, since: asked)
+        XCTAssertFalse(sut.receipts.mayRevalidateConditionally(threadId))
+    }
+
+    /// La passerelle rejoue mes réceptions à chaque entrée dans la salle : l'ouverture qui les provoque reste comptée. Un
+    /// second événement, d'un pair d'un autre fil, borne l'attente.
+    func test_readStatusUpdated_myOwnReplayedReception_leavesTheReadInFull() async throws {
+        let sut = try await makeSUT()
+        let asked = sut.receipts.departure(of: threadId)
+
+        sut.socket.readStatusUpdated.send(read("theirs", by: "u-me", type: "received"))
+        sut.socket.readStatusUpdated.send(ReadStatusUpdateEvent(
+            conversationId: "c-other", participantId: "p", userId: "u-peer", type: "read", updatedAt: Date(),
+            summary: ReadStatusSummary(totalMembers: 1, deliveredCount: 1, readCount: 1, messageId: "other")
+        ))
+
+        let settled = await waitUntil { await !sut.relayed.mutations.isEmpty }
+        XCTAssertTrue(settled)
+        sut.receipts.readInFull(threadId, since: asked)
+        XCTAssertTrue(sut.receipts.mayRevalidateConditionally(threadId))
+        XCTAssertFalse(sut.receipts.receiptsMovedSinceFullRead(of: threadId))
+    }
+
+    /// Le pair répond puis lit : le dernier message est le sien, que personne n'a lu. Les miens l'ont été.
+    func test_readStatusUpdated_latestMessageIsThePeers_stillRereadsMine() async throws {
+        let sut = try await makeSUT()
+        let theirs = MeeshyMessage(id: "t1", conversationId: threadId, senderId: "u-peer", content: "t1",
+                                   createdAt: Date(timeIntervalSince1970: 2), deliveryStatus: .sent, isMe: false)
+        try await sut.cache.messages.save([mine("m1", at: 1), theirs], for: threadId)
+
+        sut.socket.readStatusUpdated.send(ReadStatusUpdateEvent(
+            conversationId: threadId, participantId: "p-u-peer", userId: "u-peer", type: "read", updatedAt: Date(),
+            summary: ReadStatusSummary(totalMembers: 1, deliveredCount: 0, readCount: 0, messageId: "t1")
+        ))
+
+        let strict = await waitUntil { !sut.receipts.mayRevalidateConditionally(threadId) }
+        XCTAssertTrue(strict)
     }
 }

@@ -191,6 +191,21 @@ final class ReadStatusReceiptTests: XCTestCase {
         XCTAssertTrue(ReadStatusReceipt.leavesOlderBehind(summary(delivered: 2, read: 0, of: "theirs"), in: messages))
     }
 
+    /// Dans un groupe, le résumé d'un message du pair ne dit pas QUI l'a lu : une seule lecture peut être la mienne. Celui
+    /// qui vient d'acquitter, lui, a lu ou reçu les miens.
+    func test_leavesOlderBehind_theOneWhoAcknowledges_countsOnMyOlderMessages() {
+        let one = summary(delivered: 1, read: 1, of: "theirs")
+        let unread = [own("mine", at: 1), theirs("theirs", at: 2)]
+        let delivered = [counted(own("mine", at: 1), delivered: 1, read: 0), theirs("theirs", at: 2)]
+        let read = [counted(own("mine", at: 1), delivered: 1, read: 1), theirs("theirs", at: 2)]
+
+        XCTAssertFalse(ReadStatusReceipt.leavesOlderBehind(one, by: nil, in: unread), "ma propre lecture ne dit rien des miens")
+        XCTAssertTrue(ReadStatusReceipt.leavesOlderBehind(one, by: .received, in: unread))
+        XCTAssertFalse(ReadStatusReceipt.leavesOlderBehind(one, by: .received, in: delivered))
+        XCTAssertTrue(ReadStatusReceipt.leavesOlderBehind(one, by: .read, in: delivered))
+        XCTAssertFalse(ReadStatusReceipt.leavesOlderBehind(one, by: .read, in: read))
+    }
+
     func test_leavesOlderBehind_nothingToCompare_isNoGap() {
         let sending = own("sending", at: 1, status: .sending)
         let read = summary(delivered: 1, read: 1, of: "m2", members: 1)

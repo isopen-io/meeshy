@@ -147,6 +147,58 @@ final class ConversationHistoryLoaderTests: XCTestCase {
         XCTAssertFalse(receipts.mayRevalidateConditionally(conversationId))
     }
 
+    /// La page se grave AVANT d'être jugée : un accusé arrivé pendant l'écriture a pu être effacé par elle, le fil se relit.
+    func test_refreshLatest_aReceiptArrivesWhileThePageIsWritten_leavesTheThreadToBeReadInFull() async throws {
+        let service = MockMessageService()
+        service.listResult = .success(response(ids: ids(3)))
+        let receipts = LiveReceiptsContinuity()
+        receipts.connected()
+        let queue = try DatabaseQueue()
+        try MessageDatabaseMigrations.runAll(on: queue)
+        let threadId = conversationId
+        queue.add(transactionObserver: ActOnCommit { receipts.heard(in: threadId, fromMe: false) }, extent: .databaseLifetime)
+        let loader = ConversationHistoryLoader(
+            conversationId: threadId, messageService: service,
+            persistence: MessagePersistenceActor(dbWriter: queue), liveReceipts: receipts
+        )
+
+        _ = await loader.refreshLatest(warmCache: true, readerPrism: [])
+
+        XCTAssertFalse(receipts.mayRevalidateConditionally(conversationId))
+    }
+
+    /// Une base qui n'a pas pris la page ne tient aucun de ses accusés : un 304 n'y répondrait de rien.
+    func test_refreshLatest_pageNotWritten_leavesTheThreadToBeReadInFull() async throws {
+        let service = MockMessageService()
+        service.listResult = .success(response(ids: ids(3)))
+        let receipts = LiveReceiptsContinuity()
+        receipts.connected()
+        let withoutTables = try DatabaseQueue()
+        let loader = ConversationHistoryLoader(
+            conversationId: conversationId, messageService: service,
+            persistence: MessagePersistenceActor(dbWriter: withoutTables), liveReceipts: receipts
+        )
+
+        _ = await loader.refreshLatest(warmCache: true, readerPrism: [])
+
+        XCTAssertFalse(receipts.mayRevalidateConditionally(conversationId))
+    }
+
+    /// Le fil oublié n'a plus aucune coche à garder : rouvert, il se lit en entier.
+    func test_forgetConversation_leavesTheThreadToBeReadInFull() async throws {
+        let service = MockMessageService()
+        service.listResult = .success(response(ids: ids(3)))
+        let receipts = LiveReceiptsContinuity()
+        receipts.connected()
+        let loader = try makeLoader(service: service, liveReceipts: receipts)
+        _ = await loader.refreshLatest(warmCache: true, readerPrism: [])
+        XCTAssertTrue(receipts.mayRevalidateConditionally(conversationId))
+
+        await loader.forgetConversation()
+
+        XCTAssertFalse(receipts.mayRevalidateConditionally(conversationId))
+    }
+
     private func sent(_ id: String, content: String, reads: Int, status: MeeshyMessage.DeliveryStatus) -> MeeshyMessage {
         MeeshyMessage(id: id, conversationId: conversationId, senderId: "me", content: content,
                       createdAt: Date(timeIntervalSince1970: 1_000), deliveryStatus: status, isMe: true,
@@ -476,4 +528,18 @@ final class ConversationHistoryLoaderTests: XCTestCase {
         let held = try await watermark(in: persistence)
         XCTAssertNil(held)
     }
+}
+
+/// Joue une action à chaque écriture validée par la base.
+private final class ActOnCommit: TransactionObserver, Sendable {
+    private let act: @Sendable () -> Void
+
+    init(_ act: @escaping @Sendable () -> Void) {
+        self.act = act
+    }
+
+    func observes(eventsOfKind eventKind: DatabaseEventKind) -> Bool { true }
+    func databaseDidChange(with event: DatabaseEvent) {}
+    func databaseDidCommit(_ db: Database) { act() }
+    func databaseDidRollback(_ db: Database) {}
 }
