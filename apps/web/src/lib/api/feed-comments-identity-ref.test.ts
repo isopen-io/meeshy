@@ -6,6 +6,7 @@ import * as usersEndpoints from '@meeshy/shared/api/endpoints/users';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 import { IDENTITY_REF_SURFACE_CAPABILITIES, withIdentityVersion } from '@meeshy/shared/utils/person-identity';
 
+import { decodeNotifications } from '@/lib/notifications/record';
 import { UNRESOLVED_IDENTITIES, type IdentityRefPort } from '@/lib/people/identity-ref-read';
 import { observedPeople } from '@/lib/people/identity-refs';
 import { bindKnownPeople } from '@/lib/people/known-people-binding';
@@ -80,6 +81,18 @@ const postRow = (n: number, author: Account, more: object = {}) => ({
   postMentions: [],
   ...more,
 });
+
+/** Une notification telle que la passerelle la garde : son acteur est figé à l'envoi (`NotificationFormatter`). */
+const LIKED_BY_ADA = {
+  id: 'n1',
+  type: 'post_like',
+  title: 'Ada Lovelace',
+  content: 'a aimé votre publication',
+  actor: { id: ADA.id, username: ADA.username, displayName: ADA.displayName, avatar: ADA.avatar },
+  context: { postId: 'p20' },
+  metadata: {},
+  state: { isRead: false, readAt: null, createdAt: at(1) },
+};
 
 const original = (author: Account) => ({ id: 'p0', type: 'POST', content: 'à l’origine', createdAt: at(0), visibility: 'PUBLIC', moderationHiddenAt: null, deletedAt: null, author: authorOf(author), media: [] });
 
@@ -370,6 +383,40 @@ describe('au fil des relectures', () => {
     await comeBack();
     await comeBack();
     expect(app.sent().slice(4)).toEqual([announced(HOME), announced(HOME)]);
+  });
+
+  /* Ces noms-là partent sans version, et datent : une citation gardée sous la tête relue, l'instantané qu'une notification a pris à son envoi. */
+  const DATED: readonly { readonly name: string; readonly rows: readonly object[]; readonly notifies: boolean }[] = [
+    { name: 'citée par une publication gardée', rows: [postRow(10, BOB, { postMentions: [{ display: 'INLINE', mentionedUser: { id: ADA.id, username: ADA.username, displayName: ADA.displayName, avatar: ADA.avatar } }] })], notifies: false },
+    { name: 'nommée par une ancienne notification', rows: [postRow(10, BOB)], notifies: true },
+  ];
+
+  DATED.forEach(({ name, rows, notifies }) => {
+    test(`${name} sous son ancien nom, une personne est demandée une fois, jamais à chaque retour`, async () => {
+      const app = gatewayApp({ known: PEOPLE });
+      app.state.page = (_key, query) => (query.get('cursor') === null ? { rows: [postRow(20, ADA)], nextCursor: 'suite' } : { rows });
+      const client = openApp(app);
+      const observer = new InfiniteQueryObserver(client, feedInfiniteOptions(app.deps) as never);
+      stops.push(observer.subscribe(() => undefined));
+      await turn();
+      await observer.fetchNextPage();
+      await turn();
+
+      const renamed = { ...ADA, displayName: 'Ada King' };
+      app.state.accounts = [renamed];
+      app.state.page = () => ({ rows: [postRow(30, renamed), postRow(20, renamed)], nextCursor: 'suite' });
+      const seen = app.sent().length;
+      const comeBack = async () => {
+        await client.invalidateQueries({ queryKey: FEED_QUERY_KEY });
+        if (notifies) await client.fetchQuery({ queryKey: ['notifications'], staleTime: 0, queryFn: async () => decodeNotifications([LIKED_BY_ADA]) });
+        await turn();
+      };
+      await comeBack();
+      await comeBack();
+      await comeBack();
+      expect(app.sent().slice(seen)).toEqual([announced(HOME), LOOKUP, announced(HOME), announced(HOME)]);
+      expect(app.store.person(ADA.id)).toMatchObject({ displayName: 'Ada King', ring: RING });
+    });
   });
 
   test('ce qui a changé dans les stories arrive réduit, se complète, et les stories retirées s’en vont', async () => {

@@ -15,9 +15,10 @@ import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor'
  *   connaissait** : une charge qui ne sélectionne pas une colonne ne l'efface
  *   pas. Si elle change l'identité, la version connue est oubliée : la
  *   prochaine personne réduite la redemandera.
- * - **Ce que dit un auteur de message cède à une identité connue** (#26651) : une
- *   page ancienne du fil, gardée par l'appareil, porte l'identité d'alors. Elle
- *   ne nomme que qui n'a pas encore de version ici.
+ * - **Ce qui date cède à une identité connue** (#26651) : une page ancienne
+ *   gardée par l'appareil, une citation, une notification portent l'identité
+ *   d'alors. Elles ne nomment que qui n'a pas encore de version ici
+ *   (`identity-refs.ts` dit lesquelles).
  * - Jamais une fiche : ni relation, ni présence, ni rôle.
  */
 export const DEFAULT_CAPACITY = 4000;

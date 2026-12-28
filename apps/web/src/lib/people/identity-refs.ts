@@ -50,7 +50,11 @@ const MAX_NODES = 40_000;
  * gardée porte de même celui d'une lecture passée, sous la tête relue
  * (`head-reread.ts`) : dans une liste il cède aussi, et c'est la page fraîche
  * qui apprend (`authored-identity-refs.ts`). Une publication lue seule vient
- * d'être servie : son auteur fait foi.
+ * d'être servie : son auteur fait foi. Les personnes qu'une publication CITE
+ * (`mentions`) suivent son auteur.
+ *
+ * L'ACTEUR D'UNE NOTIFICATION est figé à l'envoi : il cède toujours, sinon
+ * chaque ouverture ferait oublier qui a changé de nom ou de photo depuis.
  */
 const isParticipant = (record: Loose): boolean => {
   const id = text(record['id']);
@@ -58,8 +62,8 @@ const isParticipant = (record: Loose): boolean => {
   return id !== null && account !== null && id !== account;
 };
 
-/** Ce que l'objet qui porte une personne dit d'elle : son contour, et si elle est (ou vient d')un auteur qui cède. */
-type Carrier = { readonly ring?: ServedProfileDecorItem | null; readonly author?: boolean };
+/** Ce que l'objet qui porte une personne dit d'elle : son contour, et si ce qu'il en dit cède à l'identité déjà connue. */
+type Carrier = { readonly ring?: ServedProfileDecorItem | null; readonly yields?: boolean };
 
 const NO_CARRIER: Carrier = {};
 
@@ -78,7 +82,7 @@ function personOf(record: Loose, carrier: Carrier): ObservedPerson | null {
     ...('avatar' in record ? { avatar: text(record['avatar']) } : {}),
     ...(ring !== undefined && (ring !== null || complete) ? { ring } : complete ? { ring: null } : {}),
     ...(complete ? { identityVersion } : {}),
-    ...(carrier.author === true ? { yields: true as const } : {}),
+    ...(carrier.yields === true ? { yields: true as const } : {}),
   };
 }
 
@@ -89,16 +93,17 @@ export function observedPeople(value: unknown): readonly ObservedPerson[] {
     if (depth > MAX_DEPTH || budget <= 0) return;
     budget -= 1;
     if (Array.isArray(node)) {
-      node.forEach((child) => visit(child, depth + 1, NO_CARRIER, true));
+      node.forEach((child) => visit(child, depth + 1, carrier, true));
       return;
     }
     if (!isRecord(node)) return;
     const person = personOf(node, carrier);
     if (person !== null) found.push(person);
     const carrierOf = (key: string, child: unknown): Carrier => {
-      if (key === 'user') return { ...(isRecord(child) && 'profileDecor' in node ? { ring: ringOf(node) } : {}), author: person?.yields === true };
-      if (key === 'author') return { author: listed };
-      return key === 'sender' ? { author: isRecord(child) && isParticipant(child) } : NO_CARRIER;
+      if (key === 'user') return { ...(isRecord(child) && 'profileDecor' in node ? { ring: ringOf(node) } : {}), yields: person?.yields === true };
+      if (key === 'author' || key === 'mentions') return { yields: listed };
+      if (key === 'actor') return { yields: true };
+      return key === 'sender' ? { yields: isRecord(child) && isParticipant(child) } : NO_CARRIER;
     };
     Object.entries(node).forEach(([key, child]) => {
       if (typeof child === 'object' && child !== null) visit(child, depth + 1, carrierOf(key, child), listed);
