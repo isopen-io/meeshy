@@ -65,6 +65,8 @@ class PostDetailViewModel: ObservableObject {
     let offlineQueue: OfflineQueueing
     private let openSources: DetailOpenSourceProviding
     private let audience: any AudienceEventsRecording
+    private let reads: any PublicationReadsProviding
+    private let cache = CacheCoordinator.shared
     /// Les posts dont l'ouverture est déjà comptée par CETTE instance (#10483) :
     /// le `.task` du détail se relance au retour d'un écran poussé.
     private var countedOpenPostIds: Set<String> = []
@@ -83,8 +85,10 @@ class PostDetailViewModel: ObservableObject {
         offlineQueue: OfflineQueueing = OfflineQueue.shared,
         socialSocket: any SocialSocketProviding = SocialSocketManager.shared,
         openSources: DetailOpenSourceProviding = DetailOpenSources.shared,
-        audience: any AudienceEventsRecording = AudienceEventsQueue.shared
+        audience: any AudienceEventsRecording = AudienceEventsQueue.shared,
+        reads: any PublicationReadsProviding = PublicationReads.shared
     ) {
+        self.reads = reads
         self.openSources = openSources
         self.audience = audience
         self.postService = postService
@@ -172,19 +176,17 @@ class PostDetailViewModel: ObservableObject {
         // `ConversationViewModel.loadMessages` draining NSEPendingMessageConsumer).
         await NSEPendingPostConsumer.shared.consumeAll()
         ContentOpenTrace.postStage("nseDrained")
-        let cacheResult = await CacheCoordinator.shared.feed.load(for: postId)
+        let cacheResult = await cache.feed.load(for: postId)
         ContentOpenTrace.postStage("cache=\(Self.traceLabel(cacheResult))")
         // Une publication encore dans la file (#14929) n'existe pas côté
         // serveur : sa carte optimiste est servie par l'hôte, et un GET sur son
         // cmid ne rendrait qu'une absence.
         let mayAskServer = !ClientMutationId.isValid(postId)
         switch cacheResult {
-        case .fresh(let cached, _):
+        case .fresh(let cached, _), .stale(let cached, _):
             post = cached.first
-            return
-        case .stale(let cached, _):
-            post = cached.first
-            guard mayAskServer else { return }
+            // La copie se peint tout de suite ; seule une lecture récente que rien n'a pu démentir dispense de relire (#26655).
+            guard mayAskServer, post == nil || !reads.isFresh(postId) else { return }
             await refreshPost(postId)
         case .expired, .empty:
             guard mayAskServer else { return }
@@ -240,12 +242,14 @@ class PostDetailViewModel: ObservableObject {
 
     private func refreshPost(_ postId: String) async {
         defer { isLoading = false }
+        let reading = reads.begin(postId)
         do {
             let apiPost = try await postService.getPost(postId: postId)
             ContentOpenTrace.postStage("network")
             let feedPost = apiPost.toFeedPost(preferredLanguages: preferredLanguages)
             post = feedPost
-            await bestEffort("postDetailViewModel.feed.savePost", category: .cache) { try await CacheCoordinator.shared.feed.save([feedPost], for: postId) }
+            await bestEffort("postDetailViewModel.feed.savePost", category: .cache) { [cache] in try await cache.feed.save([feedPost], for: postId) }
+            reads.settle(reading, served: apiPost)
 
             // Persist to GRDB
             if let persistence = feedPersistence, let record = PostRecord(from: apiPost) {

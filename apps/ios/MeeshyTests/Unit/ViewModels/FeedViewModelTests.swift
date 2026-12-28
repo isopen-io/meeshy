@@ -1388,13 +1388,14 @@ final class FeedViewModelTests: XCTestCase {
         sut.unsubscribeFromSocketEvents()
     }
 
-    func test_unsubscribeFromSocketEvents_callsUnsubscribeFeed() {
+    /// #26655 — la salle du fil reste tenue : une publication retirée ou modifiée se dit quel que soit l'écran.
+    func test_unsubscribeFromSocketEvents_keepsTheFeedRoom() {
         let (sut, _, socket, _) = makeSUT()
 
         sut.subscribeToSocketEvents()
         sut.unsubscribeFromSocketEvents()
 
-        XCTAssertEqual(socket.unsubscribeFeedCallCount, 1)
+        XCTAssertEqual(socket.unsubscribeFeedCallCount, 0)
     }
 
     func test_subscribeToSocketEvents_calledTwice_doesNotDoubleSubscribe() {
