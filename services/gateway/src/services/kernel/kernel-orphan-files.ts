@@ -16,8 +16,8 @@ import type { KernelPrisma } from './kernel-writes';
 const logger = enhancedLogger.child({ module: 'KernelOrphanFiles' });
 
 /**
- * Un ajout tient sa ligne tant qu'il dure, et vit un jour tout au plus sans elle. Une semaine couvre aussi une base remise
- * à la veille : les éléments ajoutés depuis restent là, le temps de s'en apercevoir.
+ * Un ajout en cours a sa ligne, et ne dure pas plus d'un jour : la grâce ne sert que si la base se trompe. Une semaine couvre
+ * une base remise à la veille, où les éléments ajoutés depuis n'ont plus de ligne : le temps de s'en apercevoir.
  */
 export const KERNEL_ORPHAN_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Ce qu'un passage parcourt de dossiers et de fichiers ; le suivant reprend là. */

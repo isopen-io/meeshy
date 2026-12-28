@@ -11,6 +11,7 @@ import { KernelSweepJob } from '../../../jobs/kernel-sweep';
 import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
 import { eraseKernelEpoch, interruptedErasures } from '../kernel-erase';
 import { KERNEL_ORPHAN_GRACE_MS, sweepOrphanKernelFiles } from '../kernel-orphan-files';
+import type { KernelShelf } from '../kernel-shelves';
 import { ME, itemBody, kernelWorld } from './kernel-deposit-world';
 import { bucketWorld, diskWorld } from './kernel-stored-world';
 
@@ -123,6 +124,32 @@ describeWithMongod('les fichiers du Kernel que plus rien ne nomme, sur un MongoD
     for (const id of [coded, deposited, waiting, kept]) expect(await w.disk.has(w.file(id))).toBe(true);
     expect((await w.withCode('POST', `/kernel/items/${coded}/commit`)).data).toMatchObject({ state: 'COMMITTED' });
     expect((await w.commit(deposited, depositToken)).data).toMatchObject({ state: 'DEPOSITED' });
+  });
+
+  it('un ajout qui commence pendant le passage n’est pas touché', async () => {
+    const w = await world();
+    await w.add();
+    const gone = await w.orphan();
+    const during: string[] = [];
+    const shelf: KernelShelf = {
+      ...w.disk.shelf,
+      async *itemsAfter(after) { during.push(await w.add()); yield* w.disk.shelf.itemsAfter(after); during.push(await w.add()); },
+      remove: async (key) => { during.push(await w.add()); await w.disk.shelf.remove(key); },
+    };
+    const { report } = await sweepOrphanKernelFiles(w.prisma as never, shelf, { now: MUCH_LATER, apply: true });
+    expect(report).toMatchObject({ named: 2, orphans: 1, erased: 1, stopped: null });
+    expect(await w.disk.has(w.file(gone))).toBe(false);
+    expect(during).toHaveLength(3);
+    for (const id of during) expect(await w.disk.has(w.file(id))).toBe(true);
+  });
+
+  it('deux passerelles qui balaient ensemble rendent la même place, sans rien prendre d’autre', async () => {
+    const w = await world();
+    const kept = [await w.add(), await w.add()];
+    const gone = await w.orphan();
+    for (const { report } of await Promise.all([w.sweep(), w.sweep()])) expect(report).toMatchObject({ named: 2, failed: 0, stopped: null });
+    expect(await w.disk.has(w.file(gone))).toBe(false);
+    for (const id of kept) expect(await w.disk.has(w.file(id))).toBe(true);
   });
 
   it('un fichier plus jeune que la grâce attend, même si rien ne le nomme', async () => {
