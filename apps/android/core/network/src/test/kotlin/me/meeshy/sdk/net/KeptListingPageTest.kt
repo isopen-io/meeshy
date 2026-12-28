@@ -21,10 +21,10 @@ import java.util.concurrent.atomic.AtomicInteger
 class KeptListingPageTest {
 
     /**
-     * `sendListingPage` : l'identifiant, neuf à chaque lecture, voyage au corps et en en-tête, et le validateur se calcule sans
-     * lui. [namesInHeader] à faux, la passerelle de production : pas d'en-tête, et l'identifiant est haché avec le corps.
+     * `sendListingPage` : l'identifiant, neuf à chaque lecture, voyage au corps et dans l'en-tête [header], et le validateur se
+     * calcule sans lui. La passerelle de production ne pose pas l'en-tête et hache l'identifiant avec le corps.
      */
-    private class Gateway(private val namesInHeader: Boolean) : Dispatcher() {
+    private class Gateway(private val header: (id: String) -> String?) : Dispatcher() {
         val statuses = CopyOnWriteArrayList<Int>()
         val validators = CopyOnWriteArrayList<String?>()
         private val readings = AtomicInteger()
@@ -34,21 +34,22 @@ class KeptListingPageTest {
 
         override fun dispatch(request: RecordedRequest): MockResponse {
             val id = "fr_lecture-${readings.incrementAndGet()}"
-            val hashed = if (namesInHeader) content else content + id
+            val named = header(id)
+            val hashed = if (named.isNullOrEmpty()) content + id else content
             val etag = "\"${hashed.hashCode()}\""
             val validator = request.getHeader("If-None-Match")
             val answer = if (validator == etag) MockResponse().setResponseCode(304) else json(page(content, id))
             validators += validator
             statuses += answer.status.split(' ')[1].toInt()
             return answer.setHeader("ETag", etag).setHeader("Cache-Control", "private, no-cache")
-                .apply { if (namesInHeader) setHeader("X-Feed-Request-Id", id) }
+                .apply { named?.let { setHeader("X-Feed-Request-Id", it) } }
         }
 
         private fun json(body: String): MockResponse = MockResponse().setHeader("Content-Type", "application/json; charset=utf-8").setBody(body)
     }
 
-    private fun reading(namesInHeader: Boolean = true, block: suspend (gateway: Gateway, store: InMemoryTokenStore, api: MeeshyApi) -> Unit) {
-        val gateway = Gateway(namesInHeader)
+    private fun reading(header: (id: String) -> String? = { it }, block: suspend (gateway: Gateway, store: InMemoryTokenStore, api: MeeshyApi) -> Unit) {
+        val gateway = Gateway(header)
         val server = MockWebServer().apply { dispatcher = gateway; start() }
         try {
             val store = InMemoryTokenStore(jwt = sessionToken("u1"), sessionToken = "s-1", userId = "u1")
@@ -79,13 +80,7 @@ class KeptListingPageTest {
 
     @Test
     fun `nearby, a community and a next page follow the same rule`() {
-        val listings: List<suspend (MeeshyApi) -> ApiResponse<List<ApiPost>>> = listOf(
-            { it.posts.getNearby(lat = 48.8, lng = 2.3, radiusKm = 10.0, limit = 20) },
-            { it.posts.getCommunityFeed(communityId = "65f0c0ffee65f0c0ffee65f1", limit = 20) },
-            { it.posts.getByHashtag("paris", cursor = "20", limit = 20) },
-        )
-
-        listings.forEach { listing ->
+        LISTINGS.forEach { listing ->
             reading { gateway, _, api ->
                 val pages = List(2) { listing(api) }
 
@@ -107,12 +102,20 @@ class KeptListingPageTest {
     }
 
     @Test
-    fun `a listing whose identifier is hashed with it is read in full and never kept`() = reading(namesInHeader = false) { gateway, _, api ->
-        val pages = List(2) { api.posts.getByHashtag("paris") }
+    fun `a listing whose identifier is hashed with it is read in full and never kept`() {
+        val unnamed: List<(id: String) -> String?> = listOf({ null }, { "" })
 
-        assertThat(gateway.validators).containsExactly(null, null)
-        assertThat(gateway.statuses).containsExactly(200, 200)
-        assertThat(pages.map { it.read() }).containsExactly("fr_lecture-1" to "Bonjour #paris", "fr_lecture-2" to "Bonjour #paris").inOrder()
+        unnamed.forEach { header ->
+            LISTINGS.forEach { listing ->
+                reading(header) { gateway, _, api ->
+                    val pages = List(2) { listing(api) }
+
+                    assertThat(gateway.validators).containsExactly(null, null)
+                    assertThat(gateway.statuses).containsExactly(200, 200)
+                    assertThat(pages.map { it.read() }).containsExactly("fr_lecture-1" to "Bonjour #paris", "fr_lecture-2" to "Bonjour #paris").inOrder()
+                }
+            }
+        }
     }
 
     @Test
@@ -128,6 +131,14 @@ class KeptListingPageTest {
     }
 
     private companion object {
+        /** Les trois écrans dont la passerelle nomme les pages, et une page suivante. */
+        val LISTINGS: List<suspend (MeeshyApi) -> ApiResponse<List<ApiPost>>> = listOf(
+            { it.posts.getByHashtag("paris", limit = 20) },
+            { it.posts.getByHashtag("paris", cursor = "20", limit = 20) },
+            { it.posts.getNearby(lat = 48.8, lng = 2.3, radiusKm = 10.0, limit = 20) },
+            { it.posts.getCommunityFeed(communityId = "65f0c0ffee65f0c0ffee65f1", limit = 20) },
+        )
+
         /** `GET /posts/hashtag/:tag` telle que `sendListingPage` la sert : chaque élément avec sa source de classement. */
         fun page(content: String, id: String): String =
             """{"success":true,"data":[{"id":"65f0c0ffee65f0c0ffee65f0","type":"POST","visibility":"PUBLIC","content":"$content",""" +

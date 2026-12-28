@@ -72,7 +72,7 @@ internal class KeptReadInterceptor(private val memory: KeptReadMemory) : Interce
         val key = keyOf(request)
         val known = memory.lookup(reader, key)
         val answer = chain.proceed(if (known == null) request else request.newBuilder().header("If-None-Match", known.etag).build())
-        val pageId = answer.header(PAGE_ID)
+        val pageId = answer.header(PAGE_ID)?.ifEmpty { null }
         if (known != null && answer.code == NOT_MODIFIED) {
             answer.close()
             return answer.newBuilder().code(OK).message("OK").body(known.bodyNamed(pageId).toResponseBody(known.type)).build()
