@@ -88,6 +88,34 @@ final class ConversationLockGateTests: XCTestCase {
         XCTAssertEqual(router.pendingLockedOpening?.conversation.id, lockedId)
     }
 
+    // MARK: - Rangé dans le Kernel (#26777)
+
+    /// Notification, recherche, widget : un chat du Kernel ne se demande pas son propre code, on mène au Kernel.
+    func test_navigateToConversation_conversationKeptInTheKernel_leadsToTheKernel_notToItsOwnCode() {
+        let gate = StubConversationLockGate(locked: [lockedId], inKernel: [lockedId])
+        var shown = 0
+        let router = Router(surfaces: PresentedSurfaceRegistry(), locks: gate, showsKernelChats: { shown += 1 })
+
+        router.navigateToConversation(makeConversation(id: lockedId))
+
+        XCTAssertEqual(shown, 1)
+        XCTAssertNil(openedConversationId(router))
+        XCTAssertNil(router.pendingLockedOpening, "la feuille du code du chat ne se pose pas sous le Kernel")
+    }
+
+    /// Ouvert depuis le Kernel, il porte son laissez-passer : il s'ouvre, et une seule fois.
+    func test_navigateToConversation_admittedByTheKernel_opens() {
+        let gate = StubConversationLockGate(locked: [lockedId], inKernel: [lockedId])
+        gate.grant(lockedId)
+        var shown = 0
+        let router = Router(surfaces: PresentedSurfaceRegistry(), locks: gate, showsKernelChats: { shown += 1 })
+
+        router.navigateToConversation(makeConversation(id: lockedId))
+
+        XCTAssertEqual(openedConversationId(router), lockedId)
+        XCTAssertEqual(shown, 0)
+    }
+
     /// iPad deux colonnes : la route n'atteint jamais la colonne de détail.
     func test_push_lockedConversationOnTablet_neverReachesTheDetailColumn() {
         let (router, _) = makeRouter(locked: [lockedId])
@@ -285,11 +313,15 @@ final class StubConversationLockGate: ConversationLockGating {
     nonisolated deinit {}
 
     private let locked: Set<String>
+    private let inKernel: Set<String>
     private var passes: Set<String> = []
 
-    init(locked: Set<String>) {
+    init(locked: Set<String>, inKernel: Set<String> = []) {
         self.locked = locked
+        self.inKernel = inKernel
     }
+
+    func opensThroughKernel(_ conversationId: String) -> Bool { inKernel.contains(conversationId) }
 
     func grant(_ conversationId: String) {
         passes.insert(conversationId)

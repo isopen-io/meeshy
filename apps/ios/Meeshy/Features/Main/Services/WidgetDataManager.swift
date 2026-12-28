@@ -174,6 +174,9 @@ final class WidgetDataManager: NotificationWidgetSink {
     /// ne sort ni son dernier message sur l'écran d'accueil, ni en clair dans
     /// le cliché que lit l'extension de notification. Seam de test.
     private let contentLocksProvider: @MainActor () -> Set<String>
+    /// #26777 — un chat rangé dans le Kernel ne sort pas du tout de l'app : ni son nom sur l'écran d'accueil, ni sa ligne
+    /// parmi les destinataires du partage. Le cliché de l'extension de notification le garde : il y lit son verrou.
+    private let kernelChatsProvider: @MainActor () -> Set<String>
     private var contentLockObservation: AnyCancellable?
 
     private let encoder: JSONEncoder = {
@@ -235,9 +238,11 @@ final class WidgetDataManager: NotificationWidgetSink {
         contentLocks: @escaping @MainActor () -> Set<String> = {
             ConversationLockManager.shared.contentLockedConversationIds
         },
+        kernelChats: @escaping @MainActor () -> Set<String> = { ConversationLockManager.shared.kernelConversationIds },
         contentLockChanges: NotificationCenter = .default
     ) {
         self.contentLocksProvider = contentLocks
+        self.kernelChatsProvider = kernelChats
         self.preferredContentLanguagesProvider = preferredContentLanguages
         self.presenceStateProvider = presenceState
         self.shareDirectoryOwner = shareDirectoryOwner
@@ -364,7 +369,9 @@ final class WidgetDataManager: NotificationWidgetSink {
     func publishConversations(_ conversations: [MeeshyConversation]) {
         lastPublishedConversations = conversations
         let lockedIds = contentLocksProvider()
-        let widgetConversations = conversations
+        let kernelIds = kernelChatsProvider()
+        let shareable = conversations.filter { !kernelIds.contains($0.id) }
+        let widgetConversations = shareable
             .sorted { ($0.userState.isPinned ? 0 : 1, $0.lastMessageAt) < ($1.userState.isPinned ? 0 : 1, $1.lastMessageAt) }
             .reversed()
             // 50 et non 10 : l'extension de partage lit cette MÊME clé pour
@@ -401,10 +408,10 @@ final class WidgetDataManager: NotificationWidgetSink {
         // sans requête serveur. La résolution du nom de catégorie UTILISATEUR
         // est async (acteur `UserCategoryStore`) ; le publish keyé attend donc
         // un Task, le store array du widget reste synchrone ci-dessus.
-        Task { [conversations] in
+        Task { [conversations, shareable] in
             let userCategoryNamesById = await Self.resolveUserCategoryNames()
             self.publishConversationSnapshots(conversations, categoryNamesById: userCategoryNamesById)
-            await self.publishShareDirectory(conversations)
+            await self.publishShareDirectory(shareable)
         }
     }
 

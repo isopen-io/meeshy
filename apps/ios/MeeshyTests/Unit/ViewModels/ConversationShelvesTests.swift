@@ -1,0 +1,239 @@
+import MeeshySDK
+import UIKit
+import XCTest
+@testable import Meeshy
+
+/// Tirer la liste montre, un tirage après l'autre, les archives, les chats protégés, puis ceux du Kernel (#26776, #26777).
+/// Un chat protégé ne paraît nulle part ailleurs dans la liste.
+@MainActor
+final class ConversationShelvesTests: XCTestCase {
+
+    private let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private final class Clock {
+        var now: Date
+        init(_ now: Date) { self.now = now }
+    }
+
+    private final class Locks {
+        var protected: Set<String> = []
+        var inKernel: Set<String> = []
+    }
+
+    private func makeModel(protected: Set<String> = [], inKernel: Set<String> = [], offersKernel: Bool = true)
+        -> (sut: ConversationShelfModel, locks: Locks, clock: Clock, center: NotificationCenter) {
+        let locks = Locks(), clock = Clock(start), center = NotificationCenter()
+        locks.protected = protected
+        locks.inKernel = inKernel
+        let sut = ConversationShelfModel(protectedIds: { locks.protected }, kernelIds: { locks.inKernel }, offersKernel: { offersKernel },
+                                         now: { clock.now }, center: center)
+        return (sut, locks, clock, center)
+    }
+
+    private func makeConversation(_ id: String, unread: Int = 0, isActive: Bool = true, isArchived: Bool = false) -> Conversation {
+        Conversation(id: id, identifier: id, type: .group, title: id, isActive: isActive, unreadCount: unread, isArchivedByUser: isArchived)
+    }
+
+    private func shown(_ reveal: ConversationPullReveal) -> [ConversationShelf] { ConversationShelf.allCases.filter(reveal.shows) }
+
+    private func eventually(_ condition: () -> Bool) async throws {
+        for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    // MARK: - Les tirages
+
+    func test_pulled_threeInARow_revealOneMoreEachTime_andOnlyTheFirstRefreshes() {
+        var sut = ConversationPullReveal()
+
+        let refreshes = (0..<3).map { sut.pulled(at: start.addingTimeInterval(Double($0) * 5), depth: 3) }
+
+        XCTAssertEqual(refreshes, [true, false, false])
+        XCTAssertEqual(shown(sut), [.archives, .protected, .kernel])
+    }
+
+    func test_pulled_secondInARow_stopsAtTheProtectedChats() {
+        var sut = ConversationPullReveal()
+        _ = sut.pulled(at: start, depth: 3)
+        _ = sut.pulled(at: start, depth: 3)
+
+        XCTAssertEqual(shown(sut), [.archives, .protected])
+    }
+
+    /// Tout est montré : tirer encore sert de nouveau à actualiser.
+    func test_pulled_pastTheLastEntry_refreshes_andKeepsEverythingShown() {
+        var sut = ConversationPullReveal()
+        for _ in 0..<2 { _ = sut.pulled(at: start, depth: 2) }
+
+        XCTAssertTrue(sut.pulled(at: start, depth: 2))
+        XCTAssertEqual(shown(sut), [.archives, .protected])
+    }
+
+    func test_pulled_tooLateAfterTheLastOne_startsOver() {
+        var sut = ConversationPullReveal()
+        for _ in 0..<2 { _ = sut.pulled(at: start, depth: 3) }
+
+        XCTAssertTrue(sut.pulled(at: start.addingTimeInterval(ConversationPullReveal.patience + 1), depth: 3))
+        XCTAssertEqual(shown(sut), [.archives])
+    }
+
+    func test_pulled_afterReadingFurtherDown_startsOver() {
+        var sut = ConversationPullReveal()
+        for _ in 0..<2 { _ = sut.pulled(at: start, depth: 3) }
+        sut.scrolled(to: ConversationPullReveal.departure - 1)
+
+        XCTAssertTrue(sut.pulled(at: start, depth: 3))
+        XCTAssertEqual(shown(sut), [.archives])
+    }
+
+    /// Le rebond d'un tirage bouge la liste de quelques points : la suite tient.
+    func test_scrolled_theBounceOfAPull_keepsTheSequence() {
+        var sut = ConversationPullReveal()
+        _ = sut.pulled(at: start, depth: 3)
+        [80, 0, -20, 0].forEach { sut.scrolled(to: $0) }
+
+        XCTAssertFalse(sut.pulled(at: start, depth: 3))
+        XCTAssertEqual(shown(sut), [.archives, .protected])
+    }
+
+    // MARK: - L'état
+
+    func test_notePull_withoutAKernel_stopsAtTheProtectedChats() {
+        let (sut, _, _, _) = makeModel(offersKernel: false)
+        for _ in 0..<4 { _ = sut.notePull() }
+
+        XCTAssertEqual(shown(sut.reveal), [.archives, .protected])
+    }
+
+    /// Actualiser les chats protégés que l'on lit ne les referme pas.
+    func test_notePull_whileReadingTheProtectedChats_refreshes_andKeepsThemOpen() {
+        let (sut, _, clock, _) = makeModel(protected: ["a"])
+        for _ in 0..<2 { _ = sut.notePull() }
+        sut.showProtected(true)
+        clock.now = start.addingTimeInterval(600)
+
+        XCTAssertTrue(sut.notePull())
+        XCTAssertTrue(sut.scope.showsProtected)
+        XCTAssertTrue(sut.reveal.shows(.protected), "l'entrée par laquelle on en sort reste à l'écran")
+    }
+
+    /// Protéger un chat le retire de la liste sans attendre un rechargement ; le sortir du Kernel le rend aux protégés.
+    func test_aLockThatChanges_movesTheChatAtOnce() async throws {
+        let (sut, locks, _, center) = makeModel()
+        XCTAssertTrue(sut.scope.admits("a"))
+
+        locks.protected = ["a"]
+        center.post(name: .conversationContentLocksDidChange, object: nil)
+        try await eventually { !sut.scope.admits("a") }
+        XCTAssertFalse(sut.scope.admits("a"))
+
+        sut.showProtected(true)
+        XCTAssertTrue(sut.scope.admits("a"))
+
+        (locks.protected, locks.inKernel) = ([], ["a"])
+        center.post(name: .conversationContentLocksDidChange, object: nil)
+        try await eventually { !sut.scope.admits("a") }
+        XCTAssertFalse(sut.scope.admits("a"), "rangé dans le Kernel, il quitte aussi les chats protégés")
+    }
+
+    /// Le téléphone tendu à quelqu'un, l'app rouverte : rien de ce qui était rangé n'est resté à l'écran.
+    func test_leavingTheApp_putsEverythingAway() async throws {
+        let (sut, _, _, center) = makeModel(protected: ["a"])
+        for _ in 0..<3 { _ = sut.notePull() }
+        sut.showProtected(true)
+
+        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        try await eventually { !sut.scope.showsProtected }
+
+        XCTAssertFalse(sut.scope.showsProtected)
+        XCTAssertEqual(shown(sut.reveal), [])
+    }
+
+    // MARK: - Ce que la liste montre
+
+    private func listed(_ conversations: [Conversation], filters: Set<ConversationFilter> = ConversationFilterComposition.neutral,
+                        search: String = "", scope: ConversationListScope) -> [String] {
+        ConversationListViewModel.filterConversations(conversations, searchText: search, filters: filters, scope: scope).map(\.id)
+    }
+
+    func test_filterConversations_putAwayChats_areInNoOrdinaryList_searchAndArchivesIncluded() {
+        let all = [makeConversation("libre"), makeConversation("code"), makeConversation("coffre"),
+                   makeConversation("code-archive", isArchived: true), makeConversation("archive", isArchived: true)]
+        let scope = ConversationListScope(protected: ["code", "code-archive"], inKernel: ["coffre"])
+
+        XCTAssertEqual(listed(all, scope: scope), ["libre"])
+        XCTAssertEqual(listed(all, search: "co", scope: scope), [])
+        XCTAssertEqual(listed(all, filters: [.archived], scope: scope), ["archive"])
+    }
+
+    func test_filterConversations_protectedChatsOpen_showsThemAll_andNeverTheKernelOnes() {
+        let all = [makeConversation("libre"), makeConversation("code", unread: 2), makeConversation("coffre"),
+                   makeConversation("code-archive", isArchived: true), makeConversation("code-ferme", isActive: false)]
+        let scope = ConversationListScope(protected: ["code", "code-archive", "code-ferme"], inKernel: ["coffre"], showsProtected: true)
+
+        XCTAssertEqual(listed(all, scope: scope), ["code", "code-archive", "code-ferme"])
+        XCTAssertEqual(listed(all, filters: [.unread], scope: scope), ["code"])
+    }
+
+    func test_emptied_namesTheOpenEntry_onlyWhenNoOtherFilterEmptiesTheList() {
+        let protected = ConversationListScope(showsProtected: true), ordinary = ConversationListScope()
+
+        XCTAssertEqual(ConversationShelf.emptied(protected, filters: ConversationFilterComposition.neutral), .protected)
+        XCTAssertEqual(ConversationShelf.emptied(ordinary, filters: [.archived]), .archives)
+        XCTAssertNil(ConversationShelf.emptied(ordinary, filters: [.archived, .unread]))
+        XCTAssertNil(ConversationShelf.emptied(protected, filters: [.unread]))
+        XCTAssertNil(ConversationShelf.emptied(ordinary, filters: ConversationFilterComposition.neutral))
+    }
+
+    // MARK: - Ce que disent les entrées
+
+    func test_line_archives_countsTheOrdinaryOnes_neverAPutAwayChat() {
+        let all = [makeConversation("a", isArchived: true), makeConversation("code", isArchived: true), makeConversation("b")]
+        let line = ConversationShelfLine.of(.archives, conversations: all, scope: ConversationListScope(protected: ["code"]), isOpen: false)
+
+        XCTAssertEqual(line.badge, 1)
+        XCTAssertNil(line.subtitle)
+    }
+
+    func test_line_protected_saysWhatWaits_orHowToProtectAChat() {
+        let all = [makeConversation("code", unread: 3), makeConversation("libre", unread: 9)]
+
+        let waiting = ConversationShelfLine.of(.protected, conversations: all, scope: ConversationListScope(protected: ["code"]), isOpen: false)
+        let none = ConversationShelfLine.of(.protected, conversations: all, scope: ConversationListScope(), isOpen: false)
+
+        XCTAssertEqual(waiting.badge, 3)
+        XCTAssertNil(none.badge)
+        XCTAssertEqual(none.subtitle, ConversationShelfCopy.howToProtect)
+    }
+
+    func test_line_open_saysHowToGoBack() {
+        let scope = ConversationListScope(protected: ["code"], showsProtected: true)
+
+        XCTAssertEqual(ConversationShelfLine.of(.protected, conversations: [makeConversation("code")], scope: scope, isOpen: true).subtitle,
+                       ConversationShelfCopy.back)
+    }
+
+    /// Le Kernel ne dit pas combien il garde : son contenu ne se devine pas avant son code.
+    func test_line_kernel_neverSaysWhatItHolds() {
+        let scope = ConversationListScope(inKernel: ["coffre"])
+
+        let line = ConversationShelfLine.of(.kernel, conversations: [makeConversation("coffre", unread: 4)], scope: scope, isOpen: false)
+
+        XCTAssertNil(line.badge)
+        XCTAssertEqual(line.subtitle, ConversationShelfCopy.kernelCode)
+    }
+
+    // MARK: - Le montage
+
+    /// Les entrées sont entre les filtres et la première conversation (World), et la liste n'observe pas leur état : elle
+    /// se redessinerait pendant un tirage, ce qui annulerait l'actualisation en cours (#23313).
+    func test_theList_mountsTheEntriesAboveItsFirstRow_andNeverObservesThem() throws {
+        let list = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView.swift"))
+        let chips = try XCTUnwrap(list.range(of: "ConversationListFilterChipRow("))
+        let entries = try XCTUnwrap(list.range(of: "ConversationShelfEntries("))
+        let rows = try XCTUnwrap(list.range(of: "if let emptyBranch = currentEmptyBranch"))
+
+        XCTAssertTrue(chips.lowerBound < entries.lowerBound && entries.lowerBound < rows.lowerBound)
+        XCTAssertTrue(list.contains("guard conversationViewModel.shelves.notePull() else { return }"))
+        XCTAssertFalse(list.contains("var shelves"), "la liste ne tient pas l'état des entrées : le view model le tient, elles l'observent")
+    }
+}

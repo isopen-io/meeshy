@@ -10,7 +10,7 @@ struct ConversationLockSheet: View {
         case lockConversation         // Menu: vérifier master 6ch → entrer 4ch → confirmer 4ch
         case unlockConversation       // Menu: entrer 4ch → removeLock
         case openConversation         // Tap: entrer 4ch → onSuccess()
-        case unlockAll                // Settings: vérifier master 6ch → removeAllLocks
+        case unlockAll                // Settings: vérifier master 6ch → removeLocksOutsideKernel
         case enableBiometricUnlock    // Settings: vérifier master 6ch → enableBiometricUnlock
     }
 
@@ -422,7 +422,7 @@ struct ConversationLockSheet: View {
 
         case .unlockAll:
             if let message = masterPinRefusal() { return shakeAndReset(message) }
-            lockManager.removeAllLocks()
+            lockManager.removeLocksOutsideKernel()
             HapticFeedback.success()
             onSuccess()
             dismiss()

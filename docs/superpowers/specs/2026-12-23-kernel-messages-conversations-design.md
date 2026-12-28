@@ -177,6 +177,12 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 
 **Le geste.** `PUT` idempotent, coffre ouvert, en ligne seulement. L'app refuse tant qu'un message est en attente d'envoi. La confirmation dit : ce que Meeshy voit encore (D4), que la conversation disparaît du web et des versions anciennes, et ce que ferait la destruction du Kernel (D6).
 
+**Étape du 2026-12-28 (directive du porteur, #26776, #26777), en attendant le marqueur.** « La mise de chat dans le Kernel se fait lorsqu'on a protégé un chat » : le geste se fait donc en deux temps, et cette étape remplace les points 1 et 5 de la règle ci-dessus.
+- « Verrouiller » garde son code local. Le chat quitte la liste ordinaire et vit derrière l'entrée « Chats protégés », montrée par un second tirage de la liste. Un balayage vers la droite y offre « Kernel ».
+- Le rangement est **local à l'iPhone** : la liste des chats rangés est au trousseau, le serveur n'apprend rien, le web et les autres appareils montrent encore le chat. L'app dit « dans le Kernel de cet appareil ».
+- Un chat rangé garde son code local, ne paraît ni dans la liste, ni dans le widget, ni dans l'extension de partage, et ne s'ouvre que depuis la puce « Chats » du Kernel ouvert. Kernel absent ou détruit : il redevient un chat protégé, avec son code.
+- Le marqueur serveur (D3, #26057) reste la cible ; il reprendra ces chats par la proposition du point 3.
+
 **Une conversation E2EE attend le lot 5.** Ses messages arrivent quand le Kernel est verrouillé, et la copie déchiffrée de l'appareil peut être la seule [supposé] : il faut pouvoir la sceller sans code (#25158). D'ici là, « Verrouiller » y garde le code local.
 
 ### D4. Dire la vérité

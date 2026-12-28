@@ -15,7 +15,7 @@ struct SecurityConversationLockSection: View {
 
     var body: some View {
         let hasMasterPIN = lockManager.masterPinConfigured
-        let lockedCount = lockManager.contentLockedConversationIds.count
+        let lockedCount = lockManager.protectedConversationIds.count
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             SettingsSectionHeader(title: String(localized: "settings.security.locked_conversations", defaultValue: "Conversations verrouillées", bundle: .main), icon: "lock.shield.fill", color: lockColor)
             SettingsSentence(text: String(localized: "settings.security.locked_conversations.summary", defaultValue: "Verrouillez des conversations derrière un code PIN principal.", bundle: .main))

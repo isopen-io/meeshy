@@ -615,7 +615,7 @@ final class WidgetDataManagerTests: XCTestCase {
         var ids: Set<String> = []
     }
 
-    private func makeLockSUT(locked: LockedIds) throws -> (WidgetDataManager, UserDefaults) {
+    private func makeLockSUT(locked: LockedIds, inKernel: LockedIds = LockedIds()) throws -> (WidgetDataManager, UserDefaults) {
         let suite = "group.test.meeshy.widgetlock.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
@@ -625,7 +625,8 @@ final class WidgetDataManagerTests: XCTestCase {
             preferredContentLanguages: { _ in ["fr"] },
             shareDirectoryOwner: { "000000000000000000000u01" },
             shareDirectoryPeople: { _ in [] },
-            contentLocks: { locked.ids }
+            contentLocks: { locked.ids },
+            kernelChats: { inKernel.ids }
         )
         return (sut, defaults)
     }
@@ -646,6 +647,18 @@ final class WidgetDataManagerTests: XCTestCase {
         sut.publishConversations([makeSecretConversation()])
 
         XCTAssertEqual(try publishedPreviews(from: defaults), [ConversationLockedPreviewLine.label])
+    }
+
+    /// Rangé dans le Kernel (#26777), le chat quitte l'écran d'accueil et la feuille de partage : même son nom n'en sort plus.
+    func test_publishConversations_chatKeptInTheKernel_isNotPublishedAtAll() throws {
+        let locked = LockedIds(), inKernel = LockedIds()
+        locked.ids = ["conv-1"]
+        inKernel.ids = ["conv-1"]
+        let (sut, defaults) = try makeLockSUT(locked: locked, inKernel: inKernel)
+
+        sut.publishConversations([makeSecretConversation()])
+
+        XCTAssertEqual(try publishedPreviews(from: defaults), [])
     }
 
     /// L'extension de notification lit le verrou dans ce cliché : sans lui, la

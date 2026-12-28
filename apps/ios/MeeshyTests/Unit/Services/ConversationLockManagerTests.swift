@@ -947,8 +947,8 @@ final class ConversationLockManagerTests: XCTestCase {
                       "fermer la feuille de la porte abandonne l'ouverture retenue")
     }
 
-    /// Garde de SOURCE : les Réglages comptent le jeu de verrous (liste, et
-    /// codes du trousseau tant qu'elle est inconnue) et ne proposent de
+    /// Garde de SOURCE : les Réglages comptent les chats que « Déverrouiller tout »
+    /// ouvre, donc jamais ceux du Kernel (#26777), et ne proposent de
     /// supprimer le PIN maître que sur la décision du gestionnaire.
     func test_theSecuritySettings_countTheContentLockSet_andAskBeforeOfferingRemoval() throws {
         let code = AppSourceGuard.stripComments(try [
@@ -956,7 +956,7 @@ final class ConversationLockManagerTests: XCTestCase {
             "Meeshy/Features/Settings/Views/SecurityConversationLockSection.swift",
         ].map { try AppSourceGuard.unit($0) }.joined(separator: "\n"))
 
-        XCTAssertTrue(code.contains("lockManager.contentLockedConversationIds.count"))
+        XCTAssertTrue(code.contains("lockManager.protectedConversationIds.count"))
         XCTAssertTrue(code.contains("lockManager.offersMasterPinRemoval"))
         XCTAssertFalse(code.contains("lockManager.lockedConversationIds"))
         XCTAssertFalse(code.contains("lockedCount == 0"))

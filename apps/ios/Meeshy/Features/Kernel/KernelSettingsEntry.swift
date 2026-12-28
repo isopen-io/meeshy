@@ -116,12 +116,16 @@ final class KernelOpenPresenter {
         inlineHosts.add(inlineHost)
     }
 
-    func open() {
+    /// `chip` : ce que le Kernel ouvert montre d'abord. Un panneau d'ajout choisit des pièces, il ne montre pas les chats
+    /// rangés : eux s'ouvrent toujours en feuille (#26777).
+    func open(on chip: KernelHomeChip = .home) {
         let inline = inlineHosts.allObjects.compactMap { $0 as? any KernelInlineHost }.first { $0.isOnScreen }
-        if let inline { return inline.openKernel() }
+        if let inline, chip != .chats { return inline.openKernel() }
         guard let presentsSheet else {
             let exit = KernelScreenCloser()
-            return open(closedBy: exit) { KernelHostedScenePhase { KernelSettingsSheet(onClose: { exit.close() }) } }
+            return open(closedBy: exit) {
+                KernelHostedScenePhase { KernelSettingsSheet(onClose: { exit.close() }) }.environment(\.kernelOpensOn, chip)
+            }
         }
         presentsSheet()
     }

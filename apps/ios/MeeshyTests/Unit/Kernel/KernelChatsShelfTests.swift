@@ -1,0 +1,109 @@
+import MeeshySDK
+import XCTest
+@testable import Meeshy
+
+/// La puce « Chats » du Kernel et l'action qui y range un chat protégé (#26777).
+@MainActor
+final class KernelChatsShelfTests: XCTestCase {
+
+    private func makeConversation(_ id: String, minutesAgo: Double) -> MeeshyConversation {
+        MeeshyConversation(id: id, identifier: id, type: .group, title: id,
+                           lastMessageAt: Date(timeIntervalSince1970: 1_800_000_000 - minutesAgo * 60))
+    }
+
+    // MARK: - Les lignes
+
+    func test_known_listsOnlyTheKeptChats_mostRecentFirst() async {
+        let cached = [makeConversation("vieux", minutesAgo: 60), makeConversation("ailleurs", minutesAgo: 1), makeConversation("neuf", minutesAgo: 5)]
+        let sut = KernelChatsLister(cached: { cached }, fetch: { _ in nil })
+
+        let rows = await sut.known(["vieux", "neuf"])
+
+        XCTAssertEqual(rows.map(\.id), ["neuf", "vieux"])
+        XCTAssertTrue(rows.allSatisfy { $0.conversation != nil })
+    }
+
+    /// Un chat que l'appareil n'a plus en cache se demande au serveur ; les autres ne se redemandent pas.
+    func test_completed_asksTheServerForWhatTheCacheMisses() async {
+        let cached = [makeConversation("neuf", minutesAgo: 5)], missing = makeConversation("absent", minutesAgo: 1)
+        var asked: [String] = []
+        let sut = KernelChatsLister(cached: { cached }, fetch: { id in asked.append(id); return missing })
+
+        let rows = await sut.completed(await sut.known(["neuf", "absent"]))
+
+        XCTAssertEqual(asked, ["absent"])
+        XCTAssertEqual(rows.map(\.id), ["absent", "neuf"])
+        XCTAssertNotNil(rows.first?.conversation)
+    }
+
+    /// Hors ligne, il reste une ligne, et on peut encore l'en sortir : un chat rangé ne se perd pas en silence.
+    func test_completed_whenTheServerDoesNotAnswer_keepsALineForTheChat() async {
+        let sut = KernelChatsLister(cached: { [] }, fetch: { _ in nil })
+
+        let rows = await sut.completed(await sut.known(["absent"]))
+
+        XCTAssertEqual(rows.map(\.id), ["absent"])
+        XCTAssertNil(rows.first?.conversation)
+    }
+
+    // MARK: - Un Kernel qui n'existe plus rend ses chats
+
+    func test_isGone_onlyWhenTheKernelDoesNotExist_neverOnADoubt() {
+        XCTAssertTrue(KernelChatsShelf.isGone(.intro))
+        XCTAssertTrue(KernelChatsShelf.isGone(.destroyed(at: nil, cause: .unknown)))
+        for phase in [KernelPhase.loading, .unavailable, .open, .failed("panne")] {
+            XCTAssertFalse(KernelChatsShelf.isGone(phase), "\(phase)")
+        }
+    }
+
+    // MARK: - Ranger
+
+    private func makeMove(_ state: @escaping @MainActor () async throws -> KernelStatus, moves: Bool = true)
+        -> (sut: ConversationKernelMove, moved: () -> [String]) {
+        var moved: [String] = []
+        let sut = ConversationKernelMove(status: state, move: { id in moved.append(id); return moves })
+        return (sut, { moved })
+    }
+
+    private func status(_ json: String) throws -> KernelStatus {
+        try MeeshyCoders.decoder(.api).decode(KernelStatus.self, from: Data(json.utf8))
+    }
+
+    func test_run_withAKernel_movesTheChat() async throws {
+        let active = try KernelVaultModelTests.status(failures: 0, before: 3)
+        let (sut, moved) = makeMove({ active })
+
+        let outcome = await sut.run("c1")
+
+        XCTAssertEqual(outcome, .moved)
+        XCTAssertEqual(moved(), ["c1"])
+    }
+
+    /// Sans Kernel, le chat reste où il est : on ne l'enferme pas dans un coffre qui n'existe pas.
+    func test_run_withoutAKernel_movesNothing_andAsksForOne() async throws {
+        let none = try status(#"{"state":"NONE","supportedFolders":["KEPT"]}"#)
+        let (sut, moved) = makeMove({ none })
+
+        let outcome = await sut.run("c1")
+
+        XCTAssertEqual(outcome, .needsKernel)
+        XCTAssertEqual(moved(), [])
+    }
+
+    func test_run_whenTheServerDoesNotAnswer_movesNothing_andSaysSo() async {
+        let (sut, moved) = makeMove({ throw URLError(.notConnectedToInternet) })
+
+        let outcome = await sut.run("c1")
+
+        XCTAssertEqual(outcome, .failed)
+        XCTAssertEqual(moved(), [])
+    }
+
+    func test_run_whenTheDeviceRefusesToWriteIt_saysSo() async throws {
+        let active = try KernelVaultModelTests.status(failures: 0, before: 3)
+
+        let outcome = await makeMove({ active }, moves: false).sut.run("c1")
+
+        XCTAssertEqual(outcome, .failed)
+    }
+}

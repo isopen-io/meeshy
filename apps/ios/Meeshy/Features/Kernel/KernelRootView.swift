@@ -37,6 +37,10 @@ struct KernelRootView: View {
             .sheet(isPresented: $destroying) { KernelDestroyConfirmView(model: model) }
             .modifier(KernelPrivacyShield())
             .environment(\.kernelHoldsKept, model.servesMessages)
+            // Sans Kernel, ce qu'il rangeait serait introuvable : les chats redeviennent protégés, avec leur code (#26777).
+            .adaptiveOnChange(of: KernelChatsShelf.isGone(model.phase), initial: true) { _, gone in
+                if gone { ConversationLockManager.shared.releaseKernelConversations() }
+            }
     }
 
     @ViewBuilder private var content: some View {

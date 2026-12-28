@@ -223,6 +223,9 @@ final class Router: ObservableObject {
     /// Le verrou PIN des conversations, interrogé à la porte (#11386).
     private let locks: ConversationLockGating
 
+    /// Mène aux chats rangés dans le Kernel, derrière son code (#26777).
+    private let showsKernelChats: @MainActor () -> Void
+
     /// L'ouverture retenue par le verrou, que la racine présente avec la
     /// feuille du PIN (`ConversationLockGateLayer`). `nil` : aucune.
     @Published private(set) var pendingLockedOpening: LockedConversationOpening?
@@ -235,10 +238,12 @@ final class Router: ObservableObject {
     init(refusesProfiles: Bool = false,
          surfaces: PresentedSurfaceRegistryProviding = PresentedSurfaceRegistry.shared,
          locks: ConversationLockGating = ConversationLockManager.shared,
+         showsKernelChats: @escaping @MainActor () -> Void = { KernelOpenPresenter.shared.open(on: .chats) },
          surfaceHandoff: Duration = .milliseconds(400)) {
         self.refusesProfiles = refusesProfiles
         self.surfaces = surfaces
         self.locks = locks
+        self.showsKernelChats = showsKernelChats
         self.surfaceHandoff = surfaceHandoff
     }
 
@@ -698,12 +703,16 @@ final class Router: ObservableObject {
     /// Une conversation déjà dans la pile, ou déjà à l'écran (`alreadyShowing`,
     /// la colonne de détail de l'iPad), a déjà passé la porte : un saut vers
     /// elle ne redemande rien. Sinon le verrou répond ; retenue, l'ouverture
-    /// attend le PIN dans `pendingLockedOpening`.
+    /// attend le PIN dans `pendingLockedOpening`. Rangée dans le Kernel, elle ne
+    /// s'ouvre que de là : on y mène, et l'ouverture demandée s'abandonne (#26777).
     func admitConversation(_ conversation: Conversation,
                            alreadyShowing: Bool = false,
                            then open: @escaping @MainActor () -> Void) {
         guard alreadyShowing || isStacked(conversation.id) || locks.admitsOpening(conversation.id) else {
             pendingLockedOpening = LockedConversationOpening(conversation: conversation, open: open)
+            guard locks.opensThroughKernel(conversation.id) else { return }
+            abandonLockedOpening()
+            showsKernelChats()
             return
         }
         open()

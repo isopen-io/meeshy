@@ -119,6 +119,8 @@ class ConversationListViewModel: ObservableObject {
     /// Aperçu d'appui long — publié par `ConversationListPreviewLoader`, que seule la
     /// sous-vue feuille de l'aperçu observe : la liste le tient sans s'y abonner.
     let previewLoader: ConversationListPreviewLoader
+    /// Archives, chats protégés, Kernel (#26776) : tenu ici, observé par leurs seules entrées.
+    let shelves = ConversationShelfModel()
     var previewMessages: [String: [Message]] { previewLoader.messages }
     /// Écriture du cache disque de la liste : voir `ConversationListPersister`.
     private let persister = ConversationListPersister()
@@ -534,16 +536,14 @@ class ConversationListViewModel: ObservableObject {
 
     // MARK: - Background Processing
     private func setupBackgroundProcessing() {
-        // Single unified pipeline: conversations, search, filter, or categories change
-        // → filter + group in one pass → single @Published update (groupedConversations).
-        // Eliminates the old 3-broadcast chain ($conversations → $filteredConversations → $groupedConversations).
-        Publishers.CombineLatest4($conversations, searchTextModel.$text, Publishers.CombineLatest($selectedFilters, $activeTagFilter), $userCategories)
+        // Un seul passage, filtrer puis grouper, et une seule publication (groupedConversations).
+        Publishers.CombineLatest4($conversations, searchTextModel.$text, Publishers.CombineLatest3($selectedFilters, $activeTagFilter, shelves.$scope), $userCategories)
             .debounce(for: .milliseconds(16), scheduler: DispatchQueue.main)
             .sink { [weak self] (convs, text, filters, categories) in
                 guard let self else { return }
-                let (filter, tag) = filters
+                let (filter, tag, scope) = filters
                 let corpusCount = convs.count
-                let filtered = Self.filterConversations(convs, searchText: text, filters: filter, tag: tag)
+                let filtered = Self.filterConversations(convs, searchText: text, filters: filter, tag: tag, scope: scope)
                 self.filteredConversations = filtered
                 let drafts = self.draftSummaries
                 self.groupingTask?.cancel()
@@ -562,15 +562,15 @@ class ConversationListViewModel: ObservableObject {
 
     // MARK: - Static Processing Methods (thread-safe)
 
-    /// Filtre les conversations selon le texte de recherche et le filtre sélectionné
-    /// - Peut s'exécuter sur n'importe quel thread (pas d'accès à self)
+    /// Ce que la liste montre. Sans accès à `self` : n'importe quel fil d'exécution.
     nonisolated static func filterConversations(
         _ conversations: [Conversation],
         searchText: String,
         filters: Set<ConversationFilter>,
-        tag: String? = nil
+        tag: String? = nil,
+        scope: ConversationListScope = ConversationListScope()
     ) -> [Conversation] {
-        conversations.filter { ConversationFilterComposition.admits($0, filters: filters, tag: tag, searchText: searchText) }
+        conversations.filter { ConversationFilterComposition.admits($0, filters: filters, tag: tag, searchText: searchText, scope: scope) }
     }
 
     // MARK: - Sync Engine Observation

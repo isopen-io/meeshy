@@ -121,7 +121,8 @@ extension ConversationListView {
     var swipeActions: ConversationSwipeActions {
         ConversationSwipeActions(
             viewModel: conversationViewModel,
-            currentUser: AuthManager.shared.currentUser
+            currentUser: AuthManager.shared.currentUser,
+            offersKernel: conversationViewModel.shelves.scope.showsProtected && ConversationKernelMove.isOffered
         )
     }
     func triggerLoadMoreIfNeeded(conversation: Conversation) {
