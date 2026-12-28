@@ -2,14 +2,15 @@ import { describe, expect, test } from 'bun:test';
 import { KERNEL_LIMITS, readKernelKept, type KernelKeptMessageBody } from '@meeshy/shared/types/kernel-kept';
 
 import type { FakeKernelGateway } from '@/test-support/fake-kernel-gateway';
-import { CODE, kernelBench, secretFile } from '@/test-support/kernel-bench';
+import { CODE, kernelBench, secretFile, until } from '@/test-support/kernel-bench';
 import { kernelDepositBench, settled } from '@/test-support/kernel-deposit-bench';
 import { keptMessage } from '@/test-support/kernel-kept-bench';
 import { frozenMessage, MESSAGE_TEXT } from '@/test-support/kernel-kept-parcel';
 
 import { utf8, type Bytes } from './bytes';
+import { createKernelAdding } from './kernel-adding';
 import { openManifestText, sealManifest, sealText } from './kernel-crypto';
-import { kernelMessage, type KernelIncoming } from './kernel-incoming';
+import { isHeld, kernelMessage, type KernelIncoming } from './kernel-incoming';
 import { messageOf } from './kernel-kept-message';
 import { identified } from './kernel-lookup';
 import { decodeManifest, encodeManifest, type KernelManifest } from './kernel-manifest';
@@ -19,6 +20,7 @@ import type { KernelVault } from './kernel-vault';
 const ITEMS = '/api/v1/me/kernel/items';
 const ALREADY = { kept: true, already: true } as const;
 const KEPT = { kept: true } as const;
+const SESSION_MS = 15 * 60_000;
 
 /** Le même message, tel qu'il se lit aujourd'hui ; `body` : ce qui a changé depuis. */
 const held = (body: Partial<KernelKeptMessageBody> = {}): KernelIncoming => frozenMessage(body).incoming;
@@ -154,7 +156,7 @@ describe('un message déjà gardé ne se garde pas une seconde fois (#26055, #26
 
   /** Coupé pendant ses parts, puis gardé par un autre appareil : la reprise trouve ce jumeau. */
   async function resumed() {
-    const { vault, another: device, gateway } = await opened();
+    const { vault, another: device, gateway, advance } = await opened();
     const { incoming, refuse } = frozenMessage();
     gateway.answer(ITEMS, () => {
       const request = gateway.seen.at(-1)!;
@@ -169,7 +171,18 @@ describe('un message déjà gardé ne se garde pas une seconde fois (#26055, #26
     expect(await second.library.add(held())).toEqual(KEPT);
     const states = () => [...gateway.items.values()].map(({ state }) => state);
     expect(states()).toEqual(['PENDING', 'COMMITTED']);
-    return { vault, gateway, incoming, refuse, states };
+    /** La session du Kernel échoit pendant que la dernière part du jumeau se relit. */
+    const expireOnReread = (): void => {
+      const [twin] = [...gateway.items.values()].filter(({ state }) => state === 'COMMITTED');
+      const path = `${ITEMS}/${String(twin?.id)}/parts/0`;
+      gateway.answer(path, () => {
+        const reply = gateway.respond(gateway.seen.at(-1)!);
+        gateway.restore();
+        advance(SESSION_MS);
+        return reply;
+      });
+    };
+    return { vault, gateway, incoming, refuse, states, expireOnReread };
   }
 
   test('repris, il est déjà là : la ligne commencée s’en va', async () => {
@@ -183,6 +196,25 @@ describe('un message déjà gardé ne se garde pas une seconde fois (#26055, #26
     refuse('gone');
     expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'kept:gone' });
     expect(states()).toEqual(['COMMITTED']);
+  });
+
+  test('la session échoit pendant que le jumeau se relit : le Kernel se dit fermé, et l’élément reste entier', async () => {
+    const { vault, incoming, states, expireOnReread } = await resumed();
+    expireOnReread();
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'locked' });
+    expect([isHeld(incoming), states()]).toEqual([true, ['PENDING', 'COMMITTED']]);
+  });
+
+  test('dans la file, il se remet alors à attendre, et repart quand le Kernel se rouvre', async () => {
+    const { vault, incoming, states, expireOnReread } = await resumed();
+    const queue = createKernelAdding(() => vault, () => 'lea');
+    expireOnReread();
+    queue.add([incoming], 'lea');
+    await until('la session échue ferme le Kernel', () => !vault.mayKeep('KEPT'));
+    await until('l’élément attend de nouveau', () => queue.store.getState()[0]?.state.kind === 'waiting');
+    expect(await vault.unlock(CODE)).toEqual({ kind: 'opened' });
+    await queue.run();
+    expect([queue.endOf(incoming), queue.store.getState(), states()]).toEqual(['already', [], ['COMMITTED']]);
   });
 
   test('la ligne commencée ne part pas : il est déjà là quand même', async () => {

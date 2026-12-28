@@ -414,7 +414,8 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         if (typeof sought === 'string') return { kept: false, problem: sought };
         const { twin } = sought;
         const isFound = (): boolean => twin !== null && !doomed.includes(twin);
-        if (isFound()) await leaveBegun(incoming);
+        const left = isFound() ? await leaveBegun(incoming).catch(failed) : null;
+        if (typeof left === 'string') return { kept: false, problem: left };
         // Quitté depuis la lecture, le Kernel a pu perdre ce qu'on y a trouvé.
         if (host.epoch() !== startedAt) return { kept: false, problem: 'locked' };
         if (isFound()) {
