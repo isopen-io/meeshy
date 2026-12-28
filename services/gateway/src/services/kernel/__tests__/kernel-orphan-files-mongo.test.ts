@@ -11,6 +11,7 @@ import { KernelSweepJob } from '../../../jobs/kernel-sweep';
 import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
 import { eraseKernelEpoch, interruptedErasures } from '../kernel-erase';
 import { KERNEL_ORPHAN_GRACE_MS, sweepOrphanKernelFiles } from '../kernel-orphan-files';
+import { removeKernelFiles, retryRefusedFiles } from '../kernel-refused-files';
 import type { KernelShelf } from '../kernel-shelves';
 import { ME, itemBody, kernelWorld } from './kernel-deposit-world';
 import { bucketWorld, diskWorld } from './kernel-stored-world';
@@ -99,13 +100,24 @@ describeWithMongod('les fichiers du Kernel que plus rien ne nomme, sur un MongoD
     const w = await world();
     await w.add();
     const gone = await w.orphan();
-    expect(await w.sweep({ apply: false })).toEqual({
-      report: { applied: false, named: 1, young: 0, orphans: 1, files: 1, bytes: Buffer.byteLength('par le code'), erased: 0, failed: 0, stopped: null },
-      next: null,
-    });
+    const total = { named: 1, young: 0, orphans: 1, files: 1, bytes: Buffer.byteLength('par le code'), refused: 0, erased: 0, failed: 0 };
+    expect(await w.sweep({ apply: false })).toEqual({ report: { applied: false, stopped: null, ...total }, total, next: null });
     expect(await w.disk.has(w.file(gone))).toBe(true);
     expect((await w.sweep()).report).toMatchObject({ applied: true, orphans: 1, erased: 1, stopped: null });
     expect((await w.sweep()).report).toMatchObject({ named: 1, orphans: 0, erased: 0 });
+  });
+
+  it('un fichier que le stockage a refusé garde son suivi : compté à part, il n’est pas retenté ici', async () => {
+    const w = await world();
+    await w.add();
+    const gone = await w.orphan();
+    const refused = await w.orphan();
+    await w.stopDuring(() => removeKernelFiles(w.store, [w.file(refused)], w.prisma as never));
+    expect((await w.sweep({ apply: false })).report).toMatchObject({ named: 1, orphans: 1, files: 1, refused: 1 });
+    expect((await w.sweep()).report).toMatchObject({ orphans: 1, erased: 1, refused: 1 });
+    expect([await w.disk.has(w.file(gone)), await w.disk.has(w.file(refused))]).toEqual([false, true]);
+    expect(await retryRefusedFiles(w.store, w.prisma as never, MUCH_LATER)).toEqual({ removed: 1, refused: 0 });
+    expect(await w.disk.has(w.file(refused))).toBe(false);
   });
 
   it('un ajout en cours n’est jamais touché, quel que soit l’âge de ses fichiers, et se finit', async () => {

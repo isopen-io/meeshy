@@ -64,14 +64,16 @@ export class KernelSweepJob {
     for (const shelf of this.options.shelves?.() ?? kernelShelves(processMediaObjectStores())) await this.sweepOrphans(shelf, now);
   }
 
+  /** Une tranche ne dit rien du reste : sa ligne se donne pour partielle, et seule la dernière du tour porte un `total`. */
   private async sweepOrphans(shelf: KernelShelf, now: Date): Promise<void> {
     const apply = kernelOrphanEraseArmed();
     try {
-      const { report, next } = await sweepOrphanKernelFiles(this.prisma, shelf, { now, apply, round: this.rounds.get(shelf.name) ?? undefined });
+      const { report: { stopped }, total, next } = await sweepOrphanKernelFiles(this.prisma, shelf, { now, apply, round: this.rounds.get(shelf.name) ?? undefined });
       this.rounds.set(shelf.name, next);
-      if (report.named + report.young + report.orphans === 0) return;
-      const what = apply ? 'Kernel orphan files swept' : 'Kernel orphan files counted, nothing erased (KERNEL_ORPHAN_ERASE_ENABLED is not true)';
-      logger[report.stopped === null ? 'info' : 'warn'](what, { shelf: shelf.name, ...report });
+      if (total.named + total.young + total.orphans + total.refused === 0) return;
+      const said = next === null ? { round: 'complete', total } : { round: 'partial', soFar: total };
+      const what = `Kernel orphan files, ${said.round} count${apply ? '' : ', nothing erased (KERNEL_ORPHAN_ERASE_ENABLED is not true)'}`;
+      logger[stopped === null ? 'info' : 'warn'](what, { shelf: shelf.name, applied: apply, stopped, ...said });
     } catch (error) {
       logger.error('Kernel orphan files not read, nothing erased', undefined, { shelf: shelf.name, reason: kernelOrphanReason(error) });
     }
