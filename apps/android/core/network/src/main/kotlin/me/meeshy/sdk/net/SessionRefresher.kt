@@ -1,8 +1,12 @@
 package me.meeshy.sdk.net
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import me.meeshy.sdk.model.auth.JwtExpiry
@@ -10,6 +14,10 @@ import me.meeshy.sdk.model.auth.OwnershipVerdict
 import me.meeshy.sdk.model.auth.RequestOwnership
 import me.meeshy.sdk.model.auth.RetiredTokenRing
 import me.meeshy.sdk.model.auth.SessionOwner
+import me.meeshy.sdk.model.auth.TokenRefreshPolicy
+import me.meeshy.sdk.model.net.EndpointAuthKind
+import me.meeshy.sdk.model.net.EndpointPolicy
+import okhttp3.Request
 
 /** Le résultat d'une demande de renouvellement faite au nom d'un jeton présenté. */
 public sealed interface Renewal {
@@ -30,11 +38,14 @@ public sealed interface Renewal {
 }
 
 /**
- * Le renouvellement de session EN UN SEUL VOL. Un [Mutex] sérialise les demandes et une
- * mémoire des jetons remplacés ([RetiredTokenRing]) fait que les demandes en attente, parties
- * avec l'ancien jeton, rejouent sous le nouveau SANS rappeler `POST /auth/refresh` : cinq 401
- * simultanés = un seul renouvellement. Le jeton présenté fixe l'identité renouvelée (jamais
+ * Le renouvellement de session EN UN SEUL VOL, comme `tokenRefreshTask` (iOS) et `flight` (web) : les demandes de la même
+ * session rejoignent celui qui est parti et en partagent le verdict, abouti ou non. Une mémoire des jetons remplacés
+ * ([RetiredTokenRing]) fait qu'une demande tardive, partie avec l'ancien jeton, rejoue sous le nouveau SANS rappeler
+ * `POST /auth/refresh` : cinq 401 simultanés = un seul renouvellement. Le jeton présenté fixe l'identité renouvelée (jamais
  * « le compte du moment »).
+ *
+ * Le vol n'appartient à aucun de ceux qui l'attendent (#26657) : quitter l'écran n'interrompt que l'attente. La passerelle
+ * change la génération du jeton dès qu'elle répond, un renouvellement coupé en route perdrait le jeton neuf.
  *
  * Seul un REFUS démonte la session : une réponse qui dit non (`null`), un 401 ou un 403 `AGE_BELOW_MINIMUM`
  * ([isRefusal]). Une panne de transport, un 5xx, un proxy, un portail, un délai ou une limite rendent
@@ -50,7 +61,11 @@ public class SessionRefresher(
     private val nowEpochSeconds: () -> Double = { System.currentTimeMillis() / 1000.0 },
     private val refreshCall: suspend (sessionToken: String) -> String?,
 ) {
-    private val mutex = Mutex()
+    private val flights = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private val boarding = Any()
+    private var inFlight: Flight? = null
+
+    private class Flight(val token: String, val owner: SessionOwner, val verdict: Deferred<Renewal>)
 
     @Volatile
     private var retired = RetiredTokenRing()
@@ -60,9 +75,11 @@ public class SessionRefresher(
     @Volatile
     private var tornDown: TornDown? = null
 
+    private class Unreached(val token: String, val generation: Long, val sinceEpochSeconds: Double)
+
     /** Le jeton dont le renouvellement n'a pas abouti : son 401 dit « pas joint », jamais « session expirée ». */
     @Volatile
-    private var unreached: TornDown? = null
+    private var unreached: Unreached? = null
 
     private fun currentOwner() = SessionOwner(tokenStore.userId, transition.generation)
 
@@ -80,6 +97,28 @@ public class SessionRefresher(
     }
 
     /**
+     * Le JWT échu (marge 30 s) que [request] présenterait, à renouveler AVANT de l'envoyer (iOS : `shouldAttemptRefresh &&
+     * isTokenExpired`), ou `null` quand elle part telle quelle : elle porte déjà son identité (jeton figé), sa route n'en
+     * attend pas, le jeton est bon, ou son renouvellement vient de rester sans réponse. Une passerelle qui ne répond pas
+     * n'est pas rappelée avant CHAQUE requête ([RETRY_DELAY_SECONDS], le délai du web) ; son premier 401 prouve qu'elle
+     * répond de nouveau, et c'est lui qui redemande.
+     */
+    public fun jwtToRenewBefore(request: Request): String? {
+        val carried = RequestCredential.carriedBy(request) != null || request.header(RequestCredential.SESSION_TOKEN) != null
+        if (carried || request.routePolicy().authKind != EndpointAuthKind.BEARER) return null
+        val endpoint = EndpointPolicy.routeOf(request.url.encodedPath)
+        return tokenStore.jwt?.takeIf {
+            TokenRefreshPolicy.shouldRefreshBeforeSend(endpoint, it, nowEpochSeconds()) && !waitsToRetry(it)
+        }
+    }
+
+    private fun waitsToRetry(jwt: String): Boolean {
+        val last = unreached ?: return false
+        return last.token == jwt && last.generation == transition.generation &&
+            nowEpochSeconds() - last.sinceEpochSeconds in 0.0..<RETRY_DELAY_SECONDS
+    }
+
+    /**
      * Le refus d'une requête vise-t-il le compte actif (jwt, ou jeton d'invité), sous la
      * génération courante, hors bascule ? Un compte que CE refus vient de démonter reste
      * propriétaire de son refus : l'expiration doit encore être annoncée.
@@ -89,7 +128,7 @@ public class SessionRefresher(
         val gone = tornDown
         if (gone != null && gone.token == presentedToken && gone.generation == transition.generation) return true
         val active = tokenStore.jwt ?: tokenStore.sessionToken
-        return verdictLocked(presentedToken, active, currentOwner(), sentUnderGeneration) == OwnershipVerdict.OWNER
+        return verdictOf(presentedToken, active, currentOwner(), sentUnderGeneration) == OwnershipVerdict.OWNER
     }
 
     /**
@@ -97,7 +136,7 @@ public class SessionRefresher(
      * session à perdre — une session locale, ou celle qu'un renouvellement vient de démonter. Sans aucune, il n'y
      * a rien à expirer : la restauration d'une session sauvegardée (#14058) se fait refuser sans déconnecter.
      */
-    public fun signalsExpiry(request: okhttp3.Request): Boolean {
+    public fun signalsExpiry(request: Request): Boolean {
         val presented = RequestCredential.carriedBy(request)?.token
             ?: return !transition.isTransitioning && holdsASessionToLose()
         if (wentUnreached(presented)) return false
@@ -111,23 +150,38 @@ public class SessionRefresher(
     private fun holdsASessionToLose(): Boolean =
         tokenStore.jwt != null || tokenStore.sessionToken != null || tornDown?.generation == transition.generation
 
-    public suspend fun renew(presentedJwt: String, sentUnderGeneration: Long?): Renewal = mutex.withLock {
-        val startOwner = currentOwner()
-        val active = tokenStore.jwt
-        when (verdictLocked(presentedJwt, active, startOwner, sentUnderGeneration)) {
-            OwnershipVerdict.ABANDON -> Renewal.Abandoned
-            OwnershipVerdict.REPLAY_WITH_CURRENT -> Renewal.Renewed(requireNotNull(active))
-            OwnershipVerdict.OWNER -> renewLocked(requireNotNull(active), startOwner)
+    public suspend fun renew(presentedJwt: String, sentUnderGeneration: Long?): Renewal {
+        val flight = synchronized(boarding) {
+            val owner = currentOwner()
+            val active = tokenStore.jwt
+            when (verdictOf(presentedJwt, active, owner, sentUnderGeneration)) {
+                OwnershipVerdict.ABANDON -> return Renewal.Abandoned
+                OwnershipVerdict.REPLAY_WITH_CURRENT -> return Renewal.Renewed(requireNotNull(active))
+                OwnershipVerdict.OWNER -> joinOrTakeOff(requireNotNull(active), owner)
+            }
         }
+        return flight.verdict.await()
     }
 
-    /** Pour l'`Authenticator` d'OkHttp, qui exige une réponse bloquante. */
-    public fun renewBlocking(presentedJwt: String, sentUnderGeneration: Long?): Renewal =
-        runBlocking { renew(presentedJwt, sentUnderGeneration) }
+    /** Seule la MÊME session rejoint le vol : celui d'une session quittée s'abandonnera de lui-même. */
+    private fun joinOrTakeOff(active: String, owner: SessionOwner): Flight =
+        inFlight?.takeIf { it.token == active && it.owner == owner && !it.verdict.isCompleted }
+            ?: Flight(active, owner, flights.async(start = CoroutineStart.LAZY) { renewSession(active, owner) })
+                .also { inFlight = it }
+
+    /**
+     * Pour l'`Authenticator` et les intercepteurs d'OkHttp, qui exigent une réponse bloquante. L'attente s'arrête quand
+     * [isCanceled] : l'appel abandonné rend son créneau, le renouvellement va à son terme.
+     */
+    public fun renewBlocking(
+        presentedJwt: String,
+        sentUnderGeneration: Long?,
+        isCanceled: () -> Boolean = { false },
+    ): Renewal = awaitUnlessCanceled(isCanceled) { renew(presentedJwt, sentUnderGeneration) }
 
     public fun freshAuthTokenBlocking(): String? = runBlocking { freshAuthToken() }
 
-    private suspend fun renewLocked(active: String, startOwner: SessionOwner): Renewal {
+    private suspend fun renewSession(active: String, startOwner: SessionOwner): Renewal {
         val session = tokenStore.sessionToken ?: return tearDown(active, startOwner)
         val newJwt = try {
             refreshCall(session)
@@ -147,7 +201,7 @@ public class SessionRefresher(
 
     private fun deferred(active: String, startOwner: SessionOwner): Renewal {
         if (currentOwner() != startOwner || tokenStore.jwt != active) return Renewal.Abandoned
-        unreached = TornDown(active, startOwner.generation)
+        unreached = Unreached(active, startOwner.generation, nowEpochSeconds())
         return Renewal.Deferred
     }
 
@@ -162,6 +216,9 @@ public class SessionRefresher(
 
     public companion object {
         private const val AGE_BELOW_MINIMUM = "AGE_BELOW_MINIMUM"
+
+        /** Miroir de `RENEWAL_RETRY_DELAY_MS` (`apps/web/src/lib/api/session-renewal.ts`). */
+        private const val RETRY_DELAY_SECONDS = 30.0
 
         /**
          * La passerelle a-t-elle REFUSÉ ? Elle ne refuse un renouvellement que par un 401 (jeton invalide, session
@@ -193,7 +250,7 @@ public class SessionRefresher(
         }
     }
 
-    private fun verdictLocked(
+    private fun verdictOf(
         presented: String?,
         active: String?,
         owner: SessionOwner,

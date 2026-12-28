@@ -22,7 +22,7 @@ class ProactiveRefreshInterceptorTest {
         val refresher = SessionRefresher(store) { calls[0]++; newJwt }
         val server = MockWebServer().apply { enqueue(MockResponse().setBody("{}")); start() }
         val client = OkHttpClient.Builder()
-            .addInterceptor(ProactiveRefreshInterceptor(store, refresher))
+            .addInterceptor(ProactiveRefreshInterceptor(refresher))
             .addInterceptor(AuthInterceptor(store))
             .build()
         client.newCall(Request.Builder().url(server.url("/api/v1$path")).build()).execute().close()

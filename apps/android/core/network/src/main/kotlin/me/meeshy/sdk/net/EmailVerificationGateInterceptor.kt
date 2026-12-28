@@ -1,10 +1,5 @@
 package me.meeshy.sdk.net
 
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
@@ -16,7 +11,6 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import java.io.IOException
 
 /**
  * Le refus `EMAIL_NOT_VERIFIED` mène à la validation, PUIS l'action repart (#8365) — une fois, pour tous les
@@ -52,24 +46,8 @@ class EmailVerificationGateInterceptor(
         return chain.proceed(request)
     }
 
-    private fun <T> await(chain: Interceptor.Chain, block: suspend () -> T): T? = try {
-        runBlocking {
-            val work = async { withTimeoutOrNull(waitLimitMs) { block() } }
-            val watcher = launch {
-                while (!work.isCompleted) {
-                    if (chain.call().isCanceled()) work.cancel()
-                    delay(CANCEL_POLL_MS)
-                }
-            }
-            try {
-                work.await()
-            } finally {
-                watcher.cancel()
-            }
-        }
-    } catch (canceled: CancellationException) {
-        throw IOException("Canceled", canceled)
-    }
+    private fun <T> await(chain: Interceptor.Chain, block: suspend () -> T): T? =
+        awaitUnlessCanceled({ chain.call().isCanceled() }) { withTimeoutOrNull(waitLimitMs) { block() } }
 
     private class Refusal(val text: String?)
 
@@ -91,7 +69,6 @@ class EmailVerificationGateInterceptor(
 
     private companion object {
         const val WAIT_LIMIT_MS = 15 * 60 * 1000L
-        const val CANCEL_POLL_MS = 250L
         const val PEEK_LIMIT_BYTES = 64L * 1024L
         const val LOCAL_REFUSAL_BODY = """{"success":false,"error":"Email verification required","code":"EMAIL_NOT_VERIFIED"}"""
     }
