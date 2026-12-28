@@ -68,6 +68,20 @@ describe('le sticker de bibliothèque part avec le message (#7938)', () => {
     expect((bodies[0] as { sticker?: unknown }).sticker).toEqual(STICKER);
   });
 
+  test('un GIF part par sa référence, SEULE : ni pièce, ni texte, ni type d’image (#26642)', async () => {
+    const { impl, bodies } = capturingFetch();
+    const reference = { kind: 'provider', provider: 'klipy', media: 'gif', slug: 'happy-dance-4Xa', title: 'Happy Dance', width: 480, height: 270 } as const;
+    await performSend({
+      conversationId: 'c-a',
+      draft: { content: '', originalLanguage: 'fr', attachments: [], sticker: { ref: reference } },
+      viewerId: 'u-viewer',
+      deps: depsOf(impl),
+    });
+    expect(bodies).toHaveLength(1);
+    expect((bodies[0] as { sticker?: unknown }).sticker).toEqual({ ref: reference });
+    for (const key of ['attachmentIds', 'content', 'messageType', 'location']) expect(key in (bodies[0] as object)).toBe(false);
+  });
+
   test('sans sticker, la clé est ABSENTE du corps', async () => {
     const { impl, bodies } = capturingFetch();
     await performSend({

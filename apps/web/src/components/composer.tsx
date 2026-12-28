@@ -15,6 +15,7 @@ import { ComposerToolBand } from './composer-tool-band';
 import { ComposerReplyBand } from './composer-reply-band';
 import { confirmSendGesture } from './composer-send-rebound';
 import { MentionFieldPanel } from './mention-suggestions';
+import type { PickedGif } from './composer-gif-panel';
 import { ComposerEmojiSheet, ComposerStickerSheet } from './composer-sheets-lazy';
 import type { ComposerNotice } from './composer-tray';
 import {
@@ -628,11 +629,12 @@ export const Composer = memo(function Composer({
    * jointe, le descripteur (`{ stickerId }`, ou `{ templateId: 'mee.…' }`
    * pour Mee et Meo, #9034) dans le champ `sticker` du corps.
    */
-  /* UN GIF CHOISI PART TOUT DE SUITE (#22997), comme un sticker : une pièce jointe animée, sans texte. Il se choisit dans
-     la puce « GIF » de la feuille des stickers (#23058), qui se referme. */
-  const sendGif = (file: File) => {
+  /* UN GIF CHOISI PART TOUT DE SUITE (#22997), comme un sticker, sans texte : sa référence chez KLIPY (#26642), ou la pièce
+     jointe animée du relais. Il se choisit dans la puce « GIF » de la feuille des stickers (#23058), qui se referme. */
+  const sendGif = (picked: PickedGif) => {
     setStickerSheetOpen(false);
-    onSend({ text: '', attachments: [pendingAttachmentOf(file)], language: compose.language, protection: effective, place: null });
+    const carried = picked.kind === 'file' ? { attachments: [pendingAttachmentOf(picked.file)] } : { attachments: [], sticker: { ref: picked.reference } };
+    onSend({ text: '', ...carried, language: compose.language, protection: effective, place: null });
   };
 
   const sendSticker = ({ file, sticker }: { readonly file: File; readonly sticker: MessageSticker }) => {

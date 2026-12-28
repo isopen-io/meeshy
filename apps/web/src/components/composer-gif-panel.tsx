@@ -1,9 +1,11 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 
-import { apiDeps } from '@/lib/api/deps';
-import { GIFS_UNAVAILABLE, gifFileOf, gifsQueryKey, loadGifs, type GifItem, type GifPage } from '@/lib/api/gifs';
-import type { ApiResult } from '@/lib/api/http';
+import type { ProviderMediaRef } from '@meeshy/shared/types/sticker-ref';
+
+import { gifSource, type GifSource } from '@/lib/api/gif-source';
+import { GIFS_UNAVAILABLE, gifFileOf, gifsQueryKey, type GifItem } from '@/lib/api/gifs';
+import { KLIPY_SEARCH_PROMPT, klipyReferenceOf } from '@/lib/api/klipy';
 import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -15,18 +17,20 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
  * `docs/product/panneau-d-ajout-vue-finale.md`) : le GIF n'a ni tuile ni feuille
  * à lui, il est une puce de la feuille des stickers, qui monte ce panneau.
  *
- * Les GIF viennent du relais KLIPY de la passerelle (#22996), et l'attribution
- * que KLIPY exige est en pied de panneau. Le GIF choisi est téléchargé puis
- * rendu à l'hôte comme un fichier, qui part comme une pièce jointe animée —
- * jusqu'à ce que #23223 le fasse partir par référence, sans réhébergement.
+ * Les GIF viennent de KLIPY, appelé par le navigateur (#26642, `gif-source.ts`) ;
+ * l'invite du champ et l'attribution que KLIPY exige y sont. Le GIF choisi part
+ * par sa RÉFÉRENCE, sans copie ni réhébergement, et l'envoi se signale. Servi
+ * par le relais de la passerelle (le repli), il est téléchargé et part comme
+ * une pièce jointe animée, comme avant.
  *
  * Une passerelle sans clé répond `GIFS_UNAVAILABLE` : le panneau le dit,
  * jamais une erreur brute.
  */
 
-type LoadGifs = (params: { readonly query: string; readonly page: number; readonly signal: AbortSignal }) => Promise<ApiResult<GifPage>>;
+type LoadGifs = GifSource['page'];
 
-const defaultLoad: LoadGifs = ({ query, page, signal }) => loadGifs({ ...apiDeps, signal }, { query, page });
+/** Ce qu'un GIF choisi envoie. */
+export type PickedGif = { readonly kind: 'reference'; readonly reference: ProviderMediaRef } | { readonly kind: 'file'; readonly file: File };
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -38,13 +42,16 @@ class GifLoadError extends Error {
 
 export function GifPanel({
   onPick,
-  load = defaultLoad,
+  load = gifSource.page,
+  reportShare = gifSource.reportShare,
   fileOf = gifFileOf,
   debounceMs = SEARCH_DEBOUNCE_MS,
 }: {
-  readonly onPick: (file: File) => void;
+  readonly onPick: (picked: PickedGif) => void;
   /** TÉMOIN : la lecture d'une page de GIF. */
   readonly load?: LoadGifs;
+  /** TÉMOIN : le signalement d'envoi que KLIPY exige. */
+  readonly reportShare?: GifSource['reportShare'];
   /** TÉMOIN : le téléchargement du GIF choisi. */
   readonly fileOf?: (item: GifItem) => Promise<File | null>;
   readonly debounceMs?: number;
@@ -72,11 +79,17 @@ export function GifPanel({
     staleTime: 5 * 60 * 1000,
     retry: (count, error) => !(error instanceof GifLoadError && error.code === GIFS_UNAVAILABLE) && count < 1,
   });
-  const items = gifs.data?.pages.flatMap((page) => page.items) ?? [];
+  const items = gifs.data?.pages.flatMap((page) => page.items.map((item) => ({ item, direct: page.direct === true }))) ?? [];
   const unavailable = gifs.error instanceof GifLoadError && gifs.error.code === GIFS_UNAVAILABLE;
 
-  const pick = async (item: GifItem) => {
+  const pick = async (item: GifItem, direct: boolean) => {
     if (busy) return;
+    const reference = direct ? klipyReferenceOf(item) : null;
+    if (reference !== null) {
+      onPick({ kind: 'reference', reference });
+      reportShare(reference.slug, query);
+      return;
+    }
     setBusy(true);
     setNotice(null);
     const file = await fileOf(item);
@@ -85,7 +98,7 @@ export function GifPanel({
       setNotice(translate(language, 'composer.gif.downloadFailed'));
       return;
     }
-    onPick(file);
+    onPick({ kind: 'file', file });
   };
 
   const muted = { color: 'var(--color-ios-ink-2)' } as const;
@@ -99,7 +112,7 @@ export function GifPanel({
           value={typed}
           onInput={(event) => setTyped(event.currentTarget.value)}
           onChange={() => undefined}
-          placeholder={translate(language, 'composer.gif.search')}
+          placeholder={KLIPY_SEARCH_PROMPT}
           aria-label={translate(language, 'composer.gif.search')}
           enterKeyHint="search"
           className="min-h-11 w-full rounded-full px-4 text-body"
@@ -136,13 +149,13 @@ export function GifPanel({
       ) : (
         <>
           <ul data-gif-grid className="grid grid-cols-3">
-            {items.map((item) => (
+            {items.map(({ item, direct }) => (
               <li key={item.id}>
                 <button
                   type="button"
                   data-gif-item={item.id}
                   disabled={busy}
-                  onClick={() => void pick(item)}
+                  onClick={() => void pick(item, direct)}
                   aria-label={item.title === '' ? translate(language, 'composer.gif.untitled') : item.title}
                   className="block aspect-square w-full overflow-hidden focus-visible:outline-2 active:opacity-80 disabled:opacity-60"
                 >
