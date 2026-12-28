@@ -159,6 +159,13 @@ const remember = <T>(map: Map<string, T>, key: string, value: T): void => {
   if (map.size > MAX_REMEMBERED) map.delete(map.keys().next().value as string);
 };
 
+/** #26714 — qui devient détenteur sort des dépossédés, quel que soit le chemin. */
+const heldBy = (hold: CallHold, socketId: string): CallHold => ({
+  ...hold,
+  holder: socketId,
+  ...(hold.dispossessed ? { dispossessed: hold.dispossessed.filter((id) => id !== socketId) } : {}),
+});
+
 const mark = (set: Set<string>, key: string): void => {
   set.add(key);
   if (set.size > MAX_REMEMBERED) set.delete(set.values().next().value as string);
@@ -299,17 +306,20 @@ export function createCallDeviceHolders(
     return account !== null && !(issued !== undefined && issued > hold.claimedAt);
   };
 
-  const wasTakenFrom = (seat: Pick<CallDeviceClaim, 'callId' | 'userId' | 'socketId'>): boolean =>
-    known.get(keyOf(seat))?.hold.dispossessed?.includes(seat.socketId) === true;
+  const wasTakenFrom = (seat: Pick<CallDeviceClaim, 'callId' | 'userId' | 'socketId'>): boolean => {
+    const hold = known.get(keyOf(seat))?.hold;
+    return hold?.holder !== seat.socketId && hold?.dispossessed?.includes(seat.socketId) === true;
+  };
 
-  const handedTo = (hold: CallHold | undefined, socketId: string, from: ReadonlyArray<string>): CallHold => ({
-    holder: socketId,
-    claimedAt: hold?.claimedAt ?? now(),
-    losers: hold ? hold.losers : [],
-    dispossessed: [...new Set([...(hold?.dispossessed ?? []), ...from])].filter((id) => id !== socketId).slice(-MAX_DISPOSSESSED),
-    ...(hold?.chosen ? { chosen: hold.chosen } : {}),
-    ...(hold?.cut ? { cut: hold.cut } : {}),
-  });
+  const handedTo = (hold: CallHold | undefined, socketId: string, from: ReadonlyArray<string>): CallHold =>
+    heldBy({
+      holder: socketId,
+      claimedAt: hold?.claimedAt ?? now(),
+      losers: hold ? hold.losers : [],
+      dispossessed: [...new Set([...(hold?.dispossessed ?? []), ...from])].slice(-MAX_DISPOSSESSED),
+      ...(hold?.chosen ? { chosen: hold.chosen } : {}),
+      ...(hold?.cut ? { cut: hold.cut } : {}),
+    }, socketId);
 
   /** Un autre appareil tient l'appel dans `room`. Salle illisible : on le croit présent, rien ne se reprend sur un doute. */
   const heldElsewhere = async (claim: CallDeviceSeat, hold: CallHold, room: string): Promise<boolean> => {
@@ -365,8 +375,10 @@ export function createCallDeviceHolders(
     seat: Pick<CallDeviceClaim, 'callId' | 'userId' | 'socketId'>,
     from: ReadonlyArray<string>
   ): Promise<void> => {
-    if (from.length === 0) return;
-    await rewrite(seat, (current) => handedTo(current, seat.socketId, from));
+    // Personne à écarter : seul un dépossédé qui revient a encore la tenue à reprendre (#26714).
+    await rewrite(seat, (current) => from.length > 0 || current?.dispossessed?.includes(seat.socketId)
+      ? handedTo(current, seat.socketId, from)
+      : null);
   };
 
   const noteCut = (seat: CallDeviceReturn): Promise<void> =>
@@ -444,7 +456,7 @@ export function createCallDeviceHolders(
     if (hold) {
       if (await refuses(claim, hold, room)) return true;
       const latest = known.get(key)?.hold ?? hold;
-      if (latest.holder !== claim.socketId) keepUnwritten(key, { ...latest, holder: claim.socketId });
+      if (latest.holder !== claim.socketId) keepUnwritten(key, heldBy(latest, claim.socketId));
       return false;
     }
     if (!claimIfFree) return false;
@@ -480,7 +492,7 @@ export function createCallDeviceHolders(
   const admits = async (claim: CallDeviceClaim, stored: Stored, room: string, attempt = 1): Promise<boolean> => {
     if (await refuses(claim, stored.hold, room)) return false;
     if (stored.hold.holder === claim.socketId) return true;
-    const moved: CallHold = { ...stored.hold, holder: claim.socketId };
+    const moved = heldBy(stored.hold, claim.socketId);
     try {
       if (await replace(claim, stored.raw, moved)) return true;
     } catch (error) {
