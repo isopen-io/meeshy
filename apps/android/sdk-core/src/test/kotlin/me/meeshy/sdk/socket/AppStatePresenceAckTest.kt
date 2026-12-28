@@ -45,6 +45,15 @@ class AppStatePresenceAckTest {
             socket.fire("connect")
         }
 
+        /** Une absence assez longue pour que la socket soit retirée, puis le retour : l'état se dit d'abord sans socket. */
+        fun leaveThenComeBack() {
+            reporter.onAppStateChanged(foreground = false)
+            rig.manager.suspendForBackground()
+            reporter.onAppStateChanged(foreground = true)
+            rig.manager.resumeFromBackground()
+            connect()
+        }
+
         fun answer(emission: Int, reply: String) = socket.acks[emission].second(arrayOf(JSONObject(reply)))
 
         fun authenticate(charge: String) = socket.fire("authenticated", JSONObject(charge))
@@ -165,6 +174,23 @@ class AppStatePresenceAckTest {
         h.authenticate(authenticatedByDev)
 
         assertThat(h.declared).containsExactly(true, true, true, true).inOrder()
+    }
+
+    @Test
+    fun `au retour d'arriere-plan le refus tardif de la socket retiree ne compte pas, celui de la nouvelle oui`() {
+        val h = connectedInForeground()
+        val retired = h.socket
+        h.leaveThenComeBack()
+        assertThat(h.socket).isNotSameInstanceAs(retired)
+
+        retired.answer("presence:app-state", JSONObject(notAuthenticated))
+        h.authenticate(authenticatedByDev)
+        assertThat(h.declared).containsExactly(true)
+
+        h.answer(0, notAuthenticated)
+
+        assertThat(h.declared).containsExactly(true, true).inOrder()
+        assertThat(retired.payloads.map { it.second.getBoolean("foreground") }).containsExactly(true, false).inOrder()
     }
 
     @Test
