@@ -9,7 +9,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class StoryGroupIntroResolverTest {
-    private class Calls { var fetches = 0; var stores = 0; var moodLoads = 0 }
+    private class Calls { var fetches = 0; var moodLoads = 0 }
 
     private fun user(displayName: String? = "Ada Lovelace", banner: String? = "https://b") =
         MeeshyUser(id = "u1", username = "ada", displayName = displayName, banner = banner)
@@ -23,7 +23,6 @@ class StoryGroupIntroResolverTest {
     ) = StoryGroupIntroResolver(
         cachedProfile = cached,
         fetchProfile = { calls.fetches++; fetched(it) },
-        storeProfile = { _, _ -> calls.stores++ },
         moods = { calls.moodLoads++; moods() },
         nowMillis = { now },
     )
@@ -38,12 +37,11 @@ class StoryGroupIntroResolverTest {
     }
 
     @Test
-    fun `un cache vide va chercher le profil puis le range`() = runTest {
+    fun `un cache vide va chercher le profil`() = runTest {
         val calls = Calls()
         val intro = resolver(calls, fetched = { user() }).resolve("u1", "Ada")
         assertThat(intro.handle).isEqualTo("@ada")
         assertThat(calls.fetches).isEqualTo(1)
-        assertThat(calls.stores).isEqualTo(1)
     }
 
     @Test

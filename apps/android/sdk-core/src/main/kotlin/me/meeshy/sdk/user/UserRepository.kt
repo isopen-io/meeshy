@@ -169,6 +169,13 @@ class UserRepository @Inject constructor(
     private suspend fun publicProfile(handle: String, expand: Set<ProfileExpansion>): NetworkResult<PublicProfile> =
         apiCall { userApi.getPublicProfile(handle, ProfileExpansion.query(expand)) }
 
+    /**
+     * Ce qu'une vignette ou une bannière montre d'une personne (#26655) : son nom et ses images, sans statistiques, sans
+     * présence et sans relation — la même adresse que la fiche, bornée par `fields`.
+     */
+    suspend fun getPublicIdentity(userId: String): NetworkResult<MeeshyUser> =
+        apiCall { userApi.getPublicProfile(userId, expand = null, fields = PublicIdentity.FIELDS) }.map { it.user }
+
     /** Mes statistiques ; rouvrir ma page sans activité nouvelle coûte un 304 (#26652). */
     suspend fun getMyStats(): NetworkResult<UserStats> = myStats.read { userApi.getMyStats(it) }
 

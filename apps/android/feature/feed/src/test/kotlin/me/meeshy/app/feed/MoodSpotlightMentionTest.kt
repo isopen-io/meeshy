@@ -23,13 +23,12 @@ import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MentionCandidate
 import me.meeshy.sdk.model.mention.MentionContext
-import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.outbox.OutOfThreadAdmission
 import me.meeshy.sdk.outbox.OutOfThreadSendGate
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.session.SessionRepository
-import me.meeshy.sdk.user.UserRepository
+import me.meeshy.sdk.user.PublicIdentityReading
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -72,14 +71,13 @@ class MoodSpotlightMentionTest {
         val posts = mockk<PostRepository>(relaxed = true)
         every { posts.cachedPost(any()) } returns null
         coEvery { posts.getPost(any()) } returns NetworkResult.Success(mood)
-        val users = mockk<UserRepository>(relaxed = true)
-        coEvery { users.getProfile(any()) } returns NetworkResult.Failure(ApiError("offline"))
+        val authors = PublicIdentityReading { null }
         val session = mockk<SessionRepository>(relaxed = true)
         every { session.currentUser } returns MutableStateFlow<MeeshyUser?>(MeeshyUser(id = "me", username = "me"))
         every { session.currentUserId } returns "me"
         return MoodSpotlightViewModel(
             posts,
-            users,
+            authors,
             mockk<ConversationRepository>(relaxed = true),
             mockk<MessageRepository>(relaxed = true),
             session,
