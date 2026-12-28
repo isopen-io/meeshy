@@ -28,9 +28,9 @@ class SuggestedReplyVectorParityTest {
     fun `the five shared files are read, and an empty loop cannot pass`() {
         assertThat(situation.size).isAtLeast(90)
         assertThat(plan.size).isAtLeast(30)
-        assertThat(context.size).isAtLeast(19)
+        assertThat(context.size).isAtLeast(23)
         assertThat(output.size).isAtLeast(24)
-        assertThat(prompt.size).isAtLeast(8)
+        assertThat(prompt.size).isAtLeast(10)
     }
 
     @Test

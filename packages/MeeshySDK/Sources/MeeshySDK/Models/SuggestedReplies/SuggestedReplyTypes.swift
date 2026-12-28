@@ -199,13 +199,22 @@ public struct SuggestedReplyContextEntry: Sendable, Equatable {
 
 public struct SuggestedReplyContext: Sendable, Equatable {
     public let entries: [SuggestedReplyContextEntry]
+    /// Deux à cinq de mes réponses courtes, tirées du SEUL fil courant (D11, #26783), du plus
+    /// récent au plus ancien : le modèle y lit mon ton, jamais un contenu à reprendre.
+    public let styleExamples: [String]
     /// Les éléments entrés grâce au témoin : la suggestion meurt dès que l'un d'eux en sort.
     public let protectedIds: [String]
     /// La plus proche échéance de destruction du contexte, en millisecondes : la suggestion meurt avec elle.
     public let expiresAt: Int64?
 
-    public init(entries: [SuggestedReplyContextEntry], protectedIds: [String], expiresAt: Int64?) {
+    public init(
+        entries: [SuggestedReplyContextEntry],
+        styleExamples: [String] = [],
+        protectedIds: [String],
+        expiresAt: Int64?
+    ) {
         self.entries = entries
+        self.styleExamples = styleExamples
         self.protectedIds = protectedIds
         self.expiresAt = expiresAt
     }

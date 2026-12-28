@@ -8,6 +8,7 @@ import { unavailableSuggestedReplyEngine } from './engine';
 
 const context: SuggestedReplyContext = {
   entries: [{ speaker: 'A', text: 'Tu viens ce soir ?', language: 'fr' }],
+  styleExamples: [],
   protectedIds: [],
   expiresAt: null,
 };

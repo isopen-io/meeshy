@@ -60,6 +60,12 @@ export const SUGGESTED_REPLY_LIMITS = {
   contextEntries: 16,
   /** Mots au plus par entrée du contexte. */
   contextWords: 60,
+  /** Exemples de ton au plus, tirés du fil courant (D11, #26783). */
+  styleExamples: 5,
+  /** En dessous de ce nombre d'exemples, le modèle n'en reçoit aucun. */
+  styleExamplesMin: 2,
+  /** Mots au plus d'un exemple de ton. */
+  styleWords: 12,
   /** Mots au plus par suggestion d'un message. */
   replyWords: 8,
   /** Unités UTF-16 au plus par suggestion. */

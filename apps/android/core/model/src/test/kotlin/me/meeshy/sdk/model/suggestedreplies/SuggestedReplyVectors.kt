@@ -105,6 +105,7 @@ internal object SuggestedReplyVectors {
         }.orEmpty(),
         protectedIds = json.stringList("protectedIds"),
         expiresAt = json.number("expiresAt")?.longOrNull,
+        styleExamples = json.stringList("styleExamples"),
     )
 
     private fun JsonObject.flag(key: String): Boolean = number(key)?.booleanOrNull ?: false
