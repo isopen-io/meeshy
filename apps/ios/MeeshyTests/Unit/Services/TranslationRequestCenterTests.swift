@@ -303,6 +303,20 @@ final class TranslationRequestCenterTests: XCTestCase {
         XCTAssertNil(sut.ledger.entries[key])
     }
 
+    /// Un changement de compte pendant un envoi arrête la suite : elle ne part pas sous le jeton de l'autre.
+    func test_sync_accountChangesBetweenTwoEnvelopes_sendsNothingMore() async throws {
+        let service = MockTranslationRequestsService()
+        service.answer = .failure(URLError(.notConnectedToInternet))
+        let sut = TranslationRequestCenter.isolated(service: service, account: { service.envelopes.count >= 3 ? "b" : "a" })
+        for index in 0..<23 { sut.ask(.init(kind: .message, id: "m\(index)"), language: "fr", place: place) }
+        try await eventually("les deux envois sont tentés") { service.envelopes.count == 2 }
+
+        await sut.sync()
+
+        XCTAssertEqual(service.envelopes.count, 3)
+        XCTAssertEqual(service.listings, 0)
+    }
+
     func test_resetForLogout_leavesNothingOnTheDevice() {
         let storage = makeStorage()
         let sut = TranslationRequestCenter.isolated(storage: storage)

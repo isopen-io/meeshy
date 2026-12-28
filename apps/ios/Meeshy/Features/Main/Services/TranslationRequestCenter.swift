@@ -297,8 +297,8 @@ final class TranslationRequestCenter: ObservableObject {
         let owner = account
         relaySilentDevices()
         let waiting = ledger.unsent.map { Outgoing(target: $0.request.target, language: $0.request.targetLanguage) }
-        for envelope in Self.envelopes(waiting) { await send(envelope.targets, language: envelope.language) }
-        if ledger.isWaiting, let served = try? await BackgroundCatchUp.withoutReplay({ try await service.mine() }), account == owner { served.forEach(receive) }
+        for envelope in Self.envelopes(waiting) where account == owner { await send(envelope.targets, language: envelope.language) }
+        if account == owner, ledger.isWaiting, let served = try? await BackgroundCatchUp.withoutReplay({ try await service.mine() }), account == owner { served.forEach(receive) }
         guard account == owner else { return }
         ledger.expire(now: now())
         save()
