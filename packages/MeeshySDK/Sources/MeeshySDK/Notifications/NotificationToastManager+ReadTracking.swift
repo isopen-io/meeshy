@@ -162,8 +162,8 @@ extension NotificationToastManager {
     }
 
     private func markPostNotificationsRead(_ postId: String) {
-        guard postReadTasks[postId] == nil else { return }
         let scope = NotificationReadScope.post(id: postId)
+        if let inFlight = postReadTasks[postId] { return applyReadToCache(scope, after: inFlight) }
         if let last = lastPostReadAt[postId],
            Date().timeIntervalSince(last) < Self.conversationReadMinInterval {
             applyReadToCache(scope)
@@ -192,13 +192,14 @@ extension NotificationToastManager {
     private func settleRead(
         _ scope: NotificationReadScope, send: @Sendable @concurrent () async throws -> Void
     ) async -> Bool {
-        let cached = await CacheCoordinator.shared.notifications.loadIgnoringExpiry(for: "all")?.items ?? []
+        let bell = await CacheCoordinator.shared.notifications.loadIgnoringExpiry(for: "all")
         guard !Task.isCancelled else { return false }
-        if NotificationCachePatch.unreadCount(cached, scope: scope) > 0 {
+        let rows = bell?.items ?? []
+        if NotificationCachePatch.unreadCount(rows, scope: scope) > 0 {
             await CacheCoordinator.shared.notifications.update(for: "all") { items in
                 NotificationCachePatch.markingRead(items, scope: scope)
             }
-        } else if accountsForEveryUnread(cached, scope: scope) {
+        } else if accountsForEveryUnread(rows, readAt: Date().addingTimeInterval(-(bell?.age ?? 0)), scope: scope) {
             return false
         }
         do {
@@ -209,6 +210,17 @@ extension NotificationToastManager {
         return true
     }
 
+    /// Un second geste pendant l'envoi du premier : la ligne arrivée entre-temps
+    /// se solde DERRIÈRE lui. Patchée tout de suite, elle serait déjà lue quand
+    /// la décision en cours la cherche.
+    private func applyReadToCache(_ scope: NotificationReadScope, after inFlight: Task<Void, Never>) {
+        Task { [weak self] in
+            await inFlight.value
+            guard !inFlight.isCancelled else { return }
+            self?.applyReadToCache(scope)
+        }
+    }
+
     /// L'absence d'une ligne non lue pour `scope` prouve-t-elle qu'il n'y en a
     /// aucune ? Jamais sur un cache vide : le serveur fait autorité.
     ///
@@ -217,15 +229,16 @@ extension NotificationToastManager {
     /// un post : douter coûterait dix POST pour une story de dix slides.
     ///
     /// **Conversation** : seulement s'il porte TOUS les non-lus que la
-    /// passerelle compte. Elle les marque avec l'accusé de lecture, qu'un fil
-    /// déjà lu n'envoie plus (#26650) : sans ce POST, une réaction que le cache
-    /// ignore (trente lignes relues, démarrage à froid) resterait non lue. Un
-    /// POST refusé repart de même : lue ici, la ligne compte encore là-bas.
-    private func accountsForEveryUnread(_ cached: [APINotification], scope: NotificationReadScope) -> Bool {
-        guard !cached.isEmpty else { return false }
+    /// passerelle compte (`NotificationCounterFreshness.isFullyHeld`). Elle les
+    /// marque avec l'accusé de lecture, qu'un fil déjà lu n'envoie plus
+    /// (#26650) : sans ce POST, une réaction que le cache ignore (trente lignes
+    /// relues, démarrage à froid) resterait non lue. Un POST refusé repart de
+    /// même : lue ici, la ligne compte encore là-bas.
+    private func accountsForEveryUnread(_ rows: [APINotification], readAt: Date, scope: NotificationReadScope) -> Bool {
+        guard !rows.isEmpty else { return false }
         guard case .conversation = scope else { return true }
-        guard let served = NotificationCoordinator.shared.knownUnreadCount else { return false }
-        return NotificationCachePatch.unreadCount(cached, scope: .all) >= served
+        return NotificationCoordinator.shared.bellHoldsEveryUnread(
+            NotificationCachePatch.unreadCount(rows, scope: .all), readAt: readAt)
     }
 
     /// Émet le `POST /notifications/conversation/:id/read` quand il a quelque
@@ -234,8 +247,8 @@ extension NotificationToastManager {
     /// Voir le commentaire des propriétés `conversationReadTasks` /
     /// `lastConversationReadAt`.
     private func markConversationNotificationsRead(_ conversationId: String) {
-        guard conversationReadTasks[conversationId] == nil else { return }
         let scope = NotificationReadScope.conversation(id: conversationId)
+        if let inFlight = conversationReadTasks[conversationId] { return applyReadToCache(scope, after: inFlight) }
         if let last = lastConversationReadAt[conversationId],
            Date().timeIntervalSince(last) < Self.conversationReadMinInterval {
             applyReadToCache(scope)

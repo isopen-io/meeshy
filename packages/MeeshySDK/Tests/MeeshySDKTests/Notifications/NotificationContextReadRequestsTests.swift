@@ -31,6 +31,25 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         }
     }
 
+    /// Retient une requête en route jusqu'à ce que le test la laisse arriver.
+    private actor Door {
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+        private var isOpen = false
+
+        var isAwaited: Bool { !waiting.isEmpty }
+
+        func pass() async {
+            guard !isOpen else { return }
+            await withCheckedContinuation { waiting.append($0) }
+        }
+
+        func open() {
+            isOpen = true
+            waiting.forEach { $0.resume() }
+            waiting = []
+        }
+    }
+
     private let manager = NotificationToastManager.shared
     private let coordinator = NotificationCoordinator.shared
 
@@ -57,8 +76,10 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         await CacheCoordinator.shared.notifications.flushDirtyKeys()
     }
 
+    /// Une passerelle joignable, socket connecté.
     private func serving(refusals: Int = 0) -> Gateway {
         let gateway = Gateway(refusals: refusals)
+        coordinator.counter.connectionOpened()
         manager.readUnreadCount = { await NotificationCoordinator.shared.inAppNotificationUnread }
         manager.sendConversationRead = { try await gateway.markConversation($0) }
         manager.sendPostRead = { await gateway.markPost($0) }
@@ -114,6 +135,22 @@ final class NotificationContextReadRequestsTests: XCTestCase {
     private func unreadRows() async -> [String] {
         let cached = await CacheCoordinator.shared.notifications.loadIgnoringExpiry(for: "all")
         return (cached?.items ?? []).filter { !$0.isRead }.map(\.id)
+    }
+
+    /// Le socket tombe puis revient : la liste gardée date alors d'avant la coupure.
+    private func reconnect() async {
+        await CacheCoordinator.shared.notifications.debugRewindFetchTimestamp(by: 60, for: "all")
+        coordinator.counter.connectionLost()
+        coordinator.counter.connectionOpened()
+    }
+
+    private func waitUntil(timeout: TimeInterval = 2, _ predicate: () async -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if await predicate() { return true }
+            _ = await cancellableSleep(for: .milliseconds(10))
+        } while Date() < deadline
+        return await predicate()
     }
 
     // MARK: - Les gestes
@@ -198,6 +235,30 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         XCTAssertEqual(sent, ["c1"])
     }
 
+    /// Requête encore en route sur un réseau lent : ce qui est arrivé depuis se lit quand même à la réouverture.
+    func test_reopeningAConversation_whileItsRequestIsStillOut_readsTheRowThatCameSince() async throws {
+        let gateway = serving()
+        let door = Door()
+        manager.sendConversationRead = { id in
+            await door.pass()
+            try await gateway.markConversation(id)
+        }
+        try await bell([row("n1", conversation: "c1", read: false)], unread: 0)
+
+        manager.onConversationOpened("c1")
+        let requestIsOut = await waitUntil { await door.isAwaited }
+        XCTAssertTrue(requestIsOut)
+        manager.onConversationClosed("c1")
+        try await arrive(row("n2", conversation: "c1", read: false))
+        manager.onConversationOpened("c1")
+        await door.open()
+
+        let everythingIsRead = await waitUntil { await self.unreadRows().isEmpty }
+        XCTAssertTrue(everythingIsRead)
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, ["c1"])
+    }
+
     // MARK: - Une conversation, quand la cloche ne sait pas tout
 
     /// Un fil déjà lu n'envoie plus d'accusé (#26650) : une réaction au-delà des trente lignes gardées resterait non lue.
@@ -211,11 +272,55 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         XCTAssertEqual(sent, ["c1"])
     }
 
-    /// Démarrage à froid, ou coupure : la cloche gardée date d'avant, rien ne dit qu'elle est complète.
+    /// Un push muet écrit le badge des conversations dans la pastille : ce n'est pas le compte de la cloche.
+    func test_openingAConversation_theBellBadgeWasOverwrittenByASilentPush_stillFollowsTheGatewayCount() async throws {
+        let gateway = serving()
+        try await bell([row("n1", conversation: "c1", read: true), row("n2", conversation: "c2", read: false)], unread: 4)
+        coordinator.setInAppNotificationUnread(1)
+
+        await openConversation("c1")
+
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, ["c1"])
+    }
+
+    /// La passerelle de production ne pousse rien à la connexion : jusqu'à la relecture, rien ne dit que la cloche est complète.
     func test_openingAConversation_noCountSinceTheConnectionWasLost_sendsOneRequest() async throws {
         let gateway = serving()
         try await bell([row("n1", conversation: "c1", read: true)], unread: 0)
+        await reconnect()
+
+        await openConversation("c1")
+
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, ["c1"])
+    }
+
+    /// Au retour, le compteur est poussé AVANT que la liste soit relue. `n2` a pu être lue ailleurs, et le non-lu compté
+    /// être une réaction de `c1` que la liste ignore : l'égalité des deux nombres ne prouve rien. Relue, elle prouve.
+    func test_openingAConversation_theListDatesFromBeforeTheCut_sendsOneRequest_thenNoneOnceReadAgain() async throws {
+        let rows = [row("n1", conversation: "c1", read: true), row("n2", conversation: "c2", read: false)]
+        let gateway = serving()
+        try await bell(rows, unread: 1)
+        await reconnect()
+        coordinator.applyInAppNotificationCounts(total: 40, unread: 1)
+
+        await openConversation("c1")
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, ["c1"])
+
+        try await bell(rows, unread: 1)
+        manager.lastConversationReadAt = [:]
+        await openConversation("c1")
+        let sentNext = await gateway.conversations
+        XCTAssertEqual(sentNext, ["c1"])
+    }
+
+    /// Socket coupé, liste relue par une requête : ce qui arrive ensuite ne s'annonce pas.
+    func test_openingAConversation_whileTheConnectionIsDown_sendsOneRequest() async throws {
+        let gateway = serving()
         coordinator.counter.connectionLost()
+        try await bell([row("n1", conversation: "c1", read: true)], unread: 0)
 
         await openConversation("c1")
 
@@ -287,6 +392,29 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         try await arrive(row("n2", post: "p1", read: false))
         await openPost("p1")
 
+        let sent = await gateway.posts
+        XCTAssertEqual(sent, ["p1"])
+    }
+
+    func test_reopeningAPost_whileItsRequestIsStillOut_readsTheCommentThatCameSince() async throws {
+        let gateway = serving()
+        let door = Door()
+        manager.sendPostRead = { id in
+            await door.pass()
+            await gateway.markPost(id)
+        }
+        try await bell([row("n1", post: "p1", read: false)], unread: 0)
+
+        manager.onPostOpened("p1")
+        let requestIsOut = await waitUntil { await door.isAwaited }
+        XCTAssertTrue(requestIsOut)
+        manager.onPostClosed("p1")
+        try await arrive(row("n2", post: "p1", read: false))
+        manager.onPostOpened("p1")
+        await door.open()
+
+        let everythingIsRead = await waitUntil { await self.unreadRows().isEmpty }
+        XCTAssertTrue(everythingIsRead)
         let sent = await gateway.posts
         XCTAssertEqual(sent, ["p1"])
     }
