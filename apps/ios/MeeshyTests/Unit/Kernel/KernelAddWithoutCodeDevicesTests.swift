@@ -43,9 +43,18 @@ final class KernelAddWithoutCodeDevicesTests: XCTestCase {
         let gateway = KernelGatewayDouble()
         let a = KernelPhone(gateway), b = KernelPhone(gateway)
 
-        async let first: Void = a.openOnce()
-        async let second: Void = b.openOnce()
-        _ = try await (first, second)
+        // La passerelle ne prend qu'un code à la fois ; les clés d'ajout, elles, se posent des deux côtés ensemble.
+        let first = a.model(), second = b.model()
+        for model in [first, second] {
+            await model.refresh()
+            let opening = await model.unlock(code: KernelGatewayDouble.code)
+            XCTAssertEqual(opening, .opened)
+        }
+        async let onA: Void = first.deposits.settle()
+        async let onB: Void = second.deposits.settle()
+        _ = await (onA, onB)
+        await first.leave().value
+        await second.leave().value
 
         XCTAssertEqual(Set(a.pin?.keys.keys.map { $0 } ?? []).subtracting(["KEPT"]), Set(KernelCategory.allCases.map(\.rawValue)))
         XCTAssertEqual(a.pin?.keys, b.pin?.keys)

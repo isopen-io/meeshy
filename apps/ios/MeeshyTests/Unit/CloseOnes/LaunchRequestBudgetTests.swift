@@ -122,13 +122,15 @@ final class LaunchRequestBudgetTests: XCTestCase {
         }
         async let sleep = catchUp.read(.sleep, from: { $0.sleep }) { try await SleepService(api: api).snapshot() }
         async let unwell = catchUp.read(.unwell, from: { $0.unwell }) { try await UnwellService(api: api).snapshot() }
+        // Une sortie sur erreur ouvre aussi la rafale : les lecteurs l'attendent, et le témoin avec eux.
+        defer { open.finish() }
 
         let deadline = Date().addingTimeInterval(5)
         while catchUp.waiting.count < RelationStateKind.allCases.count, Date() < deadline {
             try await Task.sleep(for: .milliseconds(5))
         }
         XCTAssertEqual(catchUp.waiting.count, RelationStateKind.allCases.count, "Les treize lecteurs n'ont pas rejoint la rafale")
-        open.yield()
+        open.finish()
         _ = try await (activity, battery, calls, distances, falls, inactivity)
         _ = try await (localTimes, motion, nowPlaying, phoneCalls, phones, sleep, unwell)
     }
@@ -138,11 +140,20 @@ final class LaunchRequestBudgetTests: XCTestCase {
         return "{\"states\":{\(blocks.joined(separator: ","))}}"
     }()
 
+    /// `exp` loin devant : un jeton illisible se lit « échu », et le client demanderait un rafraîchissement au lieu d'envoyer.
+    private static let validJWT: String = {
+        let claims = Data(#"{"exp":4102444800,"sub":"\#(viewerId)"}"#.utf8).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        return "header.\(claims).signature"
+    }()
+
     private static func client() -> APIClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [LaunchWire.self]
         let api = APIClient(urlSession: URLSession(configuration: configuration))
-        api.setTokens(auth: "jeton-de-lancement", anonymous: nil)
+        api.setTokens(auth: validJWT, anonymous: nil)
         return api
     }
 
