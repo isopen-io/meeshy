@@ -13,33 +13,15 @@ import { kernelCategoryOf } from '@/lib/kernel/kernel-incoming';
 import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 import { useDebouncedValue, useMediaHubIndex } from '@/lib/view/use-media-hub-index';
 
-import { EmptyListing, JoinFailure, ListingEnd, Quiet, useJoining, type OwnPageProps } from './composer-own-parts';
+import { EmptyListing, JoinFailure, ListingEnd, Quiet, SearchField, TYPING_REST_MS, useJoining, type OwnPageProps } from './composer-own-parts';
 import { CARD, CATEGORY_GLYPHS, FOCUS, INK, INK_2, RankBadge, useKernelText } from './kernel/kernel-parts';
 
 /** Les liens de la conversation ouverte ; une adresse touchée s'écrit dans le message. */
 export type OwnLinks = { readonly conversationId: string; readonly deps: ConversationsDeps; readonly onLink: (href: string) => void };
 
-const TYPING_REST_MS = 300;
 const ROW = `flex min-h-11 w-full items-center gap-3 rounded-field px-1 text-start ${FOCUS}`;
 
 const keyOf = ({ id }: ConversationMedia): string => `attachment:${id}`;
-
-function SearchField({ label, value, onChange }: { readonly label: string; readonly value: string; readonly onChange: (value: string) => void }) {
-  return (
-    <input
-      type="search"
-      data-own-search
-      value={value}
-      onInput={(event) => onChange(event.currentTarget.value)}
-      onChange={() => undefined}
-      placeholder={label}
-      aria-label={label}
-      enterKeyHint="search"
-      className="min-h-11 w-full rounded-full px-4 text-body"
-      style={{ backgroundColor: 'var(--color-ios-fill)', color: 'var(--color-ios-ink)' }}
-    />
-  );
-}
 
 function Thumb({ media }: { readonly media: ConversationMedia }) {
   const [isLost, setIsLost] = useState(false);

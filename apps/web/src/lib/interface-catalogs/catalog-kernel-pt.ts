@@ -305,6 +305,10 @@ const ptKernel = {
   'kernel.web.space.addLink': 'Adicionar o link à mensagem',
   'kernel.web.space.none': 'Nada desse tipo nas suas conversas',
   'kernel.web.space.hint': 'Busque pelo nome',
+  'kernel.web.space.searchPosts': 'Buscar nas minhas publicações',
+  'kernel.web.space.noPost': 'Nenhuma publicação contém “{0}”',
+  'kernel.web.space.byDate': 'Rolar por data',
+  'kernel.web.space.position': '{0} de {1}',
 } as const satisfies KernelCatalog;
 
 export default ptKernel;

@@ -13,7 +13,7 @@ import { settle } from '@/test-support/kernel-bench';
 import { openComposerPanel } from '@/lib/view/composer-panel-close';
 
 import type { OwnLinks } from './composer-own-conversations';
-import OwnMediaPanel, { type OwnMediaDeps } from './composer-own-media-panel';
+import OwnMediaPanel, { type OwnMediaDeps, type OwnMediaPanelProps } from './composer-own-media-panel';
 
 const mounter = createActMounter();
 beforeAll(async () => {
@@ -35,7 +35,7 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({ id, mimeType:
 const stories = (answer: (path: string) => ApiResult<unknown>) => (path: string): ApiResult<unknown> => (/kind=(reel|post)/.test(path) ? ({ ok: true, data: [] } as ApiResult<unknown>) : answer(path));
 const storyDemands = (asked: readonly string[]): number => asked.filter((path) => path.includes('kind=story')).length;
 
-async function panel(options: { readonly hasKernel?: boolean; readonly keepsLinks?: boolean; readonly attached?: readonly string[]; readonly fetchPiece?: OwnMediaDeps['fetchPiece']; readonly answer?: (path: string) => ApiResult<unknown>; readonly links?: OwnLinks | null; readonly canBrowse?: boolean } = {}) {
+async function panel(options: { readonly hasKernel?: boolean; readonly keepsLinks?: boolean; readonly attached?: readonly string[]; readonly fetchPiece?: OwnMediaDeps['fetchPiece']; readonly answer?: (path: string) => ApiResult<unknown>; readonly links?: OwnLinks | null; readonly canBrowse?: boolean; readonly message?: OwnMediaPanelProps['message'] } = {}) {
   const asked: string[] = [];
   const joined: { readonly files: readonly File[]; readonly key: string | undefined }[] = [];
   const left: string[] = [];
@@ -56,7 +56,7 @@ async function panel(options: { readonly hasKernel?: boolean; readonly keepsLink
   deps.client.mount();
   mounted.push(deps.client);
   const host = await mounter.mount(
-    <OwnMediaPanel deps={deps} text={kernelTextOf('fr')} links={options.links ?? null} canBrowse={options.canBrowse ?? true} attached={options.attached ?? []} onJoin={(files, markOf) => void joined.push({ files, key: files[0] === undefined ? undefined : markOf(files[0]).sourceKey })} onLeave={(key) => void left.push(key)} onBack={() => void (seen.backs += 1)} />,
+    <OwnMediaPanel deps={deps} text={kernelTextOf('fr')} links={options.links ?? null} canBrowse={options.canBrowse ?? true} message={options.message ?? { text: '', onText: () => undefined }} attached={options.attached ?? []} onJoin={(files, markOf) => void joined.push({ files, key: files[0] === undefined ? undefined : markOf(files[0]).sourceKey })} onLeave={(key) => void left.push(key)} onBack={() => void (seen.backs += 1)} />,
   );
   const until = async (fact: string, holds: () => boolean): Promise<void> => {
     for (let turn = 0; turn < 200 && !holds(); turn += 1) await act(() => settle(5));

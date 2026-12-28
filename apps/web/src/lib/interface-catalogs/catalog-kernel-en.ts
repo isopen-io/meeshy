@@ -305,6 +305,10 @@ const enKernel = {
   'kernel.web.space.addLink': 'Add the link to the message',
   'kernel.web.space.none': 'Nothing of this kind in your conversations',
   'kernel.web.space.hint': 'Search by name',
+  'kernel.web.space.searchPosts': 'Search my posts',
+  'kernel.web.space.noPost': 'No post contains “{0}”',
+  'kernel.web.space.byDate': 'Scroll by date',
+  'kernel.web.space.position': '{0} of {1}',
 } as const satisfies KernelCatalog;
 
 export default enKernel;

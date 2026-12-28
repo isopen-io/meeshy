@@ -305,6 +305,10 @@ const itKernel = {
   'kernel.web.space.addLink': 'Aggiungi il link al messaggio',
   'kernel.web.space.none': 'Niente di questo tipo nelle tue conversazioni',
   'kernel.web.space.hint': 'Cerca per nome',
+  'kernel.web.space.searchPosts': 'Cerca nei miei post',
+  'kernel.web.space.noPost': 'Nessun post contiene «{0}»',
+  'kernel.web.space.byDate': 'Scorri per data',
+  'kernel.web.space.position': '{0} di {1}',
 } as const satisfies KernelCatalog;
 
 export default itKernel;

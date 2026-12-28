@@ -338,6 +338,10 @@ const arKernel = {
   'kernel.web.space.addLink': 'إضافة الرابط إلى الرسالة',
   'kernel.web.space.none': 'لا شيء من هذا النوع في محادثاتك',
   'kernel.web.space.hint': 'ابحث بالاسم',
+  'kernel.web.space.searchPosts': 'ابحث في منشوراتي',
+  'kernel.web.space.noPost': 'لا يوجد منشور يحتوي على «{0}»',
+  'kernel.web.space.byDate': 'التمرير حسب التاريخ',
+  'kernel.web.space.position': '{0} من {1}',
 } as const satisfies KernelCatalog;
 
 export default arKernel;

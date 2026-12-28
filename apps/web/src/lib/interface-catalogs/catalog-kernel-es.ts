@@ -305,6 +305,10 @@ const esKernel = {
   'kernel.web.space.addLink': 'Añadir el enlace al mensaje',
   'kernel.web.space.none': 'Nada de este tipo en tus conversaciones',
   'kernel.web.space.hint': 'Busca por nombre',
+  'kernel.web.space.searchPosts': 'Buscar en mis publicaciones',
+  'kernel.web.space.noPost': 'Ninguna publicación contiene «{0}»',
+  'kernel.web.space.byDate': 'Desplazar por fecha',
+  'kernel.web.space.position': '{0} de {1}',
 } as const satisfies KernelCatalog;
 
 export default esKernel;

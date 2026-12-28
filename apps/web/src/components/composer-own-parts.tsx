@@ -67,6 +67,26 @@ export function useJoining({ deps, attached, onJoin, onLeave }: OwnPageProps) {
   return { coming, hasFailed, join };
 }
 
+/** Une recherche part quand la frappe se repose. */
+export const TYPING_REST_MS = 300;
+
+export function SearchField({ label, value, onChange }: { readonly label: string; readonly value: string; readonly onChange: (value: string) => void }) {
+  return (
+    <input
+      type="search"
+      data-own-search
+      value={value}
+      onInput={(event) => onChange(event.currentTarget.value)}
+      onChange={() => undefined}
+      placeholder={label}
+      aria-label={label}
+      enterKeyHint="search"
+      className="min-h-11 w-full rounded-full px-4 text-body"
+      style={{ backgroundColor: 'var(--color-ios-fill)', color: 'var(--color-ios-ink)', textOverflow: 'ellipsis' }}
+    />
+  );
+}
+
 export function JoinFailure() {
   const text = useKernelText();
   return (
@@ -90,12 +110,12 @@ export function Quiet({ children }: { readonly children: string }) {
 }
 
 /** Rien à montrer : ce qui bloque, la suite qui descend encore, ou rien du tout — le vide ne se dit que là. */
-export function EmptyListing({ listing, empty, problem }: { readonly listing: Listing; readonly empty: string; readonly problem: KernelKey }) {
+export function EmptyListing({ listing, empty, problem, isSettled = true }: { readonly listing: Listing; readonly empty: string; readonly problem: KernelKey; /** La réponse porte bien sur ce qui est demandé ; sinon elle descend encore. */ readonly isSettled?: boolean }) {
   const text = useKernelText();
   if (isCut(listing)) return <LoadProblem message={text.say('kernel.web.offline')} onRetry={null} />;
   if (listing.isError && !listing.isFetchNextPageError) return <LoadProblem message={text.say(problem)} onRetry={() => void listing.refetch()} data="scene-retry" />;
   if (listing.isFetchNextPageError) return null;
-  if (!listing.isPending && !listing.hasNextPage) return <Quiet>{empty}</Quiet>;
+  if (isSettled && !listing.isPending && !listing.hasNextPage) return <Quiet>{empty}</Quiet>;
   return (
     <div role="status" className="grid justify-items-center py-10">
       <MeeshyProgressRing label={text.say('kernel.web.space.loading')} diameter={40} tint={{ solid: 'var(--accent)' }} />

@@ -305,6 +305,10 @@ const deKernel = {
   'kernel.web.space.addLink': 'Link zur Nachricht hinzufügen',
   'kernel.web.space.none': 'Nichts dieser Art in deinen Unterhaltungen',
   'kernel.web.space.hint': 'Nach Namen suchen',
+  'kernel.web.space.searchPosts': 'In meinen Beiträgen suchen',
+  'kernel.web.space.noPost': 'Kein Beitrag enthält „{0}“',
+  'kernel.web.space.byDate': 'Nach Datum blättern',
+  'kernel.web.space.position': '{0} von {1}',
 } as const satisfies KernelCatalog;
 
 export default deKernel;

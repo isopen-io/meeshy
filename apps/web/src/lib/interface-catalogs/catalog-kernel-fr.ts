@@ -303,6 +303,10 @@ const frKernel = {
   'kernel.web.space.addLink': 'Ajouter le lien au message',
   'kernel.web.space.none': 'Rien de ce genre dans tes conversations',
   'kernel.web.space.hint': 'Cherche par nom',
+  'kernel.web.space.searchPosts': 'Chercher dans mes publications',
+  'kernel.web.space.noPost': 'Aucune publication ne contient «\u00a0{0}\u00a0»',
+  'kernel.web.space.byDate': 'Défiler par date',
+  'kernel.web.space.position': '{0} sur {1}',
 } as const;
 
 export default frKernel;
