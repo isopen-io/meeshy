@@ -30,7 +30,10 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
     /// envoyer, elles se lisent seulement. Elles suivent « Récents » : au bout de la rangée, elles resteraient hors de
     /// l'écran à l'ouverture.
     static func scrolling(servesMessages: Bool, showsChats: Bool = false) -> [KernelHomeChip] {
-        [.recents] + (showsChats ? [.chats] : []) + (servesMessages ? [.messages, .publications, .communities] : []) + scrolling.dropFirst()
+        var chips: [KernelHomeChip] = [.recents]
+        if showsChats { chips.append(.chats) }
+        if servesMessages { chips += [.messages, .publications, .communities] }
+        return chips + scrolling.dropFirst()
     }
     /// Ce qui ne défile jamais : l'action.
     static let pinned: [KernelHomeChip] = [.settings]

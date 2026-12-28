@@ -130,7 +130,7 @@ extension ConversationListView {
                 lastGroupedCorpusCount: conversationViewModel.groupedCorpusCount,
                 corpusCount: conversationViewModel.conversations.count
             ),
-            emptiedShelf: .emptied(conversationViewModel.shelves.scope, filters: conversationViewModel.selectedFilters)
+            emptiedShelf: ConversationShelf.emptied(conversationViewModel.shelves.scope, filters: conversationViewModel.selectedFilters)
         )
     }
 }
