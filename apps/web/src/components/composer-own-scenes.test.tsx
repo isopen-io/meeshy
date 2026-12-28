@@ -52,11 +52,11 @@ async function scenes(options: { readonly answer?: (path: string) => ApiResult<u
     client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
     transport: { request: async <T,>(request: HttpRequest) => (asked.push(request.path), (await (options.answer ?? served)(request.path)) as ApiResult<T>) },
     fetchPiece: async (media) => ({ status: 'ready', blob: new Blob(['octets']), fileName: media.originalName }),
-    kernel: { isOffered: () => false, keepsLinks: () => false, prepare: async () => undefined, keep: async () => undefined, Page: () => null },
+    kernel: { isOffered: () => false, keepsLinks: () => false, prepare: async () => undefined, keep: async () => undefined, openConversation: () => undefined, Page: () => null },
   };
   deps.client.mount();
   clients.push(deps.client);
-  const drawn = (text: string) => <OwnMediaPanel deps={deps} text={kernelTextOf('fr')} links={null} canBrowse message={{ text, onText: (next) => void written.push(next) }} attached={options.attached ?? []} onJoin={() => undefined} onLeave={() => undefined} onBack={() => undefined} />;
+  const drawn = (text: string) => <OwnMediaPanel deps={deps} text={kernelTextOf('fr')} links={null} canBrowse message={{ text, onText: (next) => void written.push(next) }} attached={options.attached ?? []} onJoin={() => undefined} onLeave={() => undefined} onBack={() => undefined} onClose={() => undefined} />;
   const host = await mounter.mount(drawn(options.text ?? ''));
   const until = async (fact: string, holds: () => boolean): Promise<void> => {
     for (let turn = 0; turn < 300 && !holds(); turn += 1) await act(() => settle(5));
