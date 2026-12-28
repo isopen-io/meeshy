@@ -162,6 +162,36 @@ class KeptReadInterceptorTest {
     }
 
     @Test
+    fun `an answer that lands once another account reads is not kept for that one`() {
+        val gateway = Gateway().apply { served = "for u1" }
+        gateway.whileServing = {
+            gateway.whileServing = {}
+            gateway.served = "for u2"
+            gateway.read("posts/feed", token = sessionToken("u2", issuedAt = 1))
+        }
+        gateway.read("posts/feed", token = sessionToken("u1", issuedAt = 1))
+
+        val again = gateway.read("posts/feed", token = sessionToken("u2", issuedAt = 1))
+
+        assertThat(again).isEqualTo(200 to "for u2")
+        assertThat(gateway.validators).containsExactly(null, null, "\"for u2\"").inOrder()
+    }
+
+    @Test
+    fun `an account that closed leaves its whole room to the next one`() {
+        val gateway = Gateway(capacity = 100).apply { served = "x".repeat(40) }
+        val first = sessionToken("u1", issuedAt = 1)
+        listOf("posts/feed", "posts/$POST").forEach { gateway.read(it, token = first) }
+
+        gateway.memory.clear()
+        gateway.validators.clear()
+        val next = sessionToken("u2", issuedAt = 1)
+        repeat(2) { listOf("posts/feed", "posts/$POST").forEach { gateway.read(it, token = next) } }
+
+        assertThat(gateway.validators).containsExactly(null, null, "\"${"x".repeat(40)}\"", "\"${"x".repeat(40)}\"").inOrder()
+    }
+
+    @Test
     fun `a caller that sends its own validator gets the 304 it asked for`() {
         val gateway = Gateway()
         gateway.read("posts/$POST")
