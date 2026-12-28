@@ -3,11 +3,27 @@ import Foundation
 func unwrap<T>(_ v: T?) -> T { v! }
 @main struct Main {
     @MainActor static func main() async throws {
-        let probe = Probe()
-        try await probe.test_dixSecondes_fragmentee()
-        try await probe.test_quatreSecondes_fragmentee_sousQuatorzeMo()
-        try await probe.test_dixSecondes_fragmentee_legere()
-        try await probe.test_dixSecondes_ordinaire()
+        for (name, seconds, movie) in [
+            ("10 s fragmentee", 10.0, try await KernelNoiseMovie.make(side: 256, frames: 300, bitRate: 24_000_000, fragmented: true)),
+            ("4 s fragmentee", 4.0, try await KernelNoiseMovie.make(side: 256, frames: 120, bitRate: 24_000_000, fragmented: true)),
+            ("10 s ordinaire", 10.0, try await KernelNoiseMovie.make(side: 256, frames: 300, bitRate: 24_000_000)),
+        ] {
+            for precise in [false, true] {
+                var (wrong, seen, served) = (0, Set<Double>(), 0)
+                for _ in 0..<40 {
+                    let loader = KernelMemoryResourceLoader(data: movie, mimeType: "video/mp4", openWindow: KernelMemoryResourceLoader.window)
+                    let asset = unwrap(loader.asset(scheme: "kernel-memory", precise: precise))
+                    let generator = AVAssetImageGenerator(asset: asset)
+                    generator.requestedTimeToleranceAfter = .positiveInfinity
+                    _ = try? await generator.image(at: .zero)
+                    let duration = (try? await asset.load(.duration).seconds) ?? -1
+                    if abs(duration - seconds) > 0.1 { wrong += 1 }
+                    seen.insert(duration)
+                    served = max(served, loader.servedBytes)
+                }
+                print("DUREE \(name), \(movie.count) octets, exacte \(precise) : fausses \(wrong)/40, lues \(seen.sorted()), servis au plus \(served)")
+            }
+        }
     }
 }
 enum KernelNoiseMovie {
