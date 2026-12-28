@@ -451,6 +451,17 @@ extension ConversationSyncEngine {
         }
     }
 
+    /// Les fils FERMÉS que la réconciliation vient de ramener à zéro. Un fil ouvert l'est par son affichage : le compte
+    /// que la passerelle lui sert arrive par le socket, à la jonction.
+    nonisolated static func unreadLoweredHere(
+        served: [MeeshyConversation], reconciled: [MeeshyConversation], openConversationIds: Set<String>
+    ) -> [String] {
+        zip(served, reconciled)
+            .filter { $0.userState.unreadCount > 0 && $1.userState.unreadCount == 0 }
+            .map(\.0.id)
+            .filter { !openConversationIds.contains($0) }
+    }
+
     /// Reads the authoritative cache for the conversation list, refreshes the
     /// synchronous per-conversation mirror, and republishes the aggregate.
     /// Cheap: one cache read + a linear reduce; runs only when a mutation

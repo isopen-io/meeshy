@@ -1,4 +1,5 @@
 import XCTest
+import GRDB
 @testable import MeeshySDK
 
 /// La pastille de non-lu partait puis revenait : `fullSync` et `deltaSyncCore`
@@ -209,5 +210,48 @@ final class ConversationUnreadReconciliationTests: XCTestCase {
         XCTAssertEqual(byId["read-locally"], 0)
         XCTAssertEqual(byId["genuinely-unread"], 5)
         XCTAssertEqual(byId["open-now"], 0)
+    }
+
+    // MARK: - Ce que la lecture locale efface se signale (#26650)
+
+    private actor ServedUnread {
+        private(set) var announcements: [[String]] = []
+        func note(_ ids: [String]) { announcements.append(ids) }
+    }
+
+    private func makeEngine() throws -> ConversationSyncEngine {
+        let db = try DatabaseQueue()
+        try AppDatabase.runMigrations(on: db)
+        return ConversationSyncEngine(
+            cache: CacheCoordinator(messageSocket: MockMessageSocket(), socialSocket: MockSocialSocket(), db: db),
+            conversationService: MockConversationService(),
+            messageService: MockMessageService(),
+            messageSocket: MockMessageSocket(),
+            socialSocket: MockSocialSocket(),
+            api: MockAPIClient(),
+            syncDelta: MockSyncDeltaMuet()
+        )
+    }
+
+    /// Marqué non lu sur un autre appareil pendant que celui-ci dormait : la liste servie le dit, la frontière locale
+    /// l'efface, et sans signal l'app tiendrait encore son accusé pour reçu.
+    func test_saveSorted_servedUnreadLoweredByALocalRead_isAnnounced_exceptWhatIsOpenOrStillUnread() async throws {
+        let engine = try makeEngine()
+        let served = ServedUnread()
+        engine.servedUnreadObserver = { await served.note($0) }
+        engine.openConversation("open-now")
+        let readHere = ["read-here", "open-now", "read-and-served-read"].map {
+            makeConversation(id: $0, unread: 0, lastMessageAt: t0, lastReadAt: t0.addingTimeInterval(5))
+        }
+
+        await engine.saveSorted([
+            makeConversation(id: "read-here", unread: 1, lastMessageAt: t0),
+            makeConversation(id: "open-now", unread: 1, lastMessageAt: t0),
+            makeConversation(id: "read-and-served-read", unread: 0, lastMessageAt: t0),
+            makeConversation(id: "never-read-here", unread: 3, lastMessageAt: t0),
+        ], to: "list", baseline: readHere)
+
+        let announcements = await served.announcements
+        XCTAssertEqual(announcements, [["read-here"]])
     }
 }

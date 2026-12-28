@@ -322,6 +322,14 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
         set { engineState.mutate { $0.messageTranslationsReader = newValue } }
     }
 
+    /// Prévenu des fils que la passerelle sert NON LUS et que la lecture de cet appareil ramène à zéro (#26650) : marqués
+    /// non lus ailleurs, ou servis avant que notre accusé n'arrive. La ligne n'en garde rien, l'app doit donc oublier ce
+    /// qu'elle tenait pour reçu. Installé par l'app ; `nil` en test.
+    public var servedUnreadObserver: (@Sendable @concurrent ([String]) async -> Void)? {
+        get { engineState.read { $0.servedUnreadObserver } }
+        set { engineState.mutate { $0.servedUnreadObserver = newValue } }
+    }
+
     /// La base du compte pour le rattrapage d'un push (#26651). Installée par l'app ; `nil` en test.
     public var threadSweepStore: ThreadSweepStore? {
         get { engineState.read { $0.threadSweepStore } }
@@ -558,11 +566,10 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
             } else {
                 existing = await cache.conversations.load(for: cacheKey).snapshot() ?? []
             }
-            reconciled = Self.reconcileUnread(
-                incoming: items,
-                existing: existing,
-                openConversationIds: openConversationIds
-            )
+            let open = openConversationIds
+            reconciled = Self.reconcileUnread(incoming: items, existing: existing, openConversationIds: open)
+            let lowered = Self.unreadLoweredHere(served: items, reconciled: reconciled, openConversationIds: open)
+            if !lowered.isEmpty { await servedUnreadObserver?(lowered) }
         } else {
             reconciled = items
         }

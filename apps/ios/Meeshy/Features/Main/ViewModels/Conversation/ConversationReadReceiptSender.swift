@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MeeshySDK
 
@@ -11,20 +12,73 @@ protocol ConversationReadReceiptSenderProviding {
 /// Marque localement (badge, cache, widget) puis envoie au serveur —
 /// partagé par `markAsRead` et `markCaughtUpFromSummaryOrRiver`, seule la
 /// provenance de `caughtUpId` diffère entre les deux.
-struct ConversationReadReceiptSender: ConversationReadReceiptSenderProviding {
-    let syncEngine: ConversationSyncEngineProviding
-    var confirmed: any ConfirmedReadReceiptsProviding = ConfirmedReadReceipts.shared
-    var readLedger: ConversationReadLedger = .shared
-    var enqueue: (String, [String]?, String?, ConsumedLanguages?) -> Void = {
-        ReadReceiptOutbox.enqueue(conversationId: $0, messageIds: $1, caughtUpId: $2, languages: $3)
+///
+/// Un accusé déjà reçu se tait (#26650), et ce silence se vérifie : la passerelle répond à la jonction du fil par le
+/// compte de non-lus qu'elle tient. S'il n'est pas nul, le fil avait été marqué non lu ailleurs, et l'accusé tu part.
+final class ConversationReadReceiptSender: ConversationReadReceiptSenderProviding {
+    // Même garde que les autres classes MainActor du dépôt (SE-0466, iOS 26.1).
+    nonisolated deinit {}
+
+    private struct Receipt {
+        let messageIds: [String]?
+        let caughtUpId: String?
+        let languages: ConsumedLanguages?
+    }
+
+    private let syncEngine: ConversationSyncEngineProviding
+    private let confirmed: any ConfirmedReadReceiptsProviding
+    private let readLedger: ConversationReadLedger
+    private let unreadUpdates: AnyPublisher<UnreadUpdateEvent, Never>
+    private let enqueue: (String, [String]?, String?, ConsumedLanguages?) -> Void
+    private var firstServedCount: AnyCancellable?
+    private var silenced: Receipt?
+
+    init(
+        syncEngine: ConversationSyncEngineProviding,
+        confirmed: any ConfirmedReadReceiptsProviding = ConfirmedReadReceipts.shared,
+        readLedger: ConversationReadLedger = .shared,
+        unreadUpdates: AnyPublisher<UnreadUpdateEvent, Never> = MessageSocketManager.shared.unreadUpdated.eraseToAnyPublisher(),
+        enqueue: @escaping (String, [String]?, String?, ConsumedLanguages?) -> Void = {
+            ReadReceiptOutbox.enqueue(conversationId: $0, messageIds: $1, caughtUpId: $2, languages: $3)
+        }
+    ) {
+        self.syncEngine = syncEngine
+        self.confirmed = confirmed
+        self.readLedger = readLedger
+        self.unreadUpdates = unreadUpdates
+        self.enqueue = enqueue
     }
 
     /// Des non-lus à l'ouverture (« marquer non lu », ici ou sur un autre appareil) : ce que la passerelle avait reçu ne
     /// vaut plus, la lecture se redit. Le registre se lit ICI, l'ouverture le remet à zéro juste après ; il est en avance
     /// sur la ligne qu'un lien ou une notification a tirée du cache.
     func noteOpening(conversationId: String, unreadCount: Int) {
+        listenForTheFirstServedCount(of: conversationId)
         guard unreadCount > 0 || (readLedger.state(for: conversationId)?.unreadCount ?? 0) > 0 else { return }
         confirmed.forget(conversationId)
+    }
+
+    /// Seul le PREMIER compte servi depuis l'ouverture juge le silence. Les suivants racontent ce qui arrive pendant la
+    /// lecture : un message neuf a son propre accusé, et « marquer non lu » sur un autre appareil est un geste à garder.
+    private func listenForTheFirstServedCount(of conversationId: String) {
+        silenced = nil
+        firstServedCount = unreadUpdates
+            .filter { $0.conversationId == conversationId }
+            .first()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] event in self?.judgeSilence(in: event) }
+    }
+
+    private func judgeSilence(in event: UnreadUpdateEvent) {
+        let receipt = silenced
+        silenced = nil
+        firstServedCount = nil
+        guard event.unreadCount > 0, let receipt else { return }
+        confirmed.forget(event.conversationId)
+        send(
+            conversationId: event.conversationId, messageIds: receipt.messageIds, caughtUpId: receipt.caughtUpId,
+            languages: receipt.languages
+        )
     }
 
     func send(conversationId convId: String, messageIds: [String]?, caughtUpId: String?, languages: ConsumedLanguages?) {
@@ -40,7 +94,12 @@ struct ConversationReadReceiptSender: ConversationReadReceiptSenderProviding {
             ConversationReadSignal.markReadLocally(convId, syncEngine: syncEngine)
         }
         // Le fil déjà lu qu'on rouvre : la passerelle a tout reçu, rien ne part (#26650).
-        guard !alreadyReceived else { return }
+        guard !alreadyReceived else {
+            if firstServedCount != nil, caughtUpId != nil || silenced == nil {
+                silenced = Receipt(messageIds: messageIds, caughtUpId: caughtUpId, languages: languages)
+            }
+            return
+        }
         // 3. Send to server in background (fire-and-forget, queue on failure)
         //
         // PAS de gate client sur showReadReceipts : le gateway gate déjà le
