@@ -254,11 +254,12 @@ extension ConversationViewModel {
         return await commands.consumeViewOnce(messageId: messageId, serverId: serverId(for: messageId))
     }
 
+    /// Toutes les formes servies de ses pièces, variantes et pistes traduites comprises : une seule laissée sur
+    /// l'appareil resterait relisible après l'ouverture (#26656).
     func evictViewOnceMedia(message: Message) {
-        for attachment in message.attachments {
-            for address in [attachment.fileUrl, attachment.thumbnailUrl].compactMap({ $0 }) where !address.isEmpty {
-                Task { await CacheCoordinator.shared.forgetMedia(at: address) }
-            }
+        let served = CacheMediaAttribution.index(messages: [message])
+        for address in CacheMediaKind.allCases.flatMap(served.urls(for:)) {
+            Task { await CacheCoordinator.shared.forgetMedia(at: address) }
         }
     }
 
