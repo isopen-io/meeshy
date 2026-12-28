@@ -76,6 +76,9 @@ public sealed interface MeeshyProgressRingTint {
  * [increasedContrast] est passé par l'hôte (écart imposé par la plateforme : Compose n'expose pas le réglage système
  * « augmenter le contraste », qu'iOS lit dans l'environnement).
  *
+ * [animatesProgress] faux : l'arc saute à sa valeur. Pour un hôte qui avance plusieurs fois par seconde, sans quoi une
+ * animation recommence avant que la précédente finisse et l'écran ne se repose jamais.
+ *
  * Performance : l'arc et le balayage ne lisent leur animation qu'au DESSIN (aucune recomposition ni mise en page par
  * image), le chiffre ne change qu'au pourcentage entier.
  */
@@ -92,6 +95,7 @@ public fun MeeshyProgressRing(
     scrim: Boolean = false,
     increasedContrast: Boolean = false,
     tone: MeeshyGlassTone? = null,
+    animatesProgress: Boolean = true,
     center: (@Composable () -> Unit)? = null,
 ) {
     val reduceMotion = LocalReduceMotion.current
@@ -136,7 +140,7 @@ public fun MeeshyProgressRing(
             )
         }
         if (!values.isIndeterminate) {
-            AnimatedArc(values = values, brush = brush, reduceMotion = reduceMotion)
+            AnimatedArc(values = values, brush = brush, snaps = reduceMotion || !animatesProgress)
         }
         if (values.sweeps) {
             SweepArc(values = values, brush = brush)
@@ -197,10 +201,10 @@ private fun arcBrush(tint: MeeshyProgressRingTint, ink: Color): Brush = when (ti
 }
 
 @Composable
-private fun AnimatedArc(values: MeeshyProgressRingValues, brush: Brush, reduceMotion: Boolean) {
+private fun AnimatedArc(values: MeeshyProgressRingValues, brush: Brush, snaps: Boolean) {
     val animated by animateFloatAsState(
         targetValue = values.arcFraction,
-        animationSpec = if (reduceMotion) {
+        animationSpec = if (snaps) {
             snap<Float>()
         } else {
             tween<Float>(durationMillis = MeeshyProgressRingRecipe.TRANSITION_DURATION_MILLIS, easing = LinearEasing)

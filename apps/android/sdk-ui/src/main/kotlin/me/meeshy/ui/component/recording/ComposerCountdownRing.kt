@@ -20,8 +20,9 @@ internal const val COMPOSER_COUNTDOWN_RING_TAG: String = "composer-countdown-rin
 /**
  * **Le temps qui reste d'une prise vocale se lit en rond** (iOS `ComposerCountdownRing`, #26781) : sous un plafond,
  * l'anneau du kit entoure [content] — le ■ mains libres, ou, plus grand, le point rouge qui clignote quand le doigt tient
- * le micro. Il passe à l'orange sur les dix dernières secondes, se tait (le minuteur dit déjà le temps), ne prend aucun
- * toucher, et saute à sa valeur sous « Réduire les animations ». Sans plafond, la marque reste seule.
+ * le micro. Il passe à l'orange sur les dix dernières secondes, se tait (le minuteur dit déjà le temps) et ne prend aucun
+ * toucher. Il saute à sa valeur : dix pas par seconde d'un demi-pixel se voient continus, et une animation relancée à
+ * chaque pas tiendrait l'écran éveillé toute la prise. Sans plafond, la marque reste seule.
  */
 @Composable
 internal fun ComposerCountdownRing(
@@ -47,6 +48,7 @@ internal fun ComposerCountdownRing(
                 diameter = ComposerVoiceBandLaw.ringDiameterDp(mark).dp,
                 tint = MeeshyProgressRingTint.Solid(if (closing) tokens.warning else tokens.textPrimary),
                 showsPercent = false,
+                animatesProgress = false,
             )
         }
     }
