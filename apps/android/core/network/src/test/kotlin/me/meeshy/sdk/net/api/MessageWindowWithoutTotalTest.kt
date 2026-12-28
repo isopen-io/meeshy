@@ -38,6 +38,14 @@ class MessageWindowWithoutTotalTest {
     }
 
     @Test
+    fun `une page servie dit ce que sa requete portait, completee en chemin`() = runTest {
+        val opened = gateway("opening.uncounted.json").serve(MessageApi::class.java)
+            .listConditionalResult(CONVERSATION, ifNoneMatch = null) as ConditionalResult.Fresh
+
+        assertThat(opened.asked).containsExactly("languages", "fr,en", "total", "false")
+    }
+
+    @Test
     fun `l apercu d un fil part sans decompte, et sa page sans total dit qu il reste des messages`() = runTest {
         val http = gateway("preview.uncounted.json")
 
