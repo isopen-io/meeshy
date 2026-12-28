@@ -7,6 +7,7 @@ import type { DataSource } from './config';
 import { CANVAS_CAPS_HEADERS, flattenFeedPages, nextFeedCursor, type FeedPage, type FeedPageParam, type FeedPost } from './feed-pages';
 import type { ApiResult, HttpTransport } from './http';
 import { reelsQueryKey } from './card-list-keys';
+import { readSurface } from './surface-identity-refs';
 
 export { REELS_QUERY_ROOT, reelsQueryKey } from './card-list-keys';
 
@@ -83,7 +84,7 @@ export async function loadReelsPage(
     ...(params.seed !== undefined ? { seed: params.seed } : {}),
     ...(params.cursor !== undefined ? { cursor: params.cursor } : {}),
   });
-  const result = await params.transport.request<unknown>({
+  const result = await readSurface<unknown>(params, 'feed', {
     method: 'GET',
     path: `${socialEndpoints.posts}?${query.toString()}`,
     // `X-Canvas-Caps: 3` (#6903) : sans lui, la passerelle omet la scène

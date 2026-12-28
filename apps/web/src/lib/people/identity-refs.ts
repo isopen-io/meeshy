@@ -1,4 +1,5 @@
-import { parsePersonProfileDecor, type ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
+import { parsePersonProfileDecor, type PersonProfileDecor, type ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
+import { identityVersion as versionOfIdentity } from '@meeshy/shared/utils/person-identity';
 
 import type { IdentityRef, KnownPeopleStore, ObservedPerson } from './known-people-store';
 
@@ -30,10 +31,27 @@ const ringOf = (record: Loose): ServedProfileDecorItem | null => parsePersonProf
 const MAX_DEPTH = 8;
 const MAX_NODES = 40_000;
 
+/**
+ * Un PARTICIPANT servi à plat (`userId` à côté de son propre `id`) porte la version de son COMPTE, et parfois un nom ou
+ * un avatar propres à la conversation : la passerelle le sert alors entier. Rangé tel quel sous cette version, ce nom
+ * local s'afficherait partout ailleurs (#26651) ; seule l'empreinte dit si ce qui est servi est bien le compte.
+ */
+const carriesLocalIdentity = (record: Loose, version: string | null): boolean =>
+  version !== null &&
+  text(record['userId']) !== null &&
+  version !==
+    versionOfIdentity({
+      username: text(record['username']),
+      displayName: text(record['displayName']),
+      avatar: text(record['avatar']),
+      profileDecor: isRecord(record['profileDecor']) ? (record['profileDecor'] as PersonProfileDecor) : null,
+    });
+
 function personOf(record: Loose, carrierRing: ServedProfileDecorItem | null | undefined): ObservedPerson | null {
   const id = text(record['userId']) ?? text(record['id']);
   const username = text(record['username']);
   if (id === null || username === null) return null;
+  if (carriesLocalIdentity(record, text(record['identityVersion']))) return { id, username };
   const identityVersion = text(record['identityVersion']);
   const ring = 'profileDecor' in record ? ringOf(record) : carrierRing;
   const complete = identityVersion !== null;
@@ -160,4 +178,38 @@ export function hydratedListRows<R extends ListRowShape>(rows: readonly R[], loo
     } as R;
   });
   return { rows: hydrated, unresolved: [...new Set(unresolved)] };
+}
+
+const MAX_SURFACE_DEPTH = 16;
+
+const childrenOf = (node: unknown): readonly unknown[] => (Array.isArray(node) ? node : isRecord(node) ? Object.values(node) : []);
+
+/**
+ * Les personnes réduites d'une page de messages, de fil ou de commentaires (#26651) : la passerelle réduit à n'importe
+ * quelle profondeur (auteur, expéditeur cité, commentaire en aperçu), avec la même clé qu'ici — `userId`, sinon `id`.
+ */
+export function identityRefsIn(value: unknown, depth = 0): readonly IdentityRef[] {
+  if (depth > MAX_SURFACE_DEPTH) return [];
+  const own = isReduced(value) ? refOf(value, undefined) : null;
+  const nested = childrenOf(value).flatMap((child) => identityRefsIn(child, depth + 1));
+  return own === null ? nested : [own, ...nested];
+}
+
+const hydratedNode = (node: unknown, lookup: Lookup, unresolved: string[], depth: number): unknown => {
+  if (depth > MAX_SURFACE_DEPTH) return node;
+  if (Array.isArray(node)) {
+    const items = node.map((item) => hydratedNode(item, lookup, unresolved, depth + 1));
+    return items.some((item, index) => item !== node[index]) ? items : node;
+  }
+  if (!isRecord(node)) return node;
+  const whole = hydratedSender(node, lookup, unresolved) as Loose;
+  const entries = Object.entries(whole).map(([key, child]) => [key, hydratedNode(child, lookup, unresolved, depth + 1)] as const);
+  return entries.some(([key, child]) => child !== whole[key]) ? Object.fromEntries(entries) : whole;
+};
+
+/** La même page, ses personnes réduites rendues entières ; ce qui n'en porte aucune garde son identité. */
+export function hydratedPeople<T>(value: T, lookup: Lookup): { readonly value: T; readonly unresolved: readonly string[] } {
+  const unresolved: string[] = [];
+  const hydrated = hydratedNode(value, lookup, unresolved, 0) as T;
+  return { value: hydrated, unresolved: [...new Set(unresolved)] };
 }

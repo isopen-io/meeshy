@@ -1,3 +1,4 @@
+import { identityVersion } from '@meeshy/shared/utils/person-identity';
 import { describe, expect, test } from 'bun:test';
 
 import { createKnownPeopleStore } from './known-people-store';
@@ -5,6 +6,7 @@ import { hydratedListRows, identityRefsOfListRows, observedPeople } from './iden
 
 const ring = { pack: 'meeshy-rings', item: 'aurore', origin: 'builtin' as const, contract: null };
 const ADA = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+const BOB_VERSION = identityVersion({ username: 'bob', displayName: 'Bob', avatar: null });
 const BOB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
 
 const wholeRow = () => ({
@@ -18,20 +20,20 @@ const wholeRow = () => ({
       user: { id: ADA, username: 'ada', displayName: 'Ada', avatar: 'ada.png', identityVersion: 'v1', isOnline: true },
     },
   ],
-  lastMessage: { id: 'm1', sender: { userId: BOB, username: 'bob', displayName: 'Bob', avatar: null, identityVersion: 'w1' } },
+  lastMessage: { id: 'm1', sender: { userId: BOB, username: 'bob', displayName: 'Bob', avatar: null, identityVersion: BOB_VERSION } },
 });
 
 const reducedRow = () => ({
   id: 'c1',
   participants: [{ userId: ADA, user: { id: ADA, identityVersion: 'v1', isOnline: true } }],
-  lastMessage: { id: 'm1', sender: { userId: BOB, identityVersion: 'w1' } },
+  lastMessage: { id: 'm1', sender: { userId: BOB, identityVersion: BOB_VERSION } },
 });
 
 describe('les personnes que porte une charge (#23240)', () => {
   test('une ligne de liste entière nourrit le cache : le compte du participant avec son contour, l’auteur du dernier message', () => {
     const people = observedPeople([wholeRow()]);
     expect(people).toContainEqual({ id: ADA, username: 'ada', displayName: 'Ada', avatar: 'ada.png', ring, identityVersion: 'v1' });
-    expect(people).toContainEqual({ id: BOB, username: 'bob', displayName: 'Bob', avatar: null, ring: null, identityVersion: 'w1' });
+    expect(people).toContainEqual({ id: BOB, username: 'bob', displayName: 'Bob', avatar: null, ring: null, identityVersion: BOB_VERSION });
   });
 
   test('une personne réduite n’est pas une observation : elle n’écrase rien par du vide', () => {
@@ -46,10 +48,10 @@ describe('les personnes que porte une charge (#23240)', () => {
 
 describe('la liste réduite se résout dans le cache (#23274)', () => {
   /** La forme que la passerelle sert : `sender.id` est celui du PARTICIPANT, `sender.userId` celui du compte (#26643). */
-  const participantSender = () => ({ id: 'participant-de-bob', userId: BOB, identityVersion: 'w1' });
+  const participantSender = () => ({ id: 'participant-de-bob', userId: BOB, identityVersion: BOB_VERSION });
 
   test('l’auteur du dernier message se demande par son COMPTE, jamais par son identifiant de participant (#26643)', () => {
-    expect(identityRefsOfListRows([{ lastMessage: { sender: participantSender() } }])).toEqual([{ id: BOB, identityVersion: 'w1' }]);
+    expect(identityRefsOfListRows([{ lastMessage: { sender: participantSender() } }])).toEqual([{ id: BOB, identityVersion: BOB_VERSION }]);
   });
 
   test('un auteur réduit se résout dans le cache par son compte et garde son identifiant de participant (#26643)', () => {
@@ -61,13 +63,13 @@ describe('la liste réduite se résout dans le cache (#23274)', () => {
   });
 
   test('un compte servi par son seul `id` reste résolu par `id` (#26643)', () => {
-    expect(identityRefsOfListRows([{ lastMessage: { sender: { id: BOB, identityVersion: 'w1' } } }])).toEqual([{ id: BOB, identityVersion: 'w1' }]);
+    expect(identityRefsOfListRows([{ lastMessage: { sender: { id: BOB, identityVersion: BOB_VERSION } } }])).toEqual([{ id: BOB, identityVersion: BOB_VERSION }]);
   });
 
   test('les références de la page : comptes des participants et auteur du dernier message', () => {
     expect(identityRefsOfListRows([reducedRow()])).toEqual([
       { id: ADA, identityVersion: 'v1' },
-      { id: BOB, identityVersion: 'w1' },
+      { id: BOB, identityVersion: BOB_VERSION },
     ]);
   });
 
@@ -89,7 +91,7 @@ describe('la liste réduite se résout dans le cache (#23274)', () => {
           user: { id: ADA, username: 'ada', displayName: 'Ada', avatar: 'ada.png', identityVersion: 'v1', isOnline: true },
         },
       ],
-      lastMessage: { id: 'm1', sender: { userId: BOB, username: 'bob', displayName: 'Bob', avatar: null, identityVersion: 'w1' } },
+      lastMessage: { id: 'm1', sender: { userId: BOB, username: 'bob', displayName: 'Bob', avatar: null, identityVersion: BOB_VERSION } },
     });
   });
 

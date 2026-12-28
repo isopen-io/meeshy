@@ -2,8 +2,8 @@ import { CLIENT_CAPABILITIES } from '@/lib/api/capabilities';
 import type { ApiResult } from '@/lib/api/http';
 import type { IdentityResolver } from '@/lib/api/person-identities';
 
-import { hydratedListRows, identityRefsOfListRows, observedPeople } from './identity-refs';
-import type { KnownPeopleStore } from './known-people-store';
+import { hydratedListRows, hydratedPeople, identityRefsIn, identityRefsOfListRows, observedPeople } from './identity-refs';
+import type { IdentityRef, KnownPeopleStore } from './known-people-store';
 
 /**
  * **LA LISTE LUE AVEC `identity-ref`** (#23274) — le seul endroit où le web
@@ -33,6 +33,8 @@ export type IdentityRefPort = {
   readonly enabled: boolean;
   readonly store: KnownPeopleStore;
   readonly resolver: IdentityResolver;
+  /** Les personnes gardées sur l'appareil sont relues : attendu avant de demander au serveur celles qu'on connaît déjà. */
+  readonly restored?: () => Promise<void>;
 };
 
 type ListRowShape = { readonly participants?: unknown; readonly lastMessage?: unknown };
@@ -45,27 +47,60 @@ export type ListRowsLens<T, R> = {
 /** Ce qu'une lecture rend quand une personne réduite reste sans identité : rien n'entre dans le cache de requêtes. */
 export const UNRESOLVED_IDENTITIES = 'IDENTITY_REFS_UNRESOLVED';
 
-function settled<T, R extends ListRowShape>(port: IdentityRefPort, result: ApiResult<T>, lens: ListRowsLens<T, R>): ApiResult<T> {
+/** Comment une charge nomme ses personnes, et comment on les lui rend. */
+type PeopleLens<T> = {
+  readonly people: (data: T) => unknown;
+  readonly refs: (data: T) => readonly IdentityRef[];
+  readonly hydrate: (data: T, store: KnownPeopleStore) => { readonly data: T; readonly unresolved: readonly string[] };
+};
+
+function settled<T>(port: IdentityRefPort, result: ApiResult<T>, lens: PeopleLens<T>): ApiResult<T> {
   if (!result.ok) return result;
-  const rows = lens.of(result.data);
-  port.store.remember(observedPeople(rows));
-  if (identityRefsOfListRows(rows).length === 0) return result;
-  const hydrated = hydratedListRows(rows, port.store);
-  if (hydrated.unresolved.length > 0) return { ok: false, status: 0, error: UNRESOLVED_IDENTITIES, code: UNRESOLVED_IDENTITIES };
-  return { ...result, data: lens.with(result.data, hydrated.rows) };
+  port.store.remember(observedPeople(lens.people(result.data)));
+  if (lens.refs(result.data).length === 0) return result;
+  const { data, unresolved } = lens.hydrate(result.data, port.store);
+  if (unresolved.length > 0) return { ok: false, status: 0, error: UNRESOLVED_IDENTITIES, code: UNRESOLVED_IDENTITIES };
+  return { ...result, data };
 }
 
-export async function readWithIdentityRefs<T, R extends ListRowShape>(
-  port: IdentityRefPort | undefined,
-  read: (announce: boolean) => Promise<ApiResult<T>>,
-  lens: ListRowsLens<T, R>,
-): Promise<ApiResult<T>> {
+async function readReduced<T>(port: IdentityRefPort | undefined, read: (announce: boolean) => Promise<ApiResult<T>>, lens: PeopleLens<T>): Promise<ApiResult<T>> {
   if (port === undefined || !port.enabled) return read(false);
   const result = await read(true);
   if (!result.ok) return result;
-  const refs = identityRefsOfListRows(lens.of(result.data));
+  const refs = lens.refs(result.data);
+  if (refs.length > 0) await port.restored?.();
   const failure = refs.length === 0 ? null : await port.resolver.resolve(refs);
   const resolved = failure === null ? settled(port, result, lens) : null;
   if (resolved !== null && resolved.ok) return resolved;
   return settled(port, await read(false), lens);
+}
+
+export function readWithIdentityRefs<T, R extends ListRowShape>(
+  port: IdentityRefPort | undefined,
+  read: (announce: boolean) => Promise<ApiResult<T>>,
+  lens: ListRowsLens<T, R>,
+): Promise<ApiResult<T>> {
+  return readReduced(port, read, {
+    people: lens.of,
+    refs: (data) => identityRefsOfListRows(lens.of(data)),
+    hydrate: (data, store) => {
+      const { rows, unresolved } = hydratedListRows(lens.of(data), store);
+      return { data: lens.with(data, rows), unresolved };
+    },
+  });
+}
+
+/**
+ * **MESSAGES, FIL, COMMENTAIRES** (#26651) — la même lecture, pour une charge dont une personne peut se trouver à
+ * n'importe quelle profondeur. Chaque surface annonce SON jeton (`surface-identity-refs.ts`).
+ */
+export function readPeopleWithIdentityRefs<T>(port: IdentityRefPort | undefined, read: (announce: boolean) => Promise<ApiResult<T>>): Promise<ApiResult<T>> {
+  return readReduced(port, read, {
+    people: (data) => data,
+    refs: (data) => identityRefsIn(data),
+    hydrate: (data, store) => {
+      const { value, unresolved } = hydratedPeople(data, store);
+      return { data: value, unresolved };
+    },
+  });
 }

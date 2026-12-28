@@ -30,6 +30,8 @@ export type KnownPeopleBinding = {
   readonly accounts: AccountSource;
   readonly queryClient: QueryClient;
   readonly saveDelayMs?: number;
+  /** Reçoit chaque relecture de l'appareil : une page réduite l'attend avant de demander des personnes déjà gardées. */
+  readonly onRestoring?: (done: Promise<void>) => void;
 };
 
 const SAVE_DELAY_MS = 1_000;
@@ -47,9 +49,10 @@ export function bindKnownPeople(binding: KnownPeopleBinding): () => void {
   };
 
   const restore = (owner: string): void => {
-    void records.load(owner).then((entries) => {
+    const done = records.load(owner).then((entries) => {
       if (accounts.current() === owner) store.restore(entries);
     });
+    binding.onRestoring?.(done);
   };
 
   const unsubscribeStore = store.subscribe(() => {
@@ -90,6 +93,7 @@ export function bindKnownPeople(binding: KnownPeopleBinding): () => void {
   });
 
   if (account !== null) restore(account);
+  else binding.onRestoring?.(Promise.resolve());
 
   return () => {
     unsubscribeStore();

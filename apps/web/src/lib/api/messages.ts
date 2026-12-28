@@ -18,6 +18,7 @@ import type { Message } from './types';
 import { seedMineFromPage, snapshotMine } from './reactions-mine';
 import { sealedIfOpened } from './view-once-seal';
 import { withSenderAccount } from './sender-account';
+import { readSurface } from './surface-identity-refs';
 
 /**
  * LE PORT DU FIL (#5650, F2 ; PAGINÉ #6972) —
@@ -130,7 +131,7 @@ export async function requestMessageRows(
   },
 ): Promise<ApiResult<ServedMessageRows>> {
   const mineBefore = snapshotMine();
-  const result = await params.transport.request<readonly Message[]>({
+  const result = await readSurface<readonly Message[]>(params, 'messages', {
     method: 'GET',
     path: `${conversationsEndpoints.byIdMessages(params.conversationId)}?${new URLSearchParams(params.query).toString()}`,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),

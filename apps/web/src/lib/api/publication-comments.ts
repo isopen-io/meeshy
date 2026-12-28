@@ -14,6 +14,7 @@ import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 
 import { unsentComments } from '@/lib/comments/unsent-comments';
 import { shiftedCount, withCommentCount } from '@/lib/feed/interactions';
+import type { IdentityRefPort } from '@/lib/people/identity-ref-read';
 import type { PendingAttachment } from '@/lib/send/attachments';
 import { withReactionAggregate, withReactionTotal } from '@/lib/view/comment-reactions';
 
@@ -32,6 +33,7 @@ import { outcomeOf } from './outcome';
 import { postQueryKey } from './publication-detail';
 import { STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from './stories';
 import { mergedTranslations, nonEmpty, translationDeliveryOf } from './translation-delivery';
+import { readSurface } from './surface-identity-refs';
 
 /**
  * **LE PORT DES COMMENTAIRES D'UNE PUBLICATION** — le fil de commentaires que
@@ -135,7 +137,7 @@ export const COMMENTS_PAGE_SIZE = 20;
  * fil, et le fil ne relance jamais le Flux entier. */
 export const commentsQueryKey = (postId: string) => [...postQueryKey(postId), 'comments'] as const;
 
-export type CommentDeps = { readonly source: DataSource; readonly transport: HttpTransport };
+export type CommentDeps = { readonly source: DataSource; readonly transport: HttpTransport; readonly identityRefs?: IdentityRefPort };
 
 type RawCommentPagination = { readonly limit?: number; readonly hasMore?: boolean; readonly nextCursor?: string | null };
 
@@ -150,7 +152,7 @@ export async function loadCommentsPage(
     limit: String(COMMENTS_PAGE_SIZE),
     ...(params.cursor !== undefined ? { cursor: params.cursor } : {}),
   });
-  const result = await params.transport.request<readonly PostComment[]>({
+  const result = await readSurface<readonly PostComment[]>(params, 'comments', {
     method: 'GET',
     path: `${postsEndpoints.byPostIdComments(params.postId)}?${query.toString()}`,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),

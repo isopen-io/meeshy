@@ -16,6 +16,7 @@ import {
 } from './feed-pages';
 import { rereadsPostsHead } from './head-reread';
 import type { ApiResult, HttpTransport } from './http';
+import { readSurface } from './surface-identity-refs';
 
 /**
  * **LE PORT DES PUBLICATIONS D'UNE COMMUNAUTÉ** (#6379) —
@@ -61,7 +62,7 @@ export async function loadCommunityPosts(
   }
   const query = new URLSearchParams({ scope: 'community', communityId: params.communityId, limit: String(COMMUNITY_POSTS_PAGE_SIZE) });
   if (params.cursor !== undefined) query.set('cursor', params.cursor);
-  const result = await params.transport.request<readonly FeedPost[]>({
+  const result = await readSurface<readonly FeedPost[]>(params, 'feed', {
     method: 'GET',
     path: `${socialEndpoints.posts}?${query.toString()}`,
     headers: CANVAS_CAPS_HEADERS,

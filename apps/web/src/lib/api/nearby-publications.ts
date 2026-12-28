@@ -11,6 +11,7 @@ import { unwrap } from './client';
 import type { DataSource } from './config';
 import { CANVAS_CAPS_HEADERS, type FeedPost } from './feed-pages';
 import type { ApiResult, HttpTransport } from './http';
+import { readSurface } from './surface-identity-refs';
 
 /**
  * **LES PUBLICATIONS PROCHES, CÔTÉ PORT** (#21566) — la page des publications les plus proches
@@ -97,7 +98,7 @@ export async function loadNearbyPublications(deps: NearbyDeps & { readonly frame
     return { ok: true, data: servedFor(fixtureNearbyPublications(deps.frame), q) };
   }
   const query = new URLSearchParams({ scope: 'nearby', ...queryOf(deps.frame), limit: String(PAGE_LIMIT), ...(q === null ? {} : { q }) });
-  const result = await deps.transport.request<unknown>({ method: 'GET', path: `${socialEndpoints.posts}?${query.toString()}`, headers: CANVAS_CAPS_HEADERS, ...withSignal(deps.signal) });
+  const result = await readSurface<unknown>(deps, 'feed', { method: 'GET', path: `${socialEndpoints.posts}?${query.toString()}`, headers: CANVAS_CAPS_HEADERS, ...withSignal(deps.signal) });
   if (!result.ok) return result;
   return { ok: true, data: servedFor(Array.isArray(result.data) ? result.data.flatMap((row) => decodeNearbyPublication(row) ?? []) : [], q) };
 }

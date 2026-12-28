@@ -13,7 +13,8 @@ import type { KnownPersonEntry } from './known-people-store';
  * alors que celui de l'onglet.
  */
 export const KNOWN_PEOPLE_DB_NAME = 'meeshy-people';
-const DB_VERSION = 1;
+/** 2 (#26651) : les entrées d'avant ont pu ranger un nom propre à une conversation sous la version du compte ; elles se réapprennent. */
+const DB_VERSION = 2;
 const STORE = 'people';
 
 export type KnownPeopleRecords = {
@@ -55,7 +56,8 @@ const withStore = <T,>(factory: IDBFactory, mode: IDBTransactionMode, work: (sto
     try {
       const open = factory.open(KNOWN_PEOPLE_DB_NAME, DB_VERSION);
       open.onupgradeneeded = () => {
-        if (!open.result.objectStoreNames.contains(STORE)) open.result.createObjectStore(STORE);
+        if (open.result.objectStoreNames.contains(STORE)) open.result.deleteObjectStore(STORE);
+        open.result.createObjectStore(STORE);
       };
       open.onerror = () => reject(open.error);
       open.onsuccess = () => {

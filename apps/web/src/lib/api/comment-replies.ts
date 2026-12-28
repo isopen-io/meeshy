@@ -9,6 +9,7 @@ import type {
   CommentPageParam,
   PostComment,
 } from './publication-comments';
+import { readSurface } from './surface-identity-refs';
 
 /**
  * **LES RÉPONSES D'UN COMMENTAIRE** (#8583, tranche « répondre » de #7118) —
@@ -60,7 +61,7 @@ export async function loadRepliesPage(
     limit: String(REPLIES_PAGE_SIZE),
     ...(params.cursor !== undefined ? { cursor: params.cursor } : {}),
   });
-  const result = await params.transport.request<readonly PostComment[]>({
+  const result = await readSurface<readonly PostComment[]>(params, 'comments', {
     method: 'GET',
     path: `${postsEndpoints.byPostIdCommentsByCommentIdReplies(params.postId, params.parentId)}?${query.toString()}`,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
