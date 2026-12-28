@@ -143,6 +143,61 @@ final class HeldMessageWindowsTests: XCTestCase {
         XCTAssertEqual(reopened.data.map(\.readCount), [1])
     }
 
+    // MARK: - Un lot résumé par son seul dernier message
+
+    /// Deux messages, du plus ancien au plus récent, écrits par les comptes donnés.
+    private func thread(_ authors: [String]) -> MessagesAPIResponse {
+        let rows = authors.enumerated().map { index, author in
+            """
+            {"id":"m\(index + 1)","conversationId":"c1","senderId":"p-\(author)","sender":{"id":"p-\(author)","userId":"\(author)"},
+            "content":"Salut","createdAt":"2026-12-28T10:0\(index):00.000Z","deliveredCount":0,"readCount":0,"recipientCount":3}
+            """
+        }
+        let json = #"{"success":true,"data":["# + rows.joined(separator: ",") + "]}"
+        let decoded = try! MeeshyCoders.decoder(.api).decode(MessagesAPIResponse.self, from: Data(json.utf8))
+        return decoded.reading { $0 == "ETag" ? #"W/"one""# : nil }
+    }
+
+    private func validatorsAfter(_ heard: [(id: String, reads: Int)], in authors: [String]) async throws -> [String?] {
+        windows.connected()
+        mock.stub(path, result: thread(authors))
+        answersUnchangedToAValidator()
+        _ = try await list()
+        for receipt in heard {
+            windows.heard(ReadStatusSummary(totalMembers: 3, deliveredCount: receipt.reads, readCount: receipt.reads,
+                                            messageId: receipt.id), in: "c1")
+        }
+        _ = try await list()
+        return validators
+    }
+
+    func test_list_onlyTheLastOfMyMessagesWasSummed_readsTheWholeWindowAgain() async throws {
+        let sent = try await validatorsAfter([("m2", 2)], in: ["u1", "u1"])
+        XCTAssertEqual(sent, [nil, nil])
+    }
+
+    /// Mon message est suivi de celui d'un autre : moi compris, deux personnes ont lu le sien, une seule a lu le mien.
+    func test_list_theLastMessageIsSomeoneElses_onlyOtherReadersCount() async throws {
+        let sent = try await validatorsAfter([("m2", 2)], in: ["u1", "u2"])
+        XCTAssertEqual(sent, [nil, nil])
+    }
+
+    func test_list_myOwnReading_keepsTheWindow() async throws {
+        let sent = try await validatorsAfter([("m2", 1)], in: ["u1", "u2"])
+        XCTAssertEqual(sent, [nil, #"W/"one""#])
+    }
+
+    func test_list_eachMessageWasSummed_inAnyOrder_keepsTheWindow() async throws {
+        let sent = try await validatorsAfter([("m2", 2), ("m1", 2)], in: ["u1", "u1"])
+        XCTAssertEqual(sent, [nil, #"W/"one""#])
+    }
+
+    /// Les coches des messages des autres ne se montrent pas : elles ne coûtent pas une lecture.
+    func test_list_olderMessageOfSomeoneElse_keepsTheWindow() async throws {
+        let sent = try await validatorsAfter([("m2", 2)], in: ["u2", "u1"])
+        XCTAssertEqual(sent, [nil, #"W/"one""#])
+    }
+
     /// `URLCache` rendrait les compteurs d'avant sur un 304 : la lecture qui porte la capacité ne le consulte pas.
     func test_request_carryingTheCapability_bypassesTheHTTPCache() async throws {
         let url = try XCTUnwrap(URL(string: "https://example.test/messages"))

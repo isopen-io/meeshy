@@ -40,6 +40,18 @@ public final class HeldMessageWindows: Sendable {
         /// De la plus anciennement lue à la plus récente.
         var order: [Key] = []
         var receiptsHeard: [String: Int] = [:]
+        /// Par page, les messages dont un accusé est arrivé depuis sa lecture.
+        var receiptsSince: [Key: Set<String>] = [:]
+
+        /// La passerelle résume parfois un lot par son seul dernier message (« remis » d'un coup, plus de 200 lus) : mes
+        /// messages plus anciens gardent alors leur compte d'avant, et un 304 le figerait. La fenêtre se relit entière.
+        func lacksReceipts(_ key: Key) -> Bool {
+            guard let page = pages[key], let since = receiptsSince[key] else { return false }
+            let marks = page.data.filter { since.contains($0.id) }
+            return page.data.contains { mine in
+                mine.isWritten(by: key.owner) && marks.contains { mine.trails($0, reader: key.owner) }
+            }
+        }
     }
 
     private let state = Locked(State())
@@ -60,7 +72,7 @@ public final class HeldMessageWindows: Sendable {
         state.read { state in
             guard state.isLive else { return nil }
             return Claim(
-                key: key, validator: state.pages[key]?.validator, connection: state.connection,
+                key: key, validator: state.lacksReceipts(key) ? nil : state.pages[key]?.validator, connection: state.connection,
                 receiptsHeard: state.receiptsHeard[key.conversationId, default: 0])
         }
     }
@@ -71,12 +83,17 @@ public final class HeldMessageWindows: Sendable {
         state.mutate { state in
             guard state.connection == claim.connection else { return }
             state.pages[claim.key] = nil
+            state.receiptsSince[claim.key] = nil
             state.order.removeAll { $0 == claim.key }
             guard state.receiptsHeard[claim.key.conversationId, default: 0] == claim.receiptsHeard,
                   page.validator?.hasPrefix("W/") == true else { return }
             state.pages[claim.key] = page
             state.order.append(claim.key)
-            if state.order.count > Self.capacity { state.pages[state.order.removeFirst()] = nil }
+            if state.order.count > Self.capacity {
+                let oldest = state.order.removeFirst()
+                state.pages[oldest] = nil
+                state.receiptsSince[oldest] = nil
+            }
         }
     }
 
@@ -96,12 +113,23 @@ public final class HeldMessageWindows: Sendable {
             state.receiptsHeard[conversationId, default: 0] += 1
             for (key, page) in state.pages where key.conversationId == conversationId {
                 state.pages[key] = page.replacing(data: page.data.map { $0.receiving(summary) })
+                if let messageId = summary.messageId { state.receiptsSince[key, default: []].insert(messageId) }
             }
         }
     }
 }
 
 private extension APIMessage {
+    func isWritten(by userId: String) -> Bool { (sender?.userId ?? senderId) == userId }
+
+    /// Qui a reçu ou lu `later` a reçu ou lu ce message, plus ancien. Le lecteur ne compte que sur ceux des autres.
+    func trails(_ later: APIMessage, reader: String) -> Bool {
+        guard later.id != id, createdAt < later.createdAt else { return false }
+        let own = later.isWritten(by: reader) ? 0 : 1
+        return (readCount ?? 0) < (later.readCount ?? 0) - own
+            || (deliveredCount ?? 0) < (later.deliveredCount ?? 0) - own
+    }
+
     func receiving(_ summary: ReadStatusSummary) -> APIMessage {
         guard summary.totalMembers > 0, summary.messageId == id else { return self }
         let next = ReadStatusReceipt.merged(
