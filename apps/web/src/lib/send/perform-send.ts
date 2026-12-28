@@ -172,7 +172,7 @@ function bodyOf(message: LocalMessage, attachmentIds: readonly string[]): SendMe
   };
 }
 
-const isDeclaredTextOrigin = (origin: unknown): origin is TextOrigin => origin === 'typed' || origin === 'pasted';
+const isDeclaredTextOrigin = (origin: unknown): origin is TextOrigin => origin === 'typed' || origin === 'pasted' || origin === 'suggested';
 
 /**
  * LE TYPE QU'ON A LE DROIT DE DÉCLARER, sans assertion (revue-correction

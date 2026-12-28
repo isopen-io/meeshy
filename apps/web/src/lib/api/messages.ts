@@ -514,7 +514,7 @@ export function latestSurvivingThreadMessage(queryClient: QueryClient, conversat
  */
 export type SendMessageBody = {
   readonly content?: string;
-  readonly origin?: 'typed' | 'pasted';
+  readonly origin?: 'typed' | 'pasted' | 'suggested';
   readonly originalLanguage: string;
   readonly clientMessageId: string;
   readonly messageType?: 'image' | 'file' | 'audio' | 'video';
