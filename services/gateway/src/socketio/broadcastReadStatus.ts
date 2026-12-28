@@ -19,18 +19,13 @@ import {
 } from "./emitToConversationParticipants.js";
 import { maskedReadersByMessage } from "./maskedReaders.js";
 import { authorsOfLot } from "./receiptLotAudience.js";
-import { oweReceipt, receiptSaid, type ReceiptDebt } from "./owedReceipts.js";
+import { sayInTurn, type ReceiptDebt, type WrittenEntries } from "./owedReceipts.js";
 import { bridgeComputed, bridgeNotComputed } from "./unreadBridgeField.js";
 
-import { KeyedMutex } from "../utils/keyed-mutex.js";
 import { enhancedLogger } from "../utils/logger-enhanced.js";
 import { getSharedNotificationService } from "../services/notifications/notification-service-registry.js";
 
 const logger = enhancedLogger.child({ module: "BroadcastReadStatus" });
-
-// #26650 — les accusés d'un lecteur sur un fil partent à leur TOUR, chacun lisant son résumé au sien : la remise dite
-// par la page de messages arrivait sinon après la lecture qui la suit, et faisait redescendre la coche.
-const turns = new KeyedMutex();
 
 /**
  * Le plafond du mode PAR MESSAGE — au-delà, le lot cesse d'être DÉCLARÉ et la
@@ -382,6 +377,8 @@ export interface ReadStatusBroadcastArgs {
    * que le Sang d'un fantôme n'apprend la remise que par cet accusé-ci.
    */
   unchanged?: boolean;
+  /** Ce que l'écriture a gravé (#26650) : ce que cette diffusion n'apprend pas aux autres se retrouve par là. */
+  written?: WrittenEntries;
 }
 
 /**
@@ -452,15 +449,7 @@ export async function broadcastReadStatus(
   deps: ReadStatusBroadcastDeps,
   args: ReadStatusBroadcastArgs,
 ): Promise<void> {
-  await turns.runExclusive(`${args.conversationId}:${args.participantId}`, async () => {
-    const debt = await sayReadStatus(deps, args).catch((error: unknown) => {
-      if (!args.unchanged) oweReceipt(args, "failed");
-      throw error;
-    });
-    if (args.unchanged) return;
-    if (debt) oweReceipt(args, debt);
-    else receiptSaid(args);
-  });
+  await sayInTurn(deps, args, (said) => sayReadStatus(deps, said));
 }
 
 /** @returns ce que les autres n'ont pas appris de cet accusé (`owedReceipts`), ou `null` s'ils savent tout. */
@@ -480,6 +469,7 @@ async function sayReadStatus(
   if (args.type === "read" && !args.isAnonymous)
     getSharedNotificationService()?.noteReadCursorMoved(args.userId);
   if (!io) return "failed";
+  let isIncomplete = false;
 
   const actorUserId = args.isAnonymous ? null : args.userId;
   const personalRoomKey = actorUserId ?? args.participantId;
@@ -722,12 +712,13 @@ async function sayReadStatus(
           bloodBondedReaders(privacyPreferencesService, actorUserId, readers, true).then((bonded) => ({ readers, bonded })),
         )
         .catch((error: unknown) => {
+          isIncomplete = true;
           logger.warn('ghost receipt audience unreadable — receipt withheld', { error });
           return { readers: noReaders, bonded: noBonds };
         });
   if (ghostAudience && ghostAudience.bonded.length === 0) {
     await emitUnreadUpdate();
-    return "withheld";
+    return isIncomplete ? "failed" : "withheld";
   }
 
   // G-5 (#7347) — le lot EXACT gouverne la forme : présent (et non vide), avec
@@ -798,6 +789,7 @@ async function sayReadStatus(
       ? readStatuses(args.conversationId, [...exactMessageIds], null, viewer)
       : readStatuses(args.conversationId, [...exactMessageIds], null)
     ).catch((error: unknown) => {
+        isIncomplete = true;
         logger.warn(
           "per-message read statuses unavailable — aggregate fallback",
           {
@@ -883,7 +875,6 @@ async function sayReadStatus(
     authorsOfLot({ prisma, conversationId: args.conversationId, participants: activeParticipants, messageIds: lotIds }),
   ]);
 
-  let isIncomplete = false;
   for (const summary of summaries) {
     const unaware = [...(maskedBy.get(summary.messageId) ?? [])].map((userId) => ROOMS.user(userId));
     // Chaque résumé est ISOLÉ (#20978, audit adversarial). Avant le mode par
@@ -992,6 +983,6 @@ async function sayReadStatus(
   );
 
   await emitUnreadUpdate();
-  if (ghostAudience) return "withheld";
-  return isIncomplete ? "failed" : null;
+  if (isIncomplete) return "failed";
+  return ghostAudience ? "withheld" : null;
 }

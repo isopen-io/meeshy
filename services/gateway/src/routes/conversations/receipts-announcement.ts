@@ -7,7 +7,7 @@
  * Le lecteur, lui, garde le recalage de sa pastille : une lecture peut avoir été écrite sans lui être dite.
  */
 import { broadcastReadStatus } from '../../socketio/broadcastReadStatus';
-import { oweReceipt, owedReceipt, type AnnouncedReceipt } from '../../socketio/owedReceipts';
+import { maySayOwed, oweReceipt, type ReceiptReader } from '../../socketio/owedReceipts';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import type { ReceiptContext, ReceiptType } from './receipts-contracts';
 
@@ -27,14 +27,6 @@ export type WrittenReceipt = {
   readonly startedAt: Date;
 };
 
-type ReceiptIdentity = Pick<WrittenReceipt, 'type' | 'conversationId' | 'participantId'>;
-
-const announced = ({ type, conversationId, participantId }: ReceiptIdentity): AnnouncedReceipt => ({
-  type: type === 'read' ? 'read' : 'received',
-  conversationId,
-  participantId,
-});
-
 /**
  * Les messages que la diffusion nomme un par un ; sans eux, elle n'en nomme qu'un, le dernier du fil.
  *
@@ -48,25 +40,12 @@ const announced = ({ type, conversationId, participantId }: ReceiptIdentity): An
 const namedBy = ({ type, targeted }: Pick<WrittenReceipt, 'type' | 'targeted'>): readonly string[] | undefined =>
   type === 'received' ? undefined : targeted;
 
-const namesSeveral = (receipt: WrittenReceipt): boolean => (namedBy(receipt)?.length ?? 0) > 1;
-
-/**
- * Les autres attendent-ils encore ce que cet accusé peut leur dire ? Un partage toujours coupé le garde muet, et un
- * accusé qui ne nomme aucun message de plus n'apprend rien de ceux qui n'ont pas été nommés.
- */
-async function isOwed({ privacyPreferencesService }: ReceiptContext, receipt: WrittenReceipt): Promise<boolean> {
-  const debt = owedReceipt(announced(receipt));
-  if (debt === 'withheld') return privacyPreferencesService.shouldShowReadReceipts(receipt.userId, receipt.isAnonymous);
-  if (debt === 'unnamed') return namesSeveral(receipt);
-  return debt === 'failed';
-}
-
 /** Une écriture qui lève a pu graver avant de tomber : le renvoi ne trouvera plus rien à graver, et l'annoncera. */
-export async function writingReceipt(receipt: ReceiptIdentity, write: () => Promise<number>): Promise<number> {
+export async function writingReceipt(reader: ReceiptReader, startedAt: Date, write: () => Promise<number>): Promise<number> {
   try {
     return await write();
   } catch (error) {
-    oweReceipt(announced(receipt), 'failed');
+    oweReceipt(reader, 'failed', startedAt);
     throw error;
   }
 }
@@ -95,7 +74,6 @@ async function changedNothing({ prisma }: ReceiptContext, receipt: WrittenReceip
 
 /** Best-effort : un accroc Socket.IO ne fait jamais échouer un marquage déjà écrit en base. */
 export async function announceReceipt(ctx: ReceiptContext, receipt: WrittenReceipt): Promise<void> {
-  const leavesSomeUnnamed = !namesSeveral(receipt) && (receipt.markedCount > 1 || owedReceipt(announced(receipt)) === 'unnamed');
   try {
     await broadcastReadStatus(
       {
@@ -112,10 +90,10 @@ export async function announceReceipt(ctx: ReceiptContext, receipt: WrittenRecei
         isAnonymous: receipt.isAnonymous,
         type: receipt.type === 'read' ? 'read' : 'received',
         messageIds: namedBy(receipt),
-        unchanged: !(await isOwed(ctx, receipt)) && (await changedNothing(ctx, receipt)),
+        unchanged: await changedNothing(ctx, receipt),
+        written: { since: receipt.startedAt, count: receipt.markedCount },
       }
     );
-    if (leavesSomeUnnamed && !owedReceipt(announced(receipt))) oweReceipt(announced(receipt), 'unnamed');
   } catch (error) {
     logger.error('Erreur lors de la diffusion Socket.IO', error as Error);
   }
@@ -132,6 +110,6 @@ export async function receiveOnReading(
 ): Promise<void> {
   const startedAt = new Date();
   const markedCount = await ctx.readStatusService.markMessagesAsReceived(reader.participantId, reader.conversationId);
-  const receipt: WrittenReceipt = { ...reader, type: 'received', markedCount, startedAt };
-  if (markedCount > 0 || (await isOwed(ctx, receipt))) await announceReceipt(ctx, receipt);
+  if (markedCount === 0 && !(await maySayOwed(ctx.privacyPreferencesService, reader))) return;
+  await announceReceipt(ctx, { ...reader, type: 'received', markedCount, startedAt });
 }
