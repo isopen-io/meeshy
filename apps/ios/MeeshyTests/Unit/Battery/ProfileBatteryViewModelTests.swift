@@ -134,6 +134,18 @@ final class ProfileBatteryViewModelTests: XCTestCase {
         XCTAssertTrue(sut.showsConsentOffer)
     }
 
+    /// Couper le partage pendant qu'une relecture est en route : sa réponse date d'avant le geste, elle ne le défait pas.
+    func test_setShared_whileAReadingIsStillOut_keepsTheChoice() async {
+        let (sut, service, _) = makeSUT(shared: true)
+        await sut.load(asksConsent: false)
+        service.onPersonSettings = { await sut.setShared(false) }
+
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "peer", scope: .battery, at: nil))
+
+        XCTAssertEqual(service.updatePersonSettingsCalls.map(\.isShared), [false])
+        XCTAssertEqual(sut.settings?.isShared, false)
+    }
+
     func test_settingsChanged_forAnotherPersonOrFamily_rereadsNothing() async {
         let (sut, service, _) = makeSUT()
         await sut.load(asksConsent: true)

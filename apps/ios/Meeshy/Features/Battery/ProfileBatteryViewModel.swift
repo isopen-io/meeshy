@@ -88,6 +88,7 @@ final class ProfileBatteryViewModel: ObservableObject {
     /// Le réglage de partage avec CETTE personne, posé tout de suite et rendu à l'échec.
     func setShared(_ shared: Bool) async {
         guard let update = BatteryPersonSettingsUpdate(isShared: shared) else { return }
+        reads.overrule()
         let previous = settings
         if let current = settings {
             settings = BatteryPersonSettings(userId: current.userId, isShared: shared, receive: current.receive)

@@ -102,6 +102,7 @@ final class CircleReceptionBlockViewModel: ObservableObject {
     @discardableResult
     func setOn(_ next: Bool) async -> Bool {
         guard !isSaving, next != isOn else { return false }
+        reads.overrule()
         let before = isOn
         isOn = next
         isSaving = true

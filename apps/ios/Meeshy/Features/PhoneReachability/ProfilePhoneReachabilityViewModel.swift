@@ -78,6 +78,7 @@ final class ProfilePhoneReachabilityViewModel: ObservableObject {
 
     /// Le réglage de partage avec CETTE personne, posé tout de suite et rendu à l'échec. L'alerte servie se garde.
     func setShared(_ shared: Bool) async {
+        reads.overrule()
         let previous = settings
         settings = PhoneReachabilityPersonSettings(userId: userId, isShared: shared, alertsMe: previous?.alertsMe)
         do {
@@ -97,6 +98,7 @@ final class ProfilePhoneReachabilityViewModel: ObservableObject {
     /// partage ne bouge pas.
     func setAlertsMe(_ alerts: Bool) async {
         guard let previous = settings, previous.alertsMe != nil else { return }
+        reads.overrule()
         settings = PhoneReachabilityPersonSettings(userId: userId, isShared: previous.isShared, alertsMe: alerts)
         do {
             let served = try await service.updateAlert(userId: userId, alertsMe: alerts)

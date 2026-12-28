@@ -152,6 +152,30 @@ final class ProfilePhoneReachabilityViewModelTests: XCTestCase {
         XCTAssertFalse(sut.showsConsentOffer)
     }
 
+    /// Un réglage changé pendant qu'une relecture est en route : sa réponse date d'avant le geste, elle ne le défait pas.
+    func test_setShared_whileAReadingIsStillOut_keepsTheChoice() async {
+        let (sut, service, _) = makeSUT(shared: true)
+        await sut.load(asksConsent: false)
+        service.onPersonSettings = { await sut.setShared(false) }
+
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "peer", scope: .phoneReachability, at: nil))
+
+        XCTAssertEqual(service.updatePersonSettingsCalls, [false])
+        XCTAssertEqual(sut.settings?.isShared, false)
+    }
+
+    func test_setAlertsMe_whileAReadingIsStillOut_keepsTheChoice() async {
+        let (sut, service, _) = makeSUT()
+        service.personSettingsResult = .success(PhoneReachabilityPersonSettings(userId: "peer", isShared: false, alertsMe: false))
+        await sut.load(asksConsent: false)
+        service.onPersonSettings = { await sut.setAlertsMe(true) }
+
+        await sut.receive(settingsChanged: RelationSettingsChangedEvent(userId: "peer", scope: .phoneReachability, at: nil))
+
+        XCTAssertEqual(service.updateAlertCalls, [true])
+        XCTAssertEqual(sut.settings?.alertsMe, true)
+    }
+
     func test_settingsChanged_forAnotherPersonOrFamily_rereadsNothing() async {
         let (sut, service, _) = makeSUT(shared: true)
         await sut.load(asksConsent: false)

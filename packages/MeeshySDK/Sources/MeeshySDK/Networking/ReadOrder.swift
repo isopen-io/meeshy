@@ -2,6 +2,7 @@
 ///
 /// - Le numéro se prend au départ de la lecture, et se présente avec sa réponse.
 /// - Une réponse plus ancienne que ce qui est appliqué se tait. Si la plus récente échoue, l'autre s'applique.
+/// - Un geste local passe devant toutes les lectures parties avant lui.
 public struct ReadOrder: Sendable {
     private var lastAsked = 0
     private var lastApplied = 0
@@ -18,5 +19,10 @@ public struct ReadOrder: Sendable {
         guard asked > lastApplied else { return false }
         lastApplied = asked
         return true
+    }
+
+    /// Un geste vient de poser la valeur : les réponses aux lectures parties avant lui se tairont.
+    public mutating func overrule() {
+        lastApplied = lastAsked
     }
 }
