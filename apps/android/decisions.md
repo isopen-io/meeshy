@@ -436,7 +436,9 @@ crypto/auth payloads is a dedicated test gate.
 ---
 
 ## ADR-015 — Real-time transport & delivery doctrine
-**Date:** 2026-05 · **Status:** amended (review §3)
+**Date:** 2026-05 · **Status:** amended (review §3), then on transport by
+[2026-12-28, #26648](decisions/2026-12-28-la-socket-s-ouvre-en-websocket-et-le-long-polling-est-un-repli-26648.md):
+WebSocket first, long-polling as the fallback
 
 **Context.** iOS runs two independent sockets (message + social) forced to HTTP
 long-polling — WebSocket proved unreliable *against the gateway from iOS* (audit
@@ -1613,6 +1615,7 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 
 - [Le refus d'appel par message vers une directe chiffrée part SCELLÉ ; ce qui ne se scelle pas se garde sur l'appareil (2026-12-24, #22297)](decisions/2026-12-24-le-refus-d-appel-vers-une-directe-chiffree-part-scelle-22297.md)
 - [Ce que plusieurs écrans demandent ensemble se lit une fois (2026-12-27, #26644, #26646, #26652, #26653, #26654, #26655, #26656, #26659, #26661)](decisions/2026-12-27-ce-que-plusieurs-ecrans-demandent-ensemble-se-lit-une-fois-26644.md)
+- [La socket s'ouvre en WebSocket, et le long-polling est un repli (2026-12-28, #26648)](decisions/2026-12-28-la-socket-s-ouvre-en-websocket-et-le-long-polling-est-un-repli-26648.md)
 - [Ouvrir l'app et une conversation ne redemande que ce qui a bougé (2026-12-27, #26647, #26648, #26649, #26651, #26657, #26660)](decisions/2026-12-27-ouvrir-l-app-et-une-conversation-ne-redemande-que-ce-qui-a-bouge-26651.md)
 - [L'écran de l'agent Meeshy tient la dernière intention, et finit ses gestes même fermé (2026-12-26, #24284, #24282)](decisions/2026-12-26-l-ecran-de-l-agent-meeshy-tient-la-derniere-intention-et-finit-ses-gestes-24284.md)
 - [« Ajouter au Kernel » lit un média de l'appareil par plages ; un média du réseau, du cache ou d'une autre app reste borné par la mémoire (2026-12-25, #24620)](decisions/2026-12-25-un-media-du-reseau-se-garde-borne-par-la-memoire-celui-de-l-appareil-par-plages-24620.md)
