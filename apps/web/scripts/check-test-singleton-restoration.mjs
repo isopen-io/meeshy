@@ -504,7 +504,6 @@ const TOLERES = new Map([
   ['src/lib/api/realtime-message-reactions.test.ts', 1],
   ['src/lib/api/socket-message-mutations-realtime.test.ts', 1],
   ['src/lib/api/story-viewed-store.test.ts', 1],
-  ['src/lib/api/use-typists.test.tsx', 1],
   ['src/lib/calls/call-self-tile.test.ts', 1],
   ['src/lib/calls/shell-call-runtime.test.ts', 1],
   ['src/lib/calls/video-effects.test.ts', 1],
@@ -515,7 +514,6 @@ const TOLERES = new Map([
   ['src/lib/view/sync-pill-announcements.test.ts', 1],
   ['src/lib/view/use-message-menu-followups.test.tsx', 1],
   ['src/lib/view/use-send-discard.test.tsx', 1],
-  ['src/lib/view/use-thread-typing.test.tsx', 1],
 ]);
 
 const selfTest = (ts) => {

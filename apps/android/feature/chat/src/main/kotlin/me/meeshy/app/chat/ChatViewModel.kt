@@ -116,6 +116,7 @@ class ChatViewModel @Inject constructor(
     contributedControllers: Set<@JvmSuppressWildcards ChatController> = emptySet(),
     recentEmojiStore: RecentEmojiStore = InMemoryRecentEmojiStore(),
     languageIdentifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
+    languageMemoryStore: me.meeshy.sdk.chat.ComposeLanguageMemoryStore = me.meeshy.sdk.chat.InMemoryComposeLanguageMemoryStore(),
     private val blockCache: BlockCache = BlockCache(),
     ownReactionWithdrawals: OwnReactionWithdrawals,
     outOfThreadSendGate: OutOfThreadSendGate,
@@ -234,6 +235,7 @@ class ChatViewModel @Inject constructor(
         composerText = composerTextHolder,
         recentEmojis = recentEmojiStore,
         languageIdentifier = languageIdentifier,
+        languageMemoryStore = languageMemoryStore,
         mentionContacts = mentionContacts,
         endToEnd = endToEnd,
         clearance = { regimeLedger.clearance(conversationId, _state.value.encryptionMode) },
@@ -339,6 +341,7 @@ class ChatViewModel @Inject constructor(
         activeCall.start()
 
         viewModelScope.launch { composer.restoreStoredDraft() }
+        viewModelScope.launch { composer.restoreRememberedLanguage() }
 
         reactions.start()
 

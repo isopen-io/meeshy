@@ -171,6 +171,7 @@ C'est une **recommandation**, portée à la décision #26322 (combien de langues
 | D7 | La question de langue à l'envoi retient-elle l'envoi ? | **Tranchée par #26408** : la question est posée à l'envoi, une fois par brouillon, et l'envoi attend la réponse. | Une langue détectée ne s'applique jamais en silence (#26317). | fait |
 | D8 | Le serveur prépare-t-il la langue de l'interface, et où mène le geste ? | **Le geste mène à la langue de l'interface** (la loi le dit déjà). Préparer cette langue en premier est recommandé. | Sans elle, le geste attend une demande. | #26322 |
 | D9 | « Traduction incorrecte » sur une route qui ne garde aucun texte ? | **Faite par #26408.** | La paire, le moteur, le type de contenu ; jamais le texte. | fait |
+| D10 | À quelle langue la question d'envoi compare-t-elle le texte, dans une conversation ? | **À la dernière langue qu'on y a écrite** (demande du 2026-12-27, #26727, postérieure aux neuf premières). Cette langue est active d'office dans la pastille, même si elle diffère de l'interface, et l'envoi ne la redemande plus. Une autre langue reconnue pose encore la question, et sa réponse devient la langue retenue. Hors d'une conversation, l'interface garde son rang. | On écrit à quelqu'un dans la langue qu'on lui écrivait déjà ; la question revenait à chaque message. `resolveComposeLanguage()` décide, la mémoire est locale, par compte et par conversation. | #26727 |
 
 ## Les vues
 

@@ -84,6 +84,7 @@ struct UniversalComposerBar: View {
     var selectedLanguage: String = DefaultComposerLanguage.resolve()
     var availableLanguages: [LanguageOption] = LanguageOption.defaults
     var onLanguageChange: ((String) -> Void)? = nil
+    var languageAfterSend: ComposeLanguageAfterSend = .returnsToDeclared
 
     // MARK: - Callbacks (simple — backward compatible)
 
@@ -530,6 +531,6 @@ struct UniversalComposerBar: View {
     var effectiveDuration: TimeInterval { externalRecordingDuration }
 
     var currentLangOption: LanguageOption {
-        availableLanguages.first(where: { $0.code == currentLanguage }) ?? availableLanguages[0]
+        LanguageOption.shown(for: currentLanguage, among: availableLanguages) ?? availableLanguages[0]
     }
 }

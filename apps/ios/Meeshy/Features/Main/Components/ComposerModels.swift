@@ -94,6 +94,19 @@ struct LanguageOption: Identifiable {
     static let defaults: [LanguageOption] = LanguageData.quickTranslationLanguages.map {
         LanguageOption(code: $0.code, name: $0.nativeName, flag: $0.flag)
     }
+
+    /// Ce que la pastille montre pour `code` : l'option de la liste, sinon la langue du catalogue elle-même. Une
+    /// langue confirmée à l'envoi ou retenue par la conversation (#26727) peut venir d'ailleurs que de la sélection
+    /// rapide : elle se nomme telle quelle, jamais sous le nom d'une autre.
+    static func shown(for code: String, among options: [LanguageOption]) -> LanguageOption? {
+        options.first(where: { $0.code == code })
+            ?? LanguageData.info(for: code).map { LanguageOption(code: code, name: $0.nativeName, flag: $0.flag) }
+    }
+
+    /// Les choix du menu : la langue en cours y figure toujours, en tête quand elle vient d'ailleurs.
+    static func choices(_ options: [LanguageOption], current: LanguageOption) -> [LanguageOption] {
+        options.contains(where: { $0.code == current.code }) ? options : [current] + options
+    }
 }
 
 // ============================================================================

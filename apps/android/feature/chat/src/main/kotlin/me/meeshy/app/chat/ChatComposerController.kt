@@ -19,7 +19,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.cache.CacheClock
+import me.meeshy.sdk.chat.ComposeLanguageMemoryStore
 import me.meeshy.sdk.chat.ConversationDraftStore
+import me.meeshy.sdk.chat.InMemoryComposeLanguageMemoryStore
 import me.meeshy.sdk.composer.ComposerSendGate
 import me.meeshy.sdk.model.guest.GuestAttachmentKind
 import me.meeshy.sdk.composer.ComposerSendKind
@@ -74,9 +76,9 @@ import me.meeshy.sdk.translation.ComposeLanguagePrompt
 
 /**
  * The composer of the conversation screen: the draft and its durable autosave, the
- * `@mention` autocomplete, the large-paste capture, the source-language pill, the armed
- * message effects, the reply/edit modes, the typing emission, and the send paths (text,
- * clipboard attachment, picked file) behind one send gate.
+ * `@mention` autocomplete, the large-paste capture, the source-language pill and the last
+ * language written here (#26727), the armed message effects, the reply/edit modes, the typing
+ * emission, and the send paths (text, clipboard attachment, picked file) behind one send gate.
  *
  * Everything it knows about the screen it reads from [state]; the cached message window it
  * needs for reply/edit targets arrives as [messages]. Port of iOS
@@ -100,6 +102,7 @@ internal class ChatComposerController(
     private val composerText: ComposerTextHolder = ComposerTextHolder(),
     private val recentEmojis: RecentEmojiStore? = null,
     languageIdentifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
+    languageMemoryStore: ComposeLanguageMemoryStore = InMemoryComposeLanguageMemoryStore(),
     mentionContacts: MentionContacts = MentionContacts.None,
     private val endToEnd: EndToEndThreadAccess = EndToEndThreadAccess.None,
     /** Ce que l'appareil sait du mode de la conversation, relu à chaque geste ; inconnu tant que l'hôte ne le dit pas. */
@@ -131,6 +134,8 @@ internal class ChatComposerController(
         wording = ComposeLanguagePrompt.Wording.MESSAGE,
         ask = { question -> state.update { it.copy(languageQuestion = question) } },
     )
+
+    private val languageMemory = ConversationLanguageMemory(scope, state, conversationId, languageMemoryStore)
 
     /** La pastille telle qu'elle était quand « Modifier » a pris la barre. */
     private var languageBeforeEdit: ComposerLanguageState? = null
@@ -230,6 +235,9 @@ internal class ChatComposerController(
         }
     }
 
+    /** La dernière langue écrite dans cette conversation revient avec elle (#26727) : la pastille s'ouvre dessus. */
+    suspend fun restoreRememberedLanguage() = languageMemory.restore()
+
     fun onDraftChange(value: String) {
         val detection = LargePasteDetector.detect(
             previous = composerText.text,
@@ -267,8 +275,8 @@ internal class ChatComposerController(
     }
 
     /**
-     * La langue choisie à la pastille : elle reste tant que la barre est ouverte, et la question de langue ne se
-     * pose pas pour ce brouillon (#26317).
+     * La langue choisie à la pastille : la question de langue ne se pose pas pour ce brouillon (#26317), et son texte
+     * parti, la conversation la retient (#26727).
      */
     fun onComposerLanguagePicked(code: String) {
         state.update { it.copy(composerLanguage = it.composerLanguage.withManualPick(code)) }
@@ -478,11 +486,12 @@ internal class ChatComposerController(
                 pendingEffects = MessageEffects(),
                 isEffectsPickerOpen = false,
                 lastSelfSentAtMillis = sentAtMillis,
-                composerLanguage = it.composerLanguage.forNextDraft(),
+                composerLanguage = it.composerLanguage.afterSendingInConversation(text, it.composerLanguageSeed),
             )
         }
         _pendingPlace.value = null
         persistDraft("", replyToId = null)
+        languageMemory.keep(text)
         recordTypedEmojis(text)
         // #13558 : l'envoi appartient au compte du GESTE — la lecture des fichiers de travail et leur mise en file qui
         // finissent après un changement de compte ne partent jamais sous le suivant.
@@ -536,7 +545,7 @@ internal class ChatComposerController(
         sending.invokeOnCompletion { batch?.let { tray?.wipeHeld(it) } }
     }
 
-    /** La réponse à la question, et l'envoi suit : la langue vaut pour ce brouillon. */
+    /** La réponse à la question, et l'envoi suit : la langue répondue devient celle que la conversation retient (#26727). */
     fun answerLanguageQuestion(code: String) {
         languageHold.close()
         state.update { it.copy(composerLanguage = it.composerLanguage.withAnswer(code)) }
@@ -922,12 +931,12 @@ internal class ChatComposerController(
         state.update { it.copy(editingMessageId = null) }
     }
 
-    /** L'édition est finie : le brouillon qu'elle avait mis de côté revient, avec sa langue. */
+    /** L'édition est finie : le brouillon qu'elle avait mis de côté revient, avec sa langue ; celle que la conversation retient ne recule pas. */
     private fun replaceDraft(text: String) {
         composerText.replace(text, restored = true)
         val language = languageBeforeEdit ?: state.value.composerLanguage
         languageBeforeEdit = null
-        state.update { it.copy(composerLanguage = language) }
+        state.update { it.copy(composerLanguage = language.copy(remembered = it.composerLanguage.remembered)) }
     }
 
     /** La langue corrigée à la pastille pendant une édition ; `null` : inchangée. */

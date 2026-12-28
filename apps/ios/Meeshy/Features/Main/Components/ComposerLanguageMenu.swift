@@ -17,7 +17,7 @@ struct ComposerLanguageMenu: View {
     /// Ses choix sont construits ici, le `ForEach` ne fait que les relire :
     /// la pastille vit dans les candidats d'un `ViewThatFits` (#9456, `AsyncRenderRow`).
     var body: some View {
-        let choices = options.map { AsyncRenderRow(id: $0.id, content: choice($0)) }
+        let choices = listed.map { AsyncRenderRow(id: $0.id, content: choice($0)) }
         return Menu {
             ForEach(choices, content: asyncRenderRowContent)
                 .onAppear { onPresentationChange?(true) }
@@ -37,6 +37,9 @@ struct ComposerLanguageMenu: View {
         // la capsule garde la cote de la barre (#23181).
         .padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2)
     }
+
+    /// La langue en cours figure toujours parmi les choix, même venue d'ailleurs que de la sélection rapide (#26727).
+    private var listed: [LanguageOption] { LanguageOption.choices(options, current: current) }
 
     private func choice(_ lang: LanguageOption) -> some View {
         Button { onChoose(lang) } label: {

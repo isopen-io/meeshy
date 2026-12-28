@@ -330,6 +330,7 @@ La marque       MeeshyTranslationMark (K51, MeeshyUI)  → montée par Translati
 La feuille      MeeshyTranslationSheet (K58, MeeshyUI) → la SEULE feuille de traduction ; sa loi : TranslationSheetLaw
 Les demandes    TranslationRequestCenter + TranslationRequestLedger → gardées par compte, relancées au retour de l'app et du réseau
 Le contenu      TranslatableContent                    → ce qui se traduit : message, vocal, légende, post, commentaire, réel, story
+L'écriture      ConversationWritingLanguage            → la langue sur laquelle la barre d'une conversation s'ouvre, et ce qu'un envoi lui apprend
 ```
 
 ### Helper de normalisation locale appareil
@@ -356,6 +357,7 @@ Toute évolution de la logique de normalisation doit toucher les **trois** sites
 - Le contenu traduit s'affiche EXACTEMENT comme du contenu natif (meme style, meme layout) ; seule la marque dit qu'il est traduit
 - La resolution automatique de langue doit etre instantanee (pas de loading pour les traductions deja cachees)
 - `MeeshyTranslationSheet` (K58) est la SEULE feuille de traduction : aucune feuille de langue propre à un écran
+- **Une conversation retient la dernière langue qu'on y a écrite (#26727).** Sa barre s'ouvre par `ConversationWritingLanguage.opening(draft:)` : brouillon repris, langue retenue, interface. Les rangs sont ceux de `ComposeLanguageMemory` (SDK) et de lui seul. Un texte parti apprend sa langue à la conversation (`noteSent`, jamais en édition, jamais sans texte), et la barre la garde (`languageAfterSend: .keepsSent`) : l'écrire de nouveau ne se redemande pas, une AUTRE langue reconnue se demande toujours. La mémoire (`ComposeLanguageMemoryStore`) tient par compte, sur l'appareil, ne garde qu'un code de langue, et part à la sortie de session pour tout compte qui ne garde pas de session. Commentaires, réponses à un média et autres hôtes gardent `.returnsToDeclared`. La pastille nomme la langue en cours même hors de sa sélection rapide (`LanguageOption.shown(for:among:)`), jamais la première de la liste à sa place.
 
 ## Attachment Size Display Before Download
 

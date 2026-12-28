@@ -19,11 +19,14 @@ struct ConversationDraftCoordinator {
     /// de la rédaction, et un brouillon laissé par une version antérieure part.
     var keepsDraftsOnDisk: Bool { !viewModel.endToEndSealer.requiresSeal }
 
-    /// Ce que la reprise rend à la vue : le composeur repeint, et les pièces dont
-    /// la vue régénère les vignettes (hors du MainActor, #7006) — `nil` quand le
+    /// Ce que la reprise rend à la vue : le composeur repeint, la langue dans
+    /// laquelle le brouillon s'écrivait — la vue la remet à la loi qui ouvre la
+    /// barre (`ConversationWritingLanguage`, #26727) —, et les pièces dont la vue
+    /// régénère les vignettes (hors du MainActor, #7006) — `nil` quand le
     /// brouillon n'en portait aucune.
     struct Restoration {
         let composerState: ConversationComposerState
+        let language: String?
         let media: (attachments: [MessageAttachment], files: [String: URL])?
     }
 
@@ -80,9 +83,6 @@ struct ConversationDraftCoordinator {
         if composerState.pendingReplyReference == nil {
             composerState.pendingReplyReference = draft.restoredReply(conversationIsDirect: isDirect, participantUserId: participantUserId)
         }
-        if let lang = draft.selectedLanguage {
-            composerState.selectedLanguage = lang
-        }
         if draft.effectFlags != 0 {
             viewModel.pendingEffects.flags = MessageEffectFlags(rawValue: draft.effectFlags)
         }
@@ -100,7 +100,7 @@ struct ConversationDraftCoordinator {
         guard let refs = draft.attachments, !refs.isEmpty,
               composerState.pendingAttachments.isEmpty,
               let userId = AuthManager.shared.currentUser?.id else {
-            return Restoration(composerState: composerState, media: nil)
+            return Restoration(composerState: composerState, language: draft.selectedLanguage, media: nil)
         }
         let restored = MessageDraftMediaStore.restore(
             refs: refs,
@@ -109,6 +109,7 @@ struct ConversationDraftCoordinator {
         )
         composerState.adoptRestoredDraft(attachments: restored.attachments, files: restored.files,
                                          assetLinks: MessageDraftMediaStore.assetLinks(of: refs, restored: restored.attachments.map(\.id)))
-        return Restoration(composerState: composerState, media: (restored.attachments, restored.files))
+        return Restoration(composerState: composerState, language: draft.selectedLanguage,
+                           media: (restored.attachments, restored.files))
     }
 }
