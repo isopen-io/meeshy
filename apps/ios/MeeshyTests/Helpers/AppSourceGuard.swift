@@ -233,9 +233,11 @@ enum AppSourceGuard {
     /// `ConversationMediaGalleryView`, `AudioPostComposerView`, `PostDetailViewModel`,
     /// `ConversationInfoSheet`, `StoryTrayView` et `RootViewComponents` (#10988).
     static let splitUnits: Set<String> = [
+        "AudioFullscreenPage.swift",
         "AudioPostComposerView.swift",
         "BubbleStandardLayout.swift",
         "ComposerMoodSurface.swift",
+        "ComposerObjectEditorView.swift",
         "ComposerSceneSurface.swift",
         "ConversationDashboardView.swift",
         "ConversationInfoSheet.swift",
@@ -248,11 +250,13 @@ enum AppSourceGuard {
         "FeedView.swift",
         "FeedViewModel.swift",
         "FocalRow.swift",
+        "LoginView.swift",
         "MessageListViewController.swift",
         "P2PWebRTCClient.swift",
         "PostDetailView.swift",
         "PostDetailViewModel.swift",
         "RootViewComponents.swift",
+        "Router.swift",
         "StoryViewerView+Canvas.swift",
         "StoryViewerView+Content.swift",
         "StoryTrayView.swift",
@@ -268,6 +272,26 @@ enum AppSourceGuard {
         return try urls
             .map { try String(contentsOf: $0, encoding: .utf8) }
             .joined(separator: "\n")
+    }
+
+    /// Les six types passés sous 800 lignes (#26750).
+    private static let slimmedUnits: Set<String> = [
+        "AudioFullscreenPage.swift",
+        "ComposerObjectEditorView.swift",
+        "FeedView.swift",
+        "FocalRow.swift",
+        "LoginView.swift",
+        "Router.swift",
+    ]
+
+    /// Pour les gardes qui lisent un fichier NU : seuls les types de
+    /// `slimmedUnits` se lisent comme leur unité, tout autre fichier reste lu
+    /// seul — la portée de la garde ne change pour personne d'autre.
+    static func slimmedText(at url: URL) throws -> String {
+        guard slimmedUnits.contains(url.lastPathComponent) else {
+            return try String(contentsOf: url, encoding: .utf8)
+        }
+        return try text(at: url)
     }
 
     static func unit(_ relativeToAppRoot: String,

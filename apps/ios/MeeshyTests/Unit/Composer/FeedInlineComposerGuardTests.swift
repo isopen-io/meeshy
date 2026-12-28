@@ -22,7 +22,7 @@ import XCTest
 final class FeedInlineComposerGuardTests: XCTestCase {
 
     private func source(_ relativePath: String) throws -> String {
-        try String(contentsOf: Self.iosRoot.appendingPathComponent(relativePath), encoding: .utf8)
+        try AppSourceGuard.slimmedText(at: Self.iosRoot.appendingPathComponent(relativePath))
     }
 
     private static let iosRoot = URL(fileURLWithPath: #filePath)

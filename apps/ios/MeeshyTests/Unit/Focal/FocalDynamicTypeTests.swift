@@ -48,7 +48,7 @@ final class FocalDynamicTypeTests: XCTestCase {
     }
 
     private func source(_ url: URL) throws -> String {
-        AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+        AppSourceGuard.stripComments(try AppSourceGuard.slimmedText(at: url))
     }
 
     // MARK: - Branches 1 & 2 : texte court / texte 6 lignes (même chemin de code)

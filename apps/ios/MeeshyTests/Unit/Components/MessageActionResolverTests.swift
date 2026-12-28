@@ -1163,7 +1163,8 @@ final class MessageExitOfferTests: XCTestCase {
     }
 
     func test_audioFullscreen_saveIsGatedInButtonAndGesture() throws {
-        let code = try source("Views/AudioFullscreenPage.swift") + source("Views/AudioFullscreenPage+Transcription.swift")
+        let code = try source("Views/AudioFullscreenPage.swift") + source("Views/AudioFullscreenPage+Actions.swift")
+            + source("Views/AudioFullscreenPage+Transcription.swift")
         XCTAssertTrue(code.contains("ContentExitGated(contentId:attachment.id){downloadButton}"))
         XCTAssertTrue(code.contains("privatefuncrequestSave(){saveCoordinator.exitGate=exitGateguardexitGate.mayLeave(attachment.id)else{return}"))
         XCTAssertEqual(code.components(separatedBy: "saveCoordinator.requestSave(").count - 1, 1)
@@ -1248,7 +1249,7 @@ final class MessageExitOfferTests: XCTestCase {
         let hub = try source("Components/MediaHub/ConversationMediaHubView.swift")
         XCTAssertTrue(hub.contains(".contentExitGate(model.carrier(item.messageId)?.exitGate??.sealed)"))
         XCTAssertFalse(hub.contains(".contentExitGate(.open)"))
-        for conversationHost in ["Views/ThemedMessageBubble.swift", "../Focal/Row/FocalRow.swift",
+        for conversationHost in ["Views/ThemedMessageBubble.swift", "../Focal/Row/FocalRow.swift", "../Focal/Row/FocalRow+Media.swift",
                                  "Views/ConversationView+MediaGallery.swift", "Views/ConversationMediaViews.swift"] {
             XCTAssertFalse(try source(conversationHost).contains(".contentExitGate(.open)"),
                            "\(conversationHost) : un hôte de conversation n'ouvre jamais d'office")

@@ -216,7 +216,7 @@ final class ViewOnceDeliveryStatusTests: XCTestCase {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let raw = try String(contentsOf: iosRoot.appendingPathComponent(relativePath), encoding: .utf8)
+        let raw = try AppSourceGuard.slimmedText(at: iosRoot.appendingPathComponent(relativePath))
         return raw.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
     }
 

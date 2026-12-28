@@ -34,7 +34,7 @@ final class EmailSignInWordingTests: XCTestCase {
     private static let shippedLocales: Set<String> = ["ar", "de", "en", "es", "fr", "it", "pt-BR"]
 
     private func source(_ relativePath: String) throws -> String {
-        try String(contentsOf: Self.iosRoot.appendingPathComponent(relativePath), encoding: .utf8)
+        try AppSourceGuard.slimmedText(at: Self.iosRoot.appendingPathComponent(relativePath))
     }
 
     /// Source privée de ses lignes de commentaire : un doc-comment qui cite

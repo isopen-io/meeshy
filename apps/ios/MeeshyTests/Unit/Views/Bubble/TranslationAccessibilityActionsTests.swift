@@ -64,7 +64,7 @@ final class TranslationAccessibilityActionsTests: XCTestCase {
             XCTAssertTrue(code[mark.upperBound...].prefix(420).contains(".accessibilityHidden(true)"), path)
         }
         for path in ["Main/Views/Bubble/BubbleStandardLayout.swift", "Focal/Row/FocalRow.swift"] {
-            let code = try String(contentsOf: AppSourceGuard.appRoot.appendingPathComponent("Meeshy/Features/\(path)"), encoding: .utf8)
+            let code = try AppSourceGuard.slimmedText(at: AppSourceGuard.appRoot.appendingPathComponent("Meeshy/Features/\(path)"))
             XCTAssertTrue(code.contains("translationAccessibilityActions"), path)
         }
     }

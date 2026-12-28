@@ -6,7 +6,7 @@ final class FeedRedrawSourceGuardTests: XCTestCase {
 
     private func source(_ relativePath: String) throws -> String {
         let url = MyStoriesSourceCorpus.appRoot().appendingPathComponent(relativePath)
-        return MyStoriesSourceCorpus.strippingComments(try String(contentsOf: url, encoding: .utf8))
+        return MyStoriesSourceCorpus.strippingComments(try AppSourceGuard.slimmedText(at: url))
     }
 
     func test_storyViewModel_publishesNoCoverTick() throws {

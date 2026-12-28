@@ -31,7 +31,7 @@ final class PermissionGateSourceGuardTests: XCTestCase {
             .deletingLastPathComponent()  // Unit
             .deletingLastPathComponent()  // MeeshyTests
             .deletingLastPathComponent()  // ios
-        return try String(contentsOf: root.appendingPathComponent(relativePath), encoding: .utf8)
+        return try AppSourceGuard.slimmedText(at: root.appendingPathComponent(relativePath))
     }
 
     private func body(from startMarker: String, to endMarker: String, in source: String) throws -> String {

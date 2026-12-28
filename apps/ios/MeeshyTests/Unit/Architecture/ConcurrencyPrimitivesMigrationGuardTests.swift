@@ -140,7 +140,7 @@ final class ConcurrencyPrimitivesMigrationGuardTests: XCTestCase {
     private func violations() throws -> [String] {
         try Self.table.flatMap { entry -> [String] in
             let url = Self.featuresRoot.appendingPathComponent(entry.path)
-            let source = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+            let source = AppSourceGuard.stripComments(try AppSourceGuard.slimmedText(at: url))
             return try entry.rules.compactMap { rule in
                 let expression = try NSRegularExpression(pattern: rule.pattern)
                 let range = NSRange(source.startIndex..., in: source)

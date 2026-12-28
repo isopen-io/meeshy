@@ -17,7 +17,7 @@ final class FocalRowSourceGuardTests: XCTestCase {
             .deletingLastPathComponent()   // .../MeeshyTests
             .deletingLastPathComponent()   // .../apps/ios
             .appendingPathComponent("Meeshy/Features/Focal/Row/\(fileName)")
-        return try String(contentsOf: url, encoding: .utf8)
+        return try AppSourceGuard.slimmedText(at: url)
     }
 
     /// `FocalRow.swift` et `FocalFocusChrome.swift` (le décor du message en focus,

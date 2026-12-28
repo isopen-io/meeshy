@@ -58,7 +58,7 @@ final class ComposerObjectEditorOptionsHeightTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Meeshy/Features/Composer/ComposerObjectEditorView.swift")
-        let code = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+        let code = AppSourceGuard.stripComments(try AppSourceGuard.slimmedText(at: url))
             .components(separatedBy: .whitespacesAndNewlines).joined()
         XCTAssertTrue(code.contains("safeAreaInset(edge:.bottom,spacing:0){options"),
                       "le panneau doit être POSÉ sur le bord, pas empilé dans la pile")
@@ -92,7 +92,7 @@ final class ComposerObjectEditorOptionsHeightTests: XCTestCase {
     /// lui donne. Une troisième famille d'objet ne peut plus naître aveugle,
     /// puisqu'elle ne peut pas monter sa propre boîte sans faire tomber ceci.
     func test_uneSeuleBoîte_etElleMesureCeQuOnLuiDonne() throws {
-        let code = AppSourceGuard.stripComments(try String(contentsOf: vue, encoding: .utf8))
+        let code = AppSourceGuard.stripComments(try AppSourceGuard.slimmedText(at: vue))
             .components(separatedBy: .whitespacesAndNewlines).joined()
 
         XCTAssertEqual(occurrences(of: "ComposerObjectEditorOptions.height(", in: code), 1,
