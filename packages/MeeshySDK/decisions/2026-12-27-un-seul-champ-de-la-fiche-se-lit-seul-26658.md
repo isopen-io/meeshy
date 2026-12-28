@@ -9,3 +9,5 @@
 - **Un champ absent de la réponse n'est pas un champ nul** : la fiche complète est relue. Sans cette règle, un régime de chiffrement omis se lirait « en clair » et une réponse rapide partirait lisible.
 
 **Et une demande de traduction freinée (429) n'est pas un échec** : elle reste « à envoyer » et repart seule après une minute, la fenêtre que compte la passerelle. Au-delà d'une demi-heure sans réponse, elle se dit échouée comme les autres.
+
+**Et la fiche ne dit pas quel message précède** : `GET /conversations/:id` sert la date du dernier message, jamais le message. Quand le dernier message disparaît (supprimé, échu, envoi retiré), la ligne montre donc le survivant du cache ou se vide, sans requête ; le précédent arrive par le `conversation:updated` recalculé de la passerelle. Même règle que `revertingDeletion` sur Android.

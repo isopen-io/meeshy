@@ -475,50 +475,32 @@ extension ConversationSyncEngine {
     /// refusé pour de bon (403 `GLOBAL_ADULTS_ONLY`, #9929). L'aperçu de la
     /// ligne avait été posé avant le refus (`updateConversationAfterSend`) : il
     /// se recalcule exactement comme après une suppression, sur le dernier
-    /// message survivant ou, faute de cache, sur la ligne relue au serveur.
+    /// message survivant ou, faute de cache, en vidant l'aperçu.
     public func withdrawLocalMessage(conversationId: String, messageId: String) async {
         await recomputeLastMessagePreviewAfterDeletion(conversationId: conversationId, deletedMessageId: messageId)
     }
 
-    /// Recomputes a conversation row's last-message fields when the deleted
-    /// message was that row's `lastMessageId`, picking the most recent surviving
-    /// (non-deleted) message from the messages cache. If the cache holds no
-    /// replacement (older messages never loaded), the row is left untouched — the
-    /// next REST list refresh (which filters `deletedAt: null`) corrects it —
-    /// rather than wrongly clearing a preview that should show an earlier message.
+    /// Le message que la ligne de liste décrit vient de disparaître : elle montre le dernier message survivant du
+    /// cache ou, s'il n'y en a pas (conversation jamais ouverte), plus rien.
+    ///
+    /// Aucune lecture de `GET /conversations/:id` ici (#26658) : la fiche ne sert que la DATE du dernier message, jamais
+    /// le message. Le précédent arrive par le `conversation:updated` recalculé que la passerelle émet derrière
+    /// `message:deleted` et `message:expired`, et qui remplace ce que ce geste a posé.
     /* partagé entre les fichiers du moteur (#4172) */ func recomputeLastMessagePreviewAfterDeletion(
         conversationId: String, deletedMessageId: String
     ) async {
         let list = await cache.conversations.load(for: "list").snapshot() ?? []
         guard list.first(where: { $0.id == conversationId })?.lastMessageId == deletedMessageId else { return }
         let messages = await cache.messages.load(for: conversationId).snapshot() ?? []
-        if let newLast = Self.mostRecentSurvivor(in: messages, excluding: deletedMessageId) {
-            // Le survivant est ici TOUT ENTIER : la facette s'écrit donc en bloc, plutôt que quatre champs à la main.
-            // Les autres décrivaient encore le message SUPPRIMÉ (vignette, « Vue unique », expiration, carte de
-            // traductions que le résolveur PRÉFÈRE à l'aperçu). Sa propre carte lui est rendue, sauf protection.
-            let facet = await survivorFacet(newLast)
-            await cache.conversations.update(for: "list") { conversations in
-                var updated = conversations
-                if let idx = updated.firstIndex(where: { $0.id == conversationId }) {
-                    updated[idx].applyLastMessage(facet)
-                }
-                return updated
-            }
-            _conversationsDidChange.send()
-            return
+        let previous: LastMessageFacet?
+        if let survivor = Self.mostRecentSurvivor(in: messages, excluding: deletedMessageId) {
+            previous = await survivorFacet(survivor)
+        } else {
+            previous = nil
         }
-        // Aucun survivant EN CACHE ne veut pas dire aucun message : une
-        // conversation jamais ouverte n'a aucun message chargé. La vider ici
-        // effaçait la ligne alors que le message PRÉCÉDENT existe (#7548,
-        // décision porteur : y revenir). Le serveur le connaît — il filtre
-        // `deletedAt: null` — donc on lui relit la ligne. Seul l'échec de
-        // cette lecture vide encore la ligne : sans remplaçant connu, un
-        // aperçu vide vaut mieux que le texte d'un message supprimé.
-        let userId = await currentUserId()
-        let server = try? await conversationService.getById(conversationId).toConversation(currentUserId: userId)
         await cache.conversations.update(for: "list") { conversations in
             ConversationListLastMessage.revertingDeletion(
-                of: deletedMessageId, conversationId: conversationId, server: server, in: conversations
+                of: deletedMessageId, conversationId: conversationId, previous: previous, in: conversations
             ) ?? conversations
         }
         _conversationsDidChange.send()
