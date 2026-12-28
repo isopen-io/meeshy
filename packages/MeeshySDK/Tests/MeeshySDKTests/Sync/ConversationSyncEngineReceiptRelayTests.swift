@@ -51,17 +51,22 @@ final class ConversationSyncEngineReceiptRelayTests: XCTestCase {
         return await condition()
     }
 
-    private func mine(_ id: String, at seconds: TimeInterval) -> MeeshyMessage {
+    private func mine(
+        _ id: String, at seconds: TimeInterval, delivered: Int = 0, read: Int = 0
+    ) -> MeeshyMessage {
         MeeshyMessage(id: id, conversationId: threadId, senderId: "u-me", content: id,
-                      createdAt: Date(timeIntervalSince1970: seconds), deliveryStatus: .sent, isMe: true)
+                      createdAt: Date(timeIntervalSince1970: seconds), deliveryStatus: .sent, isMe: true,
+                      deliveredCount: delivered, readCount: read)
     }
 
     private func read(
-        _ messageId: String, by reader: String, members: Int = 1, type: String = "read"
+        _ messageId: String, by reader: String, members: Int = 1, readers: Int? = nil, type: String = "read"
     ) -> ReadStatusUpdateEvent {
         ReadStatusUpdateEvent(
             conversationId: threadId, participantId: "p-\(reader)", userId: reader, type: type, updatedAt: Date(),
-            summary: ReadStatusSummary(totalMembers: members, deliveredCount: members, readCount: members, messageId: messageId)
+            summary: ReadStatusSummary(
+                totalMembers: members, deliveredCount: members, readCount: readers ?? members, messageId: messageId
+            )
         )
     }
 
@@ -103,8 +108,9 @@ final class ConversationSyncEngineReceiptRelayTests: XCTestCase {
 
         sut.socket.readStatusUpdated.send(read("m2", by: "u-peer"))
 
-        let strict = await waitUntil { !sut.receipts.mayRevalidateConditionally(threadId) }
-        XCTAssertTrue(strict)
+        let relayed = await waitUntil { await !sut.relayed.mutations.isEmpty }
+        XCTAssertTrue(relayed)
+        await assertNextRead(of: threadId, in: sut.receipts, isConditional: false)
     }
 
     func test_readStatusUpdated_oneReceiptPerMessage_keepsTheThreadRevalidable() async throws {
@@ -116,8 +122,8 @@ final class ConversationSyncEngineReceiptRelayTests: XCTestCase {
 
         let both = await waitUntil { await sut.relayed.mutations.count == 2 }
         XCTAssertTrue(both)
-        XCTAssertTrue(sut.receipts.mayRevalidateConditionally(threadId))
         XCTAssertTrue(sut.receipts.receiptsMovedSinceFullRead(of: threadId), "la prochaine ouverture annonce la capacité")
+        await assertNextRead(of: threadId, in: sut.receipts, isConditional: true)
     }
 
     /// La page est partie, l'accusé du pair arrive avant qu'elle se grave : elle ne vaut pas une lecture entière.
@@ -130,7 +136,7 @@ final class ConversationSyncEngineReceiptRelayTests: XCTestCase {
         let received = await waitUntil { await !sut.relayed.mutations.isEmpty }
         XCTAssertTrue(received)
         sut.receipts.readInFull(threadId, since: asked)
-        XCTAssertFalse(sut.receipts.mayRevalidateConditionally(threadId))
+        await assertNextRead(of: threadId, in: sut.receipts, isConditional: false)
     }
 
     /// La passerelle rejoue mes réceptions à chaque entrée dans la salle : l'ouverture qui les provoque reste comptée. Un
@@ -148,8 +154,8 @@ final class ConversationSyncEngineReceiptRelayTests: XCTestCase {
         let settled = await waitUntil { await !sut.relayed.mutations.isEmpty }
         XCTAssertTrue(settled)
         sut.receipts.readInFull(threadId, since: asked)
-        XCTAssertTrue(sut.receipts.mayRevalidateConditionally(threadId))
         XCTAssertFalse(sut.receipts.receiptsMovedSinceFullRead(of: threadId))
+        await assertNextRead(of: threadId, in: sut.receipts, isConditional: true)
     }
 
     /// Le pair répond puis lit : le dernier message est le sien, que personne n'a lu. Les miens l'ont été.
@@ -164,7 +170,8 @@ final class ConversationSyncEngineReceiptRelayTests: XCTestCase {
             summary: ReadStatusSummary(totalMembers: 1, deliveredCount: 0, readCount: 0, messageId: "t1")
         ))
 
-        let strict = await waitUntil { !sut.receipts.mayRevalidateConditionally(threadId) }
-        XCTAssertTrue(strict)
+        let relayed = await waitUntil { await !sut.relayed.mutations.isEmpty }
+        XCTAssertTrue(relayed)
+        await assertNextRead(of: threadId, in: sut.receipts, isConditional: false)
     }
 }

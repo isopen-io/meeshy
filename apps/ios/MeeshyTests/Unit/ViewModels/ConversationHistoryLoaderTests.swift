@@ -1,7 +1,7 @@
 import XCTest
 import GRDB
 @testable import Meeshy
-import MeeshySDK
+@testable import MeeshySDK
 
 @MainActor
 final class ConversationHistoryLoaderTests: XCTestCase {
@@ -120,6 +120,24 @@ final class ConversationHistoryLoaderTests: XCTestCase {
 
     // MARK: - Accusés tenus par la socket (#26651)
 
+    private struct NotSent: Error {}
+
+    /// La lecture suivante part-elle sous `live-receipts`, un accusé étant arrivé depuis ? Par la porte de production,
+    /// `window`, et ce que `MessageService.list` y lit ; elle échoue avant de partir, donc ne change rien à ce qui est retenu.
+    private func assertNextRead(
+        in receipts: LiveReceiptsContinuity, isConditional expected: Bool, line: UInt = #line
+    ) async {
+        receipts.heard(in: conversationId, fromMe: true)
+        var isAnnounced: Bool?
+        _ = try? await receipts.window(of: conversationId) {
+            try await LiveReceiptsContinuity.announcingIfHeld {
+                isAnnounced = ClientCapabilities.announced.contains(.liveReceipts)
+                throw NotSent()
+            }
+        }
+        XCTAssertEqual(isAnnounced, expected, line: line)
+    }
+
     /// La fenêtre d'ouverture lue en entier, socket tenue, autorise la suivante à revenir en 304 ; aucune autre lecture ne compte.
     func test_refreshLatest_whileTheSocketHoldsTheReceipts_makesTheThreadRevalidable() async throws {
         let service = MockMessageService()
@@ -129,10 +147,10 @@ final class ConversationHistoryLoaderTests: XCTestCase {
         let loader = try makeLoader(service: service, liveReceipts: receipts)
 
         _ = try await loader.fetchOlder(before: "c1")
-        XCTAssertFalse(receipts.mayRevalidateConditionally(conversationId))
+        await assertNextRead(in: receipts, isConditional: false)
 
         _ = await loader.refreshLatest(warmCache: true, readerPrism: [])
-        XCTAssertTrue(receipts.mayRevalidateConditionally(conversationId))
+        await assertNextRead(in: receipts, isConditional: true)
     }
 
     func test_refreshLatest_failed_leavesTheThreadToBeReadInFull() async throws {
@@ -144,7 +162,7 @@ final class ConversationHistoryLoaderTests: XCTestCase {
 
         _ = await loader.refreshLatest(warmCache: true, readerPrism: [])
 
-        XCTAssertFalse(receipts.mayRevalidateConditionally(conversationId))
+        await assertNextRead(in: receipts, isConditional: false)
     }
 
     /// La page se grave AVANT d'être jugée : un accusé arrivé pendant l'écriture a pu être effacé par elle, le fil se relit.
@@ -164,7 +182,7 @@ final class ConversationHistoryLoaderTests: XCTestCase {
 
         _ = await loader.refreshLatest(warmCache: true, readerPrism: [])
 
-        XCTAssertFalse(receipts.mayRevalidateConditionally(conversationId))
+        await assertNextRead(in: receipts, isConditional: false)
     }
 
     /// Une base qui n'a pas pris la page ne tient aucun de ses accusés : un 304 n'y répondrait de rien.
@@ -181,7 +199,7 @@ final class ConversationHistoryLoaderTests: XCTestCase {
 
         _ = await loader.refreshLatest(warmCache: true, readerPrism: [])
 
-        XCTAssertFalse(receipts.mayRevalidateConditionally(conversationId))
+        await assertNextRead(in: receipts, isConditional: false)
     }
 
     /// Le fil oublié n'a plus aucune coche à garder : rouvert, il se lit en entier.
@@ -192,11 +210,11 @@ final class ConversationHistoryLoaderTests: XCTestCase {
         receipts.connected()
         let loader = try makeLoader(service: service, liveReceipts: receipts)
         _ = await loader.refreshLatest(warmCache: true, readerPrism: [])
-        XCTAssertTrue(receipts.mayRevalidateConditionally(conversationId))
+        await assertNextRead(in: receipts, isConditional: true)
 
         await loader.forgetConversation()
 
-        XCTAssertFalse(receipts.mayRevalidateConditionally(conversationId))
+        await assertNextRead(in: receipts, isConditional: false)
     }
 
     private func sent(_ id: String, content: String, reads: Int, status: MeeshyMessage.DeliveryStatus) -> MeeshyMessage {

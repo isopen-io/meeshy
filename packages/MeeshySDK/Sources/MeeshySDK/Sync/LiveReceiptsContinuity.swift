@@ -93,10 +93,6 @@ public final class LiveReceiptsContinuity: Sendable {
         }
     }
 
-    public func mayRevalidateConditionally(_ threadId: String) -> Bool {
-        state.read { $0.isHeld && $0.threads[threadId]?.heardAtFullRead != nil }
-    }
-
     /// Un accusé au moins a bougé depuis la lecture entière : l'ETag fort de celle-ci ne vaut plus, celui sans accusés si.
     func receiptsMovedSinceFullRead(of threadId: String) -> Bool {
         state.read { known in
