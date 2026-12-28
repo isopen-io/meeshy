@@ -19,7 +19,7 @@ data class UploadProvenance(
 
     val capturedInApp: Boolean get() = origin == ContentOrigin.CAPTURED
 
-    val declaredOrigin: String? get() = origin?.declaredWire
+    val declaredOrigin: String? get() = origin?.declaredAttachmentWire
 
     /** L'appel qu'une messagerie suit ; rien pour tout autre audio, ni pour un identifiant vide. */
     val declaredVoicemailCallId: String?

@@ -9,6 +9,10 @@
  * rangée n'existe que si elle mène quelque part (loi 4). Ce qui RENSEIGNE
  * (favoris, publications enregistrées, mes sons, Ma Légende, statistiques) vit
  * au Profil, jamais ici.
+ *
+ * « Messages » (#22911, D4 #22886) porte les réponses suggérées dans la vie de
+ * Meeshy, juste après l'apparence, comme iOS : un réglage qu'il faudrait
+ * chercher sous le pli coûte autant qu'un réglage absent.
  */
 export type SettingsStratum = 'life' | 'annex' | 'footer';
 
@@ -17,6 +21,7 @@ export type SettingsBlockId =
   | 'notifications'
   | 'agent'
   | 'appearance'
+  | 'messages'
   | 'voice'
   | 'media'
   | 'interfaceFeatures'
@@ -32,6 +37,7 @@ export const SETTINGS_BLOCKS: readonly SettingsBlock[] = [
   { id: 'notifications', stratum: 'life' },
   { id: 'agent', stratum: 'life' },
   { id: 'appearance', stratum: 'life' },
+  { id: 'messages', stratum: 'life' },
   { id: 'voice', stratum: 'life' },
   { id: 'media', stratum: 'life' },
   { id: 'interfaceFeatures', stratum: 'annex' },

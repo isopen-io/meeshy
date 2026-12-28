@@ -237,6 +237,8 @@ data class MessagePreferences(
     val autoTranslateIncoming: Boolean = false,
     val autoTranslateLanguages: List<String> = emptyList(),
     val maxCharacterLimit: Int = 5000,
+    /** Les réponses suggérées au-dessus du compositeur (D4 #22886, #22911) : activées par défaut, absentes ⇒ activées. */
+    val suggestedRepliesEnabled: Boolean = true,
     val extras: Map<String, JsonElement> = emptyMap(),
 )
 

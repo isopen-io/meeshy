@@ -48,6 +48,10 @@ extension OutgoingMessage {
     /// La story citée y reste aussi, À CÔTÉ de sa forme scellée
     /// (`E2EEContent.storyReplyTo`, #26120) : les lecteurs déjà livrés ne
     /// connaissent que ce champ. Elle le quittera quand tous liront l'autre.
+    /// L'origine déclarée n'y figure JAMAIS (D8, #22890) : elle voyage scellée
+    /// (`E2EEContent.origin`), comme sur Android. Retirer `suggested` seul du
+    /// clair aurait fait de son ABSENCE, à côté de `typed` et `pasted`, le signe
+    /// d'une suggestion.
     public func libsignalWireRequest(
         context: SendAttemptContext,
         wireEffectFlags: UInt32?,
@@ -71,7 +75,6 @@ extension OutgoingMessage {
         request.maxViewOnceCount = context.intent.maxViewOnceCount
         request.isBlurred = context.intent.wireIsBlurred
         request.effectFlags = wireEffectFlags
-        request.origin = declaredOrigin?.rawValue
         request.bringLink = bringLink
         return request
     }

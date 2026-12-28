@@ -20,6 +20,7 @@ enum SettingsDestination: String, CaseIterable, Hashable {
     case notifications
     case agent
     case theme, interfaceLanguage, autoTranslation, shop
+    case suggestedReplies
     case voiceProfile
     case transcriptionMine, transcriptionAuto
     case mediaDownload
@@ -50,7 +51,7 @@ enum SettingsDestination: String, CaseIterable, Hashable {
         case .voiceProfile: return .voiceSetup
         case .shop: return .shop
         case .logout: return .logoutConfirmation
-        case .theme, .interfaceLanguage, .autoTranslation, .transcriptionMine, .transcriptionAuto,
+        case .theme, .interfaceLanguage, .autoTranslation, .suggestedReplies, .transcriptionMine, .transcriptionAuto,
              .lentilleList, .readingModes, .riviereMode:
             return .control
         }
@@ -84,7 +85,7 @@ enum SettingsPresentation: Equatable {
 /// L'identité d'un bloc : son ancre de défilement, son titre, son icône et sa
 /// teinte. Les blocs du pied n'ont pas de titre : ce sont des boutons seuls.
 enum SettingsBlockID: String, Hashable {
-    case account, notifications, agent, appearance, voice, transcription, media
+    case account, notifications, agent, appearance, messages, voice, transcription, media
     case interfaceFeatures, dataStorage, help, about
     case session, deleteAccount
 
@@ -96,6 +97,7 @@ enum SettingsBlockID: String, Hashable {
         case .notifications: return String(localized: "settings.section.notifications", bundle: .main)
         case .agent: return AgentWording.title
         case .appearance: return String(localized: "settings.section.appearance", bundle: .main)
+        case .messages: return String(localized: "settings.section.messages", defaultValue: "Messages", bundle: .main)
         case .voice: return String(localized: "settings.section.voice", bundle: .main)
         case .transcription: return String(localized: "settings.section.transcription", bundle: .main)
         case .media: return String(localized: "settings.section.media", defaultValue: "Médias", bundle: .main)
@@ -114,6 +116,7 @@ enum SettingsBlockID: String, Hashable {
         case .notifications: return "bell.fill"
         case .agent: return AgentWording.iconName
         case .appearance: return "paintbrush.fill"
+        case .messages: return "bubble.left.and.bubble.right.fill"
         case .voice: return "waveform.and.mic"
         case .transcription: return "text.quote"
         case .media: return "photo.on.rectangle.angled"
@@ -133,6 +136,7 @@ enum SettingsBlockID: String, Hashable {
         case .appearance, .media, .dataStorage: return MeeshyColors.warningHex
         case .transcription: return MeeshyColors.indigo300Hex
         case .interfaceFeatures: return MeeshyColors.indigo400Hex
+        case .messages: return MeeshyColors.tileSkyHex
         case .help: return MeeshyColors.successHex
         case .about: return MeeshyColors.infoHex
         case .session, .agent: return MeeshyColors.brandPrimaryHex
@@ -165,6 +169,7 @@ enum SettingsLayout {
         SettingsBlock(id: .notifications, stratum: .life, destinations: [.notifications]),
         SettingsBlock(id: .agent, stratum: .life, destinations: [.agent]),
         SettingsBlock(id: .appearance, stratum: .life, destinations: [.theme, .interfaceLanguage, .autoTranslation, .shop]),
+        SettingsBlock(id: .messages, stratum: .life, destinations: [.suggestedReplies]),
         SettingsBlock(id: .voice, stratum: .life, destinations: [.voiceProfile]),
         SettingsBlock(id: .transcription, stratum: .life, destinations: [.transcriptionMine, .transcriptionAuto]),
         SettingsBlock(id: .media, stratum: .life, destinations: [.mediaDownload]),

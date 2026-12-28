@@ -21,6 +21,9 @@ const loadAll = async (): Promise<ReadonlyArray<readonly [InterfaceLanguage, Dev
 
 const sorted = (values: Iterable<string>): readonly string[] => [...values].sort();
 
+/** Les mots que la langue écrit comme le français : le titre du bloc « Messages » (#22911). */
+const SAME_AS_FRENCH: ReadonlySet<string> = new Set(['en:settings.section.messages']);
+
 describe('chaque langue porte toutes les clés de la traduction sur l’appareil, et rien d’autre', () => {
   test('mêmes clés', async () => {
     const french = sorted(Object.keys(await loadDeviceTranslationCatalog('fr')));
@@ -36,7 +39,7 @@ describe('chaque langue porte toutes les clés de la traduction sur l’appareil
     for (const [language, catalog] of await loadAll()) {
       for (const [key, value] of Object.entries(catalog)) {
         expect({ language, key, empty: value.trim().length === 0 || value === key }).toEqual({ language, key, empty: false });
-        if (language === 'fr') continue;
+        if (language === 'fr' || SAME_AS_FRENCH.has(`${language}:${key}`)) continue;
         expect({ language, key, copied: value === french[key as keyof DeviceTranslationCatalog] }).toEqual({ language, key, copied: false });
       }
     }

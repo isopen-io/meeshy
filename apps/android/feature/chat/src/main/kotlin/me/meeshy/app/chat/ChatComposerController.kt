@@ -475,7 +475,7 @@ internal class ChatComposerController(
         val endToEndPeer = if (state.value.isEndToEnd) state.value.directPeerUserId ?: return else null
         val batch = tray?.takeForSend()
         val sentLanguage = state.value.composerLanguageCode
-        val textOrigin = ComposerDraftOrigin.declared(composerText.state.origin, text)
+        val textOrigin = ComposerDraftOrigin.declared(composerText.state.origin, text, composerText.state.suggestion)
         composerText.clear()
         mentions.reset()
         state.update {
@@ -519,7 +519,7 @@ internal class ChatComposerController(
                 } else if (clipboard != null) {
                     sendClipboardContent(text, clipboard, sentLanguage, user, replyToId, effects, textOrigin)
                 } else if (endToEndPeer != null) {
-                    endToEnd.sendText(conversationId, endToEndPeer, text, sentLanguage, user, replyToId, effects)
+                    endToEnd.sendText(conversationId, endToEndPeer, text, sentLanguage, user, replyToId, effects, textOrigin)
                 } else {
                     messageRepository.sendOptimistic(
                         conversationId = conversationId,

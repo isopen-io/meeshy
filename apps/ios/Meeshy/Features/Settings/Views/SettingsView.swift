@@ -221,6 +221,7 @@ struct SettingsView: View {
         case .interfaceLanguage: interfaceLanguageRow
         case .autoTranslation: SettingsAutoTranslationRow(preferences: prefs, tint: Color(hex: accentColor))
         case .shop: shopRow
+        case .suggestedReplies: suggestedRepliesRow
         case .transcriptionMine: transcriptionMineRow
         case .transcriptionAuto: transcriptionAutoRow
         case .lentilleList: lentilleListRow
@@ -420,6 +421,27 @@ struct SettingsView: View {
 
     private var riviereModeTitle: String {
         String(localized: "settings.interface.riviere_mode", defaultValue: "Mode Rivière", bundle: .main)
+    }
+
+    // MARK: - Messages
+
+    /// D4 (#22886, #22911) — les réponses suggérées sont activées par défaut ; la bascule écrit la préférence du compte
+    /// par le gestionnaire, localement d'abord, et la conversation ouverte la suit à l'instant.
+    private var suggestedRepliesRow: some View {
+        settingsRow(icon: "text.bubble.fill", title: suggestedRepliesTitle, color: MeeshyColors.tileSkyHex, note: SettingsInfoNotes.suggestedReplies) {
+            Toggle("", isOn: Binding(
+                get: { prefs.message.suggestedRepliesEnabled },
+                set: { isOn in prefs.updateMessage { $0.suggestedRepliesEnabled = isOn } }
+            ))
+                .labelsHidden()
+                .tint(Color(hex: accentColor))
+                .accessibilityLabel(suggestedRepliesTitle)
+                .accessibilityValue(prefs.message.suggestedRepliesEnabled ? String(localized: "settings.value.active", bundle: .main) : String(localized: "settings.value.disabled", bundle: .main))
+        }
+    }
+
+    private var suggestedRepliesTitle: String {
+        String(localized: "settings.messages.suggested_replies", defaultValue: "Réponses suggérées", bundle: .main)
     }
 
     // MARK: - Transcription

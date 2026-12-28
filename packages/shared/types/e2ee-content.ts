@@ -44,6 +44,7 @@ import {
 import { e2eeAttachmentPointerSchema, sealedAttachmentsOf, type SealedAttachmentFields } from './e2ee-attachment-pointer.js';
 import { e2eeSealedPlaceSchema, sealedPlaceOf, type SealedPlaceFields } from './e2ee-sealed-place.js';
 import { readStickerRef, type EmojiStickerRef, type PackStickerRef, type ProviderMediaRef } from './sticker-ref.js';
+import { parseDeclaredOrigin, type DeclarableOrigin } from './content-origin.js';
 
 /** La version du contenu d'un message (clé `v`). */
 export const E2EE_CONTENT_VERSION = 1 as const;
@@ -123,6 +124,15 @@ type SealedStoryTargetFields = {
   readonly storyReplyTo?: string;
 };
 
+type SealedOriginField = {
+  /**
+   * L'origine du texte, déclarée par l'auteur (D8, #22890) : `suggested` n'existe
+   * en conversation chiffrée de bout en bout que là, jamais en clair à côté
+   * (`originInClear`). Hors schéma comme la story : un lecteur antérieur l'ignore.
+   */
+  readonly origin?: DeclarableOrigin;
+};
+
 /**
  * Ce que l'auteur a ÉCRIT, quand le contenu porte des pièces jointes (#10789) ou
  * un lieu (#12526) : `text` y est le repli d'un lecteur antérieur, qui doit dire
@@ -140,12 +150,19 @@ export type E2EEContentV1 = Readonly<z.infer<typeof e2eeContentV1Schema>> &
   SealedStickerFields &
   SealedLiveLocationFields &
   SealedStoryTargetFields &
+  SealedOriginField &
   SealedAttachmentFields &
   SealedPlaceFields &
   SealedCaptionField;
 
 /** La lecture tolérante de la story citée : une valeur d'un autre type tombe, le texte reste. */
 const sealedStoryTargetOf = (storyReplyTo: unknown): SealedStoryTargetFields => (typeof storyReplyTo === 'string' ? { storyReplyTo } : {});
+
+/** La lecture tolérante de l'origine : une valeur que l'auteur ne peut pas déclarer, ou d'un autre type, tombe. */
+const sealedOriginOf = (origin: unknown): SealedOriginField => {
+  const declared = parseDeclaredOrigin(origin);
+  return declared === null ? {} : { origin: declared };
+};
 
 const isSealableSticker = (ref: ReturnType<typeof readStickerRef>): ref is E2EESealedSticker =>
   ref !== null && (E2EE_SEALABLE_STICKER_KINDS as readonly string[]).includes(ref.kind);
@@ -420,6 +437,7 @@ const readContent = (parsed: Parsed): E2EEContentReading => {
       ...sealedStickerOf(object.record.sticker, object.record.stickerRevision),
       ...sealedLiveLocationOf(object.record.liveLocation, result.data.sentAt),
       ...sealedStoryTargetOf(object.record.storyReplyTo),
+      ...sealedOriginOf(object.record.origin),
       ...sealedExtrasOf(object.record),
     },
   };
@@ -620,11 +638,13 @@ export function encodeE2EEContent(content: E2EEContentV1): string {
   }
   const story = sealedStoryTargetOf(content.storyReplyTo);
   if (content.storyReplyTo !== undefined && story.storyReplyTo === undefined) throw new TypeError('e2ee content: story target outside the sealed contract');
+  const origin = sealedOriginOf(content.origin);
+  if (content.origin !== undefined && origin.origin === undefined) throw new TypeError('e2ee content: origin outside the sealed contract');
   const extras = writableExtras(content);
   if ((extras.attachments !== undefined || extras.location !== undefined) && (fields.text ?? '').trim() === '') {
     throw new TypeError('e2ee content: attachments and places carry a fallback text for older readers');
   }
-  return canonicalJson({ ...fields, ...sticker, ...live, ...story, ...extras });
+  return canonicalJson({ ...fields, ...sticker, ...live, ...story, ...origin, ...extras });
 }
 
 /** Le JSON canonique d'un signal (`E2EESignal.encoded`). Lève sur un signal hors contrat. */

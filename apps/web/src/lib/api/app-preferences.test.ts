@@ -7,6 +7,7 @@ import {
   loadAppPreferences,
   patchAppPreferences,
   preferencesPatchBody,
+  withPreferenceDefaults,
   type AppPreferences,
 } from './app-preferences';
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
@@ -106,6 +107,7 @@ const expected: AppPreferences = {
   attachCityToPublications: false,
   saveMediaToGallery: true,
   allowAnalytics: true,
+  suggestedRepliesEnabled: true,
 };
 
 const transportAnswering = (answer: ApiResult<unknown>) => {
@@ -183,6 +185,29 @@ describe('decodeAppPreferences — une PROJECTION, jamais la charge reçue', () 
     expect(decodeAppPreferences({ ...wire(), privacy: withoutCity })?.attachCityToPublications).toBe(true);
     expect(decodeAppPreferences(wire({ privacy: { attachCityToPublications: 'oui' } }))).toBeNull();
     expect(preferencesPatchBody({ attachCityToPublications: false })).toEqual({ privacy: { attachCityToPublications: false } });
+  });
+
+  test('« Réponses suggérées » est lu sous `message` ; ABSENT (ancien serveur, catégorie non servie), il vaut ACTIVÉ, comme son défaut serveur (#22911)', () => {
+    expect(decodeAppPreferences({ ...wire(), message: { suggestedRepliesEnabled: false } })?.suggestedRepliesEnabled).toBe(false);
+    expect(decodeAppPreferences({ ...wire(), message: { suggestedRepliesEnabled: true } })?.suggestedRepliesEnabled).toBe(true);
+    expect(decodeAppPreferences({ ...wire(), message: {} })?.suggestedRepliesEnabled).toBe(true);
+    expect(decodeAppPreferences(wire())?.suggestedRepliesEnabled).toBe(true);
+    expect(decodeAppPreferences({ ...wire(), message: { suggestedRepliesEnabled: 'non' } })).toBeNull();
+  });
+
+  test('la lecture demande « Réponses suggérées », son écriture part sous `message`, et la réponse servie la rend sans rien inventer (#22911)', async () => {
+    const { calls, transport } = transportAnswering({ ok: true, data: wire() });
+    await loadAppPreferences({ source: 'gateway', transport });
+    expect(calls[0]?.path).toContain('message.suggestedRepliesEnabled');
+    expect(preferencesPatchBody({ suggestedRepliesEnabled: false })).toEqual({ message: { suggestedRepliesEnabled: false } });
+    expect(decodeServedPreferences({ message: { suggestedRepliesEnabled: false } })).toEqual({ suggestedRepliesEnabled: false });
+    expect(decodeServedPreferences({ message: {} })).toEqual({});
+  });
+
+  test('un cache persisté avant « Réponses suggérées » la lit ACTIVÉE, jamais coupée faute de clé (#22911)', () => {
+    const { suggestedRepliesEnabled: _absent, ...older } = expected;
+    expect(withPreferenceDefaults(older as AppPreferences).suggestedRepliesEnabled).toBe(true);
+    expect(withPreferenceDefaults({ ...expected, suggestedRepliesEnabled: false }).suggestedRepliesEnabled).toBe(false);
   });
 
   test('« Sauvegarder média » de mauvais type rend la lecture illisible', () => {

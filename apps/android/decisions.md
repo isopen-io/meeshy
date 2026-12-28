@@ -1619,6 +1619,7 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 
 ## Une décision, un fichier (#7711)
 
+- [Les réponses suggérées ont leur interrupteur, dans un bloc « Messages » des Réglages, et la conversation ouverte le lit en direct (2026-12-28, #22911)](decisions/2026-12-28-les-reponses-suggerees-ont-leur-interrupteur-dans-un-bloc-messages-22911.md)
 - [Le refus d'appel par message vers une directe chiffrée part SCELLÉ ; ce qui ne se scelle pas se garde sur l'appareil (2026-12-24, #22297)](decisions/2026-12-24-le-refus-d-appel-vers-une-directe-chiffree-part-scelle-22297.md)
 - [Les messages, le fil et les commentaires se lisent sans les gens déjà connus (2026-12-28, #26651)](decisions/2026-12-28-les-messages-le-fil-et-les-commentaires-se-lisent-sans-les-gens-deja-connus-26651.md)
 - [Les images hors du fil se chargent à leur taille, l'appareil d'abord (2026-12-28, #26656)](decisions/2026-12-28-les-images-hors-du-fil-se-chargent-a-leur-taille-26656.md)

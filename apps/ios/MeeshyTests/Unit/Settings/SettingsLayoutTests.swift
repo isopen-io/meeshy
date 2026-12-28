@@ -40,9 +40,9 @@ final class SettingsLayoutTests: XCTestCase {
         XCTAssertEqual(Set(strata), Set(SettingsStratum.allCases))
     }
 
-    func test_blocks_life_areAccountNotificationsAgentAppearanceVoiceTranscriptionMedia() {
+    func test_blocks_life_areAccountNotificationsAgentAppearanceMessagesVoiceTranscriptionMedia() {
         XCTAssertEqual(SettingsLayout.blocks(in: .life).map(\.id),
-                       [.account, .notifications, .agent, .appearance, .voice, .transcription, .media])
+                       [.account, .notifications, .agent, .appearance, .messages, .voice, .transcription, .media])
     }
 
     func test_blocks_annex_areInterfaceFeaturesDataHelpAbout() {
@@ -102,6 +102,26 @@ final class SettingsLayoutTests: XCTestCase {
         XCTAssertFalse(SettingsLayout.blocks.map(\.id.rawValue).contains("beta"))
     }
 
+    /// D4 (#22886, #22911) — un réglage par surface. Celui des messages se trouve sans déplier l'annexe : un réglage
+    /// introuvable coûte autant qu'un réglage absent.
+    func test_suggestedReplies_haveTheirMessagesBlockInLife_asAnInlineToggle() {
+        let block = SettingsLayout.block(containing: .suggestedReplies)
+        XCTAssertEqual(block?.id, .messages)
+        XCTAssertEqual(block?.stratum, .life)
+        XCTAssertEqual(block?.destinations, [.suggestedReplies], "les commentaires auront leur réglage avec leur fonction (#22921)")
+        XCTAssertEqual(SettingsDestination.suggestedReplies.presentation, .control)
+        XCTAssertFalse(SettingsLayout.unfoldsAnnex(toReach: .suggestedReplies))
+    }
+
+    func test_settingsView_suggestedRepliesToggle_writesTheMessagePreferenceThroughTheManager() throws {
+        let settings = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Settings/Views/SettingsView.swift"))
+        XCTAssertTrue(settings.contains("case .suggestedReplies: suggestedRepliesRow"), "la rangée est rendue à sa place")
+        XCTAssertTrue(settings.contains("get: { prefs.message.suggestedRepliesEnabled }"), "la bascule lit la préférence du compte")
+        XCTAssertTrue(settings.contains("prefs.updateMessage { $0.suggestedRepliesEnabled = isOn }"),
+                      "l'écriture passe par le gestionnaire : locale d'abord, synchronisée ensuite")
+        XCTAssertTrue(settings.contains("note: SettingsInfoNotes.suggestedReplies"), "le (i) dit où naissent les suggestions")
+    }
+
     func test_voice_isASingleRow() {
         XCTAssertEqual(SettingsLayout.block(containing: .voiceProfile)?.destinations, [.voiceProfile])
     }
@@ -127,8 +147,8 @@ final class SettingsLayoutTests: XCTestCase {
 
     func test_presentation_inlineControls_areTheTogglesAndPickers() {
         let controls = SettingsDestination.allCases.filter { $0.presentation == .control }
-        XCTAssertEqual(Set(controls), [.theme, .interfaceLanguage, .autoTranslation, .transcriptionMine, .transcriptionAuto,
-                                       .lentilleList, .readingModes, .riviereMode])
+        XCTAssertEqual(Set(controls), [.theme, .interfaceLanguage, .autoTranslation, .suggestedReplies, .transcriptionMine,
+                                       .transcriptionAuto, .lentilleList, .readingModes, .riviereMode])
     }
 
     func test_rowContent_opensTheSheetItsDestinationDeclares() {

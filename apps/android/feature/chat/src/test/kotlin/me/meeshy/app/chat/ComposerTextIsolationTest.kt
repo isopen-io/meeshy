@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.model.composer.ComposerDraftOrigin
 import org.junit.Test
 
@@ -36,6 +37,38 @@ class ComposerTextIsolationTest {
 
         holder.clear()
         assertThat(holder.state).isEqualTo(ComposerTextState(text = "", revision = 2, origin = ComposerDraftOrigin.EMPTY))
+    }
+
+    @Test
+    fun `a suggested reply resyncs the field and is remembered only while it stays unchanged`() {
+        val holder = ComposerTextHolder()
+
+        holder.suggested("Avec plaisir")
+        assertThat(holder.state).isEqualTo(
+            ComposerTextState(text = "Avec plaisir", revision = 1, origin = ContentOrigin.SUGGESTED, suggestion = "Avec plaisir"),
+        )
+
+        holder.typed("Avec plaisir ")
+        assertThat(holder.state.origin).isEqualTo(ContentOrigin.SUGGESTED)
+
+        holder.typed("Avec plaisir !")
+        assertThat(holder.state).isEqualTo(ComposerTextState(text = "Avec plaisir !", revision = 1, origin = ContentOrigin.TYPED))
+
+        holder.typed("Avec plaisir")
+        assertThat(holder.state.origin).isEqualTo(ContentOrigin.TYPED)
+    }
+
+    @Test
+    fun `a paste or an outside rewrite drops the remembered suggestion`() {
+        val pasted = ComposerTextHolder().apply { suggested("Avec plaisir") }
+        pasted.pasted()
+        assertThat(pasted.state.origin).isEqualTo(ContentOrigin.PASTED)
+        assertThat(pasted.state.suggestion).isNull()
+
+        val mentioned = ComposerTextHolder().apply { suggested("Avec plaisir") }
+        mentioned.replace("Avec plaisir @zoe ")
+        assertThat(mentioned.state.origin).isEqualTo(ContentOrigin.TYPED)
+        assertThat(mentioned.state.suggestion).isNull()
     }
 
     @Test

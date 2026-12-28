@@ -7,6 +7,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +23,7 @@ import me.meeshy.sdk.model.suggestedreplies.SuggestedRepliesCoordinator
 import me.meeshy.sdk.model.suggestedreplies.SuggestedRepliesPlanInput
 import me.meeshy.sdk.model.suggestedreplies.SuggestedRepliesRow
 import me.meeshy.sdk.model.suggestedreplies.SuggestedReplyWitness
+import me.meeshy.sdk.preferences.UserPreferencesManager
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.suggestedreplies.SuggestedReplyEngine
 import me.meeshy.ui.component.bubble.BubbleContent
@@ -34,17 +36,22 @@ internal data class SuggestedRepliesReader(val language: String?, val username: 
  * ouvert ou déchiffré nourrissent la loi du déclenchement ; [SuggestedRepliesCoordinator] rédige par le moteur local et
  * révèle UNE liste par ancre. Tout vit en mémoire : rien n'est écrit, rien ne quitte l'appareil.
  *
+ * Le réglage de la personne (`message.suggestedRepliesEnabled`, #22911) se lit en direct : coupé, la liste ouverte
+ * disparaît à l'instant ; rallumé, elle revient à l'ancre suivante.
+ *
  * Le flou révélé d'un message ordinaire n'a pas de rappel d'hôte : il n'entre donc jamais (fermé par défaut).
  */
 class SuggestedRepliesController internal constructor(
     private val engine: SuggestedReplyEngine,
     private val reader: () -> SuggestedRepliesReader?,
+    private val enabled: Flow<Boolean>,
     private val now: () -> Long,
 ) : ChatController {
 
-    @Inject constructor(engine: SuggestedReplyEngine, session: SessionRepository) : this(
+    @Inject constructor(engine: SuggestedReplyEngine, session: SessionRepository, preferences: UserPreferencesManager) : this(
         engine = engine,
         reader = { session.currentUser.value?.let { SuggestedRepliesReader(it.systemLanguage, it.username) } },
+        enabled = preferences.message.map { it.suggestedRepliesEnabled },
         now = { System.currentTimeMillis() },
     )
 
@@ -80,8 +87,14 @@ class SuggestedRepliesController internal constructor(
         val coordinator = SuggestedRepliesCoordinator(scope = host.scope, now = now) { context, language -> engine.propose(context, language) }
         this.coordinator = coordinator
         watching = host.scope.launch {
-            combine(host.uiState.map { threadOf(it) }.distinctUntilChanged(), witness, composer, onScreen) { thread, seen, bar, shown ->
-                if (shown) input(thread, seen, bar) to regimeOf(thread) else null
+            combine(
+                host.uiState.map { threadOf(it) }.distinctUntilChanged(),
+                witness,
+                composer,
+                onScreen,
+                enabled.distinctUntilChanged(),
+            ) { thread, seen, bar, shown, on ->
+                if (shown) input(thread, seen, bar, on) to regimeOf(thread) else null
             }.collect { step ->
                 if (step == null) coordinator.clear() else coordinator.submit(step.first, step.second)
             }
@@ -119,7 +132,7 @@ class SuggestedRepliesController internal constructor(
         onScreen.value = shown
     }
 
-    private fun input(thread: Thread, seen: Witness, bar: Composer): SuggestedRepliesPlanInput {
+    private fun input(thread: Thread, seen: Witness, bar: Composer, on: Boolean): SuggestedRepliesPlanInput {
         val viewer = reader()
         val items = SuggestedRepliesThread.items(thread.messages, viewer?.username)
         return SuggestedRepliesPlanInput(
@@ -132,7 +145,7 @@ class SuggestedRepliesController internal constructor(
             ),
             now = now(),
             readerLanguage = viewer?.language,
-            enabled = SuggestedRepliesSetting.ENABLED,
+            enabled = on,
             composerEmpty = bar.empty,
             anchorDisplayed = items.lastOrNull()?.id?.let { it in seen.visible } == true,
             readOnly = !thread.mayWrite || !bar.writable,

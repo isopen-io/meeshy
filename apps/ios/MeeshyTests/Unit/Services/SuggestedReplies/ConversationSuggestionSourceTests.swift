@@ -46,7 +46,7 @@ private func makeMessage(
     )
 }
 
-private func makeFrame(isGroup: Bool = false) -> ConversationSuggestionFrame {
+private func makeFrame(isGroup: Bool = false, suggestedRepliesEnabled: Bool = true) -> ConversationSuggestionFrame {
     ConversationSuggestionFrame(
         viewerId: Ids.me,
         readerLanguage: "fr",
@@ -54,6 +54,7 @@ private func makeFrame(isGroup: Bool = false) -> ConversationSuggestionFrame {
         anchorDisplayed: true,
         isGroup: isGroup,
         activeMembers: nil,
+        suggestedRepliesEnabled: suggestedRepliesEnabled,
         now: now
     )
 }
@@ -77,7 +78,8 @@ final class ConversationSuggestionSourceTests: XCTestCase {
     /// Rejoue l'adaptateur et rend, à côté de l'entrée de la loi, les messages dont il a LU le texte servi.
     private func reading(
         _ messages: [MeeshyMessage],
-        visit: ConversationSuggestionVisit = ConversationSuggestionVisit()
+        visit: ConversationSuggestionVisit = ConversationSuggestionVisit(),
+        frame: ConversationSuggestionFrame = makeFrame()
     ) -> (input: SuggestedRepliesPlanInput, servedIds: [String]) {
         var servedIds: [String] = []
         let input = ConversationSuggestionSource.input(
@@ -87,7 +89,7 @@ final class ConversationSuggestionSourceTests: XCTestCase {
                 return SuggestedReplyServedText(text: message.content, language: message.originalLanguage)
             },
             visit: visit,
-            frame: makeFrame()
+            frame: frame
         )
         return (input, servedIds)
     }
@@ -109,6 +111,27 @@ final class ConversationSuggestionSourceTests: XCTestCase {
             return []
         }
         return suggestion.context.entries.map(\.text)
+    }
+
+    // MARK: - Le réglage de la personne (D4, #22886, #22911)
+
+    func test_input_settingOn_passesTheLawEnabled() {
+        XCTAssertTrue(input([makeMessage()]).enabled)
+    }
+
+    func test_input_settingOff_passesTheLawDisabled() {
+        let read = reading([makeMessage()], frame: makeFrame(suggestedRepliesEnabled: false))
+
+        XCTAssertFalse(read.input.enabled)
+        XCTAssertEqual(SuggestedReplyPlanLaw.plan(read.input), .silent(.disabled))
+    }
+
+    /// Coupé, le fil ne se lit pas : aucun texte servi n'est demandé, aucun élément n'est remis à la loi.
+    func test_input_settingOff_readsNothingOfTheThread() {
+        let read = reading([makeMessage(id: Ids.earlier), makeMessage()], frame: makeFrame(suggestedRepliesEnabled: false))
+
+        XCTAssertTrue(read.servedIds.isEmpty)
+        XCTAssertTrue(read.input.items.isEmpty)
     }
 
     // MARK: - Vue unique

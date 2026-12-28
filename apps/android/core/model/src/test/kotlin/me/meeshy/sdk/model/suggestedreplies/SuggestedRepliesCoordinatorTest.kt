@@ -258,6 +258,46 @@ class SuggestedRepliesCoordinatorTest {
     }
 
     @Test
+    fun `turning the setting off hides the revealed row at once, and back on it waits for the next anchor`() = runTest {
+        val drafts = Drafts { modelAnswer }
+        val coordinator = coordinator(backgroundScope, drafts)
+        val first = listOf(received("m1"))
+
+        coordinator.submit(input(first), regime = null)
+        runCurrent()
+        assertThat(coordinator.row.value?.anchorId).isEqualTo("m1")
+        coordinator.submit(input(first).copy(enabled = false), regime = null)
+        runCurrent()
+        assertThat(coordinator.row.value).isNull()
+        coordinator.submit(input(first), regime = null)
+        runCurrent()
+        assertThat(coordinator.row.value).isNull()
+        assertThat(drafts.calls).isEqualTo(1)
+
+        coordinator.submit(input(first + received("m2", "Tu as faim ?")), regime = null)
+        runCurrent()
+
+        assertThat(coordinator.row.value?.anchorId).isEqualTo("m2")
+        assertThat(drafts.calls).isEqualTo(2)
+    }
+
+    @Test
+    fun `turning the setting off cancels a draft in flight, and nothing is revealed at the deadline`() = runTest {
+        val drafts = Drafts { awaitCancellation() }
+        val coordinator = coordinator(backgroundScope, drafts)
+        val first = listOf(received("m1"))
+
+        coordinator.submit(input(first), regime = null)
+        runCurrent()
+        coordinator.submit(input(first).copy(enabled = false), regime = null)
+        advanceTimeBy(SuggestedRepliesCoordinator.DEADLINE_MILLIS)
+        runCurrent()
+
+        assertThat(drafts.cancelled).isEqualTo(1)
+        assertThat(coordinator.row.value).isNull()
+    }
+
+    @Test
     fun `an ephemeral anchor takes its list with it when it expires`() = runTest {
         val drafts = Drafts { modelAnswer }
         val coordinator = coordinator(backgroundScope, drafts)

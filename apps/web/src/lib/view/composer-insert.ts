@@ -6,7 +6,8 @@ import { useEffect, useRef } from 'react';
  * s'abonne ; la rangée qui invite lit `available()` pour ne jamais offrir un
  * geste sans effet (loi 4) — un fil en lecture seule n'a pas de composeur.
  */
-type Listener = (chunk: string) => void;
+export type ComposerInsertKind = 'text' | 'suggestion';
+type Listener = (chunk: string, kind: ComposerInsertKind) => void;
 
 function createComposerInsertStore() {
   const listeners = new Set<Listener>();
@@ -22,7 +23,11 @@ function createComposerInsertStore() {
       };
     },
     request(chunk: string): void {
-      listeners.forEach((listener) => listener(chunk));
+      listeners.forEach((listener) => listener(chunk, 'text'));
+    },
+    /** Une réponse suggérée touchée (D8, #26784) : le composeur en déclare l'origine `suggested`. */
+    requestSuggestion(chunk: string): void {
+      listeners.forEach((listener) => listener(chunk, 'suggestion'));
     },
     available(): boolean {
       return listeners.size > 0;
@@ -52,15 +57,18 @@ export function useComposerInserts(params: {
   readonly text: string;
   readonly fieldRef: { readonly current: HTMLTextAreaElement | null };
   readonly onText: (next: string) => void;
+  /** Après `onText` : le texte d'avant et celui d'après l'insertion d'une réponse suggérée. */
+  readonly onSuggestion?: (inserted: { readonly before: string; readonly next: string }) => void;
 }): void {
   const latest = useRef(params);
   latest.current = params;
   useEffect(
     () =>
-      composerInsertStore.subscribe((chunk) => {
-        const { text, fieldRef, onText } = latest.current;
+      composerInsertStore.subscribe((chunk, kind) => {
+        const { text, fieldRef, onText, onSuggestion } = latest.current;
         const next = appendToComposerText(text, chunk);
         onText(next);
+        if (kind === 'suggestion') onSuggestion?.({ before: text, next });
         queueMicrotask(() => {
           const field = fieldRef.current;
           if (field === null) return;
