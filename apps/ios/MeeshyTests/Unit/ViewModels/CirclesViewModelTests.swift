@@ -300,7 +300,66 @@ final class CirclesViewModelTests: XCTestCase {
         await rig.sut.receive(levelRaised: RelationLevelRaisedEvent(userId: "a", level: .friend, at: nil))
 
         XCTAssertEqual(rig.relations.configCallCount, 1)
-        XCTAssertEqual(rig.friends.allFriendRequestsCallCount, 2)
+    }
+
+    /// #26653 — la montée dit elle-même quelle demande elle solde : seuls les liens se relisent.
+    func test_levelRaisedEvent_settlesTheRequestsLocally_withoutReadingThem() async {
+        let rig = makeRig()
+        rig.relations.linksResult = .success([link("a", .friend), link("b", .friend)])
+        rig.friends.allFriendRequestsResult = .success(page([
+            request(id: "r1", from: "a", to: "me", level: "CLOSE"),
+            request(id: "r2", from: "a", to: "me", level: "BLOOD"),
+            request(id: "s1", from: "me", to: "a", level: "CLOSE"),
+            request(id: "s2", from: "me", to: "b", level: "CLOSE"),
+        ]))
+        await rig.sut.load()
+        rig.relations.linksResult = .success([link("a", .close), link("b", .friend)])
+
+        await rig.sut.receive(levelRaised: RelationLevelRaisedEvent(userId: "a", level: .close, at: nil))
+
+        XCTAssertEqual(rig.friends.allFriendRequestsCallCount, 1, "la montée ne relit pas les demandes")
+        XCTAssertEqual(rig.relations.linksCallCount, 2)
+        XCTAssertEqual(rig.sut.incomingRaises.map(\.id), ["r2"], "une demande plus haute attend toujours")
+        XCTAssertEqual(rig.sut.outgoingRaises.map(\.id), ["s2"])
+    }
+
+    /// Le niveau bouge à l'écran même si la relecture des liens échoue.
+    func test_levelRaisedEvent_offline_stillMovesTheLink() async {
+        let rig = makeRig()
+        rig.relations.linksResult = .success([link("a", .friend)])
+        await rig.sut.load()
+        rig.relations.linksResult = .failure(NSError(domain: "test", code: 503))
+
+        await rig.sut.receive(levelRaised: RelationLevelRaisedEvent(userId: "a", level: .close, at: nil))
+
+        XCTAssertEqual(rig.sut.sections.map(\.level), [.close])
+    }
+
+    func test_levelRaisedEvent_someoneEntersTheCircles_theirWaitingRequestAppears() async {
+        let rig = makeRig()
+        rig.friends.allFriendRequestsResult = .success(page([request(id: "r1", from: "new", to: "me")]))
+        await rig.sut.load()
+        XCTAssertEqual(rig.sut.incomingRaises, [])
+        rig.relations.linksResult = .success([link("new", .acquaintance)])
+
+        await rig.sut.receive(levelRaised: RelationLevelRaisedEvent(userId: "new", level: .acquaintance, at: nil))
+
+        XCTAssertEqual(rig.sut.incomingRaises.map(\.id), ["r1"])
+        XCTAssertEqual(rig.friends.allFriendRequestsCallCount, 1)
+    }
+
+    func test_ritualFinished_readsTheLinks_andNotTheRequests() async {
+        let rig = makeRig()
+        rig.relations.linksResult = .success([link("a", .close)])
+        rig.friends.allFriendRequestsResult = .success(page([request(id: "r1", from: "a", to: "me", level: "BLOOD")]))
+        await rig.sut.load()
+        rig.relations.linksResult = .success([link("a", .blood)])
+
+        await rig.sut.ritualFinished()
+
+        XCTAssertEqual(rig.friends.allFriendRequestsCallCount, 1)
+        XCTAssertEqual(rig.sut.incomingRaises, [])
+        XCTAssertEqual(rig.sut.sections.map(\.level), [.blood])
     }
 
     func test_load_pendingRequestsFail_keepsTheOnesShown() async {

@@ -156,7 +156,8 @@ struct FriendsHeaderButton: View {
         .task(id: gamePrefs.prefs.hidden) { @MainActor in
             await game.activate(hidden: gamePrefs.prefs.hidden)
         }
-        // Relus quand mes demandes ou mes amis changent, quand un lien monte, et quand une notification arrive ou se lit.
+        // Les demandes et les liens se relisent quand mes amis changent ou qu'un lien monte ; une notification ne relit que
+        // les promotions (#26653).
         .task(id: friendship.version) { await circles.refresh() }
         .task { await suggested.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: .friendSuggestionsServed)) { served in
@@ -165,7 +166,7 @@ struct FriendsHeaderButton: View {
         .onReceive(NotificationCenter.default.publisher(for: .friendSuggestionsSeen)) { _ in suggested.recount() }
         .onReceive(RelationEvents.levelRaised) { _ in Task { await circles.refresh() } }
         .onReceive(NotificationCoordinator.shared.$inAppNotificationUnread.removeDuplicates().dropFirst()) { _ in
-            Task { await circles.refresh() }
+            Task { await circles.refresh(.notifications) }
         }
     }
 
