@@ -34,6 +34,8 @@ public fun interface MessagePhotoUploading {
  * - A shared request that fails is never tried again as such: its photos then leave one by one, so that one refused file or a
  *   slow network never holds the others back. A refusal is judged at once on the first photo alone — the reason the author
  *   reads is that of its own file.
+ * - Two passes of the queue can overlap: the photos a request takes along are held until it ends ([OutboxRepository.takingAlong]),
+ *   so the other pass waits for them instead of sending them a second time, then settles them or sends them alone.
  * - What has landed is kept in memory only: after a process death the remaining rows upload their photo again.
  */
 @Singleton
@@ -53,9 +55,11 @@ public class MessagePhotoUploader @Inject constructor(
     override suspend fun upload(row: OutboxEntity, item: MediaUploadItem): NetworkResult<List<UploadedMedia>>? {
         synchronized(landed) { landed.remove(row.cmid) }?.let { return NetworkResult.Success(listOf(it)) }
         val first = photoOf(row, item) ?: return null
-        val group = listOf(first) + companionsOf(row, first)
-        if (group.size < 2) return null
-        return send(group)
+        val companions = companionsOf(row, first)
+        if (companions.isEmpty()) return null
+        return outbox.takingAlong(companions.map { it.cmid }) { taken ->
+            companions.filter { it.cmid in taken }.takeIf { it.isNotEmpty() }?.let { send(listOf(first) + it) }
+        }
     }
 
     private suspend fun send(group: List<Photo>): NetworkResult<List<UploadedMedia>>? {

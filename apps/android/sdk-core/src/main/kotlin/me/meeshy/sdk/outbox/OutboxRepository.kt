@@ -216,6 +216,18 @@ class OutboxRepository @Inject constructor(
     suspend fun <T : Any> sendingLive(cmid: String, pass: suspend () -> T): T? = live.hold(cmid, pass)
 
     /**
+     * #26656 — [send] is ONE request that carries, besides its own piece, those of [cmids] it is given: the rows no pass holds that
+     * still wait once held (another pass may have delivered one since the caller read it). Until that request ends — landed, failed
+     * or cut — [sendingLive] makes any other pass wait for them, so no piece leaves twice. They stay `PENDING` meanwhile: each row
+     * is still reserved and settled in its own turn, and nothing has to be given back after a cancellation or a crash.
+     */
+    suspend fun <T> takingAlong(cmids: List<String>, send: suspend (taken: Set<String>) -> T): T =
+        live.holdAlong(cmids) { held ->
+            val waiting = outboxDao.findAll(held).filter { it.stateEnum == OutboxState.PENDING && it.cancelRequestedAt == null }
+            send(waiting.map { it.cmid }.toSet())
+        }
+
+    /**
      * #26580 — [send] is the request of the upload [cmid]: removing its row ([discard], the bubble that waited for it) stops it, so
      * a piece the person took back does not go on leaving. `null` when that happened, or when the row was gone already.
      */

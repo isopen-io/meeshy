@@ -182,4 +182,17 @@ class OutboxDrainerSingleSendTest {
 
         assertThat(stateDuringSend).isEqualTo(OutboxState.INFLIGHT)
     }
+
+    @Test
+    fun `a request takes along only the pieces that still wait and that no pass is sending`() = runTest {
+        val pieces = listOf("waiting", "leaving", "reserved", "cancelled")
+        pieces.forEach { enqueue(OutboxKind.UPLOAD_MEDIA, OutboxLanes.MEDIA, it) }
+        outbox.reserve("reserved")
+        db.outboxDao().requestCancel("cancelled", at = 1L)
+
+        val taken = outbox.sendingLive("leaving") { outbox.takingAlong(pieces + "delivered") { it } }
+
+        assertThat(taken).containsExactly("waiting")
+        assertThat(outbox.stateOf("waiting")).isEqualTo(OutboxState.PENDING)
+    }
 }
