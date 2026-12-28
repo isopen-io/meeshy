@@ -124,6 +124,22 @@ final class MotionCenterTests: XCTestCase {
         XCTAssertNil(rig.store.state(for: "me"))
     }
 
+    /// #26646 — la session et sa première socket : un seul accord lu ; la borne passée, il se relit.
+    func test_signInThenTheFirstSocket_readTheConsentOnce_andALaterSocketReadsItAgain() async {
+        let rig = makeSUT(viewer: nil)
+        rig.session.viewer = "me"
+        rig.sut.accountChanged(to: "me")
+        rig.connected.send(true)
+        await rig.sut.settle()
+        XCTAssertEqual(rig.service.emitterSettingsCallCount, 1)
+
+        rig.connected.send(false)
+        rig.session.now = rig.session.now.addingTimeInterval(OwnConsentFreshness.window)
+        rig.connected.send(true)
+        await rig.sut.settle()
+        XCTAssertEqual(rig.service.emitterSettingsCallCount, 2)
+    }
+
     func test_accountChanged_toAnotherAccount_forgetsTheStatesAndThePeers() async {
         let rig = makeSUT()
         rig.sut.accountChanged(to: "me")

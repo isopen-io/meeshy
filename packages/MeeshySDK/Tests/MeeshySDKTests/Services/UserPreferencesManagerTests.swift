@@ -986,6 +986,22 @@ final class UserPreferencesManagerTests: XCTestCase {
         XCTAssertEqual(mock.snapshotCallCount, 1)
     }
 
+    /// L'écran des réglages tolère une lecture d'une minute (`maximumAge: 60`) ; au-delà il relit.
+    func test_fetchFromBackend_withinTheAgeTheCallerAccepts_readsNothing() async {
+        let mock = MockPreferenceService()
+        manager.service = mock
+        manager.isAuthenticatedOverride = { true }
+        mock.allPreferencesResult = .defaults
+
+        manager.lastReadAt = Date(timeIntervalSinceNow: -40)
+        await manager.fetchFromBackend(maximumAge: 60)
+        XCTAssertEqual(mock.getAllPreferencesCallCount, 0)
+
+        manager.lastReadAt = Date(timeIntervalSinceNow: -80)
+        await manager.fetchFromBackend(maximumAge: 60)
+        XCTAssertEqual(mock.getAllPreferencesCallCount, 1)
+    }
+
     func test_fetchFromBackend_aFailedReadIsNotKept() async {
         let mock = MockPreferenceService()
         manager.service = mock
