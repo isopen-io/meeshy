@@ -13,6 +13,7 @@ import me.meeshy.core.database.entity.ConversationEntity
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.e2ee.InMemoryEndToEndRegimeLedger
 import me.meeshy.sdk.model.ApiConversation
+import me.meeshy.sdk.model.ApiConversationLastMessage
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.api.ConversationApi
 import me.meeshy.sdk.search.LocalSearchIndex
@@ -89,6 +90,70 @@ class ConversationCacheSourceEndToEndTest {
 
         assertThat(ledger.isClearConfirmed("c-copie")).isFalse()
         assertThat(cachedMode("c-copie")).isNull()
+    }
+
+    private suspend fun cached(id: String): ApiConversation =
+        MeeshyApi.json.decodeFromString(requireNotNull(db.conversationDao().find(id)).payload)
+
+    private fun famille(mode: String?) = ApiConversation(
+        id = "c-mode",
+        type = "group",
+        title = "Famille",
+        encryptionMode = mode,
+        unreadCount = 3,
+        lastMessage = ApiConversationLastMessage(id = "m1", content = "Bonjour"),
+    )
+
+    @Test
+    fun `#26658 le mode servi seul entre dans la ligne, qui garde son titre, son dernier message, son rang et ses non lus`() = runTest {
+        source().remember(famille(mode = null))
+        val before = requireNotNull(db.conversationDao().find("c-mode"))
+
+        source().rememberServedMode("c-mode", "e2ee")
+
+        val after = requireNotNull(db.conversationDao().find("c-mode"))
+        assertThat(cached("c-mode")).isEqualTo(MeeshyApi.json.decodeFromString<ApiConversation>(before.payload).copy(encryptionMode = "e2ee"))
+        assertThat(cached("c-mode").lastMessage?.content).isEqualTo("Bonjour")
+        assertThat(after.copy(payload = before.payload)).isEqualTo(before)
+        assertThat(ledger.isSealed("c-mode")).isTrue()
+        assertThat(ledger.isClearConfirmed("c-mode")).isFalse()
+    }
+
+    @Test
+    fun `#26658 un mode servi nul ou lisible confirme la conversation claire`() = runTest {
+        listOf(null, "server", "hybrid").forEachIndexed { rank, mode ->
+            source().remember(ApiConversation(id = "c-clear-$rank"))
+
+            source().rememberServedMode("c-clear-$rank", mode)
+
+            assertThat(ledger.isClearConfirmed("c-clear-$rank")).isTrue()
+            assertThat(cachedMode("c-clear-$rank")).isEqualTo(mode)
+        }
+    }
+
+    @Test
+    fun `#26658 une conversation vue chiffree le reste, quoi que serve ensuite son mode seul`() = runTest {
+        source().remember(famille(mode = "e2ee"))
+
+        source().rememberServedMode("c-mode", null)
+        source().rememberServedMode("c-mode", "server")
+
+        assertThat(cachedMode("c-mode")).isEqualTo("e2ee")
+        assertThat(ledger.isClearConfirmed("c-mode")).isFalse()
+    }
+
+    /** Sans ligne pour porter un protocole inconnu, « confirmée claire » laisserait partir le clair au prochain envoi. */
+    @Test
+    fun `#26658 une conversation absente du cache n'y entre pas et n'est jamais confirmee claire, mais son bout en bout s'apprend`() = runTest {
+        source().rememberServedMode("c-inconnue", "mls")
+        source().rememberServedMode("c-nulle", null)
+        source().rememberServedMode("c-scellee", "e2ee")
+
+        listOf("c-inconnue", "c-nulle", "c-scellee").forEach {
+            assertThat(db.conversationDao().find(it)).isNull()
+            assertThat(ledger.isClearConfirmed(it)).isFalse()
+        }
+        assertThat(ledger.isSealed("c-scellee")).isTrue()
     }
 
     @Test

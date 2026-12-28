@@ -10,8 +10,11 @@ import me.meeshy.sdk.conversation.DirectConversationResolution
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.model.ApiConversation
+import me.meeshy.sdk.model.ConversationFact
+import me.meeshy.sdk.model.ConversationFacts
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.net.ApiError
+import me.meeshy.sdk.net.NetworkResult
 import org.junit.Test
 
 class StoryReplySenderTest {
@@ -44,6 +47,38 @@ class StoryReplySenderTest {
 
     private fun found(id: String, mode: String? = null) =
         DirectConversationResolution.Found(ApiConversation(id = id, type = "direct", encryptionMode = mode), fromCache = false)
+
+    private val cachedWithoutMode = DirectConversationResolution.Found(ApiConversation(id = "c1", type = "direct"), fromCache = true)
+
+    private fun Fixture.serverSays(mode: NetworkResult<ConversationFacts>) = apply {
+        coEvery { conversations.fact("c1", ConversationFact.ENCRYPTION_MODE) } returns mode
+    }
+
+    private fun modeAlone(mode: String?) =
+        NetworkResult.Success(ConversationFacts(null, mode, null, null, served = setOf(ConversationFact.ENCRYPTION_MODE)))
+
+    @Test
+    fun `a cached conversation without a known mode asks for its mode alone, keeps it, and obeys it (#26658)`() = runTest {
+        mapOf(null to StoryReplyOutcome.SENT, "server" to StoryReplyOutcome.SENT, "e2ee" to StoryReplyOutcome.ENCRYPTED).forEach { (mode, expected) ->
+            val f = Fixture(cachedWithoutMode).serverSays(modeAlone(mode))
+
+            assertThat(f.sender.send("salut", "s1", "author", me)).isEqualTo(expected)
+
+            coVerify(exactly = 1) { f.conversations.rememberServedMode("c1", mode) }
+            coVerify(exactly = 0) { f.conversations.getById(any()) }
+            if (expected == StoryReplyOutcome.ENCRYPTED) f.noSend()
+        }
+    }
+
+    @Test
+    fun `a mode that cannot be read sends nothing and remembers nothing (#26658)`() = runTest {
+        val f = Fixture(cachedWithoutMode).serverSays(NetworkResult.Failure(ApiError("offline")))
+
+        assertThat(f.sender.send("salut", "s1", "author", me)).isEqualTo(StoryReplyOutcome.FAILED)
+
+        coVerify(exactly = 0) { f.conversations.rememberServedMode(any(), any()) }
+        f.noSend()
+    }
 
     @Test
     fun `a clear reply is written optimistically quoting the story then flushed`() = runTest {

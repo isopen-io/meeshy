@@ -46,6 +46,8 @@ import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.ConversationFact
+import me.meeshy.sdk.model.ConversationFacts
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.MessageApi
@@ -241,17 +243,20 @@ class KernelChatsDoorViewTest {
     @Test
     fun `the gateway settles an unknown conversation`() = runTest {
         val answers = mapOf(
-            NetworkResult.Success(ApiConversation(id = "c1", isActive = true)) to KernelChatsConversation.OPEN,
-            NetworkResult.Success(ApiConversation(id = "c1", isActive = false)) to KernelChatsConversation.GONE,
+            NetworkResult.Success(activity(true)) to KernelChatsConversation.OPEN,
+            NetworkResult.Success(activity(false)) to KernelChatsConversation.GONE,
             NetworkResult.Failure(ApiError("", "CONVERSATION_NOT_FOUND", 404)) to KernelChatsConversation.GONE,
             NetworkResult.Failure(ApiError("", "HTTP_404", 404)) to KernelChatsConversation.UNKNOWN,
             NetworkResult.Failure(ApiError("", null, null)) to KernelChatsConversation.UNKNOWN,
         )
         answers.forEach { (served, expected) ->
-            coEvery { conversations.getById("c1") } returns served
+            coEvery { conversations.fact("c1", ConversationFact.IS_ACTIVE) } returns served
             assertWithMessage("$served").that(chats.ask("c1")).isEqualTo(expected)
         }
+        coVerify(exactly = 0) { conversations.getById(any()) }
     }
+
+    private fun activity(isActive: Boolean) = ConversationFacts(null, null, isActive, null, served = setOf(ConversationFact.IS_ACTIVE))
 
     /** Un message retiré manque à la page qui l'entoure ; hors ligne, on n'affirme rien ; exclu de la conversation, on l'apprend là. */
     @Test
@@ -268,6 +273,7 @@ class KernelChatsDoorViewTest {
             assertThat(chats.holds(origin)).isEqualTo(expected)
         }
         coVerify(exactly = 0) { conversations.getById(any()) }
+        coVerify(exactly = 0) { conversations.fact(any(), any()) }
     }
 
     private fun refusal(status: Int, body: String) = HttpException(Response.error<Any>(status, body.toResponseBody()))

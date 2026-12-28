@@ -6,6 +6,7 @@ import me.meeshy.sdk.model.ApiParticipantProfile
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.HistoryGrantUpdate
 import me.meeshy.sdk.model.ConversationAnalysis
+import me.meeshy.sdk.model.ConversationFacts
 import me.meeshy.sdk.model.ConversationMessageStatsResponse
 import me.meeshy.sdk.model.CreateConversationRequest
 import me.meeshy.sdk.model.JoinAuthenticatedResponse
@@ -115,12 +116,17 @@ interface ConversationApi {
         @Header("If-None-Match") ifNoneMatch: String? = null,
     ): Response<ApiResponse<List<ApiConversation>>>
 
+    /** La fiche entière d'une conversation, jusqu'à cent participants et leur présence. */
+    @GET("conversations/{id}")
+    suspend fun getById(@Path("id") id: String): ApiResponse<ApiConversation>
+
     /**
-     * Une conversation. [fields] borne la réponse aux colonnes nommées, plus `id` (#26658) : ni participants ni présence ;
-     * une passerelle qui ignore le paramètre sert la fiche entière, une qui refuse un nom répond 400 `UNKNOWN_FIELD`.
+     * La même route pour un SEUL champ (#26658), [field] étant le `wireName` d'un [me.meeshy.sdk.model.ConversationFact] : ni
+     * participants ni présence. Une passerelle qui ignore le paramètre sert la fiche entière, une qui refuse le nom répond 400
+     * `UNKNOWN_FIELD`. Passer par `ConversationRepository.fact`, qui relit alors la fiche.
      */
     @GET("conversations/{id}")
-    suspend fun getById(@Path("id") id: String, @Query("fields") fields: String? = null): ApiResponse<ApiConversation>
+    suspend fun facts(@Path("id") id: String, @Query("fields") field: String): ApiResponse<ConversationFacts>
 
     /** Aggregated message statistics for the conversation dashboard — gateway `conversations/stats.ts`. */
     @GET("conversations/{id}/stats")

@@ -718,6 +718,27 @@ internal class ConversationCacheSource(
     }
 
     /**
+     * #26658 — the mode the gateway has just served ALONE (`?fields=encryptionMode`): the ledger learns it as from a whole
+     * conversation, and the cached row takes it, keeping everything else it holds. A conversation that is not cached does not
+     * enter the list, and is not confirmed clear either: only a row that carries its mode may let plaintext through.
+     */
+    suspend fun rememberServedMode(conversationId: String, encryptionMode: String?) {
+        val ticket = fence?.currentTicket()
+        fence.commitOrWrite(ticket) {
+            database.withTransaction {
+                seedEndToEndFromCache()
+                if (EndToEndRegime.isEndToEnd(encryptionMode)) endToEnd.learn(conversationId)
+                val row = conversationDao.find(conversationId) ?: return@withTransaction
+                val cached = runCatching { MeeshyApi.json.decodeFromString<ApiConversation>(row.payload) }.getOrNull()
+                    ?: return@withTransaction
+                val carried = keepingEndToEnd(cached.copy(encryptionMode = encryptionMode))
+                confirmServedClear(listOf(carried))
+                if (carried != cached) conversationDao.upsertAll(listOf(row.copy(payload = MeeshyApi.json.encodeToString(carried))))
+            }
+        }
+    }
+
+    /**
      * A served direct row that names fewer than two people has not elected an interlocutor
      * (`GET /sync`-shaped rows carry no roster, #11615): it takes the roster the cache knows
      * instead of overwriting it, so the row never falls back to the generic name on a sync that
