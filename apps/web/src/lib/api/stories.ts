@@ -99,7 +99,7 @@ export type StoryTrayPost = {
   readonly id: string;
   readonly type: string;
   readonly createdAt: string | Date;
-  readonly expiresAt?: string | Date;
+  readonly expiresAt?: string | Date | null;
   /** L'AUDIENCE (`trayStorySelect.visibility`, servie par la passerelle) — lue par
    * « Lui envoyer un contenu » pour frapper une story PUBLIQUE seulement (#20245). */
   readonly visibility?: string | null;
@@ -169,6 +169,8 @@ export const STATUS_MOODS_QUERY_KEY = [...STORIES_QUERY_PREFIX, 'moods'] as cons
  * (`schema.prisma`, « Emoji mood (ex: "😴", "🎉", "💪", "☕") »). */
 export type StatusMoodPost = {
   readonly id: string;
+  /** Servi avec la ligne (`postScalarSelect`) : une humeur échue ne se montre plus. */
+  readonly expiresAt?: string | Date | null;
   readonly authorId?: string;
   readonly moodEmoji?: string | null;
   readonly author?: StoryTrayAuthor;

@@ -47,5 +47,14 @@ export function rereadsOnReturn(query: ReturningQuery): boolean {
 export const realtimeHolds = (queryClient: QueryClient): boolean =>
   [...authorities].some((authority) => authority.queryClient === queryClient && authority.holds());
 
+/**
+ * La fraîcheur d'une famille que les évènements tiennent : connecté, monter un écran de plus ne la relit pas avant le
+ * filet ; coupé, le délai ordinaire revient. Une invalidation relit toujours (#26647).
+ */
+export const staleWhileLive =
+  (queryClient: QueryClient, otherwise: number) =>
+  (): number =>
+    realtimeHolds(queryClient) ? LIVE_NET_MS : otherwise;
+
 /** Une connexion laissée ouverte par un autre témoin tiendrait encore le cache de l'application. */
 export const resetReturnAuthoritiesForTests = (): void => authorities.clear();

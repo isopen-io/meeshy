@@ -6,7 +6,9 @@ import { apiDeps } from './deps';
 import { performPostGesture, type PostGestureResult } from './feed-gestures';
 import { deletePost, editPost, pinPost, type EditPostOutcome, type PostActionOutcome } from './publication-actions';
 import { appQueryClient } from './query-client';
-import { STORY_TRAY_QUERY_KEY, statusMoodsQueryOptions, storyFeedQueryOptions, storyPostQueryOptions, storyTrayQueryOptions } from './stories';
+import { staleWhileLive } from './return-rereads';
+import { stillUp } from './stories-delta';
+import { STORY_TRAY_QUERY_KEY, statusMoodsQueryOptions, storyFeedQueryOptions, storyPostQueryOptions, storyTrayQueryOptions, type StatusMoodPost, type StoryTrayPost } from './stories';
 import { storyFromCard } from './story-card-sync';
 import { performStoryReaction, type StoryReactionResult } from './story-reactions';
 import { storyViewedStore } from './story-viewed-store';
@@ -25,11 +27,18 @@ import { readingTelemetry } from '@/lib/view/reading-telemetry';
  * même règle de source : fixtures ou passerelle, résolu à la CONSTRUCTION.
  *
  * `staleTime` de 60 s : une story vit vingt heures et le plateau n'a
- * aucune raison d'être refetché à chaque retour sur la liste. Au-delà, c'est
- * le socket qui doit prévenir — issue compagnon, comme pour les messages.
+ * aucune raison d'être refetché à chaque retour sur la liste. Connecté, le
+ * socket prévient (`story:*`, `status:*`, et le rattrapage de connexion) : cinq
+ * minutes (#26647), le filet de ce qu'aucun évènement ne dit. Une story ou une
+ * humeur échue se retire à l'affichage, sans relecture.
  */
 export function useStoryTray(options: { readonly enabled?: boolean } = {}) {
-  return useQuery({ ...storyTrayQueryOptions(apiDeps), staleTime: 60_000, enabled: options.enabled ?? true });
+  return useQuery({
+    ...storyTrayQueryOptions(apiDeps),
+    staleTime: staleWhileLive(useQueryClient(), 60_000),
+    enabled: options.enabled ?? true,
+    select: (stories: readonly StoryTrayPost[]) => stillUp(stories, { reader: apiDeps.transport.identity?.() ?? null, now: Date.now() }),
+  });
 }
 
 /**
@@ -40,7 +49,12 @@ export function useStoryTray(options: { readonly enabled?: boolean } = {}) {
  * aucune raison d'être refetchée à chaque retour sur la liste.
  */
 export function useStatusMoods(options: { readonly enabled?: boolean } = {}) {
-  return useQuery({ ...statusMoodsQueryOptions(apiDeps), staleTime: 60_000, enabled: options.enabled ?? true });
+  return useQuery({
+    ...statusMoodsQueryOptions(apiDeps),
+    staleTime: staleWhileLive(useQueryClient(), 60_000),
+    enabled: options.enabled ?? true,
+    select: (moods: readonly StatusMoodPost[]) => stillUp(moods, { reader: null, now: Date.now() }),
+  });
 }
 
 /**
@@ -91,7 +105,8 @@ export function useStoryPost(postId: string, options: { readonly enabled: boolea
  *    « j'ai regardé » : sans lui, l'anneau s'éteint « tout seul », plus tard.
  * 2. **aucun appel à elle seule** (#26654) : la vue est un événement de la
  *    séance de lecture (`useReadingSession`), qui voyage dans le lot commun —
- *    dans la seconde, avec son identifiant, et reprise si la page se ferme.
+ *    en quelques secondes ou dès que le lecteur se ferme, avec son identifiant,
+ *    et reprise si la page se ferme.
  * 3. une fois la vue ÉCRITE, l'invalidation du **PLATEAU SEUL**
  *    (`STORY_TRAY_QUERY_KEY`), jamais du préfixe entier : relu avant, il
  *    reviendrait avec la story encore à voir.

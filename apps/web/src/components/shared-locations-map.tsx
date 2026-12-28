@@ -4,6 +4,7 @@ import { useStore } from 'zustand/react';
 import { createStore } from 'zustand/vanilla';
 
 import { apiDeps } from '@/lib/api/deps';
+import { staleWhileLive } from '@/lib/api/return-rereads';
 import { publicProfileQueryOptions, type PublicProfileView } from '@/lib/api/public-profile';
 import { appQueryClient } from '@/lib/api/query-client';
 import { loadOwnSharedLocation, requestSharedLocation, SHARED_LOCATIONS_QUERY_KEY, sharedLocationsQueryOptions, type SharedLocationDeps } from '@/lib/api/shared-locations';
@@ -240,7 +241,7 @@ export function SharedLocationsMap({
   const links =useQuery({ ...relationLinksQueryOptions(aroundDeps), enabled: viewer !== null }, appQueryClient);
   /* Ce qui part AVEC ma position (batterie, point choisi) : la relecture de mon partage, à la demande de ma fiche. */
   const ownShare = useQuery({ queryKey: [...SHARED_LOCATIONS_QUERY_KEY, 'mine'] as const, queryFn: () => loadOwnSharedLocation(deps), staleTime: 30_000, enabled: viewer !== null && selfOpen }, appQueryClient);
-  const moods = useQuery({ ...statusMoodsQueryOptions(aroundDeps), staleTime: 60_000, enabled: viewer !== null }, appQueryClient);
+  const moods = useQuery({ ...statusMoodsQueryOptions(aroundDeps), staleTime: staleWhileLive(appQueryClient, 60_000), enabled: viewer !== null }, appQueryClient);
   /* L'anneau de story des plaques (#25271) : lu dans le plateau déjà servi, jamais demandé d'ici. */
   const storyRingOf = useAuthorStoryRings({ id: me?.id, isAnonymous: viewer === null }, { client: appQueryClient, cacheOnly: true });
   const circleLinks = useMemo(() => (links.data ?? []).filter((link) => RELATION_LEVELS.indexOf(link.effectiveLevel) >= RELATION_LEVELS.indexOf(SHARE_CANDIDATE_FLOOR)), [links.data]);

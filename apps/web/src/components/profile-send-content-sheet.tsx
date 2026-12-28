@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { authorPostsInfiniteOptions, flattenAuthorPosts } from '@/lib/api/author-posts';
 import { apiDeps } from '@/lib/api/deps';
+import { staleWhileLive } from '@/lib/api/return-rereads';
 import { mintTrackedShareLink } from '@/lib/api/feed-share';
 import { appQueryClient } from '@/lib/api/query-client';
 import { storyTrayQueryOptions } from '@/lib/api/stories';
@@ -95,7 +96,7 @@ export function ProfileSendContentSheet({
   const now = useMemo(() => new Date(), []);
 
   const posts = useInfiniteQuery({ ...authorPostsInfiniteOptions({ ...apiDeps, authorId: viewerId }), enabled: viewerId !== '' }, appQueryClient);
-  const tray = useQuery({ ...storyTrayQueryOptions(apiDeps), staleTime: STORY_TRAY_STALE_TIME, enabled: viewerId !== '' }, appQueryClient);
+  const tray = useQuery({ ...storyTrayQueryOptions(apiDeps), staleTime: staleWhileLive(appQueryClient, STORY_TRAY_STALE_TIME), enabled: viewerId !== '' }, appQueryClient);
   const stories = useMemo(() => myActiveStories({ stories: tray.data ?? [], viewerId, now: now.getTime() }), [tray.data, viewerId, now]);
   const served = useMemo(() => flattenAuthorPosts(posts.data), [posts.data]);
   const choices = useMemo(() => sendContentChoices({ kind, posts: served, stories }), [kind, served, stories]);
