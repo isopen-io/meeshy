@@ -16,6 +16,11 @@ final class SocketSessionOpeningTests: XCTestCase {
         return "header.\(encoded).signature"
     }
 
+    /// Le transport du banc est scellé : la socket s'ouvre contre un port local fermé, sans sortir du poste.
+    override func invokeTest() {
+        SocketConfig.$loopbackOrigin.withValue(URL(string: "http://127.0.0.1:9")) { super.invokeTest() }
+    }
+
     override func setUp() {
         super.setUp()
         savedTokens = APIClient.shared.currentTokens()

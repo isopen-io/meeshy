@@ -39,7 +39,6 @@ final class UnlistedConversationArrivalTests: XCTestCase {
 
     private func hold(_ list: [MeeshyConversation]) async {
         await CacheCoordinator.shared.conversations.invalidate(for: "list")
-        guard !list.isEmpty else { return }
         try? await CacheCoordinator.shared.conversations.save(list, for: "list")
     }
 
@@ -110,7 +109,7 @@ final class UnlistedConversationArrivalTests: XCTestCase {
         XCTAssertEqual(service.getByIdRequests, ["c-new"])
     }
 
-    /// Sans liste tenue, le delta relirait tout depuis l'époque pour une seule ligne.
+    /// Une liste tenue, mais vide : le delta relirait tout depuis l'époque pour une seule ligne.
     func test_emptyList_readsTheSheetAlone() async throws {
         await hold([])
 
