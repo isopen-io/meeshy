@@ -35,7 +35,7 @@
     "@fastify/multipart": "^10.1.10",
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/sensible": "^6.0.8",
-    "@fastify/swagger": "^9.9.3",
+    "@fastify/swagger": "^9.10.0",
     "@fastify/swagger-ui": "^6.1.5",
     "@meeshy/shared": "workspace:*",
     "@parse/node-apn": "^8.2.0",
