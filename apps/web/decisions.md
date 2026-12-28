@@ -6869,9 +6869,10 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 - **La carte est l'adresse de la publication, écrite dans le message.** Aucun format nouveau : le fil sait déjà montrer une adresse Meeshy en carte, un ancien client la lit comme un lien. Un second toucher la retire. La référence d'origine à l'envoi reste à #22830.
 - **Ce que plus personne ne peut ouvrir n'a pas de carte** : une story passée, une publication qui recopie la story d'un autre.
 - **La poignée est un `role="slider"` à nous**, pas un `<input type="range">` : un curseur natif vertical ne se dessine pas pareil d'un navigateur à l'autre et ne porte ni les années ni la bulle. Elle vit dans le défilement du panneau, garde sa place sous le doigt, et sa position se dit en mois. Haut = plus récent.
-- **Une recherche ne se range pas sur le disque** : sa clé porte `hors-disque`. En attendant la passerelle, l'extrait déjà là se filtre ; l'absence ne se dit qu'une fois la passerelle entendue sur ce texte.
+- **Une recherche ne se range pas sur le disque** : sa clé porte `hors-disque`. En attendant la passerelle, ce qu'un texte voisin a trouvé reste, sinon l'extrait de ce qui est déjà là se filtre ; l'absence ne se dit qu'une fois la passerelle entendue sur ce texte.
+- **Vider le champ rend la liste aussitôt**, sans attendre le repos de la frappe, dans les publications comme dans les conversations (`useSearchTerm`) : c'est ce que fait l'iPhone.
 - **Le panneau porte `data-composer-panel`**, comme les portes du (+) : sans cette ancre, la plaque de verre ne paraissait pas et le fil se lisait au travers.
 
-**Ce que ce lot ne couvre pas.** `GET /me/media-library` ne dit ni l'audience d'une publication ni sa fin de vie : la carte d'une publication réservée à quelques personnes s'ouvre pour elles seules, et la fin d'une story se déduit de son âge.
+**Ce que ce lot ne couvre pas.** `GET /me/media-library` ne dit ni l'audience d'une publication ni sa fin de vie : la carte d'une publication réservée à quelques personnes s'ouvre pour elles seules, et la fin d'une story se déduit de son âge. Le bouton « Ajouter le lien au message » n'existe pas sur l'iPhone. Les deux attendent une issue à part : servir l'audience et la fin de vie en champs optionnels, puis dire à l'auteur qui pourra ouvrir la carte.
 
 **Gardes.** `components/composer-own-scenes.test.tsx`, `components/composer-own-media-panel.test.tsx`, `lib/view/date-rail.test.ts` (vecteurs `K56-MeeshyAddPanel`), `lib/view/meeshy-space.test.ts`, `lib/api/media-library.test.ts`.
