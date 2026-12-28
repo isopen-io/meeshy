@@ -8,11 +8,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.transformLatest
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CachePolicy
 import me.meeshy.sdk.cache.CacheResult
@@ -25,6 +22,7 @@ import me.meeshy.sdk.model.PostReactionSyncLaw
 import me.meeshy.sdk.model.SocketPostReactionSyncData
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.ApiPostTranslationEntry
+import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.DiscoverabilityPrecision
 import me.meeshy.sdk.model.PostEditDraft
 import me.meeshy.sdk.model.PostMentionInput
@@ -94,6 +92,9 @@ class PostRepository @Inject constructor(
 
     /** Une page demandee avant un tirer-pour-rafraichir est ignoree a son retour : elle suivait une liste qui n'existe plus. */
     private val generation = FeedGeneration()
+
+    /** Ce qui se corrige pendant une lecture du fil se rejoue sur la page servie : jamais une seconde lecture (#26655). */
+    private val corrections = FeedCorrections()
     private val detailMemo = PostDetailMemo()
 
     // Cursor pagination state (port of FeedViewModel.nextCursor / hasMore).
@@ -128,38 +129,16 @@ class PostRepository @Inject constructor(
 
     /**
      * Cache-first feed stream (ARCHITECTURE.md §4). An in-memory L1 cache serves
-     * stale data immediately; background revalidation is triggered on staleness.
+     * stale data immediately; background revalidation is triggered on staleness, never
+     * by a local correction of the rows ([feedStreamOf], #26655).
      */
     fun feedStream(
         policy: CachePolicy = CachePolicy.Feed,
         onSyncError: (Throwable) -> Unit = {},
     ): Flow<CacheResult<List<ApiPost>>> = flow {
         restoreFromDisk()
-        emitAll(cacheFirstFeed(policy, onSyncError))
+        emitAll(feedStreamOf(_feedCache, _feedSyncedAt, policy, clock) { revalidateFeed(onError = onSyncError) })
     }
-
-    private fun cacheFirstFeed(policy: CachePolicy, onSyncError: (Throwable) -> Unit): Flow<CacheResult<List<ApiPost>>> =
-        combine(_feedCache, _feedSyncedAt) { data, syncedAt -> data to syncedAt }
-            .distinctUntilChanged()
-            .transformLatest { (data, syncedAt) ->
-                if (data == null) {
-                    emit(CacheResult.Empty)
-                    revalidateFeed(onError = onSyncError)
-                    return@transformLatest
-                }
-                val age = syncedAt?.let { clock.nowMillis() - it } ?: Long.MAX_VALUE
-                when {
-                    age <= policy.freshForMillis -> emit(CacheResult.Fresh(data, age))
-                    age <= policy.keepForMillis -> {
-                        emit(CacheResult.Stale(data, age))
-                        revalidateFeed(onError = onSyncError)
-                    }
-                    else -> {
-                        emit(CacheResult.Syncing(data))
-                        revalidateFeed(onError = onSyncError)
-                    }
-                }
-            }
 
     /** Le fil gardé sur le disque et son âge, lus AVANT que le flux ne s'abonne : sa première valeur les porte déjà (#14263). */
     private suspend fun restoreFromDisk() {
@@ -418,6 +397,7 @@ class PostRepository @Inject constructor(
 
     private suspend fun revalidateFeed(preserveLoadedPages: Boolean = true, onError: (Throwable) -> Unit = {}) {
         val ticket = fence?.currentTicket()
+        val reading = corrections.opened()
         try {
             when (val result = rawApiCall { postApi.getFeed(null, FEED_PAGE_SIZE) }) {
                 is NetworkResult.Success -> {
@@ -430,12 +410,15 @@ class PostRepository @Inject constructor(
                     val pendingLikes = outboxRepository.pendingLikeStates()
                     var kept: List<ApiPost> = page
                     val committed = fence.commitOrWrite(ticket) {
-                        val revalidated = FeedMergeLaws.revalidated(page, _feedCache.value.orEmpty(), pendingLikes, preserveLoadedPages)
-                        kept = revalidated.posts
-                        _feedCache.value = kept
+                        var keepsDeeperCursor = false
+                        _feedCache.update { existing ->
+                            val revalidated = FeedMergeLaws.revalidated(page, existing.orEmpty(), pendingLikes, preserveLoadedPages)
+                            keepsDeeperCursor = revalidated.keepsDeeperCursor
+                            corrections.replayedOn(revalidated.posts, reading).also { kept = it }
+                        }
                         page.filter { it.id !in pendingLikes }.forEach { likeFlips.forgetPost(it.id); bookmarkFlips.forgetPost(it.id) }
                         _feedSyncedAt.value = clock.nowMillis()
-                        if (!revalidated.keepsDeeperCursor) {
+                        if (!keepsDeeperCursor) {
                             feedCursor = response.pagination?.nextCursor
                             _feedHasMore.value = response.pagination?.hasMore ?: false
                         }
@@ -448,6 +431,8 @@ class PostRepository @Inject constructor(
             throw e
         } catch (e: Throwable) {
             onError(e)
+        } finally {
+            corrections.closed(reading)
         }
     }
 
@@ -666,11 +651,20 @@ class PostRepository @Inject constructor(
     ): NetworkResult<PostPage> =
         foldPostPage(rawApiCall { postApi.getNearby(lat = lat, lng = lng, radiusKm = radiusKm, cursor = cursor, limit = limit) })
 
-    suspend fun pinPost(postId: String): NetworkResult<Unit> =
-        apiCall { postApi.pin(postId) }
+    /** Épingle le post, puis le dit sur la ligne du fil gardé (mémoire et disque) sans relire le serveur (#26655). */
+    suspend fun pinPost(postId: String): NetworkResult<Unit> = settingPinned(postId, pinned = true) { postApi.pin(postId) }
 
-    suspend fun unpinPost(postId: String): NetworkResult<Unit> =
-        apiCall { postApi.unpin(postId) }
+    /** Le pendant de [pinPost]. */
+    suspend fun unpinPost(postId: String): NetworkResult<Unit> = settingPinned(postId, pinned = false) { postApi.unpin(postId) }
+
+    private suspend fun settingPinned(postId: String, pinned: Boolean, send: suspend () -> ApiResponse<Unit>): NetworkResult<Unit> {
+        val ticket = fence?.currentTicket()
+        return apiCall(send).also { result ->
+            if (result is NetworkResult.Success) correctFeed(ticket) { rows ->
+                rows.foldingRow(postId) { row -> row.copy(isPinned = pinned).takeIf { it != row } }
+            }
+        }
+    }
 
     suspend fun share(postId: String): NetworkResult<Unit> =
         apiCall { postApi.share(postId) }
@@ -689,9 +683,7 @@ class PostRepository @Inject constructor(
         val ticket = fence?.currentTicket()
         val request = RepostPostRequest(content = content, isQuote = isQuote, targetType = targetType?.name)
         return apiCall { postApi.repost(postId, request, clientMutationId) }.also { result ->
-            if (result is NetworkResult.Success && !result.data.belongsToTray()) correctFeed(ticket) { rows ->
-                if (rows.any { it.id == result.data.id }) rows else listOf(result.data) + rows
-            }
+            if (result is NetworkResult.Success && !result.data.belongsToTray()) correctFeed(ticket) { it.headedBy(result.data) }
         }
     }
 
@@ -732,14 +724,9 @@ class PostRepository @Inject constructor(
 
     /** Remplace dans le fil la ligne [postId] COURANTE par [merge] de cette ligne ; `false` : ligne absente ou fusion sans effet. */
     private fun foldIntoCache(postId: String, merge: (ApiPost) -> ApiPost?): Boolean {
+        corrections.record { rows -> rows.foldingRow(postId, merge) }
         var changed = false
-        _feedCache.update { rows ->
-            changed = false
-            val index = rows?.indexOfFirst { it.id == postId } ?: -1
-            val merged = rows?.getOrNull(index)?.let(merge)
-            if (rows == null || merged == null) rows
-            else rows.toMutableList().also { it[index] = merged; changed = true }
-        }
+        _feedCache.update { rows -> rows?.foldingRow(postId, merge).also { changed = it !== rows } }
         return changed
     }
 
@@ -789,9 +776,8 @@ class PostRepository @Inject constructor(
      * sync: that sync brings the post itself.
      */
     fun adoptPublished(post: ApiPost) {
-        _feedCache.update { cached ->
-            if (cached == null || cached.any { it.id == post.id }) cached else listOf(post) + cached
-        }
+        corrections.record { it.headedBy(post) }
+        _feedCache.update { it?.headedBy(post) }
     }
 
     /**
@@ -837,6 +823,7 @@ class PostRepository @Inject constructor(
         restoreFromDisk()
         var corrected: List<ApiPost>? = null
         fence.commitOrWrite(ticket) {
+            corrections.record(transform)
             _feedCache.update { rows -> rows?.let(transform).also { corrected = it.takeIf { next -> next !== rows } } }
         }
         val rows = corrected ?: return false

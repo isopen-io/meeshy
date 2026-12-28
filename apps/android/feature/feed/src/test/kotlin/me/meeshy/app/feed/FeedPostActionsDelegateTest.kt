@@ -110,14 +110,27 @@ class FeedPostActionsDelegateTest {
     }
 
     @Test
-    fun `pin confirms with the pinned notice and refreshes so isPinned climbs back`() {
+    fun `pin confirms with the pinned notice without reading the feed again`() {
         val f = fixture()
         coEvery { f.posts.pinPost("p1") } returns NetworkResult.Success(Unit)
 
         f.delegate.pin("p1")
 
         assertThat(f.notices).containsExactly(FeedNotice.PINNED)
-        coVerify(exactly = 1) { f.posts.refresh() }
+        coVerify(exactly = 1) { f.posts.pinPost("p1") }
+        coVerify(exactly = 0) { f.posts.refresh() }
+        coVerify(exactly = 0) { f.posts.refreshReporting() }
+    }
+
+    @Test
+    fun `a pin that throws is a failure, not a crash`() {
+        val f = fixture()
+        coEvery { f.posts.pinPost("p1") } throws IllegalStateException("boom")
+
+        f.delegate.pin("p1")
+
+        assertThat(f.notices).containsExactly(FeedNotice.PIN_FAILED)
+        coVerify(exactly = 0) { f.posts.refresh() }
     }
 
     @Test
