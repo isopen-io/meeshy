@@ -3293,7 +3293,30 @@
      "optional": false,
      "type": {
       "array": {
-       "ref": "Message"
+       "intersection": [
+        {
+         "object": {
+          "availableLanguages": {
+           "optional": true,
+           "type": {
+            "union": [
+             {
+              "array": {
+               "primitive": "string"
+              }
+             },
+             {
+              "primitive": "undefined"
+             }
+            ]
+           }
+          }
+         }
+        },
+        {
+         "ref": "Message"
+        }
+       ]
       }
      }
     },
