@@ -8,16 +8,25 @@ struct SocketServedCapabilities: Sendable {
     static let autoDelivery = "auto-delivery"
 
     private let tokens = Locked<Set<String>>([])
+    /// Les fenêtres de messages que cette connexion tient à jour (#26651) : elles vivent et meurent avec elle.
+    private let windows: HeldMessageWindows
+
+    init(windows: HeldMessageWindows = HeldMessageWindows()) {
+        self.windows = windows
+    }
 
     func learn(_ data: [Any]) {
         let payload = data.first as? [String: Any]
-        let served = payload?["success"] as? Bool == true ? payload?["capabilities"] as? [String] : nil
+        let isAuthenticated = payload?["success"] as? Bool == true
+        let served = isAuthenticated ? payload?["capabilities"] as? [String] : nil
+        if isAuthenticated { windows.connected() } else { windows.disconnected() }
         let announced = Set(served ?? [])
         tokens.mutate { $0 = announced }
     }
 
     func forget() {
         tokens.mutate { $0 = [] }
+        windows.disconnected()
     }
 
     func serves(_ token: String) -> Bool {

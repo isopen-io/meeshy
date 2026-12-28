@@ -28,7 +28,10 @@ extension MessageSocketRoutes {
             m.route(.messageRestoredForMe, MessageRestoredForMeEvent.self) { $0.messageRestoredForMe.send($1) },
             m.route(.attachmentReactionAdded, AttachmentReactionUpdateEvent.self) { $0.attachmentReactionAdded.send($1) },
             m.route(.attachmentReactionRemoved, AttachmentReactionUpdateEvent.self) { $0.attachmentReactionRemoved.send($1) },
-            m.route(.readStatusUpdated, ReadStatusUpdateEvent.self) { $0.readStatusUpdated.send($1) },
+            m.route(.readStatusUpdated, ReadStatusUpdateEvent.self) {
+                HeldMessageWindows.shared.heard($1.summary, in: $1.conversationId)
+                $0.readStatusUpdated.send($1)
+            },
             m.route(.attachmentStatusUpdated, AttachmentStatusUpdatedEvent.self) { $0.attachmentStatusUpdated.send($1) },
             m.route(.messagePendingDelivered, PendingMessagesDeliveredEvent.self) { $0.pendingMessagesDelivered.send($1) },
             m.route(.attachmentDeleted, AttachmentDeletedEvent.self) { $0.attachmentDeleted.send($1) },

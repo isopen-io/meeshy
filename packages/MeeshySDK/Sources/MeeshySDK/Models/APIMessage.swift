@@ -72,15 +72,15 @@ public struct APIMessage: Sendable {
     public let reactionCount: Int?
     public let currentUserReactions: [String]?
     public let deliveredToAllAt: Date?
-    public let readByAllAt: Date?
-    public let deliveredCount: Int?
-    public let readCount: Int?
+    public internal(set) var readByAllAt: Date?
+    public internal(set) var deliveredCount: Int?
+    public internal(set) var readCount: Int?
     /// Server's authoritative count of ACTIVE recipients for this message
     /// (active conversation participants excluding the sender). Projected by the
     /// gateway so the all-or-nothing delivery indicator uses the real
     /// denominator instead of a possibly-stale client `memberCount`. `nil` when
     /// the payload predates the field (e.g. socket `message:new`).
-    public let recipientCount: Int?
+    public internal(set) var recipientCount: Int?
     public let effectFlags: UInt32?
     public let translations: [APITextTranslation]?
     public let mentionedUsers: [MentionedUser]?

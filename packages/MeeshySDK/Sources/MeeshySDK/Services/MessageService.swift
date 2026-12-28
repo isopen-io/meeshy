@@ -90,10 +90,15 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
     /// #23301 — chaque page de messages annonce `identity-ref-messages` et complète ses auteurs réduits avant de
     /// quitter le service : ni le moteur de synchronisation, ni GRDB, ni un écran ne voient une personne vide.
     private let identities: SurfaceIdentityHydrating
+    private let windows: HeldMessageWindows
 
-    init(api: APIClientProviding = APIClient.shared, identities: SurfaceIdentityHydrating = SurfaceIdentityHydrator.shared) {
+    init(
+        api: APIClientProviding = APIClient.shared, identities: SurfaceIdentityHydrating = SurfaceIdentityHydrator.shared,
+        windows: HeldMessageWindows = .shared
+    ) {
         self.api = api
         self.identities = identities
+        self.windows = windows
     }
 
     /// Bandwidth opt-in (E3, mirror of gateway A3): when `languages` is a
@@ -124,8 +129,31 @@ public final class MessageService: MessageServiceProviding, AfterReadConsuming, 
             URLQueryItem(name: "total", value: "false"),
         ]
         if let langItem = Self.languagesQueryItem(languages) { items.append(langItem) }
+        if offset == 0, let kept = try await heldWindow(of: conversationId, queryItems: items) { return kept }
         return try await identities.messages {
             try await api.request(ConversationsEndpoint.byIdMessages(id: conversationId), queryItems: items)
+        }
+    }
+
+    /// La fenêtre récente, tant que la socket en tient les accusés : un 304 quand eux seuls ont bougé (#26651). `nil` :
+    /// rien ne les tient, ou la connexion a changé pendant la lecture — la fenêtre se lit entière.
+    private func heldWindow(of conversationId: String, queryItems: [URLQueryItem]) async throws -> MessagesAPIResponse? {
+        guard let owner = AccountDeletedSignal.owner(ofJWT: api.authToken),
+              let claim = windows.claim(.init(owner: owner, conversationId: conversationId, queryItems: queryItems))
+        else { return nil }
+        let headers = claim.validator.map { ["If-None-Match": $0] }
+        do {
+            let page = try await ClientCapabilities.announcing(.liveReceipts) {
+                try await identities.messages {
+                    try await api.requestWithHeaders(
+                        ConversationsEndpoint.byIdMessages(id: conversationId), method: "GET", body: nil,
+                        queryItems: queryItems, headers: headers)
+                }
+            }
+            windows.keep(page, for: claim)
+            return page
+        } catch MeeshyError.server(statusCode: 304, _) {
+            return windows.page(for: claim)
         }
     }
 

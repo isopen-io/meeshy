@@ -38,15 +38,18 @@ public enum ClientCapability: String, CaseIterable, Sendable {
     case identityRefFeed = "identity-ref-feed"
     /// Les personnes réduites des listes de commentaires et de réponses (#23294, #23301).
     case identityRefComments = "identity-ref-comments"
+    /// La fenêtre de messages revalidée sans ses accusés (#19049, #26651) : la passerelle rend 304 quand eux seuls ont
+    /// bougé. Seule la lecture qui tient ces accusés par la socket la porte (`HeldMessageWindows`).
+    case liveReceipts = "live-receipts"
 
     /// Une capacité que le processus doit lever lui-même, au lieu que tout binaire la déclare.
-    public var isPerProcess: Bool { self == .identityRef || isScopedToItsReads }
+    public var isPerProcess: Bool { self == .identityRef || (isScopedToItsReads && self != .liveReceipts) }
 
-    /// Une capacité de SURFACE (#23301) : levée par le processus, elle ne part qu'avec les lectures qui savent
+    /// Une capacité de SURFACE (#23301) : elle ne part qu'avec les lectures qui savent
     /// compléter ce qu'elle retire (`ClientCapabilities.announcing`). Une autre lecture de la même route, qui ne la
     /// complète pas, reçoit la charge entière d'avant.
     public var isScopedToItsReads: Bool {
-        self == .identityRefMessages || self == .identityRefFeed || self == .identityRefComments
+        self == .identityRefMessages || self == .identityRefFeed || self == .identityRefComments || self == .liveReceipts
     }
 }
 

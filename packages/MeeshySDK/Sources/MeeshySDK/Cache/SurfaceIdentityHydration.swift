@@ -107,7 +107,7 @@ extension PaginatedAPIResponse {
 extension MessagesAPIResponse {
     func replacing(data: [APIMessage]) -> MessagesAPIResponse {
         MessagesAPIResponse(success: success, data: data, pagination: pagination, cursorPagination: cursorPagination,
-                            hasNewer: hasNewer, meta: meta)
+                            hasNewer: hasNewer, meta: meta, validator: validator)
     }
 }
 

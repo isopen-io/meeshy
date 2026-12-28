@@ -215,6 +215,14 @@ final class ClientInfoProviderTests: XCTestCase {
         XCTAssertEqual(headers["X-Meeshy-Capabilities"]?.split(separator: ",").filter { $0 == "identity-ref" }.count, 1)
     }
 
+    /// #26651 — hors de la lecture qui tient les accusés, un 304 qui les tait figerait les coches.
+    func test_liveReceipts_isAnnouncedOnlyByTheReadThatCarriesIt() async {
+        XCTAssertFalse(ClientCapabilities.announced.contains(.liveReceipts))
+        await ClientCapabilities.announcing(.liveReceipts) {
+            XCTAssertTrue(ClientCapabilities.announced.contains(.liveReceipts))
+        }
+    }
+
     func test_setEnabled_binaryCapability_isIgnored() {
         ClientCapabilities.setEnabled(.onboardingAge, false)
         XCTAssertTrue(ClientCapabilities.announced.contains(.onboardingAge))

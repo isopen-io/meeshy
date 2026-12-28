@@ -48,6 +48,8 @@ enum APIRequestBuilder {
     ) -> URLRequest {
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = method
+        // Sur un 304 sans les accusés, `URLCache` resservirait les compteurs d'avant : cette lecture tient sa copie.
+        if ClientCapabilities.announced.contains(.liveReceipts) { urlRequest.cachePolicy = .reloadIgnoringLocalCacheData }
         for (key, value) in clientHeaders {
             urlRequest.setValue(value, forHTTPHeaderField: key)
         }
