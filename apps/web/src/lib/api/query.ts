@@ -39,8 +39,7 @@ import { useAnchoredThread } from './use-anchored-thread';
 import { appQueryClient } from './query-client';
 import { performReaction, type PerformReactionResult } from './reactions';
 import { reportComment, reportPost, type ReportOutcome, type ReportReason } from './reports';
-import { STORIES_QUERY_PREFIX } from './stories';
-import { rereadWhole } from './whole-reads';
+import { STORIES_QUERY_PREFIX, STORY_TRAY_QUERY_KEY } from './stories';
 
 export {
   commentSettingAction,
@@ -90,12 +89,14 @@ export function useConversationsSnapshot(): readonly Conversation[] | undefined 
  * réduits à ce que la v3.1 sert réellement (Q9/Q10, § 1.8 de la
  * spécification). Un échec des conversations PROPAGE (c'est
  * `usePullToRefresh` qui le traduit en `completing failed`) ; l'invalidation
- * des stories ne rejette jamais (`invalidateQueries` ne lève pas).
+ * des stories ne rejette jamais (`invalidateQueries` ne lève pas). Le plateau ne
+ * demande que ce qui a changé, entier toutes les cinq minutes (`stories-delta.ts`,
+ * #26655), comme sur iOS et Android ; les humeurs n'ont pas de delta et se relisent.
  */
 export function refreshListAction(): Promise<void> {
   return Promise.all([
     refreshConversations(appQueryClient, apiDeps),
-    rereadWhole(appQueryClient, { queryKey: STORIES_QUERY_PREFIX }),
+    appQueryClient.invalidateQueries({ queryKey: STORIES_QUERY_PREFIX }),
   ]).then(() => undefined);
 }
 
@@ -111,11 +112,16 @@ export function useFeed() {
 /**
  * `refreshFeedAction` (#5893) — RÉFÉRENCE DE MODULE STABLE (motif
  * `refreshListAction`) : le tirer-pour-rafraîchir du fil. Page 1 seule,
- * curseur remis à zéro — jamais l'invalidation du préfixe `STORIES_QUERY_PREFIX`,
- * un corpus DISTINCT que le fil ne montre pas.
+ * curseur remis à zéro. Les stories n'en sont pas : c'est `pullFeedAction`, le
+ * geste de l'écran, qui relit aussi le plateau posé en tête du fil.
  */
 export function refreshFeedAction(): Promise<void> {
   return refreshFeed(appQueryClient, apiDeps);
+}
+
+/** Tirer le fil relit aussi le plateau de stories qu'il montre, par différence, comme sur iOS et Android (#26655). */
+export function pullFeedAction(): Promise<void> {
+  return Promise.all([refreshFeedAction(), appQueryClient.invalidateQueries({ queryKey: STORY_TRAY_QUERY_KEY })]).then(() => undefined);
 }
 
 /**

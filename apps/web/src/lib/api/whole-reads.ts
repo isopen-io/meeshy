@@ -23,7 +23,7 @@ export const oweWholeRead = (query: ReadKey): void => noteWholeRead(query, Numbe
 export const isWholeReadDue = (query: ReadKey, now: number, interval: number = WHOLE_READ_INTERVAL_MS): boolean =>
   now - (wholeReadOf(query) ?? Number.NEGATIVE_INFINITY) >= interval;
 
-/** Relire en entier : un tirer-pour-rafraîchir, ou une ligne NOMMÉE à corriger, qui peut vivre à n'importe quelle page. */
+/** Relire en entier : une ligne NOMMÉE à corriger, qui peut vivre à n'importe quelle page. */
 export function rereadWhole(queryClient: QueryClient, filters: QueryFilters): Promise<void> {
   queryClient.getQueryCache().findAll(filters).forEach(oweWholeRead);
   return queryClient.invalidateQueries(filters);
