@@ -9,12 +9,14 @@
  *
  * Un échec garde l'original et le journalise avec sa cause : c'est le régime
  * de l'image depuis #3627, étendu à la vidéo, jusqu'à ce que le refus de
- * l'upload soit livré (#10686, #9746).
+ * l'upload soit livré (#10686, #9746). Une image hors de toute borne de lecture
+ * fait exception : elle est refusée (`metadata-strip/structure-limits.ts`).
  */
 import fs from 'fs/promises';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { mediaKindOf, timeMediaStage } from '../metrics/mediaStageMetrics';
 import { isExifStrippable, stripExifFromImageBuffer } from './ExifStrip';
+import { ImageStructureLimitError } from './metadata-strip/structure-limits';
 import { isVideoMetadataStrippable, stripVideoMetadataBuffer, stripVideoMetadataFile } from './VideoMetadataStrip';
 
 const logger = enhancedLogger.child({ module: 'media-metadata-strip' });
@@ -40,6 +42,7 @@ async function stripStoredMediaMetadataUntimed(params: { filePath: string; mimeT
     if (!(await stripVideoMetadataFile(params))) return null;
     return (await fs.stat(params.filePath)).size;
   } catch (error) {
+    if (error instanceof ImageStructureLimitError) throw error;
     logger.warn('Metadata strip failed, keeping original bytes', { mimeType: params.mimeType, error });
     return null;
   }
@@ -54,6 +57,7 @@ async function stripMediaMetadataBufferUntimed(params: { buffer: Buffer; mimeTyp
     if (isExifStrippable(params.mimeType)) return await stripExifFromImageBuffer(params.buffer, params.mimeType);
     return await stripVideoMetadataBuffer(params);
   } catch (error) {
+    if (error instanceof ImageStructureLimitError) throw error;
     logger.warn('Metadata strip failed, keeping original bytes', { mimeType: params.mimeType, error });
     return params.buffer;
   }

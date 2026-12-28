@@ -159,7 +159,10 @@ describe('POST /translate (non bloquante)', () => {
         }),
       },
       participant: { findFirst: jest.fn<any>().mockResolvedValue(member ? { id: 'p-1' } : null) },
-      conversation: { findFirst: jest.fn<any>().mockResolvedValue({ id: CONV_ID }) },
+      conversation: {
+        findFirst: jest.fn<any>().mockResolvedValue({ id: CONV_ID }),
+        findUnique: jest.fn<any>().mockResolvedValue({ type: 'group', participants: [{ userId: USER_ID }] }),
+      },
     } as unknown as PrismaClient);
     app.decorate('translationService', { handleNewMessage: jest.fn<any>().mockResolvedValue({}) } as any);
     app.decorate('messagingService', { handleMessage: jest.fn<any>().mockResolvedValue({ success: true }) } as any);
@@ -212,7 +215,7 @@ describe('POST /translate (non bloquante)', () => {
 });
 
 describe('POST /translate-blocking', () => {
-  async function buildApp(): Promise<FastifyInstance> {
+  async function buildApp(modelType = 'basic'): Promise<FastifyInstance> {
     const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
     app.decorate('prisma', {} as PrismaClient);
     app.decorate('translationService', {
@@ -221,7 +224,7 @@ describe('POST /translate-blocking', () => {
         sourceLanguage: 'en',
         targetLanguage: 'fr',
         confidenceScore: 0.9,
-        modelType: 'basic',
+        modelType,
       }),
     } as any);
     app.decorate('authenticate', authenticateAs(REGISTERED));
@@ -241,6 +244,19 @@ describe('POST /translate-blocking', () => {
     await flush();
     expect(res.statusCode).toBe(200);
     expect(credits()).toEqual([[USER_ID, 'tool.translation_request', {}]]);
+    await app.close();
+  });
+
+  it("ne crédite pas une demande que le traducteur n'a pas servie", async () => {
+    const app = await buildApp('fallback');
+    const res = await app.inject({
+      method: 'POST',
+      url: '/translate-blocking',
+      payload: { text: 'hello', source_language: 'en', target_language: 'fr' },
+    });
+    await flush();
+    expect(res.statusCode).toBe(500);
+    expect(credits()).toEqual([]);
     await app.close();
   });
 

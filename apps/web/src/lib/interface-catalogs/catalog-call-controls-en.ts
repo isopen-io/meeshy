@@ -52,6 +52,7 @@ const en = {
   'callControls.banner.stow': 'Stow the call',
   'callControls.banner.handleHint': 'Drag down to answer full screen, up to stow the call',
   'callControls.banner.filter': 'Filter',
+  'callControls.banner.fullScreen': 'Full screen',
   'callControls.error.invite': 'Couldn’t invite {name}',
   'callControls.error.mute': 'Couldn’t mute {name}',
   'callControls.error.remove': 'Couldn’t remove {name}',
@@ -66,7 +67,6 @@ const en = {
   'callControls.error.gone': '{name} is no longer in the call',
   'callControls.record.title': 'Record the call',
   'callControls.record.consent': 'Everyone must accept. Recording stops if someone joins.',
-  'callControls.record.sealed': 'No recording: end-to-end encryption is on or could not be verified',
   'callControls.record.audio': 'Audio',
   'callControls.record.video': 'Video',
   'callControls.capture': 'Capture',
@@ -126,6 +126,10 @@ const en = {
   'callControls.layers.genre.face': 'Face',
   'callControls.layers.genre.landscape': 'Scenery',
   'callControls.layers.genre.voice': 'Voice',
+  'callControls.more.short': 'More',
+  'callControls.mic.short': 'Mic',
+  'callControls.output.short': 'Output',
+  'callControls.hangup.short': 'Hang up',
 } satisfies CallControlsCatalog;
 
 export default en;

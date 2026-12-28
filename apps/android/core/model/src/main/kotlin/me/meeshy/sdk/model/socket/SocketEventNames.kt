@@ -336,6 +336,11 @@ object SocketEventNames {
     const val USER_STATUS = "user:status"
     const val USER_UPDATED = "user:updated"
 
+    // peeking (#26255) : 👀 « épie la conversation » ; montant (start, stop) et descendant (start, stop, snapshot)
+    const val PEEKING_SNAPSHOT = "peeking:snapshot"
+    const val PEEKING_START = "peeking:start"
+    const val PEEKING_STOP = "peeking:stop"
+
     // viewing
     const val VIEWING_ACTIVITY = "viewing:activity"
     const val VIEWING_SNAPSHOT = "viewing:snapshot"
@@ -608,6 +613,9 @@ object SocketEventNames {
         USER_PREFERENCES_REORDERED,
         USER_STATUS,
         USER_UPDATED,
+        PEEKING_SNAPSHOT,
+        PEEKING_START,
+        PEEKING_STOP,
         VIEWING_ACTIVITY,
         VIEWING_SNAPSHOT,
         VIEWING_START,

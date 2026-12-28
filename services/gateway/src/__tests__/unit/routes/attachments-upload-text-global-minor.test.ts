@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
+import { OPEN_HISTORY_READER } from '../../helpers/open-history-reader';
 import Fastify, { FastifyInstance } from 'fastify';
 
 jest.mock('../../../utils/logger-enhanced.js', () => ({
@@ -36,7 +37,8 @@ const yearsBeforeFrozenNow = (years: number): Date =>
 function makePrisma(target: { readonly conversationType: string; readonly birthDate: Date | null }) {
   return {
     conversationShareLink: { findUnique: jest.fn<any>().mockResolvedValue({ allowAnonymousFiles: true }) },
-    message: { findFirst: jest.fn<any>().mockResolvedValue({ conversation: { type: target.conversationType } }) },
+    participant: { findFirst: jest.fn<any>().mockResolvedValue(OPEN_HISTORY_READER) },
+    message: { findUnique: jest.fn<any>().mockResolvedValue({ conversationId: '507f1f77bcf86cd799439044', createdAt: new Date('2026-10-01T00:00:00.000Z') }), findFirst: jest.fn<any>().mockResolvedValue({ conversation: { type: target.conversationType } }) },
     user: { findUnique: jest.fn<any>().mockResolvedValue({ birthDate: target.birthDate }) },
   };
 }

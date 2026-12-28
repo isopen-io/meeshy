@@ -261,6 +261,62 @@ describe('DuoService.expireOld', () => {
     expect(ctx.db.gameDuo.rows[0]!.inviterPaidAt).toBeNull();
   });
 
+  it('un duo accompli dont un paiement a échoué se repaie au passage suivant, à son montant doublé, une seule fois (#26477)', async () => {
+    const ctx = setup();
+    const { signal, target } = await started(ctx);
+    await advance(ctx.service, USER, signal, target);
+    ctx.creditPoints.mockRejectedValueOnce(new Error('down'));
+    await advance(ctx.service, OTHER, signal, target);
+    expect(ctx.db.gameDuo.rows[0]).toMatchObject({ status: 'completed', inviterPaidAt: null, inviteePaidAt: NOW });
+
+    const later = new Date(NOW.getTime() + 15 * 60_000);
+    await ctx.service.expireOld(later);
+    await ctx.service.expireOld(AFTER);
+
+    const doubled = duoReward({ level: levelForUnlocks(SCORE), flameDays: 0, mineDone: true, partnerDone: true }).points;
+    expect(ctx.db.gameDuo.rows[0]).toMatchObject({ status: 'completed', inviterPaidAt: later });
+    expect(ctx.creditPoints.mock.calls.map((c) => [c[0], c[1]])).toEqual([[USER, doubled], [OTHER, doubled], [USER, doubled]]);
+  });
+
+  it('un duo accompli il y a plus de trois semaines ne se repaie pas (#26477)', async () => {
+    const ctx = setup();
+    const { signal, target } = await started(ctx);
+    await advance(ctx.service, USER, signal, target);
+    ctx.creditPoints.mockRejectedValueOnce(new Error('down'));
+    await advance(ctx.service, OTHER, signal, target);
+    ctx.creditPoints.mockClear();
+
+    await ctx.service.expireOld(new Date('2026-11-09T12:00:00Z'));
+
+    expect(ctx.creditPoints).not.toHaveBeenCalled();
+  });
+
+  it('une part simple dont le paiement échoue garde le duo ouvert : le passage suivant paie puis ferme (#26477)', async () => {
+    const ctx = setup();
+    const { signal, target } = await started(ctx);
+    await advance(ctx.service, USER, signal, target);
+    ctx.creditPoints.mockRejectedValueOnce(new Error('down'));
+
+    expect(await ctx.service.expireOld(AFTER)).toBe(0);
+    expect(ctx.db.gameDuo.rows[0]!.status).toBe('active');
+    expect(await ctx.service.expireOld(AFTER)).toBe(1);
+
+    expect(ctx.db.gameDuo.rows[0]).toMatchObject({ status: 'expired', inviterPaidAt: AFTER });
+    expect(ctx.creditPoints).toHaveBeenCalledTimes(2);
+  });
+
+  it('un paiement qui échoue encore après trois semaines ne retient plus le duo (#26477)', async () => {
+    const ctx = setup();
+    const { signal, target } = await started(ctx);
+    await advance(ctx.service, USER, signal, target);
+    ctx.creditPoints.mockRejectedValue(new Error('down'));
+
+    expect(await ctx.service.expireOld(new Date('2026-11-02T12:00:00Z'))).toBe(0);
+    expect(await ctx.service.expireOld(new Date('2026-11-09T12:00:00Z'))).toBe(1);
+
+    expect(ctx.db.gameDuo.rows[0]!.status).toBe('expired');
+  });
+
   /** Le crédit s'écrit, sceau compris, puis sa confirmation se perd (issue de commit incertaine). */
   const writtenThenLost = (ctx: ReturnType<typeof setup>) =>
     ctx.creditPoints.mockImplementationOnce(async (_userId, _points, _axis, options) => {

@@ -9,14 +9,17 @@ struct StickerFlatSearchField: View {
     /// L'invite d'un fournisseur qui l'impose (« Search KLIPY ») ; sinon celle des stickers.
     var prompt: String? = nil
 
+    static var stickersPrompt: String {
+        String(localized: "sticker.flat.search.prompt", defaultValue: "Chercher : un mot, une humeur", bundle: .module)
+    }
+
     var body: some View {
         HStack(spacing: MeeshySpacing.sm) {
             Image(systemName: "magnifyingglass")
                 .meeshyScaledFont(13, weight: .semibold)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField(prompt ?? String(localized: "sticker.flat.search.prompt", defaultValue: "Chercher : un mot, une humeur",
-                                       bundle: .module), text: $query)
+            TextField(prompt ?? Self.stickersPrompt, text: $query)
                 .meeshyScaledFont(14)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()

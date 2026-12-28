@@ -16,6 +16,7 @@ internal object ReadReceiptComposition {
      * @param window le fil chargé, du plus ancien au plus récent ; les [unreadCount] derniers messages des
      *   AUTRES en sont les non lus. [arrived] est le `message:new` qui déclenche l'accusé, pas forcément déjà
      *   dans la fenêtre. `null` quand il n'y a rien à nommer : l'accusé reste alors celui de la conversation.
+     * @param chosen la langue choisie à la main, par message ; la langue d'origine y vaut l'original.
      * @param endToEnd un accusé d'une conversation chiffrée de bout en bout ne dit AUCUNE langue (#26121) : ce serait
      *   apprendre au serveur dans quelle langue un message qu'il ne peut pas lire a été écrit ou traduit sur l'appareil.
      */
@@ -25,8 +26,7 @@ internal object ReadReceiptComposition {
         unreadCount: Int,
         arrived: ApiMessage?,
         prism: List<String>,
-        overrides: Map<String, String>,
-        showingOriginal: Set<String>,
+        chosen: Map<String, String>,
         endToEnd: Boolean,
     ): ReadReceiptPayload? {
         val unread = window.asReversed().asSequence()
@@ -40,12 +40,7 @@ internal object ReadReceiptComposition {
             unread
         }
         if (read.isEmpty()) return null
-        val manual = read.mapNotNull { message ->
-            val chosen = overrides[message.id]
-                ?: message.originalLanguage?.takeIf { message.id in showingOriginal }
-            chosen?.let { message.id to it }
-        }.toMap()
-        val declared = ReadReceiptLanguages.declare(read, prism, manual)
+        val declared = ReadReceiptLanguages.declare(read, prism, chosen)
         if (declared.messageIds.isEmpty()) return null
         val receipt = ReadReceiptPayload(
             messageIds = declared.messageIds,

@@ -82,6 +82,7 @@ jest.mock('@meeshy/shared/prisma/client', () => {
     },
     // GW3 — reaction/reply fan-out consults the per-conversation mute.
     userConversationPreferences: {
+      findUnique: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([]),
     },
   };
@@ -174,8 +175,7 @@ describe('NotificationService — message push title/body', () => {
     service = new NotificationService(prisma as any);
 
     service.setSocketIO(
-      { to: jest.fn().mockReturnThis(), emit: jest.fn() } as any,
-      new Map()
+      { to: jest.fn().mockReturnThis(), emit: jest.fn() } as any
     );
 
     sendToUser = jest.fn().mockResolvedValue(undefined);
@@ -611,6 +611,7 @@ describe('NotificationService — message push title/body', () => {
     }
 
     function mockRecipientLanguage(systemLanguage: string) {
+      (prisma.userPreferences.findUnique as jest.Mock).mockResolvedValue({ application: { translationDisplay: 'translated' } });
       (prisma.user.findUnique as jest.Mock).mockImplementation(({ where }: any) => {
         if (where.id === RECIPIENT_ID) {
           return Promise.resolve({
@@ -817,8 +818,14 @@ describe('NotificationService — message push title/body', () => {
       (prisma.user.findUnique as jest.Mock).mockResolvedValue({
         username: 'alice', displayName: 'Alice Martin', avatar: null,
       });
-      (prisma.notification.update as jest.Mock).mockResolvedValue({});
+      prisma.$runCommandRaw = jest.fn(async () => ({ ok: 1 }));
     });
+
+    type DeliveryMerge = { update?: string; updates: Array<{ q: { _id: { $in: unknown[] } }; u: Array<{ $set: { delivery: { $mergeObjects: [string, { $literal: unknown }] } } }> }> };
+    const deliveryMerges = () => (prisma.$runCommandRaw as jest.Mock).mock.calls
+      .map(([command]) => command as DeliveryMerge)
+      .filter((command) => command.update === 'Notification')
+      .map(({ updates: [{ q, u }] }) => ({ ids: q._id.$in, patch: u[0]!.$set.delivery.$mergeObjects[1].$literal }));
 
     it('test_pushSent_flippedTrueAfterAtLeastOneSuccessfulDelivery', async () => {
       sendToUser.mockResolvedValue([
@@ -828,14 +835,7 @@ describe('NotificationService — message push title/body', () => {
 
       await createAndFlush();
 
-      expect(prisma.notification.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: 'notif-msg-1' },
-          data: expect.objectContaining({
-            delivery: expect.objectContaining({ pushSent: true }),
-          }),
-        })
-      );
+      expect(deliveryMerges()).toEqual([{ ids: [{ $oid: 'notif-msg-1' }], patch: { pushSent: true } }]);
     });
 
     it('test_pushSent_notFlippedWhenEveryDeliveryFailed', async () => {
@@ -843,6 +843,7 @@ describe('NotificationService — message push title/body', () => {
 
       await createAndFlush();
 
+      expect(deliveryMerges()).toEqual([]);
       expect(prisma.notification.update).not.toHaveBeenCalled();
     });
 
@@ -859,27 +860,15 @@ describe('NotificationService — message push title/body', () => {
       expect(payload.title).toBe('Alice Martin');
     });
 
-    it('test_pushSent_flipRereadsDelivery_preservesConcurrentEmailState', async () => {
-      // Between creation and the flip, another writer (daily email digest) may
-      // have set emailSent:true. The flip must re-read `delivery` and merge —
-      // never rewrite the stale creation snapshot { emailSent: false }.
+    it('test_pushSent_flipNeverRewritesTheWholeDelivery', async () => {
+      // Entre la création et ce marquage, le résumé quotidien a pu poser emailSent:true. Le push n'écrit que son
+      // propre champ : la preuve sur base réelle est dans `notifications/pushDeliveredMerge.mongo.test.ts` (#26478).
       sendToUser.mockResolvedValue([{ success: true, tokenId: 't-live' }]);
-      (prisma.notification.findUnique as jest.Mock).mockResolvedValue({
-        delivery: { emailSent: true, emailSentAt: '2026-07-20T10:00:00.000Z', pushSent: false },
-      });
 
       await createAndFlush();
 
-      expect(prisma.notification.update).toHaveBeenCalledWith({
-        where: { id: 'notif-msg-1' },
-        data: {
-          delivery: {
-            emailSent: true,
-            emailSentAt: '2026-07-20T10:00:00.000Z',
-            pushSent: true,
-          },
-        },
-      });
+      expect(deliveryMerges()).toHaveLength(1);
+      expect(prisma.notification.update).not.toHaveBeenCalled();
     });
 
     it('test_showPreviewFalse_dataOmitsContentBearingFields', async () => {
@@ -1005,7 +994,7 @@ describe('NotificationService — message push title/body', () => {
         });
       }
 
-      it('blocks the notification at 23:00 Tokyo local (14:00 UTC)', async () => {
+      it('keeps the notification in the list at 23:00 Tokyo local (14:00 UTC) — only the push is held (#26130)', async () => {
         jest.useFakeTimers();
         jest.setSystemTime(new Date('2026-07-20T14:00:00.000Z'));
         mockTokyoDnd();
@@ -1018,8 +1007,8 @@ describe('NotificationService — message push title/body', () => {
           messagePreview: 'Salut !',
         });
 
-        expect(result).toBeNull();
-        expect(prisma.notification.create).not.toHaveBeenCalled();
+        expect(result).not.toBeNull();
+        expect(prisma.notification.create).toHaveBeenCalledTimes(1);
       });
 
       it('allows the notification at 12:00 Tokyo local (03:00 UTC)', async () => {

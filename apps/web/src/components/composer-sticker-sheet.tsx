@@ -11,8 +11,7 @@ import { GlyphSvg } from './glyph';
 import { COMPOSER_GLYPHS } from './glyphs-composer';
 import { SETTINGS_GLYPHS } from './glyphs-settings';
 import { InfoHintButton, InfoHintText, useInfoHint } from './info-hint';
-import { MeeshyButton, MeeshyButtonLabel, meeshyButtonLinkProps } from './kit/meeshy-button';
-import { Link } from '@/routes/route-table';
+import { MeeshyButton } from './kit/meeshy-button';
 import { Sheet } from './sheet';
 import { FavoriteStar } from './sticker-favorite-star';
 import { apiDeps } from '@/lib/api/deps';
@@ -362,19 +361,10 @@ export function ComposerStickerSheet({
           </Suspense>
         ) : tab === 'shop' ? (
           <div className="px-4 pb-4">
+            {/* UNE SEULE BOUTIQUE (#26352) : le catalogue Meeshy complet se lit ici, aucun lien ne renvoie vers une seconde. */}
             <Suspense fallback={MEE_FALLBACK}>
               <StickerShop language={language} />
             </Suspense>
-            {/* UNE SEULE BOUTIQUE (#10712, spec § 9) : ce qu'on possède est dans les onglets, le reste dans la vitrine unique, filtrée sur les stickers. */}
-            <Link
-              {...meeshyButtonLinkProps({ kind: 'tinted', size: 44, width: 'fill', tint: 'var(--accent, var(--color-ios-brand))', className: 'mt-3' })}
-              to="settings"
-              search={{ volet: 'packs', domaine: 'sticker' }}
-              data-sticker-shop-more
-              onClick={onClose}
-            >
-              <MeeshyButtonLabel title={translateStickerPacks(language, 'stickerPacks.shopMore')} />
-            </Link>
           </div>
         ) : (
           <div

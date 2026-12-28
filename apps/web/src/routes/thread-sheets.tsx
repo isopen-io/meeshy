@@ -7,7 +7,6 @@ import { messageCardLanguagesOf, messageCardSubjectOf } from '@/lib/export/messa
 import { endToEndRegimeLedger, endToEndSealed, isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
 import { endToEndSealed as messageSealed } from '@/lib/view/end-to-end-sealed';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { MessageMenu } from '@/components/message-menu';
 import { MessageReactionQuickBar } from '@/components/reaction-quick-bar';
 import { reactionEntries } from '@/components/message-blocks';
 import { StickerBuildGate } from '@/components/sticker-build-gate';
@@ -19,12 +18,21 @@ import { useImagerSilence } from '@/lib/export/imager-door';
 import { offerStudioSeed } from '@/lib/stories/studio-seed';
 import { loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { closeReactorsSheet, reactorsSheetStore } from '@/lib/view/reactors-sheet-store';
-import { copyableOf, imageableOf, messageDetailExposureOf, translationChoices } from '@/lib/view/message-actions';
+import { copyableOf, imageableOf, messageDetailExposureOf } from '@/lib/view/message-actions';
 import { deliveryOf as deliveryStatusOf, isMineOf } from '@/lib/view/message';
+import type { MessageTranslationHost } from '@/lib/view/message-translation';
+import { protectionOf } from '@/lib/reading-mode/protection';
+import { translationSheetOpener } from '@/lib/translation/sheet-opener';
 import type { MessageMenuController } from '@/lib/view/use-message-menu';
 
 import { ExportCatalogGate } from './export-catalog-gate';
 import { href, navigate } from './route-table';
+
+/** LE MENU DU MESSAGE se charge au geste (#24667) : appui long, clic droit ou
+ * `ContextMenu` seulement — jamais au premier rendu du fil, où il n'est pas
+ * monté. Son aperçu, son soulèvement et son rail partent avec lui ; le
+ * contrôleur (`useMessageMenu`) reste dans le fil, lui. */
+const MessageMenu = lazy(() => import('@/components/message-menu').then((m) => ({ default: m.MessageMenu })));
 
 /** « IMAGER » se charge dès que le menu d'un message s'ouvre (#25965, `preloadImager`), jamais au premier rendu du fil. */
 const MessageExportSheet = lazy(() => import('./thread-export-sheet').then((m) => ({ default: m.MessageExportSheet })));
@@ -52,6 +60,9 @@ const ReportSheet = lazy(() => import('@/components/report-sheet').then((m) => (
 const MessageDeleteDialog = lazy(() => import('@/components/message-delete-dialog').then((m) => ({ default: m.MessageDeleteDialog })));
 const MessageDetailSheet = lazy(() => import('@/components/message-detail-sheet').then((m) => ({ default: m.MessageDetailSheet })));
 
+/** LA FEUILLE DE TRADUCTION (#26314) — au premier geste, avec ses phrases. */
+const MessageTranslationSheet = lazy(() => import('@/components/message-translation-sheet').then((m) => ({ default: m.MessageTranslationSheet })));
+
 /** LA PART du contrôleur de `useMessageMenu` que les feuilles LISENT — un
  * `Pick`, jamais le contrôleur entier : le contrat de ce composant se lit
  * d'un coup d'œil, et un bouchon de test le remplit sans `as`. */
@@ -66,7 +77,6 @@ export type ThreadSheetsMenu = Pick<
   | 'onMenuAction'
   | 'onPieceChange'
   | 'onPieceAction'
-  | 'onPickLanguage'
   | 'reactionSheetFor'
   | 'setReactionSheetFor'
   | 'detailFor'
@@ -76,6 +86,7 @@ export type ThreadSheetsMenu = Pick<
   | 'servedOf'
   | 'starOf'
   | 'editOf'
+  | 'keepOf'
   | 'deleteOf'
   | 'deleteRequest'
   | 'onDismissDelete'
@@ -109,7 +120,8 @@ export type ThreadSheetsMenu = Pick<
 export function ThreadMessageSheets({
   messageMenu,
   messages,
-  readerLanguages,
+  translation,
+  encryptionMode,
   conversationId,
   viewerId,
   viewerName,
@@ -119,7 +131,8 @@ export function ThreadMessageSheets({
 }: {
   readonly messageMenu: ThreadSheetsMenu;
   readonly messages: readonly Message[];
-  readonly readerLanguages: readonly string[];
+  readonly translation: MessageTranslationHost;
+  readonly encryptionMode: string | null;
   readonly conversationId: string;
   readonly viewerId: string;
   /** Le nom de qui exporte : il nomme ses propres messages sur la carte. */
@@ -134,6 +147,7 @@ export function ThreadMessageSheets({
      survit pas au fil qui l'a posée. */
   const reactorsFor = useStore(reactorsSheetStore, (state) => state.messageId);
   useEffect(() => closeReactorsSheet, []);
+  const translationTarget = useStore(translationSheetOpener, (state) => state.target);
   const conversationSealed = useStore(endToEndRegimeLedger, (state) => endToEndSealed(state, { conversationId }));
   useImagerSilence(messageMenu.exportFor !== null);
   const menuOpen = messageMenu.menuTarget !== null;
@@ -175,10 +189,10 @@ export function ThreadMessageSheets({
              dans chaque fermeture était une assertion de type par fermeture,
              que la garde d'au-dessus ne justifie pas (TypeScript ne narrow
              pas à travers un callback). Un paramètre le fige une fois. */
+          <Suspense fallback={null}>
           <MessageMenu
             target={target}
             items={data.items}
-            choices={data.choices}
             forwardItems={data.forwardItems}
             subjectLabel={data.subjectLabel}
             canReact={data.canReact}
@@ -202,9 +216,17 @@ export function ThreadMessageSheets({
             onReact={(emoji) => messageMenu.onMenuReact(target.messageId, emoji, data.piece === undefined || !data.piece.canReact ? undefined : target.pieceId)}
             onExpandReactions={() => messageMenu.setReactionSheetFor(target.messageId)}
             onAction={(actionId) => messageMenu.onMenuAction(target.messageId, actionId)}
-            onPickLanguage={(code) => messageMenu.onPickLanguage(target.messageId, code)}
           />
+          </Suspense>
         ))(messageMenu.menuTarget, messageMenu.menuData)}
+
+      {/* LA FEUILLE DE TRADUCTION (#26314) — la marque d'un message, son menu et la pilule d'échec l'ouvrent. */}
+      {((message) =>
+        message === undefined || message.deletedAt != null || protectionOf(message, Date.now()) !== 'standard' ? null : (
+          <Suspense fallback={null}>
+            <MessageTranslationSheet message={message} conversationId={conversationId} host={translation} encryptionMode={encryptionMode} onTranscribe={() => messageMenu.onMenuAction(message.id, 'transcribe')} />
+          </Suspense>
+        ))(translationTarget === null ? undefined : messages.find((candidate) => candidate.id === translationTarget.contentId))}
 
       {/* « ＋ Ajouter une réaction » (rail) et « Plus… » (détails) — deux
           feuilles indépendantes, jamais montées en même temps que le menu
@@ -225,7 +247,6 @@ export function ThreadMessageSheets({
         if (detailFor === null) return null;
         const detailMessage = messages.find((m) => m.id === detailFor);
         if (detailMessage === undefined) return null;
-        const servedDetail = messageMenu.servedOf(detailFor);
         /* Un message protégé (#7580, #8008) : ni langues ni pièces — rien de son contenu. */
         const exposed = messageDetailExposureOf(detailMessage, { now: Date.now() });
         /* Le contexte du MENU, pour CE lecteur (#11372) : « Plus… » ne retient pas moins que le menu. */
@@ -235,11 +256,6 @@ export function ThreadMessageSheets({
         return (
           <Suspense fallback={null}>
             <MessageDetailSheet
-              choices={
-                exposed
-                  ? translationChoices({ message: detailMessage, preferredLanguages: readerLanguages, servedLanguage: servedDetail?.language ?? '' })
-                  : []
-              }
               reactions={reactionEntries(detailMessage.reactionSummary)}
               sentAt={new Date(detailMessage.createdAt)}
               delivery={isMineOf(detailMessage, viewerId) ? deliveryStatusOf(detailMessage) : null}
@@ -251,6 +267,7 @@ export function ThreadMessageSheets({
               act={{
                 onEdit: messageMenu.editOf(detailFor),
                 onCopy: copyableOf(menuContext) ? () => messageMenu.onMenuAction(detailFor, 'copy') : null,
+                onKeep: messageMenu.keepOf(detailFor),
                 onDelete: messageMenu.deleteOf(detailFor),
                 pin: messageMenu.pinOf(detailFor),
                 onReport: messageMenu.reportOf(detailFor),
@@ -258,10 +275,6 @@ export function ThreadMessageSheets({
               create={{
                 onCompose: composable === undefined || composable === null ? null : () => void composeWithAttachment(composable, announce),
                 onImage: imageable ? () => messageMenu.setExportFor({ messageId: detailFor, quick: false }) : null,
-              }}
-              onPickLanguage={(code) => {
-                messageMenu.onPickLanguage(detailFor, code);
-                messageMenu.setDetailFor(null);
               }}
               onClose={() => messageMenu.setDetailFor(null)}
             />
@@ -308,7 +321,7 @@ export function ThreadMessageSheets({
             message: exportMessage,
             servedText: messageMenu.servedOf(exportFor)?.text,
             viewer: { id: viewerId, displayName: viewerName, handle: viewerHandle },
-            readerLanguages,
+            readerLanguages: translation.readerLanguages,
             interfaceLanguage: currentInterfaceLanguage(),
             now: Date.now(),
             language,

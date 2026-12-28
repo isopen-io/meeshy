@@ -16,6 +16,7 @@ Utilisation:
     result = await diarizer.diarize(audio_path)
 """
 
+import asyncio
 import os
 import logging
 import numpy as np
@@ -326,28 +327,8 @@ class SpeechBrainDiarization:
         else:
             return "lent"
 
-    async def diarize(
-        self,
-        audio_path: str,
-        window_size_ms: int = 1500,  # Fenêtre de 1.5s (détecte tours courts)
-        hop_size_ms: int = 1000,      # Hop de 1s (réduit micro-segments)
-        max_speakers: int = 3,        # Augmenté à 3 pour détecter plus de tours
-        num_speakers: Optional[int] = None  # ✅ NOUVEAU: Forcer nombre exact
-    ) -> DiarizationResult:
-        """
-        Diarise un fichier audio avec SpeechBrain
-
-        Args:
-            audio_path: Chemin vers le fichier audio
-            window_size_ms: Taille de la fenêtre en ms
-            hop_size_ms: Hop entre fenêtres en ms
-            max_speakers: Nombre max de speakers
-
-        Returns:
-            DiarizationResult avec les speakers détectés
-        """
-        logger.info(f"[SPEECHBRAIN] 🎯 Diarisation de {audio_path}")
-
+    def _listen(self, audio_path: str, window_size_ms: int, hop_size_ms: int):
+        """L'empreinte de voix de chaque fenêtre, ses bornes, et la durée de l'audio."""
         # Charger l'audio
         audio, sr = librosa.load(audio_path, sr=16000)  # 16kHz pour SpeechBrain
         duration_ms = int(len(audio) / sr * 1000)
@@ -377,6 +358,34 @@ class SpeechBrainDiarization:
             end_ms = int(end_sample / sr * 1000)
             timestamps.append((start_ms, end_ms))
 
+        return embeddings, timestamps, duration_ms
+
+    async def diarize(
+        self,
+        audio_path: str,
+        window_size_ms: int = 1500,  # Fenêtre de 1.5s (détecte tours courts)
+        hop_size_ms: int = 1000,      # Hop de 1s (réduit micro-segments)
+        max_speakers: int = 3,        # Augmenté à 3 pour détecter plus de tours
+        num_speakers: Optional[int] = None  # ✅ NOUVEAU: Forcer nombre exact
+    ) -> DiarizationResult:
+        """
+        Diarise un fichier audio avec SpeechBrain
+
+        Args:
+            audio_path: Chemin vers le fichier audio
+            window_size_ms: Taille de la fenêtre en ms
+            hop_size_ms: Hop entre fenêtres en ms
+            max_speakers: Nombre max de speakers
+
+        Returns:
+            DiarizationResult avec les speakers détectés
+        """
+        logger.info(f"[SPEECHBRAIN] 🎯 Diarisation de {audio_path}")
+
+        # #26342 — charger et écouter l'audio se fait dans un fil : la boucle principale continue de répondre.
+        embeddings, timestamps, duration_ms = await asyncio.to_thread(
+            self._listen, audio_path, window_size_ms, hop_size_ms
+        )
         embeddings = np.array(embeddings)
         logger.info(f"[SPEECHBRAIN] 📊 Embeddings extraits: {len(embeddings)} fenêtres")
 

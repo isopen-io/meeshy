@@ -1968,8 +1968,15 @@ do_test() {
     fi
 
     log "Building for testing..."
+    # xcpretty tait des erreurs Swift : le journal brut les garde, et l'échec les montre.
+    local build_log="$TEST_OUTPUT_DIR/build-for-testing.log" pbuild=0
     xcodebuild build-for-testing "${common_flags[@]}" \
-        2>&1 | if command -v xcpretty &>/dev/null; then xcpretty --color; else cat; fi
+        2>&1 | tee "$build_log" | if command -v xcpretty &>/dev/null; then xcpretty --color; else cat; fi || pbuild=$?
+    if [ "$pbuild" -ne 0 ]; then
+        grep -E '(^|[[:space:]])error: ' "$build_log" | sort -u | head -40 || true
+        err "Compilation des tests : échec (exit $pbuild) — aucun test de l'app n'a tourné, voir $build_log"
+        exit 1
+    fi
 
     # Le manifeste des phases 1/2 sort des sources : on le confronte au bundle
     # compilé AVANT de lui faire confiance (cf. verify_test_classes_are_compiled).

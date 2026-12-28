@@ -21,6 +21,8 @@ import {
   errorResponseSchema,
 } from '@meeshy/shared/types/api-schemas';
 import { consumeAfterReadAndAnnounce } from '../../services/messaging/afterReadConsumption';
+import { historyReaderFromAuthContext } from '../../services/historyFloor';
+import { idsOpenedByHistory } from '../../services/messaging/messageReadAccess';
 import { resolveConversationId } from '../../utils/conversation-id-cache';
 import { canAccessConversation, resolveCallerParticipant, refuserCommeIntrouvable } from './utils/access-control';
 import { sendSuccess, sendBadRequest, sendForbidden, sendInternalError } from '../../utils/response.js';
@@ -91,13 +93,20 @@ export function registerMessageAfterReadRoutes(
         return sendForbidden(reply, 'Not a participant');
       }
 
+      const named = await prisma.message.findMany({
+        where: { id: { in: body.data.messageIds }, conversationId },
+        select: { id: true, conversationId: true, createdAt: true },
+        take: AFTER_READ_CONSUME_MAX_IDS,
+      });
+      const opened = await idsOpenedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), named);
+
       const { consumed } = await consumeAfterReadAndAnnounce({
         prisma,
         manager: fastify.socketIOHandler?.getManager(),
         conversationId,
         participantId: caller.id,
         readerKey: (authRequest.authContext.isAnonymous ? undefined : authRequest.authContext.userId) ?? caller.id,
-        messageIds: body.data.messageIds,
+        messageIds: body.data.messageIds.filter((messageId) => opened.has(messageId)),
         now: new Date(),
         onError: (error) => logger.warn('after-read burn announce failed', error),
       });

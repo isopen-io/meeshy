@@ -5,7 +5,7 @@
  *   - translationRoutes() throw when no translationService (line 271)
  *   - POST /translate-blocking message_id path: e2ee, forbidden, same-lang, polling, fallback
  *   - POST /translate-blocking text path: direct translation, never persisted
- *   - GET /test: success + failure
+ *   - GET /test: the sample sentence through the text path, nothing written
  *
  * IMPORTANT: fake timers must be activated AFTER buildApp() because Fastify's
  * app.ready() uses process.nextTick / setImmediate internally — activating fake
@@ -27,7 +27,11 @@ import Fastify, { FastifyInstance } from 'fastify';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
-jest.mock('../../../utils/logger', () => ({ logError: jest.fn() }));
+jest.mock('../../../utils/logger', () => ({
+  ...jest.requireActual<Record<string, unknown>>('../../../utils/logger'),
+  logError: jest.fn(),
+  logWarn: jest.fn(),
+}));
 
 jest.mock('../../../services/message-translation/MessageTranslationService', () => ({
   MessageTranslationService: jest.fn().mockImplementation(() => ({})),
@@ -63,6 +67,12 @@ function makeMessage(overrides: Record<string, any> = {}) {
     ...overrides,
   };
 }
+
+/** Ce que `translateTextDirectly` rend quand le traducteur ne répond pas : l'original, marqué. */
+const UNAVAILABLE_RESULT = {
+  ...mockTranslationResult, messageId: 'fallback_1', translatedText: 'Hello world', targetLanguage: 'en',
+  confidenceScore: 0.1, modelType: 'fallback',
+};
 
 // ─── Safety net: always restore real timers after each test ──────────────────
 afterEach(() => jest.useRealTimers());
@@ -336,10 +346,10 @@ describe('POST /translate-blocking — message_id path — translation found (li
   });
 });
 
-// ─── message_id path: fallback when getTranslation always null (lines 401-413) ─
+// ─── message_id path: the translator never answers (#26558) ─────────────────────
 
-describe('POST /translate-blocking — message_id fallback (lines 401-413)', () => {
-  it('returns 200 with [FR] prefix fallback when getTranslation always returns null', async () => {
+describe('POST /translate-blocking — message_id, le traducteur ne répond pas', () => {
+  it("rend l'erreur de traduction, jamais un texte fabriqué en succès", async () => {
     const app = await buildApp({
       messageFindResult: makeMessage({ content: 'Hello', originalLanguage: 'en' }),
       translationServiceOverrides: {
@@ -350,9 +360,9 @@ describe('POST /translate-blocking — message_id fallback (lines 401-413)', () 
       method: 'POST', url: '/translate-blocking',
       payload: { message_id: MSG_ID, target_language: 'fr' },
     });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.data.translated_text).toContain('[FR]');
+    expect(res.statusCode).toBe(500);
+    expect(res.json()).toEqual({ success: false, error: 'TRANSLATION_ERROR', message: 'Translation failed' });
+    expect(res.payload).not.toContain('Hello');
     await app.close();
   });
 });
@@ -386,69 +396,51 @@ describe('POST /translate-blocking — text path', () => {
     await app.close();
   });
 
-  it('relays the fallback the service returns when the translator is unavailable', async () => {
+  it("rend l'erreur de traduction quand le service n'a que son repli à offrir", async () => {
     const app = await buildApp({
       translationServiceOverrides: {
-        translateTextDirectly: jest.fn<any>().mockResolvedValue({
-          ...mockTranslationResult, translatedText: '[FR] Hello world', confidenceScore: 0.1, modelType: 'fallback'
-        }),
+        translateTextDirectly: jest.fn<any>().mockResolvedValue(UNAVAILABLE_RESULT),
       },
     });
     const res = await app.inject({
       method: 'POST', url: '/translate-blocking',
       payload: { text: 'Hello world', target_language: 'fr' },
     });
-    expect(res.statusCode).toBe(200);
-    expect(res.json().data.translated_text).toContain('[FR]');
-    await app.close();
-  });
-});
-
-// ─── GET /test — success (lines 644-674) ─────────────────────────────────────
-
-describe('GET /test — success path (lines 644-674)', () => {
-  it('returns 200 with test result when translation service works', async () => {
-    const app = await buildApp();
-    const res = await injectWithFakeTimers(app, { method: 'GET', url: '/test' }, 3000);
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.success).toBe(true);
-    expect(body.data.message).toBe('Translation service is working');
-    await app.close();
-  });
-});
-
-// ─── GET /test — failure (lines 660-662) ─────────────────────────────────────
-
-describe('GET /test — failure when getTranslation returns null (lines 660-662)', () => {
-  it('returns 500 with TEST_FAILED when no translation result', async () => {
-    const app = await buildApp({
-      translationServiceOverrides: {
-        getTranslation: jest.fn<any>().mockResolvedValue(null),
-      },
-    });
-    const res = await injectWithFakeTimers(app, { method: 'GET', url: '/test' }, 3000);
     expect(res.statusCode).toBe(500);
-    const body = res.json();
-    expect(body.error).toBe('TEST_FAILED');
+    expect(res.json()).toEqual({ success: false, error: 'TRANSLATION_ERROR', message: 'Translation failed' });
     await app.close();
   });
 });
 
-// ─── GET /test — catch (lines 676-679) ───────────────────────────────────────
+// ─── GET /test ────────────────────────────────────────────────────────────────
 
-describe('GET /test — catch block when handleNewMessage throws (lines 676-679)', () => {
-  it('returns 500 with TEST_FAILED when handleNewMessage throws', async () => {
+describe('GET /test', () => {
+  it("rend la phrase d'essai traduite, sans rien écrire", async () => {
     const app = await buildApp({
       translationServiceOverrides: {
-        handleNewMessage: jest.fn<any>().mockRejectedValue(new Error('ZMQ unavailable')),
-        getTranslation: jest.fn<any>().mockResolvedValue(null),
+        translateTextDirectly: jest.fn<any>().mockResolvedValue({ ...mockTranslationResult, messageId: 'direct-text:1' }),
       },
     });
     const res = await app.inject({ method: 'GET', url: '/test' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      success: true,
+      data: { message: 'Translation service is working', message_id: 'direct-text:1', test_result: { translated_text: 'Bonjour le monde' } },
+    });
+    expect((app as any).translationService.translateTextDirectly).toHaveBeenCalledWith('Hello world', 'en', 'fr');
+    expect((app as any).translationService.handleNewMessage).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it.each([
+    ['le service rend son repli', jest.fn<any>().mockResolvedValue({ ...UNAVAILABLE_RESULT })],
+    ['le service lève', jest.fn<any>().mockRejectedValue(new Error('ZMQ unavailable'))],
+  ])('répond 500 TEST_FAILED quand %s', async (_cas, translateTextDirectly) => {
+    const app = await buildApp({ translationServiceOverrides: { translateTextDirectly } });
+    const res = await app.inject({ method: 'GET', url: '/test' });
     expect(res.statusCode).toBe(500);
-    const body = res.json();
-    expect(body.error).toBe('TEST_FAILED');
+    expect(res.json()).toMatchObject({ success: false, error: 'TEST_FAILED' });
+    expect(res.payload).not.toContain('ZMQ');
     await app.close();
   });
 });

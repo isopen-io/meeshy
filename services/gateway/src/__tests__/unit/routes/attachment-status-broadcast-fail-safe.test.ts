@@ -68,6 +68,7 @@ jest.mock('../../../services/MessageReadStatusService', () => {
   };
 });
 
+import { openHistoryPrisma } from '../../helpers/open-history-reader';
 import { registerMessagesWriteRoutes } from '../../../routes/messages-writes';
 import type { MessagesRouteDeps } from '../../../routes/messages-shared';
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
@@ -84,6 +85,7 @@ const attachmentRow = {
   message: {
     id: MESSAGE_ID,
     conversationId: CONVERSATION_ID,
+    createdAt: new Date(),
     conversation: { participants: [{ id: PARTICIPANT_ID, userId: USER_ID }] },
   },
 };
@@ -110,6 +112,7 @@ async function buildApp(options: {
     messageAttachment: {
       findFirst: jest.fn<() => Promise<typeof attachmentRow>>().mockResolvedValue(attachmentRow),
     },
+    ...openHistoryPrisma(),
     userPreferences: { findMany: jest.fn(options.readPreferences) },
     // Second temps du résolveur, pour les utilisateurs sans document.
     userPreference: { findMany: jest.fn<() => Promise<never[]>>().mockResolvedValue([]) },

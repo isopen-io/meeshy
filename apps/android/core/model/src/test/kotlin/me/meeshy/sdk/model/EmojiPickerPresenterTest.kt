@@ -21,6 +21,31 @@ class EmojiPickerPresenterTest {
         recents = recents,
     )
 
+    private fun found(query: String, selected: EmojiCategoryId?, recents: List<String> = emptyList()) =
+        EmojiPickerPresenter.found(query, selected, snapshot, quick, recents)
+
+    @Test
+    fun `the panel search adds to the chosen category`() {
+        val everywhere = found("love", null) as EmojiPickerPage.Search
+        val smileys = found("love", EmojiCategoryId.SMILEYS) as EmojiPickerPage.Search
+        assertThat(EmojiCatalog.emojis(EmojiCategoryId.SMILEYS)).containsAtLeastElementsIn(smileys.results)
+        assertThat(everywhere.results).containsAtLeastElementsIn(smileys.results)
+        assertThat(everywhere.results.size).isGreaterThan(smileys.results.size)
+    }
+
+    @Test
+    fun `a query with hits in another category offers to search everywhere, and none says so`() {
+        assertThat(found("food", EmojiCategoryId.ANIMALS)).isEqualTo(EmojiPickerPage.Elsewhere)
+        assertThat(found("zzqxw", EmojiCategoryId.ANIMALS)).isEqualTo(EmojiPickerPage.NoResults)
+        assertThat(found("zzqxw", null)).isEqualTo(EmojiPickerPage.NoResults)
+    }
+
+    @Test
+    fun `in the recent tab the panel search keeps the quick reactions and the history`() {
+        assertThat(found("food", EmojiCategoryId.RECENT, recents = listOf("🍕"))).isEqualTo(EmojiPickerPage.Search(listOf("🍕")))
+        assertThat(found("food", EmojiCategoryId.RECENT)).isEqualTo(EmojiPickerPage.Elsewhere)
+    }
+
     @Test
     fun `the recent tab leads with the quick reactions then the usage history`() {
         val page = page(selected = EmojiCategoryId.RECENT, recents = listOf("🎉", "🍕"))

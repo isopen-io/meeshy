@@ -11,7 +11,7 @@ package me.meeshy.sdk.model
  *
  * Faithful to Rule 1 of the Prisme: only non-blank translations are ever stored (an
  * empty one would make the card claim a translation exists when it does not — see
- * [LanguageResolver] and [me.meeshy.ui.component.bubble.LanguageFlagTapResolver],
+ * [LanguageResolver], 
  * whose `hasContent` guard treats a blank entry as no content).
  */
 public object PostTranslationMerge {

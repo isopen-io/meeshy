@@ -184,6 +184,9 @@ export const PREFERENCE_REGISTRY: Readonly<Record<PreferenceCategory, Preference
   application: {
     schema: ApplicationPreferenceSchema,
     defaults: APPLICATION_PREFERENCE_DEFAULTS,
+    // #26312 — une app d'avant ce réglage remplace le bloc entier sans le nommer :
+    // la traduction automatique choisie ailleurs ne s'éteint pas, ni ne s'allume.
+    keptWhenUnnamed: ['translationDisplay', 'translationLanguage'],
   },
 };
 
@@ -260,21 +263,6 @@ export async function readJsonPreferenceColumn(
 
   const document = row?.[category];
   return isEmptyDocument(document) ? null : (document as PreferenceDocument);
-}
-
-/**
- * L'état complet d'UNE catégorie : ses défauts, comblés par le stocké.
- * La projection que servent le `GET` d'un alias et la base de fusion du `PATCH`.
- */
-export async function resolveCompleteCategory(
-  prisma: PrismaClient,
-  userId: string,
-  category: PreferenceCategory
-): Promise<PreferenceDocument> {
-  return resolveComplete(
-    PREFERENCE_REGISTRY[category].defaults,
-    await readStoredCategory(prisma, userId, category)
-  );
 }
 
 /**
@@ -408,36 +396,13 @@ export async function applyCategoryWriteEffects(
 }
 
 /**
- * Un REMPLACEMENT qui ne nomme pas une clé `keptWhenUnnamed` garde sa valeur
- * STOCKÉE (#13936). Une lecture de plus, seulement quand une telle clé manque au
- * corps ; rien de stocké ⇒ le document est rendu tel quel.
+ * Les clés `keptWhenUnnamed` qu'un corps ne NOMME pas : un remplacement (#13936) et
+ * une réinitialisation (rien de nommé) les gardent telles qu'elles valent dans la
+ * base (`replaceCategoriesAtomically`, `resetCategoriesAtomically`). « Réinitialiser
+ * les notifications » ne rouvre pas en silence un son qui passe Ne pas déranger
+ * (contre-audit #14441, N3), et « Réinitialiser la confidentialité » ne lève pas un
+ * refus de la Connaissance automatique (#14406, contre-audit #14464 N3).
  */
-export async function keepUnnamedKeys(
-  prisma: PrismaClient,
-  userId: string,
-  category: PreferenceCategory,
-  named: PreferenceDocument,
-  document: PreferenceDocument
-): Promise<PreferenceDocument> {
-  const kept = (PREFERENCE_REGISTRY[category].keptWhenUnnamed ?? []).filter((key) => !Object.prototype.hasOwnProperty.call(named, key));
-  if (kept.length === 0) return document;
-  const stored = await readStoredCategory(prisma, userId, category);
-  const carried = Object.fromEntries(kept.filter((key) => stored && key in stored).map((key) => [key, stored![key]]));
-  return { ...document, ...carried };
-}
-
-/**
- * Ce qu'une RÉINITIALISATION écrit pour une catégorie : `null` (les défauts), sauf les
- * clés `keptWhenUnnamed` stockées, qui survivent — « Réinitialiser les notifications »
- * ne rouvre pas en silence un son qui passe Ne pas déranger (contre-audit #14441, N3), et
- * « Réinitialiser la confidentialité » ne lève pas un refus de la Connaissance automatique
- * (#14406, contre-audit #14464 N3).
- */
-export async function resetDocumentFor(
-  prisma: PrismaClient,
-  userId: string,
-  category: PreferenceCategory
-): Promise<PreferenceDocument | null> {
-  const kept = await keepUnnamedKeys(prisma, userId, category, {}, {});
-  return Object.keys(kept).length === 0 ? null : kept;
+export function keptKeysOf(category: PreferenceCategory, named: PreferenceDocument = {}): readonly string[] {
+  return (PREFERENCE_REGISTRY[category].keptWhenUnnamed ?? []).filter((key) => !Object.prototype.hasOwnProperty.call(named, key));
 }

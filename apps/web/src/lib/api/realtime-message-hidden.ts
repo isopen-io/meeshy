@@ -3,7 +3,7 @@ import type { MessageHiddenForMeEventData, MessageRestoredForMeEventData } from 
 
 import { rowExitStore } from '@/lib/view/row-exit-motion';
 
-import { CONVERSATIONS_QUERY_KEY } from './conversations';
+import { relistConversations } from './conversations';
 import { hideRowsForReader } from './delete-message';
 import { messagesQueryKey } from './messages';
 import { requestFullThreadRead } from './messages-revalidation';
@@ -74,5 +74,5 @@ export function applyMessageHiddenForMe(queryClient: QueryClient, data: MessageH
       return hideRowsForReader(queryClient, conversationId, ids).describedByList;
     })
     .some(Boolean);
-  if (describedByList) void queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
+  if (describedByList) relistConversations(queryClient, { exact: true });
 }

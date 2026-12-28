@@ -33,6 +33,7 @@
  */
 
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { OPEN_HISTORY_READER } from '../../helpers/open-history-reader';
 
 const mockAddReaction = jest.fn<any>();
 const mockRemoveReaction = jest.fn<any>();
@@ -113,6 +114,7 @@ const bannedButActive: MembershipRow = {
 };
 
 const living: MembershipRow = {
+  ...OPEN_HISTORY_READER,
   id: PARTICIPANT_ID,
   userId: USER_ID,
   conversationId: CONV_ID,
@@ -131,7 +133,7 @@ function setup(findFirst: jest.Mock<any>) {
   const fastify: any = {
     prisma: {
       message: {
-        findUnique: jest.fn<any>().mockResolvedValue({ id: MESSAGE_ID, conversationId: CONV_ID, senderId: 'p-sender' }),
+        findUnique: jest.fn<any>().mockResolvedValue({ id: MESSAGE_ID, conversationId: CONV_ID, senderId: 'p-sender', createdAt: new Date('2026-10-01T00:00:00.000Z') }),
         findFirst: jest.fn<any>(),
       },
       participant: { findFirst },
@@ -186,10 +188,9 @@ describe('les écritures REST de réaction exigent une participation VIVANTE (#1
 
       await post(registeredRequest(), reply);
 
-      expect(findFirst).toHaveBeenCalledWith({
+      expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({
         where: { userId: USER_ID, conversationId: CONV_ID, ...PARTICIPATION_VIVANTE },
-        select: { id: true },
-      });
+      }));
     });
 
     it("le COMPORTEMENT — un membre ACTIF et BANNI est refusé, et rien n'est persisté", async () => {
@@ -224,10 +225,9 @@ describe('les écritures REST de réaction exigent une participation VIVANTE (#1
 
       await remove(registeredRequest(), reply);
 
-      expect(findFirst).toHaveBeenCalledWith({
+      expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({
         where: { userId: USER_ID, conversationId: CONV_ID, ...PARTICIPATION_VIVANTE },
-        select: { id: true },
-      });
+      }));
     });
 
     it('le COMPORTEMENT — un membre ACTIF et BANNI est refusé, et rien ne se retire', async () => {

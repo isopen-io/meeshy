@@ -19,12 +19,16 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.KernelCryptoException
+import me.meeshy.core.kernel.deposit.KernelProvenance
 import me.meeshy.core.kernel.kept.KernelKept
 import me.meeshy.core.kernel.kept.KernelKeptDraft
+import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.kept.KernelKeptMessage
+import me.meeshy.core.kernel.kept.KernelKeptParcel
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.kept.KernelKeptReading
 import me.meeshy.core.kernel.kept.KernelKeptRefusal
+import me.meeshy.core.kernel.kept.KernelKeptSubject
 import me.meeshy.core.kernel.service.KernelKeptCreated
 import me.meeshy.core.kernel.service.KernelKeptDeposit
 import me.meeshy.core.kernel.service.KernelKeptRow
@@ -49,6 +53,9 @@ public class KernelKeptShelf internal constructor(
     private val listing = Mutex()
     private val founding = Mutex()
     private var cursor: String? = null
+
+    /** Supprimés d'ici : une page servie avant leur suppression ne les ramène pas. */
+    private val removed: MutableSet<String> = Collections.synchronizedSet(HashSet())
 
     /** Les brouillons échoués, qui peuvent repartir tant que le Kernel reste ouvert. */
     private val waiting: MutableSet<KernelKeptDraft> = Collections.synchronizedSet(Collections.newSetFromMap(IdentityHashMap()))
@@ -84,6 +91,12 @@ public class KernelKeptShelf internal constructor(
             if (!vault.ring.addKept(startedAt, key)) {
                 key.fill(0)
                 throw KernelLeftDuringOperation()
+            }
+            try {
+                vault.deposits.folderAdded(startedAt, KernelKept.FOLDER, key)
+            } catch (cancelled: CancellationException) {
+                key.fill(0)
+                throw cancelled
             }
             key
         }
@@ -144,6 +157,21 @@ public class KernelKeptShelf internal constructor(
                 }
             }
         }
+
+    /** Garde [parcel] : un lien, sauf si un signet désigne déjà la même publication ou communauté ; un message, tel quel. */
+    public suspend fun keep(parcel: KernelKeptParcel, account: String): KernelKeepOutcome {
+        val link = parcel.subject as? KernelKeptSubject.Link
+        if (link != null && !parcel.draft.mayBeKept && find(link.target) != null) {
+            parcel.draft.discard()
+            return KernelKeepOutcome.AlreadyKept
+        }
+        return keep(parcel.draft, account, recheck = parcel.recheck)
+    }
+
+    /** L'appelant reprend [draft], échoué : quitter le Kernel ne l'oublie plus. */
+    public fun release(draft: KernelKeptDraft) {
+        waiting -= draft
+    }
 
     /** Un brouillon échoué attend une reprise SI le Kernel est resté ouvert ; sinon il quitte la mémoire. */
     private fun hold(draft: KernelKeptDraft, startedAt: Int) {
@@ -234,6 +262,7 @@ public class KernelKeptShelf internal constructor(
         }
         stillInside(startedAt)
         currentCoroutineContext().ensureActive()
+        draft.provenance = KernelProvenance.Session
         val created = withContext(NonCancellable) {
             remote.createKeptItem(sealed, token).also {
                 draft.depositId = it.id
@@ -311,25 +340,55 @@ public class KernelKeptShelf internal constructor(
     /** Relit le dossier depuis le début, sans vider ce qui est montré. [preferredLanguages] : le prisme du lecteur, ordonné. */
     public suspend fun reload(preferredLanguages: List<String> = languages): Unit = page(preferredLanguages, fromStart = true)
 
+    /** La clé de dépôt du dossier est arrivée après sa liste : ce qui ne s'y ouvrait pas se relit. */
+    internal suspend fun keyArrived(folder: String) {
+        if (folder != KernelKept.FOLDER) return
+        val hasUnread = listing.withLock { state.value.entries.any { it.isUnreadableDeposit } }
+        if (hasUnread) reload()
+    }
+
     /** La page suivante, au défilement. Aucun plafond : seule la fin du dossier arrête. */
     public suspend fun loadMore(): Unit = page(languages, fromStart = false)
+
+    /** Le signet qui désigne déjà [target], cherché dans tout le dossier ; `null` aussi quand la liste ne se lit pas. */
+    internal suspend fun find(target: KernelKeptLink.Target): KernelKeptEntry? {
+        val startedAt = vault.epoch
+        reload()
+        while (vault.epoch == startedAt) {
+            state.value.entries.firstOrNull { (it.summary as? KernelKeptSummary.Link)?.link?.target?.isSameAs(target) == true }?.let { return it }
+            if (state.value.isComplete || state.value.problem != null) return null
+            loadMore()
+        }
+        return null
+    }
 
     @Volatile
     private var languages: List<String> = emptyList()
 
-    private suspend fun page(preferredLanguages: List<String>, fromStart: Boolean) = listing.withLock {
+    /** La première page a été lue sans pouvoir juger un ajout ; cet appareil le peut depuis. */
+    private fun missesItsKey(): Boolean =
+        !state.value.judgesDeposits && state.value.entries.any { it.isUnreadableDeposit } && vault.deposits.mayJudge(KernelKept.FOLDER)
+
+    /** Une page demandée arrive, même si la puce ou l'écran qui la demandait disparaît entre-temps : les autres l'attendent aussi. */
+    private suspend fun page(preferredLanguages: List<String>, fromStart: Boolean): Unit = vault.toTheEnd {
+        listing.withLock { readPage(preferredLanguages, fromStart = fromStart || missesItsKey()) }
+    }
+
+    private suspend fun readPage(preferredLanguages: List<String>, fromStart: Boolean) {
         val startedAt = vault.epoch
         languages = preferredLanguages
-        if (!fromStart && state.value.isComplete) return@withLock
-        if (!vault.publishIfInside(startedAt) { mutable.update { it.copy(isLoading = true, problem = null) } }) return@withLock
+        if (!fromStart && state.value.isComplete) return
+        if (!vault.publishIfInside(startedAt) { mutable.update { it.copy(isLoading = true, problem = null) } }) return
         try {
             if (!hasFolder()) {
                 vault.publishIfInside(startedAt) { mutable.value = KernelKeptState(isComplete = true) }
-                return@withLock
+                return
             }
             val remote = keptService ?: throw KernelServiceError.Unavailable
             val token = vault.session()
+            if (fromStart) vault.owed.beforeListing()
             val asked = if (fromStart) null else cursor
+            val judges = vault.deposits.mayJudge(KernelKept.FOLDER) && (fromStart || state.value.judgesDeposits)
             val page = remote.keptItems(asked, token)
             if (asked != null && page.nextCursor == asked) throw KernelKeptCursorRepeated()
             val read = folderKey(startedAt, token).use { key -> withContext(crypto) { page.items.map { entry(it, key, preferredLanguages) } } }
@@ -338,8 +397,9 @@ public class KernelKeptShelf internal constructor(
                 val before = if (fromStart) emptyList() else state.value.entries
                 val known = before.mapTo(HashSet()) { it.id }
                 mutable.value = KernelKeptState(
-                    entries = before + read.filter { known.add(it.id) },
+                    entries = before + read.filter { it.id !in removed && known.add(it.id) },
                     isComplete = page.nextCursor == null,
+                    judgesDeposits = judges,
                 )
             }
         } catch (cancelled: CancellationException) {
@@ -364,7 +424,7 @@ public class KernelKeptShelf internal constructor(
             KernelKeptReading.Newer -> KernelKeptSummary.Newer
             KernelKeptReading.Unreadable -> KernelKeptSummary.Unreadable
         }
-        return KernelKeptEntry(row.id, KernelPhases.epochMs(row.createdAt), summary, row.clientItemId)
+        return KernelKeptEntry(row.id, KernelPhases.epochMs(row.createdAt), summary, row.clientItemId, row.isDeposit)
     }
 
     private fun summary(message: KernelKeptMessage, preferredLanguages: List<String>) = KernelKeptSummary.Message(
@@ -383,7 +443,7 @@ public class KernelKeptShelf internal constructor(
 
     /** Une clé, un manifeste ou un corps refusés : illisible. La passerelle n'y peut rien changer sans que cela se voie. */
     private fun reading(row: KernelKeptRow, key: ByteArray): KernelKeptReading = try {
-        KernelCrypto.unwrapItemKey(row.wrappedDek, key, row.clientItemId)
+        vault.deposits.itemKey(row, KernelKept.FOLDER, key)
             .use { KernelKept.read(KernelCrypto.openManifestJson(row.encryptedManifest, it), row.partCount) }
     } catch (_: KernelCryptoException) {
         KernelKeptReading.Unreadable
@@ -395,22 +455,26 @@ public class KernelKeptShelf internal constructor(
     public suspend fun open(entry: KernelKeptEntry): KernelKeptOpening {
         val startedAt = vault.epoch
         return try {
-            val remote = keptService ?: throw KernelServiceError.Unavailable
-            val token = vault.session()
-            val row = remote.keptItem(entry.id, token)
-            val reading = folderKey(startedAt, token).use { key -> withContext(crypto) { reading(row, key) } }
-            stillInside(startedAt)
-            when {
-                row.id != entry.id || row.clientItemId != entry.clientItemId -> KernelKeptOpening.Unreadable
-                reading is KernelKeptReading.Message -> KernelKeptOpening.Opened(KernelKeptContents(reading.message, row, reading.plainSize))
-                reading is KernelKeptReading.Link -> KernelKeptOpening.Link(reading.link)
-                reading is KernelKeptReading.Newer -> KernelKeptOpening.Newer
-                else -> KernelKeptOpening.Unreadable
-            }
+            reopened(entry, startedAt)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             KernelKeptOpening.Failed(failed(error, startedAt))
+        }
+    }
+
+    private suspend fun reopened(entry: KernelKeptEntry, startedAt: Int): KernelKeptOpening {
+        val remote = keptService ?: throw KernelServiceError.Unavailable
+        val token = vault.session()
+        val row = remote.keptItem(entry.id, token)
+        val reading = folderKey(startedAt, token).use { key -> withContext(crypto) { reading(row, key) } }
+        stillInside(startedAt)
+        return when {
+            row.id != entry.id || row.clientItemId != entry.clientItemId -> KernelKeptOpening.Unreadable
+            reading is KernelKeptReading.Message -> KernelKeptOpening.Opened(KernelKeptContents(reading.message, row, reading.plainSize))
+            reading is KernelKeptReading.Link -> KernelKeptOpening.Link(reading.link)
+            reading is KernelKeptReading.Newer -> KernelKeptOpening.Newer
+            else -> KernelKeptOpening.Unreadable
         }
     }
 
@@ -423,7 +487,7 @@ public class KernelKeptShelf internal constructor(
         require(piece in contents.message.pieces)
         val startedAt = vault.epoch
         val token = vault.session()
-        val dek = folderKey(startedAt, token).use { KernelCrypto.unwrapItemKey(contents.row.wrappedDek, it, contents.row.clientItemId) }
+        val dek = folderKey(startedAt, token).use { vault.deposits.itemKey(contents.row, KernelKept.FOLDER, it) }
         val span = KernelKeptSpan.of(piece)
         dek.use {
             span.parts.forEachIndexed { rank, part ->
@@ -443,11 +507,28 @@ public class KernelKeptShelf internal constructor(
 
     // Supprimer
 
-    /** Le seul geste qui efface un message gardé. Un élément déjà absent de la passerelle quitte aussi la liste. */
+    /** La clé tenue À CET INSTANT ouvre-t-elle cette ligne ? Une ligne absente de la passerelle, non. */
+    private suspend fun opensNow(entry: KernelKeptEntry, startedAt: Int): Boolean = try {
+        reopened(entry, startedAt) != KernelKeptOpening.Unreadable
+    } catch (error: KernelServiceError.Invalid) {
+        if (error.reason != "not-found") throw error
+        false
+    }
+
+    /**
+     * Le seul geste qui efface un message gardé. Un élément déjà absent de la passerelle quitte aussi la liste. Une ligne montrée
+     * illisible est rejugée d'abord : si elle s'ouvre, si rien ici ne peut la juger ou si la relecture échoue, rien ne s'efface (`false`).
+     */
     public suspend fun delete(entry: KernelKeptEntry): Boolean = vault.working {
+        if (entry.isUnreadableDeposit && !vault.deposits.mayJudge(KernelKept.FOLDER)) return@working false
         val startedAt = vault.epoch
         try {
+            if (entry.isUnreadableDeposit && opensNow(entry, startedAt)) {
+                reload()
+                return@working false
+            }
             remove(entry.id, vault.session())
+            removed += entry.id
             vault.publishIfInside(startedAt) { mutable.update { s -> s.copy(entries = s.entries.filter { it.id != entry.id }) } }
             vault.refresh()
             true
@@ -465,6 +546,7 @@ public class KernelKeptShelf internal constructor(
     internal fun forget() {
         synchronized(waiting) { waiting.toList().also { waiting.clear() } }.forEach { it.abandon() }
         cursor = null
+        removed.clear()
         mutable.value = KernelKeptState()
     }
 

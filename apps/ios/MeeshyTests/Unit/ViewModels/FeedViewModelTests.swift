@@ -1376,83 +1376,6 @@ final class FeedViewModelTests: XCTestCase {
         XCTAssertEqual(sut.newPostsCount, 0)
     }
 
-    // MARK: - Translation
-
-    func test_setTranslationOverride_appliesTranslationForLanguage() {
-        let (sut, _, _, _) = makeSUT()
-        let translations: [String: PostTranslation] = [
-            "fr": PostTranslation(text: "Bonjour le monde"),
-            "es": PostTranslation(text: "Hola mundo")
-        ]
-        sut.posts = [Self.makeFeedPost(id: "t1", content: "Hello world", translations: translations)]
-
-        sut.setTranslationOverride(postId: "t1", language: "es")
-
-        XCTAssertEqual(sut.posts[0].translatedContent, "Hola mundo")
-        XCTAssertEqual(sut.posts[0].displayContent, "Hola mundo")
-    }
-
-    func test_setTranslationOverride_withUnavailableLanguage_doesNothing() {
-        let (sut, _, _, _) = makeSUT()
-        sut.posts = [Self.makeFeedPost(id: "t1", content: "Hello", translations: ["fr": PostTranslation(text: "Bonjour")])]
-
-        sut.setTranslationOverride(postId: "t1", language: "de")
-
-        XCTAssertNil(sut.posts[0].translatedContent, "Should not set translation for unavailable language")
-    }
-
-    func test_clearTranslationOverride_removesTranslatedContent() {
-        let (sut, _, _, _) = makeSUT()
-        sut.posts = [Self.makeFeedPost(
-            id: "t1",
-            content: "Hello",
-            translations: ["fr": PostTranslation(text: "Bonjour")],
-            translatedContent: "Hola"
-        )]
-
-        sut.clearTranslationOverride(postId: "t1")
-
-        // Default preferredLanguages is [] (MockLanguageProvider default), so
-        // resolved(preferredLanguages: []) has no preferred language to match
-        // against — translatedContent falls back to nil (original content).
-        XCTAssertNil(sut.posts[0].translatedContent)
-        XCTAssertEqual(sut.posts[0].displayContent, "Hello")
-    }
-
-    func test_clearTranslationOverride_secondPreferredLanguageMatches_resolvesFullChain() {
-        // Prisme regression guard: the old implementation only ever consulted
-        // preferredLanguages.first ("de") via an exact dictionary-key lookup,
-        // losing the "fr" translation available further down the chain.
-        let (sut, _, _, _) = makeSUT(preferredLanguages: ["de", "fr"])
-        sut.posts = [Self.makeFeedPost(
-            id: "t1",
-            content: "Hello",
-            translations: ["fr": PostTranslation(text: "Bonjour")],
-            translatedContent: "stale override"
-        )]
-
-        sut.clearTranslationOverride(postId: "t1")
-
-        XCTAssertEqual(sut.posts[0].translatedContent, "Bonjour")
-    }
-
-    func test_clearTranslationOverride_caseMismatchedPreferredLanguage_stillMatchesTranslation() {
-        // Prisme regression guard: the old implementation did an exact-case
-        // dictionary subscript (`translations?["FR"]`), which missed a
-        // lowercase "fr" key entirely.
-        let (sut, _, _, _) = makeSUT(preferredLanguages: ["FR"])
-        sut.posts = [Self.makeFeedPost(
-            id: "t1",
-            content: "Hello",
-            translations: ["fr": PostTranslation(text: "Bonjour")],
-            translatedContent: "stale override"
-        )]
-
-        sut.clearTranslationOverride(postId: "t1")
-
-        XCTAssertEqual(sut.posts[0].translatedContent, "Bonjour")
-    }
-
     // MARK: - Socket.IO: subscribeToSocketEvents()
 
     func test_subscribeToSocketEvents_callsConnect() {
@@ -1847,32 +1770,6 @@ final class FeedViewModelTests: XCTestCase {
         sut.unsubscribeFromSocketEvents()
     }
 
-    /// #6531 — un choix MANUEL du lecteur (`setTranslationOverride`, tap d'un
-    /// drapeau) n'est pas écrasé par une traduction qui arrive ensuite par
-    /// socket : elle est mémorisée dans `translations`, l'affichage reste
-    /// celui que le lecteur a choisi.
-    func test_socketPostTranslationUpdated_afterManualOverride_doesNotOverwriteDisplayedTranslation() async {
-        let (sut, _, socket, _) = makeSUT(preferredLanguages: ["en", "pt"])
-        sut.posts = [Self.makeFeedPost(id: "trans-post", content: "Bonjour",
-                                        translations: ["pt": PostTranslation(text: "Olá")])]
-        sut.setTranslationOverride(postId: "trans-post", language: "pt")
-
-        sut.subscribeToSocketEvents()
-
-        let translationData: SocketPostTranslationUpdatedData = JSONStub.decode("""
-        {"postId":"trans-post","language":"en","translation":{"text":"Hello","translationModel":"nllb-200","confidenceScore":0.95,"createdAt":"2026-01-15T12:00:00.000Z"}}
-        """)
-        socket.postTranslationUpdated.send(translationData)
-
-        try? await Task.sleep(nanoseconds: 100_000_000)
-
-        XCTAssertEqual(sut.posts[0].translatedContent, "Olá",
-                       "un choix manuel du lecteur n'est pas écrasé par une traduction qui arrive ensuite")
-        XCTAssertEqual(sut.posts[0].translations?["en"]?.text, "Hello", "la traduction reçue est quand même mémorisée")
-
-        sut.unsubscribeFromSocketEvents()
-    }
-
     // MARK: - Socket.IO: post:reposted
 
     func test_socketPostReposted_insertsRepostAndIncrementsNewPostsCount() async {
@@ -1931,17 +1828,6 @@ final class FeedViewModelTests: XCTestCase {
 
         // pinPost uses postService.pinPost which is a no-op stub, just verify no crash
         XCTAssertTrue(true, "pinPost should complete without error")
-    }
-
-    // MARK: - requestTranslation()
-
-    func test_requestTranslation_callsPostService() async {
-        let (sut, _, _, _) = makeSUT()
-
-        await sut.requestTranslation(postId: "t-post", targetLanguage: "fr")
-
-        // requestTranslation is a fire-and-forget, just verify no crash
-        XCTAssertTrue(true)
     }
 
     // MARK: - Publish Post Tests (Point 83)
@@ -2051,49 +1937,6 @@ final class FeedViewModelTests: XCTestCase {
             existing: [FeedPost(id: "x", author: "a", content: "stale", timestamp: base)]
         )
         XCTAssertTrue(merged.isEmpty, "an empty server response is authoritative — no merge from memory")
-    }
-
-    // MARK: - FeedPostCard.availableFlags (Prisme flag strip, O(keys+langs))
-
-    func test_availableFlags_originalFirstThenPreferredWithTranslations() {
-        let flags = FeedPostCard.availableFlags(
-            originalLanguage: "EN",
-            translationKeys: ["FR", "ES"],
-            preferredLanguages: ["fr", "de", "es"], // `de` has no translation -> skipped
-            activeLanguage: "zz"
-        )
-        XCTAssertEqual(flags, ["en", "fr", "es"])
-    }
-
-    func test_availableFlags_excludesActiveLanguage() {
-        let flags = FeedPostCard.availableFlags(
-            originalLanguage: "en", translationKeys: ["fr"],
-            preferredLanguages: ["fr"], activeLanguage: "fr"
-        )
-        XCTAssertEqual(flags, ["en"])
-    }
-
-    func test_availableFlags_caseInsensitiveKeysAndPrefs() {
-        let flags = FeedPostCard.availableFlags(
-            originalLanguage: "en", translationKeys: ["FR"],
-            preferredLanguages: ["Fr"], activeLanguage: "zz"
-        )
-        XCTAssertEqual(flags, ["en", "fr"])
-    }
-
-    func test_availableFlags_dedupesOriginalAndSkipsUntranslatedPrefs() {
-        let flags = FeedPostCard.availableFlags(
-            originalLanguage: "en", translationKeys: ["en", "fr"],
-            preferredLanguages: ["en", "fr"], activeLanguage: "zz"
-        )
-        XCTAssertEqual(flags, ["en", "fr"])
-    }
-
-    func test_availableFlags_nilOriginal_returnsEmpty() {
-        XCTAssertTrue(FeedPostCard.availableFlags(
-            originalLanguage: nil, translationKeys: ["fr"],
-            preferredLanguages: ["fr"], activeLanguage: "zz"
-        ).isEmpty)
     }
 
 

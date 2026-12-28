@@ -439,8 +439,6 @@ struct BubbleSticker: View, Equatable {
             isMe: isMe,
             isOnline: isOnline,
             sender: nil,
-            flags: [],
-            showsTranslate: false,
             sendStartedAt: sendStartedAt
         )
         // Le tap sur les coches n'a de sens que sur les messages envoyés.

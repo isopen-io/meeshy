@@ -7,7 +7,7 @@
  * Désormais : l'original, dans sa langue, `modelType: 'none'` (règle 1 du
  * Prisme), dès le refus — sans erreur comptée, sans écouteur laissé derrière.
  */
-import { describe, it, expect, jest } from '@jest/globals';
+import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import { EventEmitter } from 'events';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
@@ -166,5 +166,39 @@ describe('bout en bout : la trame translation_skipped du translator traverse le 
     expect(result).toMatchObject({ translatedText: longText, targetLanguage: 'fr', modelType: 'none' });
     expect(stats.getStats().errors).toBe(0);
     expect(client.listenerCount('translationSkipped')).toBe(0);
+  });
+});
+
+describe("bout en bout : ce qu'attend une traduction directe que le translator rate (#26284)", () => {
+  const start = async () => {
+    const sent: Array<{ taskId: string }> = [];
+    const connectionManager = { send: jest.fn(async (message: { taskId: string }) => { sent.push(message); }) };
+    const client = new ZmqTranslationClient();
+    Object.assign(client as object, { connectionManager });
+    Object.assign((client as unknown as { requestSender: object }).requestSender, { connectionManager });
+    const pending = translateTextDirectly(deps(client), { ...input, text: 'Bonjour' });
+    await jest.advanceTimersByTimeAsync(0);
+    const reply = (errorCode: string) =>
+      (client as unknown as { messageHandler: ZmqMessageHandler }).messageHandler.handleMessage(Buffer.from(JSON.stringify({
+        type: 'translation_error', taskId: sent[0].taskId, messageId: 'direct-text:x', error: 'x',
+        errorCode, targetLanguage: 'en', conversationId: 'rest-request',
+      }), 'utf-8'));
+    return { pending, reply };
+  };
+
+  beforeEach(() => { jest.useFakeTimers(); });
+  afterEach(() => { jest.useRealTimers(); });
+
+  it("un refus de qualité rend l'original aussitôt, sans attendre le délai", async () => {
+    const { pending, reply } = await start();
+    await reply('TRANSLATION_REJECTED');
+    await expect(pending).resolves.toMatchObject({ translatedText: 'Bonjour', targetLanguage: 'fr', modelType: 'none' });
+  });
+
+  it('un échec passager laisse courir le délai de dix secondes, comme avant', async () => {
+    const { pending, reply } = await start();
+    await reply('TRANSLATION_FAILED');
+    await jest.advanceTimersByTimeAsync(10_000);
+    await expect(pending).resolves.toMatchObject({ modelType: 'fallback' });
   });
 });

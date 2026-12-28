@@ -49,6 +49,10 @@ describe('sendFailureReason', () => {
     expect(sendFailureReason(failure(200, { code: 'UPLOAD_PARTIAL' }))).toBe('une pièce n’a pas pu être téléversée');
   });
 
+  test('la pièce n’est plus sur l’appareil ⇒ on dit de la joindre de nouveau, jamais « réseau indisponible »', () => {
+    expect(sendFailureReason(failure(0, { code: 'UPLOAD_PARTIAL' }))).toBe('la pièce n’est plus sur cet appareil : abandonnez, puis joignez-la de nouveau');
+  });
+
   /**
    * #16053 — la passerelle SERT désormais `code: ATTACHMENT_RIGHT_NOT_PERMITTED`
    * sur le 403 de `POST /conversations/:id/messages` (`messages-send.ts`,
@@ -153,6 +157,7 @@ describe('sendFailureReason — dans la langue d’interface', () => {
       failure(0),
       failure(0, { code: 'TIMEOUT' }),
       failure(200, { code: 'UPLOAD_PARTIAL' }),
+      failure(0, { code: 'UPLOAD_PARTIAL' }),
       failure(429, { code: 'NEWCOMER_SLOW_MODE', retryAfter: 18 }),
       failure(429, { code: 'NEWCOMER_SLOW_MODE' }),
       failure(401),

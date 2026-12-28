@@ -5,7 +5,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { useMediaHubIndex } from '@/lib/view/use-media-hub-index';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useConversationDisplayLanguages } from '@/lib/view/use-conversation-display-languages';
 
 import { MediaTile, TILE_MIN_SIDE } from './conversation-media-hub-items';
 import { Glyph } from './glyph';
@@ -52,7 +52,7 @@ export function ConversationMediaSection({
   readonly canJumpTo?: ((messageId: string) => boolean) | undefined;
 }) {
   const language = currentInterfaceLanguage();
-  const { languages } = useReaderLanguages();
+  const languages = useConversationDisplayLanguages(conversationId);
   const online = useOnline();
   const headingId = useId();
   const openLabelId = useId();

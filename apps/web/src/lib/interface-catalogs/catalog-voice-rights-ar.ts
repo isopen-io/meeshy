@@ -15,7 +15,7 @@ const ar = {
   'voiceRights.right.voice-translation': 'ترجمة رسائلي الصوتية إلى صوت',
   'voiceRights.caption.voice-translation': 'تُسمع رسائلك الصوتية بلغة كل مستلم.',
   'voiceRights.right.voice-cloning': 'الاحتفاظ بصوتي في الترجمات',
-  'voiceRights.caption.voice-cloning': 'تستخدم الرسائل الصوتية المترجمة صوتك أنت. لمن بلغوا 18 عامًا فأكثر.',
+  'voiceRights.caption.voice-cloning': 'تستخدم الرسائل الصوتية المترجمة صوتك أنت.',
   'voiceRights.loading': 'جارٍ التحميل…',
   'voiceRights.unavailable': 'تعذّرت قراءة حقوقك الصوتية.',
   'voiceRights.retry': 'إعادة المحاولة',

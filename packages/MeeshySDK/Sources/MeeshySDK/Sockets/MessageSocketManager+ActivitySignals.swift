@@ -89,10 +89,7 @@ extension MessageSocketManager: ConversationViewingEmitting {
     }
 
     public func emitViewingActivity(conversationId: String, focus: Bool) {
-        guard focus else {
-            emitActivitySignal("viewing:activity", conversationId: conversationId)
-            return
-        }
+        guard focus else { return emitActivitySignal("viewing:activity", conversationId: conversationId) }
         guard socket?.status == .connected else { return }
         socket?.emit("viewing:activity", ["conversationId": conversationId, "focus": true] as [String: Any])
     }
@@ -108,7 +105,7 @@ extension MessageSocketManager: ConversationViewingEmitting {
         conversationViewing.send(.sessionStarted)
     }
 
-    private func emitActivitySignal(_ event: String, conversationId: String) {
+    func emitActivitySignal(_ event: String, conversationId: String) {
         guard socket?.status == .connected else { return }
         socket?.emit(event, ["conversationId": conversationId])
     }

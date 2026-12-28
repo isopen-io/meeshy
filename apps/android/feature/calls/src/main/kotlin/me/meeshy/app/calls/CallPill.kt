@@ -215,7 +215,7 @@ private fun CallPillIdle(
     peerVideo: (@Composable (Modifier) -> Unit)?,
 ) {
     val accent = hexColor(CallTileRim.peerAvatar(peerUserId, state.peerName))
-    val rim = CallTileRim.reducedRim(peerUserId, state.peerName, MeeshyTheme.tokens.warning)
+    val rim = CallTileRim.reducedRim(peerUserId, state.peerName)
     val shape = RoundedCornerShape(MeeshyRadius.xxl)
     Row(
         modifier = Modifier

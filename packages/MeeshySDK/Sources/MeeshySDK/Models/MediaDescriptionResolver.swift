@@ -32,7 +32,7 @@ public enum MediaDescriptionResolver {
         guard !isProtected else { return nil }
         let sources = [author, transcript].compactMap { $0 }.filter { !$0.original.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         guard let first = sources.first else { return nil }
-        for rank in preferredLanguages {
+        for rank in PrismRank.admissible(preferredLanguages, from: first.language) {
             guard let wanted = MeeshyUser.normalizeLanguageCode(rank) else { continue }
             for source in sources {
                 if MeeshyUser.normalizeLanguageCode(source.language) == wanted {

@@ -3,14 +3,14 @@
  *
  * API endpoints for voice quality analysis with MongoDB persistence:
  * - POST /api/voice-analysis/attachment/:id - Analyze single attachment
- * - POST /api/voice-analysis/attachments/batch - Analyze multiple attachments (parallel)
+ * - POST /api/voice-analysis/attachments/batch - Analyze multiple attachments
  * - POST /api/voice-analysis/profile - Analyze user voice profile
  * - GET /api/voice-analysis/attachment/:id - Get attachment analysis
  * - GET /api/voice-analysis/profile - Get voice profile analysis
  *
  * Features:
  * - Automatic persistence in MessageAudioTranscription and UserVoiceModel
- * - Parallel batch processing with Promise.all()
+ * - Batch processing, a few attachments at a time
  * - Rich voice metrics (pitch, timbre, MFCC, prosody, quality)
  */
 
@@ -18,6 +18,10 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { VoiceAnalysisService } from '../services/VoiceAnalysisService';
 import { createUnifiedAuthMiddleware, UnifiedAuthContext } from '../middleware/auth';
 import { ZMQSingleton } from '../services/ZmqSingleton';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { denyAttachmentRead, resolveAttachmentReadVerdict, type AttachmentReadVerdict } from '../services/attachments/attachmentReadVerdict';
+import { attachmentSideContentIsProducible } from '../services/attachments/attachmentSideContentAdmission';
+import { attachmentAudio } from '../services/attachments/attachmentAudio';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { voiceQualityAnalysisSchema } from './voice/types';
 import type { VoiceAnalysisType } from '@meeshy/shared/types/voice-api';
@@ -65,6 +69,24 @@ interface AnalyzeVoiceProfileBody {
   audioPath?: string;
   analysisTypes?: VoiceAnalysisType[];
   persist?: boolean;
+}
+
+type ReadableVoice = { readonly attachmentId: string; readonly messageId: string | null };
+type VoiceLookup = { readonly verdict: AttachmentReadVerdict | 'unknown'; readonly voice?: ReadableVoice; readonly audio?: () => Promise<string | null> };
+
+/** Les pièces d'un lot dont l'audio est en mémoire en même temps. */
+const BATCH_WIDTH = 5;
+
+/** La pièce demandée, sous le droit de lecture du message qui la porte ; sans `voice`, elle répond comme une pièce inconnue. */
+async function lookupVoice(request: FastifyRequest, prisma: PrismaClient, attachmentId: string): Promise<VoiceLookup> {
+  const attachment = await prisma.messageAttachment.findUnique({
+    where: { id: attachmentId },
+    select: { messageId: true, uploadedBy: true, isViewOnce: true, filePath: true, mimeType: true }
+  });
+  if (!attachment) return { verdict: 'unknown' };
+  const verdict = await resolveAttachmentReadVerdict(request, attachment, prisma);
+  if (verdict !== 'allow' || !(await attachmentSideContentIsProducible(prisma, attachmentId))) return { verdict };
+  return { verdict, voice: { attachmentId, messageId: attachment.messageId }, audio: () => attachmentAudio(prisma, attachment) };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -118,11 +140,11 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
         properties: {
           audioBase64: {
             type: 'string',
-            description: 'Base64-encoded audio (alternative to audioPath)'
+            description: 'Accepted for installed clients, not used: the analysis runs on the attachment file'
           },
           audioPath: {
             type: 'string',
-            description: 'Server file path to audio (alternative to audioBase64)'
+            description: 'Accepted for installed clients, not used: the analysis runs on the attachment file'
           },
           analysisTypes: {
             type: 'array',
@@ -157,6 +179,7 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
           }
         },
         401: errorResponseSchema,
+        403: errorResponseSchema,
         404: errorResponseSchema,
         500: errorResponseSchema
       }
@@ -174,25 +197,19 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
     }
 
     const { attachmentId } = request.params;
-    const { audioBase64, audioPath, analysisTypes, persist = true } = request.body;
+    const { analysisTypes, persist = true } = request.body;
 
     try {
-      // Récupérer l'attachment pour obtenir messageId
-      const attachment = await prisma.messageAttachment.findUnique({
-        where: { id: attachmentId },
-        select: { messageId: true }
-      });
-
-      if (!attachment) {
-        return sendNotFound(reply, 'Attachment not found');
-      }
+      const { verdict, voice, audio } = await lookupVoice(request, prisma, attachmentId);
+      if (verdict === 'forbidden') return denyAttachmentRead(reply, verdict, 'Attachment not found');
+      if (!voice) return sendNotFound(reply, 'Attachment not found');
+      const audioBase64 = await audio?.();
+      if (!audioBase64) return sendNotFound(reply, 'Attachment audio not found');
 
       const result = await voiceAnalysisService.analyzeAttachment({
-        attachmentId,
-        messageId: attachment.messageId,
-        userId,
+        ...voice,
         audioBase64,
-        audioPath,
+        userId,
         analysisTypes,
         persist
       });
@@ -206,15 +223,15 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
 
   /**
    * POST /attachments/batch/analysis
-   * Analyze multiple attachments in parallel
+   * Analyze multiple attachments
    */
   fastify.post('/attachments/batch/analysis', {
     preHandler: authMiddleware,
     schema: {
       description:
-        'Batch analyze multiple audio attachments in parallel using Promise.all(). Maximum parallelism for high performance. Results are persisted in MessageAudioTranscription.voiceQualityAnalysis. Returns both successful analyses and failures with error details.',
+        'Batch analyze multiple audio attachments, a few at a time. Results are persisted in MessageAudioTranscription.voiceQualityAnalysis. Returns both successful analyses and failures with error details.',
       tags: ['voice-analysis'],
-      summary: 'Batch analyze attachments (parallel)',
+      summary: 'Batch analyze attachments',
       body: {
         type: 'object',
         required: ['attachments'],
@@ -313,23 +330,35 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
     }
 
     try {
-      const options = attachments.map(att => ({
-        attachmentId: att.attachmentId,
-        messageId: att.messageId,
-        userId,
-        audioBase64: att.audioBase64,
-        audioPath: att.audioPath,
-        analysisTypes: att.analysisTypes,
-        persist
-      }));
+      const analyzeSlice = async (slice: typeof attachments) => {
+        const lookups = await Promise.all(slice.map(async ({ attachmentId, analysisTypes }) => {
+          try {
+            const { voice, audio } = await lookupVoice(request, prisma, attachmentId);
+            const audioBase64 = await audio?.();
+            if (voice && audioBase64) return { option: { ...voice, audioBase64, userId, analysisTypes, persist } };
+            return { failure: { id: attachmentId, error: voice ? 'Attachment audio not found' : 'Attachment not found' } };
+          } catch (error: unknown) {
+            logError(fastify.log, '[VoiceAnalysis] Batch attachment lookup error', error);
+            return { failure: { id: attachmentId, error: 'Attachment not found' } };
+          }
+        }));
+        const result = await voiceAnalysisService.analyzeAttachmentsBatch(lookups.flatMap(({ option }) => (option ? [option] : [])));
+        return { success: result.success, failures: [...result.failures, ...lookups.flatMap(({ failure }) => (failure ? [failure] : []))] };
+      };
 
-      const result = await voiceAnalysisService.analyzeAttachmentsBatch(options);
+      const slices: Awaited<ReturnType<typeof analyzeSlice>>[] = [];
+      for (let start = 0; start < attachments.length; start += BATCH_WIDTH) {
+        slices.push(await analyzeSlice(attachments.slice(start, start + BATCH_WIDTH)));
+      }
+      const success = slices.flatMap((slice) => slice.success);
+      const failures = slices.flatMap((slice) => slice.failures);
 
       return sendSuccess(reply, {
-        ...result,
+        success,
+        failures,
         total: attachments.length,
-        successCount: result.success.length,
-        failureCount: result.failures.length
+        successCount: success.length,
+        failureCount: failures.length
       });
     } catch (error: any) {
       logError(fastify.log, '[VoiceAnalysis] Batch analysis error', error);
@@ -370,6 +399,7 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
           }
         },
         401: errorResponseSchema,
+        403: errorResponseSchema,
         500: errorResponseSchema
       }
     }
@@ -385,7 +415,10 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
     const { attachmentId } = request.params;
 
     try {
-      const analysis = await voiceAnalysisService.getAttachmentAnalysis(attachmentId);
+      const { verdict, voice } = await lookupVoice(request, prisma, attachmentId);
+      if (verdict === 'forbidden') return denyAttachmentRead(reply, verdict, 'Attachment not found');
+
+      const analysis = voice ? await voiceAnalysisService.getAttachmentAnalysis(attachmentId) : null;
 
       return sendSuccess(reply, analysis ? { analysis } : null);
     } catch (error: any) {
@@ -413,7 +446,7 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
         type: 'object',
         properties: {
           audioBase64: { type: 'string' },
-          audioPath: { type: 'string' },
+          audioPath: { type: 'string', description: 'Accepted for installed clients, not used: send audioBase64' },
           analysisTypes: {
             type: 'array',
             items: {
@@ -453,13 +486,12 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
       return sendUnauthorized(reply, 'Authentication required');
     }
 
-    const { audioBase64, audioPath, analysisTypes, persist = true } = request.body;
+    const { audioBase64, analysisTypes, persist = true } = request.body;
 
     try {
       const result = await voiceAnalysisService.analyzeVoiceProfile({
         userId,
         audioBase64,
-        audioPath,
         analysisTypes,
         persist
       });

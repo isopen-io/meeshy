@@ -9,7 +9,7 @@ import { impact } from '@/lib/view/haptics';
 import { MEDIA_HUB_KINDS, itemsOfKind, type MediaHubKind } from '@/lib/view/media-hub';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useDebouncedValue, useMediaHubIndex } from '@/lib/view/use-media-hub-index';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useConversationDisplayLanguages } from '@/lib/view/use-conversation-display-languages';
 
 import { MediaHubRow, MediaTile, ROW_MIN_HEIGHT, TILE_MIN_SIDE, type ItemHosts } from './conversation-media-hub-items';
 import { MediaHubViewerHost } from './media-hub-viewer-host';
@@ -67,7 +67,7 @@ export function ConversationMediaHub({
   readonly canJumpTo?: ((messageId: string) => boolean) | undefined;
 }) {
   const language = currentInterfaceLanguage();
-  const { languages } = useReaderLanguages();
+  const languages = useConversationDisplayLanguages(conversationId);
   const online = useOnline();
   const [kind, setKind] = useState<MediaHubKind>('visual');
   const [search, setSearch] = useState('');

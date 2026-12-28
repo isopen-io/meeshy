@@ -35,6 +35,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     public let typingStarted = PassthroughSubject<TypingEvent, Never>()
     public let typingStopped = PassthroughSubject<TypingEvent, Never>()
     public let conversationViewing = PassthroughSubject<ConversationViewingEvent, Never>()
+    public let conversationPeeking = PassthroughSubject<ConversationPeekingEvent, Never>()
     public let conversationEngagementUpdated = PassthroughSubject<ConversationEngagementSnapshot, Never>()
 
     // Combine publishers — presence
@@ -99,6 +100,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
 
     // Combine publishers — translation
     public let translationReceived = PassthroughSubject<TranslationEvent, Never>()
+    public let translationRequestUpdated = PassthroughSubject<TranslationRequest, Never>()
 
     // Combine publishers — transcription & audio
     public let transcriptionReady = PassthroughSubject<TranscriptionReadyEvent, Never>()
@@ -111,9 +113,6 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
 
     // Combine publisher — reconnection (fires after successful reconnect)
     public let didReconnect = PassthroughSubject<Void, Never>()
-
-    // Combine publisher — heartbeat RTT (fires after each heartbeat:ack with ms value)
-    public let connectionRTT = PassthroughSubject<Double, Never>()
 
     // Combine publishers — notifications
     public let notificationReceived = PassthroughSubject<SocketNotificationEvent, Never>()
@@ -177,9 +176,9 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     private var backoff = SocketReconnectBackoff()
     private var reconnectTask: Task<Void, Never>?
     private var hadPreviousConnection = false
-    private let heartbeat = SocketHeartbeat()
+    private let opening = SocketTransportOpening()
+    let served = SocketServedCapabilities()
     private let transportRetirement = SocketTransportRetirement()
-    var translationBuffer = TranslationRequestBuffer()
     private var lifecycleCancellables = Set<AnyCancellable>()
 
     private init() {
@@ -314,13 +313,27 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         // envoi suspendu pour toujours et jamais replié sur REST.
         transportRetirement.retire(manager)
         manager = SocketTransportFactory.make(url: url, headers: Self.handshakeHeaders(
-            token: token, sessionToken: APIClient.shared.registeredSessionToken))
+            token: token, sessionToken: APIClient.shared.registeredSessionToken), mode: opening.nextMode())
 
         socket = manager?.defaultSocket
         handshakeToken = token
         setupEventHandlers()
         socket?.connect(withPayload: ClientInfoProvider.socketAuthPayload())
+        watchHandshake()
         return .armed
+    }
+
+    /// WebSocket d'abord (#26648) : sans `.connect` dans le délai, le transport se rebâtit en long-polling.
+    private func watchHandshake() {
+        opening.watchHandshake { [weak self] in self?.rebuildAfterUnansweredWebSocket() }
+    }
+
+    /// Le socket courant n'a jamais abouti (ou vient de se perdre) : le démonter ne coupe rien, y compris pendant un
+    /// appel — `isCallActiveGuard` protège une signalisation VIVANTE.
+    private func rebuildAfterUnansweredWebSocket() {
+        guard !isConnected, socket != nil else { return }
+        suspendTransport()
+        if establishTransport() == .notArmed { scheduleReconnectWithBackoff() }
     }
 
     private func setupEventHandlers() {
@@ -355,9 +368,15 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         socket.on(clientEvent: .reconnectAttempt) { [weak self] _, _ in
             self?.handleReconnectAttempt()
         }
+
+        socket.on(clientEvent: .websocketUpgrade) { [weak self] _, _ in
+            self?.opening.webSocketOpened()
+        }
     }
 
     func handleTransportConnected() {
+        opening.settle()
+        served.forget()
         let wasReconnect = handleConnectionEstablished()
 
         Task { @MainActor in
@@ -365,7 +384,8 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
             self.connectionState = .connected
         }
 
-        startHeartbeat()
+        // #26648 — aucun battement applicatif : le pong du moteur (25 s) entretient déjà la présence et la
+        // fraîcheur d'`appForeground` côté passerelle (`handleEnginePong`, `lastSeenAt`).
 
         // CALL-FIX — replay the app foreground/background state on
         // every (re)connect so the gateway always knows whether to deliver
@@ -386,11 +406,6 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
             socket?.emit("conversation:join", ["conversationId": convId])
         }
 
-        // Replay user-triggered translation requests that arrived during
-        // the disconnect window. The gateway will route them to whichever
-        // conversation rooms we just re-joined.
-        flushBufferedTranslationRequests()
-
         if wasReconnect {
             Logger.socket.info("MessageSocket reconnected — re-joined \(self.joinedConversations.count) room(s)")
         } else {
@@ -399,7 +414,8 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     }
 
     func handleTransportDisconnected(retries: Bool) {
-        stopHeartbeat()
+        opening.settle()
+        served.forget()
         Task { @MainActor in
             self.isConnected = false
             if self.hadPreviousConnection {
@@ -417,7 +433,8 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     }
 
     func handleTransportLost() {
-        stopHeartbeat()
+        watchHandshake()
+        served.forget()
         Task { @MainActor in
             self.isConnected = false
             self.connectionState = .reconnecting(attempt: 0)
@@ -462,17 +479,18 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         // jeton d'invité présenté en `Bearer` fait répondre « Invalid JWT token ».
         manager = SocketTransportFactory.make(url: url, headers: [
             MeeshyRequestCredential.anonymousSession(sessionToken).header: sessionToken,
-        ])
+        ], mode: opening.nextMode())
 
         socket = manager?.defaultSocket
         handshakeToken = nil
         setupEventHandlers()
         socket?.connect()
+        watchHandshake()
         return .armed
     }
 
     /// Transport-only teardown shared by `disconnect()`, `prepareForBackground()`
-    /// and `forceReconnect()`. Tears down the live socket + heartbeat (so a stale
+    /// and `forceReconnect()`. Tears down the live socket (so a stale
     /// `isConnected` flag can never suppress the next reconnect) but DELIBERATELY
     /// preserves the session-level state — `hadPreviousConnection` (so the next
     /// `.connect` reports `wasReconnect == true` and fires `didReconnect`, the
@@ -485,7 +503,8 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     private func suspendTransport() {
         reconnectTask?.cancel()
         reconnectTask = nil
-        stopHeartbeat()
+        opening.settle()
+        served.forget()
         socket?.disconnect()
         transportRetirement.retire(manager)
         socket = nil
@@ -508,10 +527,9 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
 
     // MARK: - Background lifecycle
 
-    /// Called when the app transitions to `.background`. We stop the
-    /// heartbeat timer so it cannot fire into an OS-frozen runtime and we
-    /// explicitly tear down the socket so `isConnected` cannot lie to the
-    /// resume path. iOS suspension silently kills the WebSocket without
+    /// Called when the app transitions to `.background`. We explicitly tear
+    /// down the socket so `isConnected` cannot lie to the resume path.
+    /// iOS suspension silently kills the WebSocket without
     /// always firing the `disconnect` event — if we trusted
     /// `isConnected == true` on resume, the guard
     /// `if !isConnected { connect() }` would never reconnect and the app
@@ -608,18 +626,6 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         SocketConnectionRules.roomsToRejoin(joined: joinedConversations, active: activeConversationId, open: openConversationIds)
     }
 
-    // MARK: - Heartbeat
-
-    private func startHeartbeat() {
-        heartbeat.start { [weak self] clientTimeMs in
-            self?.safeEmit("heartbeat", ["clientTime": clientTimeMs])
-        }
-    }
-
-    private func stopHeartbeat() {
-        heartbeat.stop()
-    }
-
     // MARK: - Room Management
 
     public func joinConversation(_ conversationId: String) {
@@ -660,10 +666,10 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     }
 
     /// Emits only when the socket is actually `.connected`. Fire-and-forget
-    /// events (typing, heartbeat, leave) that race a background transition would
+    /// events (typing, leave) that race a background transition would
     /// otherwise hit "Tried emitting when not connected" as the socket suspends —
-    /// the emit is lost either way, so drop it quietly. The re-join loop and the
-    /// heartbeat timer resume these on reconnect. NOT for user-critical or
+    /// the emit is lost either way, so drop it quietly. The re-join loop resumes
+    /// these on reconnect. NOT for user-critical or
     /// ACK-bearing emits (call signaling / translation buffer via their own paths).
     private func safeEmit(_ event: String, _ payload: [String: Any]) {
         guard socket?.status == .connected else {

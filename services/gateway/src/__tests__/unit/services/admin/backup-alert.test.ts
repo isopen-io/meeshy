@@ -174,6 +174,44 @@ describe('un incident', () => {
   });
 });
 
+describe('une alerte que personne n’a reçue n’est pas une alerte envoyée', () => {
+  const nextNight = new Date('2026-10-10T03:00:00Z');
+
+  it('la lecture des destinataires échoue : le contrôle suivant alerte', async () => {
+    const store = memoryStore();
+    const down = harness({ verdict: null, store });
+    await expect(
+      runBackupStatusCheck({ ...down.deps, recipients: async () => Promise.reject(new Error('MongoDB indisponible')) }),
+    ).rejects.toThrow('MongoDB indisponible');
+
+    const next = harness({ verdict: null, store, now: nextNight });
+    expect(await runBackupStatusCheck(next.deps)).toMatchObject({ outcome: 'alerted', kind: 'missing', notified: 3, emailed: 1 });
+  });
+
+  it('aucun envoi n’aboutit : le contrôle suivant alerte', async () => {
+    const store = memoryStore();
+    const down = harness({ verdict: null, store });
+    down.notify.mockResolvedValue(false);
+    down.email.mockResolvedValue(false);
+    expect(await runBackupStatusCheck(down.deps)).toMatchObject({ outcome: 'alerted', notified: 0, emailed: 0 });
+
+    const next = harness({ verdict: null, store, now: nextNight });
+    expect(await runBackupStatusCheck(next.deps)).toMatchObject({ outcome: 'alerted', kind: 'missing', notified: 3, emailed: 1 });
+  });
+
+  it('aucun rétablissement ne s’annonce après une alerte jamais partie', async () => {
+    const store = memoryStore();
+    const down = harness({ verdict: null, store });
+    down.notify.mockResolvedValue(false);
+    down.email.mockResolvedValue(false);
+    await runBackupStatusCheck(down.deps);
+
+    const back = harness({ verdict: okVerdict('2026-10-09T22:12:00Z'), store, now: nextNight });
+    expect(await runBackupStatusCheck(back.deps)).toEqual({ outcome: 'healthy' });
+    expect(back.notify).not.toHaveBeenCalled();
+  });
+});
+
 describe('le retour au vert', () => {
   it('un succès qui suit un incident signalé se dit une fois, à tous', async () => {
     const store = memoryStore();

@@ -14,11 +14,15 @@ import me.meeshy.sdk.model.phonecall.PhoneCallEmitterSettingsBody
 import me.meeshy.sdk.model.phonecall.PhoneCallEmitterSettingsWire
 import me.meeshy.sdk.model.phonecall.PhoneCallPersonSettingsBody
 import me.meeshy.sdk.model.phonecall.PhoneCallPersonSettingsWire
+import me.meeshy.sdk.model.relation.OwnSettingsDomain
+import me.meeshy.sdk.model.relation.PersonSettingsDomain
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.PhoneCallApi
-import me.meeshy.sdk.net.api.RelationsApi
 import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.LeveledSettings
+import me.meeshy.sdk.relation.OwnSettingsReader
+import me.meeshy.sdk.relation.PersonSettingsReader
 import me.meeshy.sdk.session.PerAccountCache
 
 /** Ce que je partage à une personne, avec le niveau qui décide de ce qu'on peut régler. */
@@ -46,9 +50,8 @@ interface PhoneCallSettingsGateway {
 internal class PhoneCallSettingsCalls(
     val emitter: suspend () -> NetworkResult<PhoneCallEmitterSettingsWire>,
     val setEmitter: suspend (PhoneCallEmitterSettingsBody) -> NetworkResult<PhoneCallEmitterSettingsWire>,
-    val person: suspend (String) -> NetworkResult<PhoneCallPersonSettingsWire>,
+    val person: suspend (String) -> LeveledSettings<PhoneCallPersonSettingsWire>?,
     val setPerson: suspend (String, PhoneCallPersonSettingsBody) -> NetworkResult<PhoneCallPersonSettingsWire>,
-    val level: suspend (String) -> String?,
 )
 
 @Singleton
@@ -57,15 +60,14 @@ class PhoneCallSettingsRepository internal constructor(
 ) : PhoneCallSettingsGateway, PerAccountCache {
 
     @Inject
-    constructor(api: PhoneCallApi, relations: RelationsApi) : this(
+    constructor(api: PhoneCallApi, settings: PersonSettingsReader, own: OwnSettingsReader) : this(
         PhoneCallSettingsCalls(
-            emitter = { apiCall { api.emitterSettings() } },
+            emitter = { own.read(OwnSettingsDomain.CALL, PhoneCallEmitterSettingsWire.serializer()) { api.emitterSettings() } },
             setEmitter = { body -> apiCall { api.setEmitterSettings(body) } },
-            person = { userId -> apiCall { api.personSettings(userId) } },
-            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
-            level = { userId ->
-                (apiCall { relations.byUserId(userId) } as? NetworkResult.Success)?.data?.let { it.accessLevel ?: it.effectiveLevel }
+            person = { userId ->
+                settings.read(userId, PersonSettingsDomain.PHONE_CALL, PhoneCallPersonSettingsWire.serializer()) { api.personSettings(userId) }
             },
+            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
         ),
     )
 
@@ -87,8 +89,7 @@ class PhoneCallSettingsRepository internal constructor(
     }
 
     override suspend fun personSettings(userId: String): PhoneCallPersonSettings? {
-        val wire = calls.person(userId).getOrNull() ?: return null
-        val level = RelationLevel.of(calls.level(userId))
+        val (level, wire) = calls.person(userId) ?: return null
         return PhoneCallPersonSettings(level, wire.shared)
     }
 

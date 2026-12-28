@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- « Qui épie ? » (#26295) : la ligne de l'en-tête, puis la feuille que 👀 ouvre. -->
+    <string name="conversation_peek_line_two">%1$s e %2$s estão espiando a conversa</string>
+    <plurals name="conversation_peek_line_count">
+        <item quantity="one">%1$d pessoa está espiando</item>
+        <item quantity="many">%1$d pessoas estão espiando</item>
+        <item quantity="other">%1$d pessoas estão espiando</item>
+    </plurals>
+    <!-- La feuille d'un groupe : le nombre s'écrit en grand, `_rest` est ce qui le suit ; TalkBack lit la phrase entière. -->
+    <plurals name="conversation_peek_sheet_count">
+        <item quantity="one">%1$d pessoa está espiando agora</item>
+        <item quantity="many">%1$d pessoas estão espiando agora</item>
+        <item quantity="other">%1$d pessoas estão espiando agora</item>
+    </plurals>
+    <plurals name="conversation_peek_sheet_count_rest">
+        <item quantity="one">pessoa está espiando agora</item>
+        <item quantity="many">pessoas estão espiando agora</item>
+        <item quantity="other">pessoas estão espiando agora</item>
+    </plurals>
+    <string name="conversation_peek_sheet_nobody">Ninguém está espiando agora</string>
+    <string name="conversation_peek_sheet_unknown_member">Um membro</string>
+    <!-- La feuille d'une conversation privée. -->
+    <string name="conversation_peek_sheet_peer_now">%1$s está espiando agora</string>
+    <string name="conversation_peek_sheet_peer_gone">%1$s já não está espiando</string>
+    <string name="conversation_peek_sheet_started">Começou</string>
+    <string name="conversation_peek_sheet_stopped">Parou</string>
+    <string name="conversation_peek_sheet_ongoing">Em curso</string>
+    <string name="conversation_peek_sheet_kept_here">Guardado só neste telefone, apagado quando você sai do Meeshy.</string>
+</resources>

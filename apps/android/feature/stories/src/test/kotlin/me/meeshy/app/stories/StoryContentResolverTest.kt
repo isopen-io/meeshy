@@ -4,9 +4,14 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.StoryTranslation
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 class StoryContentResolverTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private fun prefs(
         system: String? = null,

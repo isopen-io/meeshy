@@ -33,6 +33,8 @@ struct ConversationComposerState {
     var fileDoorAfterAlert = false
     /// Les imports de fichiers en file, copiés un à un hors du fil principal (#22103).
     var pendingFileImports: [FileImportRequest] = []
+    /// Les pièces du Kernel annoncées, dans l'ordre des coches : chacune entre à son tour (#22931).
+    var kernelArrivals = KernelArrivalQueue()
     /// Vrai de l'apparition d'une feuille d'attachement (Sources, invité) à la
     /// FIN de sa fermeture : l'alerte d'un refus ne se présente pas dessous.
     var attachmentSheetOnScreen = false
@@ -184,6 +186,8 @@ struct ConversationComposerState {
     var showContactPicker = false
     /// La feuille « Nouveau sondage » (#12640), ouverte par la tuile du (+).
     var showPollComposer = false
+    /// Le sondage commencé, gardé tant que la conversation est ouverte.
+    let pollDrafts = PollDraftKeeper()
     /// Palette de stickers (#4823) — présentée en feuille depuis la tuile
     /// « Sticker » du carrousel ; ce qu'elle rend part comme un MESSAGE (voir
     /// `ConversationView+Sticker.swift`), jamais dans le champ de texte.

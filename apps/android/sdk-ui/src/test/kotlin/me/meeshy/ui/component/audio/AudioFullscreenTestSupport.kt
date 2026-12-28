@@ -2,6 +2,7 @@ package me.meeshy.ui.component.audio
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.sdk.model.QueuedAudio
 import me.meeshy.sdk.model.media.PlaybackSpeed
 import me.meeshy.sdk.model.playback.AudioPlaybackState
@@ -55,18 +56,18 @@ internal class FakeAudioFullscreenPlayer : AudioFullscreenPlayer {
 /** L'hôte de la transcription et des langues vu du plein écran : il note ce qu'on lui demande et sert l'état qu'on lui pose. */
 internal class FakeTranscriptPort(
     private val transcribable: Boolean = true,
-    private val translatable: Boolean = true,
+    private val translation: TranslationAction = TranslationAction.Translate("en", TranslationAction.State.READY),
     initial: AudioFullscreenTranscriptState = AudioFullscreenTranscriptState.Idle,
 ) : AudioFullscreenTranscriptPort {
     val state = MutableStateFlow(initial)
     val onDevice = mutableListOf<String>()
     val onServer = mutableListOf<String>()
-    val selected = mutableListOf<Pair<String, String>>()
+    val shown = mutableListOf<Pair<String, String?>>()
     val opened = mutableListOf<String>()
 
     override fun offersTranscription(source: AudioFullscreenSource): Boolean = transcribable
 
-    override fun offersLanguages(source: AudioFullscreenSource): Boolean = translatable
+    override fun translation(source: AudioFullscreenSource): TranslationAction = translation
 
     override fun transcript(source: AudioFullscreenSource): StateFlow<AudioFullscreenTranscriptState> = state
 
@@ -74,7 +75,7 @@ internal class FakeTranscriptPort(
 
     override fun transcribeOnServer(source: AudioFullscreenSource) { onServer += source.id }
 
-    override fun selectLanguage(source: AudioFullscreenSource, code: String) { selected += source.id to code }
+    override fun showLanguage(source: AudioFullscreenSource, language: String?) { shown += source.id to language }
 
     override fun openLanguages(source: AudioFullscreenSource) { opened += source.id }
 }

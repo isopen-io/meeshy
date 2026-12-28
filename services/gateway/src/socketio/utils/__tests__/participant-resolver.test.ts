@@ -1,5 +1,6 @@
 import { resolveParticipant, resolveParticipantFromMessage, resolveMembershipDenialReason } from '../participant-resolver';
 import type { SocketUser, ConnectedUserResult } from '../socket-helpers';
+import { OPEN_HISTORY_READER } from '../../../__tests__/helpers/open-history-reader';
 import { PARTICIPATION_VIVANTE } from '../../../routes/conversations/utils/access-control';
 
 jest.mock('../socket-helpers', () => ({
@@ -259,29 +260,27 @@ describe('resolveParticipantFromMessage', () => {
   it('returns null when message is not found', async () => {
     const prisma = makePrisma();
     prisma.message.findUnique.mockResolvedValueOnce(null);
+    mockGetConnectedUser.mockReturnValueOnce(makeConnectedResult({ userId: 'user-123' }, 'user-123'));
 
     const result = await resolveParticipantFromMessage({
       prisma,
       userIdOrToken: 'user-123',
-      messageId: 'msg-999',
+      messageId: '507f1f77bcf86cd799439070',
       connectedUsers: makeConnectedUsers(),
     });
 
     expect(result).toBeNull();
-    expect(prisma.message.findUnique).toHaveBeenCalledWith({
-      where: { id: 'msg-999' },
-      select: { conversationId: true },
-    });
+    expect(prisma.message.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: '507f1f77bcf86cd799439070' } }));
   });
 
   it('delegates to resolveParticipant when message is found', async () => {
     const prisma = makePrisma();
-    prisma.message.findUnique.mockResolvedValueOnce({ conversationId: 'conv-abc' });
+    prisma.message.findUnique.mockResolvedValueOnce({ conversationId: 'conv-abc', createdAt: new Date('2026-10-01T00:00:00.000Z') });
 
-    mockGetConnectedUser.mockReturnValueOnce(
-      makeConnectedResult({ userId: 'user-123', displayName: 'Bob' }, 'user-123')
-    );
-    prisma.participant.findFirst.mockResolvedValueOnce({
+    const bob = makeConnectedResult({ userId: 'user-123', displayName: 'Bob' }, 'user-123');
+    mockGetConnectedUser.mockReturnValueOnce(bob).mockReturnValueOnce(bob);
+    prisma.participant.findFirst.mockResolvedValue({
+      ...OPEN_HISTORY_READER,
       id: 'part-789',
       displayName: 'Bob B',
       nickname: null,
@@ -290,7 +289,7 @@ describe('resolveParticipantFromMessage', () => {
     const result = await resolveParticipantFromMessage({
       prisma,
       userIdOrToken: 'user-123',
-      messageId: 'msg-1',
+      messageId: '507f1f77bcf86cd799439071',
       connectedUsers: makeConnectedUsers(),
     });
 

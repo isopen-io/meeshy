@@ -12,35 +12,43 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.core.kernel.keep.KernelKeepStage
+import me.meeshy.core.kernel.kept.KernelKeptSubject
+import me.meeshy.core.kernel.service.KernelCategoryMode
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.core.kernel.vault.KernelPhases
 import me.meeshy.core.kernel.vault.KernelVault
 import me.meeshy.feature.kernel.R
+import me.meeshy.ui.accessibility.AccessibilityAnnouncer
 import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
@@ -57,12 +65,14 @@ import me.meeshy.ui.theme.MeeshyTheme
 fun KernelKeepSheet(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel: KernelKeepViewModel = hiltViewModel()) {
     KernelSecureWindow()
     val items by viewModel.items.collectAsStateWithLifecycle()
-    if (items.isEmpty()) {
+    val subject by viewModel.subject.collectAsStateWithLifecycle()
+    if (items.isEmpty() && subject == null) {
         LaunchedEffect(Unit) { onClose() }
         return
     }
     var closed by remember { mutableStateOf(false) }
-    DisposableEffect(viewModel) { onDispose { if (!closed) viewModel.screenLeft() } }
+    val isRecreating = rememberIsRecreating()
+    DisposableEffect(viewModel) { onDispose { if (!closed) viewModel.screenLeft(isRecreating()) } }
     val close = {
         if (!closed) {
             closed = true
@@ -78,6 +88,8 @@ fun KernelKeepSheet(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel
             KernelKeepTopBar(onClose = close)
             KernelKeepLayout(
                 items = items,
+                subject = subject,
+                vault = (host as? KernelHost.Ready)?.vault,
                 onPreview = {
                     focus.clearFocus()
                     previewed = it
@@ -105,25 +117,68 @@ fun KernelKeepSheet(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel
 }
 
 /** Sous l'aperçu, la feuille reste composée — le code tapé y attend — mais un lecteur d'écran ne la parcourt plus. */
-private fun Modifier.hiddenBehind(preview: Boolean): Modifier = if (preview) clearAndSetSemantics {} else this
+internal fun Modifier.hiddenBehind(preview: Boolean): Modifier = if (preview) clearAndSetSemantics {} else this
 
-/** Le code d'abord, à la hauteur qu'il lui faut ; la liste juste dessous, avec le reste et jamais moins que [keepListFloor]. */
+/**
+ * À l'œil, le code d'abord, à la hauteur qu'il lui faut ; la liste juste dessous, avec le reste et jamais moins que
+ * [keepListFloor]. Un lien ou un message dit où il va : il se lit en entier, sans prendre plus de la moitié de la feuille.
+ * À l'oreille, l'inverse : un lecteur d'écran dit ce qu'on ajoute, puis demande le code (comme `accessibilitySortPriority`, iOS).
+ */
 @Composable
-private fun KernelKeepLayout(items: List<KernelIncoming>, onPreview: (KernelIncoming) -> Unit, onRemove: (KernelIncoming) -> Unit, code: @Composable () -> Unit) {
-    val floor = keepListFloor(items.size)
+internal fun KernelKeepLayout(
+    items: List<KernelIncoming>,
+    subject: KernelKeptSubject?,
+    vault: KernelVault?,
+    onPreview: (KernelIncoming) -> Unit,
+    onRemove: (KernelIncoming) -> Unit,
+    code: @Composable () -> Unit,
+) {
+    val floor = keepListFloor(items)
     BoxWithConstraints(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
-        val codeHeight = maxOf(maxHeight - floor, maxHeight / 2)
-        Column {
-            Box(modifier = Modifier.heightIn(max = codeHeight)) { code() }
-            KernelKeepList(items, onPreview, onRemove, modifier = Modifier.weight(1f))
+        val half = maxHeight / 2
+        val codeHeight = maxOf(maxHeight - floor, half)
+        Column(modifier = Modifier.semantics { isTraversalGroup = true }) {
+            val room = if (subject == null) Modifier.heightIn(max = codeHeight) else Modifier.weight(1f, fill = false)
+            Box(modifier = room.heardAt(CODE_TURN)) {
+                CompositionLocalProvider(LocalKernelReadsFirst provides rememberScreenReaderListens(), content = code)
+            }
+            val whole = Modifier.heightIn(max = half).heardAt(ADDED_TURN).verticalScroll(rememberScrollState())
+            when (subject) {
+                is KernelKeptSubject.Link -> Box(modifier = whole) { KernelKeepLink(subject.mark) }
+                is KernelKeptSubject.Message -> Box(modifier = whole) { KeepMessage(subject, vault) }
+                null -> KernelKeepList(items, onPreview, onRemove, modifier = Modifier.weight(1f).heardAt(ADDED_TURN))
+            }
         }
     }
+}
+
+private const val ADDED_TURN = 0f
+private const val CODE_TURN = 1f
+
+/** Lu d'un bloc, à ce rang. */
+private fun Modifier.heardAt(turn: Float): Modifier = semantics {
+    isTraversalGroup = true
+    traversalIndex = turn
+}
+
+@Composable
+private fun rememberScreenReaderListens(): Boolean {
+    val view = LocalView.current
+    return remember(view) { AccessibilityAnnouncer.forView(view).isListening }
+}
+
+/** Le dossier d'un fichier du message peut avoir son propre code : gardé dans un message, c'est celui du Kernel qui l'ouvre. */
+@Composable
+private fun KeepMessage(message: KernelKeptSubject.Message, vault: KernelVault?) {
+    if (vault == null) return KernelKeepMessage(message, hasOwnCode = false)
+    val state by vault.state.collectAsStateWithLifecycle()
+    KernelKeepMessage(message, hasOwnCode = state.status?.categories.orEmpty().any { it.mode == KernelCategoryMode.OWN_CODE && it.category in message.categories })
 }
 
 @Composable
 private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, viewModel: KernelKeepViewModel, onKept: () -> Unit, createPassword: () -> Unit, leave: () -> Unit) {
     val state by vault.state.collectAsStateWithLifecycle()
-    var settingUp by rememberSaveable { mutableStateOf(false) }
+    var settingUp by remember { mutableStateOf(vault.setup.inProgress) }
     val stage = KernelKeepStage.resolve(state.phase == KernelPhase.Open, settingUp, items.map { it.category }) { it in state.openedCategories }
     LaunchedEffect(stage) {
         if (!KernelKeepStage.handsOff(stage, viewModel.isHandedOff)) return@LaunchedEffect
@@ -132,12 +187,13 @@ private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, v
     val flow = remember(viewModel) {
         KernelFlowActions(
             create = viewModel::create,
-            unlock = { code -> viewModel.unlock(code, null) },
+            unlock = { attempt -> viewModel.unlock(attempt.code, null, attempt.lastTryAccepted) },
             destroy = viewModel::destroy,
             createPassword = createPassword,
             pauseElapsed = viewModel::pauseElapsed,
             retry = viewModel::retry,
             leave = leave,
+            accountHasPassword = viewModel::accountHasPassword,
         )
     }
     when (stage) {
@@ -150,10 +206,12 @@ private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, v
             isWorking = state.isWorking,
             createdWhileLeaving = state.createdWhileLeaving,
             creationUnconfirmed = state.creationUnconfirmed,
-            onUnlock = { code -> viewModel.unlock(code, stage.category) },
+            onUnlock = { attempt -> viewModel.unlock(attempt.code, stage.category, attempt.lastTryAccepted) },
             onCancel = leave,
+            door = state.door,
             category = stage.category,
             padModifier = Modifier.fillMaxWidth(),
+            onShown = vault::codePadShown,
         ) }
         KernelKeepStage.Keep -> KernelLoading(stringResource(R.string.kernel_loading))
     }

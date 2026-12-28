@@ -52,6 +52,8 @@ import {
   type ShareConsentFeature,
 } from '../relations/relationConsent';
 import { ACCOUNT_STATE_SELECT, isUsableAccount, isUsableTeamAccount } from '../relations/usableAccount';
+import { sharedReads } from '../relations/sharedReads';
+import { safely } from '../deviceState/relayKit';
 import {
   clearNowPlaying,
   readNowPlaying,
@@ -132,14 +134,6 @@ async function usableAccounts(prisma: NowPlayingDb, ids: readonly string[]): Pro
 }
 
 /** Un lecteur injoignable n'arrête pas l'éventail. */
-const safely = (send: () => void): void => {
-  try {
-    send();
-  } catch {
-    /* rien : la publication est déjà rangée */
-  }
-};
-
 const serve = (io: NowPlayingIo | undefined, readerId: string, data: NowPlayingChangedEventData): void =>
   safely(() => io?.to(ROOMS.user(readerId)).emit(SERVER_EVENTS.NOW_PLAYING_CHANGED, data));
 
@@ -393,7 +387,8 @@ export async function refreshNowPlayingBetween(
  * verrou reste pris n'est pas servi : le prochain événement le rattrapera.
  */
 export async function nowPlayingSnapshotFor(deps: NowPlayingRelayDeps, readerId: string): Promise<NowPlayingSnapshot> {
-  const candidates = await candidatesOf(deps.prisma, readerId, 'viewer');
+  const reads = sharedReads(deps.prisma);
+  const candidates = await candidatesOf(reads, readerId, 'viewer');
   const listening = (await Promise.all(candidates.map(async (id) => [id, await readNowPlaying(deps.cache, id, deps.now())] as const)))
     .filter((entry) => entry[1] !== null)
     .map(([id]) => id);

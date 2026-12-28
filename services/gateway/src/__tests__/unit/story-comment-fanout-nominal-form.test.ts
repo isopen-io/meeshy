@@ -21,10 +21,10 @@
  * `previousCommenterIds`. Son double ÉVALUE le `where` contre des documents à la
  * forme nominale ; il n'en recopie jamais la clause.
  *
- * Le double n'est pas `findManyIn` (`helpers/mongo-where.ts`) parce que celui-ci
- * REJETTE `distinct`, que cette requête emploie — et c'est le bon comportement
- * d'un double qui ne sait pas (« toute autre forme jette »). `distinct` est donc
- * modélisé ici, explicitement, plutôt que contourné en retirant la clé.
+ * Le double n'est pas `findManyIn` (`helpers/mongo-where.ts`) parce qu'il COMPTE
+ * aussi les lignes que la base livre (#26460). `distinct` y est modélisé comme
+ * Prisma l'applique sur MongoDB : en mémoire, APRÈS avoir tout lu, si bien que
+ * `take` ne borne plus la lecture.
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
@@ -39,6 +39,7 @@ jest.mock('../../services/notifications/fanout/entourage', () => ({
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 import { getStoryNotificationRecipients } from '../../services/notifications/fanout/story-comment';
+import { FANOUT_ENGAGEMENT_WINDOW } from '../../services/notifications/fanout/row-cap';
 
 const at = (iso: string) => new Date(iso);
 
@@ -50,7 +51,7 @@ const at = (iso: string) => new Date(iso);
  */
 const SUPPORTED = new Set(['where', 'select', 'orderBy', 'take', 'distinct']);
 
-const model = (rows: readonly MongoDocument[]) => ({
+const model = (rows: readonly MongoDocument[], delivered: number[] = []) => ({
   findMany: async (args: Record<string, unknown> = {}) => {
     const unknown = Object.keys(args).filter((key) => !SUPPORTED.has(key));
     if (unknown.length > 0) throw new Error(`double Mongo : argument non modélisé « ${unknown.join(', ')} »`);
@@ -73,6 +74,7 @@ const model = (rows: readonly MongoDocument[]) => ({
       : sorted.filter((row, index) => sorted.findIndex((other) => distinct.every((k) => other[k] === row[k])) === index);
 
     const taken = args.take === undefined ? deduped : deduped.slice(0, args.take as number);
+    delivered.push(distinct === undefined ? taken.length : sorted.length);
 
     const select = args.select as Record<string, boolean> | undefined;
     return taken.map((row) =>
@@ -148,6 +150,33 @@ describe("l'éventail d'un commentaire de story prévient les commentateurs pré
     const recipients = await getStoryNotificationRecipients(prisma, 'p1', 'u-auteur', 'u-nouveau');
 
     expect(recipients.previousCommenterIds).toEqual(['u-ici']);
+  });
+
+  /**
+   * LA BASE BORNE LA LECTURE (#26460). Un post très suivi relisait tous ses
+   * commentaires et toutes ses réactions à chaque nouveau commentaire.
+   */
+  it('ne lit que les derniers gestes d’un post très commenté, et garde les plus récents engagés', async () => {
+    const gestures = (key: 'authorId' | 'userId') =>
+      Array.from({ length: 3_000 }, (_, n) => ({ id: `${key}-${n}`, postId: 'p1', [key]: `${key}-u${n % 40}`, createdAt: new Date(1_760_000_000_000 + n * 1_000) }));
+    const delivered: number[] = [];
+    const prisma = { postComment: model(gestures('authorId'), delivered), postReaction: model(gestures('userId'), delivered) } as never;
+
+    const recipients = await getStoryNotificationRecipients(prisma, 'p1', 'u-auteur', 'u-nouveau');
+
+    expect(delivered).toEqual([FANOUT_ENGAGEMENT_WINDOW + 1, FANOUT_ENGAGEMENT_WINDOW + 1]);
+    expect(recipients.previousCommenterIds).toHaveLength(80);
+    expect(recipients.previousCommenterIds[0]).toBe('authorId-u39');
+    expect(recipients.truncatedBuckets).toEqual(['previousComments', 'reactors']);
+  });
+
+  it('cent commentaires d’une même personne la préviennent une fois, et le seau est complet', async () => {
+    const prisma = prismaWith(Array.from({ length: 100 }, (_, n) => ({ id: `c${n}`, postId: 'p1', authorId: 'u-bavard', createdAt: new Date(1_760_000_000_000 + n) })));
+
+    const recipients = await getStoryNotificationRecipients(prisma, 'p1', 'u-auteur', 'u-nouveau');
+
+    expect(recipients.previousCommenterIds).toEqual(['u-bavard']);
+    expect(recipients.truncatedBuckets).toEqual([]);
   });
 
   /**

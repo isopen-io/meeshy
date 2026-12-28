@@ -111,3 +111,23 @@ describe('PUT /:id', () => {
     await app.close();
   });
 });
+
+describe('la progression de l’envoi (#26478)', () => {
+  it.each([
+    ['GET', `/${ID}`, undefined],
+    ['PUT', `/${ID}`, { subject: 'Bonsoir' }],
+    ['POST', `/${ID}/preview`, undefined],
+    ['POST', '/', { name: 'Rentrée', subject: 'Bonjour', body: 'Corps', sourceLanguage: 'fr' }],
+  ] as const)('%s %s ne sert ni le jeton de l’envoi ni le compte en cours', async (method, url, payload) => {
+    const row = diffusion({ emailRunId: 'jeton-e', emailAttemptId: ADMIN, emailCursorId: ADMIN, inAppRunId: 'jeton-a', inAppCursorId: ADMIN });
+    const p = prisma(row);
+    Object.assign(p.adminBroadcast, { create: async () => row });
+    const app = await build(p);
+    const res = await app.inject({ method, url, ...(payload === undefined ? {} : { payload }) });
+
+    expect(res.statusCode).toBeLessThan(300);
+    expect(res.json().data).toMatchObject(url.endsWith('preview') ? { broadcast: { id: ID } } : { id: ID });
+    expect(res.body).not.toMatch(/RunId|AttemptId|CursorId|jeton/);
+    await app.close();
+  });
+});

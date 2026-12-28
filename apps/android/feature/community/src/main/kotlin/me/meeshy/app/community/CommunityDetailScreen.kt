@@ -68,6 +68,7 @@ import me.meeshy.sdk.model.CommunityHeaderMenuItem
 import me.meeshy.sdk.model.CommunityJoinRefusal
 import me.meeshy.sdk.model.CommunityLoadFailure
 import me.meeshy.sdk.model.CommunityDetailAction
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.ShareLinkDateFormat
 import me.meeshy.sdk.model.banner.EntityBannerSurface
 import me.meeshy.sdk.theme.DynamicColorGenerator
@@ -77,8 +78,12 @@ import me.meeshy.ui.component.FeedbackToastRequest
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.MeeshyEmptyState
 import me.meeshy.ui.component.MeeshySkeletonBox
+import me.meeshy.ui.component.avatar.ConversationPeekOverlay
 import me.meeshy.ui.component.banner.entityBanner
 import me.meeshy.ui.component.banner.entityBannerAvatarOverlap
+import me.meeshy.ui.component.conversationPeekSpoken
+import me.meeshy.ui.component.kernel.rememberKernelLinkKeep
+import me.meeshy.ui.component.rememberConversationPeekers
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -266,18 +271,19 @@ private fun LoadedDetail(
             }
         }
     }
-    DetailTopBar(access = access, navigation = navigation, communityId = community.id, onLeave = onLeave, onReport = onReport)
+    DetailTopBar(access = access, navigation = navigation, community = community, onLeave = onLeave, onReport = onReport)
 }
 
 @Composable
 private fun DetailTopBar(
     access: CommunityAccess,
     navigation: CommunityDetailNavigation,
-    communityId: String,
+    community: Community,
     onLeave: () -> Unit,
     onReport: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val keepLink = rememberKernelLinkKeep(remember(community) { KernelLinkMark.of(community) })
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -288,8 +294,8 @@ private fun DetailTopBar(
             Box {
                 CommunityRoundButton(MeeshyIcons.MoreHorizontal, stringResource(R.string.community_menu_more), { menuOpen = true })
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    access.headerMenu.forEach { item ->
-                        HeaderMenuEntry(item, navigation, communityId, onLeave, onReport, close = { menuOpen = false })
+                    access.headerMenu(canKeep = keepLink != null).forEach { item ->
+                        HeaderMenuEntry(item, navigation, community.id, keepLink, onLeave, onReport, close = { menuOpen = false })
                     }
                 }
             }
@@ -302,6 +308,7 @@ private fun HeaderMenuEntry(
     item: CommunityHeaderMenuItem,
     navigation: CommunityDetailNavigation,
     communityId: String,
+    keepLink: (() -> Unit)?,
     onLeave: () -> Unit,
     onReport: () -> Unit,
     close: () -> Unit,
@@ -318,6 +325,14 @@ private fun HeaderMenuEntry(
                 },
             )
         }
+        CommunityHeaderMenuItem.KEEP_IN_KERNEL -> DropdownMenuItem(
+            text = { Text(stringResource(me.meeshy.ui.R.string.viewer_keep_in_kernel)) },
+            leadingIcon = { Icon(MeeshyIcons.Lock, contentDescription = null) },
+            onClick = {
+                close()
+                keepLink?.invoke()
+            },
+        )
         CommunityHeaderMenuItem.LEAVE -> DropdownMenuItem(
             text = { Text(stringResource(R.string.community_detail_menu_leave), color = error) },
             leadingIcon = { Icon(MeeshyIcons.SignOut, contentDescription = null, tint = error) },
@@ -670,23 +685,31 @@ private fun androidx.compose.foundation.lazy.LazyListScope.channelsSection(
     }
 }
 
+/** L'empreinte du pictogramme d'un canal, sur laquelle se pose aussi 👀. */
+private val ChannelGlyph = 40.dp
+
 @Composable
 private fun ChannelRow(channel: CommunityChannelRow, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val tokens = MeeshyTheme.tokens
     val title = channel.title ?: stringResource(R.string.community_detail_channel_fallback_name)
+    val peekers = rememberConversationPeekers(channel.id)
+    val spoken = listOfNotNull(title, conversationPeekSpoken(peekers)).joinToString(", ")
     Row(
         modifier
             .fillMaxWidth()
             .pressableScale(onClick = onClick, pressedScale = 0.98f)
             .padding(horizontal = 16.dp, vertical = 10.dp)
-            .semantics(mergeDescendants = true) { contentDescription = title },
+            .semantics(mergeDescendants = true) { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(MeeshyPalette.Indigo500.copy(alpha = 0.1f)),
-            contentAlignment = Alignment.Center,
-        ) { Icon(MeeshyIcons.Tag, null, tint = MeeshyPalette.Indigo500, modifier = Modifier.size(20.dp)) }
+        Box {
+            Box(
+                Modifier.size(ChannelGlyph).clip(RoundedCornerShape(10.dp)).background(MeeshyPalette.Indigo500.copy(alpha = 0.1f)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(MeeshyIcons.Tag, null, tint = MeeshyPalette.Indigo500, modifier = Modifier.size(20.dp)) }
+            ConversationPeekOverlay(peeked = peekers.isNotEmpty(), footprint = ChannelGlyph)
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = tokens.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             channel.description?.let {

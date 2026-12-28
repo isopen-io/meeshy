@@ -40,7 +40,7 @@ import {
   withoutForwardSource,
 } from '@meeshy/shared/utils/forward-source-visibility';
 import { loadPrivacyPreferencesCached } from './privacy-cache.js';
-import { redactForwardedAttachmentUrlsIn } from './forwarded-attachment-urls.js';
+import { isForwardedCopy, redactForwardedAttachmentUrlsIn } from './forwarded-attachment-urls.js';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 
 const logger = enhancedLogger.child({ module: 'forward-source-visibility' });
@@ -66,6 +66,15 @@ export const withoutForwardSourceOrItsPath = <T extends object>(payload: T): T =
     ...stripped,
     attachments: redactForwardedAttachmentUrlsIn(stripped.attachments as never[]),
   } as T;
+};
+
+/**
+ * La charge a-t-elle quelque chose à taire : un nom, ou un fichier transféré ?
+ * L'envoi REST ne nomme aucune source ; seul le chemin du fichier la dit.
+ */
+export const revealsForwardSource = (payload: object): boolean => {
+  const { attachments } = payload as { attachments?: unknown };
+  return carriesForwardSource(payload) || (Array.isArray(attachments) && attachments.some(isForwardedCopy));
 };
 
 /** Répond « ce lecteur-ci a-t-il droit à la source transférée par celui-là ? ». */
@@ -185,8 +194,8 @@ const NOTHING_HIDDEN = { forwardSourceHiddenRooms: [] as string[], forwardSource
 /**
  * Résout le payload à diffuser aux PAIRS d'un message qui porte une source de
  * transfert, avec les salons/lecteurs à en priver. Un seul appelant
- * (`MessageHandler.broadcastNewMessage`) ; extrait pour garder ce fichier
- * seul propriétaire de la réciprocité des sources de transfert.
+ * (`resolvePeerBroadcastSplit`, commun aux chemins socket et REST) ; extrait
+ * pour garder ce fichier seul propriétaire de la réciprocité.
  *
  * `sharedParticipants === undefined` ⇒ la requête participants qui charge les
  * lecteurs est TOMBÉE — pas « aucun lecteur ». La confondre avec `[]` revient
@@ -206,7 +215,7 @@ export async function resolveForwardSourceBroadcastPayload<T extends object>(
 ): Promise<ForwardSourceBroadcastPayload<T>> {
   const { senderUserId, sharedParticipants, broadcastPayload, userRoom } = params;
 
-  if (!carriesForwardSource(broadcastPayload)) {
+  if (!revealsForwardSource(broadcastPayload)) {
     return { peerPayload: broadcastPayload, ...NOTHING_HIDDEN };
   }
 

@@ -15,7 +15,7 @@ export type WindowPoint = { readonly x: number; readonly y: number };
 export type WindowSize = { readonly width: number; readonly height: number };
 
 /** D'où l'écran part, ou vers quoi il se contracte : la capsule, ou la bulle là où elle flotte (`null` : pas mesurée). */
-export type WindowFrom = { readonly kind: 'capsule' } | { readonly kind: 'bubble'; readonly center: WindowPoint; readonly size: WindowSize } | { readonly kind: 'none' };
+export type WindowFrom = { readonly kind: 'capsule' } | { readonly kind: 'bubble'; readonly center: WindowPoint; readonly size: WindowSize } | { readonly kind: 'banner'; readonly clip: string } | { readonly kind: 'none' };
 
 export function callWindow({ reducedMotion, capsuleLive }: { readonly reducedMotion: boolean; readonly capsuleLive: boolean }): CallWindowMotion {
   if (reducedMotion) return { scale: 1, pivotX: 0.5, pivotY: 0.5 };

@@ -6,6 +6,7 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { resolveConversationId } from '../../utils/conversation-id-cache';
 import { invalidateParticipantLookup } from '../../utils/participant-lookup-cache';
 import { emitConversationMemberCountEvent } from '../../socketio/emitConversationMemberCount';
+import { withPlatformTitles } from '../../socketio/withPlatformTitles';
 import { endConversationMembership } from '../../socketio/endConversationMembership';
 import { sendSuccess, sendBadRequest, sendForbidden, sendNotFound, sendInternalError } from '../../utils/response';
 import { memberRoleCasings, MemberRole } from '@meeshy/shared/types/role-types';
@@ -194,13 +195,13 @@ export function registerParticipantRemovalRoute(
           // sur l'écran de LISTE, dont les lecteurs ont quitté la room de
           // conversation. La room reste en tête de chaîne, donc le retiré —
           // encore dedans jusqu'à l'éviction ci-dessous — garde son signal.
-          const remaining = await prisma.participant.findMany({
+          const remaining = await withPlatformTitles(prisma, await prisma.participant.findMany({
             where: { conversationId, isActive: true },
-            // `role` et `user.role` en plus : les deux titres qui ouvrent
+            // `role`, puis le rôle de plateforme : les deux titres qui ouvrent
             // l'effectif ENTIER (`canViewExactMemberCount`), que le fanout doit
             // connaître PAR DESTINATAIRE.
-            select: { id: true, userId: true, role: true, user: { select: { role: true } } }
-          });
+            select: { id: true, userId: true, role: true }
+          }));
           // Le retiré ferme la chaîne. Le commentaire ci-dessus disait « la
           // room reste en tête, donc le retiré garde son signal » : vrai du
           // seul appareil qui a le FIL ouvert. Les autres sont sur l'écran de

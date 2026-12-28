@@ -267,6 +267,16 @@ lecteur qui montre les pièces ou le lieu affiche `caption`, jamais `text`.
   étrangère (une URL, une fenêtre en direct) n'est jamais recopiée.
 - `refusals[]` : ce que l'encodeur refuse d'écrire, dont des pièces ou un lieu sans texte de repli.
 
+### La protection d'une pièce (`protection`, #26446)
+
+Un pointeur porte ce que l'auteur impose à la pièce : `{ effectFlags, isBlurred, isViewOnce, maxViewOnceCount? }`. L'émetteur
+l'écrit TOUJOURS, même pour dire « rien ». Absente, à null ou hors contrat, elle est INCONNUE : la pièce se lit et s'affiche
+(#9223), mais ne se garde pas, ne s'enregistre pas et ne se partage pas. Un lecteur antérieur ignore la clé.
+
+`attachment-protection.vectors.json` fixe la règle de lecture : `unions[]` donne, pour une protection scellée (`null` :
+absente) et une ligne servie, la protection effective. Chaque restriction dite d'un côté OU de l'autre s'applique, le serveur
+ne relève jamais le nombre d'ouvertures de l'auteur, et `known` dit si l'auteur a parlé.
+
 Rejeu : `packages/shared/__tests__/e2ee-content-pieces.test.ts` (TS) et
 `packages/MeeshySDK/Tests/MeeshySDKTests/E2EE/E2EEPiecesVectorTests.swift` (iOS), `:core:e2ee`
 `E2eePiecesVectorsTest` (Android).

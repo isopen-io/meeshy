@@ -36,7 +36,7 @@ import { hasPerReaderEphemeralDeadline } from '@meeshy/shared/utils/ephemeral-co
 import {
   isEphemeralServableToReader,
   type EphemeralReaderResolution,
-} from '../../../routes/conversations/ephemeralReaderDeadlines';
+} from '../ephemeralReaderDeadlines';
 import { protectedPreview } from '../../notifications/notification-preview';
 import type { PersonalHistoryHiding } from '../../personalHistoryFilter';
 

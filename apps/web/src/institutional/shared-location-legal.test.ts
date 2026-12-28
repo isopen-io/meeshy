@@ -26,7 +26,7 @@ describe('la dernière position partagée dans les CGU', () => {
   });
 
   test('la version des CGU avance avec le texte', () => {
-    expect(PAGE_TERMS.mention).toBe('Dernière mise à jour : 23 décembre 2026');
-    expect(CURRENT_TERMS_VERSION).toBe('2026-12-23');
+    expect(PAGE_TERMS.mention).toBe('Dernière mise à jour : 24 décembre 2026');
+    expect(CURRENT_TERMS_VERSION).toBe('2026-12-24');
   });
 });

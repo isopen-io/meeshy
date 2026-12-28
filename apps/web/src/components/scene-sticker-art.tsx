@@ -35,12 +35,15 @@ export function SceneStickerArt({
   const fail = () => setFailed(true);
   const label = nameOf(renditions);
   switch (head.kind) {
-    case 'ref':
+    case 'ref': {
+      /* L'attente n'est pas l'échec (#26350) : le glyphe de la queue ne tient pas la place d'un dessin qui se lit. */
+      const pending = tail[0] === undefined || tail[0].kind === 'glyph' ? <span aria-hidden="true" data-scene-sticker="pending" style={{ ...squareOf(size), display: 'inline-block' }} /> : rest;
       return (
-        <Suspense fallback={rest}>
-          <StickerRefView reference={head.ref} side={size} alt={label} fallback={rest} />
+        <Suspense fallback={pending}>
+          <StickerRefView reference={head.ref} side={size} alt={label} fallback={rest} pending={pending} />
         </Suspense>
       );
+    }
     case 'catalogue':
       return <CatalogueArt asset={head.asset} size={size} label={label} onFail={fail} />;
     case 'mee':

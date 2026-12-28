@@ -43,7 +43,7 @@ import '@/styles/call-captions.css';
  * d'appel ne fait que les garder montés : la sortie vit ici, hors de son chunk.
  *
  * Le nom de chaque personne porte SA couleur (`call-speaker-color.ts`), la
- * même que le liseré de sa vignette dans la grille ; ma ligne se dit « Moi ».
+ * même que le portrait de sa vignette dans la grille ; ma ligne se dit « Moi ».
  * L'original part tout de suite, étiqueté de sa langue (« EN ») quand elle est
  * hors du Prisme du lecteur, avec trois points tant qu'une traduction est
  * attendue (`TRANSLATION_WAIT_MS`) ; la traduction le remplace sur place, et

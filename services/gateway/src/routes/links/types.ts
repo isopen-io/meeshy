@@ -4,43 +4,60 @@ import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { messageAttachmentSchema, sharedPlaceResponseSchema } from '@meeshy/shared/types/api-schemas';
 
 /**
- * `allowedCountries` — ACCEPTÉ VIDE, REFUSÉ NON VIDE (#4354, suite de #4167).
+ * `allowedCountries` — codes ISO 3166-1 alpha-2, appliqués par la loi
+ * d'admission (#19503, suite de #4167/#4354).
  *
- * #4167 a retiré ce champ de la loi d'admission : le filtrer exigerait une base
- * GeoIP que la passerelle n'embarque pas, et **un contrôle décoratif est pire
- * qu'une absence, parce qu'on compte dessus**. La décision était prise côté
- * admission et n'avait pas atteint la porte de création : l'API l'acceptait
- * encore et l'interface l'affichait comme appliqué. Quelqu'un pouvait cocher
- * « limiter aux pays suivants », le voir confirmé, et partager le lien en
- * croyant qu'il était géo-restreint.
+ * #4167/#4354 refusaient toute liste non vide faute de base GeoIP : un
+ * contrôle décoratif est pire qu'une absence. La base GeoIP locale est en
+ * place (#9609) et `admitLinkEntry` la lit sur l'IP attestée, en refusant
+ * (fail-closed) quand elle ne rend aucun pays — le champ redevient donc une
+ * vraie loi, pas une promesse.
  *
- * ## Pourquoi refuser le NON VIDE plutôt que le champ
- *
- * Mesuré sur l'intégration le 2026-08-31 : **dix liens sur dix portent le
- * champ, aucun ne porte de valeur.** Les clients publiés l'envoient donc, à
- * vide, à chaque création. Un 400 sur la simple PRÉSENCE casserait toute
- * création de lien jusqu'à leur mise à jour.
- *
- * Le refus se déclenche exactement là où l'utilisateur serait trompé — quand il
- * DEMANDE une restriction. Un tableau vide ne demande rien : il est accepté, et
- * ignoré comme il l'a toujours été.
- *
- * Le retrait muet a été écarté : il laisserait croire que l'écriture a réussi,
- * ce qui est précisément le défaut qu'on ferme.
+ * Normalisation à l'écriture : majuscules, déduplication en gardant l'ordre
+ * de première occurrence, borne de taille. Une liste vide ne demande rien et
+ * reste acceptée, comme avant (les clients publiés l'envoient à chaque
+ * création).
  */
-const CHAMP_PAYS_INERTE = z
-  .array(z.string())
-  .max(0, "allowedCountries n'est plus appliqué (#4167) : un filtre par pays exigerait une base GeoIP que la passerelle n'embarque pas. Retirez le champ, ou laissez-le vide.")
+const normalizeCountryCodes = (codes: readonly string[]): string[] => {
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const code of codes) {
+    const upper = code.toUpperCase();
+    if (!seen.has(upper)) {
+      seen.add(upper);
+      normalized.push(upper);
+    }
+  }
+  return normalized;
+};
+
+const allowedCountriesSchema = z
+  .array(z.string().regex(/^[A-Za-z]{2}$/, 'allowedCountries attend des codes ISO 3166-1 alpha-2'))
+  .max(250, 'allowedCountries dépasse le nombre de codes ISO 3166-1 alpha-2')
+  .transform(normalizeCountryCodes)
   .optional();
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ZOD VALIDATION SCHEMAS
 // ═══════════════════════════════════════════════════════════════════════════
 
+/**
+ * Bien au-dessus de ce que les écrans laissent écrire (100 et 500 sur le web) :
+ * un ancien client n'est jamais refusé pour un texte réel.
+ */
+export const LINK_NAME_MAX_LENGTH = 500;
+export const LINK_DESCRIPTION_MAX_LENGTH = 5_000;
+
+/** La borne de `POST /conversations` (`packages/shared/utils/validation-conversation.ts`) : deux portes de création, une règle. */
+export const NEW_CONVERSATION_MAX_MEMBERS = 250;
+
+const linkName = z.string().max(LINK_NAME_MAX_LENGTH);
+const linkDescription = z.string().max(LINK_DESCRIPTION_MAX_LENGTH);
+
 export const createLinkSchema = z.object({
   conversationId: z.string().optional(),
-  name: z.string().optional(),
-  description: z.string().optional(),
+  name: linkName.optional(),
+  description: linkDescription.optional(),
   maxUses: z.number().int().positive().optional(),
   maxConcurrentUsers: z.number().int().positive().optional(),
   maxUniqueSessions: z.number().int().positive().optional(),
@@ -53,19 +70,21 @@ export const createLinkSchema = z.object({
   requireNickname: z.boolean().optional(),
   requireEmail: z.boolean().optional(),
   requireBirthday: z.boolean().optional(),
-  allowedCountries: CHAMP_PAYS_INERTE,
+  allowedCountries: allowedCountriesSchema,
   allowedLanguages: z.array(z.string()).optional(),
   allowedIpRanges: z.array(z.string()).optional(),
   newConversation: z.object({
-    title: z.string().min(1, 'Le titre de la conversation est requis'),
-    description: z.string().optional(),
-    memberIds: z.array(z.string().regex(OBJECT_ID_REGEX)).optional()
+    title: linkName.min(1, 'Le titre de la conversation est requis'),
+    description: linkDescription.optional(),
+    memberIds: z.array(z.string().regex(OBJECT_ID_REGEX))
+      .max(NEW_CONVERSATION_MAX_MEMBERS, { message: 'Au maximum 250 participants à la création — utiliser l\'ajout incrémental au-delà' })
+      .optional()
   }).optional()
 });
 
 export const updateLinkSchema = z.object({
-  name: z.string().optional(),
-  description: z.string().optional(),
+  name: linkName.optional(),
+  description: linkDescription.optional(),
   maxUses: z.number().int().positive().nullable().optional(),
   maxConcurrentUsers: z.number().int().positive().nullable().optional(),
   maxUniqueSessions: z.number().int().positive().nullable().optional(),
@@ -79,7 +98,7 @@ export const updateLinkSchema = z.object({
   requireNickname: z.boolean().optional(),
   requireEmail: z.boolean().optional(),
   requireBirthday: z.boolean().optional(),
-  allowedCountries: CHAMP_PAYS_INERTE,
+  allowedCountries: allowedCountriesSchema,
   allowedLanguages: z.array(z.string()).optional(),
   allowedIpRanges: z.array(z.string()).optional(),
   resetUses: z.boolean().optional()
@@ -558,8 +577,8 @@ export const createLinkBodySchema = {
   description: 'Create share link request body',
   properties: {
     conversationId: { type: 'string', description: 'Existing conversation ID (optional if creating new conversation)' },
-    name: { type: 'string', description: 'Link display name' },
-    description: { type: 'string', description: 'Link description' },
+    name: { type: 'string', maxLength: LINK_NAME_MAX_LENGTH, description: 'Link display name' },
+    description: { type: 'string', maxLength: LINK_DESCRIPTION_MAX_LENGTH, description: 'Link description' },
     maxUses: { type: 'number', minimum: 1, description: 'Maximum uses allowed' },
     maxConcurrentUsers: { type: 'number', minimum: 1, description: 'Maximum concurrent users' },
     maxUniqueSessions: { type: 'number', minimum: 1, description: 'Maximum unique sessions' },
@@ -581,16 +600,16 @@ export const createLinkBodySchema = {
     requireNickname: { type: 'boolean', default: true },
     requireEmail: { type: 'boolean', default: false },
     requireBirthday: { type: 'boolean', default: false },
-    allowedCountries: { type: 'array', items: { type: 'string' } },
+    allowedCountries: { type: 'array', maxItems: 250, items: { type: 'string', pattern: '^[A-Za-z]{2}$' } },
     allowedLanguages: { type: 'array', items: { type: 'string' } },
     allowedIpRanges: { type: 'array', items: { type: 'string' } },
     newConversation: {
       type: 'object',
       description: 'Create new conversation with this link',
       properties: {
-        title: { type: 'string', minLength: 1, description: 'Conversation title (required)' },
-        description: { type: 'string', description: 'Conversation description' },
-        memberIds: { type: 'array', items: { type: 'string' }, description: 'Initial member user IDs' }
+        title: { type: 'string', minLength: 1, maxLength: LINK_NAME_MAX_LENGTH, description: 'Conversation title (required)' },
+        description: { type: 'string', maxLength: LINK_DESCRIPTION_MAX_LENGTH, description: 'Conversation description' },
+        memberIds: { type: 'array', maxItems: NEW_CONVERSATION_MAX_MEMBERS, items: { type: 'string' }, description: 'Initial member user IDs' }
       },
       required: ['title']
     }
@@ -601,8 +620,8 @@ export const updateLinkBodySchema = {
   type: 'object',
   description: 'Update share link request body (all fields optional)',
   properties: {
-    name: { type: 'string' },
-    description: { type: 'string' },
+    name: { type: 'string', maxLength: LINK_NAME_MAX_LENGTH },
+    description: { type: 'string', maxLength: LINK_DESCRIPTION_MAX_LENGTH },
     maxUses: { type: 'number', nullable: true, minimum: 1 },
     maxConcurrentUsers: { type: 'number', nullable: true, minimum: 1 },
     maxUniqueSessions: { type: 'number', nullable: true, minimum: 1 },
@@ -616,7 +635,7 @@ export const updateLinkBodySchema = {
     requireNickname: { type: 'boolean' },
     requireEmail: { type: 'boolean' },
     requireBirthday: { type: 'boolean' },
-    allowedCountries: { type: 'array', items: { type: 'string' } },
+    allowedCountries: { type: 'array', maxItems: 250, items: { type: 'string', pattern: '^[A-Za-z]{2}$' } },
     allowedLanguages: { type: 'array', items: { type: 'string' } },
     allowedIpRanges: { type: 'array', items: { type: 'string' } },
     resetUses: { type: 'boolean', description: 'true puts the use counter (currentUses) back to 0 — link creator or conversation moderators only (#19283)' }

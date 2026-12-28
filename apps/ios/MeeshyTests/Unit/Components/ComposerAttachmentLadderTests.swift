@@ -239,7 +239,10 @@ final class ComposerAttachmentLadderTests: XCTestCase {
         XCTAssertEqual(ComposerDrawerSelection().kernelVerdict, .unknown)
         var open = ComposerDrawerSelection()
         open.kernelVerdict = .served
+        open.mediaLibraryVerdict = .served
         XCTAssertEqual(ComposerDrawerSelection.stickers(keeping: open).kernelVerdict, .served)
+        XCTAssertEqual(ComposerDrawerSelection.stickers(keeping: open).mediaLibraryVerdict, .served)
+        XCTAssertEqual(ComposerDrawerSelection.emojis(keeping: open).mediaLibraryVerdict, .served)
     }
 
     /// Un seul onglet Meeshy : plus de jumeau « Fichiers ».
@@ -249,6 +252,18 @@ final class ComposerAttachmentLadderTests: XCTestCase {
                        String(localized: "composer.drawer.tab.myKernel", defaultValue: "Kernel", bundle: .main))
         XCTAssertEqual(ComposerDrawerTab.meeshy.label,
                        String(localized: "about.app_name", defaultValue: "Meeshy", bundle: .main))
+    }
+
+    /// #26175 — le titre du Kernel et son onglet disent « Kernel », sans « My », dans chacune des sept langues.
+    func test_kernelTitleAndTab_sayKernel_inTheSevenLanguages() throws {
+        for code in ["fr", "en", "de", "es", "it", "pt-BR", "ar"] {
+            let path = try XCTUnwrap(Bundle.main.path(forResource: code, ofType: "lproj"), "\(code).lproj absent du bundle")
+            let catalog = try XCTUnwrap(Bundle(path: path))
+            for key in ["kernel.title", "composer.drawer.tab.myKernel"] {
+                XCTAssertEqual(catalog.localizedString(forKey: key, value: "absent", table: nil), "Kernel", "\(key) en \(code)")
+            }
+        }
+        XCTAssertEqual(ComposerDrawerTab.kernel.label, "Kernel", "l'onglet lit bien cette valeur")
     }
 
     // MARK: - Les onglets sont des puces du kit

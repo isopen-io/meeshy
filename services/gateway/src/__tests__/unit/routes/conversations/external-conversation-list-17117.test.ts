@@ -11,6 +11,7 @@
  */
 import { describe, it, expect, jest } from '@jest/globals';
 import { EXTERNAL_CONVERSATIONS_CAPABILITY } from '@meeshy/shared/types/external-conversation';
+import { servingRowRelations } from '../../../helpers/row-relations-double';
 
 const ALICE = '507f1f77bcf86cd799439a01';
 const BOB = '507f1f77bcf86cd799439a02';
@@ -40,7 +41,7 @@ jest.mock('../../../../services/MessageReadStatusService', () => ({
 }));
 
 import { registerConversationListRoute } from '../../../../routes/conversations/core-list';
-import { matchesNegation } from '../../../helpers/mongo-where';
+import { findManyIn, matchesNegation, type MongoDocument } from '../../../helpers/mongo-where';
 
 type Row = Record<string, unknown>;
 type Where = Record<string, unknown>;
@@ -95,7 +96,7 @@ const prismaFor = () => ({
     findFirst: jest.fn(async () => null),
     count: jest.fn(async (args: { where?: Where }) => WORLD.filter((row) => matches(row, args.where)).length),
   },
-  participant: { findMany: jest.fn(async () => []), findFirst: jest.fn(async () => null), count: jest.fn(async () => 0), groupBy: jest.fn(async () => []) },
+  participant: { findMany: jest.fn(findManyIn(WORLD.flatMap((row) => row.participants as MongoDocument[])).findMany), findFirst: jest.fn(async () => null), count: jest.fn(async () => 0), groupBy: jest.fn(async () => []) },
   conversationReadCursor: { findMany: jest.fn(async () => []) },
   message: { findFirst: jest.fn(async () => null), findMany: jest.fn(async () => []), count: jest.fn(async () => 0) },
   user: { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ birthDate: null })) },
@@ -114,7 +115,7 @@ const list = async (headers: Record<string, string>) => {
     get: (path: string, _options: unknown, handler: Handler) => { routes.set(path, handler); },
     socketIOHandler: { getManager: () => null },
   };
-  registerConversationListRoute(fastify as never, prismaFor() as never, jest.fn() as never);
+  registerConversationListRoute(fastify as never, servingRowRelations(prismaFor()) as never, jest.fn() as never);
   const sent: Record<string, string> = {};
   const reply = {
     statusCode: 200,

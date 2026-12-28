@@ -2,7 +2,7 @@
 <resources>
     <string name="poll_compose_title">Nouveau sondage</string>
     <string name="poll_compose_question">Question</string>
-    <string name="poll_compose_question_placeholder">Posez votre question</string>
+    <string name="poll_compose_question_placeholder">Pose ta question</string>
     <string name="poll_compose_options">Options</string>
     <string name="poll_compose_option">Option %1$d</string>
     <string name="poll_compose_add_option">Ajouter une option</string>
@@ -24,7 +24,7 @@
     <string name="poll_option_summary">%1$s : %2$d %% (%3$d)</string>
     <string name="poll_option_mine">Votre choix</string>
     <string name="poll_vote_failed">Votre vote n’a pas été pris en compte</string>
-    <string name="poll_vote_offline">Hors ligne : votre vote n’est pas parti</string>
+    <string name="poll_vote_offline">Hors ligne : ton vote n’est pas parti</string>
     <string name="poll_vote_closed">Ce sondage est clos</string>
     <string name="poll_card_view_results">Voir les résultats</string>
     <string name="poll_results_title">Résultats du sondage</string>

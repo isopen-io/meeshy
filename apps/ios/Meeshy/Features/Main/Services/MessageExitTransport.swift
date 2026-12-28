@@ -25,7 +25,7 @@ enum MessageExitTransport {
     /// si l'image n'est pas lisible.
     @discardableResult
     static func copySticker(_ message: Message, to pasteboard: UIPasteboard = .general) async -> Bool {
-        guard message.exitOffer.offers(.copy), let source = StickerClipboard.source(of: message) else { return false }
+        guard message.exitOffer.offers(.copy), !message.exitOffer.holdsUnknownProtection, let source = StickerClipboard.source(of: message) else { return false }
         let image: UIImage?
         switch source {
         case .emoji(let glyph):
@@ -59,7 +59,18 @@ enum MessageExitTransport {
     /// Ce que la bulle affiche, dans TOUS les modes de lecture : la Rivière le
     /// lit aussi, pour que « Copier » copie ce qu'elle montre.
     static func displayedText(_ message: Message, in viewModel: ConversationViewModel) -> String {
-        BubbleContent.displayedText(
+        displayedVersion(message, in: viewModel).text
+    }
+
+    /// La langue de ce texte et son origine, pour la voix de lecture (#26430).
+    static func spokenVersion(_ message: Message, in viewModel: ConversationViewModel) -> SpokenVersion {
+        SpokenVersion(language: displayedVersion(message, in: viewModel).language, originalLanguage: message.originalLanguage)
+    }
+
+    /// Ce que la bulle affiche et la langue où il se lit : les réponses suggérées donnent au modèle le texte
+    /// que l'écran a servi, jamais une autre descente du Prisme (#22908).
+    static func displayedVersion(_ message: Message, in viewModel: ConversationViewModel) -> (text: String, language: String) {
+        BubbleContent.displayedVersion(
             of: message,
             translations: UnencryptedMessageGate.translations(of: message, in: viewModel),
             preferredTranslation: UnencryptedMessageGate.preferredTranslation(of: message, in: viewModel),
@@ -79,7 +90,7 @@ enum MessageExitTransport {
                   guard let attachmentId else { return true }
                   return candidate.id == attachmentId && !MessagePieceTarget.isProtected(candidate, in: message)
               }) else { return nil }
-        return pieceRequest(for: attachment)
+        return pieceRequest(for: attachment).from(message.senderName, at: message.createdAt)
     }
 
     /// Enregistre la pièce que le menu désigne par le coordinateur de l'hôte,
@@ -193,7 +204,7 @@ enum MessageExitTransport {
 
     /// La requête qui résout le fichier d'une pièce transmise — enregistrer et
     /// partager la composent de la même façon.
-    private static func pieceRequest(for attachment: MessageAttachment) -> MediaSaveRequest {
+    static func pieceRequest(for attachment: MessageAttachment) -> MediaSaveRequest {
         MediaSaveRequest(
             kind: attachment.kind,
             origin: .transmitted,

@@ -93,7 +93,11 @@ function lensTables() {
     },
     lensPackAsset: {
       createMany: jest.fn(async ({ data }: any) => {
-        data.forEach((row: Row) => assets.push({ ...row, id: nextId() }));
+        // `@@unique([packId, src])` : MongoDB garde les lignes d'avant le doublon, puis lève.
+        data.forEach((row: Row) => {
+          if (assets.some((kept) => kept.packId === row.packId && kept.src === row.src)) throw unique();
+          assets.push({ ...row, id: nextId() });
+        });
         return { count: data.length };
       }),
       findMany: jest.fn(async ({ where, select }: any) => assets.filter((row) => matches(row, where)).map((row) => pick(row, select))),
@@ -195,6 +199,37 @@ describe('proposer une lens (#11271)', () => {
     const h = await harness();
     await submit(h, { document: lensDocument(), assets: assetsOf(ALL_ASSETS) });
     expect((await submit(h, { document: lensDocument(), assets: assetsOf(ALL_ASSETS) }, BOB)).statusCode).toBe(409);
+  });
+});
+
+describe('une lens proposée porte tous ses fichiers, ou n’existe pas (#26475)', () => {
+  const proposal = { document: lensDocument(), assets: assetsOf(ALL_ASSETS) };
+
+  it('si ses fichiers ne s’écrivent pas, rien ne reste en attente, et la même proposition se renvoie', async () => {
+    const h = await harness();
+    h.tables.lensPackAsset.createMany.mockRejectedValueOnce(new Error('base indisponible'));
+
+    expect((await submit(h, proposal)).statusCode).toBe(500);
+    expect([h.tables.packs, h.tables.assets]).toEqual([[], []]);
+
+    expect((await submit(h, proposal)).statusCode).toBe(201);
+    expect(h.tables.packs).toHaveLength(1);
+    expect(h.tables.assets).toHaveLength(ALL_ASSETS.length);
+  });
+
+  it('deux fichiers aux octets identiques n’en font qu’un, et le document les nomme tous les deux', async () => {
+    const h = await harness();
+    const [, second, third] = ALL_ASSETS as [string, string, string];
+    const twins = { ...proposal.assets, [third]: proposal.assets[second]! };
+
+    expect((await submit(h, { ...proposal, assets: twins })).statusCode).toBe(201);
+
+    const [row] = h.tables.packs;
+    const kept = h.tables.assets.map((asset) => asset.src);
+    expect(kept).toHaveLength(2);
+    expect([...(row!.assetSrcs as string[])].sort()).toEqual([...kept].sort());
+    const named = (row!.documentJson as string).match(/[0-9a-f]{16}\.png/g) ?? [];
+    expect(new Set(named)).toEqual(new Set(kept));
   });
 });
 

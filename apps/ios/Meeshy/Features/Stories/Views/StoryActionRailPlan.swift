@@ -30,7 +30,6 @@ nonisolated struct StoryActionRailPlan: Equatable {
     let showsViews: Bool
     let showsSound: Bool
     let showsComments: Bool
-    let showsTranslations: Bool
     /// « Imager » au rail (#16332) : la baguette fait de la story une carte
     /// image, pour tout lecteur — comme l'entrée « Imager » du menu « … ».
     /// Une story encore dans la file n'a rien à rendre.
@@ -45,12 +44,11 @@ nonisolated struct StoryActionRailPlan: Equatable {
         isPublicStory: Bool,
         hasAudibleSound: Bool,
         commentCount: Int,
-        hasTranslatableContent: Bool,
         isRepublishable: Bool = true,
         isPending: Bool = false
     ) -> StoryActionRailPlan {
         guard !isPending else { return StoryActionRailPlan(showsReact: false, showsReply: false, showsForward: false, showsRepost: false,
-            showsViews: false, showsSound: hasAudibleSound, showsComments: false, showsTranslations: false) }
+            showsViews: false, showsSound: hasAudibleSound, showsComments: false) }
         return StoryActionRailPlan(
             showsReact: !isOwnStory,
             showsReply: !isOwnStory && canReply,
@@ -66,10 +64,6 @@ nonisolated struct StoryActionRailPlan: Equatable {
             showsViews: isOwnStory,
             showsSound: hasAudibleSound,
             showsComments: commentCount > 0,
-            // Les traductions ne sont PAS réservées aux lecteurs: l'auteur explore les langues de sa propre story
-            // comme il choisit déjà sa langue d'export. Le Prisme est un outil
-            // de lecture, pas une permission.
-            showsTranslations: hasTranslatableContent,
             showsImager: true,
             showsBookmark: true
         )

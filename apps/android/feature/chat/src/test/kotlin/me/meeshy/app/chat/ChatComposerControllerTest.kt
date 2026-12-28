@@ -32,8 +32,11 @@ import me.meeshy.sdk.mention.MentionSearch
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.MessageSticker
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaRef
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaSource
 import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.model.ParticipantPermissions
+import me.meeshy.sdk.model.ConversationClearance
 import me.meeshy.sdk.model.ConversationDraft
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffectFlags
@@ -43,6 +46,7 @@ import me.meeshy.sdk.reaction.InMemoryRecentEmojiStore
 import me.meeshy.sdk.session.InMemoryAnonymousSessionStore
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
+import me.meeshy.sdk.translation.ComposeLanguagePrompt
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -74,12 +78,13 @@ class ChatComposerControllerTest {
         drafts: Map<String, ConversationDraft> = emptyMap(),
         identifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
         endToEnd: EndToEndThreadAccess = EndToEndThreadAccess.None,
+        clearance: ConversationClearance = ConversationClearance.CLEAR,
     ): Rig {
         val flow = MutableStateFlow(initial)
         val messages = MutableStateFlow(loaded)
         val repo = mockk<MessageRepository>(relaxed = true)
         coEvery { repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
-        coEvery { repo.editOptimistic(any(), any()) } returns true
+        coEvery { repo.editOptimistic(any(), any(), any()) } returns true
         val session = mockk<SessionRepository>()
         every { session.currentUser } returns MutableStateFlow(user)
         val socket = mockk<MessageSocketManager>()
@@ -112,6 +117,7 @@ class ChatComposerControllerTest {
             recentEmojis = recents,
             languageIdentifier = identifier,
             endToEnd = endToEnd,
+            clearance = { clearance },
         )
         return Rig(controller, flow, messages, repo, socket, workManager, draftStore, uploads, holder, recents)
     }
@@ -134,18 +140,50 @@ class ChatComposerControllerTest {
     }
 
     @Test
-    fun `a send stamps the language the identifier recognised with enough confidence`() = runTest {
-        val r = rig(identifier = LanguageIdentifying { LanguageIdentification("en", 0.9) })
+    fun `another language recognised holds the send and asks, nothing leaves`() = runTest {
+        val r = rig(identifier = LanguageIdentifying { LanguageIdentification("en", 0.99) })
         r.controller.onDraftChange("Hello there my dear friend")
 
         r.controller.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "Hello there my dear friend", "en", me, null, origin = any()) }
+        assertThat(r.state.languageQuestion).isEqualTo(ComposeLanguagePrompt("en", "fr", ComposeLanguagePrompt.Wording.MESSAGE))
+        assertThat(r.text.text).isEqualTo("Hello there my dear friend")
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
     }
 
     @Test
-    fun `a doubtful identification falls back to the sender language`() = runTest {
+    fun `the answer sends in the chosen language, once, and the pill comes back`() = runTest {
+        val r = rig(identifier = LanguageIdentifying { LanguageIdentification("en", 0.99) })
+        r.controller.onDraftChange("Hello there my dear friend")
+        r.controller.send()
+        advanceUntilIdle()
+
+        r.controller.answerLanguageQuestion("en")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "Hello there my dear friend", "en", me, null, origin = any()) }
+        assertThat(r.state.languageQuestion).isNull()
+        assertThat(r.state.composerLanguageCode).isEqualTo("fr")
+    }
+
+    @Test
+    fun `closing the question sends nothing and keeps the text`() = runTest {
+        val r = rig(identifier = LanguageIdentifying { LanguageIdentification("en", 0.99) })
+        r.controller.onDraftChange("Hello there my dear friend")
+        r.controller.send()
+        advanceUntilIdle()
+
+        r.controller.dismissLanguageQuestion()
+        advanceUntilIdle()
+
+        assertThat(r.state.languageQuestion).isNull()
+        assertThat(r.text.text).isEqualTo("Hello there my dear friend")
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
+    }
+
+    @Test
+    fun `a doubtful identification asks nothing and sends in the interface language`() = runTest {
         val r = rig(identifier = LanguageIdentifying { LanguageIdentification("en", 0.4) })
         r.controller.onDraftChange("Hello there my dear friend")
 
@@ -383,28 +421,30 @@ class ChatComposerControllerTest {
     }
 
     @Test
-    fun `leaving an edit empties the field and gives back the default pill`() = runTest {
+    fun `an edit speaks the language of the message, and leaving it gives back the pill of the draft`() = runTest {
         val r = rig(loaded = listOf(ownRecent("m1", "typo")))
+        r.controller.onComposerLanguagePicked("de")
 
         r.controller.startEdit("m1")
-        r.controller.onDraftChange("Il gatto è sul tavolo perché non vuole più mangiare")
+        r.controller.onComposerLanguagePicked("it")
         assertThat(r.state.composerLanguageCode).isEqualTo("it")
         r.controller.cancelEdit()
 
         assertThat(r.text.text).isEmpty()
-        assertThat(r.state.composerLanguageCode).isEqualTo("fr")
+        assertThat(r.state.composerLanguageCode).isEqualTo("de")
     }
 
     @Test
-    fun `applying an edit gives back the pill of the restored draft`() = runTest {
+    fun `applying an edit declares its language and gives back the pill of the draft`() = runTest {
         val r = rig(loaded = listOf(ownRecent("m1", "typo")))
 
         r.controller.startEdit("m1")
-        r.controller.onDraftChange("Il gatto è sul tavolo perché non vuole più mangiare")
+        r.controller.onDraftChange("Il gatto")
+        r.controller.onComposerLanguagePicked("it")
         r.controller.send()
         advanceUntilIdle()
 
-        assertThat(r.text.text).isEmpty()
+        coVerify(exactly = 1) { r.repo.editOptimistic("m1", "Il gatto", "it") }
         assertThat(r.state.composerLanguageCode).isEqualTo("fr")
     }
 
@@ -691,6 +731,64 @@ class ChatComposerControllerTest {
 
         coVerify(exactly = 0) { r.uploads.enqueue(any(), any(), any(), provenance = any()) }
         verify(exactly = 0) { r.workManager.enqueue(any<androidx.work.OneTimeWorkRequest>()) }
+    }
+
+    // --- GIF par référence (#22993) --------------------------------------------------------------
+
+    private val gif = ProviderMediaRef.fromSource(ProviderMediaSource("klipy", "gif", "chat-roux", "Chat roux", 480, 350))!!
+
+    @Test
+    fun `#22993 a GIF leaves at once by its reference, with no file, the armed reply and protection with it`() = runTest {
+        val armed = MessageEffects(flags = MessageEffectFlags.BLURRED)
+        val r = rig(initial = ChatUiState(conversationId = "c1", replyingToMessageId = "r1", pendingEffects = armed))
+
+        assertThat(r.controller.sendStickerReference(gif)).isTrue()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            r.repo.sendOptimistic(
+                conversationId = "c1", content = "", originalLanguage = "fr", sender = me, replyToId = "r1",
+                storyReplyToId = any(), forwardedFromId = any(), forwardedFromConversationId = any(), effects = armed,
+                messageType = "sticker", attachmentUploadCmids = emptyList(), attachments = emptyList(),
+                location = any(), forwardedAttachmentIds = any(), sticker = MessageSticker.of(gif), origin = any(),
+            )
+        }
+        coVerify(exactly = 0) { r.uploads.enqueue(any(), any(), any(), provenance = any()) }
+        assertThat(r.state.replyingToMessageId).isNull()
+        assertThat(r.state.pendingEffects).isEqualTo(MessageEffects())
+        verify(exactly = 1) { r.workManager.enqueue(any<androidx.work.OneTimeWorkRequest>()) }
+    }
+
+    @Test
+    fun `#22993 an end-to-end conversation sends no GIF`() = runTest {
+        val r = rig(initial = ChatUiState(conversationId = "c1", encryptionMode = "e2ee", replyingToMessageId = "r1"))
+
+        assertThat(r.controller.sendStickerReference(gif)).isFalse()
+        advanceUntilIdle()
+
+        verify(exactly = 0) { r.workManager.enqueue(any<androidx.work.OneTimeWorkRequest>()) }
+        assertThat(r.state.replyingToMessageId).isEqualTo("r1")
+    }
+
+    @Test
+    fun `#22993 a conversation whose mode is unknown, or learned end-to-end, sends no GIF and asks nothing`() = runTest {
+        listOf(ConversationClearance.UNKNOWN, ConversationClearance.END_TO_END).forEach { clearance ->
+            val r = rig(initial = ChatUiState(conversationId = "c1", replyingToMessageId = "r1"), clearance = clearance)
+
+            assertThat(r.controller.sendStickerReference(gif)).isFalse()
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) {
+                r.repo.sendOptimistic(
+                    conversationId = any(), content = any(), originalLanguage = any(), sender = any(), replyToId = any(),
+                    storyReplyToId = any(), forwardedFromId = any(), forwardedFromConversationId = any(), effects = any(),
+                    messageType = any(), attachmentUploadCmids = any(), attachments = any(),
+                    location = any(), forwardedAttachmentIds = any(), sticker = any(), origin = any(),
+                )
+            }
+            verify(exactly = 0) { r.workManager.enqueue(any<androidx.work.OneTimeWorkRequest>()) }
+            assertThat(r.state.replyingToMessageId).isEqualTo("r1")
+        }
     }
 
     // --- shared place (#13316) -----------------------------------------------------------------

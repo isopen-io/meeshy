@@ -107,9 +107,12 @@ struct EndToEndSendSealer {
     /// Un sticker scellé (#23431) y met sa référence et, pour un pack,
     /// l'empreinte du manifeste cité ; le texte est alors son repli. Des pièces
     /// ou un lieu y mettent aussi ce qu'un lecteur antérieur affiche à leur place.
+    /// Chaque pièce y dit sa protection, « rien » compris (#26446) : ce site est le
+    /// seul par où un pointeur part, envoi, renvoi et pointeur gardé confondus.
     func content(of outgoing: OutgoingMessage, context: SendAttemptContext) -> E2EEContent {
         let place = outgoing.location.flatMap(E2EESealedPlace.init)
         let written = outgoing.text.isEmpty ? nil : outgoing.text
+        let protection = E2EEAttachmentProtection(context.intent)
         let notice = (outgoing.attachments.sealed ?? []).isEmpty ? nil : String(
             localized: "conversation.e2ee.attachmentFallback",
             defaultValue: "Pièce jointe chiffrée : ouvrez-la dans l’application Meeshy à jour.", bundle: .main
@@ -119,7 +122,7 @@ struct EndToEndSendSealer {
             conversationId: conversationId, clientMessageId: context.clientMessageId.rawValue, sentAt: context.startedAt,
             sticker: outgoing.sticker?.ref, stickerRevision: outgoing.stickerRevision,
             storyReplyTo: outgoing.relation.storyReplyToId,
-            attachments: outgoing.attachments.sealed, location: place,
+            attachments: outgoing.attachments.sealed?.map { $0.carrying(protection) }, location: place,
             fallbackText: [written, notice, place?.fallbackText].compactMap { $0 }.joined(separator: "\n")
         )
     }
@@ -134,15 +137,17 @@ struct EndToEndSendSealer {
         await endToEnd.remember(content(of: outgoing, context: context), from: senderUserId, as: [context.clientMessageId.rawValue])
     }
 
+    private static func relation(of draft: OptimisticMediaDraft) -> MessageRelation {
+        if let story = draft.storyReplyToId { return .storyReply(to: StoryID(story), reference: nil) }
+        return draft.replyToId.map { .reply(to: MessageID($0), citing: nil) } ?? .none
+    }
+
     /// La légende (ou le texte, ou le lieu) d'une bulle POSÉE avant que ses
     /// pièces ne soient scellées : l'envoi réécrira ce clair avec ses pointeurs.
     func keep(_ draft: OptimisticMediaDraft) async -> Bool {
         let outgoing = OutgoingMessage(
             conversationId: ConversationID(conversationId), content: draft.content,
-            relation: .legacy(
-                replyToId: draft.replyToId, storyReplyToId: draft.storyReplyToId, storyReference: nil,
-                forwardedFromId: nil, forwardedFromConversationId: nil, attachmentReplyTo: nil
-            ),
+            relation: Self.relation(of: draft),
             attachments: .none, protection: draft.protection, originalLanguage: draft.originalLanguage, location: draft.location
         )
         return await keep(outgoing, context: SendAttemptContext(

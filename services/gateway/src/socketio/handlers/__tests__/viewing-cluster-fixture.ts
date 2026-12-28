@@ -42,7 +42,7 @@ import { ROOMS } from '@meeshy/shared/types/socketio-events';
  * REFUSE la socket qui n'a pas pu la rejoindre — et un harnais qui l'omettrait
  * rendrait toute socket innommable, donc absente de chaque instantané.
  */
-export type Emission = { room: string; except: readonly string[]; event: string; data: unknown };
+export type Emission = { room: string | readonly string[]; except: readonly string[]; event: string; data: unknown };
 
 export type ClusterSocket = {
   id: string;
@@ -56,6 +56,7 @@ export type ClusterSocket = {
    */
   data: Record<string, unknown>;
   emit(event: string, data: unknown): void;
+  join(room: string): Promise<void>;
   leave(room: string): Promise<void>;
 };
 
@@ -74,7 +75,7 @@ export function makeViewingCluster() {
   const node = () => {
     const emissions: Emission[] = [];
     const io = {
-      to: (room: string) => ({
+      to: (room: string | string[]) => ({
         except: (except: string[]) => ({
           emit: (event: string, data: unknown) => emissions.push({ room, except, event, data }),
         }),
@@ -105,6 +106,9 @@ export function makeViewingCluster() {
       ]),
       data: {},
       emit: (event: string, data: unknown) => direct.push({ event, data }),
+      join: async (room: string) => {
+        socket.rooms.add(room);
+      },
       // `leave` MANQUAIT au double (#16654) : la room est une autorisation mise
       // en cache, et un double qui ne sait pas la quitter ne peut attester
       // aucune expiration. Socket.IO retire de `rooms` — le double aussi.

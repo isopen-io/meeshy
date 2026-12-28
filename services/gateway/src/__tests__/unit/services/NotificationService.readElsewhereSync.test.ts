@@ -73,7 +73,7 @@ describe('NotificationService — une lecture faite ailleurs remet l’icône à
     unreadBanners = [];
     prisma = new PrismaClient();
     service = new NotificationService(prisma);
-    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as never, new Map());
+    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as never);
     sendToUser = jest.fn<any>().mockResolvedValue([{ success: true, tokenId: 't' }]);
     service.setPushNotificationService({ sendToUser } as never);
 

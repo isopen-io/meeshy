@@ -7,6 +7,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.yield
 import me.meeshy.sdk.media.MediaLoss
+import me.meeshy.sdk.media.MediaRefusal
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -36,6 +37,7 @@ class OutboxSendLifecycleTest {
     @Test
     fun `retryAll leaves a definitively lost media alone since a replay would fail identically`() = withOwnedOutbox { outbox, db ->
         db.outboxDao().upsert(send("lost", OutboxState.EXHAUSTED, lastError = MediaLoss.REASON))
+        db.outboxDao().upsert(send("refused", OutboxState.EXHAUSTED, lastError = MediaRefusal.REASON))
 
         assertThat(outbox.retryAll()).isEmpty()
         assertThat(outbox.stateOf("lost")).isEqualTo(OutboxState.EXHAUSTED)
@@ -103,6 +105,23 @@ class OutboxSendLifecycleTest {
 
         assertThat(outbox.row("failed")).isNull()
         assertThat(outbox.row("flying")).isNotNull()
+    }
+
+    @Test
+    fun `removing a failed bubble takes its failed uploads with it at once and names them, a shared one stays (#26580)`() = withOwnedOutbox { outbox, db ->
+        val dropped = mutableListOf<String>()
+        db.outboxDao().upsert(upload("kernel", OutboxState.EXHAUSTED))
+        db.outboxDao().upsert(upload("flying", OutboxState.INFLIGHT))
+        db.outboxDao().upsert(upload("shared", OutboxState.EXHAUSTED))
+        db.outboxDao().upsert(send("m1", OutboxState.EXHAUSTED, dependsOn = OutboxDependencyKey.encode(setOf("kernel", "flying", "shared"))))
+        db.outboxDao().upsert(send("m2", OutboxState.EXHAUSTED, dependsOn = OutboxDependencyKey.encode(setOf("shared"))))
+
+        outbox.clearSendMessageRow("m1") { dropped += it }
+
+        assertThat(dropped).containsExactly("kernel", "flying")
+        assertThat(outbox.row("kernel")).isNull()
+        assertThat(outbox.row("flying")).isNull()
+        assertThat(outbox.row("shared")).isNotNull()
     }
 
     @Test

@@ -212,6 +212,15 @@ export async function normalizeConversationId(
 }
 
 /**
+ * La forme canonique d'un identifiant DÉJÀ connu, sans lecture : un ObjectId, ou
+ * un `identifier` que ce processus a résolu. Sinon `undefined`. Pour un verbe
+ * qui défait un état tenu : ce qu'on tient a forcément été résolu (#26256).
+ */
+export function knownConversationId(conversationId: string): string | undefined {
+  return isValidObjectId(conversationId) ? conversationId.toLowerCase() : conversationIdCache.get(conversationId);
+}
+
+/**
  * Construit le nom d'affichage pour un participant
  */
 export function buildParticipantDisplayName(

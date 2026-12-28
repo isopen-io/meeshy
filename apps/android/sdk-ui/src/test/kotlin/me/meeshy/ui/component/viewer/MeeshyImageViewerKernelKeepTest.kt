@@ -22,7 +22,8 @@ import org.robolectric.annotation.Config
 /**
  * Relecture de la PR #24615 (#24445) : le plein écran d'une photo porte « Ajouter au Kernel » dans son menu ⋯, juste
  * après Enregistrer, comme iOS (`KernelKeepMenuEntry`) ; le toucher remet la page à la garde et referme la visionneuse,
- * sous laquelle la feuille se présente. Une page retenue (vue unique, flou) n'a pas de menu, donc pas de verbe.
+ * sous laquelle la feuille se présente. Une page retenue (vue unique, flou) n'a pas de menu, donc pas de verbe ; une photo
+ * chiffrée ouverte ici n'a que lui (#24618).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp-xhdpi")
@@ -42,7 +43,7 @@ class MeeshyImageViewerKernelKeepTest {
 
     private val beach = KernelKeepRequest("https://cdn.meeshy.me/beach.jpg", KernelKeepSource.CONVERSATION, mimeType = "image/jpeg")
 
-    private fun show(keep: KernelKeeping, exportable: List<Boolean> = emptyList()) {
+    private fun show(keep: KernelKeeping, exportable: List<Boolean> = emptyList(), keepable: List<Boolean> = exportable) {
         compose.setContent {
             CompositionLocalProvider(LocalKernelKeep provides keep) {
                 MeeshyImageViewer(
@@ -50,6 +51,8 @@ class MeeshyImageViewerKernelKeepTest {
                     initialIndex = 0,
                     onDismiss = { closed++ },
                     exportable = exportable,
+                    keepable = keepable,
+                    onImageSaved = {},
                     actions = WatchOnlyViewerActions { page -> beach.takeIf { page == 0 } },
                 )
             }
@@ -95,5 +98,19 @@ class MeeshyImageViewerKernelKeepTest {
 
         compose.onNodeWithContentDescription("More").assertDoesNotExist()
         compose.onNodeWithText("Add to Kernel").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a page that may be kept but not leave offers the Kernel alone, never Save nor Share`() {
+        val keep = RecordingKeep(available = true)
+        show(keep, exportable = listOf(false), keepable = listOf(true))
+
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Save").assertDoesNotExist()
+        compose.onNodeWithText("Share").assertDoesNotExist()
+        compose.onNodeWithText("Add to Kernel").performClick()
+        compose.waitForIdle()
+
+        assertThat(keep.kept).containsExactly(beach)
     }
 }

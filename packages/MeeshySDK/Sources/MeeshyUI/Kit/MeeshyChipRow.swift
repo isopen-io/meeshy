@@ -51,7 +51,7 @@ public struct MeeshyChipRow<ID: Hashable & Sendable, ChipLabel: View>: View {
         size: MeeshyChipRowSize = .regular,
         inset: CGFloat = 0,
         revealsSelection: Bool = true,
-        haptic: MeeshyChipRowHaptic = .light,
+        haptic: MeeshyChipRowHaptic = .none,
         chipLabel: @escaping (MeeshyChip<ID>, Color) -> ChipLabel,
         onChange: @escaping (Set<ID>, ID) -> Void,
         onAction: ((ID) -> Void)? = nil
@@ -209,7 +209,7 @@ public extension MeeshyChipRow where ChipLabel == MeeshyChipTitleLabel {
         size: MeeshyChipRowSize = .regular,
         inset: CGFloat = 0,
         revealsSelection: Bool = true,
-        haptic: MeeshyChipRowHaptic = .light,
+        haptic: MeeshyChipRowHaptic = .none,
         onChange: @escaping (Set<ID>, ID) -> Void,
         onAction: ((ID) -> Void)? = nil
     ) {

@@ -11,6 +11,7 @@ import type { PrismaClient, Message } from '@meeshy/shared/prisma/client';
 // ── Module-level mocks ─────────────────────────────────────────────────────
 
 jest.mock('../../../../utils/logger-enhanced', () => ({
+  ...(jest.requireActual('../../../../utils/logger-enhanced') as object),
   enhancedLogger: {
     child: jest.fn(() => ({
       info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn(),
@@ -59,7 +60,7 @@ jest.mock('../../../../services/MentionService', () => ({
 
 const mockSealAtRest = jest.fn() as jest.Mock<any>;
 jest.mock('../../../../services/EncryptionService', () => ({
-  EncryptionService: jest.fn().mockImplementation(() => ({
+  getEncryptionService: jest.fn(async () => ({
     sealAtRest: (...a: any[]) => mockSealAtRest(...a),
     openAtRest: jest.fn(async () => { throw new Error('not opened in these tests'); }),
   })),

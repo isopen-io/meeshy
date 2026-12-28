@@ -18,6 +18,7 @@ from fastapi import FastAPI
 
 import api.audio_api as audio_api
 import api.tts_models_api as tts_models_api
+from fixtures.real_recording import REAL_RECORDING
 from service_token import service_client
 
 SENTINEL = "SENTINELLE-24996-SECRET"
@@ -56,7 +57,7 @@ def test_transcription_failure_serves_a_fixed_detail(tmp_path, monkeypatch, capl
     with caplog.at_level(logging.DEBUG):
         response = client.post(
             "/v1/audio/transcriptions",
-            files={"file": ("a.wav", b"RIFF", "audio/wav")},
+            files={"file": ("a.wav", REAL_RECORDING, "audio/wav")},
         )
 
     _assert_fixed_500(response, caplog, audio_api.TRANSCRIPTION_FAILED_DETAIL)
@@ -101,7 +102,7 @@ def test_voice_registration_failure_serves_a_fixed_detail(tmp_path, monkeypatch,
     with caplog.at_level(logging.DEBUG):
         response = client.post(
             "/v1/register-voice",
-            files={"audio": ("v.m4a", b"audio", "audio/mp4")},
+            files={"audio": ("v.m4a", REAL_RECORDING, "audio/mp4")},
             data={"user_id": "user_123"},
         )
 
@@ -113,7 +114,7 @@ def test_voice_registration_keeps_its_400_on_an_invalid_user_id(tmp_path, monkey
 
     response = client.post(
         "/v1/register-voice",
-        files={"audio": ("v.m4a", b"audio", "audio/mp4")},
+        files={"audio": ("v.m4a", REAL_RECORDING, "audio/mp4")},
         data={"user_id": "../etc"},
     )
 
@@ -127,7 +128,7 @@ def test_voice_message_pipeline_failure_serves_a_fixed_detail(tmp_path, monkeypa
     with caplog.at_level(logging.DEBUG):
         response = client.post(
             "/v1/voice-message",
-            files={"audio": ("m.m4a", b"audio", "audio/mp4")},
+            files={"audio": ("m.m4a", REAL_RECORDING, "audio/mp4")},
             data={"user_id": "user_123", "target_language": "fr"},
         )
 
@@ -142,7 +143,7 @@ def test_voice_message_without_target_translation_keeps_its_500_detail(tmp_path,
 
     response = client.post(
         "/v1/voice-message",
-        files={"audio": ("m.m4a", b"audio", "audio/mp4")},
+        files={"audio": ("m.m4a", REAL_RECORDING, "audio/mp4")},
         data={"user_id": "user_123", "target_language": "fr"},
     )
 

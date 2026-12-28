@@ -204,38 +204,4 @@ describe('CleanupExpiredTokens', () => {
       expect(args.where.OR[2]).toHaveProperty('AND');
     });
   });
-
-  // ─── setInterval() ──────────────────────────────────────────────────────
-
-  describe('setInterval()', () => {
-    it('throws when minutes < 1', () => {
-      const prisma = makePrisma();
-      const job = new CleanupExpiredTokens(prisma as any);
-
-      expect(() => job.setInterval(0)).toThrow('at least 1 minute');
-    });
-
-    it('changes the interval when job is not running', () => {
-      const prisma = makePrisma();
-      const job = new CleanupExpiredTokens(prisma as any);
-
-      expect(() => job.setInterval(30)).not.toThrow();
-    });
-
-    it('restarts the job with the new interval when already running', async () => {
-      const prisma = makePrisma();
-      const job = new CleanupExpiredTokens(prisma as any);
-
-      job.start();
-      await Promise.resolve();
-      const callsBeforeChange = prisma.spies.deleteMany.mock.calls.length;
-
-      // setInterval while running → stop + start at new interval
-      job.setInterval(30);
-      await Promise.resolve();
-      // The restart fires an immediate cleanup again
-      expect(prisma.spies.deleteMany.mock.calls.length).toBeGreaterThan(callsBeforeChange);
-      job.stop();
-    });
-  });
 });

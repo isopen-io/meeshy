@@ -86,7 +86,11 @@ public object ListMessageSearch {
     }
 
     public fun hitsOf(messages: List<ApiMessage>, readerPrism: List<String>): List<ListMessageHit> =
-        messages.mapNotNull { hitOf(it, readerPrism) }
+        hitsOf(messages) { readerPrism }
+
+    /** Chaque conversation a son réglage : la langue d'un résultat est celle de SA conversation (#26318). */
+    public fun hitsOf(messages: List<ApiMessage>, readerPrism: (conversationId: String) -> List<String>): List<ListMessageHit> =
+        messages.mapNotNull { hitOf(it, readerPrism(it.conversationId)) }
 
     public fun remoteTargets(conversations: List<ApiConversation>, max: Int = REMOTE_CONVERSATIONS): List<String> =
         conversations

@@ -92,7 +92,7 @@ public class MediaGroupUploader(
         val mime = OutgoingAttachmentRules.uploadMimeType(isAudioGroup, item.mimeType)
         if (mime == item.mimeType) return this
         return GroupUploadItem(
-            attachmentId, MediaUploadItem(item.source, item.fileName, mime, item.durationMs), thumbHash, transcription, capturedInApp,
+            attachmentId, MediaUploadItem(item.source, item.fileName, mime, item.durationMs, item.memoryOnly), thumbHash, transcription, capturedInApp,
         )
     }
 

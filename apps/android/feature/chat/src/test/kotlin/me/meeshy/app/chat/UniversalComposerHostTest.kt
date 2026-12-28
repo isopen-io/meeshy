@@ -2,6 +2,9 @@ package me.meeshy.app.chat
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -29,8 +32,8 @@ import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.ui.component.composer.ComposerStickerPick
-import me.meeshy.ui.component.composer.ComposerStickerSheet
-import me.meeshy.ui.component.composer.LocalComposerStickerSheet
+import me.meeshy.ui.component.composer.ComposerStickerPage
+import me.meeshy.ui.component.composer.LocalComposerStickerPage
 import me.meeshy.ui.component.composer.UniversalComposerSpec
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -70,10 +73,10 @@ class UniversalComposerHostTest {
         compose.setContent { MeeshyTheme(darkTheme = false) { UniversalComposerHost(spec, Modifier) } }
     }
 
-    private fun showWithStickers(spec: UniversalComposerSpec, sheet: ComposerStickerSheet) {
+    private fun showWithStickers(spec: UniversalComposerSpec, sheet: ComposerStickerPage) {
         compose.setContent {
             MeeshyTheme(darkTheme = false) {
-                CompositionLocalProvider(LocalComposerStickerSheet provides sheet) { UniversalComposerHost(spec, Modifier) }
+                CompositionLocalProvider(LocalComposerStickerPage provides sheet) { UniversalComposerHost(spec, Modifier) }
             }
         }
     }
@@ -82,24 +85,24 @@ class UniversalComposerHostTest {
 
     private fun tab(id: Int) = compose.onNode(hasContentDescription(string(id)) and isTab)
 
-    /** La feuille de stickers a UNE porte, à tout palier : l'onglet Stickers du panneau de (+) (#24429, #24434). */
+    /** Les stickers ont UNE place, à tout palier : l'onglet Stickers du panneau de (+) (#24429, #24434, #24440). */
     private fun openStickerTile() {
         compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
         compose.waitForIdle()
         tab(UiR.string.composer_drawer_tab_stickers).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText(string(UiR.string.composer_drawer_door_sticker)).performClick()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_door_sticker)).assertDoesNotExist()
     }
 
-    @Test fun `#14320 #14334 en commentaire, la tuile sticker ouvre la feuille, et le sticker choisi rejoint les pièces en image`() {
+    @Test fun `#14320 #14334 en commentaire, l'onglet montre les stickers sans bouton, et le sticker choisi rejoint les pièces en image`() {
         val attached = mutableListOf<String?>()
         val base = spec(ComposerConfiguration.COMMENT)
         var opened = 0
         val png = java.io.File.createTempFile("sticker", ".png")
         val pick = ComposerStickerPick(png, "image/png", MessageSticker(emoji = "🔥"), 512, 512)
-        showWithStickers(base.copy(onAttachFile = { file, _, mime -> attached += mime; file.delete() })) { onPick, _ ->
+        showWithStickers(base.copy(onAttachFile = { file, _, mime -> attached += mime; file.delete() })) { current, onPick ->
             opened += 1
-            androidx.compose.runtime.LaunchedEffect(Unit) { onPick(pick) }
+            androidx.compose.runtime.LaunchedEffect(current) { if (current) onPick(pick) }
         }
         compose.onNodeWithContentDescription(string(R.string.composer_attach_sticker)).assertDoesNotExist()
         openStickerTile()
@@ -123,7 +126,7 @@ class UniversalComposerHostTest {
         val png = java.io.File.createTempFile("sticker", ".png")
         val pick = ComposerStickerPick(png, "image/png", MessageSticker(templateId = "mee.mee-coucou", emoji = "👋"), 512, 512)
         val base = spec(ComposerConfiguration.COMMENT).copy(onAttachFile = { file, _, mime -> attached += mime; file.delete() }, onSendSticker = { sent += it })
-        showWithStickers(base) { onPick, _ -> androidx.compose.runtime.LaunchedEffect(Unit) { onPick(pick) } }
+        showWithStickers(base) { current, onPick -> androidx.compose.runtime.LaunchedEffect(current) { if (current) onPick(pick) } }
         openStickerTile()
         compose.waitUntil(timeoutMillis = 5_000) { sent.isNotEmpty() }
         assertThat(sent.single().sticker).isEqualTo(MessageSticker(templateId = "mee.mee-coucou", emoji = "👋"))
@@ -131,21 +134,20 @@ class UniversalComposerHostTest {
         png.delete()
     }
 
-    @Test fun `#24432 au-dela de la limite, le sticker qui part avec le commentaire ne part pas et sa feuille ne s'ouvre pas`() {
+    @Test fun `#24432 au-dela de la limite, le sticker qui part avec le commentaire ne part pas, et son image ne reste pas sur le disque`() {
         val sent = mutableListOf<ComposerStickerPick>()
-        var opened = 0
+        var chosen = 0
         val png = java.io.File.createTempFile("sticker", ".png")
         val pick = ComposerStickerPick(png, "image/png", MessageSticker(emoji = "🔥"), 512, 512)
         val base = spec(ComposerConfiguration.COMMENT, draft = "a".repeat(2_012)).copy(onSendSticker = { sent += it }, stickerCarriesDraft = true)
-        showWithStickers(base) { onPick, _ ->
-            opened += 1
-            androidx.compose.runtime.LaunchedEffect(Unit) { onPick(pick) }
+        showWithStickers(base) { current, onPick ->
+            androidx.compose.runtime.LaunchedEffect(current) { if (current) { chosen += 1; onPick(pick) } }
         }
         openStickerTile()
         compose.waitForIdle()
-        assertThat(opened).isEqualTo(0)
+        assertThat(chosen).isEqualTo(1)
         assertThat(sent).isEmpty()
-        png.delete()
+        assertThat(png.exists()).isFalse()
     }
 
     @Test fun `#14320 sans feuille de stickers fournie, aucun onglet Stickers dans le panneau`() {
@@ -228,12 +230,15 @@ class UniversalComposerHostTest {
             .map { it.label }
 
     @Test fun `#14384 #25394 en commentaire servi, la langue paraît dans le champ au focus, la caméra reste hors de lui, et (+) sait réduire`() {
-        show(spec(ComposerConfiguration.COMMENT).served())
-        compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertDoesNotExist()
+        var served by mutableStateOf(spec(ComposerConfiguration.COMMENT).served())
+        compose.setContent { MeeshyTheme(darkTheme = false) { UniversalComposerHost(served, Modifier) } }
         compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertIsDisplayed()
+        served = spec(ComposerConfiguration.COMMENT, draft = "Oui").served()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(string(me.meeshy.ui.R.string.composer_language)).assertDoesNotExist()
         compose.onNode(hasSetTextAction()).requestFocus()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(me.meeshy.ui.R.string.composer_language)).assertIsDisplayed()
         compose.onNode(hasContentDescription(string(R.string.composer_attach_camera)) and hasAnyAncestor(hasTestTag(COMPOSER_FIELD_TAG)))
             .assertDoesNotExist()
         assertThat(customActionLabels(string(R.string.chat_attach_open))).contains(string(R.string.composer_reduce))
@@ -243,7 +248,7 @@ class UniversalComposerHostTest {
         show(spec(ComposerConfiguration.COMMENT))
         compose.onNode(hasSetTextAction()).requestFocus()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(me.meeshy.ui.R.string.composer_language)).assertDoesNotExist()
         assertThat(customActionLabels(string(R.string.chat_attach_open))).doesNotContain(string(R.string.composer_reduce))
     }
 

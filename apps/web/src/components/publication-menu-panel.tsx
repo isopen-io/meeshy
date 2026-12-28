@@ -12,6 +12,7 @@ import { translateSceneExport } from '@/lib/i18n-scene-export-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { readingModeScopeOf } from '@/lib/reading-mode/scope';
 import { layerMotion } from '@/lib/view/dialog-exit';
+import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 import { href, navigate } from '@/routes/route-table';
 
 import { ContentRemovalSheet } from './content-removal-sheet';
@@ -61,6 +62,8 @@ export type PostMenuPanelProps = {
   readonly sceneExport?: PostMenuSceneExport | undefined;
   /** « Imager » (#16166, #16393) — la demande que l'atelier de carte reçoit ; `null` : rien ne s'image. */
   readonly imageRequest?: PublicationImageRequest | null;
+  /** « Ajouter au Kernel » (#26059) — `null` : cette passerelle ne garde pas de lien. */
+  readonly keep?: { readonly label: string; readonly run: () => void } | null;
   readonly menu: PostMenuHost;
   readonly onShare?: ((postId: string) => void) | undefined;
   readonly onGesture?: ((postId: string, kind: PostToggleKind) => void) | undefined;
@@ -97,6 +100,7 @@ export function PostMenuPanel(props: PostMenuPanelProps) {
     studioEditable,
     sceneExport,
     imageRequest = null,
+    keep = null,
     menu,
     onShare,
     onGesture,
@@ -136,6 +140,8 @@ export function PostMenuPanel(props: PostMenuPanelProps) {
           return { id, label: translate(language, 'feed.post.menu.open'), icon: <GlyphSvg glyph={LINKS_GLYPHS.export} size={16} />, run: () => navigate(href('post', { post: postId })) };
         case 'copyText':
           return { id, label: translate(language, 'feed.post.menu.copy_text'), icon: <GlyphSvg glyph={THREAD_MENU_GLYPHS.copy} size={16} />, run: () => menu.onCopyText(text ?? '') };
+        case 'translate':
+          return { id, label: translate(language, 'message.menu.translate'), icon: <Glyph name="translate" size={16} />, run: () => openTranslationSheet(postId) };
         case 'share':
           return { id, label: translate(language, 'feed.post.action.share'), icon: <GlyphSvg glyph={FEED_GLYPHS.paperPlaneTilt} size={16} />, run: () => onShare?.(postId) };
         case 'saveMedia':
@@ -149,6 +155,8 @@ export function PostMenuPanel(props: PostMenuPanelProps) {
             icon: <GlyphSvg glyph={bookmarked ? FEED_GLYPHS.bookmarkFill : FEED_GLYPHS.bookmark} size={16} />,
             run: () => onGesture?.(postId, 'bookmark'),
           };
+        case 'keep':
+          return { id, label: keep?.label ?? '', icon: <GlyphSvg glyph={THREAD_MENU_GLYPHS.lockSimple} size={16} />, run: () => keep?.run() };
         case 'views':
           return { id, label: translate(language, 'story.action.views'), icon: <Glyph name="eye" size={16} />, run: () => setViewing(true) };
         case 'pin':

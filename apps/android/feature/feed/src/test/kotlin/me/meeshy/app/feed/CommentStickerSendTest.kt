@@ -58,8 +58,8 @@ class CommentStickerSendTest {
         every { socket.commentReactionAdded } returns MutableSharedFlow()
         every { socket.commentReactionRemoved } returns MutableSharedFlow()
         every { socket.commentTranslationUpdated } returns MutableSharedFlow()
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(comments)
-        coEvery { repository.getCommentReplies("p1", any(), null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(comments)
+        coEvery { repository.replyPage("p1", any(), null, any()) } returns servedPage(emptyList())
         coEvery { repository.addComment(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
             NetworkResult.Success(ApiPostComment(id = "real", content = ""))
         return PostCommentsViewModel(

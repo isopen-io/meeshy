@@ -61,7 +61,6 @@ class MessageWindowLiveReceiptsTest {
 
     private fun MessageCollaboratorHarness.repository(api: MessageApi, receipts: LiveReceiptsContinuity) = MessageRepository(
         api,
-        mockk(relaxed = true),
         database,
         database.messageDao(),
         database.syncMetaDao(),

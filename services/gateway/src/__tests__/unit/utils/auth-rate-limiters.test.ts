@@ -32,8 +32,6 @@ import {
   createPhoneTransferRateLimiter,
   createPhoneTransferCodeRateLimiter,
   createPhoneTransferResendRateLimiter,
-  createStrictRateLimiter,
-  createBatchRateLimiter,
   RateLimiter,
 } from '../../../utils/rate-limiter';
 
@@ -76,7 +74,7 @@ describe('createLoginRateLimiter', () => {
     expect(createLoginRateLimiter()).toBeInstanceOf(RateLimiter);
   });
 
-  it('allows 5 attempts then blocks the 6th for the same IP+username prefix', async () => {
+  it('allows 5 attempts then blocks the 6th for the same IP+username', async () => {
     const mw = createLoginRateLimiter().middleware();
     const req = makeReq({ body: { username: 'bob' } } as any);
     await exhaust(mw, req, 5);
@@ -85,12 +83,42 @@ describe('createLoginRateLimiter', () => {
     expect(reply.statusCode).toBe(429);
   });
 
-  it('gives separate buckets for different username prefixes from the same IP', async () => {
+  it('gives separate buckets for different usernames from the same IP, even with a shared prefix', async () => {
     const mw = createLoginRateLimiter().middleware();
     await exhaust(mw, makeReq({ body: { username: 'bob' } } as any), 5);
+    const statuses = await Promise.all(['alice', 'bobby'].map(async (username) => {
+      const reply = makeReply();
+      await mw(makeReq({ body: { username } } as any), reply);
+      return reply.statusCode;
+    }));
+    expect(statuses).toEqual([200, 200]);
+  });
+
+  it('un numéro écrit autrement ne rend pas un seau neuf', async () => {
+    const mw = createLoginRateLimiter().middleware();
+    await exhaust(mw, makeReq({ body: { username: '0612345678' } } as any), 5);
+    const statuses = await Promise.all(['+33612345678', '06 12 34 56 78', '0033612345678', '(06)12345678'].map(async (username) => {
+      const reply = makeReply();
+      await mw(makeReq({ body: { username } } as any), reply);
+      return reply.statusCode;
+    }));
+    expect(statuses).toEqual([429, 429, 429, 429]);
+  });
+
+  it('une casse ou une espace de plus ne rend pas un seau neuf', async () => {
+    const mw = createLoginRateLimiter().middleware();
+    await exhaust(mw, makeReq({ body: { username: 'bob' } } as any), 5);
+    const statuses = await Promise.all(['BOB', 'bOb', '  bob'].map(async (username) => {
+      const reply = makeReply();
+      await mw(makeReq({ body: { username } } as any), reply);
+      return reply.statusCode;
+    }));
+    expect(statuses).toEqual([429, 429, 429]);
+  });
+
+  it('un identifiant qui n’est pas une chaîne ne fait pas tomber le limiteur', async () => {
     const reply = makeReply();
-    await mw(makeReq({ body: { username: 'alice' } } as any), reply);
-    expect(reply.statusCode).not.toBe(429);
+    await expect(createLoginRateLimiter().middleware()(makeReq({ body: { username: 42 } } as any), reply)).resolves.not.toThrow();
   });
 
   it('uses email as fallback identifier when username is absent', async () => {
@@ -448,46 +476,6 @@ describe('keyGenerator edge cases — missing IP falls back to unknown', () => {
     const reply = makeReply();
     await mw({ ip: IP, body: {} } as any, reply);
     expect(reply.statusCode).not.toBe(429);
-  });
-});
-
-describe('createStrictRateLimiter — anonymous fallback', () => {
-  beforeEach(() => jest.useFakeTimers());
-  afterEach(() => jest.useRealTimers());
-
-  it('uses anonymous key when request has no user', async () => {
-    const mw = createStrictRateLimiter().middleware();
-    const req1 = makeReq({ ip: '203.0.113.90' });
-    (req1 as any).user = undefined;
-    const req2 = makeReq({ ip: '203.0.113.91' });
-    (req2 as any).user = undefined;
-
-    // Two "anonymous" requests share the same bucket
-    await exhaust(mw, req1, 10);
-    const reply = makeReply();
-    await mw(req1, reply);
-    expect(reply.statusCode).toBe(429);
-
-    // A different IP without user also uses 'anonymous' — same bucket
-    const reply2 = makeReply();
-    await mw(req2, reply2);
-    expect(reply2.statusCode).toBe(429);
-  });
-});
-
-describe('createBatchRateLimiter — anonymous fallback', () => {
-  beforeEach(() => jest.useFakeTimers());
-  afterEach(() => jest.useRealTimers());
-
-  it('uses anonymous key when request has no user', async () => {
-    const mw = createBatchRateLimiter().middleware();
-    const req = makeReq({ ip: '203.0.113.95' });
-    (req as any).user = undefined;
-
-    await exhaust(mw, req, 5);
-    const reply = makeReply();
-    await mw(req, reply);
-    expect(reply.statusCode).toBe(429);
   });
 });
 

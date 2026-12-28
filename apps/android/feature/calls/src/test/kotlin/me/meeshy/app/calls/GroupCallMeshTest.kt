@@ -1,17 +1,20 @@
 package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.model.call.CallLinkState
 import me.meeshy.sdk.model.call.group.GroupCallArrival
 import me.meeshy.sdk.model.call.group.GroupCallDirectory
-import me.meeshy.sdk.model.call.group.GroupCallTitle
 import me.meeshy.sdk.model.call.group.GroupCallLinkState
+import me.meeshy.sdk.model.call.group.GroupCallTitle
 import org.junit.Test
 
 /**
@@ -88,6 +91,67 @@ class GroupCallMeshTest {
             assertThat(h.sent.map { it.to }).containsExactly("alice", "carol")
             assertThat(h.mesh.ui.value.roster.members.map { it.userId to it.isPrimary })
                 .containsExactly("bob" to true, "alice" to false, "carol" to false)
+            h.mesh.teardown()
+        }
+
+    private fun Harness.negotiatedGroup(scope: CoroutineScope) {
+        bind(scope, isOutgoing = true)
+        mesh.claimsArrival("alice")
+        mesh.claimsArrival("bob")
+        signal("answer", from = "bob")
+        opened.single().callbacks.onState(GroupMeshPeerState.Connected)
+    }
+
+    @Test
+    fun `a member that returns holding its connection keeps its link`() = runTest(UnconfinedTestDispatcher()) {
+        var now = 0L
+        val h = Harness(clock = { now })
+        h.negotiatedGroup(this)
+        now = 60_000L
+
+        assertThat(h.mesh.claimsArrival("bob", keptConnection = true)).isTrue()
+        advanceTimeBy(30_000)
+        runCurrent()
+
+        assertThat(h.opened).hasSize(1)
+        assertThat(h.opened.single().closed).isFalse()
+        h.mesh.teardown()
+    }
+
+    @Test
+    fun `a member that declares nothing, or whose link is dead, is offered anew`() = runTest(UnconfinedTestDispatcher()) {
+        var now = 0L
+        val h = Harness(clock = { now })
+        h.negotiatedGroup(this)
+        now = 60_000L
+        h.mesh.claimsArrival("bob")
+        assertThat(h.opened).hasSize(2)
+
+        h.signal("answer", from = "bob")
+        now = 120_000L
+        h.opened.last().callbacks.onState(GroupMeshPeerState.Failed)
+        h.mesh.claimsArrival("bob", keptConnection = true)
+
+        assertThat(h.opened).hasSize(3)
+        h.mesh.teardown()
+    }
+
+    @Test
+    fun `a kept member whose media does not come back is offered after the ICE restart budget`() =
+        runTest(UnconfinedTestDispatcher()) {
+            var now = 0L
+            val h = Harness(clock = { now })
+            h.negotiatedGroup(this)
+            h.opened.single().callbacks.onState(GroupMeshPeerState.Connecting)
+            now = 60_000L
+
+            h.mesh.claimsArrival("bob", keptConnection = true)
+            assertThat(h.opened).hasSize(1)
+            advanceTimeBy(10_100)
+            runCurrent()
+
+            assertThat(h.opened).hasSize(2)
+            assertThat(h.mesh.linkStates).containsExactly(CallLinkState.NEW)
             h.mesh.teardown()
         }
 

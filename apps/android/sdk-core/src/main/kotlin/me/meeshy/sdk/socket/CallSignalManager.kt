@@ -289,8 +289,21 @@ class CallSignalManager internal constructor(
      * carries the callee's per-user ICE servers, sparing a racing
      * `call:request-ice-servers` round-trip that the not-yet-joined room rejects.
      * No ACK within [JOIN_ACK_TIMEOUT_MS] yields [CallJoinResult.Failure].
+     *
+     * [mediaConnectionKept] (#19792) is set by the SOCKET-RETURN rejoin alone, when this device still holds its media
+     * connection: the peer then leaves it to the ICE restart instead of rebuilding. Additive: an older gateway
+     * drops the key (non-strict schema), an older peer ignores it (#9223).
+     *
+     * [takeOver] (#26715) is set by a join born of a gesture on an ongoing call (« Join » from the list or the
+     * thread): only then does the gateway move the call away from another device of this account. Never set by
+     * the ring, a pickup, a socket return or the launch resume. Additive too: an older gateway drops it.
      */
-    suspend fun emitJoinAwaitingAck(callId: String): CallJoinResult = joinAwaitingAck(callId, JOIN_ACK_TIMEOUT_MS)
+    suspend fun emitJoinAwaitingAck(
+        callId: String,
+        mediaConnectionKept: Boolean = false,
+        takeOver: Boolean = false,
+    ): CallJoinResult =
+        joinAwaitingAck(callId, JOIN_ACK_TIMEOUT_MS, mediaConnectionKept = mediaConnectionKept, takeOver = takeOver)
 
     /**
      * Le `call:join` de la SONNERIE (iOS `emitCallJoinWithAckDetailed`, 6 s) : accusé plus patient que
@@ -303,9 +316,19 @@ class CallSignalManager internal constructor(
     suspend fun emitRingJoinAwaitingAck(callId: String): CallJoinResult =
         joinAwaitingAck(callId, RING_JOIN_ACK_TIMEOUT_MS, onRing = true)
 
-    private suspend fun joinAwaitingAck(callId: String, ackTimeoutMs: Long, onRing: Boolean = false): CallJoinResult {
+    private suspend fun joinAwaitingAck(
+        callId: String,
+        ackTimeoutMs: Long,
+        onRing: Boolean = false,
+        mediaConnectionKept: Boolean = false,
+        takeOver: Boolean = false,
+    ): CallJoinResult {
         if (!awaitSocketConnected()) return CallJoinResult.Failure(SOCKET_OFFLINE)
-        val payload = JSONObject().put("callId", callId).apply { if (onRing) put("onRing", true) }
+        val payload = JSONObject().put("callId", callId).apply {
+            if (onRing) put("onRing", true)
+            if (mediaConnectionKept) put("mediaConnectionKept", true)
+            if (takeOver) put("takeOver", true)
+        }
         val raw = withTimeoutOrNull(ackTimeoutMs) {
             suspendCancellableCoroutine { continuation ->
                 socketManager.emit(SocketEventNames.CALL_JOIN, payload) { args ->

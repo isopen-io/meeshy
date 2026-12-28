@@ -1,7 +1,7 @@
 /**
  * Un Prisma en mémoire, juste assez pour `KernelVaultService` : égalité,
- * `null`, `isSet`, `lt`/`lte`/`gt`, `in`, `NOT`, `AND`/`OR`, `increment`,
- * `groupBy` par une colonne.
+ * `null`, `isSet`, `lt`/`lte`/`gt`, `in`, `startsWith`, `NOT`, `AND`/`OR`, `increment`,
+ * `count`, `groupBy` par une colonne, `aggregate` (nombre et sommes), un tableau par égalité entière.
  *
  * Fidèle à Prisma sur MongoDB (#22267) : un champ optionnel que `create` ne
  * nomme pas n'est PAS écrit (il est absent, pas `null`), et `{ champ: null }`
@@ -46,7 +46,8 @@ export function matches(row: Row, where: Row | undefined): boolean {
         case 'gt': return cmp(value, arg) > 0;
         case 'gte': return cmp(value, arg) >= 0;
         case 'in': return (arg as any[]).includes(value);
-        case 'equals': return cmp(value, arg) === 0;
+        case 'startsWith': return String(value).startsWith(arg as string);
+        case 'equals': return Array.isArray(arg) ? JSON.stringify(value) === JSON.stringify(arg) : cmp(value, arg) === 0;
         default: throw new Error(`op ${op}`);
       }
     });
@@ -73,7 +74,7 @@ function table(defaults: Row = {}, unique: string[][] = []) {
   const api = {
     rows,
     async findUnique({ where, select }: any) { const r = rows.find((x) => matches(x, where)); return r ? pick(r, select) : null; },
-    async findFirst({ where, select }: any) { const r = rows.find((x) => matches(x, where)); return r ? pick(r, select) : null; },
+    async findFirst(args: any): Promise<Row | null> { return (await api.findMany({ ...args, take: 1 }))[0] ?? null; },
     async findMany({ where, orderBy, take, select }: any = {}) {
       let out = rows.filter((x) => matches(x, where));
       if (orderBy) {
@@ -83,6 +84,7 @@ function table(defaults: Row = {}, unique: string[][] = []) {
       if (take) out = out.slice(0, take);
       return out.map((r) => pick(r, select));
     },
+    async count({ where }: any = {}) { return rows.filter((x) => matches(x, where)).length; },
     async create({ data }: any) {
       for (const keys of [...unique, ...('id' in data ? [['id']] : [])]) {
         if (rows.some((r) => keys.every((k) => r[k] === data[k]))) throw new Error('Unique constraint');
@@ -90,6 +92,10 @@ function table(defaults: Row = {}, unique: string[][] = []) {
       const row = { id: objectId(), createdAt: new Date(), updatedAt: new Date(), ...defaults, ...data };
       rows.push(row);
       return { ...row };
+    },
+    async createMany({ data }: any) {
+      for (const one of data) await api.create({ data: one });
+      return { count: data.length };
     },
     async update({ where, data }: any) {
       const r = rows.find((x) => matches(x, where));
@@ -118,6 +124,11 @@ function table(defaults: Row = {}, unique: string[][] = []) {
       rows.filter((x) => matches(x, where)).forEach((r) => groups.set(r[by[0]], (groups.get(r[by[0]]) ?? 0) + 1));
       return [...groups.entries()].map(([k, n]) => ({ [by[0]]: k, _count: { _all: n } }));
     },
+    async aggregate({ where, _sum }: any) {
+      const hit = rows.filter((x) => matches(x, where));
+      const sum = (column: string) => (hit.length ? hit.reduce((total, row) => total + row[column], 0) : null);
+      return { _count: { _all: hit.length }, _sum: Object.fromEntries(Object.keys(_sum).map((column) => [column, sum(column)])) };
+    },
   };
   return api;
 }
@@ -130,10 +141,18 @@ export function fakeKernelPrisma({ categoryKeyIndex = true } = {}) {
     kernelAttemptLedger: table({ consecutiveFailures: 0 }, [['vaultId']]),
     kernelDestroyToken: table({}),
     kernelSession: table({ openedCategories: [] }),
+    kernelErasureNotice: table({ tries: 0 }),
+    kernelRefusedFile: table({ tries: 1 }),
   };
+  const uniques: Record<string, string[][]> = { KernelItem: [['vaultId', 'clientItemId']], KernelCategoryKey: categoryKeyIndex ? [['vaultId', 'category']] : [] };
   let queue: Promise<unknown> = Promise.resolve();
   const client = {
     ...tables,
+    /** Seule commande brute du Kernel : lire les index d'une collection. */
+    async $runCommandRaw({ listIndexes }: Record<string, unknown>): Promise<unknown> {
+      const firstBatch = (uniques[String(listIndexes)] ?? []).map((fields) => ({ key: Object.fromEntries(fields.map((field) => [field, 1])), unique: true }));
+      return { cursor: { firstBatch }, ok: 1 };
+    },
     async $transaction<T>(run: (tx: typeof tables) => Promise<T>): Promise<T> {
       const turn = queue.then(() => run(tables));
       queue = turn.catch(() => undefined);

@@ -1,5 +1,7 @@
+import SwiftUI
 import XCTest
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// #23886 — l'entrée « Partager ma position en direct » : où elle est offerte, ce qu'elle démarre, et ce que l'auteur
@@ -166,6 +168,77 @@ final class LiveLocationShareOfferTests: XCTestCase {
         XCTAssertTrue(durations.allSatisfy { (1...480).contains($0) }, "\(durations)")
     }
 
+    /// #26177 — la demande du porteur : 8 min, 15 min, 30 min, 1 h, 4 h, 8 h.
+    func test_durations_areTheSixAskedFor() {
+        XCTAssertEqual(LiveLocationShareOffer.durations, [8, 15, 30, 60, 240, 480])
+    }
+
+    /// Les six puces sont entières et touchables sur le plus petit écran, au texte normal comme au plus grand, et se
+    /// lisent dans l'ordre.
+    func test_row_theSixDurations_areWholeAndTouchable_onASmallScreen_atEveryTextSize() throws {
+        for (name, size) in [("normal", DynamicTypeSize.large), ("ax5", .accessibility5)] {
+            let screen = RenderedScreen(LiveLocationShareOfferRow(accentColor: "6366F1") { _ in }.dynamicTypeSize(size),
+                                        size: CGSize(width: 320, height: 700))
+            let frames = try [8, 15, 30, 60, 240, 480].map {
+                try XCTUnwrap(screen.frame(of: "location.live.duration.\($0)"), "\($0) min, \(name)")
+            }
+            for frame in frames {
+                XCTAssertGreaterThanOrEqual(frame.minX, 0, name)
+                XCTAssertLessThanOrEqual(frame.maxX, 320, name)
+                XCTAssertGreaterThanOrEqual(min(frame.width, frame.height), MeeshyControlSize.tapTarget - 0.01, name)
+            }
+            for (previous, next) in zip(frames, frames.dropFirst()) {
+                XCTAssertFalse(previous.insetBy(dx: 0.5, dy: 0.5).intersects(next), name)
+                XCTAssertTrue(next.minY > previous.minY + 1 || next.minX > previous.minX, "\(name) : l'ordre de lecture")
+            }
+            if let png = screen.snapshotPNG() {
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("position-\(name).png")
+                try png.write(to: url)
+                print("RECETTE-26177 capture : \(url.path)")
+            }
+            screen.dismount()
+        }
+    }
+
+    /// Le texte d'une durée se lit sur sa puce (4,5:1), en clair comme en sombre, quel que soit l'accent de la conversation.
+    func test_row_theDurations_areReadable_whateverTheAccent_inLightAndDark() throws {
+        for scheme in [ColorScheme.light, .dark] {
+            for accent in ["6366F1", "4338CA", "FBBF24", "34D399", "F87171"] {
+                let row = LiveLocationShareOfferRow(accentColor: accent) { _ in }
+                    .background(MeeshyColors.backgroundPrimary(isDark: scheme == .dark))
+                    .dynamicTypeSize(.accessibility5).environment(\.colorScheme, scheme).preferredColorScheme(scheme)
+                let screen = RenderedScreen(row, size: CGSize(width: 320, height: 700))
+                let chip = try XCTUnwrap(screen.frame(of: "location.live.duration.15"))
+                let image = try XCTUnwrap(screen.snapshotPNG().flatMap(UIImage.init(data:))?.cgImage)
+                let ratio = try Self.textContrast(in: chip, of: image, scale: CGFloat(image.width) / 320)
+                XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(accent) \(scheme)")
+                screen.dismount()
+            }
+        }
+    }
+
+    /// Le plus grand contraste d'un pixel de la puce avec son fond, pris à gauche du texte : celui du plein des lettres.
+    private static func textContrast(in chip: CGRect, of image: CGImage, scale: CGFloat) throws -> Double {
+        let width = image.width, height = image.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        try bytes.withUnsafeMutableBytes { buffer in
+            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                                  bytesPerRow: width * 4, space: space,
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        func color(_ x: Int, _ y: Int) -> MeeshyKitRGB {
+            let start = (y * width + x) * 4
+            return MeeshyKitRGB(red: Double(bytes[start]) / 255, green: Double(bytes[start + 1]) / 255, blue: Double(bytes[start + 2]) / 255)
+        }
+        let middle = Int(chip.midY * scale)
+        let fill = color(Int((chip.minX + 4) * scale), middle)
+        let columns = Int((chip.minX + 8) * scale)..<Int((chip.maxX - 8) * scale)
+        let rows = (middle - Int(10 * scale))..<(middle + Int(10 * scale))
+        return rows.flatMap { y in columns.map { MeeshyKitRGB.contrast(color($0, y), fill) } }.max() ?? 0
+    }
+
     // MARK: Ce qu'elle démarre
 
     func test_run_startsTheShareOfThisConversation_forTheChosenDuration() async {
@@ -232,8 +305,9 @@ final class LiveLocationShareOfferTests: XCTestCase {
         let english = Locale(identifier: "en_US")
         let labels = LiveLocationShareOffer.durations.map { LiveLocationShareCopy.duration(minutes: $0, locale: english) }
         XCTAssertEqual(Set(labels).count, labels.count, "\(labels)")
-        XCTAssertTrue(labels[0].contains("15"), labels[0])
-        XCTAssertTrue(labels[2].contains("8"), labels[2])
+        for (label, number) in zip(labels, ["8", "15", "30", "1", "4", "8"]) {
+            XCTAssertTrue(label.contains(number), "\(labels)")
+        }
     }
 
     func test_remainingMinutes_roundsUp_soTheLastMinuteStillReadsOne() {

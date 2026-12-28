@@ -20,10 +20,13 @@ protocol ConversationWindowFetcherProviding {
 struct ConversationWindowFetcher: ConversationWindowFetcherProviding {
     let messageService: MessageServiceProviding
     let persistence: any APIMessageUpserting
+    /// Les langues du lecteur (`?languages=`, #26651).
+    var requestedLanguages: @MainActor () -> [String]? = { ReaderPrism.requestedLanguages() }
 
     func around(_ messageId: String, in conversationId: String, limit: Int, readerPrism: [String], label: StaticString) async throws -> MessagesAPIResponse {
         let response = try await messageService.listAround(
-            conversationId: conversationId, around: messageId, limit: limit, includeReplies: true, includeTranslations: true
+            conversationId: conversationId, around: messageId, limit: limit, includeReplies: true, includeTranslations: true,
+            languages: requestedLanguages()
         )
         await upsert(response, readerPrism: readerPrism, label: label)
         return response
@@ -32,7 +35,7 @@ struct ConversationWindowFetcher: ConversationWindowFetcherProviding {
     func fetchAfter(_ watermark: Date, in conversationId: String, limit: Int) async throws -> MessagesAPIResponse {
         try await messageService.listAfter(
             conversationId: conversationId, after: watermark.addingTimeInterval(-0.001), limit: limit,
-            includeReplies: true, includeTranslations: true, languages: nil
+            includeReplies: true, includeTranslations: true, languages: requestedLanguages()
         )
     }
 

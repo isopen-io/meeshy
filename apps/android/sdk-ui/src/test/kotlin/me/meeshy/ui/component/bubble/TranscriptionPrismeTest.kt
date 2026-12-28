@@ -5,10 +5,15 @@ import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiAttachmentTranscription
 import me.meeshy.sdk.model.ApiAttachmentTranslation
 import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 /** La transcription de la bulle est celle de la langue préférée la plus haute qui en a une, l'original sinon. */
 class TranscriptionPrismeTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule(java.util.Locale.JAPANESE)
 
     private fun prefs(system: String?, regional: String? = null, custom: String? = null, device: String? = null) =
         object : LanguageResolver.ContentLanguagePreferences {

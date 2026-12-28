@@ -14,6 +14,7 @@ import me.meeshy.core.common.IoDispatcher
 import me.meeshy.core.database.dao.ConversationDao
 import me.meeshy.core.database.dao.MessageDao
 import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.net.MeeshyApi
@@ -27,6 +28,7 @@ import me.meeshy.sdk.socket.collectArrived
 import me.meeshy.sdk.socket.SocketManager
 import me.meeshy.sdk.theme.accentHex
 import me.meeshy.sdk.theme.displayTitle
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import org.json.JSONObject
 import timber.log.Timber
 
@@ -48,11 +50,8 @@ class RoomStarredSource @Inject constructor(
         }
     }
 
-    override suspend fun readerPrism(): List<String> {
-        val user = session.currentUser.value
-        return if (user == null) listOfNotNull(Locale.getDefault().language.takeIf { it.isNotBlank() })
-        else ReaderPrism.resolve(user, Locale.getDefault())
-    }
+    override suspend fun readerPrism(conversationId: String?): List<String> =
+        ReaderPrism.displayed(session.currentUser.value, ContentKind.MESSAGE, conversationId)
 }
 
 /**

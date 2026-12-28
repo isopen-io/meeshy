@@ -125,9 +125,10 @@ struct AnimatedAttachmentBadge: View {
     }
 }
 
-/// L'image d'un média de post, de réel ou de commentaire : le chemin progressif
-/// du fil, animé là où la loi le dit. Le fil charge déjà l'original
-/// (`autoLoad`) : le chemin animé ne coûte aucun octet de plus.
+/// L'image d'un média de post ou de réel : le chemin progressif du fil, animé
+/// là où la loi le dit. Une image fixe se charge à la taille d'une carte
+/// (`FeedImageSource`) ; une image animable garde l'original, que le chemin
+/// animé lit aussi : il ne coûte aucun octet de plus.
 struct FeedMediaImage: View {
     let media: FeedMedia
     var animates: Bool = true
@@ -136,13 +137,14 @@ struct FeedMediaImage: View {
     var pointSize: CGFloat = AttachmentAnimationRule.fullWidthPointSize
 
     var body: some View {
+        let source = FeedImageSource.of(media)
         AnimatedAttachmentImage(mimeType: animates && media.type == .image ? media.mimeType ?? "" : "",
                                 fileUrl: media.url ?? "", pointSize: pointSize, inGrid: inGrid,
                                 explicitOpen: true, contentMode: contentMode) {
             ProgressiveCachedImage(
                 thumbHash: media.thumbHash,
-                thumbnailUrl: media.thumbnailUrl,
-                fullUrl: media.url,
+                thumbnailUrl: source.thumbnailURL,
+                fullUrl: source.url,
                 autoLoad: true
             ) {
                 Color(hex: media.thumbnailColor).shimmer()

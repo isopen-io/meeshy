@@ -36,11 +36,11 @@ jest.mock('../../../services/SessionService', () => ({
 jest.mock('../../../services/EmailService', () => ({
   ...(jest.requireActual('../../../services/EmailService') as Record<string, unknown>),
   EmailService: jest.fn().mockImplementation(() => ({
-    sendEmailVerification: jest.fn(() => Promise.resolve(undefined)),
-    sendMagicLinkEmail: jest.fn(() => Promise.resolve(undefined))
+    sendEmailVerification: jest.fn(() => Promise.resolve(undefined))
   }))
 }));
 
+import { loginAttemptCommands } from '../../helpers/login-attempt-store';
 import { AuthService } from '../../../services/AuthService';
 import { MagicLinkService } from '../../../services/MagicLinkService';
 import { smsService } from '../../../services/SmsService';
@@ -61,11 +61,14 @@ const matchesLeaf = (value: unknown, condition: unknown): boolean => {
   const asText = (input: unknown) =>
     typeof input === 'string' && insensitive ? input.toLowerCase() : input;
 
+  if (Array.isArray(clause.equals)) return JSON.stringify(value) === JSON.stringify(clause.equals);
+  if (clause.lte instanceof Date) return value instanceof Date && value <= clause.lte;
   if ('equals' in clause) return asText(value) === asText(clause.equals);
   if ('gt' in clause) {
     if (!(value instanceof Date) || !(clause.gt instanceof Date)) return false;
     return value.getTime() > clause.gt.getTime();
   }
+  if (Array.isArray(clause.in)) return clause.in.includes(value);
   if ('contains' in clause) {
     const needle = asText(clause.contains);
     return typeof value === 'string' && typeof needle === 'string' && asText(value)!.toString().includes(needle);
@@ -93,6 +96,7 @@ const makeStore = (seed: UserRow) => {
   return {
     rows,
     client: {
+      $runCommandRaw: loginAttemptCommands(rows),
       user: {
         findFirst: jest.fn(async ({ where }: { where: Record<string, unknown> }) => find(where)),
         findUnique: jest.fn(async ({ where }: { where: Record<string, unknown> }) => find(where)),
@@ -102,7 +106,13 @@ const makeStore = (seed: UserRow) => {
           Object.assign(row, data);
           return { ...row };
         }),
-        updateMany: jest.fn(async () => ({ count: 0 }))
+        updateMany: jest.fn(async ({ where, data }: { where: Record<string, unknown>; data: UserRow }) => {
+          const touched = rows.filter((row) => matches(row, where));
+          touched.forEach((row) => Object.entries(data).forEach(([key, value]) => {
+            row[key] = (value as { set?: unknown } | null)?.set ?? value;
+          }));
+          return { count: touched.length };
+        })
       },
       magicLinkToken: {
         findUnique: jest.fn(async () => null),
@@ -211,9 +221,7 @@ describe('collision entre le défi d\'étape 2 et la vérification de téléphon
     const auth = new AuthService(store.client, 'secret-de-test');
     const magic = new MagicLinkService(
       store.client,
-      { get: jest.fn(async () => null), set: jest.fn(async () => undefined), del: jest.fn(async () => undefined) } as any,
-      { sendMagicLinkEmail: jest.fn(async () => undefined) } as any,
-      { lookup: jest.fn(async () => null) } as any
+      { get: jest.fn(async () => null), set: jest.fn(async () => undefined), del: jest.fn(async () => undefined) } as any
     );
 
     const envoi = await auth.sendPhoneVerificationCode(PHONE);

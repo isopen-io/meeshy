@@ -31,7 +31,6 @@ nonisolated struct StoryCommentsRenderInputs: Equatable {
     var loadingReplies: Set<String>
     var repliesHasMore: [String: Bool]
     var isLoading: Bool
-    var readerLanguages: [String]
     var isStoryExpired: Bool
     var targetCommentId: String?
     var targetParentCommentId: String?
@@ -50,8 +49,7 @@ nonisolated struct StoryCommentsRenderInputs: Equatable {
             && lhs.loadingReplies == rhs.loadingReplies
             && lhs.repliesHasMore == rhs.repliesHasMore
             && lhs.isLoading == rhs.isLoading
-        let sameFrame = lhs.readerLanguages == rhs.readerLanguages
-            && lhs.isStoryExpired == rhs.isStoryExpired
+        let sameFrame = lhs.isStoryExpired == rhs.isStoryExpired
             && lhs.targetCommentId == rhs.targetCommentId
             && lhs.targetParentCommentId == rhs.targetParentCommentId
             && lhs.safeBottom == rhs.safeBottom
@@ -121,7 +119,6 @@ extension StoryViewerView {
             loadingReplies: commentSession.thread.loadingReplies,
             repliesHasMore: commentSession.thread.repliesHasMore,
             isLoading: commentSession.isLoadingRoots,
-            readerLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
             isStoryExpired: currentStory?.isExpired() ?? false,
             targetCommentId: targetCommentId,
             targetParentCommentId: targetParentCommentId,

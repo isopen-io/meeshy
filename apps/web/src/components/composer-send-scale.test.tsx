@@ -41,7 +41,7 @@ function mount(onSend: (payload: Sent) => void): HTMLDivElement {
   document.body.appendChild(container);
   mounted.container = container;
   mounted.root = createRoot(container);
-  act(() => mounted.root?.render(<Composer onSend={onSend} preferred={['fr']} />));
+  act(() => mounted.root?.render(<Composer onSend={onSend} />));
   return container;
 }
 

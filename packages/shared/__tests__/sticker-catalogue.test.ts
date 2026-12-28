@@ -72,6 +72,50 @@ describe('le catalogue servi', () => {
   });
 });
 
+describe('l’étiquetage de chaque sticker (#26534)', () => {
+  const EMOJI_ONLY = /^(?:[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u{200D}\u{FE0F}\u{20E3}\u{E0020}-\u{E007F}0-9#*])+$/u;
+  const namesOf = (entries: readonly StickerCatalogueEntry[]) => entries.map((entry) => entry.id);
+
+  /** Sans `e`, un pack retombe sur l'emoji de l'humeur : une pizza s'annonçait 😋 et un calendrier 😎. */
+  it('chacun porte son propre emoji de repli, tenu dans la limite d’un pack', () => {
+    const wrong = core.stickers.filter((entry) => entry.e === undefined || entry.e.length > 16 || !EMOJI_ONLY.test(entry.e));
+    expect(namesOf(wrong)).toEqual([]);
+  });
+
+  it('chacun porte au moins quatre mots-clés que la recherche distingue', () => {
+    const wrong = core.stickers.filter(
+      (entry) => new Set((entry.k ?? []).map(normalizeStickerText).filter((word) => word.length > 0)).size < 4,
+    );
+    expect(namesOf(wrong)).toEqual([]);
+  });
+
+  it('aucun mot-clé ne se répète ni ne se réduit à un caractère une fois replié', () => {
+    const wrong = core.stickers.filter((entry) => {
+      const words = (entry.k ?? []).map(normalizeStickerText);
+      return words.some((word) => word.length < 2) || new Set(words).size !== words.length;
+    });
+    expect(namesOf(wrong)).toEqual([]);
+  });
+
+  /** Une donnée neutre (heure, date, lieu) sortait à « stylé » et « tranquille », jamais au moment du quotidien. */
+  it('un Instant sans émotion n’est pas rangé dans l’humeur « cool »', () => {
+    const wrong = core.stickers.filter((entry) => entry.d !== undefined && entry.m === 'cool');
+    expect(namesOf(wrong)).toEqual([]);
+  });
+
+  it('un titre se lit : aucun nom de fichier n’y reste', () => {
+    const RAW = /(?:^|· )(?:neon|bd|reveil|postit|flip|eiffel|colisee|liberte|coeur-brise)(?:$| ·)/;
+    const wrong = core.stickers.filter((entry) => RAW.test(entry.t));
+    expect(namesOf(wrong)).toEqual([]);
+  });
+
+  it('le lexique ne garde pas de mot-clé que plus aucun sticker ne porte', () => {
+    const used = new Set(core.stickers.flatMap((entry) => entry.k ?? []));
+    const orphans = Object.keys(doc('en').keywords).filter((word) => !used.has(word));
+    expect(orphans).toEqual([]);
+  });
+});
+
 describe('les stickers à deux', () => {
   const duos = core.stickers.filter((entry) => entry.u !== undefined);
 

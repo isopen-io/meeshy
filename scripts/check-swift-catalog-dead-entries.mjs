@@ -573,15 +573,12 @@ const EXCLUDED_DIR_NAMES = new Set(['Tests', 'MeeshyTests', 'MeeshyUIDeviceTests
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
-  // L'aperçu d'un site externe (#25968) : écrit pour le navigateur, que CORS empêche de lire une autre origine. iOS lit
-  // aujourd'hui la page depuis l'appareil (`LinkPreviewStore`).
-  'LinkPreviewEndpoint.root': { issue: 25968, reason: 'GET /link-preview — l\'aperçu d\'un site externe lu par la passerelle, dont le web est le premier client' },
   // La liste de ce que le Sang ouvre (#25220) : iOS la montrera avant une demande de Sang, au rituel et dans la
   // fiche du lien (#20362).
   'RelationsEndpoint.bloodBundle': { issue: 20362, reason: 'GET /relations/blood-bundle — la liste du Sang prête à afficher, version comprise' },
-  // La recherche de GIF (#22996) : la passerelle relaie KLIPY avant l'onglet GIF d'iOS (#22998).
-  'GifsEndpoint.search': { issue: 22998, reason: 'GET /gifs/search — la recherche de l\'onglet GIF du panneau d\'ajout' },
-  'GifsEndpoint.trending': { issue: 22998, reason: 'GET /gifs/trending — les tendances du panneau d\'ajout' },
+  // La recherche de GIF (#22996) : l'onglet GIF d'iOS appelle KLIPY lui-même (#22989) ; ce relais se retire à usage nul (#23011).
+  'GifsEndpoint.search': { issue: 23011, reason: 'GET /gifs/search — relais déprécié, sans client iOS à venir' },
+  'GifsEndpoint.trending': { issue: 23011, reason: 'GET /gifs/trending — relais déprécié, sans client iOS à venir' },
   // Ce que le dépôt d'un pack admet (#22860) : l'éditeur de pack du web le lit ; celui d'iOS (#9211) le lira avant
   // d'offrir de joindre un film ou de déclarer une combinaison.
   'StickerPacksEndpoint.submissionsRules': { issue: 9211, reason: 'GET /sticker-packs/submissions/rules — films et combinaisons ouverts ou fermés au dépôt, lus par l\'éditeur de pack iOS quand il existera' },
@@ -656,6 +653,13 @@ const PENDING_CLIENT_ENTRIES = {
   // `AdminEndpoint` de la référence et que `AdminEndpoint.usersByUserIdSessionsRevoke` ci-dessus.
   'AdminEndpoint.rateLimitsReset': { issue: 24173, reason: 'POST /admin/rate-limits/reset — remettre à zéro les limites de toute l’application, console web seulement' },
   'AdminEndpoint.rateLimitsUsersByUserIdReset': { issue: 24173, reason: 'POST /admin/rate-limits/users/:userId/reset — remettre à zéro les limites d’un compte, console web seulement' },
+  // La traduction demandée une fois et les paires ouvertes par défaut (#26312) : le serveur est livré, iOS les lit avec
+  // la feuille des messages (#26314) ; l'écriture des paires reste à la console web.
+  'AdminEndpoint.translationDisplay': { issue: 26319, reason: 'GET+PUT /admin/translation-display — ouvrir ou fermer une paire, console web seulement' },
+  'AdminEndpoint.translationQuality': { issue: 26319, reason: 'GET /admin/translation-quality — les nombres par paire de langues, console web seulement' },
+  // Les réglages de l'appareil en une réponse (#26646) : l'écran du web les ouvrait en dix lectures. iOS garde les
+  // siennes, chacune fraîche cinq minutes.
+  'MeEndpoint.deviceSettings': { issue: 26646, reason: 'GET /me/device/settings — réglages groupés, dont le web est le premier client' },
   // Les dossiers gardés du Kernel (#26055) : le serveur est en ligne, l'écran « Messages » de l'iPhone l'appellera.
 };
 
@@ -663,7 +667,15 @@ const PENDING_CLIENT_ENTRIES = {
 // présentée, `GameService.acknowledgePhotoMomentsPresented`).
 // 324 -> 323 (#22878) : `AttachmentsEndpoint.signedByTokenByWildcard` gagne son appelant iOS
 // (`ComposerFileAddress.signedURLMarker` le dérive, au lieu de dupliquer la route en littéral à la main).
-const BASELINE_DEAD_ENTRIES = 323;
+// 323 -> 324 (#26315) : `MessagesEndpoint.byMessageIdTranslations` perd son appelant iOS. Les versions d'un message
+// arrivent avec lui et se demandent par `/translation-requests` ; la route reste servie aux versions déjà installées.
+// 324 -> 326 (#26318) : `PostsEndpoint.byPostIdCommentsByCommentIdTranslate` et `.mediaByMediaIdCaptionTranslate` perdent
+// leur appelant iOS : une légende et un commentaire se demandent par `/translation-requests`. Les deux routes restent
+// servies aux versions déjà installées.
+// 326 -> 327 (#26652, #26650) : `AuthEndpoint.me` et `ConversationsEndpoint.byIdMarkRead` perdent leur appelant iOS. Le
+// profil se lit une fois par `/me`, et les accusés partent par `/conversations/:id/receipts` ; les deux routes restent
+// servies aux versions déjà installées. `MeEndpoint.root` gagne le sien.
+const BASELINE_DEAD_ENTRIES = 327;
 
 const CATALOG_ENUM_RE = /public enum ([A-Za-z0-9_]+)\s*:\s*MeeshyEndpoint\b/;
 // Une déclaration de cas n'a jamais de point après `case` ; une branche de

@@ -7,24 +7,24 @@ import MeeshyUI
 
 extension BubbleStandardLayout {
 
+    // MARK: - Le geste de traduction
+
+    /// L'action de la marque, son toucher et sa feuille : les mêmes au pied de la bulle et dans ses actions nommées.
+    var translationAccessibilityActions: TranslationAccessibilityActions {
+        let action: TranslationAction = content.translation?.markAction ?? .none
+        return TranslationAccessibilityActions(
+            action: action, listens: content.translation?.listens ?? false,
+            onToggle: action == .none ? nil : { showLanguage($0) },
+            onExplore: onShowTranslationDetail.map { open in { open(content.translation?.aboutId ?? content.messageId) } }
+        )
+    }
+
     // MARK: - Identity bar (top of bubble for received last-in-group, otherwise meta row)
 
     /// Builds the footer model + actions for this bubble.
-    /// - Parameter includesTranslationControls: when `false`, language flags
-    ///   and the translate button are omitted — the audio widget owns its own
-    ///   per-language switcher, so rendering both would compete.
+    /// - Parameter includesTranslationControls: `false` au pied d'un emoji, qui n'a pas de langue.
     func resolvedFooter(includesTranslationControls: Bool = true, retryBandShown: Bool = false) -> (BubbleFooterModel, BubbleFooterActions) {
-        // Traduisible = un TEXTE ou un audio (sa transcription) ; une position,
-        // un fichier, un média seul ou un émoji n'ont rien à traduire (#7620).
-        let isTranslatableContent = BubbleFooterModel.offersTranslation(
-            hasText: !(content.text?.raw.isEmpty ?? true),
-            isEmojiOnly: isEmojiOnly,
-            hasAudio: !audioAttachments.isEmpty
-        )
-        let showTranslation = includesTranslationControls && isTranslatableContent
-        // Les drapeaux n'apparaissent que quand au moins une traduction est
-        // déjà disponible (sinon il n'y a rien à montrer côté flag strip).
-        let showFlags = showTranslation && hasAnyTranslation
+        let translation = includesTranslationControls ? translationAccessibilityActions : .none
         let sender: SenderIdentity? = showIdentityBar ? SenderIdentity(
             name: content.senderName ?? "?",
             username: SenderIdentity.handle(fromUsername: message.senderUsername),
@@ -45,10 +45,7 @@ extension BubbleStandardLayout {
             isMe: content.isMe,
             isOnline: networkIsOnline,
             sender: sender,
-            flags: showFlags
-                ? buildAvailableFlags().map { FooterFlag(code: $0, isActive: $0 == secondaryLangCode) }
-                : [],
-            showsTranslate: showTranslation,
+            translation: translation.action, listensToTranslation: translation.listens,
             sendStartedAt: message.createdAt, retryBandShown: retryBandShown,
             edit: BubbleEditMark.resolve(editedAt: content.editedAt, isSaving: content.isEditSaving, byModerator: content.editedByModerator), integrity: content.deviceLayerIntegrity, isExternal: content.isExternal
         )
@@ -62,8 +59,8 @@ extension BubbleStandardLayout {
             : nil
 
         let actions = BubbleFooterActions(
-            onFlagTap: showFlags ? { code in handleFlagTap(code) } : nil,
-            onTranslate: showTranslation ? { onShowTranslationDetail?(content.messageId) } : nil,
+            onToggleTranslation: translation.onToggle,
+            onExploreTranslation: translation.onExplore,
             // BUG3 — suppress the footer's own retry button for failed outgoing
             // messages: the orange `BubbleFailedRetryBar` owns the resend so the
             // bubble never shows two competing retry affordances.
@@ -135,24 +132,5 @@ extension BubbleStandardLayout {
             isDark: isDark,
             trackedLinks: content.text?.trackedLinks ?? [:], linksAreInert: content.text?.linksAreInert == true, fontSize: BubbleExpandableText.baseFontSize * (content.text?.fontScale ?? 1)
         )
-    }
-
-    // MARK: - Secondary content (inline translation panel)
-
-    @ViewBuilder
-    var secondaryContentView: some View {
-        if let secondary = secondaryContent, let code = secondaryLangCode {
-            BubbleSecondaryContent(
-                content: content.text?.displayed(secondary) ?? secondary,
-                langCode: code,
-                isMe: content.isMe,
-                textPrimary: theme.textPrimary,
-                mentionDisplayNames: mentionDisplayNames,
-                mentionTint: mentionTint,
-                hashtagTint: hashtagTint,
-                linkTint: linkTint,
-                trackedLinks: content.text?.trackedLinks ?? [:], linksAreInert: content.text?.linksAreInert == true
-            )
-        }
     }
 }

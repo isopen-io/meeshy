@@ -31,7 +31,7 @@ struct WidgetPreviewView: View {
     /// B1 (Prisme Linguistique) — prisme du lecteur, même autorité que
     /// `ConversationListView` et que `WidgetDataManager`.
     private var preferredContentLanguages: [String] {
-        ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+        ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message)
     }
 
     private var recentConversations: [Conversation] {
@@ -232,6 +232,7 @@ struct WidgetPreviewView: View {
                     accentColor: conv.accentColor,
                     avatarURL: conv.avatar
                 )
+                .overlay { ConversationPeekOverlay(conversationId: conv.id, avatarSize: AvatarContext.conversationList.size) }
 
                 VStack(alignment: .leading, spacing: MeeshySpacing.xs - 1) {
                     HStack {
@@ -276,6 +277,7 @@ struct WidgetPreviewView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "widget.preview.a11y.openConversation", defaultValue: "Ouvrir la conversation avec \(conv.name)", bundle: .main))
+        .conversationPeekSpeech(conversationId: conv.id)
     }
 
     // MARK: - Quick Actions Card

@@ -4,12 +4,14 @@
  * `relationStore`, avec un `io` qui NOTE ce qui part à qui — c'est l'ÉTAT obtenu
  * et les émissions qui parlent, jamais la clause envoyée.
  */
+import { withBlockRawRead } from './block-raw-read';
 import { jest } from '@jest/globals';
 import { notificationRawStore, type StoredNotification } from './notification-raw-store';
 import Fastify from 'fastify';
 import { relationStore, type RelationStore } from './user-relation-store';
 import { clearPrivacyPreferencesCache } from '../../services/preferences/privacy-cache';
 import { findManyIn } from './mongo-where';
+import { withFriendRequestPassage } from './friend-request-passage';
 
 export const MOI = '507f1f77bcf86cd799439011';
 export const AUTRE = '507f1f77bcf86cd799439022';
@@ -124,14 +126,14 @@ export async function buildRelationApp(
   const notes = notificationRawStore(options.notifications ?? []);
   const prisma = {
     notification: notes.prisma.notification,
-    user: {
+    user: withBlockRawRead({
       findUnique: jest.fn(async (args: { where: { id: string } }) => users.get(args.where.id) ?? null),
       findMany: jest.fn(findManyIn([...users.values()]).findMany),
       findFirst: jest.fn(async (args: { where: { OR: Array<{ id: string; blockedUserIds: { has: string } }> } }) =>
         args.where.OR.map((branch) => users.get(branch.id)).find((u, i) =>
           u !== undefined && ((u.blockedUserIds as string[]) ?? []).includes(args.where.OR[i].blockedUserIds.has),
         ) ?? null),
-    },
+    }),
     friendRequest: {
       ...store.prisma.friendRequest,
       update: jest.fn(async (args: Parameters<typeof store.prisma.friendRequest.update>[0]) => {
@@ -170,6 +172,7 @@ export async function buildRelationApp(
         return { count: found.length };
       }),
     },
+    participant: { findMany: jest.fn(async () => []) },
     conversation: {
       findFirst: jest.fn(async () => null),
       create: jest.fn(async () => ({ id: 'convid00000000000000001', identifier: 'abc', type: 'direct' })),
@@ -179,7 +182,7 @@ export async function buildRelationApp(
     to: (room: string) => ({ emit: (event: string, payload: unknown) => { emissions.push({ room, event, payload }); } }),
   };
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
-  app.decorate('prisma', prisma as never);
+  app.decorate('prisma', withFriendRequestPassage(prisma) as never);
   app.decorate('notificationService', notifier as never);
   app.decorate('socialEvents', null as never);
   app.decorate('redis', null as never);

@@ -29,7 +29,8 @@ export function s3ClientOptions(config: Extract<MediaS3Config, { kind: 'mirror' 
     forcePathStyle: config.forcePathStyle,
     credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
     maxAttempts: S3_MAX_ATTEMPTS,
-    requestHandler: { connectionTimeout: S3_CONNECTION_TIMEOUT_MS, requestTimeout: S3_REQUEST_TIMEOUT_MS },
+    // Sans `throwOnRequestTimeout`, le délai n'émet qu'un avertissement et la requête reste pendante.
+    requestHandler: { connectionTimeout: S3_CONNECTION_TIMEOUT_MS, requestTimeout: S3_REQUEST_TIMEOUT_MS, throwOnRequestTimeout: true },
   };
 }
 

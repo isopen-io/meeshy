@@ -97,7 +97,7 @@ describe('POST /attachments/upload — limite par rôle et quota journalier (#11
   let app: FastifyInstance | null = null;
 
   beforeEach(() => {
-    mockUploadMultiple.mockReset().mockResolvedValue([{ id: 'att-1' }]);
+    mockUploadMultiple.mockReset().mockResolvedValue({ uploaded: [{ id: 'att-1' }], failed: [] });
     mockValidateFile.mockReset().mockReturnValue({ valid: true });
   });
 

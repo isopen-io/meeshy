@@ -5,16 +5,18 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.presence.ConversationHere
+import me.meeshy.sdk.model.presence.ConversationPeekers
 import me.meeshy.sdk.model.presence.ConversationViewers
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxRepository
+import me.meeshy.sdk.socket.ConversationPeekingBinding
 import me.meeshy.sdk.socket.ConversationViewingBinding
 import me.meeshy.sdk.theme.otherParticipantUserId
 import javax.inject.Inject
 
 /**
  * Les signaux vivants que la liste lit pour CHAQUE ligne sans qu'aucune ligne ne s'abonne :
- * la synchro en attente (outbox) et l'écran ouvert du pair (`viewing:*`). L'appel en cours n'en est
+ * la synchro en attente (outbox), l'écran ouvert du pair (`viewing:*`) et qui épie (`peeking:*`). L'appel en cours n'en est
  * pas : la passerelle le sert sur la ligne elle-même (`activeCall`, [ConversationRowJoinRequest.servedCall]).
  * Un instantané immuable, jamais un flux : la ligne reste une projection.
  */
@@ -24,6 +26,8 @@ data class ConversationRowSignals(
     val pendingSync: Set<String> = emptySet(),
     /** Qui a l'écran de quelle conversation ouvert — uniquement ce que la passerelle annonce. */
     val viewers: ConversationViewers = ConversationViewers(),
+    /** 👀 Qui épie quelle conversation (`peeking:*`), en direct comme en groupe — jamais le lecteur lui-même. */
+    val peekers: ConversationPeekers = ConversationPeekers(),
 ) {
     fun hasPendingSync(conversationId: String): Boolean = conversationId in pendingSync
 
@@ -51,11 +55,13 @@ internal fun ConversationHere.toAvatarHere(): me.meeshy.sdk.model.avatar.Convers
 class ConversationListRowSignals @Inject constructor(
     private val outbox: OutboxRepository,
     private val viewingBinding: ConversationViewingBinding,
+    private val peekingBinding: ConversationPeekingBinding,
 ) {
     fun observe(): Flow<ConversationRowSignals> = combine(
         outbox.observePendingTargets(OutboxKind.UPDATE_CONVERSATION_PREFS),
         viewingBinding.viewers,
-    ) { pending, viewers ->
-        ConversationRowSignals(pendingSync = pending, viewers = viewers)
+        peekingBinding.peekers,
+    ) { pending, viewers, peekers ->
+        ConversationRowSignals(pendingSync = pending, viewers = viewers, peekers = peekers)
     }
 }

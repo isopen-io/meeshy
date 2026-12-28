@@ -17,12 +17,24 @@ struct MoodSpotlightView: View {
     @Environment(\.meeshyPanelDismiss) private var panelDismiss
     private var close: PanelBackAction { .init(isPresented: isPresented, dismiss: dismiss, panelDismiss: panelDismiss) }
     @FocusState private var replyFocused: Bool
+    @State private var languageGate = ComposeLanguageGate()
 
     init(statusId: String) {
         _viewModel = StateObject(wrappedValue: MoodSpotlightViewModel(
             statusId: statusId,
             reactionHandler: { StatusBubbleController.shared.reactionHandler }
         ))
+    }
+
+    private func askLanguageThenSend() {
+        guard !languageGate.holds(text: viewModel.trimmedReply, declared: DefaultComposerLanguage.resolve(),
+                                  isDeclaredByHand: false, wording: .message) else { return }
+        send(in: nil)
+    }
+
+    private func send(in language: String?) {
+        languageGate = ComposeLanguageGate()
+        Task { await viewModel.sendReply(in: language) }
     }
 
     var body: some View {
@@ -64,8 +76,9 @@ struct MoodSpotlightView: View {
                         face: MoodReplySendFace.resolve(state: viewModel.replyState, canSend: viewModel.canSend),
                         showsFailure: MoodReplySendFace.showsFailureNotice(state: viewModel.replyState),
                         focus: $replyFocused,
-                        onSend: { Task { await viewModel.sendReply() } }
+                        onSend: { askLanguageThenSend() }
                     )
+                    .modifier(ComposeLanguageQuestionSheet(question: $languageGate.question) { send(in: $0) })
                 }
             }
         }

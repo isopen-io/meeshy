@@ -7,10 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,7 +26,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.stories.R
 import me.meeshy.ui.theme.MeeshyPalette
-import me.meeshy.ui.theme.MeeshySpacing
 
 /**
  * Propriétaire : lot story-viewer-decomposition-and-nav-graph. Les barres de progression segmentées du lecteur
@@ -119,21 +115,5 @@ internal fun DrawScope.drawProgressFill(fill: Float, active: Boolean) {
         drawRoundRect(Brush.horizontalGradient(colors, startX = left, endX = left + filled), topLeft, area, corner)
     } else {
         drawRoundRect(MeeshyPalette.White, topLeft, area, corner)
-    }
-}
-
-@Composable
-internal fun TranslatedBadge() {
-    Box(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.4f))
-            .padding(horizontal = MeeshySpacing.sm, vertical = 2.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.stories_translated),
-            color = MeeshyPalette.White,
-            style = MaterialTheme.typography.labelSmall,
-        )
     }
 }

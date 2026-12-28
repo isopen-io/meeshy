@@ -6,17 +6,30 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.deposit.KernelDepositPins
+import me.meeshy.core.kernel.kept.KernelChatsAnswer
+import me.meeshy.core.kernel.kept.KernelChatsDoor
+import me.meeshy.core.kernel.kept.KernelChatsSource
+import me.meeshy.core.kernel.kept.KernelKeptOrigin
+import me.meeshy.core.kernel.kept.KernelKeptPiece
+import me.meeshy.core.kernel.screen.KernelCodeKind
+import me.meeshy.core.kernel.screen.KernelUnlockLaw
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelAttemptsRead
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelEntry
+import me.meeshy.core.kernel.vault.KernelKeptContents
+import me.meeshy.core.kernel.vault.KernelKeptEntry
+import me.meeshy.core.kernel.vault.KernelKeptOpening
+import me.meeshy.core.kernel.vault.KernelOpenVaults
 import me.meeshy.core.kernel.vault.KernelPickEvent
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
@@ -43,6 +56,13 @@ class KernelViewModel @Inject constructor(
     private val foreground: KernelForeground,
     @KernelAppScope private val appScope: CoroutineScope,
     private val clock: KernelClock,
+    private val pins: KernelDepositPins,
+    private val account: KernelKeepAccount,
+    private val openVaults: KernelOpenVaults = KernelOpenVaults.process,
+    private val position: KernelPositionSource = KernelPositionSource { null },
+    private val password: KernelAccountPassword = KernelAccountPassword { null },
+    private val bookmarks: KernelBookmarkSource = KernelBookmarkSource.None,
+    private val chats: KernelChatsSource = KernelChatsSource.None,
 ) : ViewModel() {
 
     private val mutableHost = MutableStateFlow<KernelHost>(KernelHost.Probing)
@@ -50,24 +70,29 @@ class KernelViewModel @Inject constructor(
 
     private var stopObserving: (() -> Unit)? = null
 
+    /** Le compte dont [vault] est le coffre, et ce qui vit avec lui. */
+    private var owner: String? = null
+    private var life: Job? = null
+
     init {
-        viewModelScope.launch { start() }
+        life = viewModelScope.launch { start() }
     }
 
-    private suspend fun start() {
-        val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
-        val vault = KernelVault(service, client, appScope, clock = clock::now)
+    private suspend fun start(): Unit = coroutineScope {
+        val client = clients.client() ?: return@coroutineScope run { mutableHost.value = KernelHost.Unavailable }
+        val asking = account.current().also { owner = it }
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(asking, account), openVaults = openVaults, elapsed = clock::elapsed, lastPosition = position::lastKnown, preparePosition = position::prepare)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(onBackground = { vault.wentToBackground() }, onForeground = vault::becameActive)
-        viewModelScope.launch { stateEvents.events.collect { vault.stateChanged(it) } }
-        viewModelScope.launch { expireGrace(vault) }
+        launch { stateEvents.events.collect { vault.stateChanged(it) } }
+        launch { expireGrace(vault) }
         vault.refresh()
     }
 
     /** Un dossier à code propre quitté reste lisible une minute ; passée, sa clé s'oublie sans fermer le coffre. */
     private suspend fun expireGrace(vault: KernelVault) {
         while (viewModelScope.isActive) {
-            val wait = vault.nextGraceDeadline()?.let { (it - clock.now()).coerceIn(GRACE_MIN_TICK_MS, GRACE_TICK_MS) }
+            val wait = vault.graceLeftMs()?.coerceIn(GRACE_MIN_TICK_MS, GRACE_TICK_MS)
             delay(wait ?: GRACE_TICK_MS)
             vault.expireCategoryGrace()
         }
@@ -75,8 +100,18 @@ class KernelViewModel @Inject constructor(
 
     private val vault: KernelVault? get() = (host.value as? KernelHost.Ready)?.vault
 
+    /** Le compte a pu changer depuis l'ouverture de l'écran : le coffre du premier se ferme alors, et celui du compte d'ici se lit. */
     fun retry() {
-        viewModelScope.launch { vault?.refresh() }
+        if (vault == null || account.current() == owner) {
+            viewModelScope.launch { vault?.refresh() }
+            return
+        }
+        life?.cancel()
+        stopObserving?.invoke()
+        stopObserving = null
+        vault?.leave()
+        mutableHost.value = KernelHost.Probing
+        life = viewModelScope.launch { start() }
     }
 
     /** N4 : l'échéance de la pause est passée ; le pavé revient, même hors ligne. */
@@ -85,23 +120,29 @@ class KernelViewModel @Inject constructor(
     }
 
     /**
-     * Cette écriture et les trois suivantes vont au bout même si l'écran qui les attend part : le coffre les mène sur la
+     * Cette écriture et les quatre suivantes vont au bout même si l'écran qui les attend part : le coffre les mène sur la
      * portée qui survit à l'écran. `viewModelScope` ne suffirait pas — fermer la feuille l'annule.
      */
     suspend fun destroy(accountPassword: String): Boolean = vault?.destroy(accountPassword) ?: false
 
-    suspend fun changeVaultCode(code: String): Boolean = vault?.changeVaultCode(code) ?: false
+    suspend fun changeVaultCode(code: String, kind: KernelCodeKind?): Boolean = vault?.changeVaultCode(code, kind) ?: false
 
     suspend fun setOwnCode(code: String, category: KernelCategory): Boolean = vault?.setOwnCode(code, category) ?: false
 
     suspend fun removeOwnCode(category: KernelCategory): Boolean = vault?.removeOwnCode(category) ?: false
 
+    suspend fun setCodeOnAdd(required: Boolean): Boolean = vault?.deposits?.setRequiresCode(required) ?: false
+
+    suspend fun setAlertPosition(enabled: Boolean): Boolean = vault?.setAlertPosition(enabled) ?: false
+
+    suspend fun accountHasPassword(): Boolean? = password.isSet()
+
     suspend fun attempts(): KernelAttemptsRead = vault?.attempts() ?: KernelAttemptsRead.Failed(KernelProblem.UNAVAILABLE)
 
-    suspend fun create(code: String): KernelCreateOutcome = vault?.create(code) ?: KernelCreateOutcome.FAILED
+    suspend fun create(code: String, kind: KernelCodeKind?): KernelCreateOutcome = vault?.create(code, kind) ?: KernelCreateOutcome.FAILED
 
-    suspend fun unlock(code: String, category: KernelCategory?, warmsRecents: Boolean): KernelUnlockOutcome? =
-        vault?.unlock(code, category, warmsRecents)
+    internal suspend fun unlock(attempt: KernelCodeTry, category: KernelCategory?): KernelUnlockOutcome? =
+        vault?.unlock(attempt.code, category, KernelUnlockLaw.warmsRecents(category), attempt.lastTryAccepted)
 
     suspend fun decodeEverything() {
         vault?.library?.decodeEverything()
@@ -111,12 +152,40 @@ class KernelViewModel @Inject constructor(
         vault?.library?.loadEntries(category)
     }
 
-    suspend fun content(entry: KernelEntry, progress: (Double) -> Unit): ByteArray? = vault?.library?.content(entry, progress)
+    suspend fun content(entry: KernelEntry, progress: (Double) -> Unit): ByteArray? = vault?.read(entry, progress)
 
     fun delete(entries: List<KernelEntry>): Job = viewModelScope.launch {
         val library = vault?.library ?: return@launch
         entries.forEach { library.delete(it) }
     }
+
+    /** Une lecture neuve à chaque ouverture : rien de ce qui est servi ne survit au Kernel fermé. */
+    internal fun liveBookmarks(): KernelLiveBookmarks = KernelLiveBookmarks(bookmarks, clock::now)
+
+    suspend fun reloadKept() {
+        vault?.kept?.reload(readerLanguages())
+    }
+
+    suspend fun loadMoreKept() {
+        vault?.kept?.loadMore()
+    }
+
+    fun deleteKept(entry: KernelKeptEntry): Job = viewModelScope.launch { vault?.kept?.delete(entry) }
+
+    fun readerLanguages(): List<String> = account.readerLanguages()
+
+    suspend fun openKept(entry: KernelKeptEntry): KernelKeptOpening? = vault?.kept?.open(entry)
+
+    /** Les octets d'une pièce, en mémoire, ou pourquoi elle ne s'ouvre pas ici. */
+    internal suspend fun keptBytes(contents: KernelKeptContents, piece: KernelKeptPiece, progress: (Double) -> Unit): KernelKeptBytes {
+        val kept = vault?.kept ?: return KernelKeptBytes.Failed
+        return KernelKeptBytes.read(piece.size) { sink -> kept.read(contents, piece, progress, sink) }
+    }
+
+    suspend fun chats(origin: KernelKeptOrigin): KernelChatsAnswer = KernelChatsDoor(chats).answer(origin)
+
+    /** « Retirer les ajouts illisibles » d'un dossier (#25158) ; le coffre va au bout même l'écran parti. */
+    suspend fun discardUnreadable(category: KernelCategory): Boolean = vault?.library?.discardUnreadable(category) ?: true
 
     /** Envoyer sans confirmation (#23822) : les tuiles paraissent tout de suite, le contenu arrive ensuite. */
     fun send(entries: List<KernelEntry>, decoded: Map<String, ByteArray> = emptyMap(), deliver: (KernelPickEvent) -> Unit): Job? =
@@ -139,9 +208,15 @@ class KernelViewModel @Inject constructor(
         vault?.leave()
     }
 
-    /** L'écran a quitté la composition sans la croix (recréation de l'activité) : sortir, puis relire la porte. */
-    fun screenLeft() {
-        vault?.screenLeft()
+    /** Sort du Kernel pour [open] : il est refermé avant que l'écran suivant ne paraisse. */
+    fun leaveTo(open: () -> Unit) {
+        leave()
+        open()
+    }
+
+    /** L'écran a quitté la composition sans la croix (onglet, recréation de l'activité) : sortir, puis relire la porte. */
+    fun screenLeft(isRecreating: Boolean) {
+        vault?.screenLeft(isRecreating)
     }
 
     override fun onCleared() {

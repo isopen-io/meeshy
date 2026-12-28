@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- « Qui épie ? » (#26295) : la ligne de l'en-tête, puis la feuille que 👀 ouvre. -->
+    <string name="conversation_peek_line_two">%1$s und %2$s spähen in die Unterhaltung</string>
+    <plurals name="conversation_peek_line_count">
+        <item quantity="one">%1$d Person späht</item>
+        <item quantity="other">%1$d Personen spähen</item>
+    </plurals>
+    <!-- La feuille d'un groupe : le nombre s'écrit en grand, `_rest` est ce qui le suit ; TalkBack lit la phrase entière. -->
+    <plurals name="conversation_peek_sheet_count">
+        <item quantity="one">%1$d Person späht gerade</item>
+        <item quantity="other">%1$d Personen spähen gerade</item>
+    </plurals>
+    <plurals name="conversation_peek_sheet_count_rest">
+        <item quantity="one">Person späht gerade</item>
+        <item quantity="other">Personen spähen gerade</item>
+    </plurals>
+    <string name="conversation_peek_sheet_nobody">Gerade späht niemand</string>
+    <string name="conversation_peek_sheet_unknown_member">Ein Mitglied</string>
+    <!-- La feuille d'une conversation privée. -->
+    <string name="conversation_peek_sheet_peer_now">%1$s späht gerade</string>
+    <string name="conversation_peek_sheet_peer_gone">%1$s späht nicht mehr</string>
+    <string name="conversation_peek_sheet_started">Begonnen</string>
+    <string name="conversation_peek_sheet_stopped">Aufgehört</string>
+    <string name="conversation_peek_sheet_ongoing">Läuft noch</string>
+    <string name="conversation_peek_sheet_kept_here">Nur auf diesem Telefon gespeichert, gelöscht, wenn du Meeshy verlässt.</string>
+</resources>

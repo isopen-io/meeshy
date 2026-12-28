@@ -73,7 +73,6 @@ const surfaces = (message: Message) => ({
       viewerId="u-viewer"
       ephemeralDeadline={{ state: 'none' }}
       onJumpToMessage={() => {}}
-      onPickLanguage={() => {}}
     />,
   ),
   row: renderToStaticMarkup(
@@ -84,7 +83,6 @@ const surfaces = (message: Message) => ({
       viewerId="u-viewer"
       ephemeralDeadline={{ state: 'none' }}
       onJumpToMessage={() => {}}
-      onPickLanguage={() => {}}
     />,
   ),
 });

@@ -58,6 +58,7 @@ function makePrisma(options: { readonly communityActive?: boolean } = {}) {
     },
     conversation: { updateMany: jest.fn(async () => ({ count: 0 })), findMany: jest.fn(async () => []) },
     userCommunityPreferences: { deleteMany: jest.fn(async () => ({ count: 0 })) },
+    communityJoinRequest: { deleteMany: jest.fn(async () => ({ count: 0 })) },
     conversationShare: { deleteMany: jest.fn(async () => ({ count: 0 })) },
     $transaction: jest.fn(async (operations: ReadonlyArray<Promise<unknown>>) => Promise.all(operations)),
   };

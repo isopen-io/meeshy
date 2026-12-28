@@ -90,6 +90,7 @@ internal fun MediaHubAudioBody(item: MediaHubItem, attachment: MediaHubAttachmen
         accent = accent,
         callbacks = callbacks,
         modifier = modifier.fillMaxWidth(),
+        authorName = item.senderName,
     )
 }
 

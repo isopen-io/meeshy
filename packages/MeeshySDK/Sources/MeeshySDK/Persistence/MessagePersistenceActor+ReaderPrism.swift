@@ -30,18 +30,15 @@ extension MessagePersistenceActor {
     /// par un producteur qui, lui, est déjà sur le MainActor ou hors du chemin
     /// chaud.
     ///
-    /// **UNE descente, la même que la bulle.** `ReaderPrism.resolve(for:)` est
-    /// ce que `ConversationLanguagePreferences.resolved` sert à l'affichage et
-    /// ce que le chemin REST grave. Ce site lisait `preferredContentLanguages`,
-    /// qui diverge exactement là où rien ne le teste — locale appareil absente
-    /// du serveur, aucune langue configurée — et le MÊME message cité se
-    /// gravait sous deux textes selon le chemin qui l'avait ingéré : un
-    /// changement de ligne, et un reconfigure, rejoués à chaque ouverture pour
-    /// un contenu identique. Lue sur le MainActor où vit `AuthManager` ; sans
-    /// session, la locale de l'appareil seule (rang 4).
+    /// **UNE descente, la même que la bulle (#4945).** La citation se grave comme elle s'AFFICHE
+    /// (`ReaderPrism.displayed`, #26314) : l'original tant que ni la personne ni le serveur n'a voulu
+    /// l'automatique pour `conversationId`. Deux prismes graveraient deux citations d'un même message, et
+    /// chaque ouverture rejouerait un changement de ligne. Lue sur le MainActor où vit `AuthManager`.
     ///
     /// `nonisolated` : elle ne lit rien de l'actor.
-    nonisolated public static func readerPrism() async -> [String] {
-        await MainActor.run { ReaderPrism.resolve(for: AuthManager.shared.currentUser) }
+    nonisolated public static func readerPrism(in conversationId: String?) async -> [String] {
+        await MainActor.run {
+            ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: conversationId)
+        }
     }
 }

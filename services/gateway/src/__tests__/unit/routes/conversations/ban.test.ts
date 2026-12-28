@@ -231,12 +231,14 @@ describe('PATCH ban — success with socket events', () => {
     const app = await buildApp({ prisma: makePrisma(), socket });
     await app.inject({ method: 'PATCH', url: `/conversations/${CONV_ID}/participants/${TARGET_ID}/ban`, payload: {} });
 
-    expect(socket.leftRooms).toEqual(['conversation:conv-resolved-id']);
+    // La room du fil ouvert ET celle du fil refermé (#26256) : banni, on ne voit plus qui épie.
+    expect(socket.leftRooms).toEqual(['conversation:conv-resolved-id', 'conversation-closed:conv-resolved-id']);
     // Deux chaînes (#10205) : l'effectif aux comptes restants, la copie sans effectif au fil.
     expect(socket.order).toEqual([
       'emit:conversation:participant-banned',
       'emit:conversation:participant-banned',
       'leave:conversation:conv-resolved-id',
+      'leave:conversation-closed:conv-resolved-id',
     ]);
     await app.close();
   });
@@ -357,6 +359,29 @@ describe('PATCH unban — the reason membership is withheld is served (#23621)',
     const res = await app.inject({ method: 'PATCH', url: `/conversations/${CONV_ID}/participants/${TARGET_ID}/unban`, payload: {} });
     expect(res.json().data).toEqual({ participantId: 'part-tgt', userId: TARGET_ID, membershipRestored: true });
     await app.close();
+  });
+});
+
+describe('PATCH unban — the returned row is seen again by the next delta (#26643)', () => {
+  const unban = async (prisma: any) => {
+    prisma.conversation.updateMany = jest.fn<any>().mockResolvedValue({ count: 1 });
+    const app = await buildApp({ prisma });
+    await app.inject({ method: 'PATCH', url: `/conversations/${CONV_ID}/participants/${TARGET_ID}/unban`, payload: {} });
+    await app.close();
+    return prisma.conversation.updateMany;
+  };
+
+  it('moves the conversation watermark once membership is given back', async () => {
+    const updateMany = await unban(makeUnbanPrisma());
+    expect(updateMany).toHaveBeenCalledWith({ where: { id: 'conv-resolved-id' }, data: { updatedAt: expect.any(Date) } });
+  });
+
+  it('leaves it alone when only the ban is lifted', async () => {
+    const prisma = makeUnbanPrisma();
+    prisma.participant.findFirst = jest.fn<any>()
+      .mockResolvedValueOnce({ id: 'part-curr', role: 'admin' })
+      .mockResolvedValueOnce({ id: 'part-tgt', userId: TARGET_ID, bannedAt: new Date('2026-08-01T00:00:00.000Z'), leftAt: new Date('2026-07-01T00:00:00.000Z') });
+    expect(await unban(prisma)).not.toHaveBeenCalled();
   });
 });
 

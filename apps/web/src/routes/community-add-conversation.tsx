@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { Avatar } from '@/components/avatar';
+import { ConversationAvatar, PeekSpoken } from '@/components/conversation-avatar';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { MeeshySkeleton, meeshySkeletonLineRatio } from '@/components/kit/meeshy-skeleton';
@@ -127,12 +127,13 @@ export default function CommunityAddConversationSheet({
                 style={{ minHeight: ROW_MIN_HEIGHT, outlineColor: 'var(--color-ios-brand)' }}
               >
                 <span aria-hidden="true" className="shrink-0">
-                  <Avatar initials={initialsOf(title)} color={communityAccent(title)} size={40} {...(conversation.avatar === undefined ? {} : { src: conversation.avatar })} />
+                  <ConversationAvatar conversationId={conversation.id} initials={initialsOf(title)} color={communityAccent(title)} size={40} {...(conversation.avatar === undefined ? {} : { src: conversation.avatar })} />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-body font-medium" style={{ color: 'var(--color-ios-ink)' }}>
                     {title}
                   </span>
+                  <PeekSpoken conversationId={conversation.id} language={language} />
                   <span className="flex min-w-0 items-center gap-2 text-caption">
                     {conversation.memberCount > 0 ? (
                       <span className="flex shrink-0 items-center gap-1" style={{ color: 'var(--color-ios-ink-2)' }}>

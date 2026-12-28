@@ -362,7 +362,7 @@ services:
     environment:
       - GATEWAY_DRAIN_MS=20000
       - DATABASE_TYPE=${DATABASE_TYPE:-MONGODB}
-      - DATABASE_URL=mongodb://database-staging:27017/${MONGODB_DATABASE:-meeshy}?replicaSet=rs0&directConnection=true
+      - DATABASE_URL=mongodb://database-staging:27017/${MONGODB_DATABASE:-meeshy}?replicaSet=rs0&directConnection=true&serverSelectionTimeoutMS=3000
       - REDIS_URL=redis://redis-staging:6379
       - TRANSLATOR_URL=http://translator-staging:8000
       - ZMQ_PUSH_URL=tcp://translator-staging:5555
@@ -460,10 +460,6 @@ services:
       # World Wide (#10000) : le staging seme le salon public ; WORLD_ADMIN_EMAILS designe ses administrateurs par adresse verifiee.
       - WORLD_SEED_ENABLED=${WORLD_SEED_ENABLED:-true}
       - WORLD_ADMIN_EMAILS=${WORLD_ADMIN_EMAILS:-}
-      # Packs d'EXEMPLE (#10157, demande porteur 2026-10-11) : le registre
-      # packages/shared/design/packs/samples/ n'est lu QUE sous la valeur exacte 1.
-      # Staging seulement — JAMAIS en production (rien de fictif devant les utilisateurs).
-      - PACK_SAMPLES=1
       - ADMIN_SYSTEM_LANGUAGE=${ADMIN_SYSTEM_LANGUAGE}
       - ADMIN_REGIONAL_LANGUAGE=${ADMIN_REGIONAL_LANGUAGE}
       - ADMIN_CUSTOM_DESTINATION_LANGUAGE=${ADMIN_CUSTOM_DESTINATION_LANGUAGE}
@@ -500,6 +496,10 @@ services:
       # les routes /me/kernel/* repondent 503 KERNEL_UNAVAILABLE (fail-closed). La
       # perdre rend tous les coffres inouvrables : une copie HORS du serveur est exigee.
       - KERNEL_OPAQUE_SERVER_SETUP=${KERNEL_OPAQUE_SERVER_SETUP:-}
+      # #25158 — ajouter au Kernel sans code. Tout sauf `true` ferme la CREATION de
+      # depots (503, les appareils passent par le code), jamais leur lecture. Ne
+      # l'ouvrir que lorsque plus aucune passerelle d'avant les depots ne sert.
+      - KERNEL_DEPOSIT_ENABLED=${KERNEL_DEPOSIT_ENABLED:-false}
       # #10499 — clé des EMPREINTES de recherche (searchId scellé AES-256-GCM, clés
       # dérivées par HKDF). PROPRE à cet environnement. Absente : la passerelle
       # démarre, la recherche répond, mais aucune empreinte n'est calculée — d'où
@@ -845,7 +845,7 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
-      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-claude-sonnet-5-5}
+      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-claude-haiku-5-5}
       - ZMQ_HOST=0.0.0.0
       - ZMQ_PULL_PORT=5560
       - ZMQ_PUB_PORT=5561

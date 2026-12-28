@@ -27,6 +27,7 @@ struct KernelSettingsEntry: View {
             MeeshyGroupCard(surface: .accent, tint: MeeshyColors.brandPrimary, label: "\(Self.open). \(Self.summary)", onPress: { isPresented = true }) {
                 layout {
                     KernelVaultArt(side: 84).accessibilityHidden(true)
+                        .environment(\.kernelHoldsKept, KernelKeptAvailability.shared.verdict() == .served)
                     VStack(alignment: .leading, spacing: MeeshySpacing.xsPlus) {
                         Text(Self.open).font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold))
                         Text(Self.summary).font(MeeshyFont.relative(MeeshyFont.subheadSize))
@@ -48,9 +49,14 @@ struct KernelSettingsEntry: View {
 /// le toast « Gardé dans … · Ouvrir » la montent.
 struct KernelSettingsSheet: View {
     /// Montée par UIKit (`KernelOpenPresenter`), la feuille se referme par lui.
-    var onClose: (() -> Void)?
-    @StateObject private var model = KernelVaultModel()
+    private let onClose: (() -> Void)?
+    @StateObject private var model: KernelVaultModel
     @Environment(\.dismiss) private var dismiss
+
+    init(model: @escaping @autoclosure () -> KernelVaultModel = KernelVaultModel.forNewScreen(), onClose: (() -> Void)? = nil) {
+        _model = StateObject(wrappedValue: model())
+        self.onClose = onClose
+    }
 
     var body: some View {
         NavigationStack {
@@ -59,7 +65,10 @@ struct KernelSettingsSheet: View {
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer"), action: close) } }
         }
-        .onDisappear { model.leave() }
+        .onDisappear { KernelLingering.shared.hostClosed(model) }
+        // Une publication gardée s'ouvre là où elle vit : le Kernel se referme d'abord, clés effacées (#26059). Seul « Voir
+        // dans la conversation » le retient (`KernelLingering.leave`).
+        .closesForConversationOpening(.sheet, close: close)
     }
 
     private func close() {
@@ -73,24 +82,79 @@ struct KernelSettingsSheet: View {
 /// replié, feuille Sources fermée, visionneuse quittée) peut ne plus être là.
 /// Le Kernel se présente donc au-dessus de ce qui est présenté à cet instant —
 /// une feuille posée à la racine y serait refusée sans bruit —, code demandé.
+///
+/// Tant qu'il est là, il passe devant ce qui joue : une story se fige au lieu
+/// de finir dessous et de le refermer avec son lecteur (#26059).
+///
+/// Un panneau d'ajout encore à l'écran passe d'abord (#22948, décision 21) : le
+/// toast y mène à l'onglet « My Kernel », sans feuille par-dessus la conversation.
 @MainActor
 final class KernelOpenPresenter {
     nonisolated deinit {}
     static let shared = KernelOpenPresenter()
-    private weak var host: UIViewController?
+    static let holder = "kernel"
 
-    func open() {
-        guard host?.presentingViewController == nil, let top = Self.topViewController() else { return }
-        let controller = UIHostingController(rootView: KernelHostedScenePhase {
-            KernelSettingsSheet(onClose: { [weak self] in self?.close() })
-        })
-        host = controller
-        top.present(controller, animated: true)
+    private let interruption: PlaybackInterruption
+    private let top: @MainActor () -> UIViewController?
+    private var closer: KernelScreenCloser?
+    /// L'ouverture qui attend qu'un autre écran ait fini de paraître ou de se fermer.
+    private var opening: Task<Void, Never>?
+    private let inlineHosts = NSHashTable<AnyObject>.weakObjects()
+    private let presentsSheet: (@MainActor () -> Void)?
+
+    /// `presentsSheet` : ce qui remplace la feuille UIKit (témoins).
+    init(presentsSheet: (@MainActor () -> Void)? = nil,
+         interruption: PlaybackInterruption = .shared,
+         top: @escaping @MainActor () -> UIViewController? = { KernelOpenPresenter.topViewController() }) {
+        self.presentsSheet = presentsSheet
+        self.interruption = interruption
+        self.top = top
     }
 
-    private func close() {
-        host?.dismiss(animated: true)
-        host = nil
+    /// Retenu faiblement, et interrogé au toucher : un panneau parti ne répond plus.
+    func register(_ inlineHost: any KernelInlineHost) {
+        inlineHosts.add(inlineHost)
+    }
+
+    func open() {
+        let inline = inlineHosts.allObjects.compactMap { $0 as? any KernelInlineHost }.first { $0.isOnScreen }
+        if let inline { return inline.openKernel() }
+        guard let presentsSheet else {
+            let exit = KernelScreenCloser()
+            return open(closedBy: exit) { KernelHostedScenePhase { KernelSettingsSheet(onClose: { exit.close() }) } }
+        }
+        presentsSheet()
+    }
+
+    func open(closedBy exit: KernelScreenCloser = KernelScreenCloser(), @ViewBuilder _ sheet: () -> some View) {
+        guard opening == nil, closer?.isInPlace != true, let host = top() else { return }
+        let controller = KernelOpenController(rootView: sheet())
+        controller.onShown = { [interruption] in interruption.begin(by: Self.holder) }
+        controller.onGone = { [interruption] in interruption.end(by: Self.holder) }
+        exit.screen = controller
+        closer = exit
+        if host.isCaughtInTransition { showOnceFree(controller) } else { show(controller, on: host) }
+    }
+
+    private func showOnceFree(_ controller: UIViewController) {
+        opening = Task {
+            defer { opening = nil }
+            await UIViewController.untilNoneMoves(above: top)
+            guard !Task.isCancelled, let host = top() else { return }
+            show(controller, on: host)
+        }
+    }
+
+    private func show(_ controller: UIViewController, on host: UIViewController) {
+        host.present(controller, animated: true)
+        // Refusé par UIKit, ou remis à plus tard : rien n'est devant, rien ne se fige avant qu'il ne paraisse.
+        guard controller.presentingViewController != nil else { return }
+        interruption.begin(by: Self.holder)
+    }
+
+    func close() {
+        opening?.cancel()
+        closer?.close()
     }
 
     private static func topViewController() -> UIViewController? {
@@ -99,6 +163,130 @@ final class KernelOpenPresenter {
             top = presented
         }
         return top
+    }
+}
+
+/// Dit son arrivée, même tardive, et son départ quel qu'en soit le chemin : « Fermer », un glissé vers le bas, ou l'hôte
+/// emporté. Couvert par un écran plus haut, il n'est pas parti.
+private final class KernelOpenController<Content: View>: UIHostingController<Content> {
+    var onShown: (() -> Void)?
+    var onGone: (() -> Void)?
+
+    nonisolated deinit {}
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        onShown?()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        guard isBeingDismissed || presentingViewController == nil else { return }
+        onGone?()
+        (onShown, onGone) = (nil, nil)
+    }
+}
+
+/// **« Fermer » d'un écran du Kernel présenté par UIKit** (#26521) : il agit sur l'écran lui-même, jamais sur ce que l'app a
+/// cru présenter. UIKit refuse de fermer pendant une animation : la fermeture attend qu'elle finisse. Demandée deux fois, elle
+/// n'emporte pas l'écran du dessous.
+@MainActor
+final class KernelScreenCloser {
+    nonisolated deinit {}
+    /// Tenu par UIKit tant qu'il est à l'écran.
+    weak var screen: UIViewController?
+    private var isAsked = false
+    private var hasBeenShown = false
+    /// Fermé par la fin de la session : personne n'a renoncé à ce que l'écran montrait.
+    private(set) var isSessionOver = false
+
+    /// Devant, même couvert, et pas en train de partir.
+    var isInPlace: Bool {
+        guard let screen else { return false }
+        return screen.presentingViewController != nil && !screen.isBeingDismissed
+    }
+
+    var isStillAsked: Bool { isInPlace && !isAsked }
+
+    /// « Fermer » touché juste avant garde son sens.
+    func closeForSessionEnd() {
+        if !isAsked { isSessionOver = true }
+        close()
+    }
+
+    func close() {
+        guard !isAsked else { return }
+        isAsked = true
+        guard !hasLeft() else { return }
+        Task {
+            for _ in 0..<100 {
+                guard await cancellableSleep(for: .milliseconds(50)), !hasLeft() else { return }
+            }
+            isAsked = false
+        }
+    }
+
+    /// Le présentateur referme aussi ce que cet écran a présenté ; `screen.dismiss` n'aurait fermé que l'écran du dessus.
+    private func hasLeft() -> Bool {
+        guard let screen else { return true }
+        guard let presenter = screen.presentingViewController else { return hasBeenShown }
+        hasBeenShown = true
+        if !screen.isCaughtInTransition { presenter.dismiss(animated: true) }
+        return false
+    }
+}
+
+extension UIViewController {
+    /// Un écran paraît ou s'en va, ici ou au-dessus : UIKit refuse alors d'en présenter ou d'en fermer un autre.
+    var isCaughtInTransition: Bool {
+        sequence(first: self as UIViewController) { $0.presentedViewController }.contains { $0.isBeingPresented || $0.isBeingDismissed }
+    }
+
+    /// Un écran qui paraît ou se ferme encore laisse d'abord la place, deux secondes au plus.
+    static func untilNoneMoves(above top: @MainActor () -> UIViewController?) async {
+        for _ in 0..<40 {
+            guard top()?.isCaughtInTransition == true, await cancellableSleep(for: .milliseconds(50)) else { return }
+        }
+    }
+}
+
+/// Un hôte qui montre le Kernel EN LIGNE.
+@MainActor
+protocol KernelInlineHost: AnyObject {
+    /// Vu à cet instant : dans une fenêtre, et rien de présenté par-dessus.
+    var isOnScreen: Bool { get }
+    func openKernel()
+}
+
+/// Posée derrière un panneau qui sert l'onglet « My Kernel » : tant qu'elle est
+/// à l'écran, « Ouvrir » du toast y mène (#22948).
+struct KernelInlineHostProbe: UIViewRepresentable {
+    let onOpen: () -> Void
+
+    func makeUIView(context: Context) -> ProbeView {
+        let probe = ProbeView()
+        probe.isUserInteractionEnabled = false
+        probe.onOpen = onOpen
+        KernelOpenPresenter.shared.register(probe)
+        return probe
+    }
+
+    func updateUIView(_ uiView: ProbeView, context: Context) { uiView.onOpen = onOpen }
+
+    final class ProbeView: UIView, KernelInlineHost {
+        var onOpen: (() -> Void)?
+
+        nonisolated deinit {}
+
+        var isOnScreen: Bool {
+            guard let window, window.bounds.intersects(convert(bounds, to: window)), !bounds.isEmpty else { return false }
+            var responder: UIResponder? = self
+            while let current = responder, !(current is UIViewController) { responder = current.next }
+            guard let cover = (responder as? UIViewController)?.presentedViewController else { return true }
+            return cover.isBeingDismissed
+        }
+
+        func openKernel() { onOpen?() }
     }
 }
 
@@ -234,6 +422,13 @@ enum KernelEntryAvailability {
                             origin: String = GatewayCapabilityMemory.currentOrigin,
                             hasClient: Bool = KernelOpaqueProvider.isEmbedded) -> Bool {
         isShown(memory.verdict(.kernel, origin: origin), hasClient: hasClient)
+    }
+
+    /// Ce qu'on sait du Kernel de ce serveur, sans requête ; un build sans client n'a rien à demander.
+    @MainActor
+    static func known(memory: GatewayCapabilityMemory = .shared, origin: String = GatewayCapabilityMemory.currentOrigin,
+                      hasClient: Bool = KernelOpaqueProvider.isEmbedded) -> GatewayCapabilityVerdict {
+        hasClient ? memory.verdict(.kernel, origin: origin) : .absent
     }
 
     @MainActor

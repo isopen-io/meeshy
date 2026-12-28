@@ -19,7 +19,7 @@ import me.meeshy.sdk.model.chat.ThreadSettle
 import me.meeshy.sdk.model.chat.ThreadSettleCurve
 import me.meeshy.sdk.model.chat.ThreadSettlePlan
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
-import me.meeshy.ui.component.bubble.offersLanguageFlags
+import me.meeshy.ui.component.bubble.offersTranslation
 
 /**
  * La POSE du fil (#25181), côté écran. La décision est la loi pure [ThreadSettle] ; ce type ne fait que
@@ -64,7 +64,7 @@ internal class ThreadSettleState(private val listState: LazyListState) {
         reduceMotion: Boolean,
         nowMillis: Long,
     ) {
-        val carriers = rowKeys.filterIndexedTo(HashSet<String>()) { index, _ -> carriesGroupFlags(items.getOrNull(index)) }
+        val carriers = rowKeys.filterIndexedTo(HashSet<String>()) { index, _ -> carriesGroupTranslation(items.getOrNull(index)) }
         val trigger = ThreadSettle.trigger(
             previousRows = seenRows,
             rows = rowKeys,
@@ -143,9 +143,9 @@ internal class ThreadSettleState(private val listState: LazyListState) {
             )
         }
 
-    private fun carriesGroupFlags(item: ChatListItem?): Boolean {
+    private fun carriesGroupTranslation(item: ChatListItem?): Boolean {
         val bubble = (item as? ChatListItem.Message)?.bubble ?: return false
-        return bubble.bearsGroupFlags && bubble.offersLanguageFlags
+        return bubble.bearsGroupTranslation && bubble.offersTranslation
     }
 
     private fun createdAtMillis(item: ChatListItem?): Long? =

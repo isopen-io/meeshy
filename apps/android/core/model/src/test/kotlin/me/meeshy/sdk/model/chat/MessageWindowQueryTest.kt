@@ -1,0 +1,66 @@
+package me.meeshy.sdk.model.chat
+
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+
+class MessageWindowQueryTest {
+
+    private val window = listOf("api", "v1", "conversations", "c1", "messages")
+
+    private fun additions(
+        vararg named: String,
+        method: String = "GET",
+        path: List<String> = window,
+        languages: List<String> = listOf("fr", "en"),
+    ) = MessageWindowQuery.additions(method, path, named.toSet(), languages)
+
+    @Test
+    fun `la page recente demande les langues du lecteur et renonce au decompte`() {
+        assertThat(additions()).containsExactly("languages", "fr,en", "total", "false")
+        assertThat(additions("offset", "limit")).containsExactly("languages", "fr,en", "total", "false")
+    }
+
+    @Test
+    fun `une lecture par curseur ne demande que les langues, elle ne compte deja rien`() {
+        listOf("before", "after", "around").forEach { cursor ->
+            assertThat(additions(cursor, "limit")).containsExactly("languages", "fr,en")
+        }
+    }
+
+    @Test
+    fun `ce que l appelant a pose n est jamais remplace`() {
+        assertThat(additions("languages", "total")).isEmpty()
+        assertThat(additions("languages", "view")).containsExactly("total", "false")
+    }
+
+    @Test
+    fun `sans langue connue la passerelle sert toutes les traductions`() {
+        assertThat(additions(languages = emptyList())).containsExactly("total", "false")
+    }
+
+    @Test
+    fun `aucune autre route ne change`() {
+        listOf(
+            listOf("api", "v1", "conversations", "c1", "messages", "search"),
+            listOf("api", "v1", "conversations", "c1", "messages", "m1", "receipts"),
+            listOf("api", "v1", "conversations", "c1"),
+            listOf("api", "v1", "conversations", "", "messages"),
+            listOf("api", "v1", "messages"),
+            listOf("messages"),
+        ).forEach { assertThat(additions(path = it)).isEmpty() }
+        assertThat(additions(method = "POST")).isEmpty()
+    }
+
+    @Test
+    fun `les langues du lecteur commencent par celle de l interface et suivent son prisme sans doublon`() {
+        assertThat(MessageWindowQuery.readerLanguages("de", listOf("fr", "en-US", "de"))).containsExactly("de", "fr", "en").inOrder()
+        assertThat(MessageWindowQuery.readerLanguages(null, listOf("fr", ""))).containsExactly("fr")
+        assertThat(MessageWindowQuery.readerLanguages(null, emptyList())).isEmpty()
+    }
+
+    @Test
+    fun `la liste ne depasse jamais le plafond du contrat`() {
+        val many = (0 until 30).map { "${'a' + it / 26}${'a' + it % 26}" }
+        assertThat(MessageWindowQuery.readerLanguages("fr", many)).hasSize(MessageWindowQuery.MAX_LANGUAGES)
+    }
+}

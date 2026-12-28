@@ -30,6 +30,21 @@ describe("redactForwardedAttachmentUrls — l'identité ne sort pas par le chemi
     expect(JSON.stringify(redacted)).not.toContain(ORIGIN_USER_ID);
   });
 
+  it('retire les variantes, qui reprennent le chemin du fichier d’origine', () => {
+    const variant = { width: 400, height: 300, url: `2026/08/${ORIGIN_USER_ID}/photo_9f2c-400.webp` };
+    const translations = { en: { url: `/api/v1/attachments/file/translated/${ATTACHMENT_ID}_en.mp3` } };
+    const redacted = redactForwardedAttachmentUrls(
+      forwardedCopy({ imageVariants: [variant], avifVariants: [variant], renditions: [variant], translations }),
+    );
+
+    expect(JSON.stringify(redacted)).not.toContain(ORIGIN_USER_ID);
+    expect(redacted).toMatchObject({ imageVariants: null, avifVariants: null, renditions: null, translations });
+  });
+
+  it('ne fabrique pas de clé de variante que la pièce ne portait pas', () => {
+    expect(redactForwardedAttachmentUrls(forwardedCopy())).not.toHaveProperty('imageVariants');
+  });
+
   it('conserve la racine publique portée par l’URL stockée, jamais celle de l’environnement', () => {
     const redacted = redactForwardedAttachmentUrls(
       forwardedCopy({

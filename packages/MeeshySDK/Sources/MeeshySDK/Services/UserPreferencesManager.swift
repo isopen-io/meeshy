@@ -54,6 +54,17 @@ public final class UserPreferencesManager: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private let refreshLane = OrderedEventLane()
 
+    /// La relecture complète en vol : premier plan, reconnexion et Réglages l'attendent au lieu d'en lancer une autre (#26646).
+    private var refreshing: Task<Bool, Never>?
+    /// Quand les préférences tenues ont été servies pour la dernière fois à CE processus et à CE compte.
+    var lastReadAt: Date?
+    /// Avance à la déconnexion : une lecture partie sous un compte ne s'applique jamais au suivant.
+    private var sessionGeneration = 0
+    /// Les catégories qu'une diffusion vient d'annoncer et qui restent à relire.
+    private var announcedCategories: Set<PreferenceCategory> = []
+    /// Mes écritures dont l'écho est attendu, avec l'heure de leur départ.
+    private var ownWrites: [PreferenceCategory: Date] = [:]
+
     /// Test-only override for the authentication gate used by
     /// `fetchFromBackend`/`syncCategoryToBackend`/`resetCategory`.
     /// Production always resolves through the live
@@ -97,6 +108,11 @@ public final class UserPreferencesManager: ObservableObject {
     /// dérivent leur attente de la valeur de production plutôt que d'en
     /// recopier une jumelle.
     static let remoteRefreshCoalescingWindow: TimeInterval = 0.3
+    /// Premier plan puis reconnexion tombent dans la même seconde : la seconde demande se contente de la lecture qui vient
+    /// d'aboutir.
+    public nonisolated static let refreshFreshness: TimeInterval = 5
+    /// Au-delà, une diffusion n'est plus tenue pour l'écho de ma propre écriture.
+    static let ownEchoWindow: TimeInterval = 10
 
     // MARK: - Init
 
@@ -109,6 +125,7 @@ public final class UserPreferencesManager: ObservableObject {
         document = (Self.load(.document) as DocumentPreferences?) ?? .defaults
         application = (Self.load(.application) as ApplicationPreferences?) ?? .defaults
         grantedConsents = Self.loadGrantedConsents()
+        TranslationDisplayStore.shared.adoptAccount(application.translationDisplay)
 
         if let ts = UserDefaults.standard.object(forKey: Self.lastSyncKey) as? Date {
             lastSyncDate = ts
@@ -220,20 +237,48 @@ public final class UserPreferencesManager: ObservableObject {
 
     // MARK: - Backend Sync
 
-    public func fetchFromBackend() async {
-        guard isUserAuthenticated else { return }
-        isSyncing = true
-        defer { isSyncing = false }
+    /// La relecture COMPLÈTE : préférences, consentements et paires de langues ouvertes par le serveur, ensemble. Un seul
+    /// jeu de requêtes pour tous ceux qui la demandent en même temps, et aucune si la dernière a moins de `maximumAge` :
+    /// app ouverte, un changement fait ailleurs arrive par diffusion, seuls les consentements n'ont pas d'événement.
+    /// Rend `true` quand les préférences tenues sont celles que le serveur a servies.
+    @discardableResult
+    public func fetchFromBackend(maximumAge: TimeInterval = UserPreferencesManager.refreshFreshness) async -> Bool {
+        guard isUserAuthenticated else { return false }
+        if let refreshing { return await refreshing.value }
+        if let lastReadAt, Date().timeIntervalSince(lastReadAt) < maximumAge { return true }
+        let read = Task { await self.refreshEverything() }
+        refreshing = read
+        return await read.value
+    }
 
-        do {
-            let remote = try await service.getAllPreferences()
-            applyRemote(remote)
-            lastSyncDate = Date()
-            UserDefaults.standard.set(lastSyncDate, forKey: Self.lastSyncKey)
-        } catch {
-            // Network failure: local values remain authoritative
+    private func refreshEverything() async -> Bool {
+        let generation = sessionGeneration
+        let service = self.service
+        let consentService = self.consentService
+        isSyncing = true
+        async let servedPreferences = try? await service.getAllPreferences()
+        async let servedConsents = try? await consentService.consents()
+        async let rules: Void = TranslationDisplayStore.shared.refreshRules()
+
+        // Un échec réseau ne remet rien à zéro : les valeurs locales restent.
+        let preferences = await servedPreferences
+        if let preferences, generation == sessionGeneration {
+            applyRemote(preferences, only: Set(PreferenceCategory.allCases))
+            let instant = Date()
+            lastReadAt = instant
+            lastSyncDate = instant
+            UserDefaults.standard.set(instant, forKey: Self.lastSyncKey)
         }
-        await refreshGrantedConsents()
+        let consents = await servedConsents
+        if let consents, generation == sessionGeneration {
+            // Le serveur fait foi : un retrait fait ailleurs (web, assistant du profil vocal) retire l'octroi local.
+            recordGrantedConsents(Set(consents.filter(\.granted).compactMap(\.consentPurpose)))
+        }
+        await rules
+        guard generation == sessionGeneration else { return false }
+        isSyncing = false
+        refreshing = nil
+        return preferences != nil
     }
 
     public func resetToDefaults() {
@@ -261,9 +306,16 @@ public final class UserPreferencesManager: ObservableObject {
         video = .defaults
         document = .defaults
         application = .defaults
+        TranslationDisplayStore.shared.reset()
         grantedConsents = []
         isSyncing = false
         lastSyncDate = nil
+        sessionGeneration += 1
+        refreshing?.cancel()
+        refreshing = nil
+        lastReadAt = nil
+        announcedCategories = []
+        ownWrites = [:]
 
         syncTasks.values.forEach { $0.cancel() }
         syncTasks.removeAll()
@@ -307,6 +359,7 @@ public final class UserPreferencesManager: ObservableObject {
     private func persist<T: Encodable>(_ value: T, category: PreferenceCategory) {
         guard let data = try? encoder.encode(value) else { return }
         UserDefaults.standard.set(data, forKey: Self.keyPrefix + category.rawValue)
+        if category == .application { TranslationDisplayStore.shared.adoptAccount(application.translationDisplay) }
         // Miroir App Group : la NSE (process séparé, app tuée) applique les
         // préférences de notification au moment de la livraison — sons, badge,
         // regroupement, DND, toggles par type. Chokepoint unique : couvre les
@@ -346,14 +399,6 @@ public final class UserPreferencesManager: ObservableObject {
     private static func loadGrantedConsents() -> Set<ConsentPurpose> {
         let rawValues = UserDefaults.standard.stringArray(forKey: grantedConsentsKey) ?? []
         return Set(rawValues.compactMap(ConsentPurpose.init(rawValue:)))
-    }
-
-    /// Relecture du serveur, qui fait foi : un retrait fait ailleurs (web,
-    /// assistant du profil vocal) retire l'octroi local. Un échec réseau ne
-    /// touche à rien.
-    private func refreshGrantedConsents() async {
-        guard let served = try? await consentService.consents() else { return }
-        recordGrantedConsents(Set(served.filter(\.granted).compactMap(\.consentPurpose)))
     }
 
     // MARK: - Private: Debounced Backend Sync
@@ -421,8 +466,10 @@ public final class UserPreferencesManager: ObservableObject {
             category: category.rawValue,
             body: encodedBody
         )
+        ownWrites[category] = Date()
         do {
             try await OfflineQueue.shared.enqueue(.updateSettings, payload: payload)
+            returnToServedValue(ifRefused: cmid, category: category, generation: generation)
             onSettingsMutationEnqueued?()
         } catch {
             // Fall back to the direct PATCH path — outbox enqueue can
@@ -440,6 +487,21 @@ public final class UserPreferencesManager: ObservableObject {
                 }
             } catch {
                 // Sync failure is non-fatal; next fetchFromBackend() will reconcile
+                ownWrites[category] = nil
+            }
+        }
+    }
+
+    /// Un réglage que la passerelle refuse pour de bon revient à ce qu'elle sert, au lieu de rester à l'écran sans être
+    /// enregistré (#26428) ; un choix plus récent n'est pas touché. La pastille de synchronisation dit l'échec. Seule la
+    /// catégorie refusée se relit, même juste après une lecture complète (#26646).
+    private func returnToServedValue(ifRefused cmid: String, category: PreferenceCategory, generation: Int?) {
+        Task { [weak self] in
+            for await outcome in await OfflineQueue.shared.outcomeStream(for: cmid) {
+                guard case .exhausted = outcome, let self, self.syncGenerations[category] == generation else { continue }
+                self.ownWrites[category] = nil
+                self.announcedCategories.insert(category)
+                await self.refreshAnnouncedCategories()
             }
         }
     }
@@ -456,38 +518,46 @@ public final class UserPreferencesManager: ObservableObject {
         !pendingCategories.contains(category)
     }
 
-    private func applyRemote(_ remote: UserPreferences) {
+    /// `only` : les catégories que la réponse porte vraiment ; les autres y sont des défauts, jamais une valeur servie.
+    private func applyRemote(_ remote: UserPreferences, only served: Set<PreferenceCategory>) {
         let localExtras = collectLocalExtras()
-        let pending = pendingCategories
+        let withheld = pendingCategories.union(Set(PreferenceCategory.allCases).subtracting(served))
 
-        if Self.shouldApplyRemote(.privacy, pendingCategories: pending) {
-            privacy = mergeExtras(remote.privacy, localExtras: localExtras[.privacy])
+        if Self.shouldApplyRemote(.privacy, pendingCategories: withheld) {
+            privacy = replacing(privacy, with: mergeExtras(remote.privacy, localExtras: localExtras[.privacy]), .privacy)
             persist(privacy, category: .privacy)
         }
-        if Self.shouldApplyRemote(.audio, pendingCategories: pending) {
-            audio = mergeExtras(remote.audio, localExtras: localExtras[.audio])
+        if Self.shouldApplyRemote(.audio, pendingCategories: withheld) {
+            audio = replacing(audio, with: mergeExtras(remote.audio, localExtras: localExtras[.audio]), .audio)
             persist(audio, category: .audio)
         }
-        if Self.shouldApplyRemote(.message, pendingCategories: pending) {
-            message = mergeExtras(remote.message, localExtras: localExtras[.message])
+        if Self.shouldApplyRemote(.message, pendingCategories: withheld) {
+            message = replacing(message, with: mergeExtras(remote.message, localExtras: localExtras[.message]), .message)
             persist(message, category: .message)
         }
-        if Self.shouldApplyRemote(.notification, pendingCategories: pending) {
-            notification = mergeExtras(remote.notification, localExtras: localExtras[.notification])
+        if Self.shouldApplyRemote(.notification, pendingCategories: withheld) {
+            notification = replacing(notification, with: mergeExtras(remote.notification, localExtras: localExtras[.notification]), .notification)
             persist(notification, category: .notification)
         }
-        if Self.shouldApplyRemote(.video, pendingCategories: pending) {
-            video = mergeExtras(remote.video, localExtras: localExtras[.video])
+        if Self.shouldApplyRemote(.video, pendingCategories: withheld) {
+            video = replacing(video, with: mergeExtras(remote.video, localExtras: localExtras[.video]), .video)
             persist(video, category: .video)
         }
-        if Self.shouldApplyRemote(.document, pendingCategories: pending) {
-            document = mergeExtras(remote.document, localExtras: localExtras[.document])
+        if Self.shouldApplyRemote(.document, pendingCategories: withheld) {
+            document = replacing(document, with: mergeExtras(remote.document, localExtras: localExtras[.document]), .document)
             persist(document, category: .document)
         }
-        if Self.shouldApplyRemote(.application, pendingCategories: pending) {
-            application = mergeExtras(remote.application, localExtras: localExtras[.application])
+        if Self.shouldApplyRemote(.application, pendingCategories: withheld) {
+            application = replacing(application, with: mergeExtras(remote.application, localExtras: localExtras[.application]), .application)
             persist(application, category: .application)
         }
+    }
+
+    /// Une lecture partie AVANT mon écriture peut rendre l'ancienne valeur : l'écho de cette écriture redevient alors
+    /// une raison de relire.
+    private func replacing<Value: Equatable>(_ held: Value, with served: Value, _ category: PreferenceCategory) -> Value {
+        if served != held { ownWrites[category] = nil }
+        return served
     }
 
     private func collectLocalExtras() -> [PreferenceCategory: [String: CodableValue]] {
@@ -603,12 +673,11 @@ public final class UserPreferencesManager: ObservableObject {
     ///
     /// L'événement ne PORTE aucune valeur (le gateway émet `{ userId,
     /// category }`, cf. `preferences-broadcast.ts`) : c'est une INVALIDATION,
-    /// donc le geste est une relecture, pas une application de charge utile.
-    /// `fetchFromBackend()` est réutilisé tel quel — il porte déjà la garde
-    /// d'authentification, le veto `pendingCategories` (via `applyRemote`) et
-    /// la politique « un échec réseau ne remet rien à zéro ». L'écho que le
-    /// gateway renvoie à l'appareil ÉMETTEUR passe donc par le même veto que
-    /// le reste : la catégorie qu'on est en train d'éditer n'est pas écrasée.
+    /// donc le geste est une relecture de la catégorie NOMMÉE, et d'elle seule
+    /// (#26646), sous la même garde d'authentification et le même veto
+    /// `pendingCategories` que la relecture complète. Elle n'est jamais absorbée
+    /// par une lecture qui vient d'aboutir : elle annonce un état plus récent.
+    /// L'écho que le gateway renvoie à l'appareil ÉMETTEUR ne relit rien.
     ///
     /// L'étranglement de 5 minutes N'EST PAS appliqué ici : il garde un
     /// déclencheur qui se produit sans qu'aucune donnée n'ait bougé (rouvrir
@@ -625,19 +694,48 @@ public final class UserPreferencesManager: ObservableObject {
     func observeRemotePreferenceBroadcast(
         _ publisher: AnyPublisher<UserPreferencesUpdatedEvent, Never>
     ) {
-        publisher
-            .filter { Self.namesUserLevelCategory($0) }
+        Self.categories(namedBy: publisher)
+            .receive(on: DispatchQueue.main)
+            .filter { [weak self] category in self?.noteAnnounced(category) ?? false }
             // La remise à zéro globale (`DELETE /me/preferences`) émet UNE FOIS
-            // PAR CATÉGORIE effacée — sept événements pour un geste. Sans
-            // regroupement, c'est sept `GET /me/preferences` complets (il n'y a
-            // pas de `GET` par catégorie : `PreferenceServiceProviding` n'expose
-            // que `getAllPreferences()`). La fenêtre collapse la rafale en une
-            // relecture, et garantit en prime que le `GET` part APRÈS le dernier
-            // événement de la rafale.
+            // PAR CATÉGORIE effacée — sept événements pour un geste. La fenêtre
+            // les réunit en une relecture, et garantit en prime que le `GET`
+            // part APRÈS le dernier événement de la rafale.
             .debounce(for: .seconds(Self.remoteRefreshCoalescingWindow), scheduler: DispatchQueue.main)
             .map { _ in () }
-            .relay(through: refreshLane) { [weak self] _ in await self?.fetchFromBackend() }
+            .relay(through: refreshLane) { [weak self] _ in await self?.refreshAnnouncedCategories() }
             .store(in: &cancellables)
+    }
+
+    /// Le socket publie sur SON fil : cette étape n'hérite d'aucune isolation.
+    private nonisolated static func categories(
+        namedBy events: AnyPublisher<UserPreferencesUpdatedEvent, Never>
+    ) -> AnyPublisher<PreferenceCategory, Never> {
+        events
+            .filter { namesUserLevelCategory($0) }
+            .compactMap { PreferenceCategory(rawValue: $0.category) }
+            .eraseToAnyPublisher()
+    }
+
+    /// `false` pour l'écho de ma propre écriture : l'appareil tient déjà ce qu'il vient d'envoyer. UN écho par écriture,
+    /// donc un changement fait ailleurs au même moment se relit. Une relecture complète en vol a pu lire le serveur AVANT
+    /// cette écriture et la défaire en aboutissant : l'écho relit alors.
+    private func noteAnnounced(_ category: PreferenceCategory) -> Bool {
+        let sentAt = ownWrites.removeValue(forKey: category)
+        if let sentAt, refreshing == nil, Date().timeIntervalSince(sentAt) < Self.ownEchoWindow { return false }
+        announcedCategories.insert(category)
+        return true
+    }
+
+    private func refreshAnnouncedCategories() async {
+        // Une relecture complète partie avant l'annonce ne doit pas s'appliquer après elle.
+        _ = await refreshing?.value
+        let announced = announcedCategories
+        announcedCategories = []
+        guard !announced.isEmpty, isUserAuthenticated else { return }
+        let generation = sessionGeneration
+        guard let served = try? await service.getPreferences(announced), generation == sessionGeneration else { return }
+        applyRemote(served, only: announced)
     }
 
     // MARK: - Private: Socket reconnection (quatrième déclencheur — PÉRENNE)
@@ -662,7 +760,8 @@ public final class UserPreferencesManager: ObservableObject {
     /// premier connect (couvert par `observeAuth`/`initialize`), pas sur un état
     /// `CONNECTED` qui se répète. Aucun étranglement de 5 min ici (contrairement
     /// à `observeForeground`) : une reconnexion est la PREUVE d'une fenêtre
-    /// pendant laquelle une annonce a pu être manquée — comme la diffusion.
+    /// pendant laquelle une annonce a pu être manquée — comme la diffusion. Seule
+    /// une lecture aboutie à l'instant (`refreshFreshness`) la dispense de relire.
     ///
     /// `fetchFromBackend()` est réutilisé tel quel : il porte déjà la garde
     /// d'authentification, le veto `pendingCategories` (via `applyRemote`, qui

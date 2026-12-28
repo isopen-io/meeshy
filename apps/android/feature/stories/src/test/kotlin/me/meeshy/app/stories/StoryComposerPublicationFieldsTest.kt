@@ -86,4 +86,18 @@ class StoryComposerPublicationFieldsTest {
         val draft = StoryComposerDraft(text = "x", commentsDisabled = true)
         assertThat(StoryComposerDraft().withAnnotations(draft.annotations()).commentsDisabled).isTrue()
     }
+
+    @Test
+    fun `letting others keep the render is declared only when the author checked it, never on a repost`() {
+        assertThat(request(StoryComposerDraft(text = "x")).allowKeeping).isNull()
+        assertThat(request(StoryComposerDraft(text = "x", allowKeeping = true)).allowKeeping).isTrue()
+        assertThat(request(StoryComposerDraft(text = "x", allowKeeping = true, repostOfId = "s1")).allowKeeping).isNull()
+    }
+
+    @Test
+    fun `the keeping permission survives the autosave round trip and stays off by default`() {
+        val draft = StoryComposerDraft(text = "x", allowKeeping = true)
+        assertThat(StoryComposerDraft().withAnnotations(draft.annotations()).allowKeeping).isTrue()
+        assertThat(StoryComposerDraft().withAnnotations(StoryComposerDraft(text = "x").annotations()).allowKeeping).isFalse()
+    }
 }

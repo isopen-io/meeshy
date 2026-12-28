@@ -23,7 +23,21 @@ const previewOf = (post: FeedPost | undefined): SendPreview => {
   };
 };
 
-/** Ce qu'une publication devient quand elle part : son type, son adresse canonique et son aperçu. */
-export function publicationPayloadOf(postId: string, post: FeedPost | undefined): Extract<SendPayload, { readonly kind: 'publication' }> {
-  return { kind: 'publication', postId, postType: postTypeOf(post), url: publicationShareUrl(postId, isContentKind(post?.type) ? post.type : null), preview: previewOf(post) };
+/**
+ * Ce qu'une publication devient quand elle part : son type, son adresse et son aperçu.
+ * Une `url` frappée (#20245, lien suivi) se substitue à l'adresse canonique ; sans elle,
+ * l'adresse canonique par nature part.
+ */
+export function publicationPayloadOf(
+  postId: string,
+  post: FeedPost | undefined,
+  url?: string,
+): Extract<SendPayload, { readonly kind: 'publication' }> {
+  return {
+    kind: 'publication',
+    postId,
+    postType: postTypeOf(post),
+    url: url !== undefined && url !== '' ? url : publicationShareUrl(postId, isContentKind(post?.type) ? post.type : null),
+    preview: previewOf(post),
+  };
 }

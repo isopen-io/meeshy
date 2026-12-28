@@ -20,7 +20,6 @@ import { describe, it, expect, jest } from '@jest/globals';
 import { rawCommandNumber } from '../rawCommandNumber';
 import {
   creditEngagementCounter,
-  debitEngagementCounter,
   takeBackFromEngagementCounter,
   type EngagementCounterDb,
 } from '../EngagementCounterWrites';
@@ -46,12 +45,6 @@ describe.each(FORMS)('une valeur rendue sous la forme $name', ({ of }) => {
     const state = await creditEngagementCounter(answering({ count: of(57), points: of(2000) }), { ...KEY, points: 5, count: 1 });
 
     expect(state).toEqual({ count: 57, points: 2000 });
-  });
-
-  it('le débit rend ce qui reste à la ligne', async () => {
-    const state = await debitEngagementCounter(answering({ count: of(8), points: of(779) }), { ...KEY, points: 1221, count: 2 });
-
-    expect(state).toEqual({ count: 8, points: 779 });
   });
 
   it('la reprise rend ce que la ligne tenait, jamais zéro par défaut de lecture', async () => {

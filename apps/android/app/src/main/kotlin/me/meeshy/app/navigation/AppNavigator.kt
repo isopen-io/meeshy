@@ -14,6 +14,8 @@ import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import me.meeshy.app.navigation.graph.CommunityRoutes
 import me.meeshy.app.navigation.graph.LinksRoutes
+import me.meeshy.sdk.chat.ChatRouterBus
+import me.meeshy.sdk.model.navigation.ConversationArrival
 import me.meeshy.sdk.model.navigation.NavigationHubRule
 import me.meeshy.sdk.model.navigation.NavigationHubRule.Decision
 import javax.inject.Inject
@@ -25,6 +27,7 @@ val LocalAppNavigator = staticCompositionLocalOf<AppNavigator?> { null }
 class AppNavigatorViewModel @Inject constructor(
     val surfaces: PresentedSurfaceRegistry,
     val requests: NavigationRequests,
+    val chats: ChatRouterBus,
 ) : ViewModel()
 
 /**
@@ -35,6 +38,7 @@ class AppNavigatorViewModel @Inject constructor(
  *  - une conversation s'ouvre d'abord en libérant l'écran : les surfaces de sa fenêtre se referment, celles qui
  *    retiennent un travail (composeur, partie de jeu) restent et l'ouverture attend leur départ
  *    ([PresentedSurfaceRegistry]) ;
+ *  - la conversation qu'on voit déjà ne s'empile pas sur elle-même : elle rejoint le message ([ConversationArrival]) ;
  *  - aucun retour n'est possible à la racine.
  */
 class AppNavigator internal constructor(
@@ -42,6 +46,7 @@ class AppNavigator internal constructor(
     private val tracker: RouteTracker,
     private val surfaces: PresentedSurfaceRegistry,
     val requests: NavigationRequests,
+    private val chats: ChatRouterBus,
     private val rule: NavigationHubRule = HUB_RULE,
 ) {
     /** La route résolue de l'écran courant, pour ceux qui doivent savoir où l'on est. */
@@ -59,9 +64,18 @@ class AppNavigator internal constructor(
         }
     }
 
-    /** Ouvre une conversation, [highlightMessageId] étant le message où atterrir (porté par la route). */
+    /**
+     * Ouvre une conversation, [highlightMessageId] étant le message où atterrir : porté par la route, ou demandé à
+     * l'écran déjà ouvert si c'est cette conversation qu'on voit.
+     */
     fun openConversation(conversationId: String, highlightMessageId: String? = null) {
-        surfaces.clearForConversation { navigate(Routes.chat(conversationId, highlightMessageId)) }
+        surfaces.clearForConversation {
+            when (val arrival = ConversationArrival.decide(currentRoute, Routes.chat(conversationId), highlightMessageId)) {
+                ConversationArrival.Open -> navigate(Routes.chat(conversationId, highlightMessageId))
+                ConversationArrival.Stay -> Unit
+                is ConversationArrival.LandOn -> chats.requestHighlight(arrival.messageId, conversationId)
+            }
+        }
     }
 
     /** [navigate] depuis le bouton de l'écran [entry] : ignoré si [entry] n'est plus au sommet (double toucher). */
@@ -115,7 +129,7 @@ fun rememberAppNavigator(
         onDispose { navController.removeOnDestinationChangedListener(listener) }
     }
     return remember(navController, tracker, viewModel) {
-        AppNavigator(navController, tracker, viewModel.surfaces, viewModel.requests)
+        AppNavigator(navController, tracker, viewModel.surfaces, viewModel.requests, viewModel.chats)
     }
 }
 

@@ -91,6 +91,7 @@ import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { validateSocketEvent } from '../../../middleware/validation';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { openCallRingTables } from '../../helpers/call-ring-policy-tables';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -140,12 +141,12 @@ function makeSignalHarness() {
   const socketsInRoom = [{ id: 'socket-a' }, { id: 'socket-b' }];
   const getUserId = (socketId: string) =>
     socketId === 'socket-a' ? USER_A : socketId === 'socket-b' ? USER_B : undefined;
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn<any>().mockReturnValue({ emit: jest.fn() }),
     in: jest.fn<any>().mockReturnValue({
       fetchSockets: jest.fn<any>().mockResolvedValue(socketsInRoom),
     }),
-  };
+  });
   const prisma = {} as unknown as PrismaClient;
   const handler = new CallEventsHandler(prisma);
   handler.setupCallEvents(socket as any, io as any, getUserId);
@@ -249,14 +250,14 @@ type RoomEmission = { room: string; event: string; payload: unknown };
 
 function makeIo() {
   const emissions: RoomEmission[] = [];
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn((room: string) => ({
       emit: jest.fn((event: string, payload: unknown) => {
         emissions.push({ room, event, payload });
       }),
     })),
     in: jest.fn<any>().mockReturnValue({ fetchSockets: jest.fn<any>().mockResolvedValue([]) }),
-  };
+  });
   return { io, emissions };
 }
 

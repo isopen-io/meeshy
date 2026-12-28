@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import me.meeshy.ui.component.conversationPeekSpoken
+import me.meeshy.ui.component.peekerName
 import me.meeshy.ui.theme.LentilleMetrics
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -19,8 +21,8 @@ import me.meeshy.ui.theme.MeeshySpacing
  * Le dessin de la rangée plate Lentille — sans fond, sans bordure, sans ombre (la hauteur de 84 dp,
  * la sourdine, la barre de sélection et les gestes sont l'affaire de [ConversationRowContainer]).
  * Avatar de 44 dp dans son anneau d'accent, puis trois lignes: le titre (nom, glyphes, points
- * d'étiquettes, pastille de non-lus ou bouton « Rejoindre » l'appel en cours), la ligne 2
- * (frappe > brouillon > aperçu) et la date à droite.
+ * d'étiquettes, pastille de non-lus), la ligne 2 (frappe > brouillon > appel en cours, sa pastille
+ * « Joindre » / « Dedans » au bord droit > aperçu) et la date à droite.
  * Tout ce qu'elle dessine arrive résolu; l'accent est un paramètre, jamais une couleur codée.
  */
 @Composable
@@ -41,6 +43,7 @@ internal fun ConversationFlatRow(
     joinInTheCall: Boolean = false,
     engagement: ConversationEngagementSnapshot? = null,
     avatarGestures: ConversationRowAvatarGestures? = null,
+    onPeekTap: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -61,6 +64,9 @@ internal fun ConversationFlatRow(
             storyRing = model.storyRing,
             moodEmoji = model.moodEmoji,
             here = model.here,
+            isPeeked = model.peekers.isNotEmpty(),
+            peekSpoken = conversationPeekSpoken(model.peekers, model.conversation::peekerName),
+            onPeekTap = onPeekTap,
             imageUrl = model.conversation.displayedAvatar(model.currentUserId),
             decorRing = model.conversation.displayedAvatarRing(model.currentUserId),
             gestures = avatarGestures,
@@ -77,11 +83,14 @@ internal fun ConversationFlatRow(
                 reaction = reaction,
                 tags = tags,
                 unreadCount = model.conversation.unreadCount,
+            )
+            ConversationRowLine2(
+                line2 = line2,
+                preview = rowPreview,
                 accent = accent,
                 onJoinCall = onJoinCall,
                 joinInTheCall = joinInTheCall,
             )
-            ConversationRowLine2(line2 = line2, preview = rowPreview, accent = accent)
             ConversationRowDateLine(timeLabel = timeLabel, engagement = engagement)
         }
     }

@@ -202,6 +202,8 @@ export async function purgeDueViewOnceContent(
       AND: [
         { viewOnceBurnAt: { isSet: true } },
         { viewOnceBurnAt: { not: null } },
+        // Sans borne basse, l'index rend aussi toutes les lignes sans échéance (#26468).
+        { viewOnceBurnAt: { gt: new Date(0) } },
         { viewOnceBurnAt: { lte: options.now } },
       ],
       ...unsetOrNull('deletedAt'),

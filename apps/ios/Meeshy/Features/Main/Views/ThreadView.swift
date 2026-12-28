@@ -23,6 +23,7 @@ struct ThreadView: View {
     /// La composition de la réponse : après un échec qui rend le texte au
     /// composeur, le nouvel appui renvoie le MÊME message, sous la même clé (#6915).
     @State private var replyComposition = ComposedMessageSubmitter()
+    @State private var languageGate = ComposeLanguageGate()
 
     private var accentColor: String {
         parentMessage.senderColor ?? MeeshyColors.brandPrimaryHex
@@ -196,6 +197,10 @@ struct ThreadView: View {
     // MARK: - Composer
 
     private var composerBar: some View {
+        composerRow.modifier(ComposeLanguageQuestionSheet(question: $languageGate.question) { sendReply(in: $0) })
+    }
+
+    private var composerRow: some View {
         VStack(spacing: MeeshySpacing.xs) {
             if let sendError {
                 Text(sendError)
@@ -314,9 +319,13 @@ struct ThreadView: View {
     /// #11379 — dans une conversation chiffrée, `replyDispatcher` passe par
     /// l'envoi de la conversation : la bulle (en échec, renvoyable) vit au
     /// fil principal, et le fil de réponses dit pourquoi rien n'est parti.
-    private func sendReply() {
+    private func sendReply(in answered: String? = nil) {
         let text = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isSending, !text.isEmpty else { return }
+        let declared = DefaultComposerLanguage.resolve()
+        guard answered != nil || !languageGate.holds(text: text, declared: declared, isDeclaredByHand: false,
+                                                     wording: .message) else { return }
+        languageGate = ComposeLanguageGate()
 
         let savedText = replyText
         replyText = ""
@@ -328,7 +337,8 @@ struct ThreadView: View {
         Task {
             var posed: String?
             do {
-                let outcome = try await replyDispatcher.submit(text, composition: replyComposition) { clientMessageId in
+                let outcome = try await replyDispatcher.submit(text, language: answered ?? declared,
+                                                               composition: replyComposition) { clientMessageId in
                     posed = clientMessageId
                     if !sealed { replies.append(optimisticReply(text: text, clientMessageId: clientMessageId)) }
                 }

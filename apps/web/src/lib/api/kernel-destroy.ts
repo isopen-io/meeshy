@@ -51,6 +51,14 @@ export async function sendKernelPasswordLink(deps: KernelDestroyDeps): Promise<A
   return sent.ok ? { ok: true, data: null } : sent;
 }
 
+/** `null` : inconnu, la page demande le mot de passe et la passerelle tranche. */
+export async function kernelAccountHasPassword(deps: KernelDestroyDeps): Promise<boolean | null> {
+  if (__FIXTURES__ && deps.source === 'fixtures') return null;
+  const mine = await deps.transport.request<{ readonly user?: { readonly security?: { readonly hasPassword?: unknown } } } | null>({ method: 'GET', path: `${meEndpoints.root}?fields=id&expand=security` });
+  const known = mine.ok ? mine.data?.user?.security?.hasPassword : null;
+  return typeof known === 'boolean' ? known : null;
+}
+
 export type KernelDestroyFailure = 'wrong-password' | 'no-password' | 'invalid' | 'gone' | 'signed-out' | ReachFailure;
 
 /**

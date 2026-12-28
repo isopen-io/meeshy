@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.feed.R
+import me.meeshy.ui.accessibility.spokenText
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -50,6 +51,7 @@ internal fun ReelPostCard(
     isOwn: Boolean = false,
     showsActions: Boolean = true,
     captionLines: Int = 2,
+    translation: SocialTranslationRow? = null,
     onLike: (() -> Unit)? = null,
     onBookmark: (() -> Unit)? = null,
     onComments: (() -> Unit)? = null,
@@ -130,7 +132,7 @@ internal fun ReelPostCard(
             }
             post.content.takeIf { it.isNotBlank() }?.let { caption ->
                 Text(
-                    text = caption,
+                    text = spokenText(caption, translation?.textLanguage),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MeeshyPalette.White,
                     maxLines = captionLines,
@@ -138,6 +140,7 @@ internal fun ReelPostCard(
                     modifier = Modifier.testTag(REEL_CARD_CAPTION_TAG),
                 )
             }
+            translation?.takeIf { it.hasAction }?.let { SocialTranslationMark(it, tint = MeeshyPalette.White, statusInk = MeeshyPalette.White) }
             if (showsActions) {
                 PostStatsRow(
                     post = post,
@@ -174,6 +177,8 @@ internal fun ReelPostCard(
                 viewerRole = post.viewerRole,
                 commentsDisabled = post.commentsDisabled,
                 onToggleComments = onToggleComments,
+                kernelMark = post.kernelMark,
+                keeping = post.keeping,
             )
         }
     }

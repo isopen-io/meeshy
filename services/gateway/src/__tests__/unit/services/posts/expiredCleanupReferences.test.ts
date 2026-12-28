@@ -17,7 +17,7 @@ const NOW = new Date('2026-08-19T12:00:00.000Z');
 describe('buildSweepableFilter', () => {
   it('exige que le post soit expiré', () => {
     const filter = buildSweepableFilter(NOW) as any;
-    expect(filter.expiresAt).toEqual({ lt: NOW });
+    expect(filter.expiresAt).toEqual({ not: null, lt: NOW });
   });
 
   it('épargne un post portant une référence dont le droit vit encore', () => {
@@ -38,7 +38,7 @@ describe('buildSweepableFilter', () => {
         },
       },
       // …ou le plafond de grâce est dépassé, quoi qu'il arrive
-      { expiresAt: { lt: new Date(NOW.getTime() - REFERENCE_SWEEP_GRACE_MS) } },
+      { expiresAt: { not: null, lt: new Date(NOW.getTime() - REFERENCE_SWEEP_GRACE_MS) } },
     ]);
   });
 
@@ -50,7 +50,7 @@ describe('buildSweepableFilter', () => {
     const cutoff = new Date(NOW.getTime() - 3 * 24 * 3600_000);
     const filter = buildSweepableFilter(NOW, cutoff) as any;
 
-    expect(filter.expiresAt).toEqual({ lt: cutoff });
+    expect(filter.expiresAt).toEqual({ not: null, lt: cutoff });
     expect(filter.OR[0].postMentions.none.OR[2]).toEqual({
       expiredViewAt: { gt: new Date(NOW.getTime() - 24 * 3600_000) },
     });

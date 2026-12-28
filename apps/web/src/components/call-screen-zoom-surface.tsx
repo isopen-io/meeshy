@@ -73,7 +73,7 @@ export function DuoSharedScreen({ call, sharer, language, immersive, onToggleImm
         <StreamVideo stream={call.remoteStreams[sharer.userId] ?? null} mirrored={false} fit="contain" className="absolute inset-0 size-full" label={translate(language, 'call.screen.peerSharing', { name: sharer.name })} member={sharer.userId} />
       </ScreenZoomSurface>
       {call.cameraOn && !immersive ? (
-        <div className="absolute overflow-hidden rounded-card shadow-lg" style={corner} data-call-corner="">
+        <div className="absolute call-frame-edge overflow-hidden rounded-card" style={corner} data-call-corner="">
           <StreamVideo stream={call.localStream} mirrored={mirrored} className="size-full" self />
         </div>
       ) : null}

@@ -118,6 +118,13 @@ function buildPrisma() {
       }),
       findMany: unexpected('communityMember.findMany'),
       update: unexpected('communityMember.update'),
+      // Le départ écrit sous condition : pour un étranger, l'écriture ne touche aucune ligne.
+      updateMany: jest.fn(async (args: unknown) => {
+        const where = isObject(args) && isObject(args.where) ? args.where : {};
+        const touched = MEMBERSHIPS.filter((m) => scalarMatch(m as unknown as Row, where)).length;
+        if (touched > 0) throw new Error('écriture inattendue : communityMember.updateMany');
+        return { count: 0 };
+      }),
       create: unexpected('communityMember.create'),
     },
     conversation: { findFirst: unexpected('conversation.findFirst'), findMany: unexpected('conversation.findMany'), update: unexpected('conversation.update') },

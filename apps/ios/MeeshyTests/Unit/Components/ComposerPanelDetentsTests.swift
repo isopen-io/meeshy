@@ -1,4 +1,5 @@
 import XCTest
+import MeeshyUI
 @testable import Meeshy
 
 /// **Le panneau d'ajout se tire au doigt entre trois hauteurs** (#22694,
@@ -188,6 +189,18 @@ final class ComposerPanelDetentsTests: XCTestCase {
 
     func test_forComposer_plusOpensAtMidHeight() {
         XCTAssertEqual(bar().opening, .medium)
+    }
+
+    func test_search_isClosedWhereThePlusOpens_andOpenOnceThePanelHasGrown() {
+        let detents = bar(gallery: true)
+        let reveal = { (height: CGFloat) in
+            MeeshyAddPanelRule.searchReveal(panelHeight: height, restingHeight: detents.openingHeight, bandHeight: 130,
+                                            searchHeight: 54, hasText: false)
+        }
+        XCTAssertEqual(reveal(detents.height(detents.opening)), 0)
+        XCTAssertEqual(reveal(detents.height(.compact)), 0)
+        XCTAssertEqual(reveal(detents.height(.large)), 1)
+        XCTAssertEqual(reveal(detents.height(.whole)), 1)
     }
 
     func test_forComposer_large_bringsTheWholeZoneTo90PercentOfTheViewport() {

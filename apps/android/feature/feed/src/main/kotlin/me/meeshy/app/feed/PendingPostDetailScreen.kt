@@ -117,7 +117,7 @@ internal fun PendingPostDetailContent(card: PendingFeedCard, offline: Boolean, o
                     onDelete = {},
                     pendingSend = actions,
                 )
-                FeedPostCardBody(post = card.post, onFlagTap = {})
+                FeedPostCardBody(post = card.post)
                 OnlyUnlinkedRefusalLine(card.publication)
                 UnsentPublicationMedia(card.publication, offline)
             }

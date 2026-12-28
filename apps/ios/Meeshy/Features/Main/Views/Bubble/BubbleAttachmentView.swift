@@ -34,6 +34,8 @@ struct BubbleAttachmentView: View {
     /// L'accusé du message qui porte la pièce : un document encore local dit
     /// sur sa carte qu'il monte ou qu'il a échoué (#25138).
     var messageDeliveryStatus: Message.DeliveryStatus = .sent
+    /// De qui et de quand, pour la feuille du Kernel d'un document (#22602).
+    var provenance: KernelProvenance? = nil
 
     var body: some View {
         switch attachment.type {
@@ -149,7 +151,8 @@ struct BubbleAttachmentView: View {
                     context: .messageBubble,
                     accentColor: accentHex,
                     isMe: isMe,
-                    openGate: { CardBounceAction.perform($0, through: bounce) }
+                    openGate: { CardBounceAction.perform($0, through: bounce) },
+                    fullSheet: { KernelKeepableDocument(sheet: $0, provenance: provenance) }
                 )
             }
             .modifier(ElasticPress())

@@ -71,9 +71,9 @@ extension FeedPostCard {
     /// jamais le texte du post : celui-ci est déjà rendu au-dessus de la carte.
     var cardSceneCaption: String? {
         guard let cardSceneDocument else {
-            return cardSceneFullscreenMedia?.resolvedCaption(preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)) }
+            return cardSceneFullscreenMedia?.resolvedCaption(preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)) }
         return SceneCaption.resolve(sceneIndex: 0, in: cardSceneDocument, post: post,
-                                    carrierFallback: false, preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
+                                    carrierFallback: false, preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post))
     }
 
     /// **Ce qui décide du plein écran est la SCÈNE, jamais le média** (dans le lot qui a introduit le plein écran de scène).

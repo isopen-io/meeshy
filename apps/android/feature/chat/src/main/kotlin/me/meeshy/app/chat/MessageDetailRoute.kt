@@ -11,7 +11,6 @@ sealed interface MessageDetailRoute {
 
     data class Views(override val messageId: String) : MessageDetailRoute { override val tag get() = "views" }
     data class Reactions(override val messageId: String) : MessageDetailRoute { override val tag get() = "reactions" }
-    data class Languages(override val messageId: String) : MessageDetailRoute { override val tag get() = "languages" }
     data class History(override val messageId: String) : MessageDetailRoute { override val tag get() = "history" }
     data class Sentiment(override val messageId: String) : MessageDetailRoute { override val tag get() = "sentiment" }
     data class Report(override val messageId: String) : MessageDetailRoute { override val tag get() = "report" }
@@ -28,7 +27,6 @@ sealed interface MessageDetailRoute {
             return when (parts[0]) {
                 "views" -> Views(id)
                 "reactions" -> Reactions(id)
-                "languages" -> Languages(id)
                 "history" -> History(id)
                 "sentiment" -> Sentiment(id)
                 "report" -> Report(id)
@@ -56,10 +54,8 @@ object MessageDetailRoutes {
     /** The route implied by the chat state's own sheets, in priority order; first non-null wins. */
     fun fromChatState(
         reportMessageId: String?,
-        languagesMessageId: String?,
         reactionsMessageId: String?,
     ): MessageDetailRoute? =
         reportMessageId?.let { MessageDetailRoute.Report(it) }
-            ?: languagesMessageId?.let { MessageDetailRoute.Languages(it) }
             ?: reactionsMessageId?.let { MessageDetailRoute.Reactions(it) }
 }

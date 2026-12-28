@@ -16,6 +16,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
@@ -82,11 +83,11 @@ const parDateDecroissante = (a: MongoDocument, b: MongoDocument) =>
 function prismaDuMonde(m: Monde) {
   const filtrer = (where: MongoDocument | undefined) => m.demandes.filter((row) => matchesMongoWhere(row, where));
   return {
-    user: {
+    user: withBlockRawRead({
       findMany: async ({ where }: { where?: MongoDocument }) =>
         m.users.filter((row) => matchesMongoWhere(row as unknown as MongoDocument, where)).map(({ id }) => ({ id })),
       findUnique: async ({ where }: { where: { id: string } }) => m.users.find((row) => row.id === where.id) ?? null,
-    },
+    }),
     friendRequest: {
       findMany: async ({ where, skip, take }: { where?: MongoDocument; skip?: number; take?: number }) => {
         const lignes = [...filtrer(where)].sort(parDateDecroissante);

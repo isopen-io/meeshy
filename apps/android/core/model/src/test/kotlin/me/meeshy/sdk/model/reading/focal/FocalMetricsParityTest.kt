@@ -54,11 +54,19 @@ class FocalMetricsParityTest {
         assertThat(FocalMetrics.Row.GROUP_TOP_PADDING).isGreaterThan(FocalMetrics.Row.PADDING_VERTICAL)
     }
 
+    /** iOS `FocusStrip.contentLift` (#25144) : le bandeau n'existe qu'en Focal, il lit donc le pas vertical AÉRÉ (3), non celui de Script (2). */
     @Test
     fun `le relevé du bandeau de focus lève le contenu hors du premier du groupe`() {
         assertThat(FocalMetrics.FocusStrip.contentLift(isFirstInGroup = true)).isEqualTo(0.0)
         assertThat(FocalMetrics.FocusStrip.contentLift(isFirstInGroup = false))
-            .isEqualTo(FocalMetrics.FocusStrip.IDENTITY_CHIP_HEIGHT + FocalMetrics.Row.PADDING_VERTICAL)
-        assertThat(FocalMetrics.FocusStrip.contentLift(isFirstInGroup = false)).isEqualTo(36.0)
+            .isEqualTo(FocalMetrics.FocusStrip.IDENTITY_CHIP_HEIGHT + FocalMetrics.AiredRow.PADDING_VERTICAL)
+        assertThat(FocalMetrics.FocusStrip.contentLift(isFirstInGroup = false)).isEqualTo(37.0)
+    }
+
+    /** iOS `FocusStrip.stripGap` (#25144) : l'écart sous la bande basse vaut le pas vertical aéré de Focal. */
+    @Test
+    fun `l'écart sous la bande basse du bandeau vaut le pas vertical aéré`() {
+        assertThat(FocalMetrics.FocusStrip.STRIP_GAP).isEqualTo(FocalMetrics.AiredRow.PADDING_VERTICAL)
+        assertThat(FocalMetrics.FocusStrip.STRIP_GAP).isEqualTo(3.0)
     }
 }

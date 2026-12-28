@@ -31,7 +31,7 @@ protocol DeviceTranslationConversationSource: AnyObject {
 protocol DeviceTranslationOnDemandRequesting: AnyObject {
     func translateOnDemand(messageId: String, to language: String?) async -> String?
     /// Ce message se traduirait-il vraiment ici ? Sinon le geste n'est pas offert.
-    func offersOnDemand(messageId: String) -> Bool
+    func offersOnDemand(messageId: String, to language: String) -> Bool
 }
 
 /// Le coordinateur ENGAGÉ de chaque conversation ouverte, posé par la couche de
@@ -62,14 +62,5 @@ final class DeviceTranslationRequesters {
 
     func requester(for conversationId: String) -> (any DeviceTranslationOnDemandRequesting)? {
         byConversation[conversationId]?.value
-    }
-
-    /// « Traduire » choisi : l'appareil traduit CE message, puis la bulle passe dans
-    /// la langue obtenue.
-    func request(messageId: String, in viewModel: ConversationViewModel) async {
-        guard let requester = requester(for: viewModel.conversationId),
-              let language = await requester.translateOnDemand(messageId: messageId, to: nil)
-        else { return }
-        viewModel.setBubbleActiveDisplayLanguage(language, for: messageId)
     }
 }

@@ -54,7 +54,7 @@ function makeIo(emitted: EmittedEvent[]) {
       emitted.push({ rooms, event, payload });
     },
   });
-  return { to: (room: string) => chain([room]) };
+  return { to: (room: string | string[]) => chain([room].flat()) };
 }
 
 function makeParticipants() {

@@ -51,9 +51,11 @@ function fakePrisma(overrides: Record<string, any> = {}) {
     // Les albums « à la une » (#19394) : un compte qui n'en a composé aucun.
     storyHighlight: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     communityJoinRequest: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    translationRequest: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     kernelVault: { findUnique: jest.fn<any>().mockResolvedValue(null) },
     kernelSession: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     kernelDestroyToken: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    kernelErasureNotice: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     // Ce que seul le compte lit (#4225) : préférences, jetons, marques personnelles, paliers.
     ...Object.fromEntries(ACCOUNT_SCOPED_MODELS.map((model) => [model, { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) }])),
     // Les visites de son lien de profil (#19206) : aucune.
@@ -229,6 +231,13 @@ describe('purgeAccountIsolatedData', () => {
     const summary = await purgeAccountIsolatedData(prisma, USER_ID, NO_FILES);
     expect(prisma.communityJoinRequest.deleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID } });
     expect(summary.communityJoinRequestsDeleted).toBe(2);
+  });
+
+  it('#26312 — retire ce que le compte a demandé à faire traduire', async () => {
+    const prisma = fakePrisma({ translationRequest: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 3 }) } });
+    const summary = await purgeAccountIsolatedData(prisma, USER_ID, NO_FILES);
+    expect(prisma.translationRequest.deleteMany).toHaveBeenCalledWith({ where: { requesterId: USER_ID } });
+    expect(summary.translationRequestsDeleted).toBe(3);
   });
 
   it("efface l'agrégat des visites de son lien de profil (#19206)", async () => {
@@ -705,6 +714,14 @@ describe('anonymizeUserIdentity', () => {
 
     const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
     expect(data).toMatchObject({ activitySharingConsentedAt: null, activitySharingConsentVersion: null });
+  });
+
+  it('efface l’accord à l’agent Meeshy et sa version (#24284) : plus rien ne part vers un fournisseur d’IA', async () => {
+    const prisma = fakeUserPrisma();
+    await anonymizeUserIdentity(prisma, USER_ID);
+
+    const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
+    expect(data).toMatchObject({ aiAgentConsentAt: null, aiAgentConsentVersion: null });
   });
 
   it('efface la coupure du mode de déplacement (#18742) : elle part avec le compte', async () => {

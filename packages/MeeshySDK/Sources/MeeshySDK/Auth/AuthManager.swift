@@ -103,6 +103,8 @@ public final class AuthManager: ObservableObject, AuthManaging {
     /// to `AuthServiceProviding` without subclassing the production
     /// `final` `AuthService`.
     internal var authService: AuthServiceProviding = AuthService.shared
+    /// Les clés tierces servies, oubliées à la sortie du compte (#23139).
+    internal var clientIntegrations: any ClientIntegrationsProviding = ClientIntegrationsService.shared
 
     /// Prevents concurrent refresh loops when APIClient fires multiple 401s.
     var tokenRefreshTask: Task<String, Error>?
@@ -130,8 +132,8 @@ public final class AuthManager: ObservableObject, AuthManaging {
 
     /// Throttle gate for `refreshCurrentUserProfile()` — foreground transitions
     /// can fire in quick succession (Control Center, app-switcher peek); this
-    /// keeps each one from re-hitting `/auth/me`.
-    private var lastProfileRefreshAt: Date?
+    /// keeps each one from re-hitting `GET /me`.
+    var lastProfileRefreshAt: Date?
 
     #if DEBUG
     /// Tâche d'arrière-plan lancée par `handleUnauthorized()`, retenue pour que
@@ -323,10 +325,7 @@ public final class AuthManager: ObservableObject, AuthManaging {
 
     public func removeSavedAccount(userId: String) {
         let removedKey = savedAccounts.first { $0.id == userId }?.cacheKey ?? accountKey(for: userId)
-        keychain.delete(forKey: tokenKey(for: userId), account: nil)
-        keychain.delete(forKey: sessionTokenKey(for: userId), account: nil)
-        keychain.delete(forKey: userKey(for: userId), account: nil)
-        keychain.delete(forKey: tokenDateUDKey(for: userId), account: nil)
+        AuthProfileKeychainStore(keychain: keychain).eraseSession(userId: userId)
         keychain.delete(forKey: pendingProfileKey(for: userId), account: nil)
         removeFromSavedAccounts(userId: userId)
         // Retiré de l'appareil : son cache part, qu'il soit vivant ou
@@ -372,14 +371,12 @@ public final class AuthManager: ObservableObject, AuthManaging {
         }
     }
 
-    /// Revalidates `currentUser` against `/auth/me` on scene foreground so a
+    /// Revalidates `currentUser` against `GET /me`, at launch and on return, so a
     /// profile edit made from another device (avatar, displayName…) reaches
     /// this device without waiting for a cold start. Throttled to once per
-    /// 60s and a no-op when not authenticated. Shares the exact error
-    /// semantics of the `checkExistingSession` background revalidation: a
-    /// dead account (`isActive == false`) or an auth failure surfaces
-    /// re-authentication, any other error is transient and leaves the
-    /// session untouched.
+    /// 60s (a transient failure lifts the delay) and a no-op when not
+    /// authenticated. A dead account (`isActive == false`) or an auth failure
+    /// surfaces re-authentication, any other error leaves the session untouched.
     ///
     /// La réponse ne vaut que pour la session qui l'a demandée : une
     /// sortie commencée, ou une autre session posée entre-temps, l'écarte.
@@ -401,7 +398,7 @@ public final class AuthManager: ObservableObject, AuthManaging {
                 requireReauthentication(userId: userId, generation: generation)
             case .network, .server, .message, .media, .forbidden, .rejected, .unknown:
                 // Transient — keep session, retry on next foreground / launch.
-                break
+                lastProfileRefreshAt = nil
             }
         } catch {
             // Cancellation / unknown — preserve session.

@@ -30,6 +30,7 @@ import jwt from 'jsonwebtoken';
 
 const createMockSocket = (overrides: Record<string, unknown> = {}): Socket => ({
   id: 'socket-123',
+  connected: true,
   handshake: {
     auth: {},
     headers: {}
@@ -117,6 +118,7 @@ describe('AuthHandler — intégrité de session (#3625)', () => {
   describe('compte désactivé', () => {
     it('refuses a disabled account and disconnects without registering it', async () => {
       const mockSocket = createMockSocket({
+        connected: true,
         handshake: { auth: { token: 'valid-jwt-token' } }
       });
       jest.spyOn(mockPrisma.user, 'findUnique').mockResolvedValue(activeUserRow({ isActive: false }) as any);
@@ -143,6 +145,7 @@ describe('AuthHandler — intégrité de session (#3625)', () => {
 
     it('still authenticates an active account (isActive: true)', async () => {
       const mockSocket = createMockSocket({
+        connected: true,
         handshake: { auth: { token: 'valid-jwt-token' } }
       });
       jest.spyOn(mockPrisma.user, 'findUnique').mockResolvedValue(activeUserRow({ isActive: true }) as any);
@@ -170,6 +173,7 @@ describe('AuthHandler — intégrité de session (#3625)', () => {
       jest.spyOn(jwt, 'verify').mockReturnValue({ sid: LIVE_SID, userId: 'aaaaaaaaaaaaaaaaaaaa0123', exp: nowSeconds + 5 } as any);
 
       const mockSocket = createMockSocket({
+        connected: true,
         handshake: { auth: { token: 'valid-jwt-token' } }
       });
       jest.spyOn(mockPrisma.user, 'findUnique').mockResolvedValue(activeUserRow() as any);
@@ -191,6 +195,7 @@ describe('AuthHandler — intégrité de session (#3625)', () => {
       jest.spyOn(jwt, 'verify').mockReturnValue({ sid: LIVE_SID, userId: 'aaaaaaaaaaaaaaaaaaaa0123' } as any);
 
       const mockSocket = createMockSocket({
+        connected: true,
         handshake: { auth: { token: 'valid-jwt-token' } }
       });
       jest.spyOn(mockPrisma.user, 'findUnique').mockResolvedValue(activeUserRow() as any);
@@ -209,6 +214,7 @@ describe('AuthHandler — intégrité de session (#3625)', () => {
       jest.spyOn(jwt, 'verify').mockReturnValue({ sid: LIVE_SID, userId: 'aaaaaaaaaaaaaaaaaaaa0123', exp: nowSeconds + 5 } as any);
 
       const mockSocket = createMockSocket({
+        connected: true,
         handshake: { auth: { token: 'valid-jwt-token' } }
       });
       jest.spyOn(mockPrisma.user, 'findUnique').mockResolvedValue(activeUserRow() as any);
@@ -239,6 +245,7 @@ describe('AuthHandler — intégrité de session (#3625)', () => {
       jest.spyOn(jwt, 'verify').mockReturnValue({ sid: LIVE_SID, userId: 'aaaaaaaaaaaaaaaaaaaa0123', exp: nowSeconds + THIRTY_DAYS_S } as any);
 
       const mockSocket = createMockSocket({
+        connected: true,
         handshake: { auth: { token: 'valid-jwt-token' } }
       });
       jest.spyOn(mockPrisma.user, 'findUnique').mockResolvedValue(activeUserRow() as any);

@@ -31,6 +31,16 @@ internal fun CallLiveFrameVideo(source: CallLiveFrameVideoSource, eglContext: Eg
     )
 }
 
+/**
+ * L'image de l'autre dans la vignette de l'appel réduit (#24402) : une `TextureView`, qui laisse voir l'avatar posé
+ * dessous tant que la première image n'est pas arrivée, et qui prend les coins, la taille et le verre de la forme en
+ * mouvement, là où une `SurfaceView` percerait la fenêtre.
+ */
+@Composable
+fun CallVignettePeerVideo(track: VideoTrack, eglContext: EglBase.Context, modifier: Modifier = Modifier) {
+    CallLiveFrameVideo(CallLiveFrameVideoSource(track, isMirrored = false), eglContext, modifier)
+}
+
 /** Le cadre en direct se compose à 30 images par seconde (iOS `preferredFramesPerSecond`). */
 private const val FRAMES_PER_SECOND = 30f
 

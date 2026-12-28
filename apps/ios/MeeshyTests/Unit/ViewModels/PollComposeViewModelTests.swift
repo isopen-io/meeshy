@@ -66,6 +66,27 @@ final class PollComposeViewModelTests: XCTestCase {
         XCTAssertNil(sut.failure)
     }
 
+    /// La croix du panneau effaçait le sondage commencé (#26178).
+    func test_draft_pageClosedThenReopened_isTheSameDraftInTheLanguageOfTheMoment() {
+        let keeper = PollDraftKeeper()
+        let first = keeper.draft(originalLanguage: "fr") { makeSUT(service: makeService()) }
+        first.question = "Où dîner ?"
+
+        let reopened = keeper.draft(originalLanguage: "es") { makeSUT(service: makeService()) }
+
+        XCTAssertEqual(reopened.question, "Où dîner ?")
+        XCTAssertEqual(reopened.request.originalLanguage, "es")
+    }
+
+    func test_draft_sentThenReopened_startsEmpty() {
+        let keeper = PollDraftKeeper()
+        let sent = keeper.draft(originalLanguage: "fr") { makeSUT(service: makeService(), question: "Où dîner ?") }
+
+        keeper.clear(sent)
+
+        XCTAssertEqual(keeper.draft(originalLanguage: "fr") { makeSUT(service: makeService()) }.question, "")
+    }
+
     func test_canSend_questionAndTwoOptions_isTrue() {
         let sut = makeSUT(service: makeService(), question: "Où dîner ?", options: ["Pizza", "Sushi"])
         XCTAssertTrue(sut.canSend)
@@ -183,6 +204,23 @@ final class PollComposeViewModelTests: XCTestCase {
 
         XCTAssertEqual(service.createCalls.first?.request.multipleChoice, false)
         XCTAssertEqual(service.createCalls.first?.request.anonymous, false)
+    }
+
+    /// Envoyer un sondage retire l'offre de tout traduire (#26427) : le fil l'apprend quand il est parti, jamais avant.
+    func test_send_tellsTheThread_onlyOnceThePollHasLeft() async {
+        let cases: [(Result<PollCreation, Error>, Int)] = [(.success(makeCreation()), 1), (.failure(rejection(.e2eeUnsupported)), 0)]
+        for (result, expected) in cases {
+            var told = 0
+            let sut = PollComposeViewModel(
+                conversationId: "conversation-1", originalLanguage: "fr", service: makeService(result), mayCreate: { true },
+                onSent: { told += 1 })
+            sut.question = "Où dîner ?"
+            fill(sut, with: ["Pizza", "Sushi"])
+
+            _ = await sut.send()
+
+            XCTAssertEqual(told, expected)
+        }
     }
 
     func test_send_invalidDraft_neverReachesTheService() async {

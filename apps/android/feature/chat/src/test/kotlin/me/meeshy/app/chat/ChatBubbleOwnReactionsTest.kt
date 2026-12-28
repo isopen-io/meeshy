@@ -32,12 +32,11 @@ class ChatBubbleOwnReactionsTest {
         CacheResult.Fresh(listOf(local), ageMillis = 0).projectBubbles(
             currentUser = me,
             ownReactions = own,
-            showingOriginal = emptySet(),
             mediaBaseUrl = "https://media.example",
             recipientCount = 1,
             hidden = LocallyHiddenMessages(),
             starredIds = emptySet(),
-            activeLanguageOverride = emptyMap(),
+            reading = ChatReading(),
             showReadReceipts = true,
             isOffline = false,
             bubbleMemo = BubbleMemoCache(),

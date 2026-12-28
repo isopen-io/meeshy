@@ -8,6 +8,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 
 jest.mock('../../../../utils/logger-enhanced', () => ({
@@ -105,7 +106,7 @@ async function appli(monde: Monde) {
   const store = relationStore({ friendRequests: monde.demandes ?? [], relations: monde.liens ?? [] });
   const friendRows = (where: MongoDocument) => store.prisma.friendRequest.findMany({ where });
   const prisma = {
-    user: { findMany: findManyIn(comptes).findMany, findUnique: findUniqueIn(comptes) },
+    user: withBlockRawRead({ findMany: findManyIn(comptes).findMany, findUnique: findUniqueIn(comptes) }),
     community: { findMany: findManyIn(monde.communautes ?? []).findMany },
     communityMember: {
       findMany: findManyIn(monde.membres ?? []).findMany,

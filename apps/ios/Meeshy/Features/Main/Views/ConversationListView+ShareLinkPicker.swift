@@ -71,6 +71,7 @@ struct ShareLinkPickerSheet: View {
                     .frame(width: MeeshyControlSize.compact, height: MeeshyControlSize.compact)
                     .background(Circle().fill(accent.opacity(MeeshyOpacity.light)))
                     .accessibilityHidden(true)
+                    .overlay { ConversationPeekOverlay(conversationId: conversation.id, avatarSize: MeeshyControlSize.compact) }
 
                 Text(conversation.name)
                     .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .medium))
@@ -83,5 +84,6 @@ struct ShareLinkPickerSheet: View {
             .contentShape(Rectangle())
         }
         .accessibilityLabel("\(conversation.name), \(conversation.type.displayName)")
+        .conversationPeekSpeech(conversationId: conversation.id)
     }
 }

@@ -62,7 +62,8 @@ import me.meeshy.ui.theme.MeeshySpacing
 /**
  * **La bande unique au-dessus de la rangée de saisie** (lois 9, 10 et 12 de `docs/product/barre-de-saisie-vue-finale.md`,
  * #24430 — miroir d'iOS `ComposerFieldBand`). UNE chose l'occupe à la fois, que [occupant] a déjà tranchée : les options
- * de la baguette, puis le détail d'une protection qui vient d'être armée, puis les emojis tirés du texte. Ce qui l'occupe
+ * de la baguette, puis le détail d'une protection qui vient d'être armée, puis l'offre de tout traduire (#26427), puis les
+ * emojis tirés du texte. Ce qui l'occupe
  * entre et sort par le rebond Meeshy, en fondu sous « Réduire les animations » ou l'économie d'énergie.
  *
  * Les emojis du texte gardent leur place pendant la frappe : la liste change, la rangée ne rejoue pas son entrée.
@@ -95,6 +96,7 @@ internal fun ComposerFieldBand(
         when (val shown = frame.occupant) {
             ComposerFieldBandOccupant.ToolOptions -> toolOptions()
             ComposerFieldBandOccupant.ProtectionNotice -> frame.notice?.let { ComposerProtectionNoticeChip(it, accentColor) }
+            is ComposerFieldBandOccupant.TranslationOffer -> ComposerTranslationOfferBand(shown.offer, accentColor)
             is ComposerFieldBandOccupant.TextEmojis -> ComposerEmojiRail(shown.emojis, onInsertEmoji, onMoreEmojis)
             ComposerFieldBandOccupant.Mentions, ComposerFieldBandOccupant.Empty -> Unit
         }
@@ -151,12 +153,16 @@ internal val LocalComposerAnnouncer = staticCompositionLocalOf<AccessibilityAnno
 private data class BandFrame(val occupant: ComposerFieldBandOccupant, val notice: ComposerProtectionNotice?) {
     fun key(): Any = when (occupant) {
         is ComposerFieldBandOccupant.TextEmojis -> TextEmojisSlot
+        is ComposerFieldBandOccupant.TranslationOffer -> TranslationOfferSlot
         ComposerFieldBandOccupant.ProtectionNotice -> notice ?: occupant
         else -> occupant
     }
 }
 
 private object TextEmojisSlot
+
+/** L'offre et sa confirmation tiennent la même place : les mots changent, la bande ne rejoue pas son entrée. */
+private object TranslationOfferSlot
 
 /**
  * L'entrée et la sortie de ce qui occupe la bande : le rebond Meeshy, hauteur de la plaque comprise ; sous réduction, le

@@ -44,6 +44,7 @@ export type CommentListState = {
 };
 
 export type CommentListProps = {
+  readonly postId?: string | undefined;
   readonly comments: readonly PostComment[];
   readonly state: CommentListState;
   readonly language: InterfaceLanguage;
@@ -78,6 +79,7 @@ function CommentEmpty({ title }: { readonly title: string }) {
 }
 
 export function CommentList({
+  postId,
   comments,
   state,
   language,
@@ -144,6 +146,7 @@ export function CommentList({
           <CommentRow
             key={comment.id}
             comment={comment}
+            postId={postId}
             language={language}
             preferredLanguages={preferredLanguages}
             locale={locale}

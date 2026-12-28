@@ -79,13 +79,19 @@ internal fun ConversationRowDateLine(
     }
 }
 
-/** La ligne 2: frappe (italique accent + trois points), sinon l'aperçu ou le brouillon. */
+/**
+ * La ligne 2: frappe (italique accent + trois points), sinon l'aperçu ou le brouillon. Quand [onJoinCall] est
+ * posé, la pastille « Joindre » / « Dedans » se range au bord droit de la ligne qui dit l'appel (iOS
+ * `ConversationPreviewLine`, #24314), le texte se tronquant avant elle.
+ */
 @Composable
 internal fun ConversationRowLine2(
     line2: RowLine2,
     preview: RowPreview,
     accent: Color,
     modifier: Modifier = Modifier,
+    onJoinCall: (() -> Unit)? = null,
+    joinInTheCall: Boolean = false,
 ) {
     if (line2 == RowLine2.TYPING) {
         Row(
@@ -104,6 +110,11 @@ internal fun ConversationRowLine2(
                 modifier = Modifier.weight(1f, fill = false),
             )
             ConversationTypingDots(color = accent)
+        }
+    } else if (onJoinCall != null) {
+        Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            ConversationRowPreviewLine(preview = preview, primaryAccent = accent, modifier = Modifier.weight(1f))
+            ConversationRowJoinButton(onClick = onJoinCall, inTheCall = joinInTheCall)
         }
     } else {
         ConversationRowPreviewLine(preview = preview, primaryAccent = accent, modifier = modifier)

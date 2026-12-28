@@ -18,6 +18,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 import { BroadcastSenderJob } from '../../../jobs/broadcast-sender';
+import { withRawBroadcastWrites } from '../../helpers/broadcast-raw-writes';
 
 // ─── Factories ────────────────────────────────────────────────────────────────
 
@@ -30,6 +31,8 @@ const BASE_BROADCAST = {
   translatedSubjects: {},
   translatedBodies: {},
   targeting: {},
+  sentCount: 0,
+  failedCount: 0,
 };
 
 const USER_FR = {
@@ -52,7 +55,7 @@ function makePrisma(opts: {
   broadcast?: unknown;
   userCount?: number;
   users?: unknown[];
-  userPrefs?: unknown;
+  userPrefs?: unknown[];
   /** Valeurs VERBATIM distinctes de `systemLanguage` en base (#5161). */
   languageVariants?: string[];
 } = {}) {
@@ -60,35 +63,30 @@ function makePrisma(opts: {
     broadcast = BASE_BROADCAST,
     userCount = 1,
     users = [USER_EN],
-    userPrefs = null,
+    userPrefs = [],
     languageVariants = [],
   } = opts;
 
   let batchCalls = 0;
 
-  return {
+  return withRawBroadcastWrites({
     adminBroadcast: {
       findUnique: jest.fn<any>().mockResolvedValue(broadcast),
-      update: jest.fn<any>().mockResolvedValue({}),
+      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
     user: {
       count: jest.fn<any>().mockResolvedValue(userCount),
-      // #5161 — un seul `findMany` sert deux requêtes distinctes : la
-      // résolution des variantes verbatim de langue (`distinct:
-      // ['systemLanguage']`) et le batch de destinataires. Router sur la
-      // forme de l'appel, pas sur son rang.
-      findMany: jest.fn<any>().mockImplementation((args: any) => {
-        if (args?.distinct?.includes?.('systemLanguage')) {
-          return Promise.resolve(languageVariants.map(systemLanguage => ({ systemLanguage })));
-        }
+      // #5161 — les écritures de chaque langue présentes en base.
+      groupBy: jest.fn<any>().mockResolvedValue(languageVariants.map(systemLanguage => ({ systemLanguage }))),
+      findMany: jest.fn<any>().mockImplementation(() => {
         batchCalls += 1;
         return Promise.resolve(batchCalls === 1 ? users : []);
       }),
     },
     userPreferences: {
-      findUnique: jest.fn<any>().mockResolvedValue(userPrefs),
+      findMany: jest.fn<any>().mockResolvedValue(userPrefs),
     },
-  };
+  });
 }
 
 function makeEmailService(sendResult: { success: boolean; error?: string } = { success: true }) {
@@ -136,7 +134,7 @@ describe('BroadcastSenderJob.execute', () => {
 
     await sut.execute('bc-1');
 
-    expect(prisma.adminBroadcast.update).toHaveBeenCalledWith(
+    expect(prisma.adminBroadcast.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: 'SENT', completedAt: expect.any(Date) }),
       }),
@@ -154,7 +152,7 @@ describe('BroadcastSenderJob.execute', () => {
     await promise;
 
     expect(emailService.sendBroadcastEmail).toHaveBeenCalledTimes(1);
-    const lastCall = (prisma.adminBroadcast.update as jest.Mock<any>).mock.calls.at(-1)![0];
+    const lastCall = (prisma.adminBroadcast.updateMany as jest.Mock<any>).mock.calls.at(-1)![0];
     expect(lastCall.data.status).toBe('SENT');
     expect(lastCall.data.sentCount).toBe(1);
     expect(lastCall.data.failedCount).toBe(0);
@@ -220,7 +218,7 @@ describe('BroadcastSenderJob.execute', () => {
     const prisma = makePrisma({
       userCount: 1,
       users: [USER_EN],
-      userPrefs: { notification: { emailEnabled: false } },
+      userPrefs: [{ userId: USER_EN.id, notification: { emailEnabled: false } }],
     });
     const emailService = makeEmailService();
     const sut = new BroadcastSenderJob(prisma as any, emailService as any);
@@ -232,9 +230,8 @@ describe('BroadcastSenderJob.execute', () => {
     expect(emailService.sendBroadcastEmail).not.toHaveBeenCalled();
   });
 
-  it('proceeds when user preferences are not found (prefs DB error)', async () => {
-    const prisma = makePrisma();
-    (prisma.userPreferences.findUnique as jest.Mock<any>).mockRejectedValue(new Error('DB error'));
+  it('writes to a user who never saved any preference', async () => {
+    const prisma = makePrisma({ userPrefs: [] });
     const emailService = makeEmailService();
     const sut = new BroadcastSenderJob(prisma as any, emailService as any);
 
@@ -243,6 +240,22 @@ describe('BroadcastSenderJob.execute', () => {
     await promise;
 
     expect(emailService.sendBroadcastEmail).toHaveBeenCalledTimes(1);
+  });
+
+  // Au doute on n'écrit pas : une base qui refuse la lecture ne dit pas qui s'est désabonné.
+  it('writes to nobody when the preferences stay unreadable, and says why', async () => {
+    const prisma = makePrisma();
+    (prisma.userPreferences.findMany as jest.Mock<any>).mockRejectedValue(new Error('DB error'));
+    const emailService = makeEmailService();
+    const sut = new BroadcastSenderJob(prisma as any, emailService as any);
+
+    const promise = sut.execute('bc-1');
+    await jest.runAllTimersAsync();
+    await promise;
+
+    expect(prisma.userPreferences.findMany).toHaveBeenCalledTimes(4);
+    expect(emailService.sendBroadcastEmail).not.toHaveBeenCalled();
+    expect((prisma.adminBroadcast.updateMany as jest.Mock<any>).mock.calls.at(-1)![0].data).toMatchObject({ status: 'FAILED', errorMessage: 'DB error' });
   });
 
   it('increments failedCount when emailService returns success:false', async () => {
@@ -254,7 +267,7 @@ describe('BroadcastSenderJob.execute', () => {
     await jest.runAllTimersAsync();
     await promise;
 
-    const lastCall = (prisma.adminBroadcast.update as jest.Mock<any>).mock.calls.at(-1)![0];
+    const lastCall = (prisma.adminBroadcast.updateMany as jest.Mock<any>).mock.calls.at(-1)![0];
     expect(lastCall.data.failedCount).toBe(1);
     expect(lastCall.data.sentCount).toBe(0);
   });
@@ -271,7 +284,7 @@ describe('BroadcastSenderJob.execute', () => {
     await jest.runAllTimersAsync();
     await promise;
 
-    const lastCall = (prisma.adminBroadcast.update as jest.Mock<any>).mock.calls.at(-1)![0];
+    const lastCall = (prisma.adminBroadcast.updateMany as jest.Mock<any>).mock.calls.at(-1)![0];
     expect(lastCall.data.sentCount).toBe(1);
     expect(lastCall.data.failedCount).toBe(1);
     expect(lastCall.data.status).toBe('SENT'); // at least 1 succeeded
@@ -286,14 +299,14 @@ describe('BroadcastSenderJob.execute', () => {
     await jest.runAllTimersAsync();
     await promise;
 
-    const lastCall = (prisma.adminBroadcast.update as jest.Mock<any>).mock.calls.at(-1)![0];
+    const lastCall = (prisma.adminBroadcast.updateMany as jest.Mock<any>).mock.calls.at(-1)![0];
     expect(lastCall.data.status).toBe('FAILED');
     expect(lastCall.data.errorMessage).toMatch(/failed/i);
   });
 
   it('marks broadcast as FAILED and persists error message when outer try block crashes', async () => {
     const prisma = makePrisma();
-    (prisma.adminBroadcast.findUnique as jest.Mock<any>).mockRejectedValue(new Error('DB down'));
+    (prisma.user.count as jest.Mock<any>).mockRejectedValue(new Error('DB down'));
     const emailService = makeEmailService();
     const sut = new BroadcastSenderJob(prisma as any, emailService as any);
 
@@ -301,7 +314,7 @@ describe('BroadcastSenderJob.execute', () => {
     await jest.runAllTimersAsync();
     await promise;
 
-    const lastCall = (prisma.adminBroadcast.update as jest.Mock<any>).mock.calls.at(-1)![0];
+    const lastCall = (prisma.adminBroadcast.updateMany as jest.Mock<any>).mock.calls.at(-1)![0];
     expect(lastCall.data.status).toBe('FAILED');
     expect(lastCall.data.errorMessage).toBe('DB down');
   });
@@ -323,7 +336,7 @@ describe('BroadcastSenderJob.execute', () => {
     process.env.FRONTEND_URL = original;
   });
 
-  it('includes totalRecipients in the first adminBroadcast.update call', async () => {
+  it('includes totalRecipients in the first write on the broadcast', async () => {
     const prisma = makePrisma({ userCount: 3, users: [USER_EN] });
     const emailService = makeEmailService();
     const sut = new BroadcastSenderJob(prisma as any, emailService as any);
@@ -332,8 +345,8 @@ describe('BroadcastSenderJob.execute', () => {
     await jest.runAllTimersAsync();
     await promise;
 
-    expect(prisma.adminBroadcast.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { totalRecipients: 3 } }),
+    expect(prisma.adminBroadcast.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ totalRecipients: 3 }) }),
     );
   });
 

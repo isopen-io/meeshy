@@ -40,7 +40,7 @@ describe('NotificationService — blocage dans un groupe partagé', () => {
   it('la révocation des messages de B nomme le groupe PARTIEL, où le message de C reste non lu', async () => {
     const prisma: any = new PrismaClient();
     const service = new NotificationService(prisma);
-    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as never, new Map());
+    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as never);
     const sendToUser = jest.fn<any>().mockResolvedValue([]);
     service.setPushNotificationService({ sendToUser } as never);
     prisma.notification.count.mockResolvedValue(0);

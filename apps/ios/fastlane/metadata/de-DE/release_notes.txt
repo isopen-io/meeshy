@@ -5,4 +5,5 @@ Meeshy 1.3.1 – Avatare führen zu Storys und Profilen, und Kommentare lesen si
 • Kommentare: Der Text steht direkt unter dem Autor, Reaktionen und „Antworten“ passen in eine Zeile, und das Übersetzen-Symbol öffnet die Wahl der Sprache des Kommentars.
 • Storys: Die Story-Leiste reiht bereits gesehene Storys ans Ende und zeigt jeden Rahmen vollständig.
 • Unterhaltungen: ein kompakterer Verlauf; beim Scrollen bietet ein Zauberstab neben dem Namen des Autors „Als Bild“, „Antworten“ und „Weiterleiten“.
+• Hinzufügen-Bereich: Kontakte, Sticker, Emojis, Standort und Umfragen wählst du an einem Ort. Vergrößere ihn, um zu suchen; ein Kreuz schließt ihn.
 • Fehlerbehebungen: Das Anzeigen von Beiträgen im Feed lässt die App nicht mehr abstürzen, und weitere Fehler sind behoben.

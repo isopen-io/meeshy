@@ -9,7 +9,7 @@ import { runRitualPhase } from '../../services/relations/bloodRitual';
 import { forgetFriends } from '../../services/relations/relationCaches';
 import { relationIoOf } from '../../socketio/relationEvents';
 import { refreshNowPlayingAfter } from '../../services/nowPlaying/nowPlayingDeps';
-import { refreshBatteryAfter } from '../../services/battery/batteryDeps';
+import { refreshDeviceStateAfter } from '../../services/deviceState/deviceStateRelays';
 import { refreshSharedLocationAfter } from '../../services/sharedLocation/sharedLocationDeps';
 import { errorResponses, otherUserOf, relationLimiter, sendCoded, userIdParams } from './shared';
 
@@ -98,7 +98,7 @@ export function registerRelationRitual(fastify: FastifyInstance): void {
           { userA: request.user!.userId, userB: otherId },
         );
         // #14147 — le Sang voit la batterie sans réglage : l'épisode en cours lui arrive.
-        await refreshBatteryAfter(
+        await refreshDeviceStateAfter(
           { prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logError(fastify.log, 'Battery not refreshed after ritual:', error) },
           { userA: request.user!.userId, userB: otherId },
         );

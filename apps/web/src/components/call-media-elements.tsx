@@ -33,6 +33,7 @@ export function StreamVideo({
   videoRef,
   member,
   self = false,
+  onFirstFrame,
 }: {
   readonly stream: MediaStream | null;
   readonly mirrored: boolean;
@@ -45,6 +46,8 @@ export function StreamVideo({
   readonly member?: string | undefined;
   /** Ma propre vidéo. */
   readonly self?: boolean;
+  /** La première image est là : jusque-là, l'élément ne montre rien. */
+  readonly onFirstFrame?: (() => void) | undefined;
 }) {
   const ref = useSrcObject<HTMLVideoElement>(stream, videoRef);
   const transform = mirrored ? 'scaleX(-1)' : '';
@@ -57,6 +60,7 @@ export function StreamVideo({
       aria-label={label}
       className={className}
       style={{ objectFit: fit, transform: transform === '' ? undefined : transform, backgroundColor: 'var(--color-media-backdrop)' }}
+      onLoadedData={onFirstFrame}
       data-call-stream={fit}
       data-call-member={member}
       {...(self ? { 'data-call-self': '' } : {})}

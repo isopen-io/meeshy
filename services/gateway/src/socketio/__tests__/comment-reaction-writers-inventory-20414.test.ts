@@ -50,8 +50,8 @@ const WRITE_CALL = new RegExp(String.raw`commentReaction\s*\.\s*(${WRITE_METHODS
  * 2026-11-28. Les deux bouts des « deux familles » de #20414, et eux seuls.
  */
 const FROZEN_WRITERS: Readonly<Record<string, readonly string[]>> = {
-  'services/PostCommentService.ts': ['deleteMany', 'upsert'],
-  'services/CommentReactionService.ts': ['create', 'deleteMany', 'deleteMany'],
+  'services/PostCommentService.ts': ['create', 'deleteMany'],
+  'services/CommentReactionService.ts': ['create', 'deleteMany'],
 };
 
 function productionFiles(dir: string): string[] {

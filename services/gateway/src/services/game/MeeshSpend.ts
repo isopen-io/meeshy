@@ -19,7 +19,7 @@
  */
 
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
-import { withRetry } from '../MessageMediaConsumptionService';
+import { withRetry } from '../../utils/write-conflict-retry';
 import { meeshTotalsFromLedger } from '../meesh/MeeshService';
 import { GameRefusal } from './GameRefusal';
 import { announceGameState } from './GameStateBroadcast';

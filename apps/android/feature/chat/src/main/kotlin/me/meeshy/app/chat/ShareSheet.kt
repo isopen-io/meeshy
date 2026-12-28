@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.app.chat.share.ShareRecipientRow
+import me.meeshy.app.chat.share.peekerName
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.ForwardDurationChoice
 import me.meeshy.sdk.model.share.ShareDelivery
@@ -62,6 +63,9 @@ import me.meeshy.sdk.model.share.ShareRecipientRowModel
 import me.meeshy.sdk.model.share.ShareTitle
 import me.meeshy.sdk.model.share.ShareWithdrawReason
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.avatar.conversationPeekSlot
+import me.meeshy.ui.component.conversationPeekSpoken
+import me.meeshy.ui.component.rememberConversationPeekers
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.kit.MeeshyButton
@@ -421,6 +425,8 @@ private fun ShareRecentChip(
     modifier: Modifier = Modifier,
 ) {
     val served = delivery != null && delivery !is ShareDelivery.Failed
+    val peekers = rememberConversationPeekers(recipient.conversationId)
+    val spokenPeek = conversationPeekSpoken(peekers, recipient::peekerName)
     Column(
         modifier = modifier
             .width(64.dp)
@@ -437,6 +443,7 @@ private fun ShareRecentChip(
                 containerColor = recipient.accentHex?.let { hexColor(it) }?.takeIf { it != Color.Unspecified } ?: accentColor,
                 imageUrl = recipient.avatarUrl,
                 presence = rememberPresence(recipient.userId.takeUnless { recipient.isGroup }),
+                badges = conversationPeekSlot(peekers.isNotEmpty(), spokenPeek),
             )
             val badge = when {
                 delivery == ShareDelivery.Sent || delivery == ShareDelivery.Queued -> MeeshyPalette.Success

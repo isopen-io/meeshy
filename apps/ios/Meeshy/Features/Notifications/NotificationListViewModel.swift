@@ -240,6 +240,7 @@ final class NotificationListViewModel: ObservableObject, NotificationListModelin
     private func refreshFromAPI() async {
         let category = selectedCategory
         let query = category.serverQuery
+        let reading = feed.counterReading
         do {
             let response = try await service.list(
                 offset: nil,
@@ -263,13 +264,19 @@ final class NotificationListViewModel: ObservableObject, NotificationListModelin
                     log.error("Notifications cache not written: \(error.localizedDescription)")
                 }
             }
-            await feed.refreshUnreadCount()
+            await settleUnreadCount(response.unreadCount, read: reading)
         } catch {
             log.error("Failed to refresh notifications: \(error.localizedDescription)")
             guard category == selectedCategory else { return }
             loadDidFail = true
             isLoading = false
         }
+    }
+
+    /// La liste, quelle que soit sa catégorie, porte le compteur de TOUTE la cloche ; sans lui, il se redemande.
+    private func settleUnreadCount(_ served: Int?, read reading: NotificationCounterReading) async {
+        guard let served else { return await feed.refreshUnreadCount() }
+        feed.adoptUnreadCount(served, read: reading)
     }
 
     func loadMore() async {

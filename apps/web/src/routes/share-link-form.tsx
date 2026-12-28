@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { Avatar } from '@/components/avatar';
+import { ConversationAvatar, PeekSpoken } from '@/components/conversation-avatar';
 import { Glyph } from '@/components/glyph';
 import type { GlyphName } from '@/components/glyphs';
 import type { LinksGlyphName } from '@/components/glyphs-links';
@@ -287,7 +287,8 @@ export function ConversationChoice({
         </span>
       ) : (
         <span aria-hidden="true">
-          <Avatar
+          <ConversationAvatar
+            conversationId={conversation.id}
             initials={initialsOf(conversation.title)}
             color={colorForName(conversation.title)}
             size={34}
@@ -298,6 +299,7 @@ export function ConversationChoice({
       <span className="min-w-0 flex-1 truncate text-body" style={{ color: conversation === null ? INK_2 : INK, fontWeight: conversation === null ? 400 : 600 }}>
         {conversation?.title ?? translateLinkFamilies(language, 'links.create.choose')}
       </span>
+      {conversation === null ? null : <PeekSpoken conversationId={conversation.id} language={language} />}
       <span aria-hidden="true" style={{ color: INK_2 }}>
         <LinksGlyph name="caretRight" size={14} />
       </span>
@@ -332,7 +334,8 @@ export function ConversationPicker({
               style={{ minHeight: 52, outlineColor: BRAND }}
             >
               <span aria-hidden="true">
-                <Avatar
+                <ConversationAvatar
+                  conversationId={conversation.id}
                   initials={initialsOf(conversation.title)}
                   color={colorForName(conversation.title)}
                   size={34}
@@ -342,6 +345,7 @@ export function ConversationPicker({
               <span className="min-w-0 flex-1 truncate text-body font-medium" style={{ color: INK }}>
                 {conversation.title}
               </span>
+              <PeekSpoken conversationId={conversation.id} language={language} />
             </button>
           </li>
         ))

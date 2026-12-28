@@ -236,6 +236,7 @@ extension AuthManager {
         // #10710 — l'instantané de la vitrine porte le solde et les achats du
         // compte sortant, sans scoping userId : le suivant ne l'hérite pas.
         PackShopSnapshotStore.shared.clearAll()
+        await clientIntegrations.forget()
         guard let userId = activeUserId else {
             // sync-04 — les watermarks de delta-sync sont per-user en
             // UserDefaults globaux : sans reset, le compte suivant hérite du
@@ -251,16 +252,7 @@ extension AuthManager {
         SessionSnapshotStore.wipe()
 
         // D5.hygiene — token captured BEFORE any wipe; #18942 — closure recorded and lease taken BEFORE the hooks.
-        let outgoingToken = APIClient.shared.authToken
-        if endingIt {
-            let sessionEnd = outgoingToken.map { SessionEnd(of: self, leavingUserId: userId, token: $0) }
-            await SessionEndingHooks.shared.runAll()
-            if let sessionEnd {
-                Task { await sessionEnd.run() }
-            } else {
-                Logger.auth.warning("logout(): no authToken snapshot available — skipping server-side logout call")
-            }
-        }
+        await SessionEnd.runHooks(endingIt: endingIt, of: self, leavingUserId: userId, token: APIClient.shared.authToken)
 
         // P1 quiesce — stop accepting new mutations BEFORE purging stores.
         MessageSocketManager.shared.disconnect()
@@ -284,8 +276,7 @@ extension AuthManager {
         Task { await SyncSeqTracker.shared.reset() }
 
         if endingIt {
-            [tokenKey(for: userId), sessionTokenKey(for: userId), userKey(for: userId), tokenDateUDKey(for: userId)]
-                .forEach { keychain.delete(forKey: $0, account: nil) }
+            AuthProfileKeychainStore(keychain: keychain).eraseSession(userId: userId)
         }
         // La file des réglages vient d'être vidée : une édition optimiste en
         // attente ne sera jamais confirmée, sa garde ne doit pas survivre.
@@ -380,25 +371,9 @@ extension AuthManager {
 
         // Background revalidation (stale-while-revalidate for the profile).
         // Auth failures surface a re-auth state; the saved account is kept.
-        let generation = sessionGeneration
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                let user = try await self.authService.me()
-                guard self.activeUserId == userId, self.sessionGeneration == generation,
-                      !self.isLeavingActiveSession else { return }
-                self.updateUserAfterRevalidation(user, userId: userId, generation: generation)
-            } catch let error as MeeshyError {
-                switch error {
-                case .auth:
-                    self.requireReauthentication(userId: userId, generation: generation)
-                case .network, .server, .message, .media, .forbidden, .rejected, .unknown:
-                    break
-                }
-            } catch {
-                // Cancellation / unknown — preserve session.
-            }
-        }
+        // Le délai d'une minute repart : la dernière lecture était celle d'un autre compte (#26652).
+        lastProfileRefreshAt = nil
+        Task { [weak self] in await self?.refreshCurrentUserProfile() }
         return true
     }
 

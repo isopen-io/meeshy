@@ -68,8 +68,11 @@ import me.meeshy.app.inactivity.WellnessTapAnswer
 import me.meeshy.app.battery.BatteryAskTapRoute
 import me.meeshy.sdk.fall.FallSettingsGateway
 import me.meeshy.sdk.fall.FallStore
+import me.meeshy.sdk.composer.SessionComposerFiles
+import me.meeshy.sdk.friend.SessionComposerFriends
 import me.meeshy.sdk.inactivity.InactivitySettingsGateway
 import me.meeshy.sdk.inactivity.InactivityStore
+import me.meeshy.sdk.kernel.KernelSceneSources
 import me.meeshy.sdk.localtime.LocalTimeSettingsGateway
 import me.meeshy.sdk.localtime.LocalTimeStore
 import me.meeshy.sdk.sleep.SleepReporting
@@ -77,6 +80,8 @@ import me.meeshy.sdk.sleep.SleepSettingsGateway
 import me.meeshy.sdk.sleep.SleepStore
 import me.meeshy.sdk.callavailability.CallAvailabilitySettingsGateway
 import me.meeshy.sdk.callavailability.CallAvailabilityStore
+import me.meeshy.sdk.socket.ConversationPeekReporting
+import me.meeshy.sdk.socket.ConversationPeekingBinding
 import me.meeshy.sdk.unwell.UnwellSettingsGateway
 import me.meeshy.sdk.unwell.UnwellStore
 import me.meeshy.sdk.dailyactivity.DailyActivitySettingsGateway
@@ -103,6 +108,9 @@ import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.ConversationViewingBinding
 import me.meeshy.sdk.socket.PresenceStore
 import me.meeshy.sdk.socket.RelationSocketEventsManager
+import me.meeshy.ui.component.LocalConversationPeekJournal
+import me.meeshy.ui.component.LocalConversationPeekReporting
+import me.meeshy.ui.component.LocalConversationPeekers
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.LocalConversationViewers
 import me.meeshy.ui.component.LocalPresenceStore
@@ -114,6 +122,9 @@ import me.meeshy.ui.component.battery.LocalBatteryStore
 import me.meeshy.ui.component.avatar.LocalAvatarCircleStore
 import me.meeshy.sdk.relation.AvatarCircleStore
 import me.meeshy.ui.component.circles.LocalRelationSettingsChanges
+import me.meeshy.ui.component.composer.LocalComposerFiles
+import me.meeshy.ui.component.composer.LocalComposerScenes
+import me.meeshy.ui.component.composer.LocalComposerFriends
 import me.meeshy.ui.component.fall.LocalFallSettings
 import me.meeshy.ui.component.fall.LocalFallStore
 import me.meeshy.ui.component.inactivity.LocalInactivitySettings
@@ -153,6 +164,8 @@ import me.meeshy.sdk.media.NetworkConditionMonitor
 import me.meeshy.ui.component.bubble.BubbleMediaAutoDownload
 import me.meeshy.ui.component.viewer.AlreadyInPhoneHost
 import me.meeshy.ui.component.bubble.LocalBubbleMediaAutoDownload
+import me.meeshy.sdk.integrations.ProviderMediaResolving
+import me.meeshy.ui.sticker.LocalProviderMedia
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -163,6 +176,10 @@ class MainActivity : ComponentActivity() {
      */
     @Inject
     lateinit var floatingButtonPositions: FloatingButtonPositionStore
+
+    /** Les GIF et stickers KLIPY, résolus chez le lecteur (#22993) : [LocalProviderMedia] le fournit à toute bulle. */
+    @Inject
+    lateinit var providerMedia: ProviderMediaResolving
 
     /** La base d'API configuree : [LocalMediaBaseUrl] la fournit a tous les avatars (#12569). */
     @Inject
@@ -311,6 +328,17 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var avatarCircles: AvatarCircleStore
 
+    /** Mes amis, que l'onglet Contact du panneau d'ajout propose de partager (#26246). */
+    @Inject
+    lateinit var composerFriends: SessionComposerFriends
+
+    @Inject
+    lateinit var composerFiles: SessionComposerFiles
+
+    /** Mes stories, réels et publications, pour l'onglet Meeshy du panneau d'ajout (#24446). */
+    @Inject
+    lateinit var composerScenes: KernelSceneSources
+
     /** Le toucher de « Tu as la charge ? » ouvre la modale de la demande. */
     @Inject
     lateinit var batteryAskTap: BatteryAskTapRoute
@@ -318,6 +346,14 @@ class MainActivity : ComponentActivity() {
     /** Qui a l'écran de quelle conversation ouvert : [LocalConversationViewers] le fournit aux avatars. */
     @Inject
     lateinit var conversationViewing: ConversationViewingBinding
+
+    /** 👀 Qui épie quelle conversation : [LocalConversationPeekers] le fournit aux avatars de conversation. */
+    @Inject
+    lateinit var conversationPeeking: ConversationPeekingBinding
+
+    /** Ce qui dit au serveur qu'un aperçu est à l'écran : [LocalConversationPeekReporting] le fournit aux aperçus. */
+    @Inject
+    lateinit var conversationPeekReporting: ConversationPeekReporting
 
     /** Le Picture-in-Picture de l'appel vidéo : l'activité fournit le geste, le coordinateur la règle. */
     @Inject
@@ -439,6 +475,9 @@ class MainActivity : ComponentActivity() {
                         LocalPresenceStore provides presenceStore,
                         LocalBatteryStore provides batteryStore,
                         LocalAvatarCircleStore provides avatarCircles,
+                        LocalComposerFriends provides composerFriends,
+                        LocalComposerFiles provides composerFiles,
+                        LocalComposerScenes provides composerScenes::source,
                         LocalBatterySettings provides batterySettings,
                         LocalBatteryAsk provides batteryAsk,
                         LocalBatteryConsentLedger provides batteryConsent,
@@ -471,10 +510,14 @@ class MainActivity : ComponentActivity() {
                         LocalStepCounterSource provides stepCounterSource,
                         LocalDailyStepsReporting provides dailyStepsReporting,
                         LocalConversationViewers provides conversationViewing.viewers,
+                        LocalConversationPeekers provides conversationPeeking.peekers,
+                        LocalConversationPeekJournal provides conversationPeeking.journal,
+                        LocalConversationPeekReporting provides conversationPeekReporting,
                         // Le niveau et le rang d'un membre, posés sur sa bannière (iOS `ProfileSheetEnvironment`).
                         LocalProfileGameSlot provides gameSlot,
                         LocalVideoPictureInPicture provides videoPictureInPicture,
                         LocalBubbleMediaAutoDownload provides bubbleMediaPolicy,
+                        LocalProviderMedia provides providerMedia,
                     ) {
                         accessibilityLocals.Provide {
                             ProvideRootSplash {

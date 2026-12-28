@@ -1,5 +1,6 @@
 import type { EventEmitter } from 'events';
 import type { TranslationRequest, TranslationResult } from '../zmq-translation';
+import type { TranslationDeadline } from '../zmq-translation/ZmqTranslationClient';
 import type { TranslationSkippedPayload } from '../zmq-translation/types';
 import { UntranslatableRequestError } from '../zmq-translation/ZmqRequestSender';
 import { translationTargetId } from '../zmq-translation/utils/zmq-helpers';
@@ -12,7 +13,7 @@ const logger = enhancedLogger.child({ module: 'MessageTranslationService' });
 const RESPONSE_TIMEOUT_MS = 10_000;
 
 type DirectTranslationClient = Pick<EventEmitter, 'on' | 'removeListener'> & {
-  sendTranslationRequest(request: TranslationRequest): Promise<string>;
+  sendTranslationRequest(request: TranslationRequest, deadline?: TranslationDeadline): Promise<string>;
 };
 
 export type DirectTextTranslationDeps = {
@@ -123,7 +124,7 @@ export async function translateTextDirectly(
       modelType
     };
 
-    const taskId = await deps.zmqClient.sendTranslationRequest(request);
+    const taskId = await deps.zmqClient.sendTranslationRequest(request, { retryEnabled: false, timeoutMs: RESPONSE_TIMEOUT_MS });
     deps.stats.incrementRequestsSent();
     return await awaitResponse(deps.zmqClient, taskId);
   } catch (error) {
@@ -131,14 +132,6 @@ export async function translateTextDirectly(
 
     logger.error(`❌ [REST] Erreur traduction directe: ${error}`);
     deps.stats.incrementErrors();
-    return {
-      messageId: `fallback_${Date.now()}`,
-      translatedText: `[${targetLanguage.toUpperCase()}] ${text}`,
-      sourceLanguage,
-      targetLanguage,
-      confidenceScore: 0.1,
-      processingTime: 0.001,
-      modelType: 'fallback'
-    };
+    return { ...untranslatedResult(text, sourceLanguage), messageId: `fallback_${Date.now()}`, confidenceScore: 0.1, modelType: 'fallback' };
   }
 }

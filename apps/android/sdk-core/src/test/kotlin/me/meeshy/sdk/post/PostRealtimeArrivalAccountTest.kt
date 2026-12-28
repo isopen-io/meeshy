@@ -46,7 +46,7 @@ class PostRealtimeArrivalAccountTest {
     private val collectorScheduler = TestCoroutineScheduler()
     private val handlers = mutableMapOf<String, (Array<Any>) -> Unit>()
     private val api: PostApi = mockk(relaxed = true)
-    private val repository = PostRepository(api, mockk(relaxed = true), mockk(relaxed = true), fence = fence)
+    private val repository = PostRepository(api, mockk(relaxed = true), fence = fence)
 
     private fun socialManager(): SocialSocketManager {
         val socket: SocketManager = mockk(relaxed = true)

@@ -291,7 +291,7 @@ def mock_translation_service():
         ("fr", "en"): "Hello, this is a test message for translation.",
     }
 
-    async def mock_translate_with_structure(text, source_language, target_language, model_type="premium", source_channel="test"):
+    async def mock_translate_with_structure(text, source_language, target_language, model_type="premium", source_channel="test", message_id=None):
         key = (source_language, target_language)
         translated = translations.get(key, f"[{target_language}] {text}")
         return {"translated_text": translated}
@@ -391,6 +391,23 @@ class TestAudioMessagePipelineBasic:
         assert "fr" in result.translations
         assert "es" in result.translations
         assert "de" in result.translations
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("target_languages, voices", [([], []), (None, ["fr"])])
+    async def test_an_empty_target_list_asks_for_the_transcription_alone(self, pipeline, mock_audio_file, target_languages, voices):
+        """An empty list is an answer (no translated voice); only a missing one falls back to a default language"""
+        result = await pipeline.process_audio_message(
+            audio_path=mock_audio_file,
+            audio_url="/uploads/test.wav",
+            sender_id="user_123",
+            conversation_id="conv_456",
+            message_id="msg_789",
+            attachment_id="att_001",
+            target_languages=target_languages
+        )
+
+        assert result.original.language == "en"
+        assert list(result.translations) == voices
 
     @pytest.mark.asyncio
     async def test_process_audio_with_mobile_transcription(self, pipeline, mock_audio_file):
@@ -597,7 +614,8 @@ class TestAudioMessagePipelineCache:
             conversation_id="conv_456",
             message_id="msg_789",
             attachment_id="att_001",
-            target_languages=["fr"]
+            target_languages=["fr"],
+            generate_voice_clone=True
         )
 
         # Should use cached translation

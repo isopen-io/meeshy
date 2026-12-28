@@ -19,7 +19,7 @@ import { ProfileSendContentSheet } from './profile-send-content-sheet';
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, click } = createActMounter();
+const { mount, unmountAll, click, settleUntil } = createActMounter();
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
@@ -83,7 +83,9 @@ const fakeQueue = (status: TargetStatus) => {
   return { queue, jobs };
 };
 
-const render = async (queue: SendQueue) => {
+type MintTrackedLink = (postId: string) => Promise<string | null>;
+
+const render = async (queue: SendQueue, mintTrackedLink?: MintTrackedLink) => {
   const outcomes: { outcome: SendContentOutcome; message: string }[] = [];
   let closed = 0;
   const host = await mount(
@@ -99,9 +101,19 @@ const render = async (queue: SendQueue) => {
       onOutcome={(outcome, message) => outcomes.push({ outcome, message })}
       queue={queue}
       ports={{} as SendSheetPorts}
+      mintTrackedLink={mintTrackedLink}
     />,
   );
   return { host, outcomes, closed: () => closed };
+};
+
+const mintRecording = (result: string | null) => {
+  const calls: string[] = [];
+  const mintTrackedLink: MintTrackedLink = async (postId) => {
+    calls.push(postId);
+    return result;
+  };
+  return { calls, mintTrackedLink };
 };
 
 const cards = (host: HTMLElement) => [...host.querySelectorAll('[data-send-content-card]')].map((card) => card.getAttribute('data-send-content-card'));
@@ -114,7 +126,9 @@ describe('« Lui envoyer un contenu » : la feuille', () => {
     const { host } = await render(fakeQueue({ state: 'sent' }).queue);
     expect(host.querySelector('[data-send-content-loading]')).toBeNull();
     expect(cards(host)).toEqual(['p1', 'p2']);
-    expect((host.querySelector('[data-send-content-grid]') as HTMLElement | null)?.style.gridTemplateColumns).toContain('repeat(3');
+    /* La grille est virtualisée par rangées : le gabarit de trois colonnes vit sur
+       chaque rangée (`[data-send-content-row]`), le conteneur ne porte que la cale. */
+    expect((host.querySelector('[data-send-content-row]') as HTMLElement | null)?.style.gridTemplateColumns).toContain('repeat(3');
   });
 
   test('Réels et Stories changent la grille', async () => {
@@ -164,6 +178,68 @@ describe('« Lui envoyer un contenu » : la feuille', () => {
     seed([]);
     const { host } = await render(fakeQueue({ state: 'sent' }).queue);
     expect(host.querySelector('[data-send-content-empty]')).not.toBeNull();
+  });
+
+  test('une publication frappée : la file reçoit le `shortUrl`, une seule fois', async () => {
+    seed([post('p1')]);
+    const { queue, jobs } = fakeQueue({ state: 'sent', conversationId: 'c1' });
+    const { calls, mintTrackedLink } = mintRecording('https://meeshy.me/l/abc123');
+    const { host, outcomes } = await render(queue, mintTrackedLink);
+    await click(host.querySelector<HTMLElement>('[data-send-content-pick="p1"]'));
+    await click(sendButton(host));
+    await settleUntil(() => jobs.length === 1, 'un envoi mis en file');
+    expect(calls).toEqual(['p1']);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.entries[0]?.steps[1]).toEqual({ kind: 'text', text: 'https://meeshy.me/l/abc123' });
+    expect(jobs[0]?.payload).toMatchObject({ kind: 'publication', postId: 'p1', url: 'https://meeshy.me/l/abc123' });
+    expect(outcomes).toEqual([{ outcome: 'sent', message: 'Envoyé à Léo.' }]);
+  });
+
+  test('frappe `null` (échec ou hors ligne) : l’adresse canonique part quand même, une seule fois', async () => {
+    seed([post('p1')]);
+    const { queue, jobs } = fakeQueue({ state: 'sent', conversationId: 'c1' });
+    const { calls, mintTrackedLink } = mintRecording(null);
+    const { host } = await render(queue, mintTrackedLink);
+    await click(host.querySelector<HTMLElement>('[data-send-content-pick="p1"]'));
+    await click(sendButton(host));
+    await settleUntil(() => jobs.length === 1, 'un envoi mis en file');
+    expect(calls).toEqual(['p1']);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.entries[0]?.steps[1]).toEqual({ kind: 'text', text: 'https://meeshy.me/post/p1' });
+    expect(jobs[0]?.payload).toMatchObject({ kind: 'publication', postId: 'p1', url: 'https://meeshy.me/post/p1' });
+  });
+
+  test('un réel se frappe aussi : la file reçoit le `shortUrl` du réel', async () => {
+    seed([post('r1', { type: 'REEL', media: [{ id: 'v1', mimeType: 'video/mp4', fileUrl: '/u/v.mp4' }] })]);
+    const { queue, jobs } = fakeQueue({ state: 'sent', conversationId: 'c1' });
+    const { calls, mintTrackedLink } = mintRecording('https://meeshy.me/l/r1xyz9');
+    const { host } = await render(queue, mintTrackedLink);
+    await click(tab(host, 'Réels'));
+    await click(host.querySelector<HTMLElement>('[data-send-content-pick="r1"]'));
+    await click(sendButton(host));
+    await settleUntil(() => jobs.length === 1, 'un envoi mis en file');
+    expect(calls).toEqual(['r1']);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.entries[0]?.steps[1]).toEqual({ kind: 'text', text: 'https://meeshy.me/l/r1xyz9' });
+    expect(jobs[0]?.payload).toMatchObject({ kind: 'publication', postId: 'r1', postType: 'REEL', url: 'https://meeshy.me/l/r1xyz9' });
+  });
+
+  test('une story ne se frappe jamais : pas d’appel, l’adresse canonique part', async () => {
+    seed(
+      [post('p1')],
+      [{ id: 's1', type: 'STORY', createdAt: now, author: { id: ME }, media: [{ id: 'm1', fileUrl: '/u/s.jpg', mimeType: 'image/jpeg' }] }],
+    );
+    const { queue, jobs } = fakeQueue({ state: 'sent', conversationId: 'c1' });
+    const { calls, mintTrackedLink } = mintRecording('https://meeshy.me/l/never');
+    const { host } = await render(queue, mintTrackedLink);
+    await click(tab(host, 'Stories'));
+    await click(host.querySelector<HTMLElement>('[data-send-content-pick="s1"]'));
+    await click(sendButton(host));
+    await settleUntil(() => jobs.length === 1, 'un envoi mis en file');
+    expect(calls).toEqual([]);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.entries[0]?.steps[1]).toEqual({ kind: 'text', text: 'https://meeshy.me/story/s1' });
+    expect(jobs[0]?.payload).toMatchObject({ kind: 'publication', postId: 's1', postType: 'STORY', url: 'https://meeshy.me/story/s1' });
   });
 
   test('la feuille est un dialogue modal du dépôt : Échap la ferme, son titre se dit une fois', async () => {

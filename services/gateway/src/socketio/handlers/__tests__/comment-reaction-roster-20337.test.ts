@@ -43,6 +43,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
@@ -91,7 +92,7 @@ function fauxPrisma(blocages: Blocages) {
       .filter(([, cibles]) => cibles.some((cible) => sujets.includes(cible)))
       .map(([bloqueur]) => ({ id: bloqueur }));
   return {
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn(async (args: any) => {
         if (blocages === 'panne') throw new Error('mongo indisponible');
         if (args?.where?.blockedUserIds?.hasSome) return bloqueursDe(args.where.blockedUserIds.hasSome);
@@ -104,7 +105,7 @@ function fauxPrisma(blocages: Blocages) {
         return { blockedUserIds: [...(carte()[args?.where?.id] ?? [])] };
       }),
       findFirst: jest.fn(async () => null),
-    },
+    }),
     postComment: { findUnique: jest.fn(async () => ({ authorId: AUTEUR_COMMENTAIRE, content: 'bonjour' })) },
     post: { findUnique: jest.fn(async () => ({ type: 'POST', author: { displayName: 'A', username: 'a' } })) },
   } as unknown as PrismaClient;
@@ -357,7 +358,7 @@ describe('#20337 — le roster d’une réaction de commentaire ne nomme que des
           { id: 'r1', commentId: COMMENT_ID, userId: TIERS_REACTEUR, emoji: '👍', createdAt: new Date() },
         ]) },
         postComment: { findUnique: jest.fn(async () => ({ postId: POST_ID })) },
-        user: { findMany: jest.fn(async () => { throw new Error('aucune lecture de profil ne doit avoir lieu'); }) },
+        user: withBlockRawRead({ findMany: jest.fn(async () => { throw new Error('aucune lecture de profil ne doit avoir lieu'); }) }),
       } as any;
       const service = new CommentReactionService(prisma);
 

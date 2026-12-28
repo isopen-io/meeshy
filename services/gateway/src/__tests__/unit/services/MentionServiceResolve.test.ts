@@ -11,11 +11,13 @@
 
 import { describe, it, expect, jest } from '@jest/globals';
 import { MentionService } from '../../../services/MentionService';
+import { accountsByHandle } from '../../helpers/accounts-by-handle';
 
 describe('MentionService.resolveUsernames', () => {
   it('exclut les comptes supprimés, sans exclure les comptes inactifs', async () => {
     const findMany = jest.fn<any>().mockResolvedValue([]);
-    const service = new MentionService({ user: { findMany } } as never);
+    const aggregateRaw = accountsByHandle(() => [{ id: 'u-alice', username: 'Alice' }]);
+    const service = new MentionService({ user: { findMany, aggregateRaw } } as never);
 
     await service.resolveUsernames(['alice']);
 

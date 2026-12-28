@@ -6,7 +6,7 @@ import type { CallSignalEvent } from '@meeshy/shared/types/video-call';
 import type { MeeshyIOServer, MeeshySocket } from './typed-socket';
 import type { CallService } from '../services/CallService';
 import { SOCKET_RATE_LIMITS, type SocketRateLimiter } from '../utils/socket-rate-limiter';
-import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { socketSignalSchema } from '../validation/call-schemas';
 import { ACCEPTED, gatedCallControl, refused } from './call-control-gate';
 

@@ -13,6 +13,7 @@ import { describe, it, expect } from '@jest/globals';
 import {
   resolveDefaultCountry,
   normalizeContacts,
+  normalizeContactsInTurns,
   MAX_CONTACTS_PER_SYNC,
   MAX_IDENTIFIERS_PER_CONTACT,
 } from '../../../utils/contact-identifiers';
@@ -235,5 +236,34 @@ describe('normalizeContacts — contactKey stability', () => {
     ]);
     expect(result).toHaveLength(1);
     expect(result[0].displayName).toBe('Awa');
+  });
+});
+
+describe('un carnet entier', () => {
+  const invalidPhones = Array.from({ length: 25 }, (_, index) => `+999 000 000 0${String(index).padStart(2, '0')}`);
+
+  it('ne lit que les premiers identifiants d’une fiche, valides ou non', () => {
+    expect(normalizeContacts([{ phoneNumbers: [...invalidPhones, '+33612345678'] }], 'FR')).toEqual([]);
+    expect(normalizeContacts([{ phoneNumbers: [...invalidPhones.slice(1), '+33612345678'] }], 'FR')).toHaveLength(1);
+  });
+
+  it('ne lit qu’un nombre borné de fiches, vides comprises', () => {
+    const empty = Array.from({ length: 2 * MAX_CONTACTS_PER_SYNC }, () => ({}));
+    expect(normalizeContacts([...empty, { emails: ['awa@test.com'] }])).toEqual([]);
+    expect(normalizeContacts([...empty.slice(1), { emails: ['awa@test.com'] }])).toHaveLength(1);
+  });
+
+  it('rend le même résultat par tranches, en laissant passer les autres entre deux', async () => {
+    const book = Array.from({ length: 300 }, (_, index) => ({ displayName: `Contact ${index}`, emails: [`c${index % 250}@test.com`] }));
+    let served = 0;
+    const others = setImmediate(function serve() { served += 1; setImmediate(serve).unref(); });
+    others.unref();
+
+    const contacts = await normalizeContactsInTurns(book, 'FR');
+
+    expect(served).toBeGreaterThanOrEqual(2);
+    expect(contacts).toEqual(normalizeContacts(book, 'FR'));
+    expect(contacts).toHaveLength(250);
+    await expect(normalizeContactsInTurns({}, 'FR')).resolves.toEqual([]);
   });
 });

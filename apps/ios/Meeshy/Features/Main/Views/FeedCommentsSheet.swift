@@ -131,7 +131,8 @@ struct CommentsSheetView: View {
         targetParentCommentId: String? = nil,
         onCommentSent: ((_ postId: String) -> Void)? = nil,
         initialReplyTarget: FeedComment? = nil,
-        entity: CommentThreadEntity? = nil
+        entity: CommentThreadEntity? = nil,
+        pendingPieces: [ComposerAttachment] = []
     ) {
         self.post = post
         self.accentColor = accentColor
@@ -144,6 +145,7 @@ struct CommentsSheetView: View {
         ))
         _thread = StateObject(wrappedValue: CommentThreadViewModel(entity: entity ?? .post(post.id), embedded: post.comments))
         _closure = State(initialValue: CommentsClosureState(served: post.commentsClosed))
+        _commentAttachments = State(initialValue: pendingPieces)
     }
 
     var comments: [FeedComment] { thread.roots }
@@ -270,7 +272,7 @@ struct CommentsSheetView: View {
                                     onEditComment: { target in
                                         beginEditComment(target)
                                     },
-                                    onRequestTranslation: { CommentSheetRules.requestTranslation(postId: post.id, commentId: $0.id, targetLanguage: $1) },
+                                    translationPostId: post.id,
                                     moodEmoji: moodEmojiResolver?(comment.authorId),
                                     storyState: storyRingResolver?(comment.authorId) ?? .none,
                                     replyMoodResolver: { moodEmojiResolver?($0) },
@@ -392,14 +394,7 @@ struct CommentsSheetView: View {
             )
         }
         .withStatusBubble()
-        .task {
-            // Hydrate repliesMap from cache before hitting the network so
-            // auto-preview rows are visible instantly on re-present.
-            await seedingThread().preloadReplyPreviews()
-        }
-        .task {
-            await loadFullCommentsIfNeeded()
-        }
+        .task { await openThread() }
     }
 
 

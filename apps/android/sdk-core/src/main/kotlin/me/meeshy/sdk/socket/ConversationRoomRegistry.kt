@@ -53,6 +53,11 @@ class ConversationRoomRegistry @Inject constructor(
     /** Les refus de jointure du serveur, à montrer sans interrompre (la feuille de la conversation les lit). */
     val refusals: SharedFlow<ConversationJoinErrorEvent> = _refusals.asSharedFlow()
 
+    private val _left = MutableSharedFlow<String>(extraBufferCapacity = 32)
+
+    /** Les salles que l'on vient de quitter : plus rien de ce que le serveur dit à la seule room n'en arrive. */
+    val left: SharedFlow<String> = _left.asSharedFlow()
+
     /** Les salles mémorisées. */
     val joinedRooms: Set<String> get() = synchronized(lock) { joined.toSet() }
 
@@ -71,7 +76,9 @@ class ConversationRoomRegistry @Inject constructor(
 
     fun leave(conversationId: String) {
         val known = synchronized(lock) { joined.remove(conversationId) }
-        if (known) emitIfConnected(SocketEventNames.CONVERSATION_LEAVE, conversationId)
+        if (!known) return
+        emitIfConnected(SocketEventNames.CONVERSATION_LEAVE, conversationId)
+        _left.tryEmit(conversationId)
     }
 
     override fun attach() {

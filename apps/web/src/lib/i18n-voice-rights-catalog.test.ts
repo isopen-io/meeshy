@@ -35,6 +35,12 @@ describe('le catalogue « Voix »', () => {
     }
   });
 
+  test('le réglage ne parle pas d’âge, dans aucune langue (#26323)', async () => {
+    for (const [language, catalog] of await loadAll()) {
+      expect({ language, ditUnAge: /18/.test(String(catalog['voiceRights.caption.voice-cloning'])) }).toEqual({ language, ditUnAge: false });
+    }
+  });
+
   test('chaque droit a son libellé et sa légende', async () => {
     const french = (await loadVoiceRightsCatalog('fr')) as Readonly<Record<string, string>>;
     for (const { key } of VOICE_RIGHTS) {

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -28,6 +29,9 @@ import javax.inject.Inject
 /** Où la carte doit se poser : un relevé de l'appareil, un résultat choisi ou un recentrage. */
 data class MapTarget(val point: GeoPoint, val zoom: Int, val nonce: Int)
 
+/** Une recherche sans lieu : le service a répondu « rien », ou il n'a pas répondu. */
+enum class LocationSearchEnd { NOTHING, FAILED }
+
 /**
  * Pilote le sélecteur de lieu (miroir de `LocationPickerModel` iOS). L'état est une réduction
  * pure ([LocationPickerState]) ; ce ViewModel ne fait que séquencer les E/S : un relevé UNIQUE de
@@ -47,6 +51,11 @@ class LocationPickerViewModel @Inject constructor(
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
+
+    private val _searchEnd = MutableStateFlow<LocationSearchEnd?>(null)
+
+    /** Comment la recherche du texte écrit a fini sans lieu ; `null` tant qu'elle court, ou si elle en a trouvé. */
+    val searchEnd: StateFlow<LocationSearchEnd?> = _searchEnd.asStateFlow()
 
     private val _target = MutableStateFlow<MapTarget?>(null)
     val target: StateFlow<MapTarget?> = _target.asStateFlow()
@@ -74,6 +83,7 @@ class LocationPickerViewModel @Inject constructor(
         geocodeJob?.cancel(); searchJob?.cancel(); locateJob?.cancel()
         _state.value = LocationPickerState()
         _query.value = ""
+        _searchEnd.value = null
         _target.value = null
         _isLocating.value = false
         _locateFailed.value = false
@@ -136,22 +146,34 @@ class LocationPickerViewModel @Inject constructor(
         }
     }
 
-    fun onQueryChange(query: String) {
+    fun onQueryChange(query: String) = search(query, waitMs = LocationSearchPlan.SEARCH_DEBOUNCE_MS)
+
+    private fun search(query: String, waitMs: Long) {
         _query.value = query
+        _searchEnd.value = null
         searchJob?.cancel()
         if (query.isBlank()) {
             _state.update { it.withResults(emptyList()) }
             return
         }
         searchJob = viewModelScope.launch {
-            delay(LocationSearchPlan.SEARCH_DEBOUNCE_MS)
+            delay(waitMs)
             val near = _state.value.userLocation ?: _state.value.selected
-            val results = runCatching { geocoder.search(query.trim(), near, LocationSearchPlan.MAX_RESULTS) }.getOrDefault(emptyList())
-            _state.update { it.withResults(results) }
+            val answer = runCatching { geocoder.search(query.trim(), near, LocationSearchPlan.MAX_RESULTS) }
+            ensureActive()
+            _state.update { it.withResults(answer.getOrDefault(emptyList())) }
+            _searchEnd.value = when {
+                answer.isFailure -> LocationSearchEnd.FAILED
+                answer.getOrThrow().isEmpty() -> LocationSearchEnd.NOTHING
+                else -> null
+            }
         }
     }
 
     fun clearQuery() = onQueryChange("")
+
+    /** « Réessayer » : le même texte, tout de suite. */
+    fun retrySearch() = search(_query.value, waitMs = 0)
 
     /** Un résultat choisi : la carte s'y pose, le nom et la catégorie sont déjà connus. */
     fun choose(result: LocationSearchResult) {

@@ -100,9 +100,17 @@ describe('le sticker d’un commentaire', () => {
     expect(host.querySelector('[data-comment-sticker] [data-sticker-emoji]')?.textContent).toBe('😀');
   });
 
-  test('un sticker de PACK par référence montre son alt tant que son manifeste n’est pas lu, jamais un indicateur d’attente (#23218)', async () => {
-    const host = await mount(comment({ sticker: { ref: { kind: 'pack', pack: 'chats-mignons', rev: 3, key: 'bonne-nuit', alt: '🌙' } } as never }));
-    expect(host.querySelector('[data-comment-sticker] [data-sticker-emoji]')?.textContent).toBe('🌙');
+  test('un sticker de PACK par référence tient sa place tant que son manifeste n’est pas lu : ni son alt, ni un indicateur d’attente (#26350)', async () => {
+    const served = globalThis.fetch;
+    globalThis.fetch = (() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    try {
+      const host = await mount(comment({ sticker: { emoji: '🌙', ref: { kind: 'pack', pack: 'chats-en-attente', rev: 3, key: 'bonne-nuit', alt: '🌙' } } as never }));
+      expect(host.querySelector('[data-comment-sticker] [data-sticker-emoji]')).toBeNull();
+      expect(host.querySelector('[data-comment-sticker] [data-sticker-pending], [data-comment-sticker] [data-sticker-ref-pending]')).not.toBeNull();
+      expect(host.querySelector('[role="progressbar"],[aria-busy="true"]')).toBeNull();
+    } finally {
+      globalThis.fetch = served;
+    }
   });
 
   test('un ancien commentaire (descripteur hérité, image jointe) se peint comme avant (#23218)', async () => {

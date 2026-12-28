@@ -25,17 +25,19 @@ import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { sendSuccess, sendError, sendUnauthorized, sendForbidden, sendNotFound, sendInternalError, sendBadRequest } from '../../utils/response.js';
 import { messageRefusesPlainErasure, SIGNAL_CHANNEL_REFUSAL } from '../../services/e2ee/e2ee-signal-channel';
 import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
-import { createHash } from 'crypto';
+import { sendWithETag } from '../../utils/etag';
 import { signAttachmentsForReader } from '../../services/attachments/signServedAttachments';
 import { readerFileUrlSignerFromEnv } from '../../services/attachments/readerFileSignature';
-import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, applyHistoryFloor } from '../../services/historyFloor';
+import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, applyHistoryFloor, historyReaderFromAuthContext } from '../../services/historyFloor';
+import { hiddenFromMember } from '../../services/messaging/messageReadAccess';
 import { applyPersonalHistoryHiding, loadPersonalHistoryHiding } from '../../services/personalHistoryFilter';
 import { CARRIER_LIFECYCLE_SELECT, carrierMessageStillServesBytes } from '../../services/attachments/carrierMessageLifecycle';
 import { READER_LIFECYCLE_MESSAGE_SELECT, readerStillReadsBytes } from '../../services/attachments/readerAttachmentLifecycle';
 import { servedSideContent } from '../../services/attachments/mediaSideContent';
 import { refuserCommeIntrouvable } from '../conversations/utils/access-control';
-import { RECIPIENT_LANG_SELECT, recipientLanguages } from '../../utils/recipient-language';
+import { resolveRecipientPrism } from '../../services/notifications/recipient-prism';
 import {
+  SUBTITLE_AUTO,
   SUBTITLE_LANG_PATTERN,
   servedSubtitles,
   subtitleSourceSelect,
@@ -299,23 +301,11 @@ export async function registerMetadataRoutes(
         }
 
         // #9646 — les adresses d'une pièce protégée sont celles de CE lecteur.
-        // Signées, elles changent à chaque pas d'échéance : l'ETag les suit et
-        // la réponse se revalide, sans quoi un 304 rendrait une adresse échue.
         const [attachment] = await signAttachmentsForReader(prisma, {
           attachments: [stored],
           readerParticipantId: reader.readerParticipantId,
           signer: readerFileUrlSignerFromEnv(new Date()),
         });
-        const signed = attachment !== stored;
-        const etag = signed
-          ? `"${stored.id}-${createHash('sha256').update(String(attachment.fileUrl)).digest('base64url').slice(0, 16)}"`
-          : `"${stored.id}-${(stored as { updatedAt?: Date }).updatedAt?.getTime() ?? 0}"`;
-        if (request.headers['if-none-match'] === etag) {
-          return reply.code(304).send();
-        }
-
-        reply.header('Cache-Control', signed ? 'private, no-cache' : 'private, max-age=3600, stale-while-revalidate=86400');
-        reply.header('ETag', etag);
 
         // #20017 — la loi du CONTENU LATÉRAL, que la route jumelle
         // `…/subtitles/:lang` applique quarante lignes plus bas
@@ -335,6 +325,9 @@ export async function registerMetadataRoutes(
           ...servedSideContent({ ...attachment, message: reader.carrier } as Parameters<typeof servedSideContent>[0]),
         };
 
+        // #26476 — l'empreinte porte sur la fiche SERVIE : une transcription qui
+        // arrive, une adresse signée renouvelée ou une protection posée la change.
+        if (sendWithETag(request, reply, { attachment: served })) return reply;
         return sendSuccess(reply, { attachment: served });
       } catch (error: unknown) {
         logger.error('error fetching attachment metadata', error);
@@ -346,9 +339,9 @@ export async function registerMetadataRoutes(
   /**
    * GET /attachments/:attachmentId/subtitles/:lang — #11329
    *
-   * La transcription d'une vidéo ou d'un vocal, en WebVTT. `auto` descend le
-   * prisme du LECTEUR (`recipientLanguages` pour un inscrit, la langue de sa
-   * participation pour un invité de lien) ; un code nomme une langue précise.
+   * La transcription d'une vidéo ou d'un vocal, en WebVTT. `auto` suit le réglage
+   * du LECTEUR (`resolveRecipientPrism`), l'original par défaut ; un code nomme
+   * une langue précise.
    * Mêmes bornes que la fiche ci-dessus, et le même 404 pour une pièce
    * PROTÉGÉE (`subtitlesMayTravel`) que pour une pièce inexistante.
    */
@@ -357,7 +350,7 @@ export async function registerMetadataRoutes(
     {
       onRequest: [authOptional],
       schema: {
-        description: 'Serve the transcription of a video or voice attachment as WebVTT subtitles. `auto` resolves the reader\'s language through the Prisme (rank by rank, original when no rank is served); a language code asks for that language. Protected attachments (view-once, blurred, ephemeral, encrypted) never serve subtitles.',
+        description: 'Serve the transcription of a video or voice attachment as WebVTT subtitles. `auto` follows the reader\'s translation setting (the original by default); a language code asks for that language. Protected attachments (view-once, blurred, ephemeral, encrypted) never serve subtitles.',
         tags: ['attachments'],
         summary: 'Get attachment subtitles (WebVTT)',
         params: {
@@ -393,7 +386,7 @@ export async function registerMetadataRoutes(
           select: subtitleSourceSelect,
         });
         const reader = source ? await attachmentDetailReader(request, source) : null;
-        const readerLanguages = reader ? await subtitleReaderLanguages(authContext, reader.readerParticipantId) : [];
+        const readerLanguages = reader && lang === SUBTITLE_AUTO ? await subtitleReaderLanguages(authContext) : [];
         const served = source && reader
           ? servedSubtitles({ attachment: source, carrier: reader.carrier, requested: lang, readerLanguages })
           : null;
@@ -412,18 +405,11 @@ export async function registerMetadataRoutes(
     }
   );
 
-  async function subtitleReaderLanguages(
-    authContext: UnifiedAuthRequest['authContext'],
-    readerParticipantId: string | null
-  ): Promise<readonly string[]> {
-    if (!authContext.isAnonymous) {
-      const user = await prisma.user.findUnique({ where: { id: authContext.userId }, select: RECIPIENT_LANG_SELECT });
-      return recipientLanguages(user);
-    }
-    const participantId = readerParticipantId ?? authContext.participantId;
-    if (!participantId) return [];
-    const participant = await prisma.participant.findUnique({ where: { id: participantId }, select: { language: true } });
-    return participant?.language ? [participant.language] : [];
+  /** `auto` suit la loi d'affichage (#26318) : l'original, sauf réglage automatique du lecteur. Un invité n'a pas de réglage. */
+  async function subtitleReaderLanguages(authContext: UnifiedAuthRequest['authContext']): Promise<readonly string[]> {
+    if (authContext.isAnonymous || !authContext.userId) return [];
+    const { ordered, rules } = await resolveRecipientPrism(prisma, authContext.userId);
+    return rules ? [] : ordered;
   }
 
   /**
@@ -517,11 +503,14 @@ export async function registerMetadataRoutes(
             await ownsAsUploader(prisma, attachment.uploadedBy, userId);
         }
 
+        const messageId = attachment.messageId ?? null;
         if (!hasPermission) {
+          // #26215 — une pièce que l'historique ne lui ouvre pas répond comme une pièce inconnue.
+          const placed = messageId ? await prisma.message.findUnique({ where: { id: messageId }, select: { conversationId: true, createdAt: true } }) : null;
+          if (placed && await hiddenFromMember(prisma, historyReaderFromAuthContext(authContext), placed)) return sendNotFound(reply, 'Attachment not found');
           return sendForbidden(reply, 'Insufficient permissions - You can only delete your own attachments');
         }
 
-        const messageId = attachment.messageId ?? null;
         // #13802 — la pièce d'un message scellé au serveur s'efface comme lui
         // (#13142), par signal chiffré ; jugée sur la LIGNE de son message,
         // après le contrôle du droit.

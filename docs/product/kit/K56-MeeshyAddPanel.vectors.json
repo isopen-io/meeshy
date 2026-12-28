@@ -619,5 +619,142 @@
         "attendu": []
       }
     ]
-  }
+  },
+  "recherche": [
+    {
+      "cas": "posé",
+      "panneau": 336,
+      "pose": 336,
+      "bande": 116,
+      "champ": 56,
+      "texte": false,
+      "part": 0
+    },
+    {
+      "cas": "la pose est la hauteur d'ouverture (mi-écran), pas la plus basse : à l'ouverture",
+      "panneau": 437,
+      "pose": 437,
+      "bande": 116,
+      "champ": 56,
+      "texte": false,
+      "part": 0
+    },
+    {
+      "cas": "à la hauteur du clavier, sous l'ouverture",
+      "panneau": 346,
+      "pose": 437,
+      "bande": 116,
+      "champ": 56,
+      "texte": false,
+      "part": 0
+    },
+    {
+      "cas": "premier quart de la course",
+      "panneau": 350,
+      "pose": 336,
+      "bande": 116,
+      "champ": 56,
+      "texte": false,
+      "part": 0.25
+    },
+    {
+      "cas": "moitié de la course",
+      "panneau": 364,
+      "pose": 336,
+      "bande": 116,
+      "champ": 56,
+      "texte": false,
+      "part": 0.5
+    },
+    {
+      "cas": "course complète",
+      "panneau": 392,
+      "pose": 336,
+      "bande": 116,
+      "champ": 56,
+      "texte": false,
+      "part": 1
+    },
+    {
+      "cas": "plein écran",
+      "panneau": 812,
+      "pose": 336,
+      "bande": 116,
+      "champ": 56,
+      "texte": false,
+      "part": 1
+    },
+    {
+      "cas": "bande haute, au repos, moins de trois rangées",
+      "panneau": 336,
+      "pose": 336,
+      "bande": 220,
+      "champ": 56,
+      "texte": false,
+      "part": 0
+    },
+    {
+      "cas": "bande haute, juste au départ",
+      "panneau": 388,
+      "pose": 336,
+      "bande": 220,
+      "champ": 56,
+      "texte": false,
+      "part": 0
+    },
+    {
+      "cas": "bande haute, moitié de la course",
+      "panneau": 416,
+      "pose": 336,
+      "bande": 220,
+      "champ": 56,
+      "texte": false,
+      "part": 0.5
+    },
+    {
+      "cas": "sous le repos, sans texte",
+      "panneau": 280,
+      "pose": 336,
+      "bande": 116,
+      "champ": 56,
+      "texte": false,
+      "part": 0
+    },
+    {
+      "cas": "posé, avec un texte",
+      "panneau": 336,
+      "pose": 336,
+      "bande": 116,
+      "champ": 56,
+      "texte": true,
+      "part": 1
+    },
+    {
+      "cas": "sous le repos, avec un texte",
+      "panneau": 280,
+      "pose": 336,
+      "bande": 116,
+      "champ": 56,
+      "texte": true,
+      "part": 1
+    },
+    {
+      "cas": "champ de hauteur nulle, au départ",
+      "panneau": 336,
+      "pose": 336,
+      "bande": 116,
+      "champ": 0,
+      "texte": false,
+      "part": 0
+    },
+    {
+      "cas": "champ de hauteur nulle, au-dessus",
+      "panneau": 337,
+      "pose": 336,
+      "bande": 116,
+      "champ": 0,
+      "texte": false,
+      "part": 1
+    }
+  ]
 }

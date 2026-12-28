@@ -82,8 +82,9 @@ describe('la charge de `servedSideContent` traverse le sérialiseur partagé (#1
 
       const json = serialize(charge);
       expect(JSON.parse(json).attachment.transcription).toBeNull();
-      // Et la clé que le contrat exige est toujours là.
-      expect(JSON.parse(json).attachment.translations.en).toHaveProperty('transcription');
+      // La carte part EN BLOC : aucune piste à qui il manquerait la clé que le contrat exige.
+      expect(JSON.parse(json).attachment.translations).toBeNull();
+      expect(json).not.toContain('the secret, spoken');
     });
   }
 });

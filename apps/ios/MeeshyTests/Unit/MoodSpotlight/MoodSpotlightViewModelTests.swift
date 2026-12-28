@@ -31,7 +31,9 @@ final class MoodSpotlightViewModelTests: XCTestCase {
     private final class FakeSender: MoodReplySending, @unchecked Sendable {
         var result: Result<String, Error> = .success("conv-1")
         var sent: [(String, String)] = []
-        func sendReply(_ text: String, to entry: StatusEntry) async throws -> String {
+        var languages: [String?] = []
+        func sendReply(_ text: String, in language: String?, to entry: StatusEntry) async throws -> String {
+            languages.append(language)
             sent.append((text, entry.id))
             return try result.get()
         }
@@ -140,6 +142,17 @@ final class MoodSpotlightViewModelTests: XCTestCase {
         XCTAssertEqual(sender.sent.first?.1, "s1")
         XCTAssertEqual(sut.replyText, "")
         XCTAssertEqual(sut.replyState, .sent)
+    }
+
+    func test_sendReply_inAConfirmedLanguage_carriesIt() async {
+        let (sut, source, sender) = makeSUT()
+        source.fetched = .success(makeEntry())
+        await sut.load()
+        sut.replyText = "So happy for you!"
+
+        await sut.sendReply(in: "en")
+
+        XCTAssertEqual(sender.languages, ["en"])
     }
 
     func test_sendReply_failure_restoresTheText() async {

@@ -1,7 +1,8 @@
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { getConnectedUser, type SocketUser } from './socket-helpers';
 import type { ConversationJoinErrorReason } from '@meeshy/shared/utils/conversation-join-error';
-import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { messageOpenedByHistory } from '../../services/messaging/messageReadAccess';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 
 export type ParticipantResolution = {
   participantId: string;
@@ -140,11 +141,14 @@ export async function resolveParticipantFromMessage(opts: {
 }): Promise<ParticipantResolution | null> {
   const { prisma, messageId } = opts;
 
-  const message = await prisma.message.findUnique({
-    where: { id: messageId },
-    select: { conversationId: true },
-  });
-
+  const connected = getConnectedUser(opts.userIdOrToken, opts.connectedUsers);
+  if (!connected) return null;
+  const { user, realUserId } = connected;
+  const message = await messageOpenedByHistory(
+    prisma,
+    user.isAnonymous ? { kind: 'anonymous', participantId: user.participantId || user.id } : { kind: 'user', userId: user.userId || realUserId },
+    messageId,
+  );
   if (!message) return null;
 
   return resolveParticipant({

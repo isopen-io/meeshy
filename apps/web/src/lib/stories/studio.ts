@@ -351,6 +351,23 @@ export function withPlacedWhileAnimated(draft: StudioDraft, id: string, head: nu
   return page.duration === undefined ? draft : withCurrentPageChange(draft, (p) => pagePlacedWhileAnimated(p, id, head));
 }
 
+/** Tout ce que l'auteur a écrit : les textes des scènes et le corps du post. */
+export function spokenTextOfStudio(draft: StudioDraft): string {
+  return [...allTexts(draft).map((layer) => layer.text), draft.postText]
+    .map((text) => text.trim())
+    .filter((text) => text !== '')
+    .join('\n');
+}
+
+/** La langue d'écriture change : les textes posés dans l'ancienne la suivent, les autres gardent la leur. */
+export function withSpokenLanguage(draft: StudioDraft, from: string, to: string): StudioDraft {
+  return {
+    ...draft,
+    language: to,
+    pages: draft.pages.map((page) => ({ ...page, texts: page.texts.map((layer) => (layer.language === from ? { ...layer, language: to } : layer)) })),
+  };
+}
+
 export function withPostText(draft: StudioDraft, postText: string): StudioDraft {
   return { ...draft, postText };
 }

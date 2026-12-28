@@ -7,7 +7,6 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { loadInviteCatalog } from '@/lib/i18n-invite-catalog';
 import type { GameScreen } from '@/lib/i18n-game-catalog';
-import { loadOnboardingCatalog } from '@/lib/i18n-onboarding-catalog';
 import { createRouter, type FrameProps } from '@/lib/router';
 import { isWide, splitPaneOf, subscribeWide } from '@/lib/view/split-query';
 
@@ -107,7 +106,10 @@ const loadGameScreenCatalog = (language: InterfaceLanguage, screen: GameScreen):
   import('@/lib/i18n-game-catalog').then((catalogs) => catalogs.loadGameScreenCatalog(language, screen));
 
 const onboardingScreen = () =>
-  Promise.all([import('@/routes/onboarding'), loadOnboardingCatalog(currentInterfaceLanguage())]).then(([screen]) => screen);
+  Promise.all([
+    import('@/routes/onboarding'),
+    import('@/lib/i18n-onboarding-catalog').then((m) => m.loadOnboardingCatalog(currentInterfaceLanguage())),
+  ]).then(([screen]) => screen);
 
 /* LE JEU (#9379) — Progression, le carnet des règles et le carnet de
    progression attendent leur chunk ET le catalogue `game.*` en parallèle :
@@ -232,6 +234,9 @@ const withRevokeSessionsCatalog = <Screen,>(screen: Promise<Screen>) =>
     screen,
     import('@/lib/i18n-revoke-sessions-catalog').then((m) => m.loadRevokeSessionsCatalog(currentInterfaceLanguage())),
   ]).then(([loaded]) => loaded);
+
+const withKernelCatalog = <Screen,>(screen: Promise<Screen>) =>
+  Promise.all([screen, import('@/lib/i18n-kernel').then((m) => m.loadKernelCatalog(currentInterfaceLanguage()))]).then(([loaded]) => loaded);
 
 const notificationsScreen = () =>
   Promise.all([
@@ -462,6 +467,7 @@ export const ROUTES = {
   verifyEmailChange: { pattern: '/settings/verify-email-change', screen: () => import('@/routes/verify-email-change') },
   /* MY KERNEL (#21480) — le lien des alertes d'échecs de code
      (`kernel-effects.ts`), jeton dans le fragment ; sous session, au clic. */
+  kernel: { pattern: '/kernel', screen: () => withKernelCatalog(import('@/routes/kernel')) },
   kernelDestroy: { pattern: '/kernel/destroy', screen: () => import('@/routes/kernel-destroy') },
   settingsNotifications: { pattern: '/settings/notifications', screen: () => import('@/routes/settings-notifications') },
   /* L'EXPORT DE DONNÉES (#6725) — la rangée « Exporter mes données » des

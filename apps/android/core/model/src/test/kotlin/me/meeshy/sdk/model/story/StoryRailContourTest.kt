@@ -12,11 +12,9 @@ class StoryRailContourTest {
     ) = StoryRailContour.resolve(action, live, participation)
 
     @Test
-    fun `sound and translations only glow while open`() {
+    fun `sound only glows while open`() {
         assertThat(contour(StoryRailEmphasisAction.SOUND, live = StoryRailContour.Live(soundOn = true))).isEqualTo(StoryRailContour.LIVE)
         assertThat(contour(StoryRailEmphasisAction.SOUND)).isEqualTo(StoryRailContour.NONE)
-        assertThat(contour(StoryRailEmphasisAction.TRANSLATIONS, live = StoryRailContour.Live(languagesOpen = true))).isEqualTo(StoryRailContour.LIVE)
-        assertThat(contour(StoryRailEmphasisAction.TRANSLATIONS)).isEqualTo(StoryRailContour.NONE)
     }
 
     @Test
@@ -38,7 +36,7 @@ class StoryRailContourTest {
 
     @Test
     fun `send and repost never glow live, only once done`() {
-        val open = StoryRailContour.Live(soundOn = true, reactionBarOpen = true, commentsOpen = true, languagesOpen = true)
+        val open = StoryRailContour.Live(soundOn = true, reactionBarOpen = true, commentsOpen = true)
         assertThat(contour(StoryRailEmphasisAction.FORWARD, live = open)).isEqualTo(StoryRailContour.NONE)
         assertThat(contour(StoryRailEmphasisAction.REPOST, live = open)).isEqualTo(StoryRailContour.NONE)
         assertThat(contour(StoryRailEmphasisAction.FORWARD, participation = StoryViewerParticipation(hasSent = true))).isEqualTo(StoryRailContour.PARTICIPATED)

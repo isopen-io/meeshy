@@ -40,12 +40,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.call.CallSpeakerColor
+import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.call.CallCaptureKind
 import me.meeshy.sdk.model.call.CallDetailParticipantRow
 import me.meeshy.sdk.model.call.CallTranscriptLayer
 import me.meeshy.sdk.model.call.CallTranscriptLine
 import me.meeshy.sdk.model.call.CallTranscriptState
 import me.meeshy.sdk.theme.DynamicColorGenerator
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.MeeshyInfoNote
 import me.meeshy.ui.component.MeeshyInfoNoted
@@ -166,7 +169,8 @@ private fun TranscriptFailure(onRetry: () -> Unit) {
 
 @Composable
 private fun TranscriptLines(state: CallTranscriptState.Ready, accent: Color, onDelete: () -> Unit, listMaxHeight: Dp?) {
-    var showOriginal by rememberSaveable { mutableStateOf(false) }
+    // Le journal s'ouvre sur la version que le réglage du lecteur dit ; l'autre reste à un toucher (#26318).
+    var showOriginal by rememberSaveable { mutableStateOf(ReaderPrism.displayed(null, ContentKind.TRANSCRIPT).isEmpty()) }
     val reduceMotion = rememberCallReduceMotion()
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
         TranscriptHeader()

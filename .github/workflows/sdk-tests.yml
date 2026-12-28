@@ -33,6 +33,8 @@ on:
       - 'packages/shared/design/packs/frame-usage-banner-vectors.json'
       - 'packages/shared/design/packs/frame-offer-vectors.json'
       - 'packages/shared/design/glory-frames/packs.json'
+      - 'packages/shared/fixtures/reading-modes/conversation-translation-offer.vectors.json'
+      - 'packages/shared/fixtures/reading-modes/transla*.vectors.json'
       - 'packages/shared/fixtures/reading-modes/game.vectors.json'
       - 'packages/shared/design/packs/presence-vectors.json'
       - 'packages/shared/design/appearance/**'
@@ -79,6 +81,10 @@ on:
       - 'packages/shared/fixtures/trace-visibility.vectors.json'
       # Les lois de l'atelier Imager (#25964) : ImagerVectorTests rejoue ces quatre fichiers.
       - 'packages/shared/fixtures/imager/**'
+      # Les lois des réponses suggérées (#22901–#22904) : les tests de MeeshySDKTests/SuggestedReplies
+      # rejouent ces vecteurs, partagés avec la loi TypeScript — une PR TypeScript seule doit rejouer le miroir Swift.
+      - 'packages/shared/fixtures/suggested-replies/**'
+      - 'packages/shared/utils/suggested-replies/**'
       - 'packages/shared/utils/trace-visibility.ts'
       # La loi d'appariement des stickers à deux (#22857) : StickerPairingVectorTests rejoue ces
       # vecteurs, partagés avec la loi TypeScript — une PR TypeScript seule doit rejouer le miroir Swift.
@@ -137,6 +143,9 @@ on:
       # comme la passerelle et :core:e2ee — une régénération, ou une montée de la version
       # épinglée, doit rejouer le miroir Swift.
       - 'packages/shared/fixtures/libsignal/**'
+      # Les vecteurs de My Kernel (#25158) : KernelCryptoVectorsTests, KernelKeptVectorsTests et le miroir
+      # du dépôt sans code les rejouent ; une régénération seule doit rejouer Swift.
+      - 'packages/shared/fixtures/kernel-*.vectors.json'
       # Le contrat de ce que libsignal chiffre (#18940) : E2EEContentVectorTests
       # rejoue ses vecteurs — une PR TypeScript seule qui les change doit rejouer
       # le miroir Swift.
@@ -167,6 +176,8 @@ on:
       - 'packages/shared/design/packs/frame-usage-banner-vectors.json'
       - 'packages/shared/design/packs/frame-offer-vectors.json'
       - 'packages/shared/design/glory-frames/packs.json'
+      - 'packages/shared/fixtures/reading-modes/conversation-translation-offer.vectors.json'
+      - 'packages/shared/fixtures/reading-modes/transla*.vectors.json'
       - 'packages/shared/fixtures/reading-modes/game.vectors.json'
       - 'packages/shared/design/packs/presence-vectors.json'
       - 'packages/shared/design/appearance/**'
@@ -204,6 +215,10 @@ on:
       - 'packages/shared/fixtures/trace-visibility.vectors.json'
       # Les lois de l'atelier Imager (#25964) : ImagerVectorTests rejoue ces quatre fichiers.
       - 'packages/shared/fixtures/imager/**'
+      # Les lois des réponses suggérées (#22901–#22904) : les tests de MeeshySDKTests/SuggestedReplies
+      # rejouent ces vecteurs, partagés avec la loi TypeScript — une PR TypeScript seule doit rejouer le miroir Swift.
+      - 'packages/shared/fixtures/suggested-replies/**'
+      - 'packages/shared/utils/suggested-replies/**'
       - 'packages/shared/utils/trace-visibility.ts'
       # La loi d'appariement des stickers à deux (#22857) : StickerPairingVectorTests rejoue ces
       # vecteurs, partagés avec la loi TypeScript — une PR TypeScript seule doit rejouer le miroir Swift.
@@ -258,6 +273,9 @@ on:
       - 'packages/shared/fixtures/accent-on-media.vectors.json'
       - 'packages/shared/fixtures/lens-v1/**'
       - 'packages/shared/fixtures/libsignal/**'
+      # Les vecteurs de My Kernel (#25158) : KernelCryptoVectorsTests, KernelKeptVectorsTests et le miroir
+      # du dépôt sans code les rejouent ; une régénération seule doit rejouer Swift.
+      - 'packages/shared/fixtures/kernel-*.vectors.json'
       - 'packages/shared/fixtures/e2ee-content/**'
       # Le format des pièces chiffrées sur l'appareil (#10789) : E2EEAttachmentCipherTests rejoue ses vecteurs.
       - 'packages/shared/fixtures/e2ee-attachment/**'

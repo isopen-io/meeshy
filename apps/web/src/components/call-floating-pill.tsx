@@ -13,7 +13,8 @@ import { browserPreferenceStorage } from '@/lib/calls/call-devices';
 import { reducedTitle } from '@/lib/calls/call-header';
 import { cachedCallNames } from '@/lib/calls/call-header-names';
 import { pipOpenStore, remoteSource } from '@/lib/calls/call-pip';
-import { bandFaceOpacity, dockFrame, leaveForm, pillDragAxis, pillPullOffset, pillRelease, predictedOffset, pullProgress, rememberBand, UNDOCKED_FRACTION, vignetteFaceOpacity, type Frame } from '@/lib/calls/call-reduced-form';
+import { leaveForm } from '@/lib/calls/call-bubble-handoff';
+import { bandFaceOpacity, dockFrame, pillDragAxis, pillPullOffset, pillRelease, predictedOffset, pullProgress, rememberBand, UNDOCKED_FRACTION, vignetteFaceOpacity, type Frame } from '@/lib/calls/call-reduced-form';
 import { reducedColorKey, reducedLabel } from '@/lib/calls/call-reduced';
 import { peerColor } from '@/lib/calls/call-speaker-color';
 import { elapsedSeconds, formatCallClock, type ActiveCall } from '@/lib/calls/call-store';
@@ -281,7 +282,7 @@ export function CallPillBar({ call, away, motion }: { readonly call: ActiveCall;
   const bar = useRef<HTMLDivElement>(null);
   useViewMotion(bar, motion);
   useFormSwap(bar, sharing);
-  useFormArrival(bar, 'pill');
+  useFormArrival(bar, 'pill', call.callId);
   useLayoutEffect(() => {
     if (bar.current !== null) rememberBand({ width: bar.current.offsetWidth, height: bar.current.offsetHeight });
   });

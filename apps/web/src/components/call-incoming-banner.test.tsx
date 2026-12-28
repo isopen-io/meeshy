@@ -3,7 +3,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { callActions } from '@/lib/calls/call-actions';
-import { forgetIncomingForm, incomingFormOf } from '@/lib/calls/call-store';
+import { takeBanner } from '@/lib/calls/call-bubble-handoff';
+import { forgetIncomingForm, incomingChoiceOf, incomingFormOf } from '@/lib/calls/call-store';
 import { callStore, type ActiveCall } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -75,7 +76,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   said.length = 0;
-  for (const key of ['accept', 'decline', 'hangup', 'minimize', 'collapse', 'expand', 'toggleMic'] as const) {
+  for (const key of ['accept', 'decline', 'hangup', 'minimize', 'dock', 'collapse', 'expand', 'toggleMic'] as const) {
     (callActions as Record<string, unknown>)[key] = (...args: unknown[]) => void said.push({ name: key, args });
   }
   host = document.createElement('div');
@@ -174,13 +175,35 @@ describe('répondre depuis la bannière réduit l’appel', () => {
   test('audio ⇒ bandeau', () => {
     mount(ringing());
     act(() => control('answer').click());
-    expect(names()).toEqual(['accept', 'minimize']);
+    expect(names()).toEqual(['accept', 'dock']);
   });
 
   test('vidéo ⇒ vignette', () => {
     mount(ringing({ media: 'video' }));
     act(() => control('answer').click());
     expect(names()).toEqual(['accept', 'collapse']);
+  });
+
+  test('vidéo décrochée caméra coupée ⇒ bandeau (#26271) : la forme suit ce que j’émets, pas le type annoncé', () => {
+    mount(ringing({ media: 'video' }));
+    act(() => control('camera').click());
+    act(() => control('answer').click());
+    expect(names()).toEqual(['accept', 'dock']);
+    expect(said[0]?.args[0]).toMatchObject({ audioOnly: true });
+  });
+
+  test('vidéo, caméra déjà refusée au navigateur ⇒ bandeau, comme iOS et Android', async () => {
+    const before = Object.getOwnPropertyDescriptor(navigator, 'permissions');
+    Object.defineProperty(navigator, 'permissions', { configurable: true, value: { query: async () => ({ state: 'denied' }) } });
+    try {
+      mount(ringing({ media: 'video' }));
+      await act(async () => {});
+      act(() => control('answer').click());
+      expect(names()).toEqual(['accept', 'dock']);
+    } finally {
+      if (before === undefined) delete (navigator as { permissions?: unknown }).permissions;
+      else Object.defineProperty(navigator, 'permissions', before);
+    }
   });
 
   test('sous une modale qui couvre l’écran (#25914), l’appel décroché reste en plein écran : rien ne le réduit sous elle', () => {
@@ -197,6 +220,79 @@ describe('répondre depuis la bannière réduit l’appel', () => {
     act(() => control('decline').click());
     act(() => control('answer').click());
     expect(names()).toEqual(['decline']);
+  });
+});
+
+describe('toucher l’aperçu ouvre le plein écran sans décrocher (#26272, `actions.expand` d’iOS)', () => {
+  const expand = (): HTMLButtonElement => host.querySelector('[data-call-banner-expand]') as HTMLButtonElement;
+
+  test('un bouton nommé « Plein écran », atteignable au clavier, qui enveloppe l’aperçu (76 × 104, bien au-delà de 44 px)', () => {
+    mount(ringing());
+    const button = expand();
+    expect(button.tagName).toBe('BUTTON');
+    expect(button.getAttribute('type')).toBe('button');
+    expect(button.getAttribute('aria-label')).toBe('Plein écran');
+    expect(button.getAttribute('tabindex')).toBeNull();
+    expect(button.querySelector('[data-call-banner-preview]')?.getAttribute('aria-hidden')).toBe('true');
+    expect((button.querySelector('[data-call-banner-preview]') as HTMLElement).style.width).toBe('76px');
+  });
+
+  test('il n’est ni Décrocher ni Refuser : rien n’est accepté ni refusé, l’appel sonne encore, en plein écran', () => {
+    const call = ringing();
+    incomingFormOf(call, true);
+    callStore.setState({ call });
+    mount(call);
+    act(() => expand().click());
+    expect(names()).toEqual([]);
+    expect(callStore.getState().call?.phase.kind).toBe('incoming');
+    expect(incomingFormOf(callStore.getState().call)).toBe('full');
+  });
+
+  test('sans vidéo de l’appelant, l’avatar reste le seul aperçu : un seul bouton d’ouverture, rien d’autre de cliquable en plus', () => {
+    mount(ringing());
+    expect(host.querySelectorAll('[data-call-banner-expand]').length).toBe(1);
+    expect(host.querySelector('[data-call-banner-backdrop]')).toBeNull();
+    expect(expand().querySelectorAll('button, a, input').length).toBe(0);
+  });
+
+  test('le micro et la caméra choisis dans la bannière sont gardés pour le plein écran', () => {
+    const call = ringing({ media: 'video' });
+    incomingFormOf(call, true);
+    callStore.setState({ call });
+    mount(call);
+    act(() => control('microphone').click());
+    act(() => control('camera').click());
+    act(() => expand().click());
+    expect(incomingChoiceOf(callStore.getState().call as ActiveCall)).toEqual({ micOn: false, cameraOn: false });
+  });
+
+  test('un autre appel ne reprend pas les choix du précédent', () => {
+    const call = ringing();
+    incomingFormOf(call, true);
+    callStore.setState({ call });
+    mount(call);
+    act(() => control('microphone').click());
+    act(() => expand().click());
+    expect(incomingChoiceOf(ringing({ callId: 'call-2' }))).toBeNull();
+  });
+
+  test('tirer depuis l’aperçu tire la carte : le glissé vers le bas décroche toujours (#24324)', () => {
+    mount(ringing());
+    const preview = expand();
+    act(() => void preview.dispatchEvent(pointer('pointerdown', 300, 0)));
+    act(() => void preview.dispatchEvent(pointer('pointermove', 530, 384)));
+    act(() => void preview.dispatchEvent(pointer('pointerup', 530, 400)));
+    expect(names()).toEqual(['accept']);
+  });
+
+  test('l’écran d’appel s’ouvre depuis le cadre de la carte', () => {
+    const call = ringing();
+    incomingFormOf(call, true);
+    callStore.setState({ call });
+    mount(call);
+    takeBanner();
+    act(() => expand().click());
+    expect(takeBanner()).toMatch(/^inset\(.* round 28px\)$/);
   });
 });
 
@@ -263,6 +359,117 @@ describe('le glissé de la poignée', () => {
     act(() => void decline.dispatchEvent(pointer('pointerdown', 300, 0)));
     act(() => void decline.dispatchEvent(pointer('pointerup', 80, 50)));
     expect(names()).toEqual([]);
+  });
+});
+
+describe('la vidéo de l’appelant tapisse la carte (#24324, `CallPreviewBackdrop` d’iOS)', () => {
+  const live = (): MediaStream => {
+    const camera = { kind: 'video', readyState: 'live', enabled: true };
+    return Object.assign(Object.create(MediaStream.prototype) as MediaStream, { getTracks: () => [camera], getVideoTracks: () => [camera], getAudioTracks: () => [] });
+  };
+  const backdrop = (): HTMLElement | null => host.querySelector('[data-call-banner] > [data-call-banner-backdrop]');
+
+  test('l’appelant envoie son image : elle remplit la carte, derrière son contenu, voilée, muette pour le lecteur d’écran', () => {
+    mount(ringing({ preview: live() }));
+    const layer = backdrop();
+    expect(layer).not.toBeNull();
+    expect(layer?.getAttribute('aria-hidden')).toBe('true');
+    const classes = layer?.className.split(' ') ?? [];
+    for (const shown of ['absolute', 'inset-0', '-z-10', 'overflow-hidden']) expect(classes).toContain(shown);
+    expect(layer?.querySelector('video')).not.toBeNull();
+    expect(layer?.querySelector('[data-call-banner-veil]')).not.toBeNull();
+    const surface = (host.querySelector('[data-call-banner]') as HTMLElement).className.split(' ');
+    expect(surface).toContain('relative');
+    expect(surface).toContain('isolate');
+  });
+
+  test('tirée vers le bas, la carte agrandie la découvre : la couche suit la surface, pas la carte au repos', () => {
+    mount(ringing({ preview: live() }));
+    const handle = host.querySelector('[data-call-banner-handle]') as HTMLElement;
+    act(() => void handle.dispatchEvent(pointer('pointerdown', 300, 0)));
+    act(() => void handle.dispatchEvent(pointer('pointermove', 460, 200)));
+    expect(backdrop()?.parentElement).toBe(host.querySelector<HTMLElement>('[data-call-banner]'));
+    expect((host.querySelector('[data-call-banner]') as HTMLElement).style.clipPath).not.toBe('');
+  });
+
+  test('sans image de l’appelant, rien ne tapisse la carte', () => {
+    mount(ringing());
+    expect(backdrop()).toBeNull();
+  });
+});
+
+describe('tirée vers le bas, la carte s’étire au lieu de se déplacer (#24324)', () => {
+  const surface = (): HTMLElement => host.querySelector('[data-call-banner]') as HTMLElement;
+  const frame = (): HTMLElement => host.querySelector('[data-call-banner-frame]') as HTMLElement;
+  const handle = (): HTMLElement => host.querySelector('[data-call-banner-handle]') as HTMLElement;
+  const pull = (dy: number): void => {
+    act(() => void handle().dispatchEvent(pointer('pointerdown', 300, 0)));
+    act(() => void handle().dispatchEvent(pointer('pointermove', 300 + dy, 200)));
+  };
+  const bottomInset = (): number => Number(/^inset\([^ ]+ [^ ]+ ([\d.]+)px/.exec(surface().style.clipPath)?.[1]);
+
+  test('la découpe recule du bas à mesure qu’on tire, la poignée descend, rien ne se déplace', () => {
+    mount(ringing());
+    expect(surface().style.clipPath).toBe('');
+    pull(60);
+    const first = bottomInset();
+    const sixty = handle().style.transform;
+    expect(frame().style.transform).toBe('translateY(0px)');
+    act(() => void handle().dispatchEvent(pointer('pointermove', 460, 260)));
+    expect(bottomInset()).toBeLessThan(first);
+    expect(handle().style.transform).not.toBe(sixty);
+    expect(frame().style.transform).toBe('translateY(0px)');
+  });
+
+  test('la hauteur de la carte se pose UNE fois au départ du tirage, jamais à chaque image', () => {
+    mount(ringing());
+    pull(60);
+    const height = surface().style.height;
+    expect(height).not.toBe('');
+    act(() => void handle().dispatchEvent(pointer('pointermove', 460, 260)));
+    expect(surface().style.height).toBe(height);
+  });
+
+  test('lâché sans conclure, la carte reprend sa forme au ressort, par la découpe et la poignée seules', async () => {
+    const played: Keyframe[][] = [];
+    const rendre = patchPrototype(HTMLElement.prototype, 'animate', { configurable: true, value: (frames: Keyframe[]) => (played.push(frames), { finished: Promise.resolve(), cancel: () => undefined }) });
+    mount(ringing());
+    played.length = 0;
+    pull(120);
+    await act(async () => void handle().dispatchEvent(pointer('pointerup', 420, 600)));
+    rendre();
+    expect(played.map((frames) => Object.keys(frames[0] ?? {}))).toEqual([['clipPath'], ['transform']]);
+    expect(surface().style.clipPath).toBe('');
+    expect(surface().style.height).toBe('');
+  });
+
+  test('lâché qui décroche, la carte reste étirée et laisse son cadre à l’écran d’appel', () => {
+    mount(ringing());
+    pull(230);
+    act(() => void handle().dispatchEvent(pointer('pointerup', 530, 400)));
+    expect(names()).toEqual(['accept']);
+    expect(surface().style.clipPath).not.toBe('');
+    expect(takeBanner()).toMatch(/^inset\(.* round [\d.]+px\)$/);
+  });
+
+  test('tirée vers le haut, elle suit avec une résistance et ne s’étire pas', () => {
+    mount(ringing());
+    pull(-80);
+    const moved = Number(/translateY\((-?[\d.]+)px\)/.exec(frame().style.transform)?.[1]);
+    expect(moved).toBeLessThan(-30);
+    expect(moved).toBeGreaterThan(-80);
+    expect(surface().style.clipPath).toBe('');
+  });
+
+  test('« Réduire les animations » : elle ne s’étire ni ne se déplace', () => {
+    const media = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }) });
+    mount(ringing());
+    pull(160);
+    expect(surface().style.clipPath).toBe('');
+    expect(frame().style.transform).toBe('translateY(0px)');
+    if (media === undefined) Reflect.deleteProperty(window, 'matchMedia');
+    else Object.defineProperty(window, 'matchMedia', media);
   });
 });
 
@@ -347,6 +554,37 @@ describe('dans l’étage de l’appel', () => {
     await stage(ringing(), false);
     expect(banner()).toBeNull();
     expect(document.querySelector('[data-call-screen="incoming"]')).not.toBeNull();
+  });
+
+  test('toucher l’aperçu : la bannière laisse l’écran de sonnerie plein écran, avec ses réponses (#26272)', async () => {
+    await stage(ringing({ media: 'video' }), true);
+    act(() => (document.querySelector('[data-call-banner-control="microphone"]') as HTMLButtonElement).click());
+    await act(async () => (document.querySelector('[data-call-banner-expand]') as HTMLButtonElement).click());
+    await settle();
+    expect(banner()).toBeNull();
+    expect(document.querySelector('[data-call-screen="incoming"]')).not.toBeNull();
+    expect(document.querySelector('[data-call-incoming-accept]')).not.toBeNull();
+    expect(document.querySelector('[data-call-incoming-decline]')).not.toBeNull();
+    expect(document.querySelector('[data-call-incoming-mic]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(names()).toEqual([]);
+  });
+
+  test('ouvert au clavier, le focus passe aux réponses de l’écran : il ne retombe pas sur la page sous l’appel (#26272)', async () => {
+    await stage(ringing(), true);
+    const button = document.querySelector('[data-call-banner-expand]') as HTMLButtonElement;
+    act(() => button.focus());
+    await act(async () => button.click());
+    await settle();
+    const answers = document.querySelector('[data-call-incoming-answers]');
+    expect(answers).not.toBeNull();
+    expect(document.activeElement).toBe(answers);
+    expect(answers?.getAttribute('tabindex')).toBe('-1');
+  });
+
+  test('ouvert sans la bannière (onglet masqué à l’arrivée), l’écran ne prend pas le focus', async () => {
+    await stage(ringing({ callId: 'hidden-arrival' }), false);
+    expect(document.querySelector('[data-call-incoming-answers]')).not.toBeNull();
+    expect(document.activeElement).not.toBe(document.querySelector('[data-call-incoming-answers]'));
   });
 
   test('décrocher depuis la bannière : elle se retire quand l’appel quitte la sonnerie', async () => {

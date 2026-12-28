@@ -8,7 +8,11 @@
  * (#6436) — voir le doc-comment de `password-strength.ts` pour la mesure qui
  * justifie les paliers.
  */
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect, jest } from '@jest/globals';
+
+jest.mock('zxcvbn', () => jest.fn(jest.requireActual<(password: string) => unknown>('zxcvbn')));
+
+import zxcvbn from 'zxcvbn';
 import { validatePasswordStrength, minPasswordScoreForLength } from '../../utils/password-strength';
 import { PASSWORD_MIN_LENGTH } from '@meeshy/shared/utils/validation';
 
@@ -80,5 +84,19 @@ describe('validatePasswordStrength', () => {
     it('never exceeds the zxcvbn scale', () => {
       expect(minPasswordScoreForLength(1000)).toBeLessThanOrEqual(4);
     });
+  });
+});
+
+describe('un mot de passe très long', () => {
+  it('n’est évalué que sur ce que bcrypt en garde', () => {
+    validatePasswordStrength('password1'.repeat(30));
+    expect(jest.mocked(zxcvbn).mock.lastCall?.[0]).toHaveLength(72);
+  });
+
+  it('reste accepté quand il est varié, et refusé quand son début se devine', () => {
+    const phrase = 'le vieux phare rouge compte onze marches usées, et la dernière grince quand le vent tourne';
+    expect(phrase.length).toBeGreaterThan(72);
+    expect(validatePasswordStrength(phrase).isValid).toBe(true);
+    expect(validatePasswordStrength('a'.repeat(300)).isValid).toBe(false);
   });
 });

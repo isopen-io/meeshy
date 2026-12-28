@@ -58,6 +58,8 @@ public struct StickerPickerView: View {
     /// La boutique, montée par-dessus la vue depuis la ligne « Plus de stickers ».
     @State var showsShop = false
     @Environment(\.colorScheme) var colorScheme
+    /// Dans un panneau, le fond est celui du panneau : le dégradé cacherait la conversation (#26178).
+    @Environment(\.meeshyPanelHandle) private var panelHandle
     /// **Fermer la feuille.** `@Environment(\.dismiss)` plutôt qu'un rappel au
     /// contrat : les trois hôtes la présentent en `.sheet`, et un rappel de
     /// plus aurait obligé chacun à redire ce que le système sait déjà faire.
@@ -179,7 +181,7 @@ public struct StickerPickerView: View {
     /// main.
     public var body: some View {
         ZStack {
-            background
+            if panelHandle == nil { background }
             VStack(spacing: 0) {
                 if Self.showsOwnHeader(hostCloses: hostClose != nil) {
                     panelHeader

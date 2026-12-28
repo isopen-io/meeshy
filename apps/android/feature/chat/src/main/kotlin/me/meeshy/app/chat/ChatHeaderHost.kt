@@ -19,6 +19,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
@@ -31,12 +32,14 @@ import me.meeshy.sdk.model.ConversationEngagementSnapshot
 import me.meeshy.sdk.model.engagement.HeaderFlameLaw
 import me.meeshy.sdk.model.profile.ProfileSheetUser
 import me.meeshy.sdk.model.relation.TalkieOfferRule
+import me.meeshy.ui.component.ConversationPeekersSheet
 import me.meeshy.ui.component.battery.BatteryIndicator
 import me.meeshy.ui.component.fall.FallIndicator
 import me.meeshy.ui.component.inactivity.InactivityIndicator
 import me.meeshy.ui.component.localtime.LocalTimeHeadline
 import me.meeshy.ui.component.phonecall.PhoneCallIndicator
 import me.meeshy.ui.component.phonereachability.PhoneReachabilityIndicator
+import me.meeshy.ui.component.presentation.MeeshySheetPresence
 import me.meeshy.ui.component.sleep.SleepHeadline
 import me.meeshy.ui.component.motion.MotionHeadline
 import me.meeshy.ui.component.blooddistance.BloodDistanceHeadline
@@ -124,6 +127,12 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
     // La boule de mood du pair ouvre sa page plein écran, sans bulle ni pop-up (#13987, iOS).
     val peerMood = if (state.isGroup) null else LocalPeerMoodDirectory.current.moodOf(state.directPeerUserId)
     val moodOpener = LocalPeerMoodOpener.current
+    // « Qui épie ? » (#26295) : la feuille vit ici, pour survivre au passage replié ⇄ déplié.
+    var peekersOpen by rememberSaveable(state.conversationId) { mutableStateOf(false) }
+    val peek = remember(header.peekSubject) { header.peekSubject?.let { ChatHeaderPeek(it, onOpen = { peekersOpen = true }) } }
+    MeeshySheetPresence(header.peekSubject.takeIf { peekersOpen }) { subject ->
+        ConversationPeekersSheet(subject = subject, accent = accentColor, onDismiss = { peekersOpen = false })
+    }
     val headerAvatar: @Composable (AvatarContext) -> Unit = { context ->
         ChatHeaderAvatar(
             name = title,
@@ -139,6 +148,7 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
             context = context,
             mood = peerMood,
             onOpenMood = moodOpener::open,
+            peek = peek,
         )
     }
 
@@ -237,6 +247,7 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                         }
                     },
                     avatar = { headerAvatar(AvatarContext.ConversationHeaderExpanded) },
+                    peekLine = { header.peekSubject?.let { ChatHeaderPeekLine(it, accentColor) } },
                 )
             } else Box {
                 ChatConversationHeaderBand(

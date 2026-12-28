@@ -23,6 +23,8 @@ import ffmpeg from 'fluent-ffmpeg';
 import { promises as fs } from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { withVideoPlace } from '../attachments/ffmpeg-places';
+import { MEDIA_INPUT_OPTIONS } from '../attachments/media-input';
 
 /** DejaVu est installée dans l'image Docker du gateway pour ce lot — voir le Dockerfile. */
 export const WATERMARK_FONT_FILE =
@@ -149,7 +151,13 @@ function drawTextPosition(corner: WatermarkCorner): { x: string; y: string } {
   return { x, y };
 }
 
-export type FfmpegCommandFactory = (input: string) => ffmpeg.FfmpegCommand;
+/** Le nom de travail finit par `.tmp` : ffmpeg n'y lirait aucun conteneur. */
+const CONTAINER_OF_EXTENSION: Readonly<Record<string, string>> = { '.mov': 'mov', '.webm': 'webm' };
+
+export type FfmpegCommandFactory = (input: string, options: { readonly timeout: number }) => ffmpeg.FfmpegCommand;
+
+/** Un réencodage sans borne tiendrait sa place pour toujours. */
+const WATERMARK_TIMEOUT_SECONDS = 30 * 60;
 
 /**
  * Watermark VIDÉO : `drawtext` ffmpeg, police DejaVu, coin déterministe par
@@ -185,13 +193,15 @@ export async function applyVideoWatermark(params: {
   ].join(':');
 
   await writeAtomically(destPath, (tmpPath) =>
-    new Promise<void>((resolve, reject) => {
-      ffmpegFactory(sourcePath)
+    withVideoPlace(() => new Promise<void>((resolve, reject) => {
+      ffmpegFactory(sourcePath, { timeout: WATERMARK_TIMEOUT_SECONDS })
+        .inputOptions([...MEDIA_INPUT_OPTIONS])
         .videoFilters(drawtext)
         .outputOptions('-c:a', 'copy')
         .on('error', (err: Error) => reject(err))
         .on('end', () => resolve())
+        .toFormat(CONTAINER_OF_EXTENSION[path.extname(destPath)] ?? 'mp4')
         .save(tmpPath);
-    }),
+    })),
   );
 }

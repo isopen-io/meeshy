@@ -28,8 +28,8 @@ import { broadcastReactionMutation } from '../socketio/broadcastReactionMutation
 import { reactionUpdateEventBestEffort } from '../socketio/reactionUpdateEventBestEffort.js';
 import { captureNoticeWithheldFrom } from '../services/messaging/captureNoticeVisibility.js';
 import { historyReaderFromAuthContext } from '../services/historyFloor.js';
-import { ADMITTED_FILE_READER_WHERE } from '../services/attachments/fileReaderAdmission.js';
-import { PARTICIPATION_VIVANTE } from './conversations/utils/access-control.js';
+import { messageOpenedByHistory, openedByHistory } from '../services/messaging/messageReadAccess.js';
+import { callerParticipantWhere } from './conversations/utils/access-control.js';
 import { EMOJI_MAX_LENGTH } from '@meeshy/shared/types/reaction';
 import { OBJECT_ID_PATTERN } from '@meeshy/shared/utils/object-id';
 import {
@@ -149,21 +149,9 @@ export default async function reactionRoutes(fastify: FastifyInstance) {
 
       // Déterminer l'ID utilisateur (authentifié ou anonyme)
       // Résoudre le participantId
-      let participantId = authRequest.authContext.participantId;
-
-      if (!participantId && !isAnonymous && userId) {
-        const msg = await prisma.message.findUnique({
-          where: { id: messageId },
-          select: { conversationId: true },
-        });
-        if (msg) {
-          const participant = await prisma.participant.findFirst({
-            where: { userId, conversationId: msg.conversationId, ...PARTICIPATION_VIVANTE },
-            select: { id: true },
-          });
-          participantId = participant?.id;
-        }
-      }
+      // Un message que son historique ne lui ouvre pas répond comme un message inconnu (#26215).
+      const opened = await messageOpenedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), messageId);
+      const participantId = opened?.participantId;
 
       if (!participantId) {
         return sendForbidden(reply, 'You are not a participant of this conversation');
@@ -353,21 +341,9 @@ export default async function reactionRoutes(fastify: FastifyInstance) {
 
       // Déterminer l'ID utilisateur (authentifié ou anonyme)
       // Résoudre le participantId
-      let removeParticipantId = authRequest.authContext.participantId;
-
-      if (!removeParticipantId && !isAnonymous && userId) {
-        const msg = await prisma.message.findUnique({
-          where: { id: messageId },
-          select: { conversationId: true },
-        });
-        if (msg) {
-          const participant = await prisma.participant.findFirst({
-            where: { userId, conversationId: msg.conversationId, ...PARTICIPATION_VIVANTE },
-            select: { id: true },
-          });
-          removeParticipantId = participant?.id;
-        }
-      }
+      // Un message que son historique ne lui ouvre pas répond comme un message inconnu (#26215).
+      const opened = await messageOpenedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), messageId);
+      const removeParticipantId = opened?.participantId;
 
       if (!removeParticipantId) {
         return sendForbidden(reply, 'You are not a participant of this conversation');
@@ -512,40 +488,18 @@ export default async function reactionRoutes(fastify: FastifyInstance) {
     try {
       const { messageId } = request.params;
       const authRequest = request as UnifiedAuthRequest;
-      const userId = authRequest.authContext.userId;
-      const anonymousParticipantId = authRequest.authContext.participantId;
-      const isAnonymous = authRequest.authContext.isAnonymous;
 
       // Vérifier que l'utilisateur a accès au message
       const message = await prisma.message.findUnique({
         where: { id: messageId },
         include: {
+          // Une seule question à la base : l'appelant est-il ADMIS ? Demander toute
+          // la liste chargeait 4 Mo dans une conversation de 5 000 membres.
+          // `callerParticipantWhere` porte la loi partagée (#16561, #19525 : actif
+          // ET jamais banni) et n'apparie personne quand l'identité manque.
           conversation: {
-            include: {
-              // #16561 — la LECTURE n'admet que des participations ADMISES, comme
-              // les deux ÉCRITURES de ce fichier.
-              //
-              // #19525 — cette note citait la graphie `isActive: true` de ces deux
-              // écritures, PAR NUMÉROS DE LIGNE, et c'était deux dérives à la fois :
-              // les numéros vieillissent, et la graphie citée était le DÉFAUT —
-              // elle se relisait comme la référence du fichier. Les trois portes de
-              // ce fichier épellent désormais `PARTICIPATION_VIVANTE`, dont
-              // `ADMITTED_FILE_READER_WHERE` est l'alias prouvé.
-              //
-              // Elle décidait sur la liste NON filtrée : quitter, être retiré,
-              // être banni et la suppression pour soi posent tous
-              // `isActive: false` et GARDENT la ligne, si bien qu'un membre banni
-              // gardait l'accès au trombinoscope des réactions — compte,
-              // `participantIds`, et le `displayName`/`avatar`/`participantId`
-              // (plus le `userId` d'un réacteur inscrit, #19996) de chaque
-              // réacteur — et apprenait que le message existe toujours.
-              //
-              // La loi est PARTAGÉE (actif ET jamais banni) et son doc-comment la
-              // destine à cet usage : « À répandre dans le `where` d'une lecture
-              // `Participant` ». Filtrer ici plutôt que de rejouer le prédicat en
-              // mémoire évite la jumelle divergente ; la liste ne sert qu'aux deux
-              // contrôles d'admission ci-dessous.
-              participants: { where: ADMITTED_FILE_READER_WHERE }
+            select: {
+              participants: { where: callerParticipantWhere(authRequest.authContext), select: { id: true }, take: 1 }
             }
           }
         }
@@ -555,23 +509,9 @@ export default async function reactionRoutes(fastify: FastifyInstance) {
         return sendNotFound(reply, 'Message not found');
       }
 
-      // Vérifier les permissions
-      if (!isAnonymous) {
-        const isMember = message.conversation.participants.some(m => m.userId === userId);
-        if (!isMember) {
-          return sendForbidden(reply, 'Access denied to this conversation');
-        }
-      } else {
-        // Anonymous auth resolves `participantId` to the Participant.id (an
-        // ObjectId) via createAnonymousUserContext — NOT the raw sessionToken.
-        // Comparing against sessionToken here always failed, so every anonymous
-        // read was denied 403 even for legitimate participants.
-        const isParticipant = message.conversation.participants.some(
-          p => p.id === anonymousParticipantId
-        );
-        if (!isParticipant) {
-          return sendForbidden(reply, 'Access denied to this conversation');
-        }
+      const callerParticipant = message.conversation.participants[0];
+      if (!callerParticipant) {
+        return sendForbidden(reply, 'Access denied to this conversation');
       }
 
       // #9629 — un avis de capture ne se lit par son identifiant que dans son audience.
@@ -579,20 +519,14 @@ export default async function reactionRoutes(fastify: FastifyInstance) {
         return sendNotFound(reply, 'Message not found');
       }
 
-      // Résoudre le participantId courant
-      let currentParticipantId = authRequest.authContext.participantId;
-      if (!currentParticipantId && !isAnonymous && userId) {
-        const participant = await prisma.participant.findFirst({
-          where: { userId, conversationId: message.conversationId, ...PARTICIPATION_VIVANTE },
-          select: { id: true },
-        });
-        currentParticipantId = participant?.id;
+      if (!(await openedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), message))) {
+        return sendNotFound(reply, 'Message not found');
       }
 
       // Récupérer les réactions avec agrégation
       const reactions = await reactionService.getMessageReactions({
         messageId,
-        currentParticipantId,
+        currentParticipantId: callerParticipant.id,
       });
 
       return sendSuccess(reply, reactions);

@@ -23,6 +23,8 @@ import {
   historyReaderFromAuthContext,
   loadReaderHistoryFloor
 } from '../../services/historyFloor';
+import { openedByHistory } from '../../services/messaging/messageReadAccess';
+import { withoutQuotesBelowFloor } from '../../services/messaging/quoteHistoryFloor';
 import { resolveParticipantAvatar, resolveParticipantDisplayName } from '@meeshy/shared/utils/participant-helpers';
 import { resolveConversationId } from '../../utils/conversation-id-cache';
 import { attachmentForwardPreviewSelect, MESSAGE_ATTACHMENT_ORDER } from '../../services/attachments/attachmentIncludes';
@@ -223,9 +225,9 @@ export function registerMessagePinRoutes(
       // écrire et de ne rien annoncer.
       const message = await prisma.message.findFirst({
         where: { id: messageId, conversationId, deletedAt: null },
-        select: { id: true, pinnedAt: true, pinnedBy: true, ...BORN_MASKED_SELECT, messageType: true, metadata: true, conversation: { select: { ...PIN_CONVERSATION_SELECT, encryptionMode: true } } }
+        select: { id: true, conversationId: true, createdAt: true, pinnedAt: true, pinnedBy: true, ...BORN_MASKED_SELECT, messageType: true, metadata: true, conversation: { select: { ...PIN_CONVERSATION_SELECT, encryptionMode: true } } }
       });
-      if (!message) {
+      if (!message || !(await openedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), message))) {
         return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
       }
       // #13142 — dans une conversation chiffrée, l'épingle part en signal chiffré.
@@ -395,9 +397,9 @@ export function registerMessagePinRoutes(
       // jumeau qui épingle avait refermée pour son crédit d'engagement.
       const message = await prisma.message.findFirst({
         where: { id: messageId, conversationId, deletedAt: null },
-        select: { id: true, pinnedAt: true, ...BORN_MASKED_SELECT, conversation: { select: { ...PIN_CONVERSATION_SELECT, encryptionMode: true } } }
+        select: { id: true, conversationId: true, createdAt: true, pinnedAt: true, ...BORN_MASKED_SELECT, conversation: { select: { ...PIN_CONVERSATION_SELECT, encryptionMode: true } } }
       });
-      if (!message) {
+      if (!message || !(await openedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), message))) {
         return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
       }
       // #13142 — dans une conversation chiffrée, l'épingle part en signal chiffré.
@@ -710,7 +712,7 @@ export function registerMessagePinRoutes(
       const pinnedReaderParticipantId = await readerParticipantIdOf(prisma, conversationId, authRequest.authContext);
       const pinnedReaderPage = await keepAliveForReader(prisma, pinnedMessages, pinnedReaderParticipantId);
 
-      const openedPins = await revealAtRestRows(pinnedReaderPage.alive, gatewayKeyring(prisma));
+      const openedPins = await revealAtRestRows(await withoutQuotesBelowFloor(prisma, pinnedReaderPage.alive, () => pinnedFloor), gatewayKeyring(prisma));
       const formattedMessages = openedPins.map((message: any) => {
         const sender = message.sender;
         const place = sharedPlaceFromMetadata(message.metadata);

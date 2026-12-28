@@ -30,6 +30,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 import { BroadcastInAppSenderJob } from '../../../jobs/broadcast-inapp-sender';
 import { BroadcastSenderJob } from '../../../jobs/broadcast-sender';
 import { localizedBroadcastText } from '../../../jobs/broadcast-recipients';
+import { withRawBroadcastWrites } from '../../helpers/broadcast-raw-writes';
 
 /** Traductions disponibles : es / pt / de. Ni `it`, ni la source `en`. */
 const TRANSLATED_SUBJECTS = { es: 'Asunto ES', pt: 'Assunto PT', de: 'Betreff DE' };
@@ -71,7 +72,7 @@ function makeInAppJob(user: Record<string, unknown>) {
   const prisma = {
     adminBroadcast: {
       findUnique: jest.fn<any>().mockResolvedValue(IN_APP_BROADCAST),
-      update: jest.fn<any>().mockResolvedValue({}),
+      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
     user: {
       count: jest.fn<any>().mockResolvedValue(1),
@@ -80,7 +81,7 @@ function makeInAppJob(user: Record<string, unknown>) {
   } as any;
   const createSystemNotification = jest.fn<any>().mockResolvedValue({ id: 'n-1' });
   return {
-    job: new BroadcastInAppSenderJob(prisma, { createSystemNotification } as any),
+    job: new BroadcastInAppSenderJob(withRawBroadcastWrites(prisma) as any, { createSystemNotification } as any),
     createSystemNotification,
   };
 }
@@ -89,7 +90,7 @@ function makeEmailJob(user: Record<string, unknown>) {
   const prisma = {
     adminBroadcast: {
       findUnique: jest.fn<any>().mockResolvedValue(EMAIL_BROADCAST),
-      update: jest.fn<any>().mockResolvedValue({}),
+      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
     user: {
       count: jest.fn<any>().mockResolvedValue(1),
@@ -97,10 +98,10 @@ function makeEmailJob(user: Record<string, unknown>) {
         .mockResolvedValueOnce([{ id: 'u-1', email: 'l@example.test', displayName: 'L', username: 'l', ...user }])
         .mockResolvedValue([]),
     },
-    userPreferences: { findUnique: jest.fn<any>().mockResolvedValue(null) },
+    userPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
   } as any;
   const sendBroadcastEmail = jest.fn<any>().mockResolvedValue({ success: true });
-  return { job: new BroadcastSenderJob(prisma, { sendBroadcastEmail } as any), sendBroadcastEmail };
+  return { job: new BroadcastSenderJob(withRawBroadcastWrites(prisma) as any, { sendBroadcastEmail } as any), sendBroadcastEmail };
 }
 
 beforeEach(() => { jest.useFakeTimers(); });

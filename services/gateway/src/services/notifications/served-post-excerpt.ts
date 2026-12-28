@@ -7,7 +7,7 @@
  * lecteur dont le Prisme est ailleurs. Un extrait est un CONTENU, pas un
  * cadrage : il se résout dans la liste ORDONNÉE du lecteur
  * (`resolveRecipientPrism().ordered`), par la descente partagée
- * `resolvePrismTranslation`, jamais par la langue de cadrage.
+ * `electForRecipient`, jamais par la langue de cadrage.
  *
  * Le bâtisseur RELIT le post plutôt que de recevoir un extrait de ses
  * appelants : sept appelants recopiaient chacun un `select` et un `slice`, et
@@ -28,8 +28,9 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import {
   buildPostTranslationRecord,
-  resolvePrismTranslation,
 } from '@meeshy/shared/utils/conversation-helpers';
+import type { TranslationDefaultRule } from '@meeshy/shared/utils/translation-display';
+import { electForRecipient } from './recipient-prism';
 import { derivedContentWithoutCredits } from '../posts/storyContentComposition';
 
 
@@ -64,6 +65,8 @@ function isWithheld(source: PostExcerptSource, now: Date): boolean {
 export function servePostExcerpt(params: {
   readonly source: PostExcerptSource | null;
   readonly preferredLanguages: readonly string[];
+  /** Les seules paires servies traduites quand le lecteur n'a rien réglé (#26312). */
+  readonly rules?: readonly TranslationDefaultRule[];
   readonly now: Date;
 }): string | undefined {
   const { source } = params;
@@ -79,11 +82,14 @@ export function servePostExcerpt(params: {
   const original = text.content?.trim() ?? '';
   if (original === '') return undefined;
 
-  const translation = resolvePrismTranslation({
-    translations: buildPostTranslationRecord(text.translations),
-    originalLanguage: source.originalLanguage,
-    preferredLanguages: params.preferredLanguages,
-  });
+  const translation = electForRecipient(
+    {
+      translations: buildPostTranslationRecord(text.translations) ?? {},
+      originalLanguage: source.originalLanguage,
+    },
+    { ordered: params.preferredLanguages, rules: params.rules },
+    'post',
+  );
   const served = (translation?.text ?? original).trim();
   return served === '' ? undefined : served;
 }
@@ -91,7 +97,12 @@ export function servePostExcerpt(params: {
 /** Relit le post puis descend le Prisme du lecteur — fail-closed sur la panne. */
 export async function loadServedPostExcerpt(
   prisma: PrismaClient,
-  params: { readonly postId: string; readonly preferredLanguages: readonly string[]; readonly now?: Date }
+  params: {
+    readonly postId: string;
+    readonly preferredLanguages: readonly string[];
+    readonly rules?: readonly TranslationDefaultRule[];
+    readonly now?: Date;
+  }
 ): Promise<string | undefined> {
   try {
     const source = await prisma.post.findUnique({
@@ -101,6 +112,7 @@ export async function loadServedPostExcerpt(
     return servePostExcerpt({
       source,
       preferredLanguages: params.preferredLanguages,
+      rules: params.rules,
       now: params.now ?? new Date(),
     });
   } catch {

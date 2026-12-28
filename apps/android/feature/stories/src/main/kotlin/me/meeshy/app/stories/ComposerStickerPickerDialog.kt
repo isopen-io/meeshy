@@ -27,7 +27,7 @@ interface StickerSheetEntryPoint {
 }
 
 /**
- * The composer's sticker sheet: the single tabbed sheet of `:sdk-ui` (Search, Favorites, Recents, Smileys)
+ * The composer's sticker sheet: the single flat view of `:sdk-ui` (Favorites, Recents, Smileys, one search)
  * hosted for the story scene — its content only, laid in the composer's anchored sheet ([ComposerAnchoredSheet],
  * #13838) with no veil, the scene shrinking above it; the modal host of `:sdk-ui` stays with its other consumers. The composer's *destination* turns an emoji choice into a canvas sticker;
  * the emoji catalogue and its keyword search ([StickerCatalog]) are injected as capabilities. Pure glue.

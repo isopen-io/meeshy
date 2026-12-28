@@ -8,6 +8,9 @@ data class CallRecordingReduction(
     val emitStopFor: Pair<String, String>? = null,
 )
 
+/** Ce que le panneau « Enregistrer » sait du régime de la conversation : pas encore lu, ouvert, ou refusé. */
+enum class CallRecordingRegime { Unread, Open, Refused }
+
 /**
  * Les règles du consentement à l'enregistrement, miroir de `call-recording.ts` (web) et de
  * `CallRecordingController` (iOS). Rien ne démarre sur décision locale : seule la diffusion qui
@@ -17,9 +20,21 @@ data class CallRecordingReduction(
  * Une demande que ce lecteur a retirée ne revit pas (#26197) : annulée avant son accusé, elle est
  * arrêtée dès que son identifiant est connu (accusé ou diffusion, une fois) ; un `started` qui la
  * vise ne lance aucune capture et renvoie l'arrêt, le premier pouvant s'être perdu.
+ *
+ * Accusé abandonné (`TIMEOUT`), la demande annulée n'est plus attendue au-delà de ce que la
+ * passerelle peut la tenir ouverte (#26224) : son délai de consentement
+ * (`CALL_RECORDING_CONSENT_TIMEOUT_MS`, `packages/shared/types/call-recording.ts`, que les témoins
+ * de bornes relisent), plus une marge (elle l'expire 500 ms après, et sa diffusion doit encore
+ * arriver), comptés depuis l'abandon de l'accusé, lui-même postérieur à l'émission. Passé cette
+ * borne, une diffusion à mon nom est celle d'une demande posée depuis. Dans la borne, on retire
+ * encore (fail-closed) et l'accusé de la demande retirée par précaution le dit.
  */
 object CallRecordingRules {
-    fun isEndToEnd(encryptionMode: String?): Boolean = encryptionMode?.trim()?.lowercase() == "e2ee"
+    private const val LOST_ASK_LIFETIME_MILLIS = 30_000L + 5_000L
+
+    /** #22294 — fail-closed : seul un régime LU et sans bout en bout ([endToEnd] faux) ouvre l'enregistrement. */
+    fun regimeOf(endToEnd: Boolean?): CallRecordingRegime =
+        if (endToEnd == false) CallRecordingRegime.Open else CallRecordingRegime.Refused
 
     fun admission(connected: Boolean, callId: String?, endToEnd: Boolean): CallRecordingAdmission = when {
         !connected || callId.isNullOrBlank() -> CallRecordingAdmission.NotEstablished
@@ -32,13 +47,20 @@ object CallRecordingRules {
         event: CallRecordingSocketEvent,
         activeCallId: String?,
         viewerId: String?,
+        nowMillis: Long,
     ): CallRecordingReduction {
         if (activeCallId == null || event.callId != activeCallId) return CallRecordingReduction(state)
+        val current = withoutDeadAsks(state, nowMillis)
         return when (event) {
-            is CallRecordingSocketEvent.Requested -> onRequested(state, event.event, viewerId)
-            is CallRecordingSocketEvent.Started -> onStarted(state, event.event, viewerId)
-            is CallRecordingSocketEvent.Stopped -> stopped(state, event.event)
+            is CallRecordingSocketEvent.Requested -> onRequested(current, event.event, viewerId)
+            is CallRecordingSocketEvent.Started -> onStarted(current, event.event, viewerId)
+            is CallRecordingSocketEvent.Stopped -> stopped(current, event.event)
         }
+    }
+
+    private fun withoutDeadAsks(state: CallRecordingState, nowMillis: Long): CallRecordingState {
+        val alive = state.cancelledAsks.filterValues { it.forgetAtMillis == null || nowMillis < it.forgetAtMillis }
+        return if (alive.size == state.cancelledAsks.size) state else state.copy(cancelledAsks = alive)
     }
 
     private fun onRequested(state: CallRecordingState, event: CallRecordingRequested, viewerId: String?): CallRecordingReduction = when {
@@ -63,7 +85,7 @@ object CallRecordingRules {
         viewerId != null && authorId == viewerId && oldestCancelledAsk(state, callId) != null
 
     private fun oldestCancelledAsk(state: CallRecordingState, callId: String): Int? =
-        state.cancelledAsks.filterValues { it == callId }.keys.minOrNull()
+        state.cancelledAsks.filterValues { it.callId == callId }.keys.minOrNull()
 
     private fun withdrawCancelled(state: CallRecordingState, callId: String, recordingId: String): CallRecordingReduction {
         val ticket = oldestCancelledAsk(state, callId) ?: return withdraw(state, callId, recordingId)
@@ -135,22 +157,30 @@ object CallRecordingRules {
 
     fun askAccepted(state: CallRecordingState, callId: String, ticket: Int, recordingId: String, viewerId: String): CallRecordingReduction = when {
         ticket in state.cancelledAsks -> withdraw(askAbandoned(state, ticket), callId, recordingId)
-        isAwaiting(state, callId, ticket) && recordingId in state.withdrawnRecordingIds ->
-            CallRecordingReduction(state.copy(phase = CallRecordingPhase.Idle))
+        isAwaiting(state, callId, ticket) && recordingId in state.withdrawnRecordingIds -> CallRecordingReduction(
+            state.copy(phase = CallRecordingPhase.Idle, notice = CallRecordingNotice.Stopped("stopped", false)),
+        )
         isAwaiting(state, callId, ticket) -> CallRecordingReduction(
             state.copy(
                 phase = CallRecordingPhase.Pending(callId, recordingId, viewerId, mine = true, mustAnswer = false),
-                cancelledAsks = state.cancelledAsks.filterNot { (asked, call) -> asked < ticket && call == callId },
+                cancelledAsks = state.cancelledAsks.filterNot { (asked, ask) -> asked < ticket && ask.callId == callId },
             ),
         )
         else -> CallRecordingReduction(state)
     }
 
     /** Un accusé perdu (`TIMEOUT`) ne dit rien du sort de la demande : sa diffusion peut encore la retirer. */
-    fun askRefused(state: CallRecordingState, callId: String, ticket: Int, code: String): CallRecordingState = when {
-        ticket in state.cancelledAsks -> if (code == CallControlRefusal.TIMEOUT) state else askAbandoned(state, ticket)
+    fun askRefused(state: CallRecordingState, callId: String, ticket: Int, code: String, nowMillis: Long): CallRecordingState = when {
+        ticket in state.cancelledAsks ->
+            if (code == CallControlRefusal.TIMEOUT) askLost(state, ticket, nowMillis) else askAbandoned(state, ticket)
         isAwaiting(state, callId, ticket) -> state.copy(phase = CallRecordingPhase.Idle, notice = CallRecordingNotice.Unavailable(code))
         else -> state
+    }
+
+    private fun askLost(state: CallRecordingState, ticket: Int, nowMillis: Long): CallRecordingState {
+        val ask = state.cancelledAsks[ticket] ?: return state
+        val bounded = ask.copy(forgetAtMillis = nowMillis + LOST_ASK_LIFETIME_MILLIS)
+        return state.copy(cancelledAsks = state.cancelledAsks + (ticket to bounded))
     }
 
     /** La demande [ticket] ne donnera rien à retirer : refusée, ou jamais partie. */
@@ -174,7 +204,7 @@ object CallRecordingRules {
             is CallRecordingPhase.Asking -> CallRecordingReduction(
                 state.copy(
                     phase = CallRecordingPhase.Idle,
-                    cancelledAsks = state.cancelledAsks + (state.askTicket to phase.callId),
+                    cancelledAsks = state.cancelledAsks + (state.askTicket to CallRecordingCancelledAsk(phase.callId)),
                 ),
             )
             is CallRecordingPhase.Pending -> stopTarget(state, phase.callId, phase.recordingId)
@@ -219,6 +249,13 @@ object CallRecordingRules {
             ),
             emitStopFor = phase.callId to phase.recordingId,
         )
+    }
+
+    /** La conversation est déjà connue chiffrée de bout en bout : rien ne se capte, et on le dit. */
+    fun captureRefusedEndToEnd(state: CallRecordingState): CallRecordingReduction {
+        val abandoned = captureFailed(state)
+        if (abandoned.emitStopFor == null) return abandoned
+        return abandoned.copy(state = refusedEndToEnd(abandoned.state))
     }
 
     /** L'arrêt de MA demande se garde en mémoire ; celui de la demande d'un autre, jamais : s'il enregistre, ça se voit. */

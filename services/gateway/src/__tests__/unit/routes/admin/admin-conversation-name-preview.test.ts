@@ -27,6 +27,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
 }));
 
 import { systemRankingsRoutes } from '../../../../routes/admin/system-rankings';
+import { rankedRows } from '../../../helpers/ranked-rows';
 import { enrichReports } from '../../../../routes/admin/reports-enrichment';
 import { resolveAuditTargets } from '../../../../routes/admin/audit-logs-targets';
 import {
@@ -90,7 +91,7 @@ function makePrisma() {
           sender: { id: 'p1', displayName: 'Awa', avatar: null, user: { id: ACTOR, username: 'awa', displayName: 'Awa Diop', avatar: null } },
         },
       ]),
-      groupBy: jest.fn<any>(async () => [{ conversationId: DIRECT, _count: { id: 40 } }, { conversationId: TITLED, _count: { id: 9 } }]),
+      aggregateRaw: jest.fn<any>(async () => rankedRows([[DIRECT, 40], [TITLED, 9]])),
     },
     user: { findMany: jest.fn<any>(async () => []) },
     community: { findMany: jest.fn<any>(async () => []) },

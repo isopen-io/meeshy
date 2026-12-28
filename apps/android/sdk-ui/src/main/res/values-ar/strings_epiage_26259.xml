@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- TalkBack : ce que dit 👀 sur une conversation que quelqu'un regarde sans l'ouvrir (#26259). -->
+    <string name="conversation_peek_a11y_named">%1$s يسترق النظر إلى المحادثة</string>
+    <plurals name="conversation_peek_a11y_count">
+        <item quantity="zero">لا أحد يسترق النظر إلى المحادثة</item>
+        <item quantity="one">شخص واحد يسترق النظر إلى المحادثة</item>
+        <item quantity="two">شخصان يسترقان النظر إلى المحادثة</item>
+        <item quantity="few">%1$d أشخاص يسترقون النظر إلى المحادثة</item>
+        <item quantity="many">%1$d شخصًا يسترقون النظر إلى المحادثة</item>
+        <item quantity="other">%1$d شخص يسترقون النظر إلى المحادثة</item>
+    </plurals>
+</resources>

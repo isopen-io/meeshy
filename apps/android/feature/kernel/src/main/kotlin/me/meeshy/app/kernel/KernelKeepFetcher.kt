@@ -1,14 +1,19 @@
 package me.meeshy.app.kernel
 
-import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
+import java.net.HttpURLConnection.HTTP_CLIENT_TIMEOUT
+import java.net.HttpURLConnection.HTTP_INTERNAL_ERROR
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.keep.KernelKeepAddress
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
@@ -16,6 +21,11 @@ import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepSource
 import me.meeshy.core.kernel.keep.KernelSharedText
+import me.meeshy.sdk.net.HttpClientContributor
+import me.meeshy.sdk.net.MediaHttpClient
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 
 /** Ce que la lecture d'un média rend : ses octets EN MÉMOIRE, ou pourquoi la garde ne part pas. */
 sealed interface KernelKeepFetch {
@@ -157,48 +167,88 @@ object KernelKeepReader {
 
 /**
  * Le média par le réseau, comme « Enregistrer » le télécharge (`GalleryMediaSaver`) mais sans fichier : aucun cache HTTP,
- * aucune adresse autre que HTTPS ou HTTP. Une réponse en échec se dit « illisible » ; une coupure, « injoignable », qui se
- * réessaie.
+ * aucune adresse autre que HTTPS ou HTTP, aucune identité. Une réponse en échec se dit « illisible » ; une coupure ou une panne
+ * passagère, « injoignable », qui se réessaie. [totalMs] borne TOUTE la lecture, qu'un serveur au compte-gouttes tiendrait ouverte sans
+ * fin ; annulée — le compte est sorti —, elle COUPE sa connexion. `HttpURLConnection` ne le savait pas : fermer son flux
+ * confie le reste du corps à un nettoyeur qui le lit en tenant le verrou, et notre propre fermeture l'attendait jusqu'au bout.
  */
-class KernelKeepHttpFetcher @Inject constructor() : KernelKeepFetching {
-    override suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch = withContext(Dispatchers.IO) {
+class KernelKeepHttpFetcher internal constructor(
+    private val totalMs: Long = TOTAL_MS,
+    client: OkHttpClient = OkHttpClient.Builder().followSslRedirects(false).build(),
+) : KernelKeepFetching {
+    private val calls = client.newBuilder().connectTimeout(TIMEOUT_MS, TimeUnit.MILLISECONDS).readTimeout(TIMEOUT_MS, TimeUnit.MILLISECONDS).build()
+
+    @Inject
+    constructor(shared: OkHttpClient, contributors: Set<@JvmSuppressWildcards HttpClientContributor>) :
+        this(TOTAL_MS, MediaHttpClient.deriveForSignedMedia(shared, contributors) { emptyMap() })
+
+    override suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch =
+        withTimeoutOrNull(totalMs) { read(request) } ?: KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE)
+
+    private suspend fun read(request: KernelKeepRequest): KernelKeepFetch = withContext(Dispatchers.IO) {
         if (!KernelKeepAddress.isFetchable(request.url)) return@withContext KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
         try {
-            val connection = URL(request.url.trim()).openConnection() as HttpURLConnection
-            connection.connectTimeout = TIMEOUT_MS
-            connection.readTimeout = TIMEOUT_MS
-            connection.useCaches = false
+            val call = calls.newCall(Request.Builder().url(request.url.trim()).build())
+            val cutter = launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    call.cancel()
+                }
+            }
             try {
-                if (connection.responseCode !in SUCCESS) return@withContext KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
-                connection.inputStream.use { KernelKeepReader.read(it, connection.contentLengthLong.takeIf { length -> length >= 0 }) }
+                call.execute().use { response ->
+                    val body = response.body
+                    if (response.failsForNow()) return@withContext KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE)
+                    if (!response.isSuccessful || body == null) return@withContext KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
+                    val length = body.contentLength().takeIf { it >= 0 }
+                    StoppableStream(body.byteStream(), coroutineContext::ensureActive).use { KernelKeepReader.read(it, length) }
+                }
             } finally {
-                connection.disconnect()
+                cutter.cancel()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: IOException) {
+            ensureActive()
             KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE)
         } catch (_: IllegalArgumentException) {
             KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
         }
     }
 
+    /** Une panne passagère du serveur de fichiers, ou trop de demandes : le média n'a pas disparu. */
+    private fun Response.failsForNow(): Boolean = code == HTTP_CLIENT_TIMEOUT || code == HTTP_TOO_MANY_REQUESTS || code >= HTTP_INTERNAL_ERROR
+
+    /** Un flux bloquant qui demande, avant chaque bloc, si sa lecture vaut encore. */
+    private class StoppableStream(private val input: InputStream, private val goOn: () -> Unit) : InputStream() {
+        override fun read(): Int = goOn().let { input.read() }
+
+        override fun read(into: ByteArray, offset: Int, length: Int): Int = goOn().let { input.read(into, offset, length) }
+
+        override fun close() = input.close()
+    }
+
     private companion object {
-        const val TIMEOUT_MS = 30_000
-        val SUCCESS = 200..299
+        const val TIMEOUT_MS = 30_000L
+        const val TOTAL_MS = 600_000L
+        const val HTTP_TOO_MANY_REQUESTS = 429
     }
 }
 
-/** Un fichier déjà copié chez Meeshy, sous le nom et le type que l'app d'origine lui donnait. */
-class KernelSharedFile(val file: File, val name: String, val mimeType: String)
+/**
+ * Une pièce reçue d'une autre app, sous le nom et le type qu'elle lui donnait : le Kernel lit son flux, jamais le disque.
+ * [piece] : ce qui l'identifie sur l'appareil, sa copie changeant à chaque partage ; `null` quand rien ne le dit.
+ */
+class KernelSharedFile(val name: String, val mimeType: String, val size: Long, val piece: String? = null, val open: () -> InputStream)
 
 /** Une pièce d'un partage entrant : ce qu'elle déclare, et sa lecture en mémoire. */
 internal class KernelSharedPiece private constructor(val request: KernelKeepRequest, val read: suspend () -> KernelKeepFetch) {
     companion object {
-        fun of(shared: KernelSharedFile): KernelSharedPiece = KernelSharedPiece(request(shared.name, shared.mimeType)) {
+        fun of(shared: KernelSharedFile): KernelSharedPiece = KernelSharedPiece(request(shared.name, shared.mimeType, shared.piece)) {
             withContext(Dispatchers.IO) {
                 try {
-                    shared.file.inputStream().use { KernelKeepReader.read(it, shared.file.length()) }
+                    shared.open().use { KernelKeepReader.read(it, shared.size) }
                 } catch (_: IOException) {
                     KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
                 }
@@ -209,7 +259,7 @@ internal class KernelSharedPiece private constructor(val request: KernelKeepRequ
             KernelSharedPiece(request(KernelSharedText.name(body), KernelSharedText.MIME)) { KernelKeepFetch.Read(body.encodeToByteArray()) }
         }
 
-        private fun request(name: String?, mimeType: String) =
-            KernelKeepRequest(url = "", source = KernelKeepSource.FILES, name = name, mimeType = mimeType)
+        private fun request(name: String?, mimeType: String, piece: String? = null) =
+            KernelKeepRequest(url = "", source = KernelKeepSource.FILES, name = name, mimeType = mimeType, piece = piece)
     }
 }

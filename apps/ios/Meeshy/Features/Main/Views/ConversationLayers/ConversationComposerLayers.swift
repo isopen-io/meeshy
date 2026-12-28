@@ -112,15 +112,10 @@ struct ConversationComposerPickers: ViewModifier {
     @EnvironmentObject private var statusViewModel: StatusViewModel
     @State private var showsNewConversation = false
     @State private var drawerRelay = ComposerDrawerPagesRelay()
-    @State private var inlineLibrary = ComposerInlineLibrary()
 
     func body(content: Content) -> some View {
         content
             .environment(\.composerDrawerPages, drawerPages)
-            .environment(\.composerInlineLibrary, inlineLibrary.serving(
-                limit: ConversationComposerState.maxMediaSelection,
-                prepare: { composerState.primePickerPreselection(selection: $0) },
-                receive: { composerState.photoPickerPriming = false; onPhotos($0) }))
             .task(id: door) { await openRequestedDoor() }
             .photosPicker(isPresented: $composerState.showPhotoPicker, selection: $composerState.selectedPhotoItems, maxSelectionCount: ConversationComposerState.maxMediaSelection, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current, photoLibrary: .shared())
             .fileImporter(isPresented: $composerState.showFilePicker, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
@@ -318,8 +313,9 @@ struct ConversationComposerEditingCovers: ViewModifier {
     private func audioEditor(for target: PendingAudioEdit) -> some View {
         MeeshyAudioEditorView(url: target.url, accentColor: accentColor, onConfirm: { acceptedURL, _, trimStart, trimEnd in
             let durationMs = Int((trimEnd - trimStart) * 1000)
+            let editedURL = composerState.adoptRetouchedFile(acceptedURL, of: target.id)
             let staleURL = composerState.applyEditedAudio(
-                attachmentId: target.id, editedURL: acceptedURL, durationMs: durationMs
+                attachmentId: target.id, editedURL: editedURL, durationMs: durationMs
             )
             if let staleURL {
                 try? FileManager.default.removeItem(at: staleURL)

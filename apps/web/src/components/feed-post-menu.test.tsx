@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
@@ -10,12 +10,14 @@ import * as exportJobs from '@/lib/export/scene/scene-export-jobs';
 import { createDraftStore } from '@/lib/send/draft-store';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
+import { kernelOffer } from '@/lib/kernel/kernel-offer';
 import { loadSceneExportCatalog } from '@/lib/i18n-scene-export-catalog';
 import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { FeedPostCard } from './feed-post-card';
-import type { PostMenuHost } from './feed-post-menu';
+import { ModelPostMenu, type PostMenuHost } from './feed-post-menu';
 
 /**
  * LE « ⋯ » EN HAUT À DROITE DES CARTES DU FIL (#7533, directive porteur du
@@ -123,11 +125,38 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
     });
   };
 
+  test('« Ajouter au Kernel » (#26059) : sous Enregistrer, devant une passerelle qui garde les liens ; absent sinon', async () => {
+    const { prepare, keepsLinks } = kernelOffer;
+    await loadMessagePiecesCatalog('fr');
+    try {
+      const seen: (string | null)[] = [];
+      for (const keeps of [true, false]) {
+        Object.assign(kernelOffer, { prepare: async () => undefined, keepsLinks: () => keeps });
+        monte(post(), host('u-me').menu);
+        seen.push((await ouvre()).find((e) => e.dataset.feedPostAction === 'keep')?.textContent?.trim() ?? null);
+        act(() => root.unmount());
+        container.remove();
+      }
+      expect(seen).toEqual(['Ajouter au Kernel', null]);
+    } finally {
+      Object.assign(kernelOffer, { prepare, keepsLinks });
+    }
+  });
+
+  test('le lien gardé dit le genre servi : une humeur ou une story enregistrée ne devient pas un post (#26059)', () => {
+    const { menu } = host('u-me');
+    const kindOf = (type: string): string | undefined => {
+      const model = resolveFeedCardModel(post({ type }), { preferredLanguages: ['fr'], now: new Date('2026-09-13T12:00:00.000Z') });
+      return (ModelPostMenu({ model, isDetail: true, tone: 'card', menu }) as ReactElement<{ readonly postType?: string }>).props.postType;
+    };
+    expect(['POST', 'REEL', 'STATUS', 'STORY'].map(kindOf)).toEqual(['POST', 'REEL', 'STATUS', 'STORY']);
+  });
+
   test('« Retirer » (#11150) : la modération demande le motif, puis remet la publication et le motif nettoyé', async () => {
     const { menu, journal } = host('u-me');
     monte(post(), { ...menu, viewerModerates: true, onRemove: (id, reason) => journal.push(`remove:${id}:${reason}`) });
     const entrees = await ouvre();
-    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'remove', 'report']);
+    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'translate', 'remove', 'report']);
     act(() => entrees.find((e) => e.dataset.feedPostAction === 'remove')?.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
     const champ = document.querySelector<HTMLTextAreaElement>('[data-content-removal-reason]');
@@ -184,7 +213,7 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
 
     const entrees = await ouvre();
     /* « Partager » et le signet vivent dans la rangée de la carte : le ⋯ ne les redit pas (#25982, iOS #21859). */
-    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'report']);
+    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'translate', 'report']);
 
     act(() => entrees.find((e) => e.dataset.feedPostAction === 'copyText')?.click());
     expect(journal).toEqual(['copy:Bonjour le fil']);
@@ -310,7 +339,7 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
       const entrees = await ouvre();
       // #9727, décision porteur 2026-10-09 — l'auteur d'un post n'en voit que le
       // NOMBRE de vues : « Vues » n'est pas dans SON menu.
-      expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'pin', 'edit', 'delete']);
+      expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'translate', 'pin', 'edit', 'delete']);
 
       const modifier = entrees.find((e) => e.dataset.feedPostAction === 'edit')!;
       expect(modifier.textContent).toContain('Modifier');
@@ -632,7 +661,7 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
     const { menu } = host('u-me');
     monte(post({ storyEffects: SCENE }), menu);
     const entrees = await ouvreAvecImager();
-    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'saveMedia', 'report']);
+    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'translate', 'saveMedia', 'report']);
     expect(entrees.find((e) => e.dataset.feedPostAction === 'saveMedia')?.textContent).toContain('Sauvegarder');
     expect(container.querySelector('[data-feed-gesture="imager"]')?.getAttribute('aria-label')).toBe('Imager');
     act(() => entrees.find((e) => e.dataset.feedPostAction === 'saveMedia')?.click());
@@ -656,7 +685,7 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
     const { menu } = host('u-me');
     monte(post(), menu);
     const entrees = await ouvreAvecImager();
-    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'report']);
+    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'translate', 'report']);
     act(() => document.querySelector<HTMLButtonElement>('[data-feed-post-menu][aria-expanded="true"]')?.click());
     const request = await imageParLaBaguette();
     expect(request?.scene).toBeNull();

@@ -69,10 +69,18 @@ final class APIRequestPipelineCharacterizationTests: XCTestCase {
     private func makeClient(token: String? = nil) -> APIClient {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [PipelineStubProtocol.self]
-        let client = APIClient(urlSession: URLSession(configuration: config))
+        let client = APIClient(urlSession: URLSession(configuration: config), replayPause: { [pauses] in await pauses.note($0) })
         client.authToken = token
         return client
     }
+
+    /// Les attentes demandées avant chaque rejeu : les témoins ne les vivent pas.
+    private actor Pauses {
+        private(set) var asked: [TimeInterval] = []
+        func note(_ wait: TimeInterval) { asked.append(wait) }
+    }
+
+    private let pauses = Pauses()
 
     private static let okBody = #"{"ok":true}"#
 
@@ -138,19 +146,69 @@ final class APIRequestPipelineCharacterizationTests: XCTestCase {
 
     // MARK: - (b) (c) Les tentatives
 
-    func test_request_threeConsecutive503_sendsExactlyThreeRequests_thenGivesUp() async throws {
+    func test_request_gatewayStaysAway_replaysThreeTimes_thenGivesUp() async throws {
         let client = makeClient()
-        PipelineStubProtocol.script = Array(repeating: .http(503, ["Retry-After": "0"], "{}"), count: 6)
+        PipelineStubProtocol.script = Array(repeating: .http(503, ["Retry-After": "5"], "{}"), count: 6)
 
         do {
             let _: Pong = try await client.stringRequest(endpoint: "/conversations")
-            XCTFail("trois 503 de suite doivent lever")
+            XCTFail("une passerelle absente finit par se dire")
+        } catch {
+            XCTAssertEqual(serverMessage(of: error)?.status, 503)
+        }
+        XCTAssertEqual(PipelineStubProtocol.requests.count, 4)
+        let asked = await pauses.asked
+        XCTAssertEqual(asked.count, 3)
+        for (wait, step) in zip(asked, APIRetryPolicy.outageLadder) {
+            XCTAssertGreaterThanOrEqual(wait, step)
+            XCTAssertLessThanOrEqual(wait, step * (1 + APIRetryPolicy.jitterShare))
+        }
+    }
+
+    func test_request_inABackgroundCatchUp_isSentOnce() async throws {
+        let client = makeClient()
+        PipelineStubProtocol.script = Array(repeating: .http(503, ["Retry-After": "5"], "{}"), count: 6)
+
+        do {
+            let _: Pong = try await BackgroundCatchUp.withoutReplay { try await client.stringRequest(endpoint: "/conversations") }
+            XCTFail("le rattrapage rend la main, son déclencheur le relancera")
+        } catch {
+            XCTAssertEqual(serverMessage(of: error)?.status, 503)
+        }
+        XCTAssertEqual(PipelineStubProtocol.requests.count, 1)
+        let asked = await pauses.asked
+        XCTAssertEqual(asked, [])
+    }
+
+    func test_request_signedRefusal_isSaidAfterTwoShortReplays() async throws {
+        let client = makeClient()
+        PipelineStubProtocol.script = Array(
+            repeating: .http(503, [:], #"{"success":false,"error":"Réessayez dans un instant","code":"SOS_BUSY"}"#), count: 6)
+
+        do {
+            let _: Pong = try await client.stringRequest(endpoint: "/relations/sos", method: "POST")
+            XCTFail("un verrou qui ne se libère pas se dit")
         } catch {
             let verdict = serverMessage(of: error)
             XCTAssertEqual(verdict?.status, 503)
-            XCTAssertEqual(verdict?.message, "Requete echouee apres 3 tentatives (status 503)")
+            XCTAssertEqual(verdict?.message, "Réessayez dans un instant")
         }
         XCTAssertEqual(PipelineStubProtocol.requests.count, 3)
+        let asked = await pauses.asked
+        XCTAssertLessThanOrEqual(asked.reduce(0, +), 8)
+    }
+
+    func test_request_throttledForLong_isSaidAtOnce() async throws {
+        let client = makeClient()
+        PipelineStubProtocol.script = [.http(429, ["Retry-After": "900"], #"{"success":false,"error":"Too many requests"}"#)]
+
+        do {
+            let _: Pong = try await client.stringRequest(endpoint: "/conversations")
+            XCTFail("un plafond d'un quart d'heure ne s'attend pas en silence")
+        } catch {
+            XCTAssertEqual(serverMessage(of: error)?.status, 429)
+        }
+        XCTAssertEqual(PipelineStubProtocol.requests.count, 1)
     }
 
     func test_request_503ThenOK_retriesOnceAndDecodes() async throws {

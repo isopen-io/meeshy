@@ -139,12 +139,12 @@ describe('#4578 — l\'exception audio n\'est valable QUE tant que sa garde d\'u
 
   it('et la génération audio traduite lit le même statut avant d\'agir', () => {
     const source = fs.readFileSync(
-      path.join(RACINE_GATEWAY, 'services/message-translation/MessageTranslationService.ts'),
+      path.join(RACINE_GATEWAY, 'services/message-translation/voiceConsentOfSender.ts'),
       'utf-8'
     );
 
     expect(source).toContain('canGenerateTranslatedAudio');
-    expect(source).toContain('consentStatus.canTranscribeAudio');
+    expect(source).toContain('consent.canTranscribeAudio');
   });
 });
 

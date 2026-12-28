@@ -13,6 +13,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyRequest } from 'fastify';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
+import { servingRowRelations } from '../../../helpers/row-relations-double';
 
 jest.mock('../../../../utils/conversation-id-cache', () => ({
   resolveConversationId: jest.fn(async () => 'conv-resolved-id'),
@@ -127,7 +128,7 @@ async function searchFirstPiece(conversation: ReturnType<typeof conversationWith
     },
   };
   const app = Fastify({ logger: false });
-  registerSearchRoutes(app, prisma as any, async (req: FastifyRequest) => {
+  registerSearchRoutes(app, servingRowRelations(prisma) as any, async (req: FastifyRequest) => {
     (req as any).authContext = { isAuthenticated: true, userId: USER_ID, registeredUser: { id: USER_ID, role: 'USER' } };
   });
   await app.ready();

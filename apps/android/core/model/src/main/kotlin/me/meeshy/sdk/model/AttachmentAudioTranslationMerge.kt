@@ -59,7 +59,7 @@ object AttachmentAudioTranslationMerge {
         val index = if (id.isNotEmpty()) {
             message.attachments.indexOfFirst { it.id == id }
         } else {
-            message.attachments.indexOfFirst { it.isAudioAttachment }
+            message.attachments.indexOfFirst { it.isAudio }
         }
         if (index < 0) return null
 
@@ -88,7 +88,4 @@ object AttachmentAudioTranslationMerge {
         }
         return message.copy(attachments = attachments)
     }
-
-    private val ApiMessageAttachment.isAudioAttachment: Boolean
-        get() = mimeType?.startsWith("audio/") == true
 }

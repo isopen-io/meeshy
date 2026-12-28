@@ -13,8 +13,8 @@ final class KernelPieceDraftTests: XCTestCase {
 
     private let userId = "user-kernel-tests"
 
-    private func kernelCopy(_ name: String = "contrat.pdf") throws -> ImportedFileCopy {
-        let item = KernelPickedItem(data: Data("secret".utf8), name: name, mimeType: "application/pdf")
+    private func kernelCopy(_ name: String = "contrat.pdf", mimeType: String = "application/pdf") throws -> ImportedFileCopy {
+        let item = KernelPickedItem(data: Data("secret".utf8), name: name, mimeType: mimeType)
         let copy = try XCTUnwrap(ComposerFileImporter.importKernelExits([item]).copies.first)
         addTeardownBlock { try? FileManager.default.removeItem(at: copy.tempURL) }
         return copy
@@ -154,6 +154,42 @@ final class KernelPieceDraftTests: XCTestCase {
         XCTAssertTrue(state.retouchWritingOptions(for: kernel).contains(.completeFileProtection))
         XCTAssertTrue(state.retouchWritingOptions(for: kernel).contains(.atomic))
         XCTAssertFalse(state.retouchWritingOptions(for: ordinary).contains(.completeFileProtection))
+    }
+
+    /// #26581 — la retouche, qui que ce soit qui l'écrive, reste dans le dossier que le lancement suivant vide.
+    func test_retouchOfAKernelPiece_joinsItsCopies() throws {
+        var state = ConversationComposerState()
+        let ordinary = state.appendFilePiece(try looseCopy())
+        let kernel = state.appendFilePiece(try kernelCopy("clip.mp4", mimeType: "video/mp4"))
+        let rendered = FileManager.default.temporaryDirectory.appendingPathComponent("rendu-\(UUID().uuidString).mov")
+        try Data("rendu".utf8).write(to: rendered)
+
+        let kept = state.adoptRetouchedFile(rendered, of: ordinary)
+        let adopted = state.adoptRetouchedFile(rendered, of: kernel)
+        addTeardownBlock { try? FileManager.default.removeItem(at: adopted) }
+
+        XCTAssertEqual(kept, rendered)
+        XCTAssertTrue(KernelExitFile.holds(adopted))
+        XCTAssertEqual(try Data(contentsOf: adopted), Data("rendu".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: rendered.path), "aucune seconde copie en clair")
+        XCTAssertTrue(KernelExitFile.holds(state.retouchFolder(for: kernel).appendingPathComponent("a.jpg")))
+        XCTAssertFalse(KernelExitFile.holds(state.retouchFolder(for: ordinary).appendingPathComponent("a.jpg")))
+    }
+
+    func test_posterOfAKernelVideo_joinsItsCopies() throws {
+        var state = ConversationComposerState()
+        let kernel = state.appendFilePiece(try kernelCopy("clip.mp4", mimeType: "video/mp4"))
+        let plan = [MultiAttachmentSendPlanner.PlannedMessage(kind: .visual, attachments: state.pendingAttachments, text: nil, carriesReply: false)]
+        let poster = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }
+
+        let sends = OutgoingMediaGroup.sendable(plan: plan, mediaFiles: state.pendingMediaFiles, thumbnails: [kernel: poster],
+                                                currentUserId: "me", senderColor: "#000000", kernelPieceIds: state.kernelPieceIds)
+
+        let address = try XCTUnwrap(sends.first?.locals.first?.thumbnailUrl)
+        let file = try XCTUnwrap(URL(string: address))
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        XCTAssertTrue(KernelExitFile.holds(file))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
     }
 
     func test_retouchWrite_honoursTheRequestedOptions() async throws {

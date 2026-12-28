@@ -24,11 +24,12 @@ from unittest.mock import create_autospec
 
 import pytest
 
+from fixtures.real_recording import REAL_RECORDING
 import services.zmq_transcription_handler as transcription_module
 from services.transcription_service import TranscriptionService
 from services.zmq_transcription_handler import TranscriptionHandler
 
-AUDIO = b"RIFF0000WAVE"
+AUDIO = REAL_RECORDING
 
 SOURCES = [
     {"_audioBinary": AUDIO},

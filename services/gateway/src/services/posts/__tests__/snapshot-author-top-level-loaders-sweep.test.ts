@@ -44,11 +44,14 @@ const COMPOSE_SUR_PLACE = [
 /** Rend ses lignes aux routes (`core`, `interactions`, `publication`…), qui composent. */
 const REND_AUX_ROUTES_QUI_COMPOSENT = ['services/PostService.ts'] as const;
 
+/** Dérive les formes de liste (`postListSelect`) et n'exécute aucune lecture de publication : ses appelants composent. */
+const DERIVE_LES_FORMES = ['services/posts/topComments.ts'] as const;
+
 const racine = path.resolve(__dirname, '../../..');
-const LOADERS = /import[^;]*\b(postInclude|statusPostSelect|storyPostInclude|postScalarSelect)\b[^;]*from/;
+const LOADERS = /import[^;]*\b(postInclude|statusPostSelect|storyPostInclude|postScalarSelect|postListSelect|storyListSelect)\b[^;]*from/;
 
 function chargeurs(): string[] {
-  const sortie = execFileSync('grep', ['-rlE', '--include=*.ts', 'postInclude|statusPostSelect|storyPostInclude|postScalarSelect', '.'], {
+  const sortie = execFileSync('grep', ['-rlE', '--include=*.ts', 'postInclude|statusPostSelect|storyPostInclude|postScalarSelect|postListSelect|storyListSelect', '.'], {
     cwd: racine,
     encoding: 'utf8',
   });
@@ -66,7 +69,7 @@ describe('#22451 — la colonne de copie ne quitte pas la passerelle au premier 
   });
 
   it('test_sweep_noNewLoaderOutsideTheAuditedInventory', () => {
-    expect(chargeurs()).toEqual([...COMPOSE_SUR_PLACE, ...REND_AUX_ROUTES_QUI_COMPOSENT].sort());
+    expect(chargeurs()).toEqual([...COMPOSE_SUR_PLACE, ...REND_AUX_ROUTES_QUI_COMPOSENT, ...DERIVE_LES_FORMES].sort());
   });
 
   it.each(COMPOSE_SUR_PLACE)('test_sweep_%s_callsTheComposition', (fichier) => {

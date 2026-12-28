@@ -40,6 +40,11 @@ final class MeeshySpaceTests: XCTestCase {
         XCTAssertTrue(chips.allSatisfy { $0.sceneKinds.isEmpty })
     }
 
+    /// #22601 — rien ne dit encore que ce serveur sert mes scènes : aucune puce à retirer ensuite sous le doigt.
+    func test_available_unknownServer_showsNoSceneChip() {
+        XCTAssertEqual(MeeshySpaceFilter.available(mediaLibrary: .unknown), MeeshySpaceFilter.available(mediaLibrary: .absent))
+    }
+
     func test_shown_chosenChipNoLongerServed_fallsBackToFirstServed() {
         let available: [MeeshySpaceFilter] = [.conversations, .media]
         XCTAssertEqual(MeeshySpaceFilter.shown(chosen: .stories, among: available), .conversations)

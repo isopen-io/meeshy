@@ -187,4 +187,28 @@ class ChatGalleryActionsTest {
             .isNull()
         assertThat(port(clear, state = ChatUiState(conversationId = "c1", encryptionMode = "e2ee")).kernelKeepRequest(0)).isNull()
     }
+
+    @Test
+    fun `#24618 une photo chiffree ouverte ici se garde par son adresse locale, parmi les autres de son message`() {
+        val address = "content://me.meeshy.app.e2ee-pieces/2"
+        val opened = { id: String -> photo(id).copy(fileUrl = "content://me.meeshy.app.e2ee-pieces/$id", openedOnDevice = true) }
+        val message = carrier("m1", opened("p1"), opened("p2"))
+        fun port(url: String, carrier: ApiMessage = message) = ChatGalleryActions(
+            gallery = ConversationGallery.ofPiece(url = url, messageId = "m1", attachmentId = "p2"),
+            carrierOf = { carrier },
+            state = ChatUiState(conversationId = "c1", encryptionMode = "e2ee"),
+            clearance = ConversationClearance.END_TO_END,
+            closure = null,
+            onPieceReact = { _, _, _ -> },
+            startReply = {},
+            openForwardPiece = { _, _ -> },
+            openCard = null,
+        )
+
+        assertThat(port(address).kernelKeepRequest(0)?.url).isEqualTo(address)
+        assertThat(port("https://cdn.meeshy.me/p2.jpg").kernelKeepRequest(0)).isNull()
+        assertThat(port(address, message.copy(isViewOnce = true)).kernelKeepRequest(0)).isNull()
+        assertThat(port(address, carrier("m1", photo("p2"))).kernelKeepRequest(0)).isNull()
+        assertThat(port(address).offer(0).isEmpty).isTrue()
+    }
 }

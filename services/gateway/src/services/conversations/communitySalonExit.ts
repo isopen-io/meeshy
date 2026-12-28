@@ -3,6 +3,7 @@ import { isMemberCreator } from '@meeshy/shared/types/role-types';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { invalidateParticipantLookup } from '../../utils/participant-lookup-cache';
 import { emitConversationMemberCountEvent } from '../../socketio/emitConversationMemberCount';
+import { withPlatformTitles } from '../../socketio/withPlatformTitles';
 import type { ConversationRoomEmitter } from '../../socketio/emitToConversationParticipants';
 import { endConversationMembership, type DepartedMemberEphemeralState, type MembershipRoomReader } from '../../socketio/endConversationMembership';
 import { runWithRetries } from '../../socketio/closeShareLinkRevokingGuests';
@@ -329,10 +330,10 @@ async function announceExit(deps: SalonExitDeps, request: SalonExitBatchRequest,
   const io = manager?.getIO();
   if (!io) return;
 
-  const remaining = await prisma.participant.findMany({
+  const remaining = await withPlatformTitles(prisma, await prisma.participant.findMany({
     where: { conversationId, isActive: true },
-    select: { id: true, userId: true, role: true, user: { select: { role: true } } },
-  });
+    select: { id: true, userId: true, role: true },
+  }));
   emitConversationMemberCountEvent({
     io,
     conversationId,

@@ -53,6 +53,7 @@ function deuxAppareils(malade: 'reste' | 'part') {
   const makeSocket = (id: string) => {
     const socket: any = {
       id, data: {}, emit: jest.fn<any>(), join: jest.fn<any>(), on: jest.fn<any>(), disconnect: jest.fn<any>(),
+      connected: true,
       handshake: { auth: {}, headers: {} },
       nsp: { sockets: { get: (sid: string) => registry.get(sid) } },
     };

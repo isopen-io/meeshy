@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react';
+import { Suspense, useState, type ReactNode } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { COMPOSER_GLYPHS } from '@/components/glyphs-composer';
@@ -55,9 +55,11 @@ export type CommentComposerToolsProps = {
   /** LA CAMÉRA (#9736, décision porteur du 2026-10-09) — à DROITE de la
    * rangée, le glyphe et le libellé de celle du message (`composer-top-row`). */
   readonly onCamera: () => void;
+  /** La pastille de langue, quand il y a un texte ou un audio (#26317). */
+  readonly languageControl?: ReactNode;
 };
 
-export function CommentComposerTools({ language, onAttach, onRecord, recordBusy, onEmoji, onSticker, draft, stickerFileDeps, onCamera }: CommentComposerToolsProps) {
+export function CommentComposerTools({ language, onAttach, onRecord, recordBusy, onEmoji, onSticker, draft, stickerFileDeps, onCamera, languageControl }: CommentComposerToolsProps) {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [stickerOpen, setStickerOpen] = useState(false);
   return (
@@ -100,13 +102,14 @@ export function CommentComposerTools({ language, onAttach, onRecord, recordBusy,
           <GlyphSvg glyph={COMPOSER_GLYPHS.sticker} size={20} />
         </button>
       )}
+      {languageControl == null ? null : <span className="ms-auto">{languageControl}</span>}
       <button
         type="button"
         data-comment-camera=""
         aria-label={translate(language, 'composer.attach.camera.action')}
         onClick={onCamera}
         className={TOOL_CLASS}
-        style={{ ...TOOL_STYLE, marginInlineStart: 'auto' }}
+        style={languageControl == null ? { ...TOOL_STYLE, marginInlineStart: 'auto' } : TOOL_STYLE}
       >
         <GlyphSvg glyph={COMPOSER_GLYPHS.camera} size={20} />
       </button>

@@ -122,8 +122,8 @@ class KernelLeaveAndCountHostTest {
     fun `a folder code reads the attempts left on the Kernel itself`() {
         home(info(failures = 4, before = 2, pauseMs = 12 * HOUR_MS), Taps())
 
-        compose.onNodeWithText("Images code").assertExists()
-        compose.onNodeWithText("2 more attempt(s) before a pause of 12 h.").assertExists()
+        compose.onNodeWithText("Enter the code for the Images folder").assertExists()
+        compose.onNodeWithText("2 more attempts before a pause of 12 h.").assertExists()
     }
 
     @Test
@@ -133,7 +133,7 @@ class KernelLeaveAndCountHostTest {
 
         type("135792")
 
-        settle { shows("1 more attempt(s) before a pause of 12 h.") }
+        settle { shows("1 more attempt before a pause of 12 h.") }
         assertThat(taps.tried).containsExactly(KernelCategory.IMAGE)
         assertThat(shows("Incorrect code.")).isTrue()
     }
@@ -148,13 +148,13 @@ class KernelLeaveAndCountHostTest {
 
         settle { shows("Nothing here yet") }
         assertThat(shows("One more failure will permanently destroy your Kernel")).isFalse()
-        assertThat(shows("Images code")).isFalse()
+        assertThat(shows("Enter the code for the Images folder")).isFalse()
         assertThat(taps.exits.get()).isEqualTo(0)
         assertThat(taps.tried).isEmpty()
     }
 
     private fun screen(gateway: HostGateway, closes: AtomicInteger): KernelViewModel {
-        val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock())
+        val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock(), memoryPins(), FakeKeepAccount())
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
                 MeeshyTheme { KernelScreen(onClose = { closes.incrementAndGet() }, onCreatePassword = {}, viewModel = viewModel) }

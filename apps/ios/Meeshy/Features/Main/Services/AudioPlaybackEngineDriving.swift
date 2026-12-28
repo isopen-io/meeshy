@@ -25,6 +25,8 @@ public protocol AudioPlaybackEngineDriving: AnyObject {
     var playsOverHeldMedia: Bool { get set }
 
     func play(urlString: String)
+    /// Une autre version de la même voix, reprise au même endroit.
+    func playVariant(urlString: String)
     func playLocal(url: URL)
     func togglePlayPause()
     func stop()

@@ -27,7 +27,7 @@ const en = {
   'conversationEncryption.fact.noEdit': 'A sent message can’t be edited.',
   'conversationEncryption.fact.noForward': 'A message can’t be forwarded.',
   'conversationEncryption.fact.noOfflineSending': 'Offline, a message isn’t queued: resend it once you’re connected.',
-  'conversationEncryption.fact.attachmentsEncryptedOnDevice': 'Photos, videos, files, voice messages and locations are encrypted on the device that sends them.',
+  'conversationEncryption.fact.attachmentsEncryptedOnDevice': 'Photos, videos, files, voice messages and places are encrypted on the device that sends them.',
   'conversationEncryption.fact.notYetDecryptedNotifications': 'Decrypting notifications on the device, to show their text, isn’t available yet.',
   'conversationEncryption.fact.notYetGroups': 'End-to-end encryption for groups isn’t available in the app yet.',
   'conversationEncryption.fact.groupSendingUnavailable': 'In this group, the app can’t send encrypted messages yet.',

@@ -44,6 +44,7 @@ import { SHARED_LOCATION_CLIENT_EVENTS, SHARED_LOCATION_SERVER_EVENTS } from './
 import { LOCATION_ASK_CLIENT_EVENTS, LOCATION_ASK_SERVER_EVENTS } from './location-ask-event-names.js';
 import { CONTACT_EXCHANGE_SERVER_EVENTS } from './contact-exchange-event-names.js';
 import { TOGETHER_CLIENT_EVENTS, TOGETHER_SERVER_EVENTS } from './together-event-names.js';
+import { PEEKING_CLIENT_EVENTS, PEEKING_SERVER_EVENTS } from './peeking-event-names.js';
 import { VIEWING_CLIENT_EVENTS, VIEWING_SERVER_EVENTS } from './viewing-event-names.js';
 
 // ===== ROOM HELPERS =====
@@ -51,6 +52,12 @@ import { VIEWING_CLIENT_EVENTS, VIEWING_SERVER_EVENTS } from './viewing-event-na
 
 export const ROOMS = {
   conversation: (id: string) => `conversation:${id}`,
+  /**
+   * Les sockets SORTIES de la room d'une conversation dont elles sont toujours
+   * membres : l'écran du fil s'est fermé, la liste la montre encore (#26256).
+   * Seul ce qui se voit sur la liste s'y adresse, jamais le contenu du fil.
+   */
+  conversationClosed: (id: string) => `conversation-closed:${id}`,
   user: (id: string) => `user:${id}`,
   /**
    * Un appareil E2EE enrôlé (#3706) : seule sa socket, liée à sa session, y entre.
@@ -163,6 +170,7 @@ export const SERVER_EVENTS = {
   TYPING_START: 'typing:start',
   TYPING_STOP: 'typing:stop',
   ...VIEWING_SERVER_EVENTS,
+  ...PEEKING_SERVER_EVENTS,
   ...ADMIN_METRICS_SERVER_EVENTS,
   /**
    * Les points et la série qu'une conversation a rapportés à son LECTEUR ont
@@ -556,6 +564,12 @@ export const SERVER_EVENTS = {
    * Payload: `TranslationFailedEventData`
    */
   TRANSLATION_FAILED: 'translation:failed',
+
+  /**
+   * L'état d'une demande de traduction (#26312), au demandeur SEUL
+   * (`user:<id>`). La charge est `TranslationRequest` : jamais de texte.
+   */
+  TRANSLATION_REQUEST_UPDATED: 'translation:request-updated',
   /**
    * Emitted when audio translation processing has permanently failed for a
    * specific attachment (ZMQ translator returned an error code after all
@@ -806,6 +820,7 @@ export const CLIENT_EVENTS = {
   TYPING_START: 'typing:start',
   TYPING_STOP: 'typing:stop',
   ...VIEWING_CLIENT_EVENTS,
+  ...PEEKING_CLIENT_EVENTS,
   ...ADMIN_METRICS_CLIENT_EVENTS,
   ...E2EE_CLIENT_EVENTS,
   ...TALKIE_CLIENT_EVENTS,

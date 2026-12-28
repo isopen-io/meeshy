@@ -19,17 +19,19 @@
  * (`countsCapped` le dit) : un nombre compté avant le second passage compterait
  * ce que la liste refuse de montrer.
  */
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { buildCursorPaginationMeta } from '../../utils/pagination';
+import { readByIds } from '../../utils/read-by-ids';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, historyFloorClause, loadHistoryFloorsOrFail } from '../historyFloor';
 import { loadPersonalHistoryHidingByConversation, type PersonalHistoryHiding } from '../personalHistoryFilter';
 import { readerFileUrlSignerFromEnv } from '../attachments/readerFileSignature';
+import { newestPieceCursors, type PieceCursor } from '../attachments/newestPieces';
 import { signAttachmentsForReader } from '../attachments/signServedAttachments';
 import {
+  MESSAGE_PROTECTION_MATCH,
   PROTECTION_ATTACHMENT_SELECT,
   PROTECTION_MESSAGE_SELECT,
   isProtectedAttachmentRow,
-  messageProtectionWhereExclusion,
 } from '../attachments/protectedAttachmentFilter';
 
 /** Les types d'une PIÈCE JOINTE ; les liens (`sharedLinks.ts`) se lisent dans le texte des messages. */
@@ -58,22 +60,15 @@ export const sharedMediaKindOf = (mimeType: string): SharedAttachmentKind => {
   return found ?? 'file';
 };
 
-const KIND_WHERE: Readonly<Record<SharedAttachmentKind, Record<string, unknown>>> = {
-  image: { mimeType: { startsWith: 'image/' } },
-  video: { mimeType: { startsWith: 'video/' } },
-  audio: { mimeType: { startsWith: 'audio/' } },
-  // `file` est le REPLI, exactement comme en mémoire (`sharedMediaKindOf` rend
-  // `found ?? 'file'`). `MessageAttachment.mimeType` est un `String`
-  // OBLIGATOIRE : Prisma refuse `isSet` sur lui (« Unknown argument `isSet` »),
-  // et la clause qui le lui demandait faisait planter chaque demande de
-  // l'onglet « Fichiers » (#25225, qui défait la branche de #19285 écrite pour
-  // un `String?`). La négation seule suffit : le champ est toujours écrit.
-  file: {
-    NOT: [{ mimeType: { startsWith: 'image/' } }, { mimeType: { startsWith: 'video/' } }, { mimeType: { startsWith: 'audio/' } }],
-  },
+/**
+ * Le genre en langage Mongo, jumeau de {@link sharedMediaKindOf} : `file` est le REPLI des deux côtés, d'où la négation,
+ * qui garde aussi une pièce sans type.
+ */
+export const kindFilter = (kind: SharedAttachmentKind | undefined): Prisma.InputJsonObject => {
+  if (!kind) return {};
+  if (kind !== 'file') return { mimeType: { $regex: `^${MIME_PREFIX[kind]}` } };
+  return { mimeType: { $not: { $regex: `^(${Object.values(MIME_PREFIX).join('|')})` } } };
 };
-
-export const kindWhere = (kind: SharedAttachmentKind | undefined): Record<string, unknown> => (kind ? KIND_WHERE[kind] : {});
 
 const SHARED_MEDIA_SELECT = {
   id: true,
@@ -223,6 +218,8 @@ const isReadableConversation = (conversation: {
 export type SharedScope = {
   readonly conversationIds: readonly string[];
   readonly historyFloor: Record<string, unknown>;
+  /** Le même plancher, conversation par conversation ; absent : elle se lit en entier. */
+  readonly floors: ReadonlyMap<string, Date>;
   readonly readerParticipantIds: ReadonlyMap<string, string>;
 };
 
@@ -256,6 +253,7 @@ export async function sharedScope(prisma: PrismaClient, viewerId: string, target
   return {
     conversationIds,
     historyFloor: historyFloorClause(conversationIds, floors),
+    floors,
     readerParticipantIds: new Map(participations.map((p) => [p.conversationId, p.id])),
   };
 }
@@ -315,6 +313,29 @@ const itemOf = (row: SharedMediaRow): SharedMediaItem => ({
   createdAt: row.createdAt,
 });
 
+/**
+ * Les `limit` pièces les plus récentes de la portée. La base part des messages et rend les seules pièces : la liste des
+ * messages porteurs, lue puis renvoyée à la base, grandissait avec toutes les conversations partagées (#26558).
+ */
+async function pieceIds(
+  prisma: PrismaClient,
+  { conversationIds, floors }: SharedScope,
+  { kind, before, limit }: { readonly kind?: SharedAttachmentKind; readonly before?: PieceCursor | null; readonly limit: number },
+): Promise<readonly string[]> {
+  const pieces = await newestPieceCursors(prisma, {
+    conversations: conversationIds.map((conversationId) => ({ conversationId, since: floors.get(conversationId) ?? null })),
+    carrier: MESSAGE_PROTECTION_MATCH,
+    piece: { isViewOnce: false, isBlurred: false, ...kindFilter(kind) },
+    before,
+  }, limit);
+  return pieces.map(({ id }) => id);
+}
+
+const inOrderOf = <Row extends { readonly id: string }>(ids: readonly string[], rows: readonly Row[]): readonly Row[] => {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+};
+
 export async function sharedMedia(
   prisma: PrismaClient,
   params: {
@@ -329,46 +350,35 @@ export async function sharedMedia(
   const scope = params.scope === undefined ? await sharedScope(prisma, params.viewerId, params.targetId) : params.scope;
   if (!scope) return emptyPage(params.limit);
 
-  const baseWhere = {
-    isViewOnce: false,
-    isBlurred: false,
-    message: {
-      conversationId: { in: [...scope.conversationIds] },
-      deletedAt: null,
-      ...scope.historyFloor,
-      ...messageProtectionWhereExclusion(),
-    },
-  };
-
-  const cursorRow = params.cursor
-    ? await prisma.messageAttachment.findFirst({ where: { id: params.cursor }, select: { createdAt: true } })
-    : null;
-
-  const [page, window, hiding] = await Promise.all([
-    prisma.messageAttachment.findMany({
-      where: { ...baseWhere, ...kindWhere(params.kind), ...(cursorRow ? { createdAt: { lt: cursorRow.createdAt } } : {}) },
-      select: SHARED_MEDIA_SELECT,
-      orderBy: { createdAt: 'desc' },
-      take: params.limit,
-    }) as unknown as Promise<SharedMediaRow[]>,
-    prisma.messageAttachment.findMany({
-      where: baseWhere,
-      select: SHARED_MEDIA_COUNT_SELECT,
-      orderBy: { createdAt: 'desc' },
-      take: SHARED_MEDIA_COUNT_SCAN,
-    }) as unknown as Promise<SharedMediaCountRow[]>,
+  const [before, hiding] = await Promise.all([
+    params.cursor ? prisma.messageAttachment.findFirst({ where: { id: params.cursor }, select: { id: true, createdAt: true } }) : null,
     loadPersonalHistoryHidingByConversation(prisma, { userId: params.viewerId, conversationIds: [...scope.conversationIds] }),
+  ]);
+
+  const newest = pieceIds(prisma, scope, { limit: SHARED_MEDIA_COUNT_SCAN });
+  const [pageIds, windowIds] = await Promise.all([
+    // La première page de tous les genres est la tête de la fenêtre.
+    params.kind || before ? pieceIds(prisma, scope, { kind: params.kind, before, limit: params.limit }) : newest.then((ids) => ids.slice(0, params.limit)),
+    newest,
+  ]);
+  const [page, window] = await Promise.all([
+    readByIds(pageIds, (ids) => prisma.messageAttachment.findMany({ where: { id: { in: ids } }, select: SHARED_MEDIA_SELECT }) as unknown as Promise<SharedMediaRow[]>),
+    readByIds(windowIds, (ids) => prisma.messageAttachment.findMany({ where: { id: { in: ids } }, select: SHARED_MEDIA_COUNT_SELECT }) as unknown as Promise<SharedMediaCountRow[]>),
   ]);
 
   const counts = window
     .filter((row) => servable(row, hiding))
     .reduce((acc, row) => ({ ...acc, [sharedMediaKindOf(row.mimeType)]: acc[sharedMediaKindOf(row.mimeType)] + 1 }), emptyCounts());
 
-  const items = await signedForReader(prisma, page.filter((row) => servable(row, hiding)).map(itemOf), scope.readerParticipantIds);
+  const items = await signedForReader(
+    prisma,
+    inOrderOf(pageIds, page).filter((row) => servable(row, hiding)).map(itemOf),
+    scope.readerParticipantIds,
+  );
   return {
     counts,
-    countsCapped: window.length >= SHARED_MEDIA_COUNT_SCAN,
+    countsCapped: windowIds.length >= SHARED_MEDIA_COUNT_SCAN,
     items,
-    pagination: buildCursorPaginationMeta(params.limit, page.length, page.length > 0 ? page[page.length - 1].id : null),
+    pagination: buildCursorPaginationMeta(params.limit, pageIds.length, pageIds.at(-1) ?? null),
   };
 }

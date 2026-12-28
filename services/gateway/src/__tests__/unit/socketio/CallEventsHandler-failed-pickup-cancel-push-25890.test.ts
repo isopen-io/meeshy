@@ -42,6 +42,7 @@ jest.mock('../../../utils/logger', () => ({
 import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 const CALL_ID = '507f1f77bcf86cd799439011';
 const CONV_ID = '507f1f77bcf86cd799439012';
@@ -63,17 +64,20 @@ const makeHandler = (answeredAt: Date | null) => {
   const sendToUser = jest.fn<any>().mockResolvedValue(undefined);
   const handler = new CallEventsHandler(makePrisma(answeredAt));
   handler.setPushNotificationService({ sendToUser } as any);
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn().mockReturnValue({ emit: jest.fn() }),
     in: jest.fn().mockReturnValue({ fetchSockets: jest.fn<any>().mockResolvedValue([]) }),
-  } as any;
+  }) as any;
   return { handler, io, sendToUser };
 };
 
-const end = (h: ReturnType<typeof makeHandler>, reason: string) =>
-  h.handler.broadcastCallEndedForTerminatedCall(h.io, CALL_ID, CONV_ID, {
+/** La push part à côté de l'annonce : on lui laisse le temps de partir avant de dire qu'elle n'est pas partie. */
+const end = async (h: ReturnType<typeof makeHandler>, reason: string) => {
+  await h.handler.broadcastCallEndedForTerminatedCall(h.io, CALL_ID, CONV_ID, {
     callId: CALL_ID, duration: 0, endedBy: 'callee', reason,
   } as any);
+  await new Promise(setImmediate);
+};
 
 describe('call_cancel après un décroché en échec (#25890)', () => {
   it('failed avant réponse : la push part une fois, même si la fin est rejouée', async () => {
@@ -132,6 +136,8 @@ describe('call:end « failed » d\'un appelé en sonnerie seule (#25890, de bout
     h.handler.setupCallEvents(socket as any, h.io, () => 'callee');
     const ack = jest.fn();
     await handlers[CALL_EVENTS.END]({ callId: CALL_ID, reason: 'failed' }, ack);
+    // La push part sans retenir l'accusé (#26465) : on la laisse sortir.
+    await new Promise((resolve) => setImmediate(resolve));
     return { ...h, ack, missedNotice };
   };
 

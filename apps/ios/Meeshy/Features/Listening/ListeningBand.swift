@@ -41,9 +41,14 @@ extension ListeningCenter {
     /// Le câblage de production : le seul endroit qui nomme les singletons.
     static let shared = ListeningCenter(
         viewerId: { AuthManager.shared.currentUser?.id },
-        snapshot: { try await RelationsService.shared.nowPlaying() },
-        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher()
+        snapshot: circleStates.read,
+        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher(),
+        opened: circleStates.opened
     )
+
+    private static let circleStates = CircleStatesCatchUp.shared.source(.nowPlaying, from: { $0.nowPlaying }, unit: {
+        try await RelationsService.shared.nowPlaying()
+    })
 
     /// Dès l'ouverture de l'app : les écoutes servies arrivent à tout moment, pas seulement quand un avatar s'affiche.
     static func start() {
@@ -133,15 +138,30 @@ nonisolated enum ConversationRowListening {
 
 /// L'écoute du pair, dite par la ligne : le libellé de la ligne est posé en bloc, il écrase ce que l'avatar dit de
 /// lui-même — la phrase servie passe donc par la VALEUR de la ligne (#16733). Rien sans source ni sans écoute. Il pose aussi l'indice d'ouverture.
+/// 👀 s'y dit dans la même valeur (#26257), directe ou groupe : deux valeurs posées à la suite se remplaceraient.
 struct ConversationRowListeningSpeech: ViewModifier {
     let userId: String?
+    let conversationId: String
     @Environment(\.avatarListeningSource) private var source
+    @Environment(\.conversationPeekSource) private var peekSource
     @State private var spoken: String?
+    @State private var spokenPeek: String?
+
+    nonisolated static func value(peek: String?, listening: String?) -> String {
+        [peek, listening].compactMap { $0 }.joined(separator: ", ")
+    }
 
     func body(content: Content) -> some View {
         content
             .accessibilityHint(String(localized: "accessibility.opens_conversation", bundle: .main))
-            .accessibilityValue(spoken ?? "")
+            .accessibilityValue(Self.value(peek: spokenPeek, listening: spoken))
+            .task(id: conversationId) {
+                spokenPeek = nil
+                guard let peekSource, !conversationId.isEmpty else { return }
+                for await peek in peekSource.peek(conversationId).values {
+                    spokenPeek = peek?.spoken
+                }
+            }
             .task(id: userId) {
                 spoken = nil
                 guard let source, let userId, !userId.isEmpty else { return }

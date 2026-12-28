@@ -64,6 +64,7 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
     /// vocaux, et laisse la vidéo et le son des scènes gelés en place pour
     /// qu'ils reprennent à la fin du vocal.
     public var playsOverHeldMedia = false
+    private var carriedFraction: Double?
     var interruptionLedger = InterruptionResumeLedger()
     var sessionSignalCancellables = Set<AnyCancellable>()
     /// `AVAudioSession.isOtherAudioPlaying` — injectable pour les témoins.
@@ -272,6 +273,14 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
         }
     }
 
+    /// Joue une autre version de la MÊME voix en reprenant là où elle en était : la part écoutée se garde, les secondes
+    /// n'ont pas de sens d'une langue à l'autre.
+    public func playVariant(urlString: String) {
+        let fraction = progress
+        play(urlString: urlString)
+        carriedFraction = fraction > 0 && fraction < 1 ? fraction : nil
+    }
+
     // MARK: - Play from local file
     public func playLocal(url: URL) {
         if let guardClosure = playbackPermissionGuard, !guardClosure() { return }
@@ -359,6 +368,7 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
         timer?.invalidate()
         timer = nil
         if isPlaying { isPlaying = false }
+        carriedFraction = nil
         if progress != 0 { progress = 0 }
         if currentTime != 0 { currentTime = 0 }
         // B2 fix — clear the listen analytics window so a fresh `play()` of a
@@ -593,6 +603,13 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
     /// que la reprise absente qu'on corrige.
     private func applyResumePositionIfAvailable() {
         guard let attId = attachmentId, let player else { return }
+        if let fraction = carriedFraction {
+            carriedFraction = nil
+            player.currentTime = fraction * duration
+            currentTime = player.currentTime
+            progress = fraction
+            return
+        }
         guard let saved = MediaResumeResolver.resumePosition(
             localPositionSeconds: AudioPlaybackPositionStore.shared.position(for: attId),
             servedConsumption: MediaResumeResolver.heldConsumption(servedConsumption, matching: attId),

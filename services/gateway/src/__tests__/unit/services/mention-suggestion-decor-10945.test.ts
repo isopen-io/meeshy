@@ -1,6 +1,6 @@
 /**
  * #10945 — une SUGGESTION DE MENTION porte le contour équipé de la personne :
- * lu dans `USER_SELECT` (la même jointure que le nom et l'avatar), résolu en
+ * lu dans `USER_SELECT` (la même lecture que le nom et l'avatar), résolu en
  * `profileDecor` par `suggestion()`, le site unique qui compose une
  * suggestion. Jamais la colonne brute.
  *
@@ -13,6 +13,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 import { MentionSuggestionFinder } from '../../../services/mentions/mentionSuggestions';
+import { seatsOf } from '../../helpers/mention-members';
 
 const RING = { pack: 'contours-essentiels', item: 'filet', origin: 'builtin', contract: null };
 const ME = '507f1f77bcf86cd799439099';
@@ -20,16 +21,18 @@ const member = (id: string, equippedAvatarRing: string | null) => ({
   user: { id, username: id, firstName: null, lastName: null, displayName: id, avatar: null, equippedAvatarRing },
 });
 
+const MEMBERS = [member('ana', 'contours-essentiels/filet'), member('bob', null)];
+
 const prisma = () => ({
   conversation: { findUnique: jest.fn<any>(async () => ({ id: 'c1', type: 'group' })) },
   participant: {
     findFirst: jest.fn<any>(async () => ({ id: 'p-me' })),
-    findMany: jest.fn<any>(async () => [member('ana', 'contours-essentiels/filet'), member('bob', null)]),
+    findMany: jest.fn<any>(async () => seatsOf(MEMBERS)),
   },
   conversationMessageStats: { findUnique: jest.fn<any>(async () => null) },
   friendRequest: { findMany: jest.fn<any>(async () => []) },
   userRelation: { findMany: jest.fn<any>(async () => []) },
-  user: { findMany: jest.fn<any>(async () => []) },
+  user: { findMany: jest.fn<any>(async () => MEMBERS.map(({ user }) => user)) },
   userPreferences: { findMany: jest.fn<any>(async () => []) },
   userPreference: { findMany: jest.fn<any>(async () => []) },
 }) as any;
@@ -51,8 +54,8 @@ describe('#10945 — suggestions de mention : le contour de la personne', () => 
     // explosé sur `undefined`. Un index d'appel est une affirmation sur l'ORDRE
     // des lectures d'un service — la chose qu'un lot d'en face change le plus
     // volontiers.
-    const rosterRead = db.participant.findMany.mock.calls.find((c: any) => c[0]?.include?.user?.select);
+    const rosterRead = db.user.findMany.mock.calls.find((c: any) => c[0]?.where?.id?.in?.includes('ana'));
     expect(rosterRead).toBeDefined();
-    expect(rosterRead![0].include.user.select).toMatchObject({ equippedAvatarRing: true });
+    expect(rosterRead![0].select).toMatchObject({ equippedAvatarRing: true });
   });
 });

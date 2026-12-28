@@ -56,6 +56,7 @@ const fr = {
   'callControls.banner.stow': 'Ranger l’appel',
   'callControls.banner.handleHint': 'Glissez vers le bas pour décrocher en plein écran, vers le haut pour ranger l’appel',
   'callControls.banner.filter': 'Filtre',
+  'callControls.banner.fullScreen': 'Plein écran',
   'callControls.error.invite': 'Impossible d’inviter {name}',
   'callControls.error.mute': 'Impossible de couper le micro de {name}',
   'callControls.error.remove': 'Impossible de retirer {name}',
@@ -70,7 +71,6 @@ const fr = {
   'callControls.error.gone': '{name} n’est plus dans l’appel',
   'callControls.record.title': 'Enregistrer l’appel',
   'callControls.record.consent': 'Tout le monde doit accepter. L’enregistrement s’arrête si quelqu’un rejoint.',
-  'callControls.record.sealed': 'Pas d’enregistrement : chiffrement de bout en bout actif ou non vérifié',
   'callControls.record.audio': 'Audio',
   'callControls.record.video': 'Vidéo',
   'callControls.capture': 'Capture',
@@ -130,6 +130,10 @@ const fr = {
   'callControls.layers.genre.face': 'Visage',
   'callControls.layers.genre.landscape': 'Paysage',
   'callControls.layers.genre.voice': 'Voix',
+  'callControls.more.short': 'Plus',
+  'callControls.mic.short': 'Micro',
+  'callControls.output.short': 'Sortie',
+  'callControls.hangup.short': 'Raccrocher',
 } as const;
 
 export default fr;

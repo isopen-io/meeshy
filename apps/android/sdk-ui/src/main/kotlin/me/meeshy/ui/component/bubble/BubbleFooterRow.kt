@@ -19,20 +19,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.HourglassEmpty
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import me.meeshy.sdk.translation.TranslationAction
+import me.meeshy.ui.component.kit.TranslationActionMark
+import me.meeshy.ui.component.kit.translationTakesOwnLine
 import me.meeshy.ui.theme.MeeshyMessageStateColors
 import me.meeshy.ui.component.protection.FlameEyeGlyph
 import androidx.compose.ui.draw.alpha
@@ -52,8 +47,6 @@ import me.meeshy.ui.R
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.rememberConversationHere
 import me.meeshy.ui.component.rememberPresence
-import me.meeshy.ui.format.bubbleClockLabel
-import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.motion.bounceOnTap
 import me.meeshy.ui.motion.meeshySpec
@@ -80,7 +73,7 @@ import me.meeshy.ui.theme.hexColor
 internal fun BubbleFooterRow(
     content: BubbleContent,
     onColor: Color,
-    onFlagTap: ((String) -> Unit)? = null,
+    onShowLanguage: ((String?) -> Unit)? = null,
     onTranslate: (() -> Unit)? = null,
     onSenderTap: (() -> Unit)? = null,
     onShowReadStatus: (() -> Unit)? = null,
@@ -88,13 +81,18 @@ internal fun BubbleFooterRow(
 ) {
     val metaColor = if (content.isOutgoing) onColor.copy(alpha = 0.7f) else MeeshyTheme.tokens.textMuted
     val identityName = content.senderName?.takeIf { content.showSenderName && !content.isOutgoing }
-    if (identityName != null) {
+    if (onShowLanguage != null && content.translation != TranslationAction.None && translationTakesOwnLine()) {
+        Column(modifier) {
+            BubbleFooterMark(content, onColor, metaColor, onShowLanguage, onTranslate)
+            BubbleFooterRow(content, onColor, onSenderTap = onSenderTap, onShowReadStatus = onShowReadStatus)
+        }
+    } else if (identityName != null) {
         BubbleIdentityFooter(
             content = content,
             name = identityName,
             onColor = onColor,
             metaColor = metaColor,
-            onFlagTap = onFlagTap,
+            onShowLanguage = onShowLanguage,
             onTranslate = onTranslate,
             onSenderTap = onSenderTap,
             onShowReadStatus = onShowReadStatus,
@@ -102,7 +100,7 @@ internal fun BubbleFooterRow(
         )
     } else {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
-            BubbleMetaLeading(content, onColor, metaColor, onFlagTap, onTranslate)
+            BubbleMetaLeading(content, onColor, metaColor, onShowLanguage, onTranslate)
             Spacer(Modifier.weight(1f).widthIn(min = MeeshySpacing.xs))
             BubbleMetaTrailing(content, metaColor, onFill = content.isOutgoing, onShowReadStatus = onShowReadStatus)
         }
@@ -115,7 +113,7 @@ private fun BubbleIdentityFooter(
     name: String,
     onColor: Color,
     metaColor: Color,
-    onFlagTap: ((String) -> Unit)?,
+    onShowLanguage: ((String?) -> Unit)?,
     onTranslate: (() -> Unit)?,
     onSenderTap: (() -> Unit)?,
     onShowReadStatus: (() -> Unit)?,
@@ -169,7 +167,7 @@ private fun BubbleIdentityFooter(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false).padding(end = MeeshySpacing.xs),
                     )
-                    BubbleMetaLeading(content, onColor, metaColor, onFlagTap, onTranslate)
+                    BubbleMetaLeading(content, onColor, metaColor, onShowLanguage, onTranslate)
                 }
                 Spacer(Modifier.width(MeeshySpacing.xs))
                 BubbleMetaTrailing(content, metaColor, onFill = content.isOutgoing, onShowReadStatus = onShowReadStatus)
@@ -192,7 +190,7 @@ private fun BubbleMetaLeading(
     content: BubbleContent,
     onColor: Color,
     metaColor: Color,
-    onFlagTap: ((String) -> Unit)?,
+    onShowLanguage: ((String?) -> Unit)?,
     onTranslate: (() -> Unit)?,
 ) {
     Row(
@@ -218,51 +216,22 @@ private fun BubbleMetaLeading(
                 modifier = Modifier.size(12.dp),
             )
         }
-        val chips = if (content.isDeleted) emptyList() else BubbleVoiceStackFooter.chips(content)
-        // iOS `metaLeading` : le bouton traduire vient TOUJOURS en premier (position stable) et ne vit que là où
-        // AUCUN drapeau ne dit déjà la traduction ; les drapeaux suivent à sa droite.
-        if (chips.isEmpty() && !content.isDeleted && onTranslate != null && offersTranslation(content)) {
-            TranslateButton(onTranslate)
-        }
-        if (chips.isNotEmpty()) {
-            chips.forEach { chip -> CompactFlagChip(chip, onColor, onFlagTap, isWaiting = chip.code in content.translatingCodes) }
-        } else if (content.isTranslated && onTranslate == null) {
-            Icon(
-                imageVector = Icons.Filled.Translate,
-                contentDescription = stringResource(R.string.bubble_translated),
-                tint = MeeshyPalette.Indigo400,
-                modifier = Modifier.size(12.dp),
-            )
+        if (onShowLanguage != null) {
+            BubbleFooterMark(content, onColor, metaColor, onShowLanguage, onTranslate)
         }
     }
 }
 
-private fun offersTranslation(content: BubbleContent): Boolean = BubbleFooterBuilder.build(content).showsTranslate
-
-/** Le bouton traduire du pied : ouvre l'explorateur des langues, haptique léger, cible de 22 dp. */
 @Composable
-private fun TranslateButton(onTranslate: () -> Unit) {
-    val haptics = rememberMeeshyHaptics()
-    val label = stringResource(R.string.bubble_footer_translation_request)
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .bounceOnTap()
-            .sizeIn(minWidth = 22.dp, minHeight = 22.dp)
-            .clip(RoundedCornerShape(MeeshySpacing.xs))
-            .clickable(onClickLabel = label) {
-                haptics.light()
-                onTranslate()
-            }
-            .semantics { role = Role.Button; contentDescription = label },
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Translate,
-            contentDescription = null,
-            tint = MeeshyPalette.Indigo400,
-            modifier = Modifier.size(12.dp),
-        )
-    }
+private fun BubbleFooterMark(content: BubbleContent, onColor: Color, metaColor: Color, onShowLanguage: (String?) -> Unit, onTranslate: (() -> Unit)?) {
+    TranslationActionMark(
+        action = content.translation,
+        onToggle = onShowLanguage,
+        tint = metaColor,
+        statusInk = onColor.takeIf { content.isOutgoing },
+        onExplore = onTranslate,
+        listens = content.listensToTranslation,
+    )
 }
 
 /**
@@ -275,7 +244,6 @@ internal fun CompactFlagChip(
     chip: LanguageChip,
     onColor: Color,
     onFlagTap: ((String) -> Unit)?,
-    isWaiting: Boolean = false,
 ) {
     val accent = chip.info?.colorHex?.let { hexColor(it, onColor) } ?: onColor
     val label = chip.info?.name ?: chip.code
@@ -303,19 +271,11 @@ internal fun CompactFlagChip(
             }
             .semantics(mergeDescendants = true) { contentDescription = label },
     ) {
-        if (isWaiting) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(12.dp),
-                strokeWidth = 1.5.dp,
-                color = accent,
-            )
-        } else {
-            Text(
-                text = chip.info?.flag ?: chip.code.uppercase(),
-                fontSize = MeeshyFontSize.small,
-                modifier = Modifier.alpha(if (chip.isTranslatable) 0.45f else 1f),
-            )
-        }
+        Text(
+            text = chip.info?.flag ?: chip.code.uppercase(),
+            fontSize = MeeshyFontSize.small,
+            modifier = Modifier.alpha(if (chip.isTranslatable) 0.45f else 1f),
+        )
         Box(
             modifier = Modifier
                 .width(barWidth)

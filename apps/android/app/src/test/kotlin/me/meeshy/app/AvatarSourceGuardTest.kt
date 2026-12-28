@@ -5,7 +5,8 @@ import java.io.File
 import org.junit.Test
 
 // #12569 : la loi « UN cercle d'avatar = UN visage » se garde sur la SOURCE.
-//  (1) tout `MeeshyAvatar(` passe `imageUrl` (la photo servie atteint le cercle), sauf les
+//  (1) tout `MeeshyAvatar(` passe `imageUrl` (la photo servie atteint le cercle)
+//      (ou `localPhotoUri`, la photo du carnet de l'appareil), sauf les
 //      exemptions NOMMÉES ci-dessous, chacune avec sa raison — et jamais un `imageUrl = null` écrit
 //      en dur, qui satisferait la lettre de la règle sans jamais montrer de photo ;
 //  (2) aucun `AsyncImage(` n'est posé en couche à côté d'un `MeeshyAvatar(` : c'est ainsi que photo
@@ -53,7 +54,7 @@ class AvatarSourceGuardTest {
             val text = file.readText()
             Regex("""(?<![\w.])MeeshyAvatar\(""").findAll(text).forEach { m ->
                 val call = callText(text, m.range.last)
-                val passesNoPhoto = "imageUrl" !in call || Regex("""imageUrl\s*=\s*null\b""").containsMatchIn(call)
+                val passesNoPhoto = ("imageUrl" !in call && "localPhotoUri" !in call) || Regex("""imageUrl\s*=\s*null\b""").containsMatchIn(call)
                 if (passesNoPhoto) offenders += "${file.name}:${text.substring(0, m.range.first).count { it == '\n' } + 1}"
             }
         }

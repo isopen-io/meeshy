@@ -50,6 +50,7 @@ import me.meeshy.sdk.story.InMemoryStoryComposerDraftStore
 import me.meeshy.sdk.story.StoryComposerDraftStore
 import me.meeshy.sdk.story.StoryDraftConfirmation
 import me.meeshy.sdk.story.StoryRepository
+import me.meeshy.sdk.translation.TranslationDisplaySettings
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -63,7 +64,10 @@ class StoryComposerViewModelTest {
     fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        TranslationDisplaySettings.adoptInterfaceLanguage(null)
+        Dispatchers.resetMain()
+    }
 
     private val repo: StoryRepository = mockk(relaxed = true)
     private val session: SessionRepository = mockk(relaxed = true)
@@ -180,7 +184,8 @@ class StoryComposerViewModelTest {
     }
 
     @Test
-    fun `publish resolves the original language from the session user`() = runTest {
+    fun `publish declares the interface language, whatever the profile speaks`() = runTest {
+        TranslationDisplaySettings.adoptInterfaceLanguage("de")
         val vm = viewModel(MeeshyUser(id = "me", username = "me", systemLanguage = "es"))
         vm.onTextChange("hola")
         val request = slot<CreateStoryRequest>()
@@ -188,7 +193,7 @@ class StoryComposerViewModelTest {
 
         vm.publish()
 
-        assertThat(request.captured.originalLanguage).isEqualTo("es")
+        assertThat(request.captured.originalLanguage).isEqualTo("de")
     }
 
     @Test

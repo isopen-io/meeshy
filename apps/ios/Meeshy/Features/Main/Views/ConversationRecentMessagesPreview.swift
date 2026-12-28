@@ -38,7 +38,8 @@ enum ConversationPreviewRenderer {
     }
 
     /// Une rangée dans sa suite — le groupement du fil (`MessageDayGrouping`) :
-    /// un même auteur, le même jour, une seule identité.
+    /// un même auteur, le même jour, sans silence de trois minutes entre deux
+    /// messages voisins, une seule identité.
     struct RowLayout: Equatable {
         let messageId: String
         let isMe: Bool
@@ -687,6 +688,8 @@ private struct NotificationEnvelopeMessageList: View {
 
     var body: some View {
         switch LentilleReadingModeContext.listEnvelopeFace(for: conversation) {
+        case .summary where LivingSummaryAssembly.hasNothingToSummarize(state.messages):
+            messages(of: conversation, state: state, mode: .script)
         case .summary:
             summary(of: conversation, state: state)
         case .messages(let mode):

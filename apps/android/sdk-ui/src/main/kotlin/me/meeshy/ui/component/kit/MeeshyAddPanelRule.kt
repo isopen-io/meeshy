@@ -45,6 +45,23 @@ public object MeeshyAddPanelRule {
     @Suppress("UNUSED_PARAMETER")
     public fun showsVerb(presentation: MeeshyAddPanelPresentation, hasVerb: Boolean): Boolean = hasVerb
 
+    /** Les rangées de contenu qui restent sous le champ de recherche quand il commence à s'ouvrir (#26246). */
+    public const val ROWS_UNDER_SEARCH_DP: Float = 3f * 56f
+
+    /**
+     * La part ouverte du champ de recherche : rien à la hauteur d'ouverture du panneau, tout quand il a grandi de la hauteur
+     * du champ. [hasText] : un texte écrit agit sur la liste, le champ reste donc entier à toute hauteur.
+     */
+    public fun searchReveal(panelHeight: Float, restingHeight: Float, bandHeight: Float, searchHeight: Float, hasText: Boolean): Float {
+        if (hasText) return 1f
+        val grown = panelHeight - maxOf(restingHeight, bandHeight + ROWS_UNDER_SEARCH_DP)
+        if (searchHeight <= 0f) return if (grown > 0f) 1f else 0f
+        return (grown / searchHeight).coerceIn(0f, 1f)
+    }
+
+    /** Le champ se touche et se lit une fois ouvert, et toujours tant qu'il tient la frappe. */
+    public fun searchIsReachable(share: Float, isFocused: Boolean): Boolean = isFocused || share > 0.99f
+
     /** Seuls les ONGLETS font glisser leur pastille d'une puce à l'autre ; les filtres basculent sur place. */
     public fun selectionGlides(row: MeeshyAddPanelRow): Boolean = row == MeeshyAddPanelRow.Tabs
 

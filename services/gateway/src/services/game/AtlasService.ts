@@ -26,6 +26,7 @@
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { applyAtlasEvent, atlasLanguage, type AtlasState } from '@meeshy/shared/utils/game/atlas';
+import { serverReadsMode } from '../conversations/directPair';
 import { dayKeyOf } from './gameClock';
 
 export const ATLAS_RECEIVER_CAP = 12;
@@ -47,14 +48,19 @@ function isP2002(err: unknown): boolean {
 export class AtlasService {
   constructor(private readonly prisma: PrismaClient) {}
 
-  /** La conversation est-elle chiffrée de bout en bout ? Illisible ⇒ oui (fail-closed). */
+  /**
+   * La conversation est-elle chiffrée de bout en bout ? Illisible ⇒ oui (fail-closed).
+   * C'est le MODE qui le dit : toute conversation porte une date de chiffrement
+   * depuis qu'elle naît chiffrée au repos, que le serveur lit.
+   */
   async conversationIsEncrypted(conversationId: string): Promise<boolean> {
     try {
       const row = await this.prisma.conversation.findUnique({
         where: { id: conversationId },
-        select: { encryptionEnabledAt: true },
+        select: { encryptionMode: true, encryptionEnabledAt: true },
       });
-      return row?.encryptionEnabledAt != null;
+      if (!row) return false;
+      return row.encryptionMode ? !serverReadsMode(row.encryptionMode) : row.encryptionEnabledAt != null;
     } catch {
       return true;
     }
@@ -117,32 +123,42 @@ export class AtlasService {
 
   /**
    * Un message committé : l'expéditeur a ENVOYÉ cette langue, ses destinataires
-   * l'ont REÇUE. Rien dans une conversation chiffrée.
+   * l'ont REÇUE. Rien dans une conversation chiffrée ; `readable` dit que
+   * l'appelant vient de le vérifier. Les tampons se lisent en une fois : un
+   * groupe déjà tamponné n'écrit rien et ne coûte qu'une lecture.
    */
   async recordMessage(params: {
     readonly senderUserId: string;
     readonly conversationId: string;
     readonly originalLanguage: string;
     readonly now?: Date;
+    readonly readable?: true;
   }): Promise<readonly string[]> {
-    if (atlasLanguage(params.originalLanguage) === null) return [];
-    if (await this.conversationIsEncrypted(params.conversationId)) return [];
-    const stamped: string[] = [];
-    const push = (language: string | null) => {
-      if (language !== null) stamped.push(language);
-    };
-    const common = { language: params.originalLanguage, ...(params.now ? { now: params.now } : {}) };
-
-    push(await this.record({ ...common, userId: params.senderUserId, kind: 'sent' }));
-
+    const language = atlasLanguage(params.originalLanguage);
+    if (language === null) return [];
+    if (!params.readable && (await this.conversationIsEncrypted(params.conversationId))) return [];
     const members = await this.prisma.participant.findMany({
       where: { conversationId: params.conversationId, isActive: true },
       select: { userId: true },
       take: ATLAS_RECEIVER_CAP + 2,
     });
     const receivers = [...new Set(members.map((m) => m.userId).filter((id): id is string => typeof id === 'string' && id !== params.senderUserId))];
-    if (receivers.length > ATLAS_RECEIVER_CAP) return stamped;
-    for (const receiverId of receivers) push(await this.record({ ...common, userId: receiverId, kind: 'received' }));
+    const people = [params.senderUserId, ...(receivers.length > ATLAS_RECEIVER_CAP ? [] : receivers)];
+    const rows = await this.prisma.atlasStamp.findMany({
+      where: { language, userId: { in: people } },
+      select: { userId: true, sentAt: true, receivedAt: true },
+      take: people.length,
+    });
+    const known = new Map(rows.map((row) => [row.userId, row]));
+
+    const stamped: string[] = [];
+    for (const userId of people) {
+      const kind = userId === params.senderUserId ? 'sent' : 'received';
+      const already = kind === 'sent' ? known.get(userId)?.sentAt : known.get(userId)?.receivedAt;
+      if (already != null) continue;
+      const completed = await this.record({ userId, kind, language, ...(params.now ? { now: params.now } : {}) });
+      if (completed !== null) stamped.push(completed);
+    }
     return stamped;
   }
 

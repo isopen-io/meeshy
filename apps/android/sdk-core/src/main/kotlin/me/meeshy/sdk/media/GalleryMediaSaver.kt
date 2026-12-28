@@ -23,11 +23,6 @@ import me.meeshy.sdk.model.MediaSaveLedger
 import me.meeshy.sdk.model.MediaSaveOutcome
 import me.meeshy.sdk.model.MediaStoreWrite
 
-/** Copie dans [target] le média de [url] s'il est déjà dans un cache local ; `false` : il n'y est pas, rien n'est écrit. */
-public fun interface CachedMediaSource {
-    public fun copyInto(url: String, mimeHint: String?, target: File): Boolean
-}
-
 /**
  * Écrit un média distant dans la galerie (album « Meeshy ») — UNE fois (#14642).
  *
@@ -56,12 +51,25 @@ public class GalleryMediaSaver(
         url: String,
         mimeHint: String? = null,
         request: GallerySaveRequest = GallerySaveRequest.IF_ABSENT,
+    ): GallerySaveReport = saveOnce(GallerySaveTargetResolver.resolve(url = url, mimeHint = mimeHint), request) { fetch(url, mimeHint, it) }
+
+    /** Comme [saveRemoteReport], pour un fichier que l'hôte tient déjà ([name] : son nom d'origine). [file] reste à son hôte, intact. */
+    public suspend fun saveFileReport(
+        file: File,
+        name: String,
+        mimeHint: String? = null,
+        request: GallerySaveRequest = GallerySaveRequest.IF_ABSENT,
+    ): GallerySaveReport = saveOnce(GallerySaveTargetResolver.resolve(url = name, mimeHint = mimeHint), request) { file.copyTo(it, overwrite = true) }
+
+    private suspend fun saveOnce(
+        target: GallerySaveTarget,
+        request: GallerySaveRequest,
+        fill: (staging: File) -> Unit,
     ): GallerySaveReport = withContext(io) {
         if (!isSupported) return@withContext GallerySaveReport(MediaSaveOutcome.FAILED)
-        val target = GallerySaveTargetResolver.resolve(url = url, mimeHint = mimeHint)
         val staging = File(File(appContext.cacheDir, STAGING_DIR).apply { mkdirs() }, UUID.randomUUID().toString())
         try {
-            fetch(url, mimeHint, staging)
+            fill(staging)
             val fingerprint = staging.inputStream().use(MediaFingerprint::of)
             val named = GallerySaveTargetResolver.byContent(target, fingerprint)
             val copy = request == GallerySaveRequest.COPY
@@ -79,7 +87,7 @@ public class GalleryMediaSaver(
 
     private fun fetch(url: String, mimeHint: String?, into: File) {
         val cached = try {
-            cachedSource?.copyInto(url, mimeHint, into) == true
+            LocalMediaCaches.source?.copyInto(url, mimeHint, into) == true
         } catch (_: Exception) {
             false
         }
@@ -151,13 +159,6 @@ public class GalleryMediaSaver(
     }
 
     public companion object {
-        /**
-         * Le cache du processus (Coil pour les images, Media3 pour les vidéos), lu AVANT le réseau : installé au
-         * démarrage par l'app, qui seule connaît ces caches. `null` : tout vient du réseau.
-         */
-        @Volatile
-        public var cachedSource: CachedMediaSource? = null
-
         public val isSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 
         private const val STAGING_DIR = "gallery-save"

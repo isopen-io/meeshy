@@ -39,8 +39,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -48,6 +50,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
@@ -59,12 +62,14 @@ import me.meeshy.sdk.model.call.CallButtonGlassRule
 import me.meeshy.sdk.model.call.CallButtonGlassSurface
 import me.meeshy.sdk.model.call.CallButtonGlassTreatment
 import me.meeshy.sdk.model.call.CallButtonRole
+import me.meeshy.sdk.model.call.CallCaptionFit
 import me.meeshy.sdk.model.call.CallChromeInteraction
 import me.meeshy.sdk.model.call.CallPillMotion
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
+import kotlin.math.roundToInt
 
 /** The visual state of a pill button: active = solid white disc and dark glyph, End = red, auto-pause = amber glyph. */
 internal enum class CallPillKind { Normal, Active, Destructive, Warning }
@@ -213,9 +218,38 @@ internal fun CallPillButton(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = MeeshySpacing.xs).clearAndSetSemantics { },
+                    modifier = Modifier
+                        .padding(top = MeeshySpacing.xs)
+                        .clearAndSetSemantics { testTag = "$CALL_CAPTION_TAG:$caption" }
+                        .callCaptionFit(),
                 )
             }
+        }
+    }
+}
+
+/** A caption is drawn for the eye only: the button's label already says it to TalkBack. The tag lets a test see it. */
+internal const val CALL_CAPTION_TAG = "callCaption"
+
+/**
+ * #24248 — a caption wider than its cell shrinks into it ([CallCaptionFit]), never under 0.7, then is cut on its ONE line
+ * (iOS `lineLimit(1)` + `minimumScaleFactor(0.7)`): a second line would outgrow the captioned pill the rails stop above.
+ */
+private fun Modifier.callCaptionFit(): Modifier = layout { measurable, constraints ->
+    val scale = if (constraints.hasBoundedWidth) {
+        val natural = measurable.maxIntrinsicWidth(constraints.maxHeight)
+        CallCaptionFit.scale(natural.toFloat(), constraints.maxWidth.toFloat())
+    } else {
+        1f
+    }
+    val available = if (constraints.hasBoundedWidth) (constraints.maxWidth / scale).toInt() else constraints.maxWidth
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = available))
+    val width = (placeable.width * scale).roundToInt().coerceIn(constraints.minWidth, constraints.maxWidth)
+    layout(width, (placeable.height * scale).roundToInt()) {
+        placeable.placeWithLayer(0, 0) {
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(0f, 0f)
         }
     }
 }

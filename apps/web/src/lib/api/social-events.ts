@@ -4,6 +4,7 @@ import type { OpenOrigin, ViewProvenance } from '@meeshy/shared/types/content-re
 
 import type { ApiResult, Credential, HttpRequest, HttpTransport } from './http';
 import { visitorContextOf, type SocialEventsContext } from './social-events-context';
+import { LOT_BYTES, cutLot, roomAfter, type LotCompanion } from './social-events-lot';
 import type { ImpressionVisibility, ListingContext, EventTargetRef } from './social-events-v2-types';
 
 /**
@@ -12,15 +13,18 @@ import type { ImpressionVisibility, ListingContext, EventTargetRef } from './soc
  * ingère (`services/gateway/src/routes/social/events.ts`).
  *
  * Avant lui, le seul événement que `apps/web` émettait était la vue d'une
- * story (`markStoryViewed`) : le fil, le détail, les profils, les hashtags,
+ * story : le fil, le détail, les profils, les hashtags,
  * les favoris et les réels laissaient aimer sans rien compter, d'où les
  * publications « 3 j'aime, 0 impression, 0 vue » servies au porteur.
  *
- * - Un COMPTE groupe ses événements : un lot part au plus toutes les
- *   `flushDelayMs` (la porte plafonne un compte à 30 lots par minute), coupé à
- *   {@link SOCIAL_EVENTS_SEND_CAP}, sous le plafond de la porte
- *   ({@link SOCIAL_EVENTS_BATCH_CAP}) au-delà duquel le lot ENTIER serait
- *   refusé, et sous les 64 Kio d'un envoi `keepalive`.
+ * - Un COMPTE groupe ses événements : un lot part à l'échéance la plus
+ *   proche de ce qu'il porte ({@link flushDelayOf} ; la porte plafonne un
+ *   compte à 30 lots par minute), coupé à {@link SOCIAL_EVENTS_SEND_CAP}, sous
+ *   le plafond de la porte ({@link SOCIAL_EVENTS_BATCH_CAP}) au-delà duquel le
+ *   lot ENTIER serait refusé, et sous les 64 Kio d'un envoi `keepalive`.
+ * - UN SEUL LOT (#26654) : dès que la passerelle a annoncé qu'elle lit
+ *   événement par événement, les découpages décrits ci-dessous n'ont plus
+ *   d'objet, et le lot emporte aussi le catalogue v2 (`social-events-lot.ts`).
  * - Un échec transitoire (hors ligne, 408, 429, 5xx) GARDE le lot en file :
  *   il repart au flush suivant. Un refus définitif (400, 403, 413) le jette —
  *   le rejouer bloquerait la file à jamais pour un défaut que rien ne répare.
@@ -161,6 +165,20 @@ export function normalizeSocialEvent(event: SocialEvent): SocialEvent {
   return event;
 }
 
+/**
+ * COMBIEN DE TEMPS UN ÉVÉNEMENT ATTEND SON LOT (#26654) — une vue prévient l'auteur et marque lues les notifications du
+ * contenu : celle d'une story part dans la seconde, celle d'un contenu ouvert en quelques secondes. Ce qui ne fait que
+ * compter attend la fenêtre. Le lot part à l'échéance la plus proche, avec tout ce qui l'attend.
+ */
+const STORY_VIEW_DELAY_MS = 1_000;
+const VIEW_DELAY_MS = 4_000;
+const COUNTING_DELAY_MS = 10_000;
+
+export function flushDelayOf(event: SocialEvent): number {
+  if (event.type !== 'view' || event.durationMs !== undefined) return COUNTING_DELAY_MS;
+  return event.surface === 'story' ? STORY_VIEW_DELAY_MS : VIEW_DELAY_MS;
+}
+
 export type EnvelopeStamp = () => { readonly eventId: string; readonly occurredAt: string };
 
 export function createSocialEventsEmitter(deps: {
@@ -168,20 +186,25 @@ export function createSocialEventsEmitter(deps: {
   readonly schedule: (run: () => void, delayMs: number) => void;
   readonly flushDelayMs?: number;
   readonly stamp?: EnvelopeStamp;
+  readonly now?: () => number;
 }): SocialEventsEmitter {
-  const flushDelayMs = deps.flushDelayMs ?? 4000;
+  const delayOf = (event: SocialEvent): number => deps.flushDelayMs ?? flushDelayOf(event);
+  const now = deps.now ?? Date.now;
   let queue: readonly SocialEvent[] = [];
-  let scheduled = false;
+  let due: number | null = null;
   let flushing = false;
   let inFlight = 0;
 
-  function arm(): void {
-    if (scheduled || queue.length === 0) return;
-    scheduled = true;
+  function arm(events: readonly SocialEvent[]): void {
+    if (events.length === 0) return;
+    const delayMs = Math.min(...events.map(delayOf));
+    const at = now() + delayMs;
+    if (due !== null && due <= at) return;
+    due = at;
     deps.schedule(() => {
-      scheduled = false;
+      if (due !== at) return;
       void flush();
-    }, flushDelayMs);
+    }, delayMs);
   }
 
   const bounded = (events: readonly SocialEvent[]): readonly SocialEvent[] =>
@@ -190,20 +213,21 @@ export function createSocialEventsEmitter(deps: {
   function record(event: SocialEvent): void {
     const stamped = deps.stamp === undefined || event.eventId !== undefined ? event : { ...event, ...deps.stamp() };
     queue = bounded([...queue, normalizeSocialEvent(stamped)]);
-    arm();
+    arm([stamped]);
   }
 
   function restore(events: readonly SocialEvent[]): void {
     queue = bounded([...events.map(normalizeSocialEvent), ...queue]);
-    arm();
+    arm(events);
   }
 
   async function flush(): Promise<void> {
     if (flushing) return;
     flushing = true;
+    due = null;
     try {
       while (queue.length > 0) {
-        const batch = queue.slice(0, SOCIAL_EVENTS_SEND_CAP);
+        const batch = cutLot(queue, { events: SOCIAL_EVENTS_SEND_CAP, bytes: LOT_BYTES });
         inFlight = batch.length;
         const outcome = await deps.send(batch).catch((): SendOutcome => 'retry');
         inFlight = 0;
@@ -241,6 +265,10 @@ export type SocialEventsTransportDeps = {
   readonly timeoutMs?: number;
   /** Le contexte de lot (#10500), relu à CHAQUE requête — son `sentAt` en dépend. */
   readonly context?: () => SocialEventsContext;
+  /** Le catalogue v2, qui voyage dans le même lot dès que la passerelle le permet (#26654). */
+  readonly companion?: LotCompanion;
+  /** Ce que la passerelle vient d'écrire. */
+  readonly onSent?: (events: readonly SocialEvent[]) => void;
 };
 
 function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
@@ -268,14 +296,15 @@ export function eventsBody<E>(
   return { events, context: visitor ? visitorContextOf(full) : full };
 }
 
-function postEvents(
-  deps: SocialEventsTransportDeps,
-  events: readonly SocialEvent[],
-  identity: CallIdentity,
-): Promise<SendVerdict> {
+type PostAnswer = { readonly verdict: SendVerdict; readonly refused: boolean };
+
+/** Un appel sans réponse dans le délai : le lot est gardé. */
+const UNANSWERED: PostAnswer = { verdict: 'retry', refused: false };
+
+function postEvents(deps: SocialEventsTransportDeps, events: readonly unknown[], identity: CallIdentity): Promise<PostAnswer> {
   return withTimeout(
     deps.transport
-      .request<{ readonly recorded: number; readonly rejected: number }>({
+      .request<unknown>({
         method: 'POST',
         path: socialEndpoints.events,
         body: eventsBody(events, deps.context, identity.visitor === true),
@@ -284,11 +313,18 @@ function postEvents(
         ...('credential' in identity ? { credential: identity.credential } : {}),
         ...(identity.headers === undefined ? {} : { headers: identity.headers }),
       })
-      .then(verdictOf),
+      .then((result) => {
+        if (result.ok) deps.companion?.answered(result.data);
+        return { verdict: verdictOf(result), refused: !result.ok && result.status === 400 };
+      }),
     deps.timeoutMs ?? 20_000,
-    'retry',
+    UNANSWERED,
   );
 }
+
+const sentAmong = (deps: SocialEventsTransportDeps, verdict: SendVerdict, events: readonly SocialEvent[]): void => {
+  if (verdict === 'sent') deps.onSent?.(events);
+};
 
 /**
  * Des PARTS d'un même lot, chacune dans sa requête. Seule la part en PANNE
@@ -301,16 +337,46 @@ async function sendParts(
   identity: CallIdentity,
 ): Promise<SendOutcome> {
   const filled = parts.filter((part) => part.length > 0);
-  const verdicts = await Promise.all(filled.map((part) => postEvents(deps, part, identity)));
-  return { retain: filled.filter((_, index) => verdicts[index] === 'retry').flat() };
+  const answers = await Promise.all(filled.map((part) => postEvents(deps, part, identity)));
+  answers.forEach(({ verdict }, index) => sentAmong(deps, verdict, filled[index] ?? []));
+  return { retain: filled.filter((_, index) => answers[index]?.verdict === 'retry').flat() };
+}
+
+type Lot = { readonly lane: string; readonly events: readonly SocialEvent[]; readonly identity: CallIdentity; readonly apart: () => Promise<SendOutcome> };
+
+/**
+ * Tout dans UNE requête quand la passerelle le permet, chaque part chez elle sinon. Refusé en bloc (400), le lot commun
+ * repart découpé dans la foulée : le comptage n'attend ni ne se perd parce qu'un type du catalogue v2 a déplu.
+ */
+async function sendLot(deps: SocialEventsTransportDeps, { lane, events, identity, apart }: Lot): Promise<SendOutcome> {
+  const { companion } = deps;
+  if (companion === undefined || !companion.together()) return apart();
+  const cargo = companion.take(lane, roomAfter(events, { events: SOCIAL_EVENTS_BATCH_CAP, bytes: LOT_BYTES }));
+  const { verdict, refused } = await postEvents(deps, [...events, ...cargo.events], identity);
+  if (refused) {
+    cargo.settle('retry');
+    companion.refused();
+    return apart();
+  }
+  cargo.settle(verdict);
+  sentAmong(deps, verdict, events);
+  return verdict;
 }
 
 const isOpen = (event: SocialEvent): boolean => event.type === 'open';
 
+/** La file d'un compte, sous le même nom des deux côtés ({@link LotCompanion.take}). */
+export const ACCOUNT_LANE = 'account';
+
 /** Un lot d'un COMPTE — le transport y pose son crédential ; ses `open` à part. */
 export function sendAccountBatch(deps: SocialEventsTransportDeps) {
   return (events: readonly SocialEvent[]): Promise<SendOutcome> =>
-    sendParts(deps, [events.filter((event) => !isOpen(event)), events.filter(isOpen)], {});
+    sendLot(deps, {
+      lane: ACCOUNT_LANE,
+      events,
+      identity: {},
+      apart: () => sendParts(deps, [events.filter((event) => !isOpen(event)), events.filter(isOpen)], {}),
+    });
 }
 
 /**
@@ -319,17 +385,23 @@ export function sendAccountBatch(deps: SocialEventsTransportDeps) {
  * refuse en 403 l'impression d'un anonyme, et ce refus ne doit pas emporter
  * la vue.
  */
-export function sendVisitorBatch(deps: SocialEventsTransportDeps, identity: CallIdentity) {
+export function sendVisitorBatch(deps: SocialEventsTransportDeps, identity: CallIdentity, lane = 'visitor') {
   return (events: readonly SocialEvent[]): Promise<SendOutcome> =>
-    sendParts(
-      deps,
-      [
-        events.filter((event) => event.type === 'view'),
-        events.filter((event) => event.type === 'impression'),
-        events.filter(isOpen),
-      ],
+    sendLot(deps, {
+      lane,
+      events,
       identity,
-    );
+      apart: () =>
+        sendParts(
+          deps,
+          [
+            events.filter((event) => event.type === 'view'),
+            events.filter((event) => event.type === 'impression'),
+            events.filter(isOpen),
+          ],
+          identity,
+        ),
+    });
 }
 
 type VisitorLane = { readonly key: string; readonly identity: () => CallIdentity };
@@ -363,7 +435,7 @@ export function createSocialEventsRecorder(deps: SocialEventsTransportDeps & {
   function laneEmitter(lane: VisitorLane): SocialEventsEmitter {
     const known = lanes.get(lane.key);
     if (known !== undefined) return known;
-    const emitter = createSocialEventsEmitter({ send: sendVisitorBatch(deps, lane.identity()), ...cadence });
+    const emitter = createSocialEventsEmitter({ send: sendVisitorBatch(deps, lane.identity(), lane.key), ...cadence });
     lanes.set(lane.key, emitter);
     return emitter;
   }

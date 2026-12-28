@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_contacts_ask">Partager un contact de ton carnet</string>
+    <string name="composer_contacts_allow">Autoriser l\'accès aux contacts</string>
+    <string name="composer_contacts_refused">L\'accès aux contacts est refusé</string>
+    <string name="composer_contacts_empty">Aucun contact dans le carnet</string>
+</resources>

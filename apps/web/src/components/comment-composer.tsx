@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type C
 import { PopOn } from './toggle-pop';
 import { createPortal } from 'react-dom';
 
+import { ComposeLanguageControl } from '@/components/compose-language-control';
 import { CommentComposerTools } from '@/components/comment-composer-tools';
 import type { PickedSticker } from '@/components/composer-sticker-sheet';
 import { Glyph, GlyphSvg } from '@/components/glyph';
@@ -27,6 +28,8 @@ import type { CameraEngine } from '@/lib/stories/studio-camera-engine';
 import type { StudioRetouchDeps } from '@/lib/stories/studio-retouch';
 import type { MentionSource } from '@/lib/view/mention-source';
 import { commentFieldScaleStyle } from '@/lib/view/comment-text-scale';
+import { useComposeLanguage } from '@/lib/view/use-compose-language';
+import { useComposeLanguageQuestion } from '@/lib/view/use-compose-language-question';
 import { useMentionField } from '@/lib/view/use-mention-field';
 import { useSendScalePress } from '@/lib/view/use-send-scale-press';
 import { recordingSupported, useRecorder, type RecorderEngine, type RecorderStatus } from '@/lib/view/use-recorder';
@@ -132,8 +135,8 @@ const MIC_NOTICE: Readonly<Partial<Record<RecorderStatus, InterfaceCatalogKey>>>
   unsupported: 'composer.mic.unavailable',
 };
 
-/** Le palier de taille choisi par le glissé sur Envoyer (#23153) — 0 : la taille du lecteur. */
-export type CommentSendScale = { readonly textScaleStep: number };
+/** Le palier de taille choisi par le glissé sur Envoyer (#23153) — 0 : la taille du lecteur — et la langue du texte (#26317). */
+export type CommentSendScale = { readonly textScaleStep: number; readonly language: string };
 
 export type CommentComposerProps = {
   readonly language: InterfaceLanguage;
@@ -183,7 +186,7 @@ export type CommentComposerProps = {
    * (lien `meeshy-sticker:` seul) collé dans le champ part par le même
    * chemin (#22968), au lieu d'entrer comme du texte.
    */
-  readonly onSendSticker?: (picked: PickedSticker, content: string) => Promise<CommentComposerResult>;
+  readonly onSendSticker?: (picked: PickedSticker, content: string, spoken: string) => Promise<CommentComposerResult>;
   /** TÉMOIN : la relecture et le dessin d'un sticker du catalogue, collé ou choisi. */
   readonly stickerFileDeps?: CatalogueFileDeps;
   /**
@@ -228,6 +231,10 @@ export function CommentComposer({
     if (draftMounted.current) reportDraft.current?.({ text, pending });
     draftMounted.current = true;
   }, [text, pending]);
+  const compose = useComposeLanguage();
+  const { language: spokenNow, setText: hearText, noteSent } = compose;
+  const { ask, question } = useComposeLanguageQuestion(compose, 'comment');
+  useEffect(() => hearText(text), [text, hearText]);
   const pickerRef = useRef<HTMLInputElement | null>(null);
   const [sending, setSending] = useState(false);
   /* LA MONTÉE DES PIÈCES EN VOL (#9736) — `null` hors téléversement. */
@@ -311,7 +318,7 @@ export function CommentComposer({
   /* L'APERÇU DE LA TAILLE (#23153) : le glissé sur Envoyer la prévisualise dans le champ, au facteur DEMI d'un
      commentaire — ce qui se lira dans la rangée. */
   const [scaleStep, setScaleStep] = useState(0);
-  const submit = useCallback(async (recorded: PendingAttachment | null = null, textScaleStep = 0) => {
+  const send = useCallback(async (recorded: PendingAttachment | null, textScaleStep: number, spoken: string) => {
     const content = text.trim();
     const base = pending;
     const pieces = recorded === null ? base : withCommentPiece(base, recorded);
@@ -328,10 +335,11 @@ export function CommentComposer({
       content,
       pieces,
       (localId, fraction) => setUploading((current) => (current === null ? current : new Map(current).set(localId, Math.min(1, Math.max(0, fraction))))),
-      { textScaleStep },
+      { textScaleStep, language: spoken },
     );
     setUploading(null);
     if (result.ok) {
+      noteSent();
       setSentCount((count) => count + 1);
       setText((current) => (pieces.length > 0 && current === text ? '' : current));
       setPending((current) => (current === base ? [] : current));
@@ -354,7 +362,22 @@ export function CommentComposer({
       return;
     }
     if (foldOnSend) release();
-  }, [text, pending, sending, onSend, language, foldOnSend, release]);
+  }, [text, pending, sending, onSend, language, foldOnSend, release, noteSent]);
+
+  /* LA QUESTION DE LANGUE (#26317) passe avant tout départ ; un vocal déjà arrêté rejoint le plateau si on la referme. */
+  const submit = useCallback(
+    (recorded: PendingAttachment | null = null, textScaleStep = 0) => {
+      if (sending) return;
+      ask(
+        text,
+        (spoken) => void send(recorded, textScaleStep, spoken),
+        () => {
+          if (recorded !== null) setPending((current) => withCommentPiece(current, recorded));
+        },
+      );
+    },
+    [ask, text, sending, send],
+  );
 
   /** L'EMOJI ENTRE AU CURSEUR (#9318) — la sélection éventuelle est remplacée,
    * le curseur se pose après lui, exactement comme dans le fil. */
@@ -374,12 +397,12 @@ export function CommentComposer({
       setNotice(null);
       const content = withDraft ? text.trim() : '';
       if (content !== '') setText('');
-      const result = await onSendSticker(picked, content);
+      const result = await onSendSticker(picked, content, spokenNow);
       if (!result.ok && content !== '') setText((current) => (current === '' ? content : current));
       if (result.message === undefined) return;
       setNotice({ text: noticeTextOf(language, result.message, result.dailyLimit), issue: result.ok ? 'unconfirmed' : 'refused' });
     },
-    [onSendSticker, language, text],
+    [onSendSticker, language, text, spokenNow],
   );
 
   /** UN STICKER COPIÉ COLLÉ PART COMME UN STICKER (#22968) — le reste se colle comme avant, laissé au navigateur. */
@@ -423,7 +446,7 @@ export function CommentComposer({
     keepsFieldFocus: false,
     hint: translate(language, 'composer.line.send.scale'),
     onPreview: setScaleStep,
-    onSend: (step) => void submit(null, step ?? 0),
+    onSend: (step) => submit(null, step ?? 0),
   });
 
   if (!canWrite) {
@@ -446,7 +469,7 @@ export function CommentComposer({
       className="flex flex-col gap-1 px-3 py-2"
       onSubmit={(e) => {
         e.preventDefault();
-        void submit();
+        submit();
       }}
     >
       {/* REPLIÉE (#9122), la barre n'est plus qu'une icône de commentaire ; le
@@ -608,7 +631,7 @@ export function CommentComposer({
           const enter = enterKeyIntent(e.nativeEvent, { multiline: true });
           if (enter === 'none') return;
           e.preventDefault();
-          if (enter === 'submit') void submit();
+          if (enter === 'submit') submit();
         }}
         className="max-h-32 min-h-11 flex-1 resize-none rounded-chip px-3 py-2.5 text-body focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{
@@ -677,8 +700,10 @@ export function CommentComposer({
           draft={text}
           stickerFileDeps={stickerFileDeps}
           onCamera={() => setCapturing(true)}
+          languageControl={text.trim() === '' && !pending.some((piece) => piece.file.type.startsWith('audio/')) ? null : <ComposeLanguageControl compose={compose} />}
         />
       )}
+      {question}
       {capturing
         ? createPortal(
             <Suspense fallback={null}>

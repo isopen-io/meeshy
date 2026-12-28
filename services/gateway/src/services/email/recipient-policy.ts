@@ -67,20 +67,28 @@ export function registeredEmailRecipientLookup(): RecipientAddressLookup | null 
   return registeredLookup;
 }
 
-export async function emailMayLeave(input: {
+/** L'adresse a été LUE, et jamais prouvée : refus définitif, le réessayer n'y change rien. */
+export const RECIPIENT_ADDRESS_UNVERIFIED = 'RECIPIENT_ADDRESS_UNVERIFIED';
+/** L'adresse n'a pas pu être lue : rien ne part non plus, mais un nouvel essai peut aboutir. */
+export const RECIPIENT_STATE_UNKNOWN = 'RECIPIENT_STATE_UNKNOWN';
+
+export type EmailHold = typeof RECIPIENT_ADDRESS_UNVERIFIED | typeof RECIPIENT_STATE_UNKNOWN;
+
+/** Pourquoi cet envoi est retenu ; `null`, il peut partir. */
+export async function emailHold(input: {
   readonly to: string;
   readonly kind: string | undefined;
   readonly lookup: RecipientAddressLookup | null;
-}): Promise<boolean> {
-  if (input.kind && ADDRESS_PROVING_EMAIL_KINDS.has(input.kind)) return true;
+}): Promise<EmailHold | null> {
+  if (input.kind && ADDRESS_PROVING_EMAIL_KINDS.has(input.kind)) return null;
   if (!input.lookup) {
     logger.error("aucun lecteur d'adresses enregistré — envoi non probant coupé", { kind: input.kind });
-    return false;
+    return RECIPIENT_STATE_UNKNOWN;
   }
   try {
-    return (await input.lookup(input.to)) !== 'unverified';
+    return (await input.lookup(input.to)) === 'unverified' ? RECIPIENT_ADDRESS_UNVERIFIED : null;
   } catch (error) {
     logger.error("lecture de l'adresse impossible — envoi non probant coupé", error as Error);
-    return false;
+    return RECIPIENT_STATE_UNKNOWN;
   }
 }

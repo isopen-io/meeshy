@@ -259,6 +259,7 @@ extension ConversationListView {
                         reduceMotion: reduceMotion,
                         menuChrome: peekMenuChrome(),
                         morphProgress: previewMorphProgress,
+                        peekedConversationId: chipModeLatched ? nil : conversation.id,
                         card: { heights in peekCard(for: conversation, heights: heights, reduceMotion: reduceMotion) },
                         menu: peekMenu(for: conversation),
                         onChipDragChanged: { handleCardChipDrag($0) },
@@ -267,8 +268,7 @@ extension ConversationListView {
                     )
                 }
                 .onAppear {
-                    // L'aperçu naît de la ligne pressée : posé sur elle (tick 1),
-                    // puis étendu jusqu'à sa place (tick 2).
+                    // L'aperçu naît de la ligne pressée : posé sur elle (tick 1), puis étendu jusqu'à sa place (tick 2).
                     dragOffsetY = 0
                     dragOffsetX = 0
                     runContextMenuEmergence(reduceMotion: reduceMotion)
@@ -347,7 +347,7 @@ extension ConversationListView {
                 moodStatus: conversationMoodStatus(for: conversation),
                 typingUsername: conversationViewModel.typingUsernames[conversation.id],
                 draftSummary: conversationViewModel.draftSummaries[conversation.id],
-                preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                preferredContentLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: conversation.id),
                 deviceText: conversationViewModel.endToEndTexts.text(for: conversation.id)
             )
         }

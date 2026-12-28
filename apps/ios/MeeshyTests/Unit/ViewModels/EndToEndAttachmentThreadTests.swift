@@ -33,6 +33,8 @@ final class EndToEndAttachmentThreadTests: XCTestCase {
 
     private func installation(_ userId: String, on gateway: LibsignalTestGateway) async throws -> EndToEndMessagingRuntime {
         let runtime = EndToEndMessagingRuntime(provisioning: try LibsignalDeviceProvisioning.inMemory(on: gateway, userId: userId))
+        // Le coffre des clairs ne se lit que pour la session ouverte, comme le fait le pont de session de l'app.
+        await runtime.open(session: userId)
         _ = try await runtime.ready(for: userId)
         return runtime
     }
@@ -300,6 +302,7 @@ final class EndToEndAttachmentThreadTests: XCTestCase {
 
         let accepted = await sender.thread.send(outgoing).isAccepted
         XCTAssertTrue(accepted)
+        XCTAssertEqual(sender.e2ee.deliveredContents.last?.attachments?.map(\.protection), [E2EEAttachmentProtection(MessageProtectionIntent.none)], "rien d'armé se dit aussi (#26446)")
         await eventually("à l'accusé, la bulle lit la pièce du coffre") { showsSealedPhoto(sender.tempId, sender) }
 
         let ackedId = "000000000000000000000001"
@@ -330,6 +333,7 @@ final class EndToEndAttachmentThreadTests: XCTestCase {
         XCTAssertEqual(sent.text, legend)
         XCTAssertEqual(sent.clientMessageId, sender.tempId)
         let pointer = try XCTUnwrap(sent.attachments?.first)
+        XCTAssertEqual(pointer.protection, E2EEAttachmentProtection(MessageProtectionIntent(isViewOnce: true)), "la protection part scellée (#26446)")
         let blob = try XCTUnwrap(sender.blobs.stored[pointer.id])
         XCTAssertEqual(try E2EEAttachmentCipher.open(blob, with: pointer.secret), sender.photo)
         await eventually("la bulle renvoyée lit la pièce du coffre") { showsSealedPhoto(sender.tempId, sender) }

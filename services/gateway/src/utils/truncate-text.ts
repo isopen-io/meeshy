@@ -11,7 +11,7 @@
  * code, donc une paire n'est jamais scindée.
  *
  * Parité avec `truncateMessagePreview`
- * (`routes/conversations/utils/last-message-preview.ts`) et le correctif du
+ * (`services/conversations/last-message-preview.ts`) et le correctif du
  * cycle 268 sur `SecuritySanitizer.truncate`.
  *
  * @param content contenu à borner

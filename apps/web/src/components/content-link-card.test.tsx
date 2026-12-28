@@ -600,7 +600,6 @@ describe('la carte d’un contenu — la description suit les drapeaux du messag
 
   test('aucun drapeau dans la carte, ni sur la face ni dans la zone du bas', async () => {
     const { host } = await mount({ candidates: [direct()], seed: multilingual(), viewerId: 'u-kofi' });
-    expect(host.querySelector('[data-prism-toggle]')).toBeNull();
     expect(host.querySelector('[data-content-card-body] button')).toBeNull();
   });
 

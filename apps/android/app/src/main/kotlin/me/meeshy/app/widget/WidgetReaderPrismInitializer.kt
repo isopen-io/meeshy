@@ -1,5 +1,6 @@
 package me.meeshy.app.widget
 
+import kotlinx.coroutines.flow.combine
 import me.meeshy.sdk.lang.ReaderPrism
 import android.content.Context
 import dagger.Binds
@@ -13,11 +14,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.meeshy.app.startup.AppInitializer
+import me.meeshy.app.widget.kit.WidgetReaderPrism
 import me.meeshy.app.widget.kit.WidgetReaderPrismStore
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
+import me.meeshy.sdk.translation.TranslationDisplaySettings
 
 /**
  * Grave, à chaque compte et à chaque changement de langue, le prisme du lecteur que les widgets
@@ -32,8 +36,14 @@ class WidgetReaderPrismInitializer @Inject constructor(
     override fun initialize() {
         val store = WidgetReaderPrismStore(context)
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            session.currentUser
-                .map { user -> user?.let { ReaderPrism.resolve(it, java.util.Locale.getDefault()) }.orEmpty() }
+            combine(session.currentUser, TranslationDisplaySettings.state, TranslationDisplaySettings.interfaceLanguage) { user, settings, _ ->
+                user?.let { reader ->
+                    WidgetReaderPrism(
+                        account = ReaderPrism.displayed(reader, ContentKind.MESSAGE),
+                        conversations = settings.conversations.keys.associateWith { ReaderPrism.displayed(reader, ContentKind.MESSAGE, it) },
+                    )
+                } ?: WidgetReaderPrism()
+            }
                 .distinctUntilChanged()
                 .collect { prism -> if (store.save(prism)) refresher.request() }
         }

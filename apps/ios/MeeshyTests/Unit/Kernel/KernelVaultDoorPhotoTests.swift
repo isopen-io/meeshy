@@ -1,3 +1,4 @@
+import Combine
 import CryptoKit
 import MeeshySDK
 import MeeshyUI
@@ -75,7 +76,6 @@ final class KernelVaultDoorPhotoTests: XCTestCase {
         await scene.service.hold(.items)
         try await enter(on: scene.screen)
         await scene.service.untilUnlockFinishWaits()
-        await scene.service.hold(.status)
         try await settle()
         XCTAssertEqual(scene.model.door, .checking)
         photograph(scene.screen, "\(host.rawValue)-2-verification", look)
@@ -86,32 +86,124 @@ final class KernelVaultDoorPhotoTests: XCTestCase {
             try await settle()
             XCTAssertEqual(scene.model.door, .ajar)
             photograph(scene.screen, "\(host.rawValue)-3-entrouvert", look)
-            await scene.service.release(.items)
-        }
-        await scene.service.untilWaiting(at: .status)
-        try await settle()
-        if host == .feuille {
-            // La feuille se ferme dès le code accepté : ce qu'on voit d'elle pendant ce geste.
-            photograph(scene.screen, "\(host.rawValue)-3-entrouvert", look)
+            // Le dernier dossier lu, l'accueil remplace le pavé : la porte se photographie un dossier avant.
+            let folders = await scene.service.waiting(at: .items)
+            for _ in 1..<max(folders, 1) { await scene.service.releaseOne(.items) }
+            try await settle()
+            XCTAssertEqual(scene.model.door, .reading(folders - 1, of: folders))
+            photograph(scene.screen, "\(host.rawValue)-4-presque-ouvert", look)
         } else {
-            XCTAssertEqual(scene.model.door, .opening(1))
-            photograph(scene.screen, "\(host.rawValue)-4-ouvert", look)
+            try await settle()
+            // La feuille se ferme dès le code accepté : ce qu'on voit d'elle pendant ce geste.
+            if host == .dossier { XCTAssertEqual(scene.model.door, .opening(1)) }
+            photograph(scene.screen, "\(host.rawValue)-\(host == .feuille ? "3-entrouvert" : "4-ouvert")", look)
         }
         scene.screen.dismount()
         await scene.service.release(.items)
-        await scene.service.release(.status)
     }
 
     private func wrongCode(_ host: Host, look: Look) async throws {
         let scene = try await staged(host, look: look)
-        await scene.service.rejectNextUnlock(with: try MeeshyCoders.decoder(.api).decode(KernelUnlockFailure.self, from: Data("""
-        {"consecutiveFailures":1,"destroyed":false,"attemptsBeforeNextConsequence":2,"nextFailureDestroys":false}
-        """.utf8)))
+        await scene.service.rejectNextUnlock(with: try Self.firstFailure())
         try await enter(on: scene.screen)
         try await settle()
         XCTAssertEqual(scene.model.door, .closed)
         photograph(scene.screen, "\(host.rawValue)-5-code-faux", look)
         scene.screen.dismount()
+    }
+
+    // MARK: - La secousse d'un refus
+
+    /// Mesurée sur l'image peinte : le coffre et le pavé partent de côté puis reviennent à leur place.
+    func test_wrongCode_theVaultAndThePadShake_thenComeBack() async throws {
+        for host in [Host.entree, .reglages, .dossier] {
+            let sway = try await swayAfterAWrongCode(host, reduceMotion: false)
+
+            XCTAssertGreaterThan(sway.vault, 6, "\(host.rawValue) : le coffre reste immobile")
+            XCTAssertGreaterThan(sway.pad, 6, "\(host.rawValue) : le pavé reste immobile")
+            XCTAssertLessThan(sway.left, 1, "\(host.rawValue) : la secousse laisse l'écran décalé")
+        }
+    }
+
+    func test_wrongCode_withReducedMotion_nothingMoves() async throws {
+        let sway = try await swayAfterAWrongCode(.entree, reduceMotion: true)
+
+        XCTAssertLessThan(sway.vault, 1)
+        XCTAssertLessThan(sway.pad, 1)
+    }
+
+    private struct Sway {
+        var vault: CGFloat = 0
+        var pad: CGFloat = 0
+        /// Le décalage qui reste une fois la secousse finie.
+        var left: CGFloat = 0
+    }
+
+    /// La secousse dure moins d'une seconde : un Mac lent peut n'en photographier que les passages au centre. Le même
+    /// refus se rejoue alors ; un coffre immobile le reste à chaque essai.
+    private func swayAfterAWrongCode(_ host: Host, reduceMotion: Bool) async throws -> Sway {
+        let scene = try await staged(host, look: Look(), reduceMotion: reduceMotion)
+        defer { scene.screen.dismount() }
+        var sway = Sway()
+        for _ in 0..<(reduceMotion ? 1 : 5) where sway.vault <= 6 || sway.pad <= 6 {
+            let seen = try await swayOfOneRefusal(on: scene, host, reduceMotion: reduceMotion)
+            sway = Sway(vault: max(sway.vault, seen.vault), pad: max(sway.pad, seen.pad), left: seen.left)
+        }
+        XCTAssertEqual(scene.model.door, .closed)
+        return sway
+    }
+
+    private func swayOfOneRefusal(on scene: Scene, _ host: Host, reduceMotion: Bool) async throws -> Sway {
+        await scene.service.rejectNextUnlock(with: try Self.firstFailure())
+        await scene.service.holdUnlockFinish()
+        let vaultRow = try XCTUnwrap(scene.screen.nodes.first { $0.label == KernelVaultDoor.closed.spoken }).frame.midY
+        let titleRow = try XCTUnwrap(scene.screen.nodes.first { $0.label == KernelUnlockView.title(category: host == .dossier ? .image : nil) }).frame.midY
+        try await enter(on: scene.screen)
+        await scene.service.untilUnlockFinishWaits()
+        // Comme la vraie passerelle : l'état relu après le refus compte déjà l'échec.
+        await scene.service.serveStatus(try KernelVaultModelTests.status(failures: 1, before: 2))
+        let rest = try edges(of: scene.screen, rows: [vaultRow, titleRow])
+        await scene.service.releaseUnlockFinish()
+
+        // Sur une machine lente, la secousse commence et finit plus tard : on la suit jusqu'à son retour.
+        func isOver(_ sway: Sway) -> Bool { reduceMotion || (sway.vault > 1 && sway.pad > 1 && sway.left < 1) }
+        var sway = Sway()
+        let start = Date()
+        while Date().timeIntervalSince(start) < (isOver(sway) ? 1.5 : 10) {
+            let now = try edges(of: scene.screen, rows: [vaultRow, titleRow])
+            let offsets = zip(now, rest).map { abs($0 - $1) }
+            sway = Sway(vault: max(sway.vault, offsets[0]), pad: max(sway.pad, offsets[1]), left: offsets.max() ?? 0)
+            try await Task.sleep(for: .milliseconds(8))
+        }
+        return sway
+    }
+
+    /// Le bord gauche de ce qui est peint sur chaque ligne, en points.
+    private func edges(of screen: RenderedScreen, rows: [CGFloat]) throws -> [CGFloat] {
+        let view = screen.root.window ?? screen.root
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        format.preferredRange = .standard
+        let image = UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { _ in
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
+        }
+        let width = Int(view.bounds.width), band = 12
+        return try rows.map { row in
+            var pixels = [UInt8](repeating: 0, count: width * band)
+            let context = try XCTUnwrap(CGContext(data: &pixels, width: width, height: band, bitsPerComponent: 8, bytesPerRow: width,
+                                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            let strip = try XCTUnwrap(image.cgImage?.cropping(to: CGRect(x: 0, y: Int(row) - band / 2, width: width, height: band)))
+            context.draw(strip, in: CGRect(x: 0, y: 0, width: width, height: band))
+            let edge = (0..<width).first { x in (0..<band).contains { abs(Int(pixels[$0 * width + x]) - Int(pixels[$0 * width])) > 40 } }
+            return CGFloat(try XCTUnwrap(edge, "rien de peint sur la ligne \(row)"))
+        }
+    }
+
+    private static func firstFailure() throws -> KernelUnlockFailure {
+        try MeeshyCoders.decoder(.api).decode(KernelUnlockFailure.self, from: Data("""
+        {"consecutiveFailures":1,"destroyed":false,"attemptsBeforeNextConsequence":2,"nextFailureDestroys":false}
+        """.utf8))
     }
 
     // MARK: - Le film de l'ouverture
@@ -161,7 +253,7 @@ final class KernelVaultDoorPhotoTests: XCTestCase {
 
     // MARK: - Fabriques
 
-    private func staged(_ host: Host, look: Look) async throws -> Scene {
+    private func staged(_ host: Host, look: Look, reduceMotion: Bool = false) async throws -> Scene {
         let masterKey = KernelCrypto.randomKey()
         let service = MockKernelService(status: try KernelKeptVaultTests.status(),
                                         grant: try KernelVaultModelTests.grant(exportKey: Self.exportKey, masterKey: masterKey))
@@ -174,7 +266,7 @@ final class KernelVaultDoorPhotoTests: XCTestCase {
             _ = await model.unlock(code: "code-du-kernel-1")
             await service.serveCategoryGrant(try Self.folderGrant(masterKey: masterKey))
         }
-        let screen = mount(try hosted(host, model: model), look: look)
+        let screen = mount(try hosted(host, model: model).environment(\.meeshyForceReduceMotion, reduceMotion), look: look)
         try await settle()
         return Scene(model: model, service: service, screen: screen)
     }
@@ -188,8 +280,10 @@ final class KernelVaultDoorPhotoTests: XCTestCase {
                 KernelRootView(model: model, onLeave: {}, hostOwnsExit: true)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close")) {} } }
             }
+            // La feuille des Réglages est une surface présentée : elle porte la racine du mouvement.
+            .meeshyMotionRoot()
         case .feuille:
-            KernelKeepSheet(batch: KernelKeepBatch(items: [], message: try KernelKeptVaultTests.parcel()), model: model, onClose: {})
+            KernelKeepSheet(batch: KernelKeepBatch(items: [], message: try KernelKeptVaultTests.parcel(), owner: nil), model: model, accounts: KernelKeptVaultTests.noAccountChange, onClose: {})
         case .dossier:
             VStack(spacing: 0) {
                 KernelHomeChipsBar(selected: .images, onShow: { _ in }, onSettings: {}, servesMessages: true)

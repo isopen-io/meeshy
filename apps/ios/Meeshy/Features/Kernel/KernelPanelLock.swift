@@ -4,18 +4,20 @@ import SwiftUI
 
 /// K3 — la minute d'un dossier à code propre (#22450) : on en sort, il reste
 /// ouvert une minute tant qu'on est encore dans le Kernel ; on y revient avant,
-/// pas de code ; passé ce délai, il redemande son code.
+/// pas de code ; passé ce délai, il redemande son code. L'heure du téléphone n'y change rien (D7).
 nonisolated struct KernelCategoryGrace: Equatable, Sendable {
-    static let duration: TimeInterval = 60
+    static let duration: Duration = .seconds(60)
 
-    private var leftAt: [KernelCategory: Date] = [:]
+    private var leftAt: [KernelCategory: ContinuousClock.Instant] = [:]
 
-    mutating func left(_ category: KernelCategory, at date: Date) { leftAt[category] = date }
+    mutating func left(_ category: KernelCategory, at instant: ContinuousClock.Instant) { leftAt[category] = instant }
+
+    func isRunning(_ category: KernelCategory) -> Bool { leftAt[category] != nil }
 
     mutating func entered(_ category: KernelCategory) { leftAt[category] = nil }
 
-    func expired(at now: Date) -> Set<KernelCategory> {
-        Set(leftAt.filter { now.timeIntervalSince($0.value) >= Self.duration }.keys)
+    func expired(at now: ContinuousClock.Instant) -> Set<KernelCategory> {
+        Set(leftAt.filter { $0.value.duration(to: now) >= Self.duration }.keys)
     }
 
     mutating func drop(_ categories: Set<KernelCategory>) {
@@ -24,7 +26,7 @@ nonisolated struct KernelCategoryGrace: Equatable, Sendable {
 
     mutating func reset() { leftAt = [:] }
 
-    var nextDeadline: Date? { leftAt.values.min().map { $0.addingTimeInterval(Self.duration) } }
+    var nextDeadline: ContinuousClock.Instant? { leftAt.values.min().map { $0 + Self.duration } }
 }
 
 /// L'écho de ses propres actions (#22450) : la passerelle diffuse `kernel:state`
@@ -79,9 +81,12 @@ nonisolated struct KernelOwnEchoes: Equatable, Sendable {
 /// Le passage d'une page à l'écran : `true` au seul instant où elle en sort.
 nonisolated struct KernelPageDeparture: Equatable, Sendable {
     private var wasOnScreen = true
+    private var isFirst = true
 
-    mutating func observe(onScreen: Bool) -> Bool {
-        defer { wasOnScreen = onScreen }
+    /// `arriving` : la page courante, vue hors de l'écran avant d'y avoir été, y glisse encore ; elle n'en sort pas.
+    mutating func observe(onScreen: Bool, arriving: Bool = false) -> Bool {
+        defer { (wasOnScreen, isFirst) = (onScreen, false) }
+        if isFirst, arriving { return false }
         return wasOnScreen && !onScreen
     }
 }
@@ -112,6 +117,7 @@ final class KernelSentOrigins {
 struct KernelLeavesWithThePage: ViewModifier {
     let onLeave: () -> Void
     @State private var departure = KernelPageDeparture()
+    @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
 
     func body(content: Content) -> some View {
         content
@@ -120,9 +126,15 @@ struct KernelLeavesWithThePage: ViewModifier {
                 return KernelPageVisibility.isOnScreen(proxy.frame(in: .global),
                                                        in: CGRect(origin: .zero, size: window))
             } action: { onScreen in
-                if departure.observe(onScreen: onScreen) { onLeave() }
+                if departure.observe(onScreen: onScreen, arriving: isCurrentPage) { leave(.offScreen) }
             }
-            .onDisappear(perform: onLeave)
+            .adaptiveOnChange(of: isCurrentPage) { _, isCurrent in if !isCurrent { leave(.anotherTab) } }
+            .onDisappear { leave(.disappeared) }
+    }
+
+    private func leave(_ page: KernelTrace.Page) {
+        KernelTrace.note(.page(page))
+        onLeave()
     }
 }
 
@@ -141,7 +153,7 @@ extension KernelVaultModel {
     @discardableResult
     func stateChanged(_ event: KernelStateEvent?, now: Date = Date()) -> Task<Void, Never>? {
         if let event, !stateEventLocks(event, now: now) { return nil }
-        forgetKeys()
+        forgetKeys(.stateChanged)
         return Task { await self.refresh() }
     }
 
@@ -165,16 +177,23 @@ extension KernelVaultModel {
 
     /// On sort d'un dossier à code propre : il reste lisible une minute.
     /// Un dossier qui hérite du code du Kernel reste ouvert avec le Kernel.
-    func categoryLeft(_ category: KernelCategory, now: Date = Date()) {
+    func categoryLeft(_ category: KernelCategory, now: ContinuousClock.Instant = .now) {
         guard mode(of: category) == .ownCode, isReadable(category) else { return }
+        KernelTrace.note(.folderLeft, epoch: epoch)
         categoryGrace.left(category, at: now)
         scheduleGraceExpiry()
     }
 
+    /// Sortir vers les Chats vaut quitter le dossier à code propre encore ouvert : sa minute court dehors aussi (D7).
+    func ownCodeFoldersLeft(now: ContinuousClock.Instant) {
+        for category in openedCategories where !categoryGrace.isRunning(category) { categoryLeft(category, now: now) }
+    }
+
     /// Les dossiers dont la minute est passée oublient leur clé ; le coffre reste ouvert.
-    func expireCategoryGrace(now: Date = Date()) {
+    func expireCategoryGrace(now: ContinuousClock.Instant = .now) {
         let expired = categoryGrace.expired(at: now)
         guard !expired.isEmpty else { return }
+        KernelTrace.note(.folderMinuteOver, epoch: epoch)
         categoryGrace.drop(expired)
         closeCategories(expired)
     }
@@ -184,7 +203,7 @@ extension KernelVaultModel {
         graceExpiry?.cancel()
         guard let deadline = categoryGrace.nextDeadline else { return }
         graceExpiry = Task { [weak self] in
-            guard await cancellableSleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))), let self else { return }
+            guard await cancellableSleep(for: ContinuousClock.now.duration(to: deadline)), let self else { return }
             self.expireCategoryGrace()
             self.scheduleGraceExpiry()
         }

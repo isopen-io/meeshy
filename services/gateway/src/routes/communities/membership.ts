@@ -28,7 +28,7 @@ import { isAddableUser } from './addable-user';
 import {
   refuseCommunityAddition,
   spendCommunityAdditionByActor,
-  spendCommunityAdditionOfTarget,
+  spendCommunityAdditionOfTargetsUndoable,
 } from '../../utils/community-addition-budget';
 import { scheduleCommunityMemberBroadcastFrom } from '../../services/community-member-broadcast';
 import { closePendingJoinRequests } from '../../services/community-join-request-lifecycle';
@@ -41,7 +41,8 @@ import type { CommunityEngagementOptions } from './types';
 import { JoinCommunitySchema } from './join-body';
 import { clickGeo } from '../tracking-links/click-geo';
 import { admitCommunityMember, requestCommunityEntry } from './admission';
-import { memberDeparture, memberReturn } from '../../services/community-activity-pair';
+import { memberDeparture } from '../../services/community-activity-pair';
+import { readMemberRow, writeMemberEntry } from '../../services/community-member-entry';
 import { activeMemberCountsOf, isCommunitySteward, memberPreviewsOf, MEMBER_PREVIEW_LIMIT } from './mine-faces';
 
 const logger = enhancedLogger.child({ module: 'CommunityMembershipRoutes' });
@@ -409,21 +410,18 @@ export async function registerMembershipRoutes(
       // Aligné sur le départ de conversation (#5760) : `isActive: false` +
       // `leftAt`, jamais une suppression — la ligne reste la trace du départ,
       // et la ré-adhésion la réactive au lieu d'en ouvrir une seconde (voir
-      // POST /communities/:id/join et .../invite).
-      const activeMembership = await fastify.prisma.communityMember.findFirst({
-        where: { communityId: id, userId, isActive: true }
+      // POST /communities/:id/join et .../invite). Toutes les lignes actives de
+      // la paire : l'appartenance se lit sur l'existence d'UNE seule.
+      const leftAt = new Date();
+      const { count: departed } = await fastify.prisma.communityMember.updateMany({
+        where: { communityId: id, userId, isActive: true },
+        data: memberDeparture(leftAt)
       });
 
       // #21978 — l'étranger d'une communauté privée lit le refus d'un identifiant inventé, mot pour mot.
-      if (!activeMembership) {
+      if (departed === 0) {
         return sendNotFound(reply, community.isPrivate ? COMMUNITY_NOT_FOUND : 'You are not a member of this community');
       }
-
-      const leftAt = new Date();
-      await fastify.prisma.communityMember.update({
-        where: { id: activeMembership.id },
-        data: memberDeparture(leftAt)
-      });
 
       // #16704 — n'être plus membre d'une communauté qui garde ses salons,
       // c'est n'en être plus occupant : sans cette sortie, l'ancien membre
@@ -568,59 +566,31 @@ export async function registerMembershipRoutes(
         return sendNotFound(reply, 'User to invite not found');
       }
 
-      const existingMember = await fastify.prisma.communityMember.findFirst({
-        where: { communityId: id, userId: inviteeId }
-      });
+      const invitee = { communityId: id, userId: inviteeId };
+      const existingMember = await readMemberRow(fastify.prisma, invitee);
 
       if (existingMember?.isActive) {
         return sendConflict(reply, 'User is already a member of this community');
       }
 
-      const ofTarget = await spendCommunityAdditionOfTarget(fastify, inviteeId, userId);
-      if (!ofTarget.allowed) {
-        return refuseCommunityAddition(reply, ofTarget.retryAfter);
+      const ofTarget = await spendCommunityAdditionOfTargetsUndoable(fastify, [inviteeId], userId);
+      if (!ofTarget.verdict.allowed) {
+        return refuseCommunityAddition(reply, ofTarget.verdict.retryAfter);
       }
 
       // Réactivation d'une ligne laissée par un départ (#5760), même règle
       // que POST /communities/:id/join : jamais de seconde ligne pour la
       // même paire, et le rôle repart de MEMBER.
-      const member = existingMember
-        ? await fastify.prisma.communityMember.update({
-            where: { id: existingMember.id },
-            data: { ...memberReturn(), joinedAt: new Date(), role: CommunityRole.MEMBER as string, joinedVia: 'invited', joinCountry: null },
-            include: {
-              user: {
-                select: {
-                  id: true,
-                  username: true,
-                  displayName: true,
-                  avatar: true,
-                  isOnline: true,
-                  deactivatedAt: true
-                }
-              }
-            }
-          })
-        : await fastify.prisma.communityMember.create({
-            data: {
-              communityId: id,
-              userId: inviteeId,
-              role: CommunityRole.MEMBER as string,
-              joinedVia: 'invited'
-            },
-            include: {
-              user: {
-                select: {
-                  id: true,
-                  username: true,
-                  displayName: true,
-                  avatar: true,
-                  isOnline: true,
-                  deactivatedAt: true
-                }
-              }
-            }
-          });
+      const { member, entered } = await writeMemberEntry(fastify.prisma, invitee, existingMember, {
+        role: CommunityRole.MEMBER as string,
+        joinedVia: 'invited',
+        joinCountry: null
+      });
+      // Une entrée simultanée l'a déjà fait entrer : la réponse de « déjà membre », sans rien annoncer deux fois.
+      if (!entered) {
+        await ofTarget.rendre();
+        return sendConflict(reply, 'User is already a member of this community');
+      }
 
       scheduleCommunityAddedAnnouncement(fastify.prisma, { communityId: id, actorId: userId, recipientIds: [inviteeId] });
       scheduleCommunityMemberBroadcastFrom(fastify, { kind: 'joined', communityId: id, userId: inviteeId, role: 'member', via: 'invited' });

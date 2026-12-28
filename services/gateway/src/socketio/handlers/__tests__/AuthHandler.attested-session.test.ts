@@ -42,6 +42,7 @@ const TRAEFIK = '172.18.0.2';
 const socketFrom = (overrides: Record<string, unknown> = {}): Socket => ({
   id: 'socket-1',
   data: {},
+  connected: true,
   handshake: { auth: {}, headers: {}, address: TRAEFIK },
   emit: jest.fn(),
   join: jest.fn(),

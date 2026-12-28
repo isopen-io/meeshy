@@ -14,6 +14,7 @@ import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CachePolicy
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.media.MediaAdoption
+import me.meeshy.sdk.media.MediaBlobStore
 import me.meeshy.sdk.media.PendingMediaPreviewing
 import me.meeshy.sdk.mediahub.ConversationMediaHubIndex
 import me.meeshy.sdk.model.ApiMessage
@@ -32,7 +33,6 @@ import me.meeshy.sdk.model.outbox.RefusedDeletionSettlement
 import me.meeshy.sdk.model.outbox.RefusedDeletionVerdict
 import me.meeshy.sdk.model.search.ConversationSearchResults
 import me.meeshy.sdk.net.api.MessageApi
-import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.outbox.OutboxRepository
 import me.meeshy.sdk.session.AccountFence
 import me.meeshy.sdk.session.AccountTicket
@@ -63,7 +63,6 @@ class MessageRepository internal constructor(
     @Inject
     constructor(
         messageApi: MessageApi,
-        translationApi: TranslationApi,
         database: MeeshyDatabase,
         messageDao: MessageDao,
         syncMetaDao: SyncMetaDao,
@@ -86,13 +85,17 @@ class MessageRepository internal constructor(
         mediaIndex: ConversationMediaHubIndex? = null,
         /** #19049 — la fenêtre n'envoie son validateur que tant que la socket a tenu ses accusés depuis sa dernière lecture entière. */
         receipts: LiveReceiptsContinuity? = null,
+        /** #26580 — les octets scellés des pièces d'une bulle retirée partent avec elle. */
+        blobs: MediaBlobStore? = null,
     ) : this(
         history = MessageHistoryReader(
             messageApi, database, messageDao, syncMetaDao, clock, fence, regime, events, erasures, TranslationLayer.of(database),
             media = AcknowledgedBubbleMedia(adoption, previews, AcknowledgedBubbleMedia.ORIGIN_PAGE),
             receipts = receipts,
         ),
-        sends = MessageSendCoordinator(database, messageDao, outboxRepository, clock, regime, adoption, previews = previews, listPreviews = listPreviews),
+        sends = MessageSendCoordinator(
+            database, messageDao, outboxRepository, clock, regime, adoption, previews = previews, listPreviews = listPreviews, blobs = blobs,
+        ),
         mutations = MessageMutationWriter(
             CachedMessageUpdater(database, messageDao, fence),
             outboxRepository,
@@ -101,7 +104,7 @@ class MessageRepository internal constructor(
             events,
             mediaIndex = mediaIndex,
         ),
-        enrichment = MessageEnrichmentWriter(CachedMessageUpdater(database, messageDao, fence), translationApi, TranslationLayer.of(database), clock),
+        enrichment = MessageEnrichmentWriter(CachedMessageUpdater(database, messageDao, fence), TranslationLayer.of(database), clock),
         receipts = MessageReceiptWriter(database, messageDao, fence),
         erasures = erasures,
         searches = MessageSearchReader(messageApi, database, clock, fence, regime, events, erasures),
@@ -121,6 +124,12 @@ class MessageRepository internal constructor(
 
     /** Explicit refresh of a conversation's messages (pull / retry). Throws on failure. */
     suspend fun refresh(conversationId: String) = history.refresh(conversationId)
+
+    /** #26651 — the list's preload: the thread's opening read, done ahead, never replayed on a refusal. Throws on failure. */
+    internal suspend fun preload(conversationId: String) = history.preload(conversationId)
+
+    /** #26651 — whether the thread's recent window was ever read from the server and is still held. */
+    internal suspend fun isWindowRead(conversationId: String): Boolean = history.isWindowRead(conversationId)
 
     /**
      * Targeted read of one message by its id, merged into Room (#13797) — see
@@ -284,6 +293,9 @@ class MessageRepository internal constructor(
     /** User-initiated retry of a failed bubble: back to `SENDING`, its outbox row revived. */
     suspend fun retrySend(cmid: String) = sends.retrySend(cmid)
 
+    /** #26580 — « Supprimer » sur la bulle [cmid] en échec : elle part tout de suite, avec ses téléversements et leurs octets. */
+    suspend fun withdrawFailedSend(cmid: String) = sends.clearSendMessageRow(cmid)
+
     override suspend fun resume(cid: String): Boolean = sends.resumeOrphanedUploads(cid)
 
     /**
@@ -356,20 +368,11 @@ class MessageRepository internal constructor(
     )
 
     /**
-     * On-demand translation (Prisme, pull side): translates the message's original text into
-     * [targetLanguage] and stores it in the cache. Returns `true` only when a non-blank
-     * translation was actually stored; inert (`false`) on any unknown, deleted, blank or failing
-     * case, and idempotent.
-     */
-    suspend fun requestTranslation(messageId: String, targetLanguage: String): Boolean =
-        enrichment.requestTranslation(messageId, targetLanguage)
-
-    /**
      * Optimistic edit of a server-acked message: the cached content flips instantly, stale
      * translations are purged, and an `EDIT_MESSAGE` mutation joins the conversation's FIFO lane.
      */
-    suspend fun editOptimistic(messageId: String, content: String): Boolean =
-        mutations.editOptimistic(messageId, content)
+    suspend fun editOptimistic(messageId: String, content: String, originalLanguage: String? = null): Boolean =
+        mutations.editOptimistic(messageId, content, originalLanguage)
 
     /**
      * Optimistic delete: the cached message becomes a tombstone (content and translations wiped)

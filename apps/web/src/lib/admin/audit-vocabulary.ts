@@ -95,6 +95,9 @@ export const AUDIT_ACTIONS = {
   ADMIN_INVITATION_STATUS_SET: entry('accounts', 'handshake', 'warning'),
   ADMIN_CONVERSATION_MESSAGES_VIEWED: entry('conversations', 'eye', 'info', true),
   ADMIN_CONVERSATION_ATTACHMENTS_VIEWED: entry('conversations', 'eye', 'info', true),
+  ADMIN_USER_MESSAGE_FILES_READ: entry('conversations', 'eye', 'info', true),
+  ADMIN_MESSAGES_LISTED: entry('conversations', 'list', 'info', true),
+  ADMIN_TRANSLATIONS_LISTED: entry('conversations', 'list', 'info', true),
   ADMIN_CONVERSATION_UPDATED: entry('conversations', 'pencilSimple', 'neutral'),
   ADMIN_CONVERSATION_MEMBER_ROLE_CHANGED: entry('conversations', 'shieldCheck', 'brand'),
   ADMIN_CONVERSATION_MEMBER_REMOVED: entry('conversations', 'userMinus', 'danger'),
@@ -140,6 +143,7 @@ export const AUDIT_ACTIONS = {
   ADMIN_REPORT_SELF_MODERATION_REFUSED: entry('reports', 'prohibit', 'danger'),
   // ── Réglages de la plateforme ──────────────────────────────────────────────
   UPDATE_ENGAGEMENT_SCALE: entry('settings', 'flame', 'warning'),
+  UPDATE_TRANSLATION_DISPLAY: entry('settings', 'globe', 'warning'),
   // ── Les opérations du serveur (#10396) : sauvegarde, purge des images ─────
   TRIGGER_SERVER_OPERATION: entry('settings', 'database', 'warning'),
   SERVER_OPERATION_REFUSED: entry('settings', 'prohibit', 'danger'),

@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
-import { describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, test } from 'bun:test';
 
 import { CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
 import { createHttpTransport } from '@/lib/api/http';
@@ -7,6 +7,8 @@ import { messagesQueryKey } from '@/lib/api/messages';
 import type { Conversation, Message } from '@/lib/api/types';
 import { localMessage, threadPages } from '@/test-support/thread-cache';
 
+import { leasePreviewUrl, previewUrlCacheSizeForTests, resetPreviewUrlCacheForTests } from './attachment-preview-url';
+import { pendingAttachmentOf } from './attachments';
 import { discardSend } from './discard-send';
 import { createOutboxStore, entriesOf } from './outbox-store';
 import { performSend, type SendDeps } from './perform-send';
@@ -88,6 +90,8 @@ async function failedSend(deps: SendDeps, content = 'On se voit demain ?'): Prom
 }
 
 describe('discardSend', () => {
+  beforeEach(resetPreviewUrlCacheForTests);
+
   test('la ligne de liste rend sa place et son rang au message qui précède', async () => {
     const queryClient = clientWith([earlier]);
     const deps = depsOf(queryClient, { status: 403 });
@@ -99,6 +103,21 @@ describe('discardSend', () => {
     expect(entriesOf(deps.outbox.getState(), 'c-a')).toEqual([]);
     expect(rowOf(queryClient)?.lastMessage?.id).toBe('m-earlier');
     expect(new Date(rowOf(queryClient)?.lastMessageAt as unknown as string).getTime()).toBe(earlier.createdAt.getTime());
+  });
+
+  test('abandonner rend l’adresse blob: de chaque pièce ; un élément qui la montre encore la garde jusqu’à ce qu’il la lâche', async () => {
+    const deps = depsOf(clientWith([earlier]), 'offline');
+    const attachments = ['a.jpg', 'b.jpg'].map((name) => pendingAttachmentOf(new File([name], name, { type: 'image/jpeg' }), { memoryOnly: true, sourceKey: `kernel:${name}` }));
+    await performSend({ conversationId: 'c-a', draft: { content: '', originalLanguage: 'fr', attachments }, viewerId: 'u-viewer', deps });
+    const [entry] = entriesOf(deps.outbox.getState(), 'c-a');
+    expect(previewUrlCacheSizeForTests()).toBe(2);
+    const release = leasePreviewUrl(entry?.message.attachments?.[0]?.fileUrl ?? '');
+
+    discardSend({ conversationId: 'c-a', clientMessageId: entry?.message.clientMessageId ?? '', deps });
+
+    expect(previewUrlCacheSizeForTests()).toBe(1);
+    release();
+    expect(previewUrlCacheSizeForTests()).toBe(0);
   });
 
   test('aucun survivant : la ligne ne décrit plus l’envoi abandonné', async () => {

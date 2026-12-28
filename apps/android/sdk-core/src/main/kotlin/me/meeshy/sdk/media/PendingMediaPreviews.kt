@@ -44,7 +44,8 @@ public data class PendingMediaPreview(
  * une vignette tenue à part, nommée par le `cmid` du téléversement, référencée en `file://` par `thumbnailUrl` — elle
  * survit donc à une relance hors ligne avec la ligne Room de la bulle.
  *
- * Une pièce à vue unique ou floutée n'écrit AUCUN aperçu en clair : la bulle de l'auteur la montre par sa protection.
+ * Une pièce à vue unique ou floutée n'écrit AUCUN aperçu en clair : la bulle de l'auteur la montre par sa protection. Une
+ * pièce sortie du Kernel ([MediaUploadItem.memoryOnly], #24584) non plus, même refaite au démarrage.
  * L'aperçu part avec la bulle — à l'accusé du serveur, à l'annulation, au retrait — et au changement de compte.
  *
  * Un vocal en attente se LIT depuis l'appareil (#15428, iOS lit l'enregistrement local) : sa copie jouable, nommée par
@@ -121,7 +122,7 @@ public class PendingMediaPreviews internal constructor(
     }
 
     override suspend fun render(cmid: String, item: MediaUploadItem, effects: MessageEffects): PendingMediaPreview? {
-        if (isMasked(effects)) return null
+        if (isMasked(effects) || item.memoryOnly) return null
         val file = (item.source as? MediaUploadSource.OnDisk)?.file ?: return null
         val learned = thumbnailer.thumbnail(file, PendingAttachmentType.forMime(item.mimeType), dir, cmid) ?: return null
         return PendingMediaPreview(
@@ -133,7 +134,7 @@ public class PendingMediaPreviews internal constructor(
     }
 
     override suspend fun keepPlayable(cmid: String, item: MediaUploadItem, effects: MessageEffects): String? {
-        if (isMasked(effects) || PendingAttachmentType.forMime(item.mimeType) != PendingAttachmentType.AUDIO) return null
+        if (isMasked(effects) || item.memoryOnly || PendingAttachmentType.forMime(item.mimeType) != PendingAttachmentType.AUDIO) return null
         return withContext(io) {
             runCatching {
                 val target = File(dir.apply { mkdirs() }, "$cmid$PLAYABLE_SUFFIX.${extensionOf(item.fileName)}")
@@ -153,7 +154,7 @@ public class PendingMediaPreviews internal constructor(
     }
 
     private suspend fun sharpen(cmid: String, item: MediaUploadItem, effects: MessageEffects): Job? {
-        if (isMasked(effects) || !isSafeName(cmid) || PendingAttachmentType.forMime(item.mimeType) != PendingAttachmentType.IMAGE) return null
+        if (isMasked(effects) || item.memoryOnly || !isSafeName(cmid) || PendingAttachmentType.forMime(item.mimeType) != PendingAttachmentType.IMAGE) return null
         if (item.sizeBytes !in 1L..MAX_SHARP_SOURCE_BYTES) return null
         val octets = withContext(io) { runCatching { item.source.open().use { it.readBytes() } }.getOrNull() } ?: return null
         val job = sharpening.launch(start = CoroutineStart.LAZY) {

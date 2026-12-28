@@ -1,7 +1,7 @@
 import { apiPath } from '@meeshy/shared/api/prefix';
 import { Server } from '@tus/server';
 import { FileStore } from '@tus/file-store';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { promises as fs } from 'fs';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
@@ -41,6 +41,7 @@ import {
 import { admittedUploadMimeType, audioOnlyContainerMimeType, mayBeAudioOnlyContainer } from '../../services/attachments/uploadMimeType';
 import { canonicalMediaMimeType } from '@meeshy/shared/utils/media-mime-type';
 import { stripStoredMediaMetadata } from '../../services/attachments/media-metadata-strip';
+import { ImageStructureLimitError } from '../../services/attachments/metadata-strip/structure-limits';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { mediaDescriptionFields } from '../../services/attachments/mediaDescriptionInput';
 import { lensAttributionFields } from '../../services/packs/lensAttribution';
@@ -60,11 +61,20 @@ import {
 import { declaredProvenanceFields } from '../../services/attachments/declaredProvenance.js';
 import { captureClientFacts, traceCaptureOverLimit } from '../../services/attachments/captureOverLimit.js';
 import { endToEndUploadRefusal, isEndToEndUploadContext, storeEndToEndBlob } from '../../services/attachments/endToEndBlobUpload';
+import { withDeposit } from '../../services/attachments/unrecordedDeposit';
 
 const logger = enhancedLogger.child({ module: 'TusHandler' });
 
 const UPLOAD_PATH = process.env.UPLOAD_PATH || '/app/uploads';
 const TUS_TEMP_PATH = path.join(UPLOAD_PATH, '.tus-resumable');
+
+/** Une image que le serveur ne sait pas lire est refusée (415) et sa copie posée est retirée ; toute autre erreur remonte. */
+async function refuseUnreadableImage(error: unknown, destPath: string, userId: string): Promise<never> {
+  if (!(error instanceof UnconvertibleImageError) && !(error instanceof ImageStructureLimitError)) throw error;
+  await fs.unlink(destPath).catch((err) => logger.debug('[TUS] Unreadable image cleanup failed', { destPath, err }));
+  logger.warn(`[TUS] Upload REFUSED — ${error.message} (userId=${userId})`);
+  throw { status_code: 415, body: 'Image format not supported by the server\n' };
+}
 
 /**
  * Repli DÉFENSIF, jamais la source de vérité (#4277, critère 2). Sert
@@ -490,7 +500,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
         },
       };
     },
-    async onUploadFinish(_req, upload) {
+    onUploadFinish: (_req, upload) => withDeposit(async (deposit) => {
       // #10789 — le blob chiffré de bout en bout est rangé tel quel, AVANT tout
       // traitement de média : aucun reniflage, EXIF, extraction ni rendu.
       if (isEndToEndUploadContext(upload.metadata?.uploadcontext)) {
@@ -525,6 +535,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
         ? upload.storage.path
         : path.join(TUS_TEMP_PATH, upload.id);
 
+      deposit.placed(destPath);
       try {
         await fs.rename(sourcePath, destPath);
       } catch {
@@ -575,7 +586,9 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
       // AVANT toute persistance : `destPath` est servi tel quel par
       // `GET /attachments/:id`. Décidé par le TYPE, pas par la catégorie : un
       // HEIC n'est pas une `image` du catalogue et porte pourtant un EXIF.
-      const fileSize = (await stripStoredMediaMetadata({ filePath: destPath, mimeType })) ?? (upload.size || 0);
+      const strippedSize = await stripStoredMediaMetadata({ filePath: destPath, mimeType })
+        .catch((error: unknown) => refuseUnreadableImage(error, destPath, userId));
+      const fileSize = strippedSize ?? (upload.size || 0);
       const relPath = path.join(year, month, userId, storedName);
 
       let metadata: Record<string, any> = {};
@@ -632,12 +645,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
           { uploadBasePath: UPLOAD_PATH, metadataManager, runFfmpeg },
           { ...stored, attachmentType, clientThumbHash: upload.metadata?.thumbhash ?? null },
           { defer: deferred },
-        ).catch(async (error: unknown) => {
-          if (!(error instanceof UnconvertibleImageError)) throw error;
-          await fs.unlink(destPath).catch((err) => logger.debug('[TUS] Unconvertible image cleanup failed', { destPath, err }));
-          logger.warn(`[TUS] Upload REFUSED — ${error.message} (userId=${userId})`);
-          throw { status_code: 415, body: 'Image format not supported by the server\n' };
-        });
+        ).catch((error: unknown) => refuseUnreadableImage(error, destPath, userId));
         return { rendered: renditions, loudnessLufs: audio?.loudnessLufs ?? null };
       };
       let loudnessLufs: number | null = null;
@@ -676,7 +684,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
         }
         ({ rendered } = await renderMedia());
         metadata = rendered.metadata;
-        const postMedia = await prisma.postMedia.create({
+        const postMedia = await deposit.record(prisma.postMedia, rendered.storedPath, () => prisma.postMedia.create({
           data: {
             postId: null,
             uploaderId,
@@ -691,7 +699,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
             codec: metadata.codec || null,
             videoCodec: metadata.videoCodec || null,
           },
-        });
+        }));
         recordId = postMedia.id;
         if ('alt' in description) triggerMediaAltTranslations([{ id: postMedia.id, text: description.alt }]);
         await scheduleDeferred('postMedia', postMedia.id);
@@ -760,7 +768,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
           declaredVoicemailCallId: upload.metadata?.voicemailcallid,
           attachmentType,
         });
-        const attachment = await prisma.messageAttachment.create({
+        const attachment = await deposit.record(prisma.messageAttachment, rendered.storedPath, () => prisma.messageAttachment.create({
           data: {
             // #19801 — LA CLÉ D'ATTENTE SE POSE, elle ne se déduit pas. Prisma
             // n'écrit pas un champ optionnel qu'on ne lui donne pas : sans cette
@@ -817,7 +825,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
             ...lensAttribution,
             ...(clientTranscription ? { metadata: { transcription: clientTranscription } } : {}),
           },
-        });
+        }));
         recordId = attachment.id;
         // #21184 — tracé, jamais refusé ; les en-têtes sont ceux de la requête qui finalise.
         traceCaptureOverLimit({ mimeType: rendered.storedMimeType, ...provenance, duration: metadata.duration }, captureClientFacts(_req.headers));
@@ -872,7 +880,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
           },
         }),
       };
-    },
+    }),
   });
 
   fastify.addContentTypeParser(
@@ -906,20 +914,30 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
   // les retirer sur une SUPPOSITION, exactement le raisonnement que ce lot
   // corrige. Suivi séparé.
 
+  // #26476 — un rejet hors de la gestion d'erreur de `@tus/server` (magasin
+  // illisible) laissait la réponse ouverte et la promesse sans relais.
+  const serveTus = (req: FastifyRequest, reply: FastifyReply): void => {
+    Promise.resolve(tusServer.handle(req.raw, reply.raw)).catch((error: unknown) => {
+      logger.error('[TUS] Request failed outside the TUS server', error);
+      if (reply.raw.headersSent) {
+        reply.raw.destroy();
+        return;
+      }
+      reply.raw.statusCode = 500;
+      reply.raw.end();
+    });
+  };
+
   fastify.route({
     method: [...TUS_COLLECTION_METHODS],
     url: uploadsPath,
-    handler: (req, reply) => {
-      tusServer.handle(req.raw, reply.raw);
-    },
+    handler: serveTus,
   });
 
   fastify.route({
     method: [...TUS_UPLOAD_METHODS],
     url: `${uploadsPath}/*`,
-    handler: (req, reply) => {
-      tusServer.handle(req.raw, reply.raw);
-    },
+    handler: serveTus,
   });
 
   logger.info(`[TUS] Resumable upload routes registered at ${uploadsPath}/*`);

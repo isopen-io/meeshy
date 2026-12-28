@@ -1,15 +1,20 @@
 package me.meeshy.sdk.kernel
 
+import android.content.Context
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import javax.inject.Inject
 import javax.inject.Singleton
 import me.meeshy.core.kernel.scenes.KernelSceneMediaProviding
+import me.meeshy.core.kernel.scenes.SceneLibraryMemory
 import me.meeshy.core.kernel.scenes.SceneMediaCache
 import me.meeshy.core.kernel.scenes.SceneSource
+import me.meeshy.sdk.composer.SharedPrefsSceneLibraryMemory
+import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
 
@@ -23,8 +28,9 @@ class KernelSceneSources @Inject constructor(
     private val scenes: KernelSceneMediaProviding,
     private val cache: SceneMediaCache,
     private val session: SessionRepository,
+    private val memory: SceneLibraryMemory,
 ) {
-    fun source(): SceneSource = SceneSource(scenes, cache, owner = { session.currentUserId })
+    fun source(): SceneSource = SceneSource(scenes, cache, owner = { session.currentUserId }, memory = memory)
 }
 
 @Module
@@ -33,6 +39,11 @@ internal object KernelScenesModule {
     @Provides
     @Singleton
     fun provideSceneMediaCache(): SceneMediaCache = SceneMediaCache()
+
+    @Provides
+    @Singleton
+    fun provideSceneLibraryMemory(@ApplicationContext context: Context, config: MeeshyConfig): SceneLibraryMemory =
+        SharedPrefsSceneLibraryMemory(context, config.serverOrigin)
 
     /** À la déconnexion, la mémoire des scènes du compte sortant s'efface avec les autres caches du compte. */
     @Provides

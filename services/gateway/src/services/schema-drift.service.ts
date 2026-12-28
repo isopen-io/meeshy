@@ -1,6 +1,7 @@
 import { Prisma } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { guardedInterval } from '../utils/guarded-timer';
+import { runOncePerPeriod, type PeriodMarkStore } from '../utils/run-once-per-period';
 
 /**
  * Sonde de DÉRIVE DE TYPAGE — « aucune ligne ne porte un type que le schéma ne déclare pas ».
@@ -440,36 +441,65 @@ function journaliser(rapport: RapportDeTypage, journal: JournalDeSonde): void {
 }
 
 /** Douze heures : assez rare pour ne rien coûter, assez fréquent pour qu'une mine ne dorme pas six mois. */
-const PERIODE_PAR_DEFAUT_MS = 12 * 60 * 60 * 1000;
+const PERIODE_SECONDES = 12 * 60 * 60;
+/** La sonde regarde souvent si la période est passée ; la première passe évite le pic de reconnexion. */
+const REGARD_MS = 5 * 60 * 1000;
+const MARQUE = 'schema-drift:last-run';
 
 export type SondeDeTypage = { arreter(): void };
 
+/** Le délai dépassé est celui de `maxTimeMS` : la collection est trop grosse, la relire tout de suite le dépasserait encore. */
+const DELAI_DEPASSE = 'MaxTimeMSExpired';
+
+const collectionsAReprendre = ({ collectionsNonSondees }: RapportDeTypage): ReadonlySet<string> =>
+  new Set(collectionsNonSondees.filter(({ raison }) => !raison.includes(DELAI_DEPASSE)).map(({ collection }) => collection));
+
 /**
- * Démarre la sonde : une passe au démarrage, puis à intervalle régulier.
+ * Démarre la sonde : une passe toutes les 12 h, la première cinq minutes après
+ * le démarrage si aucune n'a eu lieu dans les 12 h (#26468). Elle lit toutes les
+ * collections : la rejouer à chaque déploiement relisait la base entière au
+ * moment où tous les clients se reconnectent. La période ne court que depuis une
+ * passe allée au bout : ce qu'une panne a empêché de lire, et cela seul, est
+ * repris au regard suivant (#26558). Une collection qui échoue toujours ne prive
+ * pas les autres de leur relevé : le tour complet revient toutes les 12 h.
  *
- * La passe de démarrage n'est PAS derrière une garde de premier boot. Le dépôt
- * a déjà payé ce piège avec `ensurePostGeoIndex`, restée sous
- * `shouldInitialize()` et donc jamais exécutée en production jusqu'à ce que
- * `/posts/nearby` rende 500. Un contrôle rétroactif sur une base qui contient
- * déjà des données est, par définition, incompatible avec une porte « base
- * vide ».
+ * Elle n'est PAS derrière une garde de premier boot. Le dépôt a déjà payé ce
+ * piège avec `ensurePostGeoIndex`, restée sous `shouldInitialize()` et donc
+ * jamais exécutée en production jusqu'à ce que `/posts/nearby` rende 500. Un
+ * contrôle rétroactif sur une base qui contient déjà des données est, par
+ * définition, incompatible avec une porte « base vide ».
  *
  * `unref()` : la sonde ne doit jamais retenir le processus au moment de
  * l'arrêt.
  */
 export function demarrerSondeDeTypage(
   prisma: ExecuteurMongo,
-  options: OptionsDeSonde & { readonly periodeMs?: number } = {},
+  options: OptionsDeSonde & { readonly cache: PeriodMarkStore },
 ): SondeDeTypage {
   const journal = options.journal ?? journalParDefaut;
-  const periodeMs = options.periodeMs ?? PERIODE_PAR_DEFAUT_MS;
-  const passe = (): void => {
-    void sonderLeTypage(prisma, options).catch((erreur: unknown) =>
-      journal.error('[SchemaDrift] la sonde de typage a ÉCHOUÉ — la base n\'est plus surveillée', erreur),
-    );
+  const tous = options.modeles ?? datamodelDuClient();
+  const aLire = { modeles: tous, tourDepuis: 0 };
+  const passe = async (): Promise<void> => {
+    try {
+      const sondee = await runOncePerPeriod({
+        store: options.cache,
+        key: MARQUE,
+        periodSeconds: PERIODE_SECONDES,
+        run: async () => {
+          if (Date.now() - aLire.tourDepuis >= PERIODE_SECONDES * 1_000) aLire.modeles = tous;
+          if (aLire.modeles === tous) aLire.tourDepuis = Date.now();
+          const rapport = await sonderLeTypage(prisma, { ...options, modeles: aLire.modeles });
+          const aReprendre = collectionsAReprendre(rapport);
+          aLire.modeles = aReprendre.size === 0 ? tous : tous.filter((modele) => aReprendre.has(modele.dbName ?? modele.name));
+          return aReprendre.size === 0;
+        },
+      });
+      if (!sondee) aLire.modeles = tous;
+    } catch (erreur) {
+      journal.error('[SchemaDrift] la sonde de typage a ÉCHOUÉ — la base n\'est plus surveillée', erreur);
+    }
   };
-  passe();
-  const minuterie = guardedInterval({ name: 'schema-drift-probe', everyMs: periodeMs, logger: journal, run: passe });
+  const minuterie = guardedInterval({ name: 'schema-drift-probe', everyMs: REGARD_MS, logger: journal, run: passe });
   minuterie.unref?.();
   return { arreter: () => clearInterval(minuterie) };
 }

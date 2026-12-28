@@ -143,7 +143,7 @@ extension StoryViewModel {
             // sur la story plutôt que d'échouer : le rejeu publie, au pire sous
             // le format historique.
             targetType: item.targetTypePayload.flatMap(PostType.init(rawValue:)) ?? .story,
-            alsoAsReel: item.alsoAsReelPayload ?? false
+            alsoAsReel: item.alsoAsReelPayload ?? false, allowKeeping: item.allowKeepingPayload
         )
     }
 
@@ -221,7 +221,7 @@ extension StoryViewModel {
         allowSoundExtraction: Bool? = nil,
         /// « Publier AUSSI en réel » (#9476) : la story part avec son réel, en un
         /// geste. Ignoré hors d'une story — `runStoryUpload` ne l'envoie qu'avec elle.
-        alsoAsReel: Bool = false
+        alsoAsReel: Bool = false, allowKeeping: Bool? = nil
     ) {
         let declaredMentions = ComposerReferences.payload(references)
         // **Ce que CHAQUE publication emporte** (#4068). En profil Story une
@@ -261,7 +261,7 @@ extension StoryViewModel {
                     mentionsBySlide: mentionsBySlide,
                     composerMediaTexts: composerMediaTexts,
                     allowSoundExtraction: allowSoundExtraction,
-                    alsoAsReel: alsoAsReel
+                    alsoAsReel: alsoAsReel, allowKeeping: allowKeeping
                 )
             }
             showStoryComposer = false
@@ -295,7 +295,7 @@ extension StoryViewModel {
             composerMediaTexts: composerMediaTexts,
             allowSoundExtraction: allowSoundExtraction,
             targetType: targetType,
-            alsoAsReel: alsoAsReel
+            alsoAsReel: alsoAsReel, allowKeeping: allowKeeping
         )
         let uploadId = upload.id
         activeUploads.append(upload)
@@ -332,7 +332,7 @@ extension StoryViewModel {
                 declaredMentions: declaredMentions,
                 composerMediaTexts: composerMediaTexts,
                 allowSoundExtraction: allowSoundExtraction,
-                alsoAsReel: alsoAsReel
+                alsoAsReel: alsoAsReel, allowKeeping: allowKeeping
             )
             // L'item vient d'être créé : personne d'autre ne peut le détenir,
             // la revendication est donc acquise d'office ici. On enregistre
@@ -353,7 +353,7 @@ extension StoryViewModel {
                 $0.slides = enriched
                 $0.queueId = intent?.queueId
                 $0.queueTempStoryId = intent?.tempStoryId
-                $0.ownsQueueClaim = ownsClaim
+                $0.queueClaim = StoryQueueClaim(isHeld: ownsClaim)
                 $0.phase = .queued
             }
             self.drainUploadsIfNeeded()
@@ -677,11 +677,7 @@ extension StoryViewModel {
         guard let upload = activeUploads.first(where: { $0.id == uploadId }),
               upload.publishedPostIds.isEmpty,
               let queueId = upload.queueId else { return }
-        // Le drapeau tombe SYNCHRONEMENT : un retry immédiat doit savoir qu'il
-        // lui faut re-revendiquer, sans dépendre de l'ordonnancement du
-        // `Task.detached` qui efface le marqueur côté acteur.
-        mutateUpload(id: uploadId) { $0.ownsQueueClaim = false }
-        Task.detached { await StoryPublishQueue.shared.clearInFlight(queueId) }
+        mutateUpload(id: uploadId) { $0.queueClaim = .released(queueId) }
     }
 }
 

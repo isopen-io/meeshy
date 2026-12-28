@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
+import me.meeshy.app.calls.CALL_BANNER_REVEAL_MILLIS
 import org.junit.Test
 
 /**
@@ -76,5 +77,16 @@ class CallCapsuleTransitionsTest {
         val host = source("MinimizedCallPillHost.kt")
         assertThat(host).contains("CallPillPresenter.isMinimizable")
         assertThat(host).contains("CallCapsuleTransitions.capsuleLive =")
+    }
+
+    @Test
+    fun `24325 - partie de la banniere etiree, l'appel ne glisse ni ne fond, et l'ecran d'en dessous tient le passage`() {
+        assertThat(CallCapsuleTransitions.bannerEnter()).isEqualTo(fadeIn(tween(CALL_BANNER_REVEAL_MILLIS), initialAlpha = 0.99f))
+        assertThat(CallCapsuleTransitions.bannerUnderlayExit()).isEqualTo(fadeOut(tween(CALL_BANNER_REVEAL_MILLIS), targetAlpha = 0.99f))
+        val stack = source("StackTransitions.kt")
+        assertThat(stack).contains("if (CallBannerHandoff.isPending) CallCapsuleTransitions.bannerEnter()")
+        assertThat(stack).contains("if (CallBannerHandoff.isPending) CallCapsuleTransitions.bannerUnderlayExit()")
+        assertWithMessage("L'écran d'appel se découpe lui-même depuis le cadre de la carte")
+            .that(source("graph/CallNavGraph.kt")).contains("CallBannerRevealHost {")
     }
 }

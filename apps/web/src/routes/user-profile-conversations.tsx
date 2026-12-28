@@ -1,6 +1,6 @@
 import { memo } from 'react';
 
-import { Avatar } from '@/components/avatar';
+import { ConversationAvatar, PeekSpoken } from '@/components/conversation-avatar';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { GroupedSection, SECTION_CARD_STYLE } from '@/components/grouped-section';
@@ -8,10 +8,11 @@ import { PROFILE_GLYPHS } from '@/components/glyphs-profile';
 import type { Conversation } from '@/lib/api/types';
 import { accentOf } from '@/lib/accent';
 import { translate } from '@/lib/i18n-catalog';
-import type { InterfaceLanguage } from '@/lib/interface-language';
+import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { avatarOf, initialsOf, peerOf, titleOf } from '@/lib/view/conversation';
 import { peerKeyIn } from '@/lib/view/use-conversation-viewing';
 import { usePersonAvatarSignals } from '@/lib/view/use-person-avatar-signals';
+import { peekerNameIn } from '@/lib/view/use-peek-spoken';
 import { usePresence } from '@/lib/view/use-presence';
 import { Link } from '@/routes/route-table';
 import { BRAND, FOCUS, INK, INK_2 } from './user-profile-style';
@@ -75,7 +76,8 @@ function ConversationRow({ conversation, viewerId }: { readonly conversation: Co
         className={`btn-press-fade flex items-center gap-3 rounded-card px-3 py-2 ${FOCUS}`}
         style={{ ...SECTION_CARD_STYLE, minHeight: ROW_MIN_HEIGHT, outlineColor: BRAND }}
       >
-        <Avatar
+        <ConversationAvatar
+          conversationId={conversation.id}
           {...wears}
           initials={initialsOf(name)}
           color={accentOf(conversation)}
@@ -87,6 +89,7 @@ function ConversationRow({ conversation, viewerId }: { readonly conversation: Co
         <span className="min-w-0 flex-1 truncate text-body font-medium" style={{ color: INK }}>
           {name}
         </span>
+        <PeekSpoken conversationId={conversation.id} language={currentInterfaceLanguage()} nameOf={peekerNameIn(conversation, viewerId)} />
         <span aria-hidden="true" className="shrink-0" style={{ color: INK_2 }}>
           <GlyphSvg glyph={PROFILE_GLYPHS.caretRight} size={14} className="rtl:-scale-x-100" />
         </span>

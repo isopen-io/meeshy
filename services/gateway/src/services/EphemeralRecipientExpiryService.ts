@@ -132,7 +132,8 @@ export class EphemeralRecipientExpiryService {
           AND: [
             { ephemeralExpiresAt: { isSet: true } },
             { ephemeralExpiresAt: { not: null } },
-            { ephemeralExpiresAt: { lte: now } },
+            // Sans borne basse, l'index rend aussi tous les reçus sans décompte (#26468).
+            { ephemeralExpiresAt: { gt: new Date(0), lte: now } },
           ],
           ...unsetOrNull('ephemeralExpiredAt'),
         },

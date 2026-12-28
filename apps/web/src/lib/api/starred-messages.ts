@@ -6,6 +6,7 @@ import { unwrap } from './client';
 import type { DataSource } from './config';
 import type { ApiResult, HttpTransport } from './http';
 import { outcomeOf } from './outcome';
+import { realtimeHolds } from './return-rereads';
 import {
   STARRED_LIST_QUERY_KEY,
   STARRED_MEMBERSHIP_QUERY_KEY,
@@ -71,7 +72,7 @@ export const STARRED_MEMBERSHIP_PAGE_SIZE = 50;
  */
 const STARRED_MEMBERSHIP_MAX_PAGES = 200;
 
-/** L'ensemble change par le geste et par l'écho ; la fenêtre ne couvre que ce qu'ils ne voient pas. */
+/** Sans connexion, la fenêtre couvre ce que ni le geste ni l'écho ne voient. */
 export const STARRED_MEMBERSHIP_STALE_TIME = 5 * 60_000;
 
 export const starredMessagesPath = (params: { readonly limit: number; readonly cursor?: string | undefined }): string => {
@@ -132,10 +133,15 @@ export async function loadStarredMembership(
   return walk(params, { cursor: undefined, seen: {}, pagesLeft: STARRED_MEMBERSHIP_MAX_PAGES });
 }
 
-export function starredMembershipQueryOptions(deps: StarredMessagesDeps) {
+/**
+ * Connecté, l'ensemble ne se périme pas (#26651) : le geste et `message:starred`
+ * le tiennent, et chaque reprise de connexion l'invalide (`CATCH_UP_FAMILIES`).
+ * Le reparcourir toutes les cinq minutes coûtait une page par cinquante favoris.
+ */
+export function starredMembershipQueryOptions(deps: StarredMessagesDeps, queryClient?: QueryClient) {
   return {
     queryKey: STARRED_MEMBERSHIP_QUERY_KEY,
-    staleTime: STARRED_MEMBERSHIP_STALE_TIME,
+    staleTime: () => (queryClient !== undefined && realtimeHolds(queryClient) ? Number.POSITIVE_INFINITY : STARRED_MEMBERSHIP_STALE_TIME),
     queryFn: async ({ signal }: { readonly signal?: AbortSignal }) =>
       unwrap(await loadStarredMembership({ ...deps, ...(signal !== undefined ? { signal } : {}) })),
   };

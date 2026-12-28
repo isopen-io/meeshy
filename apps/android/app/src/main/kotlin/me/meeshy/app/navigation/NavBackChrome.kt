@@ -125,6 +125,7 @@ internal object NavBackChrome {
         arrow("Routes.SETTINGS", Routes.SETTINGS, settings("SettingsScreen.kt")),
         arrow("Routes.SETTINGS_FOCUS", Routes.SETTINGS_FOCUS, settings("SettingsScreen.kt")),
         sheet("Routes.NOTIFICATION_SETTINGS", Routes.NOTIFICATION_SETTINGS, IosPresentation.SHEET, settings("NotificationSettingsScreen.kt")),
+        sheet("Routes.AGENT_SETTINGS", Routes.AGENT_SETTINGS, IosPresentation.SHEET, settings("AgentSettingsScreen.kt")),
         sheet("Routes.CHANGE_PASSWORD", Routes.CHANGE_PASSWORD, IosPresentation.SHEET, settings("ChangePasswordScreen.kt")),
         sheet("Routes.TWO_FACTOR", "${Routes.TWO_FACTOR}?step={step}", IosPresentation.SHEET, settings("TwoFactorScreen.kt")),
         sheet("Routes.ACCOUNT_CONTACT", Routes.ACCOUNT_CONTACT, IosPresentation.SHEET, settings("SecurityScreen.kt")),
@@ -160,6 +161,7 @@ internal object NavBackChrome {
         arrow("ProfileRoutes.OWN", ProfileRoutes.OWN, profile("OwnProfileScreen.kt")),
         sheet("ProfileRoutes.STATS", ProfileRoutes.STATS, IosPresentation.SHEET, profile("UserStatsScreen.kt")),
         sheet("ProfileRoutes.DECOR", ProfileRoutes.DECOR, IosPresentation.SHEET, profile("ProfileDecorSheet.kt")),
+        sheet("ProfileRoutes.SPACE", ProfileRoutes.SPACE, IosPresentation.COVER, "$FEATURE/chat/src/main/kotlin/me/meeshy/app/chat/space/MeeshySpaceScreen.kt"),
         // La route n'a plus d'écran : elle ouvre la fiche (`UserProfileSheet`, une feuille Material) par l'ouvreur global, puis se retire.
         modal("Routes.PROFILE_USER", Routes.PROFILE_USER, IosPresentation.SHEET, profile("UserProfileSheet.kt")),
         sheet("Routes.USER_POSTS", Routes.USER_POSTS, IosPresentation.SHEET, feed("UserPostsScreen.kt")),

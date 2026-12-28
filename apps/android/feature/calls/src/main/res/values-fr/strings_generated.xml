@@ -88,6 +88,7 @@
     <string name="call_decline_custom_label">Votre message</string>
     <string name="call_decline_custom_placeholder">Écrire un message…</string>
     <string name="call_decline_custom_send">Envoyer et refuser</string>
+    <string name="call_decline_e2ee_unkept">Message chiffré non gardé : ouvrez la conversation pour le réécrire.</string>
     <string name="call_decline_open">Message</string>
     <string name="call_decline_open_hint">Propose des réponses rapides qui refusent l\'appel</string>
     <string name="call_decline_open_label">Refuser avec un message</string>
@@ -285,6 +286,7 @@
     <string name="call_recording_kind_hint">Choisissez ce qui sera enregistré ; chaque participant doit ensuite accepter</string>
     <string name="call_recording_kind_video">Vidéo</string>
     <string name="call_recording_refuse">Refuser</string>
+    <string name="call_recording_refused_e2ee">Pas d’enregistrement : chiffrement de bout en bout actif ou non vérifié</string>
     <string name="call_recording_saveFailed">L’enregistrement n’a pas pu être ajouté</string>
     <string name="call_recording_saved">L’enregistrement a été ajouté à la conversation</string>
     <string name="call_recording_someone">Un participant</string>
@@ -313,11 +315,13 @@
     <string name="call_signal_fair">Signal moyen</string>
     <string name="call_signal_lost">Signal très faible</string>
     <string name="call_signal_poor">Signal faible</string>
+    <string name="call_stage_muted">Micro coupé</string>
     <string name="call_stage_peer_muted">Contact en sourdine</string>
     <string name="call_stage_peer_network">Réseau faible (contact)</string>
     <string name="call_stage_remote_live">Vidéo en direct</string>
     <string name="call_stage_remote_off">Caméra désactivée</string>
     <string name="call_stage_signaling">Serveur déconnecté</string>
+    <string name="call_stage_speaker">Haut-parleur</string>
     <string name="call_stage_tile_large">Grande vignette</string>
     <string name="call_stage_tile_medium">Vignette moyenne</string>
     <string name="call_stage_tile_small">Petite vignette</string>

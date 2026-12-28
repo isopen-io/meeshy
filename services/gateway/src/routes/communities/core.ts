@@ -23,6 +23,7 @@ import { PARTICIPATION_VIVANTE, participationEstVivante, refuserCommeIntrouvable
 import { SecuritySanitizer } from '../../utils/sanitize.js';
 import { identityImageIsCallers, IDENTITY_IMAGE_NOT_OWNED } from '../../services/attachments/identityImageOwnership';
 import { countOnlineMembers } from '../../services/community-online-count';
+import { activeCommunityIdsOf } from '../../services/community-memberships';
 import { PrivacyPreferencesService } from '../../services/PrivacyPreferencesService';
 import { viewerJoinRequestState, viewerJoinRetryAt } from './join-request-state';
 import { scheduleCommunityJoinRequestedFrom } from '../../services/community-join-request-broadcast';
@@ -199,7 +200,7 @@ export async function registerCoreRoutes(
       const whereClause: any = {
         OR: [
           { createdBy: userId },
-          { members: { some: activeMembershipOf(userId) } }
+          { id: { in: await activeCommunityIdsOf(fastify.prisma, userId) } }
         ],
         AND: [{ isActive: true }]
       };
@@ -419,6 +420,7 @@ export async function registerCoreRoutes(
           description: validatedData.description !== undefined ? SecuritySanitizer.sanitizePlainText(validatedData.description) : undefined,
           avatar: validatedData.avatar,
           isPrivate: validatedData.isPrivate ?? true,
+          requiresJoinApproval: validatedData.requiresJoinApproval ?? false,
           createdBy: userId,
           // Automatiquement ajouter le createur comme membre avec le role ADMIN
           members: {

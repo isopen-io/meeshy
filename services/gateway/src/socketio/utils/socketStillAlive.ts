@@ -36,7 +36,7 @@ import type { Socket } from 'socket.io';
  * partage vivant sans rien ouvrir à la place — un défaut pire que celui qu'on
  * ferme.
  *
- * Les deux appelants, et la raison pour laquelle la règle est partagée plutôt
+ * Ses appelants, et la raison pour laquelle la règle est partagée plutôt
  * que recopiée : leurs balayeurs de départ sont DIFFÉRENTS et la conséquence est
  * la même.
  *
@@ -44,6 +44,7 @@ import type { Socket } from 'socket.io';
  * |---|---|---|
  * | `handleLiveLocationStart` | synchrone à dessein | jusqu'à **8 h** de position FIGÉE chez les pairs — sa seule fin de vie est sa minuterie |
  * | `_startInOrder` (frappe) | async, **hors file par décision** (#23990) | une entrée d'`activeTypers` pour la **vie du processus** — la carte n'a ni borne ni balayeur |
+ * | `AuthHandler` (les deux portes d'admission) | `handleDisconnection`, sans effet sur une socket qu'aucune table ne connaît | un compte « connecté » pour la **vie du processus** : sa file hors ligne ne se remplit plus (#26458) |
  */
 export function socketStillAlive(socket: Pick<Socket, 'connected'>): boolean {
   return socket.connected === true;

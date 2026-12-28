@@ -3,7 +3,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { OnboardingStepOutcome } from '@meeshy/shared/types/onboarding';
 
 import { declareBirthDate, type BirthDateOutcome } from '@/lib/api/birth-date';
-import { CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
+import { relistConversations } from '@/lib/api/conversations';
 import {
   ONBOARDING_QUERY_KEY,
   ONBOARDING_STEPS,
@@ -54,7 +54,7 @@ export async function declareAge(deps: OnboardingActionDeps, birthDate: string):
   const outcome = await declareBirthDate(deps, birthDate);
   if (outcome.kind !== 'saved') return outcome;
   patchCache(deps.queryClient, (state) => ({ ...state, viewerWriteRestriction: outcome.minorGlobal ? 'minor-global' : null }));
-  if (outcome.minorGlobal) void deps.queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
+  if (outcome.minorGlobal) relistConversations(deps.queryClient);
   return outcome;
 }
 

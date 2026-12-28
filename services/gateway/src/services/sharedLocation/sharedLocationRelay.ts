@@ -55,6 +55,7 @@ import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { comptesAuMoins } from '../friendship';
 import { pairAccessAmong } from '../relations/pairAccess';
 import { teamPeerCandidates } from '../relations/teamPeers';
+import { safely } from '../deviceState/relayKit';
 import {
   advanceSharedLocationGeneration,
   currentSharedLocationSession,
@@ -76,7 +77,7 @@ import {
   type SharedLocationCell,
   type SharedLocationState,
 } from './sharedLocationStore';
-import { accountStates, emittingTo, ghostSparedPairs, type SharedLocationAccountsDb } from './sharedLocationAccounts';
+import { accountStates, accountStatesForLaw, emittingTo, ghostSparedPairs, type SharedLocationAccountsDb } from './sharedLocationAccounts';
 import { claimListOnly, claimPositionStart, type StartRefusal } from './sharedLocationStartClaim';
 import { deadlineOf, liveRecipients, recipientOf } from './sharedLocationRecipients';
 import { noteSharedLocationHeld, purgeSharedLocationForgetKeys } from './sharedLocationForget';
@@ -251,16 +252,19 @@ async function accessOf(
   const chosen = new Map(liveRecipients(state, deps.now()).map((recipient) => [recipient.userId.toLowerCase(), recipient.precision]));
   const candidates = readerIds.filter((id) => chosen.has(id.toLowerCase()));
   if (candidates.length === 0) return new Map(readerIds.map((id) => [id, 'none']));
-  const [law, accounts] = await Promise.all([
+  const now = new Date(deps.now());
+  const reading = accountStatesForLaw(deps.prisma, [emitterId, ...candidates], now);
+  const [law, { states: accounts }] = await Promise.all([
     pairAccessAmong(deps.prisma, {
       feature: 'location.temporary',
       subjectId: emitterId,
       otherIds: candidates,
       subjectIs: 'target',
-      now: new Date(deps.now()),
+      now,
+      readPeople: async () => (await reading).people,
       consentOf: (otherId) => (chosen.has(otherId.toLowerCase()) ? 'granted' : 'refused'),
     }),
-    accountStates(deps.prisma, [emitterId, ...candidates]),
+    reading,
   ]);
   const spared = accounts.ghost.has(emitterId) ? await ghostSparedPairs(deps.prisma, { subjectId: emitterId, subjectIs: 'owner', otherIds: candidates }) : new Set<string>();
   return new Map(
@@ -274,14 +278,6 @@ async function accessOf(
 }
 
 /** Un destinataire injoignable n'arrête pas l'éventail. */
-const safely = (send: () => void): void => {
-  try {
-    send();
-  } catch {
-    /* rien : la position est déjà rangée */
-  }
-};
-
 const serve = (io: SharedLocationIo | undefined, readerId: string, data: SharedLocationChangedEventData): void =>
   safely(() => io?.to(ROOMS.user(readerId)).emit(SERVER_EVENTS.SHARED_LOCATION_CHANGED, data));
 

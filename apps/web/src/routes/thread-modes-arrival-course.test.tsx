@@ -15,6 +15,7 @@ import { ARRIVAL_COURSE_MIN_PX, ARRIVAL_MOTION_CURVE, ARRIVAL_MOTION_MS, ARRIVAL
 import { FLAG_HANDOFF_IN_START, FLAG_HANDOFF_OUT_END } from '@/lib/view/flag-handoff';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { translationHostOf, WithTranslation } from '@/test-support/message-translation';
 import { stubPrototype } from '@/test-support/prototype-patch';
 
 import { ThreadModes } from './thread-modes';
@@ -82,6 +83,8 @@ const scrollerOf = (stage: Stage) => {
 };
 
 const VIEWER = { id: 'u-viewer', username: 'viewer', displayName: 'Vous' } as unknown as Viewer;
+/** Seul ce qui est déjà traduit porte l'action : la traduction qui arrive la fait paraître. */
+const TRANSLATION = translationHostOf([], { canRequest: () => false });
 const SCENE = { elected: null, noteProgrammaticScroll: () => {} } as unknown as ThreadScene;
 
 const view = (params: {
@@ -91,7 +94,7 @@ const view = (params: {
   readonly mode?: ConversationReadingMode;
   readonly starts?: readonly number[];
 }) => {
-  const placed = place(params.messages, { locale: 'fr' });
+  const placed = place(params.messages, { locale: 'fr', translationOf: (message) => ((message.translations ?? []).length > 0 ? { action: 'show-original' } : { action: 'none' }) });
   const starts = params.starts ?? placed.map((_unused, index) => index * ROW);
   params.stage.total = (starts.at(-1) ?? 0) + ROW;
   const virtualizer = {
@@ -101,6 +104,7 @@ const view = (params: {
     measureElement: () => {},
   } as unknown as Virtualizer<HTMLElement, Element>;
   return (
+    <WithTranslation host={TRANSLATION}>
     <ThreadModes
       mode={params.mode ?? 'script'}
       viewer={VIEWER}
@@ -112,9 +116,9 @@ const view = (params: {
       highlightedId={null}
       expiredIds={new Set()}
       jumpToMessage={() => {}}
-      onPickLanguage={() => {}}
       typists={[]}
     />
+    </WithTranslation>
   );
 };
 
@@ -242,12 +246,19 @@ const vanishing = (host: HTMLElement): readonly string[] =>
   [...host.querySelectorAll('[data-flags-vanishing]')].map((node) => node.closest('[data-row]')?.getAttribute('data-row') ?? '');
 const appearing = (host: HTMLElement): readonly string[] =>
   [...host.querySelectorAll('[data-flags-appearing]')].map((node) => node.closest('[data-row]')?.getAttribute('data-row') ?? '');
-const flagsOf = (host: HTMLElement, row: string): number => host.querySelectorAll(`[data-row="${row}"] [data-prism-flag]`).length;
+const flagsOf = (host: HTMLElement, row: string): number => host.querySelectorAll(`[data-row="${row}"] [data-kit-translation-mark]`).length;
 const waited = (ms: number): Promise<void> => act(async () => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 const pastTheFadeOut = (): Promise<void> => waited(ARRIVAL_MOTION_MS * FLAG_HANDOFF_OUT_END + 60);
 const pastTheHold = (): Promise<void> => waited(ARRIVAL_MOTION_MS + 60);
 
 const carried = () => [messageOf('m-1', { ageMs: OLD, senderId: 'u-bob' }), messageOf('m-2', { ageMs: 5000, translated: true })];
+const REACTED_GLYPH = '👍';
+const reacted = () => [
+  messageOf('m-1', { ageMs: OLD, senderId: 'u-bob' }),
+  { ...messageOf('m-2', { ageMs: 5000, translated: true }), reactionSummary: { [REACTED_GLYPH]: 2 }, reactionCount: 2 } as Message,
+];
+const bottomLineOf = (host: HTMLElement, row: string): HTMLElement | null => host.querySelector<HTMLElement>(`[data-row="${row}"] [data-row-bottom-line]`);
+const chipOf = (host: HTMLElement, row: string): Element | null => [...(bottomLineOf(host, row)?.children ?? [])].find((child) => child.textContent?.includes(REACTED_GLYPH) === true) ?? null;
 
 describe('les drapeaux d’une suite changent de porteur sur place (#25180)', () => {
   for (const mode of ['focal', 'script'] as const) {
@@ -385,6 +396,91 @@ describe('les drapeaux d’une suite changent de porteur sur place (#25180)', ()
       await mounter.rerender(host, render([...carried(), messageOf('m-3', { ageMs: 0, translated: true })]));
       expect(vanishing(host)).toEqual([]);
       expect(appearing(host)).toEqual([]);
+    } finally {
+      recording.restore();
+    }
+  });
+});
+
+describe('un ancien porteur qui a des réactions voit ses drapeaux se fondre en place, ses réactions ne bougent pas (#26609)', () => {
+  const joined = () => [...reacted(), messageOf('m-3', { ageMs: 0, translated: true })];
+
+  for (const mode of ['focal', 'script'] as const) {
+    test(`${mode} : les drapeaux de l’ancien porteur s’effacent là où ils sont, ceux du nouveau paraissent, la ligne et les réactions restent les mêmes nœuds`, async () => {
+      const { host, render, recording } = await mounted({ mode, before: reacted() });
+      try {
+        const line = bottomLineOf(host, 'm-2');
+        const chip = chipOf(host, 'm-2');
+        expect(chip).not.toBeNull();
+        expect(flagsOf(host, 'm-2')).toBe(1);
+        await mounter.rerender(host, render(joined()));
+        expect(vanishing(host)).toEqual(['m-2']);
+        expect(appearing(host)).toEqual(['m-3']);
+        expect(flagsOf(host, 'm-2')).toBe(1);
+        expect(flagsOf(host, 'm-3')).toBe(1);
+        expect(bottomLineOf(host, 'm-2')).toBe(line);
+        expect(chipOf(host, 'm-2')).toBe(chip);
+      } finally {
+        recording.restore();
+      }
+    });
+  }
+
+  test('les drapeaux qui s’effacent gardent leur place dans la ligne — les réactions ne glissent pas pendant le fondu — et ne se lisent ni ne se touchent', async () => {
+    const { host, render, recording } = await mounted({ before: reacted() });
+    try {
+      await mounter.rerender(host, render(joined()));
+      const ghost = host.querySelector<HTMLElement>('[data-row="m-2"] [data-flags-vanishing]');
+      expect(ghost).not.toBeNull();
+      expect(ghost?.style.height).toBe('');
+      expect(ghost?.getAttribute('aria-hidden')).toBe('true');
+      expect(ghost?.hasAttribute('inert')).toBe(true);
+      expect(ghost?.classList.contains('thread-flags-vanishing')).toBe(true);
+      expect(ghost?.nextElementSibling).toBe(chipOf(host, 'm-2'));
+    } finally {
+      recording.restore();
+    }
+  });
+
+  test('passé le fondu sortant, les drapeaux effacés quittent la ligne et les réactions restent', async () => {
+    const { host, render, recording } = await mounted({ before: reacted() });
+    try {
+      const line = bottomLineOf(host, 'm-2');
+      const chip = chipOf(host, 'm-2');
+      await mounter.rerender(host, render(joined()));
+      await pastTheFadeOut();
+      expect(vanishing(host)).toEqual([]);
+      expect(flagsOf(host, 'm-2')).toBe(0);
+      expect(bottomLineOf(host, 'm-2')).toBe(line);
+      expect(chipOf(host, 'm-2')).toBe(chip);
+    } finally {
+      recording.restore();
+    }
+  });
+
+  test('un rattrapage (message ancien ajouté d’un coup) : les drapeaux de l’ancien porteur partent sans fondu, les réactions restent', async () => {
+    const { host, render, recording } = await mounted({ before: reacted() });
+    try {
+      const chip = chipOf(host, 'm-2');
+      await mounter.rerender(host, render([...reacted(), messageOf('m-3', { ageMs: 60_000, translated: true })]));
+      expect(vanishing(host)).toEqual([]);
+      expect(appearing(host)).toEqual([]);
+      expect(flagsOf(host, 'm-2')).toBe(0);
+      expect(chipOf(host, 'm-2')).toBe(chip);
+    } finally {
+      recording.restore();
+    }
+  });
+
+  test('« Réduire les animations » : les anciens drapeaux partent d’un coup, aucun fondu ne joue, les réactions restent', async () => {
+    reduceMotion();
+    const { host, render, recording } = await mounted({ before: reacted() });
+    try {
+      const chip = chipOf(host, 'm-2');
+      await mounter.rerender(host, render(joined()));
+      expect(vanishing(host)).toEqual([]);
+      expect(flagsOf(host, 'm-2')).toBe(0);
+      expect(chipOf(host, 'm-2')).toBe(chip);
     } finally {
       recording.restore();
     }

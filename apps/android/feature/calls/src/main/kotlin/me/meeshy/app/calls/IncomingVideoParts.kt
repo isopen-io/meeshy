@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -24,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -35,26 +33,23 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.calls.R
-import me.meeshy.sdk.call.CallSpeakerColor
 import me.meeshy.sdk.model.call.CallTileSize
 import me.meeshy.sdk.model.call.IncomingCallChoices
 import me.meeshy.sdk.model.call.IncomingPreAnswer
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
-import me.meeshy.ui.theme.MeeshyTheme
 import org.webrtc.EglBase
 import org.webrtc.VideoTrack
 
 /**
  * Ce que l'écran entrant tient de l'appel pour sa barre d'avant le décroché et ma vignette (P17.4 à P17.9) : la piste de
- * MA caméra (démarrée pour l'aperçu seulement), mon identifiant (la graine de MA couleur) et les deux gestes qui
+ * MA caméra (démarrée pour l'aperçu seulement) et les deux gestes qui
  * remontent — la caméra choisie, le micro coupé à poser après la réponse. Rien n'en part au pair avant le décroché.
  */
 internal class IncomingPreAnswerHost(
     val selfTrack: VideoTrack?,
     val eglContext: EglBase.Context,
-    val selfUserId: String,
     val onCameraChosen: (Boolean) -> Unit,
     val onAnswerMuted: (Boolean) -> Unit,
 )
@@ -67,7 +62,6 @@ internal fun rememberIncomingPreAnswerHost(viewModel: CallViewModel, isVideoCall
     return IncomingPreAnswerHost(
         selfTrack = track,
         eglContext = viewModel.eglBaseContext,
-        selfUserId = viewModel.selfUserId,
         onCameraChosen = viewModel::setSelfPreviewOn,
         onAnswerMuted = viewModel::answerWithMicrophoneMuted,
     )
@@ -130,18 +124,12 @@ internal fun IncomingSelfPreview(
         val track = host.selfTrack ?: last[0]
         if (track != null) {
             val shape = RoundedCornerShape(MeeshyRadius.lg)
-            val rim = CallTileRim.selfTileBorder(
-                paused = false,
-                rimHex = IncomingCallChoices.selfColorKey(host.selfUserId)?.let(CallSpeakerColor::hex),
-                warning = MeeshyTheme.tokens.warning,
-            )
             val label = stringResource(R.string.call_incoming_self_preview_label)
             Box(
                 Modifier
                     .size(size.widthDp.dp, size.heightDp.dp)
-                    .shadow(MeeshySpacing.sm, shape)
+                    .callFrameEdgeShadow(shape)
                     .clip(shape)
-                    .border(rim, shape)
                     .semantics { contentDescription = label },
             ) {
                 VideoRenderer(track = track, eglContext = host.eglContext, modifier = Modifier.fillMaxSize(), mirror = true, overlay = true)

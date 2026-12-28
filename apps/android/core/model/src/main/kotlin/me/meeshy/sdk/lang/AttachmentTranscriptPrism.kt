@@ -3,6 +3,7 @@ package me.meeshy.sdk.lang
 import me.meeshy.sdk.model.ApiAttachmentTranscription
 import me.meeshy.sdk.model.ApiAttachmentTranslation
 import me.meeshy.sdk.model.EffectiveAudioTrack
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /**
  * LA TRANSCRIPTION SERVIE d'une pièce audio ou vidéo, selon le Prisme (famille AUDIO du `CLAUDE.md` racine) — le site
@@ -15,7 +16,8 @@ object AttachmentTranscriptPrism {
     data class Served(val text: String, val language: String?, val isTranslated: Boolean)
 
     /** La piste vocale élue : l'URL à jouer, la clé de langue servie et sa durée. */
-    data class Track(val url: String, val language: String, val durationMs: Int?)
+    /** [isCloned] : la voix de l'auteur, imitée ; sinon une voix de synthèse (#26429). */
+    data class Track(val url: String, val language: String, val durationMs: Int?, val isCloned: Boolean = false)
 
     fun served(
         transcription: ApiAttachmentTranscription?,
@@ -27,7 +29,7 @@ object AttachmentTranscriptPrism {
         val translated = PrismTranslationResolver.resolve(
             originalLanguage = originalLanguage.takeIf { originalText != null },
             candidates = translations.orEmpty().map { (language, entry) -> PrismCandidate(language, entry.transcription.orEmpty()) },
-            preferredLanguages = ReaderPrism.resolve(preferences),
+            preferredLanguages = ReaderPrism.displayed(preferences, ContentKind.VOICE),
         )
         if (translated != null) return Served(translated.text.trim(), translated.language, isTranslated = true)
         return originalText?.let { Served(it, originalLanguage, isTranslated = false) }
@@ -50,10 +52,10 @@ object AttachmentTranscriptPrism {
         val picked = PrismTranslationResolver.resolve(
             originalLanguage = transcription?.language?.trim()?.ifBlank { null },
             candidates = candidates,
-            preferredLanguages = ReaderPrism.resolve(preferences),
+            preferredLanguages = ReaderPrism.displayed(preferences, ContentKind.VOICE),
             isServable = { true },
         ) ?: return null
-        return Track(url = picked.value.url.orEmpty(), language = picked.language, durationMs = picked.value.durationMs)
+        return Track(url = picked.value.url.orEmpty(), language = picked.language, durationMs = picked.value.durationMs, isCloned = picked.value.cloned == true)
     }
 
     /**
@@ -103,7 +105,7 @@ object AttachmentTranscriptPrism {
         val elected = EffectiveAudioTrack.resolve(
             manualOverride = override,
             originalLanguage = EffectiveAudioTrack.originLanguage(transcription?.language, messageOriginal = ""),
-            preferredLanguages = ReaderPrism.resolve(preferences),
+            preferredLanguages = ReaderPrism.displayed(preferences, ContentKind.VOICE),
             availableLanguages = playable.map { it.first },
         )
         val picked = elected?.let { language -> playable.firstOrNull { it.first.equals(language, ignoreCase = true) } }
@@ -113,7 +115,7 @@ object AttachmentTranscriptPrism {
             return ServedVoice(originalText, originalLanguage.takeIf { originalText != null }, isTranslated = false, track = null, segmentsLanguage = null)
         }
         val (language, entry) = picked
-        val track = Track(url = entry.url.orEmpty(), language = language, durationMs = entry.durationMs)
+        val track = Track(url = entry.url.orEmpty(), language = language, durationMs = entry.durationMs, isCloned = entry.cloned == true)
         val translatedText = entry.transcription?.trim()?.ifBlank { null }
             ?: return ServedVoice(originalText, originalLanguage.takeIf { originalText != null }, isTranslated = false, track = track, segmentsLanguage = null)
         return ServedVoice(translatedText, language, isTranslated = true, track = track, segmentsLanguage = language)

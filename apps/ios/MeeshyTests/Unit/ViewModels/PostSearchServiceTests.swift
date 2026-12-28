@@ -18,24 +18,36 @@ final class PostSearchServiceTests: XCTestCase {
         """
     }
 
-    func test_searchPosts_servesEachKind_withThePrismText() async {
+    /// Trois publications anglaises, dont une traduite en français, cherchées depuis une interface en français.
+    private func found(accountDisplay: String?) async -> GlobalSearchLeg<GlobalSearchPostResult> {
         let api = MockAPIClientForApp()
         api.stub("/posts/search", result: page([
             post(id: "p1", type: "POST", content: "Hello world", translations: #"{"fr":{"text":"Bonjour le monde"}}"#),
             post(id: "r1", type: "REEL", content: "dance"),
             post(id: "s1", type: "STORY", content: "sunset"),
         ].joined(separator: ",")))
-        let service = PostSearchService(api: api)
-
-        let leg = await service.searchPosts(
+        let displays = TranslationDisplayStore(suiteName: "meeshy.tests.post-search.\(UUID().uuidString)")
+        displays.adoptAccount(accountDisplay)
+        let service = PostSearchService(api: api, displays: displays, interfaceLanguage: { "fr" })
+        return await service.searchPosts(
             query: "hello",
-            reader: MeeshyUser(id: "me", username: "lecteur", systemLanguage: "fr")
+            reader: MeeshyUser(id: "me", username: "lecteur", systemLanguage: "fr", deviceLocale: "fr")
         )
+    }
+
+    func test_searchPosts_byDefault_servesEachKind_inItsOriginalText() async {
+        let leg = await found(accountDisplay: nil)
 
         XCTAssertNil(leg.failure)
         XCTAssertEqual(leg.items.map(\.kind), [.post, .reel, .story])
-        XCTAssertEqual(leg.items.first?.text, "Bonjour le monde", "le texte d'un post suit le Prisme du lecteur")
+        XCTAssertEqual(leg.items.map(\.text), ["Hello world", "dance", "sunset"], "l'original se montre sans réglage (#26310)")
         XCTAssertEqual(leg.items.first?.authorName, "Aminata")
+    }
+
+    func test_searchPosts_translatingAutomatically_servesThePrismText() async {
+        let leg = await found(accountDisplay: "translated")
+
+        XCTAssertEqual(leg.items.map(\.text), ["Bonjour le monde", "dance", "sunset"], "le texte d'un post suit le Prisme du lecteur")
     }
 
     func test_searchPosts_aKindTheSearchDoesNotCover_isLeftOut() async {

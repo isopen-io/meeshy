@@ -33,8 +33,6 @@ extension BubbleStandardLayout {
                 compactInlineFooter
             }
             .fixedSize()
-
-            secondaryContentView
         }
     }
 
@@ -101,8 +99,6 @@ extension BubbleStandardLayout {
                 if let text = content.text {
                     BubbleLinkEmbed(text: text, accentColor: contactColor, isDark: isDark)
                 }
-
-                secondaryContentView
             }
             .padding(.horizontal, MeeshySpacing.mdPlus)
             .padding(.vertical, content.hasTextOrNonMediaContent ? 10 : 4)

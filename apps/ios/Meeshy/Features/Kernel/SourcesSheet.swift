@@ -112,14 +112,15 @@ struct SourcesDelivery {
 
 // MARK: - Ce que la feuille montre, selon ce qu'elle sait (#22098)
 //
-// Une seule loi décide : le squelette pendant le chargement, l'erreur toujours avec « Réessayer », le vide toujours
-// avec une sortie vers les Fichiers. Un bloc sans sortie ne se dessine pas, et en DEBUG il faisait tomber l'app.
+// Une seule loi décide : le squelette pendant le chargement, l'erreur toujours avec « Réessayer » sauf si ce serveur
+// n'a pas la route (#22601), le vide toujours avec une sortie vers les Fichiers. Un bloc sans sortie ne se dessine pas, et en DEBUG il faisait tomber l'app.
 
-/// Où en est une origine : en chargement, servie, ou en échec (réseau absent ou panne en face).
+/// Où en est une origine : en chargement, servie, en échec (réseau absent ou panne en face), ou absente de ce serveur.
 nonisolated enum SourcesPhase<Item> {
     case loading
     case loaded([Item])
     case failed(isOffline: Bool)
+    case absent
 
     /// Une origine s'ouvre en chargement, jamais vide : le vide se constate, il ne se présume pas.
     static var initial: SourcesPhase { .loading }
@@ -189,6 +190,8 @@ nonisolated enum SourcesBlockPlan: Equatable, Sendable {
             return .skeleton
         case .failed(let isOffline):
             return .block(SourcesBlock(kind: isOffline ? .offline : .error, size: .regular, primary: .retry, secondary: nil))
+        case .absent:
+            return .block(SourcesBlock(kind: .error, size: .regular, primary: .browseFiles, secondary: nil))
         case .loaded(let items) where items.isEmpty:
             return .block(SourcesBlock(kind: .empty, size: .regular, primary: .browseFiles, secondary: nil))
         case .loaded:
@@ -295,11 +298,18 @@ nonisolated enum SourceFiles {
     private static func place(_ temporary: URL, at url: URL) -> URL? {
         do {
             try FileManager.default.moveItem(at: temporary, to: url)
-            try (url as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
+            try protect(url)
             return url
         } catch {
+            discard(url)
             return nil
         }
+    }
+
+    /// Par `FileManager` : sous iOS 27, `NSURL.setResourceValue` refuse la protection complète d'un fichier déjà posé
+    /// (Cocoa 513), et le fichier choisi n'arrivait jamais à l'hôte.
+    private static func protect(_ url: URL) throws {
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
     }
 
     /// Retire un fichier remis par cette feuille (et son dossier), une fois l'hôte en a fait sa copie.
@@ -347,7 +357,7 @@ nonisolated enum SourceFiles {
         let addresses = [urlString, MeeshyConfig.resolveMediaURL(urlString)?.absoluteString].compactMap { $0 }
         let target = destination(for: name, key: key)
         if let kept = await shelf.handOver(addresses, mimeType: mimeType, owner: owner, to: target) {
-            try? (kept as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
+            try? protect(kept)
             return kept
         }
         guard let remote = MeeshyDownloadOrigin.url(for: urlString) else { discard(target); return nil }
@@ -491,26 +501,50 @@ struct SourcesJoinControl: View {
 /// des autres navigations. Un élément envoyé part EN MÉMOIRE (`onKernelPick`, #22449), sans confirmation, annoncé
 /// à la zone d'envoi dès le geste (#23822, #23823). Quitter la page ou
 /// l'onglet, c'est quitter le Kernel (#22450) ; « Sortir » (et « Annuler » du pavé) verrouille PUIS rend
-/// l'onglet d'où l'on venait, sans fermer le panneau.
+/// l'onglet d'où l'on venait, sans fermer le panneau. « Voir dans la conversation », lui, le ferme : il couvrirait le fil.
+///
+/// Le panneau monte cette page d'avance, à côté de l'onglet choisi. Tant qu'un Kernel est tenu ouvert depuis les
+/// Chats, elle attend d'être choisie : montée hors de l'écran, elle le reprendrait et en effacerait l'échéance (#26056).
 struct MyKernelPage: View {
     let onKernelPick: @MainActor (KernelPickEvent) -> Void
-    @StateObject private var kernel = KernelVaultModel()
-    @Environment(\.composerPanelReturn) private var panelReturn
+    @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
+    @State private var wasMounted = false
 
     /// Choisir : chaque pièce envoyée est annoncée, déchiffrée en mémoire, puis remise à l'hôte.
     static func mode(onKernelPick: @escaping @MainActor (KernelPickEvent) -> Void) -> KernelRootView.Mode {
         .pick(onKernelPick)
     }
 
+    static func mounts(isCurrent: Bool, wasMounted: Bool, isHolding: Bool) -> Bool {
+        isCurrent || wasMounted || !isHolding
+    }
+
     var body: some View {
-        KernelRootView(model: kernel, mode: Self.mode(onKernelPick: onKernelPick), onLeave: leave)
-            .modifier(KernelLeavesWithThePage { Task { await kernel.lock() } })
+        if Self.mounts(isCurrent: isCurrentPage, wasMounted: wasMounted, isHolding: KernelLingering.shared.isHolding) {
+            MyKernelPanel(onKernelPick: onKernelPick).onAppear { wasMounted = true }
+        } else {
+            Color.clear.accessibilityHidden(true)
+        }
+    }
+}
+
+private struct MyKernelPanel: View {
+    let onKernelPick: @MainActor (KernelPickEvent) -> Void
+    @StateObject private var kernel = KernelVaultModel.forNewScreen()
+    @Environment(\.composerPanelReturn) private var panelReturn
+    @Environment(\.composerPanelClose) private var panelClose
+    @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
+
+    var body: some View {
+        KernelRootView(model: kernel, mode: MyKernelPage.mode(onKernelPick: onKernelPick), onLeave: leave, onGoToChats: panelClose)
+            .modifier(KernelLeavesWithThePage { if !KernelLingering.shared.holds(kernel) { Task { await kernel.lock() } } })
             .frame(maxHeight: .infinity)
-            .onDisappear { kernel.leave() }
+            .adaptiveOnChange(of: isCurrentPage) { _, isCurrent in if isCurrent { KernelLingering.shared.pageReturned(kernel) } }
+            .onDisappear { KernelLingering.shared.hostClosed(kernel) }
     }
 
     private func leave() {
-        kernel.leave()
+        KernelLingering.shared.hostClosed(kernel)
         panelReturn?()
     }
 }

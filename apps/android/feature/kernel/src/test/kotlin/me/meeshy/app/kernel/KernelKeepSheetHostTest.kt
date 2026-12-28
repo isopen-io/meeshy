@@ -88,7 +88,7 @@ class KernelKeepSheetHostTest {
     @Test
     fun `the sheet says where the media goes, without asking`() {
         val parts = KeepParts(lockedKernel(), appScope)
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg")), owner = "me"))
 
         sheet(parts, AtomicInteger(0))
 
@@ -99,7 +99,7 @@ class KernelKeepSheetHostTest {
     @Test
     fun `several media say how many and that each is filed by its type`() {
         val parts = KeepParts(lockedKernel(), appScope)
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("a.jpg"), keptMedia("b.mp4", mimeType = "video/mp4"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("a.jpg"), keptMedia("b.mp4", mimeType = "video/mp4")), owner = "me"))
 
         sheet(parts, AtomicInteger(0))
 
@@ -109,11 +109,22 @@ class KernelKeepSheetHostTest {
     }
 
     @Test
+    fun `the first add on this device asks for the code in one phrase`() {
+        val parts = KeepParts(DepositKeepGateway(lockedKernel()), appScope)
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg")), owner = "me"))
+
+        sheet(parts, AtomicInteger(0))
+
+        settle { shows("Enter your Kernel code") }
+        assertThat(shows("Once on this device")).isFalse()
+    }
+
+    @Test
     fun `the code given, the sheet closes and the keep ends in the background, out of the Kernel`() {
         val gateway = lockedKernel()
         val parts = KeepParts(gateway, appScope)
         val item = keptMedia("beach.jpg")
-        parts.coordinator.present(KernelKeepBatch(listOf(item)))
+        parts.coordinator.present(KernelKeepBatch(listOf(item), owner = "me"))
         val closes = AtomicInteger(0)
         val viewModel = sheet(parts, closes)
         val vault = lockedVault(viewModel)
@@ -163,7 +174,7 @@ class KernelKeepSheetHostTest {
     fun `closing before the code leaves the Kernel and keeps nothing`() {
         val gateway = lockedKernel()
         val parts = KeepParts(gateway, appScope)
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg")), owner = "me"))
         val closes = AtomicInteger(0)
         val viewModel = sheet(parts, closes)
         lockedVault(viewModel)
@@ -184,5 +195,41 @@ class KernelKeepSheetHostTest {
         sheet(parts, closes)
 
         settle { closes.get() == 1 }
+    }
+
+    /** #26073 — la feuille ouverte appartient au compte qui l'a demandée : un autre n'ouvre rien d'ici et ne range rien. */
+    @Test
+    fun `another account closes the sheet, and nothing goes to its Kernel`() {
+        for (next in listOf("someone-else", null)) {
+            val gateway = lockedKernel()
+            val parts = KeepParts(gateway, appScope)
+            val item = keptMedia("beach.jpg")
+            parts.coordinator.present(KernelKeepBatch(listOf(item), owner = "me"))
+            val viewModel = parts.viewModel()
+            lockedVault(viewModel)
+
+            parts.account.state.value = next
+
+            settle { viewModel.items.value.isEmpty() }
+            assertThat(item.isReleased).isTrue()
+            assertThat(runBlocking { viewModel.unlock(KEEP_CODE, null) }).isNull()
+            assertThat(runBlocking { viewModel.create(KEEP_CODE) }).isEqualTo(KernelCreateOutcome.FAILED)
+            assertThat(viewModel.handOff()).isFalse()
+            assertThat(gateway.created).isEmpty()
+            assertThat(parts.announcer.anything).isFalse()
+        }
+    }
+
+    @Test
+    fun `the sheet on screen leaves when the account does`() {
+        val parts = KeepParts(lockedKernel(), appScope)
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg")), owner = "me"))
+        val closes = AtomicInteger(0)
+        lockedVault(sheet(parts, closes))
+
+        parts.account.state.value = "someone-else"
+
+        settle { closes.get() == 1 }
+        assertThat(describes("beach.jpg. Filed in Images.")).isFalse()
     }
 }

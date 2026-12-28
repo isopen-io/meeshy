@@ -408,6 +408,18 @@ export interface CallJoinEvent {
    * avant d'avoir décroché. Absent = sens d'avant (la jointure prouve le décroché).
    */
   readonly onRing?: boolean;
+  /**
+   * Marqueur ADDITIF (#19792) : au retour d'un SOCKET coupé, le client déclare
+   * qu'il tient encore sa connexion média. Un client rechargé ne le pose pas.
+   */
+  readonly mediaConnectionKept?: boolean;
+  /**
+   * Marqueur ADDITIF (#24484) : la jointure est née d'un GESTE (« reprendre ici ») —
+   * l'appareil prend l'appel à l'autre appareil du compte qui le tient. Absent, une
+   * jointure ne reprend rien tant qu'elle n'a pas négocié (réponse SDP) : un appareil
+   * qui ne fait que sonner en retard n'enlève pas l'appel à celui qui a décroché.
+   */
+  readonly takeOver?: boolean;
   readonly settings?: {
     audioEnabled?: boolean;
     videoEnabled?: boolean;
@@ -422,6 +434,12 @@ export interface CallParticipantJoinedEvent {
   readonly participant: CallParticipant;
   readonly mode: CallMode;              // Peut changer (P2P→SFU)
   readonly iceServers?: RTCIceServer[]; // Pour le nouveau participant
+  /**
+   * #19792 — relayé tel que l'arrivant l'a déclaré dans `call:join`. `true` :
+   * le pair garde sa connexion et laisse la relance ICE réparer. Absent ou
+   * `false` : il reconstruit, comme avant.
+   */
+  readonly mediaConnectionKept?: boolean;
 }
 
 /**
@@ -533,6 +551,8 @@ export interface CallTranscriptionResultEvent {
 
 export interface CallAlreadyAnsweredEvent {
   readonly callId: string
+  /** #26247 — posé quand un appel TENU par cet appareil lui est repris ; absent d'une course au décroché. */
+  readonly takenOver?: true
 }
 
 export interface CallQualityFeedback {

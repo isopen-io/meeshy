@@ -114,6 +114,8 @@ export type ResolveThreadModeInput = {
   readonly memberCount: number | null;
   /** Défaut `apiConfig.readingModesEnabled` — voir doc-comment de `threadCapabilities`. */
   readonly readingModesEnabled?: boolean;
+  /** Aucun message chargé n'est écrit par quelqu'un : le Résumé cède au fil (#26569). */
+  readonly nothingToSummarize?: boolean;
 };
 
 /** Les deux modes que la RANGÉE PLATE rend ; `bubbles` garde la peau bulle. */
@@ -180,7 +182,7 @@ export function resolveThreadMode(input: ResolveThreadModeInput): ThreadModeDeci
    * d'y arriver (`REGISTERED_AVAILABLE_MODES` vs `ANONYMOUS_AVAILABLE_MODES`).
    */
   if (lawDecision.mode === 'summary') {
-    return { mode: 'summary', reason: lawDecision.reason };
+    return { mode: input.nothingToSummarize === true ? 'script' : 'summary', reason: lawDecision.reason };
   }
 
   /**

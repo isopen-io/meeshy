@@ -4,6 +4,7 @@ import java.time.DateTimeException
 import java.time.LocalDate
 import kotlin.math.PI
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
@@ -117,6 +118,39 @@ public object KernelPinPadLook {
     public const val WAVE_PERIOD_S: Double = 0.9
     public const val WAVE_LAG: Double = 0.12
     public const val WAVE_AMPLITUDE: Float = 0.28f
+
+    /** La plus petite touche, en dp : la cible tactile de Material. */
+    public const val SMALLEST_KEY: Float = 48f
+
+    /** La plus grande : celle du verrouillage du système. */
+    public const val LARGEST_KEY: Float = 88f
+
+    /** Les points et les marges du pavé ; puis ses lignes de texte, qui suivent la taille choisie jusqu'à [LARGEST_TEXT_SCALE]. */
+    private const val CHROME_FIXED = 158f
+    private const val CHROME_TEXT = 112f
+    private const val LARGEST_TEXT_SCALE = 1.5f
+    private const val COLUMN_GAP = 0.3f
+    private const val ROW_GAP = 0.2f
+    private const val DIGIT_SHARE = 0.4f
+    private const val LARGEST_DIGIT_SHARE = 0.7f
+    private const val SMALLEST_DIGIT = 22f
+
+    /**
+     * La touche prend la place que sa surface lui donne (#23920, iOS #25157) : trois colonnes dans la largeur, quatre
+     * rangées dans la hauteur que le reste laisse. Au plancher, le pavé défile. [width] est nette de ses marges.
+     */
+    public fun keySide(width: Float, height: Float, fontScale: Float): Float {
+        val chrome = CHROME_FIXED + CHROME_TEXT * fontScale.coerceIn(1f, LARGEST_TEXT_SCALE)
+        return min(width / (3 + 2 * COLUMN_GAP), (height - chrome) / (4 + 3 * ROW_GAP)).coerceIn(SMALLEST_KEY, LARGEST_KEY)
+    }
+
+    public fun columnGap(side: Float): Float = side * COLUMN_GAP
+
+    public fun rowGap(side: Float): Float = side * ROW_GAP
+
+    /** Le chiffre, en dp : il suit sa touche et la taille du texte, sans jamais s'y rogner. */
+    public fun digitSize(side: Float, fontScale: Float): Float =
+        min(max(SMALLEST_DIGIT, side * DIGIT_SHARE) * fontScale, side * LARGEST_DIGIT_SHARE)
 
     public fun keyScale(pressed: Boolean, reduceMotion: Boolean): Float = if (pressed && !reduceMotion) PRESSED_KEY_SCALE else 1f
 

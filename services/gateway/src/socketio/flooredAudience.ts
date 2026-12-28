@@ -1,6 +1,8 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 
-import { MESSAGE_SIDE_PROTECTION_SELECT, mediaSideContentMayTravel } from '../services/attachments/mediaSideContent';
+import { attachmentSideContentSelect, MESSAGE_ATTACHMENT_ORDER } from '../services/attachments/attachmentIncludes';
+import { MESSAGE_SIDE_PROTECTION_SELECT, mediaSideContentMayTravel, sideContentAccess } from '../services/attachments/mediaSideContent';
+import { openedPieceReaders } from '../services/attachments/protectedPieceOpening';
 import { blockedReaderKeys, messageTextReadership, type MessageReadership } from './editedAudience';
 import type { EditAudiencePrisma } from './editedAudience';
 import type { QuoteCascadePrisma } from '../services/messaging/quoteCascade';
@@ -136,10 +138,20 @@ export type FlooredAudience =
 /** La protection du message PORTEUR, telle que la jumelle la lit. */
 export const FLOORED_PROTECTION_SELECT = MESSAGE_SIDE_PROTECTION_SELECT;
 
-export type FlooredProtection = Parameters<typeof mediaSideContentMayTravel>[0];
+/**
+ * La PIÈCE et le message qui la PORTE, jugés chacun pour ce qu'il est (#21818) :
+ * `isEncrypted: true` est la forme normale d'un message `server` qui a une
+ * légende, et ferme une pièce dans tous les modes. Lire l'un pour l'autre
+ * taisait le vocal légendé.
+ */
+export type FlooredProtection = {
+  readonly piece: Parameters<typeof mediaSideContentMayTravel>[0];
+  readonly carrier: NonNullable<Parameters<typeof mediaSideContentMayTravel>[1]>;
+};
 
 /**
- * La conversation du message ET la protection de son porteur, en UNE lecture.
+ * La conversation du message ET la protection de sa pièce et de son porteur, en
+ * UNE lecture.
  *
  * Les deux canaux frères écrivaient ce bloc à l'identique, à la phrase de
  * journal près — et le module qui les sert proclame dans son en-tête que « la
@@ -148,21 +160,26 @@ export type FlooredProtection = Parameters<typeof mediaSideContentMayTravel>[0];
  * (#20857) consommait la marge du gel de taille de `MeeshySocketIOManager.ts`,
  * un fichier que le dépôt interdit de grossir.
  *
- * **`protection: undefined` quand la lecture n'a rien prouvé** — ligne absente
- * ou requête tombée — et `flooredAudience` traite `undefined` comme PROTÉGÉ.
+ * **`protection: undefined` quand la lecture n'a rien prouvé** — ligne absente,
+ * pièce qui n'est pas de ce message, ou requête tombée — et `flooredAudience` traite `undefined` comme PROTÉGÉ.
  * Une lecture tombée n'ouvre donc aucune surface.
  */
 export async function flooredMessageContext(
   prisma: Pick<EditAudiencePrisma, 'message'>,
-  messageId: string,
+  source: { readonly messageId: string; readonly attachmentId: string },
   onError?: (error: unknown) => void,
 ): Promise<{ readonly conversationId: string | null; readonly protection?: FlooredProtection }> {
   try {
     const msg = await prisma.message.findUnique({
-      where: { id: messageId },
-      select: { conversationId: true, ...FLOORED_PROTECTION_SELECT },
+      where: { id: source.messageId },
+      select: {
+        conversationId: true,
+        ...FLOORED_PROTECTION_SELECT,
+        attachments: { where: { id: source.attachmentId }, select: attachmentSideContentSelect, orderBy: MESSAGE_ATTACHMENT_ORDER, take: 1 },
+      },
     });
-    return { conversationId: msg?.conversationId ?? null, ...(msg ? { protection: msg } : {}) };
+    const piece = msg?.attachments?.[0];
+    return { conversationId: msg?.conversationId ?? null, ...(msg && piece ? { protection: { piece, carrier: msg } } : {}) };
   } catch (error) {
     onError?.(error);
     return { conversationId: null };
@@ -176,8 +193,8 @@ export async function flooredAudience(
   onError?: (error: unknown) => void,
   options?: {
     /**
-     * La protection du message PORTEUR, lue par l'appelant sur la ligne
-     * `Message` qu'il charge déjà (`FLOORED_PROTECTION_SELECT`).
+     * La protection de la pièce et du message PORTEUR, lue par l'appelant
+     * (`flooredMessageContext`).
      *
      * **`undefined` vaut PROTÉGÉ**, et c'est délibéré : un appelant qui ne la
      * passe pas n'élargit pas. Une garde dont l'absence de paramètre désactive
@@ -196,7 +213,7 @@ export async function flooredAudience(
   // `undefined` ⇒ protégé ⇒ pas d'élargissement. `mediaSideContentMayTravel`
   // est la porte de la jumelle, pas une seconde écriture de la règle.
   const mayWiden = protection !== undefined && protection !== null
-    && mediaSideContentMayTravel(protection, protection as never);
+    && mediaSideContentMayTravel(protection.piece, protection.carrier);
 
   const audience = await readershipAudienceRooms({
     prisma,
@@ -220,8 +237,38 @@ export async function flooredAudience(
   };
 }
 
+/**
+ * L'audience du TEXTE d'une pièce (sa transcription, ses pistes traduites) — #21818.
+ *
+ * Ordinaire : `flooredAudience`. Protégée : les rooms personnelles des seuls
+ * lecteurs qui l'ont ouverte (`openedPieceReaders`), jamais la room du fil. Une
+ * pièce que la passerelle ne lit pas, une protection non lue, aucun lecteur ou
+ * une lecture en échec : rien ne part.
+ */
+export async function pieceTextAudience(
+  prisma: EditAudiencePrisma & QuoteCascadePrisma & Parameters<typeof openedPieceReaders>[0],
+  conversationId: string,
+  source: { readonly messageId: string; readonly attachmentId: string },
+  onError?: (error: unknown) => void,
+  options?: { readonly protection?: FlooredProtection | null },
+): Promise<FlooredAudience> {
+  const protection = options?.protection;
+  const access = protection ? sideContentAccess(protection.piece, protection.carrier) : 'closed';
+  if (access === 'closed') return { kind: 'unknown' };
+  const audience = await flooredAudience(prisma, conversationId, source.messageId, onError, options);
+  if (access === 'open' || audience.kind === 'unknown') return audience;
+  try {
+    const readers = await openedPieceReaders(prisma, source.attachmentId);
+    if (readers.length === 0) return { kind: 'unknown' };
+    return { kind: 'ok', rooms: readers.map((reader) => ROOMS.user(reader.userId ?? reader.id)), exceptRooms: audience.exceptRooms };
+  } catch (error) {
+    onError?.(error);
+    return { kind: 'unknown' };
+  }
+}
+
 /** Ce qu'une cible de diffusion doit savoir faire pour qu'on puisse en RETIRER quelqu'un. */
-export type ExcludingTarget<T> = T & { except(room: string): T };
+export type ExcludingTarget<T> = T & { except(rooms: string | string[]): T };
 
 const canExcept = <T extends object>(target: T): target is ExcludingTarget<T> =>
   typeof (target as { except?: unknown }).except === 'function';
@@ -260,5 +307,5 @@ export function flooredTarget<T extends object>(
 export function targetWithout<T extends object>(target: T, exceptRooms: readonly string[]): T | null {
   if (exceptRooms.length === 0) return target;
   if (!canExcept(target)) return null;
-  return exceptRooms.reduce<T>((acc, room) => (canExcept(acc) ? acc.except(room) : acc), target);
+  return target.except([...exceptRooms]);
 }

@@ -3,19 +3,15 @@ package me.meeshy.app.chat
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.ui.component.bubble.BubbleBlurRevealSpec
 import me.meeshy.ui.component.bubble.BubbleContent
-import me.meeshy.ui.component.bubble.LanguageChip
+import me.meeshy.sdk.translation.TranslationAction
+import me.meeshy.sdk.translation.TranslationSuite
 import org.junit.Test
-
-private val translated = listOf(
-    LanguageChip(code = "en", info = null, isOriginal = true, isActive = false),
-    LanguageChip(code = "fr", info = null, isOriginal = false, isActive = true),
-)
 
 private fun bubble(
     id: String,
     first: Boolean = false,
     last: Boolean = false,
-    strip: List<LanguageChip> = translated,
+    translatable: Boolean = true,
     deleted: Boolean = false,
     identity: Boolean = last,
     blur: BubbleBlurRevealSpec? = null,
@@ -23,9 +19,9 @@ private fun bubble(
     messageId = id,
     text = if (deleted) "" else "texte $id",
     isOutgoing = false,
-    isTranslated = strip.size > 1,
+    isTranslated = false,
     originalText = null,
-    languageStrip = if (deleted) emptyList() else strip,
+    translation = if (translatable && !deleted) TranslationAction.Translate("fr", TranslationAction.State.READY) else TranslationAction.None,
     senderName = "Mégane",
     showSenderName = identity,
     isEdited = false,
@@ -41,43 +37,43 @@ private fun List<BubbleContent>.idsWhere(predicate: (BubbleContent) -> Boolean) 
 class ChatGroupBearersTest {
 
     @Test
-    fun `#24663 a group closed by a sticker keeps its flags on its last translatable message`() {
+    fun `#24663 a group closed by a sticker keeps its translation on its last translatable message`() {
         val elected = ChatGroupBearers.elect(
-            listOf(bubble("a", first = true), bubble("b"), bubble("sticker", last = true, strip = emptyList())),
+            listOf(bubble("a", first = true), bubble("b"), bubble("sticker", last = true, translatable = false)),
         )
 
-        assertThat(elected.idsWhere { it.bearsGroupFlags }).containsExactly("b")
+        assertThat(elected.idsWhere { it.bearsGroupTranslation }).containsExactly("b")
     }
 
     @Test
-    fun `#24663 a group of which nothing is translatable carries no flags at all`() {
+    fun `#24663 a group of which nothing is translatable carries no translation at all`() {
         val elected = ChatGroupBearers.elect(
-            listOf(bubble("a", first = true, strip = emptyList()), bubble("b", last = true, strip = emptyList())),
+            listOf(bubble("a", first = true, translatable = false), bubble("b", last = true, translatable = false)),
         )
 
-        assertThat(elected.idsWhere { it.bearsGroupFlags }).isEmpty()
+        assertThat(elected.idsWhere { it.bearsGroupTranslation }).isEmpty()
     }
 
     @Test
-    fun `#24663 a veiled message never bears the flags of its group`() {
+    fun `#24663 a veiled message never bears the translation of its group`() {
         val veil = BubbleBlurRevealSpec(isViewOnce = false)
         val elected = ChatGroupBearers.elect(
             listOf(bubble("a", first = true), bubble("veiled", last = true, blur = veil)),
         )
 
-        assertThat(elected.idsWhere { it.bearsGroupFlags }).containsExactly("a")
+        assertThat(elected.idsWhere { it.bearsGroupTranslation }).containsExactly("a")
     }
 
     @Test
     fun `#24663 each group elects its own bearer`() {
         val elected = ChatGroupBearers.elect(
             listOf(
-                bubble("a1", first = true), bubble("a2", last = true, strip = emptyList()),
+                bubble("a1", first = true), bubble("a2", last = true, translatable = false),
                 bubble("b1", first = true, last = true),
             ),
         )
 
-        assertThat(elected.idsWhere { it.bearsGroupFlags }).containsExactly("a1", "b1").inOrder()
+        assertThat(elected.idsWhere { it.bearsGroupTranslation }).containsExactly("a1", "b1").inOrder()
     }
 
     @Test
@@ -109,26 +105,55 @@ class ChatGroupBearersTest {
     }
 
     @Test
-    fun `an intact group keeps its header on the first, its identity and its flags on the last`() {
+    fun `an intact group keeps its header on the first, its identity and its translation on the last`() {
         val group = listOf(bubble("a", first = true), bubble("b"), bubble("c", last = true))
 
         val elected = ChatGroupBearers.elect(group)
 
         assertThat(elected.idsWhere { it.headsGroupIdentity }).containsExactly("a")
         assertThat(elected.idsWhere { it.showSenderName }).containsExactly("c")
-        assertThat(elected.idsWhere { it.bearsGroupFlags }).containsExactly("c")
+        assertThat(elected.idsWhere { it.bearsGroupTranslation }).containsExactly("c")
         assertThat(elected).isEqualTo(group)
     }
 
     @Test
-    fun `#24663 the members of a group are the run its bearer belongs to`() {
+    fun `#24663 the gesture of a mark is followed by the run its bearer belongs to`() {
         val bubbles = listOf(
             bubble("a1", first = true), bubble("a2"), bubble("a3", last = true),
             bubble("b1", first = true, last = true),
         )
 
-        assertThat(ChatGroupBearers.members(bubbles, "a2")).containsExactly("a1", "a2", "a3").inOrder()
-        assertThat(ChatGroupBearers.members(bubbles, "b1")).containsExactly("b1")
-        assertThat(ChatGroupBearers.members(bubbles, "ghost")).isEmpty()
+        assertThat(ChatGroupBearers.followers(bubbles, "a2").map { it.id }).containsExactly("a1", "a2", "a3").inOrder()
+        assertThat(ChatGroupBearers.followers(bubbles, "b1").map { it.id }).containsExactly("b1")
+        assertThat(ChatGroupBearers.followers(bubbles, "ghost")).isEmpty()
+    }
+
+    private val failed = TranslationAction.Translate("fr", TranslationAction.State.FAILED)
+
+    @Test
+    fun `#26433 the failure of a member that does not bear the mark is told by its bearer, and only that member follows`() {
+        val elected = ChatGroupBearers.elect(listOf(bubble("a", first = true).copy(translation = failed), bubble("b", last = true)))
+
+        assertThat(elected.idsWhere { it.bearsGroupTranslation }).containsExactly("b")
+        assertThat(elected.last().suiteMark).isEqualTo(TranslationSuite.Mark(bearer = "b", about = "a", action = failed))
+        assertThat(elected.first().suiteMark).isNull()
+        assertThat(ChatGroupBearers.followers(elected, "b")).containsExactly(TranslationSuite.Member("a", failed))
+    }
+
+    @Test
+    fun `#26433 the request of a veiled message is never told by its group`() {
+        val veiled = bubble("a", first = true, blur = BubbleBlurRevealSpec(isViewOnce = false)).copy(translation = failed)
+        val elected = ChatGroupBearers.elect(listOf(veiled, bubble("b", last = true)))
+
+        assertThat(elected.last().suiteMark).isNull()
+        assertThat(ChatGroupBearers.followers(elected, "b").first { it.id == "a" }.action).isEqualTo(TranslationAction.None)
+    }
+
+    @Test
+    fun `#26433 a mark leaves the bearer when nothing is left to tell`() {
+        val telling = ChatGroupBearers.elect(listOf(bubble("a", first = true).copy(translation = failed), bubble("b", last = true)))
+        val settled = ChatGroupBearers.elect(listOf(telling.first().copy(translation = TranslationAction.ShowOriginal), telling.last()))
+
+        assertThat(settled.last().suiteMark).isNull()
     }
 }

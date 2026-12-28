@@ -221,9 +221,20 @@ class RouteManifestRatchetTest {
          * conversation e2ee), servies par la passerelle et appelées par iOS ; l'E2EE Android ne les vise pas encore.
          * 196 : plus `GET /me/kernel/items/:id` et `POST /me/kernel/folders` (#26055 : les dossiers gardés du
          * Kernel), servies par la passerelle avant ses clients ; #26055 les portera.
+         * 205 : plus les neuf routes de dépôt du Kernel (`/me/kernel/deposit…`, #25158 : ajouter sans code), déclarées
+         * par la passerelle et fermées (503) avant leurs clients ; #25158 les portera.
+         * 196 : moins ces neuf routes, portées (#25158) : `KernelService` les appelle à travers `KernelTransport`.
+         * 195 : moins `GET /attachments/:attachmentId/metadata`, portée (#23090) : l'adresse d'un fichier se redemande avant sa copie.
+         * 194 : moins `GET /attachments/search`, portée (#23090) : les pièces de mes conversations, dans le panneau d'ajout.
+         * 197 : plus `GET /translation-display`, `GET /translation-requests` et `POST /translation-requests`
+         * (#26312 : lire l'original ou la traduction, et retrouver une traduction demandée), servies par la
+         * passerelle avant ses clients ; #26313 les portera en branchant la feuille de traduction.
+         * 194 : moins ces trois-là, portées (#26314) : les règles d'affichage servies et les demandes de traduction.
+         * 191 : moins `GET /integrations`, portée par `IntegrationsApi` (#22993), et les deux routes du relais /gifs, déprécié,
+         * qu'Android n'appellera jamais.
          */
-        const val TO_PORT_CEILING = 196
-        val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
+        const val TO_PORT_CEILING = 191
+        val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur", "implementee-par-transport")
     }
 
     private data class Route(val verb: String, val path: String) {
@@ -344,6 +355,17 @@ class RouteManifestRatchetTest {
 
         assertThat(withUrl).containsExactlyElementsIn(namedFiles)
         assertThat(named.map { it.getValue("reason").jsonPrimitive.content }.all { it.length > 20 }).isTrue()
+    }
+
+    @Test
+    fun `routes served through a transport all have their template in KernelRoute`() {
+        val templates = Regex(""""(me/[^"]+)"""")
+            .findAll(File(root, "apps/android/core/kernel/src/main/kotlin/me/meeshy/core/kernel/service/KernelTransport.kt").readText())
+            .map { RetrofitRouteSources.canonical("api/v1/${it.groupValues[1]}") }.toSet()
+        val viaTransport = categories().filter { it.status == "implementee-par-transport" }.flatMap { it.routes }
+
+        assertThat(viaTransport).isNotEmpty()
+        assertThat(viaTransport.filter { RetrofitRouteSources.canonical(it.substringAfter(' ')) !in templates }).isEmpty()
     }
 
     @Test

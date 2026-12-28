@@ -70,5 +70,14 @@ export function subscribeModalLayers(onChange: () => void): () => void {
  * qu'il faut à une sentinelle déjà visible pour marquer lu.
  */
 export function useModalLayersOpen(): boolean {
-  return useSyncExternalStore(subscribeModalLayers, modalLayersOpen, () => false);
+  return useModalLayersAbove(0);
+}
+
+/**
+ * Une couche recouvre-t-elle un écran que `beneath` couches portent DÉJÀ
+ * (#26258) ? Le fil en aperçu vit dans une feuille : elle le porte, elle ne le
+ * recouvre pas ; la visionneuse ouverte par-dessus, si.
+ */
+export function useModalLayersAbove(beneath: number): boolean {
+  return useSyncExternalStore(subscribeModalLayers, () => openLayers > beneath, () => false);
 }

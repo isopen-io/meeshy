@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { entityBannerAvatarOverlap, entityBannerBox } from '@/lib/view/entity-banner';
 
 import { Avatar, avatarPhotoEvents } from '@/components/avatar';
+import { ConversationAvatar, PeekSpoken } from '@/components/conversation-avatar';
 import '@/styles/avatar.css';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph, GlyphSvg } from '@/components/glyph';
@@ -431,12 +432,13 @@ export function CommunityConversationRow({
       style={{ minHeight: 60, outlineColor: BRAND }}
     >
       <span aria-hidden="true" className="shrink-0">
-        <Avatar initials={initialsOf(title)} color={communityAccent(title)} size={40} {...(conversation.avatar === null ? {} : { src: conversation.avatar })} />
+        <ConversationAvatar conversationId={conversation.id} initials={initialsOf(title)} color={communityAccent(title)} size={40} {...(conversation.avatar === null ? {} : { src: conversation.avatar })} />
       </span>
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="truncate text-body font-semibold" style={{ color: INK }}>
           {title}
         </span>
+        <PeekSpoken conversationId={conversation.id} language={language} />
         {conversation.description === null ? null : (
           <span className="line-clamp-1 text-caption" style={{ color: INK_2 }}>
             {conversation.description}

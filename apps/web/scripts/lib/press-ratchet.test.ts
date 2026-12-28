@@ -143,8 +143,12 @@ const sourcesOfTree = () =>
  * suivi : 488 et 10 sur l'arbre fusionné avec dev (b9c8a26e4be).
  * La carte d'accord et l'avis d'enregistrement d'appel passent par la plaque de la barre du bas (#24229) :
  * 486 et 10.
+ *
+ * Le choix de langue quitte le menu du message (#26314) : la feuille de traduction le remplace, 485.
+ * « Plus dans la boutique » quitte la feuille de stickers (#26352) : la boutique s'y lit entière, 484.
+ * La barre et la feuille de langue des publications partent avec les stories (#26316) : 479.
  */
-const PLAFOND = { mute: 486, durations: 10 } as const;
+const PLAFOND = { mute: 479, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

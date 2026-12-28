@@ -93,7 +93,7 @@ private fun categoryIcon(id: EmojiCategoryId): ImageVector = when (id) {
 }
 
 @Composable
-private fun categoryLabel(id: EmojiCategoryId): String = stringResource(
+internal fun categoryLabel(id: EmojiCategoryId): String = stringResource(
     when (id) {
         EmojiCategoryId.RECENT -> R.string.emoji_category_recent
         EmojiCategoryId.SMILEYS -> R.string.emoji_category_smileys
@@ -111,7 +111,7 @@ private fun categoryLabel(id: EmojiCategoryId): String = stringResource(
 /** The icon-only tab strip. Each tab names itself to TalkBack and reports its selection. */
 @Composable
 internal fun EmojiCategoryTabs(
-    selected: EmojiCategoryId,
+    selected: EmojiCategoryId?,
     accentColor: Color,
     onSelect: (EmojiCategoryId) -> Unit,
     modifier: Modifier = Modifier,
@@ -198,7 +198,7 @@ internal fun EmojiPickerBody(
             is EmojiPickerPage.Recents -> recentsSections(page, reduceMotion, onSelect)
             is EmojiPickerPage.Category -> emojiCells("category", page.emojis, GridEmojiSize, reduceMotion, onSelect)
             is EmojiPickerPage.Search -> emojiCells("search", page.results, GridEmojiSize, reduceMotion, onSelect)
-            EmojiPickerPage.NoResults -> item(
+            EmojiPickerPage.NoResults, EmojiPickerPage.Elsewhere -> item(
                 key = "no-results",
                 span = { GridItemSpan(maxLineSpan) },
                 contentType = "empty",

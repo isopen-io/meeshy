@@ -32,6 +32,7 @@ android {
             isReturnDefaultValues = true
         }
     }
+    sourceSets["test"].java.srcDir(rootProject.file("test-support/translation/kotlin"))
 }
 
 androidComponents {

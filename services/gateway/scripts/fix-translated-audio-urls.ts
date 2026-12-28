@@ -6,8 +6,8 @@
  * comme /api/v1/attachments/file/translated/xxx.mp3
  *
  * Usage:
- *   npx ts-node scripts/fix-translated-audio-urls.ts --dry-run  # Affiche les corrections sans les appliquer
- *   npx ts-node scripts/fix-translated-audio-urls.ts            # Applique les corrections
+ *   npx tsx scripts/fix-translated-audio-urls.ts --dry-run  # Affiche les corrections sans les appliquer
+ *   npx tsx scripts/fix-translated-audio-urls.ts            # Applique les corrections
  */
 
 import { PrismaClient } from '@prisma/client';

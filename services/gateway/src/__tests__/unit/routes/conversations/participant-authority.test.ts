@@ -154,11 +154,11 @@ type Emitted = { rooms: string[]; event: string; payload: any };
 
 function makeSocket(emitted: Emitted[]) {
   const chain = (rooms: string[]): any => ({
-    to: (room: string) => chain([...rooms, room]), except: () => chain(rooms),
+    to: (room: string | string[]) => chain([...rooms, ...[room].flat()]), except: () => chain(rooms),
     emit: (event: string, payload: any) => emitted.push({ rooms, event, payload }),
   });
   const io = {
-    to: (room: string) => chain([room]),
+    to: (room: string | string[]) => chain([room].flat()),
     in: () => ({ fetchSockets: async () => [] }),
   };
   return {

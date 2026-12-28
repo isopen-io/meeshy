@@ -23,6 +23,7 @@ import { isGroup, titleOf, unreadOf } from '@/lib/view/conversation';
 import { resolveEphemeralDeadline } from '@/lib/view/ephemeral-reception';
 import { endToEndRegimeOf, endToEndSealed, sealForgedPlaintext } from '@/lib/view/end-to-end-sealed';
 import { isMineOf } from '@/lib/view/message';
+import { useConversationPeeking } from '@/lib/view/use-conversation-peeking';
 
 import { Bubble } from './bubble';
 import { ConversationBackdrop } from './conversation-backdrop';
@@ -43,6 +44,9 @@ import '@/styles/conversation-peek.css';
  * une revalidation silencieuse part quand il est vide ou plus vieux que
  * `PEEK_STALE_MS` — la première page seule, sans spinner ; les rangées
  * paraissent à son arrivée. Un cache frais ne déclenche aucune requête.
+ *
+ * ÉPIER SE VOIT (#26258) : tant que la carte est à l'écran, elle annonce
+ * `peeking:*` aux autres membres ; elle ne marque rien lu.
  *
  * Les rangées sont celles du fil (`FocalRow`, `Bubble`) : le Prisme, la
  * protection et la mise en forme sont les leurs. Elles sont INERTES ici — la
@@ -161,6 +165,7 @@ export function ConversationPeekCard({
   readingModesEnabled,
   now = Date.now,
 }: ConversationPeekCardProps) {
+  useConversationPeeking(conversation.id);
   const group = isGroup(conversation);
   const title = titleOf(conversation, viewerId);
   const accent = accentOf(conversation);

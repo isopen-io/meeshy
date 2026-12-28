@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { CLIENT_EVENTS, SERVER_EVENTS } from '../../types/socketio-events';
 import { CALL_RECORDING_CLIENT_EVENTS, CALL_RECORDING_SERVER_EVENTS } from '../../types/socketio-events/call-recording-event-names';
 import { SESSION_SERVER_EVENTS } from '../../types/socketio-events/session-event-names';
+import { PEEKING_CLIENT_EVENTS, PEEKING_SERVER_EVENTS, PEEKING_TIMING } from '../../types/socketio-events/peeking-event-names';
 import { VIEWING_CLIENT_EVENTS, VIEWING_SERVER_EVENTS } from '../../types/socketio-events/viewing-event-names';
 
 describe('SERVER_EVENTS', () => {
@@ -127,6 +129,8 @@ describe('les noms lus dès la première peinture vivent dans leur DOMAINE (#996
   const domains = [
     ['présence « regarde » (serveur)', VIEWING_SERVER_EVENTS, SERVER_EVENTS],
     ['présence « regarde » (client)', VIEWING_CLIENT_EVENTS, CLIENT_EVENTS],
+    ['présence « épie » (serveur)', PEEKING_SERVER_EVENTS, SERVER_EVENTS],
+    ['présence « épie » (client)', PEEKING_CLIENT_EVENTS, CLIENT_EVENTS],
     ['session', SESSION_SERVER_EVENTS, SERVER_EVENTS],
     ['enregistrement d’appel (serveur)', CALL_RECORDING_SERVER_EVENTS, SERVER_EVENTS],
     ['enregistrement d’appel (client)', CALL_RECORDING_CLIENT_EVENTS, CLIENT_EVENTS],
@@ -135,5 +139,33 @@ describe('les noms lus dès la première peinture vivent dans leur DOMAINE (#996
   it.each(domains)('%s : chaque nom est servi par la carte, sous la même clé', (_label, domain, map) => {
     expect(Object.keys(domain).length).toBeGreaterThan(0);
     expect(map).toMatchObject(domain);
+  });
+});
+
+describe('les délais de l’épiage tiennent ensemble (#26255)', () => {
+  it('un renouvellement manqué n’éteint rien, et un relais arrive toujours avant l’oubli du client', () => {
+    const { renewMs, relayMs, serverExpiryMs, clientExpiryMs } = PEEKING_TIMING;
+    expect(PEEKING_TIMING).toEqual({ renewMs: 10_000, relayMs: 15_000, serverExpiryMs: 30_000, clientExpiryMs: 45_000 });
+    expect(serverExpiryMs).toBeGreaterThan(2 * renewMs);
+    expect(clientExpiryMs).toBeGreaterThan(relayMs + 2 * renewMs);
+  });
+
+  it('iOS et Android tiennent les deux délais du client, à l’identique du contrat', () => {
+    const constantIn = (path: string, declaration: RegExp): number =>
+      Number(declaration.exec(readFileSync(new URL(`../../../../${path}`, import.meta.url), 'utf8'))?.[1]?.replaceAll('_', ''));
+    const swift = 'packages/MeeshySDK/Sources/MeeshySDK/Models/ConversationPeekers.swift';
+    const kotlin = 'apps/android/core/model/src/main/kotlin/me/meeshy/sdk/model/presence/ConversationPeeking.kt';
+    const { renewMs, clientExpiryMs } = PEEKING_TIMING;
+    expect({
+      iosRenew: constantIn(swift, /let renewal: TimeInterval = (\d+)/) * 1_000,
+      iosExpiry: constantIn(swift, /let clientExpiry: TimeInterval = (\d+)/) * 1_000,
+      androidRenew: constantIn(kotlin, /RENEW_MS: Long = ([\d_]+)L/),
+      androidExpiry: constantIn(kotlin, /CLIENT_EXPIRY_MS: Long = ([\d_]+)L/),
+    }).toEqual({ iosRenew: renewMs, iosExpiry: clientExpiryMs, androidRenew: renewMs, androidExpiry: clientExpiryMs });
+  });
+
+  it('un nom distinct de « regarde » : une version livrée ne lit jamais l’épiage comme une ouverture', () => {
+    const viewing: readonly string[] = [...Object.values(VIEWING_SERVER_EVENTS), ...Object.values(VIEWING_CLIENT_EVENTS)];
+    expect([...Object.values(PEEKING_SERVER_EVENTS), ...Object.values(PEEKING_CLIENT_EVENTS)].filter((name) => viewing.includes(name))).toEqual([]);
   });
 });

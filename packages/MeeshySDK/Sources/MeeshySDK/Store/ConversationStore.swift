@@ -40,6 +40,8 @@ public actor ConversationStore {
     private let categoryService: ConversationCategoryCreating
     let cache: ConversationCacheReading
     private let outbox: ConversationStateOutbox
+    private let translationDisplays: TranslationDisplayStore
+    private var writeTurns = ConversationWriteTurns()
 
     // MARK: - Init
 
@@ -51,6 +53,7 @@ public actor ConversationStore {
         self.categoryService = DefaultCategoryCreatingAdapter()
         self.cache = DefaultCacheReadingAdapter()
         self.outbox = ConversationStateOutbox.shared
+        self.translationDisplays = .shared
     }
 
     public init(
@@ -58,13 +61,15 @@ public actor ConversationStore {
         conversationService: ConversationLifecycleWriting,
         outbox: ConversationStateOutbox,
         categoryService: ConversationCategoryCreating = DefaultCategoryCreatingAdapter(),
-        cache: ConversationCacheReading = DefaultCacheReadingAdapter()
+        cache: ConversationCacheReading = DefaultCacheReadingAdapter(),
+        translationDisplays: TranslationDisplayStore = .shared
     ) {
         self.preferenceService = preferenceService
         self.conversationService = conversationService
         self.categoryService = categoryService
         self.cache = cache
         self.outbox = outbox
+        self.translationDisplays = translationDisplays
     }
 
     // MARK: - Session teardown
@@ -78,6 +83,7 @@ public actor ConversationStore {
     public func reset() async {
         conversations.removeAll()
         subjects.removeAll()
+        writeTurns.overtakeAll()
         ConversationAppearanceChange.reset()
         // outbox-03 — l'outbox SQLite réhydrate ses rows à chaque boot et les
         // flushe `force: true` sous le token courant : la purge mémoire seule
@@ -222,16 +228,52 @@ public actor ConversationStore {
         // Local-only short-circuit (no network, no outbox).
         if mutation.isLocalOnly { return }
 
-        // 2. Enqueue in outbox.
-        guard let task = await outbox.enqueue(mutation, for: convId) else { return }
+        // 2. Enqueue in outbox. Le tour se prend dans le même pas que l'écran : l'ordre des écritures est celui des gestes.
+        let turn = writeTurns.take(Self.writtenField(of: mutation, in: convId))
+        let queued = await outbox.enqueue(mutation, for: convId)
+        await refreshPendingCount(convId: convId)
+        let hasWaited = await waitForTurn(turn)
+        defer { writeTurns.end(turn) }
+        guard let task = queued else { return }
+        var isStillQueued = true
+        if hasWaited { isStillQueued = await outbox.holds(task) }
+        guard writeTurns.isLatest(turn) else { return writeTurns.keepRestorePoint(snapshot, for: turn) }
+        // La file l'a portée pendant l'attente : la renvoyer écraserait un choix fait depuis sur un autre appareil.
+        guard isStillQueued else { return }
 
         // 3. Dispatch and apply outcome.
-        await refreshPendingCount(convId: convId)
         let outcome = await dispatch(task)
+        guard writeTurns.isLatest(turn) else {
+            return await settleOvertaken(outcome, of: task, snapshot: snapshot, turn: turn)
+        }
+        let restorePoint = writeTurns.restorePoint(for: turn) ?? snapshot
+        if case .completed = outcome { writeTurns.clearRestorePoint(for: turn) }
+        try await settle(outcome, of: task, turn: turn, restoring: restorePoint)
+    }
+
+    /// - Returns: `true` quand un geste d'avant tenait encore ce champ.
+    private func waitForTurn(_ turn: ConversationWriteTurns.Turn) async -> Bool {
+        if writeTurns.begins(turn) { return false }
+        await withCheckedContinuation { continuation in writeTurns.wait(continuation, for: turn) }
+        return true
+    }
+
+    /// Le champ qu'un geste écrit. Lire, supprimer et quitter partent aussitôt : chacun a le sien.
+    private static func writtenField(of mutation: UserStateMutation, in convId: String) -> String {
+        switch mutation {
+        case .markAsRead, .markAsUnread, .deleteForUser, .leave, .setLocked: return UUID().uuidString
+        default: return "\(convId)|\(mutation.coalescingKey)"
+        }
+    }
+
+    private func settle(
+        _ outcome: DispatchOutcome, of task: OutboxTask, turn: ConversationWriteTurns.Turn, restoring snapshot: ConversationUserState
+    ) async throws {
+        let convId = task.convId
         switch outcome {
         case .completed(let served):
-            await outbox.markCompleted(task.id)
-            await acknowledge(served, for: convId, task: task.id)
+            await outbox.markCompleted(task.id, sent: task.mutation)
+            await acknowledge(served, of: task, turn: turn)
             await refreshPendingCount(convId: convId)
 
         case .failedPermanent(let reason):
@@ -241,7 +283,7 @@ public actor ConversationStore {
                 conv.userState = snapshot
                 commit(conv)
             }
-            await outbox.markFailedPermanent(task.id, reason: reason)
+            await outbox.markFailedPermanent(task.id, reason: reason, sent: task.mutation)
             await refreshPendingCount(convId: convId)
             throw ConversationStoreError.dispatchFailed(reason: reason)
 
@@ -253,6 +295,16 @@ public actor ConversationStore {
             await outbox.markFailedTransient(task.id, reason: reason)
             await refreshPendingCount(convId: convId)
         }
+    }
+
+    /// Un geste plus récent a repris ce champ pendant l'aller-retour (#26428) : la ligne en file est la sienne, et cette
+    /// réponse ne remontre ni ne défait rien. Un refus lui laisse l'état où revenir s'il est refusé à son tour.
+    private func settleOvertaken(
+        _ outcome: DispatchOutcome, of task: OutboxTask, snapshot: ConversationUserState, turn: ConversationWriteTurns.Turn
+    ) async {
+        guard case .completed(let served) = outcome else { return writeTurns.keepRestorePoint(snapshot, for: turn) }
+        writeTurns.clearRestorePoint(for: turn)
+        await acknowledge(served, of: task, turn: turn)
     }
 
     /// Flush the outbox by dispatching every ready task through the
@@ -268,7 +320,7 @@ public actor ConversationStore {
             switch result {
             case .completed(let served):
                 if served != nil {
-                    await self.acknowledge(served, for: task.convId, task: task.id)
+                    await self.acknowledge(served, of: task)
                 }
                 return .completed
             case .failedPermanent(let reason):
@@ -325,6 +377,7 @@ public actor ConversationStore {
                 conv.userState.deletedForUserAt = prefs.deletedForUserAt
                 conv.userState.clearHistoryBefore = prefs.clearHistoryBefore
                 conv.userState.appearance = prefs.appearance
+                conv.userState.translationDisplay = prefs.translationDisplay
                 ConversationAppearanceChange.post(conversationId: event.conversationId, appearance: prefs.appearance ?? .default)
             }
             conv.userState.version = event.version
@@ -593,6 +646,7 @@ public actor ConversationStore {
         case .setMentionsOnly(let v): s.mentionsOnly = v
         case .setArchived(let v): s.isArchived = v
         case .setCustomName(let v): s.customName = v
+        case .setTranslationDisplay(let v): s.translationDisplay = v
         case .setReaction(let v): s.reaction = v
         case .setSection(let id): s.sectionId = id
         case .setOrderInCategory(let v): s.orderInCategory = v
@@ -636,12 +690,19 @@ public actor ConversationStore {
     /// pendant la coupure restait absent sous une version déjà adoptée, et ni
     /// la diffusion de ce PUT (`version <= locale`) ni le rattrapage (`>`) ne
     /// le ramenaient. `task` est exclu du compte : l'outbox le tient encore
-    /// pendant un `flush`.
-    private func acknowledge(_ served: APIConversationPreferences?, for convId: String, task: UUID) async {
-        let othersPending = await outbox.allPending().contains { $0.convId == convId && $0.id != task }
-        guard let current = conversations[convId] else { return }
+    /// pendant un `flush`. Sa ligne reprise par un geste plus récent (même
+    /// identifiant, autre écriture) compte, elle : ce geste reste à l'écran.
+    private func acknowledge(
+        _ served: APIConversationPreferences?, of task: OutboxTask, turn: ConversationWriteTurns.Turn? = nil
+    ) async {
+        let othersPending = await outbox.allPending().contains {
+            $0.convId == task.convId && ($0.id != task.id || $0.mutation != task.mutation)
+        }
+        if let turn, !writeTurns.isOfThisSession(turn) { return }
+        let isOvertaken = turn.map { !writeTurns.isLatest($0) } ?? false
+        guard let current = conversations[task.convId] else { return }
         var conv = current
-        conv.userState = current.userState.acknowledging(served, keepingOptimistic: othersPending)
+        conv.userState = current.userState.acknowledging(served, keepingOptimistic: othersPending || isOvertaken)
         conv.userState.lastSyncedAt = Date()
         relayAppearance(from: current, to: conv)
         commit(conv)
@@ -656,6 +717,7 @@ public actor ConversationStore {
     }
 
     private func publishList() {
+        translationDisplays.adoptConversations(conversations.mapValues(\.userState.translationDisplay))
         let snapshot = Array(conversations.values).sorted { $0.listActivityAt > $1.listActivityAt }
         subjects.list.send(snapshot)
     }
@@ -681,7 +743,7 @@ public actor ConversationStore {
     private func dispatch(_ task: OutboxTask) async -> DispatchOutcome {
         switch task.mutation {
         case .setPinned, .setMuted, .setMentionsOnly, .setArchived,
-             .setCustomName, .setReaction, .setSection, .setOrderInCategory,
+             .setCustomName, .setTranslationDisplay, .setReaction, .setSection, .setOrderInCategory,
              .setTags, .addTag, .removeTag, .setClearHistoryBefore:
             return await dispatchPreferencesUpdate(task: task)
 
@@ -708,6 +770,7 @@ public actor ConversationStore {
         case .setMentionsOnly(let v): request = UpdateConversationPreferencesRequest(mentionsOnly: v)
         case .setArchived(let v): request = UpdateConversationPreferencesRequest(isArchived: v)
         case .setCustomName(let v): request = UpdateConversationPreferencesRequest(customName: v)
+        case .setTranslationDisplay(let v): request = UpdateConversationPreferencesRequest(translationDisplay: v)
         case .setReaction(let v): request = UpdateConversationPreferencesRequest(reaction: v)
         case .setSection(let id): request = UpdateConversationPreferencesRequest(categoryId: id)
         case .setOrderInCategory: request = UpdateConversationPreferencesRequest()
@@ -752,6 +815,10 @@ public actor ConversationStore {
         // Errors with an HTTP status code in 4xx → permanent (caller
         // sent garbage; rollback). Everything else → transient (network
         // / 5xx; retry).
+        // Un 403 arrive sous son propre cas (`APIClient`) : l'accès est refusé, le rejouer ne changerait rien.
+        if case .forbidden(let refusal, _) = error as? MeeshyError {
+            return .failedPermanent(reason: refusal ?? "HTTP 403")
+        }
         if let me = error as? MeeshyError, case .server(let status, let msg) = me, (400..<500).contains(status) {
             let reason = msg.isEmpty ? "HTTP \(status)" : msg
             return .failedPermanent(reason: reason)

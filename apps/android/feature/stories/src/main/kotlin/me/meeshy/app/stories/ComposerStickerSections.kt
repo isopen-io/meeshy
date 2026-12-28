@@ -1,6 +1,7 @@
 package me.meeshy.app.stories
 
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.sdk.model.composer.ComposerObjectEditorSection
 
 /** Les options du texte édité : la rangée de la section ouverte (`open`), ou la rangée complète hors plateau. */
@@ -34,7 +35,7 @@ internal fun TextSectionToolbar(
             onOutlineWidth = { viewModel.onTextElementOutlineWidth(editedText.id, it) },
             onOutlineColor = { viewModel.onTextElementOutlineColor(editedText.id, it) },
             onLanguage = { viewModel.onTextElementLanguage(editedText.id, it) },
-            publishLanguage = viewModel.resolvePublishLanguage(),
+            publishLanguage = viewModel.language.state.collectAsStateWithLifecycle().value.code,
         ),
     )
 }

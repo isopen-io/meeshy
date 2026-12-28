@@ -96,6 +96,7 @@ function makeWorld(params: { readonly conversation?: MongoDocument; readonly mem
       findMany: jest.fn(async ({ where }: { where: { userId: { in: string[] } } }) => where.userId.in.map((userId) => ({ userId }))),
     },
     participant: {
+      findMany: jest.fn(async () => []),
       findFirst: jest.fn(async () => ({ id: 'p-alice', displayName: 'Alice' })),
     },
     message: {

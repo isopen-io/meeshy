@@ -4,6 +4,8 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiAttachmentTranscription
 import me.meeshy.sdk.model.ApiAttachmentTranslation
 import me.meeshy.sdk.model.TranscriptionSegment
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -11,6 +13,8 @@ import org.junit.Test
  * karaoké ET piste de façon cohérente (jamais une voix en langue A sous un karaoké en langue B).
  */
 class AttachmentTranscriptPrismServedVoiceTest {
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private class Prefs(
         override val systemLanguage: String? = null,

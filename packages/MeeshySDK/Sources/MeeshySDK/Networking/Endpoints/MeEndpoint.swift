@@ -13,6 +13,9 @@ import Foundation
 
 public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case accountDeletion
+    case agent
+    case agentForget
+    case agentSettings
     case birthDate
     case callAvailability
     case categories
@@ -35,6 +38,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case deviceMotion
     case deviceMotionSettings
     case deviceReachabilitySettings
+    case deviceSettings
     case deviceSleep
     case deviceSleepSettings
     case deviceTimeZone
@@ -76,9 +80,20 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case healthUnwell
     case healthUnwellSettings
     case kernel
+    case kernelAlertPosition
     case kernelAttempts
     case kernelCodeFinish
     case kernelCodeStart
+    case kernelCodeTrial
+    case kernelDepositKeys
+    case kernelDeposits
+    case kernelDepositsById(id: String)
+    case kernelDepositsByIdCommit(id: String)
+    case kernelDepositsByIdPartsByN(id: String, n: String)
+    case kernelDepositsConvert
+    case kernelDepositsDiscard
+    case kernelDepositSetting
+    case kernelDepositsUnconverted
     case kernelDestroy
     case kernelDestroyConfirm
     case kernelFolders
@@ -89,6 +104,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case kernelLock
     case kernelSetupFinish
     case kernelSetupStart
+    case kernelSetupTrial
     case kernelUnlockAbort
     case kernelUnlockFinish
     case kernelUnlockStart
@@ -133,6 +149,9 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     public var path: String {
         switch self {
         case .accountDeletion: return "/api/v1/me/account/deletion"
+        case .agent: return "/api/v1/me/agent"
+        case .agentForget: return "/api/v1/me/agent/forget"
+        case .agentSettings: return "/api/v1/me/agent/settings"
         case .birthDate: return "/api/v1/me/birth-date"
         case .callAvailability: return "/api/v1/me/call-availability"
         case .categories: return "/api/v1/me/categories"
@@ -155,6 +174,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .deviceMotion: return "/api/v1/me/device/motion"
         case .deviceMotionSettings: return "/api/v1/me/device/motion/settings"
         case .deviceReachabilitySettings: return "/api/v1/me/device/reachability/settings"
+        case .deviceSettings: return "/api/v1/me/device/settings"
         case .deviceSleep: return "/api/v1/me/device/sleep"
         case .deviceSleepSettings: return "/api/v1/me/device/sleep/settings"
         case .deviceTimeZone: return "/api/v1/me/device/time-zone"
@@ -196,9 +216,20 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .healthUnwell: return "/api/v1/me/health/unwell"
         case .healthUnwellSettings: return "/api/v1/me/health/unwell/settings"
         case .kernel: return "/api/v1/me/kernel"
+        case .kernelAlertPosition: return "/api/v1/me/kernel/alert-position"
         case .kernelAttempts: return "/api/v1/me/kernel/attempts"
         case .kernelCodeFinish: return "/api/v1/me/kernel/code/finish"
         case .kernelCodeStart: return "/api/v1/me/kernel/code/start"
+        case .kernelCodeTrial: return "/api/v1/me/kernel/code/trial"
+        case .kernelDepositKeys: return "/api/v1/me/kernel/deposit-keys"
+        case .kernelDeposits: return "/api/v1/me/kernel/deposits"
+        case .kernelDepositsById(let id): return "/api/v1/me/kernel/deposits/\(id)"
+        case .kernelDepositsByIdCommit(let id): return "/api/v1/me/kernel/deposits/\(id)/commit"
+        case .kernelDepositsByIdPartsByN(let id, let n): return "/api/v1/me/kernel/deposits/\(id)/parts/\(n)"
+        case .kernelDepositsConvert: return "/api/v1/me/kernel/deposits/convert"
+        case .kernelDepositsDiscard: return "/api/v1/me/kernel/deposits/discard"
+        case .kernelDepositSetting: return "/api/v1/me/kernel/deposit-setting"
+        case .kernelDepositsUnconverted: return "/api/v1/me/kernel/deposits/unconverted"
         case .kernelDestroy: return "/api/v1/me/kernel/destroy"
         case .kernelDestroyConfirm: return "/api/v1/me/kernel/destroy/confirm"
         case .kernelFolders: return "/api/v1/me/kernel/folders"
@@ -209,6 +240,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .kernelLock: return "/api/v1/me/kernel/lock"
         case .kernelSetupFinish: return "/api/v1/me/kernel/setup/finish"
         case .kernelSetupStart: return "/api/v1/me/kernel/setup/start"
+        case .kernelSetupTrial: return "/api/v1/me/kernel/setup/trial"
         case .kernelUnlockAbort: return "/api/v1/me/kernel/unlock/abort"
         case .kernelUnlockFinish: return "/api/v1/me/kernel/unlock/finish"
         case .kernelUnlockStart: return "/api/v1/me/kernel/unlock/start"

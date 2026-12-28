@@ -1,6 +1,6 @@
-import { useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
-import { useLongPress } from '@/lib/view/long-press';
+import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
 /**
  * UNE PORTE DE LA BARRE SUR UNE LIGNE (#24424) — jumelle de `ComposerHoldButton` (iOS) : un toucher fait son geste,
@@ -30,38 +30,15 @@ export function ComposerHoldDoor({
   readonly data: Readonly<Record<`data-${string}`, string>>;
   readonly children: ReactNode;
 }) {
-  const held = useRef(false);
-  const holding = useRef(false);
   const hold = onHold ?? null;
-  const longPress = useLongPress({
-    enabled: hold !== null,
-    onOpen: () => {
-      held.current = holding.current;
-      hold?.();
-    },
-  });
-  const release = () => {
-    holding.current = false;
-    longPress.onPointerUp();
-  };
+  const press = useHoldOrTap<HTMLButtonElement>({ onTap, onHold: hold });
   return (
     <button
       type="button"
-      {...longPress}
+      {...press}
       onPointerDown={(event) => {
         event.preventDefault();
-        holding.current = event.button === 0;
-        held.current = false;
-        longPress.onPointerDown(event);
-      }}
-      onPointerUp={release}
-      onPointerCancel={release}
-      onClick={() => {
-        if (held.current) {
-          held.current = false;
-          return;
-        }
-        onTap();
+        press.onPointerDown(event);
       }}
       aria-label={label}
       {...(expanded === undefined ? {} : { 'aria-expanded': expanded })}

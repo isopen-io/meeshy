@@ -427,7 +427,7 @@ describe('aggregateAttachmentReactions', () => {
  * `message:edited` et `message:attachment-updated`. Il répandait
  * `transcription` sans aucune garde, juste à côté d'`alt`, qui en avait une —
  * si bien qu'un VOCAL à vue unique mettait le texte prononcé sur le fil, et
- * dans la file de rejeu pour 48 h. Le texte TRADUIT reste une dette (#20015).
+ * dans la file de rejeu pour 48 h. Le texte TRADUIT suit la même loi (#20015).
  */
 describe('serializeAttachmentForSocket — le TEXTE latéral sous la loi (#19978)', () => {
   const vocal = {
@@ -451,16 +451,13 @@ describe('serializeAttachmentForSocket — le TEXTE latéral sous la loi (#19978
     expect(motsDe(charge)).not.toContain('/disk/en.mp3');
   });
 
-  it("ne met pas la transcription ORIGINALE sur le fil pour un vocal à VUE UNIQUE", () => {
+  it("ne met ni la transcription ni ses traductions sur le fil pour un vocal à VUE UNIQUE", () => {
     const charge = serializeAttachmentForSocket({ ...vocal, isViewOnce: true, isBlurred: false, effectFlags: 0 }) as unknown as Record<string, unknown>;
 
     expect(charge.transcription).toBeNull();
     expect(motsDe(charge)).not.toContain('le secret dit à voix haute');
-    // Le texte TRADUIT reste servi : dette écrite #20015 — le contrat partagé
-    // déclare `transcription` REQUISE sur chaque piste, et le sérialiseur LÈVE
-    // sur une requise absente (500 sur la liste et sur `/sync`).
-    expect(motsDe(charge)).toContain('the secret, spoken');
-    expect((charge.translations as Record<string, Record<string, unknown>>).en?.durationMs).toBe(12_000);
+    expect(charge.translations).toBeNull();
+    expect(motsDe(charge)).not.toContain('the secret, spoken');
   });
 
   it('ferme aussi sur la protection du MESSAGE PORTEUR, que la pièce soit nue', () => {

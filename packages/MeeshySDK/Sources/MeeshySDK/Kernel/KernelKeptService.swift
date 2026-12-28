@@ -23,34 +23,42 @@ public struct KernelKeptDeposit: Equatable, Sendable {
     public let partCount: Int
 }
 
-/// `wrappedDek` : l'enveloppe que la passerelle TIENT, celle du premier essai si ce dépôt en est un nouveau.
+/// `wrappedDek` : l'enveloppe que la passerelle TIENT, celle du premier essai si ce dépôt en est un nouveau. Elle ne se lit que
+/// d'un élément à envoyer : celle d'un message déjà ajouté sans code est vide.
 public struct KernelKeptCreated: Equatable, Sendable {
     public let id: String
     public let isCommitted: Bool
-    public let wrappedDek: String
+    public let wrappedDek: String?
 
-    public init(id: String, isCommitted: Bool, wrappedDek: String) {
+    public init(id: String, isCommitted: Bool, wrappedDek: String?) {
         self.id = id
         self.isCommitted = isCommitted
         self.wrappedDek = wrappedDek
     }
 }
 
-public struct KernelKeptRow: Decodable, Equatable, Sendable {
+public struct KernelKeptRow: KernelSealedRow, Decodable, Equatable, Sendable {
     public let id: String
     public let clientItemId: String
     public let partCount: Int
     public let encryptedManifest: String
-    public let wrappedDek: String
+    public let wrappedDek: String?
     public let createdAt: Date
+    public let origin: String?
+    public let depositSeal: String?
+    public let depositKeyId: String?
 
-    public init(id: String, clientItemId: String, partCount: Int, encryptedManifest: String, wrappedDek: String, createdAt: Date) {
+    public init(id: String, clientItemId: String, partCount: Int, encryptedManifest: String, wrappedDek: String?, createdAt: Date,
+                origin: String? = nil, depositSeal: String? = nil, depositKeyId: String? = nil) {
         self.id = id
         self.clientItemId = clientItemId
         self.partCount = partCount
         self.encryptedManifest = encryptedManifest
         self.wrappedDek = wrappedDek
         self.createdAt = createdAt
+        self.origin = origin
+        self.depositSeal = depositSeal
+        self.depositKeyId = depositKeyId
     }
 }
 
@@ -96,7 +104,7 @@ extension KernelService: KernelKeptServiceProviding {
         let body = KeptDepositBody(clientItemId: item.clientItemId, encryptedManifest: item.encryptedManifest,
                                    wrappedDek: item.wrappedDek, cipherSize: item.cipherSize, partCount: item.partCount)
         let out = try decode(KeptCreatedBody.self, try await send(MeEndpoint.kernelItems, method: "POST", json: body, session: session))
-        return KernelKeptCreated(id: out.id, isCommitted: out.state == "COMMITTED", wrappedDek: out.wrappedDek)
+        return KernelKeptCreated(id: out.id, isCommitted: Self.isKept(out.state), wrappedDek: out.wrappedDek)
     }
 
     public func keptItems(cursor: String?, session: String) async throws -> KernelKeptRows {

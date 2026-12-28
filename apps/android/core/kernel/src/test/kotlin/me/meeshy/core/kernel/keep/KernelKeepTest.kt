@@ -6,6 +6,7 @@ import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.screen.KernelServed
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelIncoming
+import me.meeshy.sdk.model.KeepProvenance
 import org.junit.Test
 
 /** « Ajouter au Kernel » (#24445, G6 et décision 17) : la catégorie se déduit, rien n'est demandé, rien n'est avalé. */
@@ -52,6 +53,24 @@ class KernelKeepTest {
     }
 
     @Test
+    fun `une piece se reconnait a sa piece jointe, sinon a son adresse sans requete, sinon a rien`() {
+        val signed = request(url = "https://cdn.meeshy.me/a.jpg?sig=1#t=2")
+        assertThat(signed.piece).isEqualTo("https://cdn.meeshy.me/a.jpg")
+        assertThat(KernelKeepRequest(signed.url, signed.source, piece = "a1").piece).isEqualTo("a1")
+        assertThat(request(url = "").piece).isNull()
+        assertThat(incoming(jpeg, signed).piece).isEqualTo(signed.piece)
+    }
+
+    @Test
+    fun `deux medias sans identite ne se confondent jamais`() {
+        val (one, other) = List(2) { incoming(jpeg, request(url = "")) }
+
+        assertThat(one.isSamePieceAs(other)).isFalse()
+        assertThat(one.isSamePieceAs(one)).isTrue()
+        assertThat(incoming(jpeg, request()).isSamePieceAs(incoming(jpeg, request()))).isTrue()
+    }
+
+    @Test
     fun `the category is deduced from the declared type, never asked`() {
         assertThat(incoming(jpeg, request(mimeType = "image/jpeg")).category).isEqualTo(KernelCategory.IMAGE)
         assertThat(incoming(jpeg, request(mimeType = "video/mp4")).category).isEqualTo(KernelCategory.VIDEO)
@@ -94,6 +113,13 @@ class KernelKeepTest {
     }
 
     @Test
+    fun `an opened piece is read from the private provider of the app only`() {
+        assertThat(KernelKeepAddress.isOpenedPiece("content://me.meeshy.app.e2ee-pieces/ab12")).isTrue()
+        listOf("content://media/external/1", "content://com.other/.e2ee-pieces", "https://x.e2ee-pieces/ab12", "file:///x.e2ee-pieces", "")
+            .forEach { assertThat(KernelKeepAddress.isOpenedPiece(it)).isFalse() }
+    }
+
+    @Test
     fun `an unnamed media takes the word of its kind and the instant, a named one keeps its name`() {
         assertThat(incoming(jpeg, request(mimeType = "image/jpeg")).name).isEqualTo("Image 2026-12-18 10.00.00.jpg")
         assertThat(incoming(pdf, request(name = "  contrat.pdf ")).name).isEqualTo("contrat.pdf")
@@ -118,6 +144,13 @@ class KernelKeepTest {
     fun `the source is sealed in the manifest as the host declared it`() {
         assertThat(incoming(jpeg, request(source = KernelKeepSource.PUBLICATION)).origin).isEqualTo("publication")
         assertThat(incoming(jpeg, request()).origin).isEqualTo("conversation")
+    }
+
+    @Test
+    fun `a media that comes from a message goes without it, any other goes whole`() {
+        val without = KernelKeepSource.entries.filter { incoming(jpeg, request(source = it)).isPieceOnly }
+
+        assertThat(without).containsExactly(KernelKeepSource.CONVERSATION)
     }
 
     @Test
@@ -220,5 +253,17 @@ class KernelKeepTest {
         assertThat(KernelSharedText.name("a".repeat(80))).isEqualTo("a".repeat(48) + ".txt")
         assertThat(KernelSharedText.name("///")).isNull()
         assertThat(KernelSharedText.name(" \n ")).isNull()
+    }
+
+    /** #24654 : la provenance suit la requête jusqu'à la liste de la feuille, et le fichier prêté se rend toujours. */
+    @Test
+    fun `where a media comes from travels with it, and its lent file is still given back`() {
+        var released = 0
+        val asked = KernelKeepRequest("https://cdn.meeshy.me/a.jpg", KernelKeepSource.PUBLICATION, name = "a.jpg", release = { released++ })
+        val told = asked.from(KeepProvenance("Awa", 1_000L))
+
+        assertThat(incoming(jpeg, told).cameFrom).isEqualTo(KeepProvenance("Awa", 1_000L))
+        told.release()
+        assertThat(released).isEqualTo(1)
     }
 }

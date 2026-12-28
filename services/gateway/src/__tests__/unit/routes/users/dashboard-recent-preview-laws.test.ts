@@ -44,6 +44,7 @@ import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags'
 jest.mock('../../../../utils/logger', () => ({ logError: jest.fn(), logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn() } }));
 
 import { getDashboardStats } from '../../../../routes/users/preferences';
+import { servingRowRelations } from '../../../helpers/row-relations-double';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 const CONV_ID = '507f1f77bcf86cd799439a01';
@@ -116,16 +117,16 @@ async function buildApp(over: Record<string, any> = {}, conversations?: Readonly
   const app: FastifyInstance = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
   const prisma = {
     participant: {
-      count: jest.fn<any>().mockResolvedValue(1),
       findMany: jest.fn<any>().mockResolvedValue([membership()]),
     },
     conversation: {
       findMany: jest.fn<any>().mockResolvedValue(conversations ?? [conversationRow([preview()])]),
     },
-    communityMember: { count: jest.fn<any>().mockResolvedValue(0) },
+    communityMember: { findMany: jest.fn<any>().mockResolvedValue([]) },
     community: { findMany: jest.fn<any>().mockResolvedValue([]) },
     message: {
       count: jest.fn<any>().mockResolvedValue(0),
+      groupBy: jest.fn<any>().mockResolvedValue([]),
       findFirst: jest.fn<any>().mockResolvedValue(null),
     },
     // #7451 / #8630 — les échéances de lecteur et la chaîne citée. Vides par
@@ -143,7 +144,7 @@ async function buildApp(over: Record<string, any> = {}, conversations?: Readonly
     },
     ...over,
   };
-  app.decorate('prisma', prisma as never);
+  app.decorate('prisma', servingRowRelations(prisma) as never);
   app.decorate('authenticate', async (req: FastifyRequest) => {
     (req as any).authContext = { isAuthenticated: true, userId: USER_ID, registeredUser: { id: USER_ID } };
   });
@@ -257,7 +258,7 @@ describe('GET /users/me/dashboard-stats — l’aperçu obéit aux lois de la li
 
   it('retire l’aperçu écrit AVANT l’arrivée du lecteur — le plancher d’historique', async () => {
     const { row, payload } = await servedPreview(
-      { participant: { count: jest.fn<any>().mockResolvedValue(1), findMany: jest.fn<any>().mockResolvedValue([membership({ historyVisibleFrom: JOINED_AT })]) } },
+      { participant: { findMany: jest.fn<any>().mockResolvedValue([membership({ historyVisibleFrom: JOINED_AT })]) } },
       [conversationRow([preview({ createdAt: BEFORE_FLOOR })])],
     );
 
@@ -269,8 +270,8 @@ describe('GET /users/me/dashboard-stats — l’aperçu obéit aux lois de la li
     const visible = preview({ id: 'm-visible', content: 'texte visible', createdAt: AFTER_FLOOR });
     const { row } = await servedPreview(
       {
-        participant: { count: jest.fn<any>().mockResolvedValue(1), findMany: jest.fn<any>().mockResolvedValue([membership({ historyVisibleFrom: JOINED_AT })]) },
-        message: { count: jest.fn<any>().mockResolvedValue(0), findFirst: jest.fn<any>().mockResolvedValue(visible) },
+        participant: { findMany: jest.fn<any>().mockResolvedValue([membership({ historyVisibleFrom: JOINED_AT })]) },
+        message: { count: jest.fn<any>().mockResolvedValue(0), groupBy: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(visible) },
       },
       [conversationRow([preview({ createdAt: BEFORE_FLOOR })])],
     );
@@ -283,7 +284,6 @@ describe('GET /users/me/dashboard-stats — l’aperçu obéit aux lois de la li
     const { row, payload } = await servedPreview(
       {
         participant: {
-          count: jest.fn<any>().mockResolvedValue(1),
           findMany: jest.fn<any>().mockResolvedValue([membership({ shareLinkId: 'lnk-1' })]),
         },
         conversationShareLink: {
@@ -301,7 +301,7 @@ describe('GET /users/me/dashboard-stats — l’aperçu obéit aux lois de la li
 
   it('n’a pas d’aperçu là où le lecteur n’a AUCUNE participation lisible', async () => {
     const { row, payload } = await servedPreview(
-      { participant: { count: jest.fn<any>().mockResolvedValue(1), findMany: jest.fn<any>().mockResolvedValue([]) } },
+      { participant: { findMany: jest.fn<any>().mockResolvedValue([]) } },
       [conversationRow([preview()])],
     );
 
@@ -314,7 +314,7 @@ describe('GET /users/me/dashboard-stats — l’aperçu obéit aux lois de la li
     const { row } = await servedPreview(
       {
         userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([{ messageId: 'm-preview' }]) },
-        message: { count: jest.fn<any>().mockResolvedValue(0), findFirst: jest.fn<any>().mockResolvedValue(previous) },
+        message: { count: jest.fn<any>().mockResolvedValue(0), groupBy: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(previous) },
       },
       [conversationRow([preview()])],
     );

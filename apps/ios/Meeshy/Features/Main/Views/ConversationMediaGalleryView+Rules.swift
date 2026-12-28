@@ -106,6 +106,17 @@ enum GalleryImageSource {
             targetWidthPx: DecodeBudget.targetWidthPx(for: .fullscreen, on: display)
         )
     }
+
+    /// La plus large variante déjà sur l'appareil, celle que la carte ou la bulle vient de montrer (#26656) : l'étage
+    /// d'attente du plein format, et ce qui reste à l'écran quand il ne peut pas arriver — hors ligne, d'abord.
+    nonisolated static func sharpestOnDevice(for attachment: MessageAttachment,
+                                             isOnDevice: (String) -> Bool = BubbleImageSourceLaw.isOnDevice) -> String? {
+        (attachment.imageVariants ?? [])
+            .filter { !$0.url.isEmpty }
+            .sorted { ($0.width, $0.url) > ($1.width, $1.url) }
+            .map(\.url)
+            .first(where: isOnDevice)
+    }
 }
 
 // MARK: - Fullscreen image display source

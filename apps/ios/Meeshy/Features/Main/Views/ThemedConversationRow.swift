@@ -256,7 +256,7 @@ struct ThemedConversationRow: View {
         // que la chaîne du catalogue contient `%lld` : VoiceOver énonçait donc
         // le spécificateur brut, et répétait une information déjà annoncée.
         .accessibilityLabel(conversationAccessibilityLabel)
-        .modifier(ConversationRowListeningSpeech(userId: listenedUserId))
+        .modifier(ConversationRowListeningSpeech(userId: listenedUserId, conversationId: conversation.id))
         .accessibilityAddTraits(.isButton)
         // iPad/macOS split-view : la ligne active est signalée par le VISUEL seul
         // (teinte accent + barre latérale + bordure) — invisible pour VoiceOver.

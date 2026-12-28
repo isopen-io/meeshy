@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Lire sans les yeux, lire en grand</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#4338CA}a:hover{color:#312E81}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#EEF2FF;color:#3730A3;padding:1px 5px;border-radius:5px}
+button{font-family:inherit;cursor:pointer}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E0E7FF;border-radius:14px;background:#FFFFFF}
+.t th,.t td{padding:13px 18px;border-bottom:1px solid #E0E7FF;text-align:left;vertical-align:top;font-size:15px;line-height:1.45}
+.t thead th{background:#EEF2FF;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#3730A3}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="width:1440px;min-height:2000px;box-sizing:border-box;padding:72px 80px;background:#F7F7FB;font-family:Inter,system-ui,sans-serif;color:#1E1B4B;display:flex;flex-direction:column;gap:40px">
+  <div style="display:flex;flex-direction:column;gap:16px;max-width:1180px">
+    <div style="font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#4F46E5">Proposition · accessibilité</div>
+    <h1 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:48px;line-height:1.1;font-weight:700">L'original par défaut change ce que VoiceOver reçoit. Sur iOS, aucun texte ne lui dit encore sa langue.</h1>
+    <p style="margin:0;font-size:18px;line-height:1.55;color:#374151">Hier le lecteur d'écran lisait surtout du français traduit. Aujourd'hui il reçoit l'espagnol, l'arabe ou le japonais tels qu'ils ont été écrits. Le web marque déjà la langue des textes qu'il sert dans une autre langue que celle de la page (l'attribut <code>lang</code> : commentaires, extraits de message, légendes, aperçus). L'app iOS, son SDK et l'app Android n'ont aucun équivalent.</p>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:18px">
+    <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;line-height:1.2">1 · VoiceOver : la langue, la phrase, l'action</h2>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px">
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:12px">
+        <h3 style="margin:0;font-size:19px;line-height:1.3">La langue de lecture</h3>
+        <div style="display:flex;flex-direction:column;gap:6px"><span style="align-self:flex-start;background:#E5E7EB;color:#374151;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">SUR DEV</span><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Aucune occurrence d'<code>accessibilityLanguage</code> ni d'un attribut de langue de lecture, dans l'app comme dans le SDK. Sans indication, VoiceOver lit avec la voix du système ; il ne change de voix de lui-même que dans certains cas.</p></div>
+        <div style="display:flex;flex-direction:column;gap:6px"><span style="align-self:flex-start;background:#4F46E5;color:#FFFFFF;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">PROPOSÉ</span><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Le segment du texte porte la langue de ce qui est affiché : celle d'origine quand on montre l'original, la langue servie quand on montre une traduction. Le reste de la phrase reste dans la langue de l'interface. L'app connaît déjà les deux pour chaque contenu.</p></div>
+      </div>
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:12px">
+        <h3 style="margin:0;font-size:19px;line-height:1.3">Ce que dit la bulle</h3>
+        <div style="display:flex;flex-direction:column;gap:6px"><span style="align-self:flex-start;background:#E5E7EB;color:#374151;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">SUR DEV</span><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Le libellé assemble l'auteur, le texte, l'heure, l'état d'envoi, les réactions. Ni la langue, ni le fait qu'on lit une traduction.</p><p style="margin:0;font-size:14.5px;line-height:1.5;background:#F3F4F6;border-radius:10px;padding:10px 12px">« Lucía, ¿Quedamos a las 7 delante del cine?, 14:31 »</p></div>
+        <div style="display:flex;flex-direction:column;gap:6px"><span style="align-self:flex-start;background:#4F46E5;color:#FFFFFF;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">PROPOSÉ</span><p style="margin:0;font-size:14.5px;line-height:1.5;background:#EEF2FF;border-radius:10px;padding:10px 12px">« Lucía, en espagnol : ¿Quedamos a las 7 delante del cine? 14:31 »</p><p style="margin:0;font-size:14.5px;line-height:1.5;background:#EEF2FF;border-radius:10px;padding:10px 12px">« Lucía, traduit de l'espagnol : On se retrouve à 19 h devant le cinéma ? 14:31 »</p></div>
+      </div>
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:12px">
+        <h3 style="margin:0;font-size:19px;line-height:1.3">Une action nommée</h3>
+        <div style="display:flex;flex-direction:column;gap:6px"><span style="align-self:flex-start;background:#E5E7EB;color:#374151;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">SUR DEV</span><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">La bulle est un seul élément, avec quatre actions nommées : Répondre, Réagir, Copier, Ouvrir le menu (<code>BubbleAccessibilityAction</code>). La marque est un bouton pris dans cet élément ; rien ne garantit dans le code qu'elle y reste atteignable.</p></div>
+        <div style="display:flex;flex-direction:column;gap:6px"><span style="align-self:flex-start;background:#4F46E5;color:#FFFFFF;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">PROPOSÉ</span><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Deux actions de plus dans cette liste, avec les mots de la marque : « Voir en français » ou « Voir l'original », et « Explorer les langues » pour la feuille. Le geste ne dépend plus de la façon dont le système combine les boutons.</p></div>
+      </div>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px">
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;line-height:1.2">2 · En très grand texte</h2>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;align-items:center;gap:8px"><span style="background:#E5E7EB;color:#374151;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px">DÉDUIT DU CODE</span></div>
+          <div style="background:#FAFAFF;border:1px solid #E0E7FF;border-radius:24px;padding:16px 12px;display:flex;flex-direction:column">
+            <div style="align-self:flex-start;width:273px;max-width:100%;box-sizing:border-box;background:#EEF0FB;border-radius:18px 18px 18px 6px;padding:12px 14px 8px;display:flex;flex-direction:column;gap:6px">
+              <div style="font-size:27px;line-height:1.25">Ya tengo las entradas.</div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <div style="flex:1;min-width:0;display:flex;align-items:center;gap:6px;color:#4338CA;font-size:23px;font-weight:700"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M2 4h7M5.5 2.5V4M3.5 4c.4 2.2 2 4.1 4.2 5M7.5 4c-.4 2.2-2.1 4.1-4.4 5M8.5 13.5l2.5-6 2.5 6M9.3 11.5h3.4"/></svg><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Voir en français</span></div>
+                <span style="font-size:21px;font-weight:500;color:#4B5563;flex:none">14:32</span>
+              </div>
+            </div>
+          </div>
+          <p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Le verbe suit la taille du texte et tient sur une ligne (<code>lineLimit(1)</code>). Avec l'heure et les coches, il ne loge plus dans une bulle de 275 pt.</p>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;align-items:center;gap:8px"><span style="background:#4F46E5;color:#FFFFFF;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px">PROPOSÉ</span></div>
+          <div style="background:#FAFAFF;border:1px solid #C7D2FE;border-radius:24px;padding:16px 12px;display:flex;flex-direction:column">
+            <div style="align-self:flex-start;width:273px;max-width:100%;box-sizing:border-box;background:#EEF0FB;border-radius:18px 18px 18px 6px;padding:12px 14px 8px;display:flex;flex-direction:column;gap:6px">
+              <div style="font-size:27px;line-height:1.25">Ya tengo las entradas.</div>
+              <button type="button" style="align-self:flex-start;display:flex;align-items:center;gap:6px;min-height:44px;padding:0;border:0;background:none;color:#4338CA;font-size:23px;font-weight:700;text-align:left"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M2 4h7M5.5 2.5V4M3.5 4c.4 2.2 2 4.1 4.2 5M7.5 4c-.4 2.2-2.1 4.1-4.4 5M8.5 13.5l2.5-6 2.5 6M9.3 11.5h3.4"/></svg>Voir en français</button>
+              <div style="display:flex;justify-content:flex-end"><span style="font-size:21px;font-weight:500;color:#4B5563">14:32</span></div>
+            </div>
+          </div>
+          <p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Aux tailles d'accessibilité, la marque prend sa propre ligne et peut en occuper deux. La rangée d'actions d'un commentaire le fait déjà (<code>CommentActionLine</code>).</p>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;line-height:1.2">3 · Le contraste, mesuré</h2>
+      <table class="t">
+        <thead><tr><th scope="col" style="width:46%">Élément</th><th scope="col" style="width:22%">Clair</th><th scope="col" style="width:22%">Sombre</th><th scope="col" style="width:10%">4,5:1</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Verbe atténué d'une publication</th><td>4,8 à 5,0:1</td><td>5,1 à 5,3:1</td><td><span style="background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">OUI</span></td></tr>
+          <tr><th scope="row">Le même, « en cours », effacé à 50 %</th><td>2,0:1</td><td>2,1 à 2,2:1</td><td><span style="background:#FEE2E2;color:#991B1B;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">NON</span></td></tr>
+        </tbody>
+      </table>
+      <p style="margin:0;font-size:13px;line-height:1.5;color:#4B5563">Calcul sur les couleurs du thème (<code>MeeshyColors.textMuted</code> sur les fonds primaire et secondaire) : composition de la transparence, puis rapport de luminance. Les teintes propres à chaque conversation n'ont pas été mesurées. L'anneau de la planche 4 règle ce point sans toucher aux couleurs.</p>
+      <div style="background:#FFFFFF;border:1px solid #BBF7D0;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><h3 style="margin:0;font-size:17px;line-height:1.3">Ce qui est déjà juste</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Une cible de 44 pt sous un texte de 12,5 pt. Un verbe écrit, jamais une icône seule. Le fondu coupé quand « Réduire les animations » est actif. « Explorer les langues » déjà offert comme action nommée sur la marque elle-même.</p></div>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;line-height:1.2">À vérifier sur un appareil, parce que le code ne le dit pas</h2>
+    <table class="t">
+      <thead><tr><th scope="col" style="width:6%">N°</th><th scope="col" style="width:40%">Ce qu'il faut regarder</th><th scope="col" style="width:54%">Pourquoi j'en doute</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">1</th><td>VoiceOver lit-il un message en espagnol avec une voix espagnole, ou avec la voix française du système ?</td><td>Aucun texte ne porte sa langue. Le système peut la deviner, mais rien dans le code ne le garantit ; c'est le point de départ de toute cette planche.</td></tr>
+        <tr><th scope="row">2</th><td>Avec VoiceOver, la marque d'une bulle est-elle atteignable, et sous quel nom ?</td><td>La bulle combine ses enfants en un seul élément et remplace leur libellé ; la marque n'est pas dans la liste de ses actions nommées.</td></tr>
+        <tr><th scope="row">3</th><td>À la plus grande taille de texte, le verbe est-il coupé ?</td><td>Une seule ligne, une police qui grandit, et l'heure sur la même rangée.</td></tr>
+        <tr><th scope="row">4</th><td>Un lien ou une mention dans la dernière ligne d'un message reste-t-il touchable ?</td><td>La cible de la marque déborde de 14 pt vers le haut.</td></tr>
+        <tr><th scope="row">5</th><td>Un original en arabe dans une interface en français : la bulle s'aligne-t-elle et se lit-elle de droite à gauche ?</td><td>L'original est maintenant ce qu'on voit d'abord ; l'arabe est l'une des sept langues de l'interface, mais ici c'est le contenu qui change de sens, pas l'interface.</td></tr>
+        <tr><th scope="row">6</th><td>Un appui relâché entre 0,3 et 0,5 s sur la marque : bascule, feuille, ou rien ?</td><td>La pression est réclamée à 0,3 s, la feuille attend 0,5 s. Entre les deux, le code ne dit pas ce que fait le bouton.</td></tr>
+        
+      </tbody>
+    </table>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2000}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

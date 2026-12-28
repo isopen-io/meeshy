@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
-import { RAILS_BESIDE_PILL_WIDTH, RAILS_PILL_CLEARANCE, RAILS_TOP, railLength, railsClearance } from '@/lib/calls/call-rails-clearance';
+import { RAIL_CELL, RAILS_BESIDE_PILL_WIDTH, RAILS_PILL_CLEARANCE, RAILS_TOP, railLength, railsClearance } from '@/lib/calls/call-rails-clearance';
 import { callViewport, DEFAULT_SELF_TILE, RAIL_YIELD, SELF_TILE_MARGIN, selfTileFootprint, selfTileStore, setSelfTileCorner, type SelfTileCorner } from '@/lib/calls/call-self-tile';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadModeMotion } from '@/lib/calls/use-mode-motion';
@@ -144,7 +144,7 @@ describe('CallScreen — les rails du duo laissent ma vignette visible (#17429)'
     view.done();
   });
 
-  test('la zone des rails est celle que la loi mesure : 3,5 rem sous la zone sûre, 6,5 rem au-dessus d’elle, jusqu’en bas dès 35 rem', () => {
+  test('la zone des rails est celle que la loi mesure : 3,5 rem sous la zone sûre, 7 rem au-dessus d’elle, jusqu’en bas dès 35 rem', () => {
     const view = mount();
     const zone = view.host.querySelector('[data-call-rails]')?.className ?? '';
     expect(zone).toContain(`top-${RAILS_TOP / 4}`);
@@ -186,6 +186,19 @@ describe('CallScreen — un rail qui défile s’efface en fondu à ses deux bor
       expect(scroller?.className).toContain('p-2');
       expect(scroller?.style.maskImage).toBe('linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 8px), transparent)');
       expect(scroller?.querySelectorAll('button').length).toBeGreaterThan(0);
+    }
+    view.done();
+  });
+});
+
+describe('CallScreen — la légende d’un bouton de rail tient dans sa cellule (#24247, `cellWidth` d’iOS)', () => {
+  test('chaque bouton du rail prend la cellule de 64, et sa légende ne déborde jamais de cette cellule', () => {
+    const view = mount();
+    for (const family of ['mine', 'call']) {
+      const scroller = view.host.querySelector<HTMLElement>(`[data-call-rail="${family}"] [data-call-rail-scroll]`);
+      expect(scroller?.className).toContain(`[&>*]:w-${RAIL_CELL / 4}`);
+      expect(scroller?.className).toContain('[&_[data-call-caption]]:max-w-full');
+      expect(scroller?.querySelectorAll('[data-call-caption]').length).toBe(scroller?.querySelectorAll('button').length);
     }
     view.done();
   });

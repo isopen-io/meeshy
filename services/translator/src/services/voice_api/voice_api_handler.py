@@ -211,6 +211,7 @@ class VoiceAPIHandler:
         source_language = request_data.get('sourceLanguage')
         generate_voice_clone = request_data.get('generateVoiceClone', False)
         mobile_transcription = request_data.get('mobileTranscription')
+        original_sender_id = request_data.get('originalSenderId')
 
         # STABILITÉ: Utiliser context manager pour nettoyage automatique
         if audio_base64 and not audio_path:
@@ -221,7 +222,8 @@ class VoiceAPIHandler:
                     source_language=source_language,
                     user_id=user_id,
                     generate_voice_clone=generate_voice_clone,
-                    mobile_transcription=mobile_transcription
+                    mobile_transcription=mobile_transcription,
+                    original_sender_id=original_sender_id
                 )
             # Fichier automatiquement nettoyé après le with, même si exception
 
@@ -232,7 +234,8 @@ class VoiceAPIHandler:
             source_language=source_language,
             user_id=user_id,
             generate_voice_clone=generate_voice_clone,
-            mobile_transcription=mobile_transcription
+            mobile_transcription=mobile_transcription,
+            original_sender_id=original_sender_id
         )
 
     async def _handle_translate_async(self, request_data: Dict) -> VoiceAPIResult:
@@ -250,11 +253,13 @@ class VoiceAPIHandler:
         source_language = request_data.get('sourceLanguage')
         generate_voice_clone = request_data.get('generateVoiceClone', False)
         mobile_transcription = request_data.get('mobileTranscription')
+        original_sender_id = request_data.get('originalSenderId')
         webhook_url = request_data.get('webhookUrl')
         priority = request_data.get('priority', 1)
 
         # Convert base64 to file if needed (persist for async processing)
-        if audio_base64 and not audio_path:
+        owns_audio = bool(audio_base64 and not audio_path)
+        if owns_audio:
             audio_path = await self.request_handler.save_audio_base64(audio_base64, persist=True)
 
         # Execute async translation
@@ -266,7 +271,11 @@ class VoiceAPIHandler:
             generate_voice_clone=generate_voice_clone,
             webhook_url=webhook_url,
             priority=priority,
-            mobile_transcription=mobile_transcription
+            mobile_transcription=mobile_transcription,
+            original_sender_id=original_sender_id,
+            job_id=request_data.get('taskId'),
+            owns_audio=owns_audio,
+            announces_to=request_data.get('announcesTo')
         )
 
     # ═══════════════════════════════════════════════════════════════════════════

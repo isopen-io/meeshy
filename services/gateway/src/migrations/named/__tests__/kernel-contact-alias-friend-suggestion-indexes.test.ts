@@ -20,6 +20,8 @@ const COLLECTIONS = [
   'KernelAttemptLedger',
   'KernelDestroyToken',
   'KernelSession',
+  'KernelErasureNotice',
+  'KernelRefusedFile',
   'ContactAlias',
   'FriendSuggestion',
 ] as const;
@@ -151,7 +153,7 @@ describe('index de My Kernel, ContactAlias et FriendSuggestion (#22266)', () => 
     expect(NAMED_MIGRATIONS.map((migration) => migration.name)).toContain(NAME);
   });
 
-  it('pose EXACTEMENT les index que schema.prisma déclare pour les huit collections, unicité comprise', async () => {
+  it('pose EXACTEMENT les index que schema.prisma déclare pour ces collections, unicité comprise', async () => {
     const { writes, outcome } = await migrate(new Map(), true);
 
     expect(outcome).toBeNull();
@@ -181,9 +183,13 @@ describe('index de My Kernel, ContactAlias et FriendSuggestion (#22266)', () => 
         'KernelCategoryKey_vaultId_category_key',
         'KernelDestroyToken_tokenHash_key',
         'KernelDestroyToken_vaultId_idx',
+        'KernelErasureNotice_dueAt_idx',
+        'KernelErasureNotice_userId_idx',
         'KernelItem_state_createdAt_idx',
         'KernelItem_vaultId_category_state_createdAt_idx',
         'KernelItem_vaultId_clientItemId_key',
+        'KernelItem_vaultId_depositKeyId_idx',
+        'KernelRefusedFile_retryAt_idx',
         'KernelSession_expiresAt_idx',
         'KernelSession_tokenHash_key',
         'KernelSession_vaultId_idx',
@@ -232,6 +238,17 @@ describe('index de My Kernel, ContactAlias et FriendSuggestion (#22266)', () => 
     expect(outcome).toBeNull();
     expect(writes).toEqual([]);
     expect(log).toContain('déjà présent');
+  });
+
+  it('sur une base migrée avant les dépôts (#25158), elle ne pose que l’index qui leur manque', async () => {
+    const world: World = new Map();
+    await migrate(world, true);
+    const items = world.get('KernelItem');
+    items?.indexes.splice(items.indexes.findIndex((index) => 'depositKeyId' in index.key), 1);
+
+    const { writes } = await migrate(world, true);
+
+    expect(indexWrites(writes).map((write) => write.options?.name)).toEqual(['KernelItem_vaultId_depositKeyId_idx']);
   });
 
   it('reconnaît un index à sa CLÉ, quel que soit son nom', async () => {

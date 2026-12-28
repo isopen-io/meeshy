@@ -1,6 +1,7 @@
 package me.meeshy.sdk.media.scene
 
 import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.media.CaptureGallery
@@ -55,12 +57,12 @@ public class SceneExportCoordinator(
     }
 
     private suspend fun bake(destination: SceneExportDestination, prepare: suspend (File, File) -> SceneExportJob) {
-        sweepStale()
-        tempDirectory.mkdirs()
+        SceneExportFiles.sweepExpired(tempDirectory, nowMillis())
+        val runDirectory = File(tempDirectory, UUID.randomUUID().toString()).apply { mkdirs() }
         val stamp = nowMillis()
-        val output = File(tempDirectory, SceneExportPlan.fileName(stamp))
-        val image = File(tempDirectory, SceneExportPlan.stillFileName(stamp))
-        val workDirectory = File(tempDirectory, "work-$stamp")
+        val output = File(runDirectory, SceneExportPlan.fileName(stamp))
+        val image = File(runDirectory, SceneExportPlan.stillFileName(stamp))
+        val workDirectory = File(runDirectory, "work")
         var kept = false
         var job: SceneExportJob? = null
         try {
@@ -86,25 +88,15 @@ public class SceneExportCoordinator(
         } finally {
             withContext(NonCancellable) {
                 job?.release?.invoke()
-                workDirectory.deleteRecursively()
-                if (!kept) {
-                    output.delete()
-                    image.delete()
-                }
+                (if (kept) workDirectory else runDirectory).deleteRecursively()
             }
         }
-    }
-
-    /** Ce qu'un export précédent a laissé (fichier remis à une autre appli, session tuée) : un seul bake à la fois, donc plus de lecteur. */
-    private fun sweepStale() {
-        tempDirectory.listFiles()?.forEach { it.deleteRecursively() }
     }
 
     /** `true` quand le fichier doit survivre (partage : la feuille le lit PENDANT sa présentation). */
     private suspend fun deliver(destination: SceneExportDestination, output: File): Boolean = when (destination) {
         SceneExportDestination.SHARE -> {
-            mutableState.update { SceneExportReducer.completed(it, output.absolutePath) }
-            true
+            mutableState.updateAndGet { SceneExportReducer.completed(it, output.absolutePath) } is SceneExportState.Ready
         }
         SceneExportDestination.GALLERY -> {
             settle(gallery.saveVideo(output, output.name), output.name)
@@ -116,8 +108,7 @@ public class SceneExportCoordinator(
     private suspend fun deliverStill(destination: SceneExportDestination, still: File, image: File): Boolean = when (destination) {
         SceneExportDestination.SHARE -> {
             still.copyTo(image, overwrite = true)
-            mutableState.update { SceneExportReducer.completed(it, image.absolutePath) }
-            true
+            mutableState.updateAndGet { SceneExportReducer.completed(it, image.absolutePath) } is SceneExportState.Ready
         }
         SceneExportDestination.GALLERY -> {
             settle(gallery.saveImage(still.readBytes(), image.name), image.name)
@@ -146,7 +137,7 @@ public class SceneExportCoordinator(
 
     /**
      * Le fichier est parti vers une autre appli (feuille de partage système) : on ne peut pas savoir quand elle l'aura lu,
-     * donc il n'est PAS effacé ici — le prochain export balaie le dossier.
+     * donc il n'est PAS effacé ici — [SceneExportFiles] le balaie passé une heure, au lancement suivant ou avec le compte.
      */
     public fun handedOver() {
         mutableState.update { if (it is SceneExportState.Ready) SceneExportState.Idle else it }
@@ -158,6 +149,6 @@ public class SceneExportCoordinator(
     }
 
     private fun discardReadyFile() {
-        SceneExportReducer.leftoverFile(state.value)?.let { File(it).delete() }
+        SceneExportReducer.leftoverFile(state.value)?.let { SceneExportFiles.discard(File(it)) }
     }
 }

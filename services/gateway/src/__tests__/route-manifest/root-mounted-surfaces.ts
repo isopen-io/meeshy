@@ -275,12 +275,20 @@ export const ROOT_MOUNTED_SURFACES: readonly DeclaredRootSurface[] = [
     reason: "plugins/route-usage.plugin.ts — hook onResponse du compteur d'accès (#4275), aucune route.",
   },
   {
+    callee: 'announceTranslatedBios',
+    via: 'call',
+    kind: 'no-routes',
+    reason:
+      "services/profile/translatedBioAnnounce.ts (#19395, #26558) — branche l'annonce d'une bio traduite, qui ne lit " +
+      "l'instance que pour annoncer `profile:changed` ; aucune route (vérifié : aucun verbe HTTP dans le module).",
+  },
+  {
     callee: 'startBioTranslation',
     via: 'call',
     kind: 'no-routes',
     reason:
       "services/profile/BioTranslationService.ts (#19395) — écouteur de la bio traduite, qui ne lit l'instance que pour " +
-      "annoncer `profile:changed` ; aucune route (vérifié : aucun verbe HTTP dans le module).",
+      "y prendre Prisma ; aucune route (vérifié : aucun verbe HTTP dans le module).",
   },
   {
     callee: 'startFriendRequestMessageTranslation',

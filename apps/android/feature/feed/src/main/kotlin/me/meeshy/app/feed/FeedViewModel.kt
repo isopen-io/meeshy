@@ -13,12 +13,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.lang.followingTranslationDisplay
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.getUserDisplayName
-import me.meeshy.sdk.model.PostType
 import me.meeshy.sdk.model.feed.FeedHeadHold
-import me.meeshy.sdk.model.postTypeFromWire
+import me.meeshy.sdk.model.belongsToTray
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.model.contentcard.FeedFocus
 import me.meeshy.sdk.net.NetworkResult
@@ -40,7 +40,6 @@ import me.meeshy.sdk.report.ReportRepository
 import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
-import me.meeshy.ui.component.bubble.LanguageFlagTapResolver
 import javax.inject.Inject
 
 data class FeedUiState(
@@ -66,13 +65,6 @@ data class FeedUiState(
     val currentUserName: String? = null,
     val currentUserAvatarUrl: String? = null,
     /**
-     * On-demand post translations in flight, keyed `postId|language`. Guards a
-     * double-tap on a translatable flag chip from firing two requests, and lets the
-     * card surface a spinner on the pending chip. Mirrors the chat composer's
-     * [me.meeshy.app.chat.ChatUiState.translatingLanguages].
-     */
-    val translatingLanguages: Set<String> = emptySet(),
-    /**
      * The fullscreen media gallery currently open (a tap on a post's image tile),
      * or `null` when the lightbox is dismissed. Ephemeral view state kept in the
      * flow so a background re-emit never tears the open viewer down.
@@ -88,12 +80,6 @@ data class FeedUiState(
     /** Le post que le fil doit amener en haut (#21338) ; l'écran le consomme ([FeedViewModel.consumeScrollTarget]). */
     val scrollTarget: String? = null,
 )
-
-/** Language codes of [postId] whose on-demand translation is in flight (keys are `postId|language`). */
-fun FeedUiState.translatingCodesOf(postId: String): Set<String> =
-    translatingLanguages.mapNotNullTo(mutableSetOf()) { key ->
-        key.substringAfter('|', "").takeIf { it.isNotEmpty() && key.substringBefore('|') == postId }
-    }
 
 @HiltViewModel
 class FeedViewModel @Inject constructor(
@@ -113,12 +99,6 @@ class FeedViewModel @Inject constructor(
     private val _state = MutableStateFlow(FeedUiState(showSkeleton = true))
     val state: StateFlow<FeedUiState> = _state.asStateFlow()
 
-    /**
-     * Per-post displayed-language override (`postId -> language code`) set by a flag
-     * tap. Kept outside the cache stream so the viewer's choice survives every
-     * background refresh and re-projection (instant-app: no reset on re-emit).
-     */
-    private val activeLanguageOverride = MutableStateFlow<Map<String, String>>(emptyMap())
 
     /**
      * Socket-arrived posts (`post:created`) that sit above the cache-projected feed,
@@ -191,11 +171,10 @@ class FeedViewModel @Inject constructor(
                 postRepository.feedStream(
                     onSyncError = { _ -> _state.update { it.withLoadFailure() } },
                 ),
-                sessionRepository.currentUser,
+                sessionRepository.currentUser.followingTranslationDisplay(),
                 postRepository.feedHasMore,
-                activeLanguageOverride,
                 realtimeHead,
-            ) { result, user, hasMore, overrides, head -> FeedInputs(result, user, hasMore, overrides, head) }
+            ) { result, user, hasMore, head -> FeedInputs(result, user, hasMore, head) }
                 .collect { inputs ->
                     latestInputs = inputs
                     render(inputs)
@@ -216,7 +195,7 @@ class FeedViewModel @Inject constructor(
             // post:reposted through handlePostUpsert. A repost served as a story or a status
             // lives in the tray, never the feed (iOS `belongsToStoryTray`, #14466).
             socialSocket.postReposted.collect { payload ->
-                if (postTypeFromWire(payload.repost.type) in TRAY_TYPES) return@collect
+                if (payload.repost.belongsToTray()) return@collect
                 val cacheIds = latestCachePosts.mapTo(HashSet()) { it.id }
                 realtimeHead.update { FeedRealtimeReducer.accept(it, payload.repost, cacheIds) }
             }
@@ -301,7 +280,7 @@ class FeedViewModel @Inject constructor(
 
     /** La projection du fil depuis [inputs], la retenue de tête appliquée (#16676). */
     private fun render(inputs: FeedInputs) {
-        val (result, user, hasMore, overrides, head) = inputs
+        val (result, user, hasMore, head) = inputs
         val cachePosts = result.postsOrNull() ?: latestCachePosts
         latestCachePosts = cachePosts
         val cacheIds = cachePosts.mapTo(HashSet()) { it.id }
@@ -349,7 +328,6 @@ class FeedViewModel @Inject constructor(
                 posts = FeedFocus.placing(focusedPost, split.displayed) { it.id },
                 user = user,
                 mediaBaseUrl = config.apiBaseUrl,
-                overrides = overrides,
                 newPostsCount = FeedHeadHold.bannerCount(reconciled.newPostsCount, split.held.size),
             ).copy(hasMore = hasMore)
         }
@@ -399,91 +377,6 @@ class FeedViewModel @Inject constructor(
         if (holding == headHoldRequested) return
         headHoldRequested = holding
         latestInputs?.let(::render)
-    }
-
-    /**
-     * Tap on a post's Prisme language-flag chip: switch the post's displayed
-     * language, or revert to the default resolution when the chip is already active.
-     * The pure [LanguageFlagTapResolver] owns the decision (SSOT with chat); here we
-     * only apply it to the per-post override map. Tapping a configured-but-absent
-     * language ([LanguageFlagTapResolver.Result.RequestTranslation]) translates it on
-     * demand and switches to it once it lands — the same flow as a chat bubble.
-     */
-    fun onPostFlagTap(postId: String, code: String) {
-        val post = latestPosts.firstOrNull { it.id == postId } ?: return
-        val preferences = sessionRepository.currentUser.value ?: EmptyContentPreferences
-        val result = LanguageFlagTapResolver.resolve(
-            tappedCode = code,
-            activeCode = FeedPostBuilder.resolveActiveCode(post, preferences, activeLanguageOverride.value[postId]),
-            originalLanguage = post.originalLanguage,
-            translations = post.translations.toTranslationRows(),
-        )
-        when (result) {
-            is LanguageFlagTapResolver.Result.Activate ->
-                activeLanguageOverride.update { it + (postId to result.code) }
-            LanguageFlagTapResolver.Result.Revert ->
-                activeLanguageOverride.update { it - postId }
-            is LanguageFlagTapResolver.Result.RequestTranslation ->
-                requestOnDemandTranslation(postId, result.targetLanguage)
-            LanguageFlagTapResolver.Result.None -> Unit
-        }
-    }
-
-    /** Rend la carte à la résolution du Prisme : défait le choix manuel de langue (iOS `clearTranslationOverride`). */
-    fun clearLanguageOverride(postId: String) {
-        activeLanguageOverride.update { it - postId }
-    }
-
-    /**
-     * Pick in the post's language explorer sheet (iOS `PostTranslationSheet.onSelectLanguage`):
-     * the chosen language becomes the card's text. Unlike a flag chip, picking the language already
-     * read never reverts to the default — it is simply the current one.
-     */
-    fun onPostLanguageSelected(postId: String, code: String) {
-        val post = latestPosts.firstOrNull { it.id == postId } ?: return
-        val preferences = sessionRepository.currentUser.value ?: EmptyContentPreferences
-        val result = LanguageFlagTapResolver.resolve(
-            tappedCode = code,
-            activeCode = FeedPostBuilder.resolveActiveCode(post, preferences, activeLanguageOverride.value[postId]),
-            originalLanguage = post.originalLanguage,
-            translations = post.translations.toTranslationRows(),
-        )
-        when (result) {
-            is LanguageFlagTapResolver.Result.Activate ->
-                activeLanguageOverride.update { it + (postId to result.code) }
-            is LanguageFlagTapResolver.Result.RequestTranslation ->
-                requestOnDemandTranslation(postId, result.targetLanguage)
-            LanguageFlagTapResolver.Result.Revert, LanguageFlagTapResolver.Result.None -> Unit
-        }
-    }
-
-    /**
-     * The viewer tapped a configured language the post has no content for yet:
-     * translate it on demand, then switch the card to it. The merged translation
-     * arrives through the cache stream (so the strip's translatable chip becomes a
-     * live content chip), and the active override points the card at it. A failed or
-     * inert translation leaves the translatable chip in place to retry; a second tap
-     * while the request is in flight is ignored. Mirrors the chat bubble's
-     * `requestOnDemandTranslation`, keyed per post rather than per message.
-     */
-    private fun requestOnDemandTranslation(postId: String, targetLanguage: String) {
-        val key = "$postId|$targetLanguage"
-        if (key in _state.value.translatingLanguages) return
-        _state.update { it.copy(translatingLanguages = it.translatingLanguages + key) }
-        viewModelScope.launch {
-            try {
-                val stored = postRepository.requestOnDemandTranslation(postId, targetLanguage)
-                if (stored) {
-                    activeLanguageOverride.update { it + (postId to targetLanguage) }
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Exception) {
-                _state.update { it.copy(notice = FeedNotice.TRANSLATION_FAILED) }
-            } finally {
-                _state.update { it.copy(translatingLanguages = it.translatingLanguages - key) }
-            }
-        }
     }
 
     /**
@@ -660,12 +553,6 @@ class FeedViewModel @Inject constructor(
             }
             realtimeHead.update { it.copy(reposts = it.reposts.confirmed(cardId)) }
             _state.update { it.copy(notice = FeedNotice.REPOSTED) }
-            try {
-                postRepository.refresh()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
         }
     }
 
@@ -711,7 +598,6 @@ class FeedViewModel @Inject constructor(
 
     private companion object {
         const val LOAD_MORE_THRESHOLD = 5
-        val TRAY_TYPES = setOf(PostType.STORY, PostType.STATUS)
     }
 }
 
@@ -720,7 +606,6 @@ private data class FeedInputs(
     val result: CacheResult<List<ApiPost>>,
     val user: MeeshyUser?,
     val hasMore: Boolean,
-    val overrides: Map<String, String>,
     val head: FeedRealtimeHead,
 )
 
@@ -782,10 +667,9 @@ private fun CacheResult<List<ApiPost>>.postsOrNull(): List<ApiPost>? = when (thi
 private fun List<ApiPost>.toPresentations(
     preferences: LanguageResolver.ContentLanguagePreferences,
     mediaBaseUrl: String,
-    overrides: Map<String, String>,
     viewerRole: String?,
 ): List<FeedPostPresentation> =
-    map { FeedPostBuilder.build(it, preferences, mediaBaseUrl, activeLanguageCode = overrides[it.id], viewerRole = viewerRole) }
+    map { FeedPostBuilder.build(it, preferences, mediaBaseUrl, viewerRole = viewerRole) }
 
 /**
  * Projects the displayed posts (the real-time head, disjoint from the cache, then the
@@ -797,11 +681,10 @@ private fun FeedUiState.project(
     posts: List<ApiPost>,
     user: MeeshyUser?,
     mediaBaseUrl: String,
-    overrides: Map<String, String>,
     newPostsCount: Int,
 ): FeedUiState {
     val prefs = user ?: EmptyContentPreferences
-    val projected = posts.toPresentations(prefs, mediaBaseUrl, overrides, user?.role)
+    val projected = posts.toPresentations(prefs, mediaBaseUrl, user?.role)
     val stillFailed = loadFailed && result !is CacheResult.Fresh && projected.isEmpty()
     val isSyncing = when (result) {
         is CacheResult.Fresh -> false

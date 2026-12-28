@@ -15,7 +15,7 @@ const it = {
   'voiceRights.right.voice-translation': 'Tradurre i miei vocali in audio',
   'voiceRights.caption.voice-translation': 'I tuoi vocali si ascoltano nella lingua di ogni destinatario.',
   'voiceRights.right.voice-cloning': 'Mantenere la mia voce nelle traduzioni',
-  'voiceRights.caption.voice-cloning': 'I vocali tradotti usano la tua voce. Riservato ai maggiori di 18 anni.',
+  'voiceRights.caption.voice-cloning': 'I vocali tradotti usano la tua voce.',
   'voiceRights.loading': 'Caricamento…',
   'voiceRights.unavailable': 'Non è stato possibile leggere i tuoi diritti vocali.',
   'voiceRights.retry': 'Riprova',

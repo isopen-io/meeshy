@@ -11,10 +11,17 @@ import coil.decode.ExifOrientationPolicy
  * prises copiées par `MediaIntake` portent un nom sans extension, et les octets en mémoire n'ont pas de type : leur
  * aperçu restait COUCHÉ, la photo de l'objectif ayant des pixels au sens du capteur et son orientation dans l'EXIF.
  * `RESPECT_ALL` lit l'orientation de toute image décodée, quel que soit son nom.
+ *
+ * Il lit aussi une image portée par sa propre adresse ([InlineImageFetcher]).
  */
 public object MeeshyImageLoader {
     public fun build(context: Context): ImageLoader = configured(ImageLoader.Builder(context)).build()
 
     public fun configured(builder: ImageLoader.Builder): ImageLoader.Builder =
-        builder.bitmapFactoryExifOrientationPolicy(ExifOrientationPolicy.RESPECT_ALL)
+        builder
+            .components {
+                add(InlineImageKeyer())
+                add(InlineImageFetcher.Factory())
+            }
+            .bitmapFactoryExifOrientationPolicy(ExifOrientationPolicy.RESPECT_ALL)
 }

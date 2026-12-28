@@ -43,12 +43,14 @@ class LocationPickerViewModelTest {
         val reversed = mutableListOf<GeoPoint>()
         val searched = mutableListOf<String>()
         var results = listOf<LocationSearchResult>()
+        var failure: Exception? = null
         override suspend fun reverse(point: GeoPoint): GeocodedAddress {
             reversed += point
             return GeocodedAddress("Rue X, Paris", PlaceCoarseNames(locality = "Paris", country = "France"))
         }
         override suspend fun search(query: String, near: GeoPoint?, limit: Int): List<LocationSearchResult> {
             searched += query
+            failure?.let { throw it }
             return results
         }
     }
@@ -111,6 +113,41 @@ class LocationPickerViewModelTest {
         advanceUntilIdle()
         assertThat(vm.locateFailed.value).isFalse()
         assertThat(vm.target.value?.point).isEqualTo(paris)
+    }
+
+    @Test
+    fun `rien trouve ne se dit qu'une fois la reponse arrivee, et s'efface a la frappe suivante`() = runTest(dispatcher) {
+        val vm = vm()
+        vm.onQueryChange("zzz")
+        advanceTimeBy(100)
+        assertThat(vm.searchEnd.value).isNull()
+        advanceUntilIdle()
+        assertThat(vm.searchEnd.value).isEqualTo(LocationSearchEnd.NOTHING)
+        vm.onQueryChange("zzzz")
+        assertThat(vm.searchEnd.value).isNull()
+        advanceUntilIdle()
+        vm.clearQuery()
+        assertThat(vm.searchEnd.value).isNull()
+    }
+
+    @Test
+    fun `une panne se dit et se reessaie avec le meme texte, et un resultat choisi n'est pas une recherche vaine`() = runTest(dispatcher) {
+        val geocoder = FakeGeocoder().apply { failure = java.io.IOException("hors connexion") }
+        val vm = vm(geocoder)
+        vm.onQueryChange("Louvre")
+        advanceUntilIdle()
+        assertThat(geocoder.searched).containsExactly("Louvre")
+        assertThat(vm.searchEnd.value).isEqualTo(LocationSearchEnd.FAILED)
+        assertThat(vm.query.value).isEqualTo("Louvre")
+
+        geocoder.failure = null
+        geocoder.results = listOf(LocationSearchResult(paris, "Louvre", "Paris"))
+        vm.retrySearch()
+        advanceUntilIdle()
+        assertThat(vm.searchEnd.value).isNull()
+        vm.choose(vm.state.value.results.single())
+        advanceUntilIdle()
+        assertThat(vm.searchEnd.value).isNull()
     }
 
     @Test

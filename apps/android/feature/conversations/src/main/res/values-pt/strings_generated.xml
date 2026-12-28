@@ -267,6 +267,8 @@
         <item quantity="many">%1$d mensagens não lidas</item>
         <item quantity="other">%1$d mensagens não lidas</item>
     </plurals>
+    <string name="row_call_live_audio">Em chamada de voz</string>
+    <string name="row_call_live_video">Em chamada de vídeo</string>
     <string name="row_in_call_a11y">Você está na chamada</string>
     <string name="row_in_call_back_hint">Toque duas vezes para voltar à chamada</string>
     <string name="row_in_call_chip">Dentro</string>

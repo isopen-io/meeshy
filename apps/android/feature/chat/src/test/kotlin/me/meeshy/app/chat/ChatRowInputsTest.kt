@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import java.time.ZoneOffset
 import org.junit.Test
 
+private const val MINUTE = 60_000L
 private const val DAY = 86_400_000L
 private const val T0 = 1_780_000_000_000L
 
@@ -67,11 +68,24 @@ class ChatRowInputsTest {
     }
 
     @Test
-    fun `une suite ne traverse pas minuit`() {
-        val inputs = ChatRowInputs.of(listOf(row("a", at = 0L), row("b", at = DAY)), zone)
+    fun `une suite ne traverse pas minuit, meme a une minute d'ecart`() {
+        val inputs = ChatRowInputs.of(listOf(row("a", at = DAY - 30_000L), row("b", at = DAY + 30_000L)), zone)
 
         assertThat(inputs.getValue("a").isLastInGroup).isTrue()
         assertThat(inputs.getValue("b").isFirstInGroup).isTrue()
+    }
+
+    @Test
+    fun `un silence de trois minutes ferme la suite, deux minutes la gardent`() {
+        val inputs = ChatRowInputs.of(
+            listOf(row("a", at = T0), row("b", at = T0 + 2 * MINUTE), row("c", at = T0 + 5 * MINUTE)),
+            zone,
+        )
+
+        assertThat(inputs.getValue("a").isLastInGroup).isFalse()
+        assertThat(inputs.getValue("b").isFirstInGroup).isFalse()
+        assertThat(inputs.getValue("b").isLastInGroup).isTrue()
+        assertThat(inputs.getValue("c").isFirstInGroup).isTrue()
     }
 
     @Test

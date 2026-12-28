@@ -230,7 +230,7 @@ class RecentConversationsWidgetPresentationTest {
             conversations = listOf(english),
             currentUserId = "me",
             previewLabels = labels,
-            preferredLanguages = listOf("fr", "en"),
+            preferredLanguages = { listOf("fr", "en") },
         )
 
         assertThat(presentation.rows.single().preview).isEqualTo("Bonjour")
@@ -263,7 +263,7 @@ class RecentConversationsWidgetPresentationTest {
             conversations = listOf(english),
             currentUserId = "me",
             previewLabels = labels,
-            preferredLanguages = listOf("fr"),
+            preferredLanguages = { listOf("fr") },
         )
 
         assertThat(presentation.rows.single().preview).isEqualTo("Hello from c1")

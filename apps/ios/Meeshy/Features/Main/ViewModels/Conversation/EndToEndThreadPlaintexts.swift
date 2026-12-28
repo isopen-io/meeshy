@@ -99,7 +99,7 @@ nonisolated enum EndToEndThreadPlaintexts {
         let pointers = EndToEndAttachmentOverlay.isSpent(message) ? [] : (content.attachments ?? [])
         readable.attachments = EndToEndAttachmentOverlay.attachments(
             for: pointers, messageId: message.id, uploadedBy: message.senderId, createdAt: message.createdAt,
-            servedBlobIds: Set(message.attachments.map(\.id)), paths: media
+            served: message.attachments, paths: media
         )
         // Le lieu aussi ne vient QUE du contenu scellé (#12526) : une position que
         // le serveur poserait sur la ligne tombe.

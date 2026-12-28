@@ -36,6 +36,7 @@ function noticePrisma(now: () => Date) {
       create: async ({ data }: { data: { eventType: string } }) => { const row = { ...data, id: String(events.length), createdAt: now() }; events = [...events, row]; return row; },
       deleteMany: async ({ where }: { where: { id: string } }) => { events = events.filter((e) => e.id !== where.id); },
     },
+    written: () => events.map(({ eventType }) => eventType),
     user: { findUnique: async () => ({ email: 'x@example.com', firstName: 'Awa', displayName: null, systemLanguage: 'fr', timezone: 'Europe/Paris' }) },
   };
 }
@@ -68,12 +69,17 @@ async function openedVault(adapt: (server: KernelOpaqueServer) => KernelOpaqueSe
   });
 
   const begin = () => service.startUnlock(USER, 'VAULT', opaque.client.startLogin({ password: CODE }).startLoginRequest, null);
-  async function attempt(code: string) {
+  /** Le premier message, et la preuve que l'appareil en tire ; `null` : il voit lui-même que le code est faux. */
+  async function prove(code: string) {
     const login = opaque.client.startLogin({ password: code });
     const { loginId, loginResponse } = await service.startUnlock(USER, 'VAULT', login.startLoginRequest, null);
     const done = opaque.client.finishLogin({ password: code, loginResponse, clientLoginState: login.clientLoginState, identifiers, keyStretching: 'memory-constrained' });
-    if (!done) { await service.abortUnlock(USER, loginId, null); return false; }
-    return (await service.finishUnlock(USER, loginId, done.finishLoginRequest, null, null)).ok;
+    return { loginId, finishLoginRequest: done?.finishLoginRequest ?? null };
+  }
+  async function attempt(code: string) {
+    const { loginId, finishLoginRequest } = await prove(code);
+    if (!finishLoginRequest) { await service.abortUnlock(USER, loginId, null); return false; }
+    return (await service.finishUnlock(USER, loginId, finishLoginRequest, null, null)).ok;
   }
   /** La réponse est partie, plus rien ne revient ; l'interruption est constatée au passage suivant. */
   async function interrupt() {
@@ -92,7 +98,7 @@ async function openedVault(adapt: (server: KernelOpaqueServer) => KernelOpaqueSe
     if (status.state !== 'ACTIVE') throw new Error(status.state);
     return status;
   };
-  return { prisma, service, alerts, notices, events, advance, begin, attempt, interrupt, interruptTimes, active, ledger: () => prisma.kernelAttemptLedger.rows[0]!, now: () => clock };
+  return { prisma, service, alerts, notices, events, advance, begin, prove, attempt, interrupt, interruptTimes, active, ledger: () => prisma.kernelAttemptLedger.rows[0]!, now: () => clock };
 }
 
 const refusalOf = (attempt: Promise<unknown>) => attempt.then(() => null, (error) => ({ code: error.code, ...error.details }));
@@ -223,6 +229,14 @@ describe('les ouvertures interrompues restent limitées à part', () => {
     expect(h.ledger().interruptedOpenings).toBe(3);
     await resetKernelLedger(h.prisma, h.ledger().vaultId, h.now());
     expect(await h.attempt(CODE)).toBe(true);
+  });
+
+  it('la remise à zéro ne garde aucune trace des essais, date du dernier échec comprise', async () => {
+    const h = await openedVault();
+    await h.attempt('1');
+    expect(h.ledger()).toMatchObject({ consecutiveFailures: 1, lastFailureAt: h.now() });
+    await resetKernelLedger(h.prisma, h.ledger().vaultId, h.now());
+    expect(h.ledger()).toMatchObject({ consecutiveFailures: 0, lastFailureAt: null, lockedUntil: null, interruptedAt: null });
   });
 });
 
@@ -370,6 +384,7 @@ describe('le propriétaire le sait', () => {
     await notify();
     await notify();
     expect(sent).toHaveLength(1);
+    expect(KERNEL_EVENT_TYPES).toEqual(expect.arrayContaining(prisma.written()));
     clock = new Date(clock.getTime() + 24 * HOUR);
     await notify();
     expect(sent).toHaveLength(2);
@@ -384,8 +399,11 @@ describe('le propriétaire le sait', () => {
   });
 
   it('le journal sert tout type KERNEL_UNLOCK*, l’interruption seulement à qui sait la montrer', () => {
-    expect(kernelJournalTypes({ interrupted: true })).toEqual(expect.arrayContaining(KERNEL_EVENT_TYPES.filter((type) => type.startsWith('KERNEL_UNLOCK'))));
-    expect(kernelJournalTypes({ interrupted: false })).not.toContain('KERNEL_UNLOCK_INTERRUPTED');
+    expect(kernelJournalTypes({ everything: false, interrupted: true })).toEqual(expect.arrayContaining(KERNEL_EVENT_TYPES.filter((type) => type.startsWith('KERNEL_UNLOCK'))));
+    const before = kernelJournalTypes({ everything: false, interrupted: false });
+    for (const type of ['KERNEL_UNLOCK_INTERRUPTED', 'KERNEL_DESTROYED', 'KERNEL_CATEGORY_CODE_CHANGED', 'KERNEL_DEPOSIT_SETTING_CHANGED'] as const) expect(before).not.toContain(type);
+    expect(kernelJournalTypes({ everything: true, interrupted: false })).toEqual(KERNEL_EVENT_TYPES);
+    expect(KERNEL_EVENT_TYPES).toContain('KERNEL_DEPOSIT_SETTING_CHANGED');
   });
 });
 
@@ -406,11 +424,284 @@ describe('le client n’a rien reçu : rien n’est compté', () => {
     expect(await refusalOf(h.begin())).toMatchObject({ code: 'NO_ATTEMPT' });
   });
 
+  it('le registre des essais ne s’est pas écrit : l’appareil recommence, et l’ouverture passe ensuite', async () => {
+    const h = await openedVault();
+    const { kernelAttemptLedger } = h.prisma;
+    const { create } = kernelAttemptLedger;
+    await kernelAttemptLedger.deleteMany({});
+    kernelAttemptLedger.create = async () => { kernelAttemptLedger.create = create; throw new Error('base injoignable'); };
+    expect(await refusalOf(h.begin())).toEqual({ code: 'UNAVAILABLE', retryAfter: 2 });
+    expect(await h.attempt(CODE)).toBe(true);
+  });
+
   it('un essai en place sans échéance ne bloque pas le coffre', async () => {
     const h = await openedVault();
     await h.begin();
     h.ledger().pendingExpiresAt = null;
     expect(await refusalOf(h.begin())).toBeNull();
+  });
+
+  describe('un code juste que la base n’a pas pu inscrire : la place est rendue, et l’essai suivant ouvre', () => {
+    /** `lose` casse la base une fois le code prouvé, et rend de quoi la réparer. */
+    const lost = async (lose: (prisma: Awaited<ReturnType<typeof openedVault>>['prisma']) => () => void) => {
+      let repair: (() => void) | null = null;
+      const h = await openedVault((server) => ({ ...server, finishLogin: async (...args) => { const proven = await server.finishLogin(...args); repair ??= lose(h.prisma); return proven; } }));
+      expect(await refusalOf(h.attempt(CODE))).toEqual({ code: 'UNAVAILABLE', retryAfter: 2 });
+      repair!();
+      expect(h.ledger()).toMatchObject({ pendingLoginId: null });
+      expect(await h.attempt(CODE)).toBe(true);
+      expect(h.ledger().interruptedOpenings ?? 0).toBe(0);
+    };
+
+    it.each([
+      ['trop sollicitée', 'P2034', 'write conflict'],
+      ['trop lente', 'P2028', 'Transaction already closed: a query cannot be executed on an expired transaction'],
+      ['injoignable', 'P1001', 'connection refused'],
+    ])('%s (%s)', async (_what, code, message) => lost((prisma) => {
+      const { $transaction } = prisma;
+      prisma.$transaction = () => Promise.reject(Object.assign(new Error(message), { code }));
+      return () => { prisma.$transaction = $transaction; };
+    }));
+
+    it('dès la lecture des clés', async () => lost(({ kernelCategoryKey }) => {
+      const { findMany } = kernelCategoryKey;
+      kernelCategoryKey.findMany = () => Promise.reject(new Error('connection refused'));
+      return () => { kernelCategoryKey.findMany = findMany; };
+    }));
+
+  });
+
+  type Harness = Awaited<ReturnType<typeof openedVault>>;
+  /** Une base que l'on coupe et que l'on rétablit : plus une transaction, plus une écriture du compteur, plus une lecture. */
+  function outage({ prisma }: Harness) {
+    let refusals = 0;
+    const unlessDown = <A, T>(run: (args: A) => Promise<T>) => (args: A) =>
+      (refusals > 0 ? Promise.reject(new Error(`connection refused ${(refusals -= 1)}`)) : run(args));
+    const { kernelVault, kernelAttemptLedger, kernelCategoryKey } = prisma;
+    prisma.$transaction = unlessDown(prisma.$transaction) as typeof prisma.$transaction;
+    kernelAttemptLedger.updateMany = unlessDown(kernelAttemptLedger.updateMany);
+    kernelVault.findUnique = unlessDown(kernelVault.findUnique);
+    kernelAttemptLedger.findUnique = unlessDown(kernelAttemptLedger.findUnique);
+    kernelCategoryKey.findMany = unlessDown(kernelCategoryKey.findMany);
+    return { lasting: () => { refusals = Infinity; }, refusing: (times: number) => { refusals = times; }, repair: () => { refusals = 0; } };
+  }
+
+  /** La prochaine transaction est appliquée, puis vient `then` ; `losing` : sa réponse n'arrive jamais. */
+  function afterNextWrite({ prisma }: Harness, then: () => void, losing: boolean) {
+    const { $transaction } = prisma;
+    prisma.$transaction = (async (run: never) => {
+      prisma.$transaction = $transaction;
+      const written = await $transaction(run);
+      then();
+      if (losing) throw new Error('connection reset');
+      return written;
+    }) as typeof $transaction;
+  }
+  /** La n-ième lecture de cette table manque ; les autres répondent. */
+  function refuseRead({ prisma }: Harness, table: 'kernelVault' | 'kernelAttemptLedger', nth = 1) {
+    const { findUnique } = prisma[table];
+    let reads = 0;
+    prisma[table].findUnique = async (args: unknown) => {
+      reads += 1;
+      if (reads === nth) throw new Error('connection refused');
+      return findUnique(args);
+    };
+  }
+  /** La prochaine transaction n'écrit rien. */
+  function refuseNextWrite({ prisma }: Harness) {
+    const { $transaction } = prisma;
+    prisma.$transaction = () => { prisma.$transaction = $transaction; return Promise.reject(new Error('connection refused')); };
+  }
+
+  /** Un code juste, et la base qui tombe au moment de l'inscrire. */
+  async function lostAtTheEnd(fail: ((base: ReturnType<typeof outage>) => void) | null, interruptions = 0) {
+    const h = await openedVault((server) => ({ ...server, finishLogin: async (...args) => { const proven = await server.finishLogin(...args); fail?.(base); fail = null; return proven; } }));
+    const base = outage(h);
+    await h.interruptTimes(interruptions);
+    const started = h.now();
+    return { h, base, started, refusal: await refusalOf(h.attempt(CODE)) };
+  }
+  const RETRY = { code: 'UNAVAILABLE', retryAfter: 2 };
+
+  describe('un code juste, et une base qui ne rend pas la place (#26564)', () => {
+    it('une panne passagère : la place est rendue au bout de quelques tentatives, et l’essai suivant ouvre', async () => {
+      const { h, refusal } = await lostAtTheEnd((base) => base.refusing(3));
+      expect(refusal).toEqual(RETRY);
+      expect(h.ledger()).toMatchObject({ pendingLoginId: null });
+      expect(await h.attempt(CODE)).toBe(true);
+      expect(h.ledger().interruptedOpenings ?? 0).toBe(0);
+    });
+
+    it('une panne qui dure : la réponse donne l’échéance de l’essai, celle que lira l’ouverture suivante', async () => {
+      const { h, base, started, refusal } = await lostAtTheEnd((b) => b.lasting());
+      const retryAt = new Date(started.getTime() + KERNEL_PENDING_ATTEMPT_MS).toISOString();
+      expect(refusal).toEqual({ code: 'ATTEMPT_IN_PROGRESS', retryAt });
+      base.repair();
+      expect(await refusalOf(h.begin())).toEqual({ code: 'ATTEMPT_IN_PROGRESS', retryAt });
+      h.advance(KERNEL_PENDING_ATTEMPT_MS);
+      expect(await refusalOf(h.begin())).toBeNull();
+    });
+
+    it('la pause que cette ouverture perdue ajoutera est comprise dans le délai', async () => {
+      const { h, base, started, refusal } = await lostAtTheEnd((b) => b.lasting(), 2);
+      const retryAt = new Date(started.getTime() + KERNEL_PENDING_ATTEMPT_MS + 5 * MINUTE).toISOString();
+      expect(refusal).toEqual({ code: 'ATTEMPT_IN_PROGRESS', retryAt, reason: 'interrupted' });
+      base.repair();
+      h.advance(KERNEL_PENDING_ATTEMPT_MS);
+      expect(await refusalOf(h.begin())).toEqual(refusal);
+      h.advance(5 * MINUTE);
+      expect(await refusalOf(h.begin())).toBeNull();
+    });
+
+    it('un refus du Kernel reste le sien, même quand la place n’est pas rendue', async () => {
+      const h = await openedVault((server) => ({
+        ...server,
+        finishLogin: async (...args) => {
+          const proven = await server.finishLogin(...args);
+          const { kernelVault, kernelAttemptLedger } = h.prisma;
+          const { updateMany } = kernelAttemptLedger;
+          kernelVault.rows[0]!.state = 'DESTROYING';
+          kernelAttemptLedger.updateMany = (write) => ('consecutiveFailures' in write.data ? updateMany(write) : Promise.reject(new Error('connection refused')));
+          return proven;
+        },
+      }));
+      expect(await refusalOf(h.attempt(CODE))).toEqual({ code: 'VAULT_DESTROYED' });
+    });
+  });
+
+  it('la réponse n’a pas pu être inscrite : elle ne part pas, la place est rendue sans compter', async () => {
+    const h = await openedVault((server) => ({ ...server, startLogin: async (...args) => { const started = await server.startLogin(...args); base.refusing(1); return started; } }));
+    const base = outage(h);
+    expect(await refusalOf(h.begin())).toEqual(RETRY);
+    expect(h.ledger()).toMatchObject({ pendingLoginId: null });
+  });
+
+  it('jamais écrite, ni la place rendue : le délai est l’échéance de l’essai, sans pause, car rien ne s’en comptera', async () => {
+    let fail: (() => void) | null = null;
+    const h = await openedVault((server) => ({ ...server, startLogin: async (...args) => { const started = await server.startLogin(...args); fail?.(); return started; } }));
+    const base = outage(h);
+    await h.interruptTimes(2);
+    fail = base.lasting;
+    const retryAt = new Date(h.now().getTime() + KERNEL_PENDING_ATTEMPT_MS).toISOString();
+    expect(await refusalOf(h.begin())).toEqual({ code: 'ATTEMPT_IN_PROGRESS', retryAt });
+    fail = null;
+    base.repair();
+    h.advance(KERNEL_PENDING_ATTEMPT_MS);
+    expect(await refusalOf(h.begin())).toBeNull();
+    expect(h.ledger().interruptedOpenings).toBe(2);
+  });
+
+  it('écrite sans que la base l’ait confirmé, ni la place rendue : le délai est l’échéance, et l’ouverture suivante dit la pause qui s’y ajoute', async () => {
+    let cut: (() => void) | null = null;
+    const h = await openedVault((server) => ({ ...server, startLogin: async (...args) => { const started = await server.startLogin(...args); cut?.(); return started; } }));
+    const base = outage(h);
+    await h.interruptTimes(2);
+    cut = () => afterNextWrite(h, base.lasting, true);
+    const expiry = h.now().getTime() + KERNEL_PENDING_ATTEMPT_MS;
+    expect(await refusalOf(h.begin())).toEqual({ code: 'ATTEMPT_IN_PROGRESS', retryAt: new Date(expiry).toISOString() });
+    cut = null;
+    base.repair();
+    h.advance(KERNEL_PENDING_ATTEMPT_MS);
+    expect(await refusalOf(h.begin())).toEqual({ code: 'ATTEMPT_IN_PROGRESS', retryAt: new Date(expiry + 5 * MINUTE).toISOString(), reason: 'interrupted' });
+    expect(h.ledger().interruptedOpenings).toBe(3);
+  });
+
+  describe('la place vient d’être prise, et la base manque (#26564)', () => {
+    const reserving = async (cut: (base: ReturnType<typeof outage>) => void, losing: boolean) => {
+      const h = await openedVault();
+      const base = outage(h);
+      afterNextWrite(h, () => cut(base), losing);
+      return { h, base, refusal: await refusalOf(h.begin()) };
+    };
+    const MISSED = [['la lecture du code en vigueur', false], ['la réponse de la réservation', true]] as const;
+
+    it.each(MISSED)('%s manque : la place se rend sans compter, et l’essai suivant ouvre', async (_what, losing) => {
+      const { h, refusal } = await reserving((base) => { if (!losing) base.refusing(1); }, losing);
+      expect(refusal).toEqual(RETRY);
+      expect(h.ledger()).toMatchObject({ pendingLoginId: null });
+      expect(await h.attempt(CODE)).toBe(true);
+      expect(h.ledger().interruptedOpenings ?? 0).toBe(0);
+    });
+
+    it.each(MISSED)('%s manque et la panne dure : la réponse donne l’échéance, celle que lira l’ouverture suivante', async (_what, losing) => {
+      const { h, base, refusal } = await reserving(({ lasting }) => lasting(), losing);
+      expect(refusal).toEqual({ code: 'ATTEMPT_IN_PROGRESS', retryAt: new Date(h.now().getTime() + KERNEL_PENDING_ATTEMPT_MS).toISOString() });
+      base.repair();
+      expect(await refusalOf(h.begin())).toEqual(refusal);
+      h.advance(KERNEL_PENDING_ATTEMPT_MS);
+      expect(await refusalOf(h.begin())).toBeNull();
+      expect(h.ledger().interruptedOpenings ?? 0).toBe(0);
+    });
+
+    it('la réservation n’a rien écrit : l’appareil recommence', async () => {
+      const h = await openedVault();
+      refuseNextWrite(h);
+      expect(await refusalOf(h.begin())).toEqual(RETRY);
+      expect(await h.attempt(CODE)).toBe(true);
+    });
+  });
+
+  describe('la preuve arrive, et la base manque avant qu’elle soit examinée (#26564)', () => {
+    const proving = async (code = CODE) => {
+      const h = await openedVault();
+      const base = outage(h);
+      const { loginId, finishLoginRequest } = await h.prove(code);
+      return { h, base, loginId, finish: (proof = finishLoginRequest!) => h.service.finishUnlock(USER, loginId, proof, null, null), abort: () => h.service.abortUnlock(USER, loginId, null) };
+    };
+    const FORGED = Buffer.alloc(64, 7).toString('base64url');
+
+    it.each(['kernelVault', 'kernelAttemptLedger'] as const)('une lecture de %s manque : cela ne se voit pas, le code juste ouvre', async (table) => {
+      const { h, finish } = await proving();
+      refuseRead(h, table);
+      expect(await finish()).toMatchObject({ ok: true });
+      expect(h.ledger().interruptedOpenings ?? 0).toBe(0);
+    });
+
+    it('trois lectures de suite manquent : le code juste ouvre encore', async () => {
+      const { base, finish } = await proving();
+      base.refusing(3);
+      expect(await finish()).toMatchObject({ ok: true });
+    });
+
+    it('l’époque manque au moment de compter un code faux : il se compte quand même', async () => {
+      const { h, finish } = await proving();
+      refuseRead(h, 'kernelVault', 2);
+      expect(await finish(FORGED)).toMatchObject({ ok: false, failure: { consecutiveFailures: 1 } });
+    });
+
+    it('une panne qui dure : l’essai reste en place, et la même demande, refaite, ouvre', async () => {
+      const { h, base, loginId, finish } = await proving();
+      base.lasting();
+      expect(await refusalOf(finish())).toEqual(RETRY);
+      base.repair();
+      expect(h.ledger()).toMatchObject({ pendingLoginId: loginId });
+      expect(await finish()).toMatchObject({ ok: true });
+      expect(h.ledger().interruptedOpenings ?? 0).toBe(0);
+    });
+
+    it('un code faux déclaré pendant la panne : la demande se refait, et l’échec se compte une fois', async () => {
+      const { h, base, abort } = await proving('1');
+      base.lasting();
+      expect(await refusalOf(abort())).toEqual(RETRY);
+      base.repair();
+      expect(await abort()).toMatchObject({ consecutiveFailures: 1 });
+      expect(await refusalOf(abort())).toEqual({ code: 'NO_ATTEMPT' });
+      expect(h.ledger()).toMatchObject({ consecutiveFailures: 1, interruptedOpenings: 0 });
+    });
+
+    it('un code faux que la base n’a pas compté : la demande se refait, et il se compte une fois', async () => {
+      const { h, finish } = await proving();
+      refuseNextWrite(h);
+      expect(await refusalOf(finish(FORGED))).toEqual(RETRY);
+      expect(await finish(FORGED)).toMatchObject({ ok: false, failure: { consecutiveFailures: 1 } });
+      expect(h.ledger()).toMatchObject({ consecutiveFailures: 1, pendingLoginId: null });
+    });
+  });
+
+  it('une requête que la bibliothèque refuse garde son refus, même quand la base ne rend pas la place', async () => {
+    const h = await openedVault((server) => ({ ...server, startLogin: async () => { base.lasting(); throw new Error('illisible'); } }));
+    const base = outage(h);
+    expect(await refusalOf(h.begin())).toEqual({ code: 'INVALID_INPUT', reason: 'opaque' });
   });
 
   it('une requête que la bibliothèque refuse rend la place aussitôt', async () => {

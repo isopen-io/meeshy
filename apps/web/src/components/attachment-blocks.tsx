@@ -6,6 +6,7 @@ import { isContactCardAttachment } from '@meeshy/shared/utils/vcard';
 
 import type { Attachment, Message } from '@/lib/api/types';
 import { attachmentSrc } from '@/lib/api/media-url';
+import { resolveAudioTrack } from '@/lib/api/prism';
 import { reportAttachmentStatus } from '@/lib/api/attachments';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
@@ -51,7 +52,7 @@ import { AudioSpeedSlot, audioSpeedShown } from './audio-speed-slot';
 import { AudioRemainingCounter, MeeshyAudioCapsule } from './kit/meeshy-audio-capsule';
 import { AudioWaveCounter, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
 import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
-import { VoiceFileName, VoiceKindHeading, VoiceTranscribeZone } from './voice-bubble-parts';
+import { VoiceFileName, VoiceKindHeading, VoiceTranscribeZone, VoiceOriginLine } from './voice-bubble-parts';
 import { VoiceConsentNotice } from './voice-consent-notice';
 import { VeilRevealContext, revealedAttachment, useAttachmentMasked } from './view-once-opened';
 import { PieceTransfer } from './transfer-badge';
@@ -127,7 +128,6 @@ function VoiceAttachment({
   const onDemand = useAudioOnDemand({
     attachment: received,
     fallbackLanguage,
-    readerLanguages: languages,
     transcribable: transcriptionOffered({ attachment: received, message, conversationEncryptionMode: thread?.conversationEncryptionMode }),
     ...(deps !== undefined ? { deps } : {}) });
   const attachment = onDemand.served;
@@ -181,6 +181,10 @@ function VoiceAttachment({
   const { status, progress, toggle, position, duration, seek, rate, setRate } = carried ?? own;
   const waiting = carried ? false : own.buffering;
   const uiLanguage = currentInterfaceLanguage();
+  const heard =
+    carried?.trackLanguage === undefined || carried.trackLanguage === track.language
+      ? track
+      : resolveAudioTrack({ servedLanguage: carried.trackLanguage, originalLanguage: attachment.transcription?.language ?? fallbackLanguage, originalUrl: attachment.fileUrl, translations: attachment.translations });
 
   /*
    LE KARAOKÉ SUIT LA PISTE QU'ON ENTEND (#6306, #7911).
@@ -428,6 +432,7 @@ function VoiceAttachment({
       </div>
 
       {presentation.heading === null ? <VoiceFileName label={presentation.fileName} originalName={attachment.originalName ?? ''} /> : null}
+      <VoiceOriginLine track={heard} author={carrier?.sender?.displayName} isPlaying={isPlaying} language={uiLanguage} />
       {/* LES RÉACTIONS DE LA PISTE (#10745) — la pastille partagée, au coin bas-gauche de la carte, comme sur une photo (`FocalAttachmentBlock.reactionsBadge`, toutes natures). */}
       <AttachmentReactionBadge attachment={attachment} />
       {transcriptShown ? (

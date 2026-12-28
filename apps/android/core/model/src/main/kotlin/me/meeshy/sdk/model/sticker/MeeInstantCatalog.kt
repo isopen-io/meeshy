@@ -28,12 +28,14 @@ object MeeInstantCatalog {
     fun byId(id: String): MeeInstant? = byId[id]
 
     /**
-     * Ce que la feuille sait déjà, rangé par emplacement (iOS `meeInstantTypedSlots`) : les mots tapés et l'heure de
-     * l'ouverture ; un emplacement vide n'y figure pas.
+     * Ce que la feuille sait déjà, rangé par emplacement (iOS `meeInstantTypedSlots`) : les mots tapés, l'heure, le
+     * lieu et la météo ; un emplacement vide n'y figure pas.
      */
-    fun typedSlots(message: String, time: String?): Map<MeeSlot, String> = listOfNotNull(
+    fun typedSlots(message: String, time: String?, place: String? = null, weather: String? = null): Map<MeeSlot, String> = listOfNotNull(
         message.trim().takeIf { it.isNotEmpty() }?.let { MeeSlot.MESSAGE to it },
         time?.trim()?.takeIf { it.isNotEmpty() }?.let { MeeSlot.TIME to it },
+        place?.trim()?.takeIf { it.isNotEmpty() }?.let { MeeSlot.PLACE to it },
+        weather?.trim()?.takeIf { it.isNotEmpty() }?.let { MeeSlot.WEATHER to it },
     ).toMap()
 
     fun instant(forTemplateId: String?): MeeInstant? {

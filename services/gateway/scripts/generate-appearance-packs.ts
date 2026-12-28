@@ -7,7 +7,7 @@
  *            packages/shared/design/appearance/strings/<langue>.json
  *   sorties  services/gateway/assets/packs/<sha16>.{webp,json}      (adressés par contenu)
  *            packages/shared/design/appearance/{wallpapers,banners,avatar-rings,banner-frames}/packs.json   (registres)
- *            packages/shared/design/packs/samples/wallpaper.json    (UN pack payant d'exemple, lu sous PACK_SAMPLES=1)
+ *            packages/shared/design/packs/samples/wallpaper.json    (UN pack payant d'exemple : jeu d'essai des suites, jamais servi — #26352)
  *   servis   packages/shared/design/appearance/wallpapers/served/<slug>.json  (packs de fonds OFFICIELS gratuits, jamais
  *            embarqués dans les clients, #26002 : leurs noms voyagent avec eux, et ils rejoignent le registre des fonds)
  *

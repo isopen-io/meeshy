@@ -27,7 +27,7 @@ function makePrisma() {
   return {
     postComment: {
       findFirst: jest.fn<any>().mockResolvedValue({ id: COMMENT_ID }),
-      update: jest.fn<any>().mockResolvedValue({
+      findUnique: jest.fn<any>().mockResolvedValue({
         id: COMMENT_ID,
         postId: 'post-001',
         authorId: 'author-001',
@@ -39,10 +39,10 @@ function makePrisma() {
     commentReaction: {
       findFirst: jest.fn<any>().mockResolvedValue(null),
       count: jest.fn<any>().mockResolvedValue(0),
-      deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
-      upsert: jest.fn<any>().mockResolvedValue({}),
-      groupBy: jest.fn<any>().mockResolvedValue([]),
+      deleteMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
+      create: jest.fn<any>().mockResolvedValue({ id: 'r-new' }),
     },
+    $runCommandRaw: jest.fn<any>().mockResolvedValue({ ok: 1 }),
   };
 }
 
@@ -55,7 +55,7 @@ describe('likeComment — un ajout n’efface JAMAIS une autre réaction', () =>
     await service.likeComment(COMMENT_ID, USER_ID, '👍');
 
     expect(prisma.commentReaction.deleteMany).not.toHaveBeenCalled();
-    expect(prisma.commentReaction.upsert).toHaveBeenCalledTimes(1);
+    expect(prisma.commentReaction.create).toHaveBeenCalledTimes(1);
   });
 
   // Le cas qui coûtait le plus, et que l'ancien témoin épinglait au vert.
@@ -133,6 +133,18 @@ describe('unlikeComment — la diffusion doit porter l’emoji RÉELLEMENT retir
     const res: any = await service.unlikeComment(COMMENT_ID, USER_ID);
 
     expect(res.removedEmoji).toBe('🔥');
+  });
+
+  it('le même retrait, passé ailleurs au même instant : rien n’est annoncé ni décompté deux fois', async () => {
+    const prisma = makePrisma();
+    (prisma.commentReaction as any).findMany = jest.fn<any>().mockResolvedValue([{ id: 'r-1', emoji: '🔥' }]);
+    prisma.commentReaction.deleteMany.mockResolvedValue({ count: 0 });
+    const service = new PostCommentService(prisma as any);
+
+    const res: any = await service.unlikeComment(COMMENT_ID, USER_ID);
+
+    expect(res).toMatchObject({ id: COMMENT_ID, removedEmoji: null });
+    expect(prisma.$runCommandRaw).not.toHaveBeenCalled();
   });
 
   it('rend `removedEmoji: null` sur une pile vide — rien n’a été retiré, rien n’est annoncé', async () => {

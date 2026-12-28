@@ -113,6 +113,7 @@ import {
   DOCUMENT_PREFERENCE_DEFAULTS,
   APPLICATION_PREFERENCE_DEFAULTS,
 } from '@meeshy/shared/types/preferences';
+import { makeUserPreferencesStore } from '../../helpers/user-preferences-store';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -153,58 +154,41 @@ const STORED_ALL_PREFS = {
 type PrismaOpts = {
   findUniqueResult?: Record<string, unknown> | null;
   findUniqueError?: Error | null;
-  updateResult?: Record<string, unknown>;
-  updateError?: Error | null;
-  upsertResult?: Record<string, unknown>;
+  /** L'échec de la première écriture : la ligne qui naît (`PUT`, `PATCH`). */
   upsertError?: Error | null;
+  /** L'échec du pipeline qui écrit la colonne (`PUT`, `PATCH`, `DELETE`). */
+  writeError?: Error | null;
   /**
    * Rien ne crée la ligne `UserPreferences` à l'inscription : ses seuls
-   * créateurs sont les `upsert` de PUT/PATCH. `rowExists: false` modélise
-   * l'utilisateur qui n'a jamais écrit de préférence — celui pour qui la
-   * remise à zéro est un no-op, pas une erreur.
-   *
-   * Le double doit modéliser les DEUX verbes tels que Prisma les rend sur une
-   * ligne absente, sans quoi il rend vert un chemin rouge en production :
-   * `update` LÈVE P2025, `updateMany` rend `{ count: 0 }`. C'est précisément
-   * ce que l'ancien double (`update` toujours résolu) cachait.
+   * créateurs sont PUT et PATCH. `rowExists: false` modélise l'utilisateur
+   * qui n'a jamais écrit de préférence — celui pour qui la remise à zéro est
+   * un no-op, pas une erreur.
    */
   rowExists?: boolean;
-  updateManyError?: Error | null;
 };
 
-/** Ce que Prisma lève quand `update` ne trouve pas la ligne visée. */
-function missingRowError(): Error {
-  const error = new Error('An operation failed because it depends on one or more records that were required but not found.');
-  (error as Error & { code: string }).code = 'P2025';
-  return error;
-}
-
+/** La table se comporte comme Mongo là où ces routes écrivent : dans la base, d'un seul tenant. */
 function makePrisma({
   findUniqueResult = { ...STORED_ALL_PREFS },
   findUniqueError = null,
-  updateResult = {},
-  updateError = null,
-  upsertResult = { id: 'pref-id', privacy: STORED_PRIVACY },
   upsertError = null,
+  writeError = null,
   rowExists = true,
-  updateManyError = null,
 }: PrismaOpts = {}) {
-  const updateRejection = updateError ?? (rowExists ? null : missingRowError());
+  const store = makeUserPreferencesStore({ rows: rowExists && findUniqueResult ? { [USER_ID]: findUniqueResult } : {} });
 
   return {
+    store,
+    $runCommandRaw: writeError
+      ? jest.fn<() => Promise<never>>().mockRejectedValue(writeError)
+      : jest.fn(store.$runCommandRaw),
     userPreferences: {
       findUnique: findUniqueError
-        ? jest.fn().mockRejectedValue(findUniqueError)
-        : jest.fn().mockResolvedValue(findUniqueResult),
-      update: updateRejection
-        ? jest.fn().mockRejectedValue(updateRejection)
-        : jest.fn().mockResolvedValue(updateResult),
-      updateMany: updateManyError
-        ? jest.fn().mockRejectedValue(updateManyError)
-        : jest.fn().mockResolvedValue({ count: rowExists ? 1 : 0 }),
+        ? jest.fn<() => Promise<never>>().mockRejectedValue(findUniqueError)
+        : jest.fn(store.userPreferences.findUnique),
       upsert: upsertError
-        ? jest.fn().mockRejectedValue(upsertError)
-        : jest.fn().mockResolvedValue(upsertResult),
+        ? jest.fn<() => Promise<never>>().mockRejectedValue(upsertError)
+        : jest.fn(store.userPreferences.upsert),
     },
     // Le SECOND rangement de la confidentialité — les lignes clé/valeur
     // héritées de janvier 2026, lues et retirées par les routes `privacy`
@@ -448,8 +432,7 @@ describe('DELETE /me/preferences/:category — diffusion et compte sans ligne', 
 
     await app.inject({ method: 'DELETE', url: '/me/preferences/privacy', headers: AUTH });
 
-    expect(prisma.userPreferences.upsert).not.toHaveBeenCalled();
-    expect(prisma.userPreferences.update).not.toHaveBeenCalled();
+    expect(prisma.store.rowOf(USER_ID)).toBeUndefined();
     await app.close();
   });
 
@@ -459,14 +442,12 @@ describe('DELETE /me/preferences/:category — diffusion et compte sans ligne', 
 
     await app.inject({ method: 'DELETE', url: '/me/preferences/privacy', headers: AUTH });
 
-    const call = (prisma.userPreferences.updateMany as ReturnType<typeof jest.fn>).mock.calls[0][0];
-    expect(call.where.userId).toBe(USER_ID);
-    expect(call.data).toEqual({ privacy: null });
+    expect(prisma.store.rowOf(USER_ID)).toMatchObject({ ...STORED_ALL_PREFS, privacy: null });
     await app.close();
   });
 
   it('ne diffuse pas quand la remise à zéro échoue', async () => {
-    const app = await buildCategoryApp('privacy', { updateManyError: new Error('db crash') });
+    const app = await buildCategoryApp('privacy', { writeError: new Error('db crash') });
 
     const res = await app.inject({ method: 'DELETE', url: '/me/preferences/privacy', headers: AUTH });
 
@@ -587,9 +568,7 @@ describe('PUT /me/preferences/privacy', () => {
   let app: FastifyInstance;
 
   beforeAll(async () => {
-    app = await buildCategoryApp('privacy', {
-      upsertResult: { id: 'pref-id', privacy: STORED_PRIVACY },
-    });
+    app = await buildCategoryApp('privacy');
   });
   afterAll(() => app.close());
   beforeEach(() => {
@@ -612,8 +591,8 @@ describe('PUT /me/preferences/privacy', () => {
     expect(body.data).toBeDefined();
   });
 
-  it('passes validated data to prisma upsert', async () => {
-    const prisma = makePrisma({ upsertResult: { id: 'pref-id', privacy: STORED_PRIVACY } });
+  it('persists the validated data', async () => {
+    const prisma = makePrisma({ findUniqueResult: { privacy: PRIVACY_PREFERENCE_DEFAULTS } });
     const appInspect = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
     appInspect.decorate('prisma', prisma as unknown);
     appInspect.decorate('socketIOHandler', { getManager: () => ({ getIO: () => null }) } as unknown);
@@ -632,9 +611,7 @@ describe('PUT /me/preferences/privacy', () => {
       payload: STORED_PRIVACY,
     });
 
-    const upsertCall = (prisma.userPreferences.upsert as ReturnType<typeof jest.fn>).mock.calls[0][0];
-    expect(upsertCall.where.userId).toBe(USER_ID);
-    expect(upsertCall.update.privacy).toMatchObject({ showOnlineStatus: false });
+    expect(prisma.store.rowOf(USER_ID)?.privacy).toMatchObject(STORED_PRIVACY);
     await appInspect.close();
   });
 
@@ -704,7 +681,6 @@ describe('PUT /me/preferences/privacy', () => {
 
     const prisma = makePrisma({
       findUniqueResult: { id: 'existing-pref-id', privacy: STORED_PRIVACY },
-      upsertResult: { id: 'existing-pref-id', privacy: STORED_PRIVACY },
     });
     const appDup = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
     appDup.decorate('prisma', prisma as unknown);
@@ -739,7 +715,6 @@ describe('PATCH /me/preferences/privacy', () => {
   beforeAll(async () => {
     app = await buildCategoryApp('privacy', {
       findUniqueResult: { privacy: STORED_PRIVACY },
-      upsertResult: { id: 'pref-id', privacy: STORED_PRIVACY },
     });
   });
   afterAll(() => app.close());
@@ -765,7 +740,6 @@ describe('PATCH /me/preferences/privacy', () => {
   it('merges partial update with existing preferences', async () => {
     const prisma = makePrisma({
       findUniqueResult: { privacy: STORED_PRIVACY },
-      upsertResult: { id: 'pref-id', privacy: { ...STORED_PRIVACY, showOnlineStatus: true } },
     });
     const appInspect = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
     appInspect.decorate('prisma', prisma as unknown);
@@ -785,20 +759,14 @@ describe('PATCH /me/preferences/privacy', () => {
       payload: { showOnlineStatus: true },
     });
 
-    const upsertCall = (prisma.userPreferences.upsert as ReturnType<typeof jest.fn>).mock.calls[0][0];
-    // merged: patched showOnlineStatus=true overrides existing false
-    expect(upsertCall.update.privacy.showOnlineStatus).toBe(true);
-    // Zod .partial().parse() fills in defaults for omitted fields,
-    // so other fields come from Zod defaults (not the stored values) merged on top.
-    // The important invariant: the upsert receives a complete object with showOnlineStatus=true.
-    expect(upsertCall.update.privacy.encryptionPreference).toBe('optional');
+    // The patched key wins, every stored neighbour keeps its value.
+    expect(prisma.store.rowOf(USER_ID)?.privacy).toMatchObject({ ...STORED_PRIVACY, showOnlineStatus: true });
     await appInspect.close();
   });
 
   it('uses defaults when existing preferences are null', async () => {
     const prisma = makePrisma({
       findUniqueResult: { privacy: null },
-      upsertResult: { id: 'pref-id', privacy: PRIVACY_PREFERENCE_DEFAULTS },
     });
     const appDefaults = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
     appDefaults.decorate('prisma', prisma as unknown);
@@ -819,11 +787,8 @@ describe('PATCH /me/preferences/privacy', () => {
     });
 
     expect(res.statusCode).toBe(200);
-    const upsertCall = (prisma.userPreferences.upsert as ReturnType<typeof jest.fn>).mock.calls[0][0];
     // merged: defaults base + patch override
-    expect(upsertCall.update.privacy.blockScreenshots).toBe(true);
-    // default value for a non-patched field
-    expect(upsertCall.update.privacy.showOnlineStatus).toBe(PRIVACY_PREFERENCE_DEFAULTS.showOnlineStatus);
+    expect(prisma.store.rowOf(USER_ID)?.privacy).toEqual({ ...PRIVACY_PREFERENCE_DEFAULTS, blockScreenshots: true });
     await appDefaults.close();
   });
 
@@ -931,7 +896,7 @@ describe('DELETE /me/preferences/privacy', () => {
   });
 
   it('returns 500 on db error', async () => {
-    const appErr = await buildCategoryApp('privacy', { updateManyError: new Error('db crash') });
+    const appErr = await buildCategoryApp('privacy', { writeError: new Error('db crash') });
     const res = await appErr.inject({ method: 'DELETE', url: '/me/preferences/privacy', headers: AUTH });
 
     expect(res.statusCode).toBe(500);
@@ -999,9 +964,7 @@ describe('createPreferenceRouter — socket emission best-effort', () => {
 
   it('does not throw when socketIOHandler.getManager returns null', async () => {
     const appNoSocket = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
-    appNoSocket.decorate('prisma', makePrisma({
-      upsertResult: { id: 'pref-id', privacy: STORED_PRIVACY },
-    }) as unknown);
+    appNoSocket.decorate('prisma', makePrisma() as unknown);
     appNoSocket.decorate('socketIOHandler', { getManager: () => null } as unknown);
     appNoSocket.decorate('mutationLogService', null as unknown);
     appNoSocket.addHook('preHandler', async (req) => {
@@ -1024,9 +987,7 @@ describe('createPreferenceRouter — socket emission best-effort', () => {
 
   it('does not throw when socketIOHandler is absent from fastify', async () => {
     const appNoHandler = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
-    appNoHandler.decorate('prisma', makePrisma({
-      upsertResult: { id: 'pref-id', privacy: STORED_PRIVACY },
-    }) as unknown);
+    appNoHandler.decorate('prisma', makePrisma() as unknown);
     // socketIOHandler intentionally not decorated
     appNoHandler.decorate('mutationLogService', null as unknown);
     appNoHandler.addHook('preHandler', async (req) => {

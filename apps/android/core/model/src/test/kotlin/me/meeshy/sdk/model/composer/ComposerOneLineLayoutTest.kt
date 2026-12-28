@@ -77,6 +77,12 @@ class ComposerOneLineLayoutTest {
         assertThat(placement(stage = ComposerLineStage.LONG, focused = true, words = 11).fieldEnd).isEqualTo(FieldEnd.NONE)
     }
 
+    @Test fun `sans texte ni vocal la langue ne parait pas, un vocal joint suffit`() {
+        assertThat(placement(focused = true).fieldEnd).isEqualTo(FieldEnd.NONE)
+        val voice = Context(fieldFocused = true, audioAttached = true)
+        assertThat(ComposerOneLineLayout.placement(voice).fieldEnd).isEqualTo(FieldEnd.LANGUAGE)
+    }
+
     @Test fun `une edition garde la langue modifiable au-dela de dix mots et au palier tres long`() {
         assertThat(placement(stage = ComposerLineStage.VERY_LONG, focused = true, words = 30, editing = true).fieldEnd)
             .isEqualTo(FieldEnd.LANGUAGE)
@@ -153,7 +159,7 @@ class ComposerOneLineLayoutTest {
     }
 
     @Test fun `sur 360 dp avec le focus la langue, la camera et le micro restent, l'emoji cede, et le texte garde de quoi s'ecrire`() {
-        val fitted = ComposerOneLineLayout.fit(placement(focused = true), phone360)
+        val fitted = ComposerOneLineLayout.fit(placement(focused = true, words = 1), phone360)
         assertThat(fitted.wand).isEqualTo(Spot.ABOVE_ADD)
         assertThat(fitted.fieldEnd).isEqualTo(FieldEnd.LANGUAGE)
         assertThat(fitted.mic).isTrue()
@@ -247,12 +253,12 @@ class ComposerOneLineLayoutTest {
 
     @Test fun `une pastille de langue elargie par la police fait ceder davantage, et la langue reste`() {
         val largeFont = phone360.copy(languagePillDp = 90f)
-        val fitted = ComposerOneLineLayout.fit(placement(focused = true), largeFont)
+        val fitted = ComposerOneLineLayout.fit(placement(focused = true, words = 1), largeFont)
         assertThat(fitted.aboveAdd).containsExactly(AboveAdd.MENTION, AboveAdd.WAND).inOrder()
         assertThat(fitted.fieldEnd).isEqualTo(FieldEnd.LANGUAGE)
         assertThat(fitted.camera).isFalse()
         assertThat(ComposerOneLineLayout.textWidthDp(fitted, largeFont))
-            .isGreaterThan(ComposerOneLineLayout.textWidthDp(placement(focused = true), largeFont))
+            .isGreaterThan(ComposerOneLineLayout.textWidthDp(placement(focused = true, words = 1), largeFont))
     }
 
     @Test fun `la loi compte la geometrie que les vues posent`() {

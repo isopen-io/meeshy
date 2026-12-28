@@ -16,7 +16,7 @@ struct ProfileSendContentGrid: View {
     let onSelect: (String) -> Void
 
     static let spacing = MeeshySpacing.sm
-    private let preferredLanguages = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+    private let preferredLanguages = ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)
 
     private var size: CGSize {
         ProfileSendContentGridLayout.cardSize(width: width, spacing: Self.spacing, kind: kind)

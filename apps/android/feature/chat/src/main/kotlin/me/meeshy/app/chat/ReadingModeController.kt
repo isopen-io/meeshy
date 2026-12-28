@@ -101,6 +101,13 @@ class ReadingModeSession(
         recompute()
     }
 
+    /** Le Résumé n'a rien à résumer : le fil s'ouvre, sans rien écrire dans les préférences du lecteur (#26569). */
+    fun leaveEmptySummary() {
+        val current = _state.value
+        if (current.mode != ConversationReadingMode.SUMMARY) return
+        _state.value = current.copy(decision = current.decision.copy(mode = ConversationReadingMode.SCRIPT))
+    }
+
     /** Note l'ouverture (règle d'absence de la prochaine visite) — après la décision d'ouverture. */
     fun noteOpened() {
         store.noteOpened(conversationId, scope, now())
@@ -218,6 +225,10 @@ class ReadingModeController @Inject constructor(
 
     override fun resetToAuto() {
         session?.resetToAuto()
+    }
+
+    override fun leaveEmptySummary() {
+        session?.leaveEmptySummary()
     }
 }
 

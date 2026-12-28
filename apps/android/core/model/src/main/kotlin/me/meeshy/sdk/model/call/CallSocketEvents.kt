@@ -88,6 +88,8 @@ data class CallParticipantPayload(
     val callId: String,
     val participant: CallParticipantRef? = null,
     val mode: String? = null,
+    /** #19792 — what the arriving peer declared in `call:join`; absent from an older gateway or peer. */
+    val mediaConnectionKept: Boolean? = null,
 )
 
 /** The nested participant object a `call:participant-joined` frame carries. */
@@ -160,6 +162,8 @@ data class CallErrorPayload(
 @Serializable
 data class CallAlreadyAnsweredPayload(
     val callId: String,
+    /** #26247 — a call this device held was taken back by another one; absent from a plain answer race. */
+    val takenOver: Boolean = false,
 )
 
 /**

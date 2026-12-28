@@ -88,6 +88,7 @@
     <string name="call_decline_custom_label">Sua mensagem</string>
     <string name="call_decline_custom_placeholder">Escrever uma mensagem…</string>
     <string name="call_decline_custom_send">Enviar e recusar</string>
+    <string name="call_decline_e2ee_unkept">Mensagem criptografada não guardada: abra a conversa para reescrevê-la.</string>
     <string name="call_decline_open">Mensagem</string>
     <string name="call_decline_open_hint">Oferece respostas rápidas que recusam a chamada</string>
     <string name="call_decline_open_label">Recusar com uma mensagem</string>
@@ -285,6 +286,7 @@
     <string name="call_recording_kind_hint">Escolha o que será gravado; depois, cada participante precisa aceitar</string>
     <string name="call_recording_kind_video">Vídeo</string>
     <string name="call_recording_refuse">Recusar</string>
+    <string name="call_recording_refused_e2ee">Sem gravação: criptografia de ponta a ponta ativa ou não verificada</string>
     <string name="call_recording_saveFailed">Não foi possível adicionar a gravação</string>
     <string name="call_recording_saved">A gravação foi adicionada à conversa</string>
     <string name="call_recording_someone">Um participante</string>
@@ -313,11 +315,13 @@
     <string name="call_signal_fair">Sinal razoável</string>
     <string name="call_signal_lost">Sinal muito fraco</string>
     <string name="call_signal_poor">Sinal fraco</string>
+    <string name="call_stage_muted">Microfone mudo</string>
     <string name="call_stage_peer_muted">Contato silenciado</string>
     <string name="call_stage_peer_network">Rede fraca (contato)</string>
     <string name="call_stage_remote_live">Vídeo ao vivo</string>
     <string name="call_stage_remote_off">Câmera desligada</string>
     <string name="call_stage_signaling">Servidor desconectado</string>
+    <string name="call_stage_speaker">Alto-falante</string>
     <string name="call_stage_tile_large">Miniatura grande</string>
     <string name="call_stage_tile_medium">Miniatura média</string>
     <string name="call_stage_tile_small">Miniatura pequena</string>

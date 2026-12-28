@@ -71,6 +71,16 @@ import { readRoomSockets } from './boundedRoomRead';
 export const SOCKET_VIEWING = 'meeshyViewing';
 
 /**
+ * Le même registre pour « épie la conversation » (#26256), sous sa propre clé.
+ * Il ne répond qu'à « un AUTRE appareil de ce compte épie-t-il encore ? », et
+ * n'est écrit que pour un épiage annoncé à toute la conversation : celui d'un
+ * fantôme n'y entre jamais.
+ */
+export const SOCKET_PEEKING = 'meeshyPeeking';
+
+type ViewingBagKey = typeof SOCKET_VIEWING | typeof SOCKET_PEEKING;
+
+/**
  * Une socket dont on LIT le registre : locale ou distante.
  *
  * **`data` est REQUIS, et `unknown` ne le rend pas facultatif.** Un port qui le
@@ -99,40 +109,47 @@ export type ViewingCarrier = { readonly id: string; data?: unknown };
 export type ViewingBagHolder = { readonly data: unknown };
 
 /** Les conversations que CETTE socket tient ouvertes au premier plan. */
-export function readViewedConversations(socket: ViewingBagHolder | ViewingCarrier | undefined): readonly string[] {
+export function readViewedConversations(
+  socket: ViewingBagHolder | ViewingCarrier | undefined,
+  key: ViewingBagKey = SOCKET_VIEWING,
+): readonly string[] {
   const bag = socket?.data as Record<string, unknown> | undefined;
-  const stored = bag?.[SOCKET_VIEWING];
+  const stored = bag?.[key];
   // Un sac venu d'un AUTRE nœud a traversé `JSON.parse` : rien ne garantit sa
   // forme, et un non-tableau se lit « je ne sais pas », jamais « il y en a ».
   if (!Array.isArray(stored)) return [];
   return stored.filter((id): id is string => typeof id === 'string' && id.length > 0);
 }
 
-function writeViewedConversations(socket: ViewingCarrier, conversationIds: readonly string[]): void {
+function writeViewedConversations(socket: ViewingCarrier, conversationIds: readonly string[], key: ViewingBagKey): void {
   const bag = (socket.data ?? {}) as Record<string, unknown>;
-  if (conversationIds.length === 0) delete bag[SOCKET_VIEWING];
-  else bag[SOCKET_VIEWING] = [...conversationIds];
+  if (conversationIds.length === 0) delete bag[key];
+  else bag[key] = [...conversationIds];
   socket.data = bag;
 }
 
 /** CETTE socket tient cette conversation ouverte. Idempotent. */
-export function noteViewing(socket: ViewingCarrier, conversationId: string): void {
-  const current = readViewedConversations(socket);
+export function noteViewing(socket: ViewingCarrier, conversationId: string, key: ViewingBagKey = SOCKET_VIEWING): void {
+  const current = readViewedConversations(socket, key);
   if (current.includes(conversationId)) return;
-  writeViewedConversations(socket, [...current, conversationId]);
+  writeViewedConversations(socket, [...current, conversationId], key);
 }
 
 /** CETTE socket ne tient plus ces conversations ouvertes. Idempotent. */
-export function noteViewingStopped(socket: ViewingCarrier, conversationIds: readonly string[]): void {
-  const current = readViewedConversations(socket);
+export function noteViewingStopped(
+  socket: ViewingCarrier,
+  conversationIds: readonly string[],
+  key: ViewingBagKey = SOCKET_VIEWING,
+): void {
+  const current = readViewedConversations(socket, key);
   const remaining = current.filter((id) => !conversationIds.includes(id));
   if (remaining.length === current.length) return;
-  writeViewedConversations(socket, remaining);
+  writeViewedConversations(socket, remaining, key);
 }
 
 /** CETTE socket ne tient plus rien ouvert. */
 export function noteViewingCleared(socket: ViewingCarrier): void {
-  writeViewedConversations(socket, []);
+  writeViewedConversations(socket, [], SOCKET_VIEWING);
 }
 
 /**
@@ -258,6 +275,8 @@ export async function viewingPeerDevices(input: {
    * laisserait les autres se voir elles-mêmes.
    */
   readonly exceptSocketIds: ReadonlySet<string>;
+  /** Le registre interrogé : « regarde » par défaut, ou « épie » (#26256). */
+  readonly bagKey?: ViewingBagKey;
   readonly onError: (error: unknown) => void;
   readonly deadlineMs?: number;
   readonly onDeadline?: () => void;
@@ -274,7 +293,7 @@ export async function viewingPeerDevices(input: {
   const conversationIds = new Set<string>();
   for (const socket of outcome.sockets) {
     if (input.exceptSocketIds.has(socket.id)) continue;
-    for (const conversationId of readViewedConversations(socket)) conversationIds.add(conversationId);
+    for (const conversationId of readViewedConversations(socket, input.bagKey)) conversationIds.add(conversationId);
   }
   return { kind: 'read', conversationIds };
 }

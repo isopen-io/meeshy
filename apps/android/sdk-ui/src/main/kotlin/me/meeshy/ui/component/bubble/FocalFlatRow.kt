@@ -19,16 +19,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,27 +49,27 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.sdk.model.chat.ThreadSettleCurve
 import me.meeshy.sdk.model.reading.focal.FocalMetrics
+import me.meeshy.sdk.model.reading.focal.FocalOwnStripe
+import me.meeshy.sdk.translation.TranslationAction
+import me.meeshy.ui.accessibility.ProvideSpokenLanguage
+import me.meeshy.ui.component.kit.TranslationActionMark
 import me.meeshy.ui.component.focal.ElectedMetrics
 import me.meeshy.ui.component.focal.FocalElectedFrame
 import me.meeshy.ui.component.focal.FocalGlassBlock
 import me.meeshy.ui.component.focal.FocalIdentityChip
 import me.meeshy.sdk.model.reading.focal.LongMessageExcerpt
-import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.translationTakesOwnLine
 import me.meeshy.ui.motion.HeldPresence
 import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 import me.meeshy.ui.motion.meeshyContentTransform
@@ -103,7 +100,6 @@ import me.meeshy.ui.component.contentcard.ContentLinkCard
 import me.meeshy.ui.component.contentcard.LocalContentLinkCards
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
-import me.meeshy.ui.theme.hexColor
 
 /**
  * La rangée PLATE du fil — port d'iOS `FocalRow`, rendu des modes Script (et Focal au repos).
@@ -112,6 +108,12 @@ import me.meeshy.ui.theme.hexColor
  * colonne méta de 62 au moins, alignée sur la DERNIÈRE ligne, dont l'heure et les coches ne se
  * lisent que pendant le défilement ([metaAlpha], lu au dessin : aucun relayout, aucune
  * recomposition des rangées quand il change). Une rangée = un nœud d'accessibilité.
+ *
+ * Le rythme vertical suit la densité que le fil dit ([LocalFlatRowDensity], #25144) : Script se lit dense
+ * (2 · 4 · 2 dp), Focal aéré (3 · 8 · 3 dp) — marge de la rangée, air de tête de suite, écart entre deux de ses
+ * blocs. La marge basse reste entière que la ligne de drapeaux ferme la rangée ou non, comme sur iOS : Script garde
+ * la géométrie d'avant #25144 (#26618). Mes messages portent en plus un liseré à l'accent de la conversation
+ * ([FlatRowOwnStripe]).
  */
 @Composable
 public fun FocalFlatRow(
@@ -136,6 +138,9 @@ public fun FocalFlatRow(
         isViewOnceOpenedByMe = content.isViewOnceOpenedByMe,
         isSystem = content.isSystem,
     )
+    val rhythm = FlatRowRhythm.of(LocalFlatRowDensity.current)
+    val special = remember(content.isDeleted, content.isSystem, content.callSummary, content.joinNotice, content.text) { content.focalSpecialRow() }
+    val bottomLine = remember(content) { FlatBottomLineContent.of(content) }
     EphemeralBurnVisibility(
         visible = !renderKind.isEphemeralExpired,
         isOutgoing = content.isOutgoing,
@@ -146,45 +151,59 @@ public fun FocalFlatRow(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = if (content.isFirstInGroup && !renderKind.isSystem) FlatRowMetrics.groupTop else 0.dp)
-                .padding(vertical = FlatRowMetrics.paddingVertical, horizontal = FlatRowMetrics.paddingHorizontal)
-                // Envoi optimiste : 0,7 tant que le gateway n'a pas accusé (iOS `isOptimistic`).
+                .padding(top = if (content.isFirstInGroup && !renderKind.isSystem) rhythm.groupTop else 0.dp)
+                // Envoi optimiste : 0,7 tant que le gateway n'a pas accusé (iOS `isOptimistic`). Le liseré est dans ce calque.
                 .alpha(if (content.isPending) 0.7f else 1f),
         ) {
-            val special = remember(content.isDeleted, content.isSystem, content.callSummary, content.joinNotice, content.text) { content.focalSpecialRow() }
-            val reduce = LocalReduceMotion.current
-            AnimatedContent(
-                targetState = special to renderKind.surface,
-                transitionSpec = {
-                    meeshyContentTransform(reduce, meeshyPopIn(reduce) togetherWith meeshyPopOut(reduce))
-                        .using(SizeTransform(clip = false) { _, _ -> MeeshyMotion.springDefault() })
-                },
-                label = "flat-row-kind",
-            ) { (shownSpecial, shownKind) ->
-                when {
-                    shownSpecial != FocalSpecialRow.None -> FocalSpecialRowView(shownSpecial, content, accentColor, callbacks)
-                    shownKind.isBurned -> FlatMutedLine(stringResource(R.string.bubble_burned), callbacks.onLongPress)
-                    else -> FlatStandardBody(
-                        content = content,
-                        accentColor = accentColor,
-                        callbacks = callbacks,
-                        audioPlayback = audioPlayback,
-                        decor = BubbleTextDecor(mentionDisplayNames, highlightTerm, trackedLinks = null),
-                        metaAlpha = metaAlpha,
-                        bodyAccessory = bodyAccessory,
-                        focus = focus,
-                    )
+            if (FocalOwnStripe.carries(isOutgoing = content.isOutgoing, isSystem = renderKind.isSystem)) {
+                FlatRowOwnStripe(accent = accentColor)
+            }
+            Box(
+                modifier = Modifier.padding(
+                    start = FlatRowMetrics.paddingHorizontal,
+                    top = rhythm.paddingVertical,
+                    end = FlatRowMetrics.paddingHorizontal,
+                    bottom = rhythm.paddingVertical,
+                ),
+            ) {
+                val reduce = LocalReduceMotion.current
+                AnimatedContent(
+                    targetState = special to renderKind.surface,
+                    transitionSpec = {
+                        meeshyContentTransform(reduce, meeshyPopIn(reduce) togetherWith meeshyPopOut(reduce))
+                            .using(SizeTransform(clip = false) { _, _ -> MeeshyMotion.springDefault() })
+                    },
+                    label = "flat-row-kind",
+                ) { (shownSpecial, shownKind) ->
+                    when {
+                        shownSpecial != FocalSpecialRow.None -> FocalSpecialRowView(shownSpecial, content, accentColor, callbacks)
+                        shownKind.isBurned -> FlatMutedLine(stringResource(R.string.bubble_burned), callbacks.onLongPress)
+                        else -> FlatStandardBody(
+                            content = content,
+                            accentColor = accentColor,
+                            callbacks = callbacks,
+                            audioPlayback = audioPlayback,
+                            decor = BubbleTextDecor(mentionDisplayNames, highlightTerm, trackedLinks = null),
+                            metaAlpha = metaAlpha,
+                            bodyAccessory = bodyAccessory,
+                            focus = focus,
+                            rhythm = rhythm,
+                            bottomLine = bottomLine,
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** Les cotes de la rangée plate (iOS `FocalMetrics.Row` / `Text` / `MetaColumn`), en dp. */
+/**
+ * Les cotes de la rangée plate (iOS `FocalMetrics.Row` / `Text` / `MetaColumn`), en dp. Les cotes VERTICALES — marge de
+ * la rangée, air de tête de suite, retour de la ligne de drapeaux — ne sont plus ici : elles dépendent de la densité
+ * (Script dense, Focal aéré), et c'est [FlatRowRhythm] qui les porte (#25144).
+ */
 internal object FlatRowMetrics {
-    val paddingVertical = FocalMetrics.Row.PADDING_VERTICAL.toFloat().dp
     val paddingHorizontal = FocalMetrics.Row.PADDING_HORIZONTAL.toFloat().dp
-    val groupTop = FocalMetrics.Row.GROUP_TOP_PADDING.toFloat().dp
     val indent = FocalMetrics.Row.CONTENT_INDENT.toFloat().dp
     val avatar = FocalMetrics.Avatar.SIZE.toFloat().dp
     val metaWidth = FocalMetrics.MetaColumn.RESERVED_WIDTH.toFloat().dp
@@ -214,6 +233,8 @@ private fun FlatStandardBody(
     metaAlpha: () -> Float,
     bodyAccessory: (@Composable (onColor: Color) -> Unit)?,
     focus: FlatRowFocus?,
+    rhythm: FlatRowRhythm,
+    bottomLine: FlatBottomLineContent,
 ) {
     val onLongPress = callbacks.onLongPress
     val focused = focus != null
@@ -228,7 +249,8 @@ private fun FlatStandardBody(
     var contentRect by remember { mutableStateOf<Rect?>(null) }
     val election = rememberElectionChrome(focus, content.headsGroupIdentity, reduce)
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val namedActions = callbacks.accessibilityActions
+    val namedActions = callbacks.accessibilityActions + rememberTranslationActions(content, callbacks)
+    val provenance = rememberSpokenProvenance(content)
     val ink = MeeshyTheme.tokens.textPrimary
     val rowInput = remember(content) { FocalRowInput.of(content) }
     val expansion = LocalFlatRowExpansion.current
@@ -258,7 +280,7 @@ private fun FlatStandardBody(
                 )
             }
             .semantics(mergeDescendants = true) {
-                if (expansionLabel != null) stateDescription = expansionLabel
+                listOfNotNull(provenance, expansionLabel).takeIf { it.isNotEmpty() }?.let { stateDescription = it.joinToString(", ") }
                 if (namedActions.isNotEmpty() || expansionAction != null) {
                     customActions = namedActions.map { named ->
                         CustomAccessibilityAction(named.label) { named.onAction(); true }
@@ -269,14 +291,13 @@ private fun FlatStandardBody(
         val column: @Composable () -> Unit = { Box {
         // Les drapeaux d'une suite ne glissent jamais (#25181) : ceux du porteur qui les perd s'effacent à
         // leur place, sans tenir de hauteur, pendant que ceux du nouveau porteur attendent la fin de la pose.
-        val bottomLine = FlatBottomLineContent.of(content)
         val rowSettle = LocalThreadRowSettle.current
-        val groupFlags = rememberHeldPresence(bottomLine.flags.takeIf { it.isNotEmpty() }, animateFirstAppearance = rowSettle.arrives)
+        val groupTranslation = rememberHeldPresence(bottomLine.translation.takeIf { it != TranslationAction.None }, animateFirstAppearance = rowSettle.arrives)
         val addPresence = rememberAddButtonPresence(bottomLine.showsAdd)
-        val keepsBottomLine = bottomLine.mountsReactions || bottomLine.flags.isNotEmpty()
-        val leavesInPlace = !keepsBottomLine && (groupFlags.isLeaving || addPresence.isLeaving)
+        val keepsBottomLine = bottomLine.isMounted
+        val leavesInPlace = !keepsBottomLine && (groupTranslation.isLeaving || addPresence.isLeaving)
         Column(
-            verticalArrangement = Arrangement.spacedBy(FlatRowMetrics.paddingVertical),
+            verticalArrangement = Arrangement.spacedBy(rhythm.paddingVertical),
         ) {
             FlatBadges(content)
             if (content.headsGroupIdentity) {
@@ -300,7 +321,7 @@ private fun FlatStandardBody(
                     },
             ) {
                 val sections: @Composable () -> Unit = {
-                    FlatContentSections(content, accentColor, ink, callbacks, audioPlayback, decor, bodyAccessory)
+                    FlatContentSections(content, accentColor, ink, callbacks, audioPlayback, decor, bodyAccessory, rhythm)
                 }
                 FocalProtectedContent(
                     messageId = content.messageId,
@@ -316,7 +337,7 @@ private fun FlatStandardBody(
             // En focus, la bande du cadre la remplace, et elle garde sa place.
             if (keepsBottomLine) {
                 Box(Modifier.graphicsLayer { alpha = election.chromeAlpha() }) {
-                    FlatBottomLine(bottomLine, groupFlags, addPresence, accentColor, callbacks)
+                    FlatBottomLine(bottomLine, groupTranslation, addPresence, accentColor, callbacks)
                 }
             }
         }
@@ -324,10 +345,10 @@ private fun FlatStandardBody(
             Box(
                 Modifier
                     .align(Alignment.BottomStart)
-                    .leavingInPlace(gap = FlatRowMetrics.paddingVertical, traveled = rowSettle.traveled)
+                    .leavingInPlace(gap = rhythm.paddingVertical, traveled = rowSettle.traveled)
                     .graphicsLayer { alpha = election.chromeAlpha() },
             ) {
-                FlatBottomLine(bottomLine, groupFlags, addPresence, accentColor, callbacks)
+                FlatBottomLine(bottomLine, groupTranslation, addPresence, accentColor, callbacks)
             }
         }
         } }
@@ -360,11 +381,12 @@ private fun FlatStandardBody(
     }
 }
 
-/** Épinglé, transféré, compte à rebours éphémère — au-dessus de l'identité (propriétés du message). */
+/** Épinglé, généré par IA, transféré, compte à rebours éphémère — au-dessus de l'identité (propriétés du message). */
 @Composable
 private fun FlatBadges(content: BubbleContent) {
     val badges = FlatBadgeSet(
         pinned = content.pinnedAtIso != null,
+        agentGenerated = content.isAgentGenerated,
         forwarded = content.isForwarded,
         ephemeral = content.expiresAtIso != null && !content.isAfterRead,
     )
@@ -381,14 +403,15 @@ private fun FlatBadges(content: BubbleContent) {
             modifier = Modifier.padding(start = FlatRowMetrics.indent),
         ) {
             AnimatedPinBadge(pinned = shown.pinned)
+            if (shown.agentGenerated) AgentGeneratedLabel()
             if (shown.forwarded) BubbleForwardBadge(content.forwardAttribution)
             if (shown.ephemeral) EphemeralCountdownBadge(expiresAtIso = content.expiresAtIso)
         }
     }
 }
 
-private data class FlatBadgeSet(val pinned: Boolean, val forwarded: Boolean, val ephemeral: Boolean) {
-    val any: Boolean get() = pinned || forwarded || ephemeral
+private data class FlatBadgeSet(val pinned: Boolean, val agentGenerated: Boolean, val forwarded: Boolean, val ephemeral: Boolean) {
+    val any: Boolean get() = pinned || agentGenerated || forwarded || ephemeral
 }
 
 /** Citation, story, médias, fichiers, audio, texte (ou emoji seul), aperçu de lien. */
@@ -401,9 +424,10 @@ private fun FlatContentSections(
     audioPlayback: BubbleAudioPlayback?,
     decor: BubbleTextDecor,
     bodyAccessory: (@Composable (onColor: Color) -> Unit)?,
+    rhythm: FlatRowRhythm,
 ) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(FlatRowMetrics.paddingVertical),
+        verticalArrangement = Arrangement.spacedBy(rhythm.paddingVertical),
         modifier = Modifier.messageEffects(
             effects = content.effects,
             shape = RoundedCornerShape(MeeshyRadius.md),
@@ -487,17 +511,19 @@ private fun FlatText(content: BubbleContent, accentColor: Color, ink: Color, dec
         Text(text = content.text.trim(), style = largeEmojiTextStyle(emojiFontSize.sp))
         return
     }
-    FocalLongMessage(messageId = content.messageId, text = content.text, accentColor = accentColor, inkColor = ink) { shown ->
-        RichMessageText(
-            text = shown,
-            color = ink,
-            style = FlatTextStyle,
-            linkColor = accentColor,
-            highlightColor = MeeshyPalette.Warning.copy(alpha = 0.45f),
-            mentionDisplayNames = decor.mentionDisplayNames,
-            highlightTerm = decor.highlightTerm,
-            trackedLinks = decor.trackedLinks,
-        )
+    ProvideSpokenLanguage(content.textLanguage) {
+        FocalLongMessage(messageId = content.messageId, text = content.text, accentColor = accentColor, inkColor = ink) { shown ->
+            RichMessageText(
+                text = shown,
+                color = ink,
+                style = FlatTextStyle,
+                linkColor = accentColor,
+                highlightColor = MeeshyPalette.Warning.copy(alpha = 0.45f),
+                mentionDisplayNames = decor.mentionDisplayNames,
+                highlightTerm = decor.highlightTerm,
+                trackedLinks = decor.trackedLinks,
+            )
+        }
     }
 }
 
@@ -523,27 +549,26 @@ private fun FlatFailedRetry(failure: BubbleFailure, onRetry: (() -> Unit)?) {
 }
 
 /**
- * Ce que porte la ligne basse (iOS `mountsBottomLine`) : les drapeaux (trois au plus, sur le dernier
- * message TRADUISIBLE du groupe — un sticker ou un emoji qui ferme la suite ne les emporte pas, #24663)
+ * Ce que porte la ligne basse (iOS `mountsBottomLine`) : le geste de traduction (sur le dernier
+ * message TRADUISIBLE du groupe — un sticker ou un emoji qui ferme la suite ne l'emporte pas, #24663)
  * puis les réactions et le (+) du dernier message
  * reçu. Quand elle ne porte rien, elle ne se monte pas, et ne réserve aucune place.
  */
 private class FlatBottomLineContent(
     val content: BubbleContent,
-    val flags: List<LanguageChip>,
+    val translation: TranslationAction,
     val showsAdd: Boolean,
     val mountsReactions: Boolean,
 ) {
+    /** Elle se monte quand elle porte quelque chose : c'est alors elle qui ferme la rangée (la marge basse reste entière, Android ne lit pas `flagLineTuck`). */
+    val isMounted: Boolean get() = mountsReactions || translation != TranslationAction.None
+
     companion object {
         fun of(content: BubbleContent): FlatBottomLineContent {
-            val flags = if (content.bearsGroupFlags && content.offersLanguageFlags) {
-                content.languageStrip.take(FocalMetrics.FocusStrip.FLAG_LIMIT_PLAIN)
-            } else {
-                emptyList()
-            }
+            val translation = if (content.bearsGroupTranslation) content.suiteMark?.action ?: content.translation else TranslationAction.None
             val showsAdd = !content.isOutgoing && content.isLastReceivedMessage
             val mountsReactions = content.reactions.isNotEmpty() || showsAdd
-            return FlatBottomLineContent(content, flags, showsAdd, mountsReactions)
+            return FlatBottomLineContent(content, translation, showsAdd, mountsReactions)
         }
     }
 }
@@ -551,7 +576,7 @@ private class FlatBottomLineContent(
 @Composable
 private fun FlatBottomLine(
     line: FlatBottomLineContent,
-    groupFlags: HeldPresence<List<LanguageChip>>,
+    groupTranslation: HeldPresence<TranslationAction>,
     addPresence: HeldPresence<Unit>,
     accentColor: Color,
     callbacks: BubbleCallbacks,
@@ -559,14 +584,13 @@ private fun FlatBottomLine(
     val content = line.content
     val showsAdd = line.showsAdd
     val mountsReactions = line.mountsReactions
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
-        modifier = Modifier.padding(start = FlatRowMetrics.indent),
-    ) {
-        if (!groupFlags.isGone) {
-            GroupFlagChips(groupFlags, callbacks.onGroupFlagTap ?: callbacks.onFlagTap)
+    val onShowLanguage = callbacks.onShowGroupLanguage ?: callbacks.onShowLanguage
+    val mark: @Composable () -> Unit = {
+        if (!groupTranslation.isGone && onShowLanguage != null) {
+            GroupTranslation(groupTranslation, content.listensToTranslation, onShowLanguage, callbacks.onTranslateGroup ?: callbacks.onTranslate)
         }
+    }
+    val reactions: @Composable () -> Unit = {
         if (mountsReactions || !addPresence.isGone) {
             ReactionStrip(
                 reactions = content.reactions,
@@ -581,18 +605,37 @@ private fun FlatBottomLine(
             )
         }
     }
+    if (translationTakesOwnLine()) {
+        Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs), modifier = Modifier.padding(start = FlatRowMetrics.indent)) {
+            mark()
+            reactions()
+        }
+    } else {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
+            modifier = Modifier.padding(start = FlatRowMetrics.indent),
+        ) {
+            mark()
+            reactions()
+        }
+    }
 }
 
 /**
- * Les drapeaux de la suite, qui se TÉLÉPORTENT quand leur porteur change (#25181) : ils s'effacent sur les
- * 40 premiers % de la pose et paraissent sur les 40 derniers, en fondu seul — aucune taille ne s'anime.
+ * Le geste de traduction de la suite, qui se TÉLÉPORTE quand son porteur change (#25181) : il s'efface sur les
+ * 40 premiers % de la pose et paraît sur les 40 derniers, en fondu seul — aucune taille ne s'anime.
  */
 @Composable
-private fun GroupFlagChips(groupFlags: HeldPresence<List<LanguageChip>>, onFlagTap: ((String) -> Unit)?) {
+private fun GroupTranslation(
+    presence: HeldPresence<TranslationAction>,
+    listens: Boolean,
+    onShowLanguage: (String?) -> Unit,
+    onExplore: (() -> Unit)?,
+) {
     val reduce = LocalReduceMotion.current
-    val chips = groupFlags.value.orEmpty()
     AnimatedVisibility(
-        visibleState = groupFlags.visibleState,
+        visibleState = presence.visibleState,
         enter = meeshyEnter(
             reduce,
             fadeIn(
@@ -604,18 +647,19 @@ private fun GroupFlagChips(groupFlags: HeldPresence<List<LanguageChip>>, onFlagT
             ),
         ),
         exit = meeshyExit(reduce, fadeOut(tween(durationMillis = ThreadSettleCurve.LEAVE_MILLIS, easing = LinearEasing))),
-        label = "group-flags",
+        label = "group-translation",
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
-        ) {
-            chips.forEach { chip -> CompactFlagChip(chip, MeeshyTheme.tokens.textPrimary, onFlagTap) }
-        }
+        TranslationActionMark(
+            action = presence.value ?: TranslationAction.None,
+            onToggle = onShowLanguage,
+            tint = MeeshyTheme.tokens.textSecondary,
+            onExplore = onExplore,
+            listens = listens,
+        )
     }
 }
 
-/** Les drapeaux qui partent restent où ils étaient : aucune hauteur, et le chemin de la rangée rendu à rebours. */
+/** Le geste qui part reste où il était : aucune hauteur, et le chemin de la rangée rendu à rebours. */
 private fun Modifier.leavingInPlace(gap: Dp, traveled: () -> Float): Modifier =
     this
         .layout { measurable, constraints ->

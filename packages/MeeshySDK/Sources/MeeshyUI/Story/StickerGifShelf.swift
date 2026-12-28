@@ -69,6 +69,8 @@ public final class StickerGifFeed: ObservableObject {
         let mine = generation
         self.query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         self.kind = kind
+        // L'ancienne grille reste affichée, mais sa suite ne se demande plus : elle partirait avec la nouvelle requête.
+        hasNext = false
         if items.isEmpty { state = .loading }
         do {
             let served = try await fetch(page: 1)

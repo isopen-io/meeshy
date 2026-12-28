@@ -99,7 +99,9 @@ data class MeeshyMessageAttachment(
     val forwardedFromAttachmentId: String? = null,
     val isForwarded: Boolean = false,
     val isViewOnce: Boolean = false,
+    @Serializable(with = ServedCountSerializer::class)
     val maxViewOnceCount: Int? = null,
+    @Serializable(with = ServedCountOrZeroSerializer::class)
     val viewOnceCount: Int = 0,
     val isBlurred: Boolean = false,
     val width: Int? = null,

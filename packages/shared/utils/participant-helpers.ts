@@ -141,6 +141,32 @@ export const servedMessageSender = <
   return { ...rest, displayName: identity.displayName, username: identity.username };
 };
 
+type ParticipantActivityFields = {
+  readonly isOnline?: boolean | null;
+  readonly lastActiveAt?: Date | null;
+};
+
+export type ParticipantActivity = {
+  readonly isOnline: boolean | null;
+  readonly lastActiveAt: Date | null;
+};
+
+/**
+ * #9071, #26479 — la paire de présence d'un participant vient d'UNE source : le COMPTE
+ * pour un inscrit (la ligne `Participant` ne date que son entrée dans la
+ * conversation), la ligne elle-même pour une session sans compte, dont elle
+ * porte l'activité. Rien n'est inventé : un compte non chargé sert null.
+ */
+export const participantActivity = (
+  row: ParticipantActivityFields & { readonly userId?: string | null; readonly user?: ParticipantActivityFields | null },
+): ParticipantActivity => {
+  const source = row.userId ? row.user : row;
+  return {
+    isOnline: source?.isOnline ?? null,
+    lastActiveAt: source?.lastActiveAt ?? null,
+  };
+};
+
 /**
  * Forme minimale d'un rang `Participant` sérialisable vers le fil. Structurelle
  * — la fabrique ne dépend pas du client Prisma, elle ne lit que ce qu'elle
@@ -149,7 +175,7 @@ export const servedMessageSender = <
  * `deletedForMe`, `nickname`, `shareLinkId`, `sessionTokenHash`,
  * `anonymousSession`) de partir sur un chemin sans sérialiseur.
  */
-export type SerializableParticipantRow = {
+export type SerializableParticipantRow = ParticipantActivityFields & {
   readonly id: string;
   readonly userId?: string | null;
   readonly type?: string | null;
@@ -158,8 +184,6 @@ export type SerializableParticipantRow = {
   readonly role?: string | null;
   readonly language?: string | null;
   readonly isActive?: boolean | null;
-  readonly isOnline?: boolean | null;
-  readonly lastActiveAt?: Date | null;
   readonly joinedAt?: Date | null;
   readonly permissions?: ParticipantRightsOverride | null;
   /**
@@ -197,6 +221,9 @@ export type SerializableParticipantRow = {
     readonly createdAt?: Date | null;
     readonly updatedAt?: Date | null;
     readonly isActive?: boolean | null;
+    /** REQUIS, pour la même raison que `anonymousSession` : sans eux, un ami en ligne se sert « hors ligne » (#26479). */
+    readonly isOnline: boolean | null;
+    readonly lastActiveAt: Date | null;
   } | null;
 };
 
@@ -249,9 +276,9 @@ export type SerializeParticipantOptions = {
    */
   readonly presence?: ParticipantPresenceVisibility;
   /**
-   * Présence VIVE du `SocketIOManager` quand on l'a : la colonne
-   * `Participant.isOnline` peut être obsolète (heartbeat manqué, crash gateway,
-   * déconnexion non détectée). Absente ⇒ la colonne fait foi.
+   * Présence VIVE du `SocketIOManager` quand on l'a : la colonne peut être
+   * obsolète (heartbeat manqué, crash gateway, déconnexion non détectée).
+   * Absente ⇒ `participantActivity` fait foi.
    */
   readonly liveOnline?: boolean;
 };
@@ -292,7 +319,8 @@ export const serializeConversationParticipant = (
   const language = participant.language ?? null;
   const isGlobalAdmin = ADMIN_ROLES.includes(user?.role ?? '');
 
-  const effectiveOnline = liveOnline === undefined ? participant.isOnline ?? false : liveOnline;
+  const activity = participantActivity(participant);
+  const effectiveOnline = liveOnline === undefined ? activity.isOnline ?? false : liveOnline;
 
   return {
     id: participant.id,
@@ -309,7 +337,7 @@ export const serializeConversationParticipant = (
     joinedAt,
     isOnline: presence?.showOnline === true ? effectiveOnline : false,
     lastActiveAt:
-      presence?.showLastSeenTimestamp === true ? participant.lastActiveAt ?? null : null,
+      presence?.showLastSeenTimestamp === true ? activity.lastActiveAt : null,
     systemLanguage: user?.systemLanguage ?? language,
     regionalLanguage: user?.regionalLanguage ?? language,
     customDestinationLanguage: user?.customDestinationLanguage ?? language,

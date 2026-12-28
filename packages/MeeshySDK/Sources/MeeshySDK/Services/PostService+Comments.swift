@@ -96,27 +96,6 @@ extension PostService {
         return response.data
     }
 
-    /// Traduction d'un commentaire à la demande vers UNE langue (Prisme —
-    /// « Exploration ») : fire-and-forget, le résultat arrive via l'événement
-    /// socket `comment:translation-updated`. Miroir de `requestTranslation`
-    /// (posts) ; `force` rejoue une langue déjà traduite.
-    public func requestCommentTranslation(postId: String, commentId: String, targetLanguage: String, force: Bool = false) async throws {
-        struct TranslateCommentRequest: Encodable {
-            let targetLanguage: String
-            let force: Bool?
-        }
-        // Payload `{ requested: Bool, targetLanguage: String }` — typé a
-        // minima : le résultat utile arrive par le socket
-        // comment:translation-updated, pas par cette réponse.
-        struct TranslateCommentResponse: Decodable {
-            let requested: Bool?
-        }
-        let body = TranslateCommentRequest(targetLanguage: targetLanguage, force: force ? true : nil)
-        let _: APIResponse<TranslateCommentResponse> = try await api.post(
-            PostsEndpoint.byPostIdCommentsByCommentIdTranslate(postId: postId, commentId: commentId), body: body
-        )
-    }
-
     /// Asks the gateway to transcribe (and translate) the voice of a comment
     /// (#24200). The result arrives through `comment:media-updated`, never
     /// through this response, which only says whether it was already there.
@@ -149,6 +128,14 @@ extension PostService {
 
     public func getComments(postId: String, cursor: String? = nil, limit: Int = 20) async throws -> PaginatedAPIResponse<[APIPostComment]> {
         try await identities.comments { try await api.paginatedRequest(PostsEndpoint.byPostIdComments(postId: postId), cursor: cursor, limit: limit) }
+    }
+
+    public func getComments(postId: String, cursor: String?, limit: Int, replies: Int) async throws -> PaginatedAPIResponse<[APIPostComment]> {
+        var queryItems = [URLQueryItem(name: "limit", value: "\(limit)"), URLQueryItem(name: "replies", value: "\(replies)")]
+        if let cursor { queryItems.append(URLQueryItem(name: "cursor", value: cursor)) }
+        return try await identities.comments {
+            try await api.request(PostsEndpoint.byPostIdComments(postId: postId), queryItems: queryItems)
+        }
     }
 
     /// `DELETE …/comments/:commentId/like` — l'emoji VOYAGE, et ici il est

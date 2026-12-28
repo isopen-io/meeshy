@@ -27,11 +27,15 @@ import me.meeshy.sdk.model.callavailability.CallAvailabilitySetBody
 import me.meeshy.sdk.model.callavailability.CallAvailabilityShareOutcome
 import me.meeshy.sdk.model.callavailability.OwnCallAvailability
 import me.meeshy.sdk.model.callavailability.OwnCallAvailabilitySnapshot
+import me.meeshy.sdk.model.relation.OwnSettingsDomain
+import me.meeshy.sdk.model.relation.PersonSettingsDomain
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.CallAvailabilityApi
-import me.meeshy.sdk.net.api.RelationsApi
 import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.LeveledSettings
+import me.meeshy.sdk.relation.OwnSettingsReader
+import me.meeshy.sdk.relation.PersonSettingsReader
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
 
@@ -92,9 +96,8 @@ internal class CallAvailabilitySettingsCalls(
     val set: suspend (CallAvailabilitySetBody) -> NetworkResult<CallAvailabilitySetAckWire>,
     val clear: suspend () -> NetworkResult<CallAvailabilityClearAckWire>,
     val mine: suspend () -> NetworkResult<CallAvailabilityMineWire>,
-    val person: suspend (String) -> NetworkResult<CallAvailabilityPersonSettingsWire>,
+    val person: suspend (String) -> LeveledSettings<CallAvailabilityPersonSettingsWire>?,
     val setPerson: suspend (String, CallAvailabilityPersonSettingsBody) -> NetworkResult<CallAvailabilityPersonSettingsWire>,
-    val level: suspend (String) -> String?,
     val viewerId: () -> String?,
     val cache: OwnCallAvailabilityCache,
     val nowMillis: () -> Long,
@@ -115,19 +118,19 @@ class CallAvailabilitySettingsRepository internal constructor(
     constructor(
         @ApplicationContext context: Context,
         api: CallAvailabilityApi,
-        relations: RelationsApi,
+        settings: PersonSettingsReader,
+        own: OwnSettingsReader,
         sessionRepository: SessionRepository,
         json: Json,
     ) : this(
         CallAvailabilitySettingsCalls(
             set = { body -> apiCall { api.set(body) } },
             clear = { apiCall { api.clear() } },
-            mine = { apiCall { api.mine() } },
-            person = { userId -> apiCall { api.personSettings(userId) } },
-            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
-            level = { userId ->
-                (apiCall { relations.byUserId(userId) } as? NetworkResult.Success)?.data?.let { it.accessLevel ?: it.effectiveLevel }
+            mine = { own.read(OwnSettingsDomain.CALL_AVAILABILITY, CallAvailabilityMineWire.serializer()) { api.mine() } },
+            person = { userId ->
+                settings.read(userId, PersonSettingsDomain.CALL_AVAILABILITY, CallAvailabilityPersonSettingsWire.serializer()) { api.personSettings(userId) }
             },
+            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
             viewerId = { sessionRepository.currentUserId },
             cache = FileOwnCallAvailabilityCache(context, json),
             nowMillis = System::currentTimeMillis,
@@ -177,8 +180,8 @@ class CallAvailabilitySettingsRepository internal constructor(
     }
 
     override suspend fun personSettings(userId: String): CallAvailabilityPersonSettings? {
-        val wire = calls.person(userId).getOrNull() ?: return null
-        return CallAvailabilityPersonSettings(RelationLevel.of(calls.level(userId)), wire.shared)
+        val (level, wire) = calls.person(userId) ?: return null
+        return CallAvailabilityPersonSettings(level, wire.shared)
     }
 
     override suspend fun setShared(userId: String, shared: Boolean): CallAvailabilityShareOutcome =

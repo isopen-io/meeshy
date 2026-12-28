@@ -9,6 +9,7 @@ import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.KernelCryptoException
 import me.meeshy.core.kernel.KernelItemKey
 import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.deposit.KernelProvenance
 
 /** Les pièces bout à bout, puis des zéros jusqu'à [size], lues par fenêtres : aucun clair n'est assemblé sur le disque. */
 internal class KernelKeptContent(private val files: List<KernelPlainSource>, override val size: Long) : KernelPlainSource {
@@ -62,7 +63,13 @@ public class KernelKeptDraft private constructor(
         @Synchronized get
         private set
 
+    /** Plus rien à garder : un nouvel essai se compose à neuf. */
+    public val isSpent: Boolean get() = body == null
+
     internal val itemKey: KernelItemKey = KernelItemKey()
+
+    @Volatile
+    internal var provenance: KernelProvenance = KernelProvenance.None
 
     /** Une seule garde à la fois : la suivante attend, et trouve l'issue de la première. */
     internal val turn: Mutex = Mutex()
@@ -173,6 +180,11 @@ public class KernelKeptDraft private constructor(
         val running = keeping ?: return depositId
         running.cancel()
         return null
+    }
+
+    /** Oublie le clair et la clé, garde en cours comprise, sans rien demander à la passerelle : le compte est sorti. */
+    public fun discard() {
+        abandon()
     }
 
     override fun toString(): String = "KernelKeptDraft"

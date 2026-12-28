@@ -32,7 +32,6 @@ final class StoryActionRailOrderGuardTests: XCTestCase {
         ("forwardButton", "railPlan.showsForward"),
         ("repostOrViewsButton", "railPlan.showsRepost"),
         ("commentsButton", "railPlan.showsComments"),
-        ("translationsButton", "railPlan.showsTranslations"),
     ]
 
     private func sidebarSource() throws -> String {
@@ -51,7 +50,7 @@ final class StoryActionRailOrderGuardTests: XCTestCase {
         }
         let son = try XCTUnwrap(corps.range(of: "soundButton"),
                                 "Le bouton du son a quitté le rail — ce n'est plus une question d'ordre.")
-        for suivant in ["reactButton", "forwardButton", "commentsButton", "translationsButton"] {
+        for suivant in ["reactButton", "forwardButton", "commentsButton"] {
             let autre = try XCTUnwrap(corps.range(of: suivant), "`\(suivant)` n'est plus monté par le rail.")
             XCTAssertLessThan(
                 son.lowerBound, autre.lowerBound,
@@ -66,7 +65,7 @@ final class StoryActionRailOrderGuardTests: XCTestCase {
                       "Le bouton du son se monte sous `railPlan.showsSound` (une vidéo muette ne montre rien).")
     }
 
-    /// Les neuf boutons que le plan gouverne sont montés, dans l'ordre du rail,
+    /// Les boutons que le plan gouverne sont montés, dans l'ordre du rail,
     /// chacun sous son drapeau.
     func test_chaqueBoutonDuRail_estMonteDansLOrdre_sousSonDrapeau() throws {
         let source = try sidebarSource()

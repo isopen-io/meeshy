@@ -13,12 +13,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.conversation.ConversationPeekEntry
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
-import me.meeshy.sdk.lang.ComposeLanguageDetector
-import me.meeshy.sdk.lang.LanguageIdentifying
-import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewIntent
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewPhase
 import me.meeshy.sdk.outbox.OutboxFlushWorker
@@ -62,6 +61,7 @@ class ConversationPeekViewModel @Inject constructor(
     private val sessionRepository: SessionRepository,
     private val workManager: WorkManager,
     private val endToEndRegime: EndToEndRegimeLedger,
+    private val peekEntry: ConversationPeekEntry,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ConversationPeekUiState())
@@ -79,7 +79,12 @@ class ConversationPeekViewModel @Inject constructor(
     private var observing: Job? = null
     private var accentWatch: Job? = null
 
+    /** La conversation où le lecteur est entré en écrivant depuis la feuille ; `null` tant qu'il ne fait qu'épier. */
+    private var enteredId: String? = null
+    private var isShown = false
+
     fun open(id: String) {
+        isShown = true
         if (conversationId == id) return
         conversationId = id
         observing?.cancel()
@@ -108,24 +113,44 @@ class ConversationPeekViewModel @Inject constructor(
         _state.update { it.copy(draft = "", sendFailed = false) }
         viewModelScope.launch {
             try {
-                val language = ComposeLanguageDetector.originalLanguageAtSend(
-                    text = text,
-                    manual = null,
-                    senderLanguage = LanguageResolver.resolveUserLanguage(user),
-                    identifier = LanguageIdentifying.Unavailable,
-                )
                 messageRepository.sendOptimistic(
                     conversationId = id,
                     content = text,
-                    originalLanguage = language,
+                    originalLanguage = ComposerLanguage.current(),
                     sender = user,
                 )
+                enter(id)
                 workManager.enqueue(OutboxFlushWorker.buildRequest())
                 loader.load(id, ConversationPreviewIntent.Open)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 _state.update { it.copy(draft = it.draft.ifEmpty { text }, sendFailed = true) }
+            }
+        }
+    }
+
+    /** La feuille s'est fermée : celui qui y avait écrit n'est plus dans la conversation. */
+    fun closed(id: String) {
+        isShown = false
+        if (enteredId != id) return
+        enteredId = null
+        peekEntry.leave(id)
+    }
+
+    /** Écrire depuis l'aperçu, c'est entrer : l'épiage finit et la lecture normale s'applique. */
+    private fun enter(id: String) {
+        if (isShown && conversationId == id && enteredId == null) {
+            enteredId = id
+            peekEntry.enter(id)
+        }
+        viewModelScope.launch {
+            try {
+                peekEntry.markRead(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Le message est parti ; la lecture se dira à la prochaine ouverture.
             }
         }
     }

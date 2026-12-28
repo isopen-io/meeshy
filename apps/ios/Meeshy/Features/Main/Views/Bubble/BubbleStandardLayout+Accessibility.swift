@@ -10,8 +10,8 @@ import MeeshyUI
 
 extension BubbleStandardLayout {
 
-    var messageAccessibilityLabel: String {
-        var parts: [String] = []
+    var messageAccessibilityLabel: AttributedString {
+        var parts = SpokenLabel()
         if !content.isMe, let senderName = content.senderName {
             parts.append(senderName)
         } else if !content.isMe {
@@ -20,25 +20,14 @@ extension BubbleStandardLayout {
         if let replyLabel = replyAccessibilityLabel {
             parts.append(replyLabel)
         }
-        if let raw = content.text?.raw, !raw.isEmpty, !content.isBlurred {
-            parts.append(BringMarkPresentation.phrase(raw, isBring: content.isBring))
+        if let spokenText = MessageAccessibilityLabelComposer.spokenText(of: content, locale: .current) {
+            parts.append(spokenText)
         }
-        if !visualAttachments.isEmpty {
-            let imageCount = visualAttachments.filter { $0.type == .image }.count
-            let videoCount = visualAttachments.filter { $0.type == .video }.count
-            if imageCount > 0 {
-                parts.append(String(format: String(localized: "a11y.message.images", bundle: .main), imageCount))
-            }
-            if videoCount > 0 {
-                parts.append(String(format: String(localized: "a11y.message.videos", bundle: .main), videoCount))
-            }
-        }
-        if !audioAttachments.isEmpty {
-            parts.append(String(format: String(localized: "a11y.message.audios", bundle: .main), audioAttachments.count))
-        }
+        parts.append(contentsOf: MessageAccessibilityLabelComposer.mediaAccessibilityParts(visual: visualAttachments, audio: audioAttachments))
         parts.append(contentsOf: Self.nonMediaAccessibilityParts(
             hasSharedPlace: content.location != nil,
-            nonMedia: nonMediaAttachments
+            nonMedia: nonMediaAttachments,
+            isVeiled: MessageAccessibilityLabelComposer.isVeiled(content)
         ))
         parts.append(content.meta.timeString)
         if content.isMe {
@@ -47,7 +36,7 @@ extension BubbleStandardLayout {
         if content.editedAt != nil {
             parts.append(BubbleEditMark.accessibilityLabel(byModerator: content.editedByModerator))
         }
-        if content.isBring { parts.append(BringMarkPresentation.word) }
+        parts.append(contentsOf: MessageOriginLabels.spoken(isBring: content.isBring, isAgentGenerated: content.isAgentGenerated))
         if content.isPinned {
             parts.append(String(localized: "a11y.message.pinned", bundle: .main))
         }
@@ -57,6 +46,6 @@ extension BubbleStandardLayout {
             let reactionText = summaries.map { "\($0.emoji) \($0.count)" }.joined(separator: ", ")
             parts.append(String(format: String(localized: "a11y.message.reactions", bundle: .main), reactionText))
         }
-        return parts.joined(separator: ", ")
+        return parts.text
     }
 }

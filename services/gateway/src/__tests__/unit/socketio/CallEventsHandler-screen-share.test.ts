@@ -51,6 +51,7 @@ import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { validateSocketEvent } from '../../../middleware/validation';
 import { socketMediaToggleSchema } from '../../../validation/call-schemas';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withCallRoster } from '../../helpers/call-roster-double';
 
 const VALID_CALL_ID = '507f1f77bcf86cd799439011';
 const VALID_CONV_ID = '507f1f77bcf86cd799439012';
@@ -103,7 +104,7 @@ async function toggle(event: string, enabled: boolean, lastKind: string | null =
   const { socket, io, handlers, socketRoomEmit, directEmit } = makeSocket();
   const prisma = makePrisma();
   (prisma as any).callCaptureEvent.findFirst.mockResolvedValue(lastKind === null ? null : { kind: lastKind });
-  const handler = new CallEventsHandler(prisma, callService);
+  const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
   handler.setupCallEvents(socket as any, io as any, () => USER_ID);
   await handlers[event]({ callId: VALID_CALL_ID, enabled });
   await settle();

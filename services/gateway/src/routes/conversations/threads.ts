@@ -11,7 +11,7 @@ import {
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { applyHistoryFloor, historyReaderFromAuthContext, loadReaderHistoryFloor } from '../../services/historyFloor';
 import { readerShareLinkHasExpired, refuseExpiredShareLink } from '../../services/shareLinkReadGate';
-import { attachmentMediaSelect, attachmentProtectionSelect, MESSAGE_ATTACHMENT_ORDER } from '../../services/attachments/attachmentIncludes';
+import { attachmentMediaSelect, attachmentSideContentSelect, MESSAGE_ATTACHMENT_ORDER } from '../../services/attachments/attachmentIncludes';
 import { sendSuccess, sendNotFound, sendInternalError } from '../../utils/response';
 import { servePostReplyCitations } from '../../services/messaging/servedPostReply';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
@@ -34,6 +34,7 @@ import { AT_REST_MESSAGE_SELECT, revealAtRestRowsForWire } from '../../services/
 import { gatewayKeyring } from '../../services/messaging/atRestTranslationSource';
 import { withCallSummaryParticipantNames } from '../../services/calls/callSummaryParticipantNames';
 import { withoutBornMaskedQuotes } from '../../services/messaging/bornMaskedLines';
+import { withoutQuotesBelowFloor } from '../../services/messaging/quoteHistoryFloor';
 
 const logger = enhancedLogger.child({ module: 'ThreadsRoute' });
 
@@ -93,14 +94,14 @@ const threadMessageSelect = {
       }
     }
   },
-  // #20017 — les drapeaux de PROTECTION de la pièce : `attachmentMediaSelect`
+  // #20017, #21818 — la PROTECTION et le chiffrement de la pièce : `attachmentMediaSelect`
   // porte `transcription` et `translations` et aucun d'entre eux, donc la loi
   // du contenu latéral ne pourrait rien garder sans eux (`maskedAttachment` ne
   // regarde que les drapeaux PRÉSENTS). Le PORTEUR, lui, est déjà complet —
   // `MESSAGE_PROTECTION_SELECT` + `deletedAt` + `AT_REST_MESSAGE_SELECT`
   // couvrent les sept colonnes de `MESSAGE_SIDE_PROTECTION_SELECT`, et le
   // message du fil EST le porteur de ses pièces : aucune requête de plus.
-  attachments: { select: { ...attachmentMediaSelect, ...attachmentProtectionSelect }, orderBy: MESSAGE_ATTACHMENT_ORDER },
+  attachments: { select: { ...attachmentMediaSelect, ...attachmentSideContentSelect }, orderBy: MESSAGE_ATTACHMENT_ORDER },
   replyTo: {
     select: {
       id: true,
@@ -236,11 +237,14 @@ function serializeThreadMessage<T extends Record<string, unknown>>(message: T): 
  *
  * Le porteur est le message du fil lui-même, passé ici plutôt que relu : il est
  * déjà chargé avec ses sept colonnes de protection (cf. `threadMessageSelect`).
+ *
+ * #21818 — le chiffrement de la pièce est lu pour la loi, pas servi.
  */
 function servedThreadAttachment(attachment: unknown, carrier: unknown): unknown {
   if (!attachment || typeof attachment !== 'object') return attachment;
+  const { isEncrypted: _isEncrypted, encryptionMode: _encryptionMode, ...row } = attachment as Record<string, unknown>;
   return {
-    ...attachment,
+    ...row,
     ...servedSideContent({ ...(attachment as Record<string, unknown>), message: carrier } as Parameters<typeof servedSideContent>[0]),
   };
 }
@@ -405,7 +409,7 @@ export function registerThreadsRoutes(
       };
       const served = (m: ThreadMessage) =>
         withInheritedExpiry(formatThreadMessage(m as unknown as Record<string, unknown>, readers) as Record<string, unknown> & { id: string }, readerPage.inherited);
-      const quotable = await withoutBornMaskedQuotes(prisma, authContext.type === 'anonymous' ? null : authContext.userId, [servedRoot, ...replies]);
+      const quotable = await withoutQuotesBelowFloor(prisma, await withoutBornMaskedQuotes(prisma, authContext.type === 'anonymous' ? null : authContext.userId, [servedRoot, ...replies]), () => historyFloor);
       const opened = await revealAtRestRowsForWire(quotable, gatewayKeyring(prisma));
       const [servedParent, ...servedReplies] = await servePostReplyCitations(prisma, opened.map((m) => served(m as unknown as ThreadMessage)));
       // #9646 — les pièces d'un message protégé du fil, signées pour CE lecteur.

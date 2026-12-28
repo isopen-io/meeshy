@@ -60,7 +60,7 @@ const post = (authorId: string, content: string, over: Doc = {}): Doc => {
 
 function prismaFor(posts: Doc[]) {
   return {
-    post: { findMany: async (args: { where?: Doc; select?: Record<string, unknown>; take?: number }) => findManyIn(posts, args) },
+    post: { findMany: async (args: { where?: Doc; select?: Record<string, unknown>; take?: number }) => findManyIn(posts, args), aggregateRaw: async () => [] },
     postReaction: { findMany: async () => [] },
     postBookmark: { findMany: async () => [] },
   };

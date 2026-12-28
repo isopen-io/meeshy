@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { MagicLinkService } from '../services/MagicLinkService';
 import { getCacheStore } from '../services/CacheStore';
 import { EmailService } from '../services/EmailService';
-import { GeoIPService, getRequestContext } from '../services/GeoIPService';
+import { getRequestContext } from '../services/GeoIPService';
 import { initSessionService, markSessionTrusted } from '../services/SessionService';
 import { rememberPendingDeviceTrust } from './auth/pending-device-trust';
 import { loadOwnProfileDecor, ownProfileDecorJsonSchemaProperties } from './me/own-profile-decor';
@@ -38,9 +38,8 @@ const logger = enhancedLogger.child({ module: 'MagicLinkRoutes' });
 const requestMagicLinkSchema = z.object({
   email: z.email('Invalid email address').max(255),
   rememberDevice: z.boolean().optional().default(false), // Stored server-side for security
-  /** OÙ REVENIR une fois connecté (#6742) — clampé côté SERVICE
-   * (`clampMagicLinkReturnUrl`), jamais cru ici : une valeur hostile n'échoue
-   * pas la requête, elle est simplement absente du lien envoyé. */
+  /** Accepté pour les clients qui l'envoient encore, sans effet depuis #8033 :
+   * le lien mène à `/auth/verify-email`, et ne porte aucune adresse de retour. */
   returnUrl: z.string().max(2048).optional(),
   /** #10872 — l'empreinte du secret que CET appareil garde : son lien s'y conclura sans question. */
   linkDeviceHash: z.string().regex(/^[0-9a-fA-F]{64}$/, 'Invalid device hash').optional()
@@ -58,17 +57,11 @@ export async function magicLinkRoutes(fastify: FastifyInstance) {
   // Use shared singleton instance to avoid multiple Redis connections
   const cacheStore = getCacheStore();
   const emailService = new EmailService();
-  const geoIPService = new GeoIPService();
 
   // Initialize session service for the routes
   initSessionService(fastify.prisma);
 
-  const magicLinkService = new MagicLinkService(
-    fastify.prisma,
-    cacheStore,
-    emailService,
-    geoIPService
-  );
+  const magicLinkService = new MagicLinkService(fastify.prisma, cacheStore);
 
   // #8033 — la porte « e-mail seul » passe par la fonction UNIQUE que partage
   // `POST /auth/login` : code + lien `/auth/verify-email`, compte créé si

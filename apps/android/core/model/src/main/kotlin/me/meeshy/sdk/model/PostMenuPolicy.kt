@@ -11,6 +11,7 @@ enum class PostMenuEntry {
     Bookmark,
     Unbookmark,
     SaveMedia,
+    KeepInKernel,
     Imager,
     ViewViewers,
     Pin,
@@ -18,6 +19,7 @@ enum class PostMenuEntry {
     NearHere,
     DisableComments,
     EnableComments,
+    AllowKeeping,
     Report,
     Delete,
     RetrySend,
@@ -52,6 +54,10 @@ data class PostMenuContext(
     val commentsDisabled: Boolean = false,
     /** La surface hôte sait fermer ou rouvrir les commentaires ; sans elle, l'entrée n'existe pas. */
     val canToggleComments: Boolean = false,
+    /** Les médias du contenu peuvent entrer dans le Kernel du lecteur (#24654) : le verbe suit « Enregistrer le média ». */
+    val canKeepInKernel: Boolean = false,
+    /** C'est mon œuvre composée : son menu porte la coche « Autoriser à garder dans le Kernel » (#22821). */
+    val canAllowKeeping: Boolean = false,
 )
 
 /**
@@ -93,6 +99,7 @@ object PostMenuPolicy {
         add(PostMenuEntry.Quote)
         add(if (ctx.isBookmarked) PostMenuEntry.Unbookmark else PostMenuEntry.Bookmark)
         if (ctx.hasSaveableMedia) add(PostMenuEntry.SaveMedia)
+        if (ctx.canKeepInKernel) add(PostMenuEntry.KeepInKernel)
         if (ctx.imageable) add(PostMenuEntry.Imager)
         if (PublicationViewersAccess.isAdministrator(ctx.viewerRole)) add(PostMenuEntry.ViewViewers)
         if (ctx.isAuthor && !ephemeral) add(PostMenuEntry.Pin)
@@ -101,6 +108,7 @@ object PostMenuPolicy {
         if (ctx.canToggleComments && PostCommentSettings.mayToggle(ctx.isAuthor, ctx.viewerRole)) {
             add(if (ctx.commentsDisabled) PostMenuEntry.EnableComments else PostMenuEntry.DisableComments)
         }
+        if (ctx.isAuthor && ctx.canAllowKeeping) add(PostMenuEntry.AllowKeeping)
         if (!ctx.isAuthor) add(PostMenuEntry.Report)
         if (ctx.isAuthor) add(PostMenuEntry.Delete)
     }

@@ -168,9 +168,8 @@ class ServedMessageEndToEndRegimeTest {
     fun `une page REST servie scelle la conversation ou elle est rangee`() = runHarnessTest { harness ->
         val ledger = InMemoryEndToEndRegimeLedger(Account())
         harness.cacheConversation(DIRECT, type = "direct")
-        val store = RoomMessagePrefetchStore(harness.database, harness.database.messageDao(), harness.clock, regime = EndToEndRegimeKeeper(ledger, harness.database))
 
-        store.persist(listOf(clear(), sealed()), DIRECT)
+        harness.pipeline(ledger).ingest(listOf(clear(), sealed()), harness.clock.now)
 
         assertThat(ledger.isSealed(DIRECT)).isTrue()
     }

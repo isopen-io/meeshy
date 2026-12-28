@@ -64,6 +64,11 @@ final class PresenceManager: ObservableObject {
         }
     }
 
+    /// « Épie la conversation » (#26257) : qui en regarde le contenu sans l'ouvrir, alimenté par `peeking:*` et par
+    /// `viewing:*`, qui l'emporte. Vidé avec `conversationViewers` ; il ne passe pas par `refreshSignal`, chaque avatar
+    /// s'abonne à sa conversation.
+    let peekers = ConversationPeekersStore()
+
     /// Debounced companion signal — see `PresenceRefreshSignal`. Bumped
     /// `Self.versionBumpDebounce` seconds after the LAST `presenceMap`
     /// mutation settles, coalescing a burst of `user:status` events (e.g.
@@ -294,6 +299,7 @@ final class PresenceManager: ObservableObject {
     /// utilisateurs qui montrent leur statut en ligne.
     func applyViewing(_ event: ConversationViewingEvent) {
         conversationViewers = conversationViewers.applying(event)
+        peekers.noteViewing(event)
         switch event {
         case .arrived(let change):
             noteActivity(userId: change.userId)
@@ -318,11 +324,14 @@ final class PresenceManager: ObservableObject {
         persistTask.cancel()
         persistToDisk()
         clearConversationViewers()
+        peekers.clear()
     }
 
+    /// Une coupure de NOTRE lien : ce qu'on voyait des autres s'éteint, sans dire qu'ils sont partis (#26295).
     func clearConversationViewers() {
         cancelRestTasks()
         conversationViewers = ConversationViewers()
+        peekers.noteLinkLost()
     }
 
     private nonisolated static func restKey(_ change: ConversationViewingChange) -> String {

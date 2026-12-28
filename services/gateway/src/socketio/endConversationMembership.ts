@@ -79,6 +79,7 @@
  */
 
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
+import { expireConversationRooms } from './conversationRooms';
 import { cutTogetherWhere } from '../services/together/togetherDeps';
 
 /** Un socket, réduit au seul verbe dont cette unité a besoin. */
@@ -117,6 +118,7 @@ export interface DepartedMemberEphemeralState {
    *
    * Même contrat que ci-dessus : NE REJETTE JAMAIS. L'implémentation absorbe
    * ses propres échecs (`ConversationViewingHandler.retractViewingForDepartedMember`).
+   * Elle éteint aussi l'épiage du partant (#26256), même registre d'écran.
    */
   retractViewingForDepartedMember?(conversationId: string, userId: string): Promise<void> | void;
   invalidateParticipantCache?(userId: string, conversationId: string): void;
@@ -168,7 +170,7 @@ export async function endConversationMembership(
 
   if (io) {
     const userSockets = await io.in(ROOMS.user(userId)).fetchSockets();
-    await Promise.all(userSockets.map(socket => socket.leave(ROOMS.conversation(conversationId))));
+    await Promise.all(userSockets.map(socket => expireConversationRooms(socket, conversationId)));
   }
 
   // Le cache d'appartenance (5 min) laisserait sinon le partant écrire dans le

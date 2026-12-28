@@ -26,7 +26,8 @@ import { TrackingLinkService } from '../TrackingLinkService';
 import { processExplicitLinks } from './messageLinks';
 import { linkTrackingAuthorOf, UNTRACKED_LINK_AUTHOR, type LinkTrackingAuthor } from './linkTrackingAuthor';
 import { MentionService } from '../MentionService';
-import { EncryptionService } from '../EncryptionService';
+import { getEncryptionService } from '../EncryptionService';
+import { gatewayEditCrypto, type AtRestEditCrypto } from './atRestEdit';
 import { NotificationService } from '../notifications/NotificationService';
 import {
   notifyMessageRecipients,
@@ -39,7 +40,8 @@ import { MessageTranslationService } from '../message-translation/MessageTransla
 import { AttachmentService } from '../attachments';
 import { copyAttachmentsFromMessage } from './copyAttachments';
 import { deriveMessageTypeForAttachments } from './attachmentMessageType';
-import { attachmentFullSelect, attachmentSocketSelect, MESSAGE_ATTACHMENT_ORDER, QUOTED_VISUAL_ATTACHMENT_COUNT } from '../attachments/attachmentIncludes';
+import { attachmentFullSelect, attachmentSideContentSelect, attachmentSocketSelect, MESSAGE_ATTACHMENT_ORDER, QUOTED_VISUAL_ATTACHMENT_COUNT } from '../attachments/attachmentIncludes';
+import { MESSAGE_SIDE_PROTECTION_SELECT, mediaSideContentMayTravel } from '../attachments/mediaSideContent';
 import { ANONYMOUS_SENDER_NAME_SELECT } from './anonymousSenderNameSelect';
 import { enhancedLogger, performanceLogger } from '../../utils/logger-enhanced';
 import { shouldProcessAudioAttachment } from '../../utils/transcription';
@@ -56,6 +58,7 @@ import { findContentWindowDuplicate } from './messageDedupProjection';
 import { isUniqueViolation, resolveOwnReplayAfterUniqueViolation } from './uniqueViolationDedup';
 import { MESSAGE_AUTHOR_USER_SELECT } from './messageAuthorSelect';
 import type { SocketAttachmentRow } from '../../socketio/serializeAttachmentForSocket';
+import { lazyFileKeyring } from '../attachments/atRest/atRestFileAccessFor';
 import { prismaAtRestFileStore, type AtRestFileAccess } from '../attachments/atRest/atRestFiles';
 import { contentDisappears, gatewaySealDeps, requireFileSealingKey, sealMessageAttachmentsAtRest, sendCarriesFiles } from './sealMessageAttachments';
 import { discardMessageAfterCopyFailure, discardMessageAfterLinkFailure, sealLinkedFilesAtRest } from './attachmentFailureOutcome';
@@ -86,7 +89,7 @@ interface MessageEncryptionContext {
 export class MessageProcessor {
   private trackingLinkService: TrackingLinkService;
   private mentionService: MentionService;
-  private encryptionService: EncryptionService;
+  private readonly atRestCrypto: AtRestEditCrypto;
   private attachmentService: AttachmentService;
   private atRestFiles: AtRestFileAccess;
 
@@ -98,9 +101,9 @@ export class MessageProcessor {
   ) {
     this.trackingLinkService = new TrackingLinkService(prisma);
     this.mentionService = new MentionService(prisma);
-    this.encryptionService = new EncryptionService(prisma);
+    this.atRestCrypto = gatewayEditCrypto(prisma);
     this.attachmentService = new AttachmentService(prisma);
-    this.atRestFiles = atRestFiles ?? { store: prismaAtRestFileStore(prisma), keyring: this.encryptionService };
+    this.atRestFiles = atRestFiles ?? { store: prismaAtRestFileStore(prisma), keyring: lazyFileKeyring(() => getEncryptionService(prisma)) };
   }
 
   /**
@@ -222,7 +225,7 @@ export class MessageProcessor {
     }
 
     const sealed = await sealTextAtRest({
-      sealer: this.encryptionService,
+      sealer: this.atRestCrypto,
       mode,
       conversationId,
       plaintext: content,
@@ -238,7 +241,7 @@ export class MessageProcessor {
    * sa citation, servies en clair comme la liste les sert.
    */
   revealStored<T extends Parameters<typeof revealAtRestWithQuote>[0]>(row: T): Promise<T> {
-    return revealAtRestWithQuote(row, this.encryptionService);
+    return revealAtRestWithQuote(row, this.atRestCrypto);
   }
 
   private readEncryptionRegime(conversationId: string): Promise<EncryptionRegime | null> {
@@ -848,14 +851,13 @@ export class MessageProcessor {
     try {
       const attachments = await this.prisma.messageAttachment.findMany({
         where: { id: { in: [...attachmentIds] } },
-        select: { id: true, mimeType: true, fileUrl: true, filePath: true, duration: true, metadata: true, transcription: true }
+        select: { id: true, mimeType: true, fileUrl: true, filePath: true, duration: true, metadata: true, transcription: true, ...attachmentSideContentSelect, message: { select: MESSAGE_SIDE_PROTECTION_SELECT } }
       });
 
-      // Idempotence : ne dispatcher au translator que les audios SANS
-      // transcription déjà stockée. Un handleAttachments rejoué (retry outbox,
-      // REST+socket pour le même message) ne relance donc pas le pipeline ML
-      // coûteux (Whisper→NLLB→TTS) sur un audio déjà traité.
-      const audioAttachments = attachments.filter(att => shouldProcessAudioAttachment(att));
+      // Idempotence : seuls partent les audios SANS transcription stockée, pour qu'un envoi rejoué
+      // (retry outbox, REST+socket) ne relance pas le pipeline ML. Et jamais un vocal protégé :
+      // son texte ne se produit qu'après son ouverture, à la demande (#21818).
+      const audioAttachments = attachments.filter(att => shouldProcessAudioAttachment(att) && mediaSideContentMayTravel(att, att.message));
       const alreadyTranscribed = attachments.filter(
         att => att.mimeType?.startsWith('audio/') && !shouldProcessAudioAttachment(att)
       );
@@ -866,14 +868,11 @@ export class MessageProcessor {
       }
 
       // Resolve sender userId once (shared across all attachments)
-      let resolvedSenderId = senderId;
       const senderParticipant = await this.prisma.participant.findUnique({
         where: { id: senderId },
         select: { userId: true }
       });
-      if (senderParticipant?.userId) {
-        resolvedSenderId = senderParticipant.userId;
-      }
+      const resolvedSenderId = senderParticipant?.userId || senderId;
 
       const uploadBasePath = process.env.UPLOAD_PATH || '/app/uploads';
 
@@ -907,6 +906,7 @@ export class MessageProcessor {
               attachmentId: audioAtt.id,
               conversationId,
               senderId: resolvedSenderId,
+              senderIsGuest: senderParticipant?.userId === null,
               audioUrl: audioAtt.fileUrl || '',
               audioPath: audioPath,
               audioDurationMs: audioAtt.duration || 0,

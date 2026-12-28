@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Message, Participant } from '@/lib/api/types';
 
 import { buildLivingSummary, resolveSkeleton, type LivingSummaryViewer } from './assembly';
+import { hasNothingToSummarize } from './window';
 
 /**
  * `buildLivingSummary` — miroir des 9 cas de `LivingSummaryViewModelTests.swift`
@@ -80,6 +81,23 @@ describe('buildLivingSummary — les neuf cas', () => {
     const model = buildLivingSummary(baseInput({ messages: [message({ id: 'm1', senderId: 'u1', createdAt: NOW })] }));
     expect(model.digest).toBeDefined();
     expect(model.faceRamp).toBeDefined();
+  });
+
+  test('les avis d’arrivée ne comptent ni dans l’en-tête ni dans les épisodes (#26569)', () => {
+    const messages = Array.from({ length: 12 }, (_, index) =>
+      message({ id: `m${index}`, senderId: index % 2 === 0 ? `nouveau${index}` : 'u1', createdAt: NOW + index * MIN, messageSource: index % 2 === 0 ? 'system' : 'user' }),
+    );
+    const { digest } = buildLivingSummary(baseInput({ messages }));
+    expect(digest.messageCount).toBe(6);
+    expect(digest.episodes.flatMap((episode) => episode.messageIds)).toHaveLength(6);
+  });
+
+  test('il n’y a rien à résumer quand tous les messages chargés sont des avis (#26569)', () => {
+    const notice = message({ id: 'n1', senderId: 'nouveau', createdAt: NOW, messageSource: 'system' });
+    const written = message({ id: 'm1', senderId: 'u1', createdAt: NOW });
+    expect(hasNothingToSummarize([notice])).toBe(true);
+    expect(hasNothingToSummarize([notice, written])).toBe(false);
+    expect(hasNothingToSummarize([])).toBe(false);
   });
 
   test('showsSkeleton_trueWhenEverythingEmpty', () => {

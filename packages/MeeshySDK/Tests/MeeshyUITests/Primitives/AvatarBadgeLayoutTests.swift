@@ -59,6 +59,11 @@ final class AvatarBadgeLayoutTests: XCTestCase {
             XCTAssertEqual(layout.circleGlyph, CGFloat(law.circle.glyph), accuracy: Self.accuracy)
             XCTAssertEqual(layout.circleCenter.x, CGFloat(law.circle.center.x), accuracy: Self.accuracy)
             XCTAssertEqual(layout.circleCenter.y, CGFloat(law.circle.center.y), accuracy: Self.accuracy)
+            XCTAssertEqual(layout.drawsPeek, law.peek.drawn)
+            XCTAssertEqual(layout.peekDiameter, CGFloat(law.peek.diameter), accuracy: Self.accuracy)
+            XCTAssertEqual(layout.peekGlyph, CGFloat(law.peek.glyph), accuracy: Self.accuracy)
+            XCTAssertEqual(layout.peekCenter.x, CGFloat(law.peek.center.x), accuracy: Self.accuracy)
+            XCTAssertEqual(layout.peekCenter.y, CGFloat(law.peek.center.y), accuracy: Self.accuracy)
             XCTAssertEqual(layout.drawsCornerBadge, law.battery.drawn)
             XCTAssertEqual(layout.drawsCornerBadge, law.phone.drawn, "la batterie et le glyphe d'état partagent leur seuil")
             XCTAssertEqual(layout.batteryIconWidth, CGFloat(law.battery.iconWidth), accuracy: Self.accuracy)
@@ -89,6 +94,17 @@ final class AvatarBadgeLayoutTests: XCTestCase {
             XCTAssertEqual(circle.x + presence.x, footprint, accuracy: Self.accuracy, "le cercle en est le miroir, côté début")
             XCTAssertEqual(circle.y, presence.y, accuracy: Self.accuracy)
         }
+    }
+
+    /// 👀 prend le coin haut, côté fin (#26257) : au-dessus de la présence, face à la pastille de cercle.
+    func test_peek_sitsAtTheTopTrailingCorner_aboveThePresenceDot() {
+        let layout = AvatarBadgeLayout(footprint: 44)
+
+        XCTAssertEqual(layout.peekDiameter, 17.6, accuracy: Self.accuracy)
+        XCTAssertEqual(layout.peekGlyph, 11.97, accuracy: Self.accuracy)
+        XCTAssertEqual(layout.peekCenter.x, layout.presenceCenter.x, accuracy: Self.accuracy)
+        XCTAssertEqual(layout.peekCenter.y + layout.presenceCenter.y, 44, accuracy: Self.accuracy, "le miroir haut du point")
+        XCTAssertEqual(layout.peekCenter.x + layout.circleCenter.x, 44, accuracy: Self.accuracy, "l'opposé de la pastille de cercle")
     }
 
     func test_hereDot_isLargerThanThePresenceDot_onTheSameAnchor() {
@@ -138,9 +154,14 @@ final class AvatarBadgeLayoutTests: XCTestCase {
         XCTAssertEqual(AvatarBadgeCorner.bottomTrailing.alignment, .bottomTrailing)
     }
 
-    func test_mirror_flipsAnHorizontalOffsetInRightToLeftOnly() {
-        XCTAssertEqual(AvatarBadgeMirror.sign(.leftToRight), 1)
-        XCTAssertEqual(AvatarBadgeMirror.sign(.rightToLeft), -1)
+    /// Le décalage se dit en début et fin de ligne, que SwiftUI mire ; la boîte garde la taille de l'empreinte.
+    func test_shift_movesTowardsTheTrailingEdge_withoutResizingTheBox() {
+        let insets = AvatarBadgeShift.insets(x: 12, y: -8)
+
+        XCTAssertEqual(insets.leading, 12)
+        XCTAssertEqual(insets.trailing, -12)
+        XCTAssertEqual(insets.top, -8)
+        XCTAssertEqual(insets.bottom, 8)
     }
 
     // MARK: - Les seuils
@@ -148,6 +169,8 @@ final class AvatarBadgeLayoutTests: XCTestCase {
     func test_thresholds_whatIsTooSmallToReadIsNotDrawn() {
         XCTAssertFalse(AvatarBadgeLayout(footprint: 27).drawsCircle)
         XCTAssertTrue(AvatarBadgeLayout(footprint: 28).drawsCircle)
+        XCTAssertFalse(AvatarBadgeLayout(footprint: 27).drawsPeek)
+        XCTAssertTrue(AvatarBadgeLayout(footprint: 28).drawsPeek)
         XCTAssertFalse(AvatarBadgeLayout(footprint: 35).drawsCornerBadge)
         XCTAssertTrue(AvatarBadgeLayout(footprint: 36).drawsCornerBadge)
         XCTAssertFalse(AvatarBadgeLayout(footprint: 39).drawsOrbit)
@@ -181,6 +204,8 @@ final class AvatarBadgeLayoutTests: XCTestCase {
             XCTAssertEqual(layout.batteryIconWidth, 0)
             XCTAssertEqual(layout.cornerGlyph, 0)
             XCTAssertEqual(layout.orbitSide, 0)
+            XCTAssertEqual(layout.peekDiameter, 0)
+            XCTAssertFalse(layout.drawsPeek)
             XCTAssertFalse(layout.drawsCircle)
             XCTAssertFalse(layout.drawsCornerBadge)
             XCTAssertFalse(layout.drawsOrbit)

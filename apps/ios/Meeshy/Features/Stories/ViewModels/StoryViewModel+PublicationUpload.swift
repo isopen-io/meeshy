@@ -394,7 +394,7 @@ extension StoryViewModel {
                                                      slideCount: upload.slides.count,
                                                      isRepost: upload.repostOfId != nil),
                 // #10321 — même item, même slide ⇒ même clé : un rejeu après un succès perdu ne republie pas.
-                clientMutationId: ClientMutationId.storySlide(queueItemId: upload.queueId ?? upload.id, slideId: slide.id), originPosition: await PublicationOriginLocator.live.origin()
+                clientMutationId: ClientMutationId.storySlide(queueItemId: upload.queueId ?? upload.id, slideId: slide.id), originPosition: await PublicationOriginLocator.live.origin(), allowKeeping: upload.allowKeeping
             )
 
             newPostIds.append(post.id)
@@ -416,10 +416,10 @@ extension StoryViewModel {
             }
 
             let media = buildFeedMedia(from: post, fallback: uploadResult)
-            let newItem = StoryItem(
-                id: post.id, content: post.content, media: media,
-                storyEffects: updatedEffects, createdAt: post.createdAt, isViewed: true
+            var newItem = StoryItem(
+                id: post.id, content: post.content, media: media, storyEffects: updatedEffects, createdAt: post.createdAt, isViewed: true
             )
+            newItem.originalLanguage = post.originalLanguage
             onPublishedSlide(PublishedSlide(post: post, item: newItem))
             onProgress(Double(slideIdx + 1) * slideShare)
             onPhase(.uploading)
@@ -530,7 +530,7 @@ extension StoryViewModel {
         // reprendre). Re-revendiquer refuserait sa propre claim et figerait la
         // ligne — plus aucune affordance ne l'atteindrait. Rien n'est en vol
         // ici : `.queued` puis drain se suivent sur le même tour de MainActor.
-        guard !upload.ownsQueueClaim, let queueId = upload.queueId else {
+        guard !upload.queueClaim.isHeld, let queueId = upload.queueId else {
             mutateUpload(id: id) { $0.phase = .queued }
             drainUploadsIfNeeded()
             return
@@ -541,12 +541,12 @@ extension StoryViewModel {
             // entre-temps, publier en parallèle dupliquerait la story. On rend
             // la ligne à son état ROUGE — `.queued` la sortirait de l'overlay
             // (gestes gatés sur `.failed`) et de la reprise à la reconnexion.
-            guard await StoryPublishQueue.shared.markInFlight(queueId) else {
+            guard let claim = await upload.queueClaim.reclaimed(queueId) else {
                 self.mutateUpload(id: id) { $0.phase = .failed(previousError) }
                 return
             }
             self.mutateUpload(id: id) {
-                $0.ownsQueueClaim = true
+                $0.queueClaim = claim
                 $0.phase = .queued
             }
             self.drainUploadsIfNeeded()

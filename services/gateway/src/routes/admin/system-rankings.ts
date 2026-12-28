@@ -10,7 +10,8 @@ import type { UserRoleEnum } from '@meeshy/shared/types';
 import { requirePermission } from '../../middleware/authorize';
 import { trackingUrlHost } from './tracking-link-url';
 import { adminViewer } from './oversight-viewer';
-import { buildUserRankings, fetchUserDetails, foldParticipantCountsToUsers } from './ranking-people';
+import { buildUserRankings, fetchUserDetails } from './ranking-people';
+import { CONVERSATION_RANKINGS, MESSAGE_RANKINGS, PEOPLE_RANKINGS, readRanking, type RankedCount } from './ranking-pipelines';
 import {
   loadConversationNamePreviews,
   servedNamePreview,
@@ -87,7 +88,7 @@ async function fetchConvoDetails(
   return new Map(convos.map(c => [c.id, { ...c, preview: previews.get(c.id) }]));
 }
 
-function buildConvoRankings(sorted: Array<[string, number]>, convoMap: Map<string, ConvoDetails>) {
+function buildConvoRankings(sorted: readonly RankedCount[], convoMap: Map<string, ConvoDetails>) {
   return sorted.map(([convoId, count]) => {
     const convo = convoMap.get(convoId);
     return {
@@ -102,12 +103,6 @@ function buildConvoRankings(sorted: Array<[string, number]>, convoMap: Map<strin
   });
 }
 
-function sortAndLimit(map: Map<string, number>, limit: number): Array<[string, number]> {
-  return Array.from(map.entries())
-    .sort(([, a], [, b]) => b - a)
-    .slice(0, limit);
-}
-
 function dateWhere(startDate: Date | null, field = 'createdAt') {
   return startDate ? { [field]: { gte: startDate } } : {};
 }
@@ -117,403 +112,10 @@ function dateWhere(startDate: Date | null, field = 'createdAt') {
 // ═══════════════════════════════════════════════════════════════════
 
 async function rankUsers(fastify: FastifyInstance, criterion: string, startDate: Date | null, limit: number, canSeePresence: boolean) {
-  const msgDateFilter = dateWhere(startDate);
-
-  switch (criterion) {
-    case 'messages_sent':
-    case 'messages': {
-      // SANS `take` : la borne s'applique APRÈS le repli par compte.
-      const topSenders = await fastify.prisma.message.groupBy({
-        by: ['senderId'],
-        where: { ...msgDateFilter, deletedAt: null, senderId: { not: null } },
-        _count: { id: true }
-      });
-      const participantCounts = new Map<string, number>();
-      for (const s of topSenders) {
-        if (s.senderId) participantCounts.set(s.senderId, (participantCounts.get(s.senderId) || 0) + s._count.id);
-      }
-      const userCounts = await foldParticipantCountsToUsers(fastify, participantCounts);
-      const sorted = sortAndLimit(userCounts, limit);
-      const userMap = await fetchUserDetails(fastify, sorted.map(([id]) => id));
-      return buildUserRankings(sorted, userMap, canSeePresence);
-    }
-
-    case 'reactions_given':
-    case 'reactions': {
-      const topReactors = await fastify.prisma.reaction.groupBy({
-        by: ['participantId'],
-        where: { ...msgDateFilter },
-        _count: { id: true }
-      });
-      const participantCounts = new Map<string, number>();
-      for (const r of topReactors) {
-        if (r.participantId) participantCounts.set(r.participantId, (participantCounts.get(r.participantId) || 0) + r._count.id);
-      }
-      const userCounts = await foldParticipantCountsToUsers(fastify, participantCounts);
-      const sorted = sortAndLimit(userCounts, limit);
-      const userMap = await fetchUserDetails(fastify, sorted.map(([id]) => id));
-      return buildUserRankings(sorted, userMap, canSeePresence);
-    }
-
-    case 'reactions_received': {
-      const reactionsByMsg = await fastify.prisma.reaction.groupBy({
-        by: ['messageId'],
-        where: dateWhere(startDate),
-        _count: { id: true }
-      });
-      const messageIds = reactionsByMsg.map(r => r.messageId);
-      const messages = await fastify.prisma.message.findMany({
-        where: { id: { in: messageIds } },
-        select: { id: true, senderId: true }
-      });
-      const msgSenderMap = new Map(messages.map(m => [m.id, m.senderId]));
-      const senderCounts = new Map<string, number>();
-      for (const r of reactionsByMsg) {
-        const senderId = msgSenderMap.get(r.messageId);
-        if (senderId) {
-          senderCounts.set(senderId, (senderCounts.get(senderId) || 0) + r._count.id);
-        }
-      }
-      const userCounts = await foldParticipantCountsToUsers(fastify, senderCounts);
-      const sorted = sortAndLimit(userCounts, limit);
-      const userMap = await fetchUserDetails(fastify, sorted.map(([id]) => id));
-      return buildUserRankings(sorted, userMap, canSeePresence);
-    }
-
-    case 'replies_received': {
-      const replies = await fastify.prisma.message.groupBy({
-        by: ['replyToId'],
-        where: { ...msgDateFilter, replyToId: { not: null } },
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit * 5
-      });
-      const originalIds = replies.map(r => r.replyToId!).filter(Boolean);
-      const originals = await fastify.prisma.message.findMany({
-        where: { id: { in: originalIds } },
-        select: { id: true, senderId: true }
-      });
-      const origSenderMap = new Map(originals.map(m => [m.id, m.senderId]));
-      const senderCounts = new Map<string, number>();
-      for (const r of replies) {
-        const senderId = origSenderMap.get(r.replyToId!);
-        if (senderId) {
-          senderCounts.set(senderId, (senderCounts.get(senderId) || 0) + r._count.id);
-        }
-      }
-      const userCounts = await foldParticipantCountsToUsers(fastify, senderCounts);
-      const sorted = sortAndLimit(userCounts, limit);
-      const userMap = await fetchUserDetails(fastify, sorted.map(([id]) => id));
-      return buildUserRankings(sorted, userMap, canSeePresence);
-    }
-
-    // Seul compteur de cette famille qui n'a PAS à être replié : `Mention` est
-    // keyé sur `User`, pas sur `Participant` (comme `CommentMention` et
-    // `PostMention`). Le repli coûtait une requête par classement pour ne jamais
-    // rien résoudre.
-    case 'mentions_received': {
-      const topMentioned = await fastify.prisma.mention.groupBy({
-        by: ['mentionedUserId'],
-        where: dateWhere(startDate, 'mentionedAt'),
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      const userCounts = new Map<string, number>();
-      for (const m of topMentioned) {
-        if (m.mentionedUserId) userCounts.set(m.mentionedUserId, (userCounts.get(m.mentionedUserId) || 0) + m._count.id);
-      }
-      const sorted = sortAndLimit(userCounts, limit);
-      const userMap = await fetchUserDetails(fastify, sorted.map(([id]) => id));
-      return buildUserRankings(sorted, userMap, canSeePresence);
-    }
-
-    case 'mentions_sent': {
-      const mentions = await fastify.prisma.mention.findMany({
-        where: dateWhere(startDate, 'mentionedAt'),
-        select: { message: { select: { senderId: true } } }
-      });
-      const senderCounts = new Map<string, number>();
-      for (const m of mentions) {
-        const senderId = m.message?.senderId;
-        if (senderId) {
-          senderCounts.set(senderId, (senderCounts.get(senderId) || 0) + 1);
-        }
-      }
-      const userCounts = await foldParticipantCountsToUsers(fastify, senderCounts);
-      const sorted = sortAndLimit(userCounts, limit);
-      const userMap = await fetchUserDetails(fastify, sorted.map(([id]) => id));
-      return buildUserRankings(sorted, userMap, canSeePresence);
-    }
-
-    case 'conversations_joined':
-    case 'conversations': {
-      // Le groupe `userId: null` (les invités) n'est pas une personne.
-      const topConversors = await fastify.prisma.participant.groupBy({
-        by: ['userId'],
-        where: { ...dateWhere(startDate, 'joinedAt'), userId: { not: null } },
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      const userIds = topConversors.map(c => c.userId).filter(Boolean);
-      const userMap = await fetchUserDetails(fastify, userIds);
-      return buildUserRankings(
-        topConversors.map(c => [c.userId, c._count.id] as [string, number]),
-        userMap,
-        canSeePresence
-      );
-    }
-
-    case 'communities_created': {
-      const groupConvos = await fastify.prisma.conversation.findMany({
-        where: { type: { in: ['group', 'public'] }, ...dateWhere(startDate) },
-        select: { id: true }
-      });
-      const convoIds = groupConvos.map(c => c.id);
-      const adminMembers = await fastify.prisma.participant.findMany({
-        where: { conversationId: { in: convoIds }, role: 'admin' },
-        select: { userId: true, conversationId: true },
-        orderBy: { joinedAt: 'asc' }
-      });
-      const seen = new Set<string>();
-      const creatorCounts = new Map<string, number>();
-      for (const m of adminMembers) {
-        if (!seen.has(m.conversationId)) {
-          seen.add(m.conversationId);
-          creatorCounts.set(m.userId, (creatorCounts.get(m.userId) || 0) + 1);
-        }
-      }
-      const sorted = sortAndLimit(creatorCounts, limit);
-      const userMap = await fetchUserDetails(fastify, sorted.map(([id]) => id));
-      return buildUserRankings(sorted, userMap, canSeePresence);
-    }
-
-    case 'share_links_created': {
-      const topCreators = await fastify.prisma.conversationShareLink.groupBy({
-        by: ['createdBy'],
-        where: dateWhere(startDate),
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      const userIds = topCreators.map(c => c.createdBy).filter(Boolean);
-      const userMap = await fetchUserDetails(fastify, userIds);
-      return buildUserRankings(
-        topCreators.map(c => [c.createdBy, c._count.id] as [string, number]),
-        userMap,
-        canSeePresence
-      );
-    }
-
-    case 'files_shared': {
-      const topSenders = await fastify.prisma.message.groupBy({
-        by: ['senderId'],
-        where: {
-          ...msgDateFilter,
-          deletedAt: null,
-          senderId: { not: null },
-          messageType: { in: ['image', 'file', 'video', 'audio'] }
-        },
-        _count: { id: true }
-      });
-      const participantCounts = new Map<string, number>();
-      for (const s of topSenders) {
-        if (s.senderId) participantCounts.set(s.senderId, (participantCounts.get(s.senderId) || 0) + s._count.id);
-      }
-      const userCounts = await foldParticipantCountsToUsers(fastify, participantCounts);
-      const sorted = sortAndLimit(userCounts, limit);
-      const userMap = await fetchUserDetails(fastify, sorted.map(([id]) => id));
-      return buildUserRankings(sorted, userMap, canSeePresence);
-    }
-
-    case 'reports_sent': {
-      const topReporters = await fastify.prisma.report.groupBy({
-        by: ['reporterId'],
-        where: { ...dateWhere(startDate), reporterId: { not: null } },
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      const userIds = topReporters.map(r => r.reporterId!).filter(Boolean);
-      const userMap = await fetchUserDetails(fastify, userIds);
-      return buildUserRankings(
-        topReporters.map(r => [r.reporterId!, r._count.id] as [string, number]),
-        userMap,
-        canSeePresence
-      );
-    }
-
-    case 'reports_received': {
-      const topReported = await fastify.prisma.report.groupBy({
-        by: ['reportedEntityId'],
-        where: { ...dateWhere(startDate), reportedType: 'user' },
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      const userIds = topReported.map(r => r.reportedEntityId).filter(Boolean);
-      const userMap = await fetchUserDetails(fastify, userIds);
-      return buildUserRankings(
-        topReported.map(r => [r.reportedEntityId, r._count.id] as [string, number]),
-        userMap,
-        canSeePresence
-      );
-    }
-
-    case 'friend_requests_sent': {
-      const topSenders = await fastify.prisma.friendRequest.groupBy({
-        by: ['senderId'],
-        where: dateWhere(startDate),
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      const userIds = topSenders.map(s => s.senderId).filter(Boolean);
-      const userMap = await fetchUserDetails(fastify, userIds);
-      return buildUserRankings(
-        topSenders.map(s => [s.senderId, s._count.id] as [string, number]),
-        userMap,
-        canSeePresence
-      );
-    }
-
-    case 'friend_requests_received': {
-      const topReceivers = await fastify.prisma.friendRequest.groupBy({
-        by: ['receiverId'],
-        where: dateWhere(startDate),
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      const userIds = topReceivers.map(r => r.receiverId).filter(Boolean);
-      const userMap = await fetchUserDetails(fastify, userIds);
-      return buildUserRankings(
-        topReceivers.map(r => [r.receiverId, r._count.id] as [string, number]),
-        userMap,
-        canSeePresence
-      );
-    }
-
-    case 'calls_initiated': {
-      const topInitiators = await fastify.prisma.callSession.groupBy({
-        by: ['initiatorId'],
-        where: dateWhere(startDate, 'startedAt'),
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      const userIds = topInitiators.map(c => c.initiatorId).filter(Boolean);
-      const userMap = await fetchUserDetails(fastify, userIds);
-      return buildUserRankings(
-        topInitiators.map(c => [c.initiatorId, c._count.id] as [string, number]),
-        userMap,
-        canSeePresence
-      );
-    }
-
-    case 'call_participations': {
-      const topCallParticipants = await fastify.prisma.callParticipant.groupBy({
-        by: ['participantId'],
-        where: dateWhere(startDate, 'joinedAt'),
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      const participantCounts = new Map<string, number>();
-      for (const p of topCallParticipants) {
-        if (p.participantId) participantCounts.set(p.participantId, (participantCounts.get(p.participantId) || 0) + p._count.id);
-      }
-      const userCounts = await foldParticipantCountsToUsers(fastify, participantCounts);
-      const sorted = sortAndLimit(userCounts, limit);
-      const userMap = await fetchUserDetails(fastify, sorted.map(([id]) => id));
-      return buildUserRankings(sorted, userMap, canSeePresence);
-    }
-
-    case 'most_referrals_via_affiliate': {
-      const relations = await fastify.prisma.affiliateRelation.groupBy({
-        by: ['affiliateUserId'],
-        where: dateWhere(startDate),
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      const userIds = relations.map(r => r.affiliateUserId).filter(Boolean);
-      const userMap = await fetchUserDetails(fastify, userIds);
-      return buildUserRankings(
-        relations.map(r => [r.affiliateUserId, r._count.id] as [string, number]),
-        userMap,
-        canSeePresence
-      );
-    }
-
-    case 'most_referrals_via_sharelinks': {
-      const links = await fastify.prisma.conversationShareLink.findMany({
-        where: { ...dateWhere(startDate), currentUses: { gt: 0 } },
-        select: { createdBy: true, currentUses: true }
-      });
-      const userCounts = new Map<string, number>();
-      for (const link of links) {
-        if (link.createdBy) {
-          userCounts.set(link.createdBy, (userCounts.get(link.createdBy) || 0) + link.currentUses);
-        }
-      }
-      const sorted = sortAndLimit(userCounts, limit);
-      const userMap = await fetchUserDetails(fastify, sorted.map(([id]) => id));
-      return buildUserRankings(sorted, userMap, canSeePresence);
-    }
-
-    case 'most_contacts': {
-      const accepted = await fastify.prisma.friendRequest.findMany({
-        where: { status: 'accepted' },
-        select: { senderId: true, receiverId: true }
-      });
-      const contactCounts = new Map<string, number>();
-      for (const fr of accepted) {
-        contactCounts.set(fr.senderId, (contactCounts.get(fr.senderId) || 0) + 1);
-        contactCounts.set(fr.receiverId, (contactCounts.get(fr.receiverId) || 0) + 1);
-      }
-      const sorted = sortAndLimit(contactCounts, limit);
-      const userMap = await fetchUserDetails(fastify, sorted.map(([id]) => id));
-      return buildUserRankings(sorted, userMap, canSeePresence);
-    }
-
-    case 'most_tracking_links_created': {
-      const topCreators = await fastify.prisma.trackingLink.groupBy({
-        by: ['createdBy'],
-        where: { ...dateWhere(startDate), createdBy: { not: null } },
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      const userIds = topCreators.map(c => c.createdBy!).filter(Boolean);
-      const userMap = await fetchUserDetails(fastify, userIds);
-      return buildUserRankings(
-        topCreators.map(c => [c.createdBy!, c._count.id] as [string, number]),
-        userMap,
-        canSeePresence
-      );
-    }
-
-    case 'most_tracking_link_clicks': {
-      const links = await fastify.prisma.trackingLink.findMany({
-        where: { ...dateWhere(startDate), createdBy: { not: null }, totalClicks: { gt: 0 } },
-        select: { createdBy: true, totalClicks: true }
-      });
-      const userCounts = new Map<string, number>();
-      for (const link of links) {
-        if (link.createdBy) {
-          userCounts.set(link.createdBy, (userCounts.get(link.createdBy) || 0) + link.totalClicks);
-        }
-      }
-      const sorted = sortAndLimit(userCounts, limit);
-      const userMap = await fetchUserDetails(fastify, sorted.map(([id]) => id));
-      return buildUserRankings(sorted, userMap, canSeePresence);
-    }
-
-    default:
-      return [];
-  }
+  const ranking = PEOPLE_RANKINGS[criterion];
+  if (!ranking) return [];
+  const top = await readRanking(fastify.prisma, ranking, startDate, limit);
+  return buildUserRankings(top, await fetchUserDetails(fastify, top.map(([id]) => id)), canSeePresence);
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -527,94 +129,13 @@ async function rankConversations(
   limit: number,
   canSeeMembers: boolean
 ) {
+  const ranking = CONVERSATION_RANKINGS[criterion];
+  if (ranking) {
+    const top = await readRanking(fastify.prisma, ranking, startDate, limit);
+    return buildConvoRankings(top, await fetchConvoDetails(fastify, top.map(([id]) => id), canSeeMembers));
+  }
+
   switch (criterion) {
-    case 'message_count':
-    case 'messages': {
-      const topConvos = await fastify.prisma.message.groupBy({
-        by: ['conversationId'],
-        where: { ...dateWhere(startDate), deletedAt: null },
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      const convoIds = topConvos.map(c => c.conversationId);
-      const convoMap = await fetchConvoDetails(fastify, convoIds, canSeeMembers);
-      return buildConvoRankings(
-        topConvos.map(c => [c.conversationId, c._count.id] as [string, number]),
-        convoMap
-      );
-    }
-
-    case 'member_count':
-    case 'members': {
-      const topConvos = await fastify.prisma.participant.groupBy({
-        by: ['conversationId'],
-        where: { isActive: true },
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      const convoIds = topConvos.map(c => c.conversationId);
-      const convoMap = await fetchConvoDetails(fastify, convoIds, canSeeMembers);
-      return buildConvoRankings(
-        topConvos.map(c => [c.conversationId, c._count.id] as [string, number]),
-        convoMap
-      );
-    }
-
-    case 'reaction_count': {
-      const reactions = await fastify.prisma.reaction.findMany({
-        where: dateWhere(startDate),
-        select: { message: { select: { conversationId: true } } }
-      });
-      const convoCounts = new Map<string, number>();
-      for (const r of reactions) {
-        const cId = r.message?.conversationId;
-        if (cId) {
-          convoCounts.set(cId, (convoCounts.get(cId) || 0) + 1);
-        }
-      }
-      const sorted = sortAndLimit(convoCounts, limit);
-      const convoMap = await fetchConvoDetails(fastify, sorted.map(([id]) => id), canSeeMembers);
-      return buildConvoRankings(sorted, convoMap);
-    }
-
-    case 'files_shared': {
-      const topConvos = await fastify.prisma.message.groupBy({
-        by: ['conversationId'],
-        where: {
-          ...dateWhere(startDate),
-          deletedAt: null,
-          messageType: { in: ['image', 'file', 'video', 'audio'] }
-        },
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      const convoIds = topConvos.map(c => c.conversationId);
-      const convoMap = await fetchConvoDetails(fastify, convoIds, canSeeMembers);
-      return buildConvoRankings(
-        topConvos.map(c => [c.conversationId, c._count.id] as [string, number]),
-        convoMap
-      );
-    }
-
-    case 'call_count': {
-      const topConvos = await fastify.prisma.callSession.groupBy({
-        by: ['conversationId'],
-        where: dateWhere(startDate, 'startedAt'),
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      const convoIds = topConvos.map(c => c.conversationId);
-      const convoMap = await fetchConvoDetails(fastify, convoIds, canSeeMembers);
-      return buildConvoRankings(
-        topConvos.map(c => [c.conversationId, c._count.id] as [string, number]),
-        convoMap
-      );
-    }
-
     case 'recent_activity': {
       // #19835 — ce classement PASSE au RANG (max(`lastMessageAt`,
       // `lastActivityAt`), #9026), là où ses trois voisins d'administration
@@ -669,12 +190,8 @@ async function rankMessages(
   limit: number,
   canSeeMembers: boolean
 ) {
-  const dateFilter = dateWhere(startDate);
-
-  async function fetchAndBuildMessageRankings(
-    entries: Array<{ messageId: string; count: number }>
-  ) {
-    const messageIds = entries.map(e => e.messageId);
+  async function fetchAndBuildMessageRankings(entries: readonly RankedCount[]) {
+    const messageIds = entries.map(([messageId]) => messageId);
     // Un classement platefome-entière ne connaît aucune conversation d'avance
     // (#6516) : la portée se DÉCOUVRE depuis les mêmes ids, jamais `sender`.
     const messages = await withOrphanedSenderRepair(
@@ -706,66 +223,23 @@ async function rankMessages(
       messages.flatMap(m => (m.conversation ? [m.conversation] : [])),
       { allowed: canSeeMembers }
     );
-    return entries.map(e => {
-      const msg = msgMap.get(e.messageId);
+    return entries.map(([messageId, count]) => {
+      const msg = msgMap.get(messageId);
       return {
-        id: e.messageId,
+        id: messageId,
         messageType: msg?.messageType,
         createdAt: msg?.createdAt?.toISOString(),
         sender: msg?.sender ? { ...msg.sender, username: msg.sender.user?.username } : undefined,
         conversation: msg?.conversation
           ? { ...msg.conversation, ...servedNamePreview(previews.get(msg.conversation.id)) }
           : msg?.conversation,
-        count: e.count
+        count
       };
     });
   }
 
-  switch (criterion) {
-    case 'most_reactions':
-    case 'reactions': {
-      const topMessages = await fastify.prisma.reaction.groupBy({
-        by: ['messageId'],
-        where: dateFilter,
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      return fetchAndBuildMessageRankings(
-        topMessages.map(m => ({ messageId: m.messageId, count: m._count.id }))
-      );
-    }
-
-    case 'most_replies':
-    case 'replies': {
-      const topMessages = await fastify.prisma.message.groupBy({
-        by: ['replyToId'],
-        where: { ...dateFilter, replyToId: { not: null } },
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      return fetchAndBuildMessageRankings(
-        topMessages.map(m => ({ messageId: m.replyToId!, count: m._count.id }))
-      );
-    }
-
-    case 'most_mentions': {
-      const topMessages = await fastify.prisma.mention.groupBy({
-        by: ['messageId'],
-        where: dateWhere(startDate, 'mentionedAt'),
-        _count: { id: true },
-        orderBy: { _count: { id: 'desc' } },
-        take: limit
-      });
-      return fetchAndBuildMessageRankings(
-        topMessages.map(m => ({ messageId: m.messageId, count: m._count.id }))
-      );
-    }
-
-    default:
-      return [];
-  }
+  const ranking = MESSAGE_RANKINGS[criterion];
+  return ranking ? fetchAndBuildMessageRankings(await readRanking(fastify.prisma, ranking, startDate, limit)) : [];
 }
 
 // ═══════════════════════════════════════════════════════════════════

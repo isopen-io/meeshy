@@ -83,14 +83,18 @@ const CHOICES: readonly { readonly kind: CallRecordingKind; readonly label: 'cal
  * aussitôt la demande d'accord et referme l'option, il n'y a rien à confirmer.
  * Dans une conversation chiffrée de bout en bout (ou dont le régime n'est pas
  * connu), l'enregistrement serait lisible par le serveur : les puces sont
- * absentes et la phrase dit pourquoi (#12963).
+ * absentes et la phrase dit pourquoi (#12963). Cette phrase est la seule
+ * `callRecording.sealed` du catalogue d'enregistrement : l'écran la charge
+ * avec le panneau, par le relais, et la remet ici — ce chunk n'importe pas
+ * le catalogue d'enregistrement, dont la liste de préchargement de
+ * l'écran paierait chaque entrée.
  */
-export function CallRecordChoice({ request = (kind) => void callRecording.request(kind), videoAvailable = canRecordVideo(), allowed = callRecording.allowed(), ...base }: PanelBase & { readonly allowed?: boolean; readonly request?: (kind: CallRecordingKind) => void; readonly videoAvailable?: boolean }) {
+export function CallRecordChoice({ sealed, request = (kind) => void callRecording.request(kind), videoAvailable = canRecordVideo(), allowed = callRecording.allowed(), ...base }: PanelBase & { readonly allowed?: boolean; readonly request?: (kind: CallRecordingKind) => void; readonly videoAvailable?: boolean; readonly sealed: (language: InterfaceLanguage) => string }) {
   const title = t(base.language, 'callControls.record.title');
   return (
     <CallPanelFrame id={base.id} title={title} closeLabel={t(base.language, 'callControls.close')} closeGlyph={base.closeGlyph} onClose={base.onClose} Button={base.Button} back={base.back} data={{ 'data-call-record-choice': '' }}>
       <p className="px-3 text-center text-mini" style={{ color: 'var(--color-on-media-3)' }} data-call-record-consent="">
-        {t(base.language, allowed ? 'callControls.record.consent' : 'callControls.record.sealed')}
+        {allowed ? t(base.language, 'callControls.record.consent') : sealed(base.language)}
       </p>
       {allowed ? (
         <div role="toolbar" aria-label={title} aria-orientation="horizontal" onKeyDown={onRowKeyDown} className="flex justify-center gap-2 px-1.5 pb-0.5">

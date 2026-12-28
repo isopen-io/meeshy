@@ -10,7 +10,7 @@ import { HeldSwap } from '@/lib/calls/use-pill-motion';
  * **LA PLAQUE DE NOM D'UNE VIGNETTE D'APPEL** (P11.6, #17982 ; miroir de `CallTileNameplate` d'iOS) — UN composant
  * pour la vignette d'un groupe, ma vignette du duo et ma vignette pendant la sonnerie : une capsule du verre du kit
  * (`MeeshyGlass`, l'atome adaptatif, comme l'étiquette de l'appel réduit, P18.5) en bas,
- * côté début, DANS le liseré, le nom en encre du média, et le micro coupé devant lui, qui arrive et repart en fondu
+ * côté début, DANS la vignette, le nom en encre du média, et le micro coupé devant lui, qui arrive et repart en fondu
  * (loi 17). La grille, la vignette du coin (`call-duo-corner.tsx`) et la sonnerie l'importent, trois chunks chargés à
  * part : elle forme le sien, et aucun d'eux n'importe l'écran d'appel.
  *
@@ -18,7 +18,7 @@ import { HeldSwap } from '@/lib/calls/use-pill-motion';
  * ne s'écrit pas à côté du nom : elle se dit par l'icône de reconnexion, dont elle est le nom accessible.
  *
  * `scale` : rangée par une échelle (G1.11), une vignette contre-met sa plaque à l'échelle — elle garde sa taille de
- * petite vignette, comme le liseré.
+ * petite vignette, comme ses coins.
  */
 export type CallTileNameplateProps = {
   readonly name: string;

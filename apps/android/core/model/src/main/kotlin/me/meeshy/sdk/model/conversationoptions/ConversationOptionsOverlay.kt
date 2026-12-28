@@ -5,6 +5,19 @@ import me.meeshy.sdk.model.ApiConversationPreferences
 /** Ce que la confirmation d'archive annonce : le geste que le toucher fera. */
 enum class ArchiveGesture { ARCHIVE, UNARCHIVE }
 
+/** Ce que cette conversation montre par défaut ; un choix absent suit le compte, un choix illisible rend l'original. */
+enum class ConversationTranslationChoice(val wire: String) {
+    INHERIT("inherit"),
+    TRANSLATED("translated"),
+    ORIGINAL("original"),
+    ;
+
+    companion object {
+        fun of(served: String?): ConversationTranslationChoice =
+            if (served == null) INHERIT else entries.firstOrNull { it.wire == served } ?: ORIGINAL
+    }
+}
+
 /**
  * Les préférences personnelles qu'affichent les Options d'une conversation (iOS
  * `APIConversationPreferences` lu par `ConversationPreferencesTab`). Un nom ou une réaction
@@ -14,6 +27,7 @@ data class ConversationOptionsValues(
     val isPinned: Boolean = false,
     val isMuted: Boolean = false,
     val mentionsOnly: Boolean = false,
+    val translation: ConversationTranslationChoice = ConversationTranslationChoice.INHERIT,
     val isArchived: Boolean = false,
     val customName: String? = null,
     val reaction: String? = null,
@@ -32,6 +46,7 @@ data class ConversationOptionsValues(
                 isPinned = prefs.isPinned,
                 isMuted = prefs.isMuted,
                 mentionsOnly = prefs.mentionsOnly,
+                translation = ConversationTranslationChoice.of(prefs.translationDisplay),
                 isArchived = prefs.isArchived,
                 customName = prefs.customName?.takeIf { it.isNotBlank() },
                 reaction = prefs.reaction?.takeIf { it.isNotBlank() },
@@ -56,6 +71,10 @@ sealed interface ConversationOptionsEdit {
 
     data class MentionsOnly(val value: Boolean) : ConversationOptionsEdit {
         override fun applyTo(values: ConversationOptionsValues) = values.copy(mentionsOnly = value)
+    }
+
+    data class Translation(val choice: ConversationTranslationChoice) : ConversationOptionsEdit {
+        override fun applyTo(values: ConversationOptionsValues) = values.copy(translation = choice)
     }
 
     data class Archived(val value: Boolean) : ConversationOptionsEdit {

@@ -166,12 +166,17 @@ internal class MessageMutationWriter(
      * translation of the old text — the retranslation arrives over the socket),
      * and an `EDIT_MESSAGE` mutation joins the conversation's FIFO lane.
      */
-    suspend fun editOptimistic(messageId: String, content: String): Boolean {
+    suspend fun editOptimistic(messageId: String, content: String, originalLanguage: String? = null): Boolean {
         val ticket = updater.ticket()
         var previousContent: String? = null
         val updated = updater.update(messageId, requireSynced = true) { message ->
             previousContent = message.content
-            message.copy(content = content, isEdited = true, translations = emptyList())
+            message.copy(
+                content = content,
+                originalLanguage = originalLanguage ?: message.originalLanguage,
+                isEdited = true,
+                translations = emptyList(),
+            )
         } ?: return false
         revisions?.record(messageId, previousContent, content, ticket)
         outboxRepository.enqueue(
@@ -179,7 +184,7 @@ internal class MessageMutationWriter(
                 kind = OutboxKind.EDIT_MESSAGE,
                 lane = OutboxLanes.forMessage(updated.conversationId),
                 targetId = messageId,
-                payload = MeeshyApi.json.encodeToString(EditMessageRequest(content)),
+                payload = MeeshyApi.json.encodeToString(EditMessageRequest(content, originalLanguage)),
             ),
         )
         return true

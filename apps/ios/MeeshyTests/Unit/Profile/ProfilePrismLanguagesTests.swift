@@ -108,15 +108,19 @@ final class ProfilePrismLanguagesTests: XCTestCase {
         XCTAssertFalse(chipLine.contains("Button("), "aucune rangée pressable au repos")
     }
 
-    func test_editingSection_isTheReorderListOfTheKit_withItsRanks_andTheAutoTranslateToggleBelow() throws {
+    /// #26315 — « Traduire automatiquement » a quitté le profil : il écrivait `autoTranslateEnabled`, que plus rien ne
+    /// relit. Le réglage vit dans les Réglages (le compte) et dans les préférences de chaque conversation.
+    func test_editingSection_isTheReorderListOfTheKit_withItsRanks_andNoAutoTranslateToggle() throws {
         let source = try code("Meeshy/Features/Profile/Views/ProfilePrismLanguagesSection.swift")
         XCTAssertTrue(source.contains("MeeshyReorderList("), "la liste est K52")
         XCTAssertTrue(source.contains("rank: .ordinal"), "rangs numérotés")
         XCTAssertTrue(source.contains("MeeshySectionHeader("), "l'en-tête est K44")
         XCTAssertFalse(source.contains("ProfileSectionHeader("), "aucun en-tête redessiné sur place (loi 12)")
-        let list = try XCTUnwrap(source.range(of: "reorderList\n"))
-        let toggle = try XCTUnwrap(source.range(of: "MeeshyToggleRow("))
-        XCTAssertLessThan(list.lowerBound, toggle.lowerBound, "« Traduire automatiquement » reste sous la liste")
+        XCTAssertNotNil(source.range(of: "reorderList\n"), "la liste est posée dans la section")
+        XCTAssertFalse(source.contains("MeeshyToggleRow("), "aucun interrupteur sous la liste")
+        XCTAssertFalse(source.localizedCaseInsensitiveContains("autoTranslate"), "le profil ne règle plus la traduction automatique")
+        let settings = try code("Meeshy/Features/Settings/Views/SettingsAutoTranslationRow.swift")
+        XCTAssertTrue(settings.contains("translationDisplay"), "le réglage du compte écrit l'affichage des traductions")
     }
 
     func test_vitrine_atRest_hasNoIdentityFormCard_andReadsIdentityBeforeCircles() throws {

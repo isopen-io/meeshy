@@ -195,7 +195,7 @@ final class ProfileCircleViewModelTests: XCTestCase {
     func test_aServedPendingRequest_isShownAsWaiting() async {
         let rig = makeRig()
         rig.relations.linksResult = .success([link("a", .friend, eligibleFor: .close)])
-        rig.friends.sentRequestsResult = .success(
+        rig.friends.allFriendRequestsResult = .success(
             OffsetPaginatedAPIResponse(success: true, data: [sentRequest(to: "a", level: "CLOSE")], pagination: nil, error: nil)
         )
 
@@ -553,6 +553,7 @@ final class ProfileCircleViewModelTests: XCTestCase {
         let sut = rig.sut
         let relations = rig.relations
         relations.linkHook = {
+            while await sut.shownLevel == nil { await Task.yield() }
             relations.linkResult = .success(RelationLink(userId: "a", effectiveLevel: .friend, grantedByMe: .friend))
             _ = await sut.lower()
         }
@@ -644,7 +645,7 @@ final class ProfileCircleViewModelTests: XCTestCase {
     func test_lower_clearsAPendingRequestAboveTheNewLevel() async {
         let rig = makeRig()
         rig.relations.linksResult = .success([link("a", .friend, eligibleFor: .close)])
-        rig.friends.sentRequestsResult = .success(
+        rig.friends.allFriendRequestsResult = .success(
             OffsetPaginatedAPIResponse(success: true, data: [sentRequest(to: "a", level: "CLOSE")], pagination: nil, error: nil)
         )
         await rig.sut.load()
@@ -893,7 +894,7 @@ extension ProfileCircleViewModelTests {
     private func loadedRig(common: RelationLevel, proposed: String) async -> Rig {
         let rig = makeRig()
         rig.relations.linksResult = .success([link("a", common)])
-        rig.friends.receivedRequestsResult = page([proposal(from: "a", level: proposed)])
+        rig.friends.allFriendRequestsResult = page([proposal(from: "a", level: proposed)])
         await rig.sut.load()
         return rig
     }
@@ -901,7 +902,7 @@ extension ProfileCircleViewModelTests {
     func test_receivedProposal_aPendingRaiseFromThisPerson_isShownWithWhatItWouldOpen() async {
         let rig = makeRig()
         rig.relations.linksResult = .success([link("a", .friend)])
-        rig.friends.receivedRequestsResult = page([
+        rig.friends.allFriendRequestsResult = page([
             proposal(from: "b", level: "BLOOD", id: "rb"),
             proposal(from: "a", level: "CLOSE")
         ])
@@ -914,10 +915,29 @@ extension ProfileCircleViewModelTests {
         XCTAssertEqual(shown?.opens, OurCircleSummary.addedBy(.close), "ce que Proche ajoute à Ami, rien d'autre")
     }
 
+    /// La fiche lit ses demandes en UNE lecture, dans les deux sens (#26653).
+    func test_load_readsTheRequestsBetweenUsOnce_andShowsBothDirections() async {
+        let rig = makeRig()
+        rig.relations.linksResult = .success([link("a", .acquaintance)])
+        rig.friends.allFriendRequestsResult = page([
+            sentRequest(to: "a", level: "FRIEND"),
+            proposal(from: "a", level: "CLOSE")
+        ])
+
+        await rig.sut.load()
+
+        XCTAssertEqual(rig.friends.allFriendRequestsCallCount, 1)
+        XCTAssertEqual(rig.friends.lastAllFriendRequestsStatus, "pending")
+        XCTAssertEqual(rig.friends.receivedRequestsCallCount + rig.friends.sentRequestsCallCount, 0)
+        XCTAssertEqual(rig.relations.linkCallCount, 1)
+        XCTAssertEqual(rig.sut.pendingLevel, .friend)
+        XCTAssertEqual(rig.sut.receivedProposal?.level, .close)
+    }
+
     func test_receivedProposal_atOrBelowTheCommonCircle_orNoLongerPending_isNotShown() async {
         let rig = makeRig()
         rig.relations.linksResult = .success([link("a", .close)])
-        rig.friends.receivedRequestsResult = page([
+        rig.friends.allFriendRequestsResult = page([
             proposal(from: "a", level: "FRIEND", id: "low"),
             proposal(from: "a", level: "BLOOD", id: "done", status: "accepted")
         ])
@@ -930,7 +950,7 @@ extension ProfileCircleViewModelTests {
     func test_receivedProposal_withoutAServedLink_isLeftToTheConnectionRequestCard() async {
         let rig = makeRig()
         rig.relations.linksResult = .success([])
-        rig.friends.receivedRequestsResult = page([proposal(from: "a", level: nil)])
+        rig.friends.allFriendRequestsResult = page([proposal(from: "a", level: nil)])
 
         await rig.sut.load()
 
@@ -940,7 +960,7 @@ extension ProfileCircleViewModelTests {
     func test_receivedProposal_isPaintedFromTheCache_whenTheNetworkFails() async {
         let rig = makeRig(cached: [proposal(from: "a", level: "CLOSE")])
         rig.relations.linksResult = .success([link("a", .friend)])
-        rig.friends.receivedRequestsResult = .failure(NSError(domain: "test", code: 1))
+        rig.friends.allFriendRequestsResult = .failure(NSError(domain: "test", code: 1))
 
         await rig.sut.load()
 
@@ -950,7 +970,7 @@ extension ProfileCircleViewModelTests {
     func test_receivedProposal_aRevalidationWithoutIt_withdrawsTheCachedCard() async {
         let rig = makeRig(cached: [proposal(from: "a", level: "CLOSE")])
         rig.relations.linksResult = .success([link("a", .friend)])
-        rig.friends.receivedRequestsResult = page([])
+        rig.friends.allFriendRequestsResult = page([])
 
         await rig.sut.load()
 

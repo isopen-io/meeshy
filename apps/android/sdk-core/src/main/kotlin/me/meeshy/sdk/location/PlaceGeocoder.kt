@@ -20,13 +20,16 @@ import me.meeshy.sdk.model.location.LocationSearchResult
 import me.meeshy.sdk.model.location.PlaceAddress
 import me.meeshy.sdk.model.composer.NearbyAddress
 import me.meeshy.sdk.model.relation.UnifiedMapGeocodedAddress
+import java.io.IOException
 import javax.inject.Inject
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /** Géocodage direct et inverse d'un lieu — l'adresse d'un point, les lieux qui répondent à une requête. */
 interface PlaceGeocoder {
     suspend fun reverse(point: GeoPoint): GeocodedAddress?
 
+    /** Les lieux trouvés, aucun si rien ne répond ; une panne (hors connexion, service absent) lève une [IOException], jamais « rien ». */
     suspend fun search(query: String, near: GeoPoint?, limit: Int): List<LocationSearchResult>
 
     /** Les adresses que l'appareil connaît autour de [point], la plus proche d'abord (#13846) ; aucune par défaut. */
@@ -96,23 +99,22 @@ class AndroidPlaceGeocoder @Inject constructor(
 
     @Suppress("DEPRECATION")
     private suspend fun fromName(query: String, near: GeoPoint?, max: Int): List<Address> {
-        val geocoder = geocoder() ?: return emptyList()
+        val geocoder = geocoder() ?: throw IOException("Geocoder absent")
         val box = near?.let { SearchBox.around(it) }
         return if (Build.VERSION.SDK_INT >= 33) {
             suspendCancellableCoroutine { cont ->
                 val listener = object : Geocoder.GeocodeListener {
                     override fun onGeocode(addresses: MutableList<Address>) { if (cont.isActive) cont.resume(addresses) }
-                    override fun onError(errorMessage: String?) { if (cont.isActive) cont.resume(emptyList()) }
+                    override fun onError(errorMessage: String?) { if (cont.isActive) cont.resumeWithException(IOException(errorMessage)) }
                 }
                 if (box != null) geocoder.getFromLocationName(query, max, box.south, box.west, box.north, box.east, listener)
                 else geocoder.getFromLocationName(query, max, listener)
             }
         } else {
             withContext(io) {
-                runCatching {
-                    if (box != null) geocoder.getFromLocationName(query, max, box.south, box.west, box.north, box.east)
-                    else geocoder.getFromLocationName(query, max)
-                }.getOrNull().orEmpty()
+                val found = if (box != null) geocoder.getFromLocationName(query, max, box.south, box.west, box.north, box.east)
+                else geocoder.getFromLocationName(query, max)
+                found.orEmpty()
             }
         }
     }

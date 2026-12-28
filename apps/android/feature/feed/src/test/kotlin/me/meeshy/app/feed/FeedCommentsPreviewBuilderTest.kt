@@ -8,10 +8,16 @@ import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.StickerRenderSource
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 /** #14314 — sous chaque carte du fil, les trois commentaires les plus aimés, dans la langue du lecteur (iOS `topComments`). */
 class FeedCommentsPreviewBuilderTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
+
     private val reader = MeeshyUser(id = "me", username = "moi", systemLanguage = "fr")
 
     private fun comment(id: String, likes: Int = 0, text: String = "texte $id", parentId: String? = null, effects: Int? = null, french: String? = null) =

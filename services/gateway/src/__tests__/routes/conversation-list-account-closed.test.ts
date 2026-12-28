@@ -13,6 +13,7 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { rowsReadOf, servingRowRelations } from '../helpers/row-relations-double';
 
 const USER_ID = '507f1f77bcf86cd799439001';
 const CONV_ID = '507f1f77bcf86cd799439101';
@@ -133,7 +134,7 @@ async function buildApp(prisma: PrismaClient): Promise<FastifyInstance> {
     (request as unknown as Record<string, unknown>).authContext = MEMBER;
   };
   const { registerCoreRoutes } = await import('../../routes/conversations/core');
-  registerCoreRoutes(app, prisma, optionalAuth, optionalAuth);
+  registerCoreRoutes(app, servingRowRelations(prisma), optionalAuth, optionalAuth);
   await app.ready();
   return app;
 }
@@ -231,11 +232,10 @@ describe('#15717 — GET /conversations sert accountClosed', () => {
 
   it('charge user.isActive sans ajouter aucune lecture', async () => {
     const { prisma } = await served();
-    const query = prisma.conversation.findMany.mock.calls[0][0] as {
-      select: { participants: { select: { user: { select: Record<string, unknown> } } } };
-    };
-    expect(query.select.participants.select.user.select.isActive).toBe(true);
+    const members = rowsReadOf(prisma, 'participant') as { select: { user: { select: Record<string, unknown> } } };
+    expect(members.select.user.select.isActive).toBe(true);
     expect(prisma.conversation.findMany).toHaveBeenCalledTimes(2);
-    expect(prisma.participant.findMany.mock.calls.length).toBeLessThanOrEqual(1);
+    // Les participations du lecteur (son périmètre), puis son rang quand la page ne le montre pas.
+    expect(prisma.participant.findMany.mock.calls.length).toBeLessThanOrEqual(2);
   });
 });

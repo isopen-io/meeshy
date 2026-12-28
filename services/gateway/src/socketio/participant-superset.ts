@@ -10,7 +10,7 @@ import {
 
 const logger = enhancedLogger.child({ module: 'ParticipantSuperset' });
 
-export type ParticipantSuperset = Array<PreviewPrismParticipant & { joinedAt: Date }>;
+export type ParticipantSuperset = Array<PreviewPrismParticipant & { joinedAt: Date; historyVisibleFrom: Date | null }>;
 
 /**
  * LA REQUÊTE DE PARTICIPANTS QUE LES DEUX PRODUCTEURS DE `message:new`
@@ -20,7 +20,8 @@ export type ParticipantSuperset = Array<PreviewPrismParticipant & { joinedAt: Da
  * Le `select` est un SUPERSET qui satisfait les trois : `user` porte les
  * préférences de langue (le Prisme de la ligne de liste, résolu par
  * destinataire) et `joinedAt` est requis par l'enfilage hors ligne et par le
- * recompte des non-lus.
+ * recompte des non-lus. `historyVisibleFrom` l'accompagne : à eux deux ils disent, sans lecture de plus, que personne
+ * n'est arrivé après le message qu'une réponse cite (#26215).
  *
  * **Elle rend `undefined` — jamais `[]` — quand elle tombe.** Les deux formes
  * se lisent pareil au site d'appel et ne disent pas la même chose : `[]`
@@ -31,14 +32,8 @@ export type ParticipantSuperset = Array<PreviewPrismParticipant & { joinedAt: Da
  * message pour tous les absents — pendant que le journal n'annoncerait que
  * deux pertes cosmétiques.
  *
- * **Un seul site depuis le 2026-09-05.** Les deux transports en portaient une
- * copie chacun — `MessageHandler.broadcastNewMessage` (socket) et
- * `MeeshySocketIOManager._broadcastNewMessage` (REST/ZMQ) —, avec deux
- * doc-comments qui se CITAIENT l'un l'autre (« parité avec le chemin
- * REST/ZMQ … qui charge le même superset pour la même raison ») sans jamais
- * partager la ligne. Une jumelle documentée reste une jumelle : la prochaine
- * évolution du `select` n'aurait fait rougir aucun témoin en n'en touchant
- * qu'une.
+ * **Un seul appelant depuis #26576** : le diffuseur commun aux deux chemins
+ * d'envoi, `newMessage/broadcastNewMessage.ts`.
  *
  * **Et la lecture est BORNÉE depuis #20051**, par le site unique de la borne
  * (`scanLiveParticipants`). Ce qui compte ici n'est pas la borne mais ce
@@ -61,10 +56,10 @@ export async function fetchParticipantSuperset(
   options?: Pick<ParticipantScanOptions, 'cap'> & { readonly without?: ReadonlySet<string> }
 ): Promise<ParticipantSuperset | undefined> {
   let failed: unknown;
-  const scan = await scanLiveParticipants<PreviewPrismParticipant & { joinedAt: Date }>(
+  const scan = await scanLiveParticipants<ParticipantSuperset[number]>(
     prisma,
     conversationId,
-    { ...PREVIEW_PRISM_PARTICIPANT_SELECT, joinedAt: true },
+    { ...PREVIEW_PRISM_PARTICIPANT_SELECT, joinedAt: true, historyVisibleFrom: true },
     {
       ...(options?.cap === undefined ? {} : { cap: options.cap }),
       scanLabel: `message-new-superset:${transport}`,

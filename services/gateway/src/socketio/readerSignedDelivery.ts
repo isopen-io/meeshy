@@ -383,20 +383,26 @@ async function protectionRowFailClosed(
  *   nue d'une pièce établie comme protégée. L'erreur remonte donc, et
  *   l'appelant se tait en direct — la décision écrite de la jumelle
  *   `emitAttachmentUpdated`, et ici sa raison tient.
+ *
+ * #26098 — `quoted` : la ligne citée brute, quand la charge porte `replyTo`. Une
+ * réponse sans pièce à elle a son plan dès que sa citation en porte une à signer.
  */
 export async function readerSignedPlanForMessageId(
   prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message'>,
-  input: { readonly conversationId: string; readonly messageId: string; readonly attachments: unknown }
+  input: { readonly conversationId: string; readonly messageId: string; readonly attachments: unknown; readonly quoted?: object | null }
 ): Promise<ReaderSignedPlan | null> {
   const now = new Date();
   const signer = readerFileUrlSignerFromEnv(now);
-  if (!signer || asAttachments(input.attachments).length === 0) return null;
+  const { quoted } = input;
+  const carriesPieces = asAttachments(input.attachments).length > 0;
+  if (!signer || (!carriesPieces && !quoteCarriesReaderBoundAttachment({ quoted, signer }))) return null;
   return planFor(prisma, {
     conversationId: input.conversationId,
-    protection: await protectionRowFailClosed(prisma, input.messageId),
+    protection: carriesPieces ? await protectionRowFailClosed(prisma, input.messageId) : {},
     attachments: input.attachments,
     signer,
     now,
+    quoted,
   });
 }
 
@@ -469,7 +475,7 @@ export async function readerSignedPlanBestEffort(
  */
 export async function readerSignedPlanForMessageIdBestEffort(
   prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message'>,
-  input: { readonly conversationId: string; readonly messageId: string; readonly attachments: unknown },
+  input: { readonly conversationId: string; readonly messageId: string; readonly attachments: unknown; readonly quoted?: object | null },
   onError: (error: unknown) => void,
 ): Promise<ReaderSignedPlanOutcome> {
   try {

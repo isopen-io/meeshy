@@ -32,12 +32,13 @@
  * | forme | exemple du dépôt |
  * |---|---|
  * | liaison directe | `const user = await this.prisma.user.findUnique({ select })` |
+ * | lecture rejouée | `const users = await readAgain(() => this.prisma.user.findMany({ select }), …)` |
  * | absence de `select` | `findUnique({ where })` — Prisma rend TOUS les scalaires ⇒ complet |
- * | itération | `for (const user of users)`, `users.map(deliverTo)` |
+ * | itération | `for (const user of users)`, `users.map(deliverTo)`, `mapFanOut(users, (user) => …)` |
  * | relation | `const user = resetToken.user` avec `include: { user: { select } } }` |
  * | étalement | `...RECIPIENT_LANG_SELECT`, `...this.LANG_SELECT` |
  * | projection nommée | `select: this.LANG_SELECT` |
- * | paramètre de fonction LOCALE | `sendMagicLinkEmail(user, …)` — résolu par ses appels |
+ * | paramètre de fonction LOCALE | `envoyer(user, …)` — résolu par ses appels |
  * | RESTE de destructuration | `const { password, ...user } = account` — remonte à `account` |
  *
  * Un étalement se résout sur sa DÉFINITION — dans le fichier, ou chez le voisin
@@ -410,7 +411,7 @@ const derniereEntre = (
  * la dernière étant le module.
  *
  * Chercher la liaison d'un identifiant « la dernière avant l'appel » sans
- * portée est faux et le dépôt en donne le cas : `MagicLinkService` porte un
+ * portée est faux et le dépôt en a donné le cas : un service portait un
  * `const user = …` dans une méthode ET un appel de cadrage dans une AUTRE,
  * quatre cents lignes plus bas. Le balayage y résolvait la projection d'une
  * méthode voisine — un verdict crédible, rendu sur la mauvaise requête.
@@ -566,6 +567,13 @@ const resoudreIdentifiant = (
     'g',
   );
 
+  // `mapFanOut(rows, (user) => …)` — la boucle bornée des éventails : même élément,
+  // la liste vient en premier argument au lieu de précéder le point (#26466).
+  const rappelsBornes = new RegExp(
+    `\\bmapFanOut\\s*\\(\\s*([A-Za-z_$][\\w$]*)\\s*,\\s*(?:async\\s+)?(?:\\(\\s*${echappe}\\s*(?::[^)]*)?\\)|${echappe})\\s*=>`,
+    'g',
+  );
+
   for (const portee of porteesDe(ctx.source, avant)) {
     const depuis = portee?.debutCorps ?? 0;
     const liaison = derniereEntre(ctx.source, liaisons, depuis, avant);
@@ -573,13 +581,17 @@ const resoudreIdentifiant = (
     const reste = derniereEntre(ctx.source, restes, depuis, avant);
     const parallele = dernierParalleleLiant(ctx.source, enParallele, ident, depuis, avant);
     const rappel = dernierRappelEnglobant(ctx.source, rappels, depuis, avant);
+    const rappelBorne = dernierRappelEnglobant(ctx.source, rappelsBornes, depuis, avant);
 
     // La forme la plus PROCHE de l'appel gagne : une même portée peut lier deux
     // fois le même nom, et c'est la dernière liaison avant l'appel qui vaut.
-    const plusProche = [liaison, iteration, reste, parallele, rappel]
+    const plusProche = [liaison, iteration, reste, parallele, rappel, rappelBorne]
       .filter((m): m is RegExpExecArray => m !== undefined)
       .sort((a, b) => b.index - a.index)[0];
 
+    if (plusProche !== undefined && plusProche === rappelBorne) {
+      return resoudreIdentifiant(ctx, rappelBorne[1] as string, rappelBorne.index, chemin, profondeur + 1);
+    }
     if (plusProche !== undefined && plusProche === rappel) {
       const racine = racineDeChaine(ctx.source, rappel.index);
       if (racine === undefined) return { ok: false, trace: 'rappel sur une chaîne sans racine nommée' };
@@ -659,7 +671,9 @@ const resoudreInitialiseur = (
   chemin: readonly string[],
   profondeur: number,
 ): Resolution => {
-  const init = brut.trim().replace(/^await\s+/, '');
+  // `await readAgain(() => prisma.user.findMany(…))` — la lecture rejouée d'une
+  // diffusion (#26478) : ce qu'elle charge est ce que charge sa requête.
+  const init = brut.trim().replace(/^await\s+/, '').replace(/^readAgain\s*\(\s*\(\s*\)\s*=>\s*/, '');
   const requete = /^[\w$.()\s]*\bprisma\b[\w$.]*\s*\(/.exec(init);
   if (requete !== null) {
     const ouvrante = init.indexOf('(', requete[0].length - 1);

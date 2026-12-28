@@ -35,6 +35,23 @@ final class KernelKeptSourceTests: XCTestCase {
         XCTAssertEqual(refusal(record: .fixture(source: "system"), message: message()), .notAPerson)
     }
 
+    // MARK: - Les dates
+
+    /// La forme que le contrat accepte, à la milliseconde vraie : l'ancien formateur la tronquait une fois sur deux.
+    func test_instant_writesTheContractShape_atTheTrueMillisecond() {
+        XCTAssertEqual(KernelKeptComposer.instant(sent), "2025-12-22T10:40:00.000Z")
+        XCTAssertEqual(KernelKeptComposer.instant(Date(timeIntervalSince1970: 1_836_864_129.435)), "2028-03-17T00:02:09.435Z")
+    }
+
+    /// Une copie déjà gardée a été datée par l'ancien formateur : elle se relit au même instant.
+    func test_day_readsACopyKeptBeforeWireDate() {
+        for date in [sent, Date(timeIntervalSince1970: 1_836_864_129.435), Date(timeIntervalSinceReferenceDate: 812_345_678.9)] {
+            let before = date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+            XCTAssertEqual(KernelKeptCopy.day(before), date.formatted(date: .abbreviated, time: .shortened))
+        }
+        XCTAssertEqual(KernelKeptCopy.day("hier"), "hier")
+    }
+
     // MARK: - Le corps
 
     func test_compose_text_keepsTheOriginalAndTheTranslationsAlreadyHere() {
@@ -159,6 +176,20 @@ final class KernelKeptSourceTests: XCTestCase {
         XCTAssertEqual(KernelKeptTranscriptChoice.track(of: 0, in: [original, english], language: served.language), english)
         XCTAssertEqual(KernelKeptTranscriptChoice.track(of: 0, in: [original], language: served.language), original)
         XCTAssertEqual(KernelKeptTranscriptChoice.resolve(original, languages: []).text, "Bonjour")
+    }
+
+    // MARK: - Ce que la feuille en dit
+
+    /// #22950 — la feuille dit de qui vient le message, et quand il est parti.
+    func test_prepare_tellsTheSheetWhoWroteIt_andWhen() async {
+        struct NoFile: MediaSaveSourceResolving {
+            func resolveLocalFile(for request: MediaSaveRequest) async throws -> URL { throw URLError(.fileDoesNotExist) }
+        }
+        guard case .ready(let parcel) = await KernelKeptPreparer.prepare(source(message()), resolver: NoFile(), recheck: { nil }) else {
+            return XCTFail("un message sans fichier se prépare sans rien lire")
+        }
+        XCTAssertEqual(parcel.author, "Awa")
+        XCTAssertEqual(parcel.date, sent)
     }
 
     // MARK: - Fabriques

@@ -188,7 +188,7 @@ struct RiverBubbleView: View, Equatable {
             }
         )
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityLabel)
+        .accessibilityLabel(Text(accessibilityLabel))
         .accessibilityActions {
             quotedMediaAccessibilityAction
             openInThreadAccessibilityAction
@@ -280,7 +280,7 @@ struct RiverBubbleView: View, Equatable {
     /// N'EN FAIT PLUS PARTIE (§7ter A.5).
     private var messageBox: some View {
         VStack(alignment: .leading, spacing: RiverMetrics.Bubble.baseGap) {
-            if content.isBring { BubbleBringIndicator(isDark: isDark).equatable() }
+            MessageOriginLabels(isBring: content.isBring, isAgentGenerated: content.isAgentGenerated, isDark: isDark).equatable()
             // **#5058 — le badge de transfert, enfin.** La rivière était le seul
             // des quatre modes à n'en afficher AUCUN : pas un repli dégradé
             // comme la rangée plate, une absence. `BubbleForwardedIndicator`
@@ -662,10 +662,16 @@ struct RiverBubbleView: View, Equatable {
 
     // MARK: - Accessibilité
 
-    private var accessibilityLabel: String {
-        let body = content.viewOnceChip.map(ViewOnceChip.accessibilityLabel(for:)) ?? content.text
-        var parts = [content.senderDisplayName, body, content.timeString]
-        if content.isBring { parts.insert(BringMarkPresentation.word, at: 1) }
+    private var accessibilityLabel: AttributedString {
+        var parts = SpokenLabel()
+        parts.append(content.senderDisplayName)
+        parts.append(contentsOf: MessageOriginLabels.spoken(isBring: content.isBring, isAgentGenerated: content.isAgentGenerated))
+        if content.withholdsText {
+            parts.append(content.spokenBody)
+        } else {
+            parts.append(content.version.introduced(content.text))
+        }
+        parts.append(content.timeString)
         if let reply = content.replyPreview {
             parts.append(
                 String(
@@ -674,6 +680,6 @@ struct RiverBubbleView: View, Equatable {
                 )
             )
         }
-        return parts.joined(separator: ", ")
+        return parts.text
     }
 }

@@ -38,6 +38,9 @@ export type InstanceCensusClient = {
   smembers(key: string): Promise<string[]>;
   srem(key: string, ...members: string[]): Promise<unknown>;
   del(key: string): Promise<unknown>;
+  /** ioredis : `ready` quand une commande peut partir. Absent d'un double : prêt. */
+  readonly status?: string;
+  once?(event: 'ready', listener: () => void): unknown;
 };
 
 export type GatewayInstanceCensusOptions = {
@@ -67,6 +70,8 @@ export class GatewayInstanceCensus implements SoleInstanceWitness {
   private readonly ttlMs: number;
   private readonly now: () => number;
   private last: Census | null = null;
+  private crowdedSince: number | null = null;
+  private crowdReported = false;
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly options: GatewayInstanceCensusOptions) {
@@ -92,15 +97,44 @@ export class GatewayInstanceCensus implements SoleInstanceWitness {
       await client.set(instanceKey(this.instanceId), String(this.now()), 'PX', this.ttlMs);
       await client.sadd(INSTANCE_REGISTRY_KEY, this.instanceId);
       this.last = { count: await this.countLive(client), at: this.now() };
+      this.reportWrongClaim(this.last);
     } catch (error) {
       this.last = null;
       logger.warn('Gateway instance census failed: the single-process condition is unverified', { error });
     }
   }
 
+  /**
+   * `GATEWAY_INSTANCES=1` retire l'adaptateur Redis de Socket.IO : à deux
+   * passerelles, chacune ne diffuserait plus qu'à ses propres sockets (#26468).
+   * Une passerelle tuée net reste comptée le temps de sa clé : on ne signale
+   * qu'au-delà, et une fois par épisode.
+   */
+  private reportWrongClaim({ count, at }: Census): void {
+    if (this.declaredInstances !== 1 || count <= 1) {
+      this.crowdedSince = null;
+      this.crowdReported = false;
+      return;
+    }
+    this.crowdedSince ??= at;
+    if (this.crowdReported || at - this.crowdedSince <= this.ttlMs) return;
+    this.crowdReported = true;
+    logger.error('GATEWAY_INSTANCES declares a single gateway but several are alive: broadcasts do not cross instances', { alive: count });
+  }
+
+  /**
+   * `server.ts` démarre le recensement avant que Redis ne soit connecté : un
+   * battement immédiat échouait à chaque démarrage, et l'instance unique
+   * restait non attestée dix secondes (#26452).
+   */
   start(): this {
     const beat = (): Promise<void> => this.beat();
-    beat().catch((error: unknown) => logger.warn('Gateway instance census first beat rejected', { error }));
+    const firstBeat = (): void => {
+      beat().catch((error: unknown) => logger.warn('Gateway instance census first beat rejected', { error }));
+    };
+    const client = this.options.client();
+    if (client?.once && client.status !== undefined && client.status !== 'ready') client.once('ready', firstBeat);
+    else firstBeat();
     this.timer = guardedInterval({ name: 'gateway-instance-census', run: beat, everyMs: BEAT_EVERY_MS, logger });
     this.timer.unref?.();
     return this;

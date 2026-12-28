@@ -7,6 +7,7 @@ import { readMotionPersonSettings, writeMotionPersonSettings } from '../../servi
 import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
+import { itemsOf, type PersonSettingsParams, type RelationBlocks } from './blocks';
 import { errorResponses, otherUserOf, relationLimiter, userIdParams } from './shared';
 import { bloodLockFieldsOf, bloodLockResponseProperties } from './blood-lock';
 
@@ -32,10 +33,13 @@ const motionErrors = { ...errorResponses, 403: errorResponseSchema } as const;
  * LE MODE DE DÉPLACEMENT de mes Sangs (#18742, TEL-06 ; ACT-02 #18754) : le rattrapage des modes en cours,
  * et ce que je partage du mien à une personne. Le direct passe par `motion:updated` / `motion:cleared`.
  */
-export function registerRelationMotion(fastify: FastifyInstance): void {
+export function registerRelationMotion(fastify: FastifyInstance): RelationBlocks {
   const reads = relationLimiter(fastify, 'rel:motion:r', 120);
   const writes = relationLimiter(fastify, 'rel:motion:w', 30);
   const relayOf = () => motionRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
+  const states = ({ readerId }: { readonly readerId: string }) => motionSnapshotFor(relayOf(), readerId);
+  const personSettings = async ({ prisma, ownerId, otherId, now }: PersonSettingsParams) =>
+    ({ ...(await readMotionPersonSettings(prisma, { ownerId, otherId, now })), ...(await motionLockFieldsOf(prisma, ownerId, otherId)) });
 
   fastify.get('/motion', {
     onRequest: [fastify.authenticate],
@@ -44,12 +48,12 @@ export function registerRelationMotion(fastify: FastifyInstance): void {
       description: 'How my Blood links who share it with me are moving right now (walking, cycling, automotive, transit, stationary) and since when — never where.',
       tags: ['relations'],
       summary: 'Motion modes of my links',
-      response: { 200: envelope({ type: 'object', properties: { items: { type: 'array', items: motionStateSchema } } }), ...motionErrors },
+      response: { 200: envelope(itemsOf(motionStateSchema)), ...motionErrors },
       security: [{ bearerAuth: [] }],
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await motionSnapshotFor(relayOf(), request.user!.userId));
+      return sendSuccess(reply, await states({ readerId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Motion snapshot error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -71,7 +75,7 @@ export function registerRelationMotion(fastify: FastifyInstance): void {
     const otherId = otherUserOf(request, reply);
     if (!otherId) return reply;
     try {
-      return sendSuccess(reply, { ...(await readMotionPersonSettings(fastify.prisma, { ownerId: request.user!.userId, otherId, now: new Date() })), ...(await motionLockFieldsOf(fastify.prisma, request.user!.userId, otherId)) });
+      return sendSuccess(reply, await personSettings({ prisma: fastify.prisma, ownerId: request.user!.userId, otherId, now: new Date() }));
     } catch (error) {
       logError(fastify.log, 'Motion settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -107,4 +111,9 @@ export function registerRelationMotion(fastify: FastifyInstance): void {
       return sendInternalError(reply, 'Erreur interne du serveur');
     }
   });
+
+  return {
+    states: { schema: itemsOf(motionStateSchema), limiter: reads, read: states },
+    personSettings: { schema: personSettingsSchema, limiter: reads, read: personSettings },
+  };
 }

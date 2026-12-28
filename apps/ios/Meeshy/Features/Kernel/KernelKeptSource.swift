@@ -68,9 +68,7 @@ enum KernelKeptComposer {
     }
 
     /// `YYYY-MM-DDTHH:MM:SS.mmmZ`, la forme que le contrat accepte.
-    static func instant(_ date: Date) -> String {
-        date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
-    }
+    static func instant(_ date: Date) -> String { WireDate.string(from: date) }
 
     private static func filled(_ text: String?) -> String? {
         guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }

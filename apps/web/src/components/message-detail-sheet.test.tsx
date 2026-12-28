@@ -53,12 +53,12 @@ async function mountSheet(
   extra: {
     readonly star?: MessageStarEntry | null;
     readonly onClose?: () => void;
-    choices?: readonly { code: string; isOriginal: boolean; isServed: boolean }[];
     reactions?: readonly (readonly [string, number])[];
     readonly create?: { readonly onCompose: (() => void) | null; readonly onImage: (() => void) | null };
     readonly act?: {
       readonly onEdit?: (() => void) | null;
       readonly onCopy?: (() => void) | null;
+      readonly onKeep?: (() => void) | null;
       readonly onDelete?: (() => void) | null;
       readonly pin?: MessagePinEntry | null;
       readonly onReport?: (() => void) | null;
@@ -68,7 +68,6 @@ async function mountSheet(
   return mounter.mount(
     <QueryClientProvider client={appQueryClient}>
       <MessageDetailSheet
-        choices={extra.choices ?? []}
         reactions={extra.reactions ?? []}
         sentAt={new Date('2026-09-21T10:00:00.000Z')}
         delivery={delivery}
@@ -79,7 +78,6 @@ async function mountSheet(
         star={extra.star ?? null}
         {...(extra.create === undefined ? {} : { create: extra.create })}
         {...(extra.act === undefined ? {} : { act: extra.act })}
-        onPickLanguage={() => undefined}
         onClose={extra.onClose ?? (() => undefined)}
       />
     </QueryClientProvider>,
@@ -184,31 +182,19 @@ describe('MessageDetailSheet — la feuille DÉCLARE qu’elle recouvre (W14, #7
  * littéral d'une clé servie. Seul l'anglais tranche.
  */
 describe('MessageDetailSheet — les libellés viennent du catalogue (#7555)', () => {
-  test('interface EN ⇒ titre, Languages, Reactions, Sent — aucun mot français', async () => {
+  test('interface EN ⇒ titre, Reactions, Sent — aucun mot français', async () => {
     document.documentElement.lang = 'en';
     const host = await mountSheet('sent', SERVER_MESSAGE_ID, {
-      choices: [{ code: 'fr', isOriginal: true, isServed: true }],
       reactions: [['👍', 2]],
     });
     const text = host.textContent ?? '';
     expect(text).toContain(translate('en', 'message.detail.title'));
-    expect(text).toContain(translate('en', 'message.detail.languages'));
     expect(text).toContain(translate('en', 'message.detail.reactions'));
     expect(text).toContain(translate('en', 'message.detail.sent'));
     expect(text).not.toContain('Détails du message');
-    expect(text).not.toContain('Langues');
     expect(text).not.toContain('Réactions');
   });
 
-  test('interface AR ⇒ la mention « original » d’une langue est arabe, pas française', async () => {
-    document.documentElement.lang = 'ar';
-    const host = await mountSheet('sent', SERVER_MESSAGE_ID, {
-      choices: [{ code: 'fr', isOriginal: true, isServed: true }],
-    });
-    const text = host.textContent ?? '';
-    expect(text).toContain(translate('ar', 'message.detail.language.original', { language: 'Français' }));
-    expect(text).not.toContain('(original)');
-  });
 });
 
 describe('« Plus… » déplie Composer ET Imager (#8693)', () => {
@@ -283,6 +269,28 @@ describe('« Plus… » offre « Copier », jumeau de l’entrée que le menu ra
   test('un message qui ne se copie pas ne l’offre pas', async () => {
     const host = await mountSheet('sent', SERVER_MESSAGE_ID, { act: { onCopy: null } });
     expect(host.querySelector('[data-message-act="copy"]')).toBeNull();
+  });
+});
+
+describe('« Plus… » offre « Ajouter au Kernel » (#26055), que le menu rapide rabat en premier', () => {
+  test('offert ⇒ après Imager, avant l’épingle ; il referme PUIS ouvre sa feuille', async () => {
+    const journal: string[] = [];
+    const host = await mountSheet('sent', SERVER_MESSAGE_ID, {
+      act: { onKeep: () => journal.push('keep'), pin: { action: 'pin', onToggle: () => undefined } },
+      create: { onCompose: null, onImage: () => undefined },
+      onClose: () => journal.push('close'),
+    });
+    const acts = [...host.querySelectorAll<HTMLElement>('[data-message-act], [data-message-create]')];
+    expect(acts.map((el) => el.getAttribute('data-message-act') ?? el.getAttribute('data-message-create'))).toEqual(['image', 'keep', 'pin']);
+    const entry = host.querySelector<HTMLElement>('[data-message-act="keep"]');
+    expect(entry?.textContent).toBe('Ajouter au Kernel');
+    await mounter.click(entry);
+    expect(journal).toEqual(['close', 'keep']);
+  });
+
+  test('un message qui ne se garde pas ne l’offre pas', async () => {
+    const host = await mountSheet('sent', SERVER_MESSAGE_ID, { act: { onKeep: null } });
+    expect(host.querySelector('[data-message-act="keep"]')).toBeNull();
   });
 });
 

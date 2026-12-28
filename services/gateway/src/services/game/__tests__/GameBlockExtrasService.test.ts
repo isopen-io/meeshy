@@ -10,6 +10,7 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { gameBlockSchema } from '@meeshy/shared/types/game';
 import { GameBlockService } from '../GameBlockService';
 import { MissionService } from '../MissionService';
+import { PersonalMissionService } from '../PersonalMissionService';
 import { fakeGameDb, seedUser, USER, OTHER, type FakeGameDb } from './fakeGameDb';
 
 const privacy = new Map<string, Record<string, unknown>>();
@@ -190,5 +191,74 @@ describe('les extensions du bloc game', () => {
 
     expect(block!.league).toBeDefined();
     expect(block!.achievementRarities).toBeUndefined();
+  });
+});
+
+describe('le bloc ne pose chaque question qu’une fois (#26477)', () => {
+  /** Combien de fois la base a été interrogée par cette lecture, pour ce joueur. */
+  const countCalls = <T extends object>(model: T, method: keyof T, counts: (args: never) => boolean = () => true) => {
+    const read = (model[method] as unknown as (args: never) => unknown).bind(model);
+    const calls: unknown[] = [];
+    Object.assign(model, {
+      [method]: (args: never) => {
+        if (counts(args)) calls.push(args);
+        return read(args);
+      },
+    });
+    return () => calls.length;
+  };
+
+  const placed = (db: FakeGameDb) => {
+    veteran(db);
+    db.leaguePseudonym.rows.push({ id: 'p1', userId: USER, pseudonym: 'Colibri-0001' });
+    db.leagueGroupWeek.rows.push({ id: 'g', groupId: 'G1', weekKey: WEEK, league: 'jade', timezone: 'UTC', snapshotDay: '2026-10-14', snapshot: {} });
+    db.leagueMembership.rows.push({ id: 'm1', userId: USER, weekKey: WEEK, groupId: 'G1', league: 'jade' });
+  };
+
+  it('blocages, faits de ligue et réglages du joueur : une lecture chacun par bloc', async () => {
+    const db = fakeGameDb();
+    placed(db);
+    const user = db.prisma.user as unknown as { findRaw: unknown; findUnique: unknown };
+    const profile = db.prisma.gameProfile as unknown as { findUnique: unknown };
+    const blockers = countCalls(user, 'findRaw');
+    const blocked = countCalls(user, 'findUnique', (args: { select?: { blockedUserIds?: boolean } }) => args.select?.blockedUserIds === true);
+    const leagueFacts = countCalls(user, 'findUnique', (args: { select?: { publicLeagueConsentAt?: boolean } }) => args.select?.publicLeagueConsentAt === true);
+    const settings = countCalls(profile, 'findUnique', (args: { select?: { showcaseVisibility?: boolean } }) => args.select?.showcaseVisibility === true);
+
+    const block = await build(db);
+
+    expect(block!.league!.current).toMatchObject({ groupId: 'G1' });
+    expect({ blockers: blockers(), blocked: blocked(), leagueFacts: leagueFacts(), settings: settings() }).toEqual({ blockers: 1, blocked: 1, leagueFacts: 1, settings: 1 });
+  });
+
+  it('missions, duo, saison et ligue partagent UNE lecture du compte, et une par ligne du joueur', async () => {
+    const db = fakeGameDb();
+    placed(db);
+    const missions = new MissionService(db.prisma, { creditPoints: async () => undefined });
+    const blocks = new GameBlockService(db.prisma, { missions, personal: new PersonalMissionService(db.prisma, { missions }) });
+    const first = await blocks.build({ userId: USER, now: IN_SEASON });
+    const mine = (args: { where?: { id?: string }; select?: { blockedUserIds?: boolean } }) => args.where?.id === USER && args.select?.blockedUserIds !== true;
+    const { user, gameDay, dailyMission, gameProfile } = db.prisma as unknown as Record<'user' | 'gameDay' | 'dailyMission' | 'gameProfile', { findUnique: unknown; findFirst: unknown; findMany: unknown }>;
+    const reads = {
+      account: countCalls(user, 'findUnique', mine),
+      day: countCalls(gameDay, 'findUnique'),
+      personalMission: countCalls(dailyMission, 'findFirst'),
+      hiddenMyself: countCalls(gameProfile, 'findMany', (args: { where: { userId: { in: string[] } } }) => args.where.userId.in.includes(USER)),
+    };
+
+    const second = await blocks.build({ userId: USER, now: IN_SEASON });
+
+    expect(second).toEqual(first);
+    expect(second!.missions!.personal).not.toBeNull();
+    expect(Object.fromEntries(Object.entries(reads).map(([name, count]) => [name, count()]))).toEqual({ account: 1, day: 1, personalMission: 0, hiddenMyself: 0 });
+  });
+
+  it('un joueur placé lit son pseudonyme avec ceux de son groupe', async () => {
+    const db = fakeGameDb();
+    placed(db);
+    const alone = countCalls(db.prisma.leaguePseudonym as unknown as { findUnique: unknown }, 'findUnique');
+
+    expect((await build(db))!.league!.pseudonym).toBe('Colibri-0001');
+    expect(alone()).toBe(0);
   });
 });

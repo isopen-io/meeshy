@@ -33,14 +33,13 @@ function monter() {
     conversation: {
       findUnique: jest.fn(async () => ({
         id: CONV_ID, title: 'Groupe', type: 'group', isActive: true, closedAt: null,
-        participants: [{ id: 'p-actor', userId: ACTOR, role: 'admin', displayName: 'Demo', user: { id: ACTOR, username: 'demo', role: 'USER' } }],
       })),
       update: jest.fn(async () => undefined),
     },
     user: { findMany: jest.fn(async () => [{ id: BOB, birthDate: new Date('1990-01-01') }]), findUnique: jest.fn(async () => bob), findFirst: jest.fn(async () => bob) },
     participant: {
       findMany: jest.fn(async () => []),
-      findFirst: jest.fn(async () => null),
+      findFirst: jest.fn(async (a: any) => (a.where.userId === ACTOR ? { id: 'p-actor', userId: ACTOR, role: 'admin', displayName: 'Demo' } : null)),
       count: jest.fn(async () => 0),
       create: jest.fn(async (a: any) => ({ id: 'p-bob', userId: BOB, ...a.data, user: bob })),
       // #4557 — l'invitation relit la ligne écrite par l'admission partagée.

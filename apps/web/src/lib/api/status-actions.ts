@@ -36,6 +36,7 @@ const localMoodId = (): string => `mood-local-${Date.now()}`;
 export async function performMoodPost(params: {
   readonly moodEmoji: string;
   readonly note?: string;
+  readonly language?: string | undefined;
   readonly deps: MoodActionDeps;
 }): Promise<MoodPostOutcome> {
   const { deps, moodEmoji } = params;
@@ -67,6 +68,7 @@ export async function performMoodPost(params: {
     transport: deps.transport,
     moodEmoji,
     ...(params.note === undefined ? {} : { note: params.note }),
+    language: params.language,
   });
 
   if (!result.ok) {

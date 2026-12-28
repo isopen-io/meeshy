@@ -10,7 +10,7 @@
 // the public init API of the wrapper stays unchanged. We accept those values
 // via `@Binding` here so the orchestrator stays a leaf-friendly composition
 // of sub-views (Bubble*Indicator, BubbleQuotedReply, BubbleAttachmentView,
-// BubbleExpandableText, BubbleSecondaryContent, BubbleReactionsOverlay,
+// BubbleExpandableText, BubbleReactionsOverlay,
 // BubbleBackground, MessageProtectionChrome, BubbleMediaTimestampOverlay…).
 //
 // Visual fidelity is the strongest constraint of this refactor: this body
@@ -74,7 +74,6 @@ struct BubbleStandardLayout: View {
     let highlightSearchTerm: String?
     let activeVideoURL: String?
     let currentUserId: String
-    let userLanguages: (regional: String?, custom: String?)
 
     // MARK: - Callbacks (passed through from wrapper)
 
@@ -109,7 +108,6 @@ struct BubbleStandardLayout: View {
     let onConsumeViewOnce: ((String, @escaping (Bool) -> Void) -> Void)?
     /// BUG2 A' — réaction par-image (attachmentId, emoji). Threadé jusqu'à BubbleGridCell.
     let onReactToAttachment: ((String, String) -> Void)?
-    let onRequestTranslation: ((String, String) -> Void)?
     let onShowTranslationDetail: ((String) -> Void)?
     /// Phase 5 wiring (audio playback persistence): a tap on the play button
     /// of an audio bubble forwards the attachmentId here so the parent VM
@@ -129,7 +127,6 @@ struct BubbleStandardLayout: View {
     // MARK: - Bindings (state owned by ThemedMessageBubble wrapper)
 
     @Binding var activeDisplayLangCode: String?
-    @Binding var secondaryLangCode: String?
     @Binding var selectedProfileUser: ProfileSheetUser?
     @Binding var showShareSheet: Bool
     @Binding var shareURL: URL?
@@ -172,7 +169,7 @@ struct BubbleStandardLayout: View {
     // MARK: - Layout constants
 
     let gridMaxWidth: CGFloat = 300
-    let gridSpacing: CGFloat = 2
+    let gridSpacing: CGFloat = MediaGridLayout.defaultSpacing
 
     // MARK: - Theme accessor
 
@@ -229,18 +226,12 @@ struct BubbleStandardLayout: View {
         !isDirect && isLastInGroup && !content.isMe
     }
 
-    var hasAnyTranslation: Bool { content.translation != nil }
-
     var effectiveContent: String {
         // Driven by `content.text?.raw` (post-translation, post-active-lang
         // resolution by BubbleContentBuilder). Falls back to `message.content`
         // only when the content has no text payload at all (attachment-only
         // bubble); legacy linkPreview/etc. read from this.
         content.text?.raw ?? message.content
-    }
-
-    var secondaryContent: String? {
-        content.translation?.secondaryContent
     }
 
     var isEmojiOnly: Bool { content.isEmojiOnly }
@@ -297,7 +288,7 @@ struct BubbleStandardLayout: View {
     }
 
     /// Whether the bubble's inner content stack (non-media attachments,
-    /// expandable text, link preview, inline translation panel) has anything
+    /// expandable text, link preview) has anything
     /// to render. Gates the padded VStack so a quote-only bubble never draws
     /// an empty padded strip below its content. Behavior-preserving: every
     /// branch mirrors a child of the stack, so non-empty bubbles render
@@ -309,7 +300,6 @@ struct BubbleStandardLayout: View {
         if !nonMediaAttachments.isEmpty { return true }
         if !(content.text?.raw.isEmpty ?? true) { return true }
         if content.text?.firstLinkURL != nil { return true }
-        if secondaryContent != nil, secondaryLangCode != nil { return true }
         return false
     }
 
@@ -343,21 +333,13 @@ struct BubbleStandardLayout: View {
     /// not a reply. The combined bubble element flattens the visual quote card's
     /// own sub-views, so this is the only way the reply reaches VoiceOver.
     var replyAccessibilityLabel: String? {
-        guard let reply = content.reply?.reference else { return nil }
-        let author: String = reply.isMe
-            ? String(localized: "a11y.bubble.replyTo.you", bundle: .main)
-            : (reply.authorName.isEmpty
-                ? String(localized: "a11y.bubble.replyTo.unknown", bundle: .main)
-                : reply.authorName)
-        let excerpt = reply.previewText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if excerpt.isEmpty {
-            return String(format: String(localized: "a11y.bubble.replyTo", bundle: .main), author)
-        }
-        return String(format: String(localized: "a11y.bubble.replyTo.excerpt", bundle: .main), author, excerpt)
+        MessageAccessibilityLabelComposer.replyAccessibilityLabel(
+            content.reply?.reference, isVeiled: MessageAccessibilityLabelComposer.isVeiled(content)
+        )
     }
 
     private var accessibilityActionRows: some View {
-        Group { bubbleAccessibilityActions; quotedZoneAccessibilityActions }
+        Group { bubbleAccessibilityActions; translationAccessibilityActions; quotedZoneAccessibilityActions }
     }
 
     private var bubbleAccessibilityActions: some View {
@@ -390,9 +372,10 @@ struct BubbleStandardLayout: View {
     /// (cf. BubbleContentBuilder), donc la mention n'apparaît qu'une fois.
     static func nonMediaAccessibilityParts(
         hasSharedPlace: Bool,
-        nonMedia: [MessageAttachment]
+        nonMedia: [MessageAttachment],
+        isVeiled: Bool = false
     ) -> [String] {
-        MessageAccessibilityLabelComposer.nonMediaAccessibilityParts(hasSharedPlace: hasSharedPlace, nonMedia: nonMedia)
+        MessageAccessibilityLabelComposer.nonMediaAccessibilityParts(hasSharedPlace: hasSharedPlace, nonMedia: nonMedia, isVeiled: isVeiled)
     }
 
     // MARK: - Body
@@ -408,7 +391,7 @@ struct BubbleStandardLayout: View {
                     BubblePinnedIndicator()
                 }
 
-                if content.isBring { BubbleBringIndicator(isDark: isDark).equatable() }
+                MessageOriginLabels(isBring: content.isBring, isAgentGenerated: content.isAgentGenerated, isDark: isDark).equatable()
 
                 // Forwarded indicator — la vue ne choisit plus qui nommer :
                 // ForwardBadgePolicy tranche (groupe au moins public nommé,
@@ -521,7 +504,7 @@ struct BubbleStandardLayout: View {
         }
         .padding(.bottom, bottomSpacing)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(messageAccessibilityLabel)
+        .accessibilityLabel(Text(messageAccessibilityLabel))
         .accessibilityActions { accessibilityActionRows }
         .sheet(isPresented: $showShareSheet) {
             if let url = shareURL {
@@ -734,7 +717,6 @@ struct BubbleStandardLayout: View {
                         showShareSheet = true
                     },
                     onShowTranslationDetail: onShowTranslationDetail,
-                    onRequestTranslation: onRequestTranslation,
                     onPlayAudio: onPlayAudio,
                     conversationName: conversationName,
                     audioQueueTailProvider: audioQueueTailProvider,

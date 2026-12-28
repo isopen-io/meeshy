@@ -61,7 +61,6 @@ struct StoryComposerBarView: View {
     @State private var commentAttachments: [ComposerAttachment] = []
     @State private var showCommentPhotoPicker: Bool = false
     @State private var commentPhotoItems: [PhotosPickerItem] = []
-    @State private var inlineLibrary = ComposerInlineLibrary()
     @State private var showCommentFilePicker: Bool = false
     @State private var pendingPlace: SharedPlace? = nil
     /// Ce que la barre dit de SON contenu (texte, enregistrement).
@@ -153,7 +152,7 @@ struct StoryComposerBarView: View {
     private func commentReplyBanner(_ reply: FeedComment) -> some View {
         StoryQuoteBanner(systemImage: "arrowshape.turn.up.left.fill",
                          title: String(localized: "story.viewer.replyTo", defaultValue: "R\u{00E9}ponse \u{00E0} \(reply.author)", bundle: .main),
-                         preview: reply.displayContent,
+                         preview: CommentVeilRules.quoted(reply),
                          accentColor: reply.authorColor,
                          showsBottomRule: true,
                          onCancel: cancelCommentReply)
@@ -244,9 +243,6 @@ struct StoryComposerBarView: View {
     /// fichiers), retouche, caméra, sticker, et la pièce d'un envoi refusé.
     private func attachmentDoors<Bar: View>(on bar: Bar) -> some View {
         bar
-        .environment(\.composerInlineLibrary, inlineLibrary.serving(limit: 1) {
-            CommentAttachmentIntake.stage($0, into: $commentAttachments, limit: Self.mediaLimit)
-        })
         .photosPicker(
             isPresented: $showCommentPhotoPicker,
             selection: $commentPhotoItems,
@@ -362,7 +358,9 @@ struct StoryComposerBarView: View {
     /// Le message part vers l'auteur ; le lecteur reste, la citation tombe. Un échec rend le texte et la citation.
     private func submitPrivateReply(_ text: String, to reply: StoryPrivateReply) {
         privateReplyLink.reply.wrappedValue = nil
-        privateReplyLink.send(text, reply) {
+        var written = reply
+        written.language = composerLanguage
+        privateReplyLink.send(text, written) {
             privateReplyLink.reply.wrappedValue = reply
             keepRefusedText(text)
         }

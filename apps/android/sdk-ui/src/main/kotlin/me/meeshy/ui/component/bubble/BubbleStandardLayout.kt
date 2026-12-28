@@ -5,10 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,11 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,27 +24,20 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import me.meeshy.sdk.model.BubbleSecondaryPanel
 import me.meeshy.sdk.model.RetryBarState
 import me.meeshy.sdk.model.BubbleSkinLaw
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.chat.ThreadSettleCurve
-import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
-import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.layout.LocalMeeshyWindowInfo
 import me.meeshy.ui.layout.bubbleWidthCap
 import me.meeshy.ui.layout.currentWindowWidthClass
@@ -187,7 +174,8 @@ private fun BubbleBody(
     val bubbleShape = RoundedCornerShape(BubbleSkinLaw.CORNER_RADIUS_DP.dp)
     val accessibilityLabel = options.accessibilityLabel
     val onLongPress = callbacks.onLongPress
-    val namedActions = callbacks.accessibilityActions
+    val namedActions = callbacks.accessibilityActions + rememberTranslationActions(content, callbacks)
+    val provenance = rememberSpokenProvenance(content)
     val widthClass = currentWindowWidthClass()
     val windowWidthDp = LocalMeeshyWindowInfo.current?.widthDp
         ?: LocalConfiguration.current.screenWidthDp.toFloat()
@@ -224,10 +212,13 @@ private fun BubbleBody(
                 else base.combinedClickable(onClick = {}, onLongClick = onLongPress)
             }
             .let { base ->
-                if (accessibilityLabel != null || namedActions.isEmpty()) base
+                if (accessibilityLabel != null || (namedActions.isEmpty() && provenance == null)) base
                 else base.semantics {
-                    customActions = namedActions.map { named ->
-                        CustomAccessibilityAction(named.label) { named.onAction(); true }
+                    if (provenance != null) stateDescription = provenance
+                    if (namedActions.isNotEmpty()) {
+                        customActions = namedActions.map { named ->
+                            CustomAccessibilityAction(named.label) { named.onAction(); true }
+                        }
                     }
                 }
             },
@@ -257,21 +248,6 @@ private fun BubbleBody(
                     }
                     BubbleAttachmentSections(content, onColor, callbacks, audioPlayback, accent = options.accentColor)
                     BubbleTextBody(content, onColor, options.decor, hasBodyAccessory = options.bodyAccessory != null)
-                    if (!content.isDeleted) {
-                        BubbleSecondaryContent(
-                            panel = remember(content.openSecondaryCode, content.secondaryTexts, content.languageStrip) {
-                                BubbleSecondaryPanel.of(
-                                    content.openSecondaryCode,
-                                    content.languageStrip.firstOrNull { it.isActive }?.code,
-                                    content.secondaryTexts,
-                                )
-                            },
-                            onColor = onColor,
-                            tint = options.accentColor,
-                            decor = options.decor,
-                            linksActive = content.senderHasAccount,
-                        )
-                    }
                     if (!content.isDeleted) options.bodyAccessory?.invoke(onColor)
                 }
             },
@@ -281,7 +257,7 @@ private fun BubbleBody(
                 BubbleFooterRow(
                     content = content,
                     onColor = onColor,
-                    onFlagTap = callbacks.onFlagTap,
+                    onShowLanguage = callbacks.onShowLanguage,
                     onTranslate = callbacks.onTranslate,
                     onSenderTap = callbacks.onSenderTap,
                     onShowReadStatus = callbacks.onShowReadStatus,

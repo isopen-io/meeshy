@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import MeeshySDK
 import MeeshyUI
@@ -28,7 +29,8 @@ extension ComposerFilesWiring {
 /// Les fichiers déjà passés par Meeshy (cache d'abord, jamais le réseau), relus en silence à l'ouverture de
 /// l'onglet si la dernière lecture a plus de quelques minutes (`SourcesFreshness`, #23181) : la liste servie reste
 /// à l'écran pendant la relecture. Le fichier en cours de préparation ne se joint
-/// pas deux fois, et une pièce que le serveur ne sert plus quitte la liste.
+/// pas deux fois, et une pièce que le serveur ne sert plus quitte la liste. Rien d'une conversation verrouillée n'y
+/// entre (#26286), et la verrouiller retire aussitôt ce qui était montré.
 @MainActor
 final class ComposerRecentFilesModel: ObservableObject {
     // iOS 26.1 : deinit synthétisée ISOLÉE → double-free au démontage hors d'une tâche.
@@ -40,21 +42,54 @@ final class ComposerRecentFilesModel: ObservableObject {
 
     private let read: @concurrent @Sendable () async -> [ShareableFileAttachment]
     private let now: () -> Date
+    private let locks: () -> ConversationContentLocks
     private var gone: Set<String> = []
     private var loadedAt: Date?
+    /// Une page a demandé la liste : un verrou qui change la relit.
+    private var isAsked = false
+    /// Une lecture commencée sous d'autres verrous ne s'écrit pas.
+    private var lockChanges = 0
+    private var lockWatch: AnyCancellable?
 
     init(read: @escaping @concurrent @Sendable () async -> [ShareableFileAttachment] = ComposerRecentFilesModel.liveRead,
-         now: @escaping () -> Date = { Date() }) {
+         now: @escaping () -> Date = { Date() },
+         locks: @escaping () -> ConversationContentLocks = { ConversationLockManager.shared.contentLocks },
+         notificationCenter: NotificationCenter = .default) {
         self.read = read
         self.now = now
+        self.locks = locks
+        lockWatch = notificationCenter.publisher(for: .conversationContentLocksDidChange)
+            .sink { [weak self] _ in self?.locksChanged() }
     }
 
     func load() async {
+        isAsked = true
+        guard locks().isKnown else { return }
+        let change = lockChanges
         let fresh = await read()
-        files = fresh.filter { !gone.contains($0.attachmentId) && MeeshyDownloadOrigin.url(for: $0.fileUrl) != nil }
+        guard change == lockChanges else { return }
+        let current = locks()
+        files = fresh.filter {
+            !gone.contains($0.attachmentId) && !current.hides($0.conversationId) && MeeshyDownloadOrigin.url(for: $0.fileUrl) != nil
+        }
         isLoaded = true
         loadedAt = now()
     }
+
+    /// Ce qu'on vient de verrouiller part tout de suite ; la base se relit ensuite. Une liste vidée par un verrou n'a pas
+    /// encore répondu : « Aucun fichier » attend la relecture.
+    private func locksChanged() {
+        lockChanges += 1
+        loadedAt = nil
+        let current = locks()
+        files.removeAll { current.hides($0.conversationId) }
+        if files.isEmpty { isLoaded = false }
+        guard isAsked else { return }
+        Task { await load() }
+    }
+
+    /// Le verrou se relit au toucher : ce qu'on emporte sort de l'écran.
+    func mayTake(_ file: ShareableFileAttachment) -> Bool { !locks().hides(file.conversationId) }
 
     /// L'onglet réapparaît : la base ne se relit que si la dernière lecture n'est plus fraîche.
     func refresh() async {
@@ -66,7 +101,7 @@ final class ComposerRecentFilesModel: ObservableObject {
     @discardableResult
     func pick(_ file: ShareableFileAttachment, attach: ([ComposerIngest]) -> Void,
               copy: (ShareableFileAttachment) async throws -> URL = { try await ComposerFileCopier.copy($0) }) async -> Bool {
-        guard preparing == nil else { return false }
+        guard preparing == nil, mayTake(file) else { return false }
         preparing = file.attachmentId
         defer { preparing = nil }
         do {
@@ -82,21 +117,28 @@ final class ComposerRecentFilesModel: ObservableObject {
     }
 
     nonisolated static let liveRead: @concurrent @Sendable () async -> [ShareableFileAttachment] = {
-        await read(DependencyContainer.shared.messagePersistence)
+        let locks = await MainActor.run { ConversationLockManager.shared.contentLocks }
+        return await read(DependencyContainer.shared.messagePersistence, locks: locks)
     }
 
     /// La base locale, lue hors du fil principal.
     @concurrent
-    private nonisolated static func read(_ persistence: MessagePersistenceActor) async -> [ShareableFileAttachment] {
-        (try? ShareableFileAttachments.rejoinable(in: persistence)) ?? []
+    private nonisolated static func read(_ persistence: MessagePersistenceActor,
+                                         locks: ConversationContentLocks) async -> [ShareableFileAttachment] {
+        (try? ShareableFileAttachments.rejoinable(in: persistence, locks: locks)) ?? []
     }
 }
 
 extension ShareableFileAttachments {
-    /// Les fichiers que la loi de sortie laisse re-joindre ailleurs (`Message.mayRejoinPieces`).
-    nonisolated static func rejoinable(in persistence: MessagePersistenceActor, limit: Int = 60,
-                                       pageSize: Int = 120) throws -> [ShareableFileAttachment] {
-        try read(in: persistence, limit: limit, pageSize: pageSize) { $0.mayRejoinPieces }
+    /// Les fichiers que la loi de sortie laisse re-joindre ailleurs (`Message.mayRejoinPieces`), hors des conversations
+    /// verrouillées. Le verrou se juge message par message, AVANT la limite : une conversation verrouillée ne vide
+    /// jamais la liste.
+    nonisolated static func rejoinable(in persistence: MessagePersistenceActor, limit: Int = 60, pageSize: Int = 120,
+                                       locks: ConversationContentLocks) throws -> [ShareableFileAttachment] {
+        guard locks.isKnown else { return [] }
+        return try read(in: persistence, limit: limit, pageSize: pageSize) {
+            !locks.hides($0.conversationId) && $0.mayRejoinPieces
+        }
     }
 }
 
@@ -239,6 +281,7 @@ struct ComposerFilesPage: View {
     @ObservedObject private var model: ComposerRecentFilesModel
     /// « Ajouter au Kernel » à l'appui long (#23117) : la copie locale se range selon son type, puis s'efface.
     @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
+    @Environment(\.composerPanelQuery) private var query
 
     init(wiring: ComposerFilesWiring, filter: ComposerFilesFilter, tint: Color = MeeshyColors.brandPrimary,
          onBrowse: @escaping () -> Void) {
@@ -253,12 +296,24 @@ struct ComposerFilesPage: View {
         content
             .task { await model.refresh() }
             .mediaSaveFlow(kernelKeep)
+            .onAppear { reportSearchable() }
+            .adaptiveOnChange(of: model.files.isEmpty) { _, _ in reportSearchable() }
+    }
+
+    private func reportSearchable() {
+        query?.onSearchable(!(model.isLoaded && model.files.isEmpty))
     }
 
     @ViewBuilder
     private var content: some View {
         let shown = ComposerFilesShelf.shown(model.files, filter: filter)
-        if model.isLoaded, shown.isEmpty {
+        let found = query.map { ComposerFilesShelf.matching(shown, words: $0.words) } ?? shown
+        if let query, query.isSearching, found.isEmpty {
+            ComposerPanelNothingFound(
+                outcome: .of(isSearching: true, inFilter: 0, isReading: !model.isLoaded,
+                             inTab: ComposerFilesShelf.matching(model.files, words: query.words).count),
+                filterName: ComposerMeeshyChip.file(filter).label, tint: tint, query: query)
+        } else if model.isLoaded, shown.isEmpty {
             ScrollView(.vertical, showsIndicators: false) {
                 MeeshyStateBlock(
                     kind: .empty,
@@ -270,7 +325,7 @@ struct ComposerFilesPage: View {
                     .padding(.vertical, MeeshySpacing.lg)
             }
         } else {
-            list(shown)
+            list(found)
         }
     }
 
@@ -310,11 +365,12 @@ struct ComposerFilesPage: View {
     /// La copie que poserait « joindre » (cache audio d'abord, sinon une adresse fraîche), gardée puis effacée avec
     /// son dossier.
     private func keep(_ file: ShareableFileAttachment) {
+        guard model.mayTake(file) else { return }
         Task {
             await kernelKeep.keepInKernel(fetching: {
                 guard let url = try? await ComposerFileCopier.copy(file) else { return nil }
-                return KernelLocalFile(url: url, name: file.name, mimeType: file.mimeType)
-            }, discard: { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) })
+                return file.kernelFile(at: url)
+            }, piece: file.id, discard: { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) })
         }
     }
 

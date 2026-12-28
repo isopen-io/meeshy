@@ -98,6 +98,19 @@ final class KernelSetupLifecycleTests: XCTestCase {
         XCTAssertTrue(model.isOpen)
     }
 
+    /// #22929 — la forme choisie dans l'assistant part avec la création.
+    func test_setupCreation_saysTheKindChosenInTheAssistant() async throws {
+        let (model, service) = try Self.model()
+        model.setupFlow = Self.creatingWithoutFolderCodes()
+        model.setupInProgress = true
+
+        model.startSetupCreation()
+        await model.setupCreation?.value
+
+        let kinds = await service.codeKinds
+        XCTAssertEqual(kinds, [model.setupFlow.kind])
+    }
+
     // MARK: - Une réponse perdue APRÈS setupFinish n'est pas un refus
 
     func test_create_aGateway5xxAfterTheFinalRequest_isUnconfirmed() async throws {

@@ -88,8 +88,12 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
     implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
+    // Le sceau HPKE d'un ajout sans code (#25158), et rien d'autre : `:core:e2ee` reste hors de ce module.
+    implementation(libs.libsignal.android)
 
     testImplementation(libs.jna)
+    // Le natif de bureau que les tests JVM chargent, comme `:core:e2ee`.
+    testImplementation(libs.libsignal.client)
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinx.coroutines.test)

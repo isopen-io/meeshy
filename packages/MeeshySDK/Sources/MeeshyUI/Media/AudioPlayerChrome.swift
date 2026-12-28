@@ -24,7 +24,6 @@ nonisolated public enum AudioPlayerChrome: String, Sendable, Equatable, CaseIter
 nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
     public let showsCardBackground: Bool
     public let showsRightChips: Bool
-    public let showsLanguageStrip: Bool
     public let showsTranscribeCTA: Bool
     public let rendersFlatTranscription: Bool
     /// `nil` = transcription entière (tenue élue et carte).
@@ -85,7 +84,6 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
         AudioPlayerChromePlan(
             showsCardBackground: showsCardBackground,
             showsRightChips: false,
-            showsLanguageStrip: false,
             showsTranscribeCTA: false,
             rendersFlatTranscription: rendersFlatTranscription,
             flatTranscriptionLineLimit: flatTranscriptionLineLimit,
@@ -101,7 +99,6 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
         AudioPlayerChromePlan(
             showsCardBackground: showsCardBackground,
             showsRightChips: showsRightChips,
-            showsLanguageStrip: showsLanguageStrip,
             showsTranscribeCTA: showsTranscribeCTA,
             rendersFlatTranscription: rendersFlatTranscription,
             flatTranscriptionLineLimit: flatTranscriptionLineLimit,
@@ -125,7 +122,6 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
     public init(
         showsCardBackground: Bool,
         showsRightChips: Bool,
-        showsLanguageStrip: Bool,
         showsTranscribeCTA: Bool,
         rendersFlatTranscription: Bool,
         flatTranscriptionLineLimit: Int?,
@@ -136,7 +132,6 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
     ) {
         self.showsCardBackground = showsCardBackground
         self.showsRightChips = showsRightChips
-        self.showsLanguageStrip = showsLanguageStrip
         self.showsTranscribeCTA = showsTranscribeCTA
         self.rendersFlatTranscription = rendersFlatTranscription
         self.flatTranscriptionLineLimit = flatTranscriptionLineLimit
@@ -152,7 +147,6 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
             return AudioPlayerChromePlan(
                 showsCardBackground: true,
                 showsRightChips: true,
-                showsLanguageStrip: true,
                 showsTranscribeCTA: true,
                 rendersFlatTranscription: false,
                 flatTranscriptionLineLimit: nil
@@ -161,7 +155,6 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
             return AudioPlayerChromePlan(
                 showsCardBackground: false,
                 showsRightChips: false,
-                showsLanguageStrip: false,
                 showsTranscribeCTA: false,
                 rendersFlatTranscription: true,
                 flatTranscriptionLineLimit: 2
@@ -170,7 +163,6 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
             return AudioPlayerChromePlan(
                 showsCardBackground: false,
                 showsRightChips: true,
-                showsLanguageStrip: true,
                 showsTranscribeCTA: true,
                 rendersFlatTranscription: true,
                 flatTranscriptionLineLimit: nil,

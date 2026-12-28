@@ -2,8 +2,12 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import type { PublishFormat, SendPayload } from '@/lib/send/send-sheet-plan';
 
+import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { servedRingOf, useRingDesign } from '@/lib/profile-decor/author-ring';
+import { usePeekersIn } from '@/lib/view/use-conversation-peeking';
+import { usePeekSpoken } from '@/lib/view/use-peek-spoken';
 
+import { AvatarPeekBadge } from './avatar-peek-badge';
 import { Glyph, GlyphSvg } from './glyph';
 import type { GlyphName } from './glyphs';
 import { SEND_SHEET_GLYPHS } from './glyphs-send-sheet';
@@ -163,6 +167,14 @@ export function ForwardDurationRow({
   );
 }
 
+const conversationIdOf = (row: RecipientRow): string | undefined => (row.target.kind === 'conversation' ? row.target.conversationId : undefined);
+
+/** Qui épie cette conversation (#26258), dit avec le nom de la ligne ; un contact sans conversation n'en a pas. */
+function useSpokenLabel(row: RecipientRow, label: string): string {
+  const spoken = usePeekSpoken(conversationIdOf(row), currentInterfaceLanguage(), () => (row.isGroup ? undefined : row.label));
+  return spoken === undefined ? label : `${label}, ${spoken}`;
+}
+
 /**
  * L'AVATAR D'UN DESTINATAIRE — son contour équipé (#10713) et sa présence
  * SERVIE (#10944) : une personne a sa clé, un groupe n'en a pas (aucun point).
@@ -170,9 +182,12 @@ export function ForwardDurationRow({
  */
 export function RowAvatar({ row, size }: { readonly row: RecipientRow; readonly size: number }) {
   const ring = useRingDesign(row.ringBearer === undefined ? null : servedRingOf(row.ringBearer));
+  const conversationId = conversationIdOf(row);
+  const peeked = usePeekersIn(conversationId).length > 0;
   return (
     <PeerAvatar
       presenceKey={row.presenceKey}
+      {...(conversationId === undefined ? {} : { peek: <AvatarPeekBadge shown={peeked} size={size} /> })}
       initials={row.initials}
       color={row.color}
       size={size}
@@ -213,6 +228,7 @@ export function RecipientLine({
   readonly detail?: string;
   readonly onToggle: () => void;
 }) {
+  const spokenLabel = useSpokenLabel(row, detail === undefined ? row.label : `${row.label}, ${detail}`);
   return (
     <li>
       <button
@@ -220,7 +236,7 @@ export function RecipientLine({
         role="checkbox"
         aria-checked={on}
         aria-disabled={inert ? true : undefined}
-        aria-label={detail === undefined ? row.label : `${row.label}, ${detail}`}
+        aria-label={spokenLabel}
         data-send-target={row.key}
         onClick={inert ? undefined : onToggle}
         className="send-sheet-row flex min-h-14 w-full items-center gap-3 px-4 text-start"
@@ -256,6 +272,7 @@ export function RecentTile({
   readonly ariaLabel: string;
   readonly onToggle: () => void;
 }) {
+  const spokenLabel = useSpokenLabel(row, ariaLabel);
   return (
     <li className="shrink-0">
       <button
@@ -263,7 +280,7 @@ export function RecentTile({
         role="checkbox"
         aria-checked={on}
         aria-disabled={inert ? true : undefined}
-        aria-label={ariaLabel}
+        aria-label={spokenLabel}
         data-send-recent={row.key}
         onClick={inert ? undefined : onToggle}
         className="flex w-16 flex-col items-center gap-1 py-1"

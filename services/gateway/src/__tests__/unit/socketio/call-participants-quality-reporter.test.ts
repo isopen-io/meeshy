@@ -19,17 +19,17 @@ const NOW = Date.parse('2026-11-27T12:00:00.000Z');
 type Row = { id?: string; participantId: string; userId?: string; leftAt?: Date | null };
 
 function makeDeps(rows: ReadonlyArray<Row>) {
-  const getCallSession = jest.fn<(callId: string) => Promise<unknown>>().mockResolvedValue({
-    participants: rows.map((row, index) => ({
+  const findMany = jest.fn<(query: unknown) => Promise<unknown>>().mockResolvedValue(
+    rows.map((row, index) => ({
       id: row.id ?? `cp-${index}`,
       participantId: row.participantId,
       leftAt: row.leftAt ?? null,
       participant: row.userId ? { userId: row.userId } : undefined,
-    })),
-  });
+    }))
+  );
   return {
-    deps: { prisma: {} as PrismaClient, callService: { getCallSession } as unknown as CallService },
-    getCallSession,
+    deps: { prisma: { callParticipant: { findMany } } as unknown as PrismaClient, callService: {} as CallService },
+    findMany,
   };
 }
 
@@ -128,13 +128,13 @@ describe('resolveQualityReporter — the last quality report of a call that just
     });
   });
 
-  it('logs and rejects when the call session cannot be read', async () => {
-    const { deps, getCallSession } = makeDeps([]);
-    getCallSession.mockRejectedValueOnce(new Error('Mongo connection lost'));
+  it('logs and rejects when the call cannot be read', async () => {
+    const { deps, findMany } = makeDeps([]);
+    findMany.mockRejectedValueOnce(new Error('Mongo connection lost'));
 
     await expect(resolveQualityReporter(deps, USER_ID, CALL_ID, { now: NOW })).resolves.toBeNull();
     expect(logger.warn).toHaveBeenCalledWith(
-      'resolveQualityReporter: getCallSession failed, treating caller as unauthorized',
+      'resolveQualityReporter: call read failed, treating caller as unauthorized',
       expect.objectContaining({ userId: USER_ID, callId: CALL_ID, error: 'Mongo connection lost' })
     );
   });

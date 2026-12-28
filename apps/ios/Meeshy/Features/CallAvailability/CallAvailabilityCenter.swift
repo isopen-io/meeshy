@@ -25,6 +25,7 @@ final class CallAvailabilityCenter: ObservableObject {
     @Published private(set) var own: CallAvailabilityWindow?
 
     private let service: CallAvailabilityServiceProviding
+    private let states: CircleStateSource<CallAvailabilityState>
     private let viewerId: () -> String?
     private let displayName: @Sendable @concurrent (String) async -> String?
     private let now: () -> Date
@@ -50,11 +51,13 @@ final class CallAvailabilityCenter: ObservableObject {
         updatedEvents: AnyPublisher<CallAvailabilityUpdated, Never> = CallAvailabilityEvents.updated,
         clearedEvents: AnyPublisher<CallAvailabilityCleared, Never> = CallAvailabilityEvents.cleared,
         connected: AnyPublisher<Bool, Never>,
-        cacheOwner: CallAvailabilityCacheOwnerStoring = UserDefaultsCallAvailabilityCacheOwner()
+        cacheOwner: CallAvailabilityCacheOwnerStoring = UserDefaultsCallAvailabilityCacheOwner(),
+        states: CircleStateSource<CallAvailabilityState>? = nil
     ) {
         self.store = store
         self.announcer = announcer
         self.service = service
+        self.states = states ?? .unit { try await service.snapshot() }
         self.viewerId = viewerId
         self.displayName = displayName
         self.now = now
@@ -70,6 +73,9 @@ final class CallAvailabilityCenter: ObservableObject {
         connected
             .removeDuplicates()
             .filter { $0 }
+            .relay(through: lane) { [weak self] _ in await self?.catchUp() }
+            .store(in: &cancellables)
+        self.states.opened
             .relay(through: lane) { [weak self] _ in await self?.catchUp() }
             .store(in: &cancellables)
         lane.store(in: &cancellables)
@@ -102,8 +108,10 @@ final class CallAvailabilityCenter: ObservableObject {
         let generation = accountGeneration
         let viewer = viewerId()
         guard viewer != nil else { return }
-        await refreshOwn()
-        guard let items = try? await service.snapshot(), generation == accountGeneration, viewer == viewerId() else { return }
+        async let ownRead: Void = refreshOwn()
+        let served = try? await states.read()
+        await ownRead
+        guard let items = served, generation == accountGeneration, viewer == viewerId() else { return }
         store.reconcile(with: items.filter { $0.userId != viewer })
     }
 
@@ -196,7 +204,10 @@ extension CallAvailabilityCenter {
         service: CallAvailabilityService.shared,
         viewerId: { AuthManager.shared.currentUser?.id },
         displayName: { userId in await BatteryCenter.cachedDisplayName(of: userId) },
-        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher()
+        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher(),
+        states: CircleStatesCatchUp.shared.source(.callAvailability, from: { $0.callAvailability }, unit: {
+            try await CallAvailabilityService.shared.snapshot()
+        })
     )
 
     private static var accountWatch: AnyCancellable?

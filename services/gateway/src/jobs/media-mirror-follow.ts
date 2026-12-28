@@ -13,7 +13,7 @@ import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { guardedInterval, type TimerErrorLogger } from '../utils/guarded-timer.js';
 import { processMediaObjectStores } from '../services/storage/objects/mediaObjectStoreFactory';
 import { followMediaMirrorOnce, mediaMirrorFollowMode, type MediaMirrorFollowMode } from '../services/storage/objects/mediaMirrorFollow';
-import { MIRROR_LOCK_TTL_MS, mediaMirrorSources, mirrorLockFile } from '../services/storage/objects/mediaMirrorCli';
+import { MIRROR_LOCK_TTL_MS, bucketSweepSources, mediaMirrorSources, mirrorLockFile } from '../services/storage/objects/mediaMirrorCli';
 import { withLockHeartbeat, withMirrorLock } from '../services/storage/objects/mediaMirrorLock';
 import { processMediaBucketMetrics, recordSweepReport } from '../services/metrics/mediaBucketMetrics';
 
@@ -88,6 +88,7 @@ export function processMediaMirrorFollowJob(prisma: PrismaClient, logger: JobLog
       const mirror = stores.mirror;
       const locked = await withMirrorLock({ file: mirrorLockFile(uploadRoot), owner: `gateway:${os.hostname()}:${process.pid}`, ttlMs: MIRROR_LOCK_TTL_MS }, (renew) => withLockHeartbeat({ renew, everyMs: MIRROR_LOCK_TTL_MS / 3, logger }, () => followMediaMirrorOnce({
         sources: mediaMirrorSources(prisma),
+        sweepSources: bucketSweepSources(prisma),
         local: stores.local,
         mirror,
         uploadRoot,

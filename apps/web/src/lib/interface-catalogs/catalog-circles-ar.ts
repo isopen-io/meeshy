@@ -143,7 +143,7 @@ const ar = {
   'talkie.send.offline': 'غير متصل: تعذّر إرسال جهاز اللاسلكي.',
   'talkie.send.failed': 'تعذّر إرسال جهاز اللاسلكي.',
   'talkie.send.micDenied': 'اسمح باستخدام الميكروفون لاستعمال جهاز اللاسلكي.',
-  'talkie.send.limit': 'ثلاثون ثانية كحد أقصى: توقفت المداخلة.',
+  'talkie.send.limit': 'خمس عشرة ثانية كحد أقصى: صوتك خرج.',
   'talkie.header.badge.live': 'مباشر',
   'talkie.header.badge.relayed': 'غير متصل',
   'talkie.header.badge.recorded': 'مسجّل',

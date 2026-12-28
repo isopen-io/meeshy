@@ -25,14 +25,15 @@ import MeeshySDK
 /// documenter sans corriger, une fonctionnalité manquante n'est pas une
 /// garde source triviale).
 ///
-/// « Focal ET Script » (critère §WS-11) : `FocalRow` ne lit JAMAIS
-/// `input.density` (contrat §3.1, garde `FocalRowSourceGuardTests.
-/// test_focalRow_neverReadsDensity_uniformRowRegardlessOfMode`) — le
+/// « Focal ET Script » (critère §WS-11) : `FocalRow` ne lit `input.density`
+/// que pour son RYTHME vertical (#25144, garde `FocalRowSourceGuardTests.
+/// test_focalRow_readsItsDensityOnce_andOnlyForItsRhythm`) — le
 /// contenu de la rangée est donc IDENTIQUE en Focal et en Script PAR
 /// CONSTRUCTION pour tout ce qui vit dans `Focal/Row/**` (F02, F04-F11,
 /// F13, F15 : rien à re-tester en Script, la garde de densité couvre déjà
-/// la parité). La PERSPECTIVE (WS-5, F01) n'existe plus : le pass est
-/// supprimé du dépôt (RETRAIT FOCAL iOS 2026-08-18).
+/// la parité) ; seules les marges verticales diffèrent. La PERSPECTIVE
+/// (WS-5, F01) n'existe plus : le pass est supprimé du dépôt (RETRAIT
+/// FOCAL iOS 2026-08-18).
 @MainActor
 final class FocalRealtimeMatrixTests: XCTestCase {
 
@@ -198,17 +199,14 @@ final class FocalRealtimeMatrixTests: XCTestCase {
     }
 
     /// Arbitrage user 2026-08-18 : le chip 🌐 est RETIRÉ de la rangée. Le
-    /// signal multi-langue est la bande `plainLanguageFlags` (directive
-    /// 2026-08-24), bâtie depuis la langue D'ORIGINE (`originalLangCode`) et
-    /// montée seulement quand plusieurs versions existent ; le menu d'appui
-    /// long porte l'exploration. L'ancien toggle unique `originalLanguageFlag`,
+    /// geste est « Voir en français » / « Voir l'original » (#26314), qui a
+    /// remplacé la bande de drapeaux ; son appui long ouvre la feuille. L'ancien toggle unique `originalLanguageFlag`,
     /// jamais monté depuis la bande, a quitté `FocalRow` le 2026-09-25.
-    func test_F06_originalLanguageFlagSignalsMultilingual_inFocalRow() throws {
+    func test_F06_translationAction_isMountedOnTheFocalRow() throws {
         let code = try source(rowRoot().appendingPathComponent("FocalRow.swift"))
         XCTAssertTrue(
-            code.contains("plainLanguageFlags(translation)")
-                && code.contains("originalLangCode: translation.originalLangCode"),
-            "F06 : la bande de drapeaux doit être bâtie depuis la langue d'origine et montée sur la rangée — sans elle, aucune trace visuelle du Prisme sur le Fil"
+            code.contains("TranslationActionMark("),
+            "F06 : l'action de traduction est montée sur la rangée — sans elle, aucun geste ne mène à l'autre version"
         )
         XCTAssertFalse(
             code.lowercased().contains("systemname: \"globe\""),

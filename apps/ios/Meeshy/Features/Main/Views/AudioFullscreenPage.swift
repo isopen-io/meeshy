@@ -128,7 +128,8 @@ struct AudioFullscreenPage: View, Equatable {
 
     /// La langue de piste servie. Initialisée par le Prisme dans `init` (#4926).
     @State var selectedLanguage: String
-    @State var showTranslationSheet = false
+    /// La langue demandée pour cette voix, sa marque et sa feuille (#26315).
+    @StateObject var translation = SocialTranslation()
     @State var selectedProfileUser: ProfileSheetUser?
     @State var isRequestingTranscription = false
     /// Transcription produite localement (on-device) quand le serveur n'en a
@@ -228,7 +229,8 @@ struct AudioFullscreenPage: View, Equatable {
         // Pas de `.onDisappear` : fermer le plein écran laisse la lecture
         // continuer (mini-player + carte système) — le moteur est
         // coordinator-owned, plus cette page (ni stop, ni unregister ici).
-        .sheet(isPresented: $showTranslationSheet) { translationSheet }
+        .modifier(SocialTranslated(content: voiceContent, translation: translation))
+        .adaptiveOnChange(of: translation.displayedLanguage(of: voiceContent)) { _, language in follow(language) }
         .profileCover(item: $selectedProfileUser) { user in profileSheet(user) }
         // Transcription serveur (long-press) : le résultat revient par socket.
         .onReceive(
@@ -355,7 +357,7 @@ struct AudioFullscreenPage: View, Equatable {
                     .meeshyMotion(.morph, value: pageIndex)
             }
         } trailing: {
-            ContentExitGated(contentId: attachment.id) { downloadButton }
+            EmptyView()
         }
     }
 
@@ -480,6 +482,7 @@ struct AudioFullscreenPage: View, Equatable {
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
         }
+        .modifier(VoiceOriginCaption(attachmentId: attachment.id, tracks: translatedAudios, isDark: isDark, alignment: .center))
     }
 
     // MARK: - Transport
@@ -604,7 +607,7 @@ struct AudioFullscreenPage: View, Equatable {
 
     /// **La géographie de la galerie** : ce qui DIT la pièce à gauche (légende,
     /// langues), ce qu'on en FAIT dans la colonne de droite — Réagir, Répondre,
-    /// Kernel, Post it, dans l'ordre de la loi des actions d'un média (#25188).
+    /// Télécharger, Kernel, Post it, dans l'ordre de la loi des actions d'un média (#25188).
     private var bottomBar: some View {
         HStack(alignment: .bottom, spacing: MeeshySpacing.md) {
             captionAndLanguages
@@ -613,17 +616,18 @@ struct AudioFullscreenPage: View, Equatable {
         }
     }
 
-    /// **Le rail et les langues restent à l'écran** (porteur):
+    /// **Le rail et la marque de traduction restent à l'écran** (porteur):
     /// seuls la barre du haut et le transport s'effacent pendant l'écoute. Les
     /// boutons sont NUS — leurs disques de verre, sans plaque derrière.
     private var actionRail: some View {
         FullscreenActionRail { actionButtons }
+            .mediaSaveFlow(saveCoordinator).environment(\.composerPanelTint, accent)
     }
 
     private var captionAndLanguages: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             caption
-            inlineLanguageFlags
+            SocialTranslationMark(content: voiceContent, translation: translation, tint: accent)
         }
     }
 
@@ -654,13 +658,16 @@ struct AudioFullscreenPage: View, Equatable {
             && AudioFullscreenKernelKeep.offers(attachment, context: kernelKeep, kernelAvailable: KernelEntryAvailability.isAvailable())
     }
 
-    private var showsActionRail: Bool { !offer.isEmpty || offersKernelKeep }
+    /// « Télécharger » n'a qu'un chemin, la rangée (#22963).
+    private var offersSave: Bool { AudioFullscreenSave.offers(attachment, mayLeave: exitGate.mayLeave(attachment.id)) }
+
+    private var showsActionRail: Bool { !offer.isEmpty || offersKernelKeep || offersSave }
 
     /// L'ordre et les noms viennent de la loi des actions d'un média (#25188) :
     /// les mêmes que la galerie et que le menu d'une pièce de la bulle. Les
     /// verdicts de protection sont déjà dans `offer` et `offersKernelKeep`.
     private var railActions: [MediaPieceAction] {
-        MediaPieceActionLaw.actions(MediaPieceActionLaw.Offers(react: offer.react, reply: offer.reply,
+        MediaPieceActionLaw.actions(MediaPieceActionLaw.Offers(react: offer.react, reply: offer.reply, save: offersSave,
                                                               keepInKernel: offersKernelKeep, postIt: offer.compose),
                                     isProtected: false)
     }
@@ -708,14 +715,18 @@ struct AudioFullscreenPage: View, Equatable {
             FullscreenActionButton(
                 systemImage: action.symbol,
                 label: action.label,
-                hint: String(localized: "kernel.keep.audio.hint",
+                hint: kernelKeep.source == .publication ? KernelBookmarkCopy.linkOnly
+                    : String(localized: "kernel.keep.audio.hint",
                              defaultValue: "Garde une copie chiffrée de ce son dans ton Kernel. La transcription n'est pas gardée.", bundle: .main),
                 style: .disc(.adaptive)
             ) {
                 saveCoordinator.exitGate = exitGate
-                Task { await saveCoordinator.keepInKernel(AudioFullscreenKernelKeep.request(for: attachment), source: kernelKeep.source) }
+                Task { await kernelKeep.keep(AudioFullscreenKernelKeep.request(for: attachment).from(item.authorName, at: item.createdAt),
+                                             through: saveCoordinator) }
             }
-        case .forward, .imager, .save:
+        case .save:
+            ContentExitGated(contentId: attachment.id) { downloadButton }
+        case .forward, .imager:
             EmptyView()
         }
     }

@@ -25,34 +25,48 @@ const DIR = '2026/09/68f2a81417a557e8ce4ddfc1';
 
 type Row = Record<string, unknown> & { id: string };
 
-function world(uploadRoot: string) {
+const piece = (id: string, messageId: string, name: string): Row => ({
+  id, messageId, filePath: `${DIR}/${name}`, fileUrl: `${DIR}/${name}`, thumbnailPath: null, thumbnailUrl: null,
+  imageVariants: null, avifVariants: null, renditions: null, translations: null, isEncrypted: false, encryptionMode: null, processingState: null,
+});
+
+type Extra = { readonly conversations?: Row[]; readonly messages?: Row[]; readonly attachments?: Row[] };
+
+function world(uploadRoot: string, extra: Extra = {}) {
   const writes: string[] = [];
+  const reads: string[] = [];
   const records = new Map<string, AtRestFileRecord>();
   const conversations: Row[] = [
     { id: SERVER_CONV, encryptionMode: 'server', encryptionEnabledAt: new Date() },
     { id: 'dddddddddddddddddddddd04', encryptionMode: 'hybrid', encryptionEnabledAt: null },
     { id: E2EE_CONV, encryptionMode: 'e2ee', encryptionEnabledAt: new Date() },
     { id: PLAIN_CONV, encryptionMode: null, encryptionEnabledAt: null },
+    ...(extra.conversations ?? []),
   ];
   const messages: Row[] = [
     { id: 'bbbbbbbbbbbbbbbbbbbbbbb1', conversationId: SERVER_CONV },
     { id: 'bbbbbbbbbbbbbbbbbbbbbbb2', conversationId: PLAIN_CONV },
+    ...(extra.messages ?? []),
   ];
-  const piece = (id: string, messageId: string, name: string): Row => ({
-    id, messageId, filePath: `${DIR}/${name}`, fileUrl: `${DIR}/${name}`, thumbnailPath: null, thumbnailUrl: null,
-    imageVariants: null, avifVariants: null, renditions: null, translations: null, isEncrypted: false, encryptionMode: null, processingState: null,
-  });
   const attachments: Row[] = [
     piece('aaaaaaaaaaaaaaaaaaaaaaa1', 'bbbbbbbbbbbbbbbbbbbbbbb1', 'photo_0f8fad5b-d9cb-469f-a165-70867728950e.png'),
     piece('aaaaaaaaaaaaaaaaaaaaaaa2', 'bbbbbbbbbbbbbbbbbbbbbbb2', 'autre_1b9d4c3e-8a7b-4f5e-9d3c-2b1a5f0c2e7a.png'),
+    ...(extra.attachments ?? []),
   ];
   const matches = (row: Row, where: Record<string, unknown>) => Object.entries(where).every(([key, value]) => {
-    if (value !== null && typeof value === 'object' && 'in' in (value as object)) return ((value as { in: unknown[] }).in).includes(row[key]);
-    return row[key] === value;
+    if (value === null || typeof value !== 'object' || value instanceof Date) return row[key] === value;
+    const { in: among, notIn, gte } = value as { in?: unknown[]; notIn?: unknown[]; gte?: string | Date };
+    const cell = row[key] as string | Date;
+    return (among === undefined || among.includes(cell)) && !notIn?.includes(cell) && (gte === undefined || (cell !== null && cell >= gte));
   });
+  const by = (column: string) => (a: Row, b: Row) => (String(a[column]) < String(b[column]) ? -1 : 1);
   const table = (rows: Row[], name: string) => ({
     findUnique: async ({ where }: { where: Record<string, unknown> }) => rows.find((row) => matches(row, where)) ?? null,
-    findMany: async ({ where }: { where: Record<string, unknown> }) => rows.filter((row) => matches(row, where)).map((row) => ({ ...row })),
+    findMany: async ({ where, take, orderBy = {} }: { where: Record<string, unknown>; take?: number; orderBy?: Record<string, 'asc'> }) => {
+      reads.push(name);
+      const found = rows.filter((row) => matches(row, where));
+      return Object.keys(orderBy).reduce((sorted, column) => sorted.sort(by(column)), found).slice(0, take ?? rows.length).map((row) => ({ ...row }));
+    },
     updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
       writes.push(name);
       const hit = rows.filter((row) => matches(row, where));
@@ -72,6 +86,7 @@ function world(uploadRoot: string) {
   };
   return {
     writes,
+    reads,
     records,
     attachments,
     deps: {
@@ -126,5 +141,71 @@ describe('le rattrapage du scellement au repos', () => {
     const lines: string[] = [];
     await backfillAtRestAttachments(deps, { dryRun: false, log: (line) => lines.push(line) });
     expect(lines.join('\n')).not.toMatch(/photo|\.png|2026\//);
+  });
+});
+
+describe('le balayage des pièces récentes (#26476)', () => {
+  const HOUR = 60 * 60 * 1000;
+  const NOW = new Date('2026-12-20T12:00:00Z');
+  const SINCE = new Date(NOW.getTime() - 48 * HOUR);
+  const idAt = (at: Date, tail: string) => `${Math.floor(at.getTime() / 1000).toString(16).padStart(8, '0')}${tail.padStart(16, '0')}`;
+  const PHOTO = 'photo_0f8fad5b-d9cb-469f-a165-70867728950e.png';
+  const deposited = (at: Date, sentAt: Date) => ({
+    messages: [{ id: idAt(sentAt, 'b1'), conversationId: SERVER_CONV, createdAt: sentAt }],
+    attachments: [piece(idAt(at, 'a1'), idAt(sentAt, 'b1'), PHOTO)],
+  });
+
+  it('sans pièce récente, son coût ne suit pas le nombre de conversations', async () => {
+    const conversations = Array.from({ length: 300 }, (_, index) => ({ id: idAt(SINCE, `c${index}`), encryptionMode: 'server', encryptionEnabledAt: SINCE }));
+    const { deps, reads } = world(uploadRoot, { conversations });
+
+    const report = await backfillAtRestAttachments(deps, { dryRun: false, log: () => undefined, since: SINCE });
+
+    expect(report).toMatchObject({ pieces: 0, sealed: 0 });
+    expect(reads.length).toBeLessThan(5);
+  });
+
+  it.each([
+    ['récente', NOW],
+    ['déposée cinq jours avant l’envoi de son message', new Date(SINCE.getTime() - 120 * HOUR)],
+  ])('une pièce en clair %s est scellée', async (_, depositedAt) => {
+    const sentAt = depositedAt < SINCE ? SINCE : depositedAt;
+    const { deps, attachments } = world(uploadRoot, deposited(depositedAt, sentAt));
+
+    const report = await backfillAtRestAttachments(deps, { dryRun: false, log: () => undefined, since: SINCE });
+
+    expect(report).toMatchObject({ pieces: 1, sealed: 1 });
+    expect(attachments.at(-1)!.filePath).toMatch(/\/[0-9a-f]{32}\.png$/);
+  });
+
+  it('au-delà d’une page, aucune pièce n’est oubliée ni comptée deux fois, même celles d’un message à cheval', async () => {
+    const messages = [90, 70, 540].map((count, index) => ({ count, id: idAt(NOW, `b${index}`), conversationId: SERVER_CONV, createdAt: NOW }));
+    const attachments = messages.flatMap(({ id, count }, m) =>
+      Array.from({ length: count }, (_, n) => ({ ...piece(idAt(NOW, `a${m}${n.toString(16).padStart(4, '0')}`), id, `chiffre_${m}_${n}.bin`), isEncrypted: true })));
+    const { deps } = world(uploadRoot, { messages, attachments });
+
+    const report = await backfillAtRestAttachments(deps, { dryRun: true, log: () => undefined, since: SINCE });
+
+    expect(report).toMatchObject({ conversations: 1, pieces: 700, skipped: { 'end-to-end': 700 } });
+  });
+
+  it('un message d’avant la fenêtre garde sa pièce telle quelle : elle relève de la migration', async () => {
+    const before = new Date(SINCE.getTime() - HOUR);
+    const { deps, writes } = world(uploadRoot, deposited(before, before));
+
+    const report = await backfillAtRestAttachments(deps, { dryRun: false, log: () => undefined, since: SINCE });
+
+    expect(report).toMatchObject({ pieces: 0, sealed: 0 });
+    expect(writes).toEqual([]);
+  });
+
+  it('une pièce hors d’une conversation chiffrée au repos, ou sans message, ne compte pas', async () => {
+    const { deps, writes } = world(uploadRoot, {
+      messages: [{ id: idAt(NOW, 'b2'), conversationId: PLAIN_CONV, createdAt: NOW }],
+      attachments: [piece(idAt(NOW, 'a2'), idAt(NOW, 'b2'), PHOTO), { ...piece(idAt(NOW, 'a3'), 'x', PHOTO), messageId: null }],
+    });
+
+    expect(await backfillAtRestAttachments(deps, { dryRun: false, log: () => undefined, since: SINCE })).toMatchObject({ pieces: 0, sealed: 0 });
+    expect(writes).toEqual([]);
   });
 });

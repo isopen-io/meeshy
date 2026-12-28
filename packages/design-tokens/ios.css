@@ -53,6 +53,8 @@
   --ios-state-ephemeral: #f97316;
   --ios-state-concealed: #6b7280;
   --ios-state-failed: #ef4444;
+  --ios-tile-coral: #ff6b6b;
+  --ios-tile-teal: #4ecdc4;
 
   /* Le chrome posé sur un média, et l'encre d'un aplat de marque — hors schéma. */
   --ios-on-media: #ffffff;

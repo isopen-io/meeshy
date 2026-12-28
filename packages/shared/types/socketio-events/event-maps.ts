@@ -24,6 +24,7 @@ import type { ConversationEngagementSnapshot, PostEngagementSnapshot } from '../
 import type { GameMissionsUpdatedEventData, GameUpdatedEventData } from '../game-sync.js';
 import type { GroupChallengeProgressedEventData } from '../game-group-challenge.js';
 import type { ProfileUpdatedEventData } from '../own-profile-sync.js';
+import type { TranslationRequest } from '../translation-request.js';
 import type { ContentCaptureAck, ContentCaptureReportInput } from '../content-capture.js';
 // Import pour les événements sociaux (posts, stories, statuts, commentaires)
 import type {
@@ -343,6 +344,9 @@ import type {
   TypingActionData,
   TypingEvent,
   UserStatusEvent,
+  PeekingActionData,
+  PeekingEvent,
+  PeekingSnapshotEvent,
   ViewingActionData,
   ViewingActivityData,
   ViewingEvent,
@@ -390,6 +394,9 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.VIEWING_STOP]: (data: ViewingEvent) => void;
   [SERVER_EVENTS.VIEWING_SNAPSHOT]: (data: ViewingSnapshotEvent) => void;
   [SERVER_EVENTS.VIEWING_ACTIVITY]: (data: ViewingEvent) => void;
+  [SERVER_EVENTS.PEEKING_START]: (data: PeekingEvent) => void;
+  [SERVER_EVENTS.PEEKING_STOP]: (data: PeekingEvent) => void;
+  [SERVER_EVENTS.PEEKING_SNAPSHOT]: (data: PeekingSnapshotEvent) => void;
   [SERVER_EVENTS.ADMIN_METRICS_SAMPLE]: (sample: HostMetricsSample) => void;
   [SERVER_EVENTS.ENGAGEMENT_CONVERSATION_UPDATED]: (data: ConversationEngagementSnapshot) => void;
   [SERVER_EVENTS.ENGAGEMENT_POST_UPDATED]: (data: PostEngagementSnapshot) => void;
@@ -534,6 +541,7 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.AUDIO_TRANSLATIONS_PROGRESSIVE]: (data: AudioTranslationsProgressiveEventData) => void;
   [SERVER_EVENTS.AUDIO_TRANSLATIONS_COMPLETED]: (data: AudioTranslationsCompletedEventData) => void;
   [SERVER_EVENTS.TRANSCRIPTION_READY]: (data: TranscriptionReadyEventData) => void;
+  [SERVER_EVENTS.TRANSLATION_REQUEST_UPDATED]: (data: TranslationRequest) => void;
   [SERVER_EVENTS.TRANSLATION_FAILED]: (data: TranslationFailedEventData) => void;
   [SERVER_EVENTS.AUDIO_TRANSLATION_FAILED]: (data: AudioTranslationFailedEventData) => void;
   [SERVER_EVENTS.TRANSCRIPTION_FAILED]: (data: TranscriptionFailedEventData) => void;
@@ -731,6 +739,8 @@ export interface ClientToServerEvents {
   [CLIENT_EVENTS.VIEWING_START]: (data: ViewingActionData) => void;
   [CLIENT_EVENTS.VIEWING_STOP]: (data: ViewingActionData) => void;
   [CLIENT_EVENTS.VIEWING_ACTIVITY]: (data: ViewingActivityData) => void;
+  [CLIENT_EVENTS.PEEKING_START]: (data: PeekingActionData) => void;
+  [CLIENT_EVENTS.PEEKING_STOP]: (data: PeekingActionData) => void;
   [CLIENT_EVENTS.ADMIN_METRICS_SUBSCRIBE]: (data: Record<string, never> | undefined, ack?: (response: AdminMetricsSubscribeAck) => void) => void;
   [CLIENT_EVENTS.ADMIN_METRICS_UNSUBSCRIBE]: () => void;
   [CLIENT_EVENTS.AUTHENTICATE]: (data: AuthenticateData) => void;
@@ -795,7 +805,8 @@ export interface ClientToServerEvents {
   // promettaient une chose qu'aucune des deux moitiés du fil ne tient :
   //
   //   - la passerelle déclare les QUATRE `ack?` et les appelle toutes en
-  //     `ack?.(…)` (`CallEventsHandler.ts` 2453 / 2776 / 3487 / 3851) : elle est
+  //     `ack?.(…)` (`call-initiate-event.ts`, `call-join-event.ts`, `call-signal-event.ts`,
+  //     `call-end-event.ts`) : elle est
   //     écrite pour fonctionner quand il n'y en a pas ;
   //   - et des émetteurs réels n'en envoient pas — les trois `call:end` du web,
   //     `call:join` et `call:signal` d'iOS (`MessageSocketManager.swift` 2898 /
@@ -869,7 +880,8 @@ export interface ClientToServerEvents {
   [CLIENT_EVENTS.CALL_FRAME_SELECT]: (data: CallLiveFrameSelectEvent, ack?: (response: CallControlAck) => void) => void;
   [CLIENT_EVENTS.CALL_PREVIEW_REQUEST]: (data: CallPreviewRequestEvent, ack?: (response: CallControlAck) => void) => void;
   [CLIENT_EVENTS.CALL_PREVIEW_SIGNAL]: (data: CallSignalEvent, ack?: (response: CallControlAck) => void) => void;
-  [CLIENT_EVENTS.PRESENCE_APP_STATE]: (data: { foreground?: boolean }) => void;
+  /** Accusé additif (#26647) : `{ success: true }` une fois l'état appliqué, `{ success: false, code }` sinon (socket pas encore authentifiée) ; jamais appelé par une passerelle antérieure. */
+  [CLIENT_EVENTS.PRESENCE_APP_STATE]: (data: { foreground?: boolean }, ack?: (response: SocketIOResponse) => void) => void;
 
   // Location sharing
   [CLIENT_EVENTS.LOCATION_LIVE_START]: (data: LocationLiveStartData, callback?: (response: SocketIOResponse<LocationLiveStartedEventData>) => void) => void;
@@ -901,41 +913,6 @@ export interface ClientToServerEvents {
   [CLIENT_EVENTS.ADMIN_AGENT_SUBSCRIBE]: (callback?: (response: SocketIOResponse) => void) => void;
   [CLIENT_EVENTS.ADMIN_AGENT_UNSUBSCRIBE]: (callback?: (response: SocketIOResponse) => void) => void;
 }
-
-/**
- * Le type de l'accusé de réception d'un événement client, LU SUR LE CONTRAT.
- *
- * Un handler de la passerelle qui écrit `callback?: (r: SocketIOResponse<X>) =>
- * void` de sa main REDÉCLARE ce que cette interface déclare déjà, et les deux
- * peuvent alors diverger sans que rien ne l'empêche — c'est précisément ce qui
- * s'est produit sur les trois familles de réactions, où les handlers portaient
- * `SocketIOResponse<unknown>` pendant que le contrat promettait une charge
- * précise. `unknown` accepte tout : aucune des deux moitiés du fil ne vérifiait
- * l'autre, et le désaccord a coûté trois incidents de décodage à l'iOS.
- *
- * `AckOf<'reaction:add'>` n'est pas une COPIE du contrat, c'est une LECTURE :
- * il n'existe plus qu'une seule déclaration, et changer la charge d'un accusé
- * fait rougir tous ses `callback(...)` au lieu de les laisser passer.
- *
- * Le `NonNullable` retire l'optionalité du paramètre (`callback?`) sans toucher
- * à la charge ; l'appel reste facultatif côté handler, c'est sa SIGNATURE qui
- * cesse de l'être.
- */
-export type AckOf<E extends keyof ClientToServerEvents> =
-  NonNullable<Parameters<ClientToServerEvents[E]>[1]>;
-
-/**
- * La RÉPONSE que cet accusé transporte — `Parameters<AckOf<E>>[0]`.
- *
- * Les handlers construisent souvent la réponse dans une variable locale avant
- * de l'acquitter (`const successResponse: … = { … }; callback(successResponse)`).
- * Annotée `SocketIOResponse<unknown>`, cette locale rouvrait la porte que la
- * signature venait de fermer : elle accepte n'importe quelle charge, et le
- * `callback(successResponse)` qui suit ne compare plus rien au contrat.
- * `AckResponseOf<E>` la referme au même endroit et depuis la même source.
- */
-export type AckResponseOf<E extends keyof ClientToServerEvents> =
-  Parameters<AckOf<E>>[0];
 
 /* ------------------------------------------------------------------------- *
  * Le cliquet des acks d'appel — au TYPE, sans une ligne exécutable.

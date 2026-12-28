@@ -6,7 +6,7 @@ import type { ActiveCall } from './call-store';
 
 /**
  * **LA COULEUR DE L'AUTEUR, DANS L'APPEL AUSSI** (#16614, décision #16612) —
- * le sous-titre d'une personne (son texte ET son nom) et le liseré de sa
+ * le sous-titre d'une personne (son texte ET son nom) et le portrait de sa
  * vignette portent la couleur vive qu'elle a PARTOUT ailleurs :
  * `authorAccentColor` (`@meeshy/shared`, miroir iOS
  * `DynamicColorGenerator.colorForName(userId)`), l'identifiant primant sur le
@@ -30,7 +30,7 @@ export function speakerColor(userId: string, name = ''): string {
 }
 
 /**
- * La couleur de l'AUTRE telle que l'écran d'appel la montre — son portrait et le liseré de sa vignette —, que la
+ * La couleur de l'AUTRE telle que l'écran d'appel la montre — son portrait et le halo de sa vignette —, que la
  * bulle de l'appel réduit garde (P18.4) : réduire l'appel ne change pas sa couleur. Sans pair connu (un groupe),
  * celle du nom, comme le portrait (`call-portrait.tsx`).
  */
@@ -40,7 +40,7 @@ export function peerColor({ peerKey, title }: Pick<ActiveCall, 'peerKey' | 'titl
 
 /**
  * LA COULEUR D'UNE PERSONNE, PARTOUT DANS L'APPEL (loi 18.2) — son identifiant prime (`speakerColor`, celle de ses
- * sous-titres et de son liseré) ; sans identifiant connu, son nom reste le seul repère. Aucun site ne la tire du nom
+ * sous-titres et de son portrait) ; sans identifiant connu, son nom reste le seul repère. Aucun site ne la tire du nom
  * quand l'identifiant est là : la même personne n'a jamais deux couleurs.
  */
 export function personTint(userId: string | null | undefined, name: string): string {

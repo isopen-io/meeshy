@@ -184,6 +184,7 @@ struct MeeshyChipCell<ID: Hashable & Sendable, ChipLabel: View>: View, Equatable
     let onAction: ((ID) -> Void)?
 
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.meeshyPanelIsPulled) private var isPulled
 
     init(
         spec: MeeshyChipCellSpec<ID>,
@@ -221,7 +222,7 @@ struct MeeshyChipCell<ID: Hashable & Sendable, ChipLabel: View>: View, Equatable
         MeeshyChipRowTrigger.perform(
             response: response,
             tapped: spec.chip.id,
-            isEnabled: isEnabled && spec.chip.isEnabled,
+            isEnabled: isEnabled && !isPulled && spec.chip.isEnabled,
             haptic: spec.haptic,
             onChange: onChange,
             onAction: onAction

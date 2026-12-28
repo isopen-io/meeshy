@@ -38,6 +38,7 @@ android {
             .map { File(it, "packages/shared/design/call-capture-frames/assets") }
             .first { it.isDirectory },
     )
+    sourceSets["test"].java.srcDir(rootProject.file("test-support/translation/kotlin"))
 }
 
 dependencies {
@@ -73,6 +74,8 @@ dependencies {
     implementation(libs.timber)
     implementation(libs.mlkit.translate)
     implementation(libs.mlkit.language.id)
+    // Réponses suggérées rédigées par Gemini Nano sur l'appareil (#22923) : jamais téléchargé depuis l'app.
+    implementation(libs.mlkit.genai.prompt)
     implementation(libs.mlkit.segmentation.selfie)
     implementation(libs.mlkit.face.detection)
     // « Détourer le sujet d'une photo » en sticker (#13847) : module Play Services téléchargé à la demande.

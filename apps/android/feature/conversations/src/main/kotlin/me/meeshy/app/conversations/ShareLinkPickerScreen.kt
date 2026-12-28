@@ -44,6 +44,10 @@ import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ShareLinkPickerSection
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.avatar.conversationPeekSlot
+import me.meeshy.ui.component.conversationPeekSpoken
+import me.meeshy.ui.component.peekerName
+import me.meeshy.ui.component.rememberConversationPeekers
 import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.sdk.theme.accentColorPalette
@@ -170,6 +174,8 @@ private fun PickerRow(
     onClick: () -> Unit,
 ) {
     val title = conversation.displayTitle(currentUserId)
+    val peekers = rememberConversationPeekers(conversation.id)
+    val spokenPeek = conversationPeekSpoken(peekers, conversation::peekerName)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -183,6 +189,7 @@ private fun PickerRow(
             name = title,
             containerColor = hexColor(conversation.accentColorPalette().primary),
             imageUrl = conversation.displayedAvatar(currentUserId),
+            badges = conversationPeekSlot(peekers.isNotEmpty(), spokenPeek),
         )
         Column(modifier = Modifier.weight(1f).padding(horizontal = MeeshySpacing.md)) {
             Text(

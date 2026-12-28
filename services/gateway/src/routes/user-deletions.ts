@@ -8,6 +8,8 @@
  * - Restore deleted conversations/messages
  */
 
+import { historyReaderFromAuthContext } from '../services/historyFloor';
+import { idsOpenedByHistory, openedByHistory } from '../services/messaging/messageReadAccess';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { createUnifiedAuthMiddleware, UnifiedAuthRequest } from '../middleware/auth';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
@@ -355,6 +357,7 @@ export default async function userDeletionsRoutes(
         }
       },
       400: errorResponseSchema,
+      401: errorResponseSchema,
       403: errorResponseSchema,
       404: errorResponseSchema,
       500: errorResponseSchema,
@@ -594,6 +597,10 @@ export default async function userDeletionsRoutes(
           return sendForbidden(reply, 'Not a member of this conversation');
         }
 
+        if (!(await openedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), message))) {
+          return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
+        }
+
         // Persiste la ligne, rétracte la notification qui garde une COPIE de
         // l'extrait, et DIFFUSE à `user:{id}` — les trois d'un seul geste. Le
         // troisième manquait : le masquage n'atteignait que l'appareil qui
@@ -768,18 +775,13 @@ export default async function userDeletionsRoutes(
           return sendBadRequest(reply, 'Maximum 100 messages can be deleted at once');
         }
 
-        // Verify user can access these messages (they belong to conversations user is member of)
-        const messages = await prisma.message.findMany({
-          where: {
-            id: { in: messageIds },
-            conversation: {
-              participants: {
-                some: { userId, isActive: true },
-              },
-            },
-          },
-          select: { id: true, conversationId: true },
+        // `idsOpenedByHistory` tient l'appartenance : une lecture par conversation. La joindre ici la ferait refaire par message.
+        const found = await prisma.message.findMany({
+          where: { id: { in: messageIds } },
+          select: { id: true, conversationId: true, createdAt: true },
         });
+        const openedIds = await idsOpenedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), found);
+        const messages = found.filter(({ id }) => openedIds.has(id));
 
         const validMessageIds = messages.map((m) => m.id);
 

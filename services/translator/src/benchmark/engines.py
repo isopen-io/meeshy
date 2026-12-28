@@ -121,6 +121,56 @@ class DeviceEngineTranslator:
         return str(answer["text"])
 
 
+# Le partage que fait la passerelle (`MessageTranslationService`) : le grand modèle à partir de 80 caractères.
+PREMIUM_FROM_CHARS = 80
+
+
+def _meeshy_service() -> Callable[[str, str, str, str], Mapping[str, Any]]:
+    import asyncio
+
+    from services.translation_ml_service import get_unified_ml_service
+
+    service = get_unified_ml_service(max_workers=1)
+    loop = asyncio.new_event_loop()
+    if not loop.run_until_complete(service.initialize()):
+        raise RuntimeError("le moteur de Meeshy ne démarre pas")
+
+    def translate(text: str, source: str, target: str, model: str) -> Mapping[str, Any]:
+        return loop.run_until_complete(
+            service.translate_with_structure(
+                text=text,
+                source_language=source,
+                target_language=target,
+                model_type=model,
+                source_channel="benchmark",
+            )
+        )
+
+    return translate
+
+
+class MeeshyTranslator:
+    """Le service de production entier (segments, repères, contrôles, relances), et non le seul modèle."""
+
+    name = "meeshy"
+
+    def __init__(
+        self,
+        load: Callable[[], Callable[[str, str, str, str], Mapping[str, Any]]] = _meeshy_service,
+    ):
+        self._load = load
+        self._translate: Callable[[str, str, str, str], Mapping[str, Any]] | None = None
+
+    def translate(self, text: str, source_lang: str, target_lang: str) -> str:
+        if self._translate is None:
+            self._translate = self._load()
+        model = "premium" if len(text) >= PREMIUM_FROM_CHARS else "medium"
+        result = self._translate(text, source_lang, target_lang, model)
+        if result.get("error_code") or str(result.get("model_used", "")).endswith("_fallback"):
+            raise RuntimeError("traduction refusée")
+        return str(result["translated_text"])
+
+
 def _load_nllb(model_id: str) -> tuple[Any, Any]:
     from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 

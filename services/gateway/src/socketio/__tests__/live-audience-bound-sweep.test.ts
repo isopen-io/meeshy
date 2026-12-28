@@ -94,7 +94,7 @@ const FROZEN_UNBOUNDED: readonly string[] = [
   'src/services/conversations/shareLinkArrivalAnnounce.ts',
   'src/services/mentions/mentionSuggestions.ts',
   'src/services/together/togetherGate.ts',
-  'src/socketio/CallEventsHandler.ts',
+  'src/socketio/call-initiate-event.ts',
   'src/socketio/agent-response-bridge.ts',
   'src/socketio/broadcastReadStatus.ts',
   'src/socketio/call-missed-notifications.ts',

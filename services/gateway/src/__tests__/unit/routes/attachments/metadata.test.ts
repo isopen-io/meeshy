@@ -117,15 +117,11 @@ describe('GET /attachments/:id/metadata — success', () => {
 
 describe('GET /attachments/:id/metadata — ETag 304', () => {
   it('returns 304 when ETag matches', async () => {
-    const att = { ...mockAttachment, updatedAt: new Date('2024-01-01') };
-    mockGetAttachmentWithMetadata.mockResolvedValueOnce(att);
+    mockGetAttachmentWithMetadata.mockResolvedValueOnce(mockAttachment).mockResolvedValueOnce(mockAttachment);
     const { app } = await buildApp();
-    const etag = `"${att.id}-${att.updatedAt.getTime()}"`;
-    const res = await app.inject({
-      method: 'GET',
-      url: `/attachments/${ATTACHMENT_ID}/metadata`,
-      headers: { 'if-none-match': etag },
-    });
+    const url = `/attachments/${ATTACHMENT_ID}/metadata`;
+    const first = await app.inject({ method: 'GET', url });
+    const res = await app.inject({ method: 'GET', url, headers: { 'if-none-match': String(first.headers.etag) } });
     expect(res.statusCode).toBe(304);
     await app.close();
   });

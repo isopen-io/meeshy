@@ -9,6 +9,9 @@ import MeeshyUI
 struct AudioPostStatusCard: View {
     let phase: AudioPostComposerView.ComposerPhase
     let borrowedSound: APISound?
+    /// Le son qui attend ici : son appui long offre « Ajouter au Kernel » (#23134).
+    let recordedURL: URL?
+    let mimeType: String
     let isDark: Bool
     let formattedDuration: String
     let spokenDuration: String
@@ -37,6 +40,7 @@ struct AudioPostStatusCard: View {
             .frame(height: 132)
 
             durationLabel
+                .modifier(KernelPieceKeepVoice(file: heldSound))
         }
         .padding(.vertical, MeeshySpacing.xxl)
         .padding(.horizontal, MeeshySpacing.xl)
@@ -49,6 +53,12 @@ struct AudioPostStatusCard: View {
                         .stroke(MeeshyColors.indigo300.opacity(isDark ? 0.25 : 0.4), lineWidth: 1)
                 )
         )
+        .modifier(KernelPieceKeepMenu(file: heldSound))
+        .modifier(KernelPendingPiecesHost())
+    }
+
+    private var heldSound: KernelLocalFile? {
+        Self.kernelFile(ofSoundAt: recordedURL, mimeType: mimeType, isBorrowed: borrowedSound != nil)
     }
 
     @ViewBuilder

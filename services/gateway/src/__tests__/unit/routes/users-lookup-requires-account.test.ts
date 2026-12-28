@@ -24,6 +24,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 
@@ -65,14 +66,14 @@ function buildApp(reglages: Reglages) {
     userPreference: { findMany: jest.fn<any>(async () => []) },
     profileAddress: { findMany: async () => [] },
     communityMember: { findMany: async () => [] },
-    user: {
+    user: withBlockRawRead({
       findFirst,
       findUnique: jest.fn<any>(async () => ({
         blockedUserIds: reglages.bloquesParLAppelant ?? [],
       })),
       // « qui m'a bloqué ? » — la seconde moitié de `blockedIdsAroundViewer`.
       findMany: jest.fn<any>(async () => (reglages.bloqueurs ?? []).map((id) => ({ id }))),
-    },
+    }),
   };
   return { prisma, findFirst };
 }

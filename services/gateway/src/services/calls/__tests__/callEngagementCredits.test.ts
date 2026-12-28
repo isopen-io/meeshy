@@ -162,6 +162,21 @@ describe('creditCallEngagement — la fin d\'appel', () => {
     expect(h.claim.claim).toHaveBeenCalledWith(BOB, 'conversation.call_joined', `call:${CALL_ID}`, 1);
   });
 
+  it.each([
+    ['la réservation', (h: ReturnType<typeof harness>) => h.claim.claim.mockRejectedValueOnce(new Error('base indisponible'))],
+    ['l’inscription des points', (h: ReturnType<typeof harness>) => h.engagement.recordActivity.mockRejectedValueOnce(new Error('base indisponible'))],
+  ])('une panne sur %s d’un participant ne prive pas les suivants, et se dit', async (_label, breakFirst) => {
+    const h = harness();
+    h.prisma.callParticipant.findMany.mockResolvedValue(['p-a', 'p-b', 'p-c'].map((participantId) => ({ participantId, joinedAt: at(0), leftAt: null })));
+    h.prisma.participant.findMany.mockResolvedValue([['p-a', ALICE], ['p-b', BOB], ['p-c', CAROL]].map(([id, userId]) => ({ id, userId })));
+    breakFirst(h);
+
+    await expect(h.run()).rejects.toThrow('base indisponible');
+
+    const joined = h.engagement.recordActivity.mock.calls.filter(([, key]) => key === 'conversation.call_joined').map(([userId]) => userId);
+    expect(joined).toEqual([BOB, CAROL]);
+  });
+
   it('ne recrédite rien quand l\'appel a déjà été crédité', async () => {
     const h = harness({ claimed: false });
     await h.run();

@@ -147,8 +147,8 @@ final class ConversationSurfaceReachabilityGuardTests: XCTestCase {
 
         // ── 244i · le fil : trois méthodes dont le SEUL appelant est la SUITE ──
         //
-        // `likePost` et `clearTranslationOverride` sont
-        // déclarées sur `FeedViewModel`, largement couvertes par
+        // `likePost` est
+        // déclarée sur `FeedViewModel`, largement couvertes par
         // `FeedViewModelTests` — et appelées par AUCUN code de production.
         //
         // Ce n'est pas du code oublié : `FeedView` a RÉÉCRIT leur logique en
@@ -172,7 +172,6 @@ final class ConversationSurfaceReachabilityGuardTests: XCTestCase {
         // Inscrites NOMMÉMENT pour rester une dette VUE, avec le correctif
         // proposé dans l'analyse 244i.
         "likePost",
-        "clearTranslationOverride",
 
         // ── 244i · la conversation : quatre méthodes que seule la suite appelle ──
         //

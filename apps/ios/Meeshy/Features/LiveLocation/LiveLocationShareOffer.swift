@@ -12,8 +12,9 @@ import MeeshySDK
 struct LiveLocationShareOffer {
     let start: (Int) -> Void
 
-    /// Les durées offertes, en minutes : un trajet, une soirée, une journée. La passerelle accepte jusqu'à 480.
-    static let durations: [Int] = [15, 60, 480]
+    /// Les durées offertes, en minutes (#26177) : de l'attente au coin de la rue à la journée. La passerelle accepte
+    /// jusqu'à 480.
+    static let durations: [Int] = [8, 15, 30, 60, 240, 480]
 
     static func isOffered(conversationId: String, isEndToEnd: Bool) -> Bool {
         !isEndToEnd && isObjectId(conversationId)

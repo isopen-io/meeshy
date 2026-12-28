@@ -69,7 +69,7 @@ const restores: (() => void)[] = [];
 afterEach(() => {
   unmount();
   installHapticsDriver(null);
-  for (const restore of restores.splice(0)) restore();
+  for (const restore of restores.splice(0).reverse()) restore();
 });
 
 const mount = (element: ReactElement): HTMLElement => {

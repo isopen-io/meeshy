@@ -40,9 +40,11 @@ public data class AudioFullscreenSource(
     val transcriptionSegments: List<MessageTranscriptionSegment> = emptyList(),
     val trackLanguage: String? = null,
     val isTranslatedTrack: Boolean = false,
-    /** La langue de la voix d'origine (la pastille « Original ») ; inconnue ⇒ `null`. */
+    /** La piste traduite imite la voix de l'auteur ; sinon c'est une voix de synthèse (#26429). */
+    val isClonedTrack: Boolean = false,
+    /** La langue de la voix d'origine (« l'original ») ; inconnue ⇒ `null`. */
     val originalLanguage: String? = null,
-    /** Les langues des pistes traduites déjà prêtes, dans l'ordre servi : les pastilles du bandeau, jamais dédoublonnées ici ([me.meeshy.sdk.model.playback.AudioLanguageStripLaw.pills] s'en charge). */
+    /** Les langues des pistes traduites déjà prêtes, dans l'ordre servi. */
     val translatedLanguages: List<String> = emptyList(),
     val authorRing: ServedProfileDecorItem? = null,
     /** La présence SERVIE de l'auteur ; absente ⇒ aucun point (le client ne la fabrique pas). */
@@ -106,6 +108,7 @@ public data class AudioFullscreenSource(
                 transcriptionSegments = audio.transcriptionSegments,
                 trackLanguage = audio.playedLanguage,
                 isTranslatedTrack = audio.isAudioTranslated,
+                isClonedTrack = audio.isVoiceCloned,
                 originalLanguage = audio.originalLanguage,
                 translatedLanguages = audio.translatedLanguages,
                 authorRing = bubble.senderRing,

@@ -86,7 +86,7 @@ public fun MeeshyFeedbackToast(
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = MeeshyPalette.White,
-            maxLines = 2,
+            maxLines = 2 + message.count { it == '\n' },
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )

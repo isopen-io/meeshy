@@ -21,7 +21,7 @@ extension ConversationViewModel {
     func loadMessagesAround(messageId: String) async {
         do {
             let response = try await collaborators.windowFetcher.around(
-                messageId, in: conversationId, limit: limit, readerPrism: preferredLanguages,
+                messageId, in: conversationId, limit: limit, readerPrism: displayedLanguages,
                 label: "conversationViewModelJumpToMessage.messages.upsertFromAPIMessages"
             )
             await applyJumpedWindow(response, around: messageId)
@@ -78,7 +78,7 @@ extension ConversationViewModel {
             let response = try await collaborators.windowFetcher.fetchAfter(watermark, in: conversationId, limit: limit)
             guard isInJumpedState else { return }
             await collaborators.windowFetcher.upsert(
-                response, readerPrism: preferredLanguages,
+                response, readerPrism: displayedLanguages,
                 label: "conversationViewModelJumpToMessage.messages.upsertFromAPIMessages.2"
             )
             guard isInJumpedState, messageStore.windowGeneration == generation else { return }
@@ -179,7 +179,7 @@ extension ConversationViewModel {
 
         do {
             let response = try await collaborators.windowFetcher.around(
-                messageId, in: conversationId, limit: limit, readerPrism: preferredLanguages,
+                messageId, in: conversationId, limit: limit, readerPrism: displayedLanguages,
                 label: "conversationViewModelJumpToMessage.messages.upsertFromAPIMessages.3"
             )
 

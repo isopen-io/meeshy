@@ -333,7 +333,9 @@ services:
       # PRÉ-REQUIS AVANT DE DÉPLOYER AVEC CETTE VALEUR, dans cet ordre :
       #   1. sauver /tmp/meeshy-uploads (docker cp) — le conteneur recréé le perd ;
       #   2. volume `gateway_sounds` monté sur /app/sounds ;
-      #   3. `prisma db push` (index unique, @@index([fileUrl]), coverUrl…).
+      #   3. les index de la bibliothèque de sons, par
+      #      `packages/shared/prisma/migrations/2026-10-01-schema-indexes.mongodb.js`,
+      #      jamais par `prisma db push`.
       # Ouvrir sans le 2 écrirait les sons dans un répertoire éphémère.
       - SOUND_LIBRARY_ENABLED=true
       # Le Bring (#13936) : ÉTEINT en production (audit #14441, B2). Il ne s'allume qu'une fois
@@ -430,6 +432,10 @@ services:
       # les routes /me/kernel/* repondent 503 KERNEL_UNAVAILABLE (fail-closed). La
       # perdre rend tous les coffres inouvrables : une copie HORS du serveur est exigee.
       - KERNEL_OPAQUE_SERVER_SETUP=${KERNEL_OPAQUE_SERVER_SETUP:-}
+      # #25158 — ajouter au Kernel sans code. Tout sauf `true` ferme la CREATION de
+      # depots (503, les appareils passent par le code), jamais leur lecture. Ne
+      # l'ouvrir que lorsque plus aucune passerelle d'avant les depots ne sert.
+      - KERNEL_DEPOSIT_ENABLED=${KERNEL_DEPOSIT_ENABLED:-false}
       # #10499 — clé des EMPREINTES de recherche (searchId scellé AES-256-GCM, clés
       # dérivées par HKDF). PROPRE à cet environnement. Absente : la passerelle
       # démarre, la recherche répond, mais aucune empreinte n'est calculée — d'où
@@ -678,7 +684,7 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
-      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-claude-sonnet-5-5}
+      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-claude-haiku-5-5}
       - ZMQ_HOST=0.0.0.0
       - ZMQ_PULL_PORT=5560
       - ZMQ_PUB_PORT=5561

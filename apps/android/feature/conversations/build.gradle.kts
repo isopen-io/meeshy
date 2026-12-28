@@ -37,6 +37,7 @@ android {
     sourceSets {
         getByName("test") {
             java.srcDir(rootProject.file("test-support/compose-robolectric/kotlin"))
+            java.srcDir(rootProject.file("test-support/translation/kotlin"))
             resources.srcDir(rootProject.file("test-support/compose-robolectric/resources"))
         }
     }
@@ -71,4 +72,11 @@ dependencies {
     testImplementation(libs.okhttp)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
+}
+
+// #24314 — la ligne d'appel rejoue le fichier de cas commun : sans cette entrée, un cas modifié laisse la tâche « à jour ».
+tasks.withType<Test>().configureEach {
+    inputs.file(rootProject.file("../../packages/shared/fixtures/conversation-preview-cases.json"))
+        .withPropertyName("sharedConversationPreviewCases")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }

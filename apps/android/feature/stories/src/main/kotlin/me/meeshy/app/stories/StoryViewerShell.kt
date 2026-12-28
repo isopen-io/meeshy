@@ -24,7 +24,6 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.app.feed.PostCommentsViewModel
 import me.meeshy.feature.stories.R
@@ -75,8 +74,6 @@ internal fun StoryViewerShell(
     var composerHeightPx by remember { mutableIntStateOf(0) }
     val surfaceOpenState = rememberUpdatedState(
         StoryReaderSurfaceRules.hasActiveReaderFeature(
-            showLanguageOptions = rail.languageBarVisible,
-            showFullLanguagePicker = state.languageExplorer != null,
             showEmojiStrip = rail.reactionBarVisible,
             showFullEmojiPicker = rail.showFullEmojiPicker,
             showCommentsOverlay = chrome.showComments,
@@ -94,7 +91,6 @@ internal fun StoryViewerShell(
         rail.closeBars()
         rail.showFullEmojiPicker = false
         chrome.showComments = false
-        viewModel.closeLanguageExplorer()
     }
     val holdPaused by viewModel.isHoldPaused.collectAsStateWithLifecycle()
     val bookmark by viewModel.bookmark.collectAsStateWithLifecycle()
@@ -263,10 +259,8 @@ internal fun StoryViewerShell(
                     emphasis = rememberStoryRailEmphasis(state, rail, chrome, commentThread, videoExport.busy),
                     reactionCount = state.reactionCount,
                     hasReacted = state.myReactions.isNotEmpty(),
-                    languageBadgeCode = state.activeLanguageCode,
                     heartBouncePulse = rail.heartBouncePulse,
                     onTapHeart = rail::toggleReactionBar,
-                    onTapLanguage = rail::toggleLanguageBar,
                     onTapReply = {
                         rail.closeBars()
                         haptics.light()
@@ -274,7 +268,6 @@ internal fun StoryViewerShell(
                     },
                     onScrubEvent = rail::handleScrub,
                     onHeartBounds = { rail.heartBounds = it },
-                    onLanguageBounds = { rail.languageButtonBounds = it },
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .graphicsLayer { alpha = chromeAlpha }

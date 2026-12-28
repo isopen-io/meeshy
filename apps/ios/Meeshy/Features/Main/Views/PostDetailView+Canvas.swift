@@ -115,7 +115,7 @@ extension PostDetailView {
                     document: document,
                     accentColor: accentColor,
                     preferredContentLanguages:
-                        ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                        ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
                     // **Le détail JOUE — c'est la même règle que le canvas
                     // mono-scène juste en dessous.** Il n'y a qu'une publication à
                     // l'écran, donc aucune élection à arbitrer : ce qui gouverne
@@ -150,7 +150,7 @@ extension PostDetailView {
                                      onOpen: { openDetailScene(at: 0) }) {
                 StoryReaderRepresentable(
                     story: renderedItem, sceneFloorHex: post.storyAccentHex,
-                    preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                    preferredContentLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
                     mute: isCanvasMuted,
                     isPaused: StoryDetailPlaybackPolicy.isPaused(visible: storyCanvasVisible,
                                                                 callActive: isCallActive,

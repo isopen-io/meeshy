@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -39,16 +43,21 @@ import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.KernelAttemptPolicy
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelConfirmLaw
 import me.meeshy.core.kernel.screen.KernelCreatedNotice
 import me.meeshy.core.kernel.screen.KernelDuration
 import me.meeshy.core.kernel.screen.KernelRemaining
 import me.meeshy.core.kernel.screen.KernelUnlockLaw
 import me.meeshy.core.kernel.screen.KernelUnlockWarning
+import me.meeshy.core.kernel.screen.KernelVaultDoorLayout
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelDestroyCause
+import me.meeshy.core.kernel.vault.KernelDoorState
 import me.meeshy.core.kernel.vault.KernelLockInfo
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
+import me.meeshy.core.kernel.vault.KernelVaultDoor
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.component.auth.MeeshyPasswordField
 import me.meeshy.ui.component.auth.MeeshyPasswordRole
@@ -65,10 +74,18 @@ private val GATE_GLYPH = 48.dp
 private const val HOUR_MS = 3_600_000L
 private const val TICK_MS = 1_000L
 
+/** La place d'un avertissement sous la phrase, tenue même vide : au premier refus les touches ne bougent pas (#26179). */
+private const val RESERVED_LINE = "\u00A0"
+
+/** Un code tapé, et si l'avertissement du dernier essai vient d'être accepté pour lui (#26547). */
+internal class KernelCodeTry(val code: String, val lastTryAccepted: Boolean)
+
 /**
  * N3 + N5, miroir de `KernelUnlockView` d'iOS : le pavé, les essais restants, et l'écran rouge avant l'essai qui
  * détruirait le Kernel. Les essais restants se lisent sur la réponse du dernier échec tant que l'hôte n'a pas relu
- * d'état ([KernelUnlockLaw.lockLine]).
+ * d'état ([KernelUnlockLaw.lockLine]). Un code retenu parce qu'il serait le dernier ([KernelUnlockOutcome.LastTry]) n'est pas
+ * un code refusé : l'avertissement paraît, et le code se retape.
+ * [codeKind] : la forme servie est celle du code du COFFRE ; un dossier à code propre s'ouvre sur les touches (#22929).
  */
 @Composable
 internal fun KernelUnlockGate(
@@ -77,56 +94,81 @@ internal fun KernelUnlockGate(
     isWorking: Boolean,
     createdWhileLeaving: Boolean,
     creationUnconfirmed: Boolean,
-    onUnlock: suspend (String) -> KernelUnlockOutcome?,
+    onUnlock: suspend (KernelCodeTry) -> KernelUnlockOutcome?,
     onCancel: () -> Unit,
+    door: KernelDoorState = KernelDoorState(),
     category: KernelCategory? = null,
     padModifier: Modifier = Modifier.fillMaxSize(),
+    codeKind: KernelCodeKind? = null,
+    onShown: suspend () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var rejection by remember { mutableStateOf(0) }
     var warning by remember { mutableStateOf<KernelUnlockWarning?>(null) }
     var lastFailure by remember { mutableStateOf<KernelLockInfo?>(null) }
-    var confirmedLastChance by remember { mutableStateOf(false) }
     var submitting by remember { mutableStateOf(false) }
     LaunchedEffect(statusReads) { lastFailure = null }
+    LaunchedEffect(statusReads) { onShown() }
 
     val line = KernelUnlockLaw.lockLine(info, lastFailure)
+    // Un accord ne vaut que pour l'avertissement qui l'a demandé : les essais remis à zéro ailleurs l'effacent.
+    var confirmedLastChance by remember(line.nextFailureDestroys) { mutableStateOf(false) }
     if (KernelUnlockLaw.showsFinalWarning(line, confirmedLastChance)) {
         KernelFinalWarning(onContinue = { confirmedLastChance = true }, onCancel = onCancel)
         return
     }
     val subtitle = remainingLine(KernelUnlockLaw.remaining(line))
         ?: createdLine(KernelUnlockLaw.createdNotice(createdWhileLeaving, creationUnconfirmed))
-        ?: stringResource(R.string.kernel_unlock_prompt)
-    KernelPinPad(
-        title = category?.let { stringResource(R.string.kernel_unlock_category, categoryTitle(it)) } ?: stringResource(R.string.kernel_unlock_title),
-        subtitle = subtitle,
-        warning = warning?.let { warningLine(it) },
-        isWorking = submitting || isWorking,
-        rejection = rejection,
-        modifier = padModifier,
-        onSubmit = { code ->
-            submitting = true
-            scope.launch {
-                try {
-                    val outcome = onUnlock(code) ?: return@launch
-                    if (outcome == KernelUnlockOutcome.Opened) return@launch
-                    KernelUnlockLaw.warning(outcome)?.let { warning = it }
-                    KernelUnlockLaw.failure(outcome)?.let { lastFailure = it }
-                    rejection += 1
-                } finally {
-                    submitting = false
-                }
+        ?: RESERVED_LINE
+    // Une porte laissée ouverte par l'ouverture précédente ne se montre pas au-dessus d'un nouveau code à saisir.
+    var hasSubmitted by remember { mutableStateOf(false) }
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints {
+        val side = KernelVaultDoorLayout.side(maxHeight.value, fontScale)?.dp
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (side != null) {
+                KernelVaultDoorView(
+                    door = if (hasSubmitted) door.above(category) else KernelVaultDoor.Closed,
+                    side = side,
+                    rejection = rejection,
+                    modifier = Modifier.padding(top = side * KernelVaultDoorLayout.OVERHANG),
+                )
             }
-        },
-    )
+            KernelPinPad(
+                title = category?.let { stringResource(R.string.kernel_unlock_category, categoryTitle(it)) } ?: stringResource(R.string.kernel_unlock_prompt),
+                subtitle = subtitle,
+                warning = warning?.let { warningLine(it) },
+                isWorking = submitting || isWorking,
+                rejection = rejection,
+                modifier = padModifier,
+                kind = codeKind.takeIf { category == null },
+                onSubmit = { code, _ ->
+                    submitting = true
+                    hasSubmitted = true
+                    val attempt = KernelCodeTry(code, lastTryAccepted = confirmedLastChance)
+                    scope.launch {
+                        try {
+                            val outcome = onUnlock(attempt) ?: return@launch
+                            if (outcome == KernelUnlockOutcome.Opened) return@launch
+                            if (outcome == KernelUnlockOutcome.LastTry) return@launch run { warning = null }
+                            KernelUnlockLaw.warning(outcome)?.let { warning = it }
+                            KernelUnlockLaw.failure(outcome)?.let { lastFailure = it }
+                            rejection += 1
+                        } finally {
+                            submitting = false
+                        }
+                    }
+                },
+            )
+        }
+    }
 }
 
 @Composable
 private fun remainingLine(remaining: KernelRemaining?): String? = when (remaining) {
     null -> null
-    is KernelRemaining.BeforeDestroy -> stringResource(R.string.kernel_unlock_beforeDestroy, remaining.attempts)
-    is KernelRemaining.BeforePause -> stringResource(R.string.kernel_unlock_beforePause, remaining.attempts, pauseLabel(remaining.pauseMs))
+    is KernelRemaining.BeforeDestroy -> pluralStringResource(R.plurals.kernel_unlock_beforeDestroy, remaining.attempts, remaining.attempts)
+    is KernelRemaining.BeforePause -> pluralStringResource(R.plurals.kernel_unlock_beforePause, remaining.attempts, remaining.attempts, pauseLabel(remaining.pauseMs))
 }
 
 @Composable
@@ -144,7 +186,7 @@ private fun warningLine(warning: KernelUnlockWarning): String = when (warning) {
 
 /** La durée d'une pause, dans les mots de l'assistant : 1 h, 12 h, 48 h. */
 @Composable
-private fun pauseLabel(pauseMs: Long): String = when (pauseMs / HOUR_MS) {
+internal fun pauseLabel(pauseMs: Long): String = when (pauseMs / HOUR_MS) {
     1L -> stringResource(R.string.kernel_setup_pause1h)
     12L -> stringResource(R.string.kernel_setup_pause12h)
     48L -> stringResource(R.string.kernel_setup_pause48h)
@@ -161,10 +203,13 @@ internal fun problemRes(problem: KernelProblem): Int = when (problem) {
     KernelProblem.PASSWORD -> R.string.kernel_error_password
     KernelProblem.PASSWORD_NOT_SET -> R.string.kernel_error_password_not_set
     KernelProblem.TOO_MANY_ATTEMPTS -> R.string.kernel_error_too_many_attempts
+    KernelProblem.TOO_MANY_CODE_CHANGES -> R.string.kernel_error_codeChanges
     KernelProblem.CATEGORY_CLOSED -> R.string.kernel_error_categoryClosed
+    KernelProblem.CODE_NOT_PROVEN -> R.string.kernel_error_codeNotProven
     KernelProblem.DESTROYED -> R.string.kernel_error_destroyed
     KernelProblem.INTERRUPTED -> R.string.kernel_error_interrupted
     KernelProblem.OPENING_IN_PROGRESS -> R.string.kernel_error_in_progress
+    KernelProblem.FULL -> R.string.kernel_error_full
     KernelProblem.GENERIC -> R.string.kernel_error_generic
 }
 
@@ -270,19 +315,19 @@ internal fun KernelLockout(
     }
 }
 
-/** N6 — le Kernel détruit, et le chemin pour en recréer un vide. */
+/** N6 — le Kernel détruit, et le chemin pour en recréer un vide. Une raison inconnue ne dit que la date. */
 @Composable
-internal fun KernelDestroyed(atEpochMs: Long?, byFailures: Boolean, onRecreate: () -> Unit) {
+internal fun KernelDestroyed(atEpochMs: Long?, cause: KernelDestroyCause, onRecreate: () -> Unit) {
     GateColumn {
         Icon(MeeshyIcons.DeleteForever, contentDescription = null, tint = MeeshyPalette.Error, modifier = Modifier.size(GATE_GLYPH))
         GateTitle(stringResource(R.string.kernel_destroyed_title))
         if (atEpochMs != null) {
             val at = DateFormat.getDateTimeInstance(DateFormat.LONG, DateFormat.SHORT).format(Date(atEpochMs))
             GateBody(
-                if (byFailures) {
-                    stringResource(R.string.kernel_destroyed_failures, at, KernelAttemptPolicy.DESTROY_AT)
-                } else {
-                    stringResource(R.string.kernel_destroyed_request, at)
+                when (cause) {
+                    KernelDestroyCause.FAILURES -> stringResource(R.string.kernel_destroyed_failures, at, KernelAttemptPolicy.DESTROY_AT)
+                    KernelDestroyCause.REQUEST -> stringResource(R.string.kernel_destroyed_request, at)
+                    KernelDestroyCause.UNKNOWN -> stringResource(R.string.kernel_destroyed_unknown, at)
                 },
             )
         }
@@ -293,7 +338,9 @@ internal fun KernelDestroyed(atEpochMs: Long?, byFailures: Boolean, onRecreate: 
 /**
  * N14 — détruire : le mot tapé est vérifié ici, le mot de passe du compte par la passerelle. Le retour système referme
  * la confirmation (la feuille d'iOS) ; pendant l'envoi, il est intercepté sans effet. Un compte sans mot de passe est
- * mené à en créer un (#26091).
+ * mené à en créer un (#26091) : [accountHasPassword] se lit à l'ouverture, puis au retour devant — la feuille de création
+ * se pose au-dessus de cet écran, qui reste composé. `null` : inconnu, l'écran demande le mot de passe et la passerelle
+ * tranche.
  */
 @Composable
 internal fun KernelDestroyConfirm(
@@ -302,6 +349,7 @@ internal fun KernelDestroyConfirm(
     onDestroy: suspend (String) -> Boolean,
     onCreatePassword: () -> Unit,
     onClose: () -> Unit,
+    accountHasPassword: suspend () -> Boolean? = { null },
 ) {
     val scope = rememberCoroutineScope()
     val expected = stringResource(R.string.kernel_destroy_word)
@@ -309,12 +357,18 @@ internal fun KernelDestroyConfirm(
     var password by remember { mutableStateOf("") }
     var failed by remember { mutableStateOf(false) }
     var submitting by remember { mutableStateOf(false) }
+    var hasPassword by remember { mutableStateOf<Boolean?>(null) }
+    val inFront = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(inFront) {
+        if (inFront || hasPassword == null) accountHasPassword()?.let { hasPassword = it }
+    }
+    val refusedWithout = failed && problem == KernelProblem.PASSWORD_NOT_SET
     val mayDestroy = KernelConfirmLaw.mayDestroy(word, expected, password, submitting || isWorking)
     BackHandler { if (!submitting && !isWorking) onClose() }
-    if (failed && problem == KernelProblem.PASSWORD_NOT_SET) {
+    if (hasPassword == false || (hasPassword == null && refusedWithout)) {
         GateColumn {
             GateTitle(stringResource(R.string.kernel_destroy_title))
-            GateBody(problemLine(problem))
+            GateBody(problemLine(KernelProblem.PASSWORD_NOT_SET))
             MeeshyButton(title = stringResource(R.string.kernel_destroy_create_password), onClick = onCreatePassword, width = MeeshyButtonWidth.Fill)
             MeeshyButton(title = stringResource(R.string.kernel_close), onClick = onClose, kind = MeeshyButtonKind.Text, width = MeeshyButtonWidth.Fill)
         }
@@ -334,7 +388,7 @@ internal fun KernelDestroyConfirm(
             placeholder = stringResource(R.string.kernel_destroy_password),
             role = MeeshyPasswordRole.Current,
         )
-        if (failed) GateBody(problemLine(problem ?: KernelProblem.GENERIC), color = MeeshyPalette.Error)
+        if (failed && !refusedWithout) GateBody(problemLine(problem ?: KernelProblem.GENERIC), color = MeeshyPalette.Error)
         MeeshyButton(
             title = stringResource(R.string.kernel_destroy_confirm),
             onClick = {
@@ -342,7 +396,12 @@ internal fun KernelDestroyConfirm(
                     submitting = true
                     scope.launch {
                         try {
-                            if (onDestroy(password)) onClose() else failed = true
+                            if (onDestroy(password)) {
+                                onClose()
+                            } else {
+                                hasPassword = null
+                                failed = true
+                            }
                         } finally {
                             submitting = false
                         }

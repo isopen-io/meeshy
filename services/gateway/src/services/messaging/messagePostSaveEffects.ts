@@ -4,7 +4,6 @@ import { conversationTypeVariant, type EngagementOperationKey } from '@meeshy/sh
 import type { EngagementActivityOptions } from '../engagement/EngagementService';
 import { memberSignature } from '../engagement/memberSignature';
 import { sharedPlaceFromMetadata } from '../location/sharedPlace';
-import { conversationStatsService } from '../ConversationStatsService';
 import { isEndToEndMode } from './e2eePlaintextAdmission';
 import type { StartedGroupAnnouncer } from '../conversations/announceStartedGroup';
 import {
@@ -380,17 +379,6 @@ export function runMessagePostSaveEffects(params: {
 
   void Promise.resolve()
     .then(() =>
-      conversationStatsService.updateOnNewMessage(
-        prisma as PrismaClient,
-        message.conversationId,
-        originalLanguage,
-        () => []
-      )
-    )
-    .catch(report('stats'));
-
-  void Promise.resolve()
-    .then(() =>
       conversationMessageStatsService.onNewMessage(
         prisma as PrismaClient,
         message.conversationId,
@@ -398,7 +386,8 @@ export function runMessagePostSaveEffects(params: {
         message.content,
         message.attachmentMimeTypes.map(resolveAttachmentType),
         originalLanguage,
-        message.messageType
+        message.messageType,
+        message.id
       )
     )
     .catch(report('messageStats'));

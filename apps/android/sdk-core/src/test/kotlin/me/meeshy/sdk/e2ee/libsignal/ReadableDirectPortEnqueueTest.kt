@@ -36,7 +36,6 @@ class ReadableDirectPortEnqueueTest {
         }
         val messages = MessageRepository(
             mockk(relaxed = true),
-            mockk(relaxed = true),
             database,
             database.messageDao(),
             database.syncMetaDao(),

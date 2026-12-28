@@ -826,16 +826,14 @@ describe('UploadProcessor', () => {
         createTestFile({ filename: 'file2.jpg' }),
       ];
 
-      const results = await processor.uploadMultiple(files, testUserId, false, testMessageId);
+      const { uploaded } = await processor.uploadMultiple(files, testUserId, false, testMessageId);
 
-      expect(results).toHaveLength(2);
+      expect(uploaded).toHaveLength(2);
       expect(mockPrismaClient.messageAttachment.create).toHaveBeenCalledTimes(2);
     });
 
     it('should handle empty file array', async () => {
-      const results = await processor.uploadMultiple([], testUserId, false, testMessageId);
-
-      expect(results).toHaveLength(0);
+      expect(await processor.uploadMultiple([], testUserId, false, testMessageId)).toEqual({ uploaded: [], failed: [] });
       expect(mockPrismaClient.messageAttachment.create).not.toHaveBeenCalled();
     });
 
@@ -855,10 +853,10 @@ describe('UploadProcessor', () => {
         createTestFile({ filename: 'file3.jpg' }),
       ];
 
-      const results = await processor.uploadMultiple(files, testUserId, false, testMessageId);
+      const { uploaded, failed } = await processor.uploadMultiple(files, testUserId, false, testMessageId);
 
-      // Should have 2 successful uploads (file1 and file3)
-      expect(results.length).toBeLessThan(files.length);
+      expect(uploaded).toHaveLength(2);
+      expect(failed.map(({ index }) => index)).toEqual([1]);
     });
 
     it('should handle all files failing validation', async () => {
@@ -867,9 +865,10 @@ describe('UploadProcessor', () => {
         createTestFile({ size: 1024 * 1024 * 1024 * 11 }),
       ];
 
-      const results = await processor.uploadMultiple(files, testUserId, false, testMessageId);
+      const { uploaded, failed } = await processor.uploadMultiple(files, testUserId, false, testMessageId);
 
-      expect(results).toHaveLength(0);
+      expect(uploaded).toHaveLength(0);
+      expect(failed.map(({ index }) => index)).toEqual([0, 1]);
     });
 
     it('should upload with different metadata per file', async () => {

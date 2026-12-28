@@ -312,7 +312,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
                         // message exists — bypass the cache TTL so a recently
                         // loaded (still `.fresh`) cache doesn't suppress the
                         // fetch and leave the conversation missing the message.
-                        await ConversationSyncEngine.shared.ensureMessages(for: convId, force: true)
+                        await BackgroundCatchUp.withoutReplay { await ConversationSyncEngine.shared.ensureMessages(for: convId, holding: messageId) }
                     }
                 }
             }
@@ -447,7 +447,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 /// outbox), et une copie de `tmp` n'est plus que du poids.
 nonisolated enum TemporaryMediaSweeper {
     static let prefixes = ["composer_camera_", "composer_file_", "composer_photo_", "composer_sound_",
-                           "recent_", "retouche-", "video_look_", "meeshy-imagine-", PickedMediaStaging.filePrefix]
+                           "recent_", "retouche-", "video_look_", "meeshy-imagine-", PickedMediaStaging.filePrefix,
+                           "\(ImportedCopyName.Door.conversationFile.rawValue)_", "edited_", "optimistic-thumb-"]
     static let maximumAge: TimeInterval = 7 * 24 * 3600
 
     /// Les noms à retirer parmi `entries` (nom, date de modification) à l'instant `now`.
@@ -458,7 +459,9 @@ nonisolated enum TemporaryMediaSweeper {
     }
 
     static func sweep(in directory: URL = FileManager.default.temporaryDirectory, now: Date = Date()) {
-        KernelKeptFile.sweep(in: directory.appendingPathComponent(KernelKeptFile.folder.lastPathComponent, isDirectory: true))
+        for folder in [KernelKeptFile.folder, KernelExitFile.folder] {
+            KernelKeptFile.sweep(in: directory.appendingPathComponent(folder.lastPathComponent, isDirectory: true))
+        }
         let fm = FileManager.default
         let keys: [URLResourceKey] = [.contentModificationDateKey]
         guard let urls = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else { return }
@@ -517,7 +520,7 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
                         // fetch past the cache TTL so the open (or about-to-
                         // open) conversation reflects it even if the socket
                         // lagged or the push arrived via a different path.
-                        await ConversationSyncEngine.shared.ensureMessages(for: convId, force: true)
+                        await BackgroundCatchUp.withoutReplay { await ConversationSyncEngine.shared.ensureMessages(for: convId, holding: messageId) }
                     }
                     group.addTask {
                         await PushDeliveryReceiptService.shared.ack(

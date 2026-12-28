@@ -11,10 +11,11 @@ class SettingsHubCatalogTest {
         SettingsHubCatalog.sections().first { it.id == section }.rows.map { it.id }
 
     @Test
-    fun `the life stratum follows iOS SettingsLayout - account notifications appearance voice transcription media`() {
+    fun `the life stratum follows iOS SettingsLayout - account notifications agent appearance voice transcription media`() {
         assertThat(ids(SettingsHubStratum.LIFE)).containsExactly(
             SettingsHubSectionId.ACCOUNT,
             SettingsHubSectionId.NOTIFICATIONS,
+            SettingsHubSectionId.AGENT,
             SettingsHubSectionId.APPEARANCE,
             SettingsHubSectionId.VOICE,
             SettingsHubSectionId.TRANSCRIPTION,
@@ -63,10 +64,16 @@ class SettingsHubCatalogTest {
     }
 
     @Test
-    fun `appearance is theme interface language and the shop like iOS`() {
+    fun `the agent is one row that opens its own screen right after notifications`() {
+        assertThat(rows(SettingsHubSectionId.AGENT)).containsExactly(SettingsHubRowId.AGENT)
+    }
+
+    @Test
+    fun `appearance is theme interface language automatic translation and the shop like iOS`() {
         assertThat(rows(SettingsHubSectionId.APPEARANCE)).containsExactly(
             SettingsHubRowId.THEME,
             SettingsHubRowId.INTERFACE_LANGUAGE,
+            SettingsHubRowId.AUTO_TRANSLATION,
             SettingsHubRowId.PACKS,
         ).inOrder()
     }

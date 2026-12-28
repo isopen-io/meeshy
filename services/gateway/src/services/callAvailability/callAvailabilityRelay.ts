@@ -35,6 +35,8 @@ import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { settleEach } from '../battery/batteryAccess';
 import { localTimeCandidatesOf, localTimeFormerPeersOf } from '../localTime/localTimeAccess';
 import { ReachabilityBusyError } from '../phoneReachability/phoneReachabilityStore';
+import { sharedReads } from '../relations/sharedReads';
+import { safely, servedUnlessBusy } from '../deviceState/relayKit';
 import { callAvailabilityAllowedAmong, type CallAvailabilityDb } from './callAvailabilityAccess';
 import {
   deleteStoredCallAvailability,
@@ -78,14 +80,6 @@ export type CallAvailabilitySetOutcome = {
 };
 
 type Departure = { readonly readerId: string; readonly pushed: boolean };
-
-const safely = (send: () => void): void => {
-  try {
-    send();
-  } catch {
-    /* rien : le statut est déjà rangé */
-  }
-};
 
 const iso = (deps: CallAvailabilityRelayDeps): string => new Date(deps.now()).toISOString();
 const nowDate = (deps: CallAvailabilityRelayDeps): Date => new Date(deps.now());
@@ -323,24 +317,20 @@ export async function reconcileCallAvailabilityOfAccount(deps: CallAvailabilityR
  * pris le tait.
  */
 export async function callAvailabilitySnapshotFor(deps: CallAvailabilityRelayDeps, readerId: string): Promise<CallAvailabilitySnapshot> {
-  const candidates = await localTimeCandidatesOf(deps.prisma, readerId);
+  const reads = sharedReads(deps.prisma);
+  const candidates = await localTimeCandidatesOf(reads, readerId);
   if (candidates.length === 0) return { items: [] };
-  const allowed = [...(await callAvailabilityAllowedAmong(deps.prisma, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) }))];
-  const items = await Promise.all(allowed.map(async (emitterId): Promise<CallAvailabilityState | null> => {
+  const allowed = [...(await callAvailabilityAllowedAmong(reads, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) }))];
+  const items = await servedUnlessBusy(allowed, async (emitterId): Promise<CallAvailabilityState | null> => {
     if ((await readLive(deps, emitterId)) === null) return null;
-    try {
-      return await withCallAvailabilityLock(deps.cache, emitterId, async () => {
-        const stored = await readLive(deps, emitterId);
-        const state = stored === null ? null : stateOf(deps, emitterId, stored);
-        if (stored === null || state === null) return null;
-        if (!(await sees(deps, emitterId, readerId))) return null;
-        if (!stored.servedTo.includes(readerId)) await storeCallAvailability(deps.cache, emitterId, { ...stored, servedTo: [...stored.servedTo, readerId] }, deps.now());
-        return state;
-      });
-    } catch (error) {
-      if (error instanceof ReachabilityBusyError) return null;
-      throw error;
-    }
-  }));
-  return { items: items.filter((item): item is CallAvailabilityState => item !== null) };
+    return withCallAvailabilityLock(deps.cache, emitterId, async () => {
+      const stored = await readLive(deps, emitterId);
+      const state = stored === null ? null : stateOf(deps, emitterId, stored);
+      if (stored === null || state === null) return null;
+      if (!(await sees(deps, emitterId, readerId))) return null;
+      if (!stored.servedTo.includes(readerId)) await storeCallAvailability(deps.cache, emitterId, { ...stored, servedTo: [...stored.servedTo, readerId] }, deps.now());
+      return state;
+    });
+  });
+  return { items };
 }

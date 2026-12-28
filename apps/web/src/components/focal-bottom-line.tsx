@@ -1,9 +1,11 @@
-import { FLAG_LIMIT_PLAIN } from '@/lib/reading-mode/metrics';
-import { currentInterfaceLanguage } from '@/lib/interface-language';
+import type { Message } from '@/lib/api/types';
+import type { FlatRowMode } from '@/lib/reading-mode/decision';
+import { flagLineBlockStartOf } from '@/lib/reading-mode/metrics';
 import type { FlagMotionKind } from '@/lib/view/flag-handoff';
 import { useFreshReactions } from '@/lib/view/fresh-reactions';
 
-import { Flags, PrismPastille, ReactionChip } from './message-blocks';
+import { ReactionChip } from './message-blocks';
+import { MessageTranslationMark, type MessageTranslation } from './message-translation-mark';
 import { VanishingInPlace } from './vanishing-in-place';
 
 /**
@@ -31,13 +33,22 @@ import { VanishingInPlace } from './vanishing-in-place';
  * DÉFAUT 1 (#5648, correction de revue) — une rangée ÉLUE SANS ligne basse
  * (continuation, ou message sans traduction ni réaction) réserve la MÊME
  * hauteur qu'une ligne basse réelle, avec les MÊMES classes que sa cible
- * tactile (`pt-1` + `size-[22px]`) : sans elle, `.focus-strip`/`.focus-stamp`
+ * tactile (le même air au-dessus + `size-[22px]`) : sans elle, `.focus-strip`/`.focus-stamp`
  * débordaient de 9 px SUR la dernière ligne de texte qu'ils élisent (témoins
  * `RIVER_CONTINUATION_WITNESS_ID` / `RIVER_NO_TRANSLATION_WITNESS_ID`). Elle
  * ne se monte QUE sur la rangée ÉLUE (divergence ASSUMÉE avec iOS, qui porte
  * le même débord, `FocalRow.swift:202-211`) : sur une rangée ORDINAIRE, elle
  * ferait réapparaître la « ligne blanche inutile » que la directive porteur
  * du 2026-09-04 est venue supprimer.
+ *
+ * L'AIR AU-DESSUS DE LA LIGNE LIT LA DENSITÉ (#25144, décision porteur du
+ * 2026-12-20 : « Script = lecture dense, Focal = lecture aérée ») —
+ * `flagLineBlockStartOf(mode)`, l'écart entre deux blocs de la rangée PLUS ce
+ * que la ligne lui rend (`flagLineTuck` : son dessin est plus petit que sa cible
+ * tactile) : 4 px en Script, comme avant la décision, 6 px en Focal. Les TROIS
+ * formes ci-dessous (ligne réelle, réserve de l'élue, ligne qui s'efface) le
+ * portent d'une MÊME valeur : la réserve de l'élue doit égaler la ligne réelle
+ * au pixel, sans quoi l'élection ferait sauter la rangée.
  *
  * `data-loupe-follow` (#8536) — les deux formes SUIVENT le contenu grossi de
  * l'élue : quand la loupe le fait grandir, elles descendent avec la bande
@@ -49,83 +60,81 @@ import { VanishingInPlace } from './vanishing-in-place';
  * nulle, la rangée suivante vient s'y poser), ni se lire, ni se toucher ; elle
  * quitte le fil à la fin de son fondu. `appearing` : les drapeaux du nouveau
  * porteur paraissent sur place, à la fin du mouvement.
+ *
+ * L'ANCIEN PORTEUR QUI A DES RÉACTIONS (#26609) — sa ligne reste montée, elle
+ * porte ses capsules : les drapeaux s'y effacent comme ailleurs, mais leur
+ * fantôme TIENT SA PLACE dans la ligne le temps du fondu (`inFlow`), au lieu de
+ * la rendre d'un coup. Les capsules gardent leur place et leur nœud — ni
+ * remontage, ni saut de ligne — pendant que les drapeaux s'effacent ; la ligne se
+ * referme sur elles quand le fantôme part, à la fin du fondu, là où il n'y a plus
+ * rien à lire. Jumelle iOS : `FocalRow.flagAndReactionsRow`.
  */
-const noPick = (): void => {};
-
 export function FocalBottomLine({
+  mode,
   mounts,
   elected,
-  messageId,
-  originalLanguage,
-  naturalServedLanguage,
-  activeLanguage,
-  footerLanguages,
+  message,
+  translation,
+  isCarrier,
+  members,
   reactions,
   myReactions,
-  onPickLanguage,
   onReact,
   reactorsFor,
   flagMotion,
 }: {
+  /** La densité de la rangée (#25144) : elle décide l'air au-dessus de la ligne. */
+  readonly mode: FlatRowMode;
   readonly mounts: boolean;
   readonly elected: boolean;
-  readonly messageId: string;
-  readonly originalLanguage: string;
-  /** La résolution NATURELLE, sans `displayLanguage` — garde de montage de la pastille (revue #5814). */
-  readonly naturalServedLanguage: string;
-  readonly activeLanguage: string;
-  readonly footerLanguages: readonly string[];
+  readonly message: Message;
+  /** « Voir en français » de ce message (#26314) ; `null` : rien à offrir. */
+  readonly translation: MessageTranslation | null;
+  /** Cette rangée porte l'action de sa suite (#24663). */
+  readonly isCarrier: boolean;
+  readonly members?: readonly string[] | undefined;
   readonly reactions: readonly (readonly [string, number])[];
   readonly myReactions?: readonly string[];
-  readonly onPickLanguage?: (code: string) => void;
   readonly onReact?: (emoji: string) => void;
   /** Le message dont une capsule maintenue ouvre « qui a réagi » (#10583). */
   readonly reactorsFor?: string;
   readonly flagMotion?: FlagMotionKind;
 }) {
-  const fresh = useFreshReactions(messageId, reactions);
+  const fresh = useFreshReactions(message.id, reactions);
+  const paddingBlockStart = flagLineBlockStartOf(mode);
   if (!mounts && elected) {
     return (
-      <div data-loupe-follow className="flex items-center gap-1 pt-1" aria-hidden>
+      <div data-loupe-follow className="flex items-center gap-1" style={{ paddingBlockStart }} aria-hidden>
         <span data-focus-reserve className="size-[22px]" />
       </div>
     );
   }
   if (!mounts) {
-    return flagMotion === 'vanishing' && footerLanguages.length > 0 ? (
+    return flagMotion === 'vanishing' && translation !== null ? (
       <VanishingInPlace marker="data-flags-vanishing">
-        <div className="flex items-center gap-1 pt-1" style={{ color: 'var(--color-meta)' }}>
-          <Flags languages={footerLanguages} active={activeLanguage} onPick={noPick} limit={FLAG_LIMIT_PLAIN} />
+        <div className="flex items-center gap-1" style={{ paddingBlockStart, color: 'var(--color-meta)' }}>
+          <MessageTranslationMark translation={translation} message={message} members={members} />
         </div>
       </VanishingInPlace>
     ) : null;
   }
-  const flagged = onPickLanguage !== undefined && footerLanguages.length > 0;
   return (
     <div
       data-row-bottom-line
       data-loupe-follow
-      className="flex items-center gap-1 pt-1"
-      style={{ color: 'var(--color-meta)', visibility: elected ? 'hidden' : 'visible' }}
+      className="flex items-center gap-1"
+      style={{ paddingBlockStart, color: 'var(--color-meta)', visibility: elected ? 'hidden' : 'visible' }}
     >
-      {/* SANS CAPACITÉ DE LANGUE, AUCUN CONTRÔLE DE LANGUE (#6862) — voir la
-          jumelle de `bubble.tsx`. LES DRAPEAUX DISENT DÉJÀ LA TRADUCTION
-          (#7599, miroir iOS #7603) — la pastille 🌐 ne se pose que s'il n'y a
-          aucun drapeau. Une bande VIDE décalait les réactions de 4 px (#7929). */}
-      {flagged ? null : (
-        <PrismPastille
-          language={currentInterfaceLanguage()}
-          subject="message"
-          servedLanguage={naturalServedLanguage}
-          originalLanguage={originalLanguage}
-          active={activeLanguage}
-          {...(onPickLanguage === undefined ? {} : { onToggle: () => onPickLanguage(originalLanguage) })}
-        />
-      )}
-      {flagged && onPickLanguage !== undefined ? (
+      {translation !== null && isCarrier ? (
         <span className={flagMotion === 'appearing' ? 'thread-flags-appearing flex' : 'flex'} {...(flagMotion === 'appearing' ? { 'data-flags-appearing': '' } : {})}>
-          <Flags languages={footerLanguages} active={activeLanguage} onPick={onPickLanguage} limit={FLAG_LIMIT_PLAIN} />
+          <MessageTranslationMark translation={translation} message={message} members={members} />
         </span>
+      ) : flagMotion === 'vanishing' && translation !== null ? (
+        <VanishingInPlace marker="data-flags-vanishing" inFlow>
+          <span className="flex">
+            <MessageTranslationMark translation={translation} message={message} members={members} />
+          </span>
+        </VanishingInPlace>
       ) : null}
       {reactions.map(([glyph, count]) => {
         const mine = myReactions?.includes(glyph) ?? false;

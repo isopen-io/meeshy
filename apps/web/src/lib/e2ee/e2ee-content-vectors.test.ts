@@ -17,6 +17,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  effectiveE2EEAttachmentProtection,
+  type E2EEAttachmentProtection,
+  type EffectiveE2EEAttachmentProtection,
+  type ServedAttachmentProtection,
+} from '@meeshy/shared/types/e2ee-attachment-protection';
+import {
   encodeE2EEContent,
   encodeE2EESignal,
   openE2EEPlaintext,
@@ -52,6 +58,18 @@ type Vectors<T> = { readonly cases: readonly EncodedCase<T>[]; readonly verdicts
 const read = <T>(path: string): Vectors<T> => JSON.parse(readFileSync(join(FIXTURES, path), 'utf8')) as Vectors<T>;
 const content = read<E2EEContentV1>('e2ee-content/content.vectors.json');
 const signals = read<E2EESignalV1>('e2ee-signal/signal.vectors.json');
+type PieceReading = { readonly name: string; readonly plaintextBase64: string; readonly envelope: E2EEEnvelopeOrigin; readonly expected: E2EEContentV1 };
+const pieces = JSON.parse(readFileSync(join(FIXTURES, 'e2ee-content/attachments.vectors.json'), 'utf8')) as {
+  readonly cases: readonly EncodedCase<E2EEContentV1>[];
+  readonly readings: readonly PieceReading[];
+};
+type ProtectionUnion = {
+  readonly name: string;
+  readonly sealed: E2EEAttachmentProtection | null;
+  readonly served: ServedAttachmentProtection;
+  readonly expected: EffectiveE2EEAttachmentProtection;
+};
+const { unions } = JSON.parse(readFileSync(join(FIXTURES, 'e2ee-content/attachment-protection.vectors.json'), 'utf8')) as { readonly unions: readonly ProtectionUnion[] };
 
 const bridge = await openLibsignalBridge(readFileSync(join(HERE, '..', '..', '..', LIBSIGNAL_WASM_FILE)));
 const bytes = (base64: string): Uint8Array => new Uint8Array(Buffer.from(base64, 'base64'));
@@ -92,7 +110,7 @@ const throughBridge = async (plaintext: Uint8Array): Promise<Uint8Array> => {
   return (await receiver.open({ message, preKeys: bobPreKeys })).plaintext;
 };
 
-describe.each(content.cases.map((vector) => [vector.name, vector] as const))('le contenu chiffré v1 « %s », du contrat commun au pont du navigateur (#18996)', (_name, vector) => {
+describe.each([...content.cases, ...pieces.cases].map((vector) => [vector.name, vector] as const))('le contenu chiffré v1 « %s », du contrat commun au pont du navigateur (#18996)', (_name, vector) => {
   test('octets canoniques, clair rempli, scellé puis ouvert à l’identique, admis', async () => {
     expect(encodeE2EEContent(vector.object)).toBe(vector.canonicalJson);
     const padded = padE2EEPlaintext(vector.canonicalJson, vector.padded.recipients);
@@ -124,5 +142,20 @@ describe.each([...content.verdicts, ...signals.verdicts].map((vector) => [vector
 
     expect(b64(opened)).toBe(vector.plaintextBase64);
     expect(openE2EEPlaintext(opened, vector.envelope)).toMatchObject({ payload: vector.payload, verdict: vector.verdict });
+  });
+});
+
+describe.each(pieces.readings.map((vector) => [vector.name, vector] as const))('la lecture tolérante des pièces « %s », sur un clair qui a traversé le pont (#26446)', (_name, vector) => {
+  test('une protection hors contrat est inconnue et ne fait jamais tomber la pièce', async () => {
+    const opened = openE2EEPlaintext(await throughBridge(bytes(vector.plaintextBase64)), vector.envelope);
+
+    expect(opened).toMatchObject({ payload: 'message', verdict: 'admitted' });
+    expect('content' in opened ? JSON.parse(JSON.stringify(opened.content)) : null).toEqual(vector.expected);
+  });
+});
+
+describe.each(unions.map((vector) => [vector.name, vector] as const))('la protection d’une pièce « %s » (#26446)', (_name, { sealed, served, expected }) => {
+  test('est l’union du contenu scellé et de la ligne servie', () => {
+    expect(effectiveE2EEAttachmentProtection(sealed ?? undefined, served)).toEqual(expected);
   });
 });

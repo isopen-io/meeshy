@@ -18,7 +18,13 @@ export const ACT_ADVANCE_FLAG = 'meeshy.fixtures.actAdvance';
 /** Le délai entre l'accusé d'envoi et `game:missions-updated`, de l'ordre de ce que la passerelle met à compter. */
 export const ACT_ADVANCE_ECHO_MS = 180;
 
-const counted = { sends: 0 };
+/**
+ * Le bloc se bâtit quand l'envoi est COMPTÉ — là où la passerelle le calcule —, et la relecture le LIT, comme la route
+ * sert un bloc déjà calculé. Rebâtir le bloc à la relecture faisait payer au client, dans l'image même où la pastille
+ * entre, un calcul que la production fait côté serveur : la mesure de #19761 comptait dans cette image un coût que le
+ * client de production ne paie pas (longue image de 51 ms sous processeur ×4, run 51463350484).
+ */
+const counted: { sends: number; block: GameBlock | null } = { sends: 0, block: null };
 
 type FlagStorage = Pick<Storage, 'getItem'>;
 
@@ -42,12 +48,15 @@ export const sendsCounted = (): number => counted.sends;
 
 /** Un envoi parti : il compte, sous drapeau seulement. */
 export function stepActAdvanceOnSend(armed: boolean = actAdvanceArmed()): void {
-  if (armed) counted.sends += 1;
+  if (!armed) return;
+  counted.sends += 1;
+  counted.block = gameBlockAfterSends(counted.sends);
 }
 
 /** TÉMOIN SEUL. */
 export function resetActAdvanceSendsForTests(): void {
   counted.sends = 0;
+  counted.block = null;
 }
 
 const unfinished = (mission: GameMission): boolean => mission.completedAt === null && mission.progress < mission.target;
@@ -66,7 +75,8 @@ export function missionsAfterSends(missions: readonly GameMission[], sends: numb
 
 /** Le bloc que la démonstration sert : avancé par les envois sous drapeau, ordinaire sinon. */
 export function fixtureGameBlock(armed: boolean = actAdvanceArmed()): GameBlock {
-  return armed ? gameBlockAfterSends() : gameBlockWithExtrasFixture();
+  if (!armed) return gameBlockWithExtrasFixture();
+  return counted.block ?? gameBlockAfterSends();
 }
 
 /** Le bloc de démonstration après `sends` envois, rebâti par la loi partagée. */

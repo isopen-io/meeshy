@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { openHistoryPrisma } from '../../helpers/open-history-reader';
 import Fastify from 'fastify';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
@@ -39,9 +40,10 @@ const MESSAGE_ID = '507f1f77bcf86cd799439033';
 async function buildApp(options: { pinnedAt?: Date | null; exists?: boolean; anonymous?: boolean } = {}) {
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
   const prisma = {
+    ...openHistoryPrisma(),
     message: {
       findFirst: jest.fn<any>().mockResolvedValue(
-        options.exists === false ? null : { id: MESSAGE_ID, pinnedAt: options.pinnedAt ?? null },
+        options.exists === false ? null : { id: MESSAGE_ID, createdAt: new Date('2026-10-01T00:00:00.000Z'), pinnedAt: options.pinnedAt ?? null },
       ),
       update: jest.fn<any>().mockResolvedValue({}),
     },

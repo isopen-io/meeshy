@@ -3,8 +3,22 @@ import ImageIO
 import MeeshySDK
 import MeeshyUI
 
-/// Un message FIGÉ, prêt à entrer au Kernel (#26055), et ce que la feuille en dit. Un nouvel essai renvoie CE brouillon.
+/// Un message FIGÉ, ou le lien d'une publication ou d'une communauté (#26059), prêt à entrer au Kernel (#26055), et ce que la feuille en dit. Un
+/// nouvel essai renvoie CE brouillon.
 struct KernelKeptParcel {
+    enum Subject {
+        case message, publication, community
+
+        /// La puce du Kernel où il se range.
+        var folder: KernelKeptShelf.Folder {
+            switch self {
+            case .message: .conversations
+            case .publication: .publications
+            case .community: .communities
+            }
+        }
+    }
+
     enum Shape: Equatable {
         case text
         case photo
@@ -15,7 +29,7 @@ struct KernelKeptParcel {
     }
 
     let draft: KernelKeptDraft
-    /// Le message d'origine : refaire le geste sur lui reprend un brouillon dont on ignore le sort.
+    /// Le message, la publication ou la communauté d'origine : refaire le geste sur lui reprend un brouillon dont on ignore le sort.
     let messageId: String
     let author: String
     let excerpt: String?
@@ -28,6 +42,9 @@ struct KernelKeptParcel {
     let recheck: @MainActor () async -> KernelKeptRefusal?
     /// De quoi montrer le message avant de le garder ; `nil` : aucun aperçu.
     var reading: KernelKeptReading?
+    var subject = Subject.message
+    /// Quand il a été envoyé ou publié : pour la feuille, jamais scellé.
+    var date: Date?
 
     static func shape(of categories: [KernelCategory]) -> Shape {
         guard let first = categories.first else { return .text }
@@ -84,12 +101,7 @@ nonisolated final class KernelKeptFile: KernelPlainSource {
 
     init(copying source: URL, in folder: URL = folder) throws {
         let files = FileManager.default
-        var home = folder.appendingPathComponent(Self.launch, isDirectory: true)
-        try files.createDirectory(at: home, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
-        var excluded = URLResourceValues()
-        excluded.isExcludedFromBackup = true
-        try home.setResourceValues(excluded)
-        let copy = home.appendingPathComponent(UUID().uuidString)
+        let copy = try Self.home(in: folder).appendingPathComponent(UUID().uuidString)
         defer { try? files.removeItem(at: copy) }
         try files.copyItem(at: source.resolvingSymlinksInPath(), to: copy)
         try files.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: copy.path)
@@ -120,12 +132,41 @@ nonisolated final class KernelKeptFile: KernelPlainSource {
         return window
     }
 
+    /// Le dossier de CE lancement : illisible tant que l'appareil est verrouillé, jamais sauvegardé.
+    static func home(in folder: URL = folder) throws -> URL {
+        var home = folder.appendingPathComponent(launch, isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true,
+                                                attributes: [.protectionKey: FileProtectionType.complete])
+        var excluded = URLResourceValues()
+        excluded.isExcludedFromBackup = true
+        try home.setResourceValues(excluded)
+        return home
+    }
+
     /// Au lancement : ce qu'un arrêt brutal a pu laisser entre la copie et son retrait.
     static func sweep(in folder: URL = folder) {
         let files = FileManager.default
         for left in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where left.lastPathComponent != launch {
             try? files.removeItem(at: left)
         }
+    }
+}
+
+/// **La copie en clair d'une pièce sortie du Kernel pour partir** (#26581), sa retouche et son affiche : dans un dossier à
+/// elles, que le lancement suivant vide sans attendre. Ainsi l'arrêt de l'app n'en laisse aucune sur l'appareil.
+nonisolated enum KernelExitFile {
+    static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kernel-exits", isDirectory: true)
+
+    static func home() throws -> URL { try KernelKeptFile.home(in: folder) }
+
+    static func holds(_ url: URL) -> Bool {
+        url.isFileURL && url.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path + "/")
+    }
+
+    /// La bulle s'en va : ses copies venues du Kernel aussi, que son envoi soit encore tenu ou non.
+    static func erase(of attachments: [MeeshyMessageAttachment]) {
+        attachments.flatMap { [$0.fileUrl, $0.thumbnailUrl].compactMap { $0 } }.compactMap { MeeshyConfig.resolveMediaURL($0) }
+            .filter { holds($0) }.forEach { try? FileManager.default.removeItem(at: $0) }
     }
 }
 
@@ -159,7 +200,8 @@ enum KernelKeptPreparer {
                 draft: draft, messageId: source.message.id, author: message.author.displayName,
                 excerpt: message.text?.served(preferredLanguages: source.preferredLanguages), messageType: message.messageType,
                 shape: KernelKeptParcel.shape(of: originals), thumbnail: message.pieces.lazy.compactMap(\.preview).first,
-                categories: Set(originals), recheck: recheck, reading: KernelKeptReading(message: message, files: files)))
+                categories: Set(originals), recheck: recheck, reading: KernelKeptReading(message: message, files: files),
+                date: source.message.createdAt))
         }
     }
 

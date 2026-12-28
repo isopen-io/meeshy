@@ -61,6 +61,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
       count: jest.fn<any>().mockResolvedValue(0),
       create: jest.fn<any>().mockResolvedValue({ id: 'mem-1', userId: OTHER_USER_ID, role: 'member', user: { id: OTHER_USER_ID } }),
       update: jest.fn<any>().mockResolvedValue({ id: 'mem-1', userId: OTHER_USER_ID, role: 'admin', user: {} }),
+      updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
       delete: jest.fn<any>().mockResolvedValue({}),
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
@@ -422,9 +423,7 @@ describe('DELETE /communities/:id/members/:memberId — success (admin removes m
   it('returns 200, sets isActive:false + leftAt instead of deleting the row (#5800)', async () => {
     const prisma = makePrisma();
     prisma.community.findFirst = jest.fn<any>().mockResolvedValue(communityWithUserAsAdmin());
-    prisma.communityMember.findFirst = jest.fn<any>().mockResolvedValue({
-      id: 'mem-removed', communityId: COMMUNITY_ID, userId: OTHER_USER_ID, isActive: true,
-    });
+    prisma.communityMember.updateMany = jest.fn<any>().mockResolvedValue({ count: 1 });
     const { app } = await buildApp({ prisma });
     const res = await app.inject({
       method: 'DELETE',
@@ -432,8 +431,8 @@ describe('DELETE /communities/:id/members/:memberId — success (admin removes m
     });
     expect(res.statusCode).toBe(200);
     expect(prisma.communityMember.deleteMany).not.toHaveBeenCalled();
-    expect(prisma.communityMember.update).toHaveBeenCalledWith({
-      where: { id: 'mem-removed' },
+    expect(prisma.communityMember.updateMany).toHaveBeenCalledWith({
+      where: { communityId: COMMUNITY_ID, userId: OTHER_USER_ID, isActive: true },
       data: { isActive: false, leftAt: expect.any(Date) },
     });
     await app.close();
@@ -444,7 +443,7 @@ describe('DELETE /communities/:id/members/:memberId — target is not an active 
   it('returns 404 without touching the row', async () => {
     const prisma = makePrisma();
     prisma.community.findFirst = jest.fn<any>().mockResolvedValue(communityWithUserAsAdmin());
-    prisma.communityMember.findFirst = jest.fn<any>().mockResolvedValue(null);
+    prisma.communityMember.updateMany = jest.fn<any>().mockResolvedValue({ count: 0 });
     const { app } = await buildApp({ prisma });
     const res = await app.inject({
       method: 'DELETE',

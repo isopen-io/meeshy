@@ -11,7 +11,7 @@ import { namesPostAudio, persistPostAudioTranslations, postAudioTargetOfMedia, p
 import { EventEmitter } from 'events';
 import * as path from 'path';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
-import { ZmqTranslationClient, TranslationRequest, TranslationResult, type TranslationErrorPayload } from '../zmq-translation';
+import { ZmqTranslationClient, TranslationRequest, TranslationResult, type AudioProcessRequest, type TranslationErrorPayload } from '../zmq-translation';
 import { isMessageTranslationTarget, isTransientPoolRefusal } from '../zmq-translation/utils/zmq-helpers';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 import { ZMQSingleton } from '../ZmqSingleton';
@@ -21,13 +21,17 @@ import { ConversationLanguages } from './ConversationLanguages';
 import { ArrivalHistoryBackfill } from './ArrivalHistoryBackfill';
 import { TranslationStats, TranslationServiceStats } from './TranslationStats';
 import { EncryptionHelper } from './EncryptionHelper';
+import { DeliveredTracks, withVoiceModel, type Delivery, type TranslatedAudioEvent } from './DeliveredTracks';
+import { MessageTranslationStore } from './MessageTranslationStore';
 import { gatewayKeyring, translatableTextOf, translationRequestRegime } from '../messaging/atRestTranslationSource';
+import { manualAudioRegime, MANUAL_AUDIO_REGIME_SELECT } from '../messaging/manualAudioRegime';
 import type { AtRestKeyring } from '../messaging/serverAtRest';
-import { ConsentValidationService } from '../ConsentValidationService';
+import { voiceConsentOfSender } from './voiceConsentOfSender';
+import { voiceCloningAllowedFor, voiceOwnerOfAttachment } from '../voice-cloning-gate';
 import { MultiLevelJobMappingCache } from '../MultiLevelJobMappingCache';
 import type { AttachmentTranscription, AttachmentTranslations, TranscriptionSegment } from '@meeshy/shared/types/attachment-audio';
 import { toSocketIOTranslation } from '@meeshy/shared/types/attachment-audio';
-import { createTranslationJSON, type MessageTranslationJSON } from '../../utils/translation-transformer';
+import type { MessageTranslationJSON } from '../../utils/translation-transformer';
 import { isBlankTranscriptionText } from '../../utils/transcription';
 import { isUrlOnly } from '../../utils/url-content';
 import { KeyedMutex } from '../../utils/keyed-mutex';
@@ -36,7 +40,6 @@ import { resolveServerTargetLanguages } from './serverTargetLanguages';
 import { translateTextDirectly } from './directTextTranslation';
 import { saveTranslationPathMessage, CONVERSATION_OBSOLETED_STATUS } from './saveTranslationPathMessage';
 import { attachmentAudioRichView, type AttachmentAudioRichView } from '../audio/attachmentAudioRichView';
-import { diffTranslationTargets } from '../../utils/translation-targets';
 import { applyPreset, mergeVoiceCloneParams, type ChatterboxTTSParams, type VoiceCloneParameters } from '../../types/translation.types';
 import { isEmojiOnly } from '../../utils/emoji-only';
 import { guardedInterval } from '../../utils/guarded-timer';
@@ -60,13 +63,6 @@ export interface MessageData {
   modelType?: string;
 }
 
-interface TranslationEncryptionData {
-  isEncrypted: boolean;
-  encryptionKeyId: string | null;
-  encryptionIv: string | null;
-  encryptionAuthTag: string | null;
-}
-
 export class MessageTranslationService extends EventEmitter {
   private readonly prisma: PrismaClient;
   private zmqClient: ZmqTranslationClient | null = null;
@@ -80,16 +76,16 @@ export class MessageTranslationService extends EventEmitter {
   // Sérialise les updates de translations par attachment (évite le lost-update
   // quand plusieurs langues complètent en concurrence sur le même attachment).
   private readonly attachmentTranslationMutex = new KeyedMutex();
-  // Idem pour les traductions TEXTE par message (Message.translations).
-  private readonly messageTranslationMutex = new KeyedMutex();
   private readonly stats: TranslationStats;
   private readonly encryptionHelper: EncryptionHelper;
+  private readonly translationStore: MessageTranslationStore;
   private readonly atRestKeyring: AtRestKeyring;
 
   // Déduplication — Map<key, timestampMs> avec TTL 1h pour éviter la fuite mémoire
   private readonly processedTasks = new Map<string, number>();
   private readonly PROCESSED_TASK_TTL_MS = 3_600_000; // 1 heure
-  private readonly processedTasksCleanupInterval: ReturnType<typeof setInterval>;
+  private readonly deliveredTracks = new DeliveredTracks();
+  private readonly retranslationTasksCleanupInterval: ReturnType<typeof setInterval>;
 
   // Ordering guard : dernier taskId de RETRADUCTION dispatché, par message ET
   // PAR LANGUE (clé `${messageId}::${langue canonique}`).
@@ -129,26 +125,19 @@ export class MessageTranslationService extends EventEmitter {
     });
     this.stats = new TranslationStats();
     this.encryptionHelper = new EncryptionHelper(prisma);
+    this.translationStore = new MessageTranslationStore(prisma, this.encryptionHelper);
     this.atRestKeyring = gatewayKeyring(prisma);
 
     // Utiliser le cache partagé si fourni, sinon en créer un (rétro-compatibilité)
     this.jobMappingService = jobMappingCache || new MultiLevelJobMappingCache();
 
-    // Periodic cleanup of processedTasks dedup cache (every 30 min).
-    // Le même timer balaie aussi les entrées de retranslationTask expirées
-    // (pas de nouveau timer — cf. idiome des caches bornés du gateway).
-    this.processedTasksCleanupInterval = guardedInterval({ name: 'processed-tasks-cleanup', everyMs: 30 * 60 * 1000, logger, run: () => {
-      const now = Date.now();
-      const expiry = now - this.PROCESSED_TASK_TTL_MS;
-      for (const [key, ts] of this.processedTasks) {
-        if (ts < expiry) this.processedTasks.delete(key);
-      }
-      const retransExpiry = now - this.RETRANSLATION_TASK_TTL_MS;
+    this.retranslationTasksCleanupInterval = guardedInterval({ name: 'retranslation-tasks-cleanup', everyMs: 30 * 60 * 1000, logger, run: () => {
+      const retransExpiry = Date.now() - this.RETRANSLATION_TASK_TTL_MS;
       for (const [id, entry] of this.latestRetranslationTask) {
         if (entry.ts < retransExpiry) this.latestRetranslationTask.delete(id);
       }
     } });
-    this.processedTasksCleanupInterval.unref?.();
+    this.retranslationTasksCleanupInterval.unref?.();
   }
 
   getZmqClient(): ZmqTranslationClient | null {
@@ -366,13 +355,6 @@ export class MessageTranslationService extends EventEmitter {
   // ENCRYPTION HELPERS - DELEGATED TO EncryptionHelper MODULE
   // ============================================================================
 
-  private async _encryptTranslation(
-    plaintext: string,
-    conversationId: string
-  ): Promise<TranslationEncryptionData & { encryptedContent: string }> {
-    return this.encryptionHelper.encryptTranslation(plaintext, conversationId);
-  }
-
   private async _decryptTranslation(
     encryptedContent: string,
     encryptionKeyId: string,
@@ -380,10 +362,6 @@ export class MessageTranslationService extends EventEmitter {
     encryptionAuthTag: string
   ): Promise<string> {
     return this.encryptionHelper.decryptTranslation(encryptedContent, encryptionKeyId, encryptionIv, encryptionAuthTag);
-  }
-
-  private async _shouldEncryptTranslation(messageId: string): Promise<{ shouldEncrypt: boolean; conversationId: string | null }> {
-    return this.encryptionHelper.shouldEncryptTranslation(messageId);
   }
 
   // ==========================================================
@@ -666,7 +644,7 @@ export class MessageTranslationService extends EventEmitter {
       //   • les QUATRE transports d'édition écrivent déjà `translations: null`
       //     dans l'écriture du contenu elle-même (c'est ce qui ferme la fenêtre
       //     « texte d'après + traductions d'avant ») ;
-      //   • `_saveTranslationToDatabase` REMPLACE `translations[langue]` quoi
+      //   • `MessageTranslationStore` REMPLACE `translations[langue]` quoi
       //     qu'il s'y trouve.
       // Elle ne pouvait donc que détruire — notamment sur une retraduction
       // ciblée, qui n'accompagne aucune réécriture de contenu.
@@ -822,16 +800,13 @@ export class MessageTranslationService extends EventEmitter {
         return;
       }
 
-      // Marquer ce task comme traité avec timestamp
-      this.processedTasks.set(taskKey, now);
-
-      // Nettoyage périodique des entrées expirées (évite la fuite mémoire)
-      if (this.processedTasks.size > 500) {
-        const expiry = now - this.PROCESSED_TASK_TTL_MS;
-        for (const [key, ts] of this.processedTasks) {
-          if (ts < expiry) this.processedTasks.delete(key);
-        }
+      // La table reste rangée du plus ancien au plus récent : la purge s'arrête à la première entrée encore utile.
+      this.processedTasks.delete(taskKey);
+      for (const [key, ts] of this.processedTasks) {
+        if (now - ts < this.PROCESSED_TASK_TTL_MS) break;
+        this.processedTasks.delete(key);
       }
+      this.processedTasks.set(taskKey, now);
 
       // Ordering guard : dropper une traduction dont le contenu source a été
       // supplanté par une édition plus récente (réponses ZMQ dans le désordre).
@@ -845,63 +820,36 @@ export class MessageTranslationService extends EventEmitter {
         return;
       }
 
-      // Deletion guard : un message soft-supprimé pendant que sa traduction était
-      // en vol ne doit être ni ré-hydraté ni re-diffusé. handleMessageDelete remet
-      // atomiquement translations:null + deletedAt ; réécrire translations ici
-      // annulerait ce nettoyage (fuite de contenu) et diffuserait message:translation
-      // pour un message que tous les clients ont déjà rendu supprimé. Même invariant
-      // deletedAt que chaque write path frère (ReactionService, message edit/delete).
-      // Fail-open : une erreur de lookup ne fait PAS tomber une traduction valide
-      // (même contrat de résilience que la sauvegarde ci-dessous).
-      let messageDeleted = false;
-      try {
-        const messageState = await this.prisma.message.findUnique({
-          where: { id: data.result.messageId },
-          select: { deletedAt: true }
-        });
-        messageDeleted = messageState?.deletedAt != null;
-      } catch (error) {
-        logger.warn(
-          `⚠️ [TranslationService] Lookup deletedAt échoué pour ${data.result.messageId}, on continue: ${error}`
-        );
-      }
-      if (messageDeleted) {
-        logger.debug(
-          `⏭️ [TranslationService] Traduction droppée : message ${data.result.messageId} supprimé pendant la traduction`
-        );
+      // Une panne de base ne prive pas les écrans ouverts : la traduction s'annonce, elle n'est simplement pas rangée.
+      const stored = await this.translationStore.store(data.result).catch((error: unknown) => {
+        logger.error(`❌ [TranslationService] Erreur sauvegarde traduction: ${error}`);
+        return null;
+      });
+      if (stored?.kind === 'gone') {
+        logger.debug(`⏭️ [TranslationService] Traduction droppée : message ${data.result.messageId} supprimé pendant la traduction`);
         return;
       }
 
       this.stats.recordTranslationReceived(data.result.processingTime); // compte + moyenne (s → ms)
-      
-      // SAUVEGARDE EN BASE DE DONNÉES (traduction validée par le Translator)
-      let translationId: string | null = null;
-      try {
-        translationId = await this._saveTranslationToDatabase(data.result);
-      } catch (error) {
-        logger.error(`❌ [TranslationService] Erreur sauvegarde traduction: ${error}`);
-        // Continuer même si la sauvegarde échoue
-      }
-      
+
       // Mettre en cache avec métadonnées (écrase l'ancienne traduction)
       const cacheKey = `${data.result.messageId}_${data.result.sourceLanguage}_${data.targetLanguage}`;
       this._addToCache(cacheKey, data.result);
-      
-      // Incrémenter le compteur de traductions pour l'utilisateur
-      await this._incrementUserTranslationStats(data.result.messageId);
-      
-      // Émettre événement avec métadonnées et ID de traduction
+
       this.emit('translationReady', {
         taskId: data.taskId,
         result: data.result,
         targetLanguage: data.targetLanguage,
-        translationId: translationId, // Ajouter l'ID de la traduction
+        translationId: stored ? `${data.result.messageId}-${data.result.targetLanguage}` : null,
         metadata: data.metadata || {}
       });
 
+      await this.translationStore.countForSender(stored?.senderId ?? null);
+
     } catch (error) {
       logger.error(`❌ [TranslationService] Erreur traitement: ${error}`);
-      logger.error(`📋 [TranslationService] Données reçues: ${JSON.stringify(data, null, 2)}`);
+      // #26284 — les identifiants, jamais la charge : elle porte le texte traduit.
+      logger.error(`📋 [TranslationService] Résultat non traité: ${data.result?.messageId} (task ${data.taskId}, ${data.targetLanguage})`);
       this.stats.incrementErrors();
     }
   }
@@ -1004,17 +952,16 @@ export class MessageTranslationService extends EventEmitter {
 
       logger.info(
         `🎤 [TranslationService] Audio process completed: ${data.attachmentId} | ` +
-        (data.transcription?.text ? `Transcription: "${data.transcription.text.substring(0, 50)}..." | ` : '') +
+        (data.transcription?.text ? `Transcription: ${data.transcription.text.length} caractères | ` : '') +
         `Traductions: ${data.translatedAudios.length} | ` +
         `Temps: ${data.processingTimeMs}ms | TaskID: ${data.taskId}`
       );
 
       if (namesPostAudio(data)) return await persistPostAudioTranslations(this.prisma, await verifiedPostAudioTarget(this.prisma, data), data.translatedAudios);
 
-      // 1. Récupérer les infos de l'attachment et traductions existantes
       const attachment = await this.prisma.messageAttachment.findUnique({
         where: { id: data.attachmentId },
-        select: { id: true, messageId: true, duration: true, translations: true }
+        select: { id: true, duration: true }
       });
 
       if (!attachment) {
@@ -1041,7 +988,7 @@ export class MessageTranslationService extends EventEmitter {
 
       if (data.transcription.segments && data.transcription.segments.length > 0) {
         const firstSeg = data.transcription.segments[0];
-        logger.debug(`transcription segments`, { count: data.transcription.segments.length, lang: data.transcription.language, firstText: firstSeg.text, startMs: firstSeg.startMs });
+        logger.debug(`transcription segments`, { count: data.transcription.segments.length, lang: data.transcription.language, startMs: firstSeg.startMs });
       } else {
         logger.warn('transcription received without segments', { attachmentId: data.attachmentId });
       }
@@ -1052,16 +999,15 @@ export class MessageTranslationService extends EventEmitter {
 
       logger.info('transcription saved', { language: data.transcription.language, attachmentId: data.attachmentId });
 
-      // 3. Construire les NOUVELLES entrées de traduction (sauvegarde fichiers
-      // incluse). Le merge avec l'existant + l'update sont faits SOUS MUTEX
-      // plus bas (re-fetch dans le lock), pour éviter le lost-update avec le
-      // handler progressif _processTranslationEvent sur le même attachment.
+      // 3. Construire les entrées des langues que la tâche n'a pas encore livrées
+      // (sauvegarde fichiers incluse) ; merge et update SOUS MUTEX plus bas.
+      const delivered = await this.deliveredTracks.take(data);
       const newTranslationEntries: AttachmentTranslations = {};
 
       // Dossier de sortie commun, calculé une fois (pas par langue).
       const translatedDir = path.join(process.env.UPLOAD_PATH || '/app/uploads', 'translated');
 
-      for (const translatedAudio of data.translatedAudios) {
+      for (const translatedAudio of data.translatedAudios.filter(({ targetLanguage }) => !delivered.has(targetLanguage))) {
         // Toujours l'adresse au format gateway ; annoncée seulement si la piste est écrite (#13100)
         const ext = translatedAudio.audioMimeType?.replace('audio/', '') || 'mp3';
         const trackLocation = await saveTranslatedTrack(this.prisma, {
@@ -1100,7 +1046,9 @@ export class MessageTranslationService extends EventEmitter {
             where: { id: data.attachmentId },
             select: { translations: true }
           });
-          const merged = mergeTranslationEntries((fresh?.translations as unknown as AttachmentTranslations) || {}, newTranslationEntries);
+          const existing = (fresh?.translations as unknown as AttachmentTranslations) || {};
+          const finished = Object.fromEntries([...delivered].map(([lang, { entry }]) => [lang, withVoiceModel(entry, existing[lang], data.voiceModelUserId || undefined)]));
+          const merged = mergeTranslationEntries(existing, { ...finished, ...newTranslationEntries });
           await this.prisma.messageAttachment.update({
             where: { id: data.attachmentId },
             data: {
@@ -1112,10 +1060,10 @@ export class MessageTranslationService extends EventEmitter {
         }
       );
 
-      // Convertir les traductions BD vers format Socket.IO en utilisant la fonction officielle
-      const savedTranslatedAudios = Object.entries(translationsData).map(([lang, translation]) =>
-        toSocketIOTranslation(data.attachmentId, lang, translation)
-      );
+      // Seules les langues de la tâche s'annoncent. Une piste dite sous un autre nom se redit : des clients n'écoutent que `audioTranslationReady`.
+      const savedTranslatedAudios = data.translatedAudios
+        .filter(({ targetLanguage }) => delivered.get(targetLanguage)?.announcedAs !== 'audioTranslationReady')
+        .map(({ targetLanguage }) => toSocketIOTranslation(data.attachmentId, targetLanguage, translationsData[targetLanguage]!));
 
       logger.info(`✅ Attachment mis à jour avec transcription et ${Object.keys(translationsData).length} traduction(s)`);
 
@@ -1297,7 +1245,7 @@ export class MessageTranslationService extends EventEmitter {
 
       logger.info(
         `📝 [TranslationService] Transcription only completed: ${data.attachmentId} | ` +
-        (data.transcription?.text ? `Text: "${data.transcription.text.substring(0, 50)}..." | ` : '') +
+        (data.transcription?.text ? `Text: ${data.transcription.text.length} caractères | ` : '') +
         `Lang: ${data.transcription.language}`
       );
 
@@ -1452,7 +1400,7 @@ export class MessageTranslationService extends EventEmitter {
 
       logger.info(
         `🎯 [TranslationService] Transcription READY (avant traduction): ${data.attachmentId} | ` +
-        (data.transcription?.text ? `Text: "${data.transcription.text.substring(0, 50)}..." | ` : '') +
+        (data.transcription?.text ? `Text: ${data.transcription.text.length} caractères | ` : '') +
         `Lang: ${data.transcription.language} | Segments: ${data.transcription.segments?.length || 0}`
       );
 
@@ -1541,36 +1489,25 @@ export class MessageTranslationService extends EventEmitter {
    * Helper générique pour gérer les événements de traduction audio.
    * Sauvegarde la traduction en DB et émet l'événement Socket.IO approprié.
    */
-  private async _processTranslationEvent(
-    data: {
-      taskId: string;
-      messageId: string;
-      attachmentId: string;
-      language: string;
-      translatedAudio: {
-        targetLanguage: string;
-        translatedText: string;
-        audioUrl: string | null;  // #19648 — null sans piste (TTS en échec)
-        audioPath: string;
-        durationMs: number;
-        voiceCloned: boolean;
-        voiceQuality: number;
-        audioMimeType: string;
-        segments?: TranscriptionSegment[];
-        _audioBinary?: Buffer | null;  // AJOUT: support multipart
-        audioDataBase64?: string;  // AJOUT: support base64 legacy
-        textOnly?: boolean;  // #16340 — TTS en échec : texte traduit seul, aucune piste
-      };
-    },
+  private async _processTranslationEvent(...event: Parameters<MessageTranslationService['_deliverTranslatedAudio']>): Promise<void> {
+    const [data] = event;
+    const delivery = this._deliverTranslatedAudio(...event);
+    this.deliveredTracks.track(data, delivery);
+    await delivery;
+  }
+
+  /** Rend ce qui a été livré ; `null` quand aucune piste n'a été écrite. */
+  private async _deliverTranslatedAudio(
+    data: TranslatedAudioEvent,
     eventName: string,
     logPrefix: string
-  ) {
+  ): Promise<Delivery | null> {
     try {
       const startTime = Date.now();
 
       if (!data.translatedAudio) {
-        logger.error(`❌ [TranslationService] translatedAudio manquant dans _processTranslationEvent pour ${data.attachmentId}`);
-        return;
+        logger.error(`❌ [TranslationService] translatedAudio manquant pour ${data.attachmentId}`);
+        return null;
       }
 
       logger.info(
@@ -1578,15 +1515,15 @@ export class MessageTranslationService extends EventEmitter {
         `Lang: ${data.language} | Segments: ${data.translatedAudio.segments?.length || 0}`
       );
 
-      // 1. Récupérer l'attachment pour mise à jour
+      // 1. Une pièce supprimée ne reçoit plus de fichier.
       const attachment = await this.prisma.messageAttachment.findUnique({
         where: { id: data.attachmentId },
-        select: { id: true, messageId: true, translations: true }
+        select: { id: true }
       });
 
       if (!attachment) {
         logger.error(`❌ [TranslationService] Attachment non trouvé: ${data.attachmentId}`);
-        return;
+        return null;
       }
 
       // 1.5. Sauvegarder l'audio localement SI binaire disponible ; l'adresse
@@ -1661,10 +1598,13 @@ export class MessageTranslationService extends EventEmitter {
       logger.info(
         `   ⏱️ Traduction ${data.language} envoyée au client en ${totalTime}ms`
       );
+      const hasSound = data.translatedAudio._audioBinary || data.translatedAudio.audioDataBase64;
+      return hasSound && trackLocation.url ? { entry: translationEntry, announcedAs: eventName } : null;
 
     } catch (error) {
       logger.error(`❌ [TranslationService] Erreur traitement traduction: ${error}`);
       this.stats.incrementErrors();
+      return null;
     }
   }
 
@@ -1672,25 +1612,7 @@ export class MessageTranslationService extends EventEmitter {
    * Gère un événement de traduction audio unique (1 seule langue demandée).
    * ZmqMessageHandler émet translatedAudio (singulier), cohérent avec progressive/completed.
    */
-  private async _handleAudioTranslationReady(data: {
-    taskId: string;
-    messageId: string;
-    attachmentId: string;
-    language: string;
-    translatedAudio?: {
-      targetLanguage: string;
-      translatedText: string;
-      audioUrl: string;
-      audioPath: string;
-      durationMs: number;
-      voiceCloned: boolean;
-      voiceQuality: number;
-      audioMimeType: string;
-      segments?: TranscriptionSegment[];
-      _audioBinary?: Buffer | null;
-      audioDataBase64?: string;
-    };
-  }) {
+  private async _handleAudioTranslationReady(data: Partial<Pick<TranslatedAudioEvent, 'translatedAudio'>> & Omit<TranslatedAudioEvent, 'translatedAudio'>) {
     try {
       const translatedAudio = data.translatedAudio;
 
@@ -1720,25 +1642,7 @@ export class MessageTranslationService extends EventEmitter {
   /**
    * Gère un événement de traduction progressive (multi-langues, pas la dernière).
    */
-  private async _handleAudioTranslationsProgressive(data: {
-    taskId: string;
-    messageId: string;
-    attachmentId: string;
-    language: string;
-    translatedAudio: {
-      targetLanguage: string;
-      translatedText: string;
-      audioUrl: string;
-      audioPath: string;
-      durationMs: number;
-      voiceCloned: boolean;
-      voiceQuality: number;
-      audioMimeType: string;
-      segments?: TranscriptionSegment[];
-      _audioBinary?: Buffer | null;
-      audioDataBase64?: string;
-    };
-  }) {
+  private async _handleAudioTranslationsProgressive(data: TranslatedAudioEvent) {
     try {
       await this._processTranslationEvent(data, 'audioTranslationsProgressive', '🔄');
     } catch (error) {
@@ -1750,25 +1654,7 @@ export class MessageTranslationService extends EventEmitter {
   /**
    * Gère un événement de dernière traduction terminée (multi-langues).
    */
-  private async _handleAudioTranslationsCompleted(data: {
-    taskId: string;
-    messageId: string;
-    attachmentId: string;
-    language: string;
-    translatedAudio: {
-      targetLanguage: string;
-      translatedText: string;
-      audioUrl: string;
-      audioPath: string;
-      durationMs: number;
-      voiceCloned: boolean;
-      voiceQuality: number;
-      audioMimeType: string;
-      segments?: TranscriptionSegment[];
-      _audioBinary?: Buffer | null;
-      audioDataBase64?: string;
-    };
-  }) {
+  private async _handleAudioTranslationsCompleted(data: TranslatedAudioEvent) {
     try {
       await this._processTranslationEvent(data, 'audioTranslationsCompleted', '✅');
     } catch (error) {
@@ -1781,23 +1667,7 @@ export class MessageTranslationService extends EventEmitter {
    * Gère un événement de traduction individuelle prête (PROGRESSIVE).
    * @deprecated Utilisez _handleAudioTranslationReady, _handleAudioTranslationsProgressive ou _handleAudioTranslationsCompleted
    */
-  private async _handleTranslationReady(data: {
-    taskId: string;
-    messageId: string;
-    attachmentId: string;
-    language: string;
-    translatedAudio: {
-      targetLanguage: string;
-      translatedText: string;
-      audioUrl: string;
-      audioPath: string;
-      durationMs: number;
-      voiceCloned: boolean;
-      voiceQuality: number;
-      audioMimeType: string;
-      segments?: TranscriptionSegment[];
-    };
-  }) {
+  private async _handleTranslationReady(data: TranslatedAudioEvent) {
     await this._processTranslationEvent(data, 'translationReady', '🌍 [DEPRECATED]');
   }
 
@@ -1834,7 +1704,8 @@ export class MessageTranslationService extends EventEmitter {
         translatedText: string;
         audioUrl?: string;
         audioBase64?: string;
-        durationMs: number;
+        audioMimeType?: string;
+        _audioBinary?: Buffer | null; durationMs: number;
         voiceCloned: boolean;
         voiceQuality: number;
         segments?: TranscriptionSegment[];  // Segments de la transcription de l'audio traduit
@@ -1855,7 +1726,7 @@ export class MessageTranslationService extends EventEmitter {
       logger.info(
         `🎙️ [TranslationService] Voice job completed: ${data.jobId} | ` +
         `User: ${data.userId} | ` +
-        (transcription ? `Original: "${transcription.substring(0, 50)}..." (${data.result.originalAudio.language}) | ` : '') +
+        (transcription ? `Original: ${transcription.length} caractères (${data.result.originalAudio.language}) | ` : '') +
         (langs ? `Traductions: ${data.result.translations.length} (${langs}) | ` : '') +
         (voiceProfile ? `Voice: ${voiceProfile.profileId} (quality: ${voiceProfile.quality.toFixed(2)})` : '')
       );
@@ -1908,11 +1779,13 @@ export class MessageTranslationService extends EventEmitter {
         const translatedDir = path.join(process.env.UPLOAD_PATH || '/app/uploads', 'translated');
 
         for (const translation of data.result.translations) {
-          // TOUJOURS générer le path et l'URL au format gateway (même sans binaire)
-          // Cela garantit que l'URL du translator (/outputs/audio/translated/) n'est jamais exposée
+          // L'adresse est celle de la gateway, jamais celle du translator (/outputs/audio/translated/).
+          const format = translation.audioMimeType?.replace('audio/', '') || 'mp3';
           const trackLocation = await saveTranslatedTrack(this.prisma, {
-            translatedDir, filename: `${jobMetadata.attachmentId}_${translation.targetLanguage}.mp3`, attachmentId: jobMetadata.attachmentId,
-            language: translation.targetLanguage, binary: (translation as any)._audioBinary, base64: translation.audioBase64,
+            translatedDir, filename: `${jobMetadata.attachmentId}_${translation.targetLanguage}.${format}`, attachmentId: jobMetadata.attachmentId,
+            language: translation.targetLanguage, binary: translation._audioBinary, base64: translation.audioBase64,
+            // Rien ne suit cet événement : sans octets, une adresse ne mènerait à aucun fichier (#26330).
+            textOnly: !translation._audioBinary && !translation.audioBase64,
           });
 
           // Ajouter/mettre à jour la traduction dans le map avec segments (format BD)
@@ -1921,7 +1794,7 @@ export class MessageTranslationService extends EventEmitter {
             transcription: translation.translatedText,
             ...trackLocation,
             durationMs: translation.durationMs,
-            format: 'mp3',
+            format,
             cloned: translation.voiceCloned,
             quality: translation.voiceQuality,
             voiceModelId: data.userId || undefined,
@@ -1962,8 +1835,8 @@ export class MessageTranslationService extends EventEmitter {
         );
 
         // Convertir les traductions BD vers format Socket.IO en utilisant la fonction officielle
-        const savedTranslatedAudios = Object.entries(translationsData).map(([lang, translation]) =>
-          toSocketIOTranslation(jobMetadata.attachmentId, lang, translation)
+        const savedTranslatedAudios = Object.keys(newTranslationEntries).map((lang) =>
+          toSocketIOTranslation(jobMetadata.attachmentId, lang, translationsData[lang]!)
         );
 
         logger.info(`✅ Attachment mis à jour avec transcription et ${Object.keys(translationsData).length} traduction(s)`);
@@ -2035,6 +1908,17 @@ export class MessageTranslationService extends EventEmitter {
       `User: ${data.userId} | Code: ${data.errorCode} | Error: ${data.error}`
     );
 
+    const job = await this.jobMappingService?.getAndDeleteJobMapping(data.jobId);
+    if (job?.messageId && job.attachmentId) {
+      this.emit('audioTranslationError', {
+        taskId: data.jobId,
+        messageId: job.messageId,
+        attachmentId: job.attachmentId,
+        error: data.error,
+        errorCode: data.errorCode
+      });
+    }
+
     // Émettre événement d'erreur pour notifier les clients
     this.emit('voiceTranslationJobFailed', {
       jobId: data.jobId,
@@ -2063,7 +1947,9 @@ export class MessageTranslationService extends EventEmitter {
     messageId: string;
     attachmentId: string;
     conversationId: string;
+    /** `User.id`, ou `Participant.id` quand `senderIsGuest`. */
     senderId: string;
+    senderIsGuest?: boolean;
     audioUrl: string;
     audioPath: string;
     audioDurationMs: number;
@@ -2110,85 +1996,31 @@ export class MessageTranslationService extends EventEmitter {
         `UserLang: ${userLanguage || 'N/A'}`
       );
 
-      // ═══════════════════════════════════════════════════════════════════════════
-      // VÉRIFICATION DES CONSENTEMENTS VOCAUX
-      // ═══════════════════════════════════════════════════════════════════════════
-      // #4348 — il n'y a PLUS de dérogation par variable d'environnement.
-      //
-      // `BYPASS_VOICE_CONSENT_CHECK === 'true'` forçait ici les trois
-      // consentements à `true`, y compris dans le `catch` plus bas. C'était le
-      // jumeau exact du court-circuit `NODE_ENV === 'development'` que ce même
-      // lot retire de `ConsentValidationService` — même forme, même pipeline,
-      // à un appelant de distance.
-      //
-      // Un consentement se prouve par une DONNÉE, jamais par un environnement
-      // d'exécution : une variable mal positionnée suffisait à réputer toute
-      // la population consentante, sans trace, sans horodatage, et sans rien à
-      // montrer à un régulateur. Ce qu'elle rendait commode — un environnement
-      // de développement qui parle — est désormais fourni par la graine, qui
-      // écrit de vrais consentements horodatés.
-      logger.info(
-        `🔍 [VOICE-PROFILE-TRACE] Vérification consentements | ` +
-        `Sender: ${params.senderId} | GenerateClone: ${params.generateVoiceClone}`
-      );
+      const consent = await voiceConsentOfSender(this.prisma, { id: params.senderId, isGuest: params.senderIsGuest === true });
+      if (consent === null) return null;
+      let hasVoiceCloningConsent = consent.voiceCloning;
 
-      let hasVoiceCloningConsent = false;
-      let hasVoiceProfileConsent = false;
-      let canGenerateTranslatedAudio = true;
+      // 1. Les langues cibles : aucune quand la conversation a coupé la traduction, ou l'auteur les voix traduites.
+      const targetLanguages = consent.translatedAudio
+        ? await this.conversationLanguages.forVoiceMessage(params.conversationId, params.targetLanguages)
+        : [];
+      logger.info(`🌍 Target languages: [${targetLanguages.join(', ')}]`);
 
-      try {
-        logger.info(`🔍 [VOICE-PROFILE-TRACE] Vérification consentements...`);
+      // Le traducteur lit une liste vide comme « non fournie » et traduit en anglais : sans langue, on ne demande que le texte.
+      if (targetLanguages.length === 0) {
+        const { messageId, attachmentId, audioPath, mobileTranscription } = params;
+        const taskId = await this.zmqClient.sendTranscriptionOnlyRequest({
+          messageId, attachmentId, audioPath, mobileTranscription, ...(params.atRest ? { atRest: true } : {})
+        });
+        this.stats.incrementRequestsSent();
+        return taskId;
+      }
 
-        {
-          // Utilisation du ConsentValidationService pour vérifier les consentements
-          const consentService = new ConsentValidationService(this.prisma);
-          const consentStatus = await consentService.getConsentStatus(params.senderId);
-
-          logger.info(`🔍 [VOICE-PROFILE-TRACE] Statut des consentements récupéré:`, {
-            canTranscribeAudio: consentStatus.canTranscribeAudio,
-            canTranslateAudio: consentStatus.canTranslateAudio,
-            canGenerateTranslatedAudio: consentStatus.canGenerateTranslatedAudio,
-            canUseVoiceCloning: consentStatus.canUseVoiceCloning
-          });
-
-          // Vérifier que l'utilisateur a les consentements de base pour le traitement audio
-          if (!consentStatus.canTranscribeAudio) {
-            logger.error(`❌ User ${params.senderId} lacks voice data consent for audio transcription`);
-            logger.error(`   Required: dataProcessingConsentAt + voiceDataConsentAt + audioTranscriptionEnabledAt`);
-            return null;
-          }
-
-          if (!consentStatus.canTranslateAudio) {
-            logger.warn(`⚠️ User ${params.senderId} lacks consent for audio translation`);
-            logger.warn(`   Required: audioTranslationEnabledAt + audioTranscriptionEnabledAt + textTranslationEnabledAt`);
-          }
-
-          // Définir les consentements pour le profil vocal et le clonage
-          hasVoiceProfileConsent = consentStatus.hasVoiceDataConsent;
-          hasVoiceCloningConsent = consentStatus.canUseVoiceCloning;
-          canGenerateTranslatedAudio = consentStatus.canGenerateTranslatedAudio;
-
-          if (!canGenerateTranslatedAudio) {
-            logger.warn(`⚠️ User ${params.senderId} lacks consent for translated audio generation`);
-            logger.warn(`   Required: translatedAudioGenerationEnabledAt + audioTranslationEnabledAt`);
-            logger.warn(`   → Audio sera transcrit mais pas traduit en fichiers audio`);
-          }
-        }
-
-        logger.info(
-          `🔍 [VOICE-PROFILE-TRACE] Consentements finaux: ` +
-          `voiceProfile=${hasVoiceProfileConsent} | voiceCloning=${hasVoiceCloningConsent}`
-        );
-
-      } catch (consentError) {
-        logger.error(`🔍 [VOICE-PROFILE-TRACE] ❌ ERREUR vérification consentements: ${consentError}`);
-        logger.error(`🔍 [VOICE-PROFILE-TRACE] Stack: ${consentError instanceof Error ? consentError.stack : 'N/A'}`);
-        // FAIL-CLOSED, sans exception : une lecture qui ne conclut pas ne
-        // prouve aucun consentement. La branche de dérogation qui vivait ici
-        // était la pire des deux — elle s'appliquait précisément au moment où
-        // le service ne savait RIEN (#4348).
-        hasVoiceCloningConsent = false;
-        hasVoiceProfileConsent = false;
+      // #26323 — la voix d'un vocal transféré est celle de son AUTEUR : son accord, son profil, ses réglages.
+      const voiceOwner = await voiceOwnerOfAttachment(this.prisma, params.attachmentId);
+      const voiceOwnerId = voiceOwner.forwarded ? voiceOwner.userId : params.senderId;
+      if (voiceOwner.forwarded) {
+        hasVoiceCloningConsent = await voiceCloningAllowedFor(this.prisma, [voiceOwner.userId]);
       }
 
       // Déterminer si on génère le clonage vocal
@@ -2198,50 +2030,16 @@ export class MessageTranslationService extends EventEmitter {
         logger.info(`   ℹ️ Clonage vocal désactivé (pas de consentement)`);
       }
 
-      // 1. Récupérer les langues cibles: explicites (appelant) ou dérivées de la conversation.
-      //    Les cibles explicites arrivent VERBATIM ('fr-FR', 'EN') et rien ne les
-      //    canonicalise en aval du dispatch audio — `diffTranslationTargets` (SSOT
-      //    des jumeaux) les canonicalise + déduplique ici ; la branche dérivée l'est déjà.
-      let targetLanguages = params.targetLanguages && params.targetLanguages.length > 0
-        ? diffTranslationTargets(params.targetLanguages, []).missing
-        : await this._extractConversationLanguages(params.conversationId);
-
-      if (targetLanguages.length === 0) {
-        logger.warn(`[TranslationService] Aucune langue cible pour la conversation ${params.conversationId}`);
-        // Fallback: utiliser en + fr
-        targetLanguages.push('en', 'fr');
-      }
-
-      logger.info(`🌍 Target languages (extracted): [${targetLanguages.join(', ')}]`);
-
-      // Si l'utilisateur n'a pas le consentement pour générer des audios traduits,
-      // on vide le tableau targetLanguages pour que seule la transcription soit faite
-      if (!canGenerateTranslatedAudio) {
-        logger.warn(`⚠️ Génération d'audios traduits désactivée (pas de consentement) - transcription uniquement`);
-        targetLanguages = [];
-      }
-
-      logger.info(`🌍 Target languages (final): [${targetLanguages.join(', ')}]`);
-
-      // 2. Récupérer le profil vocal existant de l'utilisateur (si disponible)
-      let existingVoiceProfile: any = null;
+      // 2. Le profil vocal que le traducteur reçoit : lu seulement quand une voix se clone.
+      let existingVoiceProfile: AudioProcessRequest['existingVoiceProfile'];
       try {
-        const voiceModel = await this.prisma.userVoiceModel.findUnique({
-          where: { userId: params.senderId },
+        const voiceModel = voiceOwnerId === null || !shouldGenerateVoiceClone ? null : await this.prisma.userVoiceModel.findUnique({
+          where: { userId: voiceOwnerId },
           select: {
             userId: true,
             profileId: true,
             embedding: true,
-            qualityScore: true,
-            fingerprint: true,
-            voiceCharacteristics: true,
-            version: true,
-            audioCount: true,
-            totalDurationMs: true,
-            // Conditionals Chatterbox pour multi-speaker TTS
-            chatterboxConditionals: true,
-            referenceAudioId: true,
-            referenceAudioUrl: true
+            qualityScore: true
           }
         });
 
@@ -2250,30 +2048,10 @@ export class MessageTranslationService extends EventEmitter {
             profileId: voiceModel.profileId,
             userId: voiceModel.userId,
             embedding: Buffer.from(voiceModel.embedding).toString('base64'),
-            qualityScore: voiceModel.qualityScore,
-            fingerprint: voiceModel.fingerprint as Record<string, any> || undefined,
-            voiceCharacteristics: voiceModel.voiceCharacteristics as Record<string, any> || undefined,
-            version: voiceModel.version,
-            audioCount: voiceModel.audioCount,
-            totalDurationMs: voiceModel.totalDurationMs
+            qualityScore: voiceModel.qualityScore
           };
 
-          // Ajouter les conditionals Chatterbox si présents
-          if (voiceModel.chatterboxConditionals) {
-            existingVoiceProfile.chatterbox_conditionals_base64 =
-              Buffer.from(voiceModel.chatterboxConditionals).toString('base64');
-          }
-          if (voiceModel.referenceAudioId) {
-            existingVoiceProfile.reference_audio_id = voiceModel.referenceAudioId;
-          }
-          if (voiceModel.referenceAudioUrl) {
-            existingVoiceProfile.reference_audio_url = voiceModel.referenceAudioUrl;
-          }
-
           logger.info(`   🎙️ Existing voice profile found (quality: ${voiceModel.qualityScore})`);
-          if (voiceModel.chatterboxConditionals) {
-            logger.info(`   📦 With Chatterbox conditionals: ${(voiceModel.chatterboxConditionals.length / 1024).toFixed(1)}KB`);
-          }
         }
       } catch (profileError) {
         logger.debug(`   ℹ️ No existing voice profile for user ${params.senderId}`);
@@ -2295,7 +2073,7 @@ export class MessageTranslationService extends EventEmitter {
       if (shouldGenerateVoiceClone) {
         try {
           const audioPrefs = await this.prisma.userPreferences.findUnique({
-            where: { userId: params.senderId },
+            where: { userId: voiceOwnerId ?? params.senderId },
             select: { audio: true }
           });
           const audio = audioPrefs?.audio as Record<string, unknown> | null | undefined;
@@ -2362,8 +2140,8 @@ export class MessageTranslationService extends EventEmitter {
         targetLanguages: targetLanguages,
         generateVoiceClone: shouldGenerateVoiceClone,
         modelType: params.modelType || 'medium',
-        originalSenderId: params.senderId,
-        existingVoiceProfile: shouldGenerateVoiceClone ? existingVoiceProfile : undefined,
+        originalSenderId: voiceOwnerId ?? undefined,
+        existingVoiceProfile,
         useOriginalVoice: shouldGenerateVoiceClone,
         userLanguage: userLanguage,  // Langue de l'utilisateur pour fallback sur messages courts
         voiceCloneParams, ...(params.atRest ? { atRest: true } : {})
@@ -2423,7 +2201,8 @@ export class MessageTranslationService extends EventEmitter {
           fileUrl: true,
           duration: true,
           mimeType: true,
-          metadata: true
+          metadata: true,
+          message: { select: MANUAL_AUDIO_REGIME_SELECT }
         }
       });
 
@@ -2469,7 +2248,8 @@ export class MessageTranslationService extends EventEmitter {
       const taskId = await this.zmqClient.sendTranscriptionOnlyRequest({
         messageId: attachment.messageId,
         attachmentId: attachment.id,
-        audioPath: audioPath
+        audioPath: audioPath,
+        ...manualAudioRegime(attachment.message)
       });
 
       logger.info(`🔍 [GATEWAY-TRACE] ✅ Requête ZMQ envoyée avec succès`);
@@ -2562,7 +2342,8 @@ export class MessageTranslationService extends EventEmitter {
           message: {
             select: {
               conversationId: true,
-              senderId: true
+              senderId: true,
+              ...MANUAL_AUDIO_REGIME_SELECT
             }
           }
         }
@@ -2606,12 +2387,14 @@ export class MessageTranslationService extends EventEmitter {
         attachmentId: attachment.id,
         conversationId: attachment.message.conversationId,
         senderId: resolvedSenderId,
+        senderIsGuest: senderParticipant?.userId === null,
         audioUrl: attachment.fileUrl,
         audioPath: audioPath,
         audioDurationMs: attachment.duration || 0,
         targetLanguages: options.targetLanguages,
         generateVoiceClone: options.generateVoiceClone ?? false,
-        modelType: options.modelType || 'medium'
+        modelType: options.modelType || 'medium',
+        ...manualAudioRegime(attachment.message)
       });
 
       if (!taskId) {
@@ -2649,144 +2432,6 @@ export class MessageTranslationService extends EventEmitter {
   private _addToCache(key: string, result: TranslationResult) {
     this.translationCache.set(key, result);
   }
-
-
-  /**
-   * Incrémente le compteur de traductions pour l'utilisateur qui a envoyé le message
-   */
-  private async _incrementUserTranslationStats(messageId: string) {
-    try {
-      // Récupérer le message pour obtenir l'ID de l'utilisateur
-      const message = await this.prisma.message.findFirst({
-        where: { id: messageId },
-        select: { senderId: true }
-      });
-      
-      if (message?.senderId) {
-        // Resolve Participant ID → User ID
-        const sender = await this.prisma.participant.findUnique({
-          where: { id: message.senderId },
-          select: { userId: true }
-        });
-        const senderUserId = sender?.userId;
-
-        if (senderUserId) {
-          // Incrémenter le compteur de traductions utilisées
-          await this.prisma.userStats.upsert({
-            where: { userId: senderUserId },
-            update: {
-              translationsUsed: {
-                increment: 1
-              }
-            },
-            create: {
-              userId: senderUserId,
-              translationsUsed: 1
-            }
-          });
-        }
-      }
-    } catch (error) {
-      logger.error(`❌ [TranslationService] Erreur lors de l'incrémentation des stats: ${error}`);
-    }
-  }
-
-  /**
-   * Extrait les informations techniques du champ translationModel
-   * Format: "modelType|workerId|poolType|translationTime|queueTime|memoryUsage|cpuUsage"
-   */
-
-
-  /**
-   * OPTIMISATION: Sauvegarde une traduction avec upsert simple
-   * Au lieu de findMany + deleteMany + update/create (3-5 requêtes),
-   * on utilise directement upsert (1 requête)
-   *
-   * SECURITY: Encrypts translation content for server/hybrid mode conversations
-   * using the same encryption key as the parent message
-   */
-  private async _saveTranslationToDatabase(result: TranslationResult): Promise<string> {
-    try {
-      // Extraire les informations techniques du modèle
-      const modelInfo = result.translatorModel || result.modelType || 'basic';
-      const confidenceScore = result.confidenceScore || 0.9;
-
-      // SECURITY: Check if translation should be encrypted
-      const { shouldEncrypt, conversationId } = await this._shouldEncryptTranslation(result.messageId);
-
-      let contentToStore = result.translatedText;
-      let encryptionData: TranslationEncryptionData = {
-        isEncrypted: false,
-        encryptionKeyId: null,
-        encryptionIv: null,
-        encryptionAuthTag: null
-      };
-
-      if (shouldEncrypt && conversationId) {
-        const encrypted = await this._encryptTranslation(result.translatedText, conversationId);
-        contentToStore = encrypted.encryptedContent;
-        encryptionData = {
-          isEncrypted: encrypted.isEncrypted,
-          encryptionKeyId: encrypted.encryptionKeyId,
-          encryptionIv: encrypted.encryptionIv,
-          encryptionAuthTag: encrypted.encryptionAuthTag
-        };
-        logger.debug('Translation encrypted before storage', {
-          messageId: result.messageId,
-          targetLanguage: result.targetLanguage,
-          isEncrypted: encryptionData.isEncrypted
-        });
-      }
-
-      // NOUVELLE ARCHITECTURE: Utiliser Message.translations (JSON)
-      // Plus de doublons possibles, plus de contraintes uniques nécessaires
-
-      // Read-modify-write de Message.translations SÉRIALISÉ par messageId.
-      // Plusieurs langues complètent en concurrence (emit non sérialisé) ;
-      // sans lock, chaque handler lisait l'objet translations puis le réécrivait
-      // entier → lost update (traductions texte écrasées/manquantes). Le
-      // findUnique sert de re-lecture DANS le lock (état committé des autres).
-      await this.messageTranslationMutex.runExclusive(result.messageId, async () => {
-        // 1. Lire le message actuel
-        const message = await this.prisma.message.findUnique({
-          where: { id: result.messageId },
-          select: { translations: true }
-        });
-
-        // 2. Parser et mettre à jour les translations
-        const translations = (message?.translations as unknown as Record<string, MessageTranslationJSON>) || {};
-
-        // Préserver createdAt existant si présent (pour updatedAt correct)
-        const existingCreatedAt = translations[result.targetLanguage]?.createdAt;
-
-        translations[result.targetLanguage] = createTranslationJSON({
-          text: contentToStore,
-          translationModel: modelInfo as 'basic' | 'medium' | 'premium',
-          confidenceScore: confidenceScore,
-          isEncrypted: encryptionData.isEncrypted,
-          encryptionKeyId: encryptionData.encryptionKeyId,
-          encryptionIv: encryptionData.encryptionIv,
-          encryptionAuthTag: encryptionData.encryptionAuthTag,
-          preserveCreatedAt: existingCreatedAt
-        });
-
-        // 3. Sauvegarder dans MongoDB
-        await this.prisma.message.update({
-          where: { id: result.messageId },
-          data: { translations: translations as any }
-        });
-      });
-
-      // Retourner ID synthétique pour compatibilité logging
-      return `${result.messageId}-${result.targetLanguage}`;
-
-    } catch (error: any) {
-      logger.error(`❌ [TranslationService] Erreur sauvegarde traduction: ${error.message}`);
-      throw error; // Remonter l'erreur pour la gestion dans _handleTranslationCompleted
-    }
-  }
-
-
 
   /**
    * Get a translation from cache or database

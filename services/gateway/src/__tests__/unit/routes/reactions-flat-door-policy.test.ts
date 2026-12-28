@@ -33,6 +33,7 @@
  */
 
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
+import { OPEN_HISTORY_READER } from '../../helpers/open-history-reader';
 import Fastify, { FastifyInstance } from 'fastify';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
@@ -103,10 +104,10 @@ async function buildApp(): Promise<FastifyInstance> {
 
   app.decorate('prisma', {
     message: {
-      findUnique: jest.fn<any>().mockResolvedValue({ conversationId: CONVERSATION_ID }),
+      findUnique: jest.fn<any>().mockResolvedValue({ conversationId: CONVERSATION_ID, createdAt: new Date('2026-10-01T00:00:00.000Z') }),
     },
     participant: {
-      findFirst: jest.fn<any>().mockResolvedValue(null),
+      findFirst: jest.fn<any>().mockResolvedValue({ ...OPEN_HISTORY_READER, id: GUEST_PARTICIPANT_ID }),
     },
   } as never);
   app.decorate('socketIOHandler', { getManager: () => ({}) } as never);

@@ -222,7 +222,7 @@ describe('#16695 — POST /conversations/:id/participants', () => {
     const { single, prisma } = await ajouter({ lignes: [membre(ACTOR, 'admin')] });
     expect(single.statusCode).toBe(200);
     expect(prisma.participant.create).toHaveBeenCalled();
-    expect(prisma.communityMember.createMany).toHaveBeenCalledWith({ data: [{ communityId: COMMUNITY, userId: BOB, role: 'member' }] });
+    expect(prisma.communityMember.createMany).toHaveBeenCalledWith({ data: [{ id: expect.any(String), communityId: COMMUNITY, userId: BOB, role: 'member' }] });
   });
 
   it('un membre actif de la communauté entre par un simple membre, sans écriture de communauté', async () => {
@@ -317,7 +317,6 @@ async function inviter(monde: Monde) {
     conversation: {
       findUnique: jest.fn<any>().mockResolvedValue({
         id: CONV_ID, title: 'Salon', type: 'group', isActive: true, closedAt: null, communityId: COMMUNITY,
-        participants: [{ id: 'p-actor', userId: ACTOR, role: 'admin', displayName: 'Demo', user: { id: ACTOR, username: 'demo', role: 'USER' } }],
       }),
       update: jest.fn<any>().mockResolvedValue(undefined),
     },
@@ -329,7 +328,7 @@ async function inviter(monde: Monde) {
     },
     participant: {
       findMany: jest.fn<any>().mockResolvedValue(monde.ancienneLigne ? [ligneAncienne(monde.ancienneLigne)] : []),
-      findFirst: jest.fn<any>(relectureRejointe(monde)),
+      findFirst: jest.fn<any>(async (a: any) => (a.where.userId === ACTOR ? { id: 'p-actor', userId: ACTOR, role: 'admin', displayName: 'Demo' } : relectureRejointe(monde)())),
       create: jest.fn<any>().mockResolvedValue({ id: 'p-bob', userId: BOB, displayName: 'Bob', user: bob }),
       findUnique: jest.fn<any>().mockResolvedValue({ id: 'p-bob', userId: BOB, displayName: 'Bob', anonymousSession: null, user: bob }),
       update: jest.fn<any>(rejointe(monde)),
@@ -396,7 +395,7 @@ describe('#16695 — POST /conversations/:id/invite', () => {
     const { statut, prisma } = await inviter({ lignes: [membre(ACTOR, 'moderator')] });
     expect(statut).toBe(200);
     expect(prisma.participant.create).toHaveBeenCalled();
-    expect(prisma.communityMember.createMany).toHaveBeenCalledWith({ data: [{ communityId: COMMUNITY, userId: BOB, role: 'member' }] });
+    expect(prisma.communityMember.createMany).toHaveBeenCalledWith({ data: [{ id: expect.any(String), communityId: COMMUNITY, userId: BOB, role: 'member' }] });
   });
 
   it('#20993 — une réintégration admise efface le lien d’un passage précédent : une invitation n’est pas une arrivée par lien', async () => {
@@ -507,7 +506,7 @@ describe('#16695 — jonction par lien', () => {
   it('le lien d’un admin fait entrer l’inscrit dans le salon ET la communauté', async () => {
     const { res, prisma } = await rejoindreParLien({ lignes: [membre(ACTOR, 'admin')] }, 'registered');
     expect(res.statusCode).toBe(201);
-    expect(prisma.communityMember.createMany).toHaveBeenCalledWith({ data: [{ communityId: COMMUNITY, userId: BOB, role: 'member' }] });
+    expect(prisma.communityMember.createMany).toHaveBeenCalledWith({ data: [{ id: expect.any(String), communityId: COMMUNITY, userId: BOB, role: 'member' }] });
   });
 
   it('un membre actif de la communauté entre par le lien d’un simple membre', async () => {

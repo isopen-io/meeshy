@@ -68,6 +68,28 @@ export interface ViewingSnapshotEvent {
   readonly userIds: readonly string[];
 }
 
+/** `peeking:start` / `peeking:stop` émis par le client (#26255). */
+export interface PeekingActionData {
+  readonly conversationId: string;
+}
+
+/**
+ * Un pair épie la conversation, ou cesse de l'épier (#26255). Ni heure ni
+ * `lastActiveAt` : le client date lui-même la réception, et efface au bout de
+ * `PEEKING_TIMING.clientExpiryMs` sans nouvelle. `peeking:start` se répète :
+ * c'est un renouvellement, jamais un second épiage.
+ */
+export interface PeekingEvent {
+  readonly userId: string;
+  readonly conversationId: string;
+}
+
+/** La liste COMPLÈTE de qui épie cette conversation, servie à la connexion ; jamais vide. */
+export interface PeekingSnapshotEvent {
+  readonly conversationId: string;
+  readonly userIds: readonly string[];
+}
+
 export interface UserStatusEvent {
   readonly userId: string;
   readonly username: string;

@@ -15,6 +15,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest, afterEach } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 
@@ -85,11 +86,11 @@ function makePrisma(options: {
     },
     friendRequest: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },
     userRelation: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },
-    user: {
+    user: withBlockRawRead({
       findFirst: jest.fn<any>().mockResolvedValue(null),
       findUnique: jest.fn<any>().mockResolvedValue({ blockedUserIds: [] }),
       findMany: jest.fn<any>().mockResolvedValue([]),
-    },
+    }),
   } as any;
 }
 
@@ -205,7 +206,7 @@ describe('reopenOrphanedAcceptances — la réparation d\'une acceptation sans e
     expect(read.where).toEqual({
       communityId: COMM,
       status: 'accepted',
-      decidedAt: { lte: new Date(NOW.getTime() - ORPHAN_ACCEPTANCE_GRACE_MS) },
+      decidedAt: { not: null, lte: new Date(NOW.getTime() - ORPHAN_ACCEPTANCE_GRACE_MS) },
       createdAt: { gte: new Date(NOW.getTime() - JOIN_REQUEST_TTL_MS) },
       OR: [{ entryVerifiedAt: null }, { entryVerifiedAt: { isSet: false } }],
     });

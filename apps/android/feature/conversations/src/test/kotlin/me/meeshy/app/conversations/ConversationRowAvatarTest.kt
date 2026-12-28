@@ -1,5 +1,8 @@
 package me.meeshy.app.conversations
 
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performSemanticsAction
+import me.meeshy.ui.component.avatar.AvatarPeekBadgeTouchTestTag
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -61,6 +64,7 @@ class ConversationRowAvatarTest {
         var story = 0
         var mood = 0
         var moodShown = 0
+        var peek = 0
     }
 
     private fun actions(calls: Calls, avatar: Boolean = true) = ConversationRowActions(
@@ -72,6 +76,7 @@ class ConversationRowAvatarTest {
         onViewStory = { calls.story++ },
         onMoodBadgeTap = { calls.mood++ },
         onMoodShown = { calls.moodShown++ },
+        onPeekTap = { calls.peek++ },
     )
 
     private fun show(
@@ -80,6 +85,7 @@ class ConversationRowAvatarTest {
         storyRing: StoryRingState = StoryRingState.None,
         moodEmoji: String? = null,
         isLocked: Boolean = false,
+        peekers: Set<String> = emptySet(),
     ) {
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
@@ -97,6 +103,7 @@ class ConversationRowAvatarTest {
                             categories = emptyList(),
                             previewMessages = null,
                             isLocked = isLocked,
+                            peekers = peekers,
                             nowMillis = 0L,
                         ),
                         actions = actions,
@@ -216,5 +223,60 @@ class ConversationRowAvatarTest {
         show(actions(Calls()))
 
         compose.onAllNodesWithTag(AvatarPresenceDotTestTag, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    private fun peekZone() = compose.onNodeWithTag(AvatarPeekBadgeTouchTestTag, useUnmergedTree = true)
+
+    @Test
+    fun `toucher le regard demande qui epie, jamais le profil ni le fil`() {
+        val calls = Calls()
+        show(actions(calls), peekers = setOf("ali"))
+
+        peekZone().performTouchInput { click(percentOffset(0.6f, 0.4f)) }
+
+        assertThat(calls.peek).isEqualTo(1)
+        assertThat(calls.avatar).isEqualTo(0)
+        assertThat(calls.row).isEqualTo(0)
+    }
+
+    @Test
+    fun `pendant un epiage, le centre du visage garde le toucher de l'avatar`() {
+        val calls = Calls()
+        show(actions(calls), peekers = setOf("ali"))
+
+        avatar().performClick()
+
+        assertThat(calls.avatar).isEqualTo(1)
+        assertThat(calls.peek).isEqualTo(0)
+    }
+
+    @Test
+    fun `l'appui long sur le regard reste celui de l'avatar`() {
+        val calls = Calls()
+        show(actions(calls), peekers = setOf("ali"))
+
+        peekZone().performTouchInput { longClick(percentOffset(0.45f, 0.55f)) }
+        compose.waitForIdle()
+
+        assertThat(calls.peek).isEqualTo(0)
+        assertThat(calls.row).isEqualTo(0)
+        compose.onNodeWithText("Conversation info").assertExists()
+    }
+
+    @Test
+    fun `TalkBack lit le regard comme un bouton a part, nomme par qui epie`() {
+        val calls = Calls()
+        show(actions(calls), peekers = setOf("ali"))
+
+        val node = compose.onNodeWithContentDescription("Ali is peeking at the conversation")
+        assertThat(node.fetchSemanticsNode().config[SemanticsProperties.Role]).isEqualTo(Role.Button)
+        node.performSemanticsAction(SemanticsActions.OnClick)
+        assertThat(calls.peek).isEqualTo(1)
+    }
+
+    @Test
+    fun `personne n'epie, aucune zone ne prend le toucher`() {
+        show(actions(Calls()))
+        compose.onAllNodesWithTag(AvatarPeekBadgeTouchTestTag, useUnmergedTree = true).assertCountEquals(0)
     }
 }

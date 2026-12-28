@@ -1,6 +1,8 @@
 package me.meeshy.app.conversations
 
 import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.ui.call.LocalActiveCallIdentity
 import me.meeshy.ui.call.LocalReturnToActiveCall
 import androidx.compose.animation.core.animateFloatAsState
@@ -42,7 +44,11 @@ import me.meeshy.sdk.model.MemberRole
 import me.meeshy.sdk.model.conversationlist.ConversationRowMenuCapabilities
 import me.meeshy.sdk.model.currentUserRole
 import me.meeshy.sdk.model.isMeaningful
+import me.meeshy.sdk.model.isLastMessagePreviewTranslated
 import me.meeshy.sdk.model.resolvedLastMessagePreview
+import me.meeshy.ui.component.ReportsConversationPeeking
+import me.meeshy.ui.component.conversationPeekSpoken
+import me.meeshy.ui.component.peekerName
 import me.meeshy.ui.theme.displayPaletteInTheme
 import me.meeshy.sdk.theme.displayTitle
 import me.meeshy.ui.component.chrome.conversationEngagementDescription
@@ -83,7 +89,14 @@ internal fun ConversationRowContainer(
     val previewLabels = lastMessagePreviewLabels()
     val draftLine = draftPreview(model.draft, previewLabels)
     val typingLine = typingPreview(model.typingDisplayName, stringResource(R.string.conversations_preview_typing))
+    val displayedLanguages = ReaderPrism.displayed(model.currentUserPrefs, ContentKind.MESSAGE, conversation.id)
     val rowPreview = conversationRowPreview(
+        call = RowCallLine.of(
+            call = conversation.activeCall,
+            isLocked = model.isLocked,
+            audioName = stringResource(R.string.row_call_live_audio),
+            videoName = stringResource(R.string.row_call_live_video),
+        ),
         typingLine = typingLine,
         draft = draftLine,
         summary = messageSummaryLine(
@@ -94,9 +107,8 @@ internal fun ConversationRowContainer(
             nowMillis = model.nowMillis,
             // Prisme Linguistique: la rangée sert la même traduction que l'aperçu appui long;
             // des préférences absentes (session non hydratée) donnent le prisme vide, donc l'original.
-            resolvedContent = conversation.resolvedLastMessagePreview(
-                model.currentUserPrefs?.let { ReaderPrism.resolve(it, java.util.Locale.getDefault()) }.orEmpty(),
-            ),
+            resolvedContent = conversation.resolvedLastMessagePreview(displayedLanguages),
+            isTranslated = conversation.isLastMessagePreviewTranslated(displayedLanguages),
         ),
     )
     val line2 = ConversationRowPrecedence.line2(hasTyping = typingLine != null, hasDraft = draftLine != null)
@@ -119,12 +131,7 @@ internal fun ConversationRowContainer(
     val inTheCall = ConversationRowJoinCall.isInTheCall(joinPresence)
     val returnToCall = LocalReturnToActiveCall.current
     val joinCallDescription = stringResource(ConversationRowJoinCall.chipDescription(inTheCall))
-    val showsJoin = ConversationRowJoinCall.isVisible(
-        callInProgress = model.callInProgress,
-        isLocked = model.isLocked,
-        isTyping = line2 == RowLine2.TYPING,
-        presence = joinPresence,
-    )
+    val showsJoin = ConversationRowJoinCall.isVisible(callLine = rowPreview.call, presence = joinPresence)
     val onJoinOrReturn = if (inTheCall) returnToCall else actions.onJoinCall
     val scale by animateFloatAsState(
         targetValue = ConversationRowAppearance.dragScale(model.isDragging),
@@ -184,6 +191,7 @@ internal fun ConversationRowContainer(
                 joinInTheCall = inTheCall,
                 engagement = engagement,
                 avatarGestures = avatarGestures,
+                onPeekTap = actions.onPeekTap,
             )
             if (model.isSelected) {
                 Box(
@@ -200,6 +208,8 @@ internal fun ConversationRowContainer(
         }
 
         if (menuExpanded) {
+            // Une conversation verrouillée ne montre rien de son contenu : on ne l'épie pas.
+            if (!model.isLocked) ReportsConversationPeeking(conversation.id)
             val peerBlocked = remember { actions.peerBlocked() }
             val readingModes = rememberConversationReadingModes()
             val readingModeEntries = remember(conversation.id) { readingModes?.entries(conversation) }
@@ -265,7 +275,7 @@ private fun rowAccessibilityLabel(
     spokenPoints: String? = model.spokenPoints,
 ): String {
     val unread = model.conversation.unreadCount
-    val spokenPreview = ConversationRowAccessibility.spokenPreview(rowPreview)
+    val spokenPreview = ConversationRowAccessibility.spokenPreview(rowPreview, translated = stringResource(UiR.string.kit_translation_mark_translated))
     return ConversationRowAccessibility.label(
         title = stringResource(R.string.accessibility_conversation_with, title),
         preview = spokenPreview.takeIf { it.isNotBlank() }
@@ -277,5 +287,6 @@ private fun rowAccessibilityLabel(
         locked = stringResource(R.string.conversations_badge_locked).takeIf { model.isLocked },
         points = spokenPoints,
         pendingSync = stringResource(R.string.row_a11y_pending_sync).takeIf { model.hasPendingSync },
+        peeked = conversationPeekSpoken(model.peekers, model.conversation::peekerName),
     )
 }

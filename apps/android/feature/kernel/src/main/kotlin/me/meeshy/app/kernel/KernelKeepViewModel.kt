@@ -9,9 +9,13 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.keep.KernelKeepRun
+import me.meeshy.core.kernel.kept.KernelKeptSubject
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
@@ -33,14 +37,31 @@ class KernelKeepViewModel @Inject constructor(
     private val foreground: KernelForeground,
     private val coordinator: KernelKeepCoordinator,
     private val background: KernelBackgroundKeep,
+    private val retries: KernelKeepRetries,
+    private val links: KernelKeptKeep,
     @KernelAppScope private val appScope: CoroutineScope,
     private val clock: KernelClock,
+    private val pins: KernelDepositPins,
+    private val account: KernelKeepAccount,
+    private val position: KernelPositionSource = KernelPositionSource { null },
+    private val password: KernelAccountPassword = KernelAccountPassword { null },
 ) : ViewModel() {
 
-    private val mutableItems = MutableStateFlow(coordinator.take()?.items.orEmpty())
+    private val batch = coordinator.take()
+
+    /** Le compte qui a demandé ce lot : lui seul le range, et lui seul ouvre un Kernel d'ici (#26073). */
+    private val isMine: Boolean get() = account.current() == batch?.owner
+
+    private val mutableItems = MutableStateFlow(batch?.items.orEmpty())
 
     /** Ce que la feuille montre et gardera, pris UNE fois : une route restaurée sans lot se referme d'elle-même. */
     val items: StateFlow<List<KernelIncoming>> = mutableItems.asStateFlow()
+
+    private val parcel = batch?.parcel
+    private val mutableSubject = MutableStateFlow(parcel?.subject)
+
+    /** Le message (#26055) ou le lien (#26059) que la feuille gardera, à la place de médias. */
+    val subject: StateFlow<KernelKeptSubject?> = mutableSubject.asStateFlow()
 
     /** La feuille se ferme : un code qui finit de se vérifier n'y garde plus rien. */
     private var isLeaving = false
@@ -55,12 +76,32 @@ class KernelKeepViewModel @Inject constructor(
         private set
 
     init {
-        if (items.value.isNotEmpty()) viewModelScope.launch { start() }
+        if (batch != null) {
+            viewModelScope.launch {
+                account.owners.first { it != batch.owner }
+                accountLeft()
+            }
+            viewModelScope.launch { start() }
+        }
+    }
+
+    /** Un autre compte, ou plus aucun : ce qu'on gardait n'est pas à lui. La feuille, vide, se ferme d'elle-même. */
+    private fun accountLeft() {
+        if (isHandedOff || isLeaving) return
+        isLeaving = true
+        vault?.leave()
+        KernelKeepRun.discard(items.value)
+        parcel?.draft?.discard()
+        coordinator.sheetHandedOff()
+        mutableItems.value = emptyList()
+        mutableSubject.value = null
     }
 
     private suspend fun start() {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
-        val vault = KernelVault(service, client, appScope, clock = clock::now)
+        // Le client se charge lentement : le compte a pu changer, et l'épingle du premier ne suit pas le Kernel du suivant.
+        if (isLeaving || !isMine) return
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(batch?.owner, account), isPanel = false, lastPosition = position::lastKnown, preparePosition = position::prepare)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(
             onBackground = { if (!background.holds(vault)) vault.wentToBackground() },
@@ -72,6 +113,9 @@ class KernelKeepViewModel @Inject constructor(
 
     private val vault: KernelVault? get() = (host.value as? KernelHost.Ready)?.vault
 
+    /** Le coffre, pour ce qui ouvre, crée ou efface : jamais sous un autre compte que celui du lot. */
+    private val mine: KernelVault? get() = vault?.takeIf { isMine }
+
     /**
      * Retire [item] de l'ajout (#26100) ; l'original ne bouge pas. Rend `true` pour le DERNIER : la feuille se ferme alors
      * sans rien garder, et le montre jusqu'à ce qu'elle soit partie.
@@ -82,7 +126,7 @@ class KernelKeepViewModel @Inject constructor(
         if (rest.size == items.value.size) return false
         if (rest.isEmpty()) return true
         mutableItems.value = rest
-        KernelKeepRun.discard(listOf(item))
+        retries.discard(listOf(item), batch?.owner)
         return false
     }
 
@@ -92,10 +136,12 @@ class KernelKeepViewModel @Inject constructor(
      */
     fun handOff(): Boolean {
         val vault = vault ?: return false
-        if (isHandedOff || isLeaving) return false
+        if (isHandedOff || isLeaving || !isMine) return false
         isHandedOff = true
         coordinator.sheetHandedOff()
-        background.keep(items.value, from = 0, vault = vault, retry = coordinator.resumer)
+        val owner = batch?.owner
+        if (parcel != null && owner != null) return true.also { links.keepOpened(parcel, vault, owner, coordinator::present) }
+        background.keep(items.value, from = 0, vault = vault, owner = owner, retry = coordinator.resumerFor(owner))
         return true
     }
 
@@ -107,16 +153,18 @@ class KernelKeepViewModel @Inject constructor(
         vault?.pauseElapsed()
     }
 
-    suspend fun destroy(accountPassword: String): Boolean = vault?.destroy(accountPassword) ?: false
+    suspend fun destroy(accountPassword: String): Boolean = mine?.destroy(accountPassword) ?: false
 
-    suspend fun create(code: String): KernelCreateOutcome = vault?.create(code) ?: KernelCreateOutcome.FAILED
+    suspend fun accountHasPassword(): Boolean? = password.isSet()
+
+    suspend fun create(code: String, kind: KernelCodeKind? = null): KernelCreateOutcome = mine?.create(code, kind) ?: KernelCreateOutcome.FAILED
 
     /**
      * Ouvrir pour GARDER ne précharge pas les Récents : on ne parcourt rien (`kernelUnlockIsForKeeping` d'iOS). Un code
      * parti se vérifie jusqu'au bout, même la feuille fermée : laissé en plan, ce serait une ouverture interrompue.
      */
-    suspend fun unlock(code: String, category: KernelCategory?): KernelUnlockOutcome? = withContext(NonCancellable) {
-        vault?.unlock(code, category, warmsRecents = false)
+    suspend fun unlock(code: String, category: KernelCategory?, lastTryAccepted: Boolean = false): KernelUnlockOutcome? = withContext(NonCancellable) {
+        mine?.unlock(code, category, warmsRecents = false, lastTryAccepted)
     }
 
     /** La croix, avant la garde : sortir, les clés s'effacent avant que la feuille ne parte. */
@@ -126,16 +174,23 @@ class KernelKeepViewModel @Inject constructor(
     }
 
     /** La feuille a quitté la composition sans la croix (recréation de l'activité) : sortir, puis relire la porte. */
-    fun screenLeft() {
-        vault?.takeUnless(background::holds)?.screenLeft()
+    fun screenLeft(isRecreating: Boolean) {
+        if (isLeaving) return
+        vault?.takeUnless(background::holds)?.screenLeft(isRecreating)
     }
 
     override fun onCleared() {
         stopObserving?.invoke()
         stopObserving = null
         vault?.takeUnless(background::holds)?.leave()
-        if (!isHandedOff) KernelKeepRun.discard(items.value)
+        if (!isHandedOff) giveBack()
         coordinator.sheetClosed()
         super.onCleared()
+    }
+
+    private fun giveBack() {
+        val owner = batch?.owner
+        if (parcel != null && owner != null) return links.giveBack(parcel, owner, coordinator::present)
+        retries.giveBack(items.value, owner, coordinator.resumerFor(owner))
     }
 }

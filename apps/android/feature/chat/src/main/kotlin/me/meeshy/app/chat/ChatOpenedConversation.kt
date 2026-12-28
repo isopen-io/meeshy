@@ -1,7 +1,6 @@
 package me.meeshy.app.chat
 
 import me.meeshy.sdk.composer.SlowModePolicy
-import me.meeshy.sdk.lang.ComposeLanguageDefault
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.call.HeaderCallEntry
@@ -55,6 +54,5 @@ internal class ChatOpenedConversation(private val conversation: ApiConversation,
         slowModeExempt = SlowModePolicy.isExemptRole(viewerRole),
         encryptionMode = conversation.encryptionMode,
         directPeerUserId = directPeerUserId,
-        composerLanguageSeed = viewer?.let { user -> ComposeLanguageDefault.of(user, null) } ?: state.composerLanguageSeed,
     )
 }

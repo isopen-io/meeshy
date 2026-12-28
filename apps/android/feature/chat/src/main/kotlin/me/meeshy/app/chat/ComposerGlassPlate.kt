@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.composer.ComposerPlateStyle
 import me.meeshy.sdk.model.accessibility.MotionSpecs
 import me.meeshy.ui.accessibility.LocalReduceMotion
-import me.meeshy.ui.component.chrome.LocalGlassScene
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.component.kit.ProvideMeeshyGlassNesting
 import me.meeshy.ui.motion.MeeshyAnimatedVisibility
@@ -35,8 +34,8 @@ import me.meeshy.ui.theme.MeeshySpacing
  * La plaque de verre UNIQUE de la barre de composition : bandeaux, plateau, rails et panneaux y vivent ensemble
  * (iOS `ComposerPlate`). [shown] vient de [ComposerPlateLaw] : sans bande ni panneau, la barre est transparente, au repos
  * comme au focus (#25712) ; la plaque paraît et s'efface en fondu. [carriesPanel] : elle porte le panneau, qui disparaît d'un
- * coup ; elle part avec lui, à la même image (#26168). Le fil se devine au travers ([LocalGlassScene]). Le flou (API 31+) ou le repli opaque est celui de
- * [MeeshyGlassSurface] ; la forme suit [ComposerPlateStyle]. La plaque est DERRIÈRE le contenu, jamais son hôte : le
+ * coup ; elle part avec lui, à la même image (#26168). Elle est PLEINE : aucun mot du fil ne se lit à
+ * travers elle, de la saisie aux onglets. La forme suit [ComposerPlateStyle]. La plaque est DERRIÈRE le contenu, jamais son hôte : le
  * champ et les boutons ronds de la ligne gardent leur propre verre, qu'elle soit là ou non ([ComposerVoiceLine]).
  */
 @Composable
@@ -77,7 +76,7 @@ internal fun ComposerGlassPlate(
                 shape = shape,
                 tint = protectionTint,
                 liquid = true,
-                scene = LocalGlassScene.current,
+                solid = true,
             ) {}
         }
         ProvideMeeshyGlassNesting(nested = true) { Column(Modifier.fillMaxWidth()) { content() } }

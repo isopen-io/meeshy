@@ -31,7 +31,10 @@ object CallSignalMapper {
             }
             "call:participant-joined" -> {
                 val payload = json.decodeFromString<CallParticipantPayload>(rawJson)
-                CallEvent.ParticipantJoined(payload.participant?.userId)
+                CallEvent.ParticipantJoined(
+                    peerId = payload.participant?.userId,
+                    mediaConnectionKept = payload.mediaConnectionKept == true,
+                )
             }
             "call:signal" -> mapSignal(json.decodeFromString<CallSignalEnvelope>(rawJson))
             // `call:ended` / `call:missed` are **identity-gated** teardown — decoded
@@ -137,11 +140,13 @@ object CallSignalMapper {
             }
             // `call:already-answered` — another device of the account took the call. Carries the id of the call
             // taken (iOS `callAlreadyAnswered`, web `engine.ts`): the consumer yields only when it is the call
-            // it rings or connects, and merely drops a waiting banner otherwise. Never a teardown of the active call.
+            // it rings or connects — or, marked `takenOver` (#26247), a call it holds —, and merely drops a waiting
+            // banner otherwise.
             "call:already-answered" -> {
                 val payload = json.decodeFromString<CallAlreadyAnsweredPayload>(rawJson)
+                val event = if (payload.takenOver) CallEvent.ContinuedElsewhere else CallEvent.RemoteHangUp
                 payload.callId.takeIf { it.isNotBlank() }
-                    ?.let { CallEndedSignal(it, CallEvent.RemoteHangUp, answeredElsewhere = true) }
+                    ?.let { CallEndedSignal(it, event, answeredElsewhere = true) }
             }
             else -> null
         }

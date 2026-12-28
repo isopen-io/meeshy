@@ -74,6 +74,14 @@ struct ComposerEmojiDrawerState {
     }
 
     var emojis: [String] { ComposerEmojiShelf.emojis(filter, recents: recents, categories: categories) }
+    var title: String { ComposerEmojiShelf.title(filter, categories: categories) }
+
+    /// Les emojis de la puce (ou de toutes) que la recherche garde, chacun une fois.
+    func found(_ text: String, everywhere: Bool) -> [String] {
+        var seen: Set<String> = []
+        let pool = everywhere ? recents + categories.flatMap(\.emojis) : emojis
+        return EmojiDataManager.shared.matching(text, among: pool).filter { seen.insert($0).inserted }
+    }
 
     private var offered: [ComposerEmojiShelf.Filter] {
         ComposerEmojiShelf.filters(recents: recents, categories: categories)

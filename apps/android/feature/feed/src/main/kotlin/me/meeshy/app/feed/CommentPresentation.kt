@@ -1,9 +1,8 @@
 package me.meeshy.app.feed
 
 import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.SocialAudioSurface
-import me.meeshy.sdk.model.LanguageData
-import me.meeshy.sdk.model.SocialAudioChoice
 import me.meeshy.sdk.model.socialAudioChoice
 import me.meeshy.sdk.model.CommentLikeState
 import me.meeshy.sdk.model.CommentEffects
@@ -20,9 +19,7 @@ import me.meeshy.sdk.model.BubbleStickerSpec
 import me.meeshy.sdk.model.carriesStickerReference
 import me.meeshy.sdk.model.stickerPart
 import me.meeshy.sdk.model.displayContent
-import me.meeshy.sdk.model.isTranslated
-import me.meeshy.ui.component.bubble.LanguageChip
-import me.meeshy.ui.component.bubble.PostLanguageStrip
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /**
  * A comment projected for rendering: author, Prisme-resolved content, the language
@@ -49,8 +46,6 @@ data class CommentMediaPreview(
     val kind: CommentPieceKind = if (isVideo) CommentPieceKind.VIDEO else if (isAudio) CommentPieceKind.AUDIO else CommentPieceKind.IMAGE,
     val fileName: String? = null,
     val fileSize: Int? = null,
-    /** Les drapeaux d'un vocal (#16541) : l'origine et les langues du lecteur qu'une piste parle, l'active étant celle jouée. */
-    val audioChips: List<LanguageChip> = emptyList(),
 ) {
     val isFile: Boolean get() = kind == CommentPieceKind.FILE
 }
@@ -62,8 +57,6 @@ data class CommentPresentation(
     val authorAvatarUrl: String?,
     val createdAtIso: String?,
     val content: String,
-    val isTranslated: Boolean,
-    val languageStrip: List<LanguageChip>,
     val likeCount: Int,
     val isLiked: Boolean,
     val replyCount: Int,
@@ -88,6 +81,8 @@ data class CommentPresentation(
     val sticker: BubbleStickerSpec? = null,
     /** Le sticker voyage par sa référence : le menu n'offre pas « Modifier » (`STICKER_CONTENT_NOT_EDITABLE`). */
     val carriesStickerReference: Boolean = false,
+    /** Ce qui s'y lit dans une autre langue ; `null` : rien à lire. */
+    val texts: SocialTexts? = null,
 ) {
     /** Un commentaire flouté se lit sous un voile, en le touchant (iOS `CommentVeilRules`). */
     val isBlurred: Boolean get() = CommentVeilRules.isVeiled(effects, isRevealed = false)
@@ -111,15 +106,10 @@ object CommentProjection {
      * as a feed post does ([ApiPostComment.displayContent]); [isPending] flags an
      * optimistic row awaiting server confirmation.
      *
-     * @param activeLanguageCode the language the viewer switched this comment to via a
-     *   flag tap (null → the default Prisme resolution). When it names a language the
-     *   comment carries — a translation or the original — the displayed content and the
-     *   strip's active chip both follow it; an unknown/content-less override is ignored
-     *   and the default resolution stands. Mirror of [FeedPostBuilder.build], keyed per
-     *   comment rather than per post.
      * @param currentUserId the signed-in viewer's id, used to derive [CommentPresentation.isOwn]
      *   (author id match) — gates the delete affordance to the viewer's own comments, mirror of
      *   iOS `FeedCommentsSheet.deleteHandler`'s `c.authorId == me` check.
+     * @param postId the publication that carries the comment: without it, nothing is offered to translate.
      */
     fun build(
         comment: ApiPostComment,
@@ -127,14 +117,10 @@ object CommentProjection {
         mediaBaseUrl: String?,
         isPending: Boolean = false,
         likeState: CommentLikeState = CommentLikeState(),
-        activeLanguageCode: String? = null,
         currentUserId: String? = null,
         depth: Int = 0,
+        postId: String? = null,
     ): CommentPresentation {
-        val originalCode = comment.originalLanguage.normalizedCode()
-        val isTranslated = comment.isTranslated(preferences)
-        val activeCode = resolveActiveCode(comment, preferences, activeLanguageCode)
-        val activeIsOriginal = activeCode == null || activeCode == originalCode
         val sticker = comment.stickerPart { resolveFeedMediaUrl(it, mediaBaseUrl) }
         return CommentPresentation(
             id = comment.id,
@@ -145,16 +131,8 @@ object CommentProjection {
                 ?.takeIf { it.isNotBlank() }
                 ?.let { resolveFeedMediaUrl(it, mediaBaseUrl) },
             createdAtIso = comment.createdAt,
-            content = resolveContent(comment, preferences, activeCode, activeIsOriginal),
-            isTranslated = isTranslated,
-            languageStrip = PostLanguageStrip.build(
-                originalLanguage = comment.originalLanguage,
-                translations = comment.translations,
-                preferences = preferences,
-                showingOriginal = isTranslated && activeIsOriginal,
-                activeCodeOverride = activeCode,
-                includeTranslatable = true,
-            ),
+            content = comment.displayContent(preferences),
+            texts = postId?.let { SocialTexts.of(comment, it, mediaBaseUrl) },
             likeCount = likeState.displayCount(comment.id, comment.likeCount ?: 0),
             isLiked = likeState.isLiked(comment.id),
             replyCount = comment.replyCount ?: 0,
@@ -163,7 +141,7 @@ object CommentProjection {
             isPending = isPending,
             isOwn = currentUserId != null && comment.author?.id == currentUserId,
             depth = depth,
-            media = mediaPreviews(comment, mediaBaseUrl, ReaderPrism.resolve(preferences), audioOverride = activeLanguageCode)
+            media = mediaPreviews(comment, mediaBaseUrl, ReaderPrism.displayed(preferences, ContentKind.VOICE))
                 .filterNot { it.id == sticker?.pictureMediaId },
             sticker = sticker?.spec,
             carriesStickerReference = comment.carriesStickerReference,
@@ -178,9 +156,8 @@ object CommentProjection {
         comment: ApiPostComment,
         mediaBaseUrl: String?,
         readerLanguages: List<String> = emptyList(),
-        audioOverride: String? = null,
     ): List<CommentMediaPreview> =
-        mediaPreviews(comment.media.orEmpty(), comment.originalLanguage, mediaBaseUrl, readerLanguages, audioOverride)
+        mediaPreviews(comment.media.orEmpty(), comment.originalLanguage, mediaBaseUrl, readerLanguages)
 
     /**
      * Les pièces d'un commentaire telles que la ligne les lit — vignette, vidéo, vocal (piste élue par le Prisme du
@@ -191,7 +168,6 @@ object CommentProjection {
         originalLanguage: String?,
         mediaBaseUrl: String?,
         readerLanguages: List<String> = emptyList(),
-        audioOverride: String? = null,
     ): List<CommentMediaPreview> =
         pieces.sortedBy { it.order ?: 0 }.map { media ->
             // Un média servi sans type reste une image, comme avant #14386 : seul un type DÉCLARÉ fait un fichier.
@@ -202,7 +178,6 @@ object CommentProjection {
                 surface = SocialAudioSurface.COMMENT,
                 carrierLanguage = originalLanguage,
                 preferredLanguages = readerLanguages,
-                manualOverride = audioOverride,
                 resolveUrl = { resolveFeedMediaUrl(it, mediaBaseUrl) },
             )
             val still = if (!kind.isVisual) null else media.thumbnailUrl?.takeIf { it.isNotBlank() } ?: media.fileUrl?.takeIf { it.isNotBlank() && !isVideo }
@@ -222,54 +197,6 @@ object CommentProjection {
                 width = media.width,
                 height = media.height,
                 durationMillis = media.duration,
-                audioChips = audio?.chips().orEmpty(),
             )
         }
-
-    /** Les drapeaux d'un vocal, dans la forme de la bande des bulles : la langue jouée est l'active. */
-    private fun SocialAudioChoice.chips(): List<LanguageChip> = offered.map { code ->
-        LanguageChip(code = code, info = LanguageData.info(code), isOriginal = code == originalLanguage, isActive = code == servedLanguage)
-    }
-
-    /**
-     * The effective displayed language for [comment]: the viewer's [override] when it
-     * names a language the comment actually carries (a translation or the original),
-     * else the default Prisme resolution — the preferred translation, or the original
-     * when none is preferred. Shared by [build] and the ViewModel's flag-tap handler so
-     * the switch decision has one source of truth. Mirror of [FeedPostBuilder.resolveActiveCode].
-     */
-    fun resolveActiveCode(
-        comment: ApiPostComment,
-        preferences: LanguageResolver.ContentLanguagePreferences,
-        override: String?,
-    ): String? {
-        val originalCode = comment.originalLanguage.normalizedCode()
-        val preferredCode = LanguageResolver
-            .preferredTranslation(comment.translations.toTranslationRows(), preferences, comment.originalLanguage)
-            ?.targetLanguage?.normalizedCode()
-        val requested = override.normalizedCode()?.takeIf { it.hasContentIn(comment, originalCode) }
-        return requested ?: (preferredCode ?: originalCode)
-    }
-
-    private fun resolveContent(
-        comment: ApiPostComment,
-        preferences: LanguageResolver.ContentLanguagePreferences,
-        activeCode: String?,
-        activeIsOriginal: Boolean,
-    ): String = when {
-        activeIsOriginal -> comment.content
-        else -> comment.translations
-            ?.entries
-            ?.firstOrNull { it.key.normalizedCode() == activeCode && it.value.text.isNotBlank() }
-            ?.value?.text
-            ?: comment.displayContent(preferences)
-    }
-
-    private fun String.hasContentIn(comment: ApiPostComment, originalCode: String?): Boolean =
-        this == originalCode || comment.translations?.any {
-            it.key.normalizedCode() == this && it.value.text.isNotBlank()
-        } == true
-
-    private fun String?.normalizedCode(): String? =
-        this?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
 }

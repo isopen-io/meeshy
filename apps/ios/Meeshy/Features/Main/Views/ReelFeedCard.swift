@@ -140,7 +140,7 @@ struct ReelFeedCard: View, Equatable {
             && lhs.post.content == rhs.post.content
             && lhs.post.trackedLinkMap == rhs.post.trackedLinkMap
             && lhs.post.translatedContent == rhs.post.translatedContent
-            && lhs.post.commentsDisabled == rhs.post.commentsDisabled
+            && lhs.post.commentsDisabled == rhs.post.commentsDisabled && lhs.post.allowKeeping == rhs.post.allowKeeping
             && (lhs.onToggleComments == nil) == (rhs.onToggleComments == nil)
             && (lhs.onTapAuthor == nil) == (rhs.onTapAuthor == nil)
     }
@@ -259,7 +259,7 @@ struct ReelFeedCard: View, Equatable {
         .publicationViewersSheet(isPresented: $showViewersSheet, post: post) { viewer in openViewer(viewer) }
         .modifier(PlaceZoomCover(item: $reelCardFullscreenPlace, accentColor: accentHex, senderName: displayAuthor))
         .modifier(MediaZoomScope())
-        .mediaSaveFlow(mediaSaveCoordinator)
+        .mediaSaveFlow(mediaSaveCoordinator, accentColor: accentHex)
     }
 
 
@@ -280,10 +280,11 @@ struct ReelFeedCard: View, Equatable {
             // Un réel audio avec image de couverture montre sa couverture ; le
             // dégradé animé n'est le repli que lorsqu'il n'y a aucun visuel.
             if let cover = audioCover {
+                let source = FeedImageSource.of(cover)
                 ProgressiveCachedImage(
                     thumbHash: cover.thumbHash,
-                    thumbnailUrl: cover.thumbnailUrl,
-                    fullUrl: cover.url,
+                    thumbnailUrl: source.thumbnailURL,
+                    fullUrl: source.url,
                     autoLoad: true
                 ) {
                     Color(hex: cover.thumbnailColor)
@@ -305,7 +306,7 @@ struct ReelFeedCard: View, Equatable {
                     document: document,
                     isActive: isActive,
                     accentColor: accentHex,
-                    preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+                    preferredContentLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)
                 )
                 .equatable()
                 .frame(width: width, height: height)
@@ -621,6 +622,7 @@ struct ReelFeedCard: View, Equatable {
         if let onToggleComments {
             CommentSettingsMenuItem(commentsDisabled: post.commentsDisabled) { onToggleComments(post.id) }
         }
+        KeepingPermissionMenuItem.offered(for: post)
         PublicationDestructiveMenuItems(postId: post.id, onDelete: onDelete, onRemove: onRemove)
         if let onReport {
             Divider()

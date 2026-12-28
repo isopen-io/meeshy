@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -28,6 +29,7 @@ import me.meeshy.sdk.model.PermissionNature
 import me.meeshy.sdk.model.onboarding.OnboardingCard
 import me.meeshy.sdk.model.onboarding.OnboardingStepId
 import me.meeshy.sdk.model.onboarding.OnboardingStoryVisibility
+import me.meeshy.sdk.model.onboarding.VerificationWatchCadence
 import me.meeshy.ui.component.retouch.EntityImageRetouchHost
 import me.meeshy.ui.component.retouch.rememberEntityImageRetouch
 import me.meeshy.ui.component.retouch.rememberEntityImagePicker
@@ -42,9 +44,6 @@ class OnboardingNavigation(
     val openProgression: () -> Unit = {},
     val signOut: () -> Unit = {},
 )
-
-/** Le délai entre deux relectures de l'état serveur tant qu'une carte l'attend (adresse vérifiée, story publiée). */
-private const val VERIFICATION_WATCH_MS = 5_000L
 
 /**
  * L'hôte de l'onboarding post-inscription, posé UNE fois à la racine connectée (iOS `OnboardingHost`) : lecture de l'état
@@ -100,16 +99,19 @@ fun OnboardingLayer(
     LaunchedEffect(card) { if (card == OnboardingCard.Step(OnboardingStepId.FRIENDS)) viewModel.friendsCardAppeared() }
     val watchesServer = state.watchesServer
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(watchesServer, lifecycle) {
+    var watchRound by remember { mutableIntStateOf(0) }
+    LaunchedEffect(watchesServer, lifecycle, watchRound) {
         if (!watchesServer) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var readings = 0
             while (true) {
-                delay(VERIFICATION_WATCH_MS)
+                delay(VerificationWatchCadence.delayMillis(readings++))
                 viewModel.refreshVerification()
             }
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        watchRound++
         scope.launch {
             viewModel.refreshVerification()
             viewModel.refreshContactsAccess()
@@ -134,7 +136,10 @@ fun OnboardingLayer(
             confirmLanguages = { scope.launch { viewModel.confirmLanguages() } },
             selectPrimaryLanguage = viewModel::selectPrimaryLanguage,
             toggleSecondaryLanguage = viewModel::toggleSecondaryLanguage,
-            resendVerificationLink = { scope.launch { viewModel.resendVerificationLink() } },
+            resendVerificationLink = {
+                watchRound++
+                scope.launch { viewModel.resendVerificationLink() }
+            },
             editGreeting = viewModel::editGreeting,
             sendGreeting = { scope.launch { viewModel.sendGreeting() } },
             openStory = { navigation.openStoryComposer(storyVisibility) },

@@ -69,4 +69,11 @@ class AttachmentTilePresentationTest {
         assertThat(p.tapAction).isEqualTo(TileTapAction.PREVIEW)
         assertThat(p.showsEditGlyph).isFalse()
     }
+
+    @Test
+    fun `une piece tenue en memoire montre sa vignette et ne s edite pas`() {
+        val held = ready(PendingAttachmentType.IMAGE, path = null, mime = "image/jpeg").copy(held = HeldContent(byteArrayOf(1)))
+        assertThat(AttachmentTilePresentation.of(held).face).isEqualTo(TileFace.Held)
+        assertThat(AttachmentTilePresentation.of(held).showsEditGlyph).isFalse()
+    }
 }

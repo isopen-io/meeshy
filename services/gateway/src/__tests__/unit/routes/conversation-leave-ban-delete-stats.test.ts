@@ -147,9 +147,9 @@ function createMockPrisma() {
 }
 
 // `.to()` doit CHAÎNER : bannissement et levée passent désormais par
-// `emitToConversationParticipants`, qui écrit `io.to(fil).to(perso…).emit()`
+// `emitToConversationParticipants`, qui écrit `io.to([fil, perso…]).emit()`
 // pour ne livrer qu'une copie par socket. Un double dont `.to()` rend `{ emit }`
-// sans `.to` plante au second maillon.
+// sans `.except` plante au second maillon.
 function createMockIO(extraSockets: any[] = []) {
   return makeChainableIO(extraSockets.length > 0 ? { sockets: extraSockets } : {});
 }
@@ -439,7 +439,7 @@ describe('registerLeaveRoutes — POST /conversations/:id/leave', () => {
     prisma.participant.findFirst.mockResolvedValue(makeParticipant({ role: 'member' }));
     const request = makeRequest({ id: VALID_CONV_ID }, VALID_USER_ID);
     await route.handler(request, reply);
-    expect(io.to).toHaveBeenCalledWith(ROOMS.conversation(VALID_CONV_ID));
+    expect(io._roomsFor(SERVER_EVENTS.CONVERSATION_PARTICIPANT_LEFT)).toContain(ROOMS.conversation(VALID_CONV_ID));
     expect(io._emit).toHaveBeenCalledWith(
       SERVER_EVENTS.CONVERSATION_PARTICIPANT_LEFT,
       expect.objectContaining({ userId: VALID_USER_ID })

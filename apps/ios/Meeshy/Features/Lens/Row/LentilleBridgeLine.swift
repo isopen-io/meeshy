@@ -126,7 +126,7 @@ struct LentilleBridgeLine: View {
         guard let translations = bridge.translations, !translations.isEmpty else {
             return bridge.text
         }
-        let preferred = preferredLanguages.filter { !$0.isEmpty }.map { $0.lowercased() }
+        let preferred = PrismRank.admissible(preferredLanguages, from: bridge.originalLanguage).filter { !$0.isEmpty }.map { $0.lowercased() }
         let original = bridge.originalLanguage?.lowercased()
         for lang in preferred {
             if let original, lang == original {

@@ -25,6 +25,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect } from '@jest/globals';
 import {
   contactLookupScope,
@@ -55,14 +56,14 @@ const DOCUMENTS = [MEESHY, AMI, BLOQUEUR, BLOQUE_PAR_VIEWER];
  */
 function prismaDouble(listeDuViewer: readonly string[]) {
   return {
-    user: {
+    user: withBlockRawRead({
       findMany: async (args: { where: { blockedUserIds: { has: string } } }) =>
         DOCUMENTS.filter((doc) =>
           Array.isArray(doc.blockedUserIds) &&
           (doc.blockedUserIds as string[]).includes(args.where.blockedUserIds.has)
         ).map((doc) => ({ id: doc.id })),
       findUnique: async () => ({ blockedUserIds: [...listeDuViewer] }),
-    },
+    }),
   };
 }
 
@@ -100,14 +101,14 @@ describe('portée d\'annuaire — absent vs null sur blockedUserIds (#6452, #681
 
   it("un lecteur SANS identifiant n'interroge pas la base — un `findUnique({ id: '' })` serait un 500", async () => {
     const jamais = {
-      user: {
+      user: withBlockRawRead({
         findMany: async () => {
           throw new Error('la base ne doit pas être interrogée');
         },
         findUnique: async () => {
           throw new Error('la base ne doit pas être interrogée');
         },
-      },
+      }),
     };
     await expect(blockedIdsAroundViewer(jamais as never, '')).resolves.toEqual([]);
   });

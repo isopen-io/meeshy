@@ -1,4 +1,8 @@
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { HISTORY_FLOOR_PARTICIPANT_SELECT, type HistoryFloorJoin } from '../historyFloor.js';
+import { hiddenFromParticipation } from './messageReadAccess.js';
 import { captureNoticeOf } from './captureNoticeVisibility.js';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { isPrivilegedPlatformRole } from '@meeshy/shared/utils/platform-privilege';
 
 /**
@@ -92,10 +96,12 @@ export interface DeleteAdmissionReader {
   };
   participant: {
     findFirst(args: {
-      where: { conversationId: string; userId: string; isActive: true };
-      select: { id: true; role: true; user: { select: { role: true } } };
-    }): Promise<{ id?: string | null; role?: string | null; user?: { role?: string | null } | null } | null>;
+      where: { conversationId: string; userId: string } & typeof PARTICIPATION_VIVANTE;
+      select: { id: true } & typeof HISTORY_FLOOR_PARTICIPANT_SELECT;
+    }): Promise<LiveMember | null>;
   };
+  /** Le plancher peut dépendre du lien d'entrée (#26215). */
+  conversationShareLink: PrismaClient['conversationShareLink'];
   conversation: {
     findUnique(args: { where: { id: string }; select: { type: true } }): Promise<{ type?: string | null } | null>;
   };
@@ -129,7 +135,11 @@ export interface MessageDeleteAdmission {
    * l'auteur d'une capture qui retire l'avis qui la nomme.
    */
   readonly byModeration?: true;
+  /** #26215 — l'historique de l'acteur lui cache ce message : le transport répond comme à un identifiant inconnu. */
+  readonly hidden?: true;
 }
+
+type LiveMember = HistoryFloorJoin & { readonly id?: string | null };
 
 export interface MessageDeleteAdmissionParams {
   prisma: DeleteAdmissionReader;
@@ -139,6 +149,8 @@ export interface MessageDeleteAdmissionParams {
     /** `User.id` de l'auteur — PAS le `Participant.id` que porte `senderId`. `null` pour un expéditeur anonyme. */
     authorUserId: string | null | undefined;
     conversationId: string;
+    /** REQUIS : le plancher de l'acteur se juge à cette date, AVANT son rôle (#26215). */
+    createdAt: Date | string | null | undefined;
     /**
      * Le type et la métadonnée du message — REQUIS, comme l'état terminal de
      * l'édition : un avis de capture se reconnaît à eux, et un transport qui
@@ -154,7 +166,8 @@ export interface MessageDeleteAdmissionParams {
  * La règle, une fois :
  *
  * - **L'auteur** supprime son message, sans limite de temps et sans aucune
- *   lecture — le chemin nominal ne touche pas la base.
+ *   lecture — le chemin nominal ne touche pas la base. Parti ou banni, il garde
+ *   ce droit : retirer ses mots n'est pas écrire (#26215).
  * - **Quelqu'un d'autre** supprime s'il porte un rôle privilégié, de
  *   CONVERSATION (`admin`/`moderator`/`creator`, ce qui suppose une appartenance
  *   active) ou GLOBAL (`MODERATOR`/`ADMIN`/`BIGBOSS`, qui n'en suppose aucune),
@@ -180,12 +193,13 @@ export async function admitMessageDelete(
   const isAuthor = Boolean(message.authorUserId) && message.authorUserId === deleterUserId;
   if (isAuthor) return REFUSED_OR_ADMITTED(capture === null);
 
-  let membership: { id?: string | null; role?: string | null; user?: { role?: string | null } | null } | null;
+  let membership: LiveMember | null;
   try {
     membership = await prisma.participant.findFirst({
-      where: { conversationId: message.conversationId, userId: deleterUserId, isActive: true },
-      select: { id: true, role: true, user: { select: { role: true } } },
+      where: { conversationId: message.conversationId, userId: deleterUserId, ...PARTICIPATION_VIVANTE },
+      select: { id: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
     });
+    if (membership && (await hiddenFromParticipation(prisma, membership, message.createdAt))) return { admitted: false, hidden: true };
   } catch (error) {
     onError?.(error);
     return REFUSED_OR_ADMITTED(false);

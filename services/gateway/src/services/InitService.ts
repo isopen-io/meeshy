@@ -1,7 +1,8 @@
 import { PrismaClient } from '@meeshy/shared/prisma/client';
-import { ensureSocialEventIndexesByCommand } from './social/socialEventIndexes';
+import { ensureIndexesByCommand, ensureSocialEventIndexesByCommand, type IndexSpec } from './social/socialEventIndexes';
 import { ensureMessageDedupIndexes as ensureMessageDedupIndexesByCommand } from './messaging/messageDedupIndex';
 import { AuthService } from './AuthService';
+import { CASELESS } from '../utils/account-lookup';
 import { UserRoleEnum } from '@meeshy/shared/types';
 import type { MemberRoleType } from '@meeshy/shared/types/role-types';
 import { generateCompactConversationIdentifier } from '@meeshy/shared/utils/conversation-helpers';
@@ -12,6 +13,7 @@ import { PASSWORD_MIN_LENGTH } from '@meeshy/shared/utils/validation-primitives'
 import { UserAuditAction } from '@meeshy/shared/types';
 import { maySeedEmailVerification, seedAccountEmail, seedAccounts, type SeedAccount } from './seed-accounts';
 import { ensureWorldConversation } from './world/worldConversation';
+import { ensureOfficialAgentAccount } from './official-agent/seed';
 import { isWorldSeedEnabled, worldReservedIdentitiesFromEnv } from './world/worldReservedMembers';
 
 /**
@@ -304,8 +306,8 @@ export class InitService {
    * service (`resetDatabase`) et de `PostTranslationService`/`NotificationService`.
    * `createIndexes` est nativement idempotent côté MongoDB : rejouer la même
    * spec sur un index déjà existant réussit sans erreur (pas de code à
-   * ignorer ici) — toute erreur qui remonte est donc réelle et doit stopper
-   * le démarrage, jamais avalée en silence.
+   * ignorer ici) — toute erreur qui remonte est donc réelle : `bootstrapDatabase`
+   * la nomme au journal et poursuit les étapes suivantes (#26452).
    *
    * Invariant de CHAQUE boot, pas du premier : `server.ts` l'appelle AVANT la
    * porte `shouldInitialize()`, base vide ou non. Il vivait dans
@@ -316,18 +318,23 @@ export class InitService {
    * « à chaque boot ».
    */
   async ensurePostGeoIndex(): Promise<void> {
+    await this.ensureBootIndexes('géospatial Post.geoPoint', [
+      { collection: 'Post', name: 'Post_geoPoint_2dsphere', key: { geoPoint: '2dsphere' } },
+    ]);
+  }
+
+  /**
+   * Un index déjà posé sous un autre nom est un index posé ; un VRAI conflit
+   * d'options est signalé et laissé en place ; toute autre erreur remonte
+   * (`ensureIndexesByCommand`).
+   */
+  private async ensureBootIndexes(label: string, specs: readonly IndexSpec[]): Promise<void> {
     try {
-      await this.prisma.$runCommandRaw({
-        createIndexes: 'Post',
-        indexes: [
-          {
-            key: { geoPoint: '2dsphere' },
-            name: 'Post_geoPoint_2dsphere',
-          },
-        ],
-      });
+      const outcomes = Object.entries(await ensureIndexesByCommand(this.prisma, specs));
+      const conflicts = outcomes.flatMap(([name, probe]) => probe.outcome === 'conflict' ? [`${name} (${probe.reason})`] : []);
+      if (conflicts.length > 0) logger.error(`[INIT] ❌ Index ${label} en CONFLIT, laissé en place : ${conflicts.join(', ')}`);
     } catch (error) {
-      logger.error('[INIT] ❌ Erreur lors de la création de l\'index géospatial Post.geoPoint', error);
+      logger.error(`[INIT] ❌ Index ${label} non posé`, error);
       throw error;
     }
   }
@@ -355,18 +362,10 @@ export class InitService {
    * index existant réussit sans erreur.
    */
   async ensureFriendRequestIndexes(): Promise<void> {
-    try {
-      await this.prisma.$runCommandRaw({
-        createIndexes: 'FriendRequest',
-        indexes: [
-          { key: { receiverId: 1, status: 1, createdAt: -1 }, name: 'FriendRequest_receiver_status_createdAt' },
-          { key: { senderId: 1, status: 1, createdAt: -1 }, name: 'FriendRequest_sender_status_createdAt' },
-        ],
-      });
-    } catch (error) {
-      logger.error('[INIT] ❌ Erreur lors de la création des index FriendRequest', error);
-      throw error;
-    }
+    await this.ensureBootIndexes('FriendRequest', [
+      { collection: 'FriendRequest', name: 'FriendRequest_receiver_status_createdAt', key: { receiverId: 1, status: 1, createdAt: -1 } },
+      { collection: 'FriendRequest', name: 'FriendRequest_sender_status_createdAt', key: { senderId: 1, status: 1, createdAt: -1 } },
+    ]);
   }
 
   /**
@@ -379,15 +378,20 @@ export class InitService {
    * retélécharger.
    */
   async ensureContactDeltaIndex(): Promise<void> {
-    try {
-      await this.prisma.$runCommandRaw({
-        createIndexes: 'UserContact',
-        indexes: [{ key: { ownerId: 1, updatedAt: 1 }, name: 'UserContact_owner_updatedAt' }],
-      });
-    } catch (error) {
-      logger.error('[INIT] ❌ Erreur lors de la création de l\'index delta UserContact', error);
-      throw error;
-    }
+    await this.ensureBootIndexes('delta UserContact', [
+      { collection: 'UserContact', name: 'UserContact_owner_updatedAt', key: { ownerId: 1, updatedAt: 1 } },
+    ]);
+  }
+
+  /**
+   * Un compte se cherche par son nom ou son adresse sans tenir compte de la casse (`utils/account-lookup.ts`) : l'index
+   * unique de Prisma, sensible à la casse, ne sert pas cette lecture. Sans ceux-ci elle reste juste, et lit tout.
+   */
+  async ensureAccountLookupIndexes(): Promise<void> {
+    await this.ensureBootIndexes('recherche de compte', [
+      { collection: 'User', name: 'User_username_ci', key: { username: 1 }, collation: CASELESS },
+      { collection: 'User', name: 'User_email_ci', key: { email: 1 }, collation: CASELESS },
+    ]);
   }
 
   /**
@@ -426,7 +430,7 @@ export class InitService {
    *
    * Un conflit 85/86 est JOURNALISÉ et laissé en place — droper un index unique
    * sous une base vivante est l'affaire d'une migration nommée. Toute autre
-   * erreur STOPPE le démarrage, comme chez les trois voisins : un `E11000` dit
+   * erreur REMONTE, comme chez les trois voisins : un `E11000` dit
    * que des doublons existent déjà, c'est-à-dire exactement ce que l'index
    * devait empêcher, et le taire ferait du démarrage le complice du défaut.
    */
@@ -507,6 +511,15 @@ export class InitService {
         '[INIT] ❌ World Wide non semée — la landing n\'offrira aucune entrée invité tant qu\'un démarrage ne l\'aura pas posée',
         error,
       );
+    }
+  }
+
+  /** NON FATALE : sans ce compte, l'agent est annoncé indisponible, et rien d'autre ne change. */
+  async ensureOfficialAgentAccount(): Promise<void> {
+    try {
+      await ensureOfficialAgentAccount(this.prisma, logger);
+    } catch (error) {
+      logger.error('[INIT] ❌ Compte officiel de l\'agent non semé — l\'agent Meeshy reste indisponible', error);
     }
   }
 

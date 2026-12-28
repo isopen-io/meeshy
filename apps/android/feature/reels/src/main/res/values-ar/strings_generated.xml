@@ -4,7 +4,6 @@
     <string name="reels_action_repost">إعادة نشر</string>
     <string name="reels_action_send">إرسال</string>
     <string name="reels_author_profile">الملف الشخصي للمؤلف</string>
-    <string name="reels_caption_translated">الترجمة متاحة</string>
     <plurals name="reels_comments_count">
         <item quantity="zero">%1$d تعليقات</item>
         <item quantity="one">%1$d تعليق</item>

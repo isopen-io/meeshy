@@ -51,7 +51,7 @@ export function world({ deadlines = 'read', quotedAuthor = 'p-other', facts = 'r
       }),
       findFirst: jest.fn(async () => null),
       findMany: jest.fn(async (args: any) => {
-        if (facts === 'unreadable' && args.select.createdAt) throw new Error('db');
+        if (facts === 'unreadable' && args.select.createdAt && !args.select.senderId) throw new Error('db');
         return messages.filter(({ id }) => args.where.id.in.includes(id));
       }),
       update: jest.fn(async () => ({})),

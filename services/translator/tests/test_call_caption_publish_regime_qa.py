@@ -155,7 +155,7 @@ async def test_the_ordinary_batch_published_payload_keeps_its_keys():
     assert published == [{
         'messageId', 'translatedText', 'sourceLanguage', 'targetLanguage', 'confidenceScore',
         'processingTime', 'modelType', 'workerName', 'fromCache', 'batchSize', 'batchIndex',
-        'poolType', 'created_at',
+        'poolType', 'created_at', 'conversationId', 'acceptedErrorCodes',
     }] * 2
 
 

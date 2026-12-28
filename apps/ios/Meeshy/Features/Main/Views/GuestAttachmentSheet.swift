@@ -81,6 +81,8 @@ enum GuestAttachmentContentTypes {
 /// Le sélecteur de pièces jointes d'un invité restreint (#10006) : une tuile
 /// par famille OUVERTE, la phrase qui dit ce qui passe, et — quand un fichier
 /// choisi ne passe pas — la raison, nommée, sans fermer la feuille.
+///
+/// Aucun « Ajouter au Kernel » ici (#23134) : le coffre est celui d'un compte, un invité n'en a pas.
 struct GuestAttachmentSheet: View {
     let conversationTitle: String
     let allowance: GuestAttachmentAllowance

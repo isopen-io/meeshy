@@ -317,9 +317,8 @@ export default async function encryptionRoutes(fastify: FastifyInstance) {
       // Les rooms PERSONNELLES seules, comme avant : un destinataire déjà dans
       // le fil n'a pas besoin d'une seconde copie, et `postSystemNotice` a déjà
       // adressé la room de conversation.
-      for (const room of participantUserRooms(conversation.participants)) {
-        io?.to(room).emit(SERVER_EVENTS.CONVERSATION_ENCRYPTION_CHANGED, change);
-      }
+      const rooms = participantUserRooms(conversation.participants); // vide, `to([])` s'adresserait à TOUT le monde
+      if (rooms.length > 0) io?.to(rooms).emit(SERVER_EVENTS.CONVERSATION_ENCRYPTION_CHANGED, change);
     } catch (error) {
       logger.warn('encryption switched but not announced on sockets', {
         conversationId: conversation.id,

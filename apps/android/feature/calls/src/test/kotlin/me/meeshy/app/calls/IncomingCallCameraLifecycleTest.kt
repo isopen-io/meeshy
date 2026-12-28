@@ -45,7 +45,6 @@ class IncomingCallCameraLifecycleTest {
                     preAnswer = IncomingPreAnswerHost(
                         selfTrack = null,
                         eglContext = mockk(relaxed = true),
-                        selfUserId = "me",
                         onCameraChosen = { chosen += it },
                         onAnswerMuted = {},
                     ),

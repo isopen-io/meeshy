@@ -198,6 +198,7 @@ describe('revokeShareLinkGuests', () => {
       `end-live-location:${CONV_ID}:${GUEST_A}`,
       `end-call:${CONV_ID}:${GUEST_A}`,
       `leave:${ROOMS.user(GUEST_A)}:${ROOMS.conversation(CONV_ID)}`,
+      `leave:${ROOMS.user(GUEST_A)}:${ROOMS.conversationClosed(CONV_ID)}`,
       `invalidate:${GUEST_A}:${CONV_ID}`,
       `disconnect:${ROOMS.user(GUEST_A)}`,
       // #10472 — et retombe APRÈS l'éviction : une lecture concurrente l'avait

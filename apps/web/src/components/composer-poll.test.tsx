@@ -100,8 +100,11 @@ describe('usePollComposer', () => {
     expect(container.querySelector('[data-tile]')?.textContent).toBe('Sondage');
     await act(async () => {
       container.querySelector<HTMLButtonElement>('[data-tile]')?.click();
-      await new Promise((r) => setTimeout(r, 20));
+      await import('./poll-compose-sheet');
     });
+    for (let tries = 0; tries < 100 && document.querySelector('[data-poll-compose]') === null; tries += 1) {
+      await act(() => new Promise((r) => setTimeout(r, 10)));
+    }
     expect(document.querySelector('[data-poll-compose]')).not.toBeNull();
   });
 });

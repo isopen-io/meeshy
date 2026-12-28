@@ -25,8 +25,11 @@ object DeviceFixPolicy {
             ?.coordinate
 
     /** Après l'échec du relevé frais : la plus récente des positions encore plausibles, ou `null`. */
-    fun fallback(known: List<KnownFix>): MeeshyLocationCoordinate? =
-        known.filter { it.ageMillis in 0..FALLBACK_MAX_AGE_MILLIS }
+    fun fallback(known: List<KnownFix>): MeeshyLocationCoordinate? = latest(known, FALLBACK_MAX_AGE_MILLIS)
+
+    /** La plus récente des positions connues depuis [maxAgeMillis] au plus, ou `null`. */
+    fun latest(known: List<KnownFix>, maxAgeMillis: Long): MeeshyLocationCoordinate? =
+        known.filter { it.ageMillis in 0..maxAgeMillis }
             .minWithOrNull(compareBy<KnownFix> { it.ageMillis }.thenBy { it.coordinate.accuracy ?: Double.MAX_VALUE })
             ?.coordinate
     /** Silence du GPS au-delà duquel le réseau reprend la main pendant le partage en direct. */

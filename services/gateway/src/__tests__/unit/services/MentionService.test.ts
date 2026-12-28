@@ -56,7 +56,7 @@ jest.mock('../../../utils/logger', () => ({
 jest.mock('@meeshy/shared/prisma/client', () => {
   const mockPrisma = {
     userPreferences: { findMany: jest.fn(async () => []) }, userPreference: { findMany: jest.fn(async () => []) }, user: {
-      findMany: jest.fn(),
+      findMany: jest.fn(), findRaw: jest.fn(async () => []), aggregateRaw: jest.fn(async () => []),
       findUnique: jest.fn(),
     },
     conversation: {
@@ -95,7 +95,9 @@ jest.mock('@meeshy/shared/prisma/client', () => {
 import { MentionService, MentionSuggestion, MentionValidationResult, resolveMentionedUsers, resolveUsernamesToIds } from '../../../services/MentionService';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { getCacheStore } from '../../../services/CacheStore';
+import { seatMembers } from '../../helpers/mention-members';
 import { findUniqueIn } from '../../helpers/mongo-where';
+import { accountsByHandle } from '../../helpers/accounts-by-handle';
 
 describe('MentionService', () => {
   let service: MentionService;
@@ -310,6 +312,11 @@ describe('MentionService', () => {
   // ==============================================
 
   describe('resolveUsernames', () => {
+    const storedAccounts = (accounts: ReadonlyArray<{ id: string; username: string }>) => {
+      prisma.user.aggregateRaw.mockImplementation(accountsByHandle(() => accounts));
+      prisma.user.findMany.mockImplementation(async ({ where }: { where: { id: { in: string[] } } }) => accounts.filter(({ id }) => where.id.in.includes(id)));
+    };
+
     it('should return empty map for empty username array', async () => {
       const result = await service.resolveUsernames([]);
 
@@ -328,7 +335,7 @@ describe('MentionService', () => {
         avatar: 'https://example.com/avatar.png',
       };
 
-      prisma.user.findMany.mockResolvedValue([mockUser]);
+      storedAccounts([mockUser]);
 
       const result = await service.resolveUsernames(['john']);
 
@@ -342,7 +349,7 @@ describe('MentionService', () => {
         { id: 'user-2', username: 'jane', firstName: 'Jane', lastName: 'Smith', displayName: 'Jane S', avatar: null },
       ];
 
-      prisma.user.findMany.mockResolvedValue(mockUsers);
+      storedAccounts(mockUsers);
 
       const result = await service.resolveUsernames(['john', 'jane']);
 
@@ -361,7 +368,7 @@ describe('MentionService', () => {
         avatar: null,
       };
 
-      prisma.user.findMany.mockResolvedValue([mockUser]);
+      storedAccounts([mockUser]);
 
       const result = await service.resolveUsernames(['john']);
 
@@ -379,7 +386,7 @@ describe('MentionService', () => {
         avatar: null,
       };
 
-      prisma.user.findMany.mockResolvedValue([mockUser]);
+      storedAccounts([mockUser]);
 
       const result = await service.resolveUsernames(['john', 'nonexistent']);
 
@@ -389,7 +396,7 @@ describe('MentionService', () => {
     });
 
     it('should query Prisma with correct parameters', async () => {
-      prisma.user.findMany.mockResolvedValue([]);
+      storedAccounts([{ id: 'user-1', username: 'alice' }, { id: 'user-2', username: 'Bob' }]);
 
       await service.resolveUsernames(['alice', 'bob']);
 
@@ -398,10 +405,7 @@ describe('MentionService', () => {
           // `isSet: false` et non `null` : sous MongoDB un compte jamais
           // supprimé ne porte pas la clé du tout.
           deletedAt: { isSet: false },
-          OR: [
-            { username: { equals: 'alice', mode: 'insensitive' } },
-            { username: { equals: 'bob', mode: 'insensitive' } },
-          ],
+          id: { in: ['user-1', 'user-2'] },
         },
         select: {
           id: true,
@@ -471,7 +475,7 @@ describe('MentionService', () => {
         },
       ];
 
-      prisma.participant.findMany.mockResolvedValue(mockMembers);
+      seatMembers(prisma, mockMembers);
 
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId);
 
@@ -486,13 +490,10 @@ describe('MentionService', () => {
       const member = { id: 'user-1', username: 'member', firstName: 'Member', lastName: 'User', displayName: null, avatar: null };
       const friend = { id: 'user-2', username: 'friend', firstName: 'Friend', lastName: 'User', displayName: null, avatar: null };
 
-      prisma.participant.findMany.mockResolvedValue([{ user: member }]);
+      seatMembers(prisma, [{ user: member }], [friend]);
       prisma.friendRequest.findMany.mockResolvedValue([
         { senderId: currentUserId, receiverId: friend.id, status: 'accepted', sender: null, receiver: friend },
       ]);
-      prisma.user.findMany.mockImplementation(async ({ where }: { where: { id?: { in?: string[] } } }) =>
-        where.id?.in ? [friend].filter((u) => where.id?.in?.includes(u.id)) : []
-      );
 
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId);
 
@@ -526,7 +527,7 @@ describe('MentionService', () => {
         },
       ];
 
-      prisma.participant.findMany.mockResolvedValue(mockMembers);
+      seatMembers(prisma, mockMembers);
 
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId, 'jo');
 
@@ -548,7 +549,7 @@ describe('MentionService', () => {
         },
       ];
 
-      prisma.participant.findMany.mockResolvedValue(mockMembers);
+      seatMembers(prisma, mockMembers);
 
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId, 'johnny');
 
@@ -570,7 +571,7 @@ describe('MentionService', () => {
         },
       ];
 
-      prisma.participant.findMany.mockResolvedValue(mockMembers);
+      seatMembers(prisma, mockMembers);
 
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId, 'doe');
 
@@ -603,11 +604,11 @@ describe('MentionService', () => {
         },
       }));
 
-      prisma.participant.findMany.mockResolvedValue(mockMembers);
+      seatMembers(prisma, mockMembers);
 
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId);
 
-      expect(result.length).toBeLessThanOrEqual(10);
+      expect(result).toHaveLength(10);
     });
 
     it('should handle null user in conversation member', async () => {
@@ -625,7 +626,7 @@ describe('MentionService', () => {
         },
       ];
 
-      prisma.participant.findMany.mockResolvedValue(mockMembers);
+      seatMembers(prisma, mockMembers);
 
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId);
 
@@ -665,7 +666,7 @@ describe('MentionService', () => {
         },
       ];
 
-      prisma.participant.findMany.mockResolvedValue(mockMembers);
+      seatMembers(prisma, mockMembers);
       prisma.friendRequest.findMany.mockResolvedValue(mockFriendships);
 
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId);
@@ -705,13 +706,13 @@ describe('MentionService', () => {
     });
 
     it('does not request lastActiveAt nor isOnline in the member select — presence never leaves the row', async () => {
+      seatMembers(prisma, [{ user: { id: 'user-1', username: 'john', displayName: null } }]);
       await service.getUserSuggestionsForConversation(conversationId, currentUserId);
 
-      const [[query]] = prisma.participant.findMany.mock.calls;
-      const userSelect = query.include.user.select;
-      expect(userSelect).not.toHaveProperty('lastActiveAt');
-      expect(userSelect).not.toHaveProperty('isOnline');
-      expect(query.include.user).not.toHaveProperty('include');
+      const [[query]] = prisma.user.findMany.mock.calls;
+      expect(query).toMatchObject({ where: { id: { in: ['user-1'] } }, select: { username: true } });
+      expect(query.select).not.toHaveProperty('lastActiveAt');
+      expect(query.select).not.toHaveProperty('isOnline');
     });
 
     describe('member ranking — activity IN the conversation, never global presence', () => {
@@ -735,7 +736,7 @@ describe('MentionService', () => {
 
       it('ranks by the last message written in the conversation, not by lastActiveAt', async () => {
         const now = Date.now();
-        prisma.participant.findMany.mockResolvedValue([
+        seatMembers(prisma, [
           member('user-present', 'present', new Date(now)),
           member('user-writer', 'writer', new Date(now - 3_600_000)),
         ]);
@@ -763,7 +764,7 @@ describe('MentionService', () => {
 
       it('falls back to alphabetical order (displayName, then username) when the conversation has no stats', async () => {
         const now = Date.now();
-        prisma.participant.findMany.mockResolvedValue([
+        seatMembers(prisma, [
           member('user-z', 'zoe', new Date(now)),
           member('user-b', 'zulu', new Date(now - 1_000), 'Bob'),
           member('user-a', 'amara', new Date(now - 2_000)),
@@ -777,7 +778,7 @@ describe('MentionService', () => {
 
       it('places members who never wrote after those who did, alphabetically among themselves', async () => {
         const now = Date.now();
-        prisma.participant.findMany.mockResolvedValue([
+        seatMembers(prisma, [
           member('user-silent-z', 'zed', new Date(now)),
           member('user-silent-a', 'anna', new Date(now - 1_000)),
           member('user-writer', 'writer', new Date(now - 7_200_000)),
@@ -797,7 +798,7 @@ describe('MentionService', () => {
           member(`user-${i}`, `writer${i}`, new Date(now - (i + 2) * 60_000))
         );
         const lurker = member('user-lurker', 'aaa_lurker', new Date(now));
-        prisma.participant.findMany.mockResolvedValue([lurker, ...writers]);
+        seatMembers(prisma, [lurker, ...writers]);
         prisma.conversationMessageStats.findUnique.mockResolvedValue(
           statsRow(
             Object.fromEntries(
@@ -815,7 +816,7 @@ describe('MentionService', () => {
 
       it('accepts participantStats persisted as a JSON string', async () => {
         const now = Date.now();
-        prisma.participant.findMany.mockResolvedValue([
+        seatMembers(prisma, [
           member('user-present', 'present', new Date(now)),
           member('user-writer', 'writer', new Date(now - 3_600_000)),
         ]);
@@ -836,7 +837,7 @@ describe('MentionService', () => {
           member('user-z', 'zoe', new Date(now - 1_000)),
           member('user-a', 'amara', new Date(now)),
         ];
-        prisma.participant.findMany.mockResolvedValue(rows);
+        seatMembers(prisma, rows);
 
         await service.getUserSuggestionsForConversation(conversationId, currentUserId);
 
@@ -1460,7 +1461,7 @@ describe('MentionService', () => {
       mockRedis.get.mockResolvedValue(null);
       mockRedis.set.mockRejectedValue(new Error('Cache write error'));
 
-      prisma.participant.findMany.mockResolvedValue([
+      seatMembers(prisma, [
         {
           user: {
             id: 'user-1',
@@ -1712,10 +1713,7 @@ describe('MentionService', () => {
 //
 // Regression guard: `resolveMentionedUsers` lowercases parsed handles and must
 // still resolve a mention against a stored username that preserves case
-// (e.g. `@Alice_B` → DB `Alice_B`). MongoDB's Prisma connector ignores
-// `mode: 'insensitive'` when combined with `in` (documented in
-// MentionService.resolveUsernames), so the query must use OR + case-insensitive
-// `equals`, not a lowercased `in` list.
+// (e.g. `@Alice_B` → DB `Alice_B`). The lookup must stay case-blind.
 describe('resolveMentionedUsers (module export)', () => {
   type FakeUser = {
     id: string;
@@ -1727,35 +1725,11 @@ describe('resolveMentionedUsers (module export)', () => {
     avatar: string | null;
   };
 
-  // Faithful emulation of MongoDB+Prisma matching semantics for User.findMany:
-  //  - `OR: [{ username: { equals, mode: 'insensitive' } }]` → case-INSENSITIVE
-  //  - `username: { in: [...], mode: 'insensitive' }`        → mode IGNORED,
-  //    i.e. case-SENSITIVE membership (the real-world MongoDB behavior)
-  const mongoLikeFindMany = (db: readonly FakeUser[]) =>
-    jest.fn(async ({ where }: { where: any }) => {
-      const isActiveOk = (u: FakeUser) =>
-        where.isActive === undefined || u.isActive === where.isActive;
-
-      const matchesUsername = (u: FakeUser): boolean => {
-        if (Array.isArray(where.OR)) {
-          return where.OR.some((clause: any) => {
-            const eq = clause.username?.equals;
-            if (eq === undefined) return false;
-            return clause.username?.mode === 'insensitive'
-              ? u.username.toLowerCase() === String(eq).toLowerCase()
-              : u.username === eq;
-          });
-        }
-        const inList = where.username?.in;
-        if (Array.isArray(inList)) {
-          // MongoDB ignores `mode` with `in` → exact, case-sensitive membership
-          return inList.includes(u.username);
-        }
-        return false;
-      };
-
-      return db.filter((u) => isActiveOk(u) && matchesUsername(u));
-    });
+  const stored = (db: readonly FakeUser[]) => ({
+    aggregateRaw: jest.fn(accountsByHandle(() => db)),
+    findMany: jest.fn(async ({ where }: { where: { id: { in: string[] }; isActive?: boolean } }) =>
+      db.filter((u) => where.id.in.includes(u.id) && (where.isActive === undefined || u.isActive === where.isActive))),
+  });
 
   const aliceB: FakeUser = {
     id: 'u-alice',
@@ -1768,7 +1742,7 @@ describe('resolveMentionedUsers (module export)', () => {
   };
 
   it('resolves a mention of a mixed-case username (@Alice_B → Alice_B)', async () => {
-    const prismaMock = { user: { findMany: mongoLikeFindMany([aliceB]) } } as any;
+    const prismaMock = { user: stored([aliceB]) } as any;
 
     const result = await resolveMentionedUsers(prismaMock, ['hey @Alice_B look at this'], { validated: ['Alice_B', 'example'] });
 
@@ -1777,7 +1751,7 @@ describe('resolveMentionedUsers (module export)', () => {
   });
 
   it('resolves a lowercased mention of a mixed-case username (@alice_b → Alice_B)', async () => {
-    const prismaMock = { user: { findMany: mongoLikeFindMany([aliceB]) } } as any;
+    const prismaMock = { user: stored([aliceB]) } as any;
 
     const result = await resolveMentionedUsers(prismaMock, ['ping @alice_b'], { validated: ['Alice_B', 'example'] });
 
@@ -1785,20 +1759,14 @@ describe('resolveMentionedUsers (module export)', () => {
     expect(result[0].username).toBe('Alice_B');
   });
 
-  it('queries with OR + case-insensitive equals, never a lowercased `in` list', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
-    const prismaMock = { user: { findMany } } as any;
+  it('leaves out an account that is no longer active', async () => {
+    const prismaMock = { user: stored([{ ...aliceB, isActive: false }]) } as any;
 
-    await resolveMentionedUsers(prismaMock, ['yo @Alice_B'], { validated: ['Alice_B', 'example'] });
-
-    const where = findMany.mock.calls[0][0].where;
-    expect(where.username?.in).toBeUndefined();
-    expect(where.OR).toEqual([{ username: { equals: 'alice_b', mode: 'insensitive' } }]);
-    expect(where.isActive).toBe(true);
+    expect(await resolveMentionedUsers(prismaMock, ['yo @Alice_B'], { validated: ['Alice_B', 'example'] })).toEqual([]);
   });
 
   it('dedupes case-variant mentions of the same user', async () => {
-    const prismaMock = { user: { findMany: mongoLikeFindMany([aliceB]) } } as any;
+    const prismaMock = { user: stored([aliceB]) } as any;
 
     const result = await resolveMentionedUsers(prismaMock, ['@Alice_B and @alice_b'], { validated: ['Alice_B', 'example'] });
 
@@ -1806,13 +1774,12 @@ describe('resolveMentionedUsers (module export)', () => {
   });
 
   it('returns [] when there are no mentions', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
-    const prismaMock = { user: { findMany } } as any;
+    const prismaMock = { user: stored([aliceB]) } as any;
 
     const result = await resolveMentionedUsers(prismaMock, ['no handles here'], { validated: ['Alice_B', 'example'] });
 
     expect(result).toEqual([]);
-    expect(findMany).not.toHaveBeenCalled();
+    expect(prismaMock.user.aggregateRaw).not.toHaveBeenCalled();
   });
 
   // The `@` in an e-mail address is glued to a preceding word character, so it
@@ -1830,27 +1797,25 @@ describe('resolveMentionedUsers (module export)', () => {
   };
 
   it('does not extract a handle out of an e-mail address (john@example.com)', async () => {
-    const findMany = mongoLikeFindMany([exampleUser]);
-    const prismaMock = { user: { findMany } } as any;
+    const prismaMock = { user: stored([exampleUser]) } as any;
 
     const result = await resolveMentionedUsers(prismaMock, ['Contact me at john@example.com'], { validated: ['Alice_B', 'example'] });
 
     expect(result).toEqual([]);
-    expect(findMany).not.toHaveBeenCalled();
+    expect(prismaMock.user.aggregateRaw).not.toHaveBeenCalled();
   });
 
   it('ignores an `@` glued after a non-latin/accented word (adrià@example.io)', async () => {
-    const findMany = mongoLikeFindMany([exampleUser]);
-    const prismaMock = { user: { findMany } } as any;
+    const prismaMock = { user: stored([exampleUser]) } as any;
 
     const result = await resolveMentionedUsers(prismaMock, ['écris à adrià@example.io stp'], { validated: ['Alice_B', 'example'] });
 
     expect(result).toEqual([]);
-    expect(findMany).not.toHaveBeenCalled();
+    expect(prismaMock.user.aggregateRaw).not.toHaveBeenCalled();
   });
 
   it('still resolves a real mention that follows a boundary (space)', async () => {
-    const prismaMock = { user: { findMany: mongoLikeFindMany([exampleUser]) } } as any;
+    const prismaMock = { user: stored([exampleUser]) } as any;
 
     const result = await resolveMentionedUsers(prismaMock, ['hey @example look here'], { validated: ['Alice_B', 'example'] });
 
@@ -1859,7 +1824,7 @@ describe('resolveMentionedUsers (module export)', () => {
   });
 
   it('still resolves a mention anchored at the start of the content', async () => {
-    const prismaMock = { user: { findMany: mongoLikeFindMany([exampleUser]) } } as any;
+    const prismaMock = { user: stored([exampleUser]) } as any;
 
     const result = await resolveMentionedUsers(prismaMock, ['@example ping'], { validated: ['Alice_B', 'example'] });
 
@@ -1873,51 +1838,28 @@ describe('resolveMentionedUsers (module export)', () => {
 // ==============================================
 //
 // SSOT for the real-time layer (socket handlers + agent mention pipeline).
-// Regression guard: the callers previously used `{ username: { in: [...lowercased] } }`,
-// but MongoDB ignores `mode: 'insensitive'` with `in`, so an `in` list matches
-// case-SENSITIVELY. Stored usernames preserve case (`normalizeUsername` never
-// lowercases, e.g. `Alice`), so an `in` query silently dropped every mixed-case
-// mention — the notification was never emitted.
+// Regression guard: stored usernames preserve case (`normalizeUsername` never
+// lowercases, e.g. `Alice`), so a case-sensitive lookup silently dropped every
+// mixed-case mention — the notification was never emitted.
 describe('resolveUsernamesToIds (module export)', () => {
   type FakeUser = { id: string; username: string };
 
-  // Faithful emulation of MongoDB+Prisma matching semantics for User.findMany:
-  //  - `OR: [{ username: { equals, mode: 'insensitive' } }]` → case-INSENSITIVE
-  //  - `username: { in: [...] }` → `mode` IGNORED, i.e. case-SENSITIVE membership
-  const mongoLikeFindMany = (db: readonly FakeUser[]) =>
-    jest.fn(async ({ where }: { where: any }) => {
-      const matches = (u: FakeUser): boolean => {
-        if (Array.isArray(where.OR)) {
-          return where.OR.some((clause: any) => {
-            const eq = clause.username?.equals;
-            if (eq === undefined) return false;
-            return clause.username?.mode === 'insensitive'
-              ? u.username.toLowerCase() === String(eq).toLowerCase()
-              : u.username === eq;
-          });
-        }
-        const inList = where.username?.in;
-        if (Array.isArray(inList)) return inList.includes(u.username);
-        return false;
-      };
-      return db.filter(matches).map((u) => ({ id: u.id }));
-    });
+  const stored = (db: readonly FakeUser[]) => ({ aggregateRaw: jest.fn(accountsByHandle(() => db)) });
 
   const alice: FakeUser = { id: 'u-alice', username: 'Alice' };
   const bob: FakeUser = { id: 'u-bob', username: 'Bob_B' };
 
   it('returns [] for an empty username list without querying', async () => {
-    const findMany = jest.fn();
-    const prismaMock = { user: { findMany } } as any;
+    const prismaMock = { user: stored([alice]) } as any;
 
     const result = await resolveUsernamesToIds(prismaMock, []);
 
     expect(result).toEqual([]);
-    expect(findMany).not.toHaveBeenCalled();
+    expect(prismaMock.user.aggregateRaw).not.toHaveBeenCalled();
   });
 
   it('resolves a lowercased handle against a case-preserved stored username', async () => {
-    const prismaMock = { user: { findMany: mongoLikeFindMany([alice, bob]) } } as any;
+    const prismaMock = { user: stored([alice, bob]) } as any;
 
     const result = await resolveUsernamesToIds(prismaMock, ['alice']);
 
@@ -1925,21 +1867,10 @@ describe('resolveUsernamesToIds (module export)', () => {
   });
 
   it('resolves multiple mixed-case handles', async () => {
-    const prismaMock = { user: { findMany: mongoLikeFindMany([alice, bob]) } } as any;
+    const prismaMock = { user: stored([alice, bob]) } as any;
 
     const result = await resolveUsernamesToIds(prismaMock, ['ALICE', 'bob_b']);
 
     expect(result).toEqual(['u-alice', 'u-bob']);
-  });
-
-  it('queries with OR + case-insensitive equals, never a lowercased `in` list', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
-    const prismaMock = { user: { findMany } } as any;
-
-    await resolveUsernamesToIds(prismaMock, ['Alice']);
-
-    const where = findMany.mock.calls[0][0].where;
-    expect(where.username?.in).toBeUndefined();
-    expect(where.OR).toEqual([{ username: { equals: 'Alice', mode: 'insensitive' } }]);
   });
 });

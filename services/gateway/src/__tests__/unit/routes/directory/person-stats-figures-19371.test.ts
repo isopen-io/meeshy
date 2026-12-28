@@ -16,6 +16,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 
@@ -88,7 +89,7 @@ function prismaDouble(row: ReturnType<typeof lien> | null, cible: Cible = {}) {
     },
     userPreference: { findMany: jest.fn<any>(async () => []) },
     profileAddress: { findMany: async () => [] },
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn<any>(async (args: any) =>
         (args?.where?.blockedUserIds ? [] : args?.where?.id?.in ?? []).map((id: string) => ({
           id,
@@ -116,7 +117,7 @@ function prismaDouble(row: ReturnType<typeof lien> | null, cible: Cible = {}) {
             },
       ),
       findUnique: jest.fn<any>(async () => ({ blockedUserIds: cible.lecteurBloqueCible ? [CIBLE] : [], createdAt: new Date('2025-01-01') })),
-    },
+    }),
     userRelation: { findUnique: jest.fn<any>(async () => row), findMany: jest.fn<any>(async () => (row ? [row] : [])) },
     friendRequest: { findFirst: jest.fn<any>(async () => null), findMany: jest.fn<any>(async () => []), count: jest.fn<any>(async () => 64) },
     communityMember: { findMany: jest.fn<any>(async () => []) },

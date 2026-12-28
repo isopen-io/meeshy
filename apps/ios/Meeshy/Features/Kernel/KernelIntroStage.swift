@@ -7,7 +7,17 @@ private struct KernelSceneBeatKey: EnvironmentKey {
     static let defaultValue: Int? = nil
 }
 
+private struct KernelHoldsKeptKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
+    /// Ce serveur garde aussi les messages, les publications et les communautés (#26081). Tu, rien n'en est montré.
+    var kernelHoldsKept: Bool {
+        get { self[KernelHoldsKeptKey.self] }
+        set { self[KernelHoldsKeptKey.self] = newValue }
+    }
+
     var kernelSceneBeat: Int? {
         get { self[KernelSceneBeatKey.self] }
         set { self[KernelSceneBeatKey.self] = newValue }
@@ -80,8 +90,7 @@ struct KernelVaultArt: View {
     var symbol = "lock.fill"
     /// La porte à mi-course, de 0 à 1 (#26080) ; `isClosed` seul sinon.
     var openness: Double?
-    /// La case « Conversations », dès que ce serveur sait garder un message : jamais une case vide.
-    var holdsConversations = false
+    @Environment(\.kernelHoldsKept) private var holdsKept
 
     static func slotOffset(_ index: Int, side: CGFloat) -> CGSize {
         CGSize(width: (index.isMultiple(of: 2) ? -1 : 1) * side * 0.19, height: (index < 2 ? -1 : 1) * side * 0.19)
@@ -101,7 +110,12 @@ struct KernelVaultArt: View {
             ForEach(Array(KernelCategory.allCases.enumerated()), id: \.offset) { index, category in
                 slot(category, isFilled: index < filled).offset(Self.slotOffset(index, side: side))
             }
-            if holdsConversations { conversations }
+            // Un coffre vide n'en a aucune : jamais une case vide.
+            if holdsKept, filled == KernelCategory.allCases.count {
+                ForEach(KernelKeptShelf.Folder.allCases, id: \.self) { folder in
+                    KernelKeptDisc(folder: folder, side: side).offset(KernelKeptDisc.offset(folder, side: side))
+                }
+            }
             door.rotation3DEffect(.degrees(-108 * swing), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: Self.perspective)
         }
         .frame(width: side, height: side)
@@ -123,14 +137,6 @@ struct KernelVaultArt: View {
             .frame(width: side * 0.32, height: side * 0.32)
     }
 
-    /// Au croisement des quatre dossiers : un message y range son texte, ses pièces vont dans les leurs.
-    private var conversations: some View {
-        Circle().fill(MeeshyColors.tileSaffron)
-            .overlay(Circle().strokeBorder(MeeshyColors.indigo950, lineWidth: side * 0.02))
-            .overlay(Image(systemName: "bubble.left.fill").font(MeeshyFont.relative(side * 0.11, weight: .semibold)).foregroundStyle(.white))
-            .frame(width: side * 0.27, height: side * 0.27)
-    }
-
     private var door: some View {
         shell(LinearGradient(colors: [MeeshyColors.indigo400.opacity(0.86), MeeshyColors.indigo700.opacity(0.9)],
                              startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -140,5 +146,30 @@ struct KernelVaultArt: View {
                     .overlay(Image(systemName: symbol).font(MeeshyFont.relative(side * 0.18, weight: .bold)).foregroundStyle(MeeshyColors.indigo600))
                     .opacity(1 - min(1, swing * 1.6))
             }
+    }
+}
+
+/// Une pastille au croisement des quatre dossiers : un message y range son texte, ses pièces vont dans les leurs. Une
+/// publication ou une communauté n'y laisse que son lien.
+struct KernelKeptDisc: View {
+    let folder: KernelKeptShelf.Folder
+    /// Le côté du coffre où elle se range.
+    let side: CGFloat
+
+    static func offset(_ folder: KernelKeptShelf.Folder, side: CGFloat) -> CGSize {
+        switch folder {
+        case .conversations: return .zero
+        case .publications: return CGSize(width: -side * 0.27, height: 0)
+        case .communities: return CGSize(width: side * 0.27, height: 0)
+        }
+    }
+
+    private var diameter: CGFloat { side * (folder == .conversations ? 0.27 : 0.22) }
+
+    var body: some View {
+        Circle().fill(KernelKeptLabel.tint(folder))
+            .overlay(Circle().strokeBorder(MeeshyColors.indigo950, lineWidth: side * 0.02))
+            .overlay(Image(systemName: KernelKeptLabel.icon(folder)).font(MeeshyFont.relative(diameter * 0.4, weight: .semibold)).foregroundStyle(.white))
+            .frame(width: diameter, height: diameter)
     }
 }

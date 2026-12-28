@@ -17,6 +17,8 @@ import { emitViewOnceConsumedPreview } from '../../socketio/emitConversationPrev
 import { broadcastViewOnceFact } from '../../socketio/broadcastViewOnceFact';
 import { resolveConversationId } from '../../utils/conversation-id-cache';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
+import { historyReaderFromAuthContext } from '../../services/historyFloor';
+import { openedByHistory } from '../../services/messaging/messageReadAccess';
 import { canAccessConversation, refuserCommeIntrouvable } from './utils/access-control';
 import { sendSuccess, sendBadRequest, sendError, sendForbidden, sendNotFound, sendInternalError } from '../../utils/response.js';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
@@ -96,7 +98,7 @@ export function registerMessageViewOnceRoutes(
       const message = await prisma.message.findFirst({
         where: { id: messageId, conversationId }
       });
-      if (!message) {
+      if (!message || !(await openedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), message))) {
         return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
       }
 

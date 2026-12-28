@@ -21,7 +21,6 @@ import me.meeshy.sdk.model.MentionCandidate
 import me.meeshy.sdk.model.SocketCommentAddedData
 import me.meeshy.sdk.model.mention.MentionContext
 import me.meeshy.sdk.net.MeeshyConfig
-import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.network.InMemoryNetworkMonitor
 import me.meeshy.sdk.outbox.CommentPayload
 import me.meeshy.sdk.post.InMemoryCommentDraftStorage
@@ -69,7 +68,7 @@ class PostCommentsViewModelOfflineTest {
         every { socialSocket.commentReactionRemoved } returns MutableSharedFlow()
         every { socialSocket.commentTranslationUpdated } returns MutableSharedFlow()
         every { unsent.observe("p1") } returns queue
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(served)
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(served)
         return PostCommentsViewModel(
             repository, session, socialSocket, MeeshyConfig(), NoMentions,
             SavedStateHandle(mapOf("postId" to "p1")),

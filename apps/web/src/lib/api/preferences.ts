@@ -1,3 +1,5 @@
+import type { ConversationTranslationDisplay } from '@meeshy/shared/utils/translation-display';
+
 import type { Conversation } from './types';
 
 /**
@@ -44,8 +46,9 @@ const NO_FLAGS: ConversationFlags = { isPinned: false, isMuted: false, isArchive
 
 /** L'entrée UNIQUE du tableau `userPreferences`, ou `undefined` si la forme
  * n'y correspond pas — le narrowing s'arrête ici, jamais plus loin. */
-export const preferenceEntryOf = (conversation: Conversation): Record<string, unknown> | undefined => {
-  const raw = conversation.userPreferences;
+export const preferenceEntryOf = (conversation: Conversation): Record<string, unknown> | undefined => entryIn(conversation.userPreferences);
+
+const entryIn = (raw: unknown): Record<string, unknown> | undefined => {
   if (!Array.isArray(raw)) return undefined;
   const [entry] = raw;
   if (typeof entry !== 'object' || entry === null) return undefined;
@@ -86,6 +89,12 @@ export function reactionOf(conversation: Conversation): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
+/** « Traduction » de cette conversation (#26314) — tel que servi : la loi
+ * `translation-display` lit l'inconnu « original » et l'absence « comme le réglage général ». */
+export const translationDisplayIn = (userPreferences: unknown): unknown => entryIn(userPreferences)?.['translationDisplay'];
+
+export const translationDisplayOf = (conversation: Conversation | undefined): unknown => translationDisplayIn(conversation?.userPreferences);
+
 export function tagsOf(conversation: Conversation): readonly string[] {
   const value = preferenceEntryOf(conversation)?.['tags'];
   return Array.isArray(value) ? value.filter((tag): tag is string => typeof tag === 'string' && tag.length > 0) : [];
@@ -100,4 +109,6 @@ export type ConversationPreferencePatch = {
   readonly reaction?: string | null;
   readonly categoryId?: string | null;
   readonly customName?: string | null;
+  /** « Traduction » de cette conversation (#26314) : comme le réglage général, toujours traduire, toujours l'original. */
+  readonly translationDisplay?: ConversationTranslationDisplay;
 };

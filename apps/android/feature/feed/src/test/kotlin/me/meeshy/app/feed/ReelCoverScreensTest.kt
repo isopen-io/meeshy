@@ -26,8 +26,7 @@ class ReelCoverScreensTest {
     )
 
     private fun quotedReel(id: String) = RepostEmbedPresentation(
-        id = id, authorName = "Origen", authorAvatarUrl = null, createdAtIso = null, content = "",
-        isTranslated = false, previewImageUrl = null, extraMediaCount = 0, likeCount = 0, moodEmoji = null,
+        id = id, authorName = "Origen", authorAvatarUrl = null, createdAtIso = null, content = "", previewImageUrl = null, extraMediaCount = 0, likeCount = 0, moodEmoji = null,
         isQuote = false, isStory = false, isReel = true, reelCover = ReelCover.Backdrop(isVideo = false),
     )
 
@@ -48,8 +47,8 @@ class ReelCoverScreensTest {
 
     private fun detail(p: FeedPostPresentation, t: Taps): @Composable () -> Unit = {
         PostDetailContent(
-            post = p, isReposted = false, secondaryTranslation = null, detailLanguageStrip = emptyList(), translatingCodes = emptySet(),
-            onFlagTap = {}, onSelectLanguage = {}, onOpenPost = { t.posts += it }, onOpenReel = { t.reels += it }, onOpenProfile = null,
+            source = p, isReposted = false,
+            onOpenPost = { t.posts += it }, onOpenReel = { t.reels += it }, onOpenProfile = null,
             onOpenHashtag = {}, onOpenViewers = null, onRepost = {}, onQuote = {}, onLike = {}, quickEmojis = emptyList(),
             onReact = {}, onBookmark = {}, onCommentNotice = {}, commentsSection = {}, commentComposer = {},
         )

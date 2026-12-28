@@ -137,4 +137,19 @@ class MediaHubKernelKeepTest {
         assertThat(actions.kernelKeepRequest(0)?.url).isEqualTo(photos[0].attachment?.url)
         assertThat(actions.kernelKeepRequest(2)).isNull()
     }
+
+    @Test
+    fun `a page whose message is removed while it is watched keeps nothing more`() = runTest(dispatcher) {
+        val vm = hub(carrier())
+        val photos = vm.state.value.items
+        val gone = MutableStateFlow(emptySet<String>())
+        val actions = mediaHubViewerActions(photos, { it.attachment?.url }, vm, isEndToEnd = false, gone)
+        val leaving = checkNotNull(actions.kernelKeepRequest(0))
+        assertThat(leaving.isStillPermitted?.invoke()).isTrue()
+
+        gone.value = setOf(photos[0].messageId)
+
+        assertThat(actions.kernelKeepRequest(0)).isNull()
+        assertThat(leaving.isStillPermitted?.invoke()).isFalse()
+    }
 }

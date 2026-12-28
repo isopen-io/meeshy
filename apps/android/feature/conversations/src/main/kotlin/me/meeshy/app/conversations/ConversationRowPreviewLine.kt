@@ -5,10 +5,12 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
@@ -26,10 +29,14 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.preview.PreviewFinish
 import me.meeshy.ui.component.media.rememberMediaKindStrings
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.LentilleMetrics
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
+
+/** The test tag of the translation glyph before a translated preview. */
+internal const val PREVIEW_TRANSLATED_TAG: String = "conversationPreviewTranslated"
 
 /**
  * Kind-aware preview line — the Compose surface for [RowPreview.kind]. Standard
@@ -59,7 +66,7 @@ internal fun ConversationRowPreviewLine(
     val textMuted = MeeshyTheme.tokens.textSecondary.copy(alpha = 0.65f)
     val standardColor = if (preview.isAccent) primaryAccent else textSecondary
 
-    val (icon, contentDescriptionRes, tint, italic) = when (preview.kind) {
+    val (icon, contentDescriptionRes, tint, italic) = preview.call?.let(::activeCallStyle) ?: when (preview.kind) {
         MessageSummaryKind.EXPIRED -> RowPreviewKindStyle(
             icon = Icons.Filled.HourglassEmpty,
             contentDescriptionRes = R.string.conversations_preview_expired_content_description,
@@ -113,6 +120,18 @@ internal fun ConversationRowPreviewLine(
                 modifier = Modifier.padding(end = MeeshySpacing.xs),
             )
         }
+        if (preview.isTranslated) {
+            // #26432 : le glyphe seul de K51, sans geste. La rangée dit « Traduit » dans son libellé.
+            Icon(
+                imageVector = MeeshyIcons.Translate,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier
+                    .padding(end = MeeshySpacing.xs)
+                    .size(12.dp)
+                    .testTag(PREVIEW_TRANSLATED_TAG),
+            )
+        }
         if (icon != null) {
             Icon(
                 imageVector = icon,
@@ -159,6 +178,14 @@ private fun PreviewText(
         Text(text = text, style = finished, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** La ligne d'un appel en cours : son logo et le vert de succès (iOS `tone: .success`), sans italique. */
+private fun activeCallStyle(call: RowCallLine): RowPreviewKindStyle = RowPreviewKindStyle(
+    icon = if (call.isVideo) Icons.Filled.Videocam else Icons.Filled.Call,
+    contentDescriptionRes = null,
+    tint = MeeshyPalette.Success,
+    italic = false,
+)
 
 private data class RowPreviewKindStyle(
     val icon: androidx.compose.ui.graphics.vector.ImageVector?,

@@ -1,13 +1,17 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { logError, logger } from '../utils/logger';
-import { sendSuccess, sendError, sendBadRequest, sendNotFound, sendInternalError } from '../utils/response.js';
+import { sendSuccess, sendError, sendBadRequest, sendForbidden, sendNotFound, sendInternalError } from '../utils/response.js';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { resolveConversationId } from '../utils/conversation-id-cache';
+import { isDirectMessageBlocked } from '../utils/direct-message-block';
 import type { UnifiedAuthRequest } from '../middleware/auth';
 import { creditTranslationRequest, lazyTranslationRequestEngagement } from '../services/messaging/translationRequestCredit';
 import { gatewayKeyring, SERVER_AT_REST_UNREADABLE_TRANSLATION_MESSAGE, translationSourceOf } from '../services/messaging/atRestTranslationSource';
-import { SERVER_AT_REST_UNREADABLE } from '../services/messaging/serverAtRest';
+import { SERVER_AT_REST_UNAVAILABLE, SERVER_AT_REST_UNREADABLE } from '../services/messaging/serverAtRest';
+import { GLOBAL_ADULTS_ONLY_CODE } from '../services/messaging/conversationWriteAdmission';
+import { relayRefusalStatus } from '../services/e2ee/e2ee-relay-errors';
+import { ErrorCode, ErrorMessages } from '@meeshy/shared/types';
 import { historyReaderFromAuthContext } from '../services/historyFloor';
 import { readerMayTranslateMessage } from '../services/messaging/translationReadGate';
 import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
@@ -130,6 +134,26 @@ const translationNonBlockingResponseSchema = {
   }
 } as const;
 
+type SendRefusal = { readonly error?: string; readonly code?: string; readonly retryAfter?: number };
+
+const FORBIDDEN_SEND_CODES: ReadonlySet<string> = new Set(['WRITE_NOT_PERMITTED', ErrorCode.USER_BLOCKED, GLOBAL_ADULTS_ONLY_CODE]);
+
+/** Les mêmes statuts et les mêmes codes que l'envoi ordinaire (`POST /conversations/:id/messages`). */
+function sendRefusalStatus(code: string | undefined): number {
+  if (code === ErrorCode.NEWCOMER_SLOW_MODE) return 429;
+  if (code === ErrorCode.MESSAGE_SEND_RETRYABLE || code === SERVER_AT_REST_UNAVAILABLE) return 503;
+  if (code !== undefined && FORBIDDEN_SEND_CODES.has(code)) return 403;
+  return relayRefusalStatus(code) ?? 400;
+}
+
+function sendMessageRefusal(reply: FastifyReply, refusal: SendRefusal): void {
+  if (refusal.retryAfter !== undefined) reply.header('retry-after', String(refusal.retryAfter));
+  return sendError(reply, sendRefusalStatus(refusal.code), refusal.error || 'Invalid message request', {
+    code: refusal.code,
+    ...(refusal.retryAfter === undefined ? {} : { details: { retryAfter: refusal.retryAfter } })
+  });
+}
+
 // ===== ROUTE NON-BLOQUANTE =====
 export async function translationRoutes(fastify: FastifyInstance, _options: Record<string, unknown>) {
   // Recuperer les services depuis l'instance fastify (comme dans translation.ts)
@@ -161,12 +185,28 @@ export async function translationRoutes(fastify: FastifyInstance, _options: Reco
           description: 'Bad request - validation error or missing required fields',
           ...errorResponseSchema
         },
+        403: {
+          description: 'Writing in this conversation is not permitted',
+          ...errorResponseSchema
+        },
         404: {
           description: 'Not found - message or conversation does not exist',
           ...errorResponseSchema
         },
+        409: {
+          description: 'Message unreadable by the server, or refused by the encryption regime of the conversation',
+          ...errorResponseSchema
+        },
+        429: {
+          description: 'Sending too fast - retry after the delay in the retry-after header',
+          ...errorResponseSchema
+        },
         500: {
           description: 'Internal server error - translation service failure',
+          ...errorResponseSchema
+        },
+        503: {
+          description: 'Nothing was written - retry later',
           ...errorResponseSchema
         }
       }
@@ -273,6 +313,9 @@ export async function translationRoutes(fastify: FastifyInstance, _options: Reco
         }
         const resolvedConversationId = resolved;
 
+        // Aucun client livré ne passe plus par ici : ce journal le mesure avant de retirer le chemin.
+        logger.warn('[Translation] legacy send through /translate', { client: request.headers['x-meeshy-platform'] ?? 'unknown' });
+
         // Utiliser le MessagingService pour sauvegarder le message (meme pipeline que WebSocket)
         const messageRequest = {
           conversationId: resolvedConversationId,
@@ -287,25 +330,34 @@ export async function translationRoutes(fastify: FastifyInstance, _options: Reco
         // MessagingService attend un Participant.id ; lui passer le userId brut
         // ne fonctionnait que via son fallback DEPRECATED (query supplémentaire
         // + log d'erreur à chaque requête de traduction non-bloquante).
-        (async () => {
-          const senderParticipantId = authContext.isAnonymous
-            ? authContext.participantId
-            : (await fastify.prisma.participant.findFirst({
-                where: { userId: authContext.userId, conversationId: resolvedConversationId, isActive: true },
-                select: { id: true }
-              }))?.id;
+        const senderParticipantId = authContext.isAnonymous
+          ? authContext.participantId
+          : (await fastify.prisma.participant.findFirst({
+              where: { userId: authContext.userId, conversationId: resolvedConversationId, isActive: true },
+              select: { id: true }
+            }))?.id;
 
-          if (!senderParticipantId) {
-            logger.warn(`[Translation] No active participant for user in conversation ${resolvedConversationId}`);
-            return;
-          }
+        if (!senderParticipantId) {
+          return sendForbidden(reply, 'Not allowed to write in this conversation', { code: 'WRITE_NOT_PERMITTED' });
+        }
 
-          return messagingService.handleMessage(messageRequest, senderParticipantId);
-        })().catch((error: any) => {
-          logger.error(`[Translation] Async message processing error: ${error.message}`);
-        });
+        // La règle des autres portes d'envoi, qui la tiennent avant `handleMessage` ; un invité n'a pas de blocage.
+        const { userId: writerId } = authContext;
+        if (!authContext.isAnonymous && (!writerId || await isDirectMessageBlocked(fastify.prisma, resolvedConversationId, writerId))) {
+          return sendForbidden(reply, ErrorMessages[ErrorCode.USER_BLOCKED].en, { code: ErrorCode.USER_BLOCKED });
+        }
 
-        // REPONSE IMMEDIATE - pas d'attente
+        // Répondre avant d'avoir écrit dirait « envoyé » d'un message refusé ou perdu.
+        const result = await messagingService.handleMessage(messageRequest, senderParticipantId);
+        if (!result.success) return sendMessageRefusal(reply, result);
+
+        const written = result.data;
+        if (written && !(written as { isDuplicate?: boolean }).isDuplicate) {
+          fastify.socketIOHandler?.broadcastMessage(written, resolvedConversationId).catch((error: unknown) => {
+            logger.error('[Translation] Message written but not broadcast', error);
+          });
+        }
+
         return sendSuccess(reply, {
           message: 'New message submitted for processing',
           conversationId: validatedData.conversation_id,

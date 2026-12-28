@@ -62,6 +62,11 @@ nonisolated enum ComposerFilesShelf {
         files.filter(filter.admits)
     }
 
+    /// Par son nom, ou par qui l'a envoyé.
+    static func matching(_ files: [ShareableFileAttachment], words: ComposerContactQuery) -> [ShareableFileAttachment] {
+        words.isEmpty ? files : files.filter { words.matches([$0.name, $0.senderName]) }
+    }
+
     static func badge(for file: ShareableFileAttachment) -> String {
         let ext = (file.name as NSString).pathExtension.uppercased()
         guard ext.isEmpty || ext.count > 4 else { return ext }

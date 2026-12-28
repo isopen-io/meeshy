@@ -58,6 +58,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case root
     case sleep
     case sos
+    case states
     case summary
     case unwell
 
@@ -109,6 +110,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         case .root: return "/api/v1/relations"
         case .sleep: return "/api/v1/relations/sleep"
         case .sos: return "/api/v1/relations/sos"
+        case .states: return "/api/v1/relations/states"
         case .summary: return "/api/v1/relations/summary"
         case .unwell: return "/api/v1/relations/unwell"
         }

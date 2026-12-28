@@ -55,7 +55,8 @@ export async function registerCreationRoutes(fastify: FastifyInstance) {
                     name: { type: 'string', nullable: true, description: 'Link display name' },
                     description: { type: 'string', nullable: true, description: 'Link description' },
                     expiresAt: { type: 'string', format: 'date-time', nullable: true, description: 'Expiration timestamp' },
-                    isActive: { type: 'boolean', description: 'Link active status' }
+                    isActive: { type: 'boolean', description: 'Link active status' },
+                    allowedCountries: { type: 'array', items: { type: 'string' }, description: 'Allowed country codes (ISO 3166-1 alpha-2)' }
                   }
                 }
               }
@@ -126,7 +127,10 @@ export async function registerCreationRoutes(fastify: FastifyInstance) {
           name: result.shareLink.name,
           description: result.shareLink.description,
           expiresAt: result.shareLink.expiresAt,
-          isActive: result.shareLink.isActive
+          isActive: result.shareLink.isActive,
+          // La ligne lue en base porte déjà la liste normalisée ; le corps
+          // validé sert de repli quand le double de persistance ne la rend pas.
+          allowedCountries: result.shareLink.allowedCountries ?? body.allowedCountries ?? []
         }
       }, { statusCode: 201 });
 

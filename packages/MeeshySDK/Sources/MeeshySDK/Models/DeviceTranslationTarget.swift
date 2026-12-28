@@ -57,7 +57,7 @@ public enum DeviceTranslationTarget {
         let source = MeeshyUser.normalizeLanguageForDedup(original)
         let served = Set(translatedLanguages.map { MeeshyUser.normalizeLanguageForDedup($0) })
         var targets: [String] = []
-        for rank in preferredLanguages where !isBlank(rank) {
+        for rank in PrismRank.admissible(preferredLanguages, from: original) where !isBlank(rank) {
             let target = MeeshyUser.normalizeLanguageForDedup(rank)
             if target == source || served.contains(target) { break }
             if !targets.contains(target) { targets.append(target) }

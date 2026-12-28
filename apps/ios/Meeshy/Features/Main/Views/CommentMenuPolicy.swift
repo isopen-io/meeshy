@@ -4,6 +4,8 @@ import MeeshySDK
 /// Une entrée du menu « … » d'un commentaire, dans l'ordre où le menu la montre.
 enum CommentMenuAction: Hashable {
     case copy
+    /// Ouvre la feuille de traduction (#26315).
+    case translate
     case edit
     case report
     case delete
@@ -39,7 +41,8 @@ enum CommentMenuPolicy {
     }
 
     /// - Parameters:
-    ///   - servedText: le texte que la ligne affiche (Prisme, ou l'original demandé par la puce).
+    ///   - servedText: le texte que la ligne affiche (l'original, ou la version choisie).
+    ///   - translatable: la feuille de traduction a quelque chose à dire de ce commentaire (#26315).
     ///   - editable: l'hôte sait éditer un commentaire.
     ///   - deletable: l'hôte sait supprimer un commentaire.
     ///   - removable: l'hôte sait retirer le commentaire d'un autre (modération, #11151).
@@ -48,6 +51,7 @@ enum CommentMenuPolicy {
         for comment: FeedComment,
         viewerId: String?,
         servedText: String,
+        translatable: Bool = false,
         editable: Bool,
         deletable: Bool,
         removable: Bool = false,
@@ -59,6 +63,7 @@ enum CommentMenuPolicy {
             && !servedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let offered: [(CommentMenuAction, Bool)] = [
             (.copy, copyable),
+            (.translate, translatable),
             // Le texte d'un commentaire-sticker par référence est celui du sticker : la passerelle
             // refuse de le réécrire (`STICKER_CONTENT_NOT_EDITABLE`, #23325).
             (.edit, mine && editable && !commentsClosed && comment.sticker?.ref == nil),

@@ -52,6 +52,7 @@ const ar = {
   'callControls.banner.stow': 'إخفاء المكالمة',
   'callControls.banner.handleHint': 'اسحب لأسفل للرد بملء الشاشة، ولأعلى لإخفاء المكالمة',
   'callControls.banner.filter': 'الفلتر',
+  'callControls.banner.fullScreen': 'ملء الشاشة',
   'callControls.error.invite': 'تعذّرت دعوة {name}',
   'callControls.error.mute': 'تعذّر كتم ميكروفون {name}',
   'callControls.error.remove': 'تعذّرت إزالة {name}',
@@ -66,7 +67,6 @@ const ar = {
   'callControls.error.gone': 'لم يعد {name} في المكالمة',
   'callControls.record.title': 'تسجيل المكالمة',
   'callControls.record.consent': 'يجب أن يوافق الجميع. يتوقف التسجيل إذا انضم أحد.',
-  'callControls.record.sealed': 'لا تسجيل: التشفير من طرف إلى طرف مفعّل أو تعذّر التحقق منه',
   'callControls.record.audio': 'الصوت',
   'callControls.record.video': 'الفيديو',
   'callControls.capture': 'التقاط',
@@ -126,6 +126,10 @@ const ar = {
   'callControls.layers.genre.face': 'وجه',
   'callControls.layers.genre.landscape': 'منظر طبيعي',
   'callControls.layers.genre.voice': 'صوت',
+  'callControls.more.short': 'المزيد',
+  'callControls.mic.short': 'الميكروفون',
+  'callControls.output.short': 'المخرج',
+  'callControls.hangup.short': 'إنهاء',
 } satisfies CallControlsCatalog;
 
 export default ar;

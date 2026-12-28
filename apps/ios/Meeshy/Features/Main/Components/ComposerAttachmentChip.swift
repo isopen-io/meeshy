@@ -27,6 +27,7 @@ struct ComposerAttachmentChip: View {
                 .font(.caption.weight(.medium))
                 .lineLimit(1)
                 .frame(maxWidth: 120)
+                .modifier(KernelPieceKeepVoice(file: attachment.kernelFile))
 
             if let size = attachment.size {
                 Text(MediaFormat.bytes(Int64(size)))
@@ -47,6 +48,7 @@ struct ComposerAttachmentChip: View {
                 )
         )
         .foregroundColor(isDarkStyle ? .white : theme.textPrimary)
+        .modifier(KernelPieceKeepMenu(file: attachment.kernelFile))
         .task(id: attachment.url) {
             guard attachment.type == .image || attachment.type == .video, let url = attachment.url, url.isFileURL else { return }
             preview = await ComposerSceneIntakePreview.thumbnail(at: url, maxPixel: Self.previewSide * 3)

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        {"catalog": "app", "iosKey": "meeshySpace.filter.scenes", "androidName": "composer_files_filter_scenes", "status": "adopted"},
+        {"catalog": "app", "iosKey": "meeshySpace.filter.stories", "androidName": "composer_files_filter_stories", "status": "adopted"},
+        {"catalog": "app", "iosKey": "meeshySpace.filter.reels", "androidName": "composer_files_filter_reels", "status": "adopted"},
+        {"catalog": "app", "iosKey": "meeshySpace.filter.posts", "androidName": "composer_files_filter_posts", "status": "adopted"},
+        {"catalog": "app", "iosKey": "meeshySpace.kind.story", "androidName": "composer_scenes_kind_story", "status": "adopted"},
+        {"catalog": "app", "iosKey": "meeshySpace.kind.reel", "androidName": "composer_scenes_kind_reel", "status": "adopted"},
+        {"catalog": "app", "iosKey": "meeshySpace.kind.post", "androidName": "composer_scenes_kind_post", "status": "adopted"},
+        {"catalog": "app", "iosKey": "meeshySpace.tile.position", "androidName": "composer_scenes_position", "status": "adopted"},
+        {"catalog": "app", "iosKey": "meeshySpace.search.publications", "androidName": "composer_scenes_search", "status": "adopted"},
+        {"catalog": "app", "iosKey": "meeshySpace.search.noMatch", "androidName": "composer_scenes_no_match", "status": "adopted"},
+        {"catalog": "app", "iosKey": "sources.scenes.empty", "androidName": "composer_scenes_empty", "status": "adopted"},
+        {"catalog": "app", "iosKey": "sources.error", "androidName": "composer_scenes_error", "status": "adopted"}
+      ]
+    }
+  }
+}

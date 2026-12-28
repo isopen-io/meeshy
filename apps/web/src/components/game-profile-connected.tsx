@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
-import { ENGAGEMENT_PROGRESS_QUERY_KEY, loadEngagementProgress } from '@/lib/api/engagement';
+import { ambientEngagementQueryOptions } from '@/lib/api/engagement';
 import { loadUserGame, loadUserShowcase, userGameQueryKey, userShowcaseQueryKey } from '@/lib/api/game-v2-queries';
 import { appQueryClient } from '@/lib/api/query-client';
 import { useGamePrefs } from '@/lib/game/preferences';
@@ -67,8 +67,9 @@ export function ContactGameStripConnected({ userId, enabled }: { readonly userId
 
 /**
  * LE JEU SUR LA BANNIÈRE (#10092, #10231) — le niveau et ses points, le rang. Cache
- * d'abord (mêmes clés que le hub et que le jeu d'un autre), puis relu À CHAQUE
- * ouverture de la fiche : le niveau bouge sous ses propres gestes.
+ * d'abord (mêmes clés que le hub et que le jeu d'un autre). Le jeu d'un AUTRE est
+ * relu à chaque ouverture de sa fiche, aucun événement ne l'annonce ; le mien suit
+ * `game:updated`, qui part dès qu'un de mes gestes le fait bouger (#26652).
  *
  * Sur SA fiche : sa progression, ses points et ce qu'il lui reste — les
  * nombres de la barre du joueur —, quels que soient ses réglages (ils disent
@@ -81,15 +82,7 @@ export function GameBannerOwnConnected({ enabled }: { readonly enabled: boolean 
   suspendForGameCatalog(currentInterfaceLanguage(), 'profile');
   const prefs = useGamePrefs();
   useGameSettings(enabled);
-  const query = useQuery(
-    {
-      queryKey: ENGAGEMENT_PROGRESS_QUERY_KEY,
-      enabled: enabled && !prefs.hidden,
-      refetchOnMount: 'always',
-      queryFn: async ({ signal }) => unwrap(await loadEngagementProgress({ ...apiDeps, signal })),
-    },
-    appQueryClient,
-  );
+  const query = useQuery({ ...ambientEngagementQueryOptions(apiDeps), enabled: enabled && !prefs.hidden }, appQueryClient);
   const game = query.data?.game;
   if (prefs.hidden || game === undefined) return null;
   const level = shownLevelOf(game.level);

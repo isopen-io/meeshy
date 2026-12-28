@@ -42,7 +42,7 @@ final class ConversationPreviewLockTests: XCTestCase {
         let sut = ConversationListPreviewLoader(
             messageService: service,
             cache: cacheMock,
-            readerPrism: { ["fr"] },
+            readerPrism: { _ in ["fr"] },
             isLocked: isLocked,
             endToEnd: MockEndToEndMessaging()
         )

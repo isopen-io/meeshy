@@ -1,5 +1,6 @@
 package me.meeshy.app.chat.river
 
+import me.meeshy.ui.accessibility.ProvideSpokenLanguage
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.motion.meeshyPopIn
@@ -67,6 +68,7 @@ import me.meeshy.sdk.model.reading.river.RiverMetrics
 import me.meeshy.app.chat.ChatVoicePlayback
 import me.meeshy.app.chat.rememberBubbleVoicePlayback
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.bubble.AgentGeneratedLabel
 import me.meeshy.ui.component.bubble.BubbleCallbacks
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.BubbleEndToEndSeal
@@ -214,7 +216,15 @@ private fun SpeechRow(content: RiverBubbleContent, contentWidth: Dp, actions: Ri
 private fun StickerBox(sticker: BubbleStickerSpec, content: RiverBubbleContent, contentWidth: Dp) {
     val side = StickerBoxLaw.filmSideWithin(width = contentWidth.value, preferred = FocalMetrics.Sticker.SIDE.toFloat()).dp
     Column(verticalArrangement = Arrangement.spacedBy(RiverMetrics.Bubble.BASE_GAP.dp), modifier = Modifier.width(contentWidth)) {
-        MessageStickerArtwork(sticker, side = side)
+        if (content.isAgentGenerated) AgentGeneratedLabel()
+        val spec = content.blurReveal
+        if (spec == null) {
+            MessageStickerArtwork(sticker, side = side)
+        } else {
+            BubbleBlurReveal(content.bubble.messageId, spec, shape = RoundedCornerShape(MeeshyRadius.md)) {
+                MessageStickerArtwork(sticker, side = side)
+            }
+        }
         if (content.timeString.isNotEmpty()) {
             Text(text = content.timeString, color = metaTint(), fontSize = FocalMetrics.Time.SIZE.toFloat().sp)
         }
@@ -230,8 +240,9 @@ private fun spokenLabel(content: RiverBubbleContent): String {
         else -> content.text
     }
     val reply = content.replyPreview?.let { stringResource(R.string.riviere_bubble_reply_to, it.authorDisplayName) }
+    val generated = if (content.isAgentGenerated) stringResource(UiR.string.agent_message_generated) else null
     val external = if (content.isExternalOrigin) stringResource(UiR.string.bubble_origin_external) else null
-    return listOfNotNull(content.senderDisplayName, body.ifBlank { null }, external, content.timeString.ifBlank { null }, reply)
+    return listOfNotNull(content.senderDisplayName, generated, body.ifBlank { null }, external, content.timeString.ifBlank { null }, reply)
         .joinToString(", ")
 }
 
@@ -249,6 +260,7 @@ private fun MessageBox(content: RiverBubbleContent, contentWidth: Dp, laneColor:
             .riverBubbleOutline(content.groupPosition, content.layout, laneColor, tokens.hairline)
             .padding(pad),
     ) {
+        if (content.isAgentGenerated) AgentGeneratedLabel()
         if (content.isForwarded) ForwardedLine(content.forwardAttribution)
         content.storyReply?.let { story ->
             RiverStoryCitation(
@@ -401,12 +413,14 @@ private fun RiverText(content: RiverBubbleContent, laneColor: Color) {
     var expanded by rememberSaveable(content.bubble.messageId) { mutableStateOf(false) }
     val reduce = LocalReduceMotion.current
     Column(if (reduce) Modifier else Modifier.animateContentSize(MeeshyMotion.springDefault())) {
-        RichMessageText(
-            text = if (excerpt.truncated && !expanded) excerpt.excerpt + "…" else content.text,
-            color = MeeshyTheme.tokens.textPrimary,
-            style = BubbleTextStyle,
-            linkColor = laneColor,
-        )
+        ProvideSpokenLanguage(content.textLanguage) {
+            RichMessageText(
+                text = if (excerpt.truncated && !expanded) excerpt.excerpt + "…" else content.text,
+                color = MeeshyTheme.tokens.textPrimary,
+                style = BubbleTextStyle,
+                linkColor = laneColor,
+            )
+        }
         AnimatedVisibility(
             visible = excerpt.truncated && !expanded,
             enter = meeshyPopIn(reduce),

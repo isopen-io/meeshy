@@ -35,6 +35,8 @@ src/
 ├── services/                    → 56 business logic services
 │   ├── message-translation/     → Translation + ZMQ + caching (109KB)
 │   ├── zmq-translation/         → ZMQ client orchestration
+│   ├── access/                  → Who may read a conversation (routes/ only translates to HTTP)
+│   ├── deviceState/             → One table for the twelve shared device states
 │   ├── AuthService.ts
 │   ├── MessagingService.ts
 │   ├── NotificationService.ts
@@ -43,7 +45,8 @@ src/
 ├── socketio/                    → WebSocket layer
 │   ├── MeeshySocketIOManager.ts → Main orchestrator (119KB)
 │   ├── handlers/                → Auth, Message, Reaction, Status, Conversation
-│   └── CallEventsHandler.ts     → Voice/video calls
+│   ├── CallEventsHandler.ts     → Voice/video calls: context and shared state
+│   └── call-*-event(s).ts       → One module per call event, wired through call-event-deps.ts
 ├── utils/
 │   ├── logger-enhanced.ts       → Pino + PII redaction
 │   ├── sanitize.ts              → DOMPurify XSS protection

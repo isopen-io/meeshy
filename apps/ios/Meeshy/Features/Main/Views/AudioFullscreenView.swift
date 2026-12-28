@@ -41,6 +41,9 @@ struct AudioFullscreenSource: Identifiable {
     /// File « à suivre » fournie par la conversation (vocaux non écoutés
     /// après celui-ci) ; nil pour les surfaces standalone.
     let queueTailProvider: (() -> [QueuedAudio])?
+    /// Le serveur a le droit de lire cette voix : lui seul peut alors la transcrire ou en produire une version. Faux par
+    /// défaut (chiffrée, protégée, ou provenance inconnue).
+    let serverMayRead: Bool
 
     var authorName: String { author.displayName ?? author.username }
     var authorAvatarURL: String? { author.avatarURL }
@@ -57,7 +60,8 @@ struct AudioFullscreenSource: Identifiable {
          messageId: String? = nil,
          conversationId: String? = nil,
          nowPlayingContextName: String? = nil,
-         queueTailProvider: (() -> [QueuedAudio])? = nil) {
+         queueTailProvider: (() -> [QueuedAudio])? = nil,
+         serverMayRead: Bool = false) {
         self.id = id
         self.attachment = attachment
         self.transcription = transcription
@@ -70,6 +74,7 @@ struct AudioFullscreenSource: Identifiable {
         self.conversationId = conversationId
         self.nowPlayingContextName = nowPlayingContextName ?? (author.displayName ?? author.username)
         self.queueTailProvider = queueTailProvider
+        self.serverMayRead = serverMayRead
     }
 
     /// Chemin conversation : dérive l'auteur et les métadonnées du `Message`.
@@ -81,7 +86,8 @@ struct AudioFullscreenSource: Identifiable {
     init(from item: ConversationViewModel.AudioItem,
          conversationId: String? = nil,
          nowPlayingContextName: String? = nil,
-         queueTailProvider: (() -> [QueuedAudio])? = nil) {
+         queueTailProvider: (() -> [QueuedAudio])? = nil,
+         serverMayRead: Bool = false) {
         self.init(
             id: item.id,
             attachment: item.attachment,
@@ -94,7 +100,8 @@ struct AudioFullscreenSource: Identifiable {
             messageId: item.message.id,
             conversationId: conversationId ?? item.message.conversationId,
             nowPlayingContextName: nowPlayingContextName,
-            queueTailProvider: queueTailProvider
+            queueTailProvider: queueTailProvider,
+            serverMayRead: serverMayRead
         )
     }
 

@@ -11,7 +11,7 @@ public fun interface KernelTransport {
 
 /**
  * [path] est relatif à `/api/v1/` (la forme des registres générés `ApiRoutesMe`). Le jeton de session du coffre
- * voyage dans `X-Kernel-Session` ; il ne remplace jamais la session du compte.
+ * voyage dans `X-Kernel-Session`, celui d'UN ajout sans code dans `X-Kernel-Deposit` ; aucun ne remplace la session du compte.
  */
 public class KernelRequest(
     public val method: String,
@@ -20,11 +20,13 @@ public class KernelRequest(
     public val json: String? = null,
     public val raw: ByteArray? = null,
     public val session: String? = null,
+    public val deposit: String? = null,
 ) {
     override fun toString(): String = "KernelRequest($method $path)"
 }
 
-public class KernelResponse(public val status: Int, public val body: ByteArray)
+/** [date] : l'en-tête `Date` servi, d'après lequel une échéance se lit en heure de l'appareil (#24587). */
+public class KernelResponse(public val status: Int, public val body: ByteArray, public val date: String? = null)
 
 /**
  * Les routes que le Kernel appelle, gabarits du manifeste de la passerelle. Un témoin de `:sdk-core` les confronte
@@ -33,18 +35,30 @@ public class KernelResponse(public val status: Int, public val body: ByteArray)
 public enum class KernelRoute(public val template: String) {
     STATUS("me/kernel"),
     SETUP_START("me/kernel/setup/start"),
+    SETUP_TRIAL("me/kernel/setup/trial"),
     SETUP_FINISH("me/kernel/setup/finish"),
     UNLOCK_START("me/kernel/unlock/start"),
     UNLOCK_FINISH("me/kernel/unlock/finish"),
     UNLOCK_ABORT("me/kernel/unlock/abort"),
     LOCK("me/kernel/lock"),
+    ALERT_POSITION("me/kernel/alert-position"),
     CODE_START("me/kernel/code/start"),
+    CODE_TRIAL("me/kernel/code/trial"),
     CODE_FINISH("me/kernel/code/finish"),
     FOLDERS("me/kernel/folders"),
     ITEMS("me/kernel/items"),
     ITEM("me/kernel/items/{id}"),
     ITEM_COMMIT("me/kernel/items/{id}/commit"),
     ITEM_PART("me/kernel/items/{id}/parts/{n}"),
+    DEPOSIT_KEYS("me/kernel/deposit-keys"),
+    DEPOSIT_SETTING("me/kernel/deposit-setting"),
+    DEPOSITS("me/kernel/deposits"),
+    DEPOSIT("me/kernel/deposits/{id}"),
+    DEPOSIT_COMMIT("me/kernel/deposits/{id}/commit"),
+    DEPOSIT_PART("me/kernel/deposits/{id}/parts/{n}"),
+    DEPOSITS_UNCONVERTED("me/kernel/deposits/unconverted"),
+    DEPOSITS_CONVERT("me/kernel/deposits/convert"),
+    DEPOSITS_DISCARD("me/kernel/deposits/discard"),
     ATTEMPTS("me/kernel/attempts"),
     DESTROY("me/kernel/destroy"),
     DESTROY_CONFIRM("me/kernel/destroy/confirm"),

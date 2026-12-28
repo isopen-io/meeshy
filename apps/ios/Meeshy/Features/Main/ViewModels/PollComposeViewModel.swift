@@ -61,10 +61,12 @@ final class PollComposeViewModel: ObservableObject {
     @Published private(set) var failure: PollComposeFailure?
 
     private let conversationId: String
-    private let originalLanguage: String?
+    fileprivate(set) var originalLanguage: String?
     private let service: PollServiceProviding
     private let clientMessageId: String
     private let mayCreate: () -> Bool
+    /// Le sondage est parti : le fil le sait sans attendre son message.
+    private let onSent: () -> Void
     private let now: () -> Date
 
     /// `mayCreate` est relu à l'envoi : faux, la question ne quitte pas l'appareil.
@@ -74,6 +76,7 @@ final class PollComposeViewModel: ObservableObject {
         service: PollServiceProviding,
         clientMessageId: String = ClientMessageId.generate(),
         mayCreate: @escaping () -> Bool,
+        onSent: @escaping () -> Void = {},
         now: @escaping () -> Date = { Date() }
     ) {
         self.conversationId = conversationId
@@ -81,6 +84,7 @@ final class PollComposeViewModel: ObservableObject {
         self.service = service
         self.clientMessageId = clientMessageId
         self.mayCreate = mayCreate
+        self.onSent = onSent
         self.now = now
     }
 
@@ -132,10 +136,32 @@ final class PollComposeViewModel: ObservableObject {
         defer { isSending = false }
         do {
             _ = try await service.create(conversationId: conversationId, request: request)
+            onSent()
             return true
         } catch {
             failure = PollComposeFailure.of(error)
             return false
         }
+    }
+}
+
+/// Le sondage commencé dans une conversation : il appartient à la conversation, pas à la page qui le montre. Fermer le
+/// panneau, l'étendre ou changer d'onglet le rend tel quel ; seuls l'envoi réussi et « Annuler » l'effacent.
+@MainActor
+final class PollDraftKeeper {
+    nonisolated deinit {}
+
+    private var current: PollComposeViewModel?
+
+    /// La langue suit la barre : c'est celle du moment qui part avec le sondage.
+    func draft(originalLanguage: String?, make: () -> PollComposeViewModel) -> PollComposeViewModel {
+        let draft = current ?? make()
+        draft.originalLanguage = originalLanguage
+        current = draft
+        return draft
+    }
+
+    func clear(_ draft: PollComposeViewModel) {
+        if current === draft { current = nil }
     }
 }

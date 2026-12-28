@@ -41,6 +41,7 @@ jest.mock('../../../services/admin/broadcast-translation.service', () => ({
 import { broadcastRoutes } from '../../../routes/admin/broadcasts';
 import { BroadcastSenderJob } from '../../../jobs/broadcast-sender';
 import { matchesWhere, type MongoDoc, type WhereShape } from '../../../services/posts/__tests__/helpers/mongoWhereMatcher';
+import { withRawBroadcastWrites } from '../../helpers/broadcast-raw-writes';
 
 /** `BroadcastIdParamSchema` exige un ObjectId — la route refuse toute autre forme en 400. */
 const BROADCAST_ID = '6581000000000000000065b1';
@@ -90,17 +91,17 @@ function makePrisma() {
     adminBroadcast: {
       findUnique: jest.fn<any>().mockResolvedValue(BROADCAST),
       update: jest.fn<any>().mockResolvedValue(BROADCAST),
+      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
     user: {
       count: jest.fn<any>(async (args: { where: WhereShape }) => select(args.where).length),
       groupBy: jest.fn<any>().mockResolvedValue([]),
-      findMany: jest.fn<any>(async (args: { where?: WhereShape; distinct?: string[]; skip?: number; take?: number }) => {
-        if (args?.distinct?.includes('systemLanguage')) return [];
+      findMany: jest.fn<any>(async (args: { where?: WhereShape; skip?: number; take?: number }) => {
         const rows = select(args.where ?? {});
         return rows.slice(args.skip ?? 0, (args.skip ?? 0) + (args.take ?? rows.length));
       }),
     },
-    userPreferences: { findUnique: jest.fn<any>().mockResolvedValue(null) },
+    userPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
   };
 }
 
@@ -126,7 +127,7 @@ async function adressesEcrites(prisma: ReturnType<typeof makePrisma>): Promise<s
       return { success: true };
     }),
   };
-  await new BroadcastSenderJob(prisma as never, emailService as never).execute(BROADCAST_ID);
+  await new BroadcastSenderJob(withRawBroadcastWrites(prisma) as never, emailService as never).execute(BROADCAST_ID);
   return sent.sort();
 }
 

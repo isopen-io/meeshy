@@ -17,9 +17,6 @@ import me.meeshy.sdk.model.PlainSignalAdmission
 enum class MessageAction {
     Reply,
     Forward,
-    ShowOriginal,
-    ShowTranslation,
-    ExploreLanguages,
     Copy,
     /** Downloads (if needed) and opens the message's FILE attachment via `ACTION_VIEW`.
      * Android's counterpart to iOS's `.saveMedia` for `saveableAttachmentCount == 1` —
@@ -59,7 +56,7 @@ enum class MessageAction {
     Translate,
     /** Saves the message's only photo or video to the gallery (iOS `.saveMedia`). */
     SaveMedia,
-    /** Keeps the message's only piece in the Kernel, re-encrypted on the device (#24445, iOS `.keepInKernel`). */
+    /** Keeps the whole message in the Kernel, or its only piece (#24445, #26055, iOS `.keepInKernel`). */
     KeepInKernel,
     /** Hands the message's text, or its only photo or sound, to the system share sheet (iOS `.share`). */
     Share,
@@ -79,8 +76,6 @@ data class MessageActionContext(
     val isPending: Boolean,
     val isFailed: Boolean,
     val isOutgoing: Boolean,
-    val isTranslated: Boolean,
-    val isShowingOriginal: Boolean,
     val isStarred: Boolean,
     val canEdit: Boolean,
     val canDeleteForEveryone: Boolean,
@@ -148,10 +143,14 @@ data class MessageActionContext(
      * A message is "actionable" — eligible for reply / forward / star / edit / delete —
      * only once it exists and is neither a still-in-flight nor a failed send. A deleted
      * tombstone, an optimistic pending bubble, or a failed send expose only the inert
-     * affordances (copy on a still-present body, pin toggle).
+     * affordances (copy on a still-present body, pin toggle) and, for the failed send, its own removal ([offersRemovalForMe]).
      */
     val isActionable: Boolean
         get() = !isDeleted && !isPending && !isFailed
+
+    /** `deleteForMe` of the shared law: a failed send may leave too (#26580), only one on its way or already deleted may not. */
+    val offersRemovalForMe: Boolean
+        get() = !isDeleted && !isPending
 
     /** `canReply` of the shared law: a live, server-known message the reader may answer in writing. */
     val offersReply: Boolean
@@ -181,10 +180,6 @@ object MessageActionMenu {
         addEntry(MessageAction.PollResults)
         if (ctx.offersForward) add(MessageAction.Forward)
         addEntry(MessageAction.Thread)
-        if (ctx.isTranslated) {
-            add(if (ctx.isShowingOriginal) MessageAction.ShowTranslation else MessageAction.ShowOriginal)
-            add(MessageAction.ExploreLanguages)
-        }
         addEntry(MessageAction.Translate)
         if (ctx.hasText && !ctx.isDeleted && !ctx.isEndToEndSealed && ctx.exitOffer.offers(MessageExit.COPY)) {
             add(MessageAction.Copy)
@@ -216,7 +211,7 @@ object MessageActionMenu {
         if (ctx.isOutgoing && ctx.isActionable && ctx.canDeleteForEveryone && ctx.offersPlainErasure) {
             add(MessageAction.DeleteForEveryone)
         }
-        if (ctx.isActionable) {
+        if (ctx.offersRemovalForMe) {
             add(MessageAction.DeleteForMe)
         }
         // Information entries come after every action, in iOS's order: transcription, reactions, views…

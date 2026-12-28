@@ -48,11 +48,13 @@ export function resolveFeedText(params: {
   readonly originalLanguage: string | null | undefined;
   readonly translations: unknown;
   readonly content: string;
+  readonly kind?: 'post' | 'comment';
 }): Served {
   return served({
     preferredLanguages: params.preferredLanguages,
     originalLanguage: params.originalLanguage,
     translations: buildPostTranslationRecord(params.translations),
     original: params.content,
+    kind: params.kind ?? 'post',
   });
 }

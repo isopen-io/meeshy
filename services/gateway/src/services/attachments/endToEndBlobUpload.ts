@@ -28,6 +28,7 @@ import {
   E2EE_ATTACHMENT_MIME_TYPE,
   E2EE_ATTACHMENT_UPLOAD_CONTEXT,
 } from '@meeshy/shared/types/e2ee-attachment';
+import { withDeposit } from './unrecordedDeposit.js';
 
 /** La forme que `@tus/server` rend telle quelle au client. */
 export type TusRefusal = { readonly status_code: number; readonly body: string };
@@ -101,29 +102,32 @@ export async function storeEndToEndBlob(
   const storedName = `e2ee_${uuidv4()}.bin`;
   const relPath = path.join(year, month, input.userId, storedName);
   const destPath = path.join(deps.uploadPath, relPath);
-  await fs.mkdir(path.dirname(destPath), { recursive: true });
-  await fs.rename(input.sourcePath, destPath).catch(async () => {
-    await fs.copyFile(input.sourcePath, destPath);
-    await fs.unlink(input.sourcePath).catch(() => undefined);
-  });
-  const fileSize = (await fs.stat(destPath)).size;
   const encryptedFileHash = received.toString('base64');
-
-  const attachment = await deps.prisma.messageAttachment.create({
-    data: {
-      messageId: null,
-      fileName: storedName,
-      originalName: '',
-      mimeType: E2EE_ATTACHMENT_MIME_TYPE,
-      fileSize,
-      filePath: relPath,
-      fileUrl: relPath,
-      uploadedBy: input.userId,
-      isAnonymous: false,
-      isEncrypted: true,
-      encryptionMode: 'e2ee',
-      encryptedFileHash,
-    },
+  const { attachment, fileSize } = await withDeposit(async (deposit) => {
+    deposit.placed(destPath);
+    await fs.mkdir(path.dirname(destPath), { recursive: true });
+    await fs.rename(input.sourcePath, destPath).catch(async () => {
+      await fs.copyFile(input.sourcePath, destPath);
+      await fs.unlink(input.sourcePath).catch(() => undefined);
+    });
+    const fileSize = (await fs.stat(destPath)).size;
+    const attachment = await deposit.record(deps.prisma.messageAttachment, relPath, () => deps.prisma.messageAttachment.create({
+      data: {
+        messageId: null,
+        fileName: storedName,
+        originalName: '',
+        mimeType: E2EE_ATTACHMENT_MIME_TYPE,
+        fileSize,
+        filePath: relPath,
+        fileUrl: relPath,
+        uploadedBy: input.userId,
+        isAnonymous: false,
+        isEncrypted: true,
+        encryptionMode: 'e2ee',
+        encryptedFileHash,
+      },
+    }));
+    return { attachment, fileSize };
   });
 
   return {

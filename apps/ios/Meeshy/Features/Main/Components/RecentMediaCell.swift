@@ -50,12 +50,16 @@ struct RecentMediaCell: View {
     let onEditTap: () -> Void
     /// G5 (#22800) : « Ajouter au Kernel » sous la rangée compacte ; `nil` ⇒ absent.
     var onKeepInKernel: (() -> Void)? = nil
+    /// G5 (#22961) : la photothèque s'écrit ; sinon ni « Favori » ni « Supprimer de Photos ».
+    var editsLibrary = false
+    var onDeleteFromPhotos: () -> Void = {}
     /// Le cercle (o) SÉLECTIONNE sans joindre (#25154) ; `nil`, il n'est qu'un repère.
     var onCircle: (() -> Void)? = nil
     /// À une image par rangée, la vidéo se joue dans sa tuile (#25156) ; `nil`, pas de contrôles.
     var inline: RecentMediaInlinePlayer? = nil
 
     @State private var thumbnail: UIImage?
+    @State private var favorite = RecentMediaFavorite()
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
@@ -82,8 +86,11 @@ struct RecentMediaCell: View {
                                 .font(.caption2)
                             Text(MediaFormat.duration(asset.duration))
                                 .font(.caption2.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
                             Spacer()
                         }
+                        .modifier(DiscGlyphScale())
                         .foregroundStyle(Color.white)
                         .padding(.horizontal, MeeshySpacing.xs)
                         .padding(.vertical, MeeshySpacing.xxs)
@@ -129,6 +136,7 @@ struct RecentMediaCell: View {
             }
         }
         .overlay(alignment: .topTrailing) { circleButton }
+        .adaptiveOnChange(of: asset.isFavorite) { _, _ in favorite.forget() }
         .modifier(ElasticPress())
         .onAppear { model.cacheThumbnails(aroundRank: rank, columns: columns, pixelSide: cell * displayScale) }
     }
@@ -174,6 +182,25 @@ struct RecentMediaCell: View {
             Button(action: onKeepInKernel) {
                 Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)
             }
+        }
+        if editsLibrary { libraryActions }
+    }
+
+    /// Le favori de la photothèque, puis la suppression, que le système fait confirmer.
+    @ViewBuilder private var libraryActions: some View {
+        Toggle(isOn: Binding(get: { favorite.shown(asset.isFavorite) }, set: { toggleFavorite($0) })) {
+            Label(RecentMediaLibraryCopy.favorite, systemImage: "heart")
+        }
+        Button(role: .destructive, action: onDeleteFromPhotos) {
+            Label(RecentMediaLibraryCopy.delete, systemImage: "trash")
+        }
+    }
+
+    private func toggleFavorite(_ isFavorite: Bool) {
+        favorite.choose(isFavorite)
+        let assetId = asset.localIdentifier
+        Task {
+            do { try await RecentMediaLibrary.setFavorite(isFavorite, assetId: assetId) } catch { favorite.forget() }
         }
     }
 
@@ -221,20 +248,35 @@ struct ComposerSelectionCircle: View {
         VStack {
             HStack {
                 Spacer()
-                ZStack {
-                    Circle()
-                        .fill(number != nil ? tint : Color.black.opacity(0.25))
-                        .overlay(Circle().stroke(Color.white, lineWidth: MeeshyBorder.emphasis))
-                        .frame(width: 22, height: 22)
-                    if let number {
-                        Text("\(number)")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(Color.white)
-                    }
-                }
-                .padding(MeeshySpacing.xs)
+                ComposerSelectionBadge(number: number, tint: tint)
+                    .padding(MeeshySpacing.xs)
             }
             Spacer()
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Le cercle seul, pour une ligne de liste.
+struct ComposerSelectionBadge: View {
+    let number: Int?
+    let tint: Color
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(number != nil ? tint : Color.black.opacity(0.25))
+                .overlay(Circle().stroke(Color.white, lineWidth: MeeshyBorder.emphasis))
+                .frame(width: 22, height: 22)
+            if let number {
+                Text("\(number)")
+                    .font(.caption2.weight(.bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: 18)
+                    .modifier(DiscGlyphScale())
+            }
         }
         .accessibilityHidden(true)
     }
@@ -249,12 +291,18 @@ nonisolated struct RecentMediaKernelKeepPresence: Equatable {
     var portIsShown = false
 }
 
+/// Des médias résolus, et le compte qui les a choisis.
+nonisolated struct RecentMediaKernelPick {
+    let owner: String?
+    let assets: [RecentMediaAsset]
+}
+
 /// **La feuille « Ajouter au Kernel » de la Galerie** (G5, #22800) : le
 /// coordinateur vit ici, jamais dans le strip, qui ne tient aucun objet observé.
 /// Le strip ne la monte que si le Kernel est offert ; refermée avant d'avoir
 /// pris des médias résolus, elle efface leurs copies vidéo.
 struct RecentMediaKernelKeepPort: View {
-    @Binding var pending: [RecentMediaAsset]?
+    @Binding var pending: RecentMediaKernelPick?
     @Binding var presence: RecentMediaKernelKeepPresence
     @StateObject private var coordinator = MediaSaveCoordinator(exitGate: .open)
 
@@ -263,15 +311,15 @@ struct RecentMediaKernelKeepPort: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .mediaSaveFlow(coordinator)
-            .adaptiveOnChange(of: pending?.map(\.assetId)) { _, ids in
-                guard ids != nil, let assets = pending else { return }
+            .adaptiveOnChange(of: pending?.assets.map(\.assetId)) { _, ids in
+                guard ids != nil, let pick = pending else { return }
                 pending = nil
-                Task { await coordinator.keepInKernel(galleryAssets: assets) }
+                Task { await coordinator.keepInKernel(galleryAssets: pick.assets, for: pick.owner) }
             }
             .onAppear { presence.portIsShown = true }
             .onDisappear {
                 presence.portIsShown = false
-                guard let assets = pending else { return }
+                guard let assets = pending?.assets else { return }
                 pending = nil
                 RecentMediaAsset.discardTemporaryCopies(assets)
             }

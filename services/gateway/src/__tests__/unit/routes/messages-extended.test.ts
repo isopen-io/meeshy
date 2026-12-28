@@ -17,6 +17,7 @@
  */
 
 import { describe, it, expect, jest, beforeAll, afterAll } from '@jest/globals';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import Fastify, { FastifyInstance } from 'fastify';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
@@ -395,7 +396,7 @@ describe('DELETE /messages/:messageId — admission', () => {
     // départ conservait indéfiniment le droit de supprimer.
     const { participantQuery } = await deleteAs({ membership: { role: 'admin', user: { role: 'USER' } } });
 
-    expect(participantQuery.where).toEqual({ conversationId: CONV_ID, userId: USER_ID, isActive: true });
+    expect(participantQuery.where).toEqual({ conversationId: CONV_ID, userId: USER_ID, ...PARTICIPATION_VIVANTE });
   });
 
   it('refuse le simple membre', async () => {

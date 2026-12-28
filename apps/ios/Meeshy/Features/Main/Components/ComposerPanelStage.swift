@@ -2,36 +2,16 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **Ce que la barre fait faire au panneau d'ajout sans doigt** (#26142, #26155) : devenir la photothèque depuis une
-/// porte, se replier à la hauteur du clavier. La hauteur laissée par le doigt s'efface dès qu'une autre est posée.
+/// **Ce que la barre fait faire au panneau d'ajout sans doigt** (#26155) : se replier à la hauteur du clavier. La
+/// hauteur laissée par le doigt s'efface dès qu'une autre est posée.
 @MainActor
 struct ComposerPanelStage {
     let drag: ComposerPanelDrag
     @Binding var detent: ComposerPanelDetent
     let detents: ComposerPanelDetents
-    let grown: ComposerGrownTab
-    /// L'hôte qui sait recevoir le choix de la photothèque ; `nil`, l'onglet grandit tel quel.
-    let source: ComposerInlineLibrary?
-    /// Ce que la grille a de coché, retrouvé coché dans la photothèque.
-    let selection: [String]
+    /// Le nom de l'onglet que la poignée agrandit, dit par VoiceOver.
+    let grownTitle: String
     let reduceMotion: Bool
-
-    var library: ComposerPanelLibrary? {
-        guard grown.becomesLibrary, let source else { return nil }
-        return ComposerPanelLibrary(morph: drag.library, source: source, selection: selection)
-    }
-
-    /// Une porte de la photothèque (tuile « + ») transforme le panneau, comme la poignée ; `false`, l'hôte ouvre la feuille.
-    func becomesLibrary(preselecting ids: [String]) -> Bool {
-        guard let library, detents.offered.contains(.whole) else { return false }
-        library.morph.mount(library.source, selection: ids)
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            library.morph.show(leaving: detent, drag.track)
-            drag.track.forget()
-            detent = .whole
-        }
-        return true
-    }
 
     /// Le panneau a déjà la hauteur du clavier : rien à replier.
     var restsOnKeyboardHeight: Bool {
@@ -59,55 +39,17 @@ struct ComposerPanelStage {
     }
 }
 
-/// La photothèque posée sur le contenu du panneau, quand l'onglet peut le devenir.
-struct ComposerLibraryMorphStage: ViewModifier {
+/// La poignée que tire toute la zone de titre (#26178), et le défilement d'une page qui agrandit le panneau.
+struct ComposerPanelPull: ViewModifier {
     let stage: ComposerPanelStage
+    let onClose: () -> Void
+    @Environment(\.composerHostHeader) private var hostHeader
 
     func body(content: Content) -> some View {
-        content.overlay {
-            if let library = stage.library {
-                ComposerLibraryMorphLayer(drag: stage.drag, morph: library.morph, library: library.source,
-                                          detent: stage.detent, detents: stage.detents, reduceMotion: stage.reduceMotion)
-            }
-        }
-        .environment(\.composerLibraryMorph, stage.drag.library)
-    }
-}
-
-extension ComposerPanelGrabHandle {
-    init(stage: ComposerPanelStage, color: Color, onClose: @escaping () -> Void) {
-        self.init(drag: stage.drag, detent: stage.$detent, detents: stage.detents, grown: stage.grown, color: color,
-                  reduceMotion: stage.reduceMotion, onClose: onClose, library: stage.library)
-    }
-}
-
-private struct ComposerLibraryMorphKey: EnvironmentKey {
-    static let defaultValue: ComposerLibraryMorph? = nil
-}
-
-extension EnvironmentValues {
-    var composerLibraryMorph: ComposerLibraryMorph? {
-        get { self[ComposerLibraryMorphKey.self] }
-        set { self[ComposerLibraryMorphKey.self] = newValue }
-    }
-}
-
-/// Une page recouverte par la photothèque ne se lit plus à VoiceOver : elle reste montée dessous, on ne la voit pas.
-struct ComposerPageUnderLibrary: ViewModifier {
-    @Environment(\.composerLibraryMorph) private var morph
-
-    func body(content: Content) -> some View {
-        if let morph {
-            Covered(morph: morph) { content }
-        } else {
-            content
-        }
-    }
-
-    private struct Covered<Page: View>: View {
-        @ObservedObject var morph: ComposerLibraryMorph
-        @ViewBuilder let page: () -> Page
-
-        var body: some View { page().accessibilityHidden(morph.isShown) }
+        let motion = ComposerPanelMotion(stage: stage, cover: hostHeader?.cover, onClose: onClose)
+        content
+            .environment(\.meeshyPanelHandle, motion.handle)
+            .environment(\.meeshyPanelScrollPull, motion.scrollPull)
+            .environment(\.composerPanelRevealBar, motion.revealBar)
     }
 }

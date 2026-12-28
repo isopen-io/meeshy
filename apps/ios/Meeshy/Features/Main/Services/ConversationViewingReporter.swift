@@ -22,9 +22,15 @@ import MeeshyUI
 /// conversation : il y REGARDE. `viewing:activity` part avec `focus` à
 /// l'ouverture puis à chaque battement, et une activité simple au retour au
 /// fil. L'écran d'APPEL, lui, fait quitter tant qu'il est affiché en grand.
+///
+/// Une conversation ouverte EN REGARD (bannière tirée, #18721) n'est pas une
+/// conversation où l'on est (#26257) : son écran est compté — sa room en dépend —
+/// mais c'est un épiage qui s'annonce (`ConversationPeekReporting`), jusqu'au
+/// premier acte qui compte (`readingStarted`).
 @MainActor
 protocol ConversationViewingReporting: AnyObject {
-    func conversationOpened(_ conversationId: String)
+    func conversationOpened(_ conversationId: String, as opening: ConversationOpening)
+    func readingStarted(_ conversationId: String)
     @discardableResult
     func conversationClosed(_ conversationId: String) -> Bool
     func setForeground(_ isForeground: Bool)
@@ -47,11 +53,16 @@ final class ConversationViewingReporter: ConversationViewingReporting {
     static let shared = ConversationViewingReporter()
 
     private let emitter: ConversationViewingEmitting
+    private let peeks: ConversationPeekReporting
     private var cancellables = Set<AnyCancellable>()
 
     private(set) var viewingConversationId: String?
     private(set) var isForeground: Bool
     private var openings: [String: Int] = [:]
+    /// Parmi ces écrans, ceux qui LISENT. Une conversation ouverte sans aucun
+    /// d'eux n'est que regardée.
+    private var readings: [String: Int] = [:]
+    private var reportedPeeks: Set<String> = []
     private var visibleScreens: [String: Int] = [:]
     private var covers = 0
     private var isCallScreenShown = false
@@ -81,6 +92,7 @@ final class ConversationViewingReporter: ConversationViewingReporting {
     /// le mode fantôme ne s'applique pas (#25217) — elle seule y reçoit l'annonce.
     init(
         emitter: ConversationViewingEmitting = MessageSocketManager.shared,
+        peeks: ConversationPeekReporting = ConversationPeekReporter.shared,
         connection: AnyPublisher<Bool, Never> = MessageSocketManager.shared.$isConnected.eraseToAnyPublisher(),
         reconnections: AnyPublisher<Void, Never> = MessageSocketManager.shared.didReconnect.eraseToAnyPublisher(),
         isForeground: Bool = true,
@@ -93,6 +105,7 @@ final class ConversationViewingReporter: ConversationViewingReporting {
         isBusy: @escaping () -> Bool = { PlaybackCoordinator.shared.isAnyPlaying || AudioRecorderManager.shared.isRecording }
     ) {
         self.emitter = emitter
+        self.peeks = peeks
         self.isForeground = isForeground
         self.sharesPresence = sharesPresence
         self.isBloodThread = isBloodThread
@@ -121,12 +134,28 @@ final class ConversationViewingReporter: ConversationViewingReporting {
     /// l'instance précédente de l'écran a pu envoyer `conversation:leave` (qui
     /// retire la présence côté serveur) juste avant. Le serveur est idempotent —
     /// un second `start` ne rediffuse rien.
-    func conversationOpened(_ conversationId: String) {
+    ///
+    /// Un REGARD ne prend pas la place de la conversation ouverte en dessous :
+    /// on y est toujours, la feuille refermée la rend telle quelle.
+    func conversationOpened(_ conversationId: String, as opening: ConversationOpening = .read) {
         guard !conversationId.isEmpty else { return }
         let before = announced
         openings[conversationId, default: 0] += 1
+        if opening == .read {
+            readings[conversationId, default: 0] += 1
+            viewingConversationId = conversationId
+        }
+        transition(from: before, reannounce: opening == .read)
+    }
+
+    /// Le premier acte qui compte (`PeekReadLaw`) met fin au regard : on ÉPIAIT,
+    /// on est désormais dans la conversation.
+    func readingStarted(_ conversationId: String) {
+        guard openings[conversationId] != nil, readings[conversationId] == nil else { return }
+        let before = announced
+        readings[conversationId] = 1
         viewingConversationId = conversationId
-        transition(from: before, reannounce: true)
+        transition(from: before)
     }
 
     /// Nommée et comptée : la fermeture d'un écran arrive par un `deinit`
@@ -142,8 +171,12 @@ final class ConversationViewingReporter: ConversationViewingReporting {
     func conversationClosed(_ conversationId: String) -> Bool {
         let remaining = (openings[conversationId] ?? 0) - 1
         openings[conversationId] = remaining > 0 ? remaining : nil
-        guard remaining <= 0 else { return false }
+        guard remaining <= 0 else {
+            readings[conversationId] = readings[conversationId].map { min($0, remaining) }
+            return false
+        }
         let before = announced
+        readings[conversationId] = nil
         visibleScreens[conversationId] = nil
         // Une couverture ne se pose que depuis un écran de conversation : quand il n'en reste plus aucun, aucune ne
         // peut être montée. Une fenêtre iPad fermée sous une visionneuse ne rendait pas toujours son `onDisappear`, et
@@ -180,7 +213,7 @@ final class ConversationViewingReporter: ConversationViewingReporting {
         guard !conversationId.isEmpty else { return }
         let before = announced
         visibleScreens[conversationId] = (visibleScreens[conversationId] ?? 0) + 1
-        if openings[conversationId] != nil { viewingConversationId = conversationId }
+        if readings[conversationId] != nil { viewingConversationId = conversationId }
         transition(from: before)
     }
 
@@ -222,9 +255,10 @@ final class ConversationViewingReporter: ConversationViewingReporting {
     /// L'utilisateur fait défiler, écoute un média, écrit ou réagit dans la
     /// conversation (#9061) : ses pairs voient son point pulser. Rien ne part
     /// pour une conversation qui n'est pas annoncée, et au plus une fois toutes
-    /// les `activityThrottle` secondes.
+    /// les `activityThrottle` secondes. Un regard posé par-dessus la fait taire :
+    /// c'est lui qu'on fait défiler, pas la conversation d'en dessous.
     func activityOccurred(_ conversationId: String) {
-        guard announced == conversationId else { return }
+        guard announced == conversationId, reportedPeeks.isEmpty else { return }
         let at = now()
         if let last = lastActivity, last.conversationId == conversationId,
            at.timeIntervalSince(last.at) < Self.activityThrottle { return }
@@ -279,7 +313,21 @@ final class ConversationViewingReporter: ConversationViewingReporting {
         return current
     }
 
+    /// Les conversations dont l'écran, visible, n'est qu'un regard. Premier plan
+    /// et mode fantôme se jugent chez `peeks`.
+    private var peeked: Set<String> {
+        guard !isCallScreenShown else { return [] }
+        return Set(openings.keys.filter { readings[$0] == nil && (visibleScreens[$0] ?? 1) > 0 })
+    }
+
+    /// Un regard qui finit se retire AVANT que la présence s'annonce : les pairs
+    /// voient 👀 céder la place au point « ici », jamais les deux.
     private func transition(from before: String?, reannounce: Bool = false) {
+        let peeksNow = peeked
+        let peeksBefore = reportedPeeks
+        reportedPeeks = peeksNow
+        peeksBefore.subtracting(peeksNow).sorted().forEach { peeks.peekEnded($0) }
+        defer { peeksNow.subtracting(peeksBefore).sorted().forEach { peeks.peekBegan($0) } }
         let after = announced
         if let before, before != after {
             emitter.emitViewingStop(conversationId: before)

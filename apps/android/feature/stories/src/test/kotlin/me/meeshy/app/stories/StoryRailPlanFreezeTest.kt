@@ -9,7 +9,7 @@ class StoryRailPlanFreezeTest {
         own: Boolean = false,
         comments: Int = 0,
         audible: Boolean = false,
-    ) = StoryRailPlan.resolve(isOwnStory = own, hasTranslatableContent = false, commentCount = comments, hasAudibleSound = audible)
+    ) = StoryRailPlan.resolve(isOwnStory = own, commentCount = comments, hasAudibleSound = audible)
 
     private fun input(
         storyId: String? = "s1",

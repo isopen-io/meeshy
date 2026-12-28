@@ -64,7 +64,7 @@ class PostEngagementBindingTest {
         every { postBookmarked } returns bookmarked
     }
     private val api: PostApi = mockk(relaxed = true)
-    private val posts = PostRepository(api, mockk(relaxed = true), mockk(relaxed = true))
+    private val posts = PostRepository(api, mockk(relaxed = true))
     private val userPosts = UserPostsCacheRepository(db.profileStatsCacheDao())
     private val session = mockk<SessionRepository> {
         every { currentUser } returns MutableStateFlow(MeeshyUser(id = "me", username = "me"))

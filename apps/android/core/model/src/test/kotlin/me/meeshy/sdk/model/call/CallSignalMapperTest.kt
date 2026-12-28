@@ -45,6 +45,22 @@ class CallSignalMapperTest {
         assertThat(map("call:participant-joined", json)).isEqualTo(CallEvent.ParticipantJoined("u2"))
     }
 
+    @Test
+    fun `a participant-joined frame relays the joiner's kept connection`() {
+        val json = """{"callId":"c1","participant":{"userId":"u2"},"mediaConnectionKept":true}"""
+        assertThat(map("call:participant-joined", json))
+            .isEqualTo(CallEvent.ParticipantJoined("u2", mediaConnectionKept = true))
+    }
+
+    @Test
+    fun `an absent or false declaration reads as not kept`() {
+        listOf("", ""","mediaConnectionKept":false""", ""","mediaConnectionKept":null""").forEach { field ->
+            val json = """{"callId":"c1","participant":{"userId":"u2"}$field}"""
+            assertThat(map("call:participant-joined", json))
+                .isEqualTo(CallEvent.ParticipantJoined("u2", mediaConnectionKept = false))
+        }
+    }
+
     // --- call:signal (offer / answer / ice-candidate) ----------------------
 
     @Test
@@ -152,6 +168,14 @@ class CallSignalMapperTest {
     @Test
     fun `endedSignal decodes an already-answered frame with its id, flagged as a cession`() {
         assertThat(CallSignalMapper.endedSignal("call:already-answered", """{"callId":"c1"}"""))
+            .isEqualTo(CallEndedSignal("c1", CallEvent.RemoteHangUp, answeredElsewhere = true))
+    }
+
+    @Test
+    fun `an already-answered frame marked as a takeover says the call continues elsewhere`() {
+        assertThat(CallSignalMapper.endedSignal("call:already-answered", """{"callId":"c1","takenOver":true}"""))
+            .isEqualTo(CallEndedSignal("c1", CallEvent.ContinuedElsewhere, answeredElsewhere = true))
+        assertThat(CallSignalMapper.endedSignal("call:already-answered", """{"callId":"c1","takenOver":false}"""))
             .isEqualTo(CallEndedSignal("c1", CallEvent.RemoteHangUp, answeredElsewhere = true))
     }
 

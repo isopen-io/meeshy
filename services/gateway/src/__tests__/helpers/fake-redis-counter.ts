@@ -95,9 +95,36 @@ export class FakeRedisCounter {
     return this.ttl(cle);
   }
 
-  async pexpire(cle: string, ms: number): Promise<number> {
+  /** `MULTI … EXEC` : l'incrément et l'échéance d'un budget, dans l'ordre d'envoi. */
+  multi() {
+    const operations: Array<() => unknown> = [];
+    const chaine = {
+      incrby: (cle: string, n: number) => { operations.push(() => this.ajouter(cle, n)); return chaine; },
+      expire: (cle: string, secondes: number, mode?: 'NX') => { operations.push(() => this.echeance(cle, secondes * 1000, mode)); return chaine; },
+      exec: async () => operations.map((operation) => [null, operation()] as [Error | null, unknown]),
+    };
+    return chaine;
+  }
+
+  async incr(cle: string): Promise<number> {
+    return this.ajouter(cle, 1);
+  }
+
+  async incrby(cle: string, n: number): Promise<number> {
+    return this.ajouter(cle, n);
+  }
+
+  async expire(cle: string, secondes: number, mode?: 'NX'): Promise<number> {
+    return this.echeance(cle, secondes * 1000, mode);
+  }
+
+  async pexpire(cle: string, ms: number, mode?: 'NX'): Promise<number> {
+    return this.echeance(cle, ms, mode);
+  }
+
+  private echeance(cle: string, ms: number, mode?: 'NX'): number {
     const entree = this.vivante(cle);
-    if (!entree) return 0;
+    if (!entree || (mode === 'NX' && entree.expireA !== null)) return 0;
     entree.expireA = this.horloge() + ms;
     return 1;
   }

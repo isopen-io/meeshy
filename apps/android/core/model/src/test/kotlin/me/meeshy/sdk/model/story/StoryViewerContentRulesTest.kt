@@ -28,41 +28,4 @@ class StoryViewerContentRulesTest {
             StoryViewerContentRules.viewerLanguageChain(listOf("fr", "en"), StoryViewerContentRules.ORIGINAL_LANGUAGE_OVERRIDE),
         ).isEmpty()
     }
-
-    @Test
-    fun `tapping the language already chosen releases it`() {
-        assertThat(StoryViewerContentRules.overrideAfterTapping("fr", current = "fr")).isNull()
-        assertThat(StoryViewerContentRules.overrideAfterTapping("pt", current = "pt-BR")).isNull()
-    }
-
-    @Test
-    fun `tapping another language chooses it`() {
-        assertThat(StoryViewerContentRules.overrideAfterTapping("en", current = "fr")).isEqualTo("en")
-        assertThat(StoryViewerContentRules.overrideAfterTapping("en", current = null)).isEqualTo("en")
-    }
-
-    @Test
-    fun `Original is never released by a flag tap`() {
-        val original = StoryViewerContentRules.ORIGINAL_LANGUAGE_OVERRIDE
-        assertThat(StoryViewerContentRules.overrideAfterTapping("en", current = original)).isEqualTo("en")
-    }
-
-    @Test
-    fun `a retranslation is in flight while the text has not moved from its baseline`() {
-        assertThat(StoryViewerContentRules.isRetranslating(baseline = "Hello", currentText = "Hello")).isTrue()
-        assertThat(StoryViewerContentRules.isRetranslating(baseline = "Hello", currentText = "Hi")).isFalse()
-        assertThat(StoryViewerContentRules.isRetranslating(baseline = null, currentText = "Hello")).isFalse()
-    }
-
-    @Test
-    fun `the retranslation guard expires after twenty seconds`() {
-        assertThat(StoryViewerContentRules.isRetranslationExpired(startedAt = 1_000, now = 20_999)).isFalse()
-        assertThat(StoryViewerContentRules.isRetranslationExpired(startedAt = 1_000, now = 21_000)).isTrue()
-    }
-
-    @Test
-    fun `a row preview keeps fifty characters then an ellipsis`() {
-        assertThat(StoryViewerContentRules.rowPreview("a".repeat(50))).isEqualTo("a".repeat(50))
-        assertThat(StoryViewerContentRules.rowPreview("b".repeat(51))).isEqualTo("b".repeat(50) + "…")
-    }
 }

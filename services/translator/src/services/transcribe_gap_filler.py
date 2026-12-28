@@ -1,11 +1,14 @@
 """
 Service pour combler les trous de transcription en extrayant et transcrivant les zones manquantes
 """
+import asyncio
 import logging
 import os
 import uuid
 from typing import List, Tuple
 from pydub import AudioSegment
+
+from services.task_privacy import shown
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +40,7 @@ async def fill_transcription_gaps(
 
     try:
         # Charger l'audio complet
-        audio = AudioSegment.from_file(audio_path)
+        audio = await asyncio.to_thread(AudioSegment.from_file, audio_path)
 
         for gap_idx, gap in enumerate(gaps):
             start_ms = gap['start']
@@ -82,7 +85,7 @@ async def fill_transcription_gaps(
 
                         new_segments.append(seg)
                         logger.info(
-                            f"[GAP_FILLER]     ✅ '{seg.text}' [{seg.start_ms}-{seg.end_ms}ms] "
+                            f"[GAP_FILLER]     ✅ '{shown(seg.text)}' [{seg.start_ms}-{seg.end_ms}ms] "
                             f"→ {seg.speaker_id or 'UNASSIGNED'}"
                         )
 

@@ -176,7 +176,7 @@ export async function reopenOrphanedAcceptances(
         communityId,
         ...(input.userId ? { userId: input.userId } : {}),
         status: 'accepted',
-        decidedAt: { lte: new Date(now.getTime() - ORPHAN_ACCEPTANCE_GRACE_MS) },
+        decidedAt: { not: null, lte: new Date(now.getTime() - ORPHAN_ACCEPTANCE_GRACE_MS) },
         createdAt: { gte: ttlCutoff(now) },
         ...UNSEALED_ACCEPTANCE,
       },

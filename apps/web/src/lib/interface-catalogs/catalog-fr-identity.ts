@@ -17,6 +17,8 @@ const frIdentity = {
   'avatar.menu.view_profile': 'Voir le profil',
   'userProfile.peek.openPage': 'Ouvrir le profil complet',
   'avatar.menu.view_story': 'Voir la story',
+  'avatar.menu.view_photo': 'Voir la photo de profil',
+  'avatar.menu.write': 'Écrire',
   'avatar.menu.conversation_details': 'Détails de la conversation',
   'conversation.details.title': 'Détails de la conversation',
   'conversation.details.type.direct': 'Discussion privée',

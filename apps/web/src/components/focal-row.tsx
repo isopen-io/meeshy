@@ -3,7 +3,7 @@ import { memo, useRef } from 'react';
 
 import type { EphemeralDeadline } from '@meeshy/shared/utils/ephemeral-deadline';
 
-import { checkStatusOf, isMineOf, servedRowLanguage, translatedLanguagesOf } from '@/lib/view/message';
+import { checkStatusOf, isMineOf, servedRowLanguage } from '@/lib/view/message';
 import type { LocalDelivery } from '@/lib/view/message';
 import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
 import type { FlagMotionKind } from '@/lib/view/flag-handoff';
@@ -20,18 +20,18 @@ import { carriesGroupFlags, type PlacedMessage } from '@/lib/grouping';
 import { endToEndSealed } from '@/lib/view/end-to-end-sealed';
 import { time } from '@/lib/grouping';
 import type { FlatRowMode } from '@/lib/reading-mode/decision';
-import { languageBand, mountsBottomLine } from '@/lib/reading-mode/meta';
+import { mountsBottomLine } from '@/lib/reading-mode/meta';
 import { protectionOf } from '@/lib/reading-mode/protection';
 import {
   AVATAR_FRAME,
   AVATAR_INSET,
   AVATAR_SIZE,
-  GROUP_TOP_PADDING,
   META_TEXT_OPACITY,
   ROW_PADDING_HORIZONTAL,
-  ROW_PADDING_VERTICAL,
   STICKER_SIDE,
   TEXT_INDENT,
+  rowBlockPaddingOf,
+  rowRhythmOf,
 } from '@/lib/reading-mode/metrics';
 import { useFocusFrame } from '@/lib/view/use-focus-frame';
 import { translate } from '@/lib/i18n-catalog';
@@ -61,6 +61,8 @@ import { Badges, Check, EditedMark, ExternalOriginMark, Quote, reactionEntries, 
 import { carriesExternalOrigin } from '@/lib/view/content-origin';
 import { messageTextScaleStyle } from '@/lib/view/message-text-scale';
 import { FailedSendBand } from './failed-send-band';
+import { OwnRowRail } from './own-row-rail';
+import { useMessageTranslation } from './message-translation-mark';
 
 const defaultNow = (): number => Date.now();
 
@@ -76,11 +78,19 @@ const defaultNow = (): number => Date.now();
  * (`tail`) : c'est l'INVERSE de la bulle, la remarque explicite du contrat
  * iOS (« attention : c'est l'inverse de la bulle »).
  *
- * `mode` ne change PAS la disposition — « input.density n'est PAS lu » —
- * `script` et `focal` partagent CETTE rangée ; ce qui les distingue est la
- * PERSPECTIVE au défilement (`reading-mode/scene.ts`, appliquée par l'hôte
- * en mode `focal` seul, HORS de cette rangée — même partition qu'iOS, où le
- * pass de perspective vit dans `MessageListViewController`, pas `FocalRow`).
+ * `mode` EST la densité de la rangée (#25144, décision porteur du 2026-12-20 :
+ * « Script = lecture dense, Focal = lecture aérée »). `script` et `focal`
+ * partagent CETTE disposition, mais pas son RYTHME VERTICAL : la rangée LIT
+ * `rowRhythmOf(mode)` (`reading-mode/metrics.ts`, colonne web de la loi
+ * `packages/shared/utils/row-rhythm.ts`) pour sa marge haute et basse
+ * (`paddingVertical`), pour la respiration que `groupTopPadding` ajoute en TÊTE
+ * de suite, pour l'écart entre l'identité et le contenu, et pour l'air que garde
+ * la ligne de drapeaux (`flagLineTuck`). L'ancienne note — « input.density n'est
+ * PAS lu » — décrivait un fil resserré servi aux deux lectures. La
+ * PERSPECTIVE au défilement (`reading-mode/scene.ts`, appliquée par l'hôte en
+ * mode `focal` seul, HORS de cette rangée — même partition qu'iOS, où le pass de
+ * perspective vit dans `MessageListViewController`, pas `FocalRow`) mesure les
+ * boîtes RENDUES des rangées : elle suit donc le rythme sans le lire.
  * `data-reading-mode` reste posé pour que le gate visuel et un lecteur
  * d'écran puissent DIRE dans quel mode ils sont.
  *
@@ -145,8 +155,6 @@ export const FocalRow = memo(function FocalRow({
   onEphemeralExpired,
   now = defaultNow,
   displayLanguage,
-  onPickLanguage,
-  onPickGroupLanguage,
   flagMotion,
   myReactions,
   onReact,
@@ -165,20 +173,6 @@ export const FocalRow = memo(function FocalRow({
    * ⇒ la résolution ordinaire (`languages`) décide seule. UN résolveur,
    * `resolvePrismTranslation` (D-14) : jamais une seconde loi. */
   displayLanguage?: string;
-  /**
-   * LE GESTE QUI POSE `displayLanguage` (revue #5814, défaut majeur 12) — le
-   * pied de CETTE rangée (pastille + drapeaux) appelle CE prop, exactement
-   * comme le sous-menu « Traduire » du menu du message appelle
-   * `useMessageMenu.onPickLanguage` : UNE seule loi de « quelle langue pour
-   * CE message », jamais une révélation locale qui répondrait autrement que
-   * le menu. `undefined` ⇒ le pied garde son effet (loi 4 : pas de bouton
-   * inerte) via l'appel optionnel — mais l'hôte (`routes/thread.tsx`) le
-   * fournit TOUJOURS en production.
-   */
-  onPickLanguage?: (code: string) => void;
-  /** LE PIED DU PORTEUR CHOISIT POUR SA SUITE (#24663, iOS `onSetActiveDisplayLanguageForGroup`) —
-   * la loupe (`FocusStrip`) et le menu restent à CE message. Absent ⇒ `onPickLanguage`. */
-  onPickGroupLanguage?: (code: string) => void;
   /** Le passage des drapeaux de la suite (#25180, `lib/view/flag-handoff.ts`). */
   flagMotion?: FlagMotionKind;
   /** Les emojis que CE lecteur a posés sur CE message (`reaction-store.ts`)
@@ -267,11 +261,14 @@ export const FocalRow = memo(function FocalRow({
   senderStoryRing?: AuthorStoryRing;
 }) {
   const { message, head } = place;
+  const rhythm = rowRhythmOf(mode);
   const nowMs = now();
   /* LA PRÉSENCE VIVANTE DE L'EXPÉDITEUR (#10571) — avant tout retour anticipé. */
   const senderPresence = usePresence(message.sender, { now });
   const kind = expired ? 'expired' : protectionOf(message, nowMs);
   const isMine = isMineOf(message, viewerId);
+  /* Élue, la bande qui la remplace vise UN message : le sien. */
+  const ownTranslation = useMessageTranslation({ message, chosen: displayLanguage, languages, isProtected: kind !== 'standard', about: elected ? undefined : place.flagAbout });
 
   /** LA LOUPE ET SON CADRE (#6586/#6588, #8506) — avant tout retour anticipé
    * (règle des Hooks) : un message expiré/système/supprimé n'est jamais élu,
@@ -304,8 +301,7 @@ export const FocalRow = memo(function FocalRow({
         style={{
           gridTemplateColumns: `${TEXT_INDENT}px 1fr`,
           paddingInline: ROW_PADDING_HORIZONTAL,
-          paddingBlockStart: head ? GROUP_TOP_PADDING : ROW_PADDING_VERTICAL,
-          paddingBlockEnd: ROW_PADDING_VERTICAL,
+          ...rowBlockPaddingOf(mode, head),
         }}
       >
         <div style={{ gridColumn: '1 / -1' }}>
@@ -338,6 +334,7 @@ export const FocalRow = memo(function FocalRow({
         mode={mode}
         message={message}
         head={head}
+        tail={place.tail}
         isMine={isMine}
         group={group}
         selecting={selected !== undefined}
@@ -347,11 +344,6 @@ export const FocalRow = memo(function FocalRow({
     );
   }
 
-  // Texte ET pistes AUDIO traduites (#5805) — miroir `BubbleContentBuilder
-  // .buildAvailableFlags(translations:translatedAudios:)` (`:365-395`) : un
-  // vocal traduit SANS traduction texte monte lui aussi la bande de drapeaux,
-  // une image dont seul l'`alt` est traduit ne la monte PAS (revue #5805).
-  const translatedLanguages = translatedLanguagesOf(message);
   /** `displayLanguage` est une INSERTION au rang 0 (#5814, § 5 étape 4) —
    * UN résolveur (`resolvePrismTranslation`, D-14), jamais un second, et
    * depuis la revue #5805 UNE SEULE composition : `prismFor` (`api/prism.ts`). */
@@ -362,31 +354,6 @@ export const FocalRow = memo(function FocalRow({
     translations: message.translations,
     original: message.content,
   });
-  /**
-   * LA RÉSOLUTION NATURELLE, SANS `displayLanguage` (revue #5814, correction
-   * après gate — `check-reading-mode.mjs` § 9 bis) — `PrismPastille` se
-   * MONTE quand une traduction existe naturellement pour CE message,
-   * jamais quand l'override ACTIF la rend égale à l'original. Utiliser
-   * `rendered.language` pour cette garde était le défaut : cliquer la
-   * pastille pose `displayLanguage = originalLanguage`, ce qui fait
-   * `rendered.language === originalLanguage` — et un `PrismPastille` gardé
-   * par CETTE égalité se DÉMONTE au clic qui vient de le presser, avant
-   * même que le doigt ne se relève. Le bouton doit rester monté tant que
-   * l'ORIGINE offre quelque chose à explorer, quel que soit ce qui est
-   * actuellement affiché.
-   */
-  const naturalServedLanguage = servedRowLanguage({
-    served: served({
-      preferredLanguages: languages,
-      originalLanguage: message.originalLanguage,
-      translations: message.translations,
-      original: message.content,
-    }),
-    preferredLanguages: languages,
-    attachments: message.attachments,
-    fallbackLanguage: message.originalLanguage,
-  });
-
   /**
    * LA LANGUE ACTIVE DU PIED (revue #5814, défaut majeur 12) — la langue
    * RÉELLEMENT servie par la rangée, jamais un état local, et jamais
@@ -406,13 +373,6 @@ export const FocalRow = memo(function FocalRow({
   /* LA PASTILLE DE LANGUE SUR L'AVATAR DE 22 PX (#10004) — la langue SERVIE
      est celle que la rangée vient de résoudre, jamais une seconde descente. */
   const languageChip = authorLanguageChip({ originalLanguage: message.originalLanguage, servedLanguage: activeLanguage, isMine });
-
-  const footerLanguages = languageBand({
-    originalLanguage: message.originalLanguage,
-    preferredLanguages: languages,
-    translations: translatedLanguages,
-    servedLanguage: activeLanguage,
-  });
 
   /* L'IDENTITÉ DE L'AUTEUR — `focalSenderOf` (`lib/view/focal-sender.ts`), partagée avec la tête supprimée (#24664). */
   const {
@@ -434,6 +394,7 @@ export const FocalRow = memo(function FocalRow({
   // (voir le commentaire ci-dessus sur le tombstone plat).
   const sealedEndToEnd = endToEndSealed(message);
   const isProtected = kind !== 'standard' || !revealable || sealedEndToEnd;
+  const translation = isProtected ? null : ownTranslation;
 
   /**
    * LA LIGNE BASSE — miroir de `FocalMetaColumn.mountsBottomLine` (défaut 7) :
@@ -445,7 +406,7 @@ export const FocalRow = memo(function FocalRow({
    * couvre désormais TOUTE protection (D-23), pas seulement `isBlurred`.
    */
   const showsBottomLine = mountsBottomLine({
-    hasTranslation: translatedLanguages.length > 0,
+    hasTranslation: translation !== null,
     isVeiled: isProtected,
     isLastInGroup: carriesGroupFlags(place),
     hasReactions: reactions.length > 0,
@@ -456,6 +417,8 @@ export const FocalRow = memo(function FocalRow({
    * `deliveredCount: 0` ferait sinon peindre la coche « envoyé » juste à
    * côté. Site unique, partagé avec `Bubble` (`lib/view/message.ts`). */
   const delivery = checkStatusOf(message, localDelivery);
+  /** Mon message dont l'envoi n'est pas parti : son accusé reste visible au repos (#25144). */
+  const pinsDelivery = isMine && delivery === 'pending';
 
   // Le tampon n'est calculé QUE quand il est rendu (§5.6 de la spécification
   // #5648) — cette rangée ne re-rend que sur un changement de `elected`
@@ -606,8 +569,9 @@ export const FocalRow = memo(function FocalRow({
       style={{
         gridTemplateColumns: `${TEXT_INDENT}px 1fr`,
         paddingInline: ROW_PADDING_HORIZONTAL,
-        paddingBlockStart: head ? GROUP_TOP_PADDING : ROW_PADDING_VERTICAL,
-        paddingBlockEnd: ROW_PADDING_VERTICAL,
+        ...rowBlockPaddingOf(mode, head),
+        /* MON MESSAGE : la rangée est le repère de son filet (`OwnRowRail`). */
+        ...(isMine ? { position: 'relative' as const } : {}),
         borderRadius: 10,
         backgroundColor: highlighted
           ? 'color-mix(in srgb, var(--accent) 22%, transparent)'
@@ -616,6 +580,12 @@ export const FocalRow = memo(function FocalRow({
             : 'transparent',
       }}
     >
+      {/* LE FILET DE MES MESSAGES (#25144) — un décor posé HORS de la grille
+          (`position: absolute`), donc sans cellule ni effet sur la mise en page ;
+          il couvre la rangée et ses marges, et s'arrête avant la respiration de
+          tête de suite. Jamais sur un message d'autrui, ni sur un avis système. */}
+      {isMine ? <OwnRowRail mode={mode} head={head} tail={place.tail} /> : null}
+
       {/* LA BANDE DE TÊTE — badges (épinglé, transféré, #5936) puis chrome
           de protection (F11, #7454), AU-DESSUS de l'identité
           (`FocalRow.swift:233`, `:365-376`). Elle s'étend sur les DEUX
@@ -685,7 +655,12 @@ export const FocalRow = memo(function FocalRow({
             {...(isMine ? {} : { authorId: hereKeyOf(message.sender), sender: message.sender, participant: { id: message.senderId, name: senderAvatarName } })}
             initials={initialsOf(senderAvatarName)}
             color="var(--accent)"
-            size={AVATAR_SIZE}
+            /* Le cercle exige 28 px (`circle.minAvatar`) : la pastille monte
+               au seuil dans sa réserve fixe `AVATAR_FRAME` (#24836). */
+            size={Math.max(AVATAR_SIZE, 28)}
+            isDirect={!group}
+            isSelf={isMine}
+            isAnonymous={isAnonymousSender}
             {...(senderPhoto === undefined ? {} : { src: senderPhoto })}
             /* `name` VOYAGE AVEC `profileUsername`, jamais seul : il ne sert
                ici qu'à NOMMER le lien (« Voir le profil de … »). Posé
@@ -746,13 +721,16 @@ export const FocalRow = memo(function FocalRow({
              `FocusIdentity` la remplace en overlay. */
           <div
             data-identity
-            className="pb-0.5 flex items-center gap-1.5"
+            className="flex items-center gap-1.5"
             /* `minHeight: AVATAR_FRAME` (34) — le CADRE réservé par
                `Focus.avatarSize` (revue #5648, `FocusIdentity` débordait
                dans le texte sans lui) : la ligne d'identité a maintenant
                la MÊME hauteur, pastille de présence posée ou non — la
-               présence NE DOIT PAS faire grandir la rangée. */
-            style={{ opacity: elected ? 0 : 1, minHeight: AVATAR_FRAME }}
+               présence NE DOIT PAS faire grandir la rangée.
+               `paddingBlockEnd` — l'ÉCART ENTRE DEUX BLOCS de la colonne
+               (`VStack(spacing: Row.paddingVertical)` côté iOS, #25144) : il
+               suit la densité, 2 px en Script, 3 px en Focal. */
+            style={{ opacity: elected ? 0 : 1, minHeight: AVATAR_FRAME, paddingBlockEnd: rhythm.paddingVertical }}
             /* `aria-hidden` (revue #5935, défauts majeurs 1/4) —
                `role="article"` + `aria-label` sur `[data-row]`
                (`thread-modes.tsx`) NE réduit PAS le sous-arbre : sans ce
@@ -854,16 +832,15 @@ export const FocalRow = memo(function FocalRow({
             </div>
 
             <FocalBottomLine
+              mode={mode}
               mounts={showsBottomLine}
-              messageId={message.id}
+              message={message}
               elected={elected}
-              originalLanguage={message.originalLanguage}
-              naturalServedLanguage={naturalServedLanguage}
-              activeLanguage={activeLanguage}
-              footerLanguages={footerLanguages}
+              translation={translation}
+              isCarrier={carriesGroupFlags(place)}
+              members={place.flagGroup ?? undefined}
               reactions={reactions}
               {...(myReactions === undefined ? {} : { myReactions })}
-              {...(onPickLanguage === undefined ? {} : { onPickLanguage: onPickGroupLanguage ?? onPickLanguage })}
               {...(flagMotion === undefined ? {} : { flagMotion })}
               {...(onReact === undefined ? {} : { onReact, reactorsFor: message.id })}
             />
@@ -930,10 +907,29 @@ export const FocalRow = memo(function FocalRow({
             >
               {time(message.createdAt)}
             </time>
-            {delivery === null ? null : (
+            {delivery === null || pinsDelivery ? null : (
               <Check status={delivery} isMine={isMine} {...(sendStartedAt === undefined ? {} : { sendStartedAt })} {...(sendProgressKey === undefined ? {} : { progressKey: sendProgressKey })} />
             )}
           </div>
+
+          {/* L'ACCUSÉ « PAS ENCORE PARTI » ÉCHAPPE AU RÉVÉLÉ (#25144) — comme sur
+              iOS (`FocalMetaRow.showsDeliveryAtRest` : `.sending`, `.clock`,
+              `.slow` restent au repos, les coches d'un message PARTI paraissent
+              au geste, comme l'heure). Mon message dont l'envoi attend ou court
+              garde son horloge à l'écran ; rien n'indique sinon qu'il n'est pas
+              parti, la colonne méta valant `opacity: 0` au repos. Il vit donc
+              dans SA boîte, sœur de la colonne méta et posée juste APRÈS elle —
+              l'ordre « heure, accusé » du révélé est conservé — comme le
+              badge « modifié » juste au-dessus. Le retrait compense l'écart de
+              la rangée (`gap-2`) pour garder celui de la colonne méta (`gap-1`).
+              `aria-hidden` : `statusLabel` est déjà dans le libellé de la rangée.
+              Elle s'efface sur la rangée ÉLUE (`thread-scene.css`) : le tampon
+              de l'élue porte déjà l'accusé. */}
+          {pinsDelivery && delivery !== null ? (
+            <div data-pending-delivery data-loupe-follow className="flex shrink-0 items-center pb-0.5 -ms-1" aria-hidden>
+              <Check status={delivery} isMine={isMine} {...(sendStartedAt === undefined ? {} : { sendStartedAt })} {...(sendProgressKey === undefined ? {} : { progressKey: sendProgressKey })} />
+            </div>
+          ) : null}
 
           {elected && nowMoment !== null ? (
             <>
@@ -949,17 +945,8 @@ export const FocalRow = memo(function FocalRow({
                   que la surface transporte). */}
               {showsBottomLine ? (
                 <FocusStrip
-                  messageId={message.id}
-                  servedLanguage={naturalServedLanguage}
-                  originalLanguage={message.originalLanguage}
-                  footerLanguages={footerLanguages}
-                  active={activeLanguage}
-                  {...(onPickLanguage === undefined
-                    ? {}
-                    : {
-                        onToggleOriginal: () => onPickLanguage(message.originalLanguage),
-                        onPickLanguage,
-                      })}
+                  message={message}
+                  translation={translation}
                   reactions={reactions}
                   {...(myReactions === undefined ? {} : { myReactions })}
                   {...(onReact === undefined ? {} : { onToggleReaction: onReact, reactorsFor: message.id })}

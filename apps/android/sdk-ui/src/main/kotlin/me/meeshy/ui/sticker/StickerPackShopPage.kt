@@ -18,6 +18,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.sdk.model.sticker.MeeStickerCatalog
 import me.meeshy.sdk.model.sticker.StickerPackState
+import me.meeshy.sdk.model.composer.ComposerPanelQuery
 import me.meeshy.sdk.model.sticker.StickerPackSummary
 import me.meeshy.ui.R
 import me.meeshy.ui.component.game.MeeFigure
@@ -58,6 +60,10 @@ public fun StickerPackShopPage(
         ShopSkeleton(modifier)
         return
     }
+    val search = LocalStickerShopSearch.current
+    val folded = remember(packs) { packs.map { it to ComposerPanelQuery.haystack(it.title, it.author, it.description) } }
+    val shown = if (search == null) packs else folded.filter { (_, text) -> search.query.matches(text) }.map { it.first }
+    if (search != null && shown.isEmpty()) return search.nothing()
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm),
@@ -73,8 +79,8 @@ public fun StickerPackShopPage(
                 )
             }
         }
-        items(packs.size, key = { "shop:${packs[it].slug}" }, contentType = { "pack" }) { index ->
-            ShopRow(packs[index], state, onToggle, imageModel)
+        items(shown.size, key = { "shop:${shown[it].slug}" }, contentType = { "pack" }) { index ->
+            ShopRow(shown[index], state, onToggle, imageModel)
         }
     }
 }

@@ -16,6 +16,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { RelationCirclesSummary } from '@meeshy/shared/types/relation-circles-summary';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 import { getBlockRelatedUserIds } from '../../utils/blocking';
+import { activeCommunityIdsOf } from '../community-memberships';
 import { listRelationLinks, type RelationLinksDb } from './relationLinks';
 
 export type CirclesSummaryDb = RelationLinksDb & Pick<PrismaClient, 'community' | 'communityMember'>;
@@ -24,10 +25,10 @@ const oid = (id: string) => ({ $oid: id });
 
 /** Les communautés ACTIVES où le lecteur est membre actif. */
 async function sharedCommunityIds(prisma: CirclesSummaryDb, viewerId: string): Promise<readonly string[]> {
-  const own = await prisma.communityMember.findMany({ where: { userId: viewerId, isActive: true }, select: { communityId: true } });
+  const own = await activeCommunityIdsOf(prisma, viewerId);
   if (own.length === 0) return [];
   const open = await prisma.community.findMany({
-    where: { id: { in: [...new Set(own.map((m) => m.communityId))] }, isActive: true },
+    where: { id: { in: own }, isActive: true },
     select: { id: true },
   });
   return open.map((c) => c.id);

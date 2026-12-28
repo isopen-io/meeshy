@@ -102,7 +102,7 @@ class ComposerPanelWholeTabComposeTest {
             clipboardContent = null, languageCode = "fr", accentColor = Color.Blue,
             onDraftChange = {}, onPickLanguage = {}, onSend = {}, onCancelEdit = {},
             onCancelReply = {}, onRemoveClipboard = {}, onPickFile = { _, _, _ -> },
-            onPollRequest = {}, panelLink = link,
+            pollPage = { _, onSent -> PollComposeProbe(onSent) }, panelLink = link,
         )
     }
 
@@ -181,7 +181,7 @@ class ComposerPanelWholeTabComposeTest {
         assertThat(link.whole).isTrue()
         assertThat(link.moving).isFalse()
         assertThat(handleTop().value).isWithin(8f).of(0f)
-        compose.onNodeWithText(string(UiR.string.composer_drawer_door_poll)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.poll_compose_question)).assertIsDisplayed()
         compose.onNode(hasContentDescription(string(UiR.string.poll_tile)) and isTab).assertIsNotDisplayed()
         compose.onNodeWithText("Bonjour").assertIsNotDisplayed()
     }
@@ -196,7 +196,7 @@ class ComposerPanelWholeTabComposeTest {
 
         assertThat(link.whole).isFalse()
         compose.onNodeWithText("Bonjour").assertIsDisplayed()
-        compose.onNodeWithText(string(UiR.string.composer_drawer_door_poll)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.poll_compose_question)).assertIsDisplayed()
 
         drag(500.dp)
         handle().assertDoesNotExist()
@@ -293,6 +293,37 @@ class ComposerPanelWholeTabComposeTest {
     }
 
     @Test
+    fun `la photothèque s'ouvre dans les 300 ms du geste qui lance la montée, et l'animation va au bout`() {
+        val host = PhotoHost()
+        host.show()
+        val screen = compose.onNodeWithTag("screen").getUnclippedBoundsInRoot().bottom
+        handle().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -40.dp.toPx()), delayMillis = 16)
+        }
+        compose.waitForIdle()
+        assertThat(host.launched).isEmpty()
+
+        compose.mainClock.autoAdvance = false
+        val climb = screen * 0.8f - (screen - handleTop())
+        handle().performTouchInput {
+            moveBy(Offset(0f, -climb.toPx()), delayMillis = 16)
+            up()
+        }
+        var waited = 0
+        while (host.launched.isEmpty() && waited < 3_000) {
+            compose.mainClock.advanceTimeByFrame()
+            waited += 16
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        assertThat(waited).isAtMost(300)
+        assertThat(handleTop().value).isWithin(8f).of(0f)
+        assertThat(host.launched).hasSize(1)
+    }
+
+    @Test
     fun `une photothèque qui n'a pas caché l'écran rend la hauteur de départ au retour`() {
         val host = PhotoHost()
         host.show()
@@ -383,13 +414,13 @@ class ComposerPanelWholeTabComposeTest {
                         tabs = listOf(ComposerDrawerTab.Kernel, ComposerDrawerTab.Contact),
                         offer = ComposerAttachmentOffer(contact = true, kernel = true),
                         onDoor = {},
-                        kernel = {
+                        kernel = { _, _ ->
                             DisposableEffect(Unit) { mounts += 1; onDispose { } }
                             var typed by remember { mutableStateOf("") }
                             Column { BasicTextField(typed, { typed = it }, Modifier.testTag("kernel-field")) }
                         },
                         cover = size::cover,
-                        handle = { _, title -> ComposerPanelHandle(size, title, onClose = {}) },
+                        handle = { _, title, search, filters -> ComposerPanelHandle(size, title, onClose = {}, search = search, filters = filters) },
                     )
                 }) { Text("barre") }
             }

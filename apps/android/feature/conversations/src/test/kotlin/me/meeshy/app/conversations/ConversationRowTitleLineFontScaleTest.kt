@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -42,8 +41,6 @@ class ConversationRowTitleLineFontScaleTest {
                             reaction = null,
                             tags = emptyList(),
                             unreadCount = 0,
-                            accent = Color.Red,
-                            onJoinCall = null,
                         )
                     }
                 }

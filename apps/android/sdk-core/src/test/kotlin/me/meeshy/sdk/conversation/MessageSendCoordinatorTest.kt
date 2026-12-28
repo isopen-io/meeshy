@@ -5,6 +5,9 @@ import java.time.Instant
 import kotlinx.serialization.decodeFromString
 import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.media.MediaLoss
+import me.meeshy.sdk.media.MediaOnlineOnly
+import me.meeshy.sdk.media.MediaRefusal
+import me.meeshy.sdk.media.MediaServerUnavailable
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.PendingMediaPreview
 import me.meeshy.sdk.media.PendingMediaPreviewing
@@ -15,6 +18,8 @@ import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.MessageSticker
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaRef
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaSource
 import me.meeshy.sdk.model.SendMessageRequest
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.net.MeeshyApi
@@ -114,6 +119,33 @@ class MessageSendCoordinatorTest {
         harness.outbox.discard(cid)
         coordinator.retrySend(cid)
         assertThat(harness.queuedRequest().sticker).isEqualTo(sticker)
+    }
+
+    @Test
+    fun `#22297 retrying a sealed bubble that has no outbox row never queues its placeholder in clear`() = runHarnessTest { harness ->
+        val sealed = ApiMessage(
+            id = "cid_kept", conversationId = "c1", senderId = "me", content = "[Encrypted]",
+            clientMessageId = "cid_kept", isEncrypted = true, encryptionMode = "e2ee",
+        )
+        harness.database.messageDao().upsertAll(listOf(MessageEntityFactory.local(sealed, harness.clock.now, LocalSendState.FAILED)))
+
+        coordinator(harness).retrySend("cid_kept")
+
+        assertThat(harness.cachedSendState("cid_kept")).isEqualTo(LocalSendState.FAILED.name)
+        assertThat(harness.outbox.deliverable("message:c1")).isEmpty()
+    }
+
+    @Test
+    fun `#22993 a GIF by its reference is queued offline as it is drawn, with no piece to wait for`() = runHarnessTest { harness ->
+        val gif = MessageSticker.of(ProviderMediaRef.fromSource(ProviderMediaSource("klipy", "gif", "chat-roux", "Chat roux", 480, 350))!!)
+        val coordinator = coordinator(harness)
+        val cid = coordinator.sendOptimistic("c1", "", "fr", sender, messageType = MessageSticker.MESSAGE_TYPE, sticker = gif)
+
+        assertThat(harness.cachedMessage(cid).servedSticker).isEqualTo(gif)
+        assertThat(harness.queuedRequest().sticker).isEqualTo(gif)
+        assertThat(harness.queuedRequest().messageType).isEqualTo("sticker")
+        assertThat(harness.queuedRequest().attachmentIds).isNull()
+        assertThat(harness.outbox.deliverable("message:c1").single().payload).doesNotContain("http")
     }
 
     @Test
@@ -345,6 +377,54 @@ class MessageSendCoordinatorTest {
         assertThat(harness.database.messageDao().find(cid)).isNull()
         assertThat(harness.outbox.row(cid)).isNull()
         assertThat(harness.outbox.deliverable("message:c1")).isEmpty()
+    }
+
+    @Test
+    fun `tapping a bubble whose piece the server refuses removes it instead of retrying it (#26580)`() = runHarnessTest { harness ->
+        val coordinator = coordinator(harness)
+        listOf(MediaRefusal.REASON, MediaRefusal.TOO_LARGE).forEach { reason ->
+            val cid = coordinator.sendOptimistic("c1", "salut", "fr", sender)
+            harness.outbox.markExhausted(cid, reason)
+            coordinator.markSendFailed(cid, reason)
+            assertThat(harness.database.messageDao().find(cid)!!.lastError).isEqualTo(reason)
+
+            coordinator.retrySend(cid)
+
+            assertThat(harness.database.messageDao().find(cid)).isNull()
+            assertThat(harness.outbox.row(cid)).isNull()
+        }
+    }
+
+    @Test
+    fun `a Kernel piece cut on its way says so on its bubble, and tapping it sends it again`() = runHarnessTest { harness ->
+        val coordinator = coordinator(harness)
+        val cid = coordinator.sendOptimistic("c1", "salut", "fr", sender)
+        harness.outbox.markExhausted(cid, MediaOnlineOnly.REASON)
+        coordinator.markSendFailed(cid, MediaOnlineOnly.REASON)
+
+        assertThat(harness.database.messageDao().find(cid)!!.lastError).isEqualTo(MediaOnlineOnly.REASON)
+        coordinator.retrySend(cid)
+
+        val row = harness.database.messageDao().find(cid)!!
+        assertThat(row.sendState).isEqualTo(LocalSendState.SENDING.name)
+        assertThat(harness.outbox.deliverable("message:c1").map { it.cmid }).containsExactly(cid)
+
+        coordinator.markSendFailed(cid, "Refused: HTTP 403")
+        assertThat(harness.database.messageDao().find(cid)!!.lastError).isNull()
+    }
+
+    @Test
+    fun `a Kernel piece the server never took says so on its bubble, and tapping it sends it again (#26580)`() = runHarnessTest { harness ->
+        val coordinator = coordinator(harness)
+        val cid = coordinator.sendOptimistic("c1", "salut", "fr", sender)
+        harness.outbox.markExhausted(cid, MediaServerUnavailable.REASON)
+        coordinator.markSendFailed(cid, MediaServerUnavailable.REASON)
+
+        assertThat(harness.database.messageDao().find(cid)!!.lastError).isEqualTo(MediaServerUnavailable.REASON)
+        coordinator.retrySend(cid)
+
+        assertThat(harness.cachedSendState(cid)).isEqualTo(LocalSendState.SENDING.name)
+        assertThat(harness.outbox.deliverable("message:c1").map { it.cmid }).containsExactly(cid)
     }
 
     @Test

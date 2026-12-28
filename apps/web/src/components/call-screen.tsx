@@ -22,14 +22,14 @@ import { PREVIEW_EXPOSURE_KEY, previewExposure } from '@/lib/calls/call-preview-
 import type { EffectsCategory } from '@/lib/calls/call-effects-mode-rule';
 import { once, preloadedView } from '@/lib/calls/preloaded-view';
 import { callControlSet, cameraSwitchOf, isVideoScene, tapStowsChrome, type CameraSwitch } from '@/lib/calls/call-controls';
-import { controlsDisposition, participantCountOf, pillRows, railRows, railsBySide, unfoldsPill } from '@/lib/calls/call-controls-disposition';
+import { captionsBaseRow, controlsDisposition, participantCountOf, pillRows, railRows, railsBySide, unfoldsPill } from '@/lib/calls/call-controls-disposition';
 import { JOURNAL_COLUMN_PLACE, useEscapeFolds, useJournalDock } from '@/lib/calls/call-journal-dock';
 import { browserPipSupport, requestCallPip, shouldOfferPip } from '@/lib/calls/call-pip';
 import { callPillText, PILL_TEXT_WIDTH_CLASS, pillCompactsAudioStage, pillStaysWhenChromeStowed, type CallPillText } from '@/lib/calls/call-pill-text';
 import { CALL_ACTIONS_ID, CALL_PANEL_ID, IDLE, layerChrome, layerExpanded, layerOffered, nextLayer, panelInThePill, type CallLayerEvent, type CallPanelKind, type CallScreenLayer, type LayerOffer } from '@/lib/calls/call-screen-layer';
 import { selfZoomPlace, zoomControlIn } from '@/lib/calls/call-self-controls';
 import { selfTileCornerFor, selfTileFootprint, selfTileScaleFor, selfTileStore } from '@/lib/calls/call-self-tile';
-import { SELF_SPEAKER_COLOR, speakerColor } from '@/lib/calls/call-speaker-color';
+import { speakerColor } from '@/lib/calls/call-speaker-color';
 import { autoSharer, resolveSpotlight, type FullScreenLevel } from '@/lib/calls/call-spotlight';
 import type { CallCaption } from '@/lib/calls/call-captions';
 import { formatCallClock, type ActiveCall, type CallPhase } from '@/lib/calls/call-store';
@@ -129,8 +129,6 @@ const CallEndedControls = endedControls.View;
 /** Tout ce que l'écran charge à part pour un PREMIER rendu selon l'appel — la sonnerie, la grille d'un groupe, l'écran reçu, ma vignette du duo, la capture déjà en cours, la fin. */
 export const loadColdCallViews = (): Promise<unknown> => Promise.all([incomingAnswer.load(), callGridView.load(), screenZoomSurfaceView.load(), duoCornerView.load(), serviceBanners.load(), peerAlerts.load(), stateIconRow.load(), endedControls.load()]);
 
-/** La couleur STABLE d'une personne, remise aux vues chargées à part — `null` : moi sans identifiant, le liseré neutre. */
-const personColor = (userId: string | null): string => (userId === null ? SELF_SPEAKER_COLOR : speakerColor(userId));
 
 const loadCaptions = once(() => import('./call-captions-panel'));
 const CallCaptionsSlot = lazy(() => loadCaptions().then((module) => ({ default: module.CallCaptionsSlot })));
@@ -202,7 +200,22 @@ const CallMontageMode = lazy(loadMontageMode);
 const loadFrameStudio = () => loadRelay().then((relay) => relay.loadFrameStudio());
 const loadPanels = once(() => import('./call-control-panels'));
 const CallReactionPalette = lazy(() => loadPanels().then((module) => ({ default: module.CallReactionPalette })));
-const CallRecordChoice = lazy(() => loadPanels().then((module) => ({ default: module.CallRecordChoice })));
+/* Le choix « Enregistrer » lit `callRecording.sealed` quand l'enregistrement est scellé : son catalogue vient avec lui, chargé par le relais comme pour la couche d'enregistrement (`call-stage-layer.tsx`), et l'écran le remet au panneau — le chunk des panneaux n'importe pas le catalogue. */
+const loadRecordChoice = once(() =>
+  Promise.all([
+    loadPanels(),
+    loadRelay().then((relay) => relay.loadRecordingCatalog()).then(async (catalog) => {
+      await catalog.loadCallRecordingCatalog(currentInterfaceLanguage());
+      return catalog;
+    }),
+  ]).then(([module, catalog]) => {
+    const SealedChoice = (props: Omit<Parameters<typeof module.CallRecordChoice>[0], 'sealed'>) => (
+      <module.CallRecordChoice {...props} sealed={(language) => catalog.translateCallRecording(language, 'callRecording.sealed')} />
+    );
+    return { default: SealedChoice };
+  }),
+);
+const CallRecordChoice = lazy(loadRecordChoice);
 const loadPeople = once(() => loadRelay().then((relay) => relay.loadPeopleSheet()));
 const CallPeopleSheet = lazy(() => loadPeople().then((module) => ({ default: module.CallPeopleSheet })));
 const loadJournal = once(() => import('./call-journal-panel'));
@@ -637,7 +650,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
     column: (capsule) =>
       capsule === null ? null : (
         <div className="absolute left-3 top-1/2 z-10 -translate-y-1/2" data-call-stow="" aria-hidden={hidden ? true : undefined} data-call-self-column="">
-          <div className={`transition-[translate] duration-300 motion-reduce:transition-none ${railsShown ? 'translate-x-[4.5rem] rtl:-translate-x-[4.5rem]' : ''}`}>{capsule}</div>
+          <div className={`transition-[translate] duration-300 motion-reduce:transition-none ${railsShown ? 'translate-x-[5.75rem] rtl:-translate-x-[5.75rem]' : ''}`}>{capsule}</div>
         </div>
       ),
     local,
@@ -659,7 +672,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
     />
   );
 
-  const incomingControls = <CallIncomingAnswer call={call} language={language} onAccept={callActions.accept} onDecline={callActions.decline} onDeclineMessage={() => setDeclineOpen(true)} colorOf={personColor} />;
+  const incomingControls = <CallIncomingAnswer call={call} language={language} onAccept={callActions.accept} onDecline={callActions.decline} onDeclineMessage={() => setDeclineOpen(true)} />;
 
   const endedView = (
     <OptionalChunk>
@@ -823,6 +836,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
                     language={language}
                     rows={pillRows(disposition, set, shown)}
                     expanded={expanded}
+                    captioned={captionsBaseRow(shown)}
                     grown={grown}
                     onToggle={() => send({ type: 'toggle-menu' })}
                     prominent={sharedScreenShown}

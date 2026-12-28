@@ -8,7 +8,7 @@ import {
   ephemeralExpiresAt,
 } from '../posts/ephemeralPosts';
 import { NOT_DELETED } from '../posts/softDelete';
-import { PostFeedService } from '../PostFeedService';
+import { storyTrayWindow } from '../posts/storyTrayWindow';
 
 /**
  * Trois défauts d'une même famille, tous dans la passe de balayage : elle ne
@@ -244,10 +244,15 @@ describe("ExpiredStoriesCleanupService — D4 : le soft-delete attend la fin de 
     expect(elapsed).toBeLessThan(EPHEMERAL_AUTHOR_ARCHIVE_MS + 1000);
   });
 
-  it('test_authorArchiveWindow_isTheSameConstantTheFeedReads', () => {
+  it('test_authorArchiveWindow_isTheSameConstantTheFeedReads', async () => {
     // Deux copies dériveraient : le jour où la fenêtre du feed s'allonge, la
     // passe la devancerait de nouveau, en silence.
-    expect(PostFeedService.AUTHOR_ARCHIVE_WINDOW_MS).toBe(EPHEMERAL_AUTHOR_ARCHIVE_MS);
+    const now = new Date('2026-08-10T00:00:00.000Z');
+    const { served } = await storyTrayWindow({ prisma: buildPrisma() as never, userId: 'author-1', now });
+
+    expect(served.OR).toContainEqual({
+      AND: expect.arrayContaining([{ authorId: 'author-1' }, { expiresAt: { gt: new Date(now.getTime() - EPHEMERAL_AUTHOR_ARCHIVE_MS) } }]),
+    });
   });
 });
 

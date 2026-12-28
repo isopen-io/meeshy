@@ -379,7 +379,6 @@ final class SettingsKitPassTests: XCTestCase {
         XCTAssertTrue(view.contains(".meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl)"))
         XCTAssertTrue(view.contains(".accessibilityElement(children: .combine)"))
         XCTAssertTrue(view.contains("MeeshyMotion.animation(named: .celebrate, reduce: false)"))
-        XCTAssertTrue(view.contains("meeshyWithMotion(.rise, reduceMotion: reduceMotion)"))
         for gone in [".ultraThinMaterial", ".easeInOut", "MeeshyAnimation."] { XCTAssertFalse(view.contains(gone), gone) }
     }
 
@@ -512,10 +511,9 @@ final class SettingsKitPassTests: XCTestCase {
     func test_voiceWizard_stepsTravel_andItsButtonsAreKitInTheHostAccent() throws {
         let view = try code(Self.views + "VoiceProfileWizardView.swift")
         XCTAssertTrue(view.contains(".meeshyMotion(.travel, value: viewModel.currentStep)"))
-        XCTAssertEqual(view.components(separatedBy: "kind: .accent, width: .fill, tint: accent").count - 1, 3)
-        XCTAssertTrue(view.contains(".disabled(viewModel.isLoading || !viewModel.hasChosenBirthDate)"))
+        XCTAssertEqual(view.components(separatedBy: "kind: .accent, width: .fill, tint: accent").count - 1, 2)
+        XCTAssertFalse(view.contains("DatePicker("), "l'âge n'est pas demandé (#26323)")
         XCTAssertFalse(view.contains(".easeInOut"))
-        XCTAssertFalse(view.contains(".opacity(viewModel.hasChosenBirthDate ? 1 : 0.5)"))
     }
 
     // MARK: - Boutique

@@ -232,11 +232,11 @@ describe('ConsentValidationService', () => {
         expect(status.canUseVoiceCloning).toBe(false);
       });
 
-      it('ferme le clonage sans date de naissance (fail-closed)', async () => {
+      it('ouvre le clonage sans date de naissance (#26323)', async () => {
         const prisma = makePrisma({ ...FULL_CLONING_CHAIN, birthDate: null });
         const status = await makeSut(prisma).getConsentStatus('u1');
 
-        expect(status.canUseVoiceCloning).toBe(false);
+        expect(status.canUseVoiceCloning).toBe(true);
       });
 
       it('ne touche à aucune autre capacité audio d’un mineur', async () => {

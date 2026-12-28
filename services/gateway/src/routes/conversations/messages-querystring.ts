@@ -52,6 +52,12 @@ export const messagesListQuerystringSchema = {
       description: `Maximum number of messages to return (max ${MESSAGES_LIST_PAGINATION.maxLimit}, default ${MESSAGES_LIST_PAGINATION.defaultLimit})`,
     },
     offset: { type: 'string', description: 'Number of messages to skip (default 0)' },
+    total: {
+      type: 'string',
+      enum: ['true', 'false'],
+      description:
+        '`false` (#26651): the page is not counted — `pagination.total` is absent, and `hasMore` is measured by reading one row further. Default: counted.',
+    },
     before: {
       type: 'string',
       pattern: OBJECT_ID_PATTERN,

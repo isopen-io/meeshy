@@ -6,7 +6,11 @@ import me.meeshy.sdk.conversation.LocalSendState
 import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.model.send.AttachmentRightRefusal
 import me.meeshy.sdk.media.MediaLoss
+import me.meeshy.sdk.media.MediaOnlineOnly
+import me.meeshy.sdk.media.MediaRefusal
+import me.meeshy.sdk.media.MediaServerUnavailable
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.translation.TranslationOffer
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.sdk.model.MessageSenderIdentity
 import me.meeshy.ui.component.bubble.BubbleContentBuilder
@@ -40,8 +44,8 @@ internal class BubbleMemoCache {
         val showSenderName: Boolean,
         val ownReactions: Set<String>,
         val recipientCount: Int,
-        val showOriginal: Boolean,
         val activeLanguageCode: String?,
+        val translationOffer: TranslationOffer?,
         val mediaBaseUrl: String,
         val showReadReceipts: Boolean,
         val offlineIfMaterial: Boolean,
@@ -60,8 +64,8 @@ internal class BubbleMemoCache {
         showSenderName: Boolean,
         ownReactions: Set<String>,
         recipientCount: Int,
-        showOriginal: Boolean,
         activeLanguageCode: String?,
+        translationOffer: TranslationOffer?,
         mediaBaseUrl: String,
         showReadReceipts: Boolean,
         isOffline: Boolean,
@@ -76,8 +80,8 @@ internal class BubbleMemoCache {
             showSenderName = showSenderName,
             ownReactions = ownReactions,
             recipientCount = recipientCount,
-            showOriginal = showOriginal,
             activeLanguageCode = activeLanguageCode,
+            translationOffer = translationOffer,
             mediaBaseUrl = mediaBaseUrl,
             showReadReceipts = showReadReceipts,
             offlineIfMaterial = if (offlineMatters) isOffline else false,
@@ -95,8 +99,8 @@ internal class BubbleMemoCache {
             isPending = isPending,
             isFailed = isFailed,
             ownReactions = ownReactions,
-            showOriginal = showOriginal,
             activeLanguageCode = activeLanguageCode,
+            translationOffer = translationOffer,
             mediaBaseUrl = mediaBaseUrl,
             recipientCount = recipientCount,
             showReadReceipts = showReadReceipts,
@@ -106,6 +110,10 @@ internal class BubbleMemoCache {
             isLocationRefused = isFailed && MediaLocationRefusal.isReason(local.lastError),
             isMediaLost = isFailed && MediaLoss.isReason(local.lastError),
             isAttachmentRightRefused = isFailed && AttachmentRightRefusal.isReason(local.lastError),
+            isOnlineOnly = isFailed && MediaOnlineOnly.isReason(local.lastError),
+            isServerUnavailable = isFailed && MediaServerUnavailable.isReason(local.lastError),
+            isMediaRefused = isFailed && local.lastError == MediaRefusal.REASON,
+            isMediaTooLarge = isFailed && local.lastError == MediaRefusal.TOO_LARGE,
             isEndToEndDeviceLimit = isFailed && EndToEndDeviceLimit.isReason(local.lastError),
         )
         entries = entries + (messageId to (signature to built))

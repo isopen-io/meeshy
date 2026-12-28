@@ -184,6 +184,10 @@ public struct MeeshyMessageAttachment: Identifiable, Codable, Sendable {
     /// #7070 — un blob `attachmentsJson` écrit plus tôt décode en `nil`,
     /// ce qui est juste : « pas d'effet connu », jamais « pas d'effet ».
     public var effectFlags: UInt32?
+    /// Le clair de cette pièce vient d'un contenu chiffré qui n'en dit pas la
+    /// protection (#26446) : elle se lit, mais ne sort pas. `nil` ailleurs. Posé
+    /// en mémoire par `protected(bySealed:served:)`, jamais lu du serveur.
+    public var sealedProtectionUnknown: Bool?
     public var width: Int?
     public var height: Int?
     /// D4 — responsive downscaled WebP variants for picking a lighter image.

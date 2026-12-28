@@ -379,6 +379,18 @@ describe('uploadMessageAttachment — la reprise d’une PIÈCE JOINTE de messag
     expect(decodeMetadata(recorded[0]!.headers['Upload-Metadata']!)).toEqual({ filename: 'scene.png', filetype: 'image/png' });
   });
 
+  test('porte la durée mesurée par le client : un webm enregistré ici n’en a pas dans son en-tête', async () => {
+    const recorded: Recorded[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      recorded.push({ method: init?.method ?? 'GET', url: String(input), headers: headersOf(init) });
+      if (init?.method === 'POST') return new Response(null, { status: 201, headers: { Location: '/api/v1/uploads/up-9' } });
+      return new Response(finalBody('att-9'), { status: 200, headers: { 'Upload-Offset': '4' } });
+    }) as typeof fetch;
+    const { uploadContext: _ignored, ...rest } = baseParams({ fetchImpl, checkpoints: null });
+    await uploadMessageAttachment({ ...rest, durationMs: 900_000 });
+    expect(decodeMetadata(recorded[0]!.headers['Upload-Metadata']!)).toEqual({ filename: 'scene.png', filetype: 'image/png', duration: '900000' });
+  });
+
   test('un invité (jeton de session) téléverse une pièce jointe — seul un média de PUBLICATION exige un compte', async () => {
     const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) =>
       init?.method === 'POST'

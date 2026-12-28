@@ -55,7 +55,6 @@ async function harness(
 
   const postService = {
     recordView: async (postId: string, userId: string) => creditPostView(fake.prisma as never, { postId, userId }),
-    getPostById: async () => null,
     recordMediaDownloads: async () => null,
     recordEngagementBatch: async () => 0,
   } as unknown as SocialEventsDeps['postService'];

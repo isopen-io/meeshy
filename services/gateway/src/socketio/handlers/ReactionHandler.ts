@@ -20,7 +20,8 @@ import type { RedisDeliveryQueue } from '../../services/RedisDeliveryQueue';
 import { enqueueOfflineReactionEvent, type ReactionEventType } from '../reactionOfflineQueue';
 import { reactionUpdateEventBestEffort } from '../reactionUpdateEventBestEffort';
 import { reactionAudienceTarget } from '../reactionAudience';
-import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control.js';
+import type { HistoryReader } from '../../services/historyFloor.js';
+import { messageOpenedByHistory } from '../../services/messaging/messageReadAccess.js';
 import { emitServerEvent } from '../serverEmit';
 import { emitConversationActivityUpdate } from '../emitConversationActivityUpdate';
 import { queuedVariantOf, type QueuedPayloadFor } from '../queuedEventContract';
@@ -490,27 +491,11 @@ export class ReactionHandler {
       return undefined;
     }
 
-    const msg = await this.prisma.message.findUnique({
-      where: { id: messageId },
-      select: { conversationId: true }
-    });
-    if (!msg) return undefined;
-
-    if (isAnonymous) {
-      const participantId = user?.participantId;
-      if (!participantId) return undefined;
-      const anonParticipant = await this.prisma.participant.findFirst({
-        where: { id: participantId, conversationId: msg.conversationId, ...PARTICIPATION_VIVANTE },
-        select: { id: true }
-      });
-      return anonParticipant ? { participantId, conversationId: msg.conversationId } : undefined;
-    }
-
-    const participant = await this.prisma.participant.findFirst({
-      where: { userId, conversationId: msg.conversationId, ...PARTICIPATION_VIVANTE },
-      select: { id: true }
-    });
-    return participant ? { participantId: participant.id, conversationId: msg.conversationId } : undefined;
+    const reader: HistoryReader | null = isAnonymous
+      ? user?.participantId ? { kind: 'anonymous', participantId: user.participantId } : null
+      : { kind: 'user', userId };
+    const opened = await messageOpenedByHistory(this.prisma, reader, messageId);
+    return opened ? { participantId: opened.participantId, conversationId: opened.conversationId } : undefined;
   }
 
   /**

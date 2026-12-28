@@ -98,25 +98,6 @@ extension PostService {
         return response.data
     }
 
-    public func requestTranslation(postId: String, targetLanguage: String) async throws {
-        let body = ["targetLanguage": targetLanguage]
-        let bodyData = try JSONSerialization.data(withJSONObject: body)
-        let _: APIResponse<DiscardedResponseBody> = try await api.request(
-            PostsEndpoint.byPostIdTranslate(postId: postId),
-            method: "POST",
-            body: bodyData
-        )
-    }
-
-    public func requestMediaCaptionTranslation(mediaId: String, targetLanguage: String) async throws {
-        let bodyData = try JSONSerialization.data(withJSONObject: ["targetLanguage": targetLanguage])
-        let _: APIResponse<MediaCaptionTranslationRequestAck> = try await api.request(
-            PostsEndpoint.mediaByMediaIdCaptionTranslate(mediaId: mediaId),
-            method: "POST",
-            body: bodyData
-        )
-    }
-
     public func createStory(content: String?, storyEffects: StoryEffects?, visibility: String = "PUBLIC", visibilityUserIds: [String]? = nil, originalLanguage: String? = nil, mediaIds: [String]? = nil, repostOfId: String? = nil) async throws -> APIPost {
         try await createStory(content: content, storyEffects: storyEffects, visibility: visibility,
                               visibilityUserIds: visibilityUserIds, originalLanguage: originalLanguage,
@@ -175,12 +156,22 @@ extension PostService {
 
     /// Le terminal du canevas porteur de la VILLE d'origine (spec « ville des publications » § 1).
     public func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?, originPosition: PostOriginPosition?) async throws -> APIPost {
+        try await createCanvasPost(type: type, content: content, storyEffects: storyEffects, visibility: visibility,
+                                   visibilityUserIds: visibilityUserIds, originalLanguage: originalLanguage,
+                                   mediaIds: mediaIds, repostOfId: repostOfId, mentions: mentions,
+                                   allowSoundExtraction: allowSoundExtraction, mediaAlt: mediaAlt,
+                                   mediaCaption: mediaCaption, alsoAsReel: alsoAsReel,
+                                   clientMutationId: clientMutationId, originPosition: originPosition, allowKeeping: nil)
+    }
+
+    /// Le terminal du canevas, porteur aussi de la permission de garder le RENDU (#22821).
+    public func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?, originPosition: PostOriginPosition?, allowKeeping: Bool?) async throws -> APIPost {
         // Strip composer-local `file://` paths from mediaObjects before the
         // payload hits the wire — they only resolve in the author's sandbox
         // and break the canvas for every reader (cf. StoryEffects+Sanitization
         // and StoryMediaLayer.swift:132-134).
         let sanitizedEffects = storyEffects?.sanitizedForServerPublish()
-        let body = CreateStoryRequest(type: type.rawValue, content: content, storyEffects: sanitizedEffects, visibility: visibility, visibilityUserIds: visibilityUserIds, originalLanguage: originalLanguage, mediaIds: mediaIds, repostOfId: repostOfId, mentions: mentions, allowSoundExtraction: allowSoundExtraction, mediaAlt: mediaAlt, mediaCaption: mediaCaption, alsoAsReel: alsoAsReel, originPosition: originPosition)
+        let body = CreateStoryRequest(type: type.rawValue, content: content, storyEffects: sanitizedEffects, visibility: visibility, visibilityUserIds: visibilityUserIds, originalLanguage: originalLanguage, mediaIds: mediaIds, repostOfId: repostOfId, mentions: mentions, allowSoundExtraction: allowSoundExtraction, mediaAlt: mediaAlt, mediaCaption: mediaCaption, alsoAsReel: alsoAsReel, originPosition: originPosition, allowKeeping: allowKeeping)
         guard let clientMutationId else {
             let response: APIResponse<APIPost> = try await api.post(PostsEndpoint.root, body: body)
             return response.data

@@ -42,9 +42,9 @@ const notice = {
 function recordingIo() {
   const emitted: { room: string; event: string; payload: Record<string, unknown> }[] = [];
   const io = {
-    to: (room: string) => ({
+    to: (rooms: string | string[]) => ({
       emit: (event: string, payload: Record<string, unknown>) => {
-        emitted.push({ room, event, payload });
+        emitted.push(...[rooms].flat().map((room) => ({ room, event, payload })));
         return true;
       },
     }),

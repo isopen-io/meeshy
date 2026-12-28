@@ -12,6 +12,12 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 
 const logger = enhancedLogger.child({ module: 'EmailService' });
 
+/** Au-delà, le fournisseur est tenu pour muet et `EmailService` passe au suivant. */
+export const EMAIL_PROVIDER_TIMEOUT_MS = 10_000;
+
+/** axios n'a aucune limite par défaut, et son `timeout` seul ne couvre pas l'ouverture de la connexion. */
+const bounded = () => ({ timeout: EMAIL_PROVIDER_TIMEOUT_MS, signal: AbortSignal.timeout(EMAIL_PROVIDER_TIMEOUT_MS) });
+
 export type EmailSender = { readonly name: string; readonly email: string };
 
 export type ProviderEmail = {
@@ -32,6 +38,7 @@ export async function sendViaBrevo(apiKey: string, sender: EmailSender, data: Pr
     htmlContent: data.html,
     textContent: data.text
   }, {
+    ...bounded(),
     headers: { 'accept': 'application/json', 'api-key': apiKey, 'content-type': 'application/json' }
   });
   logger.info(`[EmailService] [Brevo] ✅ API Response Status: ${response.status}`);
@@ -45,6 +52,7 @@ export async function sendViaSendGrid(apiKey: string, sender: EmailSender, data:
     subject: data.subject,
     content: [{ type: 'text/plain', value: data.text }, { type: 'text/html', value: data.html }]
   }, {
+    ...bounded(),
     headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' }
   });
   return { success: true, messageId: response.headers['x-message-id'] || undefined };
@@ -64,6 +72,7 @@ export async function sendViaMailgun(apiKey: string, sender: EmailSender, data: 
       html: data.html
     }),
     {
+      ...bounded(),
       headers: {
         'Authorization': `Basic ${Buffer.from(`api:${apiKey}`).toString('base64')}`,
         'Content-Type': 'application/x-www-form-urlencoded'

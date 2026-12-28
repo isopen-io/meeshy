@@ -152,7 +152,7 @@ export const UNQUEUED_FAMILY_VERDICT = {
   },
   'message:pending-delivered': {
     kind: 'cannot-be-queued',
-    emittedAt: 'socketio/MeeshySocketIOManager.ts',
+    emittedAt: 'socketio/offlineReplay.ts',
     because:
       "Elle EST l'annonce que le drain a livré. L'enfiler dans la file que le drain vide n'a pas de sens : son contenu est l'acte de remise, pas un état que le serveur garde.",
   },

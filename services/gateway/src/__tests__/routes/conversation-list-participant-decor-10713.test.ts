@@ -11,6 +11,7 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { relationReadsOf, rowsReadOf, servingRowRelations } from '../helpers/row-relations-double';
 
 const USER_ID = '507f1f77bcf86cd799439001';
 const CONV_ID = '507f1f77bcf86cd799439101';
@@ -131,7 +132,7 @@ async function buildApp(prisma: PrismaClient): Promise<FastifyInstance> {
     (request as unknown as Record<string, unknown>).authContext = MEMBER;
   };
   const { registerCoreRoutes } = await import('../../routes/conversations/core');
-  registerCoreRoutes(app, prisma, optionalAuth, optionalAuth);
+  registerCoreRoutes(app, servingRowRelations(prisma), optionalAuth, optionalAuth);
   await app.ready();
   return app;
 }
@@ -169,16 +170,18 @@ describe('#10713 — GET /conversations sert le contour des participants', () =>
 
   it('demande la colonne du contour au chargement', async () => {
     const { prisma } = await servedParticipants();
-    expect(JSON.stringify(prisma.conversation.findMany.mock.calls[0][0])).toContain('"equippedAvatarRing":true');
+    expect(JSON.stringify(rowsReadOf(prisma, 'participant'))).toContain('"equippedAvatarRing":true');
   });
 });
 
 /**
  * Les lectures de la route sur cette fixture, toutes tables confondues : le
  * contour vient de la jointure de l'aperçu, il n'en ajoute aucune — une
- * lecture de plus, conditionnelle ou non, fait tomber ce compte.
+ * lecture de plus, conditionnelle ou non, fait tomber ce compte. Six au double
+ * de la suite (dont les participations du lecteur, lues d'abord), quatre pour
+ * l'aperçu et les membres de l'unique ligne.
  */
-const LIST_QUERIES = 5;
+const LIST_QUERIES = 10;
 
 describe('#10945 — GET /conversations sert le contour du dernier expéditeur', () => {
   beforeEach(() => {
@@ -221,13 +224,13 @@ describe('#10945 — GET /conversations sert le contour du dernier expéditeur',
 
   it('le contour vient de la requête de liste : aucune lecture de plus', async () => {
     const calls = (prisma: Record<string, Record<string, { mock: { calls: unknown[] } }>>) =>
-      Object.values(prisma).flatMap((model) => Object.values(model)).reduce((total, fn) => total + fn.mock.calls.length, 0);
+      Object.values(prisma).flatMap((model) => Object.values(model)).reduce((total, fn) => total + fn.mock.calls.length, relationReadsOf(prisma).length);
     const bare = await served(null);
     const { prisma } = await served('contours-essentiels/perle');
     expect(calls(prisma)).toBe(calls(bare.prisma));
     expect(prisma.conversation.findMany).toHaveBeenCalledTimes(2);
     expect(calls(prisma)).toBe(LIST_QUERIES);
-    const query = prisma.conversation.findMany.mock.calls[0][0] as { select: { messages: { select: { sender: { select: { user: { select: Record<string, unknown> } } } } } } };
-    expect(query.select.messages.select.sender.select.user.select).toMatchObject({ equippedAvatarRing: true });
+    const preview = rowsReadOf(prisma, 'message') as { select: { sender: { select: { user: { select: Record<string, unknown> } } } } };
+    expect(preview.select.sender.select.user.select).toMatchObject({ equippedAvatarRing: true });
   });
 });

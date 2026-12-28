@@ -125,10 +125,11 @@ describe('updateEngagementScore — un champ null ne fait plus perdre le point',
     await service.recordActivity('u-3', 'comment.text');
     await service.recordActivity('u-3', 'tool.sticker');
 
+    // Trois familles l'une après l'autre : l'élan vaut 1, puis 2, puis 3, ce que l'écran « Progression » annonce (#26482).
     expect(state.engagementScore).toBe(
       poidsParDefaut('content.audio_message') +
-        poidsParDefaut('comment.text') +
-        poidsParDefaut('tool.sticker'),
+        poidsParDefaut('comment.text') * 2 +
+        poidsParDefaut('tool.sticker') * 3,
     );
   });
 

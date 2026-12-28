@@ -1,6 +1,5 @@
 import '@/styles/call-button-press.css';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useStore } from 'zustand/react';
 
 import { StreamVideo } from '@/components/call-media-elements';
 import { RoundButton } from '@/components/call-round-button';
@@ -8,8 +7,7 @@ import { CallTileNameplate } from '@/components/call-tile-nameplate';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
-import { sessionStore } from '@/lib/api/session';
-import type { ActiveCall } from '@/lib/calls/call-store';
+import { incomingChoiceOf, type ActiveCall } from '@/lib/calls/call-store';
 import type { AcceptOptions } from '@/lib/calls/engine';
 import { browserSelfPreview, callerFirstName, hasLiveVideo, incomingAcceptOptions, incomingConsentKey, startSelfPreview, type IncomingChoice, type SelfPreviewDeps } from '@/lib/calls/incoming-self-preview';
 import { translateCallControls } from '@/lib/i18n-call-controls-catalog';
@@ -40,8 +38,6 @@ type Props = {
   readonly onAccept: (options: AcceptOptions) => void;
   readonly onDecline: () => void;
   readonly onDeclineMessage: () => void;
-  /** La couleur STABLE d'une personne, remise par l'écran (#17650 : ce chunk n'importe rien de `call_overlay`) — `null` : moi sans identifiant, le liseré neutre. */
-  readonly colorOf: (userId: string | null) => string;
   readonly selfPreview?: SelfPreviewDeps<MediaStream>;
 };
 
@@ -66,11 +62,9 @@ function useSelfPreview(active: boolean, deps: SelfPreviewDeps<MediaStream>): Se
 }
 
 /** P17.4 : ma vignette porte la plaque de verre « Vous » des vignettes de l'appel (`CallTileNameplate`, le chunk que partagent la grille et le duo), au mot de la vignette du duo. */
-function SelfTile({ stream, label, colorOf }: { readonly stream: MediaStream; readonly label: string; readonly colorOf: Props['colorOf'] }) {
-  const me = useStore(sessionStore, (state) => (state.session.status === 'authenticated' ? state.session.user : null));
-  const color = colorOf(me?.id ?? null);
+function SelfTile({ stream, label }: { readonly stream: MediaStream; readonly label: string }) {
   return (
-    <div aria-hidden="true" className="relative size-full overflow-hidden rounded-card border-2 shadow-lg" style={{ background: 'var(--color-scrim-soft)', borderColor: color }} data-call-incoming-self="">
+    <div aria-hidden="true" className="call-frame-edge relative size-full overflow-hidden rounded-card" style={{ background: 'var(--color-scrim-soft)' }} data-call-incoming-self="">
       <StreamVideo stream={stream} mirrored className="size-full" self />
       <CallTileNameplate name={label} />
     </div>
@@ -124,9 +118,16 @@ function ConsentBar({ name, choice, filming, language, onMic, onCamera }: { read
   );
 }
 
-export function CallIncomingAnswer({ call, language, onAccept, onDecline, onDeclineMessage, colorOf, selfPreview = browserSelfPreview }: Props) {
+export function CallIncomingAnswer({ call, language, onAccept, onDecline, onDeclineMessage, selfPreview = browserSelfPreview }: Props) {
   const video = call.media === 'video';
-  const [choice, setChoice] = useState<IncomingChoice>({ micOn: !call.micMuted, cameraOn: video });
+  const fromBanner = useRef(incomingChoiceOf(call));
+  const [choice, setChoice] = useState<IncomingChoice>(() => fromBanner.current ?? { micOn: !call.micMuted, cameraOn: video });
+  const answers = useRef<HTMLDivElement>(null);
+  /* Ouvert depuis l'aperçu de la bannière (#26272), l'écran la remplace : le focus qu'elle tenait ne retombe pas sur la page sous l'appel. */
+  useEffect(() => {
+    const active = document.activeElement;
+    if (fromBanner.current !== null && (active === null || active === document.body)) answers.current?.focus({ preventScroll: true });
+  }, []);
   const [answered, setAnswered] = useState(false);
   const preview = useSelfPreview(video && choice.cameraOn && !answered && call.localStream === null, selfPreview);
   const mine = call.localStream ?? preview.stream;
@@ -140,10 +141,10 @@ export function CallIncomingAnswer({ call, language, onAccept, onDecline, onDecl
     onAccept(incomingAcceptOptions(next));
   };
   return (
-    <div className="relative flex flex-col gap-6">
+    <div ref={answers} tabIndex={-1} className="relative flex flex-col gap-6 outline-none" data-call-incoming-answers="">
       {/* Hors du flux, au-dessus des réponses : la vignette qui arrive ne déplace rien, et elle arrive comme elle repart, en fondu (P17.5). */}
       <HeldSwap value={tile} shape="fade" className="pointer-events-none absolute bottom-full end-3 z-10 mb-6 h-32 w-[5.75rem]" data-call-incoming-self-slot="">
-        {(held) => <SelfTile stream={held} label={translate(language, 'call.you')} colorOf={colorOf} />}
+        {(held) => <SelfTile stream={held} label={translate(language, 'call.you')} />}
       </HeldSwap>
       <div className="flex justify-center">
         <RoundButton label={translate(language, 'callDecline.title')} caption={translate(language, 'callDecline.open')} size={48} glyph={screenGlyph('chatCircleText', 22)} onPress={onDeclineMessage} popup control="decline-message" />

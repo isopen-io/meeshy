@@ -34,6 +34,7 @@ import { setCategoryExpanded, useConversationCategories } from '@/lib/api/conver
 import { refreshListAction, rowAction, useConversations } from '@/lib/api/query';
 import { requestDeparture } from '@/lib/conversation-departure';
 import type { Conversation } from '@/lib/api/types';
+import { translationDisplayOf } from '@/lib/api/preferences';
 import { sessionStore } from '@/lib/api/session';
 import { useTypistNames } from '@/lib/api/use-typists';
 import { useAuthorMoods } from '@/lib/view/use-author-moods';
@@ -65,7 +66,7 @@ import { createDayPillRevealSubscriber } from '@/lib/view/day-pill-reveal';
 import { useLensMetaReveal } from '@/lib/view/lens-meta-reveal';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useDisplayPrism } from '@/lib/view/use-display-languages';
 import { useMinute } from '@/lib/view/use-minute';
 import { rowMenuText } from '@/lib/i18n-row-menu-catalog';
 import { translate } from '@/lib/i18n-catalog';
@@ -238,7 +239,7 @@ export default function ConversationsScreen() {
   const pull = usePullToRefresh({ root: frame, onRefresh: pullTheList, threshold: PULL_THRESHOLD });
   const session = useStore(sessionStore, (s) => s.session);
   const viewer = useMemo(() => resolveViewer({ source: apiDeps.source, session }), [session]);
-  const { languages: readerLanguages } = useReaderLanguages();
+  const displayPrismOf = useDisplayPrism();
   const overrides = useStore(conversationStore, (s) => s.overrides);
   /* LA CONVERSATION EFFECTIVE (#10593) — le favori, la catégorie et le nom
      personnel corrigés à l'instant du geste : filtres, sections, rangées et
@@ -475,7 +476,7 @@ export default function ConversationsScreen() {
       key={c.id}
       conversation={c}
       place={place}
-      languages={readerLanguages}
+      languages={displayPrismOf(translationDisplayOf(c))}
       viewerId={viewer.id ?? ''}
       flags={effectiveFlagsOf(c, overrides)}
       unreadCount={effectiveUnreadOf(c, overrides)}

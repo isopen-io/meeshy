@@ -513,18 +513,17 @@ final class StoryViewModelTests: StoryViewModelTestCase {
         sut.storyGroups = [makeStoryGroup(userId: "u-\(unique)", stories: [item])]
 
         sut.markViewed(storyId: storyId)
-        try? await Task.sleep(nanoseconds: 300_000_000)
 
-        await CacheCoordinator.shared.stories.flushDirtyKeys()
-        let result = await CacheCoordinator.shared.stories.load(for: StoryViewModel.storiesCacheKey)
-
-        let groups: [StoryGroup]
-        switch result {
-        case .fresh(let g, _), .stale(let g, _): groups = g
-        case .expired, .empty:
-            return XCTFail("The mutated tray must be readable back from the stories store")
+        var story: StoryItem?
+        for _ in 0..<40 where story?.isViewed != true {
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            await CacheCoordinator.shared.stories.flushDirtyKeys()
+            switch await CacheCoordinator.shared.stories.load(for: StoryViewModel.storiesCacheKey) {
+            case .fresh(let groups, _), .stale(let groups, _):
+                story = groups.first { $0.id == "u-\(unique)" }?.stories.first { $0.id == storyId }
+            case .expired, .empty: story = nil
+            }
         }
-        let story = groups.first { $0.id == "u-\(unique)" }?.stories.first { $0.id == storyId }
         XCTAssertEqual(story?.isViewed, true,
                        "A local mutation must land in the store through the dirty mergeUpdate path")
     }

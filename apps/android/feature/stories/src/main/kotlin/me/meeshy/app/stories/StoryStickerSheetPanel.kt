@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -31,9 +33,8 @@ import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.launch
 import me.meeshy.feature.stories.R
+import me.meeshy.sdk.integrations.KlipyProviding
 import me.meeshy.sdk.model.sticker.MeeInstantCatalog
-import me.meeshy.sdk.model.sticker.MeeStickerCatalog
-import me.meeshy.sdk.model.sticker.StickerPackSummary
 import me.meeshy.sdk.model.sticker.StickerUsageEntry
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.session.SessionRepository
@@ -42,13 +43,12 @@ import me.meeshy.sdk.sticker.StickerPackStore
 import me.meeshy.sdk.sticker.StickerUsageStore
 import me.meeshy.sdk.sticker.SubjectLifting
 import me.meeshy.ui.component.game.MeeFigure
-import me.meeshy.ui.sticker.MeeStickerPackPage
 import me.meeshy.ui.sticker.StickerCapabilities
-import me.meeshy.ui.sticker.StickerCustomPage
+import me.meeshy.ui.sticker.StickerConstruction
 import me.meeshy.ui.sticker.StickerEmojiCategory
+import me.meeshy.ui.sticker.StickerGifShelf
 import me.meeshy.ui.sticker.StickerLibraryShelf
 import me.meeshy.ui.sticker.StickerLibraryThumb
-import me.meeshy.ui.sticker.StickerPackItemsPage
 import me.meeshy.ui.sticker.StickerPackShopPage
 import me.meeshy.ui.sticker.StickerPlacementDestination
 import me.meeshy.ui.sticker.StickerSheet
@@ -63,6 +63,7 @@ interface StoryStickerSheetEntryPoint {
     fun stickerLibraryStore(): StickerLibraryStore
     fun subjectLifting(): SubjectLifting
     fun meeshyConfig(): MeeshyConfig
+    fun klipy(): KlipyProviding
 }
 
 /** Ce que la feuille du compositeur et le « Faire un sticker » d'un média partagent : les magasins et les octets. */
@@ -81,8 +82,8 @@ internal fun rememberStoryStickerKit(): StoryStickerKit {
 }
 
 /**
- * La feuille de stickers du compositeur, avec TOUTES ses capacités (#13847) : Smileys et Recherche, Mee, Meo, Mee & Meo,
- * les packs installés, Personnalisés (Mes stickers, cadres à mots, heure, Instants) et la Boutique. Un choix passe par
+ * La feuille de stickers du compositeur, avec TOUTES ses capacités (#13847), une seule vue à plat (#23116) : Mee, Meo,
+ * Mee & Meo, les packs installés, Mes stickers, les Instants et leurs cadres, les Smileys et la Boutique. Un choix passe par
  * [StickerChoiceRoute] puis se pose sur la scène ; une capacité que l'appareil ne sert pas (détourage, presse-papiers
  * sans image) n'a pas de porte. Glue : rien ne se décide ici.
  */
@@ -108,15 +109,17 @@ internal fun StoryStickerSheetPanel(viewModel: StoryComposerViewModel, onDismiss
 }
 
 /**
- * TOUTES les capacités de la feuille (#13847) : Smileys et Recherche, Mee, Meo, Mee & Meo, les packs installés,
- * Personnalisés (Mes stickers, cadres à mots, heure, Instants de Mee — #14345) et la Boutique. La scène d'une story et le
+ * TOUTES les capacités de la feuille (#13847) : Mee, Meo, Mee & Meo, les packs installés, Mes stickers, les cadres à mots
+ * et d'heure, les Instants de Mee (#14345), les Smileys et la Boutique. La scène d'une story et le
  * composeur des conversations (#14334) montrent la même feuille, Instants compris (#22970, iOS `meeInstantsProvided` sur
- * les deux) ; seule la destination diffère.
+ * les deux) ; seule la destination diffère, et [gif], que seule une
+ * conversation sait envoyer (#22993).
  */
 @Composable
 internal fun rememberStoryStickerCapabilities(
     kit: StoryStickerKit,
     imageModel: (String) -> Any?,
+    gif: StickerGifShelf? = null,
 ): StickerCapabilities {
     val packStore = kit.entryPoint.stickerPackStore()
     val library = kit.entryPoint.stickerLibraryStore()
@@ -127,8 +130,12 @@ internal fun rememberStoryStickerCapabilities(
     val liftServed by produceState(false, kit) { value = kit.images.isLiftServed() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var packsAsked by remember(packStore) { mutableStateOf(false) }
     LaunchedEffect(packStore) {
-        launch { packStore.refresh() }
+        launch {
+            packStore.refresh()
+            packsAsked = true
+        }
         launch { packStore.loadCatalogue() }
     }
     val lift = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
@@ -150,26 +157,19 @@ internal fun rememberStoryStickerCapabilities(
         emojiCategories = StickerCategory.values().map { StickerEmojiCategory(it.name, it.label(), StickerCatalog.inCategory(it)) },
         emojiSearch = { query -> StickerCatalog.search(query) },
         installedPacks = packs,
+        isReadingPacks = packs == null && !packsAsked,
         hasMee = true,
-        packContent = { slug -> StickerPackContent(slug, packs, imageModel) },
-        custom = { StickerCustomPage(library = shelf, openedAt = openedAt, instants = true) },
+        packImage = imageModel,
+        posesPacks = true,
+        construction = StickerConstruction(library = shelf, openedAt = openedAt, instants = true),
         shop = {
             StickerPackShopPage(catalogue, packState, onToggle = { slug ->
                 scope.launch { packStore.setInstalled(slug, !packStore.state.value.isInstalled(slug)) }
             }, imageModel = imageModel)
         },
         entryContent = { entry, modifier -> StickerEntryArt(entry, library, modifier) },
+        gif = gif,
     )
-}
-
-@Composable
-private fun StickerPackContent(slug: String, packs: List<StickerPackSummary>?, imageModel: (String) -> Any?) {
-    val cast = MeeStickerCatalog.cast(slug)
-    if (cast != null) {
-        MeeStickerPackPage(cast)
-        return
-    }
-    packs?.firstOrNull { it.slug == slug }?.let { StickerPackItemsPage(it, imageModel) }
 }
 
 /** Le dessin d'une entrée non-emoji des Favoris et des Récents : un film de Mee, un gabarit, une vignette de Mes stickers. */

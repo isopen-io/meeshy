@@ -427,8 +427,9 @@ struct PlayerBannerSlot: View {
             let hidden = prefs.prefs.hidden
             store.setSuspended(hidden)
             guard isHosted, !hidden else { return }
+            // Ce que la lecture rend passe par `target`, que la vue VIVANTE relit. Cette tâche garde la vue de son départ :
+            // y présenter après coup reposait la bannière sur le fil ouvert entre-temps, sans rien pour l'en retirer (#26270).
             await store.activate()
-            present(target)
         }
         .onAppear { present(target) }
     }

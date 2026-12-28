@@ -9,6 +9,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { describe, it, expect, jest } from '@jest/globals';
 import { EXTERNAL_CONVERSATIONS_CAPABILITY } from '@meeshy/shared/types/external-conversation';
+import { servingRowRelations } from '../../../helpers/row-relations-double';
 
 jest.mock('../../../../utils/logger-enhanced.js', () => ({
   enhancedLogger: { child: () => ({ error: jest.fn(), info: jest.fn() }) },
@@ -28,6 +29,7 @@ const satisfies = (value: unknown, filter: unknown): boolean => {
   if (filter === null || typeof filter !== 'object') return value === filter;
   return Object.entries(filter as Record<string, unknown>).every(([operator, operand]) => {
     if (operator === 'isSet') return (value !== undefined) === operand;
+    if (operator === 'in') return (operand as unknown[]).includes(value);
     if (operator === 'notIn') return !(operand as unknown[]).includes(value);
     if (operator === 'not') return value !== operand;
     if (operator === 'contains' || operator === 'mode') return true;
@@ -69,7 +71,7 @@ async function buildApp(): Promise<FastifyInstance> {
   const requiredAuth = async (req: { authContext?: unknown }) => {
     req.authContext = { type: 'registered', isAuthenticated: true, userId: USER_ID, registeredUser: { id: USER_ID } };
   };
-  registerSearchRoutes(app, makePrisma() as never, requiredAuth);
+  registerSearchRoutes(app, servingRowRelations(makePrisma()) as never, requiredAuth);
   await app.ready();
   return app;
 }

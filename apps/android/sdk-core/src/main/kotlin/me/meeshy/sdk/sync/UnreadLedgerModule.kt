@@ -20,13 +20,14 @@ import kotlinx.coroutines.launch
 import me.meeshy.core.common.IoDispatcher
 import me.meeshy.sdk.conversation.ConversationReadLedgerStore
 import me.meeshy.sdk.model.ConversationReadEvent
+import me.meeshy.sdk.model.socket.DeliveryReceiptLaw
 import me.meeshy.sdk.network.NetworkMonitor
-import me.meeshy.sdk.net.api.ConversationApi
 import me.meeshy.sdk.notification.ActiveConversationStore
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
 import me.meeshy.sdk.socket.RealtimeBinding
+import me.meeshy.sdk.socket.SocketManager
 import timber.log.Timber
 
 @Module
@@ -47,7 +48,7 @@ internal object ReceiptCoalescerModule {
     @Provides
     @Singleton
     fun receiptCoalescer(
-        api: ConversationApi,
+        receipts: DeliveryReceiptSender,
         network: NetworkMonitor,
         quota: ReceiptQuota,
         @IoDispatcher io: CoroutineDispatcher,
@@ -56,18 +57,19 @@ internal object ReceiptCoalescerModule {
         quota = quota,
         isOnline = { network.isOnline.value },
         nowMillis = System::currentTimeMillis,
-        send = { conversationId -> api.markReceived(conversationId) },
+        send = { conversationId -> receipts.acknowledge(conversationId) },
     )
 }
 
 /**
  * Branche le registre sur le temps réel : le compteur servi (`conversation:unread-updated`) passe par la précédence
- * et se persiste, la conversation à l'écran ouvre/ferme sa fenêtre (elle se lit à zéro), et chaque message d'un AUTRE
- * arme l'accusé de réception coalescé.
+ * et se persiste, la conversation à l'écran ouvre/ferme sa fenêtre (elle se lit à zéro), et un message dont l'appareil
+ * DOIT l'accusé ([DeliveryReceiptLaw]) arme l'accusé de réception coalescé.
  */
 @Singleton
 internal class UnreadLedgerBinding @Inject constructor(
     private val socket: MessageSocketManager,
+    private val connection: SocketManager,
     private val store: ConversationReadLedgerStore,
     private val active: ActiveConversationStore,
     private val coalescer: ReceiptCoalescer,
@@ -85,9 +87,8 @@ internal class UnreadLedgerBinding @Inject constructor(
             .safely().launchIn(live)
         socket.messageReceived
             .onEach { message ->
-                val me = session.currentUserId
-                val author = message.sender?.resolvedUserId ?: message.senderId
-                if (me != null && author != me) coalescer.onIncomingMessage(message.conversationId)
+                val owed = DeliveryReceiptLaw.isOwed(message, session.currentUserId, connection.serverCapabilities.value)
+                if (owed) coalescer.onIncomingMessage(message.conversationId)
             }
             .safely().launchIn(live)
         live.launch { followOpenConversation() }

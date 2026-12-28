@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_contacts_ask">Einen Kontakt aus deinem Adressbuch teilen</string>
+    <string name="composer_contacts_allow">Zugriff auf Kontakte erlauben</string>
+    <string name="composer_contacts_refused">Der Zugriff auf Kontakte wurde verweigert</string>
+    <string name="composer_contacts_empty">Keine Kontakte im Adressbuch</string>
+</resources>

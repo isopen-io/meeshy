@@ -13,7 +13,7 @@ import {
   type SocialEvent,
 } from '@/lib/api/social-events';
 import { createSocialEventsV2Recorder, type SocialEventsV2Recorder } from '@/lib/api/social-events-v2';
-import type { ImpressionVisibility, ListingContext, PrismContext, SocialEventV2Input, TargetKind } from '@/lib/api/social-events-v2-types';
+import type { ImpressionVisibility, ListingContext, PrismContext, SocialEventV2, SocialEventV2Input, TargetKind } from '@/lib/api/social-events-v2-types';
 import { publicWebOrigin } from '@/lib/links/public-origin';
 import { hasNavigatedInApp, useSearch } from '@/lib/router';
 import { safeLocalStorage, type SafeStorage } from '@/lib/storage';
@@ -45,8 +45,7 @@ export { visibleTargets } from './viewability';
  * impression, une vue ou un temps de lecture. `record` est la seule porte :
  * un témoin l'observe, une surface l'appelle, jamais `fetch`.
  *
- * Sur fixtures (ni session ni passerelle) rien ne part — même garde que
- * `markStoryViewed`.
+ * Sur fixtures (ni session ni passerelle) rien ne part.
  */
 const VISITOR_KEY = 'meeshy.reading.visitor';
 
@@ -96,7 +95,8 @@ export function pendingReadingKey(identity: string | null): string | null {
   return identity !== null && identity.startsWith('u:') ? `${READING_PENDING_PREFIX}${identity}` : null;
 }
 
-type ParkedReading = { readonly page: string; readonly events: readonly SocialEvent[] };
+/** `catalogue` : les événements v2 qui attendaient avec le comptage (#26654) — absents d'une file gardée par une version antérieure. */
+type ParkedReading = { readonly page: string; readonly events: readonly SocialEvent[]; readonly catalogue: readonly SocialEventV2[] };
 
 function readParked(storage: SafeStorage, key: string): readonly ParkedReading[] {
   const raw = storage.getItem(key);
@@ -106,18 +106,24 @@ function readParked(storage: SafeStorage, key: string): readonly ParkedReading[]
     if (!Array.isArray(parsed)) return [];
     return parsed.flatMap((entry: unknown) => {
       if (typeof entry !== 'object' || entry === null) return [];
-      const { page, events } = entry as { page?: unknown; events?: unknown };
+      const { page, events, catalogue } = entry as { page?: unknown; events?: unknown; catalogue?: unknown };
       if (typeof page !== 'string' || !Array.isArray(events)) return [];
-      return [{ page, events: events.filter(isSocialEvent) }];
+      return [{ page, events: events.filter(isSocialEvent), catalogue: Array.isArray(catalogue) ? catalogue.filter(isCatalogueEvent) : [] }];
     });
   } catch {
     return [];
   }
 }
 
-export function savePendingReading(storage: SafeStorage, key: string, page: string, events: readonly SocialEvent[]): void {
+export function savePendingReading(
+  storage: SafeStorage,
+  key: string,
+  page: string,
+  events: readonly SocialEvent[],
+  catalogue: readonly SocialEventV2[] = [],
+): void {
   const others = readParked(storage, key).filter((entry) => entry.page !== page);
-  const next = events.length === 0 ? others : [...others, { page, events }];
+  const next = events.length === 0 && catalogue.length === 0 ? others : [...others, { page, events, ...(catalogue.length === 0 ? {} : { catalogue }) }];
   if (next.length === 0) {
     storage.removeItem(key);
     return;
@@ -135,11 +141,17 @@ function isSocialEvent(value: unknown): value is SocialEvent {
   return event.type === 'dwell' && typeof event.sessionId === 'string';
 }
 
-export function takePendingReading(storage: SafeStorage, key: string): readonly SocialEvent[] {
+/** Un événement v2 gardé porte toujours son identifiant : sans lui, son rejeu compterait deux fois. */
+const isCatalogueEvent = (value: unknown): value is SocialEventV2 =>
+  typeof value === 'object' && value !== null && typeof (value as { type?: unknown }).type === 'string' && typeof (value as { eventId?: unknown }).eventId === 'string';
+
+export function takeParkedReading(storage: SafeStorage, key: string): Pick<ParkedReading, 'events' | 'catalogue'> {
   const parked = readParked(storage, key);
   storage.removeItem(key);
-  return parked.flatMap((entry) => entry.events);
+  return { events: parked.flatMap((entry) => entry.events), catalogue: parked.flatMap((entry) => entry.catalogue) };
 }
+
+export const takePendingReading = (storage: SafeStorage, key: string): readonly SocialEvent[] => takeParkedReading(storage, key).events;
 
 const currentPendingKey = (): string | null => pendingReadingKey(sessionIdentityKey(sessionStore.getState().session));
 const THIS_PAGE = newEngagementSessionId();
@@ -147,8 +159,20 @@ const THIS_PAGE = newEngagementSessionId();
 let live: ReturnType<typeof createSocialEventsRecorder> | null = null;
 let liveV2: SocialEventsV2Recorder | null = null;
 
+type SentWatch = { readonly matches: (event: SocialEvent) => boolean; readonly run: () => void };
+
+const sentWatches = new Set<SentWatch>();
+
+function announceSent(events: readonly SocialEvent[]): void {
+  [...sentWatches].filter(({ matches }) => events.some(matches)).forEach((watch) => {
+    sentWatches.delete(watch);
+    watch.run();
+  });
+}
+
 function liveRecorder(): ReturnType<typeof createSocialEventsRecorder> {
   if (live !== null) return live;
+  const catalogue = liveRecorderV2();
   const recorder = createSocialEventsRecorder({
     transport: httpTransport,
     credential: currentCredential,
@@ -156,16 +180,22 @@ function liveRecorder(): ReturnType<typeof createSocialEventsRecorder> {
     schedule,
     stamp,
     context: liveSocialEventsContext,
+    companion: catalogue,
+    onSent: announceSent,
   });
   const key = currentPendingKey();
-  if (key !== null) recorder.restore(takePendingReading(safeLocalStorage(), key));
+  if (key !== null) {
+    const parked = takeParkedReading(safeLocalStorage(), key);
+    recorder.restore(parked.events);
+    catalogue.restore(parked.catalogue);
+  }
   if (typeof window !== 'undefined') window.addEventListener('online', () => void recorder.flush());
   watchPageLifecycle();
   live = recorder;
   return recorder;
 }
 
-/** La file v2 (#10500) — ses requêtes ne portent jamais un type de comptage. */
+/** La file v2 (#10500) — ses propres requêtes ne portent jamais un type de comptage ; c'est le comptage qui l'emporte (#26654). */
 function liveRecorderV2(): SocialEventsV2Recorder {
   if (liveV2 !== null) return liveV2;
   const recorder = createSocialEventsV2Recorder({
@@ -177,6 +207,7 @@ function liveRecorderV2(): SocialEventsV2Recorder {
     schedule,
     now: () => Date.now(),
     random: () => Math.random(),
+    countingFirst: async () => live?.flush(),
   });
   liveV2 = recorder;
   return recorder;
@@ -247,10 +278,15 @@ export const readingTelemetry = {
     if (live !== null) void live.flush();
     if (liveV2 !== null) void liveV2.flush({ keepalive: true });
   },
+  /** Les deux files d'un compte se gardent ; celle d'un visiteur, qu'aucune page suivante ne reprendra, part tout de suite. */
   persistOnExit(): void {
     const key = currentPendingKey();
-    if (live !== null && key !== null) savePendingReading(safeLocalStorage(), key, THIS_PAGE, live.snapshot());
-    if (liveV2 !== null) void liveV2.flush({ keepalive: true });
+    if (key === null) void liveV2?.flush({ keepalive: true });
+    else if (live !== null || liveV2 !== null) savePendingReading(safeLocalStorage(), key, THIS_PAGE, live?.snapshot() ?? [], liveV2?.snapshot() ?? []);
+  },
+  /** Prévient UNE fois, quand la passerelle a écrit un événement qui convient. */
+  afterSent(matches: (event: SocialEvent) => boolean, run: () => void): void {
+    sentWatches.add({ matches, run });
   },
   forgetPersisted(): void {
     const key = currentPendingKey();

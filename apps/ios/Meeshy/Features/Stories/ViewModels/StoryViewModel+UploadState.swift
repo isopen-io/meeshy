@@ -28,12 +28,7 @@ extension StoryViewModel {
         /// crédite ses vues. `nil` pour une publication nominale.
         var repostOfId: String?
         /// E5 — le VM détient-il la revendication de son item en queue ?
-        /// Posée au write-ahead, CONSERVÉE à l'échec dès qu'une slide est
-        /// commise (`releaseQueueClaimIfNothingCommitted`). Un retry ne doit
-        /// re-revendiquer que s'il l'a relâchée : sinon `markInFlight`
-        /// refuserait sa PROPRE revendication et la ligne resterait en
-        /// `.queued`, hors de portée du drain comme du geste « Réessayer ».
-        var ownsQueueClaim: Bool = false
+        var queueClaim = StoryQueueClaim()
         var phase: UploadPhase
 
         let authorId: String
@@ -91,8 +86,8 @@ extension StoryViewModel {
         /// publie exactement ce qu'elle publiait.
         var targetType: PostType = .story
         /// « Publier AUSSI en réel » (#9476) — le réel part avec la story, sur
-        /// ses propres médias copiés par le serveur. `false` = la story seule.
-        var alsoAsReel: Bool = false
+        /// ses propres médias copiés par le serveur. `allowKeeping` : garder son RENDU (#22821), `nil` = refus.
+        var alsoAsReel: Bool = false, allowKeeping: Bool?
         /// IDs of slide-Posts already created server-side. Tracked so that:
         /// (a) `retryUpload()` skips them (otherwise a partial-failure retry creates
         ///     duplicate slides — what was previously committed plus the same again),

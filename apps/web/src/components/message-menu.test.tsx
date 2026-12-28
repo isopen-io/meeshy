@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { useState } from 'react';
 
 import { message, minutesAgo } from '@/lib/api/fixtures-base';
-import { forwardMenuItems, MAX_PRIMARY_MENU_ACTIONS, messageMenuContextOf, messageMenuItems, translationChoices, type MessageMenuItem } from '@/lib/view/message-actions';
+import { forwardMenuItems, MAX_PRIMARY_MENU_ACTIONS, messageMenuContextOf, messageMenuItems, type MessageMenuItem } from '@/lib/view/message-actions';
 import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
 import { menuScope } from '@/test-support/menu-viewer';
@@ -98,12 +98,6 @@ function Harness({
   const items =
     givenItems ??
     messageMenuItems({ hasText: true, isProtected: protectedMessage, languageCount: 2, canForward: true, ...(THEIRS === undefined ? {} : { actions: THEIRS }) });
-  const choices = translationChoices({
-    message: { originalLanguage: 'fr', translations: [{ id: 't', messageId: 'm2', targetLanguage: 'en', translatedContent: 'Hello', translationModel: 'medium', createdAt: new Date() }] },
-    preferredLanguages: ['en'],
-    servedLanguage: 'en',
-  });
-
   return (
     <div>
       <div
@@ -125,14 +119,12 @@ function Harness({
         <MessageMenu
           target={target}
           items={items}
-          choices={choices}
           {...(forwardItems === undefined ? {} : { forwardItems })}
           subjectLabel={`Actions du message de Amina Diallo : ${text}`}
           onClose={() => setTarget(null)}
           onReact={(emoji) => events.onReact?.(emoji)}
           onExpandReactions={() => events.onExpandReactions?.()}
           onAction={(id) => events.onAction?.(id)}
-          onPickLanguage={(code) => events.onPickLanguage?.(code)}
         />
       ) : null}
     </div>
@@ -320,31 +312,15 @@ describe('MessageMenu — effets (T10)', () => {
     expect(document.querySelectorAll('[role="menu"]').length).toBe(0);
   });
 
-  test('Traduire ouvre le sous-menu ; choisir une langue ⇒ onPickLanguage, menu fermé', () => {
+  test('Traduire remet le geste à l’écran, qui ouvre la feuille : aucun choix de langue dans le menu', () => {
     const seen: string[] = [];
-    const el = mount({ events: { onPickLanguage: (code) => seen.push(code) } });
+    const el = mount({ events: { onAction: (id) => seen.push(id) } });
     act(() => {
       row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
-    const translateButton = Array.from(document.querySelectorAll('.message-menu-list [role="menuitem"]')).find(
-      (b) => b.textContent === 'Traduire',
-    ) as HTMLButtonElement;
-    act(() => {
-      translateButton.click();
-    });
-    // UN SEUL `role="menu"` dans le document — le panneau de langues est un
-    // GROUPE de `menuitemradio` (revue #5814 : un `menu` dans un `menu` est
-    // invalide en ARIA, et le critère de fin dit « UN menu `role=menu` »).
-    const submenu = document.querySelector('[role="group"][aria-label="Traduire"]');
-    expect(submenu).not.toBeNull();
-    expect(document.querySelectorAll('[role="menu"]').length).toBe(1);
-    const enChoice = submenu!.querySelector('[role="menuitemradio"][aria-checked="true"]') as HTMLButtonElement;
-    expect(enChoice).not.toBeNull();
-    act(() => {
-      enChoice.click();
-    });
-    expect(seen).toEqual(['en']);
-    expect(document.querySelectorAll('[role="menu"]').length).toBe(0);
+    act(() => document.querySelector<HTMLElement>('.message-menu-list [data-action="translate"]')?.click());
+    expect(seen).toEqual(['translate']);
+    expect(document.querySelector('[role="menuitemradio"]')).toBeNull();
   });
 
   test('Plus… ⇒ onAction("more"), Sélectionner ⇒ onAction("select")', () => {
@@ -412,20 +388,6 @@ describe('MessageMenu — les libellés viennent du catalogue (#7555)', () => {
     );
   });
 
-  test('interface EN ⇒ le sous-menu Traduire s’annonce en anglais lui aussi', () => {
-    document.documentElement.lang = 'en';
-    const el = mount();
-    act(() => {
-      row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    });
-    const translateButton = Array.from(document.querySelectorAll('.message-menu-list [role="menuitem"]')).find(
-      (b) => b.textContent === 'Translate',
-    ) as HTMLButtonElement;
-    act(() => {
-      translateButton.click();
-    });
-    expect(document.querySelector('[role="group"][aria-label="Translate"]')).not.toBeNull();
-  });
 });
 
 /**
@@ -493,24 +455,6 @@ describe('MessageMenu — le parcours clavier (revue #5814)', () => {
     expect(document.activeElement).not.toBe(row(el));
   });
 
-  test('Échap depuis le sous-menu Traduire rend la main à la liste, sans fermer', () => {
-    const el = mount();
-    openMenu(el);
-    const translateButton = Array.from(document.querySelectorAll('.message-menu-list [role="menuitem"]')).find(
-      (b) => b.textContent === 'Traduire',
-    ) as HTMLButtonElement;
-    act(() => {
-      translateButton.click();
-    });
-    expect(document.querySelector('[role="group"][aria-label="Traduire"]')).not.toBeNull();
-    act(() => {
-      (document.querySelector('[role="menuitemradio"]') as HTMLElement).dispatchEvent(
-        new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }),
-      );
-    });
-    expect(document.querySelector('[role="group"][aria-label="Traduire"]')).toBeNull();
-    expect(document.querySelectorAll('[role="menu"]').length).toBe(1);
-  });
 });
 
 describe('MessageMenu — garde de protection (T11, D-23)', () => {
@@ -567,23 +511,6 @@ describe('MessageMenu — les groupes (#11210)', () => {
     open(messageMenuItems({ ...messageMenuContextOf(failed, { now: Date.now(), scope: menuScope(), failed: true }), piecesLabels: true, canDiscard: true }));
     const last = Array.from(document.querySelectorAll<HTMLElement>('.message-menu-list [role="menuitem"]')).at(-2);
     expect([last?.textContent, last?.dataset.variant, last?.style.color]).toEqual(['Abandonner', 'destructive', 'var(--color-error)']);
-  });
-
-  test('« Traduire sur l’appareil » DEMANDE la traduction (l’hôte agit) — jamais le sous-menu des langues présentes', () => {
-    const actions: string[] = [];
-    const items = messageMenuItems({
-      ...messageMenuContextOf(subject('u-autre'), { now: Date.now(), scope: { ...menuScope({}, { encryptionMode: 'e2ee' }), deviceTranslation: 'available' } }),
-      piecesLabels: true,
-      deviceTranslationWanted: true,
-    });
-    const el = mount({ items, events: { onAction: (id) => actions.push(id) } });
-    act(() => {
-      row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    });
-    const device = document.querySelector<HTMLElement>('.message-menu-list [data-action="translateOnDevice"]')!;
-    act(() => device.click());
-    expect(actions).toEqual(['translateOnDevice']);
-    expect(document.querySelector('[data-message-menu-languages]')).toBeNull();
   });
 
   test('360×640 : la liste groupée est BORNÉE au bas de l’écran et DÉFILE — « Supprimer » s’atteint sans le glisser (#11210, revue)', () => {

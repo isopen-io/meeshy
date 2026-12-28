@@ -87,7 +87,7 @@ const callsAnErasureEntry = ({ source }: Source): boolean =>
  * une ligne en base : ils n'effacent rien, donc n'ont rien à effacer à côté.
  */
 const IN_MEMORY_PROJECTIONS: Readonly<Record<string, string>> = {
-  'routes/conversations/ephemeralTombstone.ts':
+  'services/messaging/ephemeralTombstone.ts':
     'Pierre tombale (#18556) : retire le contenu d’une bulle morte pour CE lecteur dans la réponse servie ; la ligne en base reste intacte.',
 };
 

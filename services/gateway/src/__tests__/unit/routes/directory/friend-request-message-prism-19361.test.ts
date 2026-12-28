@@ -6,6 +6,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify from 'fastify';
 
@@ -24,6 +25,7 @@ jest.mock('../../../../services/PresenceVisibilityService', () => ({
   getPresenceVisibilityService: () => ({ resolveForTargets: async () => new Map() }),
 }));
 jest.mock('../../../../services/relations/relationRequestGate', () => ({
+  ...(jest.requireActual('../../../../services/relations/relationRequestGate') as object),
   hasStandingRequest: jest.fn(async () => false),
   judgeRelationRequest: jest.fn(async () => ({ allowed: true })),
 }));
@@ -40,6 +42,7 @@ jest.mock('../../../../services/CacheStore', () => ({
 }));
 
 import { directoryFriendRequestsRoutes } from '../../../../routes/directory/friend-requests';
+import { withFriendRequestPassage } from '../../../helpers/friend-request-passage';
 
 const PREFIXE = '/api/v1/directory';
 const MOI = '507f1f77bcf86cd799439011';
@@ -63,24 +66,25 @@ const ENVOYEE = 'aaaaaaaaaaaaaaaaaaaaaaa2';
 
 async function monter(lecteur: Record<string, unknown>, lignes?: () => Array<Record<string, unknown>>) {
   const prisma = {
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn<any>(async () => []),
       findFirst: jest.fn<any>(async () => null),
       findUnique: jest.fn<any>(async (args: any) => {
         if (args?.where?.id === MOI) return { blockedUserIds: [], ...lecteur };
         return { id: AUTRE, deactivatedAt: null, blockedUserIds: [] };
       }),
-    },
+    }),
     // #19362 — le réglage « accepter les demandes » de la cible, lu à l'envoi.
     userPreferences: { findMany: jest.fn(async () => []) },
     userPreference: { findMany: jest.fn(async () => []) },
     friendRequest: {
+      findFirst: jest.fn(async () => null),
       findMany: jest.fn<any>(async () => (lignes ? lignes() : [ligne(RECUE, AUTRE, MOI), ligne(ENVOYEE, MOI, TIERS)])),
       create: jest.fn<any>(async (args: any) => ({ ...ligne(RECUE, MOI, AUTRE), ...args.data, messageTranslations: null })),
     },
   };
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
-  app.decorate('prisma', prisma as never);
+  app.decorate('prisma', withFriendRequestPassage(prisma) as never);
   app.decorate('notificationService', null);
   app.decorate('authenticate', async (req: any) => {
     req.user = { userId: MOI };

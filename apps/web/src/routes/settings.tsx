@@ -4,6 +4,7 @@ import { lazy, Suspense, useState, type ComponentType } from 'react';
 
 import { adminIdentityQueryOptions } from '@/lib/api/admin';
 import { canEnterAdmin } from '@/lib/admin/sections';
+import { preferenceActionDeps } from '@/lib/api/app-preference-deps';
 import { performPreferenceEdit } from '@/lib/api/app-preferences-actions';
 import type { ThemeMode } from '@/lib/api/app-preferences';
 import { accountSwitcher, accountVault, signOutOfThisDevice } from '@/lib/api/device-accounts';
@@ -20,7 +21,7 @@ import {
   setInterfaceLanguage,
   type InterfaceLanguage,
 } from '@/lib/interface-language';
-import { MEDIA_PANEL, NOTIFICATIONS_PANEL, PRIVACY_PANEL, VOICE_PANEL, settingsPanelIn } from '@/lib/settings/panels';
+import { AGENT_PANEL, MEDIA_PANEL, NOTIFICATIONS_PANEL, PRIVACY_PANEL, VOICE_PANEL, settingsPanelIn } from '@/lib/settings/panels';
 import { annexUnfoldedFor } from '@/lib/settings/strata';
 import { settingRequestedIn } from '@/lib/view/setting-focus';
 import { requestSettingFocus, useSettingFocusFromAddress } from '@/lib/view/use-setting-focus';
@@ -28,8 +29,10 @@ import { currentThemePreference, setThemePreference, type ThemePreference } from
 import { href, navigate } from '@/routes/route-table';
 import { AccountSwitcherSheet, SwitchAccountButton } from '@/routes/settings-accounts';
 import { loadE2eeDevicesPanel, loadLicencesPanel, loadPacksPanel, loadSecurityPanel, loadVoletsPanel } from '@/routes/settings-panel-modules';
-import { preferenceActionDeps, useSettingsPreferences } from '@/routes/settings-preferences';
+import { AutoTranslationRow } from '@/routes/settings-auto-translation';
+import { useSettingsPreferences } from '@/routes/settings-preferences';
 import { SettingsStrata } from '@/routes/settings-strata';
+import { AgentEntrySection } from '@/routes/settings-agent-entry';
 import { VoiceEntrySection } from '@/routes/settings-voice';
 import {
   AboutSection,
@@ -138,6 +141,14 @@ const SettingsVoiceVolet = lazy(() =>
   }),
 );
 
+const SettingsAgentVolet = lazy(() =>
+  loadVoletsPanel().then(async (module) => {
+    const language = currentInterfaceLanguage();
+    await module.prepareSettingsVolet(language);
+    return { default: () => <module.SettingsAgentVolet language={language} /> };
+  }),
+);
+
 const SettingsMediaVolet = lazy(() =>
   loadVoletsPanel().then(async (module) => {
     const language = currentInterfaceLanguage();
@@ -155,6 +166,7 @@ const PANELS: Readonly<Record<string, ComponentType>> = {
   [PRIVACY_PANEL]: SettingsPrivacyVolet,
   [VOICE_PANEL]: SettingsVoiceVolet,
   [MEDIA_PANEL]: SettingsMediaVolet,
+  [AGENT_PANEL]: SettingsAgentVolet,
 };
 
 const THEME_MODE: Readonly<Record<ThemePreference, ThemeMode>> = { system: 'auto', light: 'light', dark: 'dark' };
@@ -197,7 +209,7 @@ function SettingsHome() {
    */
   const droits = useQuery(adminIdentityQueryOptions(apiDeps));
   const peutAdministrer = canEnterAdmin(droits.data?.permissions ?? null);
-  const { online, sessionUser, enabled, notice, setNotice } = useSettingsPreferences(language);
+  const { online, sessionUser, enabled, view, edit, notice, setNotice } = useSettingsPreferences(language);
 
   const [theme, setTheme] = useState<ThemePreference>(currentThemePreference);
   const [interfaceChoice, setInterfaceChoice] = useState<InterfaceLanguage | null>(interfaceLanguageChoice);
@@ -254,6 +266,7 @@ function SettingsHome() {
             blocks={{
               account: <AccountSection language={language} />,
               notifications: <NotificationsEntrySection language={language} />,
+              agent: sessionUser !== null && apiDeps.source !== 'fixtures' ? <AgentEntrySection language={language} /> : null,
               appearance: (
                 <AppearanceSection
                   language={language}
@@ -262,6 +275,9 @@ function SettingsHome() {
                   interfaceChoice={interfaceChoice}
                   onInterfaceLanguage={chooseInterfaceLanguage}
                   primaryLanguage={sessionUser?.systemLanguage ?? null}
+                  autoTranslation={
+                    view.kind === 'ready' ? <AutoTranslationRow language={language} display={view.preferences.translationDisplay} disabled={!online} onEdit={edit} /> : null
+                  }
                 />
               ),
               voice: sessionUser !== null && apiDeps.source !== 'fixtures' ? <VoiceEntrySection language={language} /> : null,

@@ -66,9 +66,14 @@ struct BringAnnouncement: View {
     var body: some View {
         HStack(spacing: MeeshySpacing.md) {
             if !typeSize.isAccessibilitySize {
-                MeeshyAvatar(name: name, context: .custom(Self.avatarSize), accentColor: DynamicColorGenerator.colorForName(name),
-                             avatarURL: BringRingWording.avatar(of: incoming), isDark: isDark)
-                    .accessibilityHidden(true)
+                MeeshyKnownIdentity(incoming.ring.fromUserId) { ring in
+                    LivePresence {
+                        MeeshyAvatar(name: name, context: .custom(Self.avatarSize), accentColor: DynamicColorGenerator.colorForName(name),
+                                     avatarURL: BringRingWording.avatar(of: incoming),
+                                     presenceState: PresenceManager.shared.knownPresenceState(for: incoming.ring.fromUserId), ring: ring, isDark: isDark)
+                    }
+                }
+                .accessibilityHidden(true)
             }
             Text(BringRingWording.title(name: name))
                 .font(.subheadline.weight(.semibold))
@@ -83,8 +88,7 @@ struct BringAnnouncement: View {
         }
         .padding(MeeshySpacing.md)
         .background {
-            RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous)
-                .fill(MeeshyColors.backgroundPrimary(isDark: isDark))
+            BringRaisedSurface(radius: MeeshyRadius.xxl, light: MeeshyColors.backgroundPrimary(isDark: false), isDark: isDark)
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityElement(children: .contain)

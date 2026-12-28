@@ -1,10 +1,11 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useStore } from 'zustand/react';
 
+import { useForgetWhenHidden } from '@/components/kernel/use-forget-when-hidden';
 import { PasswordInput } from '@/components/password-input';
 import { apiDeps } from '@/lib/api/deps';
 import type { ApiResult } from '@/lib/api/http';
-import { confirmKernelDestroy, kernelDestroyFailureOf, sendKernelPasswordLink, type KernelDestroyFailure } from '@/lib/api/kernel-destroy';
+import { confirmKernelDestroy, kernelAccountHasPassword, kernelDestroyFailureOf, sendKernelPasswordLink, type KernelDestroyFailure } from '@/lib/api/kernel-destroy';
 import { reachFailureOf, type ReachFailure } from '@/lib/api/link-failure';
 import { sessionStore } from '@/lib/api/session';
 import { translate } from '@/lib/i18n-catalog';
@@ -32,11 +33,14 @@ import { ActionButton, ActionLink, LinkAlert, LinkPage, LinkText, ReachFailurePa
 export type KernelDestroyDeps = {
   readonly confirm: (token: string, password: string) => Promise<ApiResult<null>>;
   readonly sendPasswordLink: () => Promise<ApiResult<null>>;
+  /** Lu à l'ouverture : un compte sans mot de passe n'a rien à taper. `null` : inconnu. */
+  readonly hasPassword: () => Promise<boolean | null>;
 };
 
 const GATEWAY_DEPS: KernelDestroyDeps = {
   confirm: (token, password) => confirmKernelDestroy(apiDeps, token, password),
   sendPasswordLink: () => sendKernelPasswordLink(apiDeps),
+  hasPassword: () => kernelAccountHasPassword(apiDeps),
 };
 
 const FIELD_CLASS = 'w-full rounded-field px-4 text-body focus-visible:outline-2';
@@ -82,9 +86,20 @@ type DestroyState =
 function KernelDestroyConfirmation({ token, language, deps }: { readonly token: string; readonly language: InterfaceLanguage; readonly deps: KernelDestroyDeps }) {
   const [state, setState] = useState<DestroyState>({ phase: 'asking', refused: false });
   const [password, setPassword] = useState('');
+  useForgetWhenHidden(() => setPassword(''));
   const fieldId = useId();
   const alertId = useId();
   const refused = state.phase === 'asking' && state.refused;
+
+  useEffect(() => {
+    let isHere = true;
+    void deps.hasPassword().then((known) => {
+      if (isHere && known === false) setState((current) => (current.phase === 'asking' ? { phase: 'failed', failure: 'no-password' } : current));
+    });
+    return () => {
+      isHere = false;
+    };
+  }, [deps]);
 
   useEffect(() => {
     if (!refused) return;

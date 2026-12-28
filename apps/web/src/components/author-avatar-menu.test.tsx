@@ -90,7 +90,12 @@ afterEach(() => {
   document.querySelectorAll('[role="menu"]').forEach((node) => node.remove());
 });
 
-const monte = (options: { readonly skin: 'bubble' | 'focal'; readonly ring?: AuthorStoryRing; readonly details?: () => void }) => {
+const monte = (options: {
+  readonly skin: 'bubble' | 'focal';
+  readonly ring?: AuthorStoryRing;
+  readonly details?: () => void;
+  readonly group?: boolean;
+}) => {
   const journal: string[] = [];
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -100,7 +105,16 @@ const monte = (options: { readonly skin: 'bubble' | 'focal'; readonly ring?: Aut
     options.skin === 'bubble' ? (
       <Bubble place={place} languages={['fr']} isGrouped viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} {...ring} />
     ) : (
-      <FocalRow mode="focal" place={place} languages={['fr']} viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} {...ring} />
+      <FocalRow
+        mode="focal"
+        place={place}
+        languages={['fr']}
+        viewerId="u-viewer"
+        ephemeralDeadline={{ state: 'none' }}
+        onJumpToMessage={() => {}}
+        {...(options.group === undefined ? {} : { group: options.group })}
+        {...ring}
+      />
     );
   act(() => {
     root.render(
@@ -198,7 +212,8 @@ describe('AuthorAvatar — le menu de la PERSONNE, jamais celui du message (#782
     monte({ skin: 'bubble', ring: { entryStoryId: 's-nour', unseen: false } });
     expect(avatarLink().getAttribute('href')).toBe('/u/nour');
     contextMenuOn(avatarLink());
-    expect(entries()).toEqual(['profile', 'story']);
+    /* L'ordre du menu est celui de la loi (#24836) : la story d'abord, le profil ensuite. */
+    expect(entries()).toEqual(['story', 'profile']);
     act(() => {
       document.querySelector<HTMLButtonElement>('[data-avatar-menu-entry="story"]')?.click();
     });
@@ -234,5 +249,40 @@ describe('AuthorAvatar — le menu de la PERSONNE, jamais celui du message (#782
     contextMenuOn(link);
     expect(entries()).toEqual(['profile']);
     expect(journal).toEqual([]);
+  });
+
+  test('appui long au doigt sur l’avatar d’une rangée plate ⇒ menu PERSONNE ; le relâcher ne suit pas le lien', async () => {
+    const journal = monte({ skin: 'focal', group: true, ring: { entryStoryId: 's-nour', unseen: true } });
+    const link = container.querySelector<HTMLElement>('[data-avatar-menu-trigger] a');
+    if (link === null) throw new Error('avatar introuvable');
+    act(() => {
+      link.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, LONG_PRESS_MS + 40));
+    });
+    /* La story non vue d’abord : l’ordre de la loi, jamais celui du message. */
+    expect(entries()).toEqual(['story', 'profile']);
+    expect(journal).toEqual([]);
+    act(() => {
+      link.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
+      link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    });
+    expect(window.location.pathname).toBe('/c/c-menu');
+    expect(journal).toEqual([]);
+  });
+
+  test('rangée plate avec une story vue et un hôte de détails : stories, profil, puis détails', () => {
+    const ouvertures: string[] = [];
+    const journal = monte({ skin: 'focal', group: true, ring: { entryStoryId: 's-nour', unseen: false }, details: () => ouvertures.push('details') });
+    const link = container.querySelector('[data-avatar-menu-trigger] a');
+    if (link === null) throw new Error('avatar introuvable');
+    contextMenuOn(link);
+    expect(entries()).toEqual(['story', 'profile', 'details']);
+    expect(journal).toEqual([]);
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-avatar-menu-entry="details"]')?.click();
+    });
+    expect(ouvertures).toEqual(['details']);
   });
 });

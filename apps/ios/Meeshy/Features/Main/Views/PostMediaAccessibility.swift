@@ -41,7 +41,7 @@ extension View {
     @ViewBuilder
     func postMediaAccessibility(_ media: FeedMedia) -> some View {
         if let texte = PostMediaAccessibility.description(
-            media, preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)) {
+            media, preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)) {
             self.accessibilityElement(children: .combine)
                 .accessibilityLabel(texte)
         } else {

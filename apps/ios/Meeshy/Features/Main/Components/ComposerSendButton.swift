@@ -164,6 +164,7 @@ struct ComposerStickerDisc: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.callout.weight(ComposerGlassDoors.glyphWeight))
+            .modifier(DiscGlyphScale())
             .foregroundStyle(tint)
             .frame(width: ComposerBarMetrics.controlSide, height: ComposerBarMetrics.controlSide)
             .meeshyGlass(in: Circle(), tone: .theme, isInteractive: true)

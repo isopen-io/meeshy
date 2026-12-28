@@ -37,6 +37,8 @@ enum class ComposerMoreEntry(val export: ComposerOverflowEntry? = null, val isDe
     HASHTAGS,
     SAVE_TO_PHOTOS(ComposerOverflowEntry.SAVE_TO_PHOTOS),
     SHARE(ComposerOverflowEntry.SHARE),
+    /** « Autoriser à garder dans le Kernel » (#22821) : une coche, éteinte par défaut. */
+    ALLOW_KEEPING,
     CLEAR_ALL(isDestructive = true),
 }
 
@@ -81,6 +83,8 @@ object ComposerSceneTools {
         val hasSomethingToErase: Boolean = false,
         /** Une story légende chaque diapo ; un post ou un réel écrit son texte hors de la scène (#13863). */
         val captionsSlides: Boolean = true,
+        /** L'œuvre se CRÉE : ni modification (son menu ⋯ la porte), ni republication, qui suit la permission de l'original. */
+        val offersKeepingPermission: Boolean = false,
     )
 
     fun moreEntries(input: MoreInput): List<ComposerMoreEntry> = ComposerMoreEntry.entries.filter { entry ->
@@ -95,6 +99,7 @@ object ComposerSceneTools {
             ComposerMoreEntry.PREVIEW -> input.hasContent
             ComposerMoreEntry.PICK_BACKGROUND -> input.canPickBackground
             ComposerMoreEntry.REMOVE_BACKGROUND -> input.hasBackground
+            ComposerMoreEntry.ALLOW_KEEPING -> input.offersKeepingPermission
             ComposerMoreEntry.CLEAR_ALL -> input.hasSomethingToErase
         }
     }

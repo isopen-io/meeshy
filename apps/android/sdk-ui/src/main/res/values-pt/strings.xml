@@ -17,7 +17,6 @@
     <string name="bubble_burned">Visto e apagado</string>
     <string name="bubble_burned_a11y">Mensagem vista e apagada</string>
     <string name="emoji_react_with">Reagir com %1$s</string>
-    <string name="language_strip_select">Ler em %1$s</string>
     <string name="time_relative_seconds">%1$dseg</string>
     <string name="time_relative_minutes">%1$dmin</string>
     <string name="time_relative_hours">%1$dh</string>

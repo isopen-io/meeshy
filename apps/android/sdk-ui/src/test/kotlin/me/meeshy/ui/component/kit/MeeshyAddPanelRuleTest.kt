@@ -225,7 +225,34 @@ class MeeshyAddPanelRuleTest {
         }
     }
 
+    @Test
+    fun `le champ de recherche s'ouvre au-dessus de la hauteur d'ouverture, et un texte écrit le garde entier`() {
+        rows("recherche").forEach { row ->
+            assertWithMessage("recherche de $row")
+                .that(
+                    MeeshyAddPanelRule.searchReveal(
+                        panelHeight = row.float("panneau"),
+                        restingHeight = row.float("pose"),
+                        bandHeight = row.float("bande"),
+                        searchHeight = row.float("champ"),
+                        hasText = row.flag("texte"),
+                    ),
+                )
+                .isWithin(TOLERANCE)
+                .of(row.float("part"))
+        }
+    }
+
+    @Test
+    fun `un champ qui tient la frappe se touche à toute part ouverte`() {
+        assertThat(MeeshyAddPanelRule.searchIsReachable(share = 0f, isFocused = true)).isTrue()
+        assertThat(MeeshyAddPanelRule.searchIsReachable(share = 0.5f, isFocused = false)).isFalse()
+        assertThat(MeeshyAddPanelRule.searchIsReachable(share = 1f, isFocused = false)).isTrue()
+    }
+
     // endregion
+
+    private fun JsonObject.float(name: String): Float = getValue(name).jsonPrimitive.float
 
     private fun JsonObject.selection(): MeeshyAddPanelSelection<String> =
         MeeshyAddPanelSelection(committed = strings("zone"), picked = strings("choix"), cap = int("plafond"))

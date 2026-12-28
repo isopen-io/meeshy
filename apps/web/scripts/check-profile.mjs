@@ -63,6 +63,7 @@
 import { mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { readTranslated } from './lib/automatic-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { chipContrastOf, contrastOf } from './lib/contrast.mjs';
@@ -207,8 +208,10 @@ const reachScrolled = async (page) => {
         const r = el.getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         /* UNE PASTILLE DU KIT PORTE SA CIBLE DANS SON `::before`, élargi au plancher (`--target-min`) :
-           le cadre peint fait 36 px, la zone qu'un doigt touche en fait 44. C'est elle qui se mesure. */
-        const cible = el.classList.contains('kit-chip') ? Number.parseFloat(getComputedStyle(el, '::before').height) || 0 : 0;
+           le cadre peint fait 36 px, la zone qu'un doigt touche en fait 44. C'est elle qui se mesure.
+           La marque de traduction (K51) porte la sienne dans son `::after`. */
+        const pseudo = el.classList.contains('kit-chip') ? '::before' : el.classList.contains('kit-translation__toggle') ? '::after' : null;
+        const cible = pseudo === null ? 0 : Number.parseFloat(getComputedStyle(el, pseudo).height) || 0;
         return {
           nom: el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 40),
           ok: hit !== null && (hit === el || el.contains(hit)),
@@ -851,6 +854,12 @@ try {
       check((await page.$('[data-profile-posts-more]')) === null, `${label} : le bouton disparaît sur la dernière page`);
 
       // ------------------------------------------------ 13. atteignabilité et contraste AA
+      /* AU REPOS = en BOUT de colonne : « Charger plus » laisse la colonne à un défilement fortuit, où la barre des
+         faces couvre la rangée qui passe dessous. En bout, plus rien ne peut défiler : la marge basse doit la dégager. */
+      await page.evaluate(() => {
+        const colonne = document.getElementById('contenu');
+        colonne?.scrollTo({ top: colonne.scrollHeight, behavior: 'instant' });
+      });
       await settled(page);
       const publicRest = await reachAtRest(page, REACH);
       const publicBlocked = publicRest.controls.filter((c) => !c.ok);
@@ -977,6 +986,7 @@ try {
    * qui ouvre lui aussi un second contexte pour cette seule mesure.
    */
   const rangContext = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', locale: 'en-US' });
+  await readTranslated(rangContext, { interfaceLanguage: 'fr' });
   const rangPage = await rangContext.newPage();
   rangPage.setDefaultTimeout(10_000);
   await rangPage.goto(`${BASE}/u/kwame-mensah?tab=posts`, { waitUntil: 'load' });

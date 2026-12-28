@@ -117,7 +117,7 @@ L'échelle est une fonction pure unique, `kernelAttemptPolicy(consecutiveFailure
 
 ### 5.1 Ce que le serveur sait et ne sait pas
 
-Le serveur sait : qu'un Kernel existe, son état, le compteur d'échecs, le nombre d'éléments par catégorie, leur taille chiffrée (arrondie par paliers), leurs dates. Il ne sait pas : le code, les noms de fichiers, les types exacts, les vignettes, le contenu.
+Le serveur sait : qu'un Kernel existe, son état, le compteur d'échecs, le nombre d'éléments par catégorie, leur taille, leurs dates. La base ne garde de la taille qu'un palier, mais les parts sont stockées telles quelles : qui lit le stockage (hébergeur, sauvegarde, disque volé) connaît la taille exacte de chaque fichier. Il ne sait pas : le code, les noms de fichiers, les types exacts, les vignettes, le contenu.
 
 ### 5.2 Pourquoi le code ne peut pas être une simple clé locale
 

@@ -59,8 +59,8 @@ import me.meeshy.sdk.model.call.group.GroupCallStageLaw
 import me.meeshy.ui.theme.MeeshySpacing
 
 /** What the rails leave free at the foot of the screen: the pill and its margins in portrait, nothing when it fits between them. */
-private fun callRailsBottomClearance(widthDp: Float): Dp {
-    val clearance = CallRailsLayout.bottomClearance(containerWidthDp = widthDp, safeHorizontalDp = 0f)
+private fun callRailsBottomClearance(widthDp: Float, fontScale: Float): Dp {
+    val clearance = CallRailsLayout.bottomClearance(containerWidthDp = widthDp, safeHorizontalDp = 0f, fontScale = fontScale)
     return if (clearance == 0f) 0.dp else MeeshySpacing.xl * 2 + clearance.dp
 }
 
@@ -375,7 +375,7 @@ internal fun CallConnectedColumn(
                 items = pill.items,
                 dimmed = if (state.isOnHold) HOLD_DIMMED_ACTIONS else emptySet(),
                 onAction = pill.onAction,
-                bottomClearance = callRailsBottomClearance(maxWidth.value),
+                bottomClearance = callRailsBottomClearance(maxWidth.value, LocalDensity.current.fontScale),
                 onRevive = { chrome.onInteraction(CallChromeInteraction.Revive) },
             )
         }
@@ -433,12 +433,17 @@ private fun CallConnectedPanel(
     journalListDp: Float?,
 ) {
     when (panel) {
-        CallScreenPanel.Record -> CallRecordingKindPanel(
-            onPick = { kind ->
-                recording.onEvent(CallRecordingUiEvent.Pick(kind))
-                chrome.close()
-            },
-        )
+        CallScreenPanel.Record -> {
+            val recordingState by recording.state.collectAsStateWithLifecycle()
+            CallRecordingKindPanel(
+                regime = recordingState.regime,
+                onPick = { kind ->
+                    recording.onEvent(CallRecordingUiEvent.Pick(kind))
+                    chrome.close()
+                },
+                onOpen = { recording.onEvent(CallRecordingUiEvent.PanelOpened) },
+            )
+        }
         CallScreenPanel.React -> CallReactionsPanel(onReact = reactions::react)
         CallScreenPanel.Journal -> CallJournalPanel(
             onClose = chrome::close,

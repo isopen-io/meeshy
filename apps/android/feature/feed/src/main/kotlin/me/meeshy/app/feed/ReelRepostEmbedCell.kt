@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.feed.R
+import me.meeshy.ui.accessibility.spokenText
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.icons.MeeshyIcons
@@ -70,6 +70,7 @@ internal fun ReelRepostEmbedCell(
     containingPostId: String?,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    translation: SocialTranslationRow? = null,
 ) {
     val cover = embed.reelCover ?: return
     val key = containingPostId?.let(RepostEmbedAutoplayKey::of)
@@ -115,7 +116,7 @@ internal fun ReelRepostEmbedCell(
         AuthorRow(embed)
         if (embed.content.isNotBlank()) {
             Text(
-                text = embed.content,
+                text = spokenText(embed.content, translation?.textLanguage),
                 style = MaterialTheme.typography.bodySmall,
                 color = MeeshyTheme.tokens.textSecondary,
                 maxLines = 4,
@@ -123,6 +124,7 @@ internal fun ReelRepostEmbedCell(
                 modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen),
             )
         }
+        translation?.takeIf { it.hasAction }?.let { SocialTranslationMark(it) }
         LikesRow(embed.likeCount)
     }
 }

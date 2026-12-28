@@ -10,7 +10,7 @@ import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-reques
 import { FRIENDS_QUERY_PREFIX } from '@/lib/api/friends-keys';
 import { publicProfileQueryOptions, type PublicProfileView } from '@/lib/api/public-profile';
 import { appQueryClient } from '@/lib/api/query-client';
-import { relationLinksQueryOptions, type RelationLink } from '@/lib/api/relations';
+import { RELATION_PROGRESS_STALE_TIME, relationLinksQueryOptions, type RelationLink } from '@/lib/api/relations';
 import { profileNameOf, shownNameOf } from '@/lib/discover/view';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
@@ -122,7 +122,7 @@ export type CirclesPanelProps = {
 export function CirclesPanel(props: CirclesPanelProps) {
   const { language, enabled, online, now, received, sent, accepted, requestHandlers, onRaise, onFindContacts, onRename } = props;
   const catalogReady = useCirclesCatalog(language);
-  const query = useQuery({ ...relationLinksQueryOptions(apiDeps), enabled }, appQueryClient);
+  const query = useQuery({ ...relationLinksQueryOptions(apiDeps), staleTime: RELATION_PROGRESS_STALE_TIME, enabled }, appQueryClient);
   useLevelRaisedLive(enabled);
   const links = useMemo(() => listedLinks(query.data ?? []), [query.data]);
   const rows = useMemo(() => [...accepted, ...received, ...sent], [accepted, received, sent]);

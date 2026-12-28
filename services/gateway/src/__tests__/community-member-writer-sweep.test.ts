@@ -24,9 +24,11 @@ import { join, relative } from 'path';
 
 const SRC_ROOT = join(__dirname, '..');
 
-const WRITE = /\.communityMember\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\(/;
+/** Les gestes partagés de `services/community-member-entry.ts` écrivent la ligne pour leur appelant : c'est lui qui répond. */
+const WRITE = /\.communityMember\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\(|\b(writeMemberEntry|createMemberRows)\(/;
 
 type Announcement =
+  | { readonly kind: 'answered-by-callers' }
   | { readonly kind: 'member-broadcast' }
   | { readonly kind: 'community-deleted' }
   | { readonly kind: 'silent'; readonly issue: string };
@@ -37,10 +39,11 @@ const WRITERS: Readonly<Record<string, Announcement>> = {
   'routes/communities/membership.ts': { kind: 'member-broadcast' },
   'services/conversations/communityMembershipSync.ts': { kind: 'member-broadcast' },
   'routes/communities/settings.ts': { kind: 'community-deleted' },
+  'services/community-member-entry.ts': { kind: 'answered-by-callers' },
   'services/deactivateDeletedAccountCommunityMemberships.ts': { kind: 'member-broadcast' },
 };
 
-const MARKS: Readonly<Record<Exclude<Announcement['kind'], 'silent'>, RegExp>> = {
+const MARKS: Readonly<Record<Exclude<Announcement['kind'], 'silent' | 'answered-by-callers'>, RegExp>> = {
   'member-broadcast': /scheduleCommunityMemberBroadcast|CommunityMemberAnnounce|announce\(/,
   'community-deleted': /scheduleCommunityDeletedBroadcastFrom/,
 };
@@ -70,11 +73,24 @@ describe("les écrivains de CommunityMember disent comment l'effectif l'apprend"
 
   it('chaque écrivain déclaré diffusant porte bien son émetteur', () => {
     const unwired = Object.entries(WRITERS).flatMap(([path, announcement]) =>
-      announcement.kind === 'silent' || MARKS[announcement.kind].test(readFileSync(join(SRC_ROOT, path), 'utf8'))
+      announcement.kind === 'silent' || announcement.kind === 'answered-by-callers' || MARKS[announcement.kind].test(readFileSync(join(SRC_ROOT, path), 'utf8'))
         ? []
         : [path],
     );
     expect(unwired).toEqual([]);
+  });
+
+  it("le module d'entrée partagé reste le seul à renvoyer la question, et ses quatre appelants sont au relevé", () => {
+    const relayed = Object.entries(WRITERS).filter(([, { kind }]) => kind === 'answered-by-callers').map(([path]) => path);
+    const callers = writers.filter((path) => /\b(writeMemberEntry|createMemberRows)\(/.test(readFileSync(join(SRC_ROOT, path), 'utf8')));
+
+    expect(relayed).toEqual(['services/community-member-entry.ts']);
+    expect(callers.filter((path) => !relayed.includes(path))).toEqual([
+      'routes/communities/admission.ts',
+      'routes/communities/members.ts',
+      'routes/communities/membership.ts',
+      'services/conversations/communityMembershipSync.ts',
+    ]);
   });
 
   it("chaque écrivain qui fait ENTRER clôt la demande d'entrée en attente (#19872) — et celui-là, il clôt ?", () => {

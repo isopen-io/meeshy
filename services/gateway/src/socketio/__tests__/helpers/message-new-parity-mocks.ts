@@ -110,7 +110,7 @@ jest.mock('../../../services/MaintenanceService', () => ({
 
 let mockStatusServiceInstance: any;
 jest.mock('../../../services/StatusService', () => ({
-  StatusService: jest.fn().mockImplementation(() => {
+  statusServiceFor: jest.fn().mockImplementation(() => {
     mockStatusServiceInstance = {
       setPresenceCallback: jest.fn(),
       updateUserOnline: jest.fn().mockResolvedValue(undefined),
@@ -424,7 +424,7 @@ jest.mock('../../../services/MessageReadStatusService.js', () => ({
 }));
 
 jest.mock('../../../services/PushNotificationService', () => ({
-  PushNotificationService: jest.fn().mockImplementation(() => ({
+  getPushNotificationService: jest.fn(() => ({
     sendPushNotification: jest.fn().mockResolvedValue(undefined),
   })),
 }));

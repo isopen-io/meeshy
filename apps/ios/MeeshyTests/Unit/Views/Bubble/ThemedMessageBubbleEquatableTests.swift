@@ -73,18 +73,55 @@ final class ThemedMessageBubbleEquatableTests: XCTestCase {
         XCTAssertNotEqual(a, b)
     }
 
-    // MARK: - User-level prefs (settings flips that don't touch the message)
+    /// #26424 — la marque de traduction d'une suite change de porteur quand un voisin arrive, part ou devient
+    /// traduisible : rien d'autre ne bouge sur la bulle, et elle doit pourtant se redessiner.
+    func test_carriesGroupLanguageFlagsChange_invalidates() {
+        var carrier = makeBubble()
+        carrier.carriesGroupLanguageFlags = true
+        var member = makeBubble()
+        member.carriesGroupLanguageFlags = false
 
-    func test_userLanguagesRegionalChange_invalidates() {
-        let a = makeBubble(userLanguages: (regional: "en", custom: nil))
-        let b = makeBubble(userLanguages: (regional: "es", custom: nil))
-        XCTAssertNotEqual(a, b)
+        XCTAssertNotEqual(carrier, member)
     }
 
-    func test_userLanguagesCustomChange_invalidates() {
-        let a = makeBubble(userLanguages: (regional: "en", custom: nil))
-        let b = makeBubble(userLanguages: (regional: "en", custom: "de"))
-        XCTAssertNotEqual(a, b)
+    func test_carriesGroupLanguageFlags_outsideTheThread_theBubbleCarriesItsOwnAction() {
+        XCTAssertTrue(makeBubble().carriesGroupLanguageFlags)
+    }
+
+    // MARK: - #26424 : une suite de bulles porte une seule marque de traduction
+
+    /// L'action que la bulle montre à son pied, lue comme elle la lit : son offre passe par la règle du porteur.
+    private func footAction(carriesGroupFlags: Bool, isBlurred: Bool = false) -> TranslationAction {
+        let offer = TranslationOffer(settings: .init(), interfaceLanguage: "en", readerLanguages: ["en"], canRequest: true)
+        var message = makeMessage(updatedAt: Date(timeIntervalSince1970: 0), effects: .none, reactions: [])
+        message.isBlurred = isBlurred
+        let content = BubbleContent(
+            message: message, translations: [], preferredTranslation: nil,
+            translationOffer: ThemedMessageBubble.carriedOffer(offer, carriesGroupFlags: carriesGroupFlags), currentUserId: "u1"
+        )
+        return content.translation?.action ?? TranslationAction.none
+    }
+
+    func test_carriedOffer_theGroupCarrier_showsItsOwnActionAtItsFoot() {
+        XCTAssertEqual(footAction(carriesGroupFlags: true), TranslationAction.translate(language: "en", state: .request))
+    }
+
+    func test_carriedOffer_anotherMemberOfTheGroup_showsNoMark() {
+        XCTAssertEqual(footAction(carriesGroupFlags: false), TranslationAction.none)
+    }
+
+    func test_carriedOffer_aVeiledCarrier_showsNoMark() {
+        XCTAssertEqual(footAction(carriesGroupFlags: true, isBlurred: true), TranslationAction.none)
+    }
+
+    // MARK: - User-level prefs (settings flips that don't touch the message)
+
+    func test_translationOfferChange_invalidates() {
+        let offer = TranslationOffer(settings: .init(), interfaceLanguage: "fr", readerLanguages: ["fr"])
+        var running = offer
+        running.requests = [.underWay(message: "m1", to: "fr")]
+        XCTAssertNotEqual(makeBubble(translationOffer: offer), makeBubble(translationOffer: running))
+        XCTAssertEqual(makeBubble(translationOffer: offer), makeBubble(translationOffer: offer))
     }
 
     func test_activeAudioLanguageChange_invalidates() {
@@ -283,14 +320,6 @@ final class ThemedMessageBubbleEquatableTests: XCTestCase {
         XCTAssertNotEqual(a, b)
     }
 
-    func test_secondaryLangCodeChange_invalidates() {
-        var a = makeBubble()
-        var b = makeBubble()
-        a.secondaryLangCode = nil
-        b.secondaryLangCode = "es"
-        XCTAssertNotEqual(a, b)
-    }
-
     // MARK: - EquatableMessageBubble (stateless cell gate) delegates to ==
 
     func test_equatableGate_identicalBubbles_areEqual() {
@@ -303,8 +332,8 @@ final class ThemedMessageBubbleEquatableTests: XCTestCase {
     func test_equatableGate_languageSelectionChange_invalidates() {
         var a = makeBubble()
         var b = makeBubble()
-        a.secondaryLangCode = nil
-        b.secondaryLangCode = "es"
+        a.activeDisplayLangCode = nil
+        b.activeDisplayLangCode = "es"
         XCTAssertNotEqual(
             EquatableMessageBubble(bubble: a),
             EquatableMessageBubble(bubble: b)
@@ -345,7 +374,7 @@ final class ThemedMessageBubbleEquatableTests: XCTestCase {
         senderStoryRingState: StoryRingState = .none,
         isLastInGroup: Bool = true,
         showAvatar: Bool = true,
-        userLanguages: (regional: String?, custom: String?) = (nil, nil),
+        translationOffer: TranslationOffer? = nil,
         activeAudioLanguage: String? = nil,
         effects: MessageEffects = .none,
         reactions: [MeeshyReaction] = [],
@@ -374,7 +403,7 @@ final class ThemedMessageBubbleEquatableTests: XCTestCase {
             isEditSaving: false,
             hasEditHistory: false,
             currentUserId: "",
-            userLanguages: userLanguages
+            translationOffer: translationOffer
         )
     }
 

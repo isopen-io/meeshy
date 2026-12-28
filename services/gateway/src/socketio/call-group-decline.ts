@@ -4,6 +4,7 @@ import type { MeeshyIOServer } from './typed-socket';
 import type { PushNotificationService } from '../services/PushNotificationService';
 import { buildCallSilentPush } from '../services/call-push-mirroring';
 import { logger } from '../utils/logger';
+import { clusterRoomSockets } from './call-room-sockets';
 
 /**
  * UN REFUS QUI LAISSE L'APPEL VIVRE (#25563). Refuser un appel de GROUPE — en
@@ -30,31 +31,17 @@ export async function silenceDecliningAccountDevices(
 ): Promise<void> {
   const { callId, userId } = call;
   try {
-    const ringing = (await deps.io.in(ROOMS.user(userId)).fetchSockets())
+    const ringing = (await clusterRoomSockets(deps.io, ROOMS.user(userId))).sockets
       .filter((accountSocket) => accountSocket.rooms.has(ROOMS.call(callId)))
       .map((accountSocket) => accountSocket.id);
     if (ringing.length > 0) deps.io.to(ringing).emit(CALL_EVENTS.ENDED, { callId, duration: 0, reason: 'rejected' });
   } catch (error) {
     logger.error('ringing sockets lookup failed for a decline — push still sent', { callId, userId, error });
   }
-  try {
-    await deps.pushService()?.sendToUser(
-      buildCallSilentPush({ userId, type: 'call_cancel', callId, reason: 'declined_elsewhere' })
-    );
-  } catch (error) {
+  // Détachée : l'accusé du refus n'attend pas le fournisseur de push.
+  void (async () => deps.pushService()?.sendToUser(
+    buildCallSilentPush({ userId, type: 'call_cancel', callId, reason: 'declined_elsewhere' })
+  ))().catch((error: unknown) => {
     logger.error('call_cancel push failed for a decline — acknowledgement unaffected', { callId, userId, error });
-  }
+  });
 }
-
-/**
- * Un départ de groupe est un REFUS quand le client le dit (`rejected`) depuis
- * une ligne qui n'a jamais décroché : iOS et le web rejoignent la room dès la
- * SONNERIE (#24453, #24484), donc leur refus passe par le départ et non par le
- * refus avant jointure. Même lecture que l'appelé qui refuse un appel à deux
- * (`calleeWhoRefused`, #25502) : une ligne qui porte `answeredAt` a décroché,
- * et l'initiateur ne refuse pas son propre appel.
- */
-export const leaveIsRefusal = (
-  reason: string | undefined,
-  leaverLine: { readonly role?: string | null; readonly answeredAt?: Date | null } | null | undefined
-): boolean => reason === 'rejected' && !!leaverLine && leaverLine.role !== 'initiator' && !leaverLine.answeredAt;

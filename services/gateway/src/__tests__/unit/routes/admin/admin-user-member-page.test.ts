@@ -57,6 +57,7 @@ function createMockPrisma(opts: PrismaOpts = {}) {
     message: { count: count('message'), findMany: jest.fn(async () => opts.messages ?? []) },
     participant: { count: count('participant'), findMany: jest.fn(async () => opts.participants ?? []) },
     post: {
+      findMany: jest.fn(async () => [{ id: 'post-1' }]),
       count: jest.fn(async (args: { where: { type: string } }) => opts.counts?.[`post.${args.where.type}`] ?? 0),
     },
     postComment: { count: count('postComment') },
@@ -197,9 +198,10 @@ describe('GET /admin/users/:userId/stats', () => {
   });
 
   it('exclut les lignes supprimées, les participations inactives et les sessions expirées', async () => {
-    const prisma = createMockPrisma({ counts });
+    const prisma = createMockPrisma({ counts, participants: [{ id: 'p1' }] });
     await call(prisma, 'ADMIN', 'GET', `/admin/users/${TARGET_ID}/stats`);
-    expect(firstCall(prisma.message.count as jest.Mock).where).toEqual({ sender: { userId: TARGET_ID }, deletedAt: null });
+    expect(firstCall(prisma.participant.findMany as jest.Mock).where).toEqual({ userId: TARGET_ID });
+    expect(firstCall(prisma.message.count as jest.Mock).where).toEqual({ senderId: { in: ['p1'] }, deletedAt: null });
     expect(firstCall(prisma.participant.count as jest.Mock).where).toEqual({ userId: TARGET_ID, isActive: true });
     expect(firstCall(prisma.post.count as jest.Mock).where).toEqual(expect.objectContaining({ deletedAt: { isSet: false } }));
     expect(firstCall(prisma.postComment.count as jest.Mock).where).toEqual({ authorId: TARGET_ID, deletedAt: { isSet: false } });

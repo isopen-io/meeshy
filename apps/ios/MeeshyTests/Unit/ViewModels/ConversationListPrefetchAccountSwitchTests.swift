@@ -194,6 +194,90 @@ final class ConversationListMessagePrefetcherTests: XCTestCase {
         XCTAssertFalse(ConversationListMessagePrefetcher.needsPrefetch(candidate("a"), held: held, prefetchedMark: "last-a"))
     }
 
+    // MARK: #26651 — un fil court inchangé ne se relit pas à chaque lancement
+
+    private func makeLedger() -> ConversationPrefetchLedger {
+        ConversationPrefetchLedger(defaults: UserDefaults(suiteName: "PrefetchLedger-\(UUID().uuidString)")!)
+    }
+
+    func test_schedule_aShortUnchangedThread_isNotReadAgainAtTheNextLaunch() async {
+        let ledger = makeLedger()
+        let store = MockConversationListPrefetchStore(windows: ["a": window(count: 3, holding: ["last-a"])])
+        let service = MockMessageService()
+        service.listResult = .success(page(["m1", "last-a"], conversationId: "a"))
+        let firstLaunch = ConversationListMessagePrefetcher(messageService: service, store: store, ledger: ledger)
+        firstLaunch.schedule(request(["a"]))
+        await firstLaunch.waitUntilIdle()
+
+        let nextLaunch = ConversationListMessagePrefetcher(messageService: service, store: store, ledger: ledger)
+        nextLaunch.schedule(request(["a"]))
+        await nextLaunch.waitUntilIdle()
+
+        XCTAssertEqual(service.listCallCount, 1)
+    }
+
+    func test_schedule_aThreadWhoseLastMessageChanged_isReadAtTheNextLaunch() async {
+        let ledger = makeLedger()
+        ledger.record(["a": ConversationPrefetchMark(latest: "older", emptyThread: false)], of: owner.userId, among: ["a"])
+        let store = MockConversationListPrefetchStore(windows: ["a": window(count: 3, holding: ["last-a"])])
+        let service = MockMessageService()
+        let sut = ConversationListMessagePrefetcher(messageService: service, store: store, ledger: ledger)
+
+        sut.schedule(request(["a"]))
+        await sut.waitUntilIdle()
+
+        XCTAssertEqual(service.listCallCount, 1)
+    }
+
+    /// La base a été purgée depuis : la marque ne condamne pas le fil.
+    func test_needsPrefetch_aRememberedThreadTheDatabaseNoLongerHolds_returnsTrue() {
+        let mark = ConversationPrefetchMark(latest: "last-a", emptyThread: false)
+
+        XCTAssertTrue(ConversationListMessagePrefetcher.needsPrefetch(
+            candidate("a"), held: .empty, prefetchedMark: nil, remembered: mark))
+    }
+
+    func test_needsPrefetch_aThreadServedEmpty_hasNothingToHold() {
+        let mark = ConversationPrefetchMark(latest: "last-a", emptyThread: true)
+
+        XCTAssertFalse(ConversationListMessagePrefetcher.needsPrefetch(
+            candidate("a"), held: .empty, prefetchedMark: nil, remembered: mark))
+    }
+
+    func test_needsPrefetch_afterALanguageChange_returnsTrue() {
+        let mark = ConversationPrefetchMark(latest: candidate("a").latestMark(in: ["fr"]), emptyThread: false)
+        let held = window(count: 3, holding: ["last-a"])
+
+        XCTAssertFalse(ConversationListMessagePrefetcher.needsPrefetch(
+            candidate("a"), held: held, prefetchedMark: nil, remembered: mark, languages: ["fr"]))
+        XCTAssertTrue(ConversationListMessagePrefetcher.needsPrefetch(
+            candidate("a"), held: held, prefetchedMark: nil, remembered: mark, languages: ["es", "fr"]))
+    }
+
+    func test_ledger_forgetsAnotherAccount_andTheConversationsOutsideThePass() {
+        let ledger = makeLedger()
+        let mark = ConversationPrefetchMark(latest: "m", emptyThread: false)
+        ledger.record(["a": mark, "b": mark], of: "user-A", among: ["a", "b"])
+        ledger.record(["c": mark], of: "user-A", among: ["b", "c"])
+
+        XCTAssertEqual(ledger.marks(of: "user-A"), ["b": mark, "c": mark])
+        XCTAssertTrue(ledger.marks(of: "user-B").isEmpty)
+        ledger.record(["d": mark], of: "user-B", among: ["d"])
+        XCTAssertTrue(ledger.marks(of: "user-A").isEmpty)
+    }
+
+    func test_schedule_asksForTheRequestedLanguages() async {
+        let service = MockMessageService()
+        let sut = ConversationListMessagePrefetcher(messageService: service, store: MockConversationListPrefetchStore())
+        var languaged = request(["a"])
+        languaged.languages = ["de", "fr"]
+
+        sut.schedule(languaged)
+        await sut.waitUntilIdle()
+
+        XCTAssertEqual(service.lastListLanguages, ["de", "fr"])
+    }
+
     func test_needsPrefetch_withoutALastMessageId_comparesTheNewestServerInstant() {
         let at = Date(timeIntervalSince1970: 5_000)
         let row = ConversationPrefetchCandidate(conversationId: "a", lastMessageId: nil, lastMessageAt: at)
@@ -383,7 +467,7 @@ final class ConversationListMessagePrefetcherTests: XCTestCase {
     func test_store_persist_gravesThePageInGRDB_andTheWindowThenHoldsIt() async throws {
         let conversationId = "prefetch-\(UUID().uuidString)"
         let persistence = MessagePersistenceActor(dbWriter: try MessageStoreObservationHelper.makeInMemoryDatabase())
-        let store = ConversationListPrefetchStore(persistenceOwnedBy: { _ in persistence }, readerPrism: { [] })
+        let store = ConversationListPrefetchStore(persistenceOwnedBy: { _ in persistence }, readerPrism: { _ in [] })
         let served = page(["m1", "m2", "m3"], conversationId: conversationId).data
 
         let graved = await store.persist(served, conversationId: conversationId, owner: owner)
@@ -396,7 +480,7 @@ final class ConversationListMessagePrefetcherTests: XCTestCase {
     }
 
     func test_store_whenTheOwnerDatabaseIsNoLongerActive_neitherReadsNorWrites() async {
-        let store = ConversationListPrefetchStore(persistenceOwnedBy: { _ in nil }, readerPrism: { [] })
+        let store = ConversationListPrefetchStore(persistenceOwnedBy: { _ in nil }, readerPrism: { _ in [] })
 
         let held = await store.heldWindow(conversationId: "a", ownerId: "user-A", limit: 30)
         let graved = await store.persist(page(["m1"], conversationId: "a").data, conversationId: "a", owner: owner)

@@ -105,6 +105,7 @@ function makePrisma(overrides: any = {}) {
       update: jest.fn<any>().mockResolvedValue(mockCommunity),
       ...overrides.community,
     },
+    communityMember: { findMany: jest.fn<any>().mockResolvedValue([]) },
     conversation: {
       findMany: jest.fn<any>().mockResolvedValue([mockConversation]),
       // #4165 : `GET /communities/:id/conversations` borne désormais la liste

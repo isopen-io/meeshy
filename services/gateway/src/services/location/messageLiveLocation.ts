@@ -39,19 +39,3 @@ export function admitMessageLiveLocation(input: unknown, now: Date): MessageLive
     expiresAt: new Date(now.getTime() + durationMinutes * MINUTE_MS).toISOString(),
   };
 }
-
-function isoDate(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  return Number.isNaN(Date.parse(value)) ? null : value;
-}
-
-/** Relit `metadata.liveLocation` tel que le serveur l'a écrit ; `null` si absent ou malformé. */
-export function messageLiveLocationFromMetadata(metadata: unknown): MessageLiveLocation | null {
-  if (!isRecord(metadata) || !isRecord(metadata['liveLocation'])) return null;
-  const block = metadata['liveLocation'];
-  const durationMinutes = admittedMinutes(block['durationMinutes']);
-  const startedAt = isoDate(block['startedAt']);
-  const expiresAt = isoDate(block['expiresAt']);
-  if (durationMinutes === null || startedAt === null || expiresAt === null) return null;
-  return { durationMinutes, startedAt, expiresAt };
-}

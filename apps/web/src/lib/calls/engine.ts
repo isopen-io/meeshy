@@ -1,10 +1,10 @@
-import type { CallReactionEmoji } from '@meeshy/shared/types/call-control-law';
 import { CALL_REJOIN_GRACE_MS } from '@meeshy/shared/types/call-rules';
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
 import {
   decodeAck,
   decodeCallId,
+  decodeTakenOver,
   decodeForceLeave,
   decodeEnded,
   decodeError,
@@ -21,14 +21,15 @@ import {
   type DecodedPerson,
 } from './call-decode';
 import { RELAY_REQUIRED } from './call-address-privacy';
-import { createTelemetry, markCaptions, markConnected, markFirstMedia, markNegotiating, markReconnecting, type CallReports } from './call-analytics';
+import { createTelemetry, markCaptions, markConnected, markFirstMedia, markNegotiating, markReconnecting } from './call-analytics';
 import { mediaFailureOf, stopStream, whenMediaFlows, type Facing, type MediaFailure } from './call-media';
-import { createJoinFlights, type EffetDuRefus, type JoinSettings } from './join-flights';
+import { createJoinFlights, joinPayload, type EffetDuRefus, type JoinMark, type JoinSettings } from './join-flights';
 import {
   adoptJoinedSession,
   callStore,
   CONNECT_TIMEOUT,
   isCallLive,
+  TAKEN_OVER,
   meshPhase,
   patchMember,
   withMember,
@@ -36,35 +37,26 @@ import {
   withoutPeerReconnecting,
   type ActiveCall,
   type CallEndReason,
-  type CallMedia,
-  type CallStoreApi,
 } from './call-store';
-import type { CaptionsContext, CaptionsPort } from './call-captions-controller';
-import { PASSTHROUGH_EFFECTS, type CameraEffectsPort } from './camera-effects';
-import { feedbackActions, feedbackPromptFor, type CallFeedbackIssue, type CallFeedbackRating } from './call-feedback';
+import type { CaptionsPort } from './call-captions-controller';
+import { PASSTHROUGH_EFFECTS } from './camera-effects';
+import { feedbackActions, feedbackPromptFor } from './call-feedback';
 import { withMediaJournal } from './call-journal-notes';
-import type { QualityLoop, QualityLoopDeps } from './call-quality-loop';
-import type { playCue, primeTones, startTone, stopTone } from './call-tones';
 import { canRetry } from './call-view';
-import { listenCallEvents, type CallTransport } from './call-transport';
-import { callNoticeStore, callReactionStore, showNotice, type CallNoticeStoreApi, type CallReactionStoreApi } from './call-control-state';
-import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
+import { listenCallEvents } from './call-transport';
+import { callNoticeStore, callReactionStore, showNotice } from './call-control-state';
 import { callErrorEffect } from './engine-call-error';
 import { createEngineDepartures } from './engine-departures';
-import type { EngineQuality, EngineQualityDeps } from './engine-quality';
-import type { EngineConnectWatch, EngineConnectWatchDeps } from './engine-connect-watch';
 import { createEngineReconnect } from './engine-reconnect';
 import { createTurnCredentials, iceServersOrFallback } from './engine-turn-credentials';
 import { createEngineRing } from './engine-ring';
 import { armOutgoingRing, outgoingAnswered } from './engine-outgoing-ring';
 import { createEngineVideo } from './engine-video';
-import { videoCodecProbe } from './call-codec-probe';
-import type { CallPreviewConsentStore } from './call-preview-consent';
-import type { EnginePreview, EnginePreviewDeps } from './engine-preview';
+import type { CallEngine, CallEngineDeps, JoinCallRequest, StartCallRequest } from './engine-contract';
 import { loadDefaultEngineDeps } from './engine-defaults';
 import { baseCall, emptySession } from './engine-session';
 import { endedScreenMs, voicemailOfferOf } from './call-actions';
-import type { LinkState, OutgoingSignal, PeerLink, PeerLinkDeps } from './peer-link';
+import type { LinkState, OutgoingSignal, PeerLink } from './peer-link';
 import { deliverDescription } from './signal-delivery';
 
 /**
@@ -86,30 +78,16 @@ import { deliverDescription } from './signal-delivery';
  * sans battement), l'écran de fin tenu 2,5 s.
  */
 
+export type { AcceptOptions, CallEngine, CallEngineDeps, JoinCallRequest, StartCallRequest } from './engine-contract';
 export { OUTGOING_RING_TIMEOUT_MS, OUTGOING_WAIT_LONG_MS } from './engine-outgoing-ring';
 export { INCOMING_RING_SAFETY_MS } from './engine-ring';
 export const ACK_TIMEOUT_MS = 10_000;
 
-/** Décrocher (P17) : caméra coupée (« Sans vidéo »), micro coupé — choisis AVANT de décrocher, rien ne part avant. */
-export type AcceptOptions = { readonly audioOnly?: boolean; readonly micMuted?: boolean };
 export const HEARTBEAT_INTERVAL_MS = 10_000;
 export const ENDED_SCREEN_MS = 1_500;
 export const ENDED_RETRY_SCREEN_MS = 12_000;
 /** Un duo dont le lien est perdu attend le retour du pair le temps de la grâce du serveur, plus une marge (#9111). */
 export const REJOIN_GIVE_UP_MS = CALL_REJOIN_GRACE_MS + 15_000;
-
-export type StartCallRequest = {
-  readonly conversationId: string;
-  readonly media: CallMedia;
-  readonly title: string;
-  readonly avatar: string | null;
-  readonly isGroup: boolean;
-  /** Le compte du pair d'un appel direct (#10956) ; absent pour un groupe. */
-  readonly peerKey?: string | null;
-};
-
-/** `resuming` : la bannière « Reprendre l'appel » — un appel que la passerelle tient encore pour le lecteur (#24459). */
-export type JoinCallRequest = StartCallRequest & { readonly callId: string | null; readonly resuming?: boolean };
 
 /**
  * Un pair revenu (rechargé, relancé, reconnecté) offre depuis un lien NEUF,
@@ -119,107 +97,6 @@ export type JoinCallRequest = StartCallRequest & { readonly callId: string | nul
 export function isFreshLinkOffer(signal: { readonly kind: string; readonly type?: string; readonly epoch: number }, link: string | undefined): boolean {
   return signal.kind === 'description' && signal.type === 'offer' && signal.epoch <= 1 && (link === 'connected' || link === 'reconnecting' || link === 'failed');
 }
-
-export type CallEngineDeps = {
-  readonly store: CallStoreApi;
-  readonly transport: () => CallTransport | null;
-  readonly viewerId: () => string;
-  /** La conversation accepte-t-elle un clair ? Un régime inconnu répond non (#26110). */
-  readonly servesPlaintext: (conversationId: string) => boolean;
-  readonly fetchActiveCallId: (conversationId: string) => Promise<string | null>;
-  readonly acquireMedia: (options: { readonly video: boolean; readonly facing: Facing; readonly onCameraFailed?: (failure: MediaFailure) => void }) => Promise<MediaStream>;
-  /** Le micro (et la caméra d'un appel vidéo) sont-ils DÉJÀ accordés ? Ne demande jamais rien (#24457) ; absent = non. */
-  readonly mediaGranted?: (video: boolean) => Promise<boolean>;
-  /** La sonnerie rejoint la salle et garde l'offre (#24457) ; `false` rend le chemin d'avant (tout au décroché). */
-  readonly ringWarmup?: boolean;
-  /** Ce que l'appelant laisse voir et entendre avant le décroché (#8796) ; le navigateur par défaut, un témoin y met la mémoire. */
-  readonly previewConsents: CallPreviewConsentStore;
-  /** L'aperçu avant décroché (#8796) — un chunk à part (`call_engine_preview`), chargé dès que le moteur se construit. */
-  readonly createPreview: (ctx: EnginePreviewDeps) => EnginePreview;
-  readonly acquireCamera: (facing: Facing) => Promise<MediaStreamTrack>;
-  /** Une caméra EXIGÉE par son identifiant (#9094, `acquireChosenInput`). */
-  readonly acquireCameraDevice: (deviceId: string) => Promise<MediaStreamTrack>;
-  /** Le micro par défaut, repris quand sa piste se termine en cours d'appel (#25568) ; absent, le micro est coupé et dit. */
-  readonly acquireMicrophone?: () => Promise<MediaStreamTrack>;
-  /** La caméra choisie a répondu : elle devient la préférée (#8046). */
-  readonly rememberCamera: (deviceId: string) => void;
-  /** La piste de l'écran choisi (#8063) — rejette quand l'utilisateur annule le choix. */
-  readonly acquireDisplay: () => Promise<MediaStreamTrack>;
-  readonly createLink: (deps: PeerLinkDeps) => PeerLink;
-  readonly createStream: (tracks: readonly MediaStreamTrack[]) => MediaStream;
-  readonly now: () => number;
-  readonly schedule: (fn: () => void, ms: number) => unknown;
-  readonly cancel: (handle: unknown) => void;
-  readonly repeat: (fn: () => void, ms: number) => unknown;
-  readonly stopRepeat: (handle: unknown) => void;
-  readonly tones: { readonly start: typeof startTone; readonly stop: typeof stopTone; readonly cue: typeof playCue; readonly prime: typeof primeTones };
-  readonly ringLabel: () => string;
-  readonly createQualityLoop: (deps: QualityLoopDeps) => QualityLoop;
-  /** Chaque changement de réseau (`online`, le type de connexion) — rend le désabonnement. */
-  readonly watchNetwork: (onChange: () => void) => () => void;
-  /** Le CHEMIN réseau qui change (#19776) — la socket est recyclée et ICE relancé ; le navigateur par défaut. */
-  readonly watchNetworkPath?: (onChange: () => void) => () => void;
-  readonly platform: () => string;
-  readonly reports: CallReports;
-  /** Le tirage de l'échantillon de la note d'après-appel (#8072) ; `Math.random` par défaut. */
-  readonly random?: () => number;
-  /** Les contrôles et alertes d'un appel en cours (#24454) — un chunk à part, chargé à la demande par le navigateur. */
-  readonly createExtras: (deps: EngineExtrasDeps) => EngineExtras;
-  /** La boucle de relevés d'un appel connecté, l'écoute du réseau et la reprise (#8047) — un chunk à part, chargé dès que le moteur se construit. */
-  readonly createQuality: (ctx: EngineQualityDeps) => EngineQuality;
-  /** Les sous-titres d'un appel (#8048) — un chunk à part, chargé au premier besoin. */
-  readonly createCaptions: (ctx: CaptionsContext) => CaptionsPort;
-  /** Le guet de « Connexion… » (#24459) — un chunk à part, chargé dès que le moteur se construit. */
-  readonly createConnectWatch: (ctx: EngineConnectWatchDeps) => EngineConnectWatch;
-  /** Les effets de ma vidéo (#8442) — la caméra passe par eux avant de partir. */
-  readonly cameraEffects?: CameraEffectsPort;
-  /** Ce que montrent les contrôles d'un appel (#8433, #8438, #8439) — les magasins de l'application par défaut. */
-  readonly controlState?: { readonly reactions: CallReactionStoreApi; readonly notices: CallNoticeStoreApi };
-  /** Le serveur dit FINI l'appel qu'on rejoignait (join refusé CALL_ENDED, #19778) : ce qui l'offrait encore se répare. */
-  readonly onJoinRefusedEnded?: (ended: { readonly conversationId: string; readonly callId: string }) => void;
-};
-
-export type CallEngine = {
-  readonly start: (request: StartCallRequest) => Promise<void>;
-  readonly join: (request: JoinCallRequest) => Promise<void>;
-  readonly accept: (options?: AcceptOptions) => Promise<void>;
-  readonly decline: () => void;
-  readonly hangup: () => void;
-  readonly toggleMic: () => void;
-  readonly toggleCamera: () => Promise<void>;
-  readonly switchCamera: () => Promise<void>;
-  /** Une caméra choisie par son identifiant (#9094) — la piste envoyée est remplacée, sans renégociation. */
-  readonly selectCamera: (deviceId: string) => Promise<void>;
-  /** Partager l'écran, ou arrêter le partage (#8063). */
-  readonly toggleScreen: () => Promise<void>;
-  /** Un périphérique choisi en cours d'appel (#8046) : la piste, déjà acquise, remplace l'actuelle. */
-  readonly replaceInput: (kind: 'camera' | 'microphone', track: MediaStreamTrack) => Promise<void>;
-  readonly setDisplay: (display: ActiveCall['display']) => void;
-  readonly toggleCaptions: () => void;
-  /** Un effet a changé (#8442) : la caméra envoyée le suit, piste remplacée sur chaque lien si besoin. */
-  readonly refreshEffects: () => Promise<void>;
-  readonly answerWaiting: () => Promise<void>;
-  readonly declineWaiting: () => void;
-  readonly retry: () => Promise<void>;
-  readonly dismiss: () => void;
-  /** La note d'après-appel (#8072) : part par `call:quality-feedback` et ferme la demande. */
-  readonly rate: (rating: CallFeedbackRating, issues: readonly CallFeedbackIssue[]) => void;
-  readonly skipRating: () => void;
-  /** L'appelé active (la sonnerie se tait, #8627) ou coupe le son de l'aperçu ; l'appelant l'apprend (#8796). */
-  readonly hearPreview: (audible: boolean) => void;
-  /** L'appelant choisit, pour CE correspondant, d'être entendu / vu avant le décroché (#8796). */
-  readonly setPreviewAudio: (sends: boolean) => void;
-  readonly setPreviewVideo: (sends: boolean) => void;
-  /** Faire sonner un ami dans l'appel en cours (#8433). */
-  readonly invite: (person: DecodedPerson) => Promise<void>;
-  /** Couper le micro d'un participant, quand on modère l'appel (#8438). */
-  readonly muteParticipant: (userId: string) => Promise<void>;
-  /** Envoyer une réaction (#8439) ; `false` quand le débit ou l'état l'interdit. */
-  readonly react: (emoji: CallReactionEmoji) => boolean;
-  readonly handle: (event: string, payload: unknown) => void;
-  readonly reauthenticated: () => void;
-  readonly dispose: () => void;
-};
 
 export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const { store } = deps;
@@ -322,11 +199,11 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     write(null);
   };
 
-  /** Un autre appareil du compte a décroché (#25701, iOS `yieldsToAnotherDevice`) : fin EN SILENCE pour le serveur — ni départ ni `call:analytics` (iOS `reportsAnalytics: false`), jointures en vol comprises ; la PERSONNE voit le panneau « Appel terminé » (#25744). */
-  const yieldToOtherDevice = (callId: string): void => {
+  /** Un autre appareil du compte a décroché (#25701, iOS `yieldsToAnotherDevice`) ou repris l'appel (#26276) : fin EN SILENCE pour le serveur — ni départ ni `call:analytics` (iOS `reportsAnalytics: false`), jointures en vol comprises ; la PERSONNE voit le panneau de fin (#25744). */
+  const yieldToOtherDevice = (callId: string, detail: string | null): void => {
     joinFlights.renounce(callId);
     generation += 1;
-    finish('remote', null, null, false);
+    finish('remote', detail, null, false);
   };
 
   /**
@@ -351,21 +228,21 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
    * `call:leave` en groupe) n'est pas écrasée — `abandon` ne rend `true` qu'avec une
    * jointure COURANTE.
    */
-  const finish = (reason: CallEndReason, detail: string | null = null, durationSec: number | null = null, reported = true): void => {
+  const finish = (reason: CallEndReason, detail: string | null = null, durationSec: number | null = null, owned = true): void => {
     const call = read();
     if (call === null || call.phase.kind === 'ended') return;
     joinFlights.abandon(CLIENT_EVENTS.CALL_END);
     const retry = session.retry;
-    if (reported && call.callId !== null) deps.reports.final(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
+    if (owned && call.callId !== null) deps.reports.final(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
     stopTimers();
     teardownMedia();
     deps.tones.stop();
-    if (call.phase.kind === 'connected' || call.phase.kind === 'reconnecting') deps.tones.cue('ended');
+    if (owned && (call.phase.kind === 'connected' || call.phase.kind === 'reconnecting')) deps.tones.cue('ended');
     const elapsed = durationSec ?? (call.connectedAt === null ? null : Math.max(0, Math.round((deps.now() - call.connectedAt) / 1000)));
     const closed: ActiveCall = { ...call, phase: { kind: 'ended', reason, detail }, endedDurationSec: elapsed, localStream: null, cameraPreview: null, remoteStreams: {}, screenSharing: false, members: withoutPeerReconnecting(call.members) };
     const ended: ActiveCall = { ...closed, voicemail: voicemailOfferOf(closed, deps.servesPlaintext) };
     write(ended);
-    const feedback = feedbackPromptFor({ call, reason, durationSec: elapsed, troubled: session.troubled, random: (deps.random ?? Math.random)() });
+    const feedback = !owned ? null : feedbackPromptFor({ call, reason, durationSec: elapsed, troubled: session.troubled, random: (deps.random ?? Math.random)() });
     if (feedback !== null) store.setState({ feedback });
     session = { ...emptySession(), retry };
     const retryable = retry !== null && canRetry(ended);
@@ -619,6 +496,12 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const departures = createEngineDepartures(request);
 
   /**
+   * La reprise par geste dont l'accusé n'est pas revenu (#26715) : une rejointe de reconnexion qui SUPPLANTE son vol
+   * la redéclare, sinon le geste perdu avec la socket ne reprend plus rien. Levée par l'accusé du vol qui l'a posée.
+   */
+  let unackedTakeOver: { readonly callId: string } | null = null;
+
+  /**
    * **LE SEUL SITE QUI ÉMET `call:join`** (#23459), et c'est ce qui fait tenir #22196 :
    * tout chemin de jointure passe par `joinFlights.begin`, donc un raccroché pendant son
    * accusé devient une DETTE au lieu d'un `call:end` immédiat.
@@ -631,13 +514,21 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
    * appelant d'une loi qu'il devait suivre : `settings` passe désormais tel quel, et
    * chaque appelant dit d'où il le tire.
    *
+   * `mark` : `'onRing'` pour la salle rejointe pendant la sonnerie (#24453) ; `'takeOver'` (#26715) pour une jointure née d'un
+   * geste sur un appel en cours, que la passerelle peut reprendre à un autre appareil du compte. Ni le décroché ni la reconnexion
+   * n'en posent.
+   *
    * `call:join` attendu ; `null` quand l'appel a été abandonné pendant l'attente (#22196). Le départ
    * dû part alors UNE fois, après l'accusé, si la passerelle a pu admettre la jointure — jamais avant,
    * où il croiserait la participation qu'elle crée, ni sur une nouvelle jointure du même appel.
    */
-  const requestJoin = async (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus, options?: { readonly onRing?: boolean }): Promise<ReturnType<typeof decodeAck> | null> => {
+  const requestJoin = async (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus, mark?: JoinMark): Promise<ReturnType<typeof decodeAck> | null> => {
     const ticket = joinFlights.begin(callId, effetDuRefus);
-    const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, { callId, ...(options?.onRing === true ? { onRing: true } : {}), settings }));
+    const takeOver = mark === 'takeOver' ? { callId } : null;
+    if (takeOver !== null) unackedTakeOver = takeOver;
+    const answer = await request(CLIENT_EVENTS.CALL_JOIN, joinPayload(callId, settings, mark));
+    if (unackedTakeOver === takeOver) unackedTakeOver = null;
+    const ack = decodeAck(answer);
     const current = read();
     const settled = joinFlights.settle(ticket, ack, current !== null && isCallLive(current) ? current.callId : null);
     if (settled.depart !== null) void departures.pay(callId, settled.depart);
@@ -645,21 +536,21 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     return settled.kind === 'current' ? ack : null;
   };
 
-  const joinExisting = async (request_: JoinCallRequest, callId: string): Promise<void> => {
+  const joinExisting = async (request_: JoinCallRequest, callId: string, mark?: JoinMark): Promise<void> => {
     const token = generation;
     session.telemetry = markNegotiating(session.telemetry, deps.now());
     const stream = await acquire(request_.media === 'video', 'user');
     if (stream !== null && token !== generation) releaseStale(stream);
     if (stream === null || token !== generation) return;
     update((call) => ({ ...call, callId, localStream: stream, cameraOn: stream.getVideoTracks().length > 0, phase: { kind: 'connecting' } }));
-    const ack = await requestJoin(callId, mediaSettings(stream), 'ferme-l-appel');
+    const ack = await requestJoin(callId, mediaSettings(stream), 'ferme-l-appel', mark);
     if (ack === null || token !== generation) return;
     if (afterJoinAck(ack)) startHeartbeat(callId);
   };
 
   /** « Appeler » une conversation dont l'appel est en cours le REJOINT (#9111) — sans force-leave, qui quitterait sa propre ligne. */
   const joinLive = async (callId: string, stream: MediaStream, token: number): Promise<void> => {
-    const ack = await requestJoin(callId, mediaSettings(stream), 'ferme-l-appel');
+    const ack = await requestJoin(callId, mediaSettings(stream), 'ferme-l-appel', 'takeOver');
     if (ack === null || token !== generation) return;
     update((call) => ({ ...call, callId, phase: { kind: 'connecting' } }));
     if (afterJoinAck(ack)) startHeartbeat(callId);
@@ -746,7 +637,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       finish('remote', 'CALL_ENDED');
       return;
     }
-    await joinExisting(joinRequest, callId);
+    await joinExisting(joinRequest, callId, 'takeOver');
   };
 
   const onSignal = async (payload: unknown): Promise<void> => {
@@ -850,8 +741,10 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
         const call = read();
         if (call?.callId !== callId) return;
         if (call.phase.kind === 'incoming') resetToIdle();
-        else if (event === SERVER_EVENTS.CALL_ALREADY_ANSWERED && call.phase.kind === 'connecting') yieldToOtherDevice(callId);
-        else if (event === SERVER_EVENTS.CALL_MISSED && call.phase.kind === 'outgoing') finish('missed');
+        else if (event === SERVER_EVENTS.CALL_MISSED) {
+          if (call.phase.kind === 'outgoing') finish('missed');
+        } else if (decodeTakenOver(payload)) yieldToOtherDevice(callId, TAKEN_OVER);
+        else if (call.phase.kind === 'connecting') yieldToOtherDevice(callId, null);
         return;
       }
       case SERVER_EVENTS.CALL_FORCE_LEAVE: {
@@ -973,6 +866,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       read,
       replayDepartures: departures.replay,
       requestJoin,
+      pendingMark: (callId) => (unackedTakeOver?.callId === callId ? 'takeOver' : undefined),
       afterJoinAck,
       startHeartbeat,
       finish: (reason) => finish(reason),
@@ -1042,7 +936,6 @@ let singleton: CallEngine | null = null;
 /** Le moteur du navigateur — construit une fois, au premier besoin. */
 export async function defaultCallEngine(): Promise<CallEngine> {
   if (singleton !== null) return singleton;
-  videoCodecProbe.prime();
   const deps = loadDefaultEngineDeps();
   const engine = createCallEngine({ ...deps, store: callStore });
   singleton = engine;

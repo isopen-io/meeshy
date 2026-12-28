@@ -121,7 +121,7 @@ const CONV_ID = '507f1f77bcf86cd799439022';
 const QUOTED = {
   id: '507f1f77bcf86cd799439099', conversationId: CONV_ID, senderId: PART_ID, content: 'message cité, corrigé',
   originalLanguage: 'fr', messageType: 'text', createdAt: new Date(), deletedAt: null, isEdited: true,
-  thirdPartyEditorId: '507f1f77bcf86cd7994391ff', thirdPartyEditorRole: 'BIGBOSS',
+  thirdPartyEditorId: '507f1f77bcf86cd7994391ff', thirdPartyEditorRole: 'BIGBOSS', replyToId: null, attachments: [], metadata: null,
   sender: { id: PART_ID, userId: AUTHOR_ID, displayName: 'alice', avatar: null, type: 'user', user: null },
 };
 
@@ -166,9 +166,11 @@ function buildPrisma(editor: Editor, previously: Record<string, unknown>) {
       }),
       update: jest.fn<any>(async ({ data }: any) => {
         apply(data);
-        return { ...row, sender, replyTo: QUOTED };
+        return { ...row, sender, replyToId: QUOTED.id };
       }),
-      findUniqueOrThrow: jest.fn<any>(async () => ({ ...row, sender, replyTo: QUOTED })),
+      findUniqueOrThrow: jest.fn<any>(async () => ({ ...row, sender, replyToId: QUOTED.id })),
+      findUnique: jest.fn<any>(async ({ where }: any) => (where.id === QUOTED.id ? QUOTED : null)),
+      findMany: jest.fn<any>(async ({ where }: any) => (where?.id?.in?.includes(QUOTED.id) ? [QUOTED] : [])),
     },
     participant: {
       findFirst: jest.fn<any>().mockResolvedValue({ id: 'part-editor', conversationId: CONV_ID, user: { role: editor.globalRole } }),
@@ -176,6 +178,8 @@ function buildPrisma(editor: Editor, previously: Record<string, unknown>) {
     },
     user: { findUnique: jest.fn<any>().mockResolvedValue({ role: editor.globalRole }) },
     messageAttachment: { findFirst: jest.fn<any>().mockResolvedValue(null) },
+    messageStatusEntry: { findMany: jest.fn<any>().mockResolvedValue([]) },
+    userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
     conversation: {
       update: jest.fn<any>().mockResolvedValue({}),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
@@ -319,7 +323,9 @@ describe('#12792 — la citation d’un message modifié par un modérateur ne p
 
     expect(res.statusCode).toBe(200);
     expect(res.body).not.toContain(QUOTED.thirdPartyEditorId);
-    const wire = JSON.stringify((editedPayload() as { replyTo?: unknown }).replyTo);
+    const broadcast = mockBroadcastMessageMutation.mock.calls.map(([params]) => params as any).find((params) => params.eventType === 'edited');
+    const wire = JSON.stringify([broadcast.payload, broadcast.editedQuote.replyTo]);
+    expect(wire).toContain(QUOTED.content);
     expect(wire).not.toContain(QUOTED.thirdPartyEditorId);
     expect(wire).not.toContain('thirdPartyEditorRole');
     expect(wire).not.toContain('BIGBOSS');

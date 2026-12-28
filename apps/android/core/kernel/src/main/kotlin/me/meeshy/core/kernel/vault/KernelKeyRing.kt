@@ -1,5 +1,7 @@
 package me.meeshy.core.kernel.vault
 
+import me.meeshy.core.kernel.deposit.KernelDepositKey
+import me.meeshy.core.kernel.kept.KernelKept
 import me.meeshy.core.kernel.service.KernelCategory
 
 /**
@@ -11,6 +13,8 @@ internal class KernelKeyRing {
     private var masterKey: ByteArray? = null
     private val categoryKeys = mutableMapOf<KernelCategory, ByteArray>()
     private var keptKey: ByteArray? = null
+    /** Les clés privées de dépôt (#25158) : TOUJOURS un sous-ensemble des dossiers dont la clé est là, et la même durée de vie. */
+    private val depositKeys = mutableMapOf<String, KernelDepositKey>()
     private var token: String? = null
     private var expiresAt: Long? = null
 
@@ -24,7 +28,15 @@ internal class KernelKeyRing {
      * [forget] : une ouverture dont le déchiffrement a été doublé par une sortie n'installe rien (audit #23850).
      */
     @Synchronized
-    fun adopt(at: Int, token: String, expiresAt: Long?, masterKey: ByteArray, categoryKeys: Map<KernelCategory, ByteArray>, keptKey: ByteArray? = null): KernelAdoption {
+    fun adopt(
+        at: Int,
+        token: String,
+        expiresAt: Long?,
+        masterKey: ByteArray,
+        categoryKeys: Map<KernelCategory, ByteArray>,
+        keptKey: ByteArray? = null,
+        deposits: Collection<KernelDepositKey> = emptyList(),
+    ): KernelAdoption {
         if (epoch != at) return KernelAdoption.Refused
         val previous = this.token.takeIf { it != token }
         wipe()
@@ -33,6 +45,7 @@ internal class KernelKeyRing {
         this.keptKey = keptKey?.copyOf()
         this.token = token
         this.expiresAt = expiresAt
+        deposits.forEach { addDeposit(at, it) }
         return KernelAdoption.Adopted(previous)
     }
 
@@ -41,10 +54,20 @@ internal class KernelKeyRing {
      * ouverture en vol pendant [narrow] ne rend pas une clé que l'on vient de retirer.
      */
     @Synchronized
-    fun addCategory(at: Int, category: KernelCategory, key: ByteArray, expiresAt: Long?): Boolean {
+    fun addCategory(at: Int, category: KernelCategory, key: ByteArray, expiresAt: Long?, deposits: Collection<KernelDepositKey> = emptyList()): Boolean {
         if (epoch != at || token == null || masterKey == null) return false
         categoryKeys.put(category, key.copyOf())?.fill(0)
         this.expiresAt = expiresAt
+        deposits.forEach { addDeposit(at, it) }
+        return true
+    }
+
+    /** Ajoute la clé de dépôt d'un dossier SI aucune sortie n'a eu lieu depuis [at] et que la clé du dossier est encore là. */
+    @Synchronized
+    fun addDeposit(at: Int, key: KernelDepositKey): Boolean {
+        val folder = key.scope.folder
+        if (epoch != at || folder !in openFolders()) return false
+        depositKeys.put(folder, key.copy())?.erase()
         return true
     }
 
@@ -74,6 +97,7 @@ internal class KernelKeyRing {
     @Synchronized
     fun closeCategories(categories: Set<KernelCategory>) {
         categories.forEach { categoryKeys.remove(it)?.fill(0) }
+        dropOrphanDeposits()
     }
 
     /** Moindre privilège : la clé maîtresse et les autres dossiers s'effacent, la session reste. */
@@ -83,6 +107,7 @@ internal class KernelKeyRing {
         masterKey?.fill(0)
         masterKey = null
         (categoryKeys.keys - to).forEach { categoryKeys.remove(it)?.fill(0) }
+        dropOrphanDeposits()
     }
 
     @Synchronized
@@ -103,6 +128,17 @@ internal class KernelKeyRing {
 
     @Synchronized fun keptKey(): ByteArray? = keptKey?.copyOf()
 
+    @Synchronized fun folderKey(folder: String): ByteArray? =
+        if (folder == KernelKept.FOLDER) keptKey() else categoryKeys.entries.firstOrNull { it.key.name == folder }?.value?.copyOf()
+
+    /** Les dossiers dont la clé est en mémoire, messages gardés compris. */
+    @Synchronized fun openFolders(): Set<String> =
+        categoryKeys.keys.mapTo(HashSet()) { it.name }.also { if (keptKey != null) it += KernelKept.FOLDER }
+
+    @Synchronized fun depositKey(folder: String): KernelDepositKey? = depositKeys[folder]?.copy()
+
+    @Synchronized fun depositFolders(): Set<String> = depositKeys.keys.toSet()
+
     @Synchronized fun masterKey(): ByteArray? = masterKey?.copyOf()
 
     @Synchronized fun touch(expiresAt: Long?) { this.expiresAt = expiresAt }
@@ -113,6 +149,11 @@ internal class KernelKeyRing {
         categoryKeys.values.forEach { it.fill(0) }
         categoryKeys.clear()
         forgetKept()
+        dropOrphanDeposits()
+    }
+
+    private fun dropOrphanDeposits() {
+        (depositKeys.keys - openFolders()).forEach { depositKeys.remove(it)?.erase() }
     }
 
     private fun forgetKept() {

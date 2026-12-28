@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { NotificationType } from '@meeshy/shared/types/notification';
 import type { NotificationService } from '../NotificationService';
+import type { RecipientPrism } from '../recipient-prism';
 import type { RelayThrottle } from '../fanout/activity-relay';
 
 /**
@@ -30,9 +31,7 @@ export type NotificationBuilderDependencies = {
    * (`ordered`). Un bâtisseur qui sert un extrait l'emploie à la place de
    * `resolveRecipientLang` — jamais la langue de cadrage comme clé de contenu.
    */
-  readonly resolveRecipientPrism: (
-    userId: string
-  ) => Promise<{ readonly lang: string; readonly ordered: readonly string[] }>;
+  readonly resolveRecipientPrism: (userId: string) => Promise<RecipientPrism>;
   /** Audience de CONSOMMATION d'un post — fail-closed : en panne, on REFUSE. */
   readonly canNotifyAboutPost: (postId: string, recipientId: string) => Promise<boolean>;
   /** Anti-spam par paire (émetteur → destinataire) sur les réactions. */

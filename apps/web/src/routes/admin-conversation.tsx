@@ -37,7 +37,7 @@ import { currentAdminLanguage, suspendForAdminInterfaceCatalog, translateAdmin, 
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { AgentConversationControl } from '@/routes/admin-agent-parts';
 import { ConversationMembers } from '@/routes/admin-conversation-members';
 import { ConversationMeta } from '@/routes/admin-conversation-meta';
@@ -104,7 +104,7 @@ export function AdminConversationPanel({ language, conversationId, deps = apiDep
   const online = useOnline();
   const announcer = useLiveAnnouncer();
   const queryClient = useQueryClient();
-  const reader = useReaderLanguages();
+  const displayLanguages = useDisplayLanguages();
   const session = useStore(sessionStore, (state) => state.session);
   const viewer = resolveViewer({ source: deps.source, session });
   const [configuring, setConfiguring] = useState(false);
@@ -151,7 +151,7 @@ export function AdminConversationPanel({ language, conversationId, deps = apiDep
         language={language}
         /* AUCUN membre administré ici : le prisme est celui du LECTEUR, et le bandeau « prisme du membre » n'a donc rien à annoncer. */
         prisme="lecteur"
-        readerLanguages={reader.languages}
+        readerLanguages={displayLanguages}
         viewer={viewer}
         deps={deps}
         layout="bounded"

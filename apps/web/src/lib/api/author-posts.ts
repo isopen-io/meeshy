@@ -14,6 +14,7 @@ import {
   type FeedPagination,
   type FeedPost,
 } from './feed-pages';
+import { rereadsPostsHead } from './head-reread';
 import type { ApiResult, HttpTransport } from './http';
 
 /**
@@ -92,6 +93,7 @@ export function authorPostsInfiniteOptions(deps: AuthorPostsDeps & { readonly au
   return {
     queryKey: authorPostsQueryKey(deps.authorId),
     structuralSharing: holdViewerPoints,
+    persister: rereadsPostsHead((signal) => loadAuthorPosts({ ...deps, ...(signal === undefined ? {} : { signal }) })),
     staleTime: AUTHOR_POSTS_STALE_TIME,
     initialPageParam: undefined as FeedPageParam,
     queryFn: ({ pageParam, signal }: { readonly pageParam: FeedPageParam; readonly signal: AbortSignal }) =>

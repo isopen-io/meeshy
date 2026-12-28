@@ -11,11 +11,16 @@ import me.meeshy.sdk.model.ApiRepostOf
 import me.meeshy.sdk.model.MosaicLayoutMode
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.model.StoryEffects
+import me.meeshy.sdk.translation.AutomaticTranslationRule
 import me.meeshy.ui.component.media.MosaicArrangement
 import me.meeshy.ui.component.media.MosaicLayout
+import org.junit.Rule
 import org.junit.Test
 
 class FeedPostBuilderTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule(java.util.Locale.JAPANESE)
 
     private data class Prefs(
         override val systemLanguage: String? = null,
@@ -173,7 +178,6 @@ class FeedPostBuilderTest {
         val p = post(translations = mapOf("en" to ApiPostTranslationEntry(text = "Hello")))
         val result = FeedPostBuilder.build(p, Prefs(systemLanguage = "en"), mediaBaseUrl = null)
         assertThat(result.content).isEqualTo("Hello")
-        assertThat(result.isTranslated).isTrue()
     }
 
     @Test
@@ -181,26 +185,6 @@ class FeedPostBuilderTest {
         val p = post(translations = mapOf("en" to ApiPostTranslationEntry(text = "Hello")))
         val result = FeedPostBuilder.build(p, Prefs(systemLanguage = "de"), mediaBaseUrl = null)
         assertThat(result.content).isEqualTo("Bonjour")
-        assertThat(result.isTranslated).isFalse()
-    }
-
-    @Test
-    fun build_translatedPostCarriesLanguageStripAnchoringOriginalAndPreferred() {
-        val p = post(translations = mapOf("en" to ApiPostTranslationEntry(text = "Hello")))
-        val result = FeedPostBuilder.build(p, Prefs(systemLanguage = "en"), mediaBaseUrl = null)
-        assertThat(result.isTranslated).isTrue()
-        assertThat(result.languageStrip.map { it.code }).containsExactly("fr", "en").inOrder()
-        assertThat(result.languageStrip.first { it.code == "fr" }.isOriginal).isTrue()
-        assertThat(result.languageStrip.first { it.code == "en" }.isActive).isTrue()
-    }
-
-    @Test
-    fun build_untranslatedPostHasEmptyLanguageStrip() {
-        // No preferred-language translation → Prisme shows the original → no strip to explore.
-        val p = post(translations = mapOf("es" to ApiPostTranslationEntry(text = "Hola")))
-        val result = FeedPostBuilder.build(p, Prefs(systemLanguage = "de"), mediaBaseUrl = null)
-        assertThat(result.isTranslated).isFalse()
-        assertThat(result.languageStrip).isEmpty()
     }
 
     @Test
@@ -265,99 +249,6 @@ class FeedPostBuilderTest {
 
         val mine = post(bookmarkCount = 1, isBookmarkedByMe = true)
         assertThat(FeedPostBuilder.build(mine, Prefs(), null).isBookmarked).isTrue()
-    }
-
-    // --- Prisme language switch (per-post active-language override) ---
-
-    private fun bilingualPost() = post(
-        translations = mapOf(
-            "en" to ApiPostTranslationEntry(text = "Hello"),
-            "es" to ApiPostTranslationEntry(text = "Hola"),
-        ),
-    )
-
-    // System=en, regional=es → default resolution picks en (first configured with
-    // content); both en and es are configured content languages carried by the post.
-    private val bilingualPrefs = Prefs(systemLanguage = "en", regionalLanguage = "es")
-
-    @Test
-    fun build_nullOverrideUsesDefaultPrismeResolution() {
-        val result = FeedPostBuilder.build(bilingualPost(), bilingualPrefs, null, activeLanguageCode = null)
-        assertThat(result.content).isEqualTo("Hello")
-        assertThat(result.languageStrip.first { it.code == "en" }.isActive).isTrue()
-        assertThat(result.languageStrip.first { it.code == "es" }.isActive).isFalse()
-    }
-
-    @Test
-    fun build_overrideSwitchesContentAndStripToAnotherConfiguredLanguage() {
-        val result = FeedPostBuilder.build(bilingualPost(), bilingualPrefs, null, activeLanguageCode = "es")
-        assertThat(result.content).isEqualTo("Hola")
-        assertThat(result.languageStrip.first { it.code == "es" }.isActive).isTrue()
-        assertThat(result.languageStrip.first { it.code == "en" }.isActive).isFalse()
-    }
-
-    @Test
-    fun build_overrideToOriginalShowsOriginalAndHighlightsOriginalChip() {
-        val result = FeedPostBuilder.build(bilingualPost(), bilingualPrefs, null, activeLanguageCode = "fr")
-        assertThat(result.content).isEqualTo("Bonjour")
-        val original = result.languageStrip.first { it.code == "fr" }
-        assertThat(original.isOriginal).isTrue()
-        assertThat(original.isActive).isTrue()
-        assertThat(result.languageStrip.first { it.code == "en" }.isActive).isFalse()
-    }
-
-    @Test
-    fun build_overrideToLanguageWithoutContentFallsBackToDefault() {
-        // "de" has no translation and is not configured → override ignored, default stands.
-        val result = FeedPostBuilder.build(bilingualPost(), bilingualPrefs, null, activeLanguageCode = "de")
-        assertThat(result.content).isEqualTo("Hello")
-        assertThat(result.languageStrip.first { it.code == "en" }.isActive).isTrue()
-    }
-
-    @Test
-    fun build_overrideMatchesCaseInsensitivelyAndTrims() {
-        val result = FeedPostBuilder.build(bilingualPost(), bilingualPrefs, null, activeLanguageCode = "  ES ")
-        assertThat(result.content).isEqualTo("Hola")
-        assertThat(result.languageStrip.first { it.code == "es" }.isActive).isTrue()
-    }
-
-    @Test
-    fun build_configuredLanguageWithoutContentSurfacesAsATranslatableChip() {
-        // Translated to en only; a bilingual (en/es) viewer sees es as a request-on-demand chip.
-        val enOnly = post(translations = mapOf("en" to ApiPostTranslationEntry(text = "Hello")))
-        val result = FeedPostBuilder.build(enOnly, bilingualPrefs, null, activeLanguageCode = null)
-
-        assertThat(result.languageStrip.map { it.code }).containsExactly("fr", "en", "es").inOrder()
-        val es = result.languageStrip.first { it.code == "es" }
-        assertThat(es.isTranslatable).isTrue()
-        assertThat(es.isActive).isFalse()
-        assertThat(es.isOriginal).isFalse()
-        assertThat(result.languageStrip.first { it.code == "en" }.isActive).isTrue()
-    }
-
-    @Test
-    fun resolveActiveCode_overrideWithContentWins() {
-        val code = FeedPostBuilder.resolveActiveCode(bilingualPost(), bilingualPrefs, override = "es")
-        assertThat(code).isEqualTo("es")
-    }
-
-    @Test
-    fun resolveActiveCode_overrideWithoutContentFallsBackToPreferred() {
-        val code = FeedPostBuilder.resolveActiveCode(bilingualPost(), bilingualPrefs, override = "de")
-        assertThat(code).isEqualTo("en")
-    }
-
-    @Test
-    fun resolveActiveCode_nullOverrideFallsBackToPreferred() {
-        val code = FeedPostBuilder.resolveActiveCode(bilingualPost(), bilingualPrefs, override = null)
-        assertThat(code).isEqualTo("en")
-    }
-
-    @Test
-    fun resolveActiveCode_nullOverrideWithNoPreferredTranslationFallsBackToOriginal() {
-        // Prefs target a language the post does not carry → no preferred translation.
-        val code = FeedPostBuilder.resolveActiveCode(bilingualPost(), Prefs(systemLanguage = "de"), override = null)
-        assertThat(code).isEqualTo("fr")
     }
 
     // --- Repost embed wiring (a reposted/quoted post rendered inside the card) ---

@@ -429,7 +429,7 @@ class TestPydanticModels:
 
         assert request.target_languages == ["en"]
         assert request.source_language is None
-        assert request.generate_voice_clone is True
+        assert request.generate_voice_clone is False
         assert request.audio_base64 is None
         logger.info("TranslateRequest defauts OK")
 

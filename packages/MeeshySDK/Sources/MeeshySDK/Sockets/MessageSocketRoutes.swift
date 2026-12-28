@@ -6,9 +6,11 @@ enum MessageSocketRoutes {
 
     static func all(for manager: MessageSocketManager, presentedToken: String? = nil) -> [SocketInboundRoute] {
         let groups: [[SocketInboundRoute]] = [
+            manager.capabilityRoutes,
             messages(manager),
             manager.markRoutes,
             manager.activityRoutes,
+            peeking(manager),
             manager.translationRoutes,
             manager.viewOnceRoutes,
             manager.citedPostRoutes,

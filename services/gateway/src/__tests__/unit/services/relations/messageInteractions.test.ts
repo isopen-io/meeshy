@@ -38,6 +38,13 @@ describe('noteMessageInteractions', () => {
     expect(days[0]).toMatchObject({ userLowId: ME, userHighId: PEER, byLowMessage: 1 });
   });
 
+  it('écrire à l’agent Meeshy ne rapproche de personne (#24284)', async () => {
+    const withAgent = { type: 'direct', participants: [...participants(ME), { ...participants(PEER)[0]!, user: { username: 'meeshy_ia', role: 'AGENT' } }] };
+    expect(await run(setup(withAgent))).toHaveLength(0);
+    const homonym = { type: 'direct', participants: [...participants(ME), { ...participants(PEER)[0]!, user: { username: 'meeshy_ia', role: 'USER' } }] };
+    expect(await run(setup(homonym))).toHaveLength(1);
+  });
+
   it('un vocal compte en AUDIO seulement, jamais en plus en message', async () => {
     const days = await run(setup({ type: 'direct', participants: participants(ME, PEER) }), { messageType: 'audio', attachmentMimeTypes: ['audio/mp4'] });
     expect(days[0]).toMatchObject({ byLowAudio: 1 });
@@ -111,6 +118,14 @@ describe('noteMessageInteractions', () => {
   it('on ne se compte pas soi-même : répondre à son propre message, se mentionner', async () => {
     const days = await run(setup({ type: 'group', participants: participants(ME, PEER) }), { replyToAuthorUserId: ME, mentionedUserIds: [ME] });
     expect(days).toHaveLength(0);
+  });
+
+  // #26473 — chaque message d'un groupe relisait tous ses membres ; hors du tête-à-tête, seule la ligne de l'expéditeur sert.
+  it.each(['group', 'community', 'public', 'broadcast'])('dans une conversation « %s », ne lit que la ligne de l’expéditeur', async (type) => {
+    const store = setup({ type, participants: participants(ME, PEER, THIRD) });
+    const days = await run(store, { replyToAuthorUserId: PEER, mentionedUserIds: [THIRD] });
+    expect(days.map((d) => d.userHighId)).toEqual([PEER, THIRD]);
+    expect(store.participantReads.map((read) => read.where)).toEqual([{ conversationId: 'cv1', isActive: true, type: 'user', userId: ME }]);
   });
 
   it('une conversation introuvable ne casse rien', async () => {

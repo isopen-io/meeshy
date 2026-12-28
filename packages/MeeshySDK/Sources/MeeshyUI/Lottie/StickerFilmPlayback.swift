@@ -17,19 +17,17 @@ nonisolated public struct StickerFilmPlayback: Equatable, Sendable {
     public let fromFrame: CGFloat
     public let toFrame: CGFloat
     public let loops: Bool
-    /// Le film boucle en entier : il n'a pas d'entrée.
-    public let wholeFilm: Bool
 
     /// - Parameter entered: l'entrée a déjà été jouée jusqu'au bout.
     public static func resolve(loopFrom: Int, startFrame: CGFloat, endFrame: CGFloat, entered: Bool) -> StickerFilmPlayback {
         let loopStart = startFrame + CGFloat(max(0, loopFrom))
         guard loopStart > startFrame, loopStart < endFrame else {
-            return StickerFilmPlayback(fromFrame: startFrame, toFrame: endFrame, loops: true, wholeFilm: true)
+            return StickerFilmPlayback(fromFrame: startFrame, toFrame: endFrame, loops: true)
         }
         guard entered else {
-            return StickerFilmPlayback(fromFrame: startFrame, toFrame: endFrame, loops: false, wholeFilm: false)
+            return StickerFilmPlayback(fromFrame: startFrame, toFrame: endFrame, loops: false)
         }
-        return StickerFilmPlayback(fromFrame: loopStart, toFrame: endFrame, loops: true, wholeFilm: false)
+        return StickerFilmPlayback(fromFrame: loopStart, toFrame: endFrame, loops: true)
     }
 
     /// L'image qui représente le sticker quand rien ne bouge : celle où sa

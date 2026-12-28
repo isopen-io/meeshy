@@ -45,8 +45,7 @@ final class MessageOverlayPreviewKindTests: XCTestCase {
         XCTAssertEqual(MessageOverlayPreviewKind.density(for: .focal), .focal)
     }
 
-    /// Le fil transmet son mode à l'overlay : la bande de drapeaux du texte
-    /// servi (`previewServedText`) et la face de l'aperçu lisent la même valeur.
+    /// Le fil transmet son mode à l'overlay : la face de l'aperçu le lit.
     func test_threadLanguage_flatRowFollowsTheReadingMode() {
         XCTAssertTrue(MessageOverlayMenu.ThreadLanguage(readingMode: .script).usesFlatRow)
         XCTAssertFalse(MessageOverlayMenu.ThreadLanguage(readingMode: .bubbles).usesFlatRow)

@@ -104,7 +104,7 @@ describe('le push photo (game_photo_moment)', () => {
     expect(await notifier.notify(photo(['flame:7']), NOW)).toBe('skipped:game-hidden');
     expect(sent).toHaveLength(0);
   });
-  it('refusé par la création (Ne pas déranger franchi entre le contrôle et l’envoi) : rien ne part, et le passage suivant le REPREND au lieu de le lire « déjà parti »', async () => {
+  it('refusé par la création : rien ne part, et le passage suivant le REPREND au lieu de le lire « déjà parti »', async () => {
     const { sent, db } = world();
     const refusing = { createNotification: jest.fn(async () => null) };
     const taken = new Map<string, string>();

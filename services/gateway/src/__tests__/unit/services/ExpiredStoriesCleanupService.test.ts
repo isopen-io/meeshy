@@ -152,7 +152,7 @@ describe('ExpiredStoriesCleanupService', () => {
         expect.objectContaining({
           where: expect.objectContaining({
             type: { in: [...SWEPT_POST_TYPES] },
-            expiresAt: { lt: expect.any(Date) },
+            expiresAt: { not: null, lt: expect.any(Date) },
             deletedAt: NOT_DELETED,
           }),
         }),

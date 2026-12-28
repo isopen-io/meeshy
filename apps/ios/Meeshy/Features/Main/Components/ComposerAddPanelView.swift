@@ -22,6 +22,8 @@ struct ComposerAddPanelWiring {
     /// Un hôte sans barre (la scène) reçoit ici les médias des récents que
     /// son verbe valide (« Poser (n) ») ; `nil`, pas d'onglet Récents.
     var recentPick: ((RecentMediaPick) -> Void)?
+    /// Un hôte sans barre (la scène) reçoit ici les fichiers de Meeshy et du Kernel (#23019) ; ils sont à lui.
+    var onAdd: (([URL]) -> Void)?
     /// Récents en sections (écran P1, #22446) ; `nil`, Récents reste la grille des médias.
     var recents: ComposerRecentsWiring?
     /// Les collections et la poignée de la Galerie (écran P2, #22445) ; `nil`, les puces fixes seules.
@@ -32,6 +34,8 @@ struct ComposerAddPanelWiring {
     var meeshy: ComposerMeeshyWiring?
     /// Les puces de l'onglet Contact (écran P5, #22494) ; `nil`, la liste du carnet seule.
     var contacts: ComposerContactsWiring?
+    /// Où les recherches des onglets s'écrivent (#26246) ; `nil`, aucun champ.
+    var searching: Binding<ComposerDrawerSelection>?
 
     /// La grille des médias vit sur la Galerie dès que l'hôte l'alimente : l'onglet
     /// Récents n'est plus servi (#23181, avant : décision 9 de `panneau-d-ajout-vue-finale.md`).
@@ -52,13 +56,14 @@ extension ComposerAddPanelWiring {
     /// comme un sticker, la photothèque et les fichiers par leurs portes.
     ///
     /// Avec `recent`, la grille des récents choisit et « Poser (n) » pose
-    /// (écran C1). Sans espace Meeshy ni Kernel posable sur une scène, l'onglet
-    /// Meeshy n'est que la porte des fichiers et My Kernel reste absent (loi 3) :
-    /// la scène ne sait pas encore les poser. La scène sait poser un sticker PAR SA RÉFÉRENCE (#23147) : la
+    /// (écran C1). Avec `add`, l'onglet Meeshy et My Kernel se servent en ligne
+    /// (`servingSceneSources`, écran C2) ; sans lui, Meeshy n'est que la porte des
+    /// fichiers et My Kernel reste absent (loi 3). La scène sait poser un sticker PAR SA RÉFÉRENCE (#23147) : la
     /// feuille y sert les packs installés.
     static func scene(pose: @escaping (StickerSheetChoice) -> Void,
                       open: @escaping (ComposerMediaIntake) -> Void,
-                      recent: ((RecentMediaPick) -> Void)? = nil) -> ComposerAddPanelWiring {
+                      recent: ((RecentMediaPick) -> Void)? = nil,
+                      add: (([URL]) -> Void)? = nil) -> ComposerAddPanelWiring {
         ComposerAddPanelWiring(
             wired: ComposerAttachmentOffer(photoLibrary: true, recentMediaStrip: recent != nil, file: true, sources: false,
                                            contact: false, poll: false, location: false, emoji: true, sticker: true),
@@ -66,7 +71,8 @@ extension ComposerAddPanelWiring {
                 .receivingReferences { pose(.reference($0)) },
             emoji: { pose(.emoji($0)) },
             door: { tab in if let source = sceneSource(for: tab) { open(source) } },
-            recentPick: recent
+            recentPick: recent,
+            onAdd: add
         )
     }
 
@@ -112,6 +118,10 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     var isDark = false
     /// L'onglet courant prend toute la fenêtre (#24358, #26142) : la rangée d'onglets se retire, les pages restent montées.
     var isWhole = false
+    /// La hauteur posée : le champ de recherche ne s'ouvre qu'au-dessus.
+    var restingHeight: CGFloat = 0
+    /// Ce que l'hôte tient déjà : la sélection se cumule entre sources jusqu'au plafond (loi 4).
+    var attached = 0
     let onClosePanel: () -> Void
     @ViewBuilder let header: () -> Header
     /// La grille des médias, que seul l'hôte sait alimenter : sur Récents, ou
@@ -121,6 +131,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     @State private var previousTab: ComposerDrawerTab?
     /// L'onglet retenu ouvert sur demande reste là tant que le panneau est ouvert.
     @State private var askedTab: ComposerDrawerTab?
+    @Environment(\.composerPanelFieldFocus) private var panelFieldFocus
 
     /// Les onglets servis : offerts par la graine ET câblés par l'hôte.
     static func tabs(seed: ComposerAddPanelSeed, wired: ComposerAttachmentOffer,
@@ -164,7 +175,43 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 choose(RecentMediaFilter.initial(tapped))
             }
         }
+        for tab in [ComposerDrawerTab.stickers, .emoji] {
+            guard let query = ComposerDrawerSelection.query(tab, in: wiring.searching) else { continue }
+            filters[tab] = filters[tab]?.searched(query)
+        }
         return filters
+    }
+
+    /// La recherche des onglets qui savent chercher (#26246) : ni Sondage, ni Galerie.
+    static func search(tabs: [ComposerDrawerTab], wiring: ComposerAddPanelWiring,
+                       onFocusChange: ((Bool) -> Void)?) -> [ComposerDrawerTab: MeeshyAddPanelSearch] {
+        guard let selection = wiring.searching else { return [:] }
+        var search: [ComposerDrawerTab: MeeshyAddPanelSearch] = [:]
+        for tab in tabs where selection.wrappedValue.isSearchable(tab) {
+            guard let prompt = searchPrompt(tab, wiring: wiring) else { continue }
+            search[tab] = ComposerDrawerSelection.search(tab, prompt: prompt, in: selection, onFocusChange: onFocusChange)
+        }
+        return search
+    }
+
+    /// L'invite du champ d'un onglet ; `nil` : rien ne s'y cherche (Sondage, Galerie, un onglet-porte).
+    static func searchPrompt(_ tab: ComposerDrawerTab, wiring: ComposerAddPanelWiring) -> String? {
+        switch tab {
+        case .contact where wiring.contacts != nil:
+            return String(localized: "contacts.list.search-placeholder", defaultValue: "Rechercher un contact", bundle: .main)
+        case .stickers where wiring.stickers != nil:
+            return wiring.stickerState.map { StickerFlatHostSearch.prompt(for: $0.chip) }
+        case .emoji where wiring.emoji != nil && wiring.emojiState != nil:
+            return String(localized: "emoji.search", defaultValue: "Rechercher un emoji", bundle: .main)
+        case .location where wiring.inline?.page(.location) != nil:
+            return String(localized: "location.search-placeholder", defaultValue: "Rechercher un lieu…", bundle: .main)
+        case .meeshy:
+            return served(wiring.meeshy, wiring: wiring)?.shown(files: wiring.files != nil)?.searchPrompt
+        case .kernel where wiring.inline?.page(.kernel) != nil:
+            return KernelSearch.prompt
+        case .recents, .gallery, .poll, .contact, .stickers, .emoji, .location, .kernel:
+            return nil
+        }
     }
 
     /// La poignée de défilement rapide par mois, sur la Galerie qui porte la grille.
@@ -205,6 +252,8 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     var body: some View {
         let tabs = Self.tabs(seed: seed, wired: wiring.wired, asking: ComposerDrawerTabs.asked(selection) ?? askedTab)
         ComposerStickerShelfServing(state: tabs.contains(.stickers) ? wiring.stickerState : nil) { stickers in
+            let filters = Self.filters(tabs: tabs, wiring: wiring, stickers: stickers)
+            let band = galleryBand(tabs: tabs)
             MeeshyAddPanel(
                 label: String(localized: "composer.a11y.attachCarousel", defaultValue: "Types de pièces jointes", bundle: .main),
                 tabsLabel: String(localized: "composer.a11y.drawerTabs", defaultValue: "Onglets du tiroir", bundle: .main),
@@ -214,16 +263,19 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 initialTab: seed.openingTab(among: tabs),
                 selection: $selection,
                 title: title,
-                verb: verb,
+                verb: isWhole && band != nil ? nil : verb,
+                exit: isWhole ? wholeExit : nil,
                 surface: surface,
                 tint: tint,
-                filters: ComposerWholeGallery.filters(Self.filters(tabs: tabs, wiring: wiring, stickers: stickers), whole: isWhole),
+                filters: filters,
+                search: Self.search(tabs: tabs, wiring: wiring, onFocusChange: panelFieldFocus),
+                restingHeight: restingHeight,
                 marks: Self.marks(tabs: tabs, wiring: wiring)
-                    .merging(tabs.contains(.emoji) ? wiring.emojiState?.marks.map { [.emoji: $0] } ?? [:] : [:]) { $1 },
-                header: { panelHeader(tabs: tabs) }
+                    .merging(tabs.contains(.emoji) && query(.emoji)?.isSearching != true ? wiring.emojiState?.marks.map { [.emoji: $0] } ?? [:] : [:]) { $1 },
+                header: { panelHeader(tabs: tabs, filters: filters, band: band) }
             ) { tab in
                 page(tab, stickers: stickers, tabs: tabs)
-                    .modifier(ComposerPageUnderLibrary())
+                    .environment(\.composerPanelQuery, query(tab))
                     .onAppear { ContentOpenTrace.shared.noteShown(.panel) }
             }
         }
@@ -231,17 +283,49 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             previousTab = old ?? seed.openingTab(among: tabs)
             if let asked = ComposerDrawerTabs.asked(new) { askedTab = asked }
         }
+        .background {
+            if tabs.contains(.kernel), wiring.inline?.page(.kernel) != nil {
+                KernelInlineHostProbe { selection = .kernel }
+            }
+        }
+        .environment(\.composerPanelTint, tint)
+    }
+
+    /// En plein écran, la même croix sur chaque onglet : au bout des filtres, ou du titre quand il n'y en a pas.
+    private var wholeExit: MeeshyPanelExit {
+        MeeshyPanelExit(label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main), perform: onClosePanel)
     }
 
     /// L'en-tête de l'hôte, puis sur la Galerie qui porte la grille la bande de
     /// recherche, de densité et de sélection, juste au-dessus des puces (#25154).
     @ViewBuilder
-    private func panelHeader(tabs: [ComposerDrawerTab]) -> some View {
+    private func panelHeader(tabs: [ComposerDrawerTab], filters: [ComposerDrawerTab: MeeshyAddPanelFilters],
+                             band: RecentMediaGridBandWiring?) -> some View {
         header()
-        if let band = wiring.gallery?.band, wiring.galleryIsGrid, tabs.contains(.gallery),
-           (selection ?? seed.openingTab(among: tabs)) == .gallery {
-            RecentMediaGridBand(wiring: band, tint: tint)
+        let shown = selection ?? seed.openingTab(among: tabs)
+        if let title = ComposerWholeGallery.title(of: shown, whole: isWhole,
+                                                  hasFilters: shown.map { filters[$0] != nil } ?? false) {
+            Text(title)
+                .lineLimit(1)
+                .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .overlay(alignment: .trailing) { MeeshyPanelExitButton(wholeExit) }
+                .contentShape(Rectangle())
+                .meeshyPanelTitleHandle()
+                .accessibilityAddTraits(.isHeader)
+                .transition(.opacity)
         }
+        if let band {
+            RecentMediaGridBand(wiring: band, tint: tint, verb: isWhole ? verb : nil)
+        }
+    }
+
+    /// La bande de la Galerie, quand c'est elle qu'on regarde. En plein écran la barre s'est retirée : la bande porte
+    /// alors le verbe de l'hôte, à droite de la recherche (#26511).
+    private func galleryBand(tabs: [ComposerDrawerTab]) -> RecentMediaGridBandWiring? {
+        guard wiring.galleryIsGrid, tabs.contains(.gallery),
+              (selection ?? seed.openingTab(among: tabs)) == .gallery else { return nil }
+        return wiring.gallery?.band
     }
 
     /// Récents, Stickers et Emoji portent leur contenu (la Galerie aussi quand
@@ -259,15 +343,51 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
         }
     }
 
+    private func query(_ tab: ComposerDrawerTab) -> ComposerPanelQuery? {
+        ComposerDrawerSelection.query(tab, in: wiring.searching)
+    }
+
+    /// Ce que la vue à plat des stickers reçoit du champ du panneau ; `nil` : elle garde le sien.
+    private func stickerSearch(_ stickers: ComposerStickerDrawerState?) -> StickerFlatHostSearch? {
+        guard let stickers, let query = query(.stickers) else { return nil }
+        return StickerFlatHostSearch(text: query.text, everywhere: query.everywhere) { [tint] isElsewhere in
+            let nothing = ComposerPanelNothingFound(outcome: isElsewhere ? .elsewhere : .nothing, filterName: stickers.chip.title,
+                                                    tint: tint, query: query)
+            return (nothing.title, nothing.action)
+        }
+    }
+
+    @ViewBuilder
+    private func emojiPage(onPick: @escaping (String) -> Void) -> some View {
+        let state = wiring.emojiState ?? ComposerEmojiDrawerState(recents: [], chosen: nil) { _ in }
+        if let query = query(.emoji), query.isSearching {
+            let found = state.found(query.text, everywhere: query.everywhere)
+            let outcome = ComposerPanelSearchOutcome.of(isSearching: true, inFilter: found.count,
+                                                        inTab: state.found(query.text, everywhere: true).count)
+            if outcome == .list {
+                ComposerDrawerEmojiPage(emojis: found, onPick: onPick)
+            } else {
+                ComposerPanelNothingFound(outcome: outcome, filterName: state.title, tint: tint, query: query)
+            }
+        } else {
+            ComposerDrawerEmojiPage(emojis: state.emojis, onPick: onPick)
+        }
+    }
+
     /// La vue en ligne d'un onglet, ou sa porte ; l'onglet Meeshy y reçoit la puce de l'espace qu'il montre.
     private func routed(_ tab: ComposerDrawerTab, inline: AnyView?, tabs: [ComposerDrawerTab]) -> some View {
         ComposerDrawerRoutedPage(tab: tab, inline: inline, tint: tint,
                                  onClosePanel: onClosePanel, onDoor: { wiring.door(tab) })
             .environment(\.composerMeeshyFilter, tab == .meeshy ? shownSpace : nil)
+            .environment(\.composerMeeshyFiles, tab == .meeshy ? wiring.files?.model : nil)
             .environment(\.composerContacts, tab == .contact ? wiring.contacts?.page : nil)
+            .environment(\.meeshyPanelExit, isWhole ? wholeExit : nil)
+            .environment(\.composerPanelSelectionCap, max(0, seed.selection.limit - attached))
             .environment(\.composerPanelDoor, Self.filesDoor(seed: seed, wiring: wiring))
             .environment(\.composerPanelPageIsCurrent, ComposerDrawerPageRoute.isCurrent(
                 tab, selection: selection, tabs: tabs))
+            .environment(\.composerPanelClose, onClosePanel)
+            .environment(\.composerPanelPageSends) { wiring.searching?.wrappedValue.page(tab, sendsItself: $0) }
             .environment(\.composerPanelReturn) {
                 selection = ComposerPanelReturn.target(leaving: tab, previous: previousTab, tabs: tabs)
             }
@@ -315,14 +435,13 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             }
         case .stickers:
             if let destination = wiring.stickers {
-                ComposerDrawerStickerPage(destination: destination, accentColor: accentHex, host: stickers?.host(accent: tint),
+                ComposerDrawerStickerPage(destination: destination, accentColor: accentHex, host: stickers?.host(accent: tint, search: stickerSearch(stickers)),
                                           onPicked: { wiring.onStickerPicked(); ComposerRecentsUsage.current?.record(.stickers) },
                                           onClose: onClosePanel)
             }
         case .emoji:
             if let emoji = wiring.emoji {
-                ComposerDrawerEmojiPage(emojis: (wiring.emojiState ?? ComposerEmojiDrawerState(recents: [], chosen: nil) { _ in }).emojis,
-                                        onPick: emoji)
+                emojiPage(onPick: emoji)
             }
         case .meeshy:
             meeshyPage(tabs: tabs)
@@ -359,8 +478,7 @@ struct ComposerAddPanelSheet: View {
     let seed: ComposerAddPanelSeed
     let title: String?
     let wiring: ComposerAddPanelWiring
-    var tint: Color = MeeshyColors.brandPrimary
-    var accentHex: String = MeeshyColors.brandPrimaryHex
+    let accentColor: String
     let onClose: () -> Void
 
     @State private var selection: ComposerDrawerTab?
@@ -369,6 +487,8 @@ struct ComposerAddPanelSheet: View {
     @State private var committing = false
     /// La puce, l'album et le repère de la grille, comme sous la barre.
     @State private var drawer = ComposerDrawerSelection()
+    @State private var kernelArrivals = SceneKernelArrivals()
+    @State private var detent: PresentationDetent = .medium
     @State private var emojiFilter: ComposerEmojiShelf.Filter?
     /// Lus UNE fois, à l'installation de la feuille : `@StateObject` n'évalue son
     /// initialiseur qu'une fois, là où celui d'un `@State` se rejoue à chaque
@@ -377,16 +497,20 @@ struct ComposerAddPanelSheet: View {
     @StateObject private var recentMedia = RecentMediaStripModelHolder()
     @Environment(\.colorScheme) private var colorScheme
 
+    private var tint: Color { Color(hex: accentColor) }
+
     var body: some View {
         ComposerGalleryObserving(index: recentMedia.gallery) { gallery in
             ComposerAddPanelView(seed: seed, wiring: servedWiring(gallery: gallery), presentation: .sheet, title: title,
-                                 verb: verb, selection: $selection, tint: tint, accentHex: accentHex,
+                                 verb: verb, selection: $selection, tint: tint, accentHex: accentColor,
                                  isDark: colorScheme == .dark, onClosePanel: onClose,
                                  header: { EmptyView() }, recents: { recentsPage })
         }
             .padding(.top, MeeshySpacing.md)
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.medium, .large], selection: $detent)
             .presentationDragIndicator(.visible)
+            .environment(\.composerPanelNeeds) { needed in if needed >= .large { detent = .large } }
+            .modifier(ComposerCapabilityWatch(drawer: $drawer, shown: selection, offer: seed.offer, serves: { _ in wiring.onAdd != nil }))
             // Tout est posé quand la grille a vidé sa sélection : la feuille se referme.
             .adaptiveOnChange(of: picked) { _, now in
                 guard committing, now.isEmpty else { return }
@@ -397,6 +521,7 @@ struct ComposerAddPanelSheet: View {
 
     private func servedWiring(gallery: ComposerGalleryIndex) -> ComposerAddPanelWiring {
         var wiring = wiring.servingSceneGrid(head: recentMedia.head, gallery: gallery, selection: $drawer)
+            .servingSceneSources(files: recentMedia.files, selection: $drawer, isPreparing: kernelArrivals.isWaiting) { receive($0) }
         wiring.mediaFilter = seed.mediaFilter(chosen: drawer.mediaFilter)
         wiring.onMediaFilter = { drawer.chooseMediaFilter($0) }
         if wiring.emoji != nil {
@@ -405,12 +530,36 @@ struct ComposerAddPanelSheet: View {
         return wiring
     }
 
+    /// Le choix du Kernel arrivé en entier part à la scène ; l'hôte referme la feuille, donc verrouille.
+    private func receive(_ event: KernelPickEvent) {
+        guard let items = kernelArrivals.receive(event), let onAdd = wiring.onAdd else { return }
+        Task {
+            let files = await SceneKernelExit.files(of: items)
+            if !files.isEmpty { onAdd(files) }
+        }
+    }
+
     private var verb: MeeshyAddPanelVerb? {
         ComposerAddPanelVerbLaw.sheet(destination: seed.destination, picked: picked.count).map { action in
-            MeeshyAddPanelVerb(title: action.title, identifier: "composer.addPanel.verb") {
+            MeeshyAddPanelVerb(title: action.title, identifier: "composer.addPanel.verb", companion: verbCompanion) {
                 committing = true
                 commitRequest += 1
             }
+        }
+    }
+
+    /// « Kernel » ne pose rien et garde la sélection (`RecentMediaKernelKeepExit`) : la grille le joue.
+    private var verbCompanion: MeeshyAddPanelVerb.Companion? {
+        ComposerAddPanelVerbLaw.sheetCompanion(
+            picked: picked.count,
+            offersKernel: KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)
+        ).map { option in
+            MeeshyAddPanelVerb.Companion(
+                title: String(localized: "composer.recent.keepSelection", defaultValue: "Kernel", bundle: .main),
+                systemImage: MessageActionVerb.keepInKernel.symbol,
+                accessibilityLabel: String(localized: "composer.a11y.keepSelection", defaultValue: "Ajouter la sélection au Kernel", bundle: .main),
+                identifier: "composer.addPanel.kernel"
+            ) { recentMedia.grid.ask(option) }
         }
     }
 
@@ -419,7 +568,7 @@ struct ComposerAddPanelSheet: View {
         if let recentPick = wiring.recentPick {
             RecentMediaStrip(
                 model: recentMedia.model,
-                accentColor: accentHex,
+                accentColor: accentColor,
                 onOpenLibrary: { _ in wiring.door(.gallery) },
                 onSelect: recentPick,
                 onSelectionChanged: { picked = $0 },

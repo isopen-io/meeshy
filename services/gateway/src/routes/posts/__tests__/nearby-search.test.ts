@@ -14,6 +14,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify from 'fastify';
 
@@ -94,7 +95,7 @@ function world(options: {
     const where = (args as { where?: Record<string, unknown> }).where ?? {};
     return 'OR' in where ? options.authorsMatching ?? [] : [];
   });
-  const user = { findMany: userFindMany, findUnique: jest.fn(async () => ({ blockedUserIds: options.blockedUserIds ?? [] })) };
+  const user = withBlockRawRead({ findMany: userFindMany, findUnique: jest.fn(async () => ({ blockedUserIds: options.blockedUserIds ?? [] })) });
   return { runCommandRaw, postFindMany, userFindMany, user };
 }
 
@@ -102,7 +103,7 @@ async function buildApp(monde: ReturnType<typeof world>) {
   const app = Fastify();
   registerNearbyRoutes(
     app,
-    { user: monde.user, $runCommandRaw: monde.runCommandRaw, post: { findMany: monde.postFindMany } } as unknown as import('@meeshy/shared/prisma/client').PrismaClient,
+    { user: monde.user, $runCommandRaw: monde.runCommandRaw, post: { findMany: monde.postFindMany, aggregateRaw: jest.fn(async () => []) } } as unknown as import('@meeshy/shared/prisma/client').PrismaClient,
     auth(VIEWER),
   );
   await app.ready();

@@ -14,10 +14,15 @@ import me.meeshy.sdk.model.ApiTextTranslation
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewIntent
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewPhase
 import me.meeshy.sdk.model.conversationlist.PreviewCacheReading
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationPreviewLoaderTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private class FakeSource(
         var cache: CachedPreview = CachedPreview(PreviewCacheReading.Absent, emptyList()),
@@ -140,6 +145,19 @@ class ConversationPreviewLoaderTest {
         f.loader.load("c1", ConversationPreviewIntent.Open)
 
         assertThat(f.source.networkReads).isEqualTo(2)
+    }
+
+    @Test
+    fun `l apercu d un fil qui vient d etre lu ou precharge s ouvre sans rien demander au reseau`() = runTest {
+        val fresh = cached(message("m1"), reading = PreviewCacheReading.Fresh(hasMessages = true))
+        val f = fixture(FakeSource(cache = fresh, network = listOf(message("m1"))))
+
+        f.loader.load("c1", ConversationPreviewIntent.Open)
+        f.source.cache = cached(message("m1"), message("m2"), reading = PreviewCacheReading.Fresh(hasMessages = true))
+        f.loader.load("c1", ConversationPreviewIntent.Open)
+
+        assertThat(f.source.networkReads).isEqualTo(0)
+        assertThat(f.loader.state("c1").snapshot!!.messages.map { it.id }).containsExactly("m1", "m2").inOrder()
     }
 
     @Test

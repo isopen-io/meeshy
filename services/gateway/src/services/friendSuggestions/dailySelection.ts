@@ -95,6 +95,10 @@ export const signalScore = (signals: SuggestionSignals): number => suggestionSco
 export const tieBreakKey = (viewerId: string, candidateId: string, day: string): string =>
   createHash('sha256').update(`${viewerId}:${candidateId}:${day}`).digest('hex');
 
+/** Où commence, ce jour-là, la fenêtre que ce lecteur lit parmi `size` lignes. Stable toute la journée. */
+export const dailyOffset = (viewerId: string, day: string, size: number): number =>
+  Number.parseInt(tieBreakKey(viewerId, 'random-window', day).slice(0, 8), 16) % size;
+
 function signalReasons(signals: SuggestionSignals): FriendSuggestionReason[] {
   return [
     ...(signals.inViewerContacts ? [{ kind: 'in-your-contacts' as const }] : []),

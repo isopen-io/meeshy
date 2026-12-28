@@ -40,7 +40,7 @@ extension StoryViewModel {
         mentionsBySlide: [String: [PostMentionInput]] = [:],
         composerMediaTexts: ComposerMediaTexts = .none,
         allowSoundExtraction: Bool? = nil,
-        alsoAsReel: Bool = false
+        alsoAsReel: Bool = false, allowKeeping: Bool? = nil
     ) async {
         guard let intent = await persistPublishIntentToQueue(
             targetType: targetType,
@@ -59,7 +59,7 @@ extension StoryViewModel {
             mentionsBySlide: mentionsBySlide,
             composerMediaTexts: composerMediaTexts,
             allowSoundExtraction: allowSoundExtraction,
-            alsoAsReel: alsoAsReel,
+            alsoAsReel: alsoAsReel, allowKeeping: allowKeeping,
             onUnsavedMedia: { [weak self] outcome in
                 self?.keepCompositionWithUnsavedMedia(
                     outcome, slides: slides, slideImages: slideImages, loadedImages: loadedImages,
@@ -117,7 +117,7 @@ extension StoryViewModel {
         mentionsBySlide: [String: [PostMentionInput]] = [:],
         composerMediaTexts: ComposerMediaTexts = .none,
         allowSoundExtraction: Bool? = nil,
-        alsoAsReel: Bool = false,
+        alsoAsReel: Bool = false, allowKeeping: Bool? = nil,
         onUnsavedMedia: ((StoryOfflineMediaWriter.Outcome) -> Void)? = nil
     ) async -> (queueId: String, tempStoryId: String)? {
         await StoryPublishIntentWriter.persist(
@@ -137,7 +137,7 @@ extension StoryViewModel {
             mentionsBySlide: mentionsBySlide,
             composerMediaTexts: composerMediaTexts,
             allowSoundExtraction: allowSoundExtraction,
-            alsoAsReel: alsoAsReel,
+            alsoAsReel: alsoAsReel, allowKeeping: allowKeeping,
             onUnsavedMedia: onUnsavedMedia
         )
     }

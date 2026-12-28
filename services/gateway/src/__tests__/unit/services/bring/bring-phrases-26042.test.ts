@@ -237,7 +237,10 @@ describe('#26042 — la loi de la paire est relue à la réponse', () => {
     ['chiffrée de bout en bout', async () => ({ id: 'c', encryptionMode: 'e2ee', isActive: true, closedAt: null, lastMessageAt: T0, lastActivityAt: null })],
     ['au régime illisible', async () => { throw new Error('db'); }],
   ])('conversation %s : le serveur n’apprend pas la réponse, et une réponse est quand même annoncée', async (_label, findFirst) => {
-    const { outcome, stops, phrases, bringId } = await answered({ conversation: { findFirst } });
+    const { outcome, stops, phrases, bringId } = await answered({
+      participant: { findMany: async () => [{ conversationId: 'c', role: 'member' }] },
+      conversation: { findMany: async () => [{ id: 'c' }], findFirst },
+    });
     expect(outcome).toEqual({ ok: true, status: 200, data: { bringId, stopped: true } });
     expect(JSON.stringify([stops, phrases])).not.toContain('coming');
     expect(phrases).toEqual([expect.objectContaining({ direction: 'reply', bringId })]);

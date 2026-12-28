@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import me.meeshy.app.stories.composer.scene.ComposerSceneInvite
 import me.meeshy.app.stories.composer.scene.sceneInviteShown
 import me.meeshy.feature.stories.R
+import me.meeshy.sdk.model.PublicationKeepingPermission
 import me.meeshy.sdk.model.composer.ComposerAudienceSelection
 import me.meeshy.sdk.model.composer.ComposerEditingChrome
 import me.meeshy.sdk.model.composer.ComposerHistoryPlace
@@ -400,6 +401,7 @@ private fun StorySceneTools(
             ComposerMoreMenu(
                 entries = moreEntriesOf(state, more.sceneExport),
                 animated = state.sceneIsAnimated,
+                keepingAllowed = state.draft.allowKeeping,
                 exportEnabled = !more.sceneExport.isExporting && !state.isPublishing,
                 onPick = onEntry,
             )
@@ -446,6 +448,7 @@ private fun storySceneRails(
         cameraServed = more.cameraServed,
         writesPostText = state.writesPostText,
         postText = state.postText,
+        keepingAllowed = state.draft.allowKeeping,
     )
     return StorySceneRails(
         leading = {
@@ -534,6 +537,7 @@ private fun moreEntriesOf(state: StoryComposerUiState, sceneExport: SceneExportH
             canPickBackground = StoryComposerEraseReducer.canPickBackground(state),
             hasSomethingToErase = StoryComposerEraseReducer.hasSomethingToErase(state),
             captionsSlides = state.variant.captionsSlides,
+            offersKeepingPermission = PublicationKeepingPermission.IS_SERVED && !state.editing && state.draft.repostOfId.isNullOrBlank(),
         ),
     )
 
@@ -586,6 +590,7 @@ private fun rememberMoreEntryAction(
             ComposerMoreEntry.PICK_BACKGROUND -> more.doors.onPickBackground()
             ComposerMoreEntry.REMOVE_BACKGROUND -> viewModel.onRemoveSceneBackground()
             ComposerMoreEntry.CLEAR_ALL -> more.dialogs.clearAll()
+            ComposerMoreEntry.ALLOW_KEEPING -> viewModel.onAllowKeepingToggle()
             ComposerMoreEntry.HASHTAGS -> more.onOpenSheet(StoryComposerSheet.HASHTAGS)
             ComposerMoreEntry.SLIDE_DURATION, ComposerMoreEntry.CAPTION -> Unit
         }

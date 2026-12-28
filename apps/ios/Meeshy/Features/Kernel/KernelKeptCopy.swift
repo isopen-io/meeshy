@@ -20,12 +20,29 @@ enum KernelKeptCopy {
         }
     }
 
+    /// La pièce d'un message, quand le message ne part pas avec elle (#26551).
+    static var pieceOnly: String { String(localized: "kernel.kept.goes.pieceOnly", defaultValue: "Seulement la pièce, pas le message.") }
+
     static var opensWithKernelCode: String {
         String(localized: "kernel.kept.opensWithKernelCode",
                defaultValue: "Gardés dans un message, photos et fichiers s'ouvrent avec le code du Kernel.")
     }
 
+    /// Ce qui se garde est un message, ou le lien d'une publication ou d'une communauté (#26059) : chaque phrase le nomme.
+    static func kept(_ subject: KernelKeptParcel.Subject) -> String { subject == .message ? kept : KernelBookmarkCopy.kept }
+    static func notKept(_ subject: KernelKeptParcel.Subject) -> String {
+        switch subject {
+        case .message: notKept
+        case .publication: KernelBookmarkCopy.notKept
+        case .community: KernelBookmarkCopy.communityNotKept
+        }
+    }
+    static func maybeKept(_ subject: KernelKeptParcel.Subject) -> String { subject == .message ? maybeKept : KernelBookmarkCopy.maybeKept }
+    static func inProgress(_ subject: KernelKeptParcel.Subject) -> String { subject == .message ? inProgress : KernelBookmarkCopy.inProgress }
+    static func unconfirmed(_ subject: KernelKeptParcel.Subject) -> String { subject == .message ? unconfirmed : KernelBookmarkCopy.unconfirmed }
+
     static var kept: String { String(localized: "kernel.kept.done", defaultValue: "Message gardé dans le Kernel") }
+    static var alreadyKept: String { String(localized: "kernel.kept.already", defaultValue: "Déjà dans ton Kernel") }
     static var tooLarge: String { String(localized: "kernel.kept.tooLarge", defaultValue: "Ce message est trop volumineux pour le Kernel.") }
 
     static var notKept: String { String(localized: "kernel.kept.notKept", defaultValue: "Message non gardé. Recommence depuis la conversation.") }
@@ -118,7 +135,7 @@ enum KernelKeptCopy {
 
     /// La date d'un instant gardé, dans la langue de l'appareil ; le texte tel quel s'il ne se lit pas.
     static func day(_ instant: String) -> String {
-        guard let date = try? Date(instant, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) else { return instant }
+        guard let date = WireDate.date(from: instant) else { return instant }
         return date.formatted(date: .abbreviated, time: .shortened)
     }
 }

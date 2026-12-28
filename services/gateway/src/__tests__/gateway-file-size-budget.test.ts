@@ -190,7 +190,8 @@ const MAX_LINES = 1000;
  */
 const DETTE_HERITEE: Readonly<Record<string, number>> = {
   'services/notifications/NotificationService.ts': 3761,
-  'socketio/CallEventsHandler.ts': 4341,
+  // #26465 — 4341 → 1770 : chaque événement d'appel a son module (`socketio/call-*-event(s).ts`).
+  'socketio/CallEventsHandler.ts': 1770,
   // #20857 — 3816 → 3722, les 94 lignes de marge RENDUES au dépôt. Le lot a
   // extrait vers `flooredAudience.ts` le bloc de lecture que ses deux canaux
   // frères écrivaient à l'identique, si bien que le fichier est 12 lignes plus
@@ -215,17 +216,25 @@ const DETTE_HERITEE: Readonly<Record<string, number>> = {
   // les deux extractions tiennent ensemble. Recopier l'un des deux chiffres
   // aurait annulé l'autre lot au cliquet — un cliquet se repose sur ce qu'on
   // MESURE, jamais sur ce qu'un côté du conflit affirme.
-  'socketio/MeeshySocketIOManager.ts': 3555,
-  'services/message-translation/MessageTranslationService.ts': 3303,
-  'services/MessageReadStatusService.ts': 3194,
+  //
+  // #26458, #26459 — 3555 → 3083 : la file hors ligne et l'instantané de
+  // présence ont chacun leur fichier (`offlineReplay.ts`,
+  // `presenceSnapshotEntries.ts`), et leurs lignes sont rendues au dépôt.
+  // #26466, #26467 — 3083 → 2998 : `message:new` se compose à un seul endroit (`newMessage/buildNewMessagePayload.ts`).
+  // #26576 — 2998 → 2759 : `message:new` se diffuse d'un seul endroit (`newMessage/broadcastNewMessage.ts`) ; MessageHandler 1957 → 1650.
+  // #24282 — 2759 → 2664 : la réaction de l'agent vit dans `agent-reaction-bridge.ts`.
+  'socketio/MeeshySocketIOManager.ts': 2664,
+  // #26467 — ranger une traduction vit dans `MessageTranslationStore.ts`, retenir les pistes déjà livrées dans `DeliveredTracks.ts`.
+  'services/message-translation/MessageTranslationService.ts': 2559,
+  'services/MessageReadStatusService.ts': 2151,
   'services/CallService.ts': 3049,
   'services/PostService.ts': 2114,
-  'socketio/handlers/MessageHandler.ts': 2136,
+  // #24282 — 1635 → 1590 : plus aucun message ne part vers l'agent.
+  'socketio/handlers/MessageHandler.ts': 1590,
   'server.ts': 1406,
   'services/PostFeedService.ts': 1199,
   'services/messaging/MessageProcessor.ts': 1110,
   'dma-interoperability/signal-protocol/SignalProtocolEngine.ts': 1027,
-  'services/AudioTranslateService.ts': 1017,
 };
 
 const NOMBRE_HERITE = Object.keys(DETTE_HERITEE).length;

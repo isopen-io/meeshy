@@ -114,7 +114,7 @@ describe('AttachmentService (Orchestrator)', () => {
       ...createMockUploadResult(),
       encryptionMetadata: { algorithm: 'AES-256-GCM' },
     });
-    mockUploadProcessor.uploadMultiple.mockResolvedValue([createMockUploadResult()]);
+    mockUploadProcessor.uploadMultiple.mockResolvedValue({ uploaded: [createMockUploadResult()], failed: [] });
     mockUploadProcessor.createTextAttachment.mockResolvedValue(createMockUploadResult());
     mockUploadProcessor.getAttachmentUrl.mockReturnValue('/api/v1/attachments/file/test.jpg');
     mockUploadProcessor.getAttachmentPath.mockReturnValue('/test/uploads/test.jpg');
@@ -259,7 +259,7 @@ describe('AttachmentService (Orchestrator)', () => {
     it('should delegate to UploadProcessor.uploadMultiple', async () => {
       const files = [createTestFile(), createTestFile()];
 
-      const results = await service.uploadMultiple(files, testUserId, false, testMessageId);
+      const { uploaded } = await service.uploadMultiple(files, testUserId, false, testMessageId);
 
       expect(mockUploadProcessor.uploadMultiple).toHaveBeenCalledWith(
         files,
@@ -268,7 +268,7 @@ describe('AttachmentService (Orchestrator)', () => {
         testMessageId,
         undefined
       );
-      expect(results).toHaveLength(1);
+      expect(uploaded).toHaveLength(1);
     });
 
     it('should pass metadata map to UploadProcessor', async () => {

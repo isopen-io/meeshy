@@ -62,8 +62,10 @@ import me.meeshy.sdk.recording.AudioRecordingProviding
 import me.meeshy.sdk.recording.AudioRecordingResult
 import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.ui.component.composer.ComposerStickerPick
-import me.meeshy.ui.component.composer.ComposerStickerSheet
-import me.meeshy.ui.component.composer.LocalComposerStickerSheet
+import me.meeshy.ui.component.composer.ComposerStickerPage
+import me.meeshy.ui.component.composer.LANGUAGE_PILL_END_MARGIN
+import me.meeshy.ui.component.composer.LocalComposerStickerPage
+import me.meeshy.ui.component.composer.rememberComposerLanguagePillWidthDp
 import me.meeshy.ui.haptics.LocalMeeshyHapticSink
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -110,11 +112,11 @@ class ChatComposerParityTest {
         configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
         haptics: HapticSink? = null,
         voiceAutoStart: Boolean = false,
-        stickerSheet: ComposerStickerSheet? = null,
+        stickerPage: ComposerStickerPage? = null,
         onSendSticker: ((ComposerStickerPick) -> Unit)? = null,
     ) {
         MeeshyTheme(darkTheme = false) {
-            CompositionLocalProvider(LocalMeeshyHapticSink provides haptics, LocalComposerStickerSheet provides stickerSheet) { ChatComposer(
+            CompositionLocalProvider(LocalMeeshyHapticSink provides haptics, LocalComposerStickerPage provides stickerPage) { ChatComposer(
                 draft = draft, draftRevision = 0, canSend = draft.isNotBlank(), isEditing = isEditing,
                 affordances = affordances, slowMode = slowMode, replyBanner = replyBanner,
                 clipboardContent = null, languageCode = "fr", accentColor = Color.Blue,
@@ -363,14 +365,19 @@ class ChatComposerParityTest {
 
     @Test
     @Config(qualifiers = "w360dp-h640dp")
-    fun `#24429 on a 360 dp phone the text keeps room to type and every door keeps its target, at rest and focused`() {
-        compose.setContent { Composer(offersMentions = true) }
+    fun `#24429 on a 360 dp phone the text keeps room to type and every door keeps its target, at rest and focused, then the language joins the text`() {
+        var draft by mutableStateOf("")
+        compose.setContent { Composer(offersMentions = true, draft = draft, onDraftChange = { draft = it }) }
         assertLineFits(LINE_DOORS)
         compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertIsDisplayed()
         compose.onNode(hasSetTextAction()).requestFocus()
         compose.waitForIdle()
         assertLineFits(LINE_DOORS)
-        compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertIsDisplayed()
+        // Un texte pose la langue et Envoyer : la ligne étroite cède ses portes redondantes, jamais la place d'écrire (#26317).
+        compose.onNode(hasSetTextAction()).performTextInput("Oui")
+        compose.waitForIdle()
+        assertLineFits(emptyList())
+        compose.onNodeWithContentDescription(string(me.meeshy.ui.R.string.composer_language)).assertIsDisplayed()
     }
 
     /** Chaque porte attendue est d'abord PRÉSENTE : un témoin qui mesure zéro nœud ne garde rien. */
@@ -445,12 +452,12 @@ class ChatComposerParityTest {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale = 2f)) {
                 MeeshyTheme(darkTheme = false) { measured = rememberComposerLanguagePillWidthDp("fr") }
-                Composer(offersMentions = true)
+                Composer(offersMentions = true, draft = "Oui")
             }
         }
         compose.onNode(hasSetTextAction()).requestFocus()
         compose.waitForIdle()
-        val pill = compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).fetchSemanticsNode()
+        val pill = compose.onNodeWithContentDescription(string(me.meeshy.ui.R.string.composer_language)).fetchSemanticsNode()
         val laidOutDp = with(compose.density) { pill.size.width.toDp() }
         assertThat(laidOutDp.value + LANGUAGE_PILL_END_MARGIN.value).isWithin(1f).of(measured)
         compose.onNode(hasSetTextAction()).assertWidthIsAtLeast(ComposerOneLineLayout.MIN_TEXT_DP.dp)
@@ -649,9 +656,9 @@ class ChatComposerParityTest {
                 draft = "a".repeat(2_012),
                 haptics = haptics,
                 onSendSticker = { sent += it },
-                stickerSheet = { onPick, _ ->
+                stickerPage = { current, onPick ->
                     opened += 1
-                    androidx.compose.runtime.LaunchedEffect(Unit) { onPick(pick) }
+                    androidx.compose.runtime.LaunchedEffect(current) { if (current) onPick(pick) }
                 },
             )
         }
@@ -662,7 +669,6 @@ class ChatComposerParityTest {
                 SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab),
         ).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText(string(UiR.string.composer_drawer_door_sticker)).performClick()
         compose.waitUntil(timeoutMillis = 5_000) { sent.isNotEmpty() }
         assertThat(opened).isAtLeast(1)
         assertThat(sent).hasSize(1)

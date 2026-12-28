@@ -51,7 +51,7 @@ describe('Composer — la bascule « vue unique » (#7354)', () => {
     document.body.appendChild(container);
     root = createRoot(container);
     act(() => {
-      root.render(<Composer onSend={onSend} preferred={['fr']} />);
+      root.render(<Composer onSend={onSend} />);
     });
     openComposerTools(container);
     return container;

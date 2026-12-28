@@ -93,14 +93,14 @@ final class FocalMatrixWiringGuardTests: XCTestCase {
     // MARK: - Drapeau langue d'origine (arbitrage user 2026-08-18)
 
     /// L'ancien toggle unique `originalLanguageFlag` a quitté `FocalRow` avec
-    /// son dernier appelant (2026-09-25) : la bande `plainLanguageFlags` porte
+    /// son dernier appelant (2026-09-25) : l'action « Voir en français » porte
     /// le geste (test suivant). L'invariant qui lui survit : l'icône translate
     /// reste hors de la rangée.
     func test_translateChip_staysRemovedFromTheRow() throws {
         let code = try stripped(rowPath)
         XCTAssertFalse(
             code.contains("translationChip") || code.contains("systemName: \"globe\""),
-            "l'icône translate (chip 🌐) reste RETIRÉE de la rangée — le toggle est un DRAPEAU"
+            "l'icône translate (chip 🌐) reste RETIRÉE de la rangée — la bascule est l'action de traduction"
         )
     }
 
@@ -125,11 +125,9 @@ final class FocalMatrixWiringGuardTests: XCTestCase {
             return XCTFail("`flagAndReactionsRow` introuvable — drapeau + réactions vivent sur LA MÊME ligne, en bas de la rangée")
         }
         let rowBody = String(code[rowStart.lowerBound...].prefix(1400))
-        // Le drapeau UNIQUE est devenu une BANDE (3 au plus hors magnificence,
-        // directive 2026-08-24) : le jeton rendu est `plainLanguageFlags`.
-        // L'invariant, lui, ne bouge pas — les drapeaux viennent EN PREMIER,
-        // sur la même HStack que les réactions.
-        guard let flagPos = rowBody.range(of: "plainLanguageFlags("),
+        // Les drapeaux sont devenus UNE action (#26314). L'invariant ne bouge
+        // pas : elle vient EN PREMIER, sur la même HStack que les réactions.
+        guard let flagPos = rowBody.range(of: "TranslationActionMark("),
               let reactionsPos = rowBody.range(of: "BubbleReactionsOverlay(")
         else { return XCTFail("drapeaux ou réactions RENDUS absents de flagAndReactionsRow (le prédicat `.isMounted(` ne compte pas — il ne rend rien)") }
         XCTAssertTrue(
@@ -167,7 +165,7 @@ final class FocalMatrixWiringGuardTests: XCTestCase {
             return XCTFail("`focusStrip` introuvable — la ligne basse de la carte du message en focus")
         }
         let stripBody = String(code[stripStart.lowerBound...].prefix(2600))
-        guard let flagsPos = stripBody.range(of: "focusFlagCodes"),
+        guard let flagsPos = stripBody.range(of: "TranslationActionMark("),
               let reactionsPos = stripBody.range(of: "focusReactionChip")
         else { return XCTFail("drapeaux ou réactions absents de focusStrip") }
         XCTAssertTrue(

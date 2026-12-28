@@ -17,6 +17,8 @@ const deIdentity = {
   'avatar.menu.view_profile': 'Profil ansehen',
   'userProfile.peek.openPage': 'Vollständiges Profil öffnen',
   'avatar.menu.view_story': 'Story ansehen',
+  'avatar.menu.view_photo': 'Profilfoto ansehen',
+  'avatar.menu.write': 'Schreiben',
   'avatar.menu.conversation_details': 'Details der Unterhaltung',
   'conversation.details.title': 'Details der Unterhaltung',
   'conversation.details.type.direct': 'Privater Chat',

@@ -9,6 +9,8 @@
 import { signReaderAttachmentsIn, type SignableAttachment } from '../../services/attachments/signedAttachmentUrls';
 import { withSubmittedClientMessageId } from '../../socketio/utils/message-ack-shaping.js';
 import { readerFileUrlSignerFromEnv } from '../../services/attachments/readerFileSignature';
+import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, loadReaderHistoryFloor, type HistoryFloorJoin } from '../../services/historyFloor';
+import { withoutQuoteBelowReaderFloor } from '../../services/messaging/quoteHistoryFloor';
 import { protectionOfFullMessageRow, quotedRowOf, signedQuotedReply } from '../../socketio/readerSignedDelivery';
 import type { QuotedMessageRow } from '../../services/messaging/servedQuotedMessage';
 import { FastifyInstance } from 'fastify';
@@ -20,7 +22,7 @@ import { MESSAGE_LIMITS } from '../../config/message-limits';
 import { MAX_ATTACHMENTS_PER_MESSAGE } from '@meeshy/shared/types/attachment';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { bringSendDepsOf, bringSentGoesThrough } from '../../services/bring/bringSendLink';
-import { isBlockedBetween } from '../../utils/blocking';
+import { isDirectMessageBlockedNow } from '../../utils/direct-message-block';
 import type {
   ConversationParams,
   SendMessageBody
@@ -45,7 +47,6 @@ import { EPHEMERAL_DURATION_SHAPE } from '../../validation/ephemeral-duration.js
 import { FORWARDED_ATTACHMENT_IDS_SHAPE } from '../../validation/forwarded-attachments.js';
 import { SEND_ORIGIN_SHAPE } from '../../validation/send-provenance.js';
 import { isForwardRefusalCode } from '@meeshy/shared/types/forward-refusal';
-import { admitAttachmentReply } from '../../services/messaging/attachmentReplySnapshot';
 import { admitMessageAttachments } from '../../services/messaging/attachmentSendAdmission';
 import { GUEST_ATTACHMENT_REFUSAL_CODES } from '@meeshy/shared/types/guest-attachment-kinds';
 import { GLOBAL_ADULTS_ONLY_CODE, MINOR_GLOBAL_REFUSAL_MESSAGE } from '../../services/messaging/conversationWriteAdmission';
@@ -344,17 +345,20 @@ export function registerSendMessageRoute(
 
       const userId = authRequest.authContext.userId;
       let participantId: string;
+      // #26215 — le plancher de l'expéditeur : lu avec sa ligne, résolu seulement si sa réponse cite.
+      let senderJoin: HistoryFloorJoin | null = null;
       if (authRequest.authContext.isAnonymous) {
         participantId = authRequest.authContext.participantId!;
       } else {
         const participant = await prisma.participant.findFirst({
           where: { userId, conversationId, isActive: true },
-          select: { id: true }
+          select: { id: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT }
         });
         if (!participant) {
           return sendForbidden(reply, 'You are not a participant of this conversation');
         }
         participantId = participant.id;
+        senderJoin = participant;
       }
 
       if (!participantId) {
@@ -364,31 +368,11 @@ export function registerSendMessageRoute(
       // Block enforcement applies to DIRECT conversations only. Bidirectional:
       // reject if the sender blocked the other party OR the other party blocked
       // the sender. Anonymous senders (no userId) are not block-enforced.
-      if (!authRequest.authContext.isAnonymous && userId) {
-        const conversation = await prisma.conversation.findUnique({
-          where: { id: conversationId },
-          select: {
-            type: true,
-            participants: {
-              where: { isActive: true },
-              select: { userId: true }
-            }
-          }
-        });
-        if (conversation && (conversation.type === 'direct' || conversation.type === 'dm')) {
-          const otherMemberIds = conversation.participants
-            .map(p => p.userId)
-            .filter((memberId): memberId is string => memberId !== null && memberId !== userId);
-          for (const otherId of otherMemberIds) {
-            // #26050 — la bulle d'un Bring accepté passe, masquée à l'autre : le refus dirait le blocage.
-            if (await isBlockedBetween(prisma, userId, otherId)
-              && !(await bringSentGoesThrough(bringSendDepsOf(prisma), { ...bodyResult.data, conversationId, userId }))) {
-              return sendForbidden(reply, ErrorMessages[ErrorCode.USER_BLOCKED].en, {
-                code: ErrorCode.USER_BLOCKED
-              });
-            }
-          }
-        }
+      // #26050 — la bulle d'un Bring accepté passe, masquée à l'autre : le refus dirait le blocage.
+      if (!authRequest.authContext.isAnonymous && userId
+        && await isDirectMessageBlockedNow(prisma, conversationId, userId)
+        && !(await bringSentGoesThrough(bringSendDepsOf(prisma), { ...bodyResult.data, conversationId, userId }))) {
+        return sendForbidden(reply, ErrorMessages[ErrorCode.USER_BLOCKED].en, { code: ErrorCode.USER_BLOCKED });
       }
 
       // #6870 — une pièce inconnue, déjà volée, ou pas encore visible par ce
@@ -426,17 +410,7 @@ export function registerSendMessageRoute(
       // MessagingService unifié — instance partagée construite une seule fois
       const messagingService = getMessagingService();
 
-      // #6164 / #6601 — CITER UN MESSAGE, ET SA PIÈCE NOMMÉE. `replyToId` est
-      // refusé s'il ne désigne pas un message vivant de CETTE conversation ;
-      // une pièce citée en plus est refusée si elle n'appartient pas à ce
-      // message. Les deux bornes vivent au site unique `admitAttachmentReply` —
-      // tout transport qui porte ces champs passe par elle, jamais par une
-      // transcription locale.
-      const citation = await admitAttachmentReply(prisma, { conversationId, replyToId, attachmentReplyTo });
-      if (!citation.ok) {
-        return sendBadRequest(reply, citation.reason ?? 'Pièce jointe citée invalide');
-      }
-
+      // La citation (`replyToId`, pièce nommée) se juge dans `handleMessage`, comme au socket, après le contrôle de rejeu.
       const messageRequest = {
         conversationId,
         content: content || '',
@@ -477,11 +451,8 @@ export function registerSendMessageRoute(
         // #26050 — jugés par `admitBringSend`, à l'écriture.
         ...(bringSent === undefined ? {} : { bringSent }),
         ...(bringReplyTo === undefined ? {} : { bringReplyTo }),
-        // L'instantané ADMIS, jamais ce que le client a envoyé : `kind` est
-        // celui du MIME relu en base. `MessageProcessor.saveMessage` le range
-        // sous `metadata.attachmentReplyTo` par le site unique de composition
-        // (`clientDeclaredMetadata`).
-        attachmentReplyTo: citation.snapshot ?? undefined,
+        // Le seul identifiant demandé : `handleMessage` le remplace par l'instantané admis, nature relue du MIME.
+        attachmentReplyTo,
         // Le FAIT du chiffrement, c'est la présence du chiffré — pas un booléen
         // posé à côté. Gater sur `isEncrypted` perdait dans les DEUX sens : un
         // chiffré sans le drapeau était jeté (alors que le `.refine()` ci-dessus
@@ -595,7 +566,12 @@ export function registerSendMessageRoute(
       // #8562 — la citation, telle que CET expéditeur a le droit de la lire.
       // #13100 — et ses pièces protégées ou scellées au repos, sous SES adresses signées.
       const rawQuote = result.data ? quotedRowOf(result.data) : null;
-      const served = await withQuoteServedToReader(prisma, result.data, result.data?.senderId ?? undefined);
+      const quotable = result.data
+        ? await withoutQuoteBelowReaderFloor(prisma, result.data, () => senderJoin
+            ? loadHistoryFloor(prisma, senderJoin)
+            : loadReaderHistoryFloor(prisma, { conversationId, reader: { kind: 'anonymous', participantId } }))
+        : result.data;
+      const served = await withQuoteServedToReader(prisma, quotable, result.data?.senderId ?? undefined);
       // #17058 — SECOND transport du même défaut, que l'issue ne nommait pas.
       // La réponse rend la LIGNE, donc son `clientMessageId` : sur un hit de
       // déduplication par contenu la ligne est celle du PREMIER message, et la

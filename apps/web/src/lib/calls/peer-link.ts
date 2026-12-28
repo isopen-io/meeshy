@@ -37,7 +37,7 @@
  */
 
 import { browserIceTransport, type IceTransport } from './call-address-privacy';
-import { videoCodecProbe, type VideoCodecFamily } from './call-codec-probe';
+import type { VideoCodecFamily } from './call-codec-probe';
 
 export type LinkState = 'connecting' | 'connected' | 'reconnecting' | 'failed';
 
@@ -90,7 +90,7 @@ export type PeerLinkDeps = {
   readonly cadence?: LinkCadence;
   /** Le réglage de la description ENVOYÉE (#8697, `call-opus-sdp.ts`) ; la description locale reste celle du navigateur. */
   readonly shapeSdp?: (sdp: string) => string;
-  /** Les codecs que l'appareil encode en matériel (#19777) ; la sonde de la page par défaut, jamais attendue. */
+  /** Les codecs que l'appareil encode en matériel (#19777), jamais attendus ; absent ou inconnu, l'ordre statique (le moteur branche la sonde, `engine-defaults.ts`). */
   readonly videoCodecEfficiency?: () => ReadonlySet<VideoCodecFamily> | null;
   readonly createConnection?: (config: RTCConfiguration) => RTCPeerConnection;
   readonly createStream?: () => MediaStream;
@@ -250,11 +250,6 @@ function preferOpusRed(transceiver: RTCRtpTransceiver): void {
 
 const kindOf = (transceiver: RTCRtpTransceiver): string | null => transceiver.receiver.track?.kind ?? transceiver.sender.track?.kind ?? null;
 
-const pageCodecEfficiency = (): ReadonlySet<VideoCodecFamily> | null => {
-  videoCodecProbe.prime();
-  return videoCodecProbe.current();
-};
-
 export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   const schedule = deps.schedule ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const cancel = deps.cancel ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>));
@@ -262,7 +257,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   const polite = isPolitePeer(deps.localUserId, deps.remoteUserId);
   const cadence = deps.cadence ?? 'duo';
   const bounds = RESTART_BOUNDS[cadence];
-  const codecEfficiency = deps.videoCodecEfficiency ?? pageCodecEfficiency;
+  const codecEfficiency = deps.videoCodecEfficiency ?? (() => null);
 
   const transport = deps.transport ?? browserIceTransport();
   const pc = createConnection(peerConfiguration(deps.iceServers, transport));

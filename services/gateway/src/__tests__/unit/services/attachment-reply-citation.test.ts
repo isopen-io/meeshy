@@ -17,6 +17,7 @@
  * @jest-environment node
  */
 
+import { OPEN_HISTORY_READER, openHistoryPrisma } from '../../helpers/open-history-reader';
 import { describe, it, expect, jest } from '@jest/globals';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -24,10 +25,10 @@ import {
   parseAttachmentReplyTo,
   attachmentReplyToFromMetadata,
   attachmentReplyKindFor,
-  admitAttachmentReply,
   ATTACHMENT_REPLY_FROZEN_FIELDS,
   ATTACHMENT_REPLY_REVOCABLE_FIELDS,
 } from '../../../services/messaging/attachmentReplySnapshot';
+import { admitAttachmentReply } from '../../../services/messaging/attachmentReplyAdmission';
 import { servedQuotedMessage } from '../../../services/messaging/servedQuotedMessage';
 import { clientDeclaredMetadata } from '../../../services/messaging/clientDeclaredMetadata';
 import { backfillCitedAttachments } from '../../../services/messaging/citedAttachmentBackfill';
@@ -403,6 +404,7 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
     const messageVivantDansLaConversation = {
       id: MESSAGE_CITE,
       conversationId: CONVERSATION,
+      createdAt: new Date(),
       deletedAt: null,
     };
 
@@ -410,6 +412,7 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
       attachmentRow: Record<string, unknown> | null,
       messageRow: Record<string, unknown> | null = messageVivantDansLaConversation
     ) => ({
+      ...openHistoryPrisma(),
       messageAttachment: {
         findUnique: async () => attachmentRow,
       },
@@ -429,7 +432,7 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
     it('refuse une pièce INTROUVABLE', async () => {
       const verdict = await admitAttachmentReply(
         fauxPrisma(null),
-        { conversationId: CONVERSATION, replyToId: MESSAGE_CITE, attachmentReplyTo: { attachmentId: TROISIEME } }
+        { conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id, replyToId: MESSAGE_CITE, attachmentReplyTo: { attachmentId: TROISIEME } }
       );
       expect(verdict.ok).toBe(false);
     });
@@ -445,7 +448,7 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
     it('refuse une forme malformée', async () => {
       const verdict = await admitAttachmentReply(
         fauxPrisma(null),
-        { conversationId: CONVERSATION, replyToId: MESSAGE_CITE, attachmentReplyTo: { attachmentId: '   ' } }
+        { conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id, replyToId: MESSAGE_CITE, attachmentReplyTo: { attachmentId: '   ' } }
       );
       expect(verdict.ok).toBe(false);
     });
@@ -488,7 +491,7 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
     it('#6601 — refuse un replyToId INTROUVABLE — la lecture n’a rien prouvé, on refuse quand même (fail-closed)', async () => {
       const verdict = await admitAttachmentReply(
         fauxPrisma(null, null),
-        { conversationId: CONVERSATION, replyToId: MESSAGE_CITE, attachmentReplyTo: undefined }
+        { conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id, replyToId: MESSAGE_CITE, attachmentReplyTo: undefined }
       );
       expect(verdict.ok).toBe(false);
     });
@@ -500,7 +503,7 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
       );
       const preuveAbsente = await admitAttachmentReply(
         fauxPrisma(null, null),
-        { conversationId: CONVERSATION, replyToId: MESSAGE_CITE, attachmentReplyTo: undefined }
+        { conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id, replyToId: MESSAGE_CITE, attachmentReplyTo: undefined }
       );
       expect(messageEtranger.reason).not.toEqual(preuveAbsente.reason);
     });
@@ -508,7 +511,7 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
     it('#6601 — accepte un replyToId d’un message vivant de la MÊME conversation, sans pièce citée', async () => {
       const verdict = await admitAttachmentReply(
         fauxPrisma(null),
-        { conversationId: CONVERSATION, replyToId: MESSAGE_CITE, attachmentReplyTo: undefined }
+        { conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id, replyToId: MESSAGE_CITE, attachmentReplyTo: undefined }
       );
       expect(verdict).toEqual({ ok: true, snapshot: null });
     });
@@ -524,14 +527,15 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
       expect(verdict.ok).toBe(false);
     });
 
-    it('la route REST d’envoi appelle la garde avec la conversation — un transport qui porte le champ sans elle serait muet', () => {
+    it('la route REST d’envoi remet la citation à `handleMessage`, qui la juge — elle ne la juge pas une seconde fois (#26466)', () => {
       const route = readFileSync(
         join(__dirname, '../../../routes/conversations/messages-send.ts'),
         'utf-8'
       );
-      expect(route).toMatch(/\bimport\s*\{[^}]*\badmitAttachmentReply\b[^}]*\}\s*from\s*['"][^'"]*attachmentReplySnapshot['"]/);
-      expect(route).toMatch(/\bawait\s+admitAttachmentReply\(\s*prisma,\s*\{\s*conversationId/);
       expect(route).toMatch(/attachmentReplyTo:\s*z\./);
+      expect(route).toMatch(/^\s+attachmentReplyTo,$/m);
+      expect(route).toContain('messagingService.handleMessage(');
+      expect(route).not.toMatch(/\bawait\s+admitAttachmentReply\(/);
     });
 
     it('#6601 — le point de convergence des trois transports (`MessagingService.handleMessage`) appelle la garde avec la conversation — les deux chemins socket n’ont pas besoin de leur propre copie', () => {
@@ -539,8 +543,8 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
         join(__dirname, '../../../services/messaging/MessagingService.ts'),
         'utf-8'
       );
-      expect(service).toMatch(/\bimport\s*\{[^}]*\badmitAttachmentReply\b[^}]*\}\s*from\s*['"][^'"]*attachmentReplySnapshot['"]/);
-      expect(service).toMatch(/\bawait\s+admitAttachmentReply\(\s*this\.prisma,\s*\{\s*conversationId/);
+      expect(service).toMatch(/\bimport\s*\{[^}]*\badmitAttachmentReply\b[^}]*\}\s*from\s*['"][^'"]*attachmentReplyAdmission['"]/);
+      expect(service).toMatch(/\bawait\s+admitAttachmentReply\(\s*this\.prisma,\s*\{\s*conversationId,\s*senderParticipantId: participant\.id/);
 
       const handler = readFileSync(
         join(__dirname, '../../../socketio/handlers/MessageHandler.ts'),

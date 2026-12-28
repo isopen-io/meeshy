@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.language.InterfaceLanguageStore
@@ -17,7 +18,11 @@ import me.meeshy.sdk.outbox.OutboxFlushWorker
 import me.meeshy.sdk.preferences.ApplicationPreferencesSyncRepository
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.theme.ThemeStore
+import me.meeshy.sdk.translation.TranslationDisplay
+import me.meeshy.sdk.translation.TranslationDisplayPreference
+import me.meeshy.sdk.translation.TranslationDisplaySettings
 import me.meeshy.sdk.user.UserRepository
+import java.util.Locale
 import javax.inject.Inject
 
 data class SettingsUiState(
@@ -27,6 +32,10 @@ data class SettingsUiState(
     val email: String? = null,
     val avatar: String? = null,
     val themeMode: AppThemeMode = AppThemeMode.AUTO,
+    /** « Traduire automatiquement en … » : éteint tant que la personne ne l'a pas choisi. */
+    val translatesAutomatically: Boolean = false,
+    /** La langue de l'interface, celle que le réglage nomme et vers laquelle il traduit. */
+    val contentLanguage: String = Locale.getDefault().language,
     val interfaceLanguage: String? = null,
     val systemLanguage: String? = null,
     val regionalLanguage: String? = null,
@@ -48,6 +57,7 @@ class SettingsViewModel @Inject constructor(
     private val interfaceLanguageStore: InterfaceLanguageStore,
     private val workManager: WorkManager,
     private val applicationSync: ApplicationPreferencesSyncRepository,
+    private val translationDisplay: TranslationDisplayPreference,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SettingsUiState())
@@ -75,9 +85,26 @@ class SettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            combine(TranslationDisplaySettings.state, TranslationDisplaySettings.interfaceLanguage) { display, language ->
+                (display.settings().account == TranslationDisplay.Setting.TRANSLATED) to language
+            }.collect { (automatic, language) ->
+                _state.update {
+                    it.copy(translatesAutomatically = automatic, contentLanguage = language ?: Locale.getDefault().language)
+                }
+            }
+        }
+        viewModelScope.launch {
             interfaceLanguageStore.languageCode.collect { code ->
                 _state.update { it.copy(interfaceLanguage = code) }
             }
+        }
+    }
+
+    /** Le choix du compte : appliqué à l'instant, puis mis en file avec la langue vers laquelle traduire. */
+    fun setAutomaticTranslation(automatic: Boolean) {
+        viewModelScope.launch {
+            val queued = translationDisplay.setAutomatic(automatic, _state.value.contentLanguage)
+            if (queued) workManager.enqueue(OutboxFlushWorker.buildRequest())
         }
     }
 

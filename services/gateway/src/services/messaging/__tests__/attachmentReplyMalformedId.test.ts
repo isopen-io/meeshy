@@ -28,10 +28,11 @@
  *
  * @jest-environment node
  */
+import { OPEN_HISTORY_READER, openHistoryPrisma } from '../../../__tests__/helpers/open-history-reader';
 import { describe, it, expect } from '@jest/globals';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { admitAttachmentReply } from '../attachmentReplySnapshot';
+import { admitAttachmentReply } from '../attachmentReplyAdmission';
 
 const CONVERSATION = '507f1f77bcf86cd799439011';
 const MESSAGE = '507f1f77bcf86cd799439022';
@@ -47,12 +48,13 @@ const malformedObjectId = (id: string): never => {
 const reader = () => {
   const seen: string[] = [];
   const prisma = {
+    ...openHistoryPrisma(),
     message: {
       findUnique: async ({ where }: { where: { id: string } }) => {
         seen.push(`message:${where.id}`);
         if (!OBJECT_ID.test(where.id)) return malformedObjectId(where.id);
         return where.id === MESSAGE
-          ? { id: MESSAGE, conversationId: CONVERSATION, deletedAt: null, messageType: 'text', metadata: null }
+          ? { id: MESSAGE, conversationId: CONVERSATION, createdAt: new Date(), deletedAt: null, messageType: 'text', metadata: null }
           : null;
       },
     },
@@ -74,7 +76,7 @@ describe('une citation dont l’identifiant est malformé (#22270)', () => {
     const { prisma, seen } = reader();
 
     await expect(
-      admitAttachmentReply(prisma, { conversationId: CONVERSATION, replyToId: 'anike yasmine' })
+      admitAttachmentReply(prisma, { conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id, replyToId: 'anike yasmine' })
     ).resolves.toEqual({ ok: false, reason: CITATION_NOT_CONFIRMED });
     expect(seen).toEqual([]);
   });
@@ -83,7 +85,7 @@ describe('une citation dont l’identifiant est malformé (#22270)', () => {
     const { prisma, seen } = reader();
 
     const verdict = await admitAttachmentReply(prisma, {
-      conversationId: CONVERSATION,
+      conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id,
       replyToId: MESSAGE,
       attachmentReplyTo: { attachmentId: 'photo de yasmine' },
     });
@@ -97,7 +99,7 @@ describe('une citation dont l’identifiant est malformé (#22270)', () => {
 
     await expect(
       admitAttachmentReply(prisma, {
-        conversationId: CONVERSATION,
+        conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id,
         replyToId: MESSAGE,
         attachmentReplyTo: { attachmentId: ATTACHMENT },
       })
@@ -107,8 +109,8 @@ describe('une citation dont l’identifiant est malformé (#22270)', () => {
   it('un identifiant absent ou vide reste une absence de citation, jamais un refus', async () => {
     const { prisma, seen } = reader();
 
-    await expect(admitAttachmentReply(prisma, { conversationId: CONVERSATION })).resolves.toEqual({ ok: true, snapshot: null });
-    await expect(admitAttachmentReply(prisma, { conversationId: CONVERSATION, replyToId: '   ' })).resolves.toEqual({ ok: true, snapshot: null });
+    await expect(admitAttachmentReply(prisma, { conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id })).resolves.toEqual({ ok: true, snapshot: null });
+    await expect(admitAttachmentReply(prisma, { conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id, replyToId: '   ' })).resolves.toEqual({ ok: true, snapshot: null });
     expect(seen).toEqual([]);
   });
 });
@@ -135,8 +137,11 @@ describe('une citation dont l’identifiant est malformé (#22270)', () => {
 describe('les trois transports d’envoi citent la loi de citation (#22270)', () => {
   const source = (relative: string): string => readFileSync(join(__dirname, '../../..', relative), 'utf8');
 
-  it('la route REST appelle `admitAttachmentReply`', () => {
-    expect(source('routes/conversations/messages-send.ts')).toContain('await admitAttachmentReply(prisma, {');
+  it('la route REST hérite de la loi en remettant la citation à `handleMessage` (#26466)', () => {
+    const route = source('routes/conversations/messages-send.ts');
+    expect(route).toMatch(/const messageRequest = \{[^}]*\breplyToId,/);
+    expect(route).toMatch(/^\s+attachmentReplyTo,$/m);
+    expect(route).toContain('messagingService.handleMessage(');
   });
 
   it('le pipeline socket l’appelle aussi — `MessagingService.handleMessage`', () => {

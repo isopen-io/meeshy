@@ -47,7 +47,7 @@ describe('les routes des diffusions', () => {
 
   for (const url of [`/admin/broadcasts/${BROADCAST}`, `/adm/broadcasts/${BROADCAST}`]) {
     test(`${url} monte la fiche, pas l’écran d’attente`, async () => {
-      const host = await mountAdminAt(mounter, url, BIGBOSS, '[data-admin-broadcast-loading], [data-admin-broadcast-fiche], [data-admin-error], [data-admin-empty]');
+      const host = await mountAdminAt(mounter, url, BIGBOSS, '[data-admin-broadcast-loading], [data-admin-broadcast-fiche], [data-admin-denied-inline], [data-admin-error], [data-admin-empty]');
 
       expect(host.querySelector('[data-admin-stub]')).toBeNull();
       expect(host.textContent).not.toContain('Cette section arrive');

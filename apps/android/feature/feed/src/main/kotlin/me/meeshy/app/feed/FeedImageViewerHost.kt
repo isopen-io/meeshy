@@ -78,6 +78,7 @@ internal fun FeedImageViewerHost(
                 onDismiss()
             }
         },
+        kernelMark = gallery::kernelMarkOf,
         onImageSaved = { result ->
             if (!result.isAlreadyInPhone) Toast.makeText(context, if (result.isSuccess) savedMessage else saveFailedMessage, Toast.LENGTH_SHORT).show()
         },

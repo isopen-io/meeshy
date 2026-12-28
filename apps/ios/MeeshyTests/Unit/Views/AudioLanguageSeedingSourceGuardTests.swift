@@ -27,6 +27,10 @@ import XCTest
 /// panne — et une identité sans semis ne poserait rien.
 final class AudioLanguageSeedingSourceGuardTests: XCTestCase {
 
+    /// Le semis est porté par l'identité de l'attachment, puis par la langue que le fil affiche (#26314) : allumer
+    /// « Traduire automatiquement » le rejoue aussi.
+    private static let seedAnchor = #".task(id: "\(attachment.id)|"#
+
     private var source: String {
         get throws {
             let url = URL(fileURLWithPath: #filePath)
@@ -51,7 +55,7 @@ final class AudioLanguageSeedingSourceGuardTests: XCTestCase {
 
     func test_laLangueAudio_estSemeeParLidentiteDeLattachment() throws {
         let text = try source
-        guard let start = text.range(of: ".task(id: attachment.id)") else {
+        guard let start = text.range(of: Self.seedAnchor) else {
             return XCTFail("""
                 Aucun semis porté par `attachment.id`. Sans lui, `selectedAudioLangCode` \
                 garde la langue du message précédent sur toute cellule recyclée, et le \
@@ -76,7 +80,7 @@ final class AudioLanguageSeedingSourceGuardTests: XCTestCase {
     /// l'écart pied/piste que ce lot ferme.
     func test_leSemis_deriveDeLaLoiPartagee_jamaisDuneConstante() throws {
         let text = try source
-        guard let start = text.range(of: ".task(id: attachment.id)") else {
+        guard let start = text.range(of: Self.seedAnchor) else {
             return XCTFail("Semis absent — voir le témoin précédent.")
         }
         let body = text[start.upperBound...].prefix(400)

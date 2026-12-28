@@ -15,6 +15,7 @@ class ConversationRowAccessibilityTest {
         locked: String? = null,
         points: String? = null,
         pendingSync: String? = null,
+        peeked: String? = null,
     ) = ConversationRowAccessibility.label(
         title = "Conversation with Ana",
         preview = preview,
@@ -25,6 +26,7 @@ class ConversationRowAccessibilityTest {
         locked = locked,
         points = points,
         pendingSync = pendingSync,
+        peeked = peeked,
     )
 
     @Test
@@ -69,12 +71,25 @@ class ConversationRowAccessibilityTest {
     fun `a draft is spoken with its label`() {
         val draft = RowPreview(text = "à tout à l'heure", isAccent = false, draftLabel = "Brouillon :")
 
-        assertThat(ConversationRowAccessibility.spokenPreview(draft)).isEqualTo("Brouillon : à tout à l'heure")
+        assertThat(ConversationRowAccessibility.spokenPreview(draft, translated = "Traduit")).isEqualTo("Brouillon : à tout à l'heure")
     }
 
     @Test
     fun `a plain preview is spoken as is`() {
-        assertThat(ConversationRowAccessibility.spokenPreview(RowPreview("Salut", isAccent = false)))
+        assertThat(ConversationRowAccessibility.spokenPreview(RowPreview("Salut", isAccent = false), translated = "Traduit"))
             .isEqualTo("Salut")
+    }
+
+    @Test
+    fun `who is peeking is spoken right after the name`() {
+        assertThat(label(time = null, unread = null, muted = null, pinned = null, peeked = "Ana is peeking"))
+            .isEqualTo("Conversation with Ana, Ana is peeking, last message: hi")
+    }
+
+    @Test
+    fun `#26432 a translated preview is announced before its text`() {
+        val translated = RowPreview("Bonjour", isAccent = false, isTranslated = true)
+
+        assertThat(ConversationRowAccessibility.spokenPreview(translated, translated = "Traduit")).isEqualTo("Traduit, Bonjour")
     }
 }

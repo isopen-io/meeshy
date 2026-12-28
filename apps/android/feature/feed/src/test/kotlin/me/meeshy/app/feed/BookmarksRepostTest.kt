@@ -23,8 +23,10 @@ import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.BookmarkPage
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.translation.AutomaticTranslationRule
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -33,6 +35,9 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class BookmarksRepostTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 

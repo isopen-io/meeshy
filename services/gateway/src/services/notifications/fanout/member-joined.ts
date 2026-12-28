@@ -11,6 +11,7 @@ import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../../utils/recipie
 import { filterMutedRecipients } from '../mutedRecipients';
 import { isReachableAccount, withoutDepartedAccounts } from '../departedRecipients';
 import type { FanoutDependencies } from './dependencies';
+import { mapFanOut } from '../notificationFanOutBudget';
 
 /**
  * La part d'une notification `member_joined` qui ne dépend PAS du destinataire.
@@ -64,7 +65,7 @@ export async function createMemberJoinedNotification(
  * identiques, et le surcoût grandissait avec le groupe.
  *
  * Rend le nombre de notifications réellement créées : une préférence de type
- * ou un DND côté destinataire peut en écarter sans que ce soit une erreur.
+ * côté destinataire peut en écarter sans que ce soit une erreur.
  */
 export async function createMemberJoinedNotificationsBatch(
   deps: FanoutDependencies,
@@ -92,10 +93,8 @@ export async function createMemberJoinedNotificationsBatch(
   const langs = await loadRecipientLangs(deps, reachable);
   // `createNotification` ne rejette jamais (catch interne) — un destinataire
   // en échec rend `null` et n'emporte pas les autres.
-  const results = await Promise.all(
-    reachable.map((recipientUserId) =>
-      createMemberJoinedFor(deps, recipientUserId, common, snapshot, langs.get(recipientUserId) ?? 'fr'))
-  );
+  const results = await mapFanOut(reachable, (recipientUserId) =>
+    createMemberJoinedFor(deps, recipientUserId, common, snapshot, langs.get(recipientUserId) ?? 'fr'));
   return results.filter(Boolean).length;
 }
 

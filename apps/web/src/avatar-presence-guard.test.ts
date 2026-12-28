@@ -92,6 +92,11 @@ const EXEMPTIONS: readonly Exemption[] = [
     pourquoi: '`Reactor` (lib/api/reactors.ts) : la passerelle sert `participantId`, pas le compte — aucune clé de présence (ReactionService.users)',
   },
   {
+    fichier: 'components/kernel/kernel-kept-reader.tsx',
+    combien: 1,
+    pourquoi: 'l’auteur d’un message GARDÉ, scellé tel qu’il était : la copie ne porte aucune présence, et la relire ne demande rien au serveur (#26550)',
+  },
+  {
     fichier: 'components/message-receipts-sheet.tsx',
     combien: 3,
     pourquoi: 'les accusés sont rangés par `participantId`, pas par compte — aucune clé de présence',
@@ -113,6 +118,8 @@ const RELAIS = [
   { fichier: 'components/author-avatar.tsx', balise: '<AuthorAvatar' },
   /* L'AVATAR QUI RÉSOUT SON CONTOUR (#10946) : son hôte dit la présence. */
   { fichier: 'components/peer-avatar.tsx', balise: '<RingedAvatar' },
+  /* L'AVATAR D'UNE CONVERSATION LISTÉE (#26258) : il n'ajoute que 👀. */
+  { fichier: 'components/conversation-avatar.tsx', balise: '<ConversationAvatar' },
 ] as const;
 /** `AvatarFace` (#25659) : le corps d'`Avatar` sans le module du contour, il dit sa présence comme lui. */
 const BALISES = ['<Avatar', '<AvatarFace', ...RELAIS.map((relais) => relais.balise)];

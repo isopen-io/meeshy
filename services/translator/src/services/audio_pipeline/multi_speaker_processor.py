@@ -27,11 +27,14 @@ import logging
 import numpy as np
 import time
 import asyncio
+import uuid
 from typing import List, Dict, Any, Optional, Tuple
 from dataclasses import dataclass
 
+from utils.media_input import media_input
 from utils.served_audio_root import served_translated_audio_dir
 from utils.voice_cache_guard import VoiceCacheIdRejected
+from .spoken_segments import spoken_segments
 
 logger = logging.getLogger(__name__)
 
@@ -143,6 +146,24 @@ class TurnOfSpeech:
     end_position: int                # Position du dernier segment
 
 
+def temp_speaker_cache_id() -> str:
+    """L'identifiant d'un locuteur, propre à CE traitement (#26323).
+
+    Le diariseur nomme ses locuteurs `SPEAKER_00`, `s0`… dans chaque audio : nommé par ce seul
+    libellé, le modèle d'une personne resservait à la personne de même rang d'un autre audio.
+    """
+    return f"temp_speaker_{uuid.uuid4().hex}"
+
+
+async def forget_temp_speakers(voice_clone_service, temp_user_ids: List[str]) -> None:
+    """Efface la voix de chaque locuteur temporaire : personne n'a accepté qu'on la garde."""
+    for temp_user_id in temp_user_ids:
+        try:
+            await voice_clone_service.forget_voice_model(temp_user_id)
+        except Exception as error:
+            logger.error(f"[MULTI_SPEAKER] Voix temporaire non effacée: {type(error).__name__}")
+
+
 async def process_multi_speaker_audio(
     translation_stage,
     voice_clone_service,
@@ -214,6 +235,46 @@ async def process_multi_speaker_audio(
         logger.info("[MULTI_SPEAKER] Clonage non autorisé : aucun modèle de voix par locuteur")
         return {}
 
+    temp_user_ids: List[str] = []
+    try:
+        return await _process_authorized_speakers(
+            translation_stage=translation_stage,
+            voice_clone_service=voice_clone_service,
+            segments=segments,
+            source_audio_path=source_audio_path,
+            target_languages=target_languages,
+            source_language=source_language,
+            message_id=message_id,
+            attachment_id=attachment_id,
+            user_voice_model=user_voice_model,
+            sender_speaker_id=sender_speaker_id,
+            model_type=model_type,
+            on_translation_ready=on_translation_ready,
+            diarization_speakers=diarization_speakers,
+            temp_user_ids=temp_user_ids,
+        )
+    finally:
+        await forget_temp_speakers(voice_clone_service, temp_user_ids)
+
+
+async def _process_authorized_speakers(
+    translation_stage,
+    voice_clone_service,
+    segments: List[Dict[str, Any]],
+    source_audio_path: str,
+    target_languages: List[str],
+    source_language: str,
+    message_id: str,
+    attachment_id: str,
+    user_voice_model: Optional[Any],
+    sender_speaker_id: Optional[str],
+    model_type: str,
+    on_translation_ready: Optional[Any],
+    diarization_speakers: Optional[List[Any]],
+    temp_user_ids: List[str],
+) -> Dict[str, Any]:
+    """Le traitement lui-même ; `temp_user_ids` reçoit chaque voix temporaire créée."""
+
     logger.info(
         f"[MULTI_SPEAKER] 🎭 Traitement: {len(segments)} segments → {len(target_languages)} langue(s)"
     )
@@ -244,7 +305,8 @@ async def process_multi_speaker_audio(
             data['voice_model'] = user_voice_model
             continue
 
-        temp_user_id = f"temp_speaker_{speaker_id}"
+        temp_user_id = temp_speaker_cache_id()
+        temp_user_ids.append(temp_user_id)
         try:
             voice_model = await voice_clone_service.get_or_create_voice_model(
                 user_id=temp_user_id,
@@ -332,65 +394,13 @@ async def process_multi_speaker_audio(
                 turn_translations=turn_translations,
                 target_lang=target_lang,
                 message_id=message_id,
-                attachment_id=attachment_id
+                attachment_id=attachment_id,
+                voice_similarity={
+                    speaker_id: data.get('voice_similarity_score') for speaker_id, data in speakers_data.items()
+                }
             )
 
             if final_audio:
-                # ÉTAPE 8: RE-TRANSCRIPTION LÉGÈRE
-                fine_segments = None
-                try:
-                    turns_metadata = []
-                    current_time_ms = 0
-                    for turn_data in turn_translations:
-                        translation = turn_data['translation']
-                        turn = turn_data.get('turn')
-                        if translation and turn:
-                            speaker_data = speakers_data.get(turn.speaker_id, {})
-                            turns_metadata.append({
-                                'start_ms': current_time_ms,
-                                'end_ms': current_time_ms + translation.duration_ms,
-                                'speaker_id': turn.speaker_id,
-                                'voice_similarity_score': speaker_data.get('voice_similarity_score')
-                            })
-                            current_time_ms += translation.duration_ms
-
-                    from .retranscription_service import retranscribe_translated_audio
-                    fine_segments = await retranscribe_translated_audio(
-                        audio_path=final_audio.audio_path,
-                        target_language=target_lang,
-                        turns_metadata=turns_metadata
-                    )
-
-                    is_empty = not fine_segments or len(fine_segments) == 0
-                    is_fallback = fine_segments and len(fine_segments) > 0 and fine_segments[0].get('fallback', False)
-
-                    if is_empty or is_fallback:
-                        raise Exception("Re-transcription invalide")
-
-                    final_audio.segments = fine_segments
-
-                except Exception:
-                    # Fallback: segments basés sur les tours
-                    fine_segments = []
-                    current_time_ms = 0
-                    for turn_data in turn_translations:
-                        translation = turn_data['translation']
-                        turn = turn_data.get('turn')
-                        if translation and turn:
-                            speaker_data = speakers_data.get(turn.speaker_id, {})
-                            fine_segments.append({
-                                'text': translation.translated_text,
-                                'startMs': current_time_ms,
-                                'endMs': current_time_ms + translation.duration_ms,
-                                'speakerId': turn.speaker_id,
-                                'confidence': 0.9,
-                                'voiceSimilarityScore': speaker_data.get('voice_similarity_score'),
-                                'language': target_lang
-                            })
-                            current_time_ms += translation.duration_ms
-
-                    final_audio.segments = fine_segments
-
                 translations[target_lang] = final_audio
 
                 # ÉTAPE 9: CALLBACK
@@ -404,7 +414,7 @@ async def process_multi_speaker_audio(
                             'attachment_id': attachment_id,
                             'language': target_lang,
                             'translation': final_audio,
-                            'segments': fine_segments,
+                            'segments': final_audio.segments,
                             'is_single_language': total_languages == 1,
                             'is_last_language': current_index == total_languages,
                             'current_index': current_index,
@@ -738,7 +748,7 @@ async def _extract_speaker_audio(
 
             if not cache_used:
                 cmd = [
-                    'ffmpeg', '-i', source_audio_path,
+                    'ffmpeg', *media_input(source_audio_path),
                     '-ar', '16000', '-ac', '1', '-y',
                     cached_wav_path
                 ]
@@ -871,7 +881,8 @@ async def _concatenate_turns_in_order(
     turn_translations: List[Dict[str, Any]],
     target_lang: str,
     message_id: str,
-    attachment_id: str
+    attachment_id: str,
+    voice_similarity: Optional[Dict[str, float]] = None
 ) -> Optional[Any]:
     """
     Concatène les tours de parole traduits dans l'ordre original de la conversation.
@@ -884,6 +895,7 @@ async def _concatenate_turns_in_order(
         target_lang: Langue cible
         message_id: ID message
         attachment_id: ID attachment
+        voice_similarity: Ressemblance de chaque locuteur avec l'auteur
 
     Returns:
         TranslatedAudioVersion avec l'audio final concaténé
@@ -903,15 +915,15 @@ async def _concatenate_turns_in_order(
                 audio_paths.append(translation.audio_path)
                 translated_texts.append(translation.translated_text)
 
-                # Créer un segment traduit pour ce tour
                 if turn:
-                    translated_segments.append({
-                        'text': translation.translated_text,
-                        'startMs': total_duration_ms,
-                        'endMs': total_duration_ms + translation.duration_ms,
-                        'speakerId': turn.speaker_id,
-                        'confidence': 1.0
-                    })
+                    translated_segments.extend(spoken_segments(
+                        translation.translated_text,
+                        translation.duration_ms,
+                        speaker_id=turn.speaker_id,
+                        language=target_lang,
+                        start_ms=total_duration_ms,
+                        voice_similarity=(voice_similarity or {}).get(turn.speaker_id),
+                    ))
 
                 total_duration_ms += translation.duration_ms
 

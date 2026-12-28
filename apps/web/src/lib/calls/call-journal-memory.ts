@@ -6,23 +6,24 @@
  */
 const LIMIT = 32;
 
-type Remembered = { readonly open: boolean; readonly original: boolean };
+/** `original` nul : personne n'a touché la bascule, le journal suit le réglage du lecteur (#26318). */
+type Remembered = { readonly open: boolean; readonly original: boolean | null };
 
 const remembered = new Map<string, Remembered>();
 
 const write = (callId: string, next: Remembered): void => {
   remembered.delete(callId);
-  if (!next.open && !next.original) return;
+  if (!next.open && next.original === null) return;
   remembered.set(callId, next);
   const oldest = remembered.keys().next();
   if (remembered.size > LIMIT && oldest.done !== true) remembered.delete(oldest.value);
 };
 
-const read = (callId: string): Remembered => remembered.get(callId) ?? { open: false, original: false };
+const read = (callId: string): Remembered => remembered.get(callId) ?? { open: false, original: null };
 
 export const callJournalMemory = {
   isOpen: (callId: string): boolean => read(callId).open,
-  isOriginal: (callId: string): boolean => read(callId).original,
+  isOriginal: (callId: string): boolean | null => read(callId).original,
   setOpen: (callId: string, open: boolean): void => write(callId, { ...read(callId), open }),
   setOriginal: (callId: string, original: boolean): void => write(callId, { ...read(callId), original }),
   reset: (): void => remembered.clear(),

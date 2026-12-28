@@ -63,7 +63,7 @@ const contenu = (o: Record<string, unknown> = {}) => ({
   expiresAt: null,
   content: 'Coucher de soleil sur la Petite Côte.',
   originalLanguage: 'fr',
-  translations: { en: { text: 'Sunset on the Petite Côte.', translationModel: 'nllb' } },
+  translations: { en: { text: 'Coucher de soleil sur la Petite Côte.', translationModel: 'nllb' } },
   moodEmoji: null,
   repostOfId: null,
   repostOf: null,
@@ -146,11 +146,11 @@ describe('Un contenu servable rend son image composée', () => {
     expect(JSON.stringify(card)).not.toMatch(/1234|56|2026/);
   });
 
-  it('le texte descend la langue que la page a posée dans l’adresse', async () => {
+  it('l’habillage descend la langue que la page a posée dans l’adresse, le texte reste l’original', async () => {
     const { app, compose } = await monter();
     await demander(app, `/posts/${POST_ID}/og.png?l=en`);
     await app.close();
-    expect(carteComposee(compose)).toMatchObject({ kindLabel: 'Post', face: { kind: 'text', text: 'Sunset on the Petite Côte.' } });
+    expect(carteComposee(compose)).toMatchObject({ kindLabel: 'Post', face: { kind: 'text', text: 'Coucher de soleil sur la Petite Côte.' } });
   });
 
   it('une photo se compose depuis la plus grande variante du cadre, désignée par sa CLÉ de stockage', async () => {

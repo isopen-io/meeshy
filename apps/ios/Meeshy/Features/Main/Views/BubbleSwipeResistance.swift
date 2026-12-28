@@ -93,7 +93,10 @@ enum BubbleSwipeResistance {
     /// carrousel inline ouvert (`BubbleInlinePagingPreferenceKey`) — auquel
     /// cas le swipe reply/forward doit rester désengagé. Combinaison OR :
     /// un seul des deux suffit.
-    static func isGestureOwnershipClaimed(mediaScrubbing: Bool, inlinePaging: Bool) -> Bool {
-        mediaScrubbing || inlinePaging
+    ///
+    /// `menuOpen` : le menu de l'appui long présente cette rangée, et le doigt qui l'a ouvert n'est pas encore levé. S'il
+    /// dérive, il ne répond ni ne transfère sous le menu (#26055).
+    static func isGestureOwnershipClaimed(mediaScrubbing: Bool, inlinePaging: Bool, menuOpen: Bool = false) -> Bool {
+        mediaScrubbing || inlinePaging || menuOpen
     }
 }

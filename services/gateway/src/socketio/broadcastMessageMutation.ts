@@ -21,7 +21,7 @@ import {
 } from './editedAudience';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { commonQuoteVariant, NO_SEALED_QUOTE, sealedForEveryone, sealedQuoteReaders, sealedQuoteVariant, UNRESOLVED_QUOTE, type SealedQuoteAudience } from './quotedEphemeralAudience';
-import { readerSignedPlanForMessageIdBestEffort } from './readerSignedDelivery';
+import { planEditedDelivery, withEditedQuote, type EditedQuote } from './editedQuote';
 import { offlineSignedPayload } from './offlineSignedPayload';
 import type { LiveAudienceAddress } from './offlineParticipantQueue';
 import { queueSigningFields } from './editedOfflineSigning';
@@ -231,6 +231,8 @@ export type MessageMutationParams =
        * Absente, la charge part sans citation, `replyToId` compris (#26082).
        */
       sealedQuoteAudience?: SealedQuoteAudience;
+      /** #26098 — la citation que la charge porte. Posée ICI, d'un bloc avec la ligne d'après laquelle ses pièces se signent. */
+      editedQuote?: EditedQuote | null;
       /** #12822 — le message est chiffré au repos : sa nouvelle version part scellée dans la file hors ligne. */
       atRest: boolean;
     })
@@ -414,12 +416,17 @@ function withSanitizedPayload(params: MessageMutationParams): MessageMutationPar
   }
 }
 
+const withQuotePosed = (params: MessageMutationParams, quote: EditedQuote | null): MessageMutationParams =>
+  params.eventType === 'edited'
+    ? { ...params, payload: withEditedQuote(params.payload, quote), atRest: quote?.atRest === true || params.atRest }
+    : params;
+
 export async function broadcastMessageMutation(rawParams: MessageMutationParams): Promise<void> {
-  const params = withSanitizedPayload(rawParams);
-  const { manager, conversationId, actorUserId, eventType, messageId, onError } = params;
+  const bareParams = withSanitizedPayload(rawParams);
+  const { manager, conversationId, actorUserId, eventType, messageId, onError } = bareParams;
   if (!manager) return;
 
-  const quote = params.eventType === 'edited' ? params.sealedQuoteAudience ?? UNRESOLVED_QUOTE : NO_SEALED_QUOTE;
+  const quote = bareParams.eventType === 'edited' ? bareParams.sealedQuoteAudience ?? UNRESOLVED_QUOTE : NO_SEALED_QUOTE;
   const sealed = sealedQuoteReaders(quote);
   // Le texte d'une édition ne part qu'à ceux qui ont le droit de LIRE le
   // message — voir `readableByBestEffort`. Résolu AVANT le `try` d'émission, et
@@ -434,8 +441,8 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
   // propre issue » a coûté à l'audit de #19954 une recherche qu'un numéro
   // rendait inutile — un renvoi sans adresse n'est pas un renvoi.
   const readership: MessageReadership =
-    params.eventType === 'edited'
-      ? await messageReadership(params.prisma, conversationId, messageId, onError)
+    bareParams.eventType === 'edited'
+      ? await messageReadership(bareParams.prisma, conversationId, messageId, onError)
       : { kind: 'room' };
   const readerBlocked = blockedReaderKeys(readership);
   // #9646 — un message protégé qui porte des pièces : par destinataire, chacun
@@ -451,17 +458,19 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
   // exception, dont le `catch` ne faisait qu'`onError` — l'enfilage, dans le
   // `try` SUIVANT, écrivait quand même ce qu'on venait de déclarer non
   // adressable.
-  const plan = params.eventType === 'edited'
-    ? await readerSignedPlanForMessageIdBestEffort(
-        params.prisma,
+  const { plan, quote: servedQuote } = bareParams.eventType === 'edited'
+    ? await planEditedDelivery(
+        bareParams.prisma,
         {
           conversationId,
           messageId,
-          attachments: (params.payload as { readonly attachments?: unknown }).attachments,
+          attachments: (bareParams.payload as { readonly attachments?: unknown }).attachments,
+          quote: bareParams.editedQuote,
         },
         (error) => onError?.(error),
       )
-    : null;
+    : { plan: null, quote: null };
+  const params = withQuotePosed(bareParams, servedQuote);
   // L'audience ADMISE de l'édition, lue ICI et non au site d'émission : son
   // COMPLÉMENT alimente `blockedKeys`, que la file hors ligne lit aussi (audit
   // adversarial de #20855). Rétrécir la seule liste de rooms laissait l'invité
@@ -574,7 +583,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
     try {
       void manager.emitUnreadCountsToRecipients?.({
         conversationId,
-        senderId: params.authorId,
+        senderId: bareParams.authorId,
         about: messageId,
       })?.catch((error: unknown) => onError?.(error));
     } catch (error) {

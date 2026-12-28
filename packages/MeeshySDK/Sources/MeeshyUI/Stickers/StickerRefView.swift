@@ -37,8 +37,10 @@ public struct StickerRefLabels: Equatable, Sendable {
 ///   image vide.
 ///
 /// Vue FEUILLE `Equatable` : elle ne dépend que de sa référence, du prisme et des libellés ; aucun singleton
-/// observé. Cache d'abord : ce que l'appareil porte se peint à la première lecture, et aucun indicateur
-/// d'attente ne s'affiche jamais — en attendant, le texte alternatif tient la place.
+/// observé. Cache d'abord (#26351) : ce qui a déjà été dessiné, ou lu d'avance (`StickerRefMemory`), se peint
+/// dès l'`init` ; ce que l'appareil porte se lit hors du fil principal. Aucun indicateur d'attente ne
+/// s'affiche jamais, et le texte alternatif ne paraît qu'après un échec — en attendant, la place est tenue.
+/// VoiceOver, lui, lit le texte alternatif dès la première image.
 public struct StickerRefView: View, Equatable {
 
     let ref: StickerReference
@@ -46,7 +48,7 @@ public struct StickerRefView: View, Equatable {
     let labels: StickerRefLabels
     let loader: any StickerRefLoading
 
-    @State private var artwork: StickerRefArtwork?
+    @State private var drawing: StickerRefDrawing?
 
     /// - Parameter prism: la descente STRICTE du lecteur (`ReaderPrism.resolve(for:)`), celle des messages.
     public init(ref: StickerReference, prism: [String], labels: StickerRefLabels,
@@ -55,7 +57,7 @@ public struct StickerRefView: View, Equatable {
         self.prism = prism
         self.labels = labels
         self.loader = loader
-        _artwork = State(initialValue: Self.immediateArtwork(ref))
+        _drawing = State(initialValue: StickerRefDrawing.atOnce(ref, prism: prism))
     }
 
     public static func == (lhs: StickerRefView, rhs: StickerRefView) -> Bool {
@@ -63,6 +65,7 @@ public struct StickerRefView: View, Equatable {
     }
 
     public var body: some View {
+        let artwork = StickerRefDrawing.shown(drawing, for: ref, prism: prism)
         StickerArtworkView(artwork: artwork ?? .unavailable(.of(ref)), labels: labels, isPending: artwork == nil)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(StickerRefAccessibility.label(for: ref, artwork: artwork, labels: labels)))
@@ -75,24 +78,63 @@ public struct StickerRefView: View, Equatable {
         let prism: [String]
     }
 
+    /// Une case qui revient à l'écran garde son dessin : rien ne repasse par le vide. Ce que la mémoire garde
+    /// clôt la lecture ; sinon ce que l'appareil porte se lit hors du fil principal, puis le réseau.
     private func load() async {
-        artwork = Self.immediateArtwork(ref)
-        if let stored = await loader.storedArtwork(for: ref, prism: prism), !stored.isUnavailable {
-            artwork = stored
+        if let remembered = StickerRefMemory.artwork(for: ref, prism: prism) {
+            show(remembered)
+            return
+        }
+        show(StickerRefDrawing.shown(drawing, for: ref, prism: prism))
+        let stored = await StickerRefMemory.stored(ref, prism: prism, loader: loader)
+        guard !Task.isCancelled else { return }
+        if let stored, !stored.isUnavailable {
+            show(stored)
             return
         }
         let loaded = await loader.artwork(for: ref, prism: prism)
+        StickerRefMemory.remember(loaded, for: ref, prism: prism)
         guard !Task.isCancelled else { return }
-        artwork = loaded
+        show(loaded)
     }
 
-    /// Ce qui se peint dès l'init, sans lecture : un emoji et la carte d'un fournisseur.
-    static func immediateArtwork(_ ref: StickerReference) -> StickerRefArtwork? {
+    private func show(_ artwork: StickerRefArtwork?) {
+        let next = artwork.map { StickerRefDrawing(ref: ref, prism: prism, artwork: $0) }
+        guard next != drawing else { return }
+        drawing = next
+    }
+}
+
+/// **Ce qu'une vue de sticker a dessiné, et POUR QUELLE référence (#26351).**
+///
+/// L'état d'une vue survit à sa case : une case réutilisée pour une autre référence ne montre jamais le dessin
+/// de la précédente, et une case qui revient avec la même garde le sien au lieu de repasser par le vide.
+nonisolated struct StickerRefDrawing: Equatable, Sendable {
+    let ref: StickerReference
+    let prism: [String]
+    let artwork: StickerRefArtwork
+
+    /// Ce qui se peint dès l'`init`, sans lecture : un emoji, la carte d'un fournisseur, et l'item de pack que
+    /// la mémoire garde pour ce prisme. Un sticker de bibliothèque attend toujours son magasin.
+    static func immediateArtwork(_ ref: StickerReference, prism: [String]) -> StickerRefArtwork? {
         switch ref {
         case .emoji(let emoji): emoji.glyph.isEmpty ? nil : .glyph(emoji.glyph)
         case .provider(let media): .provider(media)
-        case .pack, .user: nil
+        case .pack: StickerRefMemory.artwork(for: ref, prism: prism)
+        case .user: nil
         }
+    }
+
+    /// Le dessin d'une vue qui naît.
+    static func atOnce(_ ref: StickerReference, prism: [String]) -> StickerRefDrawing? {
+        immediateArtwork(ref, prism: prism).map { StickerRefDrawing(ref: ref, prism: prism, artwork: $0) }
+    }
+
+    /// Ce que la vue montre : son dessin s'il est celui de CETTE référence pour ce prisme, sinon ce qui se
+    /// peint sans lecture. `nil` : rien encore, la place est tenue.
+    static func shown(_ drawing: StickerRefDrawing?, for ref: StickerReference, prism: [String]) -> StickerRefArtwork? {
+        if let drawing, drawing.ref == ref, drawing.prism == prism { return drawing.artwork }
+        return immediateArtwork(ref, prism: prism)
     }
 }
 

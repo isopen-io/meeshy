@@ -11,8 +11,7 @@
  * (`describeFrameUsage`) sur chaque vignette, et l'applique (`canUseFrame`).
  *
  * Le registre est celui de `packages/shared/design/glory-frames/packs.json`
- * (L3, #10154) ; le pack d'exemple s'y ajoute sous `PACK_SAMPLES=1` (staging
- * seulement), sans jamais le remplacer. `removalGuard` est branché par les
+ * (L3, #10154), et lui seul (#26352). `removalGuard` est branché par les
  * routes (#10162, L10a, `atmosphereRemovalGuard`) : le pack de l'atmosphère
  * choisie ne se retire pas tant qu'elle l'est (PP7).
  */

@@ -295,8 +295,46 @@ describe('PostAudioService — comprehensive', () => {
       expect(payload.generateVoiceClone).toBe(false);
     });
 
-    it('ne clone pas la voix d’un auteur sans date de naissance (fail-closed)', async () => {
-      expect((await cloneFor(null)).generateVoiceClone).toBe(false);
+    it('clone la voix d’un auteur consentant sans date de naissance (#26323)', async () => {
+      expect((await cloneFor(null)).generateVoiceClone).toBe(true);
+    });
+  });
+
+  describe('processPostAudio — l’accord de l’auteur décide de ce qui part', () => {
+    const processedFor = async (author: object | Error, audioPreferences: object | null = null) => {
+      const zmq = makeMockZmqClient();
+      const prisma = makeMockPrisma(undefined, ADULT_BIRTH_DATE);
+      const { service } = makeService(zmq, {
+        ...prisma,
+        user: { findUnique: author instanceof Error ? jest.fn().mockRejectedValue(author) : jest.fn().mockResolvedValue(author) },
+        userPreferences: { findUnique: jest.fn().mockResolvedValue(audioPreferences && { audio: audioPreferences }) },
+      });
+      await service.processPostAudio({ postId: 'post-1', postMediaId: 'media-1', fileUrl: '/uploads/audio/a.m4a', authorId: 'user-1' });
+      return (zmq.sendAudioProcessRequest as jest.Mock).mock.calls.map(([payload]) => payload as AudioProcessPayload);
+    };
+    const consents = (voiceDataConsentAt: Date | null) => ({
+      dataProcessingConsentAt: CONSENTED, analyticsConsentAt: null, voiceDataConsentAt,
+      voiceProfileConsentAt: CONSENTED, voiceCloningEnabledAt: CONSENTED, birthDate: ADULT_BIRTH_DATE,
+    });
+
+    it('sans accord sur sa voix, rien ne part au traducteur', async () => {
+      expect(await processedFor(consents(null))).toEqual([]);
+    });
+
+    it('un accord illisible ferme, comme pour un message', async () => {
+      expect(await processedFor(new Error('base injoignable'))).toEqual([]);
+    });
+
+    it('voix traduite coupée : la transcription part, sans langue cible ni clonage', async () => {
+      expect(await processedFor(consents(CONSENTED), { ttsEnabled: false })).toEqual([
+        expect.objectContaining({ postMediaId: 'media-1', targetLanguages: [], generateVoiceClone: false }),
+      ]);
+    });
+
+    it('avec son accord, sa voix part vers toutes les langues', async () => {
+      expect(await processedFor(consents(CONSENTED))).toEqual([
+        expect.objectContaining({ targetLanguages: ['en', 'fr', 'es'], generateVoiceClone: true }),
+      ]);
     });
   });
 

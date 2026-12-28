@@ -51,6 +51,7 @@ import {
   mockUnbookmarkPost,
   mockRecordView,
   mockGetPostById,
+  mockViewedPost,
   mockSharePost,
   mockShareWithTrackingLink,
   mockGetPostShareLink,
@@ -68,6 +69,9 @@ const defaultTracePreferences = () => ({
   userPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
   userPreference: { findMany: jest.fn<any>().mockResolvedValue([]) },
 });
+
+const broadcastsOf = (app: unknown) =>
+  (app as { socialEvents: { broadcastStoryViewed: jest.Mock } }).socialEvents.broadcastStoryViewed.mock.calls;
 
 describe('POST /posts/:id/view — unauthenticated', () => {
   it('returns 401 when no auth context', async () => {
@@ -110,35 +114,38 @@ describe('POST /posts/:id/view — not first view (no notification mark)', () =>
 
 describe('POST /posts/:id/view — STORY type broadcasts viewed', () => {
   it('returns 200 and broadcasts story viewed when author differs', async () => {
-    mockGetPostById.mockResolvedValueOnce({ id: POST_ID, type: 'STORY', authorId: 'other-author', viewCount: 5 });
+    mockViewedPost.mockResolvedValueOnce({ type: 'STORY', authorId: 'other-author' });
     const app = await buildApp({ withSocialEvents: true, withNotifications: true });
     const res = await app.inject({ method: 'POST', url: `/posts/${POST_ID}/view`, payload: {} });
     expect(res.statusCode).toBe(200);
+    expect(broadcastsOf(app)).toEqual([[expect.objectContaining({ storyId: POST_ID, viewCount: 7 }), 'other-author', []]]);
     await app.close();
   });
 });
 
-describe('POST /posts/:id/view — refetches the post with the viewer for visibility', () => {
-  it('passes the viewer id to getPostById so non-PUBLIC stories resolve and broadcast', async () => {
-    // Régression : sans le viewer, getPostById applique le filtre PUBLIC-seul et
-    // retourne null pour une story FRIENDS → broadcastStoryViewed ne partait jamais
-    // alors que recordView (même filtre viewer) avait enregistré la vue.
+describe('POST /posts/:id/view — the broadcast follows the view, never a second audience filter', () => {
+  it('broadcasts whatever story the view admitted, without re-reading the whole post', async () => {
+    // Régression : la diffusion relisait le post sous le filtre PUBLIC-seul et ne
+    // partait jamais pour une story FRIENDS, alors que recordView avait enregistré
+    // la vue. L'admission de la vue fait foi (`viewsReadOnce.mongo.test.ts` : FRIENDS).
     mockGetPostById.mockClear();
-    mockGetPostById.mockResolvedValueOnce({ id: POST_ID, type: 'STORY', authorId: 'other-author', viewCount: 7 });
+    mockViewedPost.mockResolvedValueOnce({ type: 'STORY', authorId: 'other-author' });
     const app = await buildApp({ withSocialEvents: true, withNotifications: true });
     const res = await app.inject({ method: 'POST', url: `/posts/${POST_ID}/view`, payload: {} });
     expect(res.statusCode).toBe(200);
-    expect(mockGetPostById).toHaveBeenCalledWith(POST_ID, USER_ID);
+    expect(broadcastsOf(app)).toHaveLength(1);
+    expect(mockGetPostById).not.toHaveBeenCalled();
     await app.close();
   });
 });
 
 describe('POST /posts/:id/view — STORY type does not broadcast when author is viewer', () => {
   it('returns 200 and skips broadcast when story author views own story', async () => {
-    mockGetPostById.mockResolvedValueOnce({ id: POST_ID, type: 'STORY', authorId: USER_ID, viewCount: 1 });
+    mockViewedPost.mockResolvedValueOnce({ type: 'STORY', authorId: USER_ID });
     const app = await buildApp({ withSocialEvents: true, withNotifications: true });
     const res = await app.inject({ method: 'POST', url: `/posts/${POST_ID}/view`, payload: {} });
     expect(res.statusCode).toBe(200);
+    expect(broadcastsOf(app)).toEqual([]);
     await app.close();
   });
 });
@@ -154,20 +161,21 @@ describe('POST /posts/:id/view — service error', () => {
 });
 
 // #4044 — repro live : la vue est déjà enregistrée DURABLEMENT par
-// `recordView` avant que `getPostById` (lecture lourde, sans try/catch
-// propre, appelée ici pour trois champs seulement) ne soit invoquée pour
+// `recordView` avant que le compteur ne soit relu pour
 // l'enrichissement OPTIONNEL de diffusion temps réel. Un échec de CETTE
 // lecture ne doit jamais transformer une vue déjà comptée en 500 permanent
 // (retenté 5×, jamais résolu côté client — c'est le bug rapporté : des
 // marquages de vue de story épuisant leurs tentatives avec la même erreur).
 
-describe('POST /posts/:id/view — getPostById enrichment failure does not fail the request', () => {
-  it('still returns 200 with viewed: true when getPostById throws', async () => {
-    mockGetPostById.mockRejectedValueOnce(new Error('Mongo timeout'));
+describe('POST /posts/:id/view — a failed broadcast read does not fail the request', () => {
+  it('still returns 200 with viewed: true when the counter read throws', async () => {
+    mockViewedPost.mockResolvedValueOnce({ type: 'STORY', authorId: 'other-author' });
     const app = await buildApp({ withSocialEvents: true, withNotifications: true });
+    (app as any).prisma.post.findFirst.mockRejectedValue(new Error('Mongo timeout'));
     const res = await app.inject({ method: 'POST', url: `/posts/${POST_ID}/view`, payload: {} });
     expect(res.statusCode).toBe(200);
     expect(res.json().data.viewed).toBe(true);
+    expect(broadcastsOf(app)).toEqual([]);
     await app.close();
   });
 });
@@ -585,7 +593,7 @@ describe('POST /posts/:id/view — null body uses ?? {} fallback (line 257)', ()
  */
 describe('POST /posts/:id/view — un acteur SANS pseudo diffuse la charge anonyme (#20443)', () => {
   it('diffuse `story:viewed` avec les deux clés vides, sans pseudo à servir', async () => {
-    mockGetPostById.mockResolvedValueOnce({ id: POST_ID, type: 'STORY', authorId: 'other-author', viewCount: 3 });
+    mockViewedPost.mockResolvedValueOnce({ type: 'STORY', authorId: 'other-author' });
     const app = Fastify({ logger: false });
     const prisma = {
       ...defaultTracePreferences(),
@@ -595,7 +603,7 @@ describe('POST /posts/:id/view — un acteur SANS pseudo diffuse la charge anony
         update: jest.fn<any>().mockResolvedValue({}),
         updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
         findFirst: jest.fn<any>().mockResolvedValue({
-          authorId: 'author-1', visibility: 'PUBLIC', visibilityUserIds: [],
+          authorId: 'author-1', visibility: 'PUBLIC', visibilityUserIds: [], viewCount: 3,
         }),
         // #4150 — la vue passe par la passe d'audience de LOT du point
         // d'ingestion (`post.findMany`), pas par une lecture unitaire.

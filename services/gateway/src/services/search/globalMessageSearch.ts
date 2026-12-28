@@ -1,12 +1,13 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { generateDefaultConversationTitle, resolvePrismTranslation } from '@meeshy/shared/utils/conversation-helpers';
+import { contentPrismsFor, electForRecipient, type ContentPrism } from '../notifications/recipient-prism';
+import { generateDefaultConversationTitle } from '@meeshy/shared/utils/conversation-helpers';
 import { resolveParticipantAvatar, resolveParticipantDisplayName } from '@meeshy/shared/utils/participant-helpers';
 import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
 import type { GlobalSearchPagination, MessageSearchHit } from '@meeshy/shared/types/global-search';
 import { contentExitLaw } from '@meeshy/shared/utils/content-exit-law';
 
-import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
-import { buildLastMessagePreviewTranslations } from '../../routes/conversations/utils/last-message-preview';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
+import { buildLastMessagePreviewTranslations } from '../conversations/last-message-preview';
 import { applyHistoryFloor, HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloorsOrFail } from '../historyFloor';
 import { applyPersonalHistoryHiding, loadPersonalHistoryHidingByConversation, NO_PERSONAL_HIDING } from '../personalHistoryFilter';
 import { withoutCaptureNotices } from '../messaging/captureNoticeVisibility';
@@ -16,7 +17,6 @@ import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../messaging/searchExit
 import { decodeCursor, encodeCursor, keysetBeforeClause, type CursorData } from '../../utils/keyset-cursor';
 import {
   answeringPiece,
-  pieceIsBlurred,
   SEARCH_HIT_ATTACHMENT_SELECT,
   servedTranscript,
   type SearchHitAttachment,
@@ -232,7 +232,7 @@ async function scanCandidates(prisma: PrismaClient, scope: Scope, { needle, limi
   const merged = [
     ...contentRows,
     ...translationRows.filter((row) => translationMatches(row.translations, needle)),
-    ...transcriptRows.filter((row) => answeringPiece(row.attachments, needle) !== null),
+    ...transcriptRows.filter((row) => answeringPiece(row.attachments, row, needle) !== null),
   ]
     .filter((row) => (seen.has(row.id) ? false : (seen.add(row.id), true)))
     .filter((row) => bound === null || isNewerOrEqual(row, bound))
@@ -244,7 +244,7 @@ const messageIsBlurred = (row: HitRow): boolean => !contentExitLaw(row).exportab
 
 const answersFor = (row: HitRow, options: ScanOptions): boolean =>
   (typeof row.content === 'string' && row.content.trim() !== '' && textAnswers(row, options.needle))
-  || (options.transcripts && answeringPiece(row.attachments, options.needle) !== null);
+  || (options.transcripts && answeringPiece(row.attachments, row, options.needle) !== null);
 
 async function servableForReader(prisma: PrismaClient, scope: Scope, rows: readonly HitRow[], options: ScanOptions): Promise<HitRow[]> {
   const readable = rows
@@ -282,31 +282,38 @@ async function collectServable(
 
 type ConversationCard = MessageSearchHit['conversation'];
 
+const CARD_MEMBER_SELECT = {
+  userId: true,
+  displayName: true,
+  avatar: true,
+  user: { select: { id: true, username: true, displayName: true, firstName: true, lastName: true, avatar: true } },
+} as const;
+
+type CardColumns = { readonly type: string; readonly title: string | null; readonly avatar: string | null };
+
+const isTitled = ({ title }: Pick<CardColumns, 'title'>): boolean => Boolean(title && title.trim() !== '');
+
+/** Les membres ne servent qu'à nommer une conversation sans titre et à illustrer un tête-à-tête. */
+const cardNeedsMembers = (conversation: CardColumns): boolean =>
+  !isTitled(conversation) || (conversation.type === 'direct' && !conversation.avatar);
+
+/** Une lecture par conversation : un `take` imbriqué lirait tous les membres de toutes, puis couperait en mémoire. */
+const cardMembers = (prisma: PrismaClient, userId: string, conversationId: string) =>
+  prisma.participant.findMany({
+    where: { conversationId, isActive: true, userId: { not: userId } },
+    select: CARD_MEMBER_SELECT,
+    take: TITLE_MEMBER_SAMPLE,
+  });
+
 async function conversationCards(prisma: PrismaClient, userId: string, ids: readonly string[]): Promise<Map<string, ConversationCard>> {
   if (ids.length === 0) return new Map();
   const conversations = await prisma.conversation.findMany({
     where: { id: { in: [...ids] } },
-    select: {
-      id: true,
-      identifier: true,
-      type: true,
-      title: true,
-      avatar: true,
-      participants: {
-        where: { isActive: true, userId: { not: userId } },
-        select: {
-          userId: true,
-          displayName: true,
-          avatar: true,
-          user: { select: { id: true, username: true, displayName: true, firstName: true, lastName: true, avatar: true } },
-        },
-        take: TITLE_MEMBER_SAMPLE,
-      },
-    },
+    select: { id: true, identifier: true, type: true, title: true, avatar: true },
   });
-  return new Map(conversations.map((conversation) => {
-    const others = conversation.participants ?? [];
-    const title = conversation.title && conversation.title.trim() !== ''
+  return new Map(await Promise.all(conversations.map(async (conversation): Promise<readonly [string, ConversationCard]> => {
+    const others = cardNeedsMembers(conversation) ? await cardMembers(prisma, userId, conversation.id) : [];
+    const title = conversation.title && isTitled(conversation)
       ? conversation.title
       : generateDefaultConversationTitle(
           others.map((m) => ({ id: m.userId ?? '', displayName: m.user?.displayName ?? m.displayName, username: m.user?.username, firstName: m.user?.firstName, lastName: m.user?.lastName })),
@@ -314,18 +321,21 @@ async function conversationCards(prisma: PrismaClient, userId: string, ids: read
         );
     const directAvatar = conversation.type === 'direct' ? (others[0]?.user?.avatar ?? others[0]?.avatar ?? null) : null;
     return [conversation.id, { id: conversation.id, identifier: conversation.identifier ?? null, type: conversation.type, title, avatar: conversation.avatar ?? directAvatar }];
-  }));
+  })));
 }
 
-function toHit(row: HitRow, card: ConversationCard, languages: readonly string[], options: ScanOptions): MessageSearchHit {
-  const piece = options.transcripts && !textAnswers(row, options.needle) ? answeringPiece(row.attachments, options.needle) : null;
-  const transcript = piece ? servedTranscript(piece, options.needle, languages) : null;
+function toHit(row: HitRow, card: ConversationCard, prism: ContentPrism, options: ScanOptions): MessageSearchHit {
+  const piece = options.transcripts && !textAnswers(row, options.needle) ? answeringPiece(row.attachments, row, options.needle) : null;
+  const transcript = piece ? servedTranscript(piece, row, options.needle, prism) : null;
   const original = row.content ?? '';
-  const served = resolvePrismTranslation({
-    translations: buildLastMessagePreviewTranslations({ translations: row.translations, originalLanguage: row.originalLanguage, viewerLanguages: languages }),
-    originalLanguage: row.originalLanguage,
-    preferredLanguages: languages,
-  });
+  const served = electForRecipient(
+    {
+      translations: buildLastMessagePreviewTranslations({ translations: row.translations, originalLanguage: row.originalLanguage, viewerLanguages: prism.ordered }) ?? {},
+      originalLanguage: row.originalLanguage,
+    },
+    prism,
+    'message',
+  );
   const sender = row.sender;
   return {
     id: row.id,
@@ -346,7 +356,7 @@ function toHit(row: HitRow, card: ConversationCard, languages: readonly string[]
         }
       : null,
     conversation: card,
-    isBlurred: messageIsBlurred(row) || (piece !== null && pieceIsBlurred(piece)),
+    isBlurred: messageIsBlurred(row),
     match: transcript ? 'transcript' : 'content',
     transcript,
   };
@@ -371,9 +381,10 @@ export async function searchMessagesForReader(prisma: PrismaClient, params: Glob
       : null;
 
   const cards = await conversationCards(prisma, userId, [...new Set(rows.map((row) => row.conversationId))]);
+  const prismOf = await contentPrismsFor(prisma, { userId, languages }, [...cards.keys()]);
   const data = rows.flatMap((row) => {
     const card = cards.get(row.conversationId);
-    return card ? [toHit(row, card, languages, options)] : [];
+    return card ? [toHit(row, card, prismOf(row.conversationId), options)] : [];
   });
   return { data, pagination: { limit, hasMore: nextCursor !== null, nextCursor } };
 }

@@ -14,15 +14,6 @@ const MESSAGE_ID = '507f1f77bcf86cd799439011';
 const PARTICIPANT_ID = '507f1f77bcf86cd799439012';
 
 function makePrisma() {
-  const tx = {
-    message: {
-      findUnique: jest.fn<any>().mockResolvedValue({ id: MESSAGE_ID }),
-      update: jest.fn<any>().mockResolvedValue({})
-    },
-    reaction: {
-      groupBy: jest.fn<any>().mockResolvedValue([])
-    }
-  };
   return {
     message: {
       findUnique: jest.fn<any>().mockResolvedValue({
@@ -35,12 +26,12 @@ function makePrisma() {
     reaction: {
       findFirst: jest.fn<any>().mockResolvedValue(null),
       count: jest.fn<any>().mockResolvedValue(0),
-      upsert: jest.fn<any>().mockImplementation(({ create }: any) =>
+      create: jest.fn<any>().mockImplementation(({ data }: any) =>
         Promise.resolve({
           id: 'r2',
           messageId: MESSAGE_ID,
           participantId: PARTICIPANT_ID,
-          emoji: create.emoji,
+          emoji: data.emoji,
           createdAt: new Date(),
           updatedAt: new Date()
         })
@@ -48,12 +39,12 @@ function makePrisma() {
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
       groupBy: jest.fn<any>()
     },
-    $transaction: jest.fn<any>().mockImplementation(async (fn: any) => fn(tx))
+    $runCommandRaw: jest.fn<any>().mockResolvedValue({ ok: 1 })
   };
 }
 
 describe('ReactionService — multi-réactions (un participant, plusieurs emojis)', () => {
-  it("poser un SECOND emoji n'écrase jamais le premier : upsert sur la clé TRIPLE, aucun retrait, aucun champ de swap", async () => {
+  it("poser un SECOND emoji n'écrase jamais le premier : une ligne neuve, aucun retrait, aucun champ de swap", async () => {
     const prisma = makePrisma();
     const service = new ReactionService(prisma as any);
 
@@ -63,17 +54,9 @@ describe('ReactionService — multi-réactions (un participant, plusieurs emojis
       emoji: '❤️'
     });
 
-    expect(prisma.reaction.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {
-          participant_reaction_unique: {
-            messageId: MESSAGE_ID,
-            participantId: PARTICIPANT_ID,
-            emoji: '❤️'
-          }
-        }
-      })
-    );
+    expect(prisma.reaction.create).toHaveBeenCalledWith({
+      data: { messageId: MESSAGE_ID, participantId: PARTICIPANT_ID, emoji: '❤️' }
+    });
     expect(prisma.reaction.deleteMany).not.toHaveBeenCalled();
     expect(result?.unchanged).toBe(false);
     expect(result && 'replacedEmojis' in result).toBe(false);
@@ -98,7 +81,7 @@ describe('ReactionService — multi-réactions (un participant, plusieurs emojis
     });
 
     expect(result?.unchanged).toBe(true);
-    expect(prisma.reaction.upsert).not.toHaveBeenCalled();
+    expect(prisma.reaction.create).not.toHaveBeenCalled();
   });
 
   it("la détection du no-op se fait sur la clé TRIPLE : l'emoji ❤️ déjà posé ne bloque pas l'ajout de 👍", async () => {
@@ -119,7 +102,7 @@ describe('ReactionService — multi-réactions (un participant, plusieurs emojis
     });
 
     expect(result?.unchanged).toBe(false);
-    expect(prisma.reaction.upsert).toHaveBeenCalledTimes(1);
+    expect(prisma.reaction.create).toHaveBeenCalledTimes(1);
   });
 
   it('le retrait reste PAR emoji : retirer ❤️ ne touche jamais les autres emojis du participant', async () => {

@@ -119,6 +119,8 @@
     "action-policy-vectors:check": "bun scripts/generate-action-policy-vectors.ts --check",
     "avatar-adornments:generate": "bun scripts/generate-avatar-adornments-mirrors.ts",
     "avatar-adornments:check": "bun scripts/generate-avatar-adornments-mirrors.ts --check",
+    "suggested-replies:generate": "bun scripts/generate-suggested-replies-mirrors.ts",
+    "suggested-replies:check": "bun scripts/generate-suggested-replies-mirrors.ts --check",
     "entity-banner:generate": "bun scripts/generate-entity-banner-mirrors.ts",
     "entity-banner:check": "bun scripts/generate-entity-banner-mirrors.ts --check",
     "generate": "prisma generate --schema=./prisma/schema.prisma --generator client",

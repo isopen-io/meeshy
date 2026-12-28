@@ -11,7 +11,7 @@
  * - `racesOnFirstCreate` : un écrivain concurrent crée la ligne JUSTE avant la nôtre.
  * Toute forme dont il ne sait rien JETTE.
  */
-import { matchesMongoWhere, type MongoDocument } from './mongo-where';
+import { findManyIn, matchesMongoWhere, type MongoDocument } from './mongo-where';
 import { findFirstHonouringWhere } from './find-first-honouring-where';
 import { relationStore } from './user-relation-store';
 
@@ -108,15 +108,17 @@ export function pairInteractionStore(
     },
   };
 
-  /** `participants` : { userId, type, isActive } ; seuls les participants ACTIFS de type « user » sont rendus. */
   const conversation = {
     findUnique: (args: { where: { id: string }; select?: Record<string, unknown> }): Promise<Row | null> => {
       const found = state.conversations.find((c) => c.id === args.where.id);
-      if (!found) return Promise.resolve(null);
-      const participants = ((found.participants as Row[] | undefined) ?? []).filter((p) => p.isActive !== false && p.type === 'user');
-      return Promise.resolve({ id: found.id, type: found.type, participants: participants.map((p) => ({ userId: p.userId })) });
+      return Promise.resolve(found ? { id: found.id, type: found.type } : null);
     },
   };
+
+  /** Les `participants` d'une conversation du monde : { userId, type, isActive }. */
+  const participant = findManyIn(
+    state.conversations.flatMap((c) => ((c.participants as Row[] | undefined) ?? []).map((p): Row => ({ isActive: true, ...p, conversationId: c.id }))),
+  );
 
   const userPreferences = {
     findMany: (args: { where?: Row; select?: Record<string, boolean> }): Promise<Row[]> => {
@@ -128,7 +130,8 @@ export function pairInteractionStore(
   };
 
   return {
-    prisma: { ...base.prisma, pairInteractionDay, user, conversation, userPreferences },
+    prisma: { ...base.prisma, pairInteractionDay, user, conversation, participant, userPreferences },
+    participantReads: participant.calls,
     days: (): readonly Row[] => state.days.map((r) => ({ ...r })),
     relations: base.relations,
   };

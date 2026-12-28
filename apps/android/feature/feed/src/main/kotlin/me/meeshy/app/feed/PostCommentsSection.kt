@@ -1,17 +1,19 @@
 package me.meeshy.app.feed
 
+import androidx.compose.ui.semantics.text
 import me.meeshy.sdk.model.CommentQuotedMedia
 import me.meeshy.sdk.model.CommentThreadLayout
+import me.meeshy.sdk.translation.ComposeLanguagePrompt
+import me.meeshy.ui.accessibility.ProvideSpokenLanguage
+import me.meeshy.ui.accessibility.rememberSpokenTag
+import me.meeshy.ui.accessibility.spokenPhrase
 import me.meeshy.ui.component.comments.CommentQuotationChip
 import me.meeshy.ui.component.comments.CommentQuotedMediaBanner
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -26,13 +28,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,7 +47,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -94,13 +92,11 @@ import me.meeshy.ui.component.composer.UniversalComposerSpec
 import me.meeshy.ui.component.composer.rememberComposerMediaIntake
 import me.meeshy.ui.component.message.MeeshyMentionSuggestions
 import me.meeshy.ui.component.rememberPresence
-import me.meeshy.ui.component.bubble.LanguageChip
 import me.meeshy.ui.component.bubble.RichMessageText
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
-import me.meeshy.ui.theme.hexColor
 
 /**
  * The comment thread beneath a post in [PostDetailScreen]. Hosts its own
@@ -177,28 +173,25 @@ private fun CommentsColumn(state: PostCommentsUiState, viewModel: PostCommentsVi
         ) { comment ->
             Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
                 CommentRow(
-                    comment = comment,
+                    source = comment,
                     mentionDisplayNames = state.mentionDisplayNames,
                     onToggleLike = viewModel::toggleLike,
                     onReply = viewModel::beginReply,
-                    onFlagTap = viewModel::onCommentFlagTap,
                     onDelete = viewModel::deleteComment,
                     imaging = imaging,
                     canReply = !state.commentsClosed,
-                    onAudioFlagTap = viewModel::onCommentAudioFlagTap,
                 )
                 ReplyThread(
                     comment = comment,
                     thread = state.replyThreads[comment.id],
                     mentionDisplayNames = state.mentionDisplayNames,
                     onToggleReplies = viewModel::toggleReplies,
+                    onLoadMoreReplies = viewModel::loadMoreReplies,
                     onToggleLike = viewModel::toggleLike,
                     onReply = viewModel::beginReply,
-                    onFlagTap = viewModel::onCommentFlagTap,
                     onDelete = viewModel::deleteComment,
                     imaging = imaging,
                     canReply = !state.commentsClosed,
-                    onAudioFlagTap = viewModel::onCommentAudioFlagTap,
                 )
             }
         }
@@ -254,6 +247,7 @@ fun PostCommentsComposerBar(
             onCancelReply = viewModel::cancelReply,
             languageCode = state.composerLanguageCode,
             onPickLanguage = viewModel::onComposerLanguagePicked,
+            question = CommentLanguageQuestion(state.languageQuestion, viewModel::answerLanguageQuestion, viewModel::dismissLanguageQuestion),
             onQuickEmoji = viewModel::sendQuickEmoji,
             effects = state.effects,
             onToggleEffect = viewModel::toggleCommentEffect,
@@ -269,25 +263,32 @@ fun PostCommentsComposerBar(
 
 @Composable
 private fun CommentRow(
-    comment: CommentPresentation,
+    source: CommentPresentation,
     mentionDisplayNames: Map<String, String>,
     onToggleLike: (String) -> Unit,
     onReply: (String) -> Unit,
-    onFlagTap: (String, String) -> Unit,
     onDelete: (String) -> Unit,
     imaging: CommentImaging? = null,
     canReply: Boolean = true,
-    onAudioFlagTap: (String, String) -> Unit = { _, _ -> },
 ) {
     val unknownAuthor = stringResource(R.string.feed_unknown_author)
+    val translation = rememberSocialTranslation(source.texts)
+    val comment = remember(source, translation) { source.reading(translation) }
     val timeText = comment.createdAtIso?.let { detailRelativeTime(it) }
     val replyLabelFormat = stringResource(R.string.post_comments_reply_a11y_label)
     val veiledLabel = stringResource(me.meeshy.ui.R.string.a11y_message_blurred)
     val menuActions = Modifier.commentMenuCustomActions(rememberCommentMenuEntries(comment, onDelete, imaging))
+    val spokenTag = rememberSpokenTag(translation?.textLanguage)
     val textBlockSemantics = if (comment.isReply) {
         Modifier.semantics(mergeDescendants = true) {
             val spoken = if (comment.isBlurred) comment.copy(content = veiledLabel) else comment
-            contentDescription = spoken.accessibilityLabel(replyLabelFormat, timeText.orEmpty(), unknownAuthor)
+            val label = spoken.accessibilityLabel(replyLabelFormat, timeText.orEmpty(), unknownAuthor)
+            // Une description n'a pas de langue ; un texte en a une, et le commentaire seul la prend (#26430).
+            if (spokenTag == null || comment.isBlurred) {
+                contentDescription = label
+            } else {
+                text = spokenPhrase(label, spoken.content, spokenTag)
+            }
         }.then(menuActions)
     } else {
         Modifier.semantics(mergeDescendants = true) {}.then(menuActions)
@@ -338,13 +339,15 @@ private fun CommentRow(
                 comment.sticker?.let { MessageStickerArtwork(it, Modifier.padding(bottom = MeeshySpacing.xs), side = COMMENT_STICKER_SIDE) }
                 if (comment.hasBody) {
                     SelectionContainer {
-                        RichMessageText(
-                            text = comment.content,
-                            color = MeeshyTheme.tokens.textPrimary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            linkColor = MeeshyPalette.Indigo500,
-                            mentionDisplayNames = mentionDisplayNames.ifEmpty { null },
-                        )
+                        ProvideSpokenLanguage(translation?.textLanguage) {
+                            RichMessageText(
+                                text = comment.content,
+                                color = MeeshyTheme.tokens.textPrimary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                linkColor = MeeshyPalette.Indigo500,
+                                mentionDisplayNames = mentionDisplayNames.ifEmpty { null },
+                            )
+                        }
                     }
                 }
                 CommentMediaStrip(comment.media)
@@ -354,17 +357,9 @@ private fun CommentRow(
                     FeedPostLocationSticker(location = place, onTap = { openPlaceOnMap(context, place) })
                 }
             }
-            if (comment.languageStrip.isNotEmpty()) {
+            if (translation?.hasAction == true) {
                 Spacer(Modifier.height(2.dp))
-                CommentLanguageStrip(
-                    chips = comment.languageStrip,
-                    onChipTap = { code -> onFlagTap(comment.id, code) },
-                )
-            }
-            val audioChips = comment.media.flatMap { it.audioChips }.distinctBy { it.code }
-            if (audioChips.isNotEmpty()) {
-                Spacer(Modifier.height(2.dp))
-                CommentLanguageStrip(chips = audioChips, onChipTap = { code -> onAudioFlagTap(comment.id, code) })
+                SocialTranslationMark(translation)
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -375,64 +370,6 @@ private fun CommentRow(
                 CommentMoreMenu(comment = comment, onDelete = onDelete, imaging = imaging)
             }
             CommentUnsentSlot(comment.id)
-        }
-    }
-}
-
-/**
- * The subtle Prisme language strip beneath a translated comment: a discreet translate glyph plus
- * a flag chip per language the viewer can explore (original + configured content languages that
- * carry text). The active chip is tinted with the language's accent; tapping a chip switches the
- * comment's displayed language (or reverts when it's already active). Mirror of the post detail's
- * `DetailLanguageStrip`, kept compact for the comment context. Accent-coherent with the section.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CommentLanguageStrip(
-    chips: List<LanguageChip>,
-    onChipTap: (String) -> Unit,
-) {
-    FlowRow(
-        verticalArrangement = Arrangement.Center,
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Translate,
-            contentDescription = stringResource(R.string.feed_translated),
-            tint = MeeshyTheme.tokens.textSecondary,
-            modifier = Modifier.size(13.dp),
-        )
-        chips.forEach { chip ->
-            val info = chip.info
-            val accent = info?.colorHex
-                ?.let(::hexColor)
-                ?.takeIf { it != Color.Unspecified }
-                ?: MeeshyTheme.tokens.textSecondary
-            val flag = info?.flag ?: chip.code.uppercase()
-            val label = info?.name ?: chip.code
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(MeeshyRadius.sm))
-                    .background(if (chip.isActive) accent.copy(alpha = 0.16f) else Color.Transparent)
-                    .clickable { onChipTap(chip.code) }
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
-                    .semantics(mergeDescendants = true) {
-                        role = Role.Button
-                        contentDescription = label
-                    },
-            ) {
-                Text(text = flag, style = MaterialTheme.typography.labelSmall)
-                if (chip.isActive && info != null) {
-                    Text(
-                        text = info.nativeName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accent,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 3.dp),
-                    )
-                }
-            }
         }
     }
 }
@@ -471,13 +408,12 @@ private fun ReplyThread(
     thread: ReplyThreadUiState?,
     mentionDisplayNames: Map<String, String>,
     onToggleReplies: (String) -> Unit,
+    onLoadMoreReplies: (String) -> Unit,
     onToggleLike: (String) -> Unit,
     onReply: (String) -> Unit,
-    onFlagTap: (String, String) -> Unit,
     onDelete: (String) -> Unit,
     imaging: CommentImaging? = null,
     canReply: Boolean = true,
-    onAudioFlagTap: (String, String) -> Unit = { _, _ -> },
 ) {
     val isExpanded = thread?.isExpanded == true
     val isPreview = thread?.isPreview == true
@@ -488,15 +424,13 @@ private fun ReplyThread(
             Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
                 thread.replies.forEach { reply ->
                     CommentRow(
-                        comment = reply,
+                        source = reply,
                         mentionDisplayNames = mentionDisplayNames,
                         onToggleLike = onToggleLike,
                         onReply = onReply,
-                        onFlagTap = onFlagTap,
                         onDelete = onDelete,
                         imaging = imaging,
                         canReply = canReply,
-                        onAudioFlagTap = onAudioFlagTap,
                     )
                 }
             }
@@ -557,19 +491,33 @@ private fun ReplyThread(
             Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
                 thread.replies.forEach { reply ->
                     CommentRow(
-                        comment = reply,
+                        source = reply,
                         mentionDisplayNames = mentionDisplayNames,
                         onToggleLike = onToggleLike,
                         onReply = onReply,
-                        onFlagTap = onFlagTap,
                         onDelete = onDelete,
                         imaging = imaging,
                         canReply = canReply,
-                        onAudioFlagTap = onAudioFlagTap,
                     )
                 }
             }
+            if (thread.canLoadMore) {
+                MoreRepliesRow(thread.hiddenReplyCount, enabled = !thread.isLoading) { onLoadMoreReplies(comment.id) }
+            }
         }
+    }
+}
+
+/** « Voir N réponses de plus » au bas d'un fil déplié : la page suivante (#26661). */
+@Composable
+private fun MoreRepliesRow(count: Int, enabled: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled) {
+        Text(
+            text = pluralStringResource(R.plurals.post_comments_load_more_replies, count, count),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (MeeshyTheme.isDark) MeeshyPalette.Indigo400 else MeeshyPalette.Indigo500,
+        )
     }
 }
 
@@ -628,6 +576,7 @@ private fun CommentComposer(
     onCancelReply: () -> Unit,
     languageCode: String,
     onPickLanguage: (String) -> Unit,
+    question: CommentLanguageQuestion,
     onQuickEmoji: (String) -> Unit,
     effects: MessageEffects,
     onToggleEffect: (Long) -> Unit,
@@ -653,11 +602,15 @@ private fun CommentComposer(
             onSend = onSubmit,
             hasPendingAttachments = attachments.hasMedia,
             pendingAttachmentCount = attachments.pieces.size,
+            audioAttached = attachments.pieces.any { it.item.mimeType.startsWith("audio/") },
             focusTrigger = focusTrigger,
             onAttachUris = intake.onUris.takeIf { canAttach },
             onAttachFile = intake.onFile.takeIf { canAttach },
             languageCode = languageCode,
             onPickLanguage = onPickLanguage,
+            languageQuestion = question.prompt,
+            onAnswerLanguage = question.onAnswer,
+            onDismissLanguageQuestion = question.onDismiss,
             onQuickEmoji = onQuickEmoji,
             foldable = false,
             effects = effects,
@@ -680,6 +633,13 @@ private fun CommentComposer(
         Modifier,
     )
 }
+
+/** #26317 — la question de langue d'un commentaire, et ses deux issues. */
+private class CommentLanguageQuestion(
+    val prompt: ComposeLanguagePrompt?,
+    val onAnswer: (String) -> Unit,
+    val onDismiss: () -> Unit,
+)
 
 /** #14387 — la porte « Lieu » du composeur : le lieu en attente, le choisir, le retirer. */
 private class CommentPlaceDoor(

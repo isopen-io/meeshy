@@ -808,11 +808,11 @@ final class ConversationEpureTests: XCTestCase {
         ],
         "conversation.encryption.fact.attachmentsEncryptedOnDevice": [
             "fr": "Photos, vidéos, fichiers, vocaux et lieux sont chiffrés sur votre appareil.",
-            "en": "Photos, videos, files, voice messages and locations are encrypted on your device.",
+            "en": "Photos, videos, files, voice messages and places are encrypted on your device.",
             "es": "Fotos, vídeos, archivos, audios y ubicaciones se cifran en tu dispositivo.",
             "pt-BR": "Fotos, vídeos, arquivos, áudios e locais são criptografados no seu aparelho.",
-            "de": "Fotos, Videos, Dateien, Sprachnachrichten und Standorte verschlüsselt Ihr Gerät.",
-            "it": "Foto, video, file, vocali e posizioni vengono crittografati sul tuo dispositivo.",
+            "de": "Fotos, Videos, Dateien, Sprachnachrichten und Orte verschlüsselt Ihr Gerät.",
+            "it": "Foto, video, file, vocali e luoghi vengono crittografati sul tuo dispositivo.",
             "ar": "تُشفَّر الصور والفيديوهات والملفات والرسائل الصوتية والمواقع على جهازك."
         ],
         "conversation.encryption.fact.notYetContactsAndStickers": [

@@ -17,31 +17,11 @@ final class VoiceProfileWizardViewModel: ObservableObject {
     @Published var uploadedCount = 0
     @Published var totalToUpload = 0
     @Published var error: String?
-    @Published var ageVerified = false
-    /// Le sélecteur s'ouvre sur `latestAdmittedBirthDate`, mais rien ne part tant que l'utilisateur
-    /// n'a pas tourné la roue : une déclaration d'âge dont la réponse par défaut est « admis » n'en
-    /// est pas une, et la date est gravée une seule fois côté serveur (#17309).
-    @Published var birthDate: Date {
-        didSet { hasChosenBirthDate = true }
-    }
-    @Published private(set) var hasChosenBirthDate = false
 
-    /// La date de naissance la plus récente admise au clonage vocal (#17309) : la date maximale
-    /// du sélecteur, et sa position d'ouverture — jamais la date du jour (#10561).
-    let latestAdmittedBirthDate: Date
-    private let calendar: Calendar
     private let service: VoiceProfileServiceProviding
 
-    init(
-        service: VoiceProfileServiceProviding = VoiceProfileService.shared,
-        calendar: Calendar = .current,
-        today: Date = Date()
-    ) {
+    init(service: VoiceProfileServiceProviding = VoiceProfileService.shared) {
         self.service = service
-        self.calendar = calendar
-        let limit = VoiceCloningAgeRule.voiceCloningBirthDateLimit(today: today, calendar: calendar)
-        self.latestAdmittedBirthDate = limit
-        self.birthDate = limit
     }
 
     func checkConsent() async {
@@ -59,59 +39,18 @@ final class VoiceProfileWizardViewModel: ObservableObject {
         }
     }
 
-    /// Étape 1 → 2 : après acceptation des conditions, on passe à la saisie de la
-    /// date de naissance (l'ordre de l'enum est consent → ageVerification →
-    /// recording). Le consentement n'est envoyé qu'APRÈS la vérification d'âge.
-    func proceedToAgeVerification() {
-        error = nil
-        currentStep = .ageVerification
-    }
-
-    /// Étape 2 → 3 : envoie le consentement AVEC la date de naissance saisie
-    /// (YYYY-MM-DD) pour que le gateway porte la vérification d'âge (mineurs),
-    /// puis passe à l'enregistrement. Appelé depuis le bouton « Confirmer » de
-    /// l'étape de vérification d'âge.
+    /// Accepter les conditions enregistre l'accord, puis passe à l'enregistrement. L'âge n'est pas demandé (#26323).
     func grantConsent() async {
-        guard hasChosenBirthDate else { return }
+        guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         error = nil
 
         do {
-            _ = try await service.grantConsent(
-                voiceCloningConsent: false,
-                birthDate: Self.formatBirthDate(birthDate, calendar: calendar)
-            )
-            ageVerified = true
+            _ = try await service.grantConsent(voiceCloningConsent: false, birthDate: nil)
             currentStep = .recording
         } catch {
             self.error = String(localized: "voice.profile.wizard.error.consent", defaultValue: "Erreur lors de l'enregistrement du consentement.", bundle: .main)
-        }
-    }
-
-    /// Cache thread-safe pour les formateurs par fuseau horaire afin d'éviter
-    /// les allocations répétées d'objets `DateFormatter`.
-    private static let formatterCache = Locked(uncheckedState: [String: DateFormatter]())
-
-    /// Formate une date en `YYYY-MM-DD` (calendrier grégorien, POSIX) — le format attendu par le
-    /// gateway pour `VoiceConsentRequest.birthDate`. Le jour se lit dans le fuseau du SÉLECTEUR :
-    /// lu en UTC, un minuit choisi à l'est de Greenwich partait la veille (#17309).
-    static func formatBirthDate(_ date: Date, calendar: Calendar = .current) -> String {
-        let tzIdentifier = calendar.timeZone.identifier
-        return formatterCache.mutateUnchecked { cache in
-            let formatter: DateFormatter
-            if let cached = cache[tzIdentifier] {
-                formatter = cached
-            } else {
-                let created = DateFormatter()
-                created.calendar = Calendar(identifier: .gregorian)
-                created.locale = Locale(identifier: "en_US_POSIX")
-                created.timeZone = calendar.timeZone
-                created.dateFormat = "yyyy-MM-dd"
-                cache[tzIdentifier] = created
-                formatter = created
-            }
-            return formatter.string(from: date)
         }
     }
 

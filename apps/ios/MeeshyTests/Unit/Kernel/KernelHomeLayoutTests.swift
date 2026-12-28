@@ -11,6 +11,29 @@ final class KernelHomeLayoutTests: XCTestCase {
 
     // MARK: - K1 · le pavé dans le panneau
 
+    /// #22964 — un vocal n'est pas une musique : le dossier des sons s'appelle « Audio » (planche G6).
+    func test_theSoundsFolder_isCalledAudio_inEveryLanguage() throws {
+        for (language, expected) in ["fr": "Audio", "en": "Audio", "de": "Audio", "es": "Audio", "it": "Audio",
+                                     "pt-BR": "Áudio", "ar": "الصوتيات"] {
+            let path = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"), language)
+            let table = try XCTUnwrap(Bundle(path: path))
+            XCTAssertEqual(table.localizedString(forKey: "kernel.category.audio", value: nil, table: nil), expected, language)
+        }
+        XCTAssertEqual(KernelCategoryLabel.title(.audio),
+                       Bundle.main.localizedString(forKey: "kernel.category.audio", value: nil, table: nil))
+    }
+
+    /// #24524 — le pied « Code propre par catégorie » tient dans l'épure, dans chaque langue.
+    func test_theOwnCodesFooter_fitsEightyCharacters_inEveryLanguage() throws {
+        for language in ["fr", "en", "de", "es", "it", "pt-BR", "ar"] {
+            let path = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"), language)
+            let footer = try XCTUnwrap(Bundle(path: path))
+                .localizedString(forKey: "kernel.settings.ownCodesFooter", value: nil, table: nil)
+            XCTAssertNotEqual(footer, "kernel.settings.ownCodesFooter", language)
+            XCTAssertLessThanOrEqual(footer.count, 80, language)
+        }
+    }
+
     func test_raised_thePadNeedsTheLargePanel_neverLowersIt() {
         XCTAssertEqual(ComposerPanelDetent.compact.raised(to: .large), .large)
         XCTAssertEqual(ComposerPanelDetent.medium.raised(to: .large), .large)
@@ -107,10 +130,101 @@ final class KernelHomeLayoutTests: XCTestCase {
         try await super.tearDown()
     }
 
-    func test_unlockTitle_planche_tonKernel_whateverTheDeviceLanguage() throws {
-        let french = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj").flatMap(Bundle.init(path:)))
-        XCTAssertEqual(french.localizedString(forKey: "kernel.unlock.title", value: nil, table: nil), "Ton Kernel")
-        XCTAssertEqual(KernelUnlockView.title(category: nil), String(localized: "kernel.unlock.title"))
+    /// #26179 — la phrase de la porte, dans chaque langue : elle dit de SAISIR le code KERNEL.
+    func test_unlockPhrase_asksForTheKernelCode_inEveryLanguage() throws {
+        let phrases = try ["ar", "de", "en", "es", "fr", "it", "pt-BR"].map { language in
+            let bundle = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)), language)
+            let phrase = bundle.localizedString(forKey: "kernel.unlock.prompt", value: nil, table: nil)
+            XCTAssertTrue(phrase.contains("Kernel"), "\(language) : \(phrase)")
+            if language == "fr" { XCTAssertEqual(phrase, "Saisis ton code Kernel") }
+            return phrase
+        }
+        XCTAssertEqual(Set(phrases).count, phrases.count)
+        XCTAssertEqual(KernelUnlockView.title(category: nil), String(localized: "kernel.unlock.prompt"))
+    }
+
+    /// Au repos, la porte ne dit qu'une phrase, lue une fois, à l'ouverture comme à l'ajout ; aucun élément vide.
+    func test_unlockPage_atRest_saysOnePhrase_once() throws {
+        for forKeeping in [false, true] {
+            for category in [KernelCategory?.none, .video] {
+                let above = try Self.linesAboveThePad(failures: 0, category: category, forKeeping: forKeeping)
+                XCTAssertEqual(above, [KernelUnlockView.title(category: category)], "garder : \(forKeeping)")
+            }
+        }
+        XCTAssertTrue(KernelUnlockView.title(category: .video).contains(KernelCategoryLabel.title(.video)))
+    }
+
+    /// Après un échec, la seconde ligne dit les essais restants, et les touches ne bougent pas.
+    func test_unlockPage_afterAFailure_warnsUnderThePhrase_withoutMovingTheKeys() throws {
+        let failed = try KernelVaultModelTests.status(failures: 1, before: 2)
+        let model = KernelVaultModel(service: MockKernelService(status: failed), opaque: MockKernelOpaque(),
+                                     backgroundTasks: RecordingBackgroundTasks())
+        let info = Self.lockInfo(failures: 1)
+        let warning = try XCTUnwrap(KernelUnlockView.remaining(info))
+        let calm = Self.unlockScreen(model: model, info: Self.lockInfo(failures: 0), category: nil, forKeeping: false)
+        let warned = Self.unlockScreen(model: model, info: info, category: nil, forKeeping: false)
+
+        XCTAssertTrue(warned.labels.contains(KernelUnlockView.title(category: nil)))
+        XCTAssertTrue(warned.labels.contains(warning), "\(warned.labels)")
+        XCTAssertEqual(try XCTUnwrap(calm.frame(labeled: "5")).minY, try XCTUnwrap(warned.frame(labeled: "5")).minY, accuracy: 0.5)
+        calm.dismount()
+        warned.dismount()
+    }
+
+    /// Petit iPhone, plus grand texte : la page dépasse l'écran, et défile jusqu'au 0 et au code alphanumérique, entiers.
+    func test_unlockPage_smallScreenAtTheLargestText_scrollsToItsEnd() throws {
+        let size = CGSize(width: 320, height: 568)
+        let last = String(localized: "kernel.pin.useAlphanumeric")
+        for category in [KernelCategory?.none, .image] {
+            let name = category.map { "\($0)" } ?? "Kernel"
+            let model = KernelVaultModel(service: MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3)),
+                                         opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
+            let screen = RenderedScreen(KernelUnlockView(model: model, info: Self.lockInfo(failures: 0), category: category, onCancel: {})
+                .dynamicTypeSize(.accessibility5), size: size)
+            let window = try XCTUnwrap(screen.root.window, name)
+            let page = try XCTUnwrap(Self.tallestScroll(in: window), "\(name) : rien ne défile")
+            XCTAssertGreaterThan(try XCTUnwrap(screen.frame(labeled: last), name).maxY, size.height, "\(name) : tout tient déjà, le témoin ne prouve rien")
+
+            XCTAssertTrue(page.isScrollEnabled, name)
+            page.setContentOffset(CGPoint(x: 0, y: page.contentSize.height - page.bounds.height + page.adjustedContentInset.bottom), animated: false)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+
+            for label in ["0", last] {
+                let frame = try XCTUnwrap(screen.frame(labeled: label), "\(name) : \(label)")
+                XCTAssertGreaterThanOrEqual(frame.minY, 0, "\(name) : \(label)")
+                XCTAssertLessThanOrEqual(frame.maxY, size.height, "\(name) : \(label)")
+                XCTAssertGreaterThanOrEqual(frame.minX, 0, "\(name) : \(label)")
+                XCTAssertLessThanOrEqual(frame.maxX, size.width, "\(name) : \(label)")
+            }
+            try Self.keepCapture(of: screen, named: "kernel-ax5-au-bout-\(name)")
+            screen.dismount()
+        }
+    }
+
+    private static func tallestScroll(in view: UIView) -> UIScrollView? {
+        let mine = (view as? UIScrollView).map { [$0] } ?? []
+        return (mine + view.subviews.compactMap(tallestScroll)).max { $0.contentSize.height < $1.contentSize.height }
+    }
+
+    private static func unlockScreen(model: KernelVaultModel, info: KernelLockInfo, category: KernelCategory?,
+                                     forKeeping: Bool) -> RenderedScreen {
+        RenderedScreen(KernelUnlockView(model: model, info: info, category: category, onCancel: {})
+            .environment(\.kernelUnlockIsForKeeping, forKeeping), size: CGSize(width: 402, height: 780))
+    }
+
+    /// Ce que VoiceOver lit de la phrase à la première touche, hors des points du code (14 pt de haut).
+    private static func linesAboveThePad(failures: Int, category: KernelCategory?, forKeeping: Bool) throws -> [String] {
+        let model = KernelVaultModel(service: MockKernelService(status: try KernelVaultModelTests.status(failures: failures, before: 3)),
+                                     opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
+        let screen = unlockScreen(model: model, info: lockInfo(failures: failures), category: category, forKeeping: forKeeping)
+        defer { screen.dismount() }
+        let phrase = try XCTUnwrap(screen.frame(labeled: KernelUnlockView.title(category: category)))
+        let key = try XCTUnwrap(screen.frame(labeled: "1"))
+        let nodes = screen.nodes.filter { $0.frame.minY >= phrase.minY - 1 && $0.frame.maxY <= key.minY && $0.frame.height > 15 }
+        // L'outil rend un même élément deux fois, au même cadre ; un autre cadre serait une seconde lecture.
+        return nodes.enumerated().filter { index, node in
+            !nodes[..<index].contains { $0.label == node.label && $0.frame == node.frame }
+        }.compactMap(\.element.label)
     }
 
     // MARK: - K2 · les puces filtrent un seul contenu (#23820)
@@ -197,6 +311,95 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertEqual(selection.picked(from: ["a", "b", "c"], id: { $0 }), ["c", "a"])
     }
 
+    /// #23821 — supprimer trois éléments dont un est refusé : le refus se dit, et l'élément qui reste est encore coché.
+    func test_deletingASelection_saysTheRefusal_andKeepsWhatIsLeftChecked() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel()
+        for name in ["a.jpg", "b.jpg", "c.jpg"] { _ = await model.add(.photo(name)) }
+        let listed = try XCTUnwrap(model.entries[.image])
+        XCTAssertEqual(listed.count, 3)
+        phone.gateway.refuse("DELETE /me/kernel/items/:id", 500, "SERVER_ERROR", after: 1)
+
+        let left = await KernelBatchDeletion.run(listed, in: model)
+
+        XCTAssertEqual(left.map(\.id), [listed[1].id])
+        XCTAssertEqual(model.entries[.image]?.map(\.id), left.map(\.id))
+        XCTAssertNotNil(model.lastError, "l'écran a de quoi dire l'échec")
+        var selection = KernelSelection()
+        selection.resume(with: left.map(\.id))
+        XCTAssertTrue(selection.isActive)
+        XCTAssertEqual(selection.ids, [listed[1].id])
+    }
+
+    func test_selection_resume_neverTouchesASelectionBegunMeanwhile_norOpensAnEmptyOne() {
+        var selection = KernelSelection()
+        selection.resume(with: [])
+        XCTAssertFalse(selection.isActive)
+        selection.begin(with: "a")
+        selection.resume(with: ["b"])
+        XCTAssertEqual(selection.ids, ["a"])
+    }
+
+    /// Sortir du Kernel pendant la suppression : rien d'autre ne s'efface.
+    func test_deletingASelection_afterLeaving_deletesNothing() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel()
+        for name in ["a.jpg", "b.jpg"] { _ = await model.add(.photo(name)) }
+        let listed = try XCTUnwrap(model.entries[.image])
+        await model.leave().value
+
+        let left = await KernelBatchDeletion.run(listed, in: model)
+
+        XCTAssertEqual(left.count, 2)
+        XCTAssertEqual(phone.gateway.items.count, 2)
+    }
+
+    /// #22931 — les pastilles suivent l'ordre du toucher ; retirer la première renumérote.
+    func test_selection_numbersFollowTheTouchOrder() {
+        var selection = KernelSelection()
+        selection.begin(with: "b")
+        selection.toggle("a")
+        XCTAssertEqual(selection.number(of: "b"), 1)
+        XCTAssertEqual(selection.number(of: "a"), 2)
+        XCTAssertNil(selection.number(of: "c"))
+        selection.toggle("b")
+        XCTAssertEqual(selection.number(of: "a"), 1)
+    }
+
+    /// #22931 — le plafond du panneau : un élément de trop se refuse, retirer reste possible.
+    func test_selection_atTheCapOfThePanel_refusesOneMore_andStillLetsGo() {
+        var selection = KernelSelection()
+        selection.cap = 2
+        selection.begin(with: "a")
+        XCTAssertTrue(selection.toggle("b"))
+        XCTAssertFalse(selection.toggle("c"))
+        XCTAssertEqual(selection.ids, ["a", "b"])
+        XCTAssertTrue(selection.toggle("a"))
+        XCTAssertTrue(selection.toggle("c"))
+        XCTAssertEqual(selection.ids, ["b", "c"])
+    }
+
+    /// #22931, loi 4 — la zone est pleine : la sélection ne s'ouvre pas ; elle s'ouvre dès qu'une place se libère.
+    func test_selection_whenTheHostIsFull_neverOpens() {
+        var selection = KernelSelection()
+        selection.cap = 0
+        XCTAssertFalse(selection.begin(with: "a"))
+        XCTAssertFalse(selection.isActive)
+        selection.cap = 1
+        XCTAssertTrue(selection.begin(with: "a"))
+        XCTAssertFalse(selection.begin(with: "b"))
+        XCTAssertEqual(selection.ids, ["a"])
+    }
+
+    /// #22931 — le verbe compte ce qui part.
+    func test_selectionBar_sending_saysHowManyLeave() {
+        let screen = RenderedScreen(KernelSelectionBar(count: 2, sends: true, onCancel: {}, onSend: {}, onDelete: {}),
+                                    size: CGSize(width: 402, height: 200))
+        XCTAssertNotNil(screen.frame(labeled: ComposerAddPanelVerbLaw.Action.send(count: 2).title))
+        XCTAssertTrue(ComposerAddPanelVerbLaw.Action.send(count: 2).title.contains("2"))
+        screen.dismount()
+    }
+
     /// Choisir montre l'élément avant de l'envoyer ; gérer ouvre la visionneuse ; en sélection, un toucher coche.
     func test_touch_picking_previews_browsing_views_selecting_toggles() {
         XCTAssertEqual(KernelEntryTouch.resolve(picking: true), .previewToSend)
@@ -251,6 +454,20 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(exit.minX, 0, "Sortir déborde : \(exit)")
         XCTAssertLessThanOrEqual(exit.maxX, width, "Sortir déborde : \(exit)")
         try Self.keepCapture(of: screen, named: "kernel-k2-ax5")
+        screen.dismount()
+    }
+
+    /// #22848 — les tuiles gardent la marge des puces ; aucune ne touche le bord de l'écran.
+    func test_grid_keepsItsMargins() throws {
+        let width: CGFloat = 402
+        let entries = try (0..<6).map { try KernelVaultModelTests.entry(id: "tuile-\($0)") }
+        let screen = RenderedScreen(
+            KernelEntryGrid(entries: entries, selection: KernelSelection(), onTouch: { _ in }, onHold: { _ in }),
+            size: CGSize(width: width, height: 874))
+        let frames = try entries.map { try XCTUnwrap(screen.frame(labeledPrefix: $0.manifest.name)) }
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(frames.map(\.minX).min()), KernelTileGrid.margin - 0.5)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(frames.map(\.maxX).max()), width - KernelTileGrid.margin + 0.5)
+        XCTAssertGreaterThan(KernelTileGrid.margin, 0)
         screen.dismount()
     }
 
@@ -391,11 +608,12 @@ final class KernelHomeLayoutTests: XCTestCase {
     func test_unlockView_wrongCodeThenStatusReadFails_showsWrongAndTheRemainingAttempts() async throws {
         let (model, service) = try await Self.lockedModel()
         await service.rejectNextUnlock(with: try Self.unlockFailure(failures: 1, before: 2, nextFailureDestroys: false))
-        await service.failStatusReads()
+        await service.hold(.unlockFinish)
         let screen = RenderedScreen(UnlockHarness(model: model), hostSafeArea: false)
         defer { screen.dismount() }
 
         try await Self.typeCode(on: screen)
+        await service.loseTheStatusOnceTheCodeHasLeft()
 
         let wrong = try XCTUnwrap(KernelUnlockView.warning(for: .wrong(Self.lockInfo(failures: 1))))
         let remaining = try XCTUnwrap(KernelUnlockView.remaining(Self.served(failures: 1, before: 2)))
@@ -409,11 +627,12 @@ final class KernelHomeLayoutTests: XCTestCase {
         let (model, service) = try await Self.lockedModel()
         XCTAssertFalse(model.lockInfo.nextFailureDestroys)
         await service.rejectNextUnlock(with: try Self.unlockFailure(failures: 9, before: 1, nextFailureDestroys: true))
-        await service.failStatusReads()
+        await service.hold(.unlockFinish)
         let screen = RenderedScreen(UnlockHarness(model: model), hostSafeArea: false)
         defer { screen.dismount() }
 
         try await Self.typeCode(on: screen)
+        await service.loseTheStatusOnceTheCodeHasLeft()
 
         let warned = await Self.waitUntil { screen.node(KernelFinalWarningView.identifier) != nil }
         XCTAssertTrue(warned, "le dernier avertissement manque : \(screen.identifiers)")
@@ -424,10 +643,11 @@ final class KernelHomeLayoutTests: XCTestCase {
     func test_unlockView_afterAFailure_aSuccessfulReread_dropsTheStaleRemainingLine() async throws {
         let (model, service) = try await Self.lockedModel()
         await service.rejectNextUnlock(with: try Self.unlockFailure(failures: 1, before: 2, nextFailureDestroys: false))
-        await service.failStatusReads()
+        await service.hold(.unlockFinish)
         let screen = RenderedScreen(UnlockHarness(model: model), hostSafeArea: false)
         defer { screen.dismount() }
         try await Self.typeCode(on: screen)
+        await service.loseTheStatusOnceTheCodeHasLeft()
         let remaining = try XCTUnwrap(KernelUnlockView.remaining(Self.served(failures: 1, before: 2)))
         let failed = await Self.waitUntil { screen.says(remaining) }
         XCTAssertTrue(failed)

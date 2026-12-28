@@ -55,17 +55,21 @@ public object DeviceTranslationEligibility {
         val mine = viewerUserId != null && message.senderId == viewerUserId
         return !mine &&
             (message.messageSource == null || message.messageSource == "user") &&
-            message.deletedAt == null &&
+            isUnprotected(message) &&
+            message.content.isNotBlank() &&
+            !message.originalLanguage.isNullOrBlank()
+    }
+
+    /** Rien n'annonce que ce contenu doit disparaître : ni éphémère, ni vue unique, ni flou, ni suppression. */
+    public fun isUnprotected(message: ApiMessage): Boolean =
+        message.deletedAt == null &&
             message.isViewOnce != true &&
             message.isBlurred != true &&
             !message.effects.hasLifecycleEffect &&
             message.expiresAt.isNullOrBlank() &&
             (message.ephemeralDuration ?: 0) == 0 &&
             (message.effects.ephemeralDuration ?: 0) == 0 &&
-            message.attachments.none { it.isProtected } &&
-            message.content.isNotBlank() &&
-            !message.originalLanguage.isNullOrBlank()
-    }
+            message.attachments.none { it.isProtected }
 
     /**
      * Le serveur lit-il déjà le texte de ce message ? Seuls un message en clair et un message

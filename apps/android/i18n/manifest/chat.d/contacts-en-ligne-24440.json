@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "composer.contacts.ask", "androidName": "composer_contacts_ask", "status": "candidate" },
+        { "catalog": "app", "iosKey": "composer.contacts.allow", "androidName": "composer_contacts_allow", "status": "candidate" },
+        { "catalog": "app", "iosKey": "composer.contacts.refused", "androidName": "composer_contacts_refused", "status": "candidate" },
+        { "catalog": "app", "iosKey": "composer.contacts.empty", "androidName": "composer_contacts_empty", "status": "candidate" }
+      ]
+    }
+  }
+}

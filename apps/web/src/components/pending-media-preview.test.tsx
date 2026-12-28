@@ -66,7 +66,6 @@ const mountPending = (message: ReturnType<typeof pendingMessage>) =>
       localDelivery="pending"
       ephemeralDeadline={{ state: 'none' }}
       onJumpToMessage={() => {}}
-      onPickLanguage={() => {}}
     />,
   );
 

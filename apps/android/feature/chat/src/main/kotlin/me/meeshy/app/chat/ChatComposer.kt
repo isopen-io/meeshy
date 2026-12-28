@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -36,10 +38,15 @@ import me.meeshy.ui.component.composer.AttachmentTileKind
 import me.meeshy.ui.component.composer.ComposerAttachmentLadder
 import me.meeshy.ui.component.composer.ComposerAttachmentOffer
 import me.meeshy.ui.component.composer.ComposerAttachmentTray
+import me.meeshy.ui.component.composer.ComposerDrawerTab
 import me.meeshy.ui.component.composer.ComposerDrawerTabs
+import me.meeshy.ui.component.composer.ComposerKernelDelivery
 import me.meeshy.ui.component.composer.ComposerPlusBadge
 import me.meeshy.ui.component.composer.ComposerStickerPick
-import me.meeshy.ui.component.composer.LocalComposerStickerSheet
+import me.meeshy.ui.component.composer.LocalComposerKernelPage
+import me.meeshy.ui.component.composer.LocalComposerStickerPage
+import me.meeshy.ui.component.composer.composerKernelServed
+import me.meeshy.ui.component.kit.MeeshyAddPanelRequest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.composer.ComposerAffordances
@@ -133,15 +140,16 @@ internal fun ChatComposer(
     offersMentions: Boolean = false,
     pendingSlot: (@Composable () -> Unit)? = null,
     pendingAttachmentCount: Int = 0,
+    audioAttached: Boolean = false,
     /**
      * Une pièce du plateau se prépare encore (sa copie se fait hors du fil principal) : le contrôleur refuse alors tout
      * envoi. Le vocal envoyé pendant sa prise attend qu'elle soit en place (I8).
      */
     pendingPreparing: Boolean = false,
-    /** Ouvre le sélecteur de lieu ; `null` = la tuile « Lieu » n'est pas offerte. */
-    onLocationRequest: (() -> Unit)? = null,
-    /** Ouvre la feuille de création d'un sondage (#21277) ; `null` = la tuile « Sondage » n'est pas offerte. */
-    onPollRequest: (() -> Unit)? = null,
+    /** La carte que l'onglet Position montre (#24440), `onDone` refermant le panneau ; `null` = l'onglet n'est pas offert. */
+    placePage: (@Composable (current: Boolean, onDone: () -> Unit) -> Unit)? = null,
+    /** Le formulaire que l'onglet Sondage montre (#24440), `onSent` refermant le panneau ; `null` = l'onglet n'est pas offert. */
+    pollPage: (@Composable (current: Boolean, onSent: () -> Unit) -> Unit)? = null,
     /** Les familles que le lien d'un invité ouvre ; restreintes, la porte « Fichier » ouvre la feuille de l'invité (#10006). */
     guestAllowance: GuestAttachmentAllowance = GuestAttachmentAllowance.UNRESTRICTED,
     conversationTitle: String = "",
@@ -166,19 +174,25 @@ internal fun ChatComposer(
     onPanelOpenChange: (Boolean) -> Unit = {},
     /** #26142 — l'écran qui cède toute sa fenêtre à l'onglet ouvert ; `null` : le panneau s'arrête sous la barre. */
     panelLink: ComposerPanelHostLink? = null,
+    /** #23090 — les pièces de la zone, reconnues par l'onglet dont elles viennent ; `null` : il joint sans numéroter. */
+    joinedPieces: ComposerJoinedPieces? = null,
+    /** #24444 — ce qu'une pièce du Kernel devient dans la zone ; `null` : l'hôte n'en prend pas, l'onglet n'est pas offert. */
+    onKernelPick: ComposerKernelDelivery? = null,
 ) {
     val context = LocalContext.current
     var guestSheetOpen by rememberSaveable { mutableStateOf(false) }
     val ioScope = rememberCoroutineScope()
     val haptics = rememberMeeshyHaptics()
-    val focusManager = LocalFocusManager.current
+    val focusManager = rememberComposerFocusManager()
     val focusRequester = remember { FocusRequester() }
     val receivePicked: (List<Uri>) -> Unit = receive@{ uris ->
         if (uris.isEmpty()) return@receive
         if (onPickUris != null) return@receive onPickUris(uris)
         ioScope.launch {
-            val picked = withContext(Dispatchers.IO) { readPickedAttachment(context, uris.first()) } ?: return@launch
-            onPickFile(picked.file, picked.fileName, picked.mimeType)
+            uris.forEach { uri ->
+                val picked = withContext(Dispatchers.IO) { readPickedAttachment(context, uri) } ?: return@forEach
+                onPickFile(picked.file, picked.fileName, picked.mimeType)
+            }
         }
     }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents(), receivePicked)
@@ -208,15 +222,30 @@ internal fun ChatComposer(
     val reportMinimized by rememberUpdatedState(onMinimizedChange)
     LaunchedEffect(minimized) { reportMinimized(minimized) }
     var fieldFocused by remember { mutableStateOf(false) }
+    var panelFieldFocused by remember { mutableStateOf(false) }
     // Clavier baissé (retour système) = le champ rend la main, comme `resignFirstResponder` sur
     // iOS : sans cela le champ resterait focalisé et le ⌄ ne reviendrait jamais.
     val dock = rememberComposerDock(rememberComposerKeyboardState())
     val attachmentTrayOpen = dock.attachmentPanelOpen
     val emojiPickerOpen = dock.emojiPanelOpen
     val panelSize = rememberComposerPanelSize()
+    val selectDoor = remember { RecentMediaSelectDoor() }
     val panelSpring = composerPanelSpring()
     if (panelLink != null) ComposerPanelHostLinkEffect(panelSize, open = attachmentTrayOpen, link = panelLink, onClose = dock::closePanels)
-    LaunchedEffect(attachmentTrayOpen) { if (!attachmentTrayOpen) panelSize.reset() }
+    val panelSearches = remember { ComposerPanelSearches() }
+    val panelContacts = rememberComposerContacts(panelSearches)
+    val panelFiles = rememberComposerFiles(panelSearches)
+    // L'onglet Emoji ne vient que demandé (#23181), le temps que le panneau reste ouvert (#26281).
+    var tabRequest by remember { mutableStateOf<MeeshyAddPanelRequest<ComposerDrawerTab>?>(null) }
+    val panelRoom = remember(panelSize) { panelSize.searchRoom() }
+    LaunchedEffect(attachmentTrayOpen) {
+        if (attachmentTrayOpen) return@LaunchedEffect
+        panelSize.reset()
+        panelSearches.reset()
+        panelContacts.reset()
+        panelFiles.reset()
+        tabRequest = null
+    }
     BackHandler(enabled = attachmentTrayOpen) {
         if (panelSize.isWhole) ioScope.launch { panelSize.leaveTop(panelSpring) } else dock.closePanels()
     }
@@ -225,7 +254,7 @@ internal fun ChatComposer(
     var imeWasVisible by remember { mutableStateOf(false) }
     LaunchedEffect(imeVisible) {
         if (imeWasVisible && !imeVisible) dock.keyboardHidden()
-        if (imeWasVisible && !imeVisible && fieldFocused) focusManager.clearFocus()
+        if (imeWasVisible && !imeVisible && (fieldFocused || panelFieldFocused)) focusManager.clearFocus()
         imeWasVisible = imeVisible
     }
     // La baguette ouvre son menu dans la bande au-dessus du champ (E1) ; l'emoji du champ y ouvre sa rangée (F1).
@@ -240,9 +269,9 @@ internal fun ChatComposer(
     var pendingCountAtVoiceSend by remember { mutableStateOf(0) }
     var cameraChooserOpen by remember { mutableStateOf(false) }
     me.meeshy.app.chat.camera.ComposerCameraPrewarm(offered = configuration.offers(ComposerCapability.CAMERA))
-    val stickerSheet = LocalComposerStickerSheet.current
+    val stickerPage = LocalComposerStickerPage.current
     // La feuille de stickers a UNE porte, à tout palier : l'onglet Stickers du panneau de (+) (iOS : l'onglet Stickers du tiroir).
-    val offersStickers = stickerSheet != null && affordances.canSendImages && configuration.offers(ComposerCapability.STICKER)
+    val offersStickers = stickerPage != null && affordances.canSendImages && configuration.offers(ComposerCapability.STICKER)
     val canCapture = affordances.canSendImages || affordances.canSendVideos
     // Une modification n'enregistre que son texte (`ChatComposerController.send`) : rien ne s'y joint, donc ni (+), ni
     // caméra, ni photothèque tant qu'elle dure — une pièce ajoutée partirait en silence avec le message suivant.
@@ -253,28 +282,32 @@ internal fun ChatComposer(
     // champ a cédé sa place au texte d'une ligne étroite ou à la langue du champ en focus.
     val panelOffersCamera = offersCamera &&
         ComposerVoiceBandLaw.photoDoor(voice.isRecording) == ComposerVoiceBandLaw.PhotoDoor.CAMERA
-    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, onPollRequest != null, offersStickers, panelOffersCamera) {
+    val ladderTiles = remember(affordances, placePage != null, guestAllowance, configuration, pollPage != null, offersStickers, panelOffersCamera) {
         ComposerAttachmentLadder.tiles(
             affordances,
             hasRecentMediaStrip = true,
             showContact = guestAllowance.offersContactsAndPlaces,
-            showLocation = onLocationRequest != null,
-            showPoll = onPollRequest != null,
+            showLocation = placePage != null,
+            showPoll = pollPage != null,
             showSticker = offersStickers,
             configuration = configuration,
             showCamera = panelOffersCamera,
         )
     }
     // Chaque tuile de l'échelle est la porte d'un onglet du panneau d'ajout (#24434) : l'offre s'en DÉRIVE.
-    val attachmentOffer = remember(ladderTiles, canCapture, affordances, configuration) {
+    val kernelPage = LocalComposerKernelPage.current.takeIf {
+        composerKernelServed() && onKernelPick != null && joinsPieces && !guestAllowance.isRestricted && affordances.canSendFiles
+    }
+    val attachmentOffer = remember(ladderTiles, canCapture, affordances, configuration, kernelPage != null) {
         ComposerAttachmentOffer.of(
             tiles = ladderTiles,
             recentMediaStrip = canCapture && configuration.offers(ComposerCapability.PHOTO_LIBRARY),
             emoji = affordances.canSendText && configuration.offers(ComposerCapability.EMOJI),
+            kernel = kernelPage != null,
         )
     }
-    val drawerTabs = remember(attachmentOffer) { ComposerDrawerTabs.tabs(attachmentOffer) }
-    val pickContactCard = rememberContactCardPicker(onCard = onPickFile)
+    val drawerTabs = remember(attachmentOffer, tabRequest) { ComposerDrawerTabs.tabs(attachmentOffer, asking = tabRequest?.tab) }
+    val contactCards = rememberContactCardPicker(onCard = onPickFile)
     // Cursor-aware mirror of `draft` so the Emoji tile inserts at the caret; `draft` stays the source of truth.
     var fieldValue by remember { mutableStateOf(TextFieldValue(draft, selection = TextRange(draft.length))) }
     LaunchedEffect(draftRevision) { fieldValue = TextFieldValue(draft, selection = TextRange(draft.length)) }
@@ -482,38 +515,20 @@ internal fun ChatComposer(
             sendVoiceWhenStaged = false
         }
     }
-    var stickerSheetOpen by rememberSaveable { mutableStateOf(false) }
-    // Seul un sticker qui EMPORTE le texte en est l'envoi : au-delà de la limite, sa porte vibre et la feuille ne s'ouvre pas.
+    // Seul un sticker qui EMPORTE le texte en est l'envoi : au-delà de la limite, le choix vibre et rien ne part.
     // Celui d'une conversation part seul, et celui qui rejoint les pièces part plus tard par Envoyer. iOS n'éteint de même
     // qu'Envoyer et la coche (`isEnabled: !blocksSend`) ; son sticker de commentaire rejoint les pièces, puis `handleSend`.
     fun stickerRefused(): Boolean = stickerCarriesDraft && onSendSticker != null && refusedOverLimit()
-    val openStickers: (() -> Unit)? = if (offersStickers) {
-        {
-            interact()
-            if (!stickerRefused()) {
-                haptics.light()
-                stickerSheetOpen = true
-            }
+    val pickSticker: (ComposerStickerPick) -> Unit = { pick ->
+        interact()
+        val send = onSendSticker
+        when {
+            send == null -> onPickFile(pick.file, pick.file.name, pick.mimeType)
+            stickerRefused() -> pick.file.delete()
+            else -> send(pick)
         }
-    } else {
-        null
     }
-    if (stickerSheetOpen && stickerSheet != null) {
-        stickerSheet(
-            { pick ->
-                stickerSheetOpen = false
-                val send = onSendSticker
-                when {
-                    send == null -> onPickFile(pick.file, pick.file.name, pick.mimeType)
-                    stickerRefused() -> pick.file.delete()
-                    else -> send(pick)
-                }
-            },
-            { stickerSheetOpen = false },
-        )
-    }
-    val panelOpen = attachmentTrayOpen || emojiPickerOpen || wandPage != null || cameraChooserOpen ||
-        stickerSheetOpen || voice.isRecording
+    val panelOpen = attachmentTrayOpen || emojiPickerOpen || wandPage != null || cameraChooserOpen || voice.isRecording
     val reportPanelOpen by rememberUpdatedState(onPanelOpenChange)
     LaunchedEffect(panelOpen) { reportPanelOpen(panelOpen) }
     // Le ⌄ (iOS `CommentComposerFoldModifier.fold`) : ferme le clavier et ce qui est ouvert dans le
@@ -533,6 +548,7 @@ internal fun ChatComposer(
         text = fieldValue.text,
         fieldFocused = fieldFocused,
         recording = voice.isRecording,
+        audioAttached = audioAttached,
         offer = ComposerOneLineLayout.Offer(
             voice = showMic,
             effects = !isEditing && wandOffer(configuration).offersAnything,
@@ -551,7 +567,13 @@ internal fun ChatComposer(
         interact()
         emojiRailOpen = false
         focusManager.clearFocus()
-        dock.openEmojiPanel()
+        if (joinsPieces) {
+            if (attachmentTrayOpen) ioScope.launch { panelSize.growToLarge(panelSpring) } else panelSize.openLarge()
+            tabRequest = MeeshyAddPanelRequest(ComposerDrawerTab.Emoji)
+            if (!attachmentTrayOpen) dock.toggleAttachmentPanel()
+        } else {
+            dock.openEmojiPanel()
+        }
     }
     val toggleEmojiRail: () -> Unit = {
         interact()
@@ -586,11 +608,12 @@ internal fun ChatComposer(
             val bandAvailable = !isEndToEnd && !affordances.isReadOnly
             val bandOccupant = ComposerFieldBandOccupant.resolve(
                 recording = voice.isRecording,
-                panelOpen = attachmentTrayOpen || emojiPickerOpen || cameraChooserOpen || stickerSheetOpen,
+                panelOpen = attachmentTrayOpen || emojiPickerOpen || cameraChooserOpen,
                 optionsOpen = !isEditing && wandPage != null,
                 mentionsOpen = false,
                 mentionTyped = MentionComposer.extractQuery(fieldValue.text) != null,
                 noticeShowing = protectionNotice.notice != null,
+                translationOffer = rememberTranslationOffer(fieldValue.text, bandAvailable && composerOpen && !isEditing && !minimized),
                 textEmojis = if (line.offer.emoji) bandEmojis else emptyList(),
             )
             val slowed = composerOpen && !isEditing && slowMode.isActive && !slowMode.canSend
@@ -608,12 +631,18 @@ internal fun ChatComposer(
             )
             val trayOffered = attachmentTrayOpen && joinsPieces && drawerTabs.isNotEmpty() && !affordances.isReadOnly
             val attachmentPanel: @Composable () -> Unit = {
+                val emojiSearch = panelSearches.rememberPageSearch(ComposerDrawerTab.Emoji, accentColor)
                 val recentStrip: @Composable () -> Unit = {
                     ComposerRecentMedia(
                         canCapture = canCapture,
+                        search = panelSearches.rememberPageSearch(ComposerDrawerTab.Gallery, accentColor),
                         accentColor = accentColor,
+                        selectDoor = selectDoor,
                         onPickFile = onPickFile,
                         onPickUri = onPickUris?.let { stage -> { uri: Uri -> stage(listOf(uri)) } },
+                        onOpenLibrary = openPhotos,
+                        expanded = panelSize.isLarge,
+                        onEnterSelection = { ioScope.launch { panelSize.growToLarge(panelSpring) } },
                         onEdit = { picked ->
                             dock.closePanels()
                             ioScope.launch {
@@ -631,36 +660,99 @@ internal fun ChatComposer(
                 }
                 // Le panneau reste ouvert pendant qu'on choisit (#22110) : chaque porte rend sa pièce au panneau ouvert,
                 // seuls la poignée tirée vers le bas et le clavier le referment.
-                ComposerAttachmentTray(
-                    tabs = drawerTabs,
-                    offer = attachmentOffer,
-                    modifier = Modifier.fillMaxWidth(),
-                    tint = accentColor,
-                    recentMedia = recentStrip,
-                    emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
-                    cover = panelSize::cover,
-                    handle = { tab, tabTitle ->
-                        ComposerPanelHandle(
-                            size = panelSize,
-                            tabTitle = tabTitle,
-                            onClose = { dock.closePanels() },
-                            onOpenLibrary = { interact(); openPhotos() }.takeIf { ComposerDrawerTabs.opensLibraryAtTop(tab, attachmentOffer) },
-                        )
-                    },
-                    onDoor = { kind ->
-                        interact()
-                        when (kind) {
-                            AttachmentTileKind.Photo -> openPhotos()
-                            AttachmentTileKind.File ->
-                                if (guestAllowance.isRestricted) guestSheetOpen = true else filePicker.launch("*/*")
-                            AttachmentTileKind.Location -> onLocationRequest?.invoke()
-                            AttachmentTileKind.Contact -> pickContactCard()
-                            AttachmentTileKind.Poll -> onPollRequest?.invoke()
-                            AttachmentTileKind.Sticker -> openStickers?.invoke()
-                            AttachmentTileKind.Camera -> openCamera?.invoke()
-                        }
-                    },
-                )
+                val browseFiles = {
+                    interact()
+                    if (guestAllowance.isRestricted) guestSheetOpen = true else filePicker.launch("*/*")
+                }
+                val keepFile = rememberFilesKernelKeep(panelFiles, ioScope)
+                val filesPage: @Composable (Boolean) -> Unit = { current ->
+                    ComposerFilesPage(
+                        current = current,
+                        accent = accentColor,
+                        state = panelFiles,
+                        rank = { file -> joinedPieces?.rank(file.sourceKey) },
+                        onToggle = { file ->
+                            interact()
+                            ioScope.launch { panelFiles.toggle(file, joinedPieces, onPickFile, context) }
+                        },
+                        onBrowse = browseFiles,
+                        onKeep = keepFile,
+                    )
+                }
+                CompositionLocalProvider(LocalFocusManager provides focusManager) {
+                    ComposerAttachmentTray(
+                        tabs = drawerTabs,
+                        offer = attachmentOffer,
+                        modifier = Modifier.fillMaxWidth().pullsComposerPanel(panelSize, onClose = dock::closePanels)
+                            .onFocusChanged { panelFieldFocused = it.hasFocus },
+                        tint = accentColor,
+                        recentMedia = recentStrip,
+                        emoji = { ComposerEmojiPage(emojiSearch, accentColor, onSelect = { interact(); insertEmoji(it) }) },
+                        kernel = kernelPage?.let { page ->
+                            composerKernelTab(page, panelSearches, accentColor, isOpen = attachmentTrayOpen, onClosePanel = dock::closePanels) { onKernelPick?.invoke(it) }
+                        },
+                        cover = panelSize::cover,
+                        galleryAction = selectDoor.open?.let { open -> { RecentMediaSelectButton(accentColor) { interact(); open() } } },
+                        pages = composerPanelPages(
+                            searches = panelSearches,
+                            tint = accentColor,
+                            poll = pollPage,
+                            stickers = stickerPage?.let { page -> { current -> page(current, pickSticker) } },
+                            place = placePage,
+                            files = filesPage.takeIf { panelFiles.offered },
+                            contact = { current ->
+                                ComposerContactsPage(
+                                    current = current,
+                                    accent = accentColor,
+                                    state = panelContacts,
+                                    onPick = { uri -> interact(); contactCards.join(uri) },
+                                    onPickFriend = { friend -> interact(); contactCards.joinFriend(friend) },
+                                    onSystemPicker = { interact(); contactCards.open() },
+                                )
+                            },
+                            onDone = dock::closePanels,
+                        ),
+                        tabFilters = listOfNotNull(
+                            panelContacts.filters()?.let { ComposerDrawerTab.Contact to it },
+                            panelFiles.filters(browseFiles)?.let { ComposerDrawerTab.Meeshy to it },
+                        ).toMap(),
+                        search = panelSearches.fields(
+                            contact = panelContacts.search(),
+                            files = panelFiles.search(),
+                            pages = setOfNotNull(
+                                ComposerDrawerTab.Emoji,
+                                ComposerDrawerTab.Gallery.takeIf { canCapture },
+                                ComposerDrawerTab.Stickers.takeIf { stickerPage != null },
+                                ComposerDrawerTab.Location.takeIf { placePage != null },
+                                ComposerDrawerTab.Kernel.takeIf(panelSearches::isSearchable),
+                            ),
+                        ),
+                        searchRoom = panelRoom,
+                        request = tabRequest,
+                        handle = { tab, tabTitle, search, filters ->
+                            ComposerPanelHandle(
+                                size = panelSize,
+                                tabTitle = tabTitle,
+                                onClose = { dock.closePanels() },
+                                onOpenLibrary = { interact(); openPhotos() }.takeIf { ComposerDrawerTabs.opensLibraryAtTop(tab, attachmentOffer) },
+                                search = search,
+                                filters = filters,
+                            )
+                        },
+                        onDoor = { kind ->
+                            interact()
+                            when (kind) {
+                                AttachmentTileKind.Photo -> openPhotos()
+                                AttachmentTileKind.File -> browseFiles()
+                                AttachmentTileKind.Location -> Unit
+                                AttachmentTileKind.Contact -> contactCards.open()
+                                AttachmentTileKind.Poll -> Unit
+                                AttachmentTileKind.Sticker -> Unit
+                                AttachmentTileKind.Camera -> openCamera?.invoke()
+                            }
+                        },
+                    )
+                }
             }
             ComposerGlassPlate(foldSlot = foldSlot, protectionTint = protectionTint, shown = plateShown, carriesPanel = trayOffered || emojiPickerOpen) {
                 ComposerPanelStack(
@@ -855,7 +947,7 @@ internal fun ChatComposer(
                                 if (textChanged) onDraftChange(newValue.text)
                                 if (resolved.sends) sendFromLine()
                             },
-                            fieldModifier = returnKey.hardwareKeys { sendFromLine() },
+                            fieldModifier = returnKey.hardwareKeys { sendFromLine() }.yieldsClearedFocus(focusManager),
                         )
                     }
                 }

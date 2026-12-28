@@ -34,7 +34,7 @@ class SocialGalleryEntryTest {
 
     private val feedPost = FeedPostPresentation(
         id = "p1", authorId = "u1", authorUsername = null, authorName = "Ada", authorAvatarUrl = null,
-        createdAtIso = "2026-07-18T10:00:00Z", content = "Texte", isTranslated = false, languageStrip = emptyList(), moodEmoji = null,
+        createdAtIso = "2026-07-18T10:00:00Z", content = "Texte", moodEmoji = null,
         images = listOf(
             FeedPostImage(id = "a", url = "https://m/a.jpg", thumbnailUrl = "https://m/a-t.jpg", width = null, height = null, thumbHash = null, caption = "Premiere"),
             FeedPostImage(id = "b", url = "https://m/b.jpg", thumbnailUrl = "https://m/b-t.jpg", width = null, height = null, thumbHash = null, caption = null),

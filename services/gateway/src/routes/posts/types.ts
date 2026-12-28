@@ -6,6 +6,7 @@ import { EMOJI_MAX_LENGTH } from '@meeshy/shared/types/reaction';
 import { utf16Bounded } from '@meeshy/shared/utils/validation-primitives';
 import { carriesStickerReference, parseMessageSticker } from '../../services/stickers/messageSticker';
 import { enforceMediaIdsOnCreate, enforceMediaIdsOnUpdate, enforceStoryLimits, enforceStoryTextLengthOnCreate } from './storyLimits';
+import { MobileTranscriptionSchema, type MobileTranscription } from '../../services/posts/mobile-transcription';
 import { sceneLinkSlotIssues } from '@meeshy/shared/utils/scene-link';
 import { StoryKeyframesBoundsSchema, StoryScenesBoundsSchema, StoryTimelineDurationSchema } from './storyEffectsBounds';
 
@@ -14,29 +15,14 @@ import { StoryKeyframesBoundsSchema, StoryScenesBoundsSchema, StoryTimelineDurat
 // ============================================
 
 // L'implémentation vit dans `utils/keyset-cursor` — hors du domaine posts, qui
-// n'est plus son seul lecteur. Ré-exportée ici pour que les imports existants
-// (PostFeedService, PostCommentService) ne bougent pas.
+// n'est plus son seul lecteur. Ré-exportée ici pour les routes.
 export { decodeCursor, encodeCursor, keysetBeforeClause } from '../../utils/keyset-cursor';
 export type { CursorData } from '../../utils/keyset-cursor';
+export { MobileTranscriptionSchema, type MobileTranscription };
 
 // ============================================
 // ZOD SCHEMAS
 // ============================================
-
-export const MobileTranscriptionSchema = z.object({
-  text: z.string(),
-  language: z.string(),
-  confidence: z.number().optional(),
-  duration_ms: z.number().int().optional(),
-  segments: z.array(z.object({
-    text: z.string(),
-    start: z.number().optional(),
-    end: z.number().optional(),
-    speaker_id: z.string().optional(),
-  })).optional(),
-});
-
-export type MobileTranscription = z.infer<typeof MobileTranscriptionSchema>;
 
 // ============================================
 // StoryEffects — bounded structural schema
@@ -312,6 +298,8 @@ export const CreatePostSchema = z.object({
   // vers la bibliothèque de sons (Sound crédité à l'auteur). Ne gouverne que
   // le démuxage vidéo — les pistes audio suivent `feedsSoundLibrary`.
   allowSoundExtraction: z.boolean().optional(),
+  // Permission de sortie (#22821) : garder le RENDU dans son Kernel. Absent = refus à la création, inchangé à l'édition.
+  allowKeeping: z.boolean().optional(),
   // Réglage AUTEUR posé à la publication (#3959) — désactive TOUT commentaire
   // sur ce post (`POST /posts/:postId/comments`, création et réponses).
   commentsDisabled: z.boolean().optional(),
@@ -323,7 +311,8 @@ export const CreatePostSchema = z.object({
   editedInApp: z.boolean().optional(),
   // Status/mood-specific
   moodEmoji: z.string().max(10).optional(),
-  audioUrl: z.url().optional(),
+  // Gardé pour les clients publiés : la voix d'une republication vient de sa source.
+  audioUrl: z.string().optional(),
   audioDuration: z.number().int().positive().optional(),
   // Original language override (ISO 639-1/639-3, optional BCP-47 region, e.g. "fr", "bas-CM").
   // `.max(6)` : parité avec la SSOT `CommonSchemas.language`.
@@ -472,6 +461,8 @@ export const UpdatePostSchema = z.object({
   // Opt-in extraction bande-son vidéo — même contrat que CreatePostSchema.
   // Basculer à false libère l'usage vidéo à la prochaine passe de capture.
   allowSoundExtraction: z.boolean().optional(),
+  // Permission de sortie (#22821) : garder le RENDU dans son Kernel. Absent = refus à la création, inchangé à l'édition.
+  allowKeeping: z.boolean().optional(),
   // #16541 — l'auteur ferme / rouvre les commentaires depuis l'édition. Absent =
   // inchangé. Un tiers modérateur passe par `PATCH /posts/:postId/comment-settings`.
   commentsDisabled: z.boolean().optional(),
@@ -665,6 +656,14 @@ export type EngagementSessionInput = z.infer<typeof EngagementSessionSchema>;
 export const FeedQuerySchema = z.object({
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+/** Au-delà, déplier un fil est un geste : la route des réponses le sert (#26655). */
+const MAX_REPLIES_PREVIEW = 3;
+
+/** Les commentaires d'un post : `replies` = combien de premières réponses joindre à chaque racine (#26655). */
+export const CommentsQuerySchema = FeedQuerySchema.extend({
+  replies: z.coerce.number().int().min(0).max(MAX_REPLIES_PREVIEW).default(0),
 });
 
 /**

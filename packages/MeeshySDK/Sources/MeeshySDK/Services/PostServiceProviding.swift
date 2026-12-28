@@ -106,6 +106,9 @@ public protocol PostServiceProviding: Sendable {
     func removeBookmark(postId: String) async throws
     func getPost(postId: String) async throws -> APIPost
     func getComments(postId: String, cursor: String?, limit: Int) async throws -> PaginatedAPIResponse<[APIPostComment]>
+    /// La même page, chaque racine portant ses `replies` premières réponses (0 à 3, `repliesPreview`, #26655). Une
+    /// passerelle antérieure sert la page sans elles.
+    func getComments(postId: String, cursor: String?, limit: Int, replies: Int) async throws -> PaginatedAPIResponse<[APIPostComment]>
     /// Réaction à un commentaire, EMOJI COMPRIS (#24722). C'est le repli REST du
     /// geste socket (`comment:reaction-add/remove`) : la route sert les quatre
     /// réactions, et `CommentHeartTransport` ne connaissait que le cœur parce que
@@ -191,12 +194,9 @@ public protocol PostServiceProviding: Sendable {
     func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?) async throws -> APIPost
     /// La même publication par canevas, avec la VILLE d'origine (spec « ville des publications » § 1).
     func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?, originPosition: PostOriginPosition?) async throws -> APIPost
+    /// La même, avec la permission de garder le RENDU (#22821). Requirement SÉPARÉE avec défaut.
+    func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?, originPosition: PostOriginPosition?, allowKeeping: Bool?) async throws -> APIPost
     func createWithType(_ type: PostType, content: String, visibility: String, moodEmoji: String?, storyEffects: StoryEffects?) async throws -> APIPost
-    func requestTranslation(postId: String, targetLanguage: String) async throws
-    /// `POST /posts/media/:mediaId/caption/translate` — traduction à la demande de
-    /// la LÉGENDE d'un média (#6280) : un contenu distinct du texte du post, qui
-    /// revient par `media:caption-translation-updated`.
-    func requestMediaCaptionTranslation(mediaId: String, targetLanguage: String) async throws
     func pinPost(postId: String) async throws
     func unpinPost(postId: String) async throws
     func getPostViews(postId: String, limit: Int, offset: Int) async throws -> OffsetPaginatedAPIResponse<[APIPostViewer]>
@@ -235,12 +235,7 @@ public protocol PostServiceProviding: Sendable {
     /// (`PostService+CommentSettings.swift`) : un double qui ne la surcharge
     /// pas reste conforme, et ÉCHOUE plutôt que de prétendre avoir écrit.
     func setCommentsDisabled(postId: String, disabled: Bool) async throws -> Bool
-}
-
-/// Accusé de `POST /posts/media/:mediaId/caption/translate` (#6280) :
-/// `{ requested: true, targetLanguage }` — un booléen voisin d'une chaîne, que
-/// `[String: String]` ne décode pas.
-struct MediaCaptionTranslationRequestAck: Decodable, Sendable {
-    let requested: Bool?
-    let targetLanguage: String?
+    /// `PUT /posts/:postId` (#22821) — l'auteur donne ou retire la permission de garder le RENDU. Rend l'état
+    /// ÉCRIT. Défaut dans `PostService+KeepingPermission.swift` : un double qui ne la surcharge pas ÉCHOUE.
+    func setAllowKeeping(postId: String, allowed: Bool) async throws -> Bool
 }

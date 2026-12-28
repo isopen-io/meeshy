@@ -21,7 +21,7 @@ final class AnchoredSheetNamingGuardTests: XCTestCase {
     }
 
     /// Les arguments d'un appel, de sa parenthèse ouvrante à la fermante appariée.
-    private func arguments(after anchor: Range<String.Index>, in code: String) -> String {
+    private static func arguments(after anchor: Range<String.Index>, in code: String) -> String {
         var depth = 0
         var result = ""
         for character in code[anchor.upperBound...] {
@@ -35,25 +35,43 @@ final class AnchoredSheetNamingGuardTests: XCTestCase {
         return result
     }
 
+    /// Les feuilles ancrées ouvertes sans nom dans une source. Un modificateur dont le nom ne fait que COMMENCER pareil
+    /// (`.meeshyAnchoredSheetCover`, la page qui porte la feuille, #26317) n'en ouvre aucune : la feuille qu'il porte
+    /// se nomme à son propre appel, jugé comme les autres.
+    static func unnamedSheetCalls(in code: String) -> Int {
+        var count = 0
+        var cursor = code.startIndex
+        while let anchor = code.range(of: ".meeshyAnchoredSheet", range: cursor..<code.endIndex) {
+            cursor = anchor.upperBound
+            let next = code[anchor.upperBound...].first
+            guard !(next.map { $0.isLetter || $0.isNumber || $0 == "_" } ?? false) else { continue }
+            let args = arguments(after: anchor, in: code)
+            if !args.contains("title:") && !args.contains("accessibilityLabel:") { count += 1 }
+        }
+        return count
+    }
+
     private func unnamedCallSites() throws -> [String] {
         try swiftSources().flatMap { url -> [String] in
             let code = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
-            var sites: [String] = []
-            var cursor = code.startIndex
-            while let anchor = code.range(of: ".meeshyAnchoredSheet", range: cursor..<code.endIndex) {
-                let args = arguments(after: anchor, in: code)
-                if !args.contains("title:") && !args.contains("accessibilityLabel:") {
-                    sites.append(url.lastPathComponent)
-                }
-                cursor = anchor.upperBound
-            }
-            return sites
+            return Array(repeating: url.lastPathComponent, count: Self.unnamedSheetCalls(in: code))
         }
     }
 
     func test_everyAnchoredSheet_isNamed_byATitleOrAnAccessibilityLabel() throws {
         XCTAssertFalse(swiftSources().isEmpty, "Aucune source lue : la garde ne mesurerait rien.")
         XCTAssertEqual(try unnamedCallSites(), [], "Une feuille ancrée sans titre ni accessibilityLabel plante en Debug et reste muette pour VoiceOver.")
+    }
+
+    func test_theDetector_judgesTheSheet_notTheCoverThatCarriesIt() {
+        let named = "screen.meeshyAnchoredSheet(isPresented: raised, title: title) { choices }"
+        let unnamed = "screen.meeshyAnchoredSheet(isPresented: raised) { choices }"
+        XCTAssertEqual(Self.unnamedSheetCalls(in: named), 0)
+        XCTAssertEqual(Self.unnamedSheetCalls(in: unnamed), 1)
+        XCTAssertEqual(Self.unnamedSheetCalls(in: "host.meeshyAnchoredSheetCover(isPresented: asked) { screen, raised in \(named) }"), 0,
+                       "La page qui porte la feuille n'a pas de nom à donner.")
+        XCTAssertEqual(Self.unnamedSheetCalls(in: "host.meeshyAnchoredSheetCover(isPresented: asked) { screen, raised in \(unnamed) }"), 1,
+                       "La feuille qu'elle porte reste jugée.")
     }
 
     func test_theThreeCircleMapScreens_openANamedSheet() throws {

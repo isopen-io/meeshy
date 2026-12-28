@@ -10,6 +10,7 @@ import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import { endToEndRegimeLedger } from '@/lib/end-to-end-regime-ledger';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadConversationManageCatalog } from '@/lib/i18n-conversation-manage-catalog';
+import { withAutomaticTranslation } from '@/test-support/automatic-translation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ConversationPinnedSection } from './conversation-pinned-section';
@@ -124,7 +125,7 @@ describe('les messages épinglés vivent dans les détails, comme iOS', () => {
     expect(one('[data-conversation-pinned]')).toBeNull();
   });
 
-  test('deux rangées au plus : l’auteur, l’extrait servi dans la langue du lecteur, l’épingle à l’accent', async () => {
+  test('deux rangées au plus : l’auteur, l’extrait dans sa langue d’origine, l’épingle à l’accent', async () => {
     await mount(
       depsReplying(
         reply([
@@ -138,13 +139,21 @@ describe('les messages épinglés vivent dans les détails, comme iOS', () => {
     const rows = all('[data-conversation-pinned-row]');
     expect(rows).toHaveLength(2);
     expect(rows[0]?.textContent).toContain('Nour Haddad');
-    expect(rows[0]?.querySelector('[data-pinned-excerpt]')?.textContent).toBe('Traduit m1');
+    expect(rows[0]?.querySelector('[data-pinned-excerpt]')?.textContent).toBe('Hello m1');
     expect(rows[0]?.querySelector('[data-pinned-glyph]')?.getAttribute('style')).toContain('var(--accent)');
     expect(one('[data-conversation-pinned-see-all]')?.textContent).toContain('Voir les 3 messages épinglés');
     /* #21802 : le chevron pointe vers la FIN — à droite en LTR, à gauche en RTL (jamais un quart de tour figé). */
     const chevron = one('[data-conversation-pinned-see-all] svg:last-child');
     expect(chevron?.getAttribute('class') ?? '').toContain('rtl:rotate-90');
     expect(chevron?.getAttribute('style') ?? '').not.toContain('rotate');
+  });
+
+  describe('traduction automatique choisie (#26314)', () => {
+    withAutomaticTranslation();
+    test('l’extrait se lit dans la langue du lecteur', async () => {
+      await mount(depsReplying(reply([pinned('m1', { content: 'Hello m1', originalLanguage: 'en', translations: [{ targetLanguage: 'fr', translatedContent: 'Traduit m1' }] })])));
+      expect(one('[data-pinned-excerpt]')?.textContent).toBe('Traduit m1');
+    });
   });
 
   test('un message protégé ne livre jamais son texte', async () => {

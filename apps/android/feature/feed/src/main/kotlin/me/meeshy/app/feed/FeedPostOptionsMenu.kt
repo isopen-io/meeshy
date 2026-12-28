@@ -24,10 +24,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import me.meeshy.feature.feed.R
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.PendingSendMenu
 import me.meeshy.sdk.model.report.ReportReason
+import me.meeshy.ui.component.kernel.rememberKeepingPermission
+import me.meeshy.ui.component.kernel.rememberKernelLinkKeep
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -57,9 +63,13 @@ internal fun PostOptionsButton(
     viewerRole: String? = null,
     commentsDisabled: Boolean = false,
     onToggleComments: (() -> Unit)? = null,
+    kernelMark: KernelLinkMark? = null,
+    keeping: FeedPostKeeping? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val haptics = rememberMeeshyHaptics()
+    val keepLink = rememberKernelLinkKeep(kernelMark)
+    val permission = rememberKeepingPermission(keeping?.postId.orEmpty(), keeping?.allowed == true, offered = keeping?.offersPermission == true)
     val context = PostActionContext(
         isOwn = isOwn,
         isBookmarked = isBookmarked,
@@ -70,6 +80,8 @@ internal fun PostOptionsButton(
         viewerRole = viewerRole,
         commentsDisabled = commentsDisabled,
         canToggleComments = onToggleComments != null,
+        canKeepInKernel = keepLink != null,
+        canAllowKeeping = permission != null,
     )
     // Sans effet, une entrée n'est pas offerte ; sans entrée, le bouton « ⋯ » n'est pas dessiné (#12234, #13244).
     val wired: (PostAction) -> Boolean = { action ->
@@ -109,10 +121,12 @@ internal fun PostOptionsButton(
                     PostAction.Quote -> stringResource(R.string.feed_action_quote) to { onQuote?.invoke(); Unit }
                     PostAction.Bookmark -> stringResource(R.string.feed_action_bookmark) to { haptics.light(); onBookmarkToggle?.invoke(); Unit }
                     PostAction.Unbookmark -> stringResource(R.string.feed_action_unbookmark) to { haptics.light(); onBookmarkToggle?.invoke(); Unit }
+                    PostAction.KeepInKernel -> stringResource(me.meeshy.ui.R.string.viewer_keep_in_kernel) to { haptics.light(); keepLink?.invoke(); Unit }
                     PostAction.Imager -> stringResource(R.string.feed_comment_imagine) to (onImager ?: {})
                     PostAction.Pin -> stringResource(R.string.feed_action_pin) to { haptics.light(); onPin?.invoke(); Unit }
                     PostAction.DisableComments -> stringResource(R.string.feed_action_disable_comments) to { haptics.light(); onToggleComments?.invoke(); Unit }
                     PostAction.EnableComments -> stringResource(R.string.feed_action_enable_comments) to { haptics.light(); onToggleComments?.invoke(); Unit }
+                    PostAction.AllowKeeping -> stringResource(me.meeshy.ui.R.string.publication_keeping_allow) to { haptics.light(); permission?.toggle(); Unit }
                     PostAction.Report -> stringResource(R.string.feed_action_report) to { haptics.medium(); onReport?.invoke(); Unit }
                     PostAction.Delete -> stringResource(R.string.feed_action_delete) to { haptics.medium(); onDelete?.invoke(); Unit }
                     PostAction.RetrySend -> stringResource(R.string.feed_unsent_retry) to { haptics.light(); pendingSend?.onRetry?.invoke(); Unit }
@@ -127,6 +141,8 @@ internal fun PostOptionsButton(
                             color = if (action == PostAction.Delete || action == PostAction.CancelSend) MeeshyPalette.Error else MeeshyTheme.tokens.textPrimary,
                         )
                     },
+                    trailingIcon = if (action == PostAction.AllowKeeping && permission?.isAllowed == true) ({ Icon(MeeshyIcons.Check, contentDescription = null) }) else null,
+                    modifier = Modifier.semantics { if (action == PostAction.AllowKeeping) selected = permission?.isAllowed == true },
                     onClick = {
                         expanded = false
                         handler()

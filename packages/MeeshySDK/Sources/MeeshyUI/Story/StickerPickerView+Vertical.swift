@@ -88,7 +88,7 @@ extension StickerPickerView {
 
     /// Les Mee et les stickers du catalogue retenus, dans l'ordre du magasin.
     /// Ce qui a quitté l'un ou l'autre catalogue est ignoré, jamais purgé.
-    private func usedStickers(_ entrees: [StickerUsageEntry]) -> [StickerShelfItem] {
+    func usedStickers(_ entrees: [StickerUsageEntry]) -> [StickerShelfItem] {
         entrees.compactMap { entree -> StickerShelfItem? in
             switch entree.kind {
             case .mee:

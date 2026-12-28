@@ -19,6 +19,7 @@ import {
   createCallDeviceHolders,
   CALL_DEVICE_HOLD_TTL_SECONDS,
 } from '../../../socketio/call-device-holders';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 const CALLER_ID = 'caller-1';
 
@@ -26,7 +27,7 @@ type Listed = { readonly id: string; readonly handshake?: { readonly issued: num
 
 /** Ce que rend l'adaptateur Redis : les sockets de TOUTE la grappe. */
 const cluster = (sockets: () => ReadonlyArray<Listed>) =>
-  ({ in: () => ({ fetchSockets: async () => sockets() }) }) as never;
+  withLocalRooms({ in: () => ({ fetchSockets: async () => sockets() }) }) as never;
 
 const connectedBefore = (id: string): Listed => ({ id, handshake: { issued: Date.now() - 60_000 } });
 const connectedAfter = (id: string): Listed => ({ id, handshake: { issued: Date.now() + 1_000 } });
@@ -155,7 +156,7 @@ describeWithRedisServer('createCallDeviceHolders — la tenue vit dans Redis (#2
   it('un listage en échec à la désignation ne fait jamais refuser la socket neuve du gagnant', async () => {
     const callId = freshCall();
     const holders = createCallDeviceHolders({ store: await openStore() });
-    const failing = { in: () => ({ fetchSockets: async () => { throw new Error('adapter timeout'); } }) } as never;
+    const failing = withLocalRooms({ in: () => ({ fetchSockets: async () => { throw new Error('adapter timeout'); } }) }) as never;
     await holders.refusesAnswer({ ...claim(callId, 'socket-A', both), io: failing, alreadyAnswered: false });
     const stillListed = () => [connectedBefore('socket-A'), connectedAfter('socket-A2'), connectedBefore('socket-B')];
 

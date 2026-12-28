@@ -86,7 +86,7 @@ extension StoryViewerView {
             coveredByScreen: isPaused,
             interrupted: isCallInterrupting || isGameMomentShown,
             engaged: isComposerEngaged || hasComposerContent
-                || showCommentsOverlay || showLanguageOptions || showFullLanguagePicker
+                || showCommentsOverlay || storyTranslation.isSheetOpen
                 || isCaptionExpanded || showAudioTranscript
                 || showViewersSheet || storySaveRequested || sharedContentCell.value != nil
                 || showReportSheet || selectedProfileUser != nil || optionsMenuWatch.declaredOpen,

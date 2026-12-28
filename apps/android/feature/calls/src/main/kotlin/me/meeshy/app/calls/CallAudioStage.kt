@@ -1,5 +1,17 @@
 package me.meeshy.app.calls
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -12,9 +24,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.outlined.MicOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +50,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.CallAudioStageLayout
+import me.meeshy.sdk.model.call.CallChromeStow
 import me.meeshy.sdk.model.call.CallStateIcon
 import me.meeshy.sdk.model.call.CallStateIcons
 import me.meeshy.ui.icons.MeeshyIcons
@@ -50,9 +65,9 @@ internal val TIGHT_BADGE_MIN = 20.dp
 
 /**
  * La disposition AUDIO de l'appel établi (miroir de iOS `audioCallLayout`) : la paire d'avatars de
- * 120 dp (le correspondant et, en pastille, soi), son nom, la durée, puis la rangée des états — reconnexion, contact
- * en sourdine, serveur déconnecté —, chacun dit par son ICÔNE seule (#24129), sa phrase restant à TalkBack. Une icône
- * n'existe que tant que sa cause dure.
+ * 120 dp (le correspondant et, en pastille, soi), son nom, la durée, puis la rangée des états — reconnexion, micro
+ * coupé, contact en sourdine, haut-parleur, serveur déconnecté —, chacun dit par son ICÔNE seule (#24129), sa phrase
+ * restant à TalkBack. Une icône n'existe que tant que sa cause dure.
  *
  * [signalingDegraded] vient de la couture de signalisation (`false` tant que rien ne l'alimente).
  */
@@ -153,7 +168,11 @@ internal fun CallStageDuration(fixedClock: String, fixedSeconds: Long, live: Boo
     )
 }
 
-/** #24129 — la rangée des états sous la durée : une icône par état ([CallStateIcons.stage]), aucune phrase écrite. */
+/**
+ * #24129 — la rangée des états sous la durée : une icône par état ([CallStateIcons.stage]), aucune phrase écrite. Loi 17 :
+ * aucune n'apparaît ni ne disparaît d'un coup ; chacune grandit sur place en faisant sa place ([CallStateRowMotion]).
+ * L'écart entre deux icônes est porté par chacune, pour que celle qui part n'en laisse aucun derrière elle.
+ */
 @Composable
 internal fun CallStagePills(
     state: CallUiState,
@@ -164,20 +183,58 @@ internal fun CallStagePills(
     val icons = CallStateIcons.stage(
         isNetworkLost = networkLost,
         isReconnecting = state.status == CallStatus.RECONNECTING,
+        isMuted = state.isMuted,
         isPeerMuted = state.isPeerMuted,
+        isSpeaker = state.isSpeakerOn,
         isSignalingDegraded = signalingDegraded,
         isPeerReconnecting = state.isPeerReconnecting,
     )
-    if (icons.isEmpty()) return
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm, horizontalAlignment),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        icons.forEach { icon ->
-            val tint = callStateIconTint(icon)
-            CallStateIconBadge(
-                icon, state.reconnectAttempt, tint, background = tint.copy(alpha = PILL_BACKGROUND_ALPHA),
-                peerName = state.peerReconnectingName,
+    val reduceMotion = rememberCallReduceMotion()
+    val motion = remember(reduceMotion) { CallStateRowMotion.of(reduceMotion) }
+    val flush = if (horizontalAlignment == Alignment.Start) Modifier.offset(x = -STATE_ICON_GAP / 2) else Modifier
+    AnimatedVisibility(visible = icons.isNotEmpty(), enter = motion.rowEnter, exit = motion.rowExit) {
+        Row(
+            modifier = flush,
+            horizontalArrangement = Arrangement.spacedBy(0.dp, horizontalAlignment),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CallStateIcons.ROW.forEach { icon ->
+                AnimatedVisibility(visible = icon in icons, enter = motion.iconEnter, exit = motion.iconExit) {
+                    val tint = callStateIconTint(icon)
+                    CallStateIconBadge(
+                        icon, state.reconnectAttempt, tint, background = tint.copy(alpha = PILL_BACKGROUND_ALPHA),
+                        modifier = Modifier.padding(horizontal = STATE_ICON_GAP / 2),
+                        peerName = state.peerReconnectingName,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Loi 17 pour la rangée des états : une icône grandit sur place et écarte ses voisines, la rangée entière s'ouvre sous la
+ * durée ; « Réduire les animations » ne garde qu'un fondu court, sans déplacement.
+ */
+private class CallStateRowMotion(
+    val iconEnter: EnterTransition,
+    val iconExit: ExitTransition,
+    val rowEnter: EnterTransition,
+    val rowExit: ExitTransition,
+) {
+    companion object {
+        fun of(reduceMotion: Boolean): CallStateRowMotion {
+            val millis = CallChromeStow.fadeMillis(reduceMotion)
+            val appear = fadeIn(animationSpec = tween(millis))
+            val vanish = fadeOut(animationSpec = tween(millis))
+            if (reduceMotion) return CallStateRowMotion(appear, vanish, appear, vanish)
+            return CallStateRowMotion(
+                iconEnter = appear + scaleIn(animationSpec = tween(millis)) +
+                    expandHorizontally(animationSpec = tween(millis), expandFrom = Alignment.CenterHorizontally),
+                iconExit = vanish + scaleOut(animationSpec = tween(millis)) +
+                    shrinkHorizontally(animationSpec = tween(millis), shrinkTowards = Alignment.CenterHorizontally),
+                rowEnter = appear + expandVertically(animationSpec = tween(millis), expandFrom = Alignment.Top),
+                rowExit = vanish + shrinkVertically(animationSpec = tween(millis), shrinkTowards = Alignment.Top),
             )
         }
     }
@@ -213,7 +270,9 @@ internal fun callStateIconVector(icon: CallStateIcon): ImageVector = when (icon)
     CallStateIcon.NETWORK_LOST -> MeeshyIcons.WifiOff
     CallStateIcon.RECONNECTING -> Icons.Filled.Sync
     CallStateIcon.SIGNALING_DEGRADED -> Icons.Filled.CloudOff
-    CallStateIcon.PEER_MUTED -> Icons.Filled.MicOff
+    CallStateIcon.MUTED -> Icons.Filled.MicOff
+    CallStateIcon.PEER_MUTED -> Icons.Outlined.MicOff
+    CallStateIcon.SPEAKER -> Icons.AutoMirrored.Filled.VolumeUp
     CallStateIcon.PEER_RECONNECTING -> Icons.Filled.Sync
 }
 
@@ -223,19 +282,27 @@ internal fun callStateIconSpeech(icon: CallStateIcon, reconnectAttempt: Int, pee
     CallStateIcon.NETWORK_LOST -> stringResource(R.string.call_stage_network_lost)
     CallStateIcon.RECONNECTING -> stringResource(R.string.call_status_reconnecting, reconnectAttempt)
     CallStateIcon.SIGNALING_DEGRADED -> stringResource(R.string.call_stage_signaling)
+    CallStateIcon.MUTED -> stringResource(R.string.call_stage_muted)
     CallStateIcon.PEER_MUTED -> stringResource(R.string.call_stage_peer_muted)
+    CallStateIcon.SPEAKER -> stringResource(R.string.call_stage_speaker)
     CallStateIcon.PEER_RECONNECTING -> stringResource(R.string.call_stage_peer_reconnecting, peerName)
 }
 
-/** La teinte d'un état : l'ambre d'alerte pour le lien, l'encre secondaire pour le micro de l'autre (iOS `CallStateIcon.tone`). */
+/**
+ * La teinte d'un état (iOS `CallStateIcon.tone`) : l'ambre d'alerte pour le lien, l'erreur pour mon micro coupé,
+ * l'encre secondaire pour celui de l'autre, l'information pour le haut-parleur.
+ */
 @Composable
 internal fun callStateIconTint(icon: CallStateIcon): Color = when (icon) {
     CallStateIcon.NETWORK_LOST, CallStateIcon.RECONNECTING, CallStateIcon.SIGNALING_DEGRADED, CallStateIcon.PEER_RECONNECTING ->
         MeeshyTheme.tokens.warning
+    CallStateIcon.MUTED -> MeeshyTheme.tokens.error
     CallStateIcon.PEER_MUTED -> CallPalette.InkSecondary
+    CallStateIcon.SPEAKER -> MeeshyTheme.tokens.info
 }
 
 private val STATE_ICON_BADGE = 28.dp
+private val STATE_ICON_GAP = MeeshySpacing.sm
 private const val STATE_ICON_RATIO = 0.57f
 
 /**

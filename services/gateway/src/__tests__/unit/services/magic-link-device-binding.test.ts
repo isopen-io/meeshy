@@ -83,7 +83,7 @@ const requestContext = { ip: '203.0.113.7', userAgent: 'TestAgent/1.0', geoData:
 const cache = { get: jest.fn(), set: jest.fn(), del: jest.fn() } as any;
 
 function makeService(prisma: unknown) {
-  return new MagicLinkService(prisma as never, cache, { sendMagicLinkEmail: jest.fn() } as any, { lookup: jest.fn() } as any);
+  return new MagicLinkService(prisma as never, cache);
 }
 
 describe('validateMagicLink — confirmation du compte cible (#10872)', () => {

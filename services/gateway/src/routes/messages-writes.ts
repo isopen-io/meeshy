@@ -14,6 +14,8 @@ import { messageReadership } from '../socketio/editedAudience';
 import { reconcileEditedMentions } from '../services/messaging/messageMentions';
 import { mentionsResolutionField } from '../services/messaging/mentionsResolutionField';
 import { editedMessageMetadata } from '../services/messaging/editedMessageMetadata';
+import { openedByHistory } from '../services/messaging/messageReadAccess';
+import { historyReaderFromAuthContext } from '../services/historyFloor';
 import {
   admitMessageEdit,
   isEditRefused,
@@ -41,6 +43,7 @@ import { loadPrivacyPreferencesCached } from '../services/preferences/privacy-ca
 import { conversationBloodReaders } from '../services/traces/conversationBloodReaders';
 import { loadSealedQuoteAudience, sealedQuoteVariant } from '../socketio/quotedEphemeralAudience';
 import { broadcastMessageMutation } from '../socketio/broadcastMessageMutation';
+import { loadEditedQuote, withEditedQuoteForEditor } from '../socketio/editedQuote';
 import { assertEditStoodOutsideEndToEnd } from '../services/messaging/writtenRegimeSettlement';
 import { isE2eePlaintextRefusal } from '../services/messaging/e2eePlaintextAdmission';
 import { isServerAtRestUnavailable, queuedEventSealsAtRest } from '../services/messaging/serverAtRest';
@@ -372,7 +375,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       // valeur précédente — qui est la bonne, et qu'un `[]` recopié aurait
       // effacée.
       // #26183 — chargée AVANT la bannière et la mention des nouveaux nommés, qui portent le texte modifié ; `message:edited` la réutilise.
-      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: message.replyToId }, { keys: [message.senderId, message.sender?.userId] });
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: message.replyToId }, { keys: [message.senderId, message.sender?.userId], conversationId: message.conversationId });
       const editedMentions = await reconcileEditedMentions({
         prisma,
         quote: sealedQuoteAudience,
@@ -477,10 +480,14 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         )
       };
 
+      // #26098 — la citation, sous la forme de `message:new` : un Android déjà livré remplace sa ligne par cette charge.
+      const editedQuote = await loadEditedQuote({ prisma, message, audience: sealedQuoteAudience, keyring: editCrypto });
+
       // Diffuser la mise à jour via Socket.IO (room + aperçu de liste + file
       // de livraison hors ligne — voir broadcastMessageMutation)
       await broadcastMessageMutation({
         sealedQuoteAudience,
+        editedQuote,
         prisma,
         manager: socketIOHandler?.getManager(),
         conversationId: message.conversationId,
@@ -518,7 +525,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       // ci-dessus ne le porte pas, un lecteur tiers n'ayant rien à faire d'une
       // mention non résolue.
       return sendSuccess(reply, {
-        ...sealedQuoteVariant(sealedQuoteAudience, userId, transformedMessage),
+        ...sealedQuoteVariant(sealedQuoteAudience, userId, await withEditedQuoteForEditor(transformedMessage, { prisma, quote: editedQuote, conversationId: message.conversationId, userId })),
         ...mentionsResolutionField(editedMentions),
         message: 'Message modifié avec succès'
       });
@@ -598,18 +605,20 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       //     donnait à lire une permission inexistante.
       // Le rôle global se lit désormais en BASE et non dans le jeton : un rôle
       // révoqué depuis l'émission du jeton ne supprime plus.
-      const { admitted: canDelete, actorParticipantId, byModeration } = await admitMessageDelete({
+      const { admitted: canDelete, hidden, actorParticipantId, byModeration } = await admitMessageDelete({
         prisma,
         deleterUserId: userId,
         message: {
           authorUserId: message.sender?.userId,
           conversationId: message.conversationId,
+          createdAt: message.createdAt,
           messageType: message.messageType,
           metadata: message.metadata,
         },
         onError: (err) => logger.error('delete admission read failed', err as Error),
       });
 
+      if (hidden) return sendNotFound(reply, 'Message non trouvé', { code: 'MESSAGE_NOT_FOUND' });
       if (!canDelete) {
         return sendForbidden(reply, 'Vous n\'êtes pas autorisé à supprimer ce message');
       }
@@ -765,7 +774,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
 
       // Vérifier que l'attachment existe et que l'utilisateur a accès
       const attachment = await prisma.messageAttachment.findFirst({
-        where: { id: attachmentId },
+        where: { id: attachmentId, message: { is: { deletedAt: null } } },
         include: {
           message: {
             include: {
@@ -787,7 +796,8 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       });
 
       const participant = attachment?.message.conversation.participants[0];
-      if (!attachment || !participant) {
+      // #26215 — la pièce suit le plancher de son message, comme `status-details`.
+      if (!attachment || !participant || !await openedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), attachment.message)) {
         return sendNotFound(reply, 'Attachment non trouvé ou accès non autorisé');
       }
 

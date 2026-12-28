@@ -12,8 +12,6 @@
  * @jest-environment node
  */
 import { describe, it, expect, jest } from '@jest/globals';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import {
   EXTERNAL_PEER_HANDLE_RETENTION_DAYS,
   EXTERNAL_PEER_HANDLE_RETENTION_MAX_DAYS,
@@ -152,13 +150,5 @@ describe('la tâche planifiée efface les adresses échues (#17120)', () => {
     expect(purged).toBe(3);
     expect(deleteMany).toHaveBeenCalledTimes(1);
     expect(deleteMany).toHaveBeenCalledWith({ where: { purgeAfter: { lte: NOW } } });
-  });
-
-  it('est armée par le gestionnaire des tâches de fond, à intervalle régulier, là seulement où le drapeau l’admet (jamais en production)', () => {
-    const jobs = readFileSync(join(__dirname, '../../../../jobs/index.ts'), 'utf8');
-
-    expect(jobs).toContain('purgeExpiredExternalPeers(');
-    expect(jobs).toMatch(/name: 'external-peer-retention-sweep'/);
-    expect(jobs).toMatch(/if \(externalConversationsEnabled\(process\.env\)\) \{\s*balayerLesNumerosEchus\(\);/);
   });
 });

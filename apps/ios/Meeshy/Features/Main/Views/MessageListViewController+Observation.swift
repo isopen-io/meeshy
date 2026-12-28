@@ -36,11 +36,12 @@ extension MessageListViewController {
         guard let vm = conversationViewModel else { return }
         didObserveConversationViewModel = true
         conversationViewModelObservationCount += 1
+        vm.isMessageOnScreen = { [weak self] in self?.showsOnScreen(messageId: $0) ?? false }
 
         observePerMessageDictionary(vm.$messageTranslations, initial: vm.messageTranslations)
         observePerMessageDictionary(vm.$messageTranscriptions, initial: vm.messageTranscriptions)
         observePerMessageDictionary(vm.$messageTranslatedAudios, initial: vm.messageTranslatedAudios)
-        observePerMessageDictionary(vm.$activeTranslationOverrides, initial: vm.activeTranslationOverrides)
+        observePerMessageDictionary(vm.$translationsUnderWay, initial: vm.translationsUnderWay)
         // La sélection du bandeau de drapeaux vit dans le ViewModel : un tap reconfigure la cellule touchée avec les entrées fraîches.
         observePerMessageDictionary(vm.$bubbleLanguageSelections, initial: vm.bubbleLanguageSelections)
         observeVisitState(vm)

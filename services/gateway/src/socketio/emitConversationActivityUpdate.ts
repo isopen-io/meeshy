@@ -1,4 +1,4 @@
-import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { resolveUserLanguagesOrdered } from '@meeshy/shared/utils/conversation-helpers';
 import type { ConversationActiveCall } from '@meeshy/shared/types/conversation-preview';

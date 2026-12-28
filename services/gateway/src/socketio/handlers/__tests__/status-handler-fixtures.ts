@@ -4,6 +4,7 @@
  * Extraites de `StatusHandler.test.ts`, déjà hors budget (#4531) : un fichier
  * hors budget ne gagne pas de lignes, on extrait d'abord, on ajoute ensuite.
  */
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { jest } from '@jest/globals';
 import type { Socket } from 'socket.io';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
@@ -34,11 +35,11 @@ export function makePrisma(overrides: Record<string, any> = {}): any {
       findMany: jest.fn<any>().mockResolvedValue([]),
       ...(overrides.participant ?? {}),
     },
-    user: {
+    user: withBlockRawRead({
       findUnique: jest.fn<any>().mockResolvedValue(null),
       findMany: jest.fn<any>().mockResolvedValue([]),
       ...(overrides.user ?? {}),
-    },
+    }),
   };
 }
 

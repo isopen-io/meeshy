@@ -105,8 +105,8 @@ function makeService(recipientLanguage = 'fr') {
     conversation: {
       findUnique: jest.fn<any>().mockResolvedValue({ title: 'Salon', type: 'group', avatar: null }),
     },
-    userPreferences: { findUnique: jest.fn<any>().mockResolvedValue(null) },
-    userConversationPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
+    userPreferences: { findUnique: jest.fn<any>().mockResolvedValue({ application: { translationDisplay: 'translated' } }) },
+    userConversationPreferences: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
   } as any;
 
   const sendToUser = jest.fn<any>().mockResolvedValue(undefined);

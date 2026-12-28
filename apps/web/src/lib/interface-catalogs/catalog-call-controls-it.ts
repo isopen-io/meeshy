@@ -52,6 +52,7 @@ const it = {
   'callControls.banner.stow': 'Metti da parte la chiamata',
   'callControls.banner.handleHint': 'Trascina in basso per rispondere a schermo intero, in alto per mettere da parte la chiamata',
   'callControls.banner.filter': 'Filtro',
+  'callControls.banner.fullScreen': 'Schermo intero',
   'callControls.error.invite': 'Impossibile invitare {name}',
   'callControls.error.mute': 'Impossibile disattivare il microfono di {name}',
   'callControls.error.remove': 'Impossibile rimuovere {name}',
@@ -66,7 +67,6 @@ const it = {
   'callControls.error.gone': '{name} non è più nella chiamata',
   'callControls.record.title': 'Registra la chiamata',
   'callControls.record.consent': 'Tutti devono accettare. La registrazione si interrompe se qualcuno si unisce.',
-  'callControls.record.sealed': 'Nessuna registrazione: crittografia end-to-end attiva o non verificata',
   'callControls.record.audio': 'Audio',
   'callControls.record.video': 'Video',
   'callControls.capture': 'Cattura',
@@ -126,6 +126,10 @@ const it = {
   'callControls.layers.genre.face': 'Viso',
   'callControls.layers.genre.landscape': 'Paesaggio',
   'callControls.layers.genre.voice': 'Voce',
+  'callControls.more.short': 'Altro',
+  'callControls.mic.short': 'Microfono',
+  'callControls.output.short': 'Uscita',
+  'callControls.hangup.short': 'Riaggancia',
 } satisfies CallControlsCatalog;
 
 export default it;

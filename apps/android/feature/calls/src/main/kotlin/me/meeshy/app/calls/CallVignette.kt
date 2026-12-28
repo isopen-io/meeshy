@@ -2,7 +2,6 @@ package me.meeshy.app.calls
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -36,6 +35,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
+import me.meeshy.sdk.model.call.CallBannerAnswerMorph
+import me.meeshy.sdk.model.call.CallBannerArrival
 import me.meeshy.sdk.model.call.CallDockMorph
 import me.meeshy.sdk.model.call.CallEdgePill
 import me.meeshy.sdk.model.call.CallVignettePlacement
@@ -92,6 +94,8 @@ private val VIGNETTE_RADIUS = CallVignetteSize.CORNER_RADIUS_DP.dp
  * La taille choisie appartient à l'hôte ([sizeTier]), qui la garde pendant tout l'appel comme iOS `CallManager.bubbleSizeTier` :
  * la vignette quitte la composition à chaque réouverture. Montée par l'hôte en DERNIER calque de l'app, elle reste
  * au-dessus de tout ce qui se voit.
+ * #24402 — décroché en vidéo depuis la bannière ([arrival]), elle part du cadre de la carte et se pose à sa place
+ * ([CallVignetteArrival]).
  * #26108 — le calque ne fait que composer : chaque geste vit dans son porteur d'état, que [CallVignetteArbiter] conduit.
  */
 @Composable
@@ -114,8 +118,13 @@ fun CallVignetteLayer(
     onPlaced: (CallVignettePlacement) -> Unit = {},
     onDock: (() -> Unit)? = null,
     bandFace: (@Composable (Modifier) -> Unit)? = null,
+    arrival: CallBannerArrival? = null,
 ) {
-    BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+    // Lu à la première composition seulement : le relais est retiré ensuite, la forme qui en part le garde.
+    val arriving = remember { CallVignetteArrival(arrival) }
+    BoxWithConstraints(
+        modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).onPlaced { arriving.placedAt(it) },
+    ) {
         val pinch = remember { CallVignettePinch() }
         val stage = CallVignetteStage(
             density = LocalDensity.current,
@@ -133,7 +142,7 @@ fun CallVignetteLayer(
             state, onClick, farewell, peerAvatarUrl, peerUserId, names, video, selfVideo,
             isSharingScreen, onStopScreenShare, bandFace,
         )
-        CallVignetteCarried(rememberCallVignetteArbiter(placement, pinch, stage), stage, content)
+        CallVignetteCarried(rememberCallVignetteArbiter(placement, pinch, stage), stage, content, arriving)
     }
 }
 
@@ -154,7 +163,12 @@ private data class CallVignetteContent(
 
 /** La forme posée à sa place, sous le doigt : la vignette, la pilule de bord ou la forme entre elles. */
 @Composable
-private fun BoxScope.CallVignetteCarried(arbiter: CallVignetteArbiter, stage: CallVignetteStage, content: CallVignetteContent) {
+private fun BoxScope.CallVignetteCarried(
+    arbiter: CallVignetteArbiter,
+    stage: CallVignetteStage,
+    content: CallVignetteContent,
+    arrival: CallVignetteArrival,
+) {
     val farewell = content.farewell
     // Où la vignette est posée : le geste compte ses pas à l'écran, sans recomposer.
     val placeHolder = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -177,13 +191,19 @@ private fun BoxScope.CallVignetteCarried(arbiter: CallVignetteArbiter, stage: Ca
         DockRect(0f, 0f, CallEdgePill.WIDTH_DP, CallEdgePill.HEIGHT_DP),
         sideways,
     )
-    val width = frame?.width?.dp ?: shown.width.dp
-    val height = frame?.height?.dp ?: shown.height.dp
+    LaunchedEffect(Unit) { arrival.settle() }
+    val arriving = arrival.progress
+    val sized = arrival.size(DockRect(0f, 0f, frame?.width ?: shown.width, frame?.height ?: shown.height), stage.density)
+    val width = sized.width.dp
+    val height = sized.height.dp
     Box(
         modifier = Modifier
             .align(AbsoluteAlignment.TopLeft)
             // Physique et non « début » : la place suit le doigt aussi de droite à gauche.
-            .absoluteOffset { vignetteOffset(arbiter, stage, frame) }
+            .absoluteOffset {
+                val place = vignetteOffset(arbiter, stage, frame)
+                arrival.offset(place)
+            }
             // Contre le bord, le glissé est à la pilule, pas au retour système.
             .systemGestureExclusion()
             .graphicsLayer { alpha = appear.value }
@@ -206,7 +226,14 @@ private fun BoxScope.CallVignetteCarried(arbiter: CallVignetteArbiter, stage: Ca
             )
             .size(width, height),
     ) {
-        CallVignetteForms(content, stage, arbiter.edge, CallVignetteShape(width, height, docking, sideways))
+        val bannerRadius = arrival.bannerRadiusDp(stage.density)
+        CallVignetteForms(content, stage, arbiter.edge, CallVignetteShape(width, height, docking, sideways, arriving, bannerRadius))
+        if (arriving > 0f) {
+            CallVignetteArrivalVeil(
+                opacity = CallBannerAnswerMorph.veilOpacity(arriving),
+                cornerRadius = CallBannerAnswerMorph.cornerRadius(CallVignetteSize.CORNER_RADIUS_DP, bannerRadius, arriving).dp,
+            )
+        }
     }
 }
 
@@ -220,8 +247,15 @@ private fun Density.vignetteOffset(arbiter: CallVignetteArbiter, stage: CallVign
     return IntOffset(posed.x.dp.roundToPx(), posed.y.dp.roundToPx())
 }
 
-/** La forme du moment : sa taille, son avancée vers le bandeau et vers la pilule. */
-private data class CallVignetteShape(val width: Dp, val height: Dp, val docking: Float, val sideways: Float)
+/** La forme du moment : sa taille, son avancée vers le bandeau et vers la pilule, et ce qui lui reste de la bannière. */
+private data class CallVignetteShape(
+    val width: Dp,
+    val height: Dp,
+    val docking: Float,
+    val sideways: Float,
+    val arriving: Float,
+    val bannerRadiusDp: Float,
+)
 
 /** La vignette et la pilule de bord, fondues l'une dans l'autre selon l'avancée vers le bord. */
 @Composable
@@ -248,14 +282,19 @@ private fun CallVignetteForms(
             peerUserId = content.peerUserId,
             names = content.names,
             video = content.video,
-            selfVideo = content.selfVideo,
+            // Sa surface passe au-dessus de la fenêtre, donc du verre de l'arrivée : elle attend que la forme soit posée.
+            selfVideo = content.selfVideo.takeIf { shape.arriving == 0f },
             isSharingScreen = content.isSharingScreen,
             onStopScreenShare = content.onStopScreenShare,
             width = shape.width,
             height = shape.height,
             sizeLabel = stringResource(callVignetteTierLabel(stage.tier)),
             sizeActions = callVignetteSizeActions(stage.tier, stage.onSizeTierChange) + dockActions,
-            cornerRadius = CallDockMorph.cornerRadius(CallVignetteSize.CORNER_RADIUS_DP, MeeshyRadius.xxl.value, shape.docking).dp,
+            cornerRadius = CallBannerAnswerMorph.cornerRadius(
+                CallDockMorph.cornerRadius(CallVignetteSize.CORNER_RADIUS_DP, MeeshyRadius.xxl.value, shape.docking),
+                shape.bannerRadiusDp,
+                shape.arriving,
+            ).dp,
             shape = if (sideways > 0f) corners.toShape() else null,
             dockProgress = shape.docking,
             edgeProgress = sideways,
@@ -306,7 +345,7 @@ fun CallVignette(
     edgeProgress: Float = 0f,
     bandFace: (@Composable (Modifier) -> Unit)? = null,
 ) {
-    // Une vidéo (surface) se dessine au-dessus de la fenêtre et ignore l'opacité : elle quitte la composition à mi-course.
+    // Ma vidéo est une surface au-dessus de la fenêtre qui ignore l'opacité : les images quittent la composition à mi-course.
     val imageAlpha = CallDockMorph.vignetteFaceOpacity(maxOf(dockProgress, edgeProgress))
     val atRest = dockProgress == 0f && edgeProgress == 0f
     val bandAlpha = CallDockMorph.bandFaceOpacity(dockProgress)
@@ -315,15 +354,14 @@ fun CallVignette(
     val spoken = callVignetteSpeech(state, names, frame, farewell, farewellTitle)
     val reopenLabel = stringResource(R.string.call_pill_reopen)
     val accent = hexColor(CallTileRim.peerAvatar(peerUserId, state.peerName))
-    val rim = CallTileRim.reducedRim(peerUserId, state.peerName, MeeshyTheme.tokens.warning)
     val outline = shape ?: RoundedCornerShape(cornerRadius)
     Box(modifier = modifier.size(width, height)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .callFrameEdgeShadow(outline)
                 .clip(outline)
                 .background(MeeshyTheme.tokens.backgroundSecondary)
-                .border(rim, outline)
                 .then(if (farewell == null) Modifier.clickable(onClickLabel = reopenLabel, onClick = onClick) else Modifier)
                 .semantics {
                     contentDescription = spoken
@@ -337,9 +375,8 @@ fun CallVignette(
             contentAlignment = Alignment.Center,
         ) {
             if (imageAlpha > 0f) {
-                if (frame.showsPeerVideo && video != null) {
-                    video(Modifier.fillMaxSize())
-                } else {
+                // L'avatar reste SOUS la vidéo (iOS `CallParticipantLayers`) : jamais de vignette vide avant sa première image.
+                Box(Modifier.testTag(CALL_VIGNETTE_AVATAR_TAG)) {
                     MeeshyAvatar(
                         name = state.peerName,
                         size = minOf(width, height) * AVATAR_SHARE,
@@ -348,6 +385,7 @@ fun CallVignette(
                         modifier = Modifier.alpha(imageAlpha).clearAndSetSemantics { },
                     )
                 }
+                if (frame.showsPeerVideo) video?.invoke(Modifier.fillMaxSize())
             }
             if (bandAlpha > 0f && bandFace != null) {
                 Box(Modifier.fillMaxSize().alpha(bandAlpha).clearAndSetSemantics { }) { bandFace(Modifier.fillMaxSize()) }
@@ -406,8 +444,8 @@ private fun BoxScope.CallVignetteSelfInset(width: Dp, selfVideo: @Composable (Mo
             .align(Alignment.BottomEnd)
             .padding(INSET_MARGIN)
             .size(width * INSET_SHARE, width * INSET_SHARE * 4f / 3f)
+            .callFrameEdgeShadow(RoundedCornerShape(INSET_RADIUS))
             .clip(RoundedCornerShape(INSET_RADIUS))
-            .border(1.dp, Color.White.copy(alpha = INSET_RIM_ALPHA), RoundedCornerShape(INSET_RADIUS))
             .clearAndSetSemantics { },
     )
 }
@@ -468,11 +506,11 @@ private fun CallVignetteShareBadge(onStopScreenShare: () -> Unit, modifier: Modi
     }
 }
 
+internal const val CALL_VIGNETTE_AVATAR_TAG = "call-vignette-avatar"
 private const val AVATAR_SHARE = 0.62f
 private const val INSET_SHARE = 0.34f
 private val INSET_MARGIN = 6.dp
 private val INSET_RADIUS = 8.dp
-private const val INSET_RIM_ALPHA = 0.8f
 private val BADGE_SIZE = 24.dp
 private val BADGE_ICON = 14.dp
 private val BADGE_MARGIN = 6.dp

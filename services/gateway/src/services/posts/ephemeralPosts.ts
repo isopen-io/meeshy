@@ -128,7 +128,7 @@ export function buildSweepableFilter(now: Date, cutoff: Date = now): Prisma.Post
   const windowStart = new Date(now.getTime() - REFERENCE_VIEW_WINDOW_MS);
 
   return {
-    expiresAt: { lt: cutoff },
+    expiresAt: { not: null, lt: cutoff },
     OR: [
       {
         postMentions: {
@@ -141,7 +141,7 @@ export function buildSweepableFilter(now: Date, cutoff: Date = now): Prisma.Post
           },
         },
       },
-      { expiresAt: { lt: new Date(now.getTime() - REFERENCE_SWEEP_GRACE_MS) } },
+      { expiresAt: { not: null, lt: new Date(now.getTime() - REFERENCE_SWEEP_GRACE_MS) } },
     ],
   };
 }

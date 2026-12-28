@@ -14,12 +14,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import me.meeshy.app.calls.CallBannerAnswerHandoff
 import me.meeshy.app.calls.CallPillPresenter
 import me.meeshy.app.calls.CallPillPull
 import me.meeshy.app.calls.CallPulledFace
 import me.meeshy.app.calls.CallVignette
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import me.meeshy.sdk.model.call.CallBannerAnswerMorph
 import me.meeshy.sdk.model.call.CallReducedForm
 import me.meeshy.sdk.model.call.CallReducedShape
 import me.meeshy.app.calls.CallScreenShareViewModel
@@ -27,6 +29,7 @@ import me.meeshy.app.calls.CallViewModel
 import me.meeshy.app.calls.CallHeaderNamesViewModel
 import me.meeshy.app.calls.CallVignetteFarewell
 import me.meeshy.app.calls.CallVignetteLayer
+import me.meeshy.app.calls.CallVignettePeerVideo
 import me.meeshy.app.calls.VideoRenderer
 import me.meeshy.app.calls.rememberCallHeaderNames
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -124,7 +127,7 @@ private fun PulledCallFace(face: CallPulledFace, callViewModel: CallViewModel, n
         peerAvatarUrl = peer.avatarUrl,
         peerUserId = callViewModel.activeConfig.peerId,
         video = track?.let { live ->
-            { modifier -> VideoRenderer(track = live, eglContext = callViewModel.eglBaseContext, modifier = modifier, overlay = true) }
+            { modifier -> CallVignettePeerVideo(live, callViewModel.eglBaseContext, modifier) }
         },
         width = face.width.dp,
         height = face.height.dp,
@@ -171,7 +174,7 @@ internal fun MinimizedCallVignette(
         sizeTier = sizeTier,
         onSizeTierChange = onTierChange,
         video = track?.let { live ->
-            { modifier -> VideoRenderer(track = live, eglContext = callViewModel.eglBaseContext, modifier = modifier, overlay = true) }
+            { modifier -> CallVignettePeerVideo(live, callViewModel.eglBaseContext, modifier) }
         },
         selfVideo = localTrack?.let { mine ->
             { modifier ->
@@ -192,5 +195,7 @@ internal fun MinimizedCallVignette(
         // #24160 — poussée contre le bord haut, la vignette devient le bandeau.
         onDock = { reducedCall.choose(CallReducedShape.Pill) },
         bandFace = { modifier -> PillBandFace(callViewModel, navController, modifier) },
+        // #24402 — décroché en vidéo depuis la bannière, la vignette part du cadre de sa carte.
+        arrival = CallBannerAnswerMorph.accepts(CallBannerAnswerHandoff.arrival, callViewModel.activeConfig.callId),
     )
 }

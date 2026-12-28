@@ -346,4 +346,20 @@ describe('GET /sync/messages — la coupure de service par lecteur de l’éphé
     const res = await injectMessages(prisma, '&fields=messages.attachments');
     expect(servedIds(res)).toEqual(['m-plain']);
   });
+
+  it.each([['avant le plancher : la réponse sort sans l’identifiant du cité', '2026-07-01T10:00:00Z', null], ['après : inchangée', '2026-07-02T09:30:00Z', '507f1f77bcf86cd799439061']] as const)('#26215 — cité %s', async (_case, citedAt, expected) => {
+    const prisma = makePrisma({
+      participant: {
+        findMany: jest.fn<any>(async (args: any) => (args?.where?.OR ? [] : [{
+          id: READER_IN_A, conversationId: CONV_A, role: 'member', joinedAt: new Date('2026-07-02T09:00:00Z'), permissions: { canViewHistory: false },
+        }])),
+        count: jest.fn<any>().mockResolvedValue(2),
+      },
+      message: { findMany: messageStore([base('m-reply', CONV_A, { replyToId: '507f1f77bcf86cd799439061' }), base('507f1f77bcf86cd799439061', CONV_A, { createdAt: new Date(citedAt) })]) },
+    });
+
+    const reply = servedById(await injectMessages(prisma), 'm-reply');
+    expect(reply.content).toBe('texte de m-reply');
+    expect(reply.replyToId ?? null).toBe(expected);
+  });
 });

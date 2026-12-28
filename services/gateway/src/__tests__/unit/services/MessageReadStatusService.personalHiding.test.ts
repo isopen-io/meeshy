@@ -32,6 +32,7 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 
 import { MessageReadStatusService } from '../../../services/MessageReadStatusService';
+import { aggregateUnreadOver } from '../../helpers/unread-aggregate-double';
 
 jest.mock('../../../services/notifications/NotificationService', () => ({
   NotificationService: jest.fn().mockImplementation(() => ({
@@ -72,6 +73,7 @@ const makePrisma = (over: PrismaOverrides) => ({
   message: {
     count: jest.fn(async (_args: Args) => over.count ?? 0),
     findMany: jest.fn(async (_args: Args) => over.messages ?? []),
+    aggregateRaw: jest.fn(aggregateUnreadOver(async () => over.messages ?? [])),
   },
   userConversationPreferences: {
     findFirst: jest.fn(async (_args: Args) => over.prefs?.[0] ?? null),
@@ -180,15 +182,17 @@ describe('getUnreadCountsForUser — le badge de la liste de conversations', () 
 
     await serviceOn(prisma).getUnreadCountsForUser(USER, [CONV, OTHER_CONV]);
 
-    // #7199 : le calcul partagé (`computeUnreadCounts`) interroge par
-    // `message.findMany`, pas `message.count` — et restitue la coupure en borne
-    // EXCLUSIVE (`gt: cutoff - 1ms`, `exclusiveFloorMsFor`), équivalente à
-    // l'ancien `gte: cutoff` mais dans le même langage que le plancher de
-    // lecture (voir `getUnreadCountsForParticipants` ci-dessous, même borne).
-    const wheres = prisma.message.findMany.mock.calls.map((_c, i) => callArgs(prisma.message.findMany, i).where);
-    const hidden = wheres.find((w) => w.conversationId === CONV);
-    const untouched = wheres.find((w) => w.conversationId === OTHER_CONV);
-    expect(hidden.createdAt).toEqual({ gt: new Date(cutoff.getTime() - 1) });
+    // La coupure devient une borne EXCLUSIVE (`gt: cutoff - 1ms`,
+    // `exclusiveFloorMsFor`), équivalente à l'ancien `gte: cutoff`. La conversation
+    // qui a une borne se compte dans le lot (#26453) ; celle qui n'en a aucune,
+    // par le calcul partagé.
+    const [{ $match: { $or: bounded } }] = callArgs(prisma.message.aggregateRaw).pipeline;
+    expect(bounded).toEqual([expect.objectContaining({
+      conversationId: { $oid: CONV },
+      createdAt: { $gt: { $date: new Date(cutoff.getTime() - 1).toISOString() } },
+    })]);
+    const untouched = callArgs(prisma.message.findMany).where;
+    expect(untouched.conversationId).toBe(OTHER_CONV);
     expect(untouched.createdAt).toBeUndefined();
   });
 

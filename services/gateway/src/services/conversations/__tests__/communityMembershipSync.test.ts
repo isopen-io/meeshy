@@ -36,7 +36,7 @@ function prismaDouble(lignes: readonly Ligne[], options: { readonly vivants?: re
       // accepte une clause d'égalité nue qui, en base, n'apparie personne.
       findMany: jest.fn<any>(async (args: any) => {
         const lignesUser = (args.where.id.in as string[]).map((id) => (
-          vivants.has(id) ? { id, isActive: true } : { id, isActive: true, deactivatedAt: UN_PASSE }
+          vivants.has(id) ? { id, role: 'USER', isActive: true } : { id, role: 'USER', isActive: true, deactivatedAt: UN_PASSE }
         ));
         return findManyIn(lignesUser).findMany(args);
       }),
@@ -69,7 +69,7 @@ describe('planCommunityAdmission — qui entre dans la communauté', () => {
     expect(admission.kind).toBe('admitted');
     await applyCommunityAdmission(prisma as never, COMMUNITY_ID, admission as never, () => undefined);
     expect(prisma.communityMember.createMany).toHaveBeenCalledWith({
-      data: [{ communityId: COMMUNITY_ID, userId: 'u1', role: 'member' }],
+      data: [{ id: expect.any(String), communityId: COMMUNITY_ID, userId: 'u1', role: 'member' }],
     });
   });
 
@@ -154,7 +154,7 @@ describe('planCommunityAdmission — qui entre dans la communauté', () => {
     const admission = await plan(prisma, { participantIds: ['u2', 'u3'] });
     await applyCommunityAdmission(prisma as never, COMMUNITY_ID, admission as never, () => undefined);
     expect(prisma.communityMember.createMany).toHaveBeenCalledWith({
-      data: [{ communityId: COMMUNITY_ID, userId: 'u3', role: 'member' }],
+      data: [{ id: expect.any(String), communityId: COMMUNITY_ID, userId: 'u3', role: 'member' }],
     });
     expect(prisma.communityMember.updateMany).toHaveBeenCalledTimes(1);
   });

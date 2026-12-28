@@ -46,7 +46,7 @@ class KernelPauseHostTest {
         gateway.hasVault = true
         gateway.failures = failures
         gateway.lockedUntil = Instant.ofEpochMilli(clock.get() + PAUSE_MS).toString()
-        val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, KernelClock { clock.get() })
+        val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, KernelClock { clock.get() }, memoryPins(), FakeKeepAccount())
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
                 MeeshyTheme { KernelScreen(onClose = {}, onCreatePassword = {}, viewModel = viewModel) }
@@ -65,7 +65,7 @@ class KernelPauseHostTest {
         gateway.statusFailure = IOException("offline")
         clock.addAndGet(PAUSE_MS + 1_000)
 
-        compose.waitUntil(timeoutMillis = 10_000) { shows("Your Kernel") }
+        compose.waitUntil(timeoutMillis = 10_000) { shows("Enter your Kernel code") }
         assertThat(shows("Your Kernel is paused")).isFalse()
         val phase = (viewModel.host.value as KernelHost.Ready).vault.state.value.phase
         assertThat(phase).isInstanceOf(KernelPhase.Locked::class.java)

@@ -11,15 +11,39 @@
  */
 
 import DOMPurify from 'isomorphic-dompurify';
-import { createHash } from 'crypto';
 import { NotificationTypeEnum } from '@meeshy/shared';
-import { validateAndNormalizeEmail } from '@meeshy/shared/utils/email-validator';
 import { unescapeSerializedText } from './serialized-text';
+
+/**
+ * Au-delà de ce nombre de balises ouvrantes, ce n'est plus un texte mais du
+ * balisage. DOMPurify recopie les enfants de chaque balise retirée : son coût
+ * est le carré de l'imbrication, dans le processus qui sert tout le monde.
+ */
+const MAX_TAG_OPENINGS = 50;
+
+function hasHeavyMarkup(text: string): boolean {
+  const opening = /<[a-z/!?]/gi;
+  for (let found = 0; opening.test(text); ) {
+    found += 1;
+    if (found > MAX_TAG_OPENINGS) return true;
+  }
+  return false;
+}
+
+/**
+ * Retire d'abord, en temps linéaire, les balises d'un texte qui en est rempli.
+ * DOMPurify passe toujours derrière : la garantie ne change pas. Un `<` qui
+ * n'ouvre pas de balise (« a < b », « <3 ») n'est ni compté ni retiré.
+ */
+function lightened(text: string): string {
+  if (!hasHeavyMarkup(text)) return text;
+  const withoutTags = text.replace(/<[a-z/!?][^<>]*>/gi, '');
+  return hasHeavyMarkup(withoutTags) ? withoutTags.replace(/<(?=[<a-z/!?])/gi, '') : withoutTags;
+}
 
 export class SecuritySanitizer {
   /**
-   * Single source of truth for dangerous object keys shared by every
-   * structural sanitizer (`sanitizeJSON`, `sanitizeMongoQuery`).
+   * Single source of truth for the dangerous object keys `sanitizeJSON` drops.
    *
    * Blocks, under one threat model:
    * - `$`-prefixed keys → MongoDB query operators ($ne, $gt, $where, …)
@@ -54,7 +78,7 @@ export class SecuritySanitizer {
     if (!input) return '';
 
     // Strip ALL HTML tags and attributes using DOMPurify
-    const sanitized = DOMPurify.sanitize(input, {
+    const sanitized = DOMPurify.sanitize(lightened(input), {
       ALLOWED_TAGS: [],        // No HTML allowed
       ALLOWED_ATTR: [],        // No attributes allowed
       KEEP_CONTENT: true,      // Keep text content
@@ -87,28 +111,6 @@ export class SecuritySanitizer {
   static sanitizePlainText(input: string | null | undefined): string {
     const sanitized = this.sanitizeText(input);
     return input?.includes('<') ? unescapeSerializedText(sanitized) : sanitized;
-  }
-
-  /**
-   * Sanitize rich text content - allows safe HTML subset for formatted text
-   * Use for: message content with formatting (if needed in future)
-   *
-   * @param input - Rich text input
-   * @returns Sanitized HTML with only safe tags
-   */
-  static sanitizeRichText(input: string | null | undefined): string {
-    if (!input) return '';
-
-    return DOMPurify.sanitize(input, {
-      ALLOWED_TAGS: ['b', 'i', 'em', 'strong', 'a', 'p', 'br', 'span'],
-      ALLOWED_ATTR: ['href', 'target', 'rel'],
-      ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):)/i,
-      KEEP_CONTENT: true,
-      // Force rel="noopener noreferrer" on all links
-      ADD_ATTR: ['target'],
-      FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed'],
-      FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover']
-    });
   }
 
   /**
@@ -250,23 +252,6 @@ export class SecuritySanitizer {
   }
 
   /**
-   * Sanitize email address
-   * Use for: email inputs
-   *
-   * @param input - Email string
-   * @returns Sanitized email or null if invalid
-   */
-  static sanitizeEmail(input: string | null | undefined): string | null {
-    if (!input) return null;
-
-    // Single source of truth: RFC 5322 validator from `@meeshy/shared`.
-    // The web side (`apps/web/utils/xss-protection.ts`) already converged on it;
-    // the gateway must gate on the same rules (no consecutive/edge dots, no
-    // hyphen-edged domains) so trust-boundary validation stays consistent.
-    return validateAndNormalizeEmail(input);
-  }
-
-  /**
    * Truncate string safely to max length
    * Use for: limiting content length
    *
@@ -291,55 +276,6 @@ export class SecuritySanitizer {
   }
 
   /**
-   * Hash sensitive data for logging (PII protection)
-   * Use for: logging userId, email, IP addresses
-   *
-   * @param input - Sensitive data to hash
-   * @returns First 16 chars of SHA-256 hash
-   */
-  static hashForLogging(input: string | null | undefined): string {
-    if (!input) return 'unknown';
-
-    return createHash('sha256')
-      .update(input)
-      .digest('hex')
-      .substring(0, 16);
-  }
-
-  /**
-   * Sanitize MongoDB query object - removes operators to prevent injection
-   * Use for: middleware to sanitize request.query and request.body
-   *
-   * @param obj - Query object
-   * @returns Sanitized query without MongoDB operators
-   */
-  static sanitizeMongoQuery(obj: any): any {
-    if (typeof obj !== 'object' || obj === null) {
-      return obj;
-    }
-
-    if (Array.isArray(obj)) {
-      return obj.map(item => this.sanitizeMongoQuery(item));
-    }
-
-    const sanitized: any = {};
-    for (const [key, value] of Object.entries(obj)) {
-      // Block MongoDB operators ($ne, $gt, …) AND prototype-pollution keys
-      // (__proto__, constructor, prototype) — unified with sanitizeJSON.
-      if (this.isDangerousKey(key)) {
-        continue;
-      }
-
-      // Recursively sanitize nested objects
-      sanitized[key] = typeof value === 'object' && value !== null
-        ? this.sanitizeMongoQuery(value)
-        : value;
-    }
-
-    return sanitized;
-  }
-
-  /**
    * Validate notification type against whitelist
    *
    * @param type - Notification type string
@@ -359,20 +295,6 @@ export class SecuritySanitizer {
     const validPriorities = ['low', 'normal', 'high', 'urgent'];
     return validPriorities.includes(priority);
   }
-}
-
-/**
- * Helper function for quick text sanitization
- */
-export function sanitizeNotificationContent(content: string): string {
-  return SecuritySanitizer.sanitizeText(content);
-}
-
-/**
- * Helper function for user input sanitization
- */
-export function sanitizeUserInput(input: string): string {
-  return SecuritySanitizer.sanitizeText(input);
 }
 
 /**

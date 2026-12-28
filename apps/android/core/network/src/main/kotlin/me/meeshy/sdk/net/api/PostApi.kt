@@ -73,6 +73,8 @@ data class CreatePostRequest(
     val discoverabilityPrecision: DiscoverabilityPrecision? = null,
     /** `true` : le post naît commentaires fermés (#16541) ; absent = le défaut du serveur (ouverts). */
     val commentsDisabled: Boolean? = null,
+    /** `true` : l'auteur laisse garder le rendu de son œuvre dans le Kernel d'un autre (#22821) ; absent = refusé. */
+    val allowKeeping: Boolean? = null,
     /** La communauté où la publication est posée (#21456) ; absente hors d'une communauté, la clé ne part pas. */
     val communityId: String? = null,
     /**
@@ -115,6 +117,8 @@ data class CreateStoryRequest(
     val mobileTranscription: MobileTranscriptionPayload? = null,
     /** `true` : la story naît commentaires fermés (#16541) ; absent = ouverts. */
     val commentsDisabled: Boolean? = null,
+    /** `true` : le rendu de la story se garde dans le Kernel d'un autre (#22821) ; absent = refusé. */
+    val allowKeeping: Boolean? = null,
     /** La VILLE d'où part la story (voir [CreatePostRequest.originPosition]) ; absente, la clé ne part pas. */
     val originPosition: PostOriginPosition? = null,
 )
@@ -141,6 +145,8 @@ data class UpdatePostRequest(
     val mediaCaption: Map<String, String>? = null,
     /** Fermer (`true`) ou rouvrir (`false`) les commentaires à l'édition (#16541) ; `null` = clé absente. */
     val commentsDisabled: Boolean? = null,
+    /** Permettre ou refuser la garde du rendu dans le Kernel d'un autre (#22821) ; `null` = clé absente. */
+    val allowKeeping: Boolean? = null,
 )
 
 /** Fermer ou rouvrir les commentaires d'une publication (`PATCH /posts/:postId/comment-settings`, #16541). */
@@ -454,6 +460,8 @@ interface PostApi {
         @Path("id") postId: String,
         @Query("cursor") cursor: String? = null,
         @Query("limit") limit: Int? = null,
+        /** 0 à 3 : les premières réponses jointes à chaque racine (`repliesPreview`) ; une passerelle plus ancienne l'ignore. */
+        @Query("replies") replies: Int? = null,
     ): ApiResponse<List<ApiPostComment>>
 
     @POST("posts/{id}/comments")

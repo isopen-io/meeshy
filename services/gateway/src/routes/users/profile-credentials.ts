@@ -7,6 +7,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { logError, logWarn } from '../../utils/logger';
 import { hashPassword, verifyPassword } from '../../utils/password-hash';
+import { passwordConfirmGuard } from '../../utils/password-confirm-guard';
 import { validatePasswordStrength } from '../../utils/password-strength';
 import {
   PASSWORD_MIN_LENGTH,
@@ -31,6 +32,7 @@ import {
   sendCallerSessionRequired,
   sendDeviceTooRecent,
 } from '../../services/auth/device-seniority-gate';
+import { isReservedAgentUsername } from '@meeshy/shared/utils/official-agent';
 import { deviceTooRecentResponseSchema } from '@meeshy/shared/types/device-seniority';
 import { disconnectSession } from '../../socketio/disconnectSession';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
@@ -56,6 +58,7 @@ const closeNewerSessions = async (
 export async function updateUserPassword(fastify: FastifyInstance) {
   fastify.patch('/users/me/password', {
     onRequest: [fastify.authenticate],
+    preHandler: passwordConfirmGuard(fastify.redis ?? undefined),
     schema: {
       description: 'Change the authenticated user password. Requires current password for verification. New password must meet security requirements. Every OTHER session is revoked and disconnected (#6435) — the calling device (named by the JWT `sid`) stays signed in. #21181: refused (403 DEVICE_TOO_RECENT) before 48 h of device seniority, first password included; between 48 h and 72 h only the sessions opened AFTER the calling one are closed.',
       tags: ['users'],
@@ -91,6 +94,7 @@ export async function updateUserPassword(fastify: FastifyInstance) {
         401: errorResponseSchema,
         403: deviceTooRecentResponseSchema,
         404: errorResponseSchema,
+        429: errorResponseSchema,
         500: errorResponseSchema
       }
     }
@@ -255,6 +259,7 @@ export const updateUsernameBodySchema = {
 export async function updateUsername(fastify: FastifyInstance) {
   fastify.patch('/users/me/username', {
     onRequest: [fastify.authenticate],
+    preHandler: passwordConfirmGuard(fastify.redis ?? undefined),
     schema: {
       description: 'Change the authenticated user username. Requires password confirmation. Username changes are limited to once every 30 days and history is tracked (max 10 entries).',
       tags: ['users'],
@@ -343,7 +348,7 @@ export async function updateUsername(fastify: FastifyInstance) {
         }
       });
 
-      if (existingUser) {
+      if (existingUser || isReservedAgentUsername(body.newUsername)) {
         return sendBadRequest(reply, 'This username is already taken');
       }
 
@@ -446,7 +451,7 @@ export async function updateUsername(fastify: FastifyInstance) {
       // attendre l'expiration du TTL. Cf. refreshUserTypingIdentity.
       fastify.socketIOHandler?.getManager?.()?.refreshUserTypingIdentity(userId!);
 
-      fastify.log.info(`[USERNAME_CHANGE] User ${userId} changed username from "${user.username}" to "${body.newUsername}"`);
+      logger.info('username changed', { userId });
 
       return sendSuccess(reply, {
         username: updatedUser.username,

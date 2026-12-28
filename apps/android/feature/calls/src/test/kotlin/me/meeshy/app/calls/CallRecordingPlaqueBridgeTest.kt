@@ -73,7 +73,8 @@ class CallRecordingPlaqueBridgeTest {
             override suspend fun upload(file: File, mimeType: String) = Result.success("att")
         }
         val encryption = object : CallRecordingEncryptionGate {
-            override suspend fun isEndToEnd(conversationId: String?) = false
+            override suspend fun isEndToEnd(conversationId: String?): Boolean? = false
+            override fun remembersEndToEnd(conversationId: String?): Boolean = false
         }
         CallRecordingController(signals, capturer, uploader, mockk(relaxed = true), { "me" }, encryption)
             .also { it.host = host }

@@ -216,6 +216,9 @@ const SEMANTIQUES = [
   ['stateEphemeral', '--ios-state-ephemeral'],
   ['stateConcealed', '--ios-state-concealed'],
   ['stateFailed', '--ios-state-failed'],
+  // Deux des trois pastilles du Kernel (#26081) ; la troisième est la teinte de l'appareil photo.
+  ['tileCoral', '--ios-tile-coral'],
+  ['tileTeal', '--ios-tile-teal'],
 ];
 /**
  * LE CHROME POSÉ SUR UN MÉDIA (#8879) — une échelle FERMÉE, hors schéma : une

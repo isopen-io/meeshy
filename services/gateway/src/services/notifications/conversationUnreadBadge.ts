@@ -1,4 +1,6 @@
+import { withTimeout } from '../../utils/with-timeout';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { READER_PARTICIPATION_SELECT } from '../readerParticipation';
 
 /**
  * G3 (#7218, Refs #7001) — `aps.badge` compte les CONVERSATIONS non lues
@@ -32,8 +34,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
  * Les conversations muettes sortent AVANT le comptage : elles ne doivent pas
  * gonfler l'agrégat qu'on les a mises en sourdine pour faire taire (même
  * borne que `ConversationReadLedger.total(excludingOpen:excludingMuted:)`),
- * et les écarter d'abord épargne au passage une requête de comptage par
- * conversation muette.
+ * et les écarter d'abord épargne au passage leur comptage.
  *
  * **Écart avec iOS, consigné et non bloquant** : `ConversationReadLedger`
  * (`packages/MeeshySDK/Sources/MeeshySDK/Store/ConversationReadLedger.swift:272-281`)
@@ -41,11 +42,9 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
  * (décision-produit, ouverte) demande l'arbitrage porteur ; ce lot tranche à
  * la lettre de D-L1.
  *
- * COÛT, dit à voix haute : 2 requêtes + une par conversation NON MUETTE du
- * destinataire (`getUnreadCountsForUser` compte conversation par
- * conversation). C'est le prix de la parité avec la liste ; le mutualiser
- * entre les destinataires d'un même éventail est le lot G2 (« un seul calcul
- * du non-lu alimente la liste et le push »), pas celui-ci.
+ * COÛT : quelques lectures par destinataire, quel que soit le nombre de ses
+ * conversations (`measureUnreadCountsAcross` compte par lot, #26453), et au
+ * plus `UNREAD_STATES_IN_FLIGHT` destinataires à la fois.
  *
  * Lève quand le non-lu est indisponible — voir `assertComplete` plus bas :
  * l'appelant omet alors le badge (le push part sans `aps.badge`) plutôt que
@@ -73,7 +72,36 @@ export type ConversationUnreadState = {
   readonly byConversation: ReadonlyMap<string, number>;
 };
 
-export async function computeConversationUnreadState(
+/**
+ * Combien de destinataires se comptent à la fois, pour TOUTE la passerelle. La borne vit ici, dans ce qui coûte : un
+ * push part sans être attendu, donc celle de l'éventail (`NOTIFICATION_FANOUT_CONCURRENCY`) ne retient pas ce calcul,
+ * et un message dans un grand groupe le lançait une fois par membre (#26453). Huit : au-dessus, trois cents
+ * destinataires ne finissent pas plus tôt et leurs voisins attendent plus.
+ */
+export const UNREAD_STATES_IN_FLIGHT = 8;
+
+/** Une lecture qui ne revient plus rend sa place : ce push part sans pastille, les suivants gardent la leur. */
+const TURN_MS = 15_000;
+
+let free = UNREAD_STATES_IN_FLIGHT;
+const waiting: Array<() => void> = [];
+
+async function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  if (free > 0) free -= 1;
+  else await new Promise<void>((resolve) => { waiting.push(resolve); });
+  try {
+    return await withTimeout(run(), TURN_MS, 'conversation unread state');
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else free += 1;
+  }
+}
+
+export const computeConversationUnreadState = (prisma: PrismaClient, userId: string): Promise<ConversationUnreadState> =>
+  inTurn(() => readConversationUnreadState(prisma, userId));
+
+async function readConversationUnreadState(
   prisma: PrismaClient,
   userId: string
 ): Promise<ConversationUnreadState> {
@@ -83,7 +111,7 @@ export async function computeConversationUnreadState(
     // ne sonne pas, son badge ne doit pas l'annoncer non plus.
     prisma.participant.findMany({
       where: { userId, isActive: true, OR: [{ messageRequestAt: null }, { messageRequestAt: { isSet: false } }] },
-      select: { conversationId: true },
+      select: READER_PARTICIPATION_SELECT,
     }),
     prisma.userConversationPreferences.findMany({
       where: { userId, isMuted: true },
@@ -111,7 +139,8 @@ export async function computeConversationUnreadState(
   const { MessageReadStatusService } = await import('../MessageReadStatusService.js');
   const measured = await new MessageReadStatusService(prisma).measureUnreadCountsForUser(
     userId,
-    conversationIds
+    conversationIds,
+    participants
   );
 
   // Ce site DÉFENDAIT déjà la bonne propriété — « une panne ne doit pas se lire

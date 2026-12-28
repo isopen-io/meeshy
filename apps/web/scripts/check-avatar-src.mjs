@@ -64,6 +64,8 @@ const RELAIS = [
   { fichier: 'components/peer-avatar.tsx', balise: '<RingedAvatar' },
   /* `PeerAvatar` DONT LES SIGNAUX ARRIVENT APRÈS LE MÉDIA (#25659) — il ne choisit rien de plus. */
   { fichier: 'components/deferred-peer-avatar.tsx', balise: '<DeferredPeerAvatar' },
+  /* L'AVATAR D'UNE CONVERSATION LISTÉE (#26258) — il n'ajoute que 👀. */
+  { fichier: 'components/conversation-avatar.tsx', balise: '<ConversationAvatar' },
 ];
 /* `AvatarFace` (#25659) : le corps d'`Avatar`, monté sans le module du contour — il sert sa photo comme `Avatar`. */
 const BALISES = ['<Avatar', '<AvatarFace', ...RELAIS.map((relais) => relais.balise)];

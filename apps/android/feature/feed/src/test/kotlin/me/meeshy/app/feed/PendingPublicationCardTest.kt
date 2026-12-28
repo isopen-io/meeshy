@@ -61,7 +61,7 @@ class PendingPublicationCardTest {
                 Box(Modifier.width(360.dp)) {
                     PostCard(
                         post = card.post,
-                        onLike = {}, onBookmark = {}, onFlagTap = {}, onClick = {},
+                        onLike = {}, onBookmark = {}, onClick = {},
                         onOpenPost = {}, onImageTap = {}, isOwn = true,
                         pendingSend = PendingSendActions(
                             canRetry = card.canRetry,

@@ -10,6 +10,8 @@ import {
   type JournalDeSonde,
   type ModeleDatamodel,
 } from '../../../services/schema-drift.service';
+import type { PeriodMarkStore } from '../../../utils/run-once-per-period';
+import { memoryMarks } from '../../helpers/memory-marks';
 
 /**
  * Témoins de la SONDE DE DÉRIVE DE TYPAGE (#4243).
@@ -259,18 +261,56 @@ describe('la garde qui rougit', () => {
 });
 
 describe('le démarrage de la sonde', () => {
-  // Mutation : retirer l'appel `passe()` avant `setInterval`.
-  it('passe une première fois AU DÉMARRAGE — une sonde qui attend 12 h ne garde rien au boot', async () => {
+  const MINUTE = 60_000;
+  const HEURE = 60 * MINUTE;
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const demarrer = (cache: PeriodMarkStore, executeur: ExecuteurMongo, journal = journalMuet()) =>
+    demarrerSondeDeTypage(executeur, { modeles: datamodelDeTest, journal, cache });
+
+  it('laisse passer le pic de reconnexion, puis relève la base (#26468)', async () => {
     const executeur = executeurAvec({});
-    const sonde = demarrerSondeDeTypage(executeur, {
-      modeles: datamodelDeTest,
-      journal: journalMuet(),
-      periodeMs: 60_000,
-    });
-    await Promise.resolve();
-    await Promise.resolve();
+    const sonde = demarrer(memoryMarks(), executeur);
+
+    await jest.advanceTimersByTimeAsync(4 * MINUTE);
+    expect(executeur.commandes).toHaveLength(0);
+    await jest.advanceTimersByTimeAsync(MINUTE);
     sonde.arreter();
+
     expect(executeur.commandes.length).toBeGreaterThan(0);
+  });
+
+  it('dix redémarrages dans la journée ne relisent pas dix fois la base (#26468)', async () => {
+    const cache = memoryMarks();
+    const executeur = executeurAvec({});
+    const redemarrer = async () => {
+      const sonde = demarrer(cache, executeur);
+      await jest.advanceTimersByTimeAsync(10 * MINUTE);
+      sonde.arreter();
+    };
+    await redemarrer();
+    const unePasse = executeur.commandes.length;
+
+    for (let i = 0; i < 9; i += 1) await redemarrer();
+
+    expect(unePasse).toBeGreaterThan(0);
+    expect(executeur.commandes).toHaveLength(unePasse);
+  });
+
+  it('repasse toutes les 12 h — la prochaine écriture hors Prisma ne doit pas dormir six mois', async () => {
+    const executeur = executeurAvec({});
+    const sonde = demarrer(memoryMarks(), executeur);
+    await jest.advanceTimersByTimeAsync(5 * MINUTE);
+    const unePasse = executeur.commandes.length;
+
+    await jest.advanceTimersByTimeAsync(11 * HEURE);
+    expect(executeur.commandes).toHaveLength(unePasse);
+    await jest.advanceTimersByTimeAsync(HEURE + 5 * MINUTE);
+    sonde.arreter();
+
+    expect(executeur.commandes).toHaveLength(2 * unePasse);
   });
 
   // Mutation : remplacer le corps du `.catch` de la passe par un no-op.
@@ -279,12 +319,8 @@ describe('le démarrage de la sonde', () => {
     const executeurCasse: ExecuteurMongo = {
       $runCommandRaw: () => Promise.reject(new Error('base injoignable')),
     };
-    const sonde = demarrerSondeDeTypage(executeurCasse, {
-      modeles: datamodelDeTest,
-      journal,
-      periodeMs: 60_000,
-    });
-    for (let tour = 0; tour < 8; tour++) await Promise.resolve();
+    const sonde = demarrer(memoryMarks(), executeurCasse, journal);
+    await jest.advanceTimersByTimeAsync(5 * MINUTE);
     sonde.arreter();
     // Une collection illisible est absorbée par collection ; ce qui doit rougir
     // ici est le balayage INCOMPLET, jamais un rapport silencieusement vert.
@@ -292,25 +328,66 @@ describe('le démarrage de la sonde', () => {
     expect(journal.infos).toHaveLength(0);
   });
 
-  // Mutation : ne pas relancer (remplacer `setInterval` par `setTimeout` sans répétition).
-  it('repasse à intervalle régulier — la prochaine écriture hors Prisma ne doit pas dormir six mois', async () => {
-    jest.useFakeTimers();
-    try {
-      const executeur = executeurAvec({});
-      const sonde = demarrerSondeDeTypage(executeur, {
-        modeles: datamodelDeTest,
-        journal: journalMuet(),
-        periodeMs: 1_000,
-      });
-      await Promise.resolve();
-      const apresDemarrage = executeur.commandes.length;
-      jest.advanceTimersByTime(3_000);
-      await Promise.resolve();
-      await Promise.resolve();
-      sonde.arreter();
-      expect(executeur.commandes.length).toBeGreaterThan(apresDemarrage);
-    } finally {
-      jest.useRealTimers();
-    }
+  const lues = (executeur: { commandes: Record<string, unknown>[] }) => executeur.commandes.map((commande) => String(commande.aggregate));
+
+  it('une base injoignable n’est pas une vérification faite : elle se refait au regard suivant, pas douze heures après (#26558)', async () => {
+    const reponses: Parameters<typeof executeurAvec>[0] = { User: { echec: 'base injoignable' }, mutation_logs: { echec: 'base injoignable' } };
+    const executeur = executeurAvec(reponses);
+    const sonde = demarrer(memoryMarks(), executeur);
+    await jest.advanceTimersByTimeAsync(5 * MINUTE);
+
+    delete reponses.User;
+    delete reponses.mutation_logs;
+    executeur.commandes.length = 0;
+    await jest.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(lues(executeur)).toEqual(expect.arrayContaining(['User', 'mutation_logs']));
+
+    executeur.commandes.length = 0;
+    await jest.advanceTimersByTimeAsync(11 * HEURE);
+    sonde.arreter();
+    expect(executeur.commandes).toHaveLength(0);
+  });
+
+  it('seules les collections non lues sont reprises, et la période suivante les relit toutes (#26558)', async () => {
+    const reponses: Parameters<typeof executeurAvec>[0] = { User: { echec: 'connexion perdue' } };
+    const executeur = executeurAvec(reponses);
+    const sonde = demarrer(memoryMarks(), executeur);
+    await jest.advanceTimersByTimeAsync(5 * MINUTE);
+
+    delete reponses.User;
+    executeur.commandes.length = 0;
+    await jest.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(lues(executeur)).toEqual(['User']);
+
+    executeur.commandes.length = 0;
+    await jest.advanceTimersByTimeAsync(12 * HEURE + 5 * MINUTE);
+    sonde.arreter();
+    expect(new Set(lues(executeur))).toEqual(new Set(['User', 'mutation_logs']));
+  });
+
+  it('une collection qui échoue toujours n’empêche pas de relever les autres à la période suivante (#26558)', async () => {
+    const executeur = executeurAvec({ User: { echec: 'document illisible' } });
+    const sonde = demarrer(memoryMarks(), executeur);
+    await jest.advanceTimersByTimeAsync(5 * MINUTE);
+
+    executeur.commandes.length = 0;
+    await jest.advanceTimersByTimeAsync(11 * HEURE);
+    expect(new Set(lues(executeur))).toEqual(new Set(['User']));
+
+    await jest.advanceTimersByTimeAsync(HEURE + 5 * MINUTE);
+    sonde.arreter();
+    expect(lues(executeur).filter((collection) => collection === 'mutation_logs')).toHaveLength(1);
+  });
+
+  it('une collection trop longue à lire ne se relit pas toutes les cinq minutes (#26558)', async () => {
+    const delai = 'Raw query failed. Code: `unknown`. Message: `Kind: Command failed: Error code 50 (MaxTimeMSExpired): operation exceeded time limit, labels: {}, source: None`';
+    const executeur = executeurAvec({ User: { echec: delai } });
+    const sonde = demarrer(memoryMarks(), executeur);
+    await jest.advanceTimersByTimeAsync(5 * MINUTE);
+
+    executeur.commandes.length = 0;
+    await jest.advanceTimersByTimeAsync(11 * HEURE);
+    sonde.arreter();
+    expect(executeur.commandes).toHaveLength(0);
   });
 });

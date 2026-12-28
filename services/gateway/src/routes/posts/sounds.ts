@@ -6,15 +6,16 @@ import { z } from 'zod';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { createSoundRouteRateLimitConfig } from '../../middleware/rate-limiter';
 import { authorSelect, NOT_DELETED } from '../../services/posts/postIncludes';
+import { separatedIdsOf, snapshotAuthorNotSeparated } from '../../services/posts/separatedCompanions';
+import { readerSeparatedFrom } from '../../services/posts/separatedReader';
 import { loadSoundStats, EMPTY_SOUND_STATS, type SoundStats } from '../../services/posts/soundStats';
 import { NOT_MUTED_WHERE, NOT_DELETED_SOUND_WHERE } from '../../services/posts/soundFormats';
 import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendError } from '../../utils/response';
 import { depreciee } from '../../utils/deprecation';
-import { rankedListingPage } from '../../services/social/listingContext';
+import { sendListingPage } from './listing-response';
 import { isPrivilegedPlatformRole } from '@meeshy/shared/utils/platform-privilege';
 import { moderationReasonOf, recordContentRemoval } from '../../services/moderation/contentRemoval';
 import { noticeAdminRemoval } from '../../services/moderation/adminRemovalNotices';
-import { sendSurfaceSuccess } from '../identity-ref-surfaces';
 
 /**
  * Forme d'identifiant `Sound`/`Post` (ObjectId Mongo) — exportée pour
@@ -123,16 +124,21 @@ export type SoundPostsFeedResult = {
  * de la route ci-dessous) : un son est public, les posts qui l'utilisent ne
  * le sont pas forcément — filtre `PUBLIC` appliqué aux DEUX adresses par
  * construction, puisqu'il n'y a plus qu'UNE fonction qui le pose.
+ *
+ * Et le BLOCAGE, dans les deux sens, comme `hashtag` et `nearby` : ni la
+ * publication d'une personne séparée du lecteur, ni celle qui la cite.
  */
 export async function chargerPostsParSon(
   prisma: PrismaClient,
   soundId: string,
+  viewerUserId: string,
   params: { cursor?: string; limit: number },
 ): Promise<SoundPostsFeedResult> {
   const { cursor, limit } = params;
   if (await sonRetireDeLaBibliotheque(prisma, soundId)) {
     return { data: [], pagination: { limit, hasMore: false, nextCursor: null } };
   }
+  const separatedIds = separatedIdsOf(await readerSeparatedFrom(prisma, viewerUserId, undefined));
 
   // `SoundUsage.postId` est une chaîne nue, sans relation Prisma vers `Post` :
   // la jointure est impossible, d'où ces deux temps.
@@ -189,6 +195,9 @@ export async function chargerPostsParSon(
         id: { in: aChercher },
         visibility: 'PUBLIC',
         deletedAt: NOT_DELETED,
+        ...(separatedIds.length > 0
+          ? { authorId: { notIn: separatedIds }, AND: [snapshotAuthorNotSeparated(separatedIds)] }
+          : {}),
         // Une story expirée n'est plus publique : la laisser ici la ferait
         // survivre à son expiration par cette porte.
         OR: [{ expiresAt: { isSet: false } }, { expiresAt: null }, { expiresAt: { gt: now } }],
@@ -491,8 +500,7 @@ export function registerSoundRoutes(fastify: FastifyInstance, prisma: PrismaClie
     if (!parsed.success) return sendBadRequest(reply, 'Invalid query parameters', { code: 'VALIDATION_ERROR' });
     const { cursor, limit } = parsed.data;
 
-    const resultat = await chargerPostsParSon(prisma, request.params.id, { cursor, limit });
-    const page = rankedListingPage(resultat, 'sound');
-    return await sendSurfaceSuccess(fastify, request, reply, 'feed', page.data, { pagination: page.pagination, meta: page.meta });
+    const resultat = await chargerPostsParSon(prisma, request.params.id, ctx.registeredUser.id, { cursor, limit });
+    return await sendListingPage({ fastify, request, reply, scope: 'sound', items: resultat.data, pagination: resultat.pagination });
   });
 }

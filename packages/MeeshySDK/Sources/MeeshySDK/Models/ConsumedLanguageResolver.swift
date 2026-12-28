@@ -49,7 +49,7 @@ public enum ConsumedLanguageResolver {
             return manual
         }
 
-        for candidate in preferredLanguages.compactMap(MeeshyUser.normalizeLanguageCode) {
+        for candidate in PrismRank.admissible(preferredLanguages, from: originalLanguage).compactMap(MeeshyUser.normalizeLanguageCode) {
             // Le contenu est déjà dans cette langue : c'est l'original qui
             // s'affiche, aucune traduction n'entre en jeu.
             if candidate == original { return original }

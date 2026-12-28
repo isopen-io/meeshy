@@ -9,6 +9,7 @@
  */
 
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
+import { differsOrUnset } from '../../../utils/prisma-unset';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import {
   deviceCountryMiddleware,
@@ -43,13 +44,16 @@ function makeReply(): FastifyReply {
   return {} as FastifyReply;
 }
 
+/** Le vrai filtre : une valeur déjà en base n'écrit rien, un champ nul ou absent s'écrit. */
+const ecritSiDifferent = (id: string, value: string) => ({ id, ...differsOrUnset('deviceCountry', value) });
+
 type UpdateArgs = { where: { id: string }; data: { deviceCountry: string } };
 
 function makePrismaMock() {
   const update = jest.fn(async (_args: UpdateArgs) => ({} as unknown));
   return {
     update,
-    prisma: { user: { update } } as unknown as Parameters<typeof deviceCountryMiddleware>[2],
+    prisma: { user: { updateMany: update } } as unknown as Parameters<typeof deviceCountryMiddleware>[2],
   };
 }
 
@@ -93,7 +97,7 @@ describe('deviceCountryMiddleware', () => {
 
     expect(update).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledWith({
-      where: { id: 'u1' },
+      where: ecritSiDifferent('u1', 'FR'),
       data: { deviceCountry: 'FR' },
     });
   });
@@ -147,7 +151,7 @@ describe('deviceCountryMiddleware', () => {
 
     expect(update).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledWith({
-      where: { id: 'u1' },
+      where: ecritSiDifferent('u1', 'CN'),
       data: { deviceCountry: 'CN' },
     });
   });
@@ -168,11 +172,33 @@ describe('deviceCountryMiddleware', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it('écrit une seule fois pour une rafale de dix requêtes du même compte', async () => {
+    const { prisma, update } = makePrismaMock();
+
+    await Promise.all(
+      Array.from({ length: 10 }, () =>
+        deviceCountryMiddleware(makeRequest({ 'x-meeshy-country': 'FR' }, { userId: 'u1' }), makeReply(), prisma)
+      )
+    );
+
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it('réessaie à la requête suivante quand l’écriture a échoué', async () => {
+    const { prisma, update } = makePrismaMock();
+    update.mockRejectedValueOnce(new Error('connection reset'));
+
+    await deviceCountryMiddleware(makeRequest({ 'x-meeshy-country': 'FR' }, { userId: 'u1' }), makeReply(), prisma);
+    await deviceCountryMiddleware(makeRequest({ 'x-meeshy-country': 'FR' }, { userId: 'u1' }), makeReply(), prisma);
+
+    expect(update).toHaveBeenCalledTimes(2);
+  });
+
   it('swallows DB write failures (best-effort persistence)', async () => {
     const update = jest.fn(async (_args: UpdateArgs) => {
       throw new Error('connection reset');
     });
-    const prisma = { user: { update } } as unknown as Parameters<
+    const prisma = { user: { updateMany: update } } as unknown as Parameters<
       typeof deviceCountryMiddleware
     >[2];
 
@@ -200,7 +226,7 @@ describe('deviceCountryMiddleware', () => {
     );
 
     expect(update).toHaveBeenCalledWith({
-      where: { id: 'u2' },
+      where: ecritSiDifferent('u2', 'IT'),
       data: { deviceCountry: 'IT' },
     });
   });
@@ -320,7 +346,7 @@ describe('deviceCountryMiddleware', () => {
 
       expect(update).toHaveBeenCalledTimes(1);
       expect(update).toHaveBeenCalledWith({
-        where: { id: 'u4' },
+        where: ecritSiDifferent('u4', 'DE'),
         data: { deviceCountry: 'DE' },
       });
     });

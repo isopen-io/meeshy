@@ -3,15 +3,21 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
-import { sendSuccess, sendInternalError, sendNotFound, sendForbidden, sendBadRequest, sendError } from '../../utils/response';
+import { sendSuccess, sendInternalError, sendNotFound, sendForbidden, sendBadRequest, sendError, sendUnauthorized } from '../../utils/response';
+import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
 import { invalidateParticipantLookup } from '../../utils/participant-lookup-cache';
 import { unsetOrNull } from '../../utils/prisma-unset';
+import { MemberRole, isMemberCreator, memberRoleCasings } from '@meeshy/shared/types/role-types';
 import { SERVER_EVENTS, type ConversationRestoredEventData } from '@meeshy/shared/types/socketio-events';
 import { broadcastToUser } from '../../utils/socket-broadcast';
 import { announceConversationLanguageChange } from '../../services/message-translation/conversationLanguageChanges';
 import { planSalonReturn } from '../../services/conversations/communityMembershipSync';
 import { checkSalonEntry, SALON_ENTRY_UNVERIFIABLE } from '../../services/conversations/salonEntryConfirmation';
+import { PARTICIPATION_VIVANTE } from './utils/access-control';
 import { rejoinRestoredMembership } from './utils/rejoin-restored-membership';
+import { emptyDirectVisibility } from './utils/list-viewer-scope';
+import { noteConversationRestored } from '../../services/conversations/conversationReturned';
+import { loadOwnClocks } from '../../services/conversations/ownClock';
 import { returningMemberRefusalFor } from '../../services/conversations/newMemberAdmission';
 import { cutClearTalkieOnEndToEndReturn, pairsSealedBeforeReturn } from '../../services/conversations/endToEndReturnTalkieCut';
 
@@ -23,6 +29,23 @@ function refuseNonMemberReturn(reply: FastifyReply): void {
 
 function refuseBannedRestore(reply: FastifyReply): void {
   return sendForbidden(reply, 'You are banned from this conversation', { code: 'BANNED' });
+}
+
+/**
+ * Le rang que la restauration réécrit : aucun, sauf celui d'un créateur dont le fil a
+ * trouvé un autre créateur pendant son absence. `delete-for-me` cède désormais le rang
+ * avec la promotion ; les lignes d'avant le portent encore, et se rattrapent ici.
+ */
+async function rankOnReturn(
+  prisma: PrismaClient,
+  { id, role, conversationId }: { readonly id: string; readonly role: string | null; readonly conversationId: string },
+): Promise<MemberRole | undefined> {
+  if (!isMemberCreator(role ?? MemberRole.MEMBER)) return undefined;
+  const successor = await prisma.participant.findFirst({
+    where: { conversationId, ...PARTICIPATION_VIVANTE, id: { not: id }, role: { in: memberRoleCasings([MemberRole.CREATOR]) } },
+    select: { id: true },
+  });
+  return successor ? MemberRole.MEMBER : undefined;
 }
 
 /**
@@ -53,11 +76,14 @@ export async function restoreConversationForMe(
       const { conversationId } = request.params;
       const authRequest = request as UnifiedAuthRequest;
       const userId = authRequest.authContext.userId;
+      // Sans identifiant, Prisma oublierait le filtre et rendrait la participation de quelqu'un d'autre.
+      if (!userId) return sendUnauthorized(reply, 'Authentication required', { code: AUTH_ERROR_CODES.UNAUTHORIZED });
 
       const participant = await prisma.participant.findFirst({
         where: { conversationId, userId },
         select: {
           id: true,
+          role: true,
           deletedForMe: true,
           bannedAt: true,
           language: true,
@@ -111,10 +137,11 @@ export async function restoreConversationForMe(
       // disparue. La route relit la ligne pour rendre la vraie cause.
       // #23572 — la paire se juge sur l'état d'AVANT l'écriture.
       const sealedBefore = await pairsSealedBeforeReturn(prisma, { conversationId, conversation: participant.conversation, returningUserId: userId });
+      const rank = await rankOnReturn(prisma, { id: participant.id, role: participant.role, conversationId });
       try {
         await prisma.participant.update({
           where: { id: participant.id, ...unsetOrNull('bannedAt') },
-          data: { deletedForMe: null, isActive: true },
+          data: { deletedForMe: null, isActive: true, role: rank },
         });
       } catch (error) {
         if ((error as { code?: unknown } | null)?.code === 'P2025') {
@@ -140,6 +167,8 @@ export async function restoreConversationForMe(
         return sendError(reply, SALON_ENTRY_UNVERIFIABLE.status, SALON_ENTRY_UNVERIFIABLE.message, { code: SALON_ENTRY_UNVERIFIABLE.code });
       }
       invalidateParticipantLookup(participant.id, conversationId);
+      const ownIds = [...(await loadOwnClocks(prisma, userId)).keys()];
+      await noteConversationRestored(prisma, { userId, conversationId, visible: { OR: emptyDirectVisibility(userId, ownIds) } });
       announceConversationLanguageChange({ kind: 'arrival', conversationId, language: participant.language, readerUserId: userId });
 
       // #4344 — jumeau de l'émission `CONVERSATION_DELETED` que

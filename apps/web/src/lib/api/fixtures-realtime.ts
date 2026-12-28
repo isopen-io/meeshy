@@ -585,7 +585,16 @@ export function recordSurgedFromEntry(entry: ScheduledFixtureEvent): void {
  */
 export const FIXTURES_CONNECTED_AT_GLOBAL = '__meeshyFixturesConnectedAt';
 
+/**
+ * LE FIL, TENU PAR UN GATE (#26258) — `fire` joue l'événement qu'un AUTRE
+ * membre émettrait, `sent` est ce que CETTE page a dit : l'aperçu tenu et la
+ * bannière tirée n'ont pas d'autre effet mesurable dans un navigateur. Aucun
+ * build `gateway` ne porte ce bouchon.
+ */
+export const FIXTURES_SOCKET_GLOBAL = '__meeshyFixtureSocket';
+
 export const createFixturesSocketClient: SocketFactory = () => {
+  const sent: { readonly event: string; readonly payload: unknown }[] = [];
   const handlers = new Map<string, Set<SocketHandler>>();
   let connected = false;
   const timeouts: ReturnType<typeof setTimeout>[] = [];
@@ -594,6 +603,8 @@ export const createFixturesSocketClient: SocketFactory = () => {
   const fire = (event: string, payload: unknown): void => {
     for (const handler of handlers.get(event) ?? []) handler(payload);
   };
+
+  Reflect.set(globalThis, FIXTURES_SOCKET_GLOBAL, { fire, sent });
 
   let callPeer: Promise<FixtureCallPeer> | null = null;
   /* Le pair qui décroche (#8063) : chargé à la demande, seulement quand un
@@ -662,6 +673,7 @@ export const createFixturesSocketClient: SocketFactory = () => {
       handlers.get(event)?.delete(handler as SocketHandler);
     },
     emit: (event, payload) => {
+      sent.push({ event, payload });
       /* Voir le doc-comment du fichier — aucun correspondant réel, sauf le
          pair d'appel qu'un gate arme (#8063). */
       void peer()?.then((armed) => armed.emitted(event, payload));

@@ -21,7 +21,7 @@ export type PollComposer = {
   readonly sheet: ReactNode;
 };
 
-export function usePollComposer(params: { readonly onOpen: () => void }): PollComposer {
+export function usePollComposer(params: { readonly onOpen: () => void; readonly onSent?: () => void }): PollComposer {
   const conversationId = useStore(pollComposeSourceStore, (state) => state.conversationId);
   const language = currentInterfaceLanguage();
   const ready = isPollCatalogLoaded(language);
@@ -50,7 +50,7 @@ export function usePollComposer(params: { readonly onOpen: () => void }): PollCo
     },
     sheet: open ? (
       <Suspense fallback={null}>
-        <LazyPollComposeSheet conversationId={conversationId} language={language} onClose={close} />
+        <LazyPollComposeSheet conversationId={conversationId} language={language} onClose={close} onSent={params.onSent} />
       </Suspense>
     ) : null,
   };

@@ -7,6 +7,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 
 jest.mock('../../../../utils/logger-enhanced', () => ({
@@ -69,7 +70,7 @@ async function appli(comptes: MongoDocument[] = comptesDuMonde()) {
   });
   const monde = comptes.map((c) => (c.id === MOI ? { ...c, blockedUserIds: [BLOQUE] } : c));
   const prisma = {
-    user: { findMany: findManyIn(monde).findMany, findUnique: findUniqueIn(monde) },
+    user: withBlockRawRead({ findMany: findManyIn(monde).findMany, findUnique: findUniqueIn(monde) }),
     userRelation: store.prisma.userRelation,
     friendRequest: store.prisma.friendRequest,
     pairInteractionDay: { findMany: async () => [] },
@@ -142,7 +143,7 @@ describe('#19401 — GET /relations?expand=identity', () => {
     });
 
     for (const etat of [{ deactivatedAt: NOW }, { isActive: false }, { deletedAt: NOW }]) {
-      const servis = await withRelationIdentities({ user: { findMany: findManyIn(parti(etat)).findMany } } as never, [lienVers(AMI)]);
+      const servis = await withRelationIdentities({ user: withBlockRawRead({ findMany: findManyIn(parti(etat)).findMany }) } as never, [lienVers(AMI)]);
       expect(servis).toEqual([lienVers(AMI)]);
     }
   });

@@ -115,13 +115,6 @@ export const ALLOWED = new Map([
       + "crochet de sélection du témoin (`composer-band.test.tsx`) ; le fondu vit dans l'animation WAAPI du "
       + "nœud détaché, la plaque de verre dans `thread-composer.css` : aucune règle propre attendue",
   ],
-  [
-    'send-toast',
-    "marqueur de l'écran de partage unique (`send-toast-host.tsx`) — le toast " +
-      'est entièrement présenté par ses utilitaires Tailwind et son style ' +
-      'inline (couleurs) ; le crochet de sélection est `data-send-toast`, ' +
-      'jamais cette classe (#10948)',
-  ],
 ]);
 
 /**

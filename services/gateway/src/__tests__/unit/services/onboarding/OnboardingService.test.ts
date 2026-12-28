@@ -6,6 +6,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import {
   OnboardingService,
@@ -87,11 +88,11 @@ function makePrisma(world: World = {}) {
   const friendRequests = world.friendRequests ?? [];
   const users = [...(viewer ? [viewer] : []), ...candidates];
   return {
-    user: {
+    user: withBlockRawRead({
       findUnique: jest.fn<any>(async (args: any) => users.find((u) => u.id === args.where.id) ?? null),
       findMany: jest.fn<any>(async (args: any) => users.filter((u) => args.where.id?.in.includes(u.id))),
       update: jest.fn<any>(async (args: any) => ({ ...viewer, ...args.data })),
-    },
+    }),
     conversation: {
       findUnique: jest.fn<any>(async () => (world.globalConversation === false ? null : { id: GLOBAL_ID })),
     },

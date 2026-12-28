@@ -104,6 +104,7 @@ final class ReelsViewModel: ObservableObject {
     /// de la porte qui l'a ouvert (tap du fil ou du profil, notification,
     /// lien) ; les suivants, atteints par balayage, sont un listing `reels`.
     private let openSources: DetailOpenSourceProviding
+    private let audience: any AudienceEventsRecording
     private var entryConsumed = false
     /// #22630 — les j'aime et favoris encore en file hors ligne, reposés sur
     /// la relecture du réel d'entrée : elle ne défait pas un geste pas encore parti.
@@ -119,10 +120,12 @@ final class ReelsViewModel: ObservableObject {
         cache: ReelFeedCacheReading = CacheCoordinatorReelFeedCache(),
         postDeletedEvents: AnyPublisher<String, Never> = SocialSocketManager.shared.postDeleted.eraseToAnyPublisher(),
         openSources: DetailOpenSourceProviding = DetailOpenSources.shared,
+        audience: any AudienceEventsRecording = AudienceEventsQueue.shared,
         pendingEngagement: @escaping @MainActor () async -> FeedPendingEngagement = FeedPendingEngagement.live
     ) {
         self.service = service
         self.openSources = openSources
+        self.audience = audience
         self.cache = cache
         self.pendingEngagement = pendingEngagement
         subscribeToLikeEvents()
@@ -337,7 +340,7 @@ final class ReelsViewModel: ObservableObject {
     }
 
     private var readerLanguages: [String] {
-        ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+        ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)
     }
 
     /// Attend la relecture du réel d'entrée — pour les témoins.
@@ -415,7 +418,7 @@ final class ReelsViewModel: ObservableObject {
     /// bumps the reel's comment counter immediately (the rail reads `commentCount`).
     func didSendComment(postId: String) {
         commentDelta[postId, default: 0] += 1
-        EngagementTracker.shared.recordAction(.commented, surface: .reels)
+        noteAction(.commented)
     }
 
     // MARK: - Interactions (optimistic)
@@ -441,7 +444,7 @@ final class ReelsViewModel: ObservableObject {
             toggleLike(post)
             return
         }
-        EngagementTracker.shared.recordAction(.reacted, surface: .reels)
+        noteAction(.reacted)
         Task {
             try? await withTaskTimeout(seconds: TaskTimeoutDefaults.socialReaction) {
                 _ = try await SocialSocketManager.shared.addPostReaction(
@@ -456,7 +459,7 @@ final class ReelsViewModel: ObservableObject {
         heartInFlight.insert(id)
         let wasLiked = likedIds.contains(id)
         applyLike(id: id, liked: !wasLiked)
-        if !wasLiked { EngagementTracker.shared.recordAction(.reacted, surface: .reels) }
+        if !wasLiked { noteAction(.reacted) }
         Task {
             do {
                 // Socket PRIMAIRE (réaction ❤️) — NORMALISE le reels sur le feed et le
@@ -518,7 +521,7 @@ final class ReelsViewModel: ObservableObject {
         } else {
             bookmarkedIds.insert(id)
             bookmarkDelta[id] = (bookmarkDelta[id] ?? 0) + 1
-            EngagementTracker.shared.recordAction(.bookmarked, surface: .reels)
+            noteAction(.bookmarked)
         }
         Task { [weak self] in
             guard let self else { return }
@@ -546,7 +549,7 @@ final class ReelsViewModel: ObservableObject {
         repostInFlight.insert(id)
         repostedIds.insert(id)
         repostDelta[id, default: 0] += 1
-        EngagementTracker.shared.recordAction(.shared, surface: .reels)
+        noteAction(.shared)
         Task {
             defer { repostInFlight.remove(id) }
             do {
@@ -577,7 +580,7 @@ final class ReelsViewModel: ObservableObject {
     /// The `generateLink: true` path upserts one link per (post, sharer): the
     /// counter rises at most once per sharer, exactly like the feed.
     func shareLink(for post: FeedPost) async -> String? {
-        EngagementTracker.shared.recordAction(.shared, surface: .reels)
+        noteAction(.shared)
         do {
             let result = try await service.share(postId: post.id, platform: "system", generateLink: true)
             return result.shortUrl
@@ -697,17 +700,16 @@ final class ReelsViewModel: ObservableObject {
         }
     }
 
+    /// Une micro-action sur le réel à l'écran, notée dans sa session d'engagement.
+    private func noteAction(_ type: EngagementAction.ActionType) {
+        EngagementTracker.shared.recordAction(type, surface: .reels)
+    }
+
     func recordView(_ id: String) {
         // Le lecteur de réels EST un écran détail (#10483) : chaque réel qui
         // s'installe à l'écran compte une vue (et une impression ci-dessous),
         // ici seulement — le tap qui présente le lecteur n'envoie que `open`.
-        let entry = readerEntry(for: id)
-        Task { [service] in
-            _ = try? await service.recordSocialEvents(
-                [.view(postId: id, durationMs: nil, surface: .reels, entry: entry)],
-                credential: .account
-            )
-        }
+        audience.record([.view(postId: id, durationMs: nil, surface: .reels, entry: readerEntry(for: id))])
         // Impression (portée) — le réel est apparu à l'écran. Comptée à CHAQUE
         // apparition : revenir sur un réel déjà vu est une nouvelle impression.
         // La déduplication de session qui vivait ici plafonnait le compteur à 1

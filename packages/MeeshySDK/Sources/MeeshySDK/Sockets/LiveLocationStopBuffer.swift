@@ -2,14 +2,8 @@ import Foundation
 
 /// L'arrêt d'un partage de position en direct que la socket n'a pas pu porter (#23950).
 ///
-/// Jumelle de `PendingTranslationRequest`, et elle n'en est PAS une copie : les deux
-/// familles retiennent pour des raisons opposées, et la différence décide de tout le
-/// reste de ce fichier.
-///
-/// | | ce qu'on retient | pourquoi |
-/// |---|---|---|
-/// | traduction | TOUJOURS, connecté compris | le résultat arrive par une diffusion SANS accusé ; une coupure dans la fenêtre Whisper/NLLB le perd |
-/// | arrêt | seulement HORS LIGNE | un arrêt parti sur une socket connectée a été APPLIQUÉ ; le rejouer éteindrait un partage ultérieur |
+/// Il ne se retient que HORS LIGNE : un arrêt parti sur une socket connectée a été
+/// APPLIQUÉ, et le rejouer éteindrait un partage ultérieur.
 struct PendingLiveLocationStop: Equatable, Sendable {
     let conversationId: String
     let queuedAt: Date

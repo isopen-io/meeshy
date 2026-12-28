@@ -1,18 +1,14 @@
 package me.meeshy.app.stories
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -32,7 +27,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -47,12 +41,9 @@ import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 
-/** Which scrubbable bar a rail longpress opens. */
-enum class StoryScrubKind { Reactions, Languages }
-
 /** Raw scrub gesture stream from a rail button, in ROOT coordinates. */
 sealed interface StoryScrubEvent {
-    data class Started(val kind: StoryScrubKind, val rootPosition: Offset) : StoryScrubEvent
+    data class Started(val rootPosition: Offset) : StoryScrubEvent
     data class Moved(val rootPosition: Offset) : StoryScrubEvent
     data object Ended : StoryScrubEvent
     data object Cancelled : StoryScrubEvent
@@ -107,10 +98,10 @@ private val RailSpacingTight = MeeshySpacing.xsPlus
 
 /**
  * Right-side action rail of the story viewer — Android mirror of the iOS `StoryActionSidebarView` : Son, Réagir,
- * Répondre, Marque-page, Envoyer, Republier ou Vues, Composer, Imager, Enregistrer, Commentaires, Traductions, dans l'ordre d'iOS.
- * Composer porte l'icône du post ; la baguette est Imager (#16334). Réagir et
- * Traductions carry two gesture layers: a plain tap and a longpress-then-drag that streams [StoryScrubEvent]s to the
- * screen, which owns the bars, the hit-testing and the flight animation. Le rail prend la densité qui tient : espacement
+ * Répondre, Marque-page, Envoyer, Republier ou Vues, Composer, Imager, Enregistrer, Commentaires, dans l'ordre d'iOS.
+ * Composer porte l'icône du post ; la baguette est Imager (#16334). Réagir
+ * carries two gesture layers: a plain tap and a longpress-then-drag that streams [StoryScrubEvent]s to the
+ * screen, which owns the bar, the hit-testing and the flight animation. Le rail prend la densité qui tient : espacement
  * normal, puis resserré, puis défilement vertical ; le plan qu'on lui remet est figé par l'hôte à l'entrée de la slide.
  */
 @Composable
@@ -118,14 +109,11 @@ fun StoryActionRail(
     plan: StoryRailPlan,
     reactionCount: Int,
     hasReacted: Boolean,
-    languageBadgeCode: String?,
     heartBouncePulse: Int,
     onTapHeart: () -> Unit,
-    onTapLanguage: () -> Unit,
     onTapReply: () -> Unit,
     onScrubEvent: (StoryScrubEvent) -> Unit,
     onHeartBounds: (Rect) -> Unit,
-    onLanguageBounds: (Rect) -> Unit,
     modifier: Modifier = Modifier,
     counts: StoryRailCounts = StoryRailCounts(),
     taps: StoryRailTaps = StoryRailTaps(),
@@ -156,9 +144,6 @@ fun StoryActionRail(
                 outline = emphasis.outline(StoryRailEmphasisAction.COMMENTS),
                 onTap = taps.onComments,
             )
-        }
-        if (plan.showsLanguage) {
-            StoryRailLanguageButton(languageBadgeCode, emphasis, onTapLanguage, onScrubEvent, onLanguageBounds)
         }
     }
 }
@@ -239,49 +224,11 @@ private fun StoryRailHeartButton(
         isActive = emphasis.participation.hasReacted,
         outline = emphasis.outline(StoryRailEmphasisAction.REACT),
         scale = heartScale,
-        scrubKind = StoryScrubKind.Reactions,
+        scrubs = true,
         onScrubEvent = onScrubEvent,
         onBounds = onBounds,
         onTap = onTap,
     )
-}
-
-@Composable
-private fun StoryRailLanguageButton(
-    badgeCode: String?,
-    emphasis: StoryRailEmphasis,
-    onTap: () -> Unit,
-    onScrubEvent: (StoryScrubEvent) -> Unit,
-    onBounds: (Rect) -> Unit,
-) {
-    Box {
-        val label = stringResource(R.string.stories_action_translations)
-        StoryRailButton(
-            icon = Icons.Filled.Translate,
-            caption = label,
-            accessibilityLabel = label,
-            value = badgeCode?.takeIf { it.isNotBlank() }?.uppercase(),
-            isActive = emphasis.live.languagesOpen,
-            outline = emphasis.outline(StoryRailEmphasisAction.TRANSLATIONS),
-            scrubKind = StoryScrubKind.Languages,
-            onScrubEvent = onScrubEvent,
-            onBounds = onBounds,
-            onTap = onTap,
-        )
-        if (!badgeCode.isNullOrBlank()) {
-            Text(
-                text = badgeCode.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = MeeshyPalette.White,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .clip(CircleShape)
-                    .background(MeeshyPalette.Indigo500)
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
-            )
-        }
-    }
 }
 
 @Composable

@@ -37,7 +37,7 @@ export type CornerPlace = {
   readonly corner: SelfTileCorner;
   /** Son coin de repos, à sa taille et à son échelle, sans le geste en cours. */
   readonly place: CSSProperties;
-  readonly look: { readonly rim: number; readonly radius: string; readonly plate: number; readonly origin: string; readonly avatar: number };
+  readonly look: { readonly radius: string; readonly plate: number; readonly origin: string; readonly avatar: number };
   /** La FORME que joue le FLIP (palier, coin, fenêtre couchée…), sans le geste ; `null` : la vignette n'est pas là. */
   readonly shape: string | null;
   /** Le coin où le lâcher d'un glissé la pose. */
@@ -150,9 +150,9 @@ export function DuoCorner({ call, language, sight, tile, swapped, composed, comp
               pressed.clear();
               onArrow(event);
             }}
-            className={`relative z-10 grid size-full place-items-center overflow-hidden border-2 shadow-lg ${swapped ? '' : offset === null ? 'cursor-grab' : 'cursor-grabbing'}`}
+            className={`relative z-10 grid size-full place-items-center overflow-hidden call-frame-edge ${swapped ? '' : offset === null ? 'cursor-grab' : 'cursor-grabbing'}`}
             {...(swapped ? {} : gestures)}
-            style={{ background: 'var(--color-scrim-soft)', borderColor: color, borderWidth: look.rim, borderRadius: look.radius, ...(swapped ? {} : { ...pinchStyle, transformOrigin: look.origin }) }}
+            style={{ background: 'var(--color-scrim-soft)', borderRadius: look.radius, ...(swapped ? {} : { ...pinchStyle, transformOrigin: look.origin }) }}
             data-call-corner=""
             data-call-self-tile={swapped ? undefined : String(tile.scale)}
           >

@@ -5,10 +5,13 @@ import me.meeshy.sdk.model.media.AudioPresentation
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.contacts.ContactCardResolutionScope
 import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.isAudio
 import me.meeshy.sdk.model.ImageVariantPicker
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.MessageTranscriptionSegment
+import me.meeshy.sdk.model.declaresBlur
+import me.meeshy.sdk.model.declaresViewOnce
 import me.meeshy.sdk.model.isEndToEndBlob
 import me.meeshy.sdk.model.piece.PieceSealing
 import me.meeshy.sdk.model.isProtected
@@ -35,7 +38,12 @@ internal object BubbleAttachmentBuilder {
     private const val SOLO_IMAGE_WIDTH_DP = 252
     private const val MAX_TILE_EMOJIS = 3
 
-    /** Largeur (dp) d'une case de la grille de 2 à 4 images — celle de `BubbleImageGrid`. */
+    /**
+     * Largeur (dp) NOMINALE d'une case de la grille de 2 à 4 images : celle de deux pièces de même rapport dans
+     * `BubbleImageGrid` ((252 − 4) ÷ 2). Depuis #25144 chaque case suit le rapport de sa pièce (la loi `MediaGridLayout`) :
+     * une case peut être plus large (jusqu'à 186 dp pour une paire déséquilibrée) ou plus étroite. Le nominal reste la
+     * cible d'élection de la vignette — viser la plus large alourdirait toutes les grilles pour le seul cas extrême.
+     */
     private const val GRID_IMAGE_CELL_WIDTH_DP = 124
 
     fun build(
@@ -171,13 +179,6 @@ internal object BubbleAttachmentBuilder {
             }
     }
 
-    /** Le flou déclaré par la pièce : son drapeau booléen OU le bit du bitfield (les canaux sont un OU). */
-    private val ApiMessageAttachment.declaresBlur: Boolean
-        get() = isBlurred == true || MessageEffectFlags.has(effectFlags ?: 0L, MessageEffectFlags.BLURRED)
-
-    private val ApiMessageAttachment.declaresViewOnce: Boolean
-        get() = isViewOnce == true || MessageEffectFlags.has(effectFlags ?: 0L, MessageEffectFlags.VIEW_ONCE)
-
     /** Une pièce à vue unique, floutée ou à effets ne montre rien d'elle, réactions comprises. */
     private fun ApiMessageAttachment.showsItsContent(): Boolean =
         isViewOnce != true && isBlurred != true && (effectFlags ?: 0L) == 0L && isEncrypted != true
@@ -225,6 +226,7 @@ internal object BubbleAttachmentBuilder {
             transcriptionLanguage = voice.textLanguage,
             isTranscriptionTranslated = voice.isTranslated,
             isAudioTranslated = translatedAudio != null,
+            isVoiceCloned = translatedAudio?.isCloned == true,
             audioLanguage = translatedAudio?.language ?: voice.textLanguage,
             transcriptionSegments = servedSegments(attachment, voice),
             lastPlayPositionMs = attachment.currentUserConsumption?.lastPlayPositionMs,
@@ -305,7 +307,4 @@ internal object BubbleAttachmentBuilder {
             (originalName ?: fileName)?.lowercase()?.endsWith(".vcf") == true
 
     private val VCARD_MIMES = setOf("text/vcard", "text/x-vcard", "text/directory")
-
-    private val ApiMessageAttachment.isAudio: Boolean
-        get() = mimeType?.startsWith("audio/") == true
 }

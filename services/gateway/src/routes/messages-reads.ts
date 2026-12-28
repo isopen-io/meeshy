@@ -13,9 +13,11 @@ import { getEncryptionService } from '../services/EncryptionService';
 import { FastifyInstance } from 'fastify';
 import { UnifiedAuthRequest } from '../middleware/auth.js';
 import { attachmentFullSelect, MESSAGE_ATTACHMENT_ORDER } from '../services/attachments/attachmentIncludes';
+import { servedSideContent, type SideContentCarrier, type SideContentRow } from '../services/attachments/mediaSideContent';
 import { hoistLocationOnto } from '../services/location/sharedPlace';
 import { hoistStickerOnto } from '../services/stickers/messageSticker';
 import { loadViewOnceReaderStates, projectViewOnceForReader } from '../services/messaging/viewOnceAudience';
+import { withoutQuotesBelowFloor } from '../services/messaging/quoteHistoryFloor';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, loadReaderHistoryFloor, historyReaderFromAuthContext, type HistoryFloorJoin } from '../services/historyFloor';
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../utils/translation-transformer';
 import { validatePagination } from '../utils/pagination';
@@ -40,7 +42,8 @@ import {
   sendInternalError,
 } from '../utils/response.js';
 import { logger, type MessageParams, type MessagesRouteDeps } from './messages-shared';
-import { callerParticipantWhere } from './conversations/utils/access-control';
+import { callerParticipantWhere, PARTICIPATION_VIVANTE } from './conversations/utils/access-control';
+import { readerMayReadMessage } from '../services/messaging/messageReadAccess';
 import { readDeviceServedTo } from '../utils/read-device-visibility';
 import { discoverConversationIdsByMessageIds, withOrphanedSenderRepair } from '../services/messaging/withOrphanedSenderRepair';
 import { servePostReplyCitations } from '../services/messaging/servedPostReply';
@@ -176,6 +179,15 @@ export const messageDetailResponseSchema = {
   }
 } as const;
 
+/** Les pièces du détail : la loi du contenu latéral, sans la description que la route ne charge pas. */
+const piecesUnderSideContentLaw = (pieces: unknown, carrier: SideContentCarrier): SignableAttachment[] | undefined =>
+  Array.isArray(pieces)
+    ? pieces.map((piece: SignableAttachment & SideContentRow) => {
+        const { alt: _alt, altLanguage: _altLanguage, altTranslations: _altTranslations, ...served } = servedSideContent({ ...piece, message: carrier });
+        return { ...piece, ...served };
+      })
+    : undefined;
+
 export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: MessagesRouteDeps): void {
   const { prisma, requiredAuth } = deps;
 
@@ -250,9 +262,8 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
           createdAt: true,
           updatedAt: true,
           // Aucune colonne dénormalisée de statut n'est lue : les cinq ont
-          // perdu leur écrivain au passage aux curseurs
-          // (`updateMessageComputedStatus` est un no-op assumé). Le bloc de
-          // statut est calculé plus bas.
+          // perdu leur écrivain au passage aux curseurs. Le bloc de statut
+          // est calculé plus bas.
           reactionSummary: true,
           reactionCount: true,
           encryptedContent: true,
@@ -450,7 +461,8 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
 
       // #7950 — la citation d'une story retirée sort expurgée de `metadata`.
       // #11381 — un message `server`/`hybrid` sort en clair, ses traductions comprises.
-      const opened = await revealAtRest(message, lazyKeyring(() => getEncryptionService(prisma)));
+      const [quotable] = await withoutQuotesBelowFloor(prisma, [message], () => historyFloor);
+      const opened = await revealAtRest(quotable ?? message, lazyKeyring(() => getEncryptionService(prisma)));
       const [citedMessage] = await withCallSummaryParticipantNames(prisma, await withNoticeUsernames(prisma, await servePostReplyCitations(prisma, [opened])));
       // #18556 — échu pour ce lecteur, encore dans sa grâce : la bulle seule.
       // L'extension de notification la dépose pour le démarrage à froid ; elle
@@ -471,7 +483,8 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
         metadata: servedLinkMetadata(citedMessage.metadata, message.sender),
         sender: gatedSender,
         // #13100 — une pièce scellée au repos (ou protégée) sort sous l'adresse signée de CE lecteur.
-        attachments: signReaderAttachmentsIn(citedMessage.attachments as SignableAttachment[] | undefined, {
+        // #20017 — et sa transcription suit la loi unique du contenu latéral, comme dans la liste.
+        attachments: signReaderAttachmentsIn(piecesUnderSideContentLaw(citedMessage.attachments, message), {
           message: message as ReaderBoundMessage,
           readerParticipantId,
           signer: readerFileUrlSignerFromEnv(new Date()),
@@ -550,6 +563,8 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
           originalLanguage: true,
           translations: true,
           conversationId: true,
+          createdAt: true,
+          deletedAt: true,
           senderId: true,
           isViewOnce: true,
           messageType: true,
@@ -571,12 +586,17 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
         where: {
           conversationId: message.conversationId,
           userId: userId,
-          isActive: true
+          ...PARTICIPATION_VIVANTE
         }
       });
 
       if (!membership) {
         return sendForbidden(reply, 'Accès non autorisé à cette conversation');
+      }
+
+      const reader = historyReaderFromAuthContext(authRequest.authContext);
+      if (!reader || !(await readerMayReadMessage(prisma, { reader, message, now: new Date(), whenHidingUnreadable: 'serve' }))) {
+        return sendNotFound(reply, 'Message non trouvé');
       }
 
       // #7578 — ni texte ni traduction d'une vue unique déjà ouverte par ce lecteur.

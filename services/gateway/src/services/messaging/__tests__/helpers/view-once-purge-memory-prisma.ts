@@ -2,7 +2,7 @@
  * Un double EN MÉMOIRE des deux collections que la purge d'une vue unique,
  * `AttachmentService.deleteAttachment` et le verdict de la route par chemin
  * lisent et écrivent (#11269). Il APPLIQUE les `where` qu'ils posent — égalité,
- * `OR`, `AND`, `id.not`, `id.in`, l'échéance `lte` — pour que les témoins
+ * `OR`, `AND`, `id.not`, `id.in`, les bornes `gt` et `lte` d'une échéance — pour que les témoins
  * lisent l'état qui RESTE.
  */
 type Row = Record<string, unknown>;
@@ -14,6 +14,7 @@ function matchesCondition(value: unknown, condition: Record<string, unknown>): b
     if (operator === 'in') return Array.isArray(operand) && operand.includes(value);
     if (operator === 'not') return (value ?? null) !== operand;
     if (operator === 'isSet') return (value !== undefined) === operand;
+    if (operator === 'gt') return value instanceof Date && operand instanceof Date && value.getTime() > operand.getTime();
     if (operator === 'lte') return value instanceof Date && operand instanceof Date && value.getTime() <= operand.getTime();
     return false;
   });

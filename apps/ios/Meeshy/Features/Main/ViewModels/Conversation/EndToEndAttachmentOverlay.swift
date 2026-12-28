@@ -13,6 +13,8 @@ import MeeshySDK
 /// La clé et le condensat ne passent JAMAIS sur la pièce affichée : ils restent
 /// dans `e2ee.sqlite`, avec le pointeur. Une pièce d'un format que cet appareil
 /// ne sait pas lire (`scheme` inconnu) est montrée comme un fichier, sans adresse.
+///
+/// Sa protection est l'union du pointeur et de la ligne servie (#26446).
 nonisolated enum EndToEndAttachmentOverlay {
 
     static func attachments(
@@ -20,15 +22,17 @@ nonisolated enum EndToEndAttachmentOverlay {
         messageId: String,
         uploadedBy: String,
         createdAt: Date,
-        servedBlobIds: Set<String>,
+        served: [MeeshyMessageAttachment],
         paths: EndToEndMediaPaths
     ) -> [MeeshyMessageAttachment] {
-        pointers.map { pointer in
-            guard pointer.isReadable, Set(pointer.blobIds).isSubset(of: servedBlobIds) else {
+        let rows = Dictionary(served.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return pointers.map { pointer in
+            let row = rows[pointer.id]
+            guard pointer.isReadable, pointer.blobIds.allSatisfy({ rows[$0] != nil }) else {
                 return MeeshyMessageAttachment(
                     id: pointer.id, messageId: messageId, mimeType: "application/octet-stream",
                     uploadedBy: uploadedBy, createdAt: createdAt, isEncrypted: true, encryptionMode: E2EEWire.mode
-                )
+                ).protected(bySealed: pointer.protection, served: row)
             }
             let file = paths.file(for: pointer).absoluteString
             let name = pointer.fileName ?? ""
@@ -48,7 +52,7 @@ nonisolated enum EndToEndAttachmentOverlay {
                         text: transcript.text, language: transcript.language ?? "", durationMs: pointer.durationMs
                     )
                 }
-            )
+            ).protected(bySealed: pointer.protection, served: row)
         }
     }
 

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "composer.contacts.filter.friends", "androidName": "composer_contacts_filter_friends", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.contacts.filter.contacts", "androidName": "composer_contacts_filter_contacts", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.contacts.filter.row", "androidName": "composer_contacts_filter_row", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.contacts.noFriends", "androidName": "composer_contacts_no_friends", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.contacts.friendsFailed", "androidName": "composer_contacts_friends_failed", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.contacts.friendsOffline", "androidName": "composer_contacts_friends_offline", "status": "adopted" },
+        { "catalog": "app", "iosKey": "contacts.list.search-placeholder", "androidName": "composer_contacts_search", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.panel.search.emptyInFilter", "androidName": "composer_panel_search_empty_in_filter", "status": "adopted" },
+        { "catalog": "app", "iosKey": "search.everywhere", "androidName": "composer_panel_search_everywhere", "status": "adopted" },
+        { "catalog": "app", "iosKey": "common.no-results", "androidName": "composer_panel_search_no_results", "status": "adopted" }
+      ]
+    }
+  }
+}

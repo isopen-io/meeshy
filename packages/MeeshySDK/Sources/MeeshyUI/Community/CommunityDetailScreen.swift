@@ -15,6 +15,8 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
     public var onDismiss: (() -> Void)? = nil
     /// « Signaler la communauté » (#21974) : l'hôte présente la feuille des motifs.
     public var onReport: (() -> Void)? = nil
+    /// L'action que l'hôte ajoute au menu pour la communauté lue ; `nil` : aucune.
+    public var hostAction: (MeeshyCommunity) -> CommunityHostAction? = { _ in nil }
 
     private let settingsSheet: (MeeshyCommunity, CommunitySettingsActions) -> Settings
     private let addChannelSheet: (@escaping () -> Void) -> AddChannel
@@ -36,6 +38,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                 onInvite: ((String) -> Void)? = nil,
                 onDismiss: (() -> Void)? = nil,
                 onReport: (() -> Void)? = nil,
+                hostAction: @escaping (MeeshyCommunity) -> CommunityHostAction? = { _ in nil },
                 @ViewBuilder settingsSheet: @escaping (MeeshyCommunity, CommunitySettingsActions) -> Settings,
                 @ViewBuilder addChannelSheet: @escaping (@escaping () -> Void) -> AddChannel,
                 @ViewBuilder postsTab: @escaping () -> PostsTab) {
@@ -46,6 +49,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
         self.onInvite = onInvite
         self.onDismiss = onDismiss
         self.onReport = onReport
+        self.hostAction = hostAction
         self.settingsSheet = settingsSheet
         self.addChannelSheet = addChannelSheet
         self.postsTab = postsTab
@@ -199,6 +203,8 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
 
     @ViewBuilder
     private func navigationHeader(_ community: MeeshyCommunity) -> some View {
+        let hostAction = self.hostAction(community)
+        let menuEntries = self.menuEntries(hasHostAction: hostAction != nil)
         HStack {
             MeeshyGlassButton(
                 systemImage: "chevron.backward",
@@ -218,7 +224,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
             if !menuEntries.isEmpty {
                 Menu {
                     ForEach(menuEntries, id: \.self) { entry in
-                        menuButton(entry)
+                        menuButton(entry, hostAction: hostAction)
                     }
                 } label: {
                     MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s36, tone: .deep)
@@ -233,22 +239,27 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
 
     /// Ce que le menu « … » offre à ce lecteur (#21974) : Réglages au créateur,
     /// Quitter à un membre qui ne l'a pas créée, Signaler à tout lecteur sauf le créateur.
-    private var menuEntries: [CommunityDetailMenuEntry] {
+    private func menuEntries(hasHostAction: Bool) -> [CommunityDetailMenuEntry] {
         CommunityDetailMenuEntry.entries(
             isCreator: viewModel.isCreator,
             isMember: viewModel.isMember,
-            mayReport: viewModel.mayReport && onReport != nil
+            mayReport: viewModel.mayReport && onReport != nil,
+            hasHostAction: hasHostAction
         )
     }
 
     @ViewBuilder
-    private func menuButton(_ entry: CommunityDetailMenuEntry) -> some View {
+    private func menuButton(_ entry: CommunityDetailMenuEntry, hostAction: CommunityHostAction?) -> some View {
         switch entry {
         case .settings:
             Button {
                 showSettings = true
             } label: {
                 Label(String(localized: "community.detail.menu.settings", defaultValue: "Réglages", bundle: .module), systemImage: "gearshape.fill")
+            }
+        case .host:
+            if let hostAction {
+                Button(action: hostAction.perform) { Label(hostAction.title, systemImage: hostAction.systemImage) }
             }
         case .leave:
             Button(role: .destructive) {
@@ -617,6 +628,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                             conversationRow(conversation)
                         }
                         .buttonStyle(MeeshyPointerPlainButtonStyle(shape: .rectangle))
+                        .conversationPeekSpeech(conversationId: conversation.id)
 
                         if conversation.id != viewModel.conversations.last?.id {
                             Divider().padding(.leading, 60)
@@ -670,6 +682,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                 .frame(width: MeeshyControlSize.regular, height: MeeshyControlSize.regular)
                 .background(MeeshyColors.brandPrimary.opacity(0.1))
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
+                .overlay { ConversationPeekOverlay(conversationId: conversation.id, avatarSize: MeeshyControlSize.regular) }
 
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(viewModel.conversationTitles[conversation.id] ?? String(localized: "community.detail.channel.fallbackName", defaultValue: "Conversation", bundle: .module))

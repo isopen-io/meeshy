@@ -1,7 +1,10 @@
 package me.meeshy.sdk.auth
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.sdk.model.AuthSession
 import me.meeshy.sdk.model.AvailabilityResult
 import me.meeshy.sdk.model.LoginRequest
@@ -36,6 +39,7 @@ import me.meeshy.sdk.net.TokenStore
 import me.meeshy.sdk.net.api.AuthApi
 import me.meeshy.sdk.net.apiCall
 import me.meeshy.sdk.session.AccountFence
+import me.meeshy.sdk.session.SessionEndingHooks
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.session.SessionTeardown
 import me.meeshy.sdk.sync.SyncSeqTracker
@@ -57,6 +61,8 @@ class AuthRepository @Inject constructor(
     private val sessionClosing: me.meeshy.sdk.session.SessionClosing? = null,
     private val serverLogout: ServerLogout? = null,
     private val linkDevice: LinkDeviceBindingProviding = NoLinkDeviceBinding,
+    private val kernelPins: KernelDepositPins? = null,
+    private val sessionEnding: SessionEndingHooks? = null,
 ) {
     val isAuthenticated: Boolean get() = tokenStore.isAuthenticated
 
@@ -478,9 +484,9 @@ class AuthRepository @Inject constructor(
 
     private fun ApiError.refusesTheSession(): Boolean = SessionRefresher.refuses(httpStatus, code)
 
-    /** Re-hydrates the session on app start when a token is already present. */
+    /** Re-hydrates the session on app start when a token is already present — once a minute when the activity alone restarts. */
     suspend fun restoreSession() {
-        sessionRepository.refresh()
+        sessionRepository.revalidateIfStale()
     }
 
     /**
@@ -495,11 +501,18 @@ class AuthRepository @Inject constructor(
      * alors la session à la place de l'autre. La purge locale passe d'abord et ne
      * dépend de rien : hors ligne, en erreur ou après [SERVER_LOGOUT_TIMEOUT_MILLIS],
      * l'appareil est propre de toute façon, et la session passerelle expirera d'elle-même.
+     *
+     * Ce qui se défait sous cette session (les Kernel ouverts, #24619) passe AVANT la purge, borné par [SessionEndingHooks].
      */
     suspend fun logout() {
+        sessionEnding?.runAll()
         val frozenJwt = tokenStore.jwt
         val frozenSessionToken = tokenStore.sessionToken
-        purgeLocalSession()
+        try {
+            purgeLocalSession()
+        } finally {
+            sessionEnding?.credentialsLeft()
+        }
         // Trois essais en arrière-plan puis reprise WorkManager : la déconnexion ne les attend jamais.
         serverLogout?.closeInBackground(frozenJwt, frozenSessionToken)
             ?: closeServerSession(frozenJwt, frozenSessionToken)
@@ -534,7 +547,12 @@ class AuthRepository @Inject constructor(
      */
     suspend fun suspendActiveSession(keepsSession: Boolean) {
         if (!keepsSession) return logout()
-        purgeLocalSession(keepTokens = true)
+        sessionEnding?.runAll()
+        try {
+            purgeLocalSession(keepTokens = true)
+        } finally {
+            sessionEnding?.credentialsLeft()
+        }
     }
 
     /** Rend [userId] actif sur la session qu'il garde ; `false` quand il n'en garde aucune (le mot de passe est requis). */
@@ -547,6 +565,7 @@ class AuthRepository @Inject constructor(
      */
     fun closeKeptSession(userId: String, reachesItsServer: Boolean) {
         if (userId == tokenStore.userId) return
+        kernelPins?.forget(userId)
         val tokens = tokenStore.tokensOf(userId) ?: return
         tokenStore.forgetDormant(userId)
         if (reachesItsServer) serverLogout?.closeInBackground(tokens.jwt, tokens.sessionToken)
@@ -557,7 +576,11 @@ class AuthRepository @Inject constructor(
         if (keepTokens) tokenStore.detach() else tokenStore.clear()
         sessionRepository.clear()
         // Le profil gardé dans le coffre survit à la purge des caches : seul le compte qui part l'efface (#14840).
-        if (!keepTokens) leaving?.let { sessionRepository.forgetIdentity(it) }
+        // Comme l'épingle du Kernel (#25158) : à la prochaine connexion, le premier ajout redemandera le code.
+        if (!keepTokens) leaving?.let {
+            sessionRepository.forgetIdentity(it)
+            kernelPins?.let { pins -> withContext(Dispatchers.IO) { pins.forget(it) } }
+        }
         // Un seul plan de fermeture (surfaces d'extension d'abord), comme iOS : jetons deja vides, donc widgets et
         // raccourcis se repeignent deconnectes.
         sessionClosing?.closeSession()

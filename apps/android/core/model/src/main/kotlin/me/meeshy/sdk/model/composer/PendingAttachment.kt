@@ -48,6 +48,8 @@ data class PendingAttachment(
     val height: Int? = null,
     val thumbnailColorHex: String? = null,
     val mediaStoreId: String? = null,
+    /** L'élément du panneau d'ajout dont elle vient (#23090) : il s'y numérote et s'y retire ; `null` pour toute autre pièce. */
+    val sourceKey: String? = null,
     /** La pièce sort de la caméra de l'application : déclaré au téléversement et à la publication. */
     val capturedInApp: Boolean = false,
     /** Comment la pièce est née (#21177) : caméra du fil, photothèque, fichiers, partage ou collage ; `null` = non déclaré. */
@@ -57,6 +59,12 @@ data class PendingAttachment(
     /** L'appel qu'une messagerie suit (#21180) ; `null` pour toute autre pièce. */
     val voicemailCallId: String? = null,
     val phase: PendingAttachmentPhase = PendingAttachmentPhase.Preparing,
+    /** Une pièce du Kernel tient son contenu en mémoire, jamais dans un fichier (#24444) ; `null` pour toute autre pièce. */
+    val held: HeldContent? = null,
+    /** La part arrivée, de 0 à 1 ; `null` tant qu'on ne sait pas la dire (#23875). */
+    val progress: Float? = null,
+    /** L'image choisie, montrée pendant qu'elle se copie ; `null` pour ce qui n'est pas une image (#23875). */
+    val sourceUri: String? = null,
 ) {
     val isReady: Boolean get() = phase is PendingAttachmentPhase.Ready
 

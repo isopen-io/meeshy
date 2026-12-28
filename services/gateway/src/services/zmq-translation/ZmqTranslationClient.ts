@@ -29,7 +29,15 @@ import type {
   TranslationSkippedPayload,
   TranslationErrorPayload
 } from './types';
-import { UNSUPPORTED_LANGUAGE_ERROR_CODE } from './types';
+import {
+  TRANSLATION_FAILED_ERROR_CODE,
+  TRANSLATION_IN_PROGRESS_ERROR_CODE,
+  TRANSLATION_REJECTED_ERROR_CODE,
+  UNSUPPORTED_LANGUAGE_ERROR_CODE,
+} from './types';
+import { SettledTranscriptions } from './SettledTranscriptions';
+import { TranslationTaskProgress } from './TranslationTaskProgress';
+import { TranslatorPulse } from './TranslatorPulse';
 import { isTransientPoolRefusal } from './utils/zmq-helpers';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { guardedInterval, guardedTimeout } from '../../utils/guarded-timer';
@@ -45,6 +53,7 @@ export interface TranslateTextObjectParams {
   targetLanguages: string[];
 }
 
+/** L'échéance d'un appelant qui rend la main : passée, plus rien ne repart en son nom. */
 export type TranslationDeadline = {
   readonly retryEnabled?: boolean;
   readonly timeoutMs?: number;
@@ -64,6 +73,8 @@ export interface ZMQClientStats {
   errors_received: number;
   pool_full_rejections: number;
   translation_skipped: number;
+  translation_rejected: number;
+  translation_retried: number;
   avg_response_time: number;
   uptime_seconds: number;
   memory_usage_mb: number;
@@ -84,11 +95,8 @@ const ZMQ_MAX_RETRIES = _zmqTolerance.maxRetries;
 // worker pool et saturerait le CPU → un seul tir, deadman long, pas de retry.
 const ZMQ_VOICE_TRANSLATE_DEADMAN_MS = _zmqTolerance.voiceTranslateDeadmanMs;
 
-// Rétention des taskId de transcription déjà livrés (anti-doublon tardif).
-// Quelques minutes suffisent : au-delà, plus aucune réponse n'est attendue.
-const SETTLED_TRANSCRIPTION_TTL_MS = 10 * 60_000;
-// Borne dure : la map absorbe des doublons, elle n'archive pas.
-const SETTLED_TRANSCRIPTION_MAX = 1_000;
+/** Le renvoi d'une tâche qui ne se renvoie pas (`retryEnabled: false`) : il n'a donc pas à en garder l'audio. */
+const neverResent = async (taskId: string): Promise<string> => taskId;
 
 // Circuit breaker : ouvre après N erreurs consécutives.
 const CB_FAILURE_THRESHOLD = _zmqTolerance.cbFailureThreshold;
@@ -113,20 +121,13 @@ export class ZmqTranslationClient extends EventEmitter {
   // Retry counts per taskId (cleaned up on completion or final timeout)
   private retryCount: Map<string, number> = new Map();
 
-  // Transcriptions déjà livrées, par taskId → date de livraison.
-  //
-  // Incident prod 2026-08-04 : Whisper a mis 42 s sur une note vocale de 19 s
-  // alors que le timeout par tentative était de 30 s. Le gateway a re-poussé le
-  // MÊME taskId ; la première passe a réussi et diffusé `transcription:ready`,
-  // puis la seconde a échoué sur le fichier temporaire que la première venait
-  // de nettoyer et a diffusé `audio:transcription-failed` 140 ms plus tard —
-  // effaçant une transcription parfaitement valide côté client.
-  //
-  // Garde volontairement limitée à la transcription : côté audio, une erreur
-  // publiée APRÈS un résultat vide est au contraire le signal légitime que
-  // toutes les langues ont échoué (cf. `_report_total_translation_failure`
-  // côté translator) — l'y appliquer rétablirait l'échec silencieux.
-  private settledTranscriptions: Map<string, number> = new Map();
+  // Ce que le translator a dit des traductions en attente (#26284)
+  private readonly taskProgress = new TranslationTaskProgress();
+
+  // Transcriptions déjà livrées : une passe en double ne les efface pas (incident 2026-08-04)
+  private readonly settledTranscriptions = new SettledTranscriptions();
+
+  private readonly pulse = new TranslatorPulse(ZMQ_REQUEST_TIMEOUT_MS);
 
   // Circuit breaker state
   private cbConsecutiveErrors: number = 0;
@@ -139,6 +140,8 @@ export class ZmqTranslationClient extends EventEmitter {
     errors_received: 0,
     pool_full_rejections: 0,
     translation_skipped: 0,
+    translation_rejected: 0,
+    translation_retried: 0,
     avg_response_time: 0,
     uptime_seconds: 0,
     memory_usage_mb: 0
@@ -172,7 +175,9 @@ export class ZmqTranslationClient extends EventEmitter {
   /**
    * Registers a timeout for a pending ZMQ request.
    *
-   * Default behavior: 30s timeout + up to 3 retries with the SAME taskId.
+   * Default behavior: 30s timeout + up to 4 retries with the SAME taskId. A
+   * silent translator is not sent another copy: the PUSH socket still holds the
+   * last one, and its queue is bounded. The attempt counts all the same.
    *
    * When `retryEnabled` is false (long voice pipelines), the function arms a
    * single long "deadman" timeout (`timeoutMs`) with no retry: the translator
@@ -197,10 +202,10 @@ export class ZmqTranslationClient extends EventEmitter {
     const retryEnabled = opts.retryEnabled !== false;
     const timeoutMs = opts.timeoutMs ?? ZMQ_REQUEST_TIMEOUT_MS;
 
-    this.requestSender.registerTimeout(taskId, timeoutMs, async (pendingLanguages) => {
+    this.requestSender.registerTimeout(taskId, timeoutMs, async (pendingLanguages, keepPending) => {
       if (!retryEnabled) {
         logger.error(`❌ ZMQ deadman timeout (${Math.round(timeoutMs / 1000)}s) for taskId=${taskId}, giving up (retry disabled by caller)`);
-        this.retryCount.delete(taskId);
+        this._forgetRequest(taskId);
         this.stats.errors_received++;
         this.emit(errorEventName, { ...errorEvent, taskId });
         return;
@@ -209,20 +214,22 @@ export class ZmqTranslationClient extends EventEmitter {
       const retries = this.retryCount.get(taskId) ?? 0;
 
       if (retries < ZMQ_MAX_RETRIES) {
-        logger.warn(`⏱️ ZMQ timeout for taskId=${taskId} (attempt ${retries + 1}/${ZMQ_MAX_RETRIES + 1}), retrying with same taskId...`);
+        const isSilent = this.pulse.isSilent();
+        logger.warn(`⏱️ ZMQ timeout for taskId=${taskId} (attempt ${retries + 1}/${ZMQ_MAX_RETRIES + 1}), ${isSilent ? 'translator silent, last copy still queued' : 'retrying with same taskId'}...`);
         try {
-          await resend(taskId, pendingLanguages);
+          if (isSilent) keepPending();
+          else await resend(taskId, pendingLanguages);
           this.retryCount.set(taskId, retries + 1);
           this._registerRequestTimeout(taskId, errorEventName, errorEvent, resend, opts);
         } catch (err) {
           logger.error(`❌ ZMQ retry failed for taskId=${taskId}: ${err}`);
-          this.retryCount.delete(taskId);
+          this._forgetRequest(taskId);
           this.stats.errors_received++;
           this.emit(errorEventName, { ...errorEvent, taskId });
         }
       } else {
         logger.error(`❌ ZMQ timeout after ${ZMQ_MAX_RETRIES + 1} attempt(s) for taskId=${taskId}, giving up`);
-        this.retryCount.delete(taskId);
+        this._forgetRequest(taskId);
         this.stats.errors_received++;
         this.emit(errorEventName, { ...errorEvent, taskId });
       }
@@ -230,18 +237,18 @@ export class ZmqTranslationClient extends EventEmitter {
   }
 
   /**
+   * Silence maximal toléré sur le SUB avant recréation du socket. Chaque ping
+   * du pouls ramène un pong : 120 s sans RIEN = traducteur mort ou socket
+   * zombie (incident prod 2026-07-04 : canal retour sourd pendant des heures,
+   * TCP établi mais aucun message délivré à l'app).
+   */
+  private static readonly SUB_SILENCE_RESET_MS = 120_000;
+
+  /**
    * Voice translation operations that must NOT be retried by the ZMQ client.
    * These are long-running pipelines (Whisper + NLLB + TTS) queued by the
    * translator's worker pool — retries would just duplicate work in the queue.
    */
-  /**
-   * Silence maximal toléré sur le SUB avant recréation du socket. Les pongs
-   * du translator arrivent toutes les ~30 s en régime normal : 120 s sans
-   * RIEN = socket zombie (incident prod 2026-07-04 : canal retour sourd
-   * pendant des heures, TCP établi mais aucun message délivré à l'app).
-   */
-  private static readonly SUB_SILENCE_RESET_MS = 120_000;
-
   private static readonly VOICE_LONG_RUNNING_TYPES = new Set<string>([
     'voice_translate',
     'voice_translate_async',
@@ -258,6 +265,11 @@ export class ZmqTranslationClient extends EventEmitter {
     return true;
   }
 
+  /** `false` : le disjoncteur est ouvert, ou le traducteur ne donne plus signe de vie. */
+  isAcceptingRequests(): boolean {
+    return !this._cbIsOpen() && !this.pulse.isSilent();
+  }
+
   private _cbRecordSuccess(): void {
     this.cbConsecutiveErrors = 0;
     this.cbOpenedAt = null;
@@ -265,6 +277,50 @@ export class ZmqTranslationClient extends EventEmitter {
 
   private _isPendingNonTranslationRequest(taskId: string): boolean {
     return this.requestSender.hasPendingRequest(taskId) && !this.requestSender.hasPendingTranslationRequest(taskId);
+  }
+
+  private _forgetRequest(taskId: string): void {
+    this.retryCount.delete(taskId);
+    this.taskProgress.forget(taskId);
+  }
+
+  private _settleLanguage(taskId: string | undefined, language: string): void {
+    if (!taskId) return;
+    const settled = this.requestSender.settleTranslationLanguage(taskId, language);
+    if (settled === null || settled.remaining.length === 0) this._forgetRequest(taskId);
+  }
+
+  /**
+   * Le translator tient encore la tâche : le budget de renvois, qui mesure son
+   * SILENCE, repart de zéro. Passé le plafond, il court de nouveau.
+   */
+  private _keepWaiting(taskId: string): void {
+    if (!this.requestSender.hasPendingTranslationRequest(taskId)) return;
+    if (this.taskProgress.noteInProgress(taskId, Date.now())) this.retryCount.delete(taskId);
+  }
+
+  /**
+   * Une langue a échoué pour une raison passagère (#26284). Elle reste attendue :
+   * le deadman déjà armé la redemandera sous le même taskId, que la garde
+   * d'ordre des éditions reconnaît. Ses essais épuisés, elle est annoncée une
+   * fois, sans solder les autres langues. Une tâche qui n'est plus attendue
+   * (abandonnée et déjà annoncée, rendue, ou tenue par une autre passerelle du
+   * même canal) se compte sans rien annoncer. Le disjoncteur n'en compte rien : il
+   * ne compte que des erreurs reçues, et celle-ci est passagère.
+   */
+  private _retryOrAnnounce(event: TranslationErrorPayload, taskId: string, language: string): void {
+    if (!this.requestSender.hasPendingTranslationRequest(taskId)) {
+      this.stats.errors_received++;
+      return;
+    }
+    if (this.taskProgress.noteFailure(taskId, language)) {
+      this.retryCount.delete(taskId);
+      this.stats.translation_retried++;
+      return;
+    }
+    this.stats.errors_received++;
+    this._settleLanguage(taskId, language);
+    this.emit('translationError', event);
   }
 
   private _cbRecordError(): void {
@@ -276,61 +332,20 @@ export class ZmqTranslationClient extends EventEmitter {
   }
 
   /**
-   * Mémorise qu'une transcription a été livrée pour ce taskId.
-   *
-   * Purge à l'écriture (par âge puis par taille) : la map ne vit que pour
-   * absorber les doublons proches d'une même requête, jamais pour l'historique.
-   */
-  private _markTranscriptionSettled(taskId: string): void {
-    if (!taskId) return;
-
-    const now = Date.now();
-    for (const [id, settledAt] of this.settledTranscriptions) {
-      if (now - settledAt > SETTLED_TRANSCRIPTION_TTL_MS) {
-        this.settledTranscriptions.delete(id);
-      }
-    }
-
-    this.settledTranscriptions.set(taskId, now);
-
-    while (this.settledTranscriptions.size > SETTLED_TRANSCRIPTION_MAX) {
-      const oldest = this.settledTranscriptions.keys().next().value;
-      if (oldest === undefined) break;
-      this.settledTranscriptions.delete(oldest);
-    }
-  }
-
-  /** Une transcription a-t-elle déjà été livrée pour ce taskId ? */
-  private _isTranscriptionSettled(taskId: string): boolean {
-    if (!taskId) return false;
-    const settledAt = this.settledTranscriptions.get(taskId);
-    if (settledAt === undefined) return false;
-    if (Date.now() - settledAt > SETTLED_TRANSCRIPTION_TTL_MS) {
-      this.settledTranscriptions.delete(taskId);
-      return false;
-    }
-    return true;
-  }
-
-  /**
    * Configure le forwarding des événements du handler vers le client
    */
   private setupEventForwarding(): void {
     // Translation events
-    this.messageHandler.on('translationCompleted', (event) => {
+    this.messageHandler.on('translationCompleted', (received) => {
+      const sourceText = this.requestSender.pendingTranslationText(received.taskId);
+      const event = sourceText === undefined ? received : { ...received, sourceText };
       this.stats.results_received++;
       this._cbRecordSuccess();
       // Le translator rend UNE langue par événement : solder la requête entière
       // ici désarmait deadman, retry et erreur pour toutes les autres langues,
       // qui n'avaient alors plus aucun chemin de récupération. On ne solde que
       // la langue rendue ; la requête ne tombe qu'avec sa dernière.
-      const settled = this.requestSender.settleTranslationLanguage(
-        event.taskId,
-        event.result?.targetLanguage ?? event.targetLanguage ?? ''
-      );
-      if (settled === null || settled.remaining.length === 0) {
-        this.retryCount.delete(event.taskId);
-      }
+      this._settleLanguage(event.taskId, event.result?.targetLanguage ?? event.targetLanguage ?? '');
       this.emit('translationCompleted', event);
       // Also forward the per-messageId scoped event (ZmqMessageHandler emits
       // both) so callers — PostService's story-caption translation,
@@ -361,12 +376,22 @@ export class ZmqTranslationClient extends EventEmitter {
       // fois puis annoncer l'échec (`translation:failed`) était l'incident du
       // 2026-11-01. Seule SA langue se solde, sans compter d'échec au disjoncteur ;
       // son lecteur reçoit l'original.
-      if (event.errorCode === UNSUPPORTED_LANGUAGE_ERROR_CODE && event.targetLanguage) {
-        if (event.taskId) {
-          const settled = this.requestSender.settleTranslationLanguage(event.taskId, event.targetLanguage);
-          if (settled === null || settled.remaining.length === 0) this.retryCount.delete(event.taskId);
-        }
+      // Un refus de qualité (#26284) a le même sort, pour la même raison.
+      const rejected = event.errorCode === TRANSLATION_REJECTED_ERROR_CODE;
+      if ((rejected || event.errorCode === UNSUPPORTED_LANGUAGE_ERROR_CODE) && event.targetLanguage) {
+        if (rejected) this.stats.translation_rejected++;
+        this._settleLanguage(event.taskId, event.targetLanguage);
         this.emit('translationUnsupported', event);
+        return;
+      }
+
+      if (event.taskId && event.errorCode === TRANSLATION_IN_PROGRESS_ERROR_CODE) {
+        this._keepWaiting(event.taskId);
+        return;
+      }
+
+      if (event.taskId && event.errorCode === TRANSLATION_FAILED_ERROR_CODE && event.targetLanguage) {
+        this._retryOrAnnounce(event, event.taskId, event.targetLanguage);
         return;
       }
 
@@ -403,7 +428,7 @@ export class ZmqTranslationClient extends EventEmitter {
       }
 
       if (event.taskId) {
-        this.retryCount.delete(event.taskId);
+        this._forgetRequest(event.taskId);
         this.requestSender.removePendingRequest(event.taskId);
       }
       this.emit('translationError', event);
@@ -418,7 +443,7 @@ export class ZmqTranslationClient extends EventEmitter {
     this.messageHandler.on('translationSkipped', (event: TranslationSkippedPayload) => {
       this.stats.translation_skipped++;
       if (event.taskId && this.requestSender.hasPendingTranslationRequest(event.taskId)) {
-        this.retryCount.delete(event.taskId);
+        this._forgetRequest(event.taskId);
         this.requestSender.removePendingRequest(event.taskId);
       }
       this.emit('translationSkipped', event);
@@ -483,14 +508,14 @@ export class ZmqTranslationClient extends EventEmitter {
     this.messageHandler.on('transcriptionCompleted', (event) => {
       this.retryCount.delete(event.taskId);
       this.requestSender.removePendingRequest(event.taskId);
-      this._markTranscriptionSettled(event.taskId);
+      this.settledTranscriptions.mark(event.taskId);
       this.emit('transcriptionCompleted', event);
     });
 
     this.messageHandler.on('transcriptionError', (event) => {
       this.retryCount.delete(event.taskId);
       this.requestSender.removePendingRequest(event.taskId);
-      if (this._isTranscriptionSettled(event.taskId)) {
+      if (this.settledTranscriptions.has(event.taskId)) {
         logger.warn(
           `⚠️ transcription_error ignoré pour taskId=${event.taskId} : la transcription a déjà été livrée`
         );
@@ -501,6 +526,7 @@ export class ZmqTranslationClient extends EventEmitter {
 
     // Transcription ready (avant traduction)
     this.messageHandler.on('transcriptionReady', (event) => {
+      this.requestSender.renewTimeout(event.taskId);
       this.emit('transcriptionReady', event);
     });
 
@@ -510,14 +536,17 @@ export class ZmqTranslationClient extends EventEmitter {
     });
 
     this.messageHandler.on('audioTranslationReady', (event) => {
+      this.requestSender.renewTimeout(event.taskId);
       this.emit('audioTranslationReady', event);
     });
 
     this.messageHandler.on('audioTranslationsProgressive', (event) => {
+      this.requestSender.renewTimeout(event.taskId);
       this.emit('audioTranslationsProgressive', event);
     });
 
     this.messageHandler.on('audioTranslationsCompleted', (event) => {
+      this.requestSender.renewTimeout(event.taskId);
       this.emit('audioTranslationsCompleted', event);
     });
 
@@ -553,6 +582,7 @@ export class ZmqTranslationClient extends EventEmitter {
       // Démarrer l'écoute des résultats
       logger.info(`🔧 Démarrage de l'écoute des résultats...`);
       this._startResultListener();
+      this.pulse.start(() => this.connectionManager.sendPing());
 
       this.running = true;
       logger.info('✅ ZmqTranslationClient initialisé avec succès');
@@ -588,9 +618,8 @@ export class ZmqTranslationClient extends EventEmitter {
         return;
       }
 
-      // Watchdog : les pongs du translator arrivent toutes les ~30 s dès
-      // que le health-ping tourne — un silence prolongé signifie un socket
-      // SUB zombie (jamais silencieux en fonctionnement normal). Recréer
+      // Watchdog : le pouls ramène un pong toutes les 15 s — un silence
+      // prolongé signifie un traducteur mort ou un socket SUB zombie. Recréer
       // le socket est sans danger : PUB/SUB n'a pas d'état de session.
       // Déclenché MÊME si un receive() est en vol : un zombie a par
       // définition un receive pending éternel ; le close() du recreate le
@@ -630,6 +659,7 @@ export class ZmqTranslationClient extends EventEmitter {
           /* istanbul ignore else -- `ZmqConnectionManager.receive()` LÈVE quand aucun message n'est disponible (`throw new Error('No message available')`) : il ne rend jamais null/undefined. Vérifié le 2026-09-24. */
           if (message) {
             lastMessageAt = Date.now();
+            this.pulse.heard();
             await this.messageHandler.handleMessage(message);
           }
         }
@@ -750,9 +780,9 @@ export class ZmqTranslationClient extends EventEmitter {
    * ne revient (le translator est probablement mort).
    *
    * Pour les autres opérations Voice API (rapides : status, list, feedback, …),
-   * le retry par défaut (30 s × 4) s'applique.
+   * l'échéance de l'appelant s'applique, sinon le retry par défaut (30 s × 4).
    */
-  async sendVoiceAPIRequest(request: VoiceAPIRequest): Promise<string> {
+  async sendVoiceAPIRequest(request: VoiceAPIRequest, deadline?: TranslationDeadline): Promise<string> {
     const taskId = await this.requestSender.sendVoiceAPIRequest(request);
     this.stats.requests_sent++;
 
@@ -762,22 +792,27 @@ export class ZmqTranslationClient extends EventEmitter {
       taskId,
       'voiceAPIError',
       { taskId, requestType: request.type, error: 'ZMQ timeout: no response from translator', errorCode: 'TIMEOUT' },
-      async (existingTaskId: string) => {
-        await this.requestSender.sendVoiceAPIRequest(request, existingTaskId);
-        this.stats.requests_sent++;
-        return existingTaskId;
-      },
+      isLongRunning ? neverResent : this._voiceResend(request),
       isLongRunning
         ? { retryEnabled: false, timeoutMs: ZMQ_VOICE_TRANSLATE_DEADMAN_MS }
-        : undefined
+        : deadline
     );
     return taskId;
+  }
+
+  /** À part : une fermeture écrite dans `sendVoiceAPIRequest` y retiendrait l'audio de TOUTES les demandes. */
+  private _voiceResend(request: VoiceAPIRequest) {
+    return async (existingTaskId: string): Promise<string> => {
+      await this.requestSender.sendVoiceAPIRequest(request, existingTaskId);
+      this.stats.requests_sent++;
+      return existingTaskId;
+    };
   }
 
   /**
    * Envoie une requête Voice Profile
    */
-  async sendVoiceProfileRequest(request: VoiceProfileRequest): Promise<string> {
+  async sendVoiceProfileRequest(request: VoiceProfileRequest, deadline?: TranslationDeadline): Promise<string> {
     const taskId = await this.requestSender.sendVoiceProfileRequest(request);
     this.stats.requests_sent++;
     this._registerRequestTimeout(
@@ -788,7 +823,8 @@ export class ZmqTranslationClient extends EventEmitter {
         await this.requestSender.sendVoiceProfileRequest(request, existingTaskId);
         this.stats.requests_sent++;
         return existingTaskId;
-      }
+      },
+      deadline
     );
     return taskId;
   }
@@ -852,17 +888,16 @@ export class ZmqTranslationClient extends EventEmitter {
     });
   }
 
-  /**
-   * Health check
-   */
+  /** Sain tant que le traducteur répond ; un ping parti ne prouve rien, la file locale l'accepte toujours. */
   async healthCheck(): Promise<boolean> {
     try {
       if (!this.running || !this.connectionManager.getIsConnected()) {
         return false;
       }
 
+      // Un envoi réussi ne prouve rien : le socket PUSH met en file sans traducteur.
       await this.connectionManager.sendPing();
-      return true;
+      return !this.pulse.isSilent();
 
     } catch (error) {
       // Chemin NOMINAL d'un ping qui échoue : `ZmqConnectionManager.sendPing`
@@ -909,6 +944,7 @@ export class ZmqTranslationClient extends EventEmitter {
         clearInterval(this.pollingIntervalId);
         this.pollingIntervalId = null;
       }
+      this.pulse.stop();
 
       // Fermer le connection manager
       await this.connectionManager.close();
@@ -917,6 +953,7 @@ export class ZmqTranslationClient extends EventEmitter {
       this.requestSender.clear();
       this.messageHandler.clear();
       this.retryCount.clear();
+      this.taskProgress.clear();
 
       logger.info('✅ ZmqTranslationClient arrêté');
 

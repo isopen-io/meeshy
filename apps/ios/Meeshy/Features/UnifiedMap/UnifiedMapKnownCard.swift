@@ -63,19 +63,17 @@ struct UnifiedMapKnownCard: View {
                 .accessibilityElement(children: .combine)
                 if canWithdraw { overflowMenu }
             }
-            HStack(alignment: .top, spacing: MeeshySpacing.sm) {
-                UnifiedMapCompactAction(title: LocationAskWording.action, systemImage: "location.magnifyingglass",
-                                        tint: tint, action: { ask() })
-                    .disabled(asking)
+            MeeshyActionGrid(columns: .row, size: UnifiedMapSizing.action) {
+                MeeshyLabeledAction(title: LocationAskWording.action, systemImage: "location.magnifyingglass",
+                                    isPending: asking, tint: tint, action: { ask() })
                     .accessibilityIdentifier("unifiedMap.known.ask")
                 if let onWrite {
-                    UnifiedMapCompactAction(title: LocationMapCopy.write, systemImage: "bubble.left", tint: tint,
-                                            action: onWrite)
+                    MeeshyLabeledAction(title: LocationMapCopy.write, systemImage: "bubble.left", tint: tint,
+                                        action: onWrite)
                         .accessibilityIdentifier("unifiedMap.known.write")
                 }
                 if let onCall {
-                    UnifiedMapCompactAction(title: LocationMapCopy.call, systemImage: "phone", tint: tint,
-                                            action: onCall)
+                    MeeshyLabeledAction(title: LocationMapCopy.call, systemImage: "phone", tint: tint, action: onCall)
                         .accessibilityIdentifier("unifiedMap.known.call")
                 }
             }
@@ -102,11 +100,7 @@ struct UnifiedMapKnownCard: View {
             }
             .accessibilityIdentifier("unifiedMap.known.withdraw")
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ThemeManager.shared.textSecondary)
-                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                .contentShape(Rectangle())
+            UnifiedMapMoreFace()
         }
         .accessibilityLabel(UnifiedMapPeopleCopy.more)
         .accessibilityIdentifier("unifiedMap.known.more")

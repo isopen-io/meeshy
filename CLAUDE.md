@@ -141,6 +141,19 @@ son numéro d'issue, pas encore ses chemins.
 
 Cette doctrine réduit la FENÊTRE de collision (le seul facteur à forte dynamique — sessions actives et surface de travail ne baissent pas) ; elle ne prétend pas supprimer la collision. Les collisions d'**espace de noms partagé** (numéros de leçon, cliquets mesurés, registres générés) relèvent d'une règle différente : un identifiant qui ne s'alloue pas ne collisionne pas (#5102).
 
+### Plusieurs sessions poussent sur `dev` en même temps : se synchroniser sans s'attendre (directive porteur 2026-12-25)
+
+**Personne n'attend personne.** Pas de tour de rôle, pas de message « j'ai fini » : git est le seul endroit que toutes les sessions voient, et il refuse de lui-même une poussée qui perdrait du travail.
+
+1. **Se synchroniser avant de commencer, après chaque commit, et avant de s'arrêter.** Dans un clone à soi (session cloud, clone dédié) : `peer sync`. La commande prend les commits des autres, les joint aux siens, pousse, et recommence seule si quelqu'un a été plus rapide. Elle ne touche jamais au travail non commité, et un conflit ne change rien. Sans Peer installé : `git fetch origin dev && git merge origin/dev && git push origin HEAD:dev`, à rejouer si la poussée est refusée.
+2. **Dans le dossier principal du Mac, partagé par plusieurs sessions** : `peer sync --pull` pour recevoir. Pour pousser, seulement ses propres commits, reconstruits sur `origin/dev` ; jamais tout le `dev` local.
+3. **Des commits petits et fréquents**, une idée chacun, verts sur ce qu'ils touchent. Un commit gardé une heure est l'endroit où naissent les conflits.
+4. **En conflit, garder les deux changements.** S'ils se contredisent, ce qui est déjà sur `dev` gagne et le lot s'adapte.
+5. **Celui qui n'a rien écrit cède et prend un autre lot tout de suite** ; il n'attend pas la fin de l'autre.
+6. **`dev` rouge : qui le voit corrige**, par un petit commit ; les autres continuent.
+
+Jamais : `push --force` sur une branche partagée, rebase de commits poussés, `git stash` ou `reset --hard` dans un dossier partagé. Peer fait tout cela seul pour ses lots (`peer help together`). La règle propre au développement de Peer est dans le `CLAUDE.md` de `isopen-io/peer`.
+
 ### Avant de proposer une PR : fusionner `dev` dans sa branche, en gardant les corrections de `dev` (directive porteur 2026-11-15, #18654)
 
 **Une PR ne se propose que sur une branche qui CONTIENT la tête de `dev`.** Le 2026-11-15, quarante-cinq PR ouvertes sur des bases anciennes ont été fusionnées d'un coup : `dev` a mis une soirée à repasser au vert (fonction déclarée par deux PR, gardes de source ignorées, références de cliquets périmées, projet Xcode non régénéré, tests écrits pour la langue du poste).
@@ -177,6 +190,21 @@ Règles de tenue :
 - Cache-First, Stale-While-Revalidate, Optimistic Updates, Offline Graceful Degradation, Zero Unnecessary Re-render (§ Instant App Principles) et le Prisme Linguistique sont les MÉCANISMES par lesquels les dimensions 2, 4, 6, 7, 8 et 12 se réalisent — ils ne sont pas optionnels.
 
 ## Prisme Linguistique — Philosophie Produit
+
+> ### 🎯 ÉTAPE ACTUELLE : L'ORIGINAL PAR DÉFAUT (directive porteur 2026-12-24, #26310)
+> **La cible ne change pas** : à terme, chacun lit et écoute tout le contenu dans sa langue, l'original à un geste. Tout ce que ce chapitre décrit reste vrai du **mode automatique**, et le code du Prisme ne se supprime pas.
+>
+> **La raison de l'étape** : les traductions ne sont pas encore assez bonnes pour être imposées. En attendant :
+> - **toute surface affiche l'ORIGINAL par défaut** : messages, vocaux, légendes, posts, réels, commentaires, stories, aperçus, notifications ;
+> - **un geste** (« Voir en français ») mène à la langue de l'interface, le même endroit ramène à l'original (« Voir l'original ») ; rien ne paraît sur un contenu que le lecteur sait lire ;
+> - **la traduction automatique est un réglage volontaire, désactivé par défaut**, en général (`application.translationDisplay`) et par conversation (`UserConversationPreferences.translationDisplay`) ;
+> - **un contenu créé part dans la langue de l'interface de son auteur** ; une autre langue détectée se signale à l'envoi, elle ne s'applique jamais en silence.
+>
+> **Aucun écran ne décide lui-même.** `resolveTranslationDisplay()` (`packages/shared/utils/translation-display.ts`) dit quelle version montrer : choix sur le contenu, réglage de la conversation, réglage du compte, règles servies par le serveur, original. `resolveTranslationEngine()` (`packages/shared/utils/translation-engine.ts`) dit qui traduit : déjà disponible, appareil, Meeshy ; un contenu chiffré de bout en bout ou protégé ne part jamais au serveur. Vecteurs communs dans `fixtures/reading-modes/` (`translation-display`, `translation-engine`, `translation-request-state`, `translation-announcement`, `compose-language-question`) ; toute évolution touche les TROIS plateformes.
+>
+> **Deux pièges.** Ne pas vider `ReaderPrism` ni `resolveUserLanguagesOrdered` pour obtenir l'original : ces listes servent aussi à PROPOSER des langues, à filtrer le cache et à préparer les traductions ; la porte se pose au-dessus. Et ne pas relire `autoTranslateEnabled` : vrai par défaut, il ne dit pas si la personne l'a voulu.
+>
+> **Conditions de sortie, paire de langues par paire de langues** : la qualité est mesurée sur le jeu d'essai versionné, les seuils sont ceux que le porteur a acceptés (#26321), et le porteur a donné son accord. Alors le serveur passe la paire en automatique par défaut, et peut revenir en arrière, sans nouvelle version des apps ; le choix explicite de l'utilisateur gagne toujours.
 
 Le Prisme Linguistique est le principe fondamental de l'experience Meeshy :
 

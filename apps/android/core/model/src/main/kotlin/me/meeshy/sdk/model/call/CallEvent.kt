@@ -18,8 +18,10 @@ sealed interface CallEvent {
      * Carries the joiner's [peerId] (their userId) so the caller can address its SDP
      * offer + ICE `to` field at them — an outgoing call has no peerId threaded through
      * the route, so this is where the caller first learns who to answer.
+     * [mediaConnectionKept] relays the joiner's own `call:join` declaration (#19792): it came back from a socket
+     * cut and still holds its media connection.
      */
-    data class ParticipantJoined(val peerId: String? = null) : CallEvent
+    data class ParticipantJoined(val peerId: String? = null, val mediaConnectionKept: Boolean = false) : CallEvent
 
     /** Incoming: the local user taps Accept (`call:answer` is sent). */
     data object LocalAnswer : CallEvent
@@ -51,6 +53,9 @@ sealed interface CallEvent {
      * Both end as « refused » ; an answered call takes it as a plain remote hang-up.
      */
     data object RemoteReject : CallEvent
+
+    /** Another device of the account took over this call (`call:already-answered` marked `takenOver`, #26247). */
+    data object ContinuedElsewhere : CallEvent
 
     /** Ringing timed out with no answer (`call:missed`). */
     data object RingTimeout : CallEvent

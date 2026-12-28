@@ -484,7 +484,7 @@ nonisolated public enum RiverLaneResolver {
         return sorted.map(\.laneId)
     }
 
-    // MARK: - Étape interne : tête de groupe (miroir de dayIndex / isGroupHead)
+    // MARK: - Étape interne : tête de groupe (miroir de dayIndex / continuesGroup)
 
     private static let dayMs: Double = 24 * 60 * 60 * 1000
 
@@ -496,24 +496,38 @@ nonisolated public enum RiverLaneResolver {
 
     /// Deux rangs voisins appartiennent-ils à la même suite ?
     ///
-    /// Un message SYSTÈME n'est pas une prise de parole : il n'entre dans
-    /// aucune suite, ni comme prédécesseur ni comme successeur. Décider sur le
-    /// seul `senderId` faisait suivre la première vraie bulle d'un nouveau
-    /// venu dans le groupe de sa propre annonce d'arrivée — qui porte
-    /// l'arrivant pour auteur (`packages/shared/utils/join-notice.ts`) — et la
-    /// rangée perdait avatar, nom et heure d'un coup.
+    /// C'est la loi de `continuesGroup` (`packages/shared/utils/message-grouping.ts`,
+    /// #25144), la MÊME que lit la rangée plate (`MessageDayGrouping`) :
+    ///   1. aucun des deux n'est un avis SYSTÈME — un avis n'est pas une prise
+    ///      de parole : il porte l'arrivant pour auteur
+    ///      (`packages/shared/utils/join-notice.ts`), et décider sur le seul
+    ///      `senderId` faisait suivre la première vraie bulle d'un nouveau
+    ///      venu dans le groupe de sa propre annonce d'arrivée, la rangée
+    ///      perdant avatar, nom et heure d'un coup ;
+    ///   2. même auteur IDENTIFIÉ — deux expéditeurs sans identifiant ne sont
+    ///      pas la même personne ;
+    ///   3. même JOUR du lecteur — une suite ne traverse jamais minuit ;
+    ///   4. moins de `MessageDayGrouping.silenceWindow` depuis le rang
+    ///      PRÉCÉDENT, mesuré de voisin à voisin, borne exclue, un écart négatif
+    ///      ne rompant pas. La fenêtre est celle de la rangée plate, lue au
+    ///      même endroit : deux silences feraient deux têtes de suite pour un
+    ///      même message.
     ///
-    /// Miroirs de cette règle : `apps/web/utils/message-grouping.ts` et
-    /// `MessageDayGrouping.isGroupHead` — toute évolution touche les trois.
+    /// Miroirs de cette règle : `MessageDayGrouping.isGroupHead` (rangée plate
+    /// et bulle), `MessageGroupingLaw` (Android) et `apps/web/src/lib/grouping.ts`
+    /// — toute évolution touche les trois. Ses vecteurs communs sont rejoués par
+    /// `MessageGroupingVectorTests` et, via `river-lanes.vectors.json`, par
+    /// `RiverLaneVectorTests`.
     private static func continues(_ earlier: PlacedMessage, _ later: PlacedMessage, offsetMinutes: Double) -> Bool {
         if earlier.isSystem || later.isSystem { return false }
-        if earlier.senderId != later.senderId { return false }
-        return dayIndex(timeMs: earlier.timeMs, offsetMinutes: offsetMinutes)
-            == dayIndex(timeMs: later.timeMs, offsetMinutes: offsetMinutes)
+        guard !earlier.senderId.isEmpty, earlier.senderId == later.senderId else { return false }
+        guard dayIndex(timeMs: earlier.timeMs, offsetMinutes: offsetMinutes)
+            == dayIndex(timeMs: later.timeMs, offsetMinutes: offsetMinutes) else { return false }
+        return MessageDayGrouping.isWithinSilenceWindow(gapMilliseconds: later.timeMs - earlier.timeMs)
     }
 
-    /// Tête de groupe, règle d'iOS mot pour mot : le rang PRÉCÉDENT change
-    /// d'expéditeur, change de jour, ou l'un des deux est un avis système. Le
+    /// Tête de groupe : le rang PRÉCÉDENT ne continue pas la suite (autre
+    /// expéditeur, autre jour, avis système, ou un silence de trois minutes). Le
     /// premier rang ouvre toujours un groupe.
     private static func isGroupHead(placed: [PlacedMessage], index: Int, offsetMinutes: Double) -> Bool {
         guard index > 0 else { return true }

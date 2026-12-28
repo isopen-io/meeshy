@@ -21,6 +21,7 @@ import socket
 import aiohttp
 import pytest
 
+from fixtures.real_recording import REAL_RECORDING
 from services.audio_fetcher import AudioFetcherService
 from utils.audio_url_guard import (
     ALLOWED_HOSTS_ENV,
@@ -318,13 +319,13 @@ async def test_successful_download_keeps_the_size_cap_and_writes_the_body(allow_
     import services.audio_fetcher as fetcher_module
 
     monkeypatch.setattr(fetcher_module, "TEMP_AUDIO_DIR", tmp_path)
-    fetcher = _fetcher_with(FakeSession(FakeResponse(200, {"Content-Type": "audio/mp4"}, b"RIFFdata")))
+    fetcher = _fetcher_with(FakeSession(FakeResponse(200, {"Content-Type": "audio/mp4"}, REAL_RECORDING)))
 
     result = await fetcher._download_from_url(f"https://{CDN}/a.m4a?token={SECRET}", "att1", "audio/wav")
 
     assert result is not None and result.endswith(".m4a")
     with open(result, "rb") as handle:
-        assert handle.read() == b"RIFFdata"
+        assert handle.read() == REAL_RECORDING
 
 
 async def test_oversized_content_length_is_refused(allow_cdn):

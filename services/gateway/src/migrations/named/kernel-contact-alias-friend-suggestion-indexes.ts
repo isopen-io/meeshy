@@ -20,6 +20,11 @@ import type { NamedMigration } from './types';
  * en E11000, et les index déjà construits dans la boucle restent posés. Rien
  * n'est corrompu et la migration se rejoue : elle ne refait que ce qui manque.
  * Additive et idempotente.
+ *
+ * `KernelItem [vaultId, depositKeyId]` (#25158, dépôts sans code) y est entré après
+ * coup : une base déjà migrée la REJOUE avant d'ouvrir `KERNEL_DEPOSIT_ENABLED`.
+ * `KernelErasureNotice` et `KernelRefusedFile` (#26095, #26096) aussi ; sans leurs index,
+ * leurs reprises marchent (deux premiers effacements ensemble se rejouent), sur des collections presque toujours vides.
  */
 
 type Key = Readonly<Record<string, 1>>;
@@ -36,12 +41,16 @@ export const KERNEL_CONTACT_SUGGESTION_INDEXES: readonly Spec[] = [
   unique('KernelItem', 'vaultId', 'clientItemId'),
   plain('KernelItem', 'vaultId', 'category', 'state', 'createdAt'),
   plain('KernelItem', 'state', 'createdAt'),
+  plain('KernelItem', 'vaultId', 'depositKeyId'),
   unique('KernelAttemptLedger', 'vaultId'),
   unique('KernelDestroyToken', 'tokenHash'),
   plain('KernelDestroyToken', 'vaultId'),
   unique('KernelSession', 'tokenHash'),
   plain('KernelSession', 'vaultId'),
   plain('KernelSession', 'expiresAt'),
+  plain('KernelErasureNotice', 'dueAt'),
+  plain('KernelErasureNotice', 'userId'),
+  plain('KernelRefusedFile', 'retryAt'),
   unique('ContactAlias', 'ownerId', 'targetUserId'),
   plain('ContactAlias', 'targetUserId'),
   unique('FriendSuggestion', 'userId', 'suggestedUserId', 'day'),

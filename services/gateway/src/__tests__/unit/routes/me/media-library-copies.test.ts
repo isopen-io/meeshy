@@ -68,9 +68,9 @@ describe('GET /me/media-library — la copie d’une source éphémère se dit',
     expect(copy?.origin.copiesEphemeralSource).toBe(true);
   });
 
-  it('test_mediaLibrary_ownStory_omitsTheFlag', async () => {
+  it('test_mediaLibrary_ownStory_saysItIsNotACopy', async () => {
     const [own] = await served([story('6b1644909fd87cfd63065162', null)]);
-    expect(own?.origin).not.toHaveProperty('copiesEphemeralSource');
+    expect(own?.origin.copiesEphemeralSource).toBe(false);
   });
 
   it('test_mediaLibrary_copy_neverServesTheOriginAuthor', async () => {
@@ -81,6 +81,6 @@ describe('GET /me/media-library — la copie d’une source éphémère se dit',
 
   it('test_mediaLibrary_myOwnStoryRepostedByMe_isNotACopy', async () => {
     const [mine] = await served([story('6b1644909fd87cfd63065164', USER_ID)]);
-    expect(mine?.origin).not.toHaveProperty('copiesEphemeralSource');
+    expect(mine?.origin.copiesEphemeralSource).toBe(false);
   });
 });

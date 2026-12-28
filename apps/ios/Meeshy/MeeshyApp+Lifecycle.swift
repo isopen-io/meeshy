@@ -35,7 +35,12 @@ extension MeeshyApp {
             // Le geste juste est l'inverse : relire (liste + compteur).
             // Les bannières ne partent plus qu'à la consommation de ce
             // qu'elles annoncent.
-            NotificationGapResyncCoordinator.shared.refreshOnForeground()
+            // Quand la reprise va rebâtir les sockets, leur reconnexion joue ce rattrapage (#26645).
+            if returnsFromBackground, !CallManagerHost.shared.isCallActiveForAudioGuard {
+                NotificationGapResyncCoordinator.shared.refreshAfterReconnection()
+            } else {
+                NotificationGapResyncCoordinator.shared.refreshOnForeground()
+            }
             // IL8 (#11286) — lancement à froid ET retour au premier plan :
             // une autre application a pu remplir le volume pendant que la
             // nôtre ne faisait que lire. Passe hors du fil principal, bornée
@@ -46,7 +51,7 @@ extension MeeshyApp {
             // VoIP push / CallKit.
             MessageSocketManager.shared.emitAppForeground(true)
             ConversationViewingReporter.shared.setForeground(true)
-            Task { await AuthManager.shared.refreshCurrentUserProfile() }
+            ConversationPeekReporter.shared.setForeground(true)
             // Only rearm the socket + backfill if we ACTUALLY backgrounded.
             // A transient .inactive→.active (Control Center, notification
             // banner, app-switcher peek, Face ID) never suspended the
@@ -55,6 +60,10 @@ extension MeeshyApp {
             // Cold launch also lands here with the flag false: RootView's
             // own connect() handles the initial connection.
             if returnsFromBackground {
+                // Le rôle, l'e-mail vérifié et l'état du compte n'ont pas
+                // d'événement : le profil se relit au retour d'un VRAI
+                // arrière-plan, et la restauration le lit au lancement (#26652).
+                Task { await AuthManager.shared.refreshCurrentUserProfile() }
                 Task { await handleForegroundTransition() }
             }
             // Drain any mark-as-read actions the user tapped from the
@@ -72,6 +81,7 @@ extension MeeshyApp {
             // a VoIP push (CallKit) — a suspended socket can't ring.
             MessageSocketManager.shared.emitAppForeground(false)
             ConversationViewingReporter.shared.setForeground(false)
+            ConversationPeekReporter.shared.setForeground(false)
             LastScreenKeeper.shared.markProven()
             // Delegate the whole background entry to a single
             // coordinator guarded by a beginBackgroundTask. The
@@ -140,7 +150,7 @@ extension MeeshyApp {
         case .promptPushPermission:
             Task { await PushPermissionPrompt.onSessionOpened(origin: AuthManager.shared.sessionOrigin) }
         case .refreshUnreadCount:
-            Task { await NotificationToastManager.shared.refreshUnreadCount() }
+            Task { await NotificationToastManager.shared.awaitUnreadCount() }
         case .reRegisterPushTokens:
             PushNotificationManager.shared.reRegisterTokenIfNeeded()
             VoIPPushManager.shared.forceReregister()
@@ -169,12 +179,16 @@ extension MeeshyApp {
         case .clearComposerRecents:
             ComposerRecentsUsage.purgeAll()
             RecentUsageLedger.shared.purgeAll()
+        case .clearTranslationOffers:
+            ConversationTranslationOfferMemory.purgeAll()
         case .clearLastScreen:
             LastScreenKeeper.shared.clear()
         case .clearStickerReads:
             Task { await UserStickerStore.shared.purge() }
             Task { await KlipyRefResolver.shared.purge() }
             StickerRefStill.purge()
+            StickerRefMemory.purge()
+            StickerRefWarmUp.forget()
         case .clearE2EESessions:
             Task { await SessionManager.shared.clearSessions() }
         case .stopEndToEnd:

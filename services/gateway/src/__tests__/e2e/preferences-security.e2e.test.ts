@@ -10,6 +10,7 @@ import {
   AUDIO_PREFERENCE_DEFAULTS,
   NOTIFICATION_PREFERENCE_DEFAULTS
 } from '@meeshy/shared/types/preferences';
+import { makeUserPreferencesStore } from '../helpers/user-preferences-store';
 
 // Mock auth middleware for authenticated tests
 jest.mock('../../middleware/auth', () => ({
@@ -41,11 +42,10 @@ describe('E2E: Preferences Security', () => {
   const mockPrisma = {
     userPreferences: {
       findUnique: jest.fn(),
-      upsert: jest.fn(),
-      update: jest.fn(),
-      // La remise à zéro passe par `updateMany` (cycle 48).
-      updateMany: jest.fn()
+      upsert: jest.fn()
     },
+    // Les écritures passent par un pipeline appliqué DANS la base.
+    $runCommandRaw: jest.fn(),
     // Le SECOND rangement de la confidentialité : lignes clé/valeur héritées
     // de janvier 2026, lues et retirées par les routes `privacy`
     // (`services/preferences/privacy-storage`).
@@ -77,6 +77,15 @@ describe('E2E: Preferences Security', () => {
     }))
   }));
 
+  /** Les lignes des comptes avant le geste. Rend la table, qui garde ce que la route écrit. */
+  const tableWith = (rows: Record<string, Record<string, unknown>>) => {
+    const store = makeUserPreferencesStore({ rows });
+    mockPrisma.userPreferences.findUnique.mockImplementation(store.userPreferences.findUnique);
+    mockPrisma.userPreferences.upsert.mockImplementation(store.userPreferences.upsert);
+    mockPrisma.$runCommandRaw.mockImplementation(store.$runCommandRaw);
+    return store;
+  };
+
   beforeAll(async () => {
     // App WITH authentication (uses the mocked middleware)
     authenticatedApp = Fastify({ logger: false });
@@ -91,6 +100,7 @@ describe('E2E: Preferences Security', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    tableWith({});
   });
 
   // Note: Authentication tests are handled by the auth middleware itself
@@ -117,40 +127,36 @@ describe('E2E: Preferences Security', () => {
     });
 
     it('should only update preferences for authenticated user', async () => {
-      mockPrisma.userPreferences.findUnique.mockResolvedValue(null);
-      mockPrisma.userPreferences.upsert.mockResolvedValue({
-        userId,
-        privacy: PRIVACY_PREFERENCE_DEFAULTS
+      const table = tableWith({
+        [userId]: { privacy: PRIVACY_PREFERENCE_DEFAULTS },
+        [otherUserId]: { privacy: PRIVACY_PREFERENCE_DEFAULTS }
       });
 
       const response = await authenticatedApp.inject({
         method: 'PUT',
         url: '/me/preferences/privacy',
-        payload: PRIVACY_PREFERENCE_DEFAULTS
+        payload: { ...PRIVACY_PREFERENCE_DEFAULTS, showOnlineStatus: !PRIVACY_PREFERENCE_DEFAULTS.showOnlineStatus }
       });
 
       expect(response.statusCode).toBe(200);
-      expect(mockPrisma.userPreferences.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { userId }
-        })
-      );
+      expect(table.rowOf(userId)?.privacy).toMatchObject({ showOnlineStatus: !PRIVACY_PREFERENCE_DEFAULTS.showOnlineStatus });
+      expect(table.rowOf(otherUserId)?.privacy).toEqual(PRIVACY_PREFERENCE_DEFAULTS);
     });
 
     it('should only delete preferences for authenticated user', async () => {
-      mockPrisma.userPreferences.updateMany.mockResolvedValue({ count: 1 });
+      const table = tableWith({
+        [userId]: { audio: AUDIO_PREFERENCE_DEFAULTS },
+        [otherUserId]: { audio: AUDIO_PREFERENCE_DEFAULTS }
+      });
 
       const response = await authenticatedApp.inject({
         method: 'DELETE',
-        url: '/me/preferences/privacy'
+        url: '/me/preferences/audio'
       });
 
       expect(response.statusCode).toBe(200);
-      expect(mockPrisma.userPreferences.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { userId }
-        })
-      );
+      expect(table.rowOf(userId)?.audio).toBeNull();
+      expect(table.rowOf(otherUserId)?.audio).toEqual(AUDIO_PREFERENCE_DEFAULTS);
     });
 
     it('should only return categories for authenticated user', async () => {
@@ -282,12 +288,6 @@ describe('E2E: Preferences Security', () => {
         audioTranslationEnabled: true
       };
 
-      mockPrisma.userPreferences.findUnique.mockResolvedValue(null);
-      mockPrisma.userPreferences.upsert.mockResolvedValue({
-        userId,
-        audio: prefsWithTranscription
-      });
-
       const response = await authenticatedApp.inject({
         method: 'PUT',
         url: '/me/preferences/audio',
@@ -306,7 +306,7 @@ describe('E2E: Preferences Security', () => {
 
       const response = await authenticatedApp.inject({
         method: 'GET',
-        url: '/me/preferences/categories/other-user-category-id'
+        url: '/me/preferences/categories/507f1f77bcf86cd7994390ff'
       });
 
       expect(response.statusCode).toBe(404);
@@ -320,7 +320,7 @@ describe('E2E: Preferences Security', () => {
 
       const response = await authenticatedApp.inject({
         method: 'PATCH',
-        url: '/me/preferences/categories/other-user-category-id',
+        url: '/me/preferences/categories/507f1f77bcf86cd7994390ff',
         payload: { name: 'Hacked' }
       });
 
@@ -332,7 +332,7 @@ describe('E2E: Preferences Security', () => {
 
       const response = await authenticatedApp.inject({
         method: 'DELETE',
-        url: '/me/preferences/categories/other-user-category-id'
+        url: '/me/preferences/categories/507f1f77bcf86cd7994390ff'
       });
 
       expect(response.statusCode).toBe(404);
@@ -470,12 +470,6 @@ describe('E2E: Preferences Security', () => {
     });
 
     it('should accept application/json charset variants', async () => {
-      mockPrisma.userPreferences.findUnique.mockResolvedValue(null);
-      mockPrisma.userPreferences.upsert.mockResolvedValue({
-        userId,
-        privacy: PRIVACY_PREFERENCE_DEFAULTS
-      });
-
       const response = await authenticatedApp.inject({
         method: 'PUT',
         url: '/me/preferences/privacy',

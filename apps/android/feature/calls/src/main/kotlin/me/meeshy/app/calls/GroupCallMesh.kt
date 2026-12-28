@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.call.CallMeshPeerConfig
+import me.meeshy.sdk.model.call.CallKeptConnectionLaw
+import me.meeshy.sdk.model.call.CallLinkState
 import me.meeshy.sdk.model.call.CallSignalEnvelope
 import me.meeshy.sdk.model.call.CallVideoBudget
 import me.meeshy.sdk.model.call.GroupMeshVideoBudget
@@ -103,6 +105,9 @@ internal class GroupCallMesh(
     private var speakingUserIds: Set<String> = emptySet()
     private var samplingJob: Job? = null
     private val lastOfferAt = HashMap<String, Long>()
+
+    /** Les offres retenues pour un membre revenu qui disait tenir sa connexion, à échéance d'une relance ICE (#26279). */
+    private val keptFallbacks = HashMap<String, Job>()
     private var survivalFrozen = false
 
     val isGroup: Boolean get() = isGroupCall
@@ -211,11 +216,16 @@ internal class GroupCallMesh(
         }
     }
 
+    /** L'état de chaque lien du maillage, pour ce que je déclare de ma connexion au retour du socket (#26279). */
+    val linkStates: List<CallLinkState> get() = links.values.map { it.linkState }
+
     /**
      * `call:participant-joined` : `true` quand l'arrivée appartient au maillage — la connexion de l'appel ne doit
      * alors ni s'adresser à elle ni lui offrir. L'appelant d'un groupe désigne son principal au premier arrivant.
+     * [keptConnection] : l'arrivant déclare tenir sa connexion ; chaque lien décide sur SON état. [primaryKept] :
+     * celui de la connexion de l'appel tient, son principal n'est pas reconstruit.
      */
-    fun claimsArrival(userId: String?): Boolean {
+    fun claimsArrival(userId: String?, keptConnection: Boolean = false, primaryKept: Boolean = false): Boolean {
         if (scope == null || userId.isNullOrBlank() || userId == selfId) return false
         if (primaryUserId == null) {
             if (isOutgoing) {
@@ -227,7 +237,7 @@ internal class GroupCallMesh(
         if (!isGroupCall && GroupCallEvidence.fromArrival(userId, selfId, primaryUserId)) becomeGroup()
         if (!isGroupCall) return false
         if (userId == primaryUserId && !primaryVacated) {
-            if (!isPrimaryReconnecting()) return false
+            if (primaryKept || !isPrimaryReconnecting()) return false
             primaryDidReturn(userId)
         }
         servedMemberIds += userId
@@ -235,8 +245,28 @@ internal class GroupCallMesh(
         if (userId !in roster && roster.isFull) return true
         admit(knownArrivals[userId] ?: discovered(userId))
         publish()
-        if (GroupSignalRouting.shouldOfferToArrival(userId, selfId, primaryUserId, isInCall = true, primaryVacated)) offer(userId)
+        if (GroupSignalRouting.shouldOfferToArrival(userId, selfId, primaryUserId, isInCall = true, primaryVacated)) {
+            reach(userId, keptConnection)
+        }
         return true
+    }
+
+    /**
+     * Un membre revenu qui tient sa connexion, sur un lien qui tient, n'est pas renégocié : la relance ICE répare.
+     * Le média qui ne revient pas dans son délai est offert à neuf, comme avant.
+     */
+    private fun reach(userId: String, keptConnection: Boolean) {
+        keptFallbacks.remove(userId)?.cancel()
+        val link = links[userId]
+        if (link == null || !CallKeptConnectionLaw.spares(keptConnection, link.holdsExchange, link.linkState)) {
+            return offer(userId)
+        }
+        val scope = scope ?: return
+        keptFallbacks[userId] = scope.launch {
+            delay(CallKeptConnectionLaw.FALLBACK_DELAY_MS)
+            keptFallbacks.remove(userId)
+            if (links[userId] === link && CallKeptConnectionLaw.fallsBack(link.linkState)) offer(userId)
+        }
     }
 
     /** Le nom, l'avatar et les médias d'un arrivant (`call:participant-joined`, charge complète). */
@@ -347,6 +377,8 @@ internal class GroupCallMesh(
         links.values.forEach { it.close() }
         links.clear()
         lastOfferAt.clear()
+        keptFallbacks.values.forEach { it.cancel() }
+        keptFallbacks.clear()
         survivalFrozen = false
         primaryVideoCeiling(null)
         knownArrivals.clear()
@@ -461,6 +493,7 @@ internal class GroupCallMesh(
     }
 
     private fun dropMember(userId: String) {
+        keptFallbacks.remove(userId)?.cancel()
         mediaAsserted -= userId
         links.remove(userId)?.close()
         rebudgetVideo()

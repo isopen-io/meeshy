@@ -13,7 +13,6 @@ import me.meeshy.sdk.model.MessageViewOncePurgedEvent
 import me.meeshy.sdk.model.PersonalMessageVisibilityRef
 import me.meeshy.sdk.model.StoredTextTranslation
 import me.meeshy.sdk.net.api.MessageApi
-import me.meeshy.sdk.net.api.TranslationApi
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,8 +27,8 @@ class TranslationLayerTest {
     private fun audioMessage() =
         message().copy(attachments = listOf(ApiMessageAttachment(id = "a1", mimeType = "audio/m4a")))
 
-    private fun writer(harness: MessageCollaboratorHarness, translator: TranslationApi = NoTranslator()) =
-        MessageEnrichmentWriter(harness.updater, translator, TranslationLayer.of(harness.database), harness.clock)
+    private fun writer(harness: MessageCollaboratorHarness) =
+        MessageEnrichmentWriter(harness.updater, TranslationLayer.of(harness.database), harness.clock)
 
     private suspend fun MessageCollaboratorHarness.shown(id: String = "m1"): ApiMessage {
         val layer = TranslationLayer.of(database)
@@ -202,7 +201,7 @@ class TranslationLayerTest {
         val payloadBefore = harness.database.messageDao().find("m1")!!.payload
 
         harness.enrichFullyAllowingNone(writer(harness))
-        MessageEnrichmentWriter(harness.updater, NoTranslator()).applyTranslation("m1", "fr", "forgee")
+        MessageEnrichmentWriter(harness.updater).applyTranslation("m1", "fr", "forgee")
 
         assertThat(harness.retained("m1")).isEqualTo(0)
         assertThat(harness.database.messageDao().find("m1")!!.payload).isEqualTo(payloadBefore)
@@ -330,19 +329,6 @@ class TranslationLayerTest {
         assertThat(dao.transcriptionsFor(listOf("m1"))).isEmpty()
         assertThat(dao.audioFor(listOf("m1"))).isEmpty()
         assertThat(harness.shown().translations).isEmpty()
-    }
-
-    @Test
-    fun `requestTranslation reaffiche une traduction deja recue sans la redemander`() = runHarnessTest { harness ->
-        harness.seedSynced(message())
-        val translator = NoTranslator()
-        val w = writer(harness, translator)
-        w.applyTranslation("m1", "fr", "Bonjour")
-
-        val asked = w.requestTranslation("m1", "fr")
-
-        assertThat(asked).isFalse()
-        assertThat(translator.calls).isEqualTo(0)
     }
 
     @Test

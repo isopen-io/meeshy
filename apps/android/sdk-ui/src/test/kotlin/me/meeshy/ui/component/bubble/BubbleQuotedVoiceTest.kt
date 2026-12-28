@@ -8,6 +8,8 @@ import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiMessageReplyPreview
 import me.meeshy.sdk.model.MessageEffectFlags
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 private data class QuotedVoicePrefs(
@@ -41,6 +43,9 @@ private fun replyingToVoice(quoted: ApiMessageReplyPreview, prefs: QuotedVoicePr
 
 /** Toucher la citation d'un vocal le joue (iOS `ConversationViewModel+QuotedAudio`) : la citation porte sa piste servie, jamais celle d'un protégé. */
 class BubbleQuotedVoiceTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     @Test
     fun `un vocal cite ordinaire porte sa piste servie par le prisme`() {

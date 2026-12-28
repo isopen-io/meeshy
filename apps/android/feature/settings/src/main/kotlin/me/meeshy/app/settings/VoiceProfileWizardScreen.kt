@@ -27,8 +27,6 @@ fun VoiceProfileWizardScreen(
         onClose = onClose,
         onConsentChange = { viewModel.onEvent(VoiceProfileWizardUiEvent.ConsentChanged(it)) },
         onContinueFromConsent = { viewModel.onEvent(VoiceProfileWizardUiEvent.ContinueFromConsent) },
-        onBirthDateChange = { viewModel.onEvent(VoiceProfileWizardUiEvent.BirthDateChanged(it)) },
-        onVerifyAge = { viewModel.onEvent(VoiceProfileWizardUiEvent.VerifyAge) },
         onSamplesReady = { viewModel.onEvent(VoiceProfileWizardUiEvent.SamplesReady(it)) },
         onErrorDismiss = { viewModel.onEvent(VoiceProfileWizardUiEvent.DismissError) },
     )

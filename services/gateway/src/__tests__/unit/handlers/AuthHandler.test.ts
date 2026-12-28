@@ -58,6 +58,7 @@ function makeSocket(id = 'sock-1') {
     join: jest.fn<any>(),
     on: jest.fn<any>(),
     disconnect: jest.fn<any>(),
+    connected: true,
     handshake: {
       auth: {},
       headers: {},

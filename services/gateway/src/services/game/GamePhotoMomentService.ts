@@ -15,7 +15,7 @@
  *    et ni présentées ni notifiées (`photoAlertDigest`), et pousse UNE notification par `GameNotifier` (plafond
  *    de deux notifications de jeu par jour, « Jeu masqué », langue de cadrage). Il DIFFÈRE — sans rien écrire — pour un
  *    compte en ligne (l'hôte de l'app est la surface), pendant son « Ne pas déranger » quand il l'a posé
- *    (`isWithinDnd`, la règle même de `NotificationService`, testée AVANT `GameNotifier` pour qu'une suppression ne
+ *    (`isWithinDnd`, la règle même du push, testée AVANT `GameNotifier` pour qu'un push coupé ne
  *    consomme pas sa clé), sinon la nuit dans SON fuseau (`effectiveZone`), ou quand le créneau du jour est pris. Il n'envoie rien à un compte
  *    qui a coupé le push photo ou le jeu, ni à un compte dont aucun appareil ne sait ouvrir le push
  *    (`accountRoutesPushType`, la loi du chokepoint, #10267) : l'étape reste alors à présenter dans l'app. Une étape notifiée ne repart jamais (`notifiedAt` fait foi) ; une Flamme

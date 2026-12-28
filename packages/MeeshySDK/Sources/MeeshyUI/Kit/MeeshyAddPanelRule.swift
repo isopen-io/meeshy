@@ -109,6 +109,12 @@ public nonisolated enum MeeshyAddPanelRule {
         chipHeight + 2 * MeeshySpacing.xs
     }
 
+    /// Ce que les pages laissent sous elles : l'indicateur d'accueil quand elles descendent jusqu'à lui, rien au-dessus
+    /// des onglets.
+    static func pageBottomInset(showsTabs: Bool, homeOverlap: CGFloat) -> CGFloat {
+        showsTabs ? 0 : homeOverlap
+    }
+
     /// Les filtres FLOTTENT sur le haut des pages : une page dont l'onglet en
     /// sert démarre sous la bande (son défilement passe dessous) ; les autres
     /// gardent leur haut. Entre la capsule des filtres et la page, `filtersGap` (#26168),
@@ -119,6 +125,26 @@ public nonisolated enum MeeshyAddPanelRule {
 
     /// L'espace net entre les filtres et la page.
     static let filtersGap: CGFloat = MeeshySpacing.md
+
+    /// Les rangées de contenu qui restent sous le champ de recherche quand il commence à s'ouvrir (#26246).
+    static let rowsUnderSearch: CGFloat = 3 * 56
+
+    /// La part ouverte du champ de recherche : rien au repos, tout quand le panneau a grandi de la hauteur du champ.
+    /// Un texte écrit le garde entier à toute hauteur : il agit sur la liste, il reste donc visible.
+    public static func searchReveal(panelHeight: CGFloat, restingHeight: CGFloat, bandHeight: CGFloat,
+                                    searchHeight: CGFloat, hasText: Bool) -> CGFloat {
+        guard !hasText else { return 1 }
+        let grown = panelHeight - max(restingHeight, bandHeight + rowsUnderSearch)
+        guard searchHeight > 0 else { return grown > 0 ? 1 : 0 }
+        return min(1, max(0, grown / searchHeight))
+    }
+
+    /// Le champ se touche et se lit une fois ouvert, et tant qu'il tient la frappe. Le désactiver alors, ne serait-ce
+    /// qu'une image pendant que le panneau cède la place au clavier, lui retire le clavier que SwiftUI lui rend
+    /// aussitôt : l'app se fige.
+    static func searchIsReachable(share: CGFloat, isFocused: Bool) -> Bool {
+        isFocused || share > 0.99
+    }
 
     /// Seuls les ONGLETS font glisser leur pastille d'une puce à l'autre ; les
     /// filtres basculent sur place, comme toute rangée de puces du kit.

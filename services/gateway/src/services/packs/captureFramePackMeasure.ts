@@ -55,11 +55,13 @@ export function measureCaptureFramePacks(rows: readonly CaptureFramePackChoiceRo
     const choice = choiceOf(row);
     return choice === null ? [] : [choice];
   });
-  const byCell = choices.reduce((cells, choice) => {
-    const key = cellKey(choice.slug, choice.state);
-    const accounts = cells.get(key)?.accounts ?? new Set<string>();
-    return new Map(cells).set(key, { slug: choice.slug, state: choice.state, accounts: new Set(accounts).add(choice.userId) });
-  }, new Map<string, { readonly slug: string; readonly state: CaptureFramePackState; readonly accounts: ReadonlySet<string> }>());
+  const byCell = new Map<string, { readonly slug: string; readonly state: CaptureFramePackState; readonly accounts: Set<string> }>();
+  for (const { slug, state, userId } of choices) {
+    const key = cellKey(slug, state);
+    const cell = byCell.get(key) ?? { slug, state, accounts: new Set<string>() };
+    cell.accounts.add(userId);
+    byCell.set(key, cell);
+  }
   const counted = [...byCell.values()]
     .map(({ slug, state, accounts }) => ({ slug, state, accounts: accounts.size }))
     .sort((a, b) => a.slug.localeCompare(b.slug) || STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state));

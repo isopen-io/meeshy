@@ -95,6 +95,9 @@ function makePrisma(opts: PrismaOpts = {}) {
     participant: {
       findFirst: mockFn(opt(opts.participantFindFirst, { id: 'part-1' })),
     },
+    conversation: {
+      findUnique: mockFn({ type: 'group', participants: [{ userId: USER_ID }] }),
+    },
   };
 }
 
@@ -139,7 +142,7 @@ describe('POST /translate', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockHandleNewMessage.mockResolvedValue(undefined);
-    mockHandleMessage.mockResolvedValue(undefined);
+    mockHandleMessage.mockResolvedValue({ success: true, data: { id: MSG_ID } });
   });
 
   it('returns 200 with processing status when retranslating an existing message', async () => {

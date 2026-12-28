@@ -28,7 +28,7 @@ import type { CallService } from '../../../services/CallService';
 import jwt from 'jsonwebtoken';
 
 const socketNamed = (id: string, auth: Record<string, string>): Socket =>
-  ({ id, handshake: { auth, headers: {} }, emit: jest.fn(), join: jest.fn(), leave: jest.fn(), on: jest.fn(), disconnect: jest.fn() }) as unknown as Socket;
+  ({ id, connected: true, handshake: { auth, headers: {} }, emit: jest.fn(), join: jest.fn(), leave: jest.fn(), on: jest.fn(), disconnect: jest.fn() }) as unknown as Socket;
 
 function handler() {
   const prisma = {

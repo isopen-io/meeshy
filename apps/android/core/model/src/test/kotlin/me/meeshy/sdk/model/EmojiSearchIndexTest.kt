@@ -8,6 +8,14 @@ class EmojiSearchIndexTest {
     private val index = EmojiSearchIndex.build()
 
     @Test
+    fun `the display cap hides nothing from a caller that lifts it`() {
+        val every = EmojiCatalog.searchableCategories.flatMap { it.emojis }.distinct()
+        val index = EmojiSearchIndex.build(entries = listOf(EmojiKeywordEntry(emojis = every, words = listOf("tout"))))
+        assertThat(index.search("tout")).hasSize(EmojiSearchIndex.MAX_RESULTS)
+        assertThat(index.search("tout", limit = Int.MAX_VALUE)).isEqualTo(every)
+    }
+
+    @Test
     fun `a blank query finds nothing`() {
         assertThat(index.search("")).isEmpty()
         assertThat(index.search("   ")).isEmpty()

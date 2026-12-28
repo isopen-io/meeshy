@@ -1270,44 +1270,6 @@ describe('EmailService', () => {
   });
 
   // ==============================================
-  // sendMagicLinkEmail
-  // ==============================================
-
-  describe('sendMagicLinkEmail', () => {
-    it('sends magic link email in English', async () => {
-      const { EmailService } = await getEmailServiceWithEnv({ BREVO_API_KEY: 'brevo-key' });
-      const service = new EmailService();
-      mockAxiosPost.mockReturnValueOnce(createSuccessResponse({ messageId: 'ml-001' }));
-
-      const result = await service.sendMagicLinkEmail({
-        to: 'user@example.com',
-        name: 'Alice',
-        magicLink: 'https://meeshy.me/auth?token=magic123',
-        location: 'Paris, France',
-        language: 'en',
-      });
-
-      expect(result.success).toBe(true);
-    });
-
-    it('sends magic link email in Spanish', async () => {
-      const { EmailService } = await getEmailServiceWithEnv({ BREVO_API_KEY: 'brevo-key' });
-      const service = new EmailService();
-      mockAxiosPost.mockReturnValueOnce(createSuccessResponse({ messageId: 'ml-es' }));
-
-      const result = await service.sendMagicLinkEmail({
-        to: 'user@example.com',
-        name: 'Carlos',
-        magicLink: 'https://meeshy.me/auth?token=magic456',
-        location: 'Madrid, Spain',
-        language: 'es',
-      });
-
-      expect(result.success).toBe(true);
-    });
-  });
-
-  // ==============================================
   // sendAccountDeletionConfirmEmail
   // ==============================================
 

@@ -30,10 +30,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.FriendRequestUser
+import me.meeshy.sdk.model.ProfileShareLink
 import me.meeshy.sdk.model.contacts.vcard.AddressBookContact
 import me.meeshy.sdk.model.contacts.vcard.AddressBookPostal
 import me.meeshy.sdk.model.contacts.vcard.AddressBookValue
 import me.meeshy.sdk.model.contacts.vcard.ContactCardExporter
+import me.meeshy.sdk.model.friend.profileName
 
 /**
  * La tuile « Contact » du composeur (#13703, iOS `composerState.showContactPicker` + `ContactCardExporter`) :
@@ -43,13 +46,13 @@ import me.meeshy.sdk.model.contacts.vcard.ContactCardExporter
  * Une fiche illisible (refus, fiche vide) le dit par un toast et n'envoie rien.
  */
 @Composable
-internal fun rememberContactCardPicker(onCard: (file: File, fileName: String, mimeType: String) -> Unit): () -> Unit {
+internal fun rememberContactCardPicker(onCard: (file: File, fileName: String, mimeType: String) -> Unit): ContactCardPicker {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var awaitingPermission by rememberSaveable { mutableStateOf<Uri?>(null) }
-    val deliver: (Uri) -> Unit = { uri ->
+    val write: (read: () -> AddressBookContact?) -> Unit = { read ->
         scope.launch {
-            val written = withContext(Dispatchers.IO) { runCatching { writeContactCard(context, uri) }.getOrNull() }
+            val written = withContext(Dispatchers.IO) { runCatching { read()?.let { writeContactCard(context, it) } }.getOrNull() }
             if (written == null) {
                 Toast.makeText(context, R.string.viewer_contact_unreadable, Toast.LENGTH_SHORT).show()
             } else {
@@ -57,6 +60,7 @@ internal fun rememberContactCardPicker(onCard: (file: File, fileName: String, mi
             }
         }
     }
+    val deliver: (Uri) -> Unit = { uri -> write { AddressBookContactReader.read(context, uri) } }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         awaitingPermission?.let(deliver)
         awaitingPermission = null
@@ -70,11 +74,23 @@ internal fun rememberContactCardPicker(onCard: (file: File, fileName: String, mi
             permission.launch(Manifest.permission.READ_CONTACTS)
         }
     }
-    return { picker.launch(null) }
+    return ContactCardPicker(open = { picker.launch(null) }, join = deliver, joinFriend = { friend -> write { friendCard(friend) } })
 }
 
-private fun writeContactCard(context: Context, contactUri: Uri): Pair<File, String>? {
-    val export = AddressBookContactReader.read(context, contactUri)?.let(ContactCardExporter::export) ?: return null
+/** [open] : le sélecteur du système ; [join] et [joinFriend] : la carte de la fiche, ou de l'ami, choisi dans l'onglet Contact. */
+internal class ContactCardPicker(val open: () -> Unit, val join: (Uri) -> Unit, val joinFriend: (FriendRequestUser) -> Unit)
+
+/**
+ * La carte d'un ami partagé (iOS `ComposerFriendCard`) : son nom de profil et l'adresse de son profil Meeshy, jamais un numéro,
+ * un e-mail, ni le nom personnel que le lecteur lui donne.
+ */
+internal fun friendCard(friend: FriendRequestUser): AddressBookContact? {
+    val link = ProfileShareLink.webLink(friend.username) ?: return null
+    return AddressBookContact(displayName = friend.profileName, givenName = friend.profileName, websites = listOf(link))
+}
+
+private fun writeContactCard(context: Context, contact: AddressBookContact): Pair<File, String>? {
+    val export = ContactCardExporter.export(contact) ?: return null
     val file = File(context.cacheDir, "contact-card-${UUID.randomUUID()}.vcf")
     file.writeBytes(export.bytes)
     return file to export.fileName

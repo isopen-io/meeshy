@@ -54,4 +54,9 @@ describe('translateCallRecording', () => {
     await loadCallRecordingCatalog('fr');
     expect(translateCallRecording('fr', 'callRecording.ask', { name: 'Nadia' })).toBe('Nadia veut enregistrer l’appel');
   });
+
+  test('une langue pas encore chargée sert une langue déjà chargée, sans lever', async () => {
+    await loadCallRecordingCatalog('fr');
+    expect(translateCallRecording('it', 'callRecording.sealed')).toMatch(/Pas d’enregistrement|Nessuna registrazione/);
+  });
 });

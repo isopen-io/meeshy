@@ -1,7 +1,7 @@
 import os, socket, ssl, struct, hmac, hashlib, sys, time
 USAGE = (
     'usage: TURN_PROBE_USERNAME=… TURN_PROBE_CREDENTIAL=… turn-allocate-probe.py <hote> <port> udp|tcp|tls\n'
-    '         [relais | fuite <ip:port>[,<ip:port>…] | ecoute <ip-du-pair> <secondes> | refus <ip>[,<ip>…]]'
+    '         [relais | fuite <ip:port>[,<ip:port>…] | ecoute <ip-du-pair> <secondes> | refus <ip>[,<ip>…] | tcp-relais <ip:port>]'
 )
 if len(sys.argv) < 4:
     sys.exit(USAGE)
@@ -12,6 +12,7 @@ if not U or not P:
     sys.exit('TURN_PROBE_USERNAME et TURN_PROBE_CREDENTIAL doivent être posés (jamais en argument).')
 MAGIC = 0x2112A442
 CONTROL_PEER = '192.0.2.1'
+UNSUPPORTED_TRANSPORT = 442
 
 def attr(t, v):
     return struct.pack('!HH', t, len(v)) + v + b'\0' * ((4 - len(v) % 4) % 4)
@@ -61,13 +62,15 @@ class Client:
         return h + b
     def auth(self):
         return [attr(0x0006, U.encode()), attr(0x0014, self.realm), attr(0x0015, self.nonce)]
-    def allocate(self):
-        transport = attr(0x0019, bytes([17, 0, 0, 0]))
+    def request_allocation(self, protocol):
+        transport = attr(0x0019, bytes([protocol, 0, 0, 0]))
         self.send(msg(0x0003, [transport])); t, a = parse(self.recv())
         self.realm, self.nonce = a[0x0014], a[0x0015]
         self.key = hashlib.md5(U.encode() + b':' + self.realm + b':' + P.encode()).digest()
         self.send(msg(0x0003, [transport] + self.auth() + [attr(0x000D, struct.pack('!I', 60))], self.key))
-        t, a = parse(self.recv())
+        return parse(self.recv())
+    def allocate(self):
+        t, a = self.request_allocation(17)
         if t != 0x0103:
             sys.exit(f'ECHEC Allocate {hex(t)} {code(a)}')
         self.relay = xaddr(a[0x0016])
@@ -122,6 +125,22 @@ def refus(targets):
     a.release()
     return control == 0 and all(v == 403 for v in verdicts)
 
+def relais_tcp(target):
+    if PROTO == 'udp':
+        sys.exit('RFC 6062 : le relais TCP se demande sur une connexion tcp ou tls.')
+    control = Client(); control.allocate(); control.release()
+    peer = (target.rsplit(':', 1)[0], int(target.rsplit(':', 1)[1]))
+    a = Client()
+    t, got = a.request_allocation(6)
+    if t != 0x0103:
+        print('Allocate TCP refuse', code(got))
+        return code(got) == UNSUPPORTED_TRANSPORT
+    print('Allocate TCP ADMIS : le relais TCP est ouvert')
+    a.send(msg(0x000A, [xor_peer(*peer)] + a.auth(), a.key)); t, got = parse(a.recv())
+    print('Connect ->', peer, 'JOINT' if t == 0x010A else f'ECHEC {code(got)}')
+    a.release()
+    return False
+
 def ecoute(peer_ip, seconds):
     a = Client(); a.allocate()
     a.permit((peer_ip, 0))
@@ -145,6 +164,8 @@ if MODE == 'fuite' and len(ARGS) == 1:
     sys.exit(0 if fuite(ARGS[0]) else 1)
 if MODE == 'refus' and len(ARGS) == 1:
     sys.exit(0 if refus(ARGS[0]) else 1)
+if MODE == 'tcp-relais' and len(ARGS) == 1:
+    sys.exit(0 if relais_tcp(ARGS[0]) else 1)
 if MODE == 'ecoute' and len(ARGS) == 2:
     sys.exit(0 if ecoute(ARGS[0], int(ARGS[1])) else 1)
 sys.exit(USAGE)

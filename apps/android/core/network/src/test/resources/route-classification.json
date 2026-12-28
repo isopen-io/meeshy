@@ -239,7 +239,10 @@
     "PUT /api/v1/admin/engagement-scale",
     "PUT /api/v1/admin/game/seasons/:number",
     "PUT /api/v1/admin/packs/registry/:domain/:slug",
-    "PUT /api/v1/admin/users/:userId/profile-images/:kind"
+    "PUT /api/v1/admin/users/:userId/profile-images/:kind",
+    "GET /api/v1/admin/translation-display",
+    "PUT /api/v1/admin/translation-display",
+    "GET /api/v1/admin/translation-quality"
    ]
   },
   {
@@ -308,11 +311,9 @@
     "GET /api/v1/app/shell-version",
     "GET /api/v1/attachments/:attachmentId",
     "GET /api/v1/attachments/:attachmentId/analysis",
-    "GET /api/v1/attachments/:attachmentId/metadata",
     "GET /api/v1/attachments/:attachmentId/subtitles/:lang",
     "GET /api/v1/attachments/:attachmentId/thumbnail",
     "GET /api/v1/attachments/file/*",
-    "GET /api/v1/attachments/search",
     "GET /api/v1/attachments/signed/:token/*",
     "GET /api/v1/auth/reset-password/verify-token",
     "GET /api/v1/auth/revoke-all-sessions",
@@ -472,18 +473,10 @@
   },
   {
    "status": "hors-perimetre-mobile",
-   "reason": "L'aperçu Open Graph d'un site externe lu par la passerelle (#25968) : écrit pour le navigateur, que CORS empêche de lire une page d'une autre origine. Une application native lit la page elle-même.",
-   "routes": [
-    "GET /api/v1/link-preview"
-   ]
-  },
-  {
-   "status": "a-porter",
-   "reason": "Recherche de GIF KLIPY (#22999, #22989) : la passerelle sert, en plus de son relais déprécié /gifs, la clé KLIPY par plateforme (GET /integrations) — KLIPY_ANDROID_API_KEY est déjà provisionnée côté serveur. Android portera son propre sélecteur de GIF (à porter avec le panneau d'ajout).",
+   "reason": "Relais de GIF déprécié (#22999, #23011) : Android appelle KLIPY lui-même (KlipyClient) avec la clé que GET /integrations lui sert (#22993).",
    "routes": [
     "GET /api/v1/gifs/search",
-    "GET /api/v1/gifs/trending",
-    "GET /api/v1/integrations"
+    "GET /api/v1/gifs/trending"
    ]
   },
   {
@@ -541,6 +534,30 @@
    "reason": "Transcrire la voix d'un commentaire (#24200) : la passerelle sert la transcription à la demande d'un vocal de commentaire, et iOS offre « Transcrire » sur les posts, les réels et les stories. Android la portera avec son propre geste « Transcrire » (#24205).",
    "routes": [
     "POST /api/v1/posts/:postId/comments/:commentId/transcribe"
+   ]
+  },
+  {
+   "status": "implementee-par-transport",
+   "reason": "Ajouter au Kernel sans code (#25158) : appelées par KernelService à travers KernelTransport, dont RetrofitKernelTransport reçoit le chemin en @Url. Leurs gabarits vivent dans KernelRoute et KernelRouteParityTest les confronte à ceux du manifeste.",
+   "routes": [
+    "POST /api/v1/me/kernel/deposit-keys",
+    "PUT /api/v1/me/kernel/deposit-setting",
+    "POST /api/v1/me/kernel/deposits",
+    "PUT /api/v1/me/kernel/deposits/:id/parts/:n",
+    "POST /api/v1/me/kernel/deposits/:id/commit",
+    "DELETE /api/v1/me/kernel/deposits/:id",
+    "POST /api/v1/me/kernel/deposits/convert",
+    "GET /api/v1/me/kernel/deposits/unconverted",
+    "POST /api/v1/me/kernel/deposits/discard"
+   ]
+  },
+  {
+   "status": "implementee-par-transport",
+   "reason": "Position dans les alertes (#22777) et essai du code avant l'export_key (création et changement de code) : appelées par KernelService à travers KernelTransport, dont RetrofitKernelTransport reçoit le chemin en @Url. Leurs gabarits vivent dans KernelRoute et KernelRouteParityTest les confronte à ceux du manifeste.",
+   "routes": [
+    "POST /api/v1/me/kernel/code/trial",
+    "POST /api/v1/me/kernel/setup/trial",
+    "PUT /api/v1/me/kernel/alert-position"
    ]
   },
   {

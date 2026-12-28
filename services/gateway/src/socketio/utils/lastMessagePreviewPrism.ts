@@ -5,13 +5,13 @@ import type { LastMessagePreviewAttachment } from '@meeshy/shared/types/socketio
 import {
   buildLastMessagePreviewTranslations,
   truncateMessagePreview,
-} from '../../routes/conversations/utils/last-message-preview';
-import { isPreviewWithheld } from '../../routes/conversations/utils/last-message-nature';
+} from '../../services/conversations/last-message-preview';
+import { isPreviewWithheld } from '../../services/conversations/last-message-nature';
 import {
   previewAltOf,
   previewAttachmentProtection,
   servedPreviewAttachment,
-} from '../../routes/conversations/utils/last-message-media';
+} from '../../services/conversations/last-message-media';
 
 /**
  * Le fragment `select` Prisma que TOUT émetteur d'aperçu de ligne de liste doit
@@ -22,7 +22,7 @@ import {
  * d'avant, avec un champ de plus sur le fil. Le laisser ici plutôt qu'inline
  * dans chaque appelant est ce qui empêche les deux émetteurs jumeaux
  * (`emitConversationPreviewUpdate` pour l'édition/suppression,
- * `MeeshySocketIOManager._broadcastNewMessage` pour l'envoi) de diverger — et
+ * `syncConversationListOnNewMessage` pour l'envoi) de diverger — et
  * l'aperçu de redevenir dépendant du transport.
  */
 export const PREVIEW_PRISM_PARTICIPANT_SELECT = {

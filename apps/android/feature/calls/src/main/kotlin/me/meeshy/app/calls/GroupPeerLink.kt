@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import me.meeshy.sdk.model.call.CallLinkState
 import me.meeshy.sdk.model.call.CallVideoBudget
 import me.meeshy.sdk.model.call.WebRtcError
 import me.meeshy.sdk.model.call.group.GroupCallLinkState
@@ -90,6 +91,12 @@ internal class GroupPeerLink(
     }
 
     private val peer: GroupMeshPeerPort? = openPeer(callbacks)
+
+    /** L'état de la connexion de ce lien, tel que libwebrtc l'a dit en dernier. */
+    val linkState: CallLinkState get() = lastState.asLinkState()
+
+    /** Un échange offre/réponse l'a établi et aucune offre n'attend sa réponse. */
+    val holdsExchange: Boolean get() = negotiated && !makingOffer && peer?.isStable == true
 
     /** `false` quand la fabrique n'a rendu aucun pair : le maillage retire le membre. */
     val isOpen: Boolean get() = peer != null && !closed

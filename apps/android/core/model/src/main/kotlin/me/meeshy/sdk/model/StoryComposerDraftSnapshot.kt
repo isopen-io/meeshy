@@ -268,6 +268,8 @@ data class StoryDraftAnnotations(
     val allowSoundExtraction: Boolean? = null,
     /** The author closed the comments of what they are composing (#16541) ; absent from an older blob = open. */
     val commentsDisabled: Boolean = false,
+    /** The author lets others keep the render of this work in their Kernel (#22821) ; absent from an older blob = refused. */
+    val allowKeeping: Boolean = false,
 ) {
     /** The annotations that still describe [present] media: a description never outlives its media. */
     fun keepingMedia(present: Collection<String>): StoryDraftAnnotations = copy(
@@ -319,6 +321,8 @@ data class StoryComposerDraftSnapshot(
     val formats: List<String> = emptyList(),
     /** La story publiée que ce brouillon ÉDITE (iOS `draftEditingPostId`) ; `null` : une création, et un blob d'avant. */
     val editingPostId: String? = null,
+    /** La langue choisie à la pastille (#26317) ; `null` : celle de l'interface, et un blob d'avant. */
+    val language: String? = null,
 ) {
     /** Whether a publish of this draft is still owed a server confirmation (see [awaitingPublication]). */
     val isAwaitingPublication: Boolean

@@ -132,7 +132,7 @@ describe('#26042 — la ligne née masquée, par la diffusion ordinaire', () => 
     return () => JSON.stringify(enqueue.mock.calls);
   };
 
-  it.each(['rest', 'socket'] as const)('#26082 — %s, masques ET participants illisibles : la citation de soi-même ne part qu’à son auteur', async (transport) => {
+  it.each(['rest', 'socket'] as const)('#26082 — %s, masques ET participants illisibles : la réponse part, la citation de soi-même à personne (#26215)', async (transport) => {
     prisma.userMessageDeletion.findMany.mockRejectedValue(new Error('db'));
     prisma.participant.findMany.mockRejectedValue(new Error('db'));
     const news = (await play(transport, selfQuote())).filter((e) => e.event === SERVER_EVENTS.MESSAGE_NEW);
@@ -140,7 +140,9 @@ describe('#26042 — la ligne née masquée, par la diffusion ordinaire', () => 
     expect(toOthers.length).toBeGreaterThan(0);
     expect(JSON.stringify(toOthers)).toContain('tu l’as vu');
     expect(JSON.stringify(toOthers)).not.toMatch(/quoted-1|besoin/);
-    expect(JSON.stringify(news.find((e) => e.rooms.includes(ME))?.payload)).toContain('besoin');
+    const echo = JSON.stringify(news.find((e) => e.rooms.includes(ME))?.payload);
+    expect(echo).toContain('tu l’as vu');
+    expect(echo).not.toMatch(/quoted-1|besoin/);
   });
 
   it.each(['rest', 'socket'] as const)('#26082 — %s, masques illisibles : la file hors ligne ne garde pas la citation', async (transport) => {

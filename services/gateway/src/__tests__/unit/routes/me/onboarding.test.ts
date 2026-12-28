@@ -6,6 +6,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 import { meOnboardingRoutes } from '../../../../routes/me/onboarding';
@@ -34,11 +35,11 @@ function makePrisma(user: Record<string, unknown> | null = {}) {
           ...user,
         };
   return {
-    user: {
+    user: withBlockRawRead({
       findUnique: jest.fn<any>().mockResolvedValue(row),
       findMany: jest.fn<any>().mockResolvedValue([]),
       update: jest.fn<any>().mockResolvedValue(row),
-    },
+    }),
     conversation: { findUnique: jest.fn<any>().mockResolvedValue({ id: GLOBAL_ID }) },
     message: { findMany: jest.fn<any>().mockResolvedValue([]) },
     participant: { findMany: jest.fn<any>().mockResolvedValue([]) },
