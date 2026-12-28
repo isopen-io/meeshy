@@ -486,6 +486,83 @@ describe("createCallDeviceHolders — l'appel repris à un appareil (#26247)", (
   });
 });
 
+describe("createCallDeviceHolders — qui devient détenteur sort des dépossédés (#26714)", () => {
+  const back = ioListing(present('socket-A'));
+  const seat = (socketId: string, userId: string = USER_ID) => ({ io: back, callId: CALL_ID, userId, socketId });
+
+  /** socket-B a repris l'appel à socket-A, puis a quitté la salle. */
+  const takenThenGone = async (userId: string = USER_ID, shared = flakyStore()) => {
+    const time = clock(0);
+    const holders = createCallDeviceHolders({ store: shared.store, now: time.now });
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+    time.advance(LOSING_DEVICE_WINDOW_MS + 1);
+    await holders.takeOver(seat('socket-B', userId), ['socket-A']);
+    expect(holders.wasTakenFrom(seat('socket-A', userId))).toBe(true);
+    return { holders, shared };
+  };
+
+  const expectHolderAgain = async (
+    holders: ReturnType<typeof createCallDeviceHolders>,
+    shared: ReturnType<typeof flakyStore>,
+    userId: string = USER_ID
+  ) => {
+    const getStrict = jest.spyOn(shared.store, 'getStrict');
+    expect(await holders.refusesSignal({ ...claim('socket-A', { io: back, userId }), candidate: true })).toBe(false);
+    if (userId === USER_ID) expect(getStrict).not.toHaveBeenCalled();
+    expect(holders.wasTakenFrom(seat('socket-A', userId))).toBe(false);
+  };
+
+  it('dépossédée, repreneur parti, elle rejoint : ses candidats sont admis sans lecture, sa sortie n’est plus une reprise', async () => {
+    const { holders, shared } = await takenThenGone();
+
+    expect(await holders.refusesJoin(claim('socket-A', { io: back }))).toBe(false);
+
+    await expectHolderAgain(holders, shared);
+    expect(holderIn(shared.values)).toBe('socket-A');
+    expect(JSON.parse([...shared.values.values()][0]!).dispossessed).toEqual([]);
+  });
+
+  it('magasin muet à la rejointe : le repli mémoire la sort aussi de la liste', async () => {
+    const { holders, shared } = await takenThenGone();
+    shared.state.down = true;
+
+    expect(await holders.refusesJoin(claim('socket-A', { io: back }))).toBe(false);
+
+    await expectHolderAgain(holders, shared);
+  });
+
+  it('reprise sans personne à écarter : la tenue lui revient et elle sort de la liste', async () => {
+    const { holders, shared } = await takenThenGone(CALLER_ID);
+
+    await holders.takeOver(seat('socket-A', CALLER_ID), []);
+
+    await expectHolderAgain(holders, shared, CALLER_ID);
+    expect(await holders.refusesHangup(seat('socket-A', CALLER_ID))).toBe(false);
+  });
+
+  it('reprise sans personne à écarter par une socket jamais dépossédée : rien ne bouge', async () => {
+    const shared = flakyStore();
+    const holders = createCallDeviceHolders({ store: shared.store, now: clock(0).now });
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+
+    await holders.takeOver(seat('socket-C'), []);
+
+    expect(holderIn(shared.values)).toBe('socket-A');
+  });
+
+  it('une tenue écrite par un nœud d’avant ne dit pas le détenteur dépossédé', async () => {
+    const shared = flakyStore();
+    shared.values.set(
+      `call:device-holder:${CALL_ID}:${USER_ID}`,
+      JSON.stringify({ holder: 'socket-A', claimedAt: 0, losers: [], dispossessed: ['socket-A'] })
+    );
+    const holders = createCallDeviceHolders({ store: shared.store, now: clock(LOSING_DEVICE_WINDOW_MS + 1).now });
+    await holders.refusesJoin(claim('socket-A', { io: back }));
+
+    await expectHolderAgain(holders, shared);
+  });
+});
+
 describe("createCallDeviceHolders — une jointure sans preuve à côté du détenteur ne s'annonce pas (#26717)", () => {
   const beside = (socketId: string, inRoom: FetchSockets = present('socket-A', socketId)) =>
     ({ io: ioListing(inRoom), callId: CALL_ID, userId: USER_ID, socketId });
