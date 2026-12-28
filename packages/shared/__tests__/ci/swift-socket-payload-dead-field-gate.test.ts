@@ -124,6 +124,7 @@ describe("ce que le miroir SWIFT DÉCLARE et que le contrat ne porte nulle part"
       })
       .sort();
     // 17 le 2026-12-06 : RelationSettingsChangedEvent (#22123), famille inconnue lue `nil`.
-    expect(manual.length, `types de fil à init(from:) manuel : ${manual.join(', ')}`).toBe(17);
+    // 18 le 2026-12-28 : RelationLevelLoweredEvent (#19366), niveau inconnu ramené par `RelationLevel(wire:)`.
+    expect(manual.length, `types de fil à init(from:) manuel : ${manual.join(', ')}`).toBe(18);
   });
 });
