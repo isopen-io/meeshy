@@ -37,9 +37,13 @@ describe(`${NAME} dans l’infrastructure`, () => {
     expect(lines.slice(at - comment, at).join(' ').replace(/ # /g, ' ')).toContain('Eteindre avant toute restauration de la base');
   });
 
-  it.each(['docs/BACKUP_SYSTEM.md', 'docs/GUIDE_BACKUP_FR.md', 'scripts/production/meeshy-restore-backup.sh'])('%s le dit avant la commande qui restaure', (file) => {
+  it.each([
+    ['docs/BACKUP_SYSTEM.md', './meeshy.sh prod restore'],
+    ['docs/GUIDE_BACKUP_FR.md', './meeshy.sh prod restore'],
+    ['scripts/production/meeshy-restore-backup.sh', 'read -p "Voulez-vous continuer?'],
+    ['scripts/production/meeshy-maintenance.sh', 'mongorestore'],
+  ])('%s le dit avant la commande qui restaure', (file, restoring) => {
     const text = fs.readFileSync(path.join(INFRASTRUCTURE, '..', file), 'utf8');
-    const restoring = { md: './meeshy.sh prod restore', sh: 'read -p "Voulez-vous continuer?' }[file.split('.').at(-1) as 'md' | 'sh'];
     const said = text.indexOf(NAME);
     expect(said).toBeGreaterThan(-1);
     expect(said).toBeLessThan(text.indexOf(restoring));
