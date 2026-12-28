@@ -401,10 +401,10 @@ export class ZmqRequestSender {
     // Envoyer via PUSH
     await this.connectionManager.send(request);
 
-    // Stocker la requête en cours pour traçabilité
+    // Sans l'audio : il est parti, et rien ne le relit d'ici.
     this.pendingRequests.set(request.taskId, {
       kind: 'voice_api',
-      request: request,
+      request: { ...request, audioBase64: undefined },
       timestamp: Date.now()
     });
 

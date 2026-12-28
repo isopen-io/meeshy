@@ -80,6 +80,11 @@ function makePrisma() {
         writes.push({ where, data });
         return { ...row, ...data, user: { id: row.userId, username: 'u', displayName: 'U', avatar: null } };
       }),
+      updateMany: jest.fn<any>(async ({ where, data }: { where: Row; data: Row }) => {
+        const count = rows.filter((row) => matches(row, where)).length;
+        if (count > 0) writes.push({ where, data });
+        return { count };
+      }),
     },
   };
   return { prisma, writes };

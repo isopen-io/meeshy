@@ -112,7 +112,7 @@ export class MentionService {
 
         // SÉCURITÉ: Valider le format du username
         if (!this.isValidUsername(username)) {
-          logger.warn(`[MentionService] Invalid username format ignored: @${username}`);
+          logger.warn(`[MentionService] Invalid username format ignored`, { username });
           continue; // Ignorer silencieusement les mentions invalides
         }
 

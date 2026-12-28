@@ -68,7 +68,7 @@ describe('NotificationDigestJob — magic-login re-engagement', () => {
     });
     prisma.userPreferences.findFirst.mockResolvedValue({ notification: { emailEnabled: true } });
     prisma.user.findUnique.mockResolvedValue({
-      email: 'alice@example.com', displayName: 'Alice', username: 'alice', systemLanguage: 'fr', isActive: true,
+      email: 'alice@example.com', displayName: 'Alice', username: 'alice', systemLanguage: 'fr', isActive: true, emailVerifiedAt: new Date('2026-01-01'),
     });
 
     magicLinkService.issueLoginTokenForUser.mockResolvedValue('RAWTOKEN123');
@@ -127,6 +127,45 @@ describe('NotificationDigestJob — magic-login re-engagement', () => {
     await job.runNow();
     expect(emailService.sendNotificationDigestEmail).not.toHaveBeenCalled();
     expect(magicLinkService.issueLoginTokenForUser).not.toHaveBeenCalled();
+  });
+
+  describe('le résumé et son lien de connexion ne partent que vers une adresse prouvée', () => {
+    const account = { email: 'alice@example.com', displayName: 'Alice', username: 'alice', systemLanguage: 'fr', isActive: true };
+    /** La ligne telle que la rend une projection : une colonne non demandée est absente. */
+    const stored = (row: Record<string, unknown>) => prisma.user.findUnique.mockImplementation(async ({ select }: any) =>
+      Object.fromEntries(Object.keys(select).map((column) => [column, row[column] ?? null])));
+    const sentUrl = () => new URL(emailService.sendNotificationDigestEmail.mock.calls[0][0].magicUrl);
+
+    const nothingLeaves = () => {
+      expect(emailService.sendNotificationDigestEmail).not.toHaveBeenCalled();
+      expect(magicLinkService.issueLoginTokenForUser).not.toHaveBeenCalled();
+      expect(prisma.$runCommandRaw).not.toHaveBeenCalled();
+    };
+
+    it('adresse jamais vérifiée : aucun résumé, aucun jeton, et rien n’est marqué', async () => {
+      stored({ ...account, emailVerifiedAt: null });
+
+      await job.runNow();
+
+      nothingLeaves();
+    });
+
+    it.each(['meeshy@meeshy.me', 'admin@meeshy.me', 'Atabeth@Meeshy.me'])('%s, sans boîte réelle : aucun résumé, comme pour les diffusions', async (email) => {
+      stored({ ...account, email, emailVerifiedAt: new Date('2026-01-01') });
+
+      await job.runNow();
+
+      nothingLeaves();
+    });
+
+    it('adresse vérifiée : le lien ouvre la session, comme avant', async () => {
+      stored({ ...account, emailVerifiedAt: new Date('2026-01-01') });
+
+      await job.runNow();
+
+      expect(magicLinkService.issueLoginTokenForUser).toHaveBeenCalledWith('user-1');
+      expect(sentUrl().hash).toContain('RAWTOKEN123');
+    });
   });
 
   it('falls back to a plain in-app deep-link (not the dead-end validate page) when token issuance fails', async () => {
@@ -190,7 +229,7 @@ describe('NotificationDigestJob — doWork edge cases', () => {
     prisma.notification.findMany.mockResolvedValue([unread()]);
     prisma.userPreferences.findFirst.mockResolvedValue({ notification: {} });
     prisma.user.findUnique.mockResolvedValue({
-      email: 'a@b.com', displayName: 'A', username: 'a', systemLanguage: 'en', isActive: true,
+      email: 'a@b.com', displayName: 'A', username: 'a', systemLanguage: 'en', isActive: true, emailVerifiedAt: new Date('2026-01-01'),
     });
     magicLinkService.issueLoginTokenForUser.mockResolvedValue('tok');
     emailService.sendNotificationDigestEmail.mockResolvedValue({ success: false, error: 'SMTP down' });
@@ -209,7 +248,7 @@ describe('NotificationDigestJob — doWork edge cases', () => {
       .mockRejectedValueOnce(new Error('DB timeout'))
       .mockResolvedValue({ notification: {} });
     prisma.user.findUnique.mockResolvedValue({
-      email: 'b@c.com', displayName: 'B', username: 'b', systemLanguage: 'en', isActive: true,
+      email: 'b@c.com', displayName: 'B', username: 'b', systemLanguage: 'en', isActive: true, emailVerifiedAt: new Date('2026-01-01'),
     });
     magicLinkService.issueLoginTokenForUser.mockResolvedValue('tok');
     emailService.sendNotificationDigestEmail.mockResolvedValue({ success: true });
@@ -316,7 +355,7 @@ describe('NotificationDigestJob — batch sleep (> BATCH_SIZE users)', () => {
       prisma.notification.findMany.mockResolvedValue([unread()]);
       prisma.userPreferences.findFirst.mockResolvedValue({ notification: {} });
       prisma.user.findUnique.mockResolvedValue({
-        email: 'x@y.com', displayName: 'X', username: 'x', systemLanguage: 'en', isActive: true,
+        email: 'x@y.com', displayName: 'X', username: 'x', systemLanguage: 'en', isActive: true, emailVerifiedAt: new Date('2026-01-01'),
       });
       magicLinkService.issueLoginTokenForUser.mockResolvedValue('tok');
       emailService.sendNotificationDigestEmail.mockResolvedValue({ success: true });

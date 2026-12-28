@@ -70,7 +70,7 @@ const fakePrisma = (row = legacyRow()) => ({
   friendRequest: { findMany: jest.fn(async () => []) },
   user: { findMany: jest.fn(async () => []) },
   userPreferences: { findMany: jest.fn(async () => []) },
-  conversation: {},
+  conversation: { groupBy: jest.fn(async () => []) },
 });
 
 const served = async (url: string, prisma = fakePrisma()) => {

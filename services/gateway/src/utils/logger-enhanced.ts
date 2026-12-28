@@ -16,7 +16,7 @@
  */
 
 import pino from 'pino';
-import { createHash } from 'crypto';
+import { createHmac, randomBytes } from 'crypto';
 import { redactReaderFileUrl } from './redact-reader-file-url';
 
 const isProduction = process.env.NODE_ENV === 'production';
@@ -24,13 +24,19 @@ const isProduction = process.env.NODE_ENV === 'production';
 /**
  * PII (Personally Identifiable Information) fields to hash
  */
-const PII_FIELDS = ['userId', 'email', 'ipAddress', 'phoneNumber', 'username', 'birthDate'];
+const PII_FIELDS = [
+  'userId', 'newUserId', 'email', 'newEmail', 'pendingEmail', 'ipAddress', 'ip', 'phoneNumber', 'phone',
+  'username', 'displayName', 'firstName', 'lastName', 'identifier', 'birthDate',
+];
 
 /**
- * Hash sensitive data for compliance
+ * Un condensé sans secret se retrouve en essayant tous les numéros. La clé vient de celle des jetons, sous un
+ * préfixe à elle ; sans elle (tests, scripts), une clé tirée au démarrage suffit à suivre une valeur dans le journal.
  */
+const piiKey = createHmac('sha256', process.env.JWT_SECRET || randomBytes(32)).update('meeshy:log-pii:v1').digest();
+
 function hashPII(value: string): string {
-  return createHash('sha256')
+  return createHmac('sha256', piiKey)
     .update(value)
     .digest('hex')
     .substring(0, 16);
@@ -61,7 +67,7 @@ function describeError(error: Error, walk: Walk): Record<string, unknown> {
 
 function redactField(key: string, value: unknown, walk: Walk): unknown {
   if (!PII_FIELDS.includes(key) || value === null || value === undefined) return redactValue(value, walk);
-  return typeof value === 'string' ? `${value.substring(0, 4)}...${hashPII(value)}` : '[redacted]';
+  return typeof value === 'string' ? `#${hashPII(value)}` : '[redacted]';
 }
 
 function redactValue(value: unknown, walk: Walk): unknown {

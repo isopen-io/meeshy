@@ -44,9 +44,9 @@ import {
 import { historyReaderFromAuthContext } from '../../services/historyFloor';
 import { messageOpenedByHistory } from '../../services/messaging/messageReadAccess';
 import { refuserCommeIntrouvable } from '../conversations/utils/access-control';
-import { discardFilePart, isFileSizeOverflow, isTooManyFiles, judgeUploadDestination, UPLOAD_DESTINATION_FIELD, type UploadDestinationVerdict } from './uploadDestination';
+import { discardFilePart, isFileSizeOverflow, isTooManyFiles, judgeUploadDestination, readPartWithin, UPLOAD_DESTINATION_FIELD, type UploadDestinationVerdict } from './uploadDestination';
 import { createUploadQuota, type UploadQuota, type UploadQuotaRedis } from '../../services/attachments/upload-quota';
-import { dailyQuotaRefusal, uploaderRole, uploadLimitPolicyFromEnv } from '../../services/attachments/upload-admission';
+import { dailyQuotaRefusal, directUploadBudget, uploaderRole, uploadLimitPolicyFromEnv } from '../../services/attachments/upload-admission';
 import { captureClientFacts, traceCaptureOverLimit } from '../../services/attachments/captureOverLimit.js';
 
 /**
@@ -207,12 +207,21 @@ export async function registerUploadRoutes(
         // `return` ici le laissait bloqué au premier Mo. Les fichiers suivants
         // sont lus jusqu'au bout et jetés, jamais gardés ; la réponse part après.
         let refusedDestination: Exclude<UploadDestinationVerdict, 'admitted'> | null = null;
+        // Les pièces se lisent en mémoire : la REQUÊTE a un budget. La pièce qui le dépasse est lue et jetée elle aussi.
+        let remainingBudget = directUploadBudget();
+        let overBudget = false;
         try {
           for await (const part of parts) {
-            if (part.type === 'file' && refusedDestination !== null) {
+            if (part.type === 'file' && (refusedDestination !== null || overBudget)) {
               await discardFilePart(part.file);
             } else if (part.type === 'file') {
-              const buffer = await part.toBuffer();
+              const buffer = await readPartWithin(part.file, remainingBudget);
+              if (buffer === null) {
+                overBudget = true;
+                files.length = 0;
+                continue;
+              }
+              remainingBudget -= buffer.length;
               files.push({
                 buffer,
                 filename: part.filename,
@@ -253,7 +262,9 @@ export async function registerUploadRoutes(
         } catch (error) {
           // #13820 — le fichier jeté d'une destination refusée a pu dépasser `fileSize` :
           // le corps est lu jusqu'au bout, et c'est le refus qui répond, jamais un 500.
-          if (refusedDestination === null || !isFileSizeOverflow(error)) throw error;
+          // Hors de ce cas, la même coupure est un envoi trop lourd : 413.
+          if (!isFileSizeOverflow(error)) throw error;
+          overBudget = true;
         }
 
         if (refusedDestination === 'end-to-end') {
@@ -261,6 +272,10 @@ export async function registerUploadRoutes(
         }
         if (refusedDestination === 'not-found') {
           return refuserCommeIntrouvable(reply);
+        }
+
+        if (overBudget) {
+          return sendPayloadTooLarge(reply, 'Use the resumable upload for files this large', { code: 'USE_RESUMABLE_UPLOAD' });
         }
 
         logger.debug('Files received', { count: files.length });

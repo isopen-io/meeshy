@@ -7,30 +7,23 @@
  */
 import { describe, expect, it } from '@jest/globals';
 import { ApplicationPreferenceSchema } from '@meeshy/shared/types/preferences';
-import { keepUnnamedKeys, resetDocumentFor } from '../../../../routes/me/preferences/preference-registry';
-
-const USER = '507f1f77bcf86cd799439011';
-const prismaWith = (application: Record<string, unknown> | null) =>
-  ({
-    userPreferences: { findUnique: async () => (application ? { application } : null) },
-    userPreference: { findMany: async () => [] },
-  }) as never;
+import { columnAfterReplacement, columnAfterReset } from '../../../helpers/rewritten-preferences';
 
 const CHOSEN = { translationDisplay: 'translated', translationLanguage: 'fr' };
 
 describe('le choix de traduction survit aux apps qui ne le connaissent pas', () => {
   it('un remplacement qui ne le nomme pas le garde', async () => {
     const body = { theme: 'dark' };
-    expect(await keepUnnamedKeys(prismaWith({ theme: 'auto', ...CHOSEN }), USER, 'application', body, body)).toEqual({ theme: 'dark', ...CHOSEN });
+    expect(await columnAfterReplacement({ category: 'application', stored: { theme: 'auto', ...CHOSEN }, named: body, document: body })).toEqual({ theme: 'dark', ...CHOSEN });
   });
 
   it('un remplacement qui le nomme l’emporte', async () => {
     const body = { translationDisplay: 'original' };
-    expect(await keepUnnamedKeys(prismaWith({ translationDisplay: 'translated' }), USER, 'application', body, body)).toEqual(body);
+    expect(await columnAfterReplacement({ category: 'application', stored: { translationDisplay: 'translated' }, named: body, document: body })).toEqual(body);
   });
 
   it('la réinitialisation de l’apparence ne le touche pas', async () => {
-    expect(await resetDocumentFor(prismaWith({ theme: 'dark', ...CHOSEN }), USER, 'application')).toEqual(CHOSEN);
+    expect(await columnAfterReset({ category: 'application', stored: { theme: 'dark', ...CHOSEN } })).toEqual(CHOSEN);
   });
 
   it('sans choix, le bloc complété par ses défauts n’en affirme aucun', () => {

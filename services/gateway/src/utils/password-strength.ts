@@ -70,6 +70,13 @@ export interface PasswordStrengthResult {
 }
 
 /**
+ * Ce que `zxcvbn` lit d'un mot de passe. Son coût croît comme le cube de la
+ * longueur, dans le processus qui sert tout le monde, et bcrypt n'en hache que
+ * les 72 premiers octets : juger plus loin ne jugerait rien de réel.
+ */
+const STRENGTH_WINDOW = 72;
+
+/**
  * Longueur + score `zxcvbn` proportionnel à cette longueur — aucune classe de
  * caractères n'est exigée (§ ci-dessus, #6436).
  */
@@ -81,7 +88,7 @@ export function validatePasswordStrength(password: string): PasswordStrengthResu
   }
 
   const minScore = minPasswordScoreForLength(password.length);
-  const result = zxcvbn(password);
+  const result = zxcvbn(password.slice(0, STRENGTH_WINDOW));
   if (result.score < minScore) {
     errors.push(`password strength score is ${result.score}/4 (minimum: ${minScore}/4)`);
     if (result.feedback.warning) {

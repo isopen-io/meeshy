@@ -55,9 +55,13 @@ const memoire = () => {
   const store = new Map<string, string>();
   return {
     store,
-    get: jest.fn(async (k: string) => store.get(k) ?? null),
-    set: jest.fn(async (k: string, v: string) => {
+    setnx: jest.fn(async (k: string, v: string) => {
+      if (store.has(k)) return false;
       store.set(k, v);
+      return true;
+    }),
+    del: jest.fn(async (k: string) => {
+      store.delete(k);
     }),
   };
 };
@@ -178,7 +182,7 @@ describe("une adresse inconnue réservée ou jetable ne devient pas un compte", 
   it("le refus ne consomme pas le débit de la porte du mot de passe", async () => {
     const { cache } = await demarrer({ email: 'a@yopmail.com', door: 'password-login' });
 
-    expect(cache.set).not.toHaveBeenCalled();
+    expect(cache.setnx).not.toHaveBeenCalled();
   });
 });
 

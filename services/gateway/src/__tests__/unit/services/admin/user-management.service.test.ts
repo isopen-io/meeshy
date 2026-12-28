@@ -60,7 +60,7 @@ describe('UserManagementService.getUsers', () => {
     const count = jest.fn().mockResolvedValue(0);
     const svc = makeService(makePrisma({ findMany, count }));
 
-    await svc.getUsers({ search: 'alice' }, { offset: 0, limit: 10 });
+    await svc.getUsers({ search: 'alice' }, { offset: 0, limit: 10 }, { mayReadEmail: true });
 
     const callWhere = (findMany.mock.calls[0] as any[])[0].where;
     expect(callWhere.OR).toBeDefined();
@@ -259,7 +259,7 @@ describe('UserManagementService.getUsers', () => {
       const findMany = jest.fn().mockResolvedValue([]);
       const count = jest.fn().mockResolvedValue(0);
       const svc = makeService(makePrisma({ findMany, count }));
-      await svc.getUsers(filters, { offset: 0, limit: 10 });
+      await svc.getUsers(filters, { offset: 0, limit: 10 }, { mayReadEmail: true });
       return (findMany.mock.calls[0] as [{ orderBy: Record<string, string> }])[0].orderBy;
     };
 

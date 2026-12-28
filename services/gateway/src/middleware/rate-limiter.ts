@@ -28,6 +28,7 @@
  * connu, comme le font `createPostRouteRateLimitConfig` et ses sœurs.
  */
 
+import { sharedThenLocalStore } from './shared-then-local-store';
 import { apiPath } from '@meeshy/shared/api/prefix';
 import { FastifyInstance, FastifyRequest } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
@@ -54,6 +55,7 @@ export const HEALTH_PROBE_ALLOWLISTED_PATHS: readonly string[] = [
  * Max 300 requêtes par minute par IP (augmenté pour permettre l'édition de liens)
  */
 export async function registerGlobalRateLimiter(fastify: FastifyInstance) {
+  const sharedRedis = getCacheStore().getNativeClient();
   await fastify.register(rateLimit, {
     global: true,
     max: 300, // Augmenté de 100 à 300 pour l'édition de liens
@@ -63,7 +65,7 @@ export async function registerGlobalRateLimiter(fastify: FastifyInstance) {
     // (index.js:146) → `new <instance>()` crashe au boot dès que Redis est
     // présent (ex. staging ; en dev sans Redis, `makeRedisStore` rendait
     // `undefined`, donc ça ne pétait pas).
-    redis: getCacheStore().getNativeClient() ?? undefined,
+    ...(sharedRedis ? { store: sharedThenLocalStore(sharedRedis) } : {}),
     // `request.ip` porte l'adresse de l'APPELANT depuis #4137 (`trustProxy`,
     // cf. `config/trust-proxy.ts`). Avant cela, c'était l'adresse du conteneur
     // Traefik — identique pour tout le monde — et cette clé désignait donc UN

@@ -22,7 +22,7 @@
  * `@fastify/rate-limit` pose après le chemin d'une route) — jamais comme fragment d'un autre
  * identifiant. Le nom d'utilisateur, qui peut valoir un mot du vocabulaire des clés
  * (`global`, `ip`, `user`), ne compte qu'en DERNIER segment, et jamais face à une clé de
- * connexion, dont le dernier segment est le PRÉFIXE de ce qui a été saisi. Chaque espace de
+ * connexion, dont le dernier segment est l'empreinte de ce qui a été saisi. Chaque espace de
  * noms a son propre budget de tours. Les clés indexées par adresse
  * ne portent aucun de ces identifiants : elles ne tombent qu'avec une adresse donnée
  * explicitement, ou avec la remise à zéro de toute l'application.

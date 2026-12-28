@@ -9864,10 +9864,10 @@
       "mountPrefix": "/api/v1/auth",
       "securityLevel": "inconnu",
       "securityLevelCandidates": [
-        "S0",
-        "S1"
+        "S2",
+        "S3"
       ],
-      "securityBasisKey": "no-standard-auth-hook",
+      "securityBasisKey": "authenticated-only",
       "hierarchyGated": false,
       "adminPrefixed": false
     },
@@ -9906,10 +9906,10 @@
       "mountPrefix": "/api/v1/auth",
       "securityLevel": "inconnu",
       "securityLevelCandidates": [
-        "S0",
-        "S1"
+        "S2",
+        "S3"
       ],
-      "securityBasisKey": "no-standard-auth-hook",
+      "securityBasisKey": "authenticated-only",
       "hierarchyGated": false,
       "adminPrefixed": false
     },

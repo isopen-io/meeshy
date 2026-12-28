@@ -1,5 +1,5 @@
 import { FastifyInstance } from 'fastify'
-import { isMemberCreator } from '@meeshy/shared/types/role-types'
+import { MemberRole, isMemberCreator } from '@meeshy/shared/types/role-types'
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas'
 import type { PrismaClient } from '@meeshy/shared/prisma/client'
 import { UnifiedAuthRequest } from '../../middleware/auth'
@@ -137,7 +137,11 @@ export async function performConversationDeleteForMe(
           where: { id: successor.id },
           data: { role: 'creator' },
         }),
-        prisma.participant.update(hideSelf),
+        // Le partant cède son rang AVEC la promotion : restaurer le fil ne rend pas un second créateur.
+        prisma.participant.update({
+          where: hideSelf.where,
+          data: { deletedForMe: now, isActive: false, role: MemberRole.MEMBER },
+        }),
       ])
       promotedSuccessor = { userId: successor.userId }
     } else {

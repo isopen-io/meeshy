@@ -50,6 +50,18 @@ export async function discardFilePart(file: Readable): Promise<void> {
   await finished(file);
 }
 
+/** Lit [file] tant qu'il tient dans [budget] octets ; au-delà, vide le flux sans rien garder et rend `null`. */
+export async function readPartWithin(file: Readable, budget: number): Promise<Buffer | null> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of file) {
+    size += (chunk as Buffer).length;
+    if (size > budget) chunks.length = 0;
+    else chunks.push(chunk as Buffer);
+  }
+  return size > budget ? null : Buffer.concat(chunks);
+}
+
 /** Le dépassement de `limits.fileSize` que @fastify/multipart rend en fin de corps (#13820). */
 export function isFileSizeOverflow(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'FST_REQ_FILE_TOO_LARGE';

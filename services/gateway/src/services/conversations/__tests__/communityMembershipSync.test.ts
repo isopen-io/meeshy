@@ -69,7 +69,7 @@ describe('planCommunityAdmission — qui entre dans la communauté', () => {
     expect(admission.kind).toBe('admitted');
     await applyCommunityAdmission(prisma as never, COMMUNITY_ID, admission as never, () => undefined);
     expect(prisma.communityMember.createMany).toHaveBeenCalledWith({
-      data: [{ communityId: COMMUNITY_ID, userId: 'u1', role: 'member' }],
+      data: [{ id: expect.any(String), communityId: COMMUNITY_ID, userId: 'u1', role: 'member' }],
     });
   });
 
@@ -154,7 +154,7 @@ describe('planCommunityAdmission — qui entre dans la communauté', () => {
     const admission = await plan(prisma, { participantIds: ['u2', 'u3'] });
     await applyCommunityAdmission(prisma as never, COMMUNITY_ID, admission as never, () => undefined);
     expect(prisma.communityMember.createMany).toHaveBeenCalledWith({
-      data: [{ communityId: COMMUNITY_ID, userId: 'u3', role: 'member' }],
+      data: [{ id: expect.any(String), communityId: COMMUNITY_ID, userId: 'u3', role: 'member' }],
     });
     expect(prisma.communityMember.updateMany).toHaveBeenCalledTimes(1);
   });

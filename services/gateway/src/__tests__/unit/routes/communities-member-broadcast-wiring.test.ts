@@ -63,6 +63,7 @@ function makePrisma(s: Scenario = {}) {
         id: ROW, communityId: COMM, userId: s.existing?.userId ?? OTHER, role: args.data.role ?? 'member', isActive: true,
         user: { id: s.existing?.userId ?? OTHER, username: 'bob', displayName: 'Bob', avatar: null },
       })),
+      updateMany: jest.fn(async () => ({ count: s.existing?.isActive === true ? 1 : 0 })),
     },
     user: { findFirst: jest.fn(async (args: { where: { OR?: unknown } }) => (args.where.OR ? null : { id: OTHER })) },
     friendRequest: { findMany: jest.fn(async () => []) },

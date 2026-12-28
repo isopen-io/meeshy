@@ -53,6 +53,7 @@ jest.mock('../../../../middleware/rate-limiter', () => ({
 }));
 
 jest.mock('../../../../routes/posts/socialRateLimit', () => ({
+  ...(jest.requireActual('../../../../routes/posts/socialRateLimit') as object),
   createSocialTranslateRateLimitConfig: jest.fn().mockReturnValue(false),
 }));
 
@@ -283,7 +284,7 @@ describe('#20216 — traduire ou liker le commentaire d’un auteur séparé ré
   );
 
   it('sans blocage, liker écrit la réaction', async () => {
-    mockLikeComment.mockResolvedValue({ likeCount: 1, reactionSummary: { '❤️': 1 }, authorId: COMMENTATEUR });
+    mockLikeComment.mockResolvedValue({ likeCount: 1, reactionSummary: { '❤️': 1 }, authorId: COMMENTATEUR, isNewReaction: true });
     app = await monter('aucun');
     const res = await liker(app);
     expect(res.statusCode).toBe(200);

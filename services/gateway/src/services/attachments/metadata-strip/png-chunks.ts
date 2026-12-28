@@ -15,6 +15,7 @@
  * plutôt que de remplacer une photo lisible par un fichier vide.
  */
 import { crc32, inflateSync } from 'zlib';
+import { assertWithinLimit } from './structure-limits';
 
 const PNG_SIGNATURE_LENGTH = 8;
 const PNG_IEND = Buffer.from([0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
@@ -28,6 +29,7 @@ const PNG_FIXED_LENGTHS: Readonly<Record<string, number>> = {
 const ICC_PROFILE_NAME = Buffer.from('ICC Profile', 'latin1');
 const ICC_PROFILE_MAX_BYTES = 4 * 1024 * 1024;
 const ICC_NAME_MAX_LENGTH = 79;
+const MAX_CHUNKS = 500_000;
 
 type PngChunk = { readonly type: string; readonly bytes: Buffer };
 type PngRead = { readonly chunks: readonly PngChunk[]; readonly complete: boolean };
@@ -42,6 +44,7 @@ export function readPngChunks(buffer: Buffer): PngRead {
     const fixed = PNG_FIXED_LENGTHS[type];
     if (end > buffer.length || (fixed !== undefined && fixed !== length)) break;
     chunks.push({ type, bytes: buffer.subarray(offset, end) });
+    assertWithinLimit(chunks.length, MAX_CHUNKS, 'blocs PNG');
     if (type === 'IEND') return { chunks, complete: true };
     offset = end;
   }
@@ -87,6 +90,10 @@ export function hasPngPixels(read: PngRead): boolean {
 }
 
 export function stripPngMetadataChunks(buffer: Buffer, read: PngRead = readPngChunks(buffer)): Buffer {
-  const kept = read.chunks.map(keptChunk).filter((bytes): bytes is Buffer => bytes !== null);
+  const profile = read.chunks.find((chunk) => chunk.type === 'iCCP');
+  const kept = read.chunks
+    .filter((chunk) => chunk.type !== 'iCCP' || chunk === profile)
+    .map(keptChunk)
+    .filter((bytes): bytes is Buffer => bytes !== null);
   return Buffer.concat([buffer.subarray(0, PNG_SIGNATURE_LENGTH), ...kept, ...(read.complete ? [] : [PNG_IEND])]);
 }

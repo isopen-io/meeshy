@@ -142,10 +142,10 @@
  * plutôt que « ce salon est en mode lent » — pour les comptes établis, il ne
  * l'est pas.
  *
- * Contrairement à la règle 3, la fenêtre ne fait pas que se LIRE : elle se
+ * Comme celle de la règle 3, la fenêtre ne fait pas que se LIRE : elle se
  * RÉSERVE (`newcomerSendReservations`). La ligne `Message` n'existe qu'après
- * `saveMessage`, et une rafale simultanée d'un compte jetable lisait « rien »
- * à chaque envoi — c'est précisément le scénario que la règle doit arrêter.
+ * `saveMessage`, et une rafale simultanée lisait « rien » à chaque envoi —
+ * c'est précisément le scénario que les deux règles doivent arrêter.
  *
  * ═══ RÈGLE 5 — GLOBAL EN LECTURE SEULE POUR UN MINEUR DÉCLARÉ (#9927) ══════
  *
@@ -215,6 +215,7 @@ import { isPrivilegedPlatformRole } from '@meeshy/shared/utils/platform-privileg
 import {
   isSendReservationRefused,
   newcomerSendReservationKey,
+  slowModeReservationKey,
   type SendReservationStore
 } from './newcomerSendReservations';
 
@@ -271,6 +272,13 @@ const SLOW_MODE_BYPASS_RANK = WRITE_ROLE_RANK.moderator;
  * l'attaque du cycle 56-bis, au ralenti.
  */
 const WRITE_HIERARCHY_FREE_TYPES: ReadonlySet<string> = new Set(['global', 'direct']);
+
+/**
+ * Combien de temps une place du mode lent se retient avant que la ligne `Message`
+ * prenne le relais. Elle ne couvre que l'envoi EN VOL : un processus coupé avant
+ * d'écrire ne fait pas taire l'expéditeur pour toute la fenêtre réglée.
+ */
+const SLOW_MODE_IN_FLIGHT_SECONDS = 60;
 
 /** Le salon que tout nouveau compte rejoint — celui des règles 4 (nouveaux comptes) et 5 (mineurs déclarés). */
 const GLOBAL_CONVERSATION_TYPE = 'global';
@@ -396,7 +404,7 @@ export type ConversationWriteAdmission =
   | {
       readonly admitted: true;
       /**
-       * Règle 4 — la fenêtre du mode lent que cet envoi a RÉSERVÉE. L'appelant
+       * Règles 3 et 4 — la fenêtre du mode lent que cet envoi a RÉSERVÉE. L'appelant
        * la rend s'il n'écrit finalement pas le message (refus plus loin, panne
        * de persistance) ; une fois la ligne écrite, il la laisse expirer.
        * Absente partout ailleurs.
@@ -588,7 +596,7 @@ export async function admitConversationWriteFor(
     readonly conversationId: string;
     readonly senderParticipantId: string;
     /**
-     * Règle 4 — où la fenêtre du mode lent se RÉSERVE. EXIGÉE pour la même
+     * Règles 3 et 4 — où la fenêtre du mode lent se RÉSERVE. EXIGÉE pour la même
      * raison que `conversationId` : une lecture seule de la base laisse passer
      * toute une rafale simultanée (cf. `newcomerSendReservations`).
      */
@@ -636,7 +644,38 @@ export async function admitConversationWriteFor(
   const retryAfterSeconds = await secondsUntilNextSend(prisma, {
     conversationId, senderParticipantId, windowSeconds: slowModeSeconds, now
   });
-  return retryAfterSeconds === 0 ? ADMITTED : THROTTLED(retryAfterSeconds);
+  if (retryAfterSeconds > 0) return THROTTLED(retryAfterSeconds);
+  return reserveSlowModeWindow({ conversationId, senderParticipantId, reservations, sendId, slowModeSeconds, now });
+}
+
+/**
+ * La place que la base ne montre pas encore : un seul des envois en vol la prend.
+ * Un cache qui échoue ne fait taire personne — la lecture de la base a déjà tranché.
+ */
+async function reserveSlowModeWindow(params: {
+  readonly conversationId: string;
+  readonly senderParticipantId: string;
+  readonly reservations: SendReservationStore;
+  readonly sendId: string | undefined;
+  readonly slowModeSeconds: number;
+  readonly now: number;
+}): Promise<ConversationWriteAdmission> {
+  const { conversationId, senderParticipantId, reservations, sendId, slowModeSeconds, now } = params;
+  const inFlightSeconds = Math.min(slowModeSeconds, SLOW_MODE_IN_FLIGHT_SECONDS);
+  const reservation = await reservations
+    .reserve({
+      key: slowModeReservationKey(conversationId, senderParticipantId, slowModeSeconds),
+      holder: sendId || randomUUID(),
+      windowMs: inFlightSeconds * 1000,
+      now
+    })
+    .catch(() => null);
+  if (reservation === null) return ADMITTED;
+  if (!isSendReservationRefused(reservation)) return { admitted: true, releaseReservation: reservation.release };
+
+  // L'attente annoncée est celle du RÉGLAGE : l'envoi en vol va s'écrire, et sa ligne la tiendra.
+  const remainingMs = reservation.retryAfterMs + (slowModeSeconds - inFlightSeconds) * 1000;
+  return THROTTLED(waitSeconds(remainingMs, slowModeSeconds));
 }
 
 /** Ce que la décision lit du participant qui pose un acte dérivé : son rang ici, et son compte. */

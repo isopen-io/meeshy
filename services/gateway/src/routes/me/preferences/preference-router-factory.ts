@@ -25,14 +25,13 @@ import { zodIssueSchema, issuesServies } from '../../../utils/zod-issue-schema';
 import { ConsentValidationService } from '../../../services/ConsentValidationService';
 import { withMutationLog } from '../../../utils/withMutationLog';
 import { sendSuccess, sendBadRequest, sendUnauthorized, sendInternalError } from '../../../utils/response.js';
-import { mergeCategoriesAtomically, type PreferenceRow } from './preference-atomic-merge';
+import { mergeCategoriesAtomically, replaceCategoriesAtomically, resetCategoriesAtomically, type PreferenceRow } from './preference-atomic-merge';
 import { depreciee, type AdresseDepreciee } from '../../../utils/deprecation';
 import {
   applyCategoryWriteEffects,
   readJsonPreferenceColumn,
   resolveComplete,
-  keepUnnamedKeys,
-  resetDocumentFor,
+  keptKeysOf,
   submittedFrom,
   type CategoryStorage,
   type PreferenceCategory,
@@ -210,9 +209,8 @@ export function createPreferenceRouter(
         try {
           // Validation Zod, STRICTE (#4589) : une clé non déclarée LÈVE ici
           // plutôt que d'être retirée en silence par le mode *strip*.
-          const parsed = schema.strict().parse(request.body);
-          // #13936 — un remplacement ne rouvre pas une coupure de réception qu'il ne nomme pas.
-          const validated = await keepUnnamedKeys(fastify.prisma, userId, category, submittedFrom(schema, request.body), parsed);
+          const document = schema.strict().parse(request.body);
+          const named = submittedFrom(schema, request.body);
 
           // #4578 — la garde lit les clés que le corps NOMME, pas celles que
           // `schema.parse` vient d'injecter depuis les `default()`. Sur ce
@@ -223,7 +221,7 @@ export function createPreferenceRouter(
           const consentViolations = await consentService.validatePreferences(
             userId,
             category,
-            submittedFrom(schema, request.body) as Record<string, any>
+            named as Record<string, any>
           );
 
           if (consentViolations.length > 0) {
@@ -252,26 +250,20 @@ export function createPreferenceRouter(
             kind: `updateSettings:${category}`,
             // `converges` — un upsert de préférences rend le même état.
             replayCost: 'converges',
-            op: async () => {
-              const u = await fastify.prisma.userPreferences.upsert({
-                where: { userId },
-                create: {
-                  userId,
-                  [category]: validated
-                },
-                update: {
-                  [category]: validated
-                },
-                select: { [category]: true, id: true }
-              });
-              return u as typeof u & { id: string };
-            },
+            // #13936 — un remplacement ne rouvre pas une coupure de réception qu'il ne nomme pas.
+            op: () =>
+              replaceCategoriesAtomically(
+                fastify.prisma,
+                userId,
+                [{ category, document, kept: keptKeysOf(category, named) }],
+                { id: true, [category]: true }
+              ),
             onDuplicate: async () => {
               const u = await fastify.prisma.userPreferences.findUnique({
                 where: { userId },
                 select: { [category]: true, id: true }
               });
-              return u as (typeof u & { id: string }) | null;
+              return u as unknown as PreferenceRow | null;
             },
           });
 
@@ -358,11 +350,11 @@ export function createPreferenceRouter(
           // La base de fusion est CE QUE LE SERVEUR OBÉIT, pas ce que le seul
           // document dit : sinon une clé absente du document repart au défaut,
           // et un réglage qu'on ne touchait pas se trouve levé en silence.
-          // Sans rangement propre, la fusion se fait DANS la base
-          // (`mergeCategoriesAtomically`) : lire puis réécrire la colonne entière
-          // perdait la bascule voisine (#18910). Seul un rangement hérité
-          // (`privacy`) garde la lecture-puis-écriture côté serveur.
-          const merged = storage ? { ...(await resolveCompleteFor(userId)), ...validated } : null;
+          // La fusion se fait DANS la base (`mergeCategoriesAtomically`) : lire puis
+          // réécrire la colonne entière perdait la bascule voisine (#18910). Un
+          // rangement hérité (`privacy`) est lu ici, et ne comble que les clés
+          // absentes : la valeur vivante gagne sur cette lecture.
+          const inherited = storage ? await resolveCompleteFor(userId) : defaults;
 
           // #4578 — la garde de consentement lit ce que le corps NOMME, jamais
           // le document fusionné ni les défauts du schéma.
@@ -428,28 +420,13 @@ export function createPreferenceRouter(
             kind: `updateSettings:${category}`,
             // `converges` — un upsert de préférences rend le même état.
             replayCost: 'converges',
-            op: async () => {
-              if (!merged) {
-                return mergeCategoriesAtomically(
-                  fastify.prisma,
-                  userId,
-                  [{ category, defaults, submitted: validated }],
-                  { id: true, [category]: true }
-                );
-              }
-              const u = await fastify.prisma.userPreferences.upsert({
-                where: { userId },
-                create: {
-                  userId,
-                  [category]: merged
-                },
-                update: {
-                  [category]: merged
-                },
-                select: { [category]: true, id: true }
-              });
-              return u as unknown as PreferenceRow;
-            },
+            op: () =>
+              mergeCategoriesAtomically(
+                fastify.prisma,
+                userId,
+                [{ category, defaults: inherited, submitted: validated }],
+                { id: true, [category]: true }
+              ),
             onDuplicate: async () => {
               const u = await fastify.prisma.userPreferences.findUnique({
                 where: { userId },
@@ -511,18 +488,11 @@ export function createPreferenceRouter(
         }
 
         try {
-          // Mettre le champ JSON à null (les defaults seront retournés au GET).
-          //
-          // `updateMany` et non `update` : rien ne crée la ligne
-          // `UserPreferences` à l'inscription — ses seuls créateurs sont les
-          // `upsert` de PUT/PATCH. `update` y levait `P2025`, rendu en 500,
-          // exactement pour l'utilisateur qui n'a jamais rien écrit, donc qui
-          // EST déjà aux valeurs par défaut. `updateMany` rend `{ count: 0 }`
-          // sans lever, et ne crée aucune ligne vide pour le dire.
-          await fastify.prisma.userPreferences.updateMany({
-            where: { userId },
-            data: { [category]: await resetDocumentFor(fastify.prisma, userId, category) }
-          });
+          // Mettre le champ JSON à null (les defaults seront retournés au GET),
+          // sauf les clés gardées. Sans ligne (rien ne la crée à l'inscription),
+          // l'utilisateur EST déjà aux valeurs par défaut : rien ne lève, rien
+          // n'est créé.
+          await resetCategoriesAtomically(fastify.prisma, userId, [{ category, kept: keptKeysOf(category) }]);
 
           await afterWrite(userId);
 

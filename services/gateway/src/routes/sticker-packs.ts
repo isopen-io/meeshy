@@ -58,6 +58,7 @@ import { logError } from '../utils/logger';
 import {
   sendBadRequest,
   sendConflict,
+  sendForbidden,
   sendInternalError,
   sendNotFound,
   sendPayloadTooLarge,
@@ -90,6 +91,7 @@ export const STICKER_PACK_ERROR_CODES = {
   NOT_FOUND: 'STICKER_PACK_NOT_FOUND',
   REVISION_NOT_FOUND: 'STICKER_PACK_REVISION_NOT_FOUND',
   PUBLICATION_REFUSED: 'STICKER_PACK_PUBLICATION_REFUSED',
+  SELF_REVIEW: 'STICKER_PACK_SELF_REVIEW',
 } as const;
 
 /**
@@ -724,7 +726,8 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
           'Approuver publie la version N+1 du slug, un manifeste immuable servi par `GET /sticker-packs/:slug/revisions/:rev` : ' +
           'chaque fichier repasse au portail des actifs et entre dans le magasin adressé (#23143). Si elle ne peut pas être ' +
           'publiée, 422 STICKER_PACK_PUBLICATION_REFUSED avec sa `reason` (et la `key` du sticker, les `refusals` du portail ' +
-          'ou les `problems` du manifeste), et la proposition reste en attente.',
+          'ou les `problems` du manifeste), et la proposition reste en attente. ' +
+          'Personne ne décide de son propre pack : 403 STICKER_PACK_SELF_REVIEW.',
         tags: ['stickers', 'admin'],
         summary: 'Review a sticker pack',
         params: slugParamsJsonSchema,
@@ -745,6 +748,8 @@ export async function stickerPacksRoutes(fastify: FastifyInstance, options: Stic
           return sendSuccess(reply, outcome.pack);
         case 'absent':
           return sendNotFound(reply, 'No sticker pack awaiting review under this name', { code: STICKER_PACK_ERROR_CODES.NOT_FOUND });
+        case 'self-review':
+          return sendForbidden(reply, 'A moderator cannot review their own sticker pack', { code: STICKER_PACK_ERROR_CODES.SELF_REVIEW });
         case 'publication-refused':
           return reply.status(422).send({
             success: false,

@@ -117,6 +117,7 @@ export class RedisCacheStore implements CacheStore {
           return redisReconnectDelay(times);
         },
         maxRetriesPerRequest: 1,
+        commandTimeout: 2000,
         lazyConnect: true,
         enableOfflineQueue: false,
       });

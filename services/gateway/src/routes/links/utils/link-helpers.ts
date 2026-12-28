@@ -28,7 +28,7 @@ export function createLegacyHybridRequest(request: UnifiedAuthRequest): any {
       isAnonymous: true,
       user: null,
       anonymousParticipant: {
-        id: authContext.anonymousUser.sessionToken,
+        id: authContext.anonymousUser.id,
         username: authContext.anonymousUser.username,
         firstName: authContext.anonymousUser.firstName,
         lastName: authContext.anonymousUser.lastName,

@@ -37,6 +37,7 @@ jest.mock('../../../services/EmailService', () => ({
   })),
 }));
 
+import { freshLoginAttempts } from '../../helpers/login-attempt-store';
 import { AuthService } from '../../../services/AuthService';
 
 const EMAIL = 'alice.martin@exemple.com';
@@ -48,6 +49,7 @@ function journalText(): string {
 
 function makePrisma(user: Record<string, unknown> | null) {
   return {
+    $runCommandRaw: freshLoginAttempts,
     user: {
       findFirst: jest.fn(() => Promise.resolve(user)),
       update: jest.fn(() => Promise.resolve(user)),

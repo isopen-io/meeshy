@@ -64,7 +64,7 @@ export function digestWorld(options: { readonly accounts: readonly string[]; rea
     user: {
       findMany: jest.fn(async ({ where, take }: { where: { id?: { gt: string } }; take: number }) =>
         accounts.filter((id) => where.id === undefined || id > where.id.gt).slice(0, take).map((id) => ({ id }))),
-      findUnique: jest.fn(async ({ where }: { where: { id: string } }) => ({ email: `${where.id}@example.org`, displayName: null, username: where.id, isActive: true, systemLanguage: 'fr' })),
+      findUnique: jest.fn(async ({ where }: { where: { id: string } }) => ({ email: `${where.id}@example.org`, displayName: null, username: where.id, isActive: true, emailVerifiedAt: new Date(0), systemLanguage: 'fr' })),
     },
     userPreferences: { findFirst: jest.fn(async (_args: unknown) => null) },
     notification: {

@@ -13,7 +13,7 @@
  */
 
 import path from 'node:path';
-import { Transform, type Readable } from 'node:stream';
+import { pipeline, Transform, type Readable } from 'node:stream';
 import { isMediaStorageKey } from '../../attachments/mediaUrlNormalization';
 import { isSafeStorageKey } from '../../storage/objects/MediaObjectStore';
 import {
@@ -106,8 +106,9 @@ export function storedMediaStreamReader(source: StoredBytesSource = {}, max = OG
     const stream = await stored.open();
     if (stream === null) return null;
     const capped = cappedAt(stored.size);
-    stream.on('error', (error: Error) => capped.destroy(error));
-    return { stream: stream.pipe(capped), size: stored.size };
+    // Un lecteur qui s'en va, une erreur ou un dépassement ferment les deux bouts ; l'erreur se lit sur `capped`.
+    pipeline(stream, capped, () => undefined);
+    return { stream: capped, size: stored.size };
   };
 }
 

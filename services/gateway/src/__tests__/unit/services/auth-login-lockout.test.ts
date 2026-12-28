@@ -39,9 +39,12 @@ jest.mock('../../../services/EmailService', () => ({
   })),
 }));
 
+import speakeasy from 'speakeasy';
 import { AuthService } from '../../../services/AuthService';
 import { PasswordNotSetError, UserLockedError } from '../../../errors/custom-errors';
-import { MAX_FAILED_LOGIN_ATTEMPTS } from '../../../services/LoginAttemptService';
+import { LOGIN_ATTEMPTS_CEILING, MAX_FAILED_LOGIN_ATTEMPTS } from '../../../services/LoginAttemptService';
+import { runLoginAttemptCommand } from '../../helpers/login-attempt-store';
+import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 
@@ -99,14 +102,23 @@ function makePrisma(etatInitial: Record<string, unknown> = {}) {
     return etat;
   });
 
+  const runCommand = jest.fn(async (command: unknown) => runLoginAttemptCommand(etat, command));
+
   return {
     prisma: {
+      $runCommandRaw: runCommand,
       user: {
-        findFirst: jest.fn(async () => etat),
+        findFirst: jest.fn(async () => ({ ...etat })),
         update,
+        updateMany: jest.fn(async (args: { where: MongoDocument; data: Record<string, any> }) => {
+          if (!matchesMongoWhere(etat as MongoDocument, args.where)) return { count: 0 };
+          await update({ data: args.data });
+          return { count: 1 };
+        }),
       },
     } as never,
     update,
+    runCommand,
     etat: () => etat,
   };
 }
@@ -202,6 +214,132 @@ describe('AuthService.authenticate — l’échec est compté', () => {
   });
 });
 
+describe('AuthService.authenticate — l’essai se réserve avant la comparaison', () => {
+  const FAUX = 'faux';
+  /** Compare comme le vrai hachage : plus tard, et selon ce qui est présenté. */
+  const comparer = () => mockCompare.mockImplementation(async (saisie: string) => {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    return saisie === 'le-vrai';
+  });
+  const epuiser = async (svc: AuthService, essais: number) => {
+    for (let n = 0; n < essais; n += 1) await svc.authenticate({ username: 'cible', password: FAUX });
+  };
+
+  it('trente essais ensemble : dix comparaisons, pas une de plus', async () => {
+    const { prisma, etat } = makePrisma();
+    comparer();
+    const svc = makeService(prisma);
+
+    const issues = await Promise.all(Array.from({ length: 30 }, () => svc.authenticate({ username: 'cible', password: FAUX })));
+
+    expect(issues.every((issue) => issue === null)).toBe(true);
+    expect(mockCompare).toHaveBeenCalledTimes(LOGIN_ATTEMPTS_CEILING);
+    expect(etat().failedLoginAttempts).toBe(LOGIN_ATTEMPTS_CEILING);
+  });
+
+  it('au plafond, le bon mot de passe reçoit la réponse d’un mauvais, sans comparaison', async () => {
+    const { prisma } = makePrisma();
+    comparer();
+    const svc = makeService(prisma);
+    await epuiser(svc, LOGIN_ATTEMPTS_CEILING);
+    mockCompare.mockClear();
+
+    await expect(svc.authenticate({ username: 'cible', password: 'le-vrai' })).resolves.toBeNull();
+    expect(mockCompare).not.toHaveBeenCalled();
+  });
+
+  it('entre le seuil et le plafond, le titulaire apprend jusqu’à quand — autant de fois qu’il essaie', async () => {
+    const { prisma, etat } = makePrisma();
+    comparer();
+    const svc = makeService(prisma);
+    await epuiser(svc, MAX_FAILED_LOGIN_ATTEMPTS + 2);
+    const fin = etat().lockedUntil as unknown as Date;
+
+    for (let n = 0; n < LOGIN_ATTEMPTS_CEILING; n += 1) {
+      await expect(svc.authenticate({ username: 'cible', password: 'le-vrai' })).rejects.toMatchObject({ lockedUntil: fin });
+    }
+    expect(etat()).toMatchObject({ failedLoginAttempts: MAX_FAILED_LOGIN_ATTEMPTS + 2, lockedUntil: fin });
+  });
+
+  it('un essai faux pendant le verrou n’en repousse pas la fin', async () => {
+    const fin = new Date(Date.now() + 60_000);
+    const { prisma, etat } = makePrisma({ failedLoginAttempts: MAX_FAILED_LOGIN_ATTEMPTS, lockedUntil: fin, lockedReason: 'FAILED_LOGIN' });
+    comparer();
+
+    await epuiser(makeService(prisma), 3);
+
+    expect(etat().lockedUntil).toEqual(fin);
+  });
+
+  it('six connexions justes ensemble s’ouvrent toutes : une réservation n’est pas un échec', async () => {
+    const { prisma, etat } = makePrisma();
+    comparer();
+    const svc = makeService(prisma);
+
+    const issues = await Promise.all(Array.from({ length: 6 }, () => svc.authenticate({ username: 'cible', password: 'le-vrai' }).catch((erreur: unknown) => erreur)));
+
+    expect(issues.filter((issue) => issue instanceof UserLockedError)).toHaveLength(0);
+    expect(etat()).toMatchObject({ failedLoginAttempts: 0, lockedUntil: null });
+  });
+});
+
+describe('AuthService.completeAuthWith2FA — le code se réserve aussi', () => {
+  it('dix codes faux ensemble : cinq comptés, les autres refusés comme un compte verrouillé', async () => {
+    const { prisma, etat } = makePrisma({ twoFactorEnabledAt: new Date(), twoFactorSecret: 'JBSWY3DPEHPK3PXP' });
+    mockCompare.mockResolvedValue(true);
+    const svc = makeService(prisma);
+    const etape = await svc.authenticate({ username: 'cible', password: 'le-vrai' });
+    const jeton = (etape as { twoFactorToken: string }).twoFactorToken;
+
+    const refus = await Promise.all(Array.from({ length: 10 }, () => svc.completeAuthWith2FA(jeton, 'ni-totp-ni-secours')));
+
+    const messages = refus.map((issue) => ('error' in issue ? issue.error : 'ouvert'));
+    expect(messages.filter((message) => message === 'Code 2FA invalide')).toHaveLength(MAX_FAILED_LOGIN_ATTEMPTS - 1);
+    expect(messages.filter((message) => message.startsWith('Compte temporairement verrouillé'))).toHaveLength(6);
+    expect(etat().failedLoginAttempts).toBe(MAX_FAILED_LOGIN_ATTEMPTS);
+  });
+
+  it('un compteur resté au seuil sans verrou : le refus a une fin, et le code repasse ensuite', async () => {
+    const secret = 'JBSWY3DPEHPK3PXP';
+    const { prisma, etat } = makePrisma({ twoFactorEnabledAt: new Date(), twoFactorSecret: secret, failedLoginAttempts: MAX_FAILED_LOGIN_ATTEMPTS });
+    mockCompare.mockResolvedValue(true);
+    const svc = makeService(prisma);
+    const etape = await svc.authenticate({ username: 'cible', password: 'le-vrai' });
+    const jeton = (etape as { twoFactorToken: string }).twoFactorToken;
+    const code = () => speakeasy.totp({ secret, encoding: 'base32' });
+
+    expect(await svc.completeAuthWith2FA(jeton, code())).toMatchObject({ success: false });
+    const fin = etat().lockedUntil as unknown as Date;
+    expect(fin).toBeInstanceOf(Date);
+
+    jest.useFakeTimers({ now: fin.getTime() + 1000, doNotFake: ['setTimeout', 'setImmediate', 'nextTick', 'queueMicrotask'] });
+    try {
+      const reprise = await svc.authenticate({ username: 'cible', password: 'le-vrai' });
+      expect(await svc.completeAuthWith2FA((reprise as { twoFactorToken: string }).twoFactorToken, code())).toMatchObject({ sessionToken: 'session-token' });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
+describe('AuthService — un mot de passe juste ne rend pas ses essais au second facteur', () => {
+  it('les codes faux s’additionnent d’une connexion à l’autre, jusqu’au verrou', async () => {
+    const { prisma, etat } = makePrisma({ twoFactorEnabledAt: new Date(), twoFactorSecret: 'JBSWY3DPEHPK3PXP' });
+    mockCompare.mockResolvedValue(true);
+    const svc = makeService(prisma);
+
+    for (let tour = 1; tour <= MAX_FAILED_LOGIN_ATTEMPTS; tour += 1) {
+      const etape = await svc.authenticate({ username: 'cible', password: 'le-vrai' });
+      expect(etape).toMatchObject({ requires2FA: true });
+      const refus = await svc.completeAuthWith2FA((etape as { twoFactorToken: string }).twoFactorToken, 'ni-totp-ni-secours');
+      expect(refus.success).toBe(false);
+      expect(etat().failedLoginAttempts).toBe(tour);
+    }
+
+    expect(etat().lockedUntil).toBeInstanceOf(Date);
+    await expect(svc.authenticate({ username: 'cible', password: 'le-vrai' })).rejects.toBeInstanceOf(UserLockedError);
+  });
+});
 
 /**
  * UN COMPTE SANS MOT DE PASSE N'EST PAS UN COMPTE AU MOT DE PASSE FAUX (#6424).
@@ -229,7 +367,7 @@ describe('AuthService.authenticate — un compte SANS mot de passe (#6424)', () 
   });
 
   it("ne COMPTE rien — le verrou ne doit pas fermer un compte qu'on ne peut pas deviner", async () => {
-    const { prisma, etat, update } = makePrisma({ password: null });
+    const { prisma, etat, update, runCommand } = makePrisma({ password: null });
     const svc = makeService(prisma);
 
     for (let i = 0; i < MAX_FAILED_LOGIN_ATTEMPTS + 2; i++) {
@@ -241,6 +379,7 @@ describe('AuthService.authenticate — un compte SANS mot de passe (#6424)', () 
     expect(etat().failedLoginAttempts).toBe(0);
     expect(etat().lockedUntil).toBeNull();
     expect(update).not.toHaveBeenCalled();
+    expect(runCommand).not.toHaveBeenCalled();
   });
 
   it('ne CONFRONTE même pas la saisie — il n’y a rien à confronter', async () => {

@@ -20,6 +20,7 @@ export type IndexSpec = {
   readonly unique?: boolean;
   readonly expireAfterSeconds?: number;
   readonly partialFilterExpression?: Readonly<Record<string, unknown>>;
+  readonly collation?: Readonly<{ locale: string; strength: number }>;
 };
 
 /** Un index tel que `listIndexes` le rend. */
@@ -112,6 +113,7 @@ export function createIndexSpec(spec: IndexSpec): Record<string, unknown> {
     unique: spec.unique,
     expireAfterSeconds: spec.expireAfterSeconds,
     partialFilterExpression: spec.partialFilterExpression,
+    collation: spec.collation,
   }).filter(([, value]) => value !== undefined));
 }
 

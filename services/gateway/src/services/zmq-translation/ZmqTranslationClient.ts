@@ -95,6 +95,9 @@ const ZMQ_MAX_RETRIES = _zmqTolerance.maxRetries;
 // worker pool et saturerait le CPU → un seul tir, deadman long, pas de retry.
 const ZMQ_VOICE_TRANSLATE_DEADMAN_MS = _zmqTolerance.voiceTranslateDeadmanMs;
 
+/** Le renvoi d'une tâche qui ne se renvoie pas (`retryEnabled: false`) : il n'a donc pas à en garder l'audio. */
+const neverResent = async (taskId: string): Promise<string> => taskId;
+
 // Circuit breaker : ouvre après N erreurs consécutives.
 const CB_FAILURE_THRESHOLD = _zmqTolerance.cbFailureThreshold;
 // Reste ouvert ce délai avant auto-reset.
@@ -789,16 +792,21 @@ export class ZmqTranslationClient extends EventEmitter {
       taskId,
       'voiceAPIError',
       { taskId, requestType: request.type, error: 'ZMQ timeout: no response from translator', errorCode: 'TIMEOUT' },
-      async (existingTaskId: string) => {
-        await this.requestSender.sendVoiceAPIRequest(request, existingTaskId);
-        this.stats.requests_sent++;
-        return existingTaskId;
-      },
+      isLongRunning ? neverResent : this._voiceResend(request),
       isLongRunning
         ? { retryEnabled: false, timeoutMs: ZMQ_VOICE_TRANSLATE_DEADMAN_MS }
         : deadline
     );
     return taskId;
+  }
+
+  /** À part : une fermeture écrite dans `sendVoiceAPIRequest` y retiendrait l'audio de TOUTES les demandes. */
+  private _voiceResend(request: VoiceAPIRequest) {
+    return async (existingTaskId: string): Promise<string> => {
+      await this.requestSender.sendVoiceAPIRequest(request, existingTaskId);
+      this.stats.requests_sent++;
+      return existingTaskId;
+    };
   }
 
   /**

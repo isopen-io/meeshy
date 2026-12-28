@@ -14,6 +14,7 @@ import { generateNumericCode } from '../../utils/verification-code';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { redactPhoneForLog } from '../../utils/log-redaction';
 import { smsService } from '../SmsService';
+import { phoneLookupForms } from '../../utils/phone-lookup';
 import { creditContactProof, type ContactProofRecorder } from './contact-proof-engagement';
 
 const logger = enhancedLogger.child({ module: 'AuthService' });
@@ -22,6 +23,13 @@ export type PhoneVerificationStore = Pick<PrismaClient, 'user'>;
 
 const hashCode = (code: string): string => crypto.createHash('sha256').update(code).digest('hex');
 
+/** `reason` reste côté serveur : la route publique répond comme un succès (énumération des numéros). */
+export type PhoneCodeSendResult = {
+  readonly success: boolean;
+  readonly error?: string;
+  readonly reason?: 'unknown' | 'already_verified';
+};
+
 /**
  * Send phone verification code via SMS
  * NOTE: This is a placeholder - integrate Twilio/Vonage for production
@@ -29,14 +37,14 @@ const hashCode = (code: string): string => crypto.createHash('sha256').update(co
 export async function sendPhoneVerificationCode(
   prisma: PhoneVerificationStore,
   phoneNumber: string,
-): Promise<{ success: boolean; error?: string }> {
+): Promise<PhoneCodeSendResult> {
   try {
     const cleanPhone = phoneNumber.replace(/\s+/g, '').trim();
 
     // Find user by phone number
     const user = await prisma.user.findFirst({
       where: {
-        phoneNumber: { contains: cleanPhone.replace(/^\+/, ''), mode: 'insensitive' },
+        phoneNumber: { in: [...phoneLookupForms(phoneNumber)] },
         isActive: true
       }
     });
@@ -44,12 +52,12 @@ export async function sendPhoneVerificationCode(
     if (!user) {
       // Don't reveal if phone exists - but we need a user for verification
       logger.warn(`[AUTH_SERVICE] ⚠️ Numéro non trouvé ${redactPhoneForLog(cleanPhone)}`);
-      return { success: false, error: 'Numéro de téléphone non associé à un compte.' };
+      return { success: false, reason: 'unknown', error: 'Numéro de téléphone non associé à un compte.' };
     }
 
     // Already verified?
     if (user.phoneVerifiedAt) {
-      return { success: false, error: 'Ce numéro est déjà vérifié.' };
+      return { success: false, reason: 'already_verified', error: 'Ce numéro est déjà vérifié.' };
     }
 
     // Generate 6-digit code
@@ -71,7 +79,6 @@ export async function sendPhoneVerificationCode(
 
     if (!smsResult.success) {
       logger.error('[AUTH_SERVICE] ❌ Échec envoi SMS', smsResult.error);
-    logger.info(`Utilisateur trouvé userId=${user.id}`);
       return { success: false, error: 'Erreur lors de l\'envoi du SMS.' };
     }
 
@@ -94,13 +101,12 @@ export async function verifyPhoneCode(
   options: { readonly engagement?: ContactProofRecorder } = {},
 ): Promise<{ success: boolean; error?: string; verifiedUserId?: string }> {
   try {
-    const cleanPhone = phoneNumber.replace(/\s+/g, '').trim();
     const hashedCode = hashCode(code);
 
     // Find user with matching phone and code
     const user = await prisma.user.findFirst({
       where: {
-        phoneNumber: { contains: cleanPhone.replace(/^\+/, ''), mode: 'insensitive' },
+        phoneNumber: { in: [...phoneLookupForms(phoneNumber)] },
         phoneVerificationCode: hashedCode,
         phoneVerificationExpiry: { gt: new Date() }
       }
@@ -110,7 +116,7 @@ export async function verifyPhoneCode(
       // Check if code expired
       const expiredUser = await prisma.user.findFirst({
         where: {
-          phoneNumber: { contains: cleanPhone.replace(/^\+/, ''), mode: 'insensitive' },
+          phoneNumber: { in: [...phoneLookupForms(phoneNumber)] },
           phoneVerificationCode: hashedCode
         }
       });
