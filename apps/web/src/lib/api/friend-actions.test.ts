@@ -133,17 +133,19 @@ describe('répondre à une demande et les suggestions en cache', () => {
     return h;
   };
 
-  test.each(['accept', 'reject'] as const)('%s : la personne quitte les suggestions au geste et n’y revient pas', async (action) => {
-    const h = received(ok({ ...request('f-ada', ada), status: action === 'accept' ? 'accepted' : 'rejected' }));
+  for (const [action, status] of [['accept', 'accepted'], ['reject', 'rejected']] as const) {
+    test(`« ${action} » : la personne quitte les suggestions au geste et n’y revient pas`, async () => {
+      const h = received(ok({ ...request('f-ada', ada), status }));
 
-    const outcome = performRespondToRequest({ request: request('f-ada', ada), action, deps: h.deps });
-    expect(shown(h)).toEqual(['u-grace', 'u-linus']);
+      const outcome = performRespondToRequest({ request: request('f-ada', ada), action, deps: h.deps });
+      expect(shown(h)).toEqual(['u-grace', 'u-linus']);
 
-    h.release();
-    expect(await outcome).toBe('done');
-    expect(shown(h)).toEqual(['u-grace', 'u-linus']);
-    expect(h.calls.map((call) => call.method)).toEqual(['PATCH']);
-  });
+      h.release();
+      expect(await outcome).toBe('done');
+      expect(shown(h)).toEqual(['u-grace', 'u-linus']);
+      expect(h.calls.map((call) => call.method)).toEqual(['PATCH']);
+    });
+  }
 
   test('la passerelle refuse le geste : la personne reprend sa place, avec sa demande', async () => {
     const h = received(refused);
