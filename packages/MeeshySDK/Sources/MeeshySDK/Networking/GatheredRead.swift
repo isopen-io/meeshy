@@ -14,11 +14,11 @@ actor GatheredRead<Subject: Hashable & Sendable, Part: Hashable & Sendable, Answ
         let reading: Task<Answer, any Error>
     }
 
-    private let pause: @Sendable () async -> Void
-    private let read: @Sendable (Subject, Set<Part>) async throws -> Answer
+    private let pause: @Sendable @concurrent () async -> Void
+    private let read: @Sendable @concurrent (Subject, Set<Part>) async throws -> Answer
     private var sheets: [Subject: Sheet] = [:]
 
-    init(pause: @escaping @Sendable () async -> Void, read: @escaping @Sendable (Subject, Set<Part>) async throws -> Answer) {
+    init(pause: @escaping @Sendable @concurrent () async -> Void, read: @escaping @Sendable @concurrent (Subject, Set<Part>) async throws -> Answer) {
         self.pause = pause
         self.read = read
     }
@@ -52,7 +52,7 @@ actor GatheredRead<Subject: Hashable & Sendable, Part: Hashable & Sendable, Answ
 enum GatherWindow {
     static let delay: Duration = .milliseconds(50)
 
-    static let pause: @Sendable () async -> Void = {
+    static let pause: @Sendable @concurrent () async -> Void = {
         do { try await Task.sleep(for: delay) } catch { return }
     }
 }

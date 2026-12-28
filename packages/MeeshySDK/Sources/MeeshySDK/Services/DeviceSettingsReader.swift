@@ -26,7 +26,7 @@ final class DeviceSettingsReader: Sendable {
         api: any APIClientProviding = APIClient.shared,
         capabilities: GatewayCapabilityMemory = .shared,
         origin: @escaping @Sendable () -> String = { GatewayCapabilityMemory.currentOrigin },
-        pause: @escaping @Sendable () async -> Void = GatherWindow.pause
+        pause: @escaping @Sendable @concurrent () async -> Void = GatherWindow.pause
     ) {
         let route = GroupedRoute(capability: .deviceSettings, capabilities: capabilities, origin: origin)
         self.api = api
