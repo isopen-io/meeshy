@@ -286,6 +286,15 @@ const ASYMETRIES: readonly {
       + "une décision — il sort d'ici dans le commit qui livre son lecteur.",
     events: ['call:peer-reconnected', 'call:peer-reconnecting'],
   },
+  {
+    absents: ['web', 'ios'],
+    raison:
+      'un geste fait sur un AUTRE de mes appareils (baisser un lien, bloquer, débloquer), annoncé à ma seule room '
+      + '(#19366). Android périme par lui ses lectures partagées des cercles et des blocages. Le web et iOS relisent '
+      + '`GET /relations/:userId` et `GET /directory/blocks` : ils voient le geste à la lecture suivante, pas en '
+      + 'direct. Un RETARD mesuré — il sort d\'ici dans le commit qui livre son lecteur.',
+    events: ['relation:level-lowered', 'user:blocked-by-me', 'user:unblocked-by-me'],
+  },
 ];
 
 const contract = readContractPayloads();
