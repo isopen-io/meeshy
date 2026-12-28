@@ -16,7 +16,7 @@
 ### Ce qui tient, à ne pas retoucher
 
 - **L'original partout par défaut.** Une porte unique tient l'original devant chaque résolveur : messages, fil, réels, commentaires, légendes, stories, aperçu de liste, widget, extension de notification, recherche.
-- **Un geste, un verbe.** La marque K51 (`MeeshyTranslationMark`) porte « Voir en français » et « Voir l'original » au pied du contenu ; un appui long ouvre la feuille K58 (`MeeshyTranslationSheet`), la seule feuille de traduction.
+- **Un geste, un verbe.** La marque K51 (`MeeshyTranslationMark`) porte « Voir en français » et « Voir l'original » au pied du contenu ; un appui long ouvre la feuille K58 (`MeeshyTranslationSheet`), la seule feuille de traduction. *(Depuis le 2026-12-28, #26779 : dans une conversation, la marque montre le DRAPEAU de la langue que le toucher donne, à la place du verbe, qui reste dit au lecteur d'écran. Le verbe demeure partout ailleurs.)*
 - **Des demandes qui durent.** Un registre par compte garde les demandes, les relance au retour de l'app et du réseau, et les laisse expirer après trente minutes sans nouvelle.
 - **Deux réglages volontaires**, éteints par défaut : le compte (`application.translationDisplay`) et la conversation (`UserConversationPreferences.translationDisplay`).
 - **Le soin de l'exécution sur iOS** : une rangée ne se re-mesure pas pendant le défilement, le fil reste ancré en bas quand une bulle grandit, le fondu respecte « Réduire les animations », un texte modifié fait tomber ses versions périmées, un contenu protégé ne part jamais au serveur.
