@@ -647,7 +647,7 @@ extension ConversationSyncEngine {
             // firstIndex / removeAll scan per delta — measurable on a foreground
             // reconnect with hundreds of conversations. The merge order is
             // irrelevant: `saveSorted` below re-sorts the result deterministically.
-            let (merged, removedIds) = Self.mergeDeltaConversations(
+            let (merged, removedIds) = ConversationDeltaRules.mergeDeltaConversations(
                 existing: existing,
                 deltas: deltaConversations,
                 tombstoneIds: response.meta?.deletedConversationIds ?? []

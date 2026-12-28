@@ -59,7 +59,21 @@ enum ConversationDeltaRules {
         let deltas = servies
             .filter { parId[$0.id] != nil || !$0.isActive }
             .map { fusionneLigneDeSync(existante: parId[$0.id], recue: $0) }
-        return (deltas, ConversationSyncEngine.fenetreDeRehydratation(servies: servies, cache: parId))
+        return (deltas, fenetreDeRehydratation(servies: servies, cache: parId))
+    }
+
+    /// La borne `updatedSince` qui couvre toutes les lignes à réhydrater. La
+    /// borne serveur est STRICTE (`updatedAt > since`) : une milliseconde en
+    /// deçà de la plus ancienne. `nil` quand rien n'est à réhydrater.
+    static func fenetreDeRehydratation(
+        servies: [MeeshyConversation],
+        cache parId: [String: MeeshyConversation]
+    ) -> Date? {
+        servies
+            .filter { ConversationSyncEngine.doitEtreRehydratee($0, existante: parId[$0.id]) }
+            .map(\.updatedAt)
+            .min()?
+            .addingTimeInterval(-0.001)
     }
 
     /// LES SORTIES À CROIRE parmi celles qu'une page de `/sync` annonce.

@@ -89,18 +89,4 @@ extension ConversationSyncEngine {
         listDeltaValidator = nil
         return fusion
     }
-
-    /// Façade : la fusion par champs servis vit dans `ConversationDeltaRules`.
-    static func fusionneLigneDeSync(existante: MeeshyConversation?, recue: MeeshyConversation) -> MeeshyConversation {
-        ConversationDeltaRules.fusionneLigneDeSync(existante: existante, recue: recue)
-    }
-
-    /// Façade : la fusion des deltas (upserts, inactifs, tombstones) vit dans `ConversationDeltaRules`.
-    static func mergeDeltaConversations(
-        existing: [MeeshyConversation],
-        deltas: [MeeshyConversation],
-        tombstoneIds: [String] = []
-    ) -> (merged: [MeeshyConversation], removedIds: [String]) {
-        ConversationDeltaRules.mergeDeltaConversations(existing: existing, deltas: deltas, tombstoneIds: tombstoneIds)
-    }
 }

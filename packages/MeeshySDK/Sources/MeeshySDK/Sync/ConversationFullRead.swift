@@ -39,7 +39,7 @@ struct ConversationFullRead {
                 ConversationDeltaRules.fusionneLigneDeSync(existante: $0, recue: row)
             }
         }
-        rereadSince = [rereadSince, ConversationSyncEngine.fenetreDeRehydratation(servies: rows, cache: cached)]
+        rereadSince = [rereadSince, ConversationDeltaRules.fenetreDeRehydratation(servies: rows, cache: cached)]
             .compactMap { $0 }
             .min()
     }
