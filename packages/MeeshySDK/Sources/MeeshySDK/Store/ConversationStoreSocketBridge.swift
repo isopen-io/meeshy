@@ -101,6 +101,10 @@ public final class ConversationStoreSocketBridge {
     /// Le filigrane du rattrapage, persisté par compte (#19307).
     private let watermarkStore: ConversationPreferencesWatermarkStore
 
+    /// L'horloge et l'attente des lectures différées du rattrapage (#26646), injectées pour les tests.
+    private let now: @Sendable () -> Date
+    private let sleep: @Sendable @concurrent (Duration) async -> Bool
+
     public init(
         store: ConversationStore = .shared,
         categoryStore: UserCategoryStore = .shared,
@@ -113,9 +117,13 @@ public final class ConversationStoreSocketBridge {
         fetchChangedPreferences: @escaping @Sendable (_ changedSince: Date?) async throws -> [APIConversationPreferences] = { changedSince in
             try await PreferenceService.shared.conversationPreferences(changedSince: changedSince)
         },
-        watermarkStore: ConversationPreferencesWatermarkStore = .standard
+        watermarkStore: ConversationPreferencesWatermarkStore = .standard,
+        now: @escaping @Sendable () -> Date = { Date() },
+        sleep: @escaping @Sendable @concurrent (Duration) async -> Bool = { await cancellableSleep(for: $0) }
     ) {
         self.watermarkStore = watermarkStore
+        self.now = now
+        self.sleep = sleep
         self.store = store
         self.categoryStore = categoryStore
         self.currentUserId = currentUserId
@@ -166,6 +174,11 @@ public final class ConversationStoreSocketBridge {
                 .filter { $0 }
                 .map { _ in () }
                 .eraseToAnyPublisher(),
+            didDisconnect: socket.$isConnected
+                .removeDuplicates()
+                .filter { !$0 }
+                .map { _ in () }
+                .eraseToAnyPublisher(),
             onReadingModePreferenceChanged: onReadingModePreferenceChanged
         )
     }
@@ -190,6 +203,7 @@ public final class ConversationStoreSocketBridge {
         categoriesReordered: AnyPublisher<CategoriesReorderedSocketEvent, Never>,
         didReconnect: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
         didConnect: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
+        didDisconnect: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
         onReadingModePreferenceChanged: (@Sendable (_ conversationId: String, _ readingMode: String) -> Void)? = nil
     ) {
         cancellables.removeAll()
@@ -216,7 +230,8 @@ public final class ConversationStoreSocketBridge {
             categoryDeleted: categoryDeleted,
             categoriesReordered: categoriesReordered,
             didReconnect: didReconnect,
-            didConnect: didConnect
+            didConnect: didConnect,
+            didDisconnect: didDisconnect
         )
         wireConversationEvents(feeds, on: events)
         wireMembershipEvents(feeds, on: events)
@@ -418,8 +433,14 @@ public final class ConversationStoreSocketBridge {
     // écrite sur `requiresHydratedStore`, et elle n'est pas de confort : jouer
     // ce geste trop tôt PERD ses lignes au lieu de les retarder.
     //
-    // Le filigrane vit le temps d'une activation — un autre compte repart de
-    // zéro.
+    // **Tout est jugé à chaque connexion, tout n'y part pas** (#26646).
+    // L'écriture en file part toujours ; une lecture ne part que si elle est due
+    // (`ConversationCatchUpCoverage`) : tant que le socket écoute, les annonces
+    // tiennent la donnée à jour, et une coupure courte se rattrape en une lecture
+    // par fenêtre au lieu d'une par connexion.
+    //
+    // Le filigrane et cette fraîcheur vivent le temps d'une activation — un
+    // autre compte repart de zéro.
     private func wireCatchUp(_ feeds: ConversationStoreSocketFeeds, on lane: OrderedEventLane) {
         let store = self.store
         let categoryStore = self.categoryStore
@@ -433,6 +454,22 @@ public final class ConversationStoreSocketBridge {
         // exacte dans les DEUX ordres, chaque geste partant une seule fois.
         let storeHydrated = Locked<Bool>(false)
         let socketConnected = Locked<Bool>(false)
+        let reads = ConversationCatchUpReads(on: lane, now: now, sleep: sleep) { gesture in
+            await Self.performCatchUp(
+                gesture, into: store, categoryStore: categoryStore, fetchingWith: fetchChanged,
+                watermark: watermark, owner: owner, persistedIn: persisted)
+        }
+        reads.store(in: &cancellables)
+
+        feeds.didDisconnect
+            .sink { @Sendable _ in reads.socketCut() }
+            .store(in: &cancellables)
+        feeds.categoriesAnnounced
+            .sink { @Sendable _ in reads.announced(.categories) }
+            .store(in: &cancellables)
+        feeds.preferencesAnnounced
+            .sink { @Sendable _ in reads.announced(.servedPreferences) }
+            .store(in: &cancellables)
 
         // **Les DEUX sources, fusionnées, et ce n'est pas une ceinture de
         // sécurité gratuite.** `handleTransportConnected` émet `didReconnect`
@@ -447,16 +484,17 @@ public final class ConversationStoreSocketBridge {
         // sources parlent. Le `debounce` le coalesce — même motif et même
         // raison que `OutboxRetryScheduler.startObservingMutationEnqueued`
         // (« une rafale ne déclenche qu'un seul flush groupé ») : sans lui, une
-        // reconnexion coûterait deux `flushOutbox(force:)` et deux lectures de
-        // catégories.
-        Publishers.Merge(feeds.didConnect, feeds.didReconnect)
+        // reconnexion coûterait deux `flushOutbox(force:)`. L'instant où le socket
+        // se remet à écouter, lui, se note tout de suite.
+        let connections = Publishers.Merge(feeds.didConnect, feeds.didReconnect)
+        connections
+            .sink { @Sendable _ in reads.socketConnected() }
+            .store(in: &cancellables)
+        connections
             .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
             .relay(through: lane) { _ in
                 socketConnected.mutate { $0 = true }
-                await Self.performCatchUp(
-                    ConversationWindowCatchUp.onConnect(storeHydrated: storeHydrated.read { $0 }),
-                    into: store, categoryStore: categoryStore, fetchingWith: fetchChanged,
-                    watermark: watermark, owner: owner, persistedIn: persisted)
+                await reads.play(ConversationWindowCatchUp.onConnect(storeHydrated: storeHydrated.read { $0 }))
             }
             .store(in: &cancellables)
 
@@ -465,51 +503,51 @@ public final class ConversationStoreSocketBridge {
             .map { @Sendable _ in () }
             .relay(through: lane) { _ in
                 storeHydrated.mutate { $0 = true }
-                await Self.performCatchUp(
-                    ConversationWindowCatchUp.onFirstHydration(socketConnected: socketConnected.read { $0 }),
-                    into: store, categoryStore: categoryStore, fetchingWith: fetchChanged,
-                    watermark: watermark, owner: owner, persistedIn: persisted)
+                await reads.play(ConversationWindowCatchUp.onFirstHydration(socketConnected: socketConnected.read { $0 }))
             }
             .store(in: &cancellables)
     }
 
-    /// Joue les gestes de rattrapage que la branche lui remet, dans l'ordre de
-    /// la liste. **Site UNIQUE** : c'est ce qui rend impossible qu'une branche
-    /// porte un geste que l'autre ignore.
+    /// Joue UN geste de rattrapage, et rend `true` quand il a répondu. **Site
+    /// UNIQUE** : c'est ce qui rend impossible qu'une branche porte un geste que
+    /// l'autre ignore. L'ordre et l'échéance sont à `ConversationCatchUpReads`.
     nonisolated static func performCatchUp(
-        _ gestures: [ConversationWindowCatchUp],
+        _ gesture: ConversationWindowCatchUp,
         into store: ConversationStore,
         categoryStore: UserCategoryStore,
         fetchingWith fetchChanged: @Sendable @concurrent (_ changedSince: Date?) async throws -> [APIConversationPreferences],
         watermark: Locked<Date?>,
         owner: @Sendable @concurrent () async -> String?,
         persistedIn persisted: ConversationPreferencesWatermarkStore
-    ) async {
-        for gesture in gestures {
-            switch gesture {
-            case .outbox:
-                await store.flushOutbox()
-            case .categories:
-                do {
-                    try await categoryStore.hydrate()
-                } catch {
-                    // Les catégories restent celles du dernier chargement.
-                    Logger.socket.error("Category store hydration failed after socket event: \(error.localizedDescription, privacy: .public)")
-                }
-            case .servedPreferences:
-                await catchUpServedPreferences(
-                    into: store, fetchingWith: fetchChanged, watermark: watermark, owner: owner, persistedIn: persisted)
+    ) async -> Bool {
+        switch gesture {
+        case .outbox:
+            await store.flushOutbox()
+            return true
+        case .categories:
+            do {
+                try await categoryStore.hydrate()
+                return true
+            } catch {
+                // Les catégories restent celles du dernier chargement.
+                Logger.socket.error("Category store hydration failed after socket event: \(error.localizedDescription, privacy: .public)")
+                return false
             }
+        case .servedPreferences:
+            return await catchUpServedPreferences(
+                into: store, fetchingWith: fetchChanged, watermark: watermark, owner: owner, persistedIn: persisted)
         }
     }
 
+    /// Rend `true` quand la passerelle a répondu.
+    @discardableResult
     nonisolated static func catchUpServedPreferences(
         into store: ConversationStore,
         fetchingWith fetchChanged: @Sendable @concurrent (_ changedSince: Date?) async throws -> [APIConversationPreferences],
         watermark: Locked<Date?>,
         owner: @Sendable @concurrent () async -> String?,
         persistedIn persisted: ConversationPreferencesWatermarkStore
-    ) async {
+    ) async -> Bool {
         let userId = await owner()
         if let userId, let saved = persisted.load(userId) {
             watermark.mutate { held in held = [held, saved].compactMap { $0 }.max() }
@@ -522,9 +560,11 @@ public final class ConversationStoreSocketBridge {
                 return current
             }
             if let userId, let next { persisted.save(userId, next) }
+            return true
         } catch {
             // Le filigrane ne bouge pas : la prochaine relecture reprend la fenêtre.
             Logger.socket.error("Served conversation preferences not caught up: \(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
 

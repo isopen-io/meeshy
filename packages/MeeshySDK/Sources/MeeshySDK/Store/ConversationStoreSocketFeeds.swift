@@ -27,4 +27,22 @@ struct ConversationStoreSocketFeeds {
     /// « le socket n'écoutait pas » : le lancement de l'app en est un cas, pas
     /// une exception.
     let didConnect: AnyPublisher<Void, Never>
+
+    /// Le DÉBUT d'une coupure : c'est lui qui date ce qu'elle a pu faire manquer (#26646).
+    let didDisconnect: AnyPublisher<Void, Never>
+
+    /// Une catégorie change ailleurs, quel que soit le geste.
+    var categoriesAnnounced: AnyPublisher<Void, Never> {
+        Publishers.Merge4(
+            categoryCreated.map { _ in () }, categoryUpdated.map { _ in () },
+            categoryDeleted.map { _ in () }, categoriesReordered.map { _ in () }
+        ).eraseToAnyPublisher()
+    }
+
+    /// Une préférence de conversation change ailleurs.
+    var preferencesAnnounced: AnyPublisher<Void, Never> {
+        Publishers.Merge(
+            userPreferencesUpdated.map { _ in () }, userPreferencesReordered.map { _ in () }
+        ).eraseToAnyPublisher()
+    }
 }
