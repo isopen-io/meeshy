@@ -8,6 +8,7 @@ import { writeLinkMessageIdempotently } from './messageIdempotency';
 import { isClientMessageIdTakenError, ownReplayWhere } from '../../services/messaging/clientMessageIdOwnership';
 import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes.js';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
+import { isValidMongoId } from '@meeshy/shared/utils/conversation-helpers';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { parseSharedPlace, sharedPlaceFromMetadata } from '../../services/location/sharedPlace';
 import { stickerFromMetadata } from '../../services/stickers/messageSticker';
@@ -277,16 +278,12 @@ export async function registerMessageRoutes(fastify: FastifyInstance) {
 
       const isLinkId = identifier.startsWith('mshy_');
 
-      let shareLink;
-      if (isLinkId) {
-        shareLink = await fastify.prisma.conversationShareLink.findUnique({
-          where: { linkId: identifier }
-        });
-      } else {
-        shareLink = await fastify.prisma.conversationShareLink.findUnique({
-          where: { id: identifier }
-        });
-      }
+      // Un identifiant mal formé ne se lit pas : la base le refuserait au lieu de ne rien trouver.
+      const shareLink = isLinkId || isValidMongoId(identifier)
+        ? await fastify.prisma.conversationShareLink.findUnique({
+            where: isLinkId ? { linkId: identifier } : { id: identifier }
+          })
+        : null;
 
       if (!shareLink) {
         return sendNotFound(reply, 'Lien de partage non trouvé');
