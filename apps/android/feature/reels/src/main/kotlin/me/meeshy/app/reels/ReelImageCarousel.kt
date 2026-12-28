@@ -14,7 +14,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +58,10 @@ internal fun ReelImageCarousel(
     }
 }
 
-/** Une photo de réel, tenue en entier sur son propre flou : les deux demandent la même adresse, à la largeur de la page (#26656). */
+/**
+ * Une photo de réel, tenue en entier sur son propre flou, à la largeur de la page (#26656). Le flou attend que la photo
+ * soit là, et la relit de l'appareil : demandés ensemble, les deux la téléchargeraient deux fois.
+ */
 @Composable
 internal fun ReelPhoto(photo: SizedImage) {
     val context = LocalContext.current
@@ -65,10 +70,12 @@ internal fun ReelPhoto(photo: SizedImage) {
         val request = remember(photo, widthPx) {
             ImageRequest.Builder(context).sized(photo.copy(targetWidthPx = widthPx)).build()
         }
-        ReelBlurredFill(request)
+        var isHere by remember(request) { mutableStateOf(false) }
+        if (isHere) ReelBlurredFill(request)
         AsyncImage(
             model = request,
             contentDescription = null,
+            onSuccess = { isHere = true },
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
         )
