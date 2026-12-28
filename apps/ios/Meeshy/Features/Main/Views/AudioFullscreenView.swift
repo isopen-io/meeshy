@@ -46,6 +46,8 @@ struct AudioFullscreenSource: Identifiable {
     let serverMayRead: Bool
     /// Faux pour un vocal qui s'efface ou qui se cache : lui seul attend un geste (#26782).
     let mayStartAlone: Bool
+    /// Éphémère, vue unique, flouté ou chiffré : l'écran verrouillé n'en dit rien (`QueuedAudio.isProtected`).
+    let isProtected: Bool
 
     var authorName: String { author.displayName ?? author.username }
     var authorAvatarURL: String? { author.avatarURL }
@@ -64,7 +66,8 @@ struct AudioFullscreenSource: Identifiable {
          nowPlayingContextName: String? = nil,
          queueTailProvider: (() -> [QueuedAudio])? = nil,
          serverMayRead: Bool = false,
-         mayStartAlone: Bool = true) {
+         mayStartAlone: Bool = true,
+         isProtected: Bool = false) {
         self.id = id
         self.attachment = attachment
         self.transcription = transcription
@@ -79,6 +82,7 @@ struct AudioFullscreenSource: Identifiable {
         self.queueTailProvider = queueTailProvider
         self.serverMayRead = serverMayRead
         self.mayStartAlone = mayStartAlone
+        self.isProtected = isProtected
     }
 
     /// Chemin conversation : dérive l'auteur et les métadonnées du `Message`.
@@ -106,7 +110,8 @@ struct AudioFullscreenSource: Identifiable {
             nowPlayingContextName: nowPlayingContextName,
             queueTailProvider: queueTailProvider,
             serverMayRead: serverMayRead,
-            mayStartAlone: AudioFullscreenAutoplayLaw.mayStartAlone(item.message)
+            mayStartAlone: AudioFullscreenAutoplayLaw.mayStartAlone(item.message),
+            isProtected: ConversationViewModel.isProtectedVoice(item.message)
         )
     }
 
@@ -123,6 +128,7 @@ struct AudioFullscreenSource: Identifiable {
             senderName: authorName,
             senderAvatarURL: authorAvatarURL,
             receivedAt: createdAt,
+            isProtected: isProtected,
             audioKind: attachment.audioKind,
             fileName: attachment.originalName,
             mayStartAlone: mayStartAlone

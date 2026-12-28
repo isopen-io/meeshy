@@ -82,6 +82,20 @@ final class AudioFullscreenAutoplayTests: XCTestCase {
         XCTAssertFalse(AudioFullscreenAutoplayLaw.mayStartAlone(message(expiresAt: Date().addingTimeInterval(60))))
     }
 
+    /// Le plein écran remplace la file du fil par la sienne : un vocal qui s'efface y reste protégé, donc muet sur
+    /// l'écran verrouillé.
+    func test_fullscreenQueue_keepsAVanishingVoiceProtected() {
+        func queued(_ message: Message) -> QueuedAudio {
+            let item = ConversationViewModel.AudioItem(id: "a1", attachment: message.attachments[0], message: message,
+                                                       transcription: nil, translatedAudios: [])
+            return AudioFullscreenSource(from: item).queuedAudio(urlString: "https://cdn/a.m4a")
+        }
+        XCTAssertFalse(queued(message()).isProtected)
+        XCTAssertTrue(queued(message(flags: .viewOnce)).isProtected)
+        XCTAssertTrue(queued(message(flags: .blurred)).isProtected)
+        XCTAssertTrue(queued(message(expiresAt: Date().addingTimeInterval(60))).isProtected)
+    }
+
     // MARK: - Le choix retenu
 
     func test_choice_isOffByDefault() {
