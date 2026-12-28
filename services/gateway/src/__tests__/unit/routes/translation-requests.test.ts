@@ -43,6 +43,7 @@ const makePrisma = () => {
         Object.assign(rows[0] ?? {}, data);
         return { count: 1 };
       },
+      deleteMany: async () => ({ count: rows.splice(0).length }),
     },
   };
 };
@@ -99,6 +100,8 @@ describe('demandes de traduction', () => {
     const unchanged = await mine(app, etag);
     expect([unchanged.statusCode, unchanged.body, unchanged.headers.etag]).toEqual([304, '', etag]);
     expect(unchanged.headers['cache-control']).toBe('private, no-cache');
+    const unconditional = await mine(app);
+    expect([unconditional.statusCode, unconditional.body]).toEqual([200, first.body]);
 
     mockLoad.mockResolvedValue({
       found: true,
@@ -109,6 +112,16 @@ describe('demandes de traduction', () => {
     expect(ended.headers.etag).not.toBe(etag);
     expect(ended.json().data).toMatchObject([{ state: 'ready', stages: [{ kind: 'text', state: 'ready' }] }]);
     expect((await mine(app, String(ended.headers.etag))).statusCode).toBe(304);
+  });
+
+  it('un contenu retiré depuis quitte la liste au lieu d’être confirmé en 304 (#26647)', async () => {
+    const app = await buildApp();
+    await ask(app);
+    const etag = String((await mine(app)).headers.etag);
+    mockLoad.mockResolvedValue({ found: false, refusal: 'gone' });
+    const withdrawn = await mine(app, etag);
+    expect([withdrawn.statusCode, withdrawn.json().data]).toEqual([200, []]);
+    expect(withdrawn.headers.etag).not.toBe(etag);
   });
 
   it('le validateur d’un compte ne confirme rien à un autre : il reçoit sa propre liste (#26647)', async () => {
