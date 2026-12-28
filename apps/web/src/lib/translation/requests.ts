@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 
 import * as translationRequestsEndpoints from '@meeshy/shared/api/endpoints/translation-requests';
-import type { TranslationFailureCode, TranslationRequest, TranslationTarget } from '@meeshy/shared/types/translation-request';
+import type { TranslationFailureCode, TranslationTarget } from '@meeshy/shared/types/translation-request';
 import { isTranslationRequestSettled } from '@meeshy/shared/utils/translation-request';
 import {
   isTranslationEndToAnnounce,
@@ -18,6 +18,7 @@ import { findCachedThreadMessage, messagesQueryKey } from '../api/messages';
 
 import { decodeTranslationRequest } from './decode-request';
 import { holdsTranslation } from './delivered-in-thread';
+import { createTranslationPost } from './request-post';
 import type { TranslationRequestStore } from './request-store';
 
 /**
@@ -60,6 +61,7 @@ export function createTranslationRequests({
   afterTextGrace = (run) => void setTimeout(run, TEXT_GRACE_MS),
 }: TranslationRequestDeps) {
   const { store } = requests;
+  const post = createTranslationPost({ transport, identity: () => store.getState().identity });
   /** Le compte dont on a lu ce que le serveur tient, demandes d'un autre appareil comprises. */
   let readFor: string | null = null;
 
@@ -104,7 +106,7 @@ export function createTranslationRequests({
     const { identity } = store.getState();
     const isSameAccount = () => store.getState().identity === identity;
     try {
-      const served = unwrap(await transport.request<TranslationRequest>({ method: 'POST', path: translationRequestsEndpoints.root, body: { target, targetLanguage: language } }));
+      const served = unwrap(await post(target, language));
       if (isSameAccount()) learn(served, false);
     } catch (error) {
       const failure = translationFailureOf(error);
