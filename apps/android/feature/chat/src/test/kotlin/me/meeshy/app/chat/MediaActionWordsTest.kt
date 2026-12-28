@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import me.meeshy.app.chat.piece.pieceActionLabel
@@ -27,7 +28,7 @@ import java.io.File
  * disent la même chose de la même photo, dans les sept langues.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w411dp-h846dp-xxhdpi")
 class MediaActionWordsTest {
 
     @get:Rule val compose = createComposeRule()
@@ -52,8 +53,8 @@ class MediaActionWordsTest {
                 )
             }
         }
-val more = compose.onAllNodesWithText(words("feature/chat", "values").getValue("message_menu_more"))
-        if (more.fetchSemanticsNodes().isNotEmpty()) more[0].performClick()
+        val more = compose.onAllNodesWithText(words("feature/chat", "values").getValue("message_menu_more"))
+        if (more.fetchSemanticsNodes().isNotEmpty()) more[0].performScrollTo().performClick()
     }
 
     private fun word(action: MediaPieceAction): String = words("sdk-ui", "values").getValue(TABLE.getValue(action))
@@ -67,7 +68,7 @@ val more = compose.onAllNodesWithText(words("feature/chat", "values").getValue("
 
         val offered = listOf(MediaPieceAction.REPLY, MediaPieceAction.FORWARD, MediaPieceAction.SAVE, MediaPieceAction.KEEP_IN_KERNEL)
         offered.forEach { assertWithMessage("$it").that(shown(it)).isEqualTo(1) }
-        offered.forEach { compose.onAllNodesWithText(word(it))[0].performClick() }
+        offered.forEach { compose.onAllNodesWithText(word(it))[0].performScrollTo().performClick() }
         assertThat(tapped).containsExactly("reply", "forward", "save", "kernel").inOrder()
         assertThat(shown(MediaPieceAction.SHARE)).isEqualTo(0)
     }
