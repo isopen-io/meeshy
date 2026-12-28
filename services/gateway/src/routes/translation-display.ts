@@ -43,19 +43,19 @@ const ruleSchema = {
   required: ['source', 'target', 'kind', 'engine'],
 } as const;
 
-const documentResponseSchema = {
+/** Le `data` de `GET /translation-display` — partagé avec `GET /me/preferences?include=translation-display` (C20). */
+export const translationDisplayDocumentSchema = {
   type: 'object',
   properties: {
-    success: { type: 'boolean' },
-    data: {
-      type: 'object',
-      properties: {
-        defaultRules: { type: 'array', items: ruleSchema },
-        updatedAt: { type: 'string', nullable: true },
-      },
-      required: ['defaultRules', 'updatedAt'],
-    },
+    defaultRules: { type: 'array', items: ruleSchema },
+    updatedAt: { type: 'string', nullable: true },
   },
+  required: ['defaultRules', 'updatedAt'],
+} as const;
+
+const documentResponseSchema = {
+  type: 'object',
+  properties: { success: { type: 'boolean' }, data: translationDisplayDocumentSchema },
 } as const;
 
 export async function translationDisplayRoutes(fastify: FastifyInstance): Promise<void> {

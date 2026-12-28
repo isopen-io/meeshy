@@ -65,7 +65,7 @@ interface ConversationIdParams {
 // client. Dupliquer la liste ici créerait deux vérités divergentes.
 const READING_MODE_PREFERENCE_VALUES = ReadingModePreferenceSchema.options;
 
-const conversationPreferencesSchema = {
+export const conversationPreferencesSchema = {
   type: 'object',
   description: 'User preferences for a specific conversation',
   properties: {
@@ -200,6 +200,22 @@ const successMessageResponseSchema = {
   }
 } as const;
 
+
+/** Les préférences par conversation, la dernière touchée d'abord — le `data` de la liste, partagé avec `GET /me/preferences?include=conversations` (C20). */
+export async function listConversationPreferences(
+  prisma: FastifyInstance['prisma'],
+  userId: string,
+  page: { readonly limit: number; readonly offset: number },
+) {
+  const rows = await prisma.userConversationPreferences.findMany({
+    where: { userId },
+    include: { category: true },
+    orderBy: { updatedAt: 'desc' },
+    skip: page.offset,
+    take: page.limit,
+  });
+  return rows.map((row) => ({ ...row, isDefault: false }));
+}
 
 export default async function conversationPreferencesRoutes(fastify: FastifyInstance, options: ConversationPreferencesRoutesOptions = {}) {
 
@@ -337,25 +353,11 @@ export default async function conversationPreferencesRoutes(fastify: FastifyInst
         const whereClause = { userId };
 
         const [preferences, totalCount] = await Promise.all([
-          fastify.prisma.userConversationPreferences.findMany({
-            where: whereClause,
-            include: {
-              category: true
-            },
-            orderBy: { updatedAt: 'desc' },
-            skip: offsetNum,
-            take: limitNum
-          }),
+          listConversationPreferences(fastify.prisma, userId, { limit: limitNum, offset: offsetNum }),
           fastify.prisma.userConversationPreferences.count({ where: whereClause })
         ]);
 
-        // Add isDefault: false to all stored preferences
-        const preferencesWithDefault = preferences.map(p => ({
-          ...p,
-          isDefault: false
-        }));
-
-        return sendPaginatedSuccess(reply, preferencesWithDefault, createPaginationMeta(totalCount, offsetNum, limitNum, preferences.length));
+        return sendPaginatedSuccess(reply, preferences, createPaginationMeta(totalCount, offsetNum, limitNum, preferences.length));
       } catch (error) {
         logError(fastify.log, 'Error fetching all conversation preferences:', error);
         return sendInternalError(reply, 'Error fetching preferences');

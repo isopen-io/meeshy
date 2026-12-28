@@ -79,11 +79,12 @@ import {
   type PreferenceDocument,
 } from './preference-registry';
 import { mergeCategoriesAtomically, replaceCategoriesAtomically, resetCategoriesAtomically, type PreferenceRow } from './preference-atomic-merge';
+import { includedReads, PREFERENCE_INCLUDES } from './included-reads';
 import { parseSelection, projectSelection } from './preference-selection';
 import { createPreferenceRateLimitConfig } from './preference-rate-limit';
 import { logError } from '../../../utils/logger.js';
 
-type PreferenceQuery = { readonly categories?: string; readonly fields?: string; readonly mode?: string };
+type PreferenceQuery = { readonly categories?: string; readonly fields?: string; readonly mode?: string; readonly include?: string };
 
 /**
  * Le corps d'une catégorie, par catégorie : `{ "application": { "theme": … } }`.
@@ -141,6 +142,7 @@ type CategoryWrite = {
 
 export async function unifiedPreferenceRoutes(fastify: FastifyInstance): Promise<void> {
   const consentService = new ConsentValidationService(fastify.prisma);
+  const included = includedReads(fastify, consentService);
 
   // ═══════════════════════════════════════════════════════════════════════════
   // GET /me/preferences — huit routes en une
@@ -155,14 +157,27 @@ export async function unifiedPreferenceRoutes(fastify: FastifyInstance): Promise
           'Lire les préférences — toutes, ou celles que `categories`/`fields` nomment',
         tags: ['preferences'],
         summary: 'Get preferences',
-        querystring: querystringDoc,
+        querystring: {
+          ...querystringDoc,
+          properties: {
+            ...querystringDoc.properties,
+            include: {
+              type: 'string',
+              maxLength: 512,
+              description: `Liste CSV de lectures jointes sous \`data.included\` : ${PREFERENCE_INCLUDES.join(', ')} ; un nom inconnu est ignoré`,
+            },
+          },
+        },
         response: {
           200: {
             description: 'Préférences servies, complétées par les défauts',
             type: 'object',
             properties: {
               success: { type: 'boolean', example: true },
-              data: categoriesResponseSchema,
+              data: {
+                ...categoriesResponseSchema,
+                properties: { ...categoriesResponseSchema.properties, included: included.schema },
+              },
             },
           },
           400: {
@@ -199,12 +214,14 @@ export async function unifiedPreferenceRoutes(fastify: FastifyInstance): Promise
       }
 
       try {
-        const complete = await resolveCompleteCategories(
-          fastify.prisma,
-          userId,
-          parsed.selection.categories
-        );
-        const payload = projectSelection(complete, parsed.selection);
+        const [complete, joined] = await Promise.all([
+          resolveCompleteCategories(fastify.prisma, userId, parsed.selection.categories),
+          included.read(request, request.query.include, userId),
+        ]);
+        const payload = {
+          ...projectSelection(complete, parsed.selection),
+          ...(joined === undefined ? {} : { included: joined }),
+        };
 
         // L'ETag hache CE QUI EST SERVI, donc il varie avec `categories` et
         // `fields` sans qu'on ait à les mêler à la clé : deux écrans qui lisent

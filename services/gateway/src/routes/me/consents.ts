@@ -389,6 +389,39 @@ const PutConsentBodySchema = z
   })
   .strict();
 
+/** Le `data` de `GET /me/consents` — partagé avec `GET /me/preferences?include=consents` (C20). */
+export const consentsDataSchema = {
+  type: 'object',
+  properties: {
+    consents: { type: 'array', items: consentEntrySchema },
+    gameConsents: { type: 'array', items: gameConsentEntrySchema },
+    agentConsents: { type: 'array', items: agentConsentEntrySchema },
+    derived: derivedSchema,
+  },
+} as const;
+
+/** `null` : le compte n'existe plus. Le bloc dérivé vient de `ConsentValidationService`, jamais recalculé ici (#4335). */
+export async function readMyConsents(prisma: FastifyInstance['prisma'], consentService: ConsentValidationService, userId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { ...CONSENT_SELECT, publicLeagueConsentAt: true, aiAgentConsentAt: true, aiAgentConsentVersion: true },
+  });
+  if (!user) return null;
+
+  const status = await consentService.getConsentStatus(userId);
+  return {
+    consents: CONSENT_PURPOSES.map((purpose) => buildConsentEntry(purpose, (user as ConsentColumns)[PURPOSE_COLUMN[purpose]])),
+    gameConsents: GAME_CONSENT_PURPOSES.map((purpose) => buildConsentEntry(purpose, gameConsentColumn(user as GameConsentColumns, purpose))),
+    agentConsents: await agentConsentEntries(user),
+    derived: {
+      canTranscribeAudio: status.canTranscribeAudio,
+      canTranslateAudio: status.canTranslateAudio,
+      canUseVoiceCloning: status.canUseVoiceCloning,
+      canCollectAnalytics: status.hasAnalyticsConsent,
+    },
+  };
+}
+
 export async function meConsentsRoutes(fastify: FastifyInstance) {
   const consentService = new ConsentValidationService(fastify.prisma);
 
@@ -412,15 +445,7 @@ export async function meConsentsRoutes(fastify: FastifyInstance) {
             type: 'object',
             properties: {
               success: { type: 'boolean', example: true },
-              data: {
-                type: 'object',
-                properties: {
-                  consents: { type: 'array', items: consentEntrySchema },
-                  gameConsents: { type: 'array', items: gameConsentEntrySchema },
-                  agentConsents: { type: 'array', items: agentConsentEntrySchema },
-                  derived: derivedSchema,
-                },
-              },
+              data: consentsDataSchema,
             },
           },
           401: errorResponseSchema,
@@ -437,37 +462,8 @@ export async function meConsentsRoutes(fastify: FastifyInstance) {
       }
 
       try {
-        const user = await fastify.prisma.user.findUnique({
-          where: { id: userId },
-          select: { ...CONSENT_SELECT, publicLeagueConsentAt: true, aiAgentConsentAt: true, aiAgentConsentVersion: true },
-        });
-
-        if (!user) {
-          return sendNotFound(reply, 'USER_NOT_FOUND');
-        }
-
-        const consents = CONSENT_PURPOSES.map((purpose) =>
-          buildConsentEntry(purpose, (user as ConsentColumns)[PURPOSE_COLUMN[purpose]])
-        );
-        const gameConsents = GAME_CONSENT_PURPOSES.map((purpose) =>
-          buildConsentEntry(purpose, gameConsentColumn(user as GameConsentColumns, purpose))
-        );
-
-        // Le bloc dérivé vient de `ConsentValidationService` — jamais
-        // recalculé sur place (critère de #4335/#4348 repris tel quel).
-        const status = await consentService.getConsentStatus(userId);
-
-        return sendSuccess(reply, {
-          consents,
-          gameConsents,
-          agentConsents: await agentConsentEntries(user),
-          derived: {
-            canTranscribeAudio: status.canTranscribeAudio,
-            canTranslateAudio: status.canTranslateAudio,
-            canUseVoiceCloning: status.canUseVoiceCloning,
-            canCollectAnalytics: status.hasAnalyticsConsent,
-          },
-        });
+        const served = await readMyConsents(fastify.prisma, consentService, userId);
+        return served ? sendSuccess(reply, served) : sendNotFound(reply, 'USER_NOT_FOUND');
       } catch (error) {
         logError('Error fetching consents', error, { source: 'me-consents-routes' });
         return sendInternalError(reply, 'FETCH_ERROR', { message: 'Failed to fetch consents' });
