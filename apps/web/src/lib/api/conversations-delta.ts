@@ -75,14 +75,17 @@ export async function loadConversationsDelta(params: {
 
 const servedClockOf = (c: Conversation): number => Date.parse(String(c.updatedAt ?? ''));
 
-/** Le plus récent `updatedAt` SERVI dans le cache, retiré du lag — horloge du
- * serveur, jamais celle du navigateur. `undefined` ⇒ rien pour borner un delta. */
-export function deltaWatermark(data: ConversationsInfiniteData): string | undefined {
-  const latest = data.pages
-    .flatMap((page) => page.conversations)
-    .map(servedClockOf)
-    .filter((ms) => !Number.isNaN(ms))
-    .reduce((max, ms) => Math.max(max, ms), Number.NEGATIVE_INFINITY);
+/**
+ * Le plus récent `updatedAt` servi dans la PAGE 1, retiré du lag — horloge du
+ * serveur, jamais celle du navigateur. `undefined` ⇒ rien pour borner un delta.
+ *
+ * La page 1 seule (#26643) : elle est lue la première, les suivantes au
+ * défilement, parfois bien plus tard. Une horloge de page 2 ne dit rien d'un
+ * changement que la page 1 a manqué entre les deux ; la prendre pour borne le
+ * sauterait. Le prix est de relire quelques lignes déjà à jour.
+ */
+export function deltaWatermark({ pages: [first] }: ConversationsInfiniteData): string | undefined {
+  const latest = Math.max(...(first?.conversations ?? []).map(servedClockOf).filter(Number.isFinite));
   return Number.isFinite(latest) ? new Date(latest - DELTA_WATERMARK_LAG_MS).toISOString() : undefined;
 }
 

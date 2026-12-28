@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query';
+import { InfiniteQueryObserver, QueryClient } from '@tanstack/react-query';
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
 import * as usersEndpoints from '@meeshy/shared/api/endpoints/users';
@@ -177,6 +177,7 @@ async function openedList(gateway: Gateway, identityRefs: IdentityRefPort | unde
   const catchUp = () => queryClient.refetchQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
   return {
     pullToRefresh: () => refreshConversations(queryClient, deps),
+    scrollToNextPage: () => new InfiniteQueryObserver(queryClient, conversationsInfiniteOptions(deps)).fetchNextPage(),
     catchUp,
     rereadWhole: () => {
       requestFullConversationRead(queryClient);
@@ -184,13 +185,16 @@ async function openedList(gateway: Gateway, identityRefs: IdentityRefPort | unde
     },
     titles: () => rows().map((row) => row.title),
     names: () => rows().map((row) => row.lastMessage?.sender?.displayName),
+    unread: () => rows().map((row) => row.unreadCount),
     clocks: () => rows().map((row) => String(row.updatedAt)),
   };
 }
 
-/** Trente-cinq conversations, donc deux pages. La plus récemment MODIFIÉE est la dernière : le rang suit l'activité, jamais `updatedAt`. */
+const minutesFrom = (iso: string, minutes: number) => new Date(Date.parse(iso) + minutes * 60_000).toISOString();
+
+/** Trente-cinq conversations, donc deux pages, de la plus récemment active à la plus ancienne. */
 const twoPages = (): readonly Row[] =>
-  Array.from({ length: 35 }, (_, index) => wholeRow(index.toString(16).padStart(24, 'c'), index === 34 ? LATEST : OLDER, `Conversation ${index + 1}`));
+  Array.from({ length: 35 }, (_, index) => wholeRow(index.toString(16).padStart(24, 'c'), minutesFrom(LATEST, -index), `Conversation ${index + 1}`));
 
 const bounded = (iso: string) => new Date(Date.parse(iso) - DELTA_WATERMARK_LAG_MS).toISOString();
 const kinds = (gateway: Gateway) => gateway.reads.map((read) => read.kind);
@@ -207,16 +211,28 @@ describe('le delta survit à une page servie sans personnes réduites (#26643)',
     expect(list.titles()).toEqual(['Voyage', 'Famille']);
   });
 
-  test('deux pages chargées, drapeau identity-ref coupé : UN delta, borné par une horloge de la seconde page', async () => {
-    const gateway = servingGateway({ rows: twoPages() });
-    const list = await openedList(gateway, portOn(gateway, false), 2);
-    expect(list.titles()).toHaveLength(35);
+  for (const [reading, enabled] of [['sous identity-ref', true], ['drapeau identity-ref coupé', false]] as const) {
+    test(`${reading} : un message manqué en page 1 revient au rattrapage, même si la page 2 chargée ensuite porte un changement plus récent`, async () => {
+      const gateway = servingGateway({ rows: twoPages() });
+      const list = await openedList(gateway, portOn(gateway, enabled));
 
-    await list.catchUp();
+      gateway.world.rows = gateway.world.rows.map((row, index) => {
+        if (index === 0) return { ...wholeRow(row.id, minutesFrom(LATEST, 4), 'Message de 10 h 04'), unreadCount: 3 };
+        return index === 34 ? { ...row, title: 'Renommée à 10 h 05', updatedAt: minutesFrom(LATEST, 5) } : row;
+      });
+      await list.scrollToNextPage();
+      expect(list.titles()).toHaveLength(35);
+      expect(list.titles()[34]).toBe('Renommée à 10 h 05');
+      await list.catchUp();
 
-    expect(gateway.reads.map(({ kind, since }) => ({ kind, since }))).toEqual([{ kind: 'delta', since: bounded(LATEST) }]);
-    expect(list.titles()).toHaveLength(35);
-  });
+      expect(gateway.reads.map(({ kind, since }) => ({ kind, since }))).toEqual([
+        { kind: 'page', since: null },
+        { kind: 'delta', since: bounded(LATEST) },
+      ]);
+      expect(list.titles()).toHaveLength(35);
+      expect([list.titles()[0], list.unread()[0]]).toEqual(['Message de 10 h 04', 3]);
+    });
+  }
 
   test('drapeau identity-ref coupé : le rattrapage reste un delta', async () => {
     const gateway = servingGateway();
