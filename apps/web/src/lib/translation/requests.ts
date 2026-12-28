@@ -92,23 +92,44 @@ export function createTranslationRequests({
   };
 
   /**
-   * Demande refusée, ou passerelle d'avant `POST /translation-requests` (404, #9223) : la version peut exister en base sans
-   * avoir été jointe. Les fenêtres lues sans cette langue se relisent, une fois.
+   * AVANT DE DIRE UN ÉCHEC, REGARDER — demande refusée, ou passerelle d'avant `POST /translation-requests` (404, #9223) : la
+   * version peut exister en base sans avoir été jointe. Les fenêtres lues sans cette langue se relisent, une fois.
    */
-  const recoverFromWindows = ({ place }: TranslationEntry): void => {
-    if (place?.kind === 'message') rereadUncoveredWindows(queryClient, currentThreadLanguages, place.conversationId);
+  const isFoundInThread = async (entry: TranslationEntry): Promise<boolean> => {
+    const { request, place } = entry;
+    if (place?.kind !== 'message') return false;
+    keepReadIn(entry);
+    await rereadUncoveredWindows(queryClient, currentThreadLanguages, place.conversationId);
+    const message = findCachedThreadMessage(queryClient, place.conversationId, place.messageId);
+    return message !== undefined && holdsTranslation(message, request);
   };
 
-  const conclude = (key: string, isLive = false): void => {
+  /** Un échec appris du serveur ou du silence. Si la version est là, la demande a abouti ; redemandée entre-temps, elle n'a plus rien à dire. */
+  const concludeFailure = async (key: string, entry: TranslationEntry): Promise<void> => {
+    const { target, targetLanguage, engine } = entry.request;
+    const isFound = await isFoundInThread(entry);
+    if (store.getState().entries[key]?.request !== entry.request) return;
+    if (!isFound) {
+      announce(entry);
+      return;
+    }
+    requests.begin({ target, language: targetLanguage, place: entry.place, engine, mayReachServer: false, now: now() });
+    requests.settle(key, { state: 'ready' }, now());
+    conclude(key);
+  };
+
+  /** `isReread` : le fil vient d'être relu pour cette demande, l'échec est certain. */
+  const conclude = (key: string, { isLive = false, isReread = false }: { readonly isLive?: boolean; readonly isReread?: boolean } = {}): void => {
     const entry = store.getState().entries[key];
     if (entry === undefined || !isTranslationEndToAnnounce(entry)) return;
     requests.markAnnounced(key);
-    announce(entry);
-    keepReadIn(entry);
-    if (entry.request.state === 'failed') {
-      recoverFromWindows(entry);
+    if (entry.request.state === 'failed' && !isReread) {
+      void concludeFailure(key, entry);
       return;
     }
+    announce(entry);
+    if (entry.request.state === 'failed') return;
+    keepReadIn(entry);
     rereadThread(entry, isLive);
     if (entry.place?.kind === 'post') void refreshPublication?.(entry);
   };
@@ -117,7 +138,7 @@ export function createTranslationRequests({
     const served = decodeTranslationRequest(raw);
     if (served === null) return;
     requests.receive(served);
-    conclude(translationEntryKey(served.target, served.targetLanguage), isLive);
+    conclude(translationEntryKey(served.target, served.targetLanguage), { isLive });
   };
 
   const send = async (target: TranslationTarget, language: string): Promise<void> => {
@@ -129,9 +150,12 @@ export function createTranslationRequests({
       if (isSameAccount()) learn(served, false);
     } catch (error) {
       const failure = translationFailureOf(error);
-      if (failure === null || !isSameAccount()) return;
-      requests.settle(key, { state: 'failed', failure }, now());
-      conclude(key);
+      const entry = store.getState().entries[key];
+      if (failure === null || !isSameAccount() || entry === undefined) return;
+      const isFound = await isFoundInThread(entry);
+      if (!isSameAccount()) return;
+      requests.settle(key, isFound ? { state: 'ready' } : { state: 'failed', failure }, now());
+      conclude(key, { isReread: true });
     }
   };
 

@@ -2,6 +2,7 @@ import { InfiniteQueryObserver, type QueryClient } from '@tanstack/react-query';
 import { afterEach, describe, expect, test } from 'bun:test';
 
 import type { TranslationRequest, TranslationTarget } from '@meeshy/shared/types/translation-request';
+import type { TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
 import { createTranslationRequestStore } from '@/lib/translation/request-store';
 import { createTranslationRequests } from '@/lib/translation/requests';
@@ -317,7 +318,10 @@ describe('une langue hors des siennes, demandée sur un message (#26651, #26310)
     const requests = createTranslationRequestStore({ getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => void kept.set(key, value), removeItem: (key) => void kept.delete(key) });
     requests.bind('u-ada');
     const grace: (() => void)[] = [];
-    const translations = createTranslationRequests({ requests, transport: api.transport, queryClient, announce: () => undefined, now: () => Date.parse(at(0)), afterTextGrace: (run) => void grace.push(run) });
+    /** Ce que la personne apprend de la fin de sa demande, et si le texte était déjà à l'écran à cet instant. */
+    const told: { readonly state: string; readonly reads: string }[] = [];
+    const announce = ({ request }: TranslationEntry): void => void told.push({ state: request.state, reads: shown(queryClient, 5, [other]).language });
+    const translations = createTranslationRequests({ requests, transport: api.transport, queryClient, announce, now: () => Date.parse(at(0)), afterTextGrace: (run) => void grace.push(run) });
     const before = api.urls.length;
     const target = { kind: 'message', id: id(5) } as const;
     const place = { kind: 'message', conversationId: 'c-a', messageId: id(5) } as const;
@@ -326,6 +330,9 @@ describe('une langue hors des siennes, demandée sur un message (#26651, #26310)
       other,
       mine,
       translations,
+      told,
+      states: (): readonly string[] => Object.values(requests.store.getState().entries).map(({ request }) => request.state),
+      hold: api.hold,
       target,
       place,
       asked: (): readonly (readonly [string, string | null])[] => api.urls.slice(before).map((url) => [url.pathname.split('/')[4] ?? '', url.searchParams.get('languages')]),
@@ -374,8 +381,48 @@ describe('une langue hors des siennes, demandée sur un message (#26651, #26310)
     const wanted = [...thread.mine, thread.other].join(',');
     expect(thread.asked()).toEqual([['c-a', wanted], ['c-a', wanted]]);
     expect(shown(thread.queryClient, 5, [thread.other])).toEqual({ text: `${HELD[thread.other]} 5`, language: thread.other });
+    expect(thread.told).toEqual([{ state: 'ready', reads: thread.other }]);
+    expect(thread.states()).toEqual(['ready']);
     await thread.ask();
     expect(thread.asked()).toHaveLength(2);
+    thread.stop();
+  });
+
+  test('la même passerelle, pendant la relecture : la demande reste en cours, aucun échec ne paraît (#9223)', async () => {
+    const thread = await asking(404);
+    const release = thread.hold();
+    askThreadLanguage('c-a', thread.other);
+    thread.translations.request({ target: thread.target, language: thread.other, place: thread.place });
+    for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(thread.asked()).toHaveLength(1);
+    expect(thread.told).toEqual([]);
+    expect(thread.states()).toEqual(['pending']);
+    release();
+    await settle(thread.queryClient);
+    expect(thread.told).toEqual([{ state: 'ready', reads: thread.other }]);
+    thread.stop();
+  });
+
+  test('une version que rien ne tient : l’échec se dit, une fois, après la relecture', async () => {
+    const thread = await asking(404);
+    thread.translations.request({ target: thread.target, language: 'it', place: thread.place });
+    for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle(thread.queryClient);
+    expect(thread.asked()).toHaveLength(2);
+    expect(thread.told).toEqual([{ state: 'failed', reads: 'ja' }]);
+    expect(thread.states()).toEqual(['failed']);
+    thread.stop();
+  });
+
+  test('un échec appris de la passerelle attend la relecture lui aussi : le texte y était, c’est lui qui s’annonce', async () => {
+    const thread = await asking('running');
+    await thread.ask();
+    const stages = [{ kind: 'text', state: 'failed', failure: 'timeout' }] as const;
+    thread.translations.receive({ ...servedRequest({ target: thread.target, targetLanguage: thread.other }, 'running'), state: 'failed', failure: 'timeout', stages });
+    for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle(thread.queryClient);
+    expect(thread.told).toEqual([{ state: 'ready', reads: thread.other }]);
+    expect(thread.states()).toEqual(['ready']);
     thread.stop();
   });
 

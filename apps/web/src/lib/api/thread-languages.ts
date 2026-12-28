@@ -148,11 +148,11 @@ const isHeldWindow = (data: unknown): data is HeldWindow => typeof data === 'obj
 /**
  * Relit les fenêtres tenues à qui manque une langue que le lecteur demande : celle qu'on regarde tout de suite, les autres à
  * leur prochaine ouverture (une fenêtre ancrée ou un aperçu ne se relisent pas d'eux-mêmes). Le fil reste peint pendant la
- * relecture. `only` : les fenêtres de cette conversation seulement.
+ * relecture. `only` : les fenêtres de cette conversation seulement. Rendue quand ce qui est à l'écran est relu.
  */
-export function rereadUncoveredWindows(queryClient: QueryClient, read: ThreadLanguagesSource['read'] = currentThreadLanguages, only?: string): void {
+export async function rereadUncoveredWindows(queryClient: QueryClient, read: ThreadLanguagesSource['read'] = currentThreadLanguages, only?: string): Promise<void> {
   if (threadLanguagesKey(read(only)) === undefined) return;
-  void queryClient.invalidateQueries({
+  await queryClient.invalidateQueries({
     predicate: ({ queryKey, state }) => {
       if (!isThreadWindow(queryKey) || (only !== undefined && queryKey[1] !== only) || !isHeldWindow(state.data)) return false;
       const wanted = threadLanguagesKey(read(queryKey[1]));
@@ -168,7 +168,7 @@ export function watchThreadLanguages(queryClient: QueryClient, source: ThreadLan
     const account = threadLanguagesKey(source.read());
     if (account === known) return;
     known = account;
-    rereadUncoveredWindows(queryClient, source.read);
+    void rereadUncoveredWindows(queryClient, source.read);
   };
   const stop = source.subscribe(followAccount);
   followAccount();
