@@ -546,3 +546,154 @@ describe('mirrorAnsweredElsewhere (#25742)', () => {
     expect(sendToUser).toHaveBeenCalledWith(expect.objectContaining({ userId: USER_ID }));
   });
 });
+
+describe('#26712 — le retour d’un autre appareil après une reprise par geste', () => {
+  const hands = (userAgent: string, issued: number) => ({ issued, headers: { 'user-agent': userAgent } });
+  const laptop = hands('laptop', 10);
+  const phone = hands('phone', 0);
+  const socketsOf = (...entries: ReadonlyArray<readonly [string, ReturnType<typeof hands>]>): FetchSockets =>
+    async () => entries.map(([id, handshake]) => ({ id, handshake }));
+  const seat = (socketId: string, handshake: ReturnType<typeof hands>, fetchSockets: FetchSockets) =>
+    ({ io: ioListing(fetchSockets), callId: CALL_ID, userId: USER_ID, socketId, handshake });
+  const both = socketsOf(['socket-phone', phone], ['socket-back', laptop]);
+  /** Au moment du geste, l'ordinateur coupé n'est pas revenu : seul le téléphone est là. */
+  const phoneAlone = socketsOf(['socket-phone', phone]);
+  /** L'ordinateur tenait l'appel, sa socket a coupé, puis le téléphone l'a pris par un geste. */
+  const cutThenChosen = async (holders = inMemory(clock(5).now)) => {
+    await holders.refusesAnswer({ ...claim('socket-laptop'), alreadyAnswered: false });
+    await holders.noteCut(seat('socket-laptop', hands('laptop', 0), both));
+    await holders.choose(seat('socket-phone', phone, phoneAlone));
+    return holders;
+  };
+  /** Le téléphone a pris l'appel par un geste à un ordinateur encore connecté : aucune coupure. */
+  const chosenOverConnected = async (holders = inMemory(clock(5).now)) => {
+    await holders.refusesAnswer({ ...claim('socket-laptop'), alreadyAnswered: false });
+    await holders.choose(seat('socket-phone', phone, socketsOf(['socket-phone', phone], ['socket-laptop', hands('laptop', 0)])));
+    return holders;
+  };
+
+  it('refuse le retour de l’appareil coupé, et cette socket ne signale plus rien', async () => {
+    const holders = await cutThenChosen();
+
+    expect(await holders.refusesReturn(seat('socket-back', laptop, both))).toBe(true);
+    expect(holders.wasTakenFrom({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-back' })).toBe(true);
+    expect(await holders.refusesSignal(claim('socket-back', { io: ioListing(both) }))).toBe(true);
+  });
+
+  it('#9223 — le revenant RECONNU n’est écarté qu’une fois par socket : sa jointure sans marque suivante est un geste (iOS « Rejoindre »), comme avant', async () => {
+    const holders = await cutThenChosen();
+    expect(await holders.refusesReturn(seat('socket-back', laptop, both))).toBe(true);
+
+    expect(await holders.refusesReturn(seat('socket-back', laptop, both))).toBe(false);
+    expect(holders.wasTakenFrom({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-back' })).toBe(false);
+  });
+
+  it('un retour DÉCLARÉ reste écarté à chaque jointure de la socket : seul le retour de socket le déclare', async () => {
+    const holders = await cutThenChosen();
+    expect(await holders.refusesReturn({ ...seat('socket-back', laptop, both), mediaConnectionKept: true })).toBe(true);
+
+    expect(await holders.refusesReturn({ ...seat('socket-back', laptop, both), mediaConnectionKept: true })).toBe(true);
+  });
+
+  it('une socket NEUVE du revenant reconnu est de nouveau écartée : une seconde coupure ne reprend pas l’appel', async () => {
+    const holders = await cutThenChosen();
+    expect(await holders.refusesReturn(seat('socket-back', laptop, both))).toBe(true);
+
+    expect(await holders.refusesReturn(seat('socket-back-2', laptop, socketsOf(['socket-phone', phone], ['socket-back-2', laptop])))).toBe(true);
+  });
+
+  it('refuse un retour DÉCLARÉ (média gardé) même sans coupure vue', async () => {
+    const holders = await chosenOverConnected();
+
+    expect(await holders.refusesReturn({ ...seat('socket-back', laptop, both), mediaConnectionKept: true })).toBe(true);
+  });
+
+  it('#9223 — sans coupure vue, une jointure sans marque garde le comportement d’avant : c’est peut-être un geste d’un client qui ne marque pas les siens', async () => {
+    const holders = await chosenOverConnected();
+
+    expect(await holders.refusesReturn(seat('socket-back', laptop, both))).toBe(false);
+  });
+
+  it.each([
+    ['une socket ouverte avant la reprise (un geste d’un client d’avant)', hands('laptop', 1), both],
+    ['l’appareil choisi lui-même, reconnecté', hands('phone', 10), both],
+    ['un autre appareil que celui qui a coupé', hands('tablet', 10), socketsOf(['socket-phone', phone], ['socket-back', hands('tablet', 10)])],
+    ['l’appareil choisi absent de la salle', laptop, socketsOf(['socket-back', laptop])],
+    ['une salle illisible', laptop, async () => { throw new Error('adapter down'); }],
+  ])('n’écarte pas %s', async (_label, handshake, fetchSockets) => {
+    const holders = await cutThenChosen();
+
+    expect(await holders.refusesReturn(seat('socket-back', handshake, fetchSockets))).toBe(false);
+  });
+
+  it('la coupure d’une socket qui ne tenait pas l’appel ne désigne personne', async () => {
+    const holders = inMemory(clock(5).now);
+    await holders.refusesAnswer({ ...claim('socket-laptop'), alreadyAnswered: false });
+    await holders.noteCut(seat('socket-laptop-2', hands('laptop', 0), both));
+    await holders.choose(seat('socket-phone', phone, phoneAlone));
+
+    expect(await holders.refusesReturn(seat('socket-back', laptop, both))).toBe(false);
+  });
+
+  it('#9223 — l’appareil coupé revenu AVANT le geste en a été écarté connecté : il n’est pas retenu', async () => {
+    const holders = inMemory(clock(5).now);
+    await holders.refusesAnswer({ ...claim('socket-laptop'), alreadyAnswered: false });
+    await holders.noteCut(seat('socket-laptop', hands('laptop', 0), both));
+    await holders.choose(seat('socket-phone', phone, socketsOf(['socket-phone', phone], ['socket-laptop-back', hands('laptop', 3)])));
+
+    expect(await holders.refusesReturn(seat('socket-back', laptop, both))).toBe(false);
+  });
+
+  it('un compte illisible au moment du geste ne retient personne', async () => {
+    const holders = inMemory(clock(5).now);
+    await holders.refusesAnswer({ ...claim('socket-laptop'), alreadyAnswered: false });
+    await holders.noteCut(seat('socket-laptop', hands('laptop', 0), both));
+    await holders.choose(seat('socket-phone', phone, async () => { throw new Error('adapter down'); }));
+
+    expect(await holders.refusesReturn(seat('socket-back', laptop, both))).toBe(false);
+  });
+
+  it('l’appareil coupé reste un revenant quand un autre a pris l’appel entre la coupure et le geste', async () => {
+    const holders = inMemory(clock(5).now);
+    await holders.refusesAnswer({ ...claim('socket-laptop'), alreadyAnswered: false });
+    await holders.noteCut(seat('socket-laptop', hands('laptop', 0), both));
+    await holders.takeOver({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-tablet' }, ['socket-other']);
+    await holders.choose(seat('socket-phone', phone, phoneAlone));
+
+    expect(await holders.refusesReturn(seat('socket-back', laptop, both))).toBe(true);
+  });
+
+  it('un second geste, l’appareil coupé toujours absent, le retient encore', async () => {
+    const holders = await cutThenChosen();
+    const tablet = hands('tablet', 0);
+    await holders.choose(seat('socket-tablet', tablet, socketsOf(['socket-phone', phone], ['socket-tablet', tablet])));
+
+    expect(await holders.refusesReturn(seat('socket-back', laptop, socketsOf(['socket-tablet', tablet], ['socket-back', laptop])))).toBe(true);
+  });
+
+  it('sans geste, personne n’est tenu pour un revenant', async () => {
+    const holders = inMemory(clock(5).now);
+    await holders.refusesAnswer({ ...claim('socket-laptop'), alreadyAnswered: false });
+    await holders.noteCut(seat('socket-laptop', hands('laptop', 0), both));
+
+    expect(await holders.refusesReturn(seat('socket-back', laptop, both))).toBe(false);
+  });
+
+  it('le choix survit à une nouvelle prise de l’appel sans geste', async () => {
+    const holders = await cutThenChosen();
+    await holders.takeOver({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-phone-2' }, ['socket-phone']);
+
+    expect(await holders.refusesReturn(seat('socket-back', laptop, socketsOf(['socket-phone-2', phone], ['socket-back', laptop])))).toBe(true);
+  });
+
+  it('la coupure, le choix et le retour se lisent chacun sur un autre nœud, par le magasin partagé', async () => {
+    const shared = flakyStore();
+    const node = () => createCallDeviceHolders({ store: shared.store, now: clock(5).now });
+    const [cutHere, chosenThere, backElsewhere] = [node(), node(), node()];
+    await cutHere.refusesAnswer({ ...claim('socket-laptop'), alreadyAnswered: false });
+    await cutHere.noteCut(seat('socket-laptop', hands('laptop', 0), both));
+    await chosenThere.choose(seat('socket-phone', phone, phoneAlone));
+
+    expect(await backElsewhere.refusesReturn(seat('socket-back', laptop, both))).toBe(true);
+  });
+});
