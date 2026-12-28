@@ -63,11 +63,11 @@ export function CommentReplies({
   const first = previewed ? replies.slice(0, REPLIES_PER_ROOT) : [];
   const rest = replies.slice(first.length);
   const served = typeof parent.replyCount === 'number' && Number.isFinite(parent.replyCount) ? parent.replyCount : 0;
-  const whole = previewed && data?.pages.at(-1)?.pagination.hasMore !== true;
+  const unread = onlyPreviewed(data);
+  const whole = previewed && !unread && data?.pages.at(-1)?.pagination.hasMore !== true;
   const count = whole ? replies.length : Math.max(served, replies.length);
   if (parent.pending === true || count === 0) return null;
 
-  const unread = onlyPreviewed(data);
   const failed = (replies.length === 0 || unread) && query.isError && !query.isFetching;
   const readingMore = query.isFetchingNextPage || (unread && query.isFetching);
   const name = parent.author.displayName ?? parent.author.username ?? '';

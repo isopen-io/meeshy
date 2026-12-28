@@ -86,15 +86,20 @@ const nextRepliesCursor = (page: CommentPage): CommentPageParam => {
 /** Le défaut de `query-client.ts` : un fil lu ne se relit pas à chaque dépliage. */
 const REPLIES_STALE_TIME = 30_000;
 
+/** Une réponse posée ici attend encore son envoi. */
+export const awaitsSending = (data: CommentInfiniteData | undefined): boolean =>
+  data?.pages.some(({ comments }) => comments.some(({ pending }) => pending === true)) === true;
+
 /**
  * **LE FIL N'EST CONNU QUE PAR SON APERÇU** (#26655) — les premières réponses sont arrivées avec la page
  * (`comment-reply-previews.ts`) et il en reste. Le déplier lit alors sa première page ENTIÈRE, en une requête, les
  * réponses déjà là restant affichées : l'ordre reste celui de la passerelle même si le temps réel a posé une réponse
- * entre-temps. Une réponse en cours d'envoi repousse cette lecture, qui l'effacerait.
+ * entre-temps. Un fil déjà lu sur plusieurs pages, qu'un aperçu neuf a coiffé, les relit de même. Une réponse en cours
+ * d'envoi repousse cette lecture, qui l'effacerait.
  */
 export const onlyPreviewed = (data: CommentInfiniteData | undefined): boolean => {
-  const [head, ...next] = data?.pages ?? [];
-  return head?.preview === 'head' && next.length === 0 && head.pagination.hasMore && !head.comments.some(({ pending }) => pending === true);
+  const head = data?.pages[0];
+  return head?.preview === 'head' && head.pagination.hasMore && !awaitsSending(data);
 };
 
 export function repliesInfiniteOptions(deps: CommentDeps & { readonly postId: string; readonly parentId: string }) {

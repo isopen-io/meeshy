@@ -34,13 +34,13 @@ import {
  */
 const THREAD = SERVED_REPLIES_PAGE.data.map(({ id }) => id);
 
-type Gateway = { page: unknown; slowness: number; readonly asked: string[]; readonly refuse: Set<string> };
+type Gateway = { page: unknown; slowness: number; readonly asked: string[]; readonly refuse: Set<string>; replies: (cursor: string | null) => unknown };
 
 const reply = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 const world = (page: unknown = SERVED_COMMENTS_PAGE) => {
-  const gateway: Gateway = { page, slowness: 0, asked: [], refuse: new Set() };
+  const gateway: Gateway = { page, slowness: 0, asked: [], refuse: new Set(), replies: () => SERVED_REPLIES_PAGE };
   const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(String(input));
     const method = init?.method ?? 'GET';
@@ -54,7 +54,7 @@ const world = (page: unknown = SERVED_COMMENTS_PAGE) => {
       await new Promise((resolve) => setTimeout(resolve, gateway.slowness));
       return reply(200, served);
     }
-    return gateway.refuse.has('replies') ? reply(400, { success: false, error: 'refus' }) : reply(200, SERVED_REPLIES_PAGE);
+    return gateway.refuse.has('replies') ? reply(400, { success: false, error: 'refus' }) : reply(200, gateway.replies(url.searchParams.get('cursor')));
   };
   const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: false } } });
   const deps = {
@@ -182,6 +182,31 @@ describe('une page relue rafraîchit les fils repliés, jamais le fil ouvert', (
     gateway.page = refreshed;
     await readPage();
     expect(idsOf(LONG_ROOT)).toEqual(['reponse-neuve', ...THREAD]);
+    leave();
+  });
+
+  test('un fil lu sur deux pages, replié puis rouvert après une relecture, se relit sans rien perdre à l’écran', async () => {
+    const { gateway, readPage, thread, idsOf, repliesAsked } = world();
+    const { data, ...envelope } = SERVED_REPLIES_PAGE;
+    gateway.replies = (cursor) =>
+      cursor === null
+        ? { ...envelope, data: data.slice(0, 3), pagination: { limit: 20, hasMore: true, nextCursor: 'suite-du-fil' } }
+        : { ...envelope, data: data.slice(3) };
+    await readPage();
+    const { observer, expand, fold, leave } = thread(LONG_ROOT);
+    expand();
+    await settled(() => idsOf(LONG_ROOT).length > 2);
+    await observer.fetchNextPage();
+    expect(idsOf(LONG_ROOT)).toEqual(THREAD);
+
+    fold();
+    await readPage();
+    expect(idsOf(LONG_ROOT)).toEqual(THREAD);
+    gateway.asked.splice(0);
+    expand();
+    await settled(() => repliesAsked().length > 1);
+    expect(repliesAsked().map((asked) => asked.split('?')[1])).toEqual(['limit=20', 'limit=20&cursor=suite-du-fil']);
+    expect(idsOf(LONG_ROOT)).toEqual(THREAD);
     leave();
   });
 

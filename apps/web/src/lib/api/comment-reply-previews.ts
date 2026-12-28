@@ -1,6 +1,6 @@
 import { notifyManager, type QueryClient } from '@tanstack/react-query';
 
-import { commentRepliesQueryKey } from './comment-replies';
+import { awaitsSending, commentRepliesQueryKey } from './comment-replies';
 import type { CommentInfiniteData, CommentPage, PostComment } from './publication-comments';
 
 /**
@@ -43,17 +43,23 @@ export function splitServedReplies(roots: readonly (PostComment & { readonly rep
   };
 }
 
-/** L'aperçu neuf, puis ce qu'il ne dit pas : une réponse en attente d'envoi, et celles déjà lues au-delà de sa fin. */
+/**
+ * L'aperçu neuf, puis ce qu'il ne dit pas : une réponse en attente d'envoi, et celles déjà lues au-delà de sa fin. Un fil
+ * lu sur plusieurs pages garde ses pages : le déplier les relit toutes, l'écran ne perd aucune ligne.
+ */
 const underHead = (head: CommentPage, held: CommentInfiniteData | undefined): CommentInfiniteData => {
   const served = new Set(head.comments.map(({ id }) => id));
   const end = Date.parse(head.comments.at(-1)?.createdAt ?? '');
-  const beyond = ({ createdAt }: PostComment): boolean => head.pagination.hasMore && !(Date.parse(createdAt) < end);
-  const kept = (held?.pages ?? []).flatMap(({ comments }) => comments).filter((reply) => !served.has(reply.id) && (reply.pending === true || beyond(reply)));
-  return { pages: [{ ...head, comments: [...head.comments, ...kept] }], pageParams: [undefined] };
+  const goesOn = head.pagination.hasMore;
+  const stays = ({ id, createdAt, pending }: PostComment): boolean => !served.has(id) && (pending === true || (goesOn && !(Date.parse(createdAt) < end)));
+  const kept = (held?.pages ?? []).map((page) => ({ ...page, comments: page.comments.filter(stays) }));
+  const below = goesOn ? kept.slice(1) : [];
+  const under = (goesOn ? kept.slice(0, 1) : kept).flatMap(({ comments }) => comments);
+  return {
+    pages: [{ ...head, comments: [...head.comments, ...under] }, ...below],
+    pageParams: [undefined, ...(held?.pageParams ?? []).slice(1, below.length + 1)],
+  };
 };
-
-const awaitsSending = (held: CommentInfiniteData | undefined): boolean =>
-  held?.pages.some(({ comments }) => comments.some(({ pending }) => pending === true)) === true;
 
 /**
  * Range ce que la page dit de chaque fil. Un fil DÉPLIÉ se lit lui-même, et un fil écrit depuis le départ de la page
