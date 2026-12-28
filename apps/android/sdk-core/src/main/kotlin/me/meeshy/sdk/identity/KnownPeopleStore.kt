@@ -52,6 +52,12 @@ class KnownPeopleStore(
     /** Attend la fin de la lecture du disque (tests, et l'appelant qui veut résoudre avant de demander au réseau). */
     suspend fun awaitRestored() = restore.join()
 
+    /** Quelqu'un est déjà connu, disque relu : sans personne, demander une page réduite coûterait une requête d'identités de plus. */
+    suspend fun knowsSomeone(): Boolean {
+        awaitRestored()
+        return table.get().size > 0
+    }
+
     /** Écrit tout de suite ce que la table sait (passage en arrière-plan, tests). */
     suspend fun flush() {
         val cache = cache ?: return

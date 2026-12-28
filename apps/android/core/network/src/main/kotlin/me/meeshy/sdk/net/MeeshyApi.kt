@@ -2,6 +2,8 @@ package me.meeshy.sdk.net
 
 import kotlinx.serialization.json.Json
 import me.meeshy.sdk.model.RefreshTokenRequest
+import me.meeshy.sdk.model.net.AnnouncedCapabilities
+import me.meeshy.sdk.model.net.ClientCapability
 import me.meeshy.sdk.net.api.ActiveCallApi
 import me.meeshy.sdk.net.api.AuthApi
 import me.meeshy.sdk.net.api.BlockApi
@@ -63,6 +65,16 @@ class MeeshyApi private constructor(private val retrofit: Retrofit) {
      * qui l'appelle (`CallRoutesModule`), au lieu d'ajouter un champ ici.
      */
     fun <T : Any> service(type: Class<T>): T = retrofit.create(type)
+
+    /** La même interface sur le même client, dont CHAQUE requête annonce [capabilities] : à l'appelant de lire ce qu'elles retirent. */
+    fun <T : Any> announcing(type: Class<T>, vararg capabilities: ClientCapability): T {
+        val calls = retrofit.callFactory()
+        val tag = AnnouncedCapabilities(capabilities.toList())
+        return retrofit.newBuilder()
+            .callFactory { request -> calls.newCall(request.newBuilder().tag(AnnouncedCapabilities::class.java, tag).build()) }
+            .build()
+            .create(type)
+    }
 
     companion object {
         val json: Json = Json {

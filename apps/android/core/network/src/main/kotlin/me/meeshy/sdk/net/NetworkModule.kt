@@ -23,6 +23,9 @@ import me.meeshy.sdk.net.api.LinkApi
 import me.meeshy.sdk.net.api.MediaApi
 import me.meeshy.sdk.net.api.MessageApi
 import me.meeshy.sdk.net.api.NotificationApi
+import me.meeshy.sdk.net.api.AuthorCompletingPostApi
+import me.meeshy.sdk.net.api.AuthorCompletingStoryApi
+import me.meeshy.sdk.net.api.SurfaceAuthors
 import me.meeshy.sdk.net.api.PostApi
 import me.meeshy.sdk.net.api.PreferencesApi
 import me.meeshy.sdk.net.api.ReactionApi
@@ -109,7 +112,7 @@ internal object NetworkModule {
     fun providesReactionApi(api: MeeshyApi): ReactionApi = api.reactions
 
     @Provides
-    fun providesPostApi(api: MeeshyApi): PostApi = api.posts
+    fun providesPostApi(api: MeeshyApi, authors: SurfaceAuthors): PostApi = AuthorCompletingPostApi.over(api, authors)
 
     @Provides
     fun providesUserApi(api: MeeshyApi): UserApi = api.users
@@ -127,7 +130,7 @@ internal object NetworkModule {
     fun providesCommunityApi(api: MeeshyApi): CommunityApi = api.communities
 
     @Provides
-    fun providesStoryApi(api: MeeshyApi): StoryApi = api.stories
+    fun providesStoryApi(api: MeeshyApi, authors: SurfaceAuthors): StoryApi = AuthorCompletingStoryApi.over(api, authors)
 
     @Provides
     fun providesCallHistoryApi(api: MeeshyApi): CallHistoryApi = api.callHistory

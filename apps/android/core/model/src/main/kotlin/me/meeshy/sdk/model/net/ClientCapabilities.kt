@@ -30,7 +30,16 @@ public enum class ClientCapability(public val wire: String) {
      * qui sait compléter la page, et qui la relit sans elle quand une identité ne se résout pas (#23296).
      */
     IDENTITY_REF("identity-ref"),
+
+    /** #23294 — les auteurs réduits des pages de publications. Comme [IDENTITY_REF], jamais déclarée : voir [AnnouncedCapabilities]. */
+    IDENTITY_REF_FEED("identity-ref-feed"),
+
+    /** #23294 — les auteurs réduits des pages de commentaires et de réponses. Même régime. */
+    IDENTITY_REF_COMMENTS("identity-ref-comments"),
 }
+
+/** L'étiquette OkHttp des lectures qui savent compléter ce que [capabilities] retire : elles seules les annoncent. */
+public data class AnnouncedCapabilities(val capabilities: List<ClientCapability>)
 
 /** Le marqueur (étiquette OkHttp / `@Tag` Retrofit) d'une requête dont l'appelant résout les personnes réduites. */
 public object IdentityRefOptIn
