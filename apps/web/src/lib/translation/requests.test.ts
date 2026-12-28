@@ -4,8 +4,9 @@ import { describe, expect, test } from 'bun:test';
 import type { TranslationRequest } from '@meeshy/shared/types/translation-request';
 import type { TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
-import type { HttpTransport } from '../api/http';
+import { createHttpTransport, type HttpTransport } from '../api/http';
 import type { SafeStorage } from '../storage';
+import { createManualClock } from '@/test-support/manual-clock';
 
 import { createTranslationRequestStore, REQUEST_STORAGE_PREFIX, requestInto, requestsForContent } from './request-store';
 import { createTranslationRequests, DEVICE_SILENCE_MS } from './requests';
@@ -37,8 +38,9 @@ const ready = (over: Partial<TranslationRequest> = {}) => served({ state: 'ready
 type SentRequest = { readonly method: string; readonly path: string; readonly body?: unknown };
 type Reply = { readonly ok: true; readonly data: unknown } | { readonly ok: false; readonly status: number; readonly error: string; readonly code?: string };
 
-const setup = (options: { readonly storage?: SafeStorage; readonly replies?: Partial<Record<'GET' | 'POST', () => Reply>> } = {}) => {
+const setup = (options: { readonly storage?: SafeStorage; readonly replies?: Partial<Record<'GET' | 'POST', () => Reply>>; readonly transportAt?: (now: () => number) => HttpTransport } = {}) => {
   const clock = { now: START };
+  const timers = createManualClock();
   const calls: SentRequest[] = [];
   const announced: TranslationEntry[] = [];
   const replies = { POST: (): Reply => ({ ok: true, data: served() }), GET: (): Reply => ({ ok: true, data: [] }), ...options.replies };
@@ -57,16 +59,27 @@ const setup = (options: { readonly storage?: SafeStorage; readonly replies?: Par
   const waiting: (() => void)[] = [];
   const api = createTranslationRequests({
     requests,
-    transport,
+    transport: options.transportAt?.(() => clock.now) ?? transport,
     queryClient,
     announce: (entry) => void announced.push(entry),
     now: () => clock.now,
     afterTextGrace: (run) => void waiting.push(run),
+    afterThrottle: timers.schedule,
   });
   const entry = () => requestInto(requestsForContent(requests.store.getState().entries, target), 'fr');
-  return { api, requests, calls, announced, clock, entry, queryClient, threads, graceElapses: () => waiting.splice(0).forEach((run) => run()) };
+  /** Le temps passe sans que personne touche à l’app, et les réponses reviennent. */
+  const elapse = async (ms: number): Promise<void> => {
+    clock.now += ms;
+    timers.advance(ms);
+    await answered();
+  };
+  return { api, requests, calls, announced, clock, entry, queryClient, threads, elapse, graceElapses: () => waiting.splice(0).forEach((run) => run()) };
 };
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** Une réponse lue par le vrai transport se décode en plusieurs tours. */
+const answered = async (): Promise<void> => {
+  for (let turn = 0; turn < 5; turn += 1) await settled();
+};
 
 describe('Une demande de traduction dure plus longtemps que l’écran (#26314)', () => {
   test('elle paraît en cours tout de suite, avant toute réponse', () => {
@@ -197,6 +210,120 @@ describe('Une demande de traduction dure plus longtemps que l’écran (#26314)'
   });
 });
 
+/* LA PASSERELLE COMPTE CES DEMANDES À LA MINUTE (#26658) — vingt par compte (`createSocialTranslateRateLimitConfig`). La
+   suivante reçoit un 429 : le serveur n’a rien dit d’elle. Même règle que `TranslationRequestCenter.swift`. Les réponses sont
+   celles de la passerelle (`rateLimitRefusalResponse`, `sendError`), lues par le vrai transport. */
+describe('une demande freinée par un 429 (#26658)', () => {
+  const MINUTE = 60_000;
+  const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
+  const refusedByLimiter = (error: string) => json(429, { success: false, error, message: error, code: 'RATE_LIMIT_EXCEEDED' }, { 'retry-after': '41' });
+  const throttled = () => refusedByLimiter('Trop de demandes de traduction (social/translate). Veuillez patienter.');
+
+  /** La passerelle : `answer` reçoit le rang de la demande dans sa minute, et depuis le début. */
+  const gateway = (answer: (rank: { readonly inMinute: number; readonly overall: number }, body: { readonly target: TranslationRequest['target']; readonly targetLanguage: string }) => Response) => {
+    const posts: number[] = [];
+    const transportAt = (now: () => number): HttpTransport =>
+      createHttpTransport({
+        base: '',
+        fetchImpl: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+          if (init?.method !== 'POST') return json(200, { success: true, data: [] });
+          const at = now();
+          posts.push(at);
+          return answer({ inMinute: posts.filter((sent) => at - sent < MINUTE).length, overall: posts.length }, JSON.parse(String(init.body)));
+        }) as typeof fetch,
+      });
+    return { posts, transportAt };
+  };
+  const accepted = (body: { readonly target: TranslationRequest['target']; readonly targetLanguage: string }) => json(200, { success: true, data: served(body) });
+
+  test('elle reste en route et repart d’elle-même une fois la minute passée', async () => {
+    const { posts, transportAt } = gateway(({ overall }, body) => (overall === 1 ? throttled() : accepted(body)));
+    const { api, entry, announced, elapse } = setup({ transportAt });
+    api.request({ target, language: 'fr', place });
+    await answered();
+    expect(entry()?.request).toMatchObject({ state: 'pending', failure: null });
+
+    await elapse(MINUTE - 1);
+    expect(posts).toHaveLength(1);
+    await elapse(1);
+    expect(posts).toHaveLength(2);
+    expect(entry()?.request.state).toBe('running');
+    expect(announced).toEqual([]);
+  });
+
+  test('cinquante messages traduits d’un coup partent tous, vingt par minute, et aucun n’échoue', async () => {
+    const { posts, transportAt } = gateway(({ inMinute }, body) => (inMinute > 20 ? throttled() : accepted(body)));
+    const { api, requests, announced, elapse } = setup({ transportAt });
+    const states = () => Object.values(requests.store.getState().entries).map(({ request }) => request.state);
+    Array.from({ length: 50 }, (_, rank) => `m${rank}`).forEach((id) => api.request({ target: { kind: 'message', id }, language: 'fr', place: { kind: 'message', conversationId: 'c1', messageId: id } }));
+    await answered();
+    expect(states().filter((state) => state === 'running')).toHaveLength(20);
+    await elapse(MINUTE);
+    expect(states().filter((state) => state === 'running')).toHaveLength(40);
+    await elapse(MINUTE);
+    expect(states()).toEqual(Array.from({ length: 50 }, () => 'running'));
+    expect(posts).toHaveLength(50 + 30 + 10);
+    expect(announced).toEqual([]);
+  });
+
+  test('un frein qui dure ne devient un échec qu’à trente minutes, et plus rien ne part ensuite', async () => {
+    const { posts, transportAt } = gateway(throttled);
+    const { api, entry, announced, elapse } = setup({ transportAt });
+    api.request({ target, language: 'fr', place });
+    await answered();
+    for (let minute = 1; minute <= 30; minute += 1) await elapse(MINUTE);
+    expect(entry()?.request.state).toBe('pending');
+    expect(announced).toEqual([]);
+
+    await elapse(MINUTE);
+    expect(entry()?.request).toMatchObject({ state: 'failed', failure: 'timeout' });
+    expect(announced).toHaveLength(1);
+    const sent = posts.length;
+    await elapse(MINUTE);
+    await elapse(MINUTE);
+    expect(posts).toHaveLength(sent);
+  });
+
+  test('un 503 reste une panne : il se dit tout de suite, et rien ne repart sans la personne', async () => {
+    const { posts, transportAt } = gateway(() => json(503, { success: false, error: 'Service indisponible', message: 'Service indisponible', code: 'SERVICE_UNAVAILABLE' }));
+    const { api, entry, announced, elapse } = setup({ transportAt });
+    api.request({ target, language: 'fr', place });
+    await answered();
+    expect(entry()?.request).toMatchObject({ state: 'failed', failure: 'unavailable' });
+    expect(announced).toHaveLength(1);
+    await elapse(MINUTE);
+    expect(posts).toHaveLength(1);
+  });
+
+  test('une passerelle sans cette route (production du 2026-12-24) la freine puis la refuse : l’échec se dit une fois, sans boucle (#9223)', async () => {
+    const { posts, transportAt } = gateway(({ overall }) =>
+      overall === 1
+        ? refusedByLimiter('Trop de requêtes. Veuillez réessayer plus tard.')
+        : json(404, { message: 'Route POST:/api/v1/translation-requests not found', error: 'Not Found', statusCode: 404 }),
+    );
+    const { api, entry, announced, elapse } = setup({ transportAt });
+    api.request({ target, language: 'fr', place });
+    await answered();
+    expect(entry()?.request.state).toBe('pending');
+    await elapse(MINUTE);
+    await elapse(MINUTE);
+    expect(entry()?.request).toMatchObject({ state: 'failed', failure: 'unavailable' });
+    expect(announced).toHaveLength(1);
+    expect(posts).toHaveLength(2);
+  });
+
+  test('le compte change pendant l’attente : rien de ce que le précédent a demandé ne part', async () => {
+    const { posts, transportAt } = gateway(throttled);
+    const { api, requests, elapse } = setup({ transportAt });
+    api.request({ target, language: 'fr', place });
+    await answered();
+    requests.bind('user:u2');
+    await elapse(MINUTE);
+    expect(posts).toHaveLength(1);
+  });
+});
+
 describe('Quand l’appareil traduit', () => {
   test('sa réponse conclut la demande, sans rien demander au serveur', () => {
     const { api, calls, entry } = setup();
@@ -207,11 +334,12 @@ describe('Quand l’appareil traduit', () => {
   });
 
   test('silencieux, il laisse la place à Meeshy pour un contenu que le serveur lit déjà', async () => {
-    const { api, clock, entry } = setup();
+    const { api, calls, clock, entry } = setup();
     api.followDevice({ target, language: 'fr', place, mayLeaveDevice: true });
     clock.now += DEVICE_SILENCE_MS;
     await api.sync();
     expect(entry()?.request.engine).toBe('meeshy');
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
   });
 
   test('silencieux sur un contenu chiffré, il échoue : rien ne part jamais au serveur', async () => {

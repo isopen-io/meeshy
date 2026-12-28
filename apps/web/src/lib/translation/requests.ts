@@ -8,6 +8,7 @@ import {
   isTranslationRequestToSend,
   translationEntryKey,
   translationFailureOfServerCode,
+  type TranslationEntries,
   type TranslationEntry,
   type TranslationPlace,
 } from '@meeshy/shared/utils/translation-request-ledger';
@@ -26,15 +27,21 @@ import type { TranslationRequestStore } from './request-store';
  * tout de suite sur l'appareil, puis confiée au serveur ; ce qu'il en dit arrive
  * par la réponse, par le socket, ou à la relecture au retour dans l'app.
  */
+/** Trop de demandes à la fois (#26658) : le serveur n'a rien dit de celle-ci. */
+const isThrottled = (error: unknown): boolean => error instanceof ApiError && error.status === 429;
+
 /** `null` : le serveur n'a pas répondu, la demande repartira. */
 export function translationFailureOf(error: unknown): TranslationFailureCode | null {
   if (!(error instanceof ApiError)) return null;
-  if (error.status === 0) return null;
+  if (error.status === 0 || isThrottled(error)) return null;
   return translationFailureOfServerCode(error.code);
 }
 
 /** Au-delà, l'appareil n'a pas su traduire : la demande passe à Meeshy. */
 export const DEVICE_SILENCE_MS = 45_000;
+
+/** La passerelle compte ces demandes à la minute ; iOS attend autant (`TranslationRequestCenter.throttleWindow`). */
+const THROTTLE_WINDOW_MS = 60_000;
 
 /** Le texte et la fin de la demande voyagent par deux événements, à peu d'écart : la relecture du fil laisse au premier le temps d'arriver. */
 const TEXT_GRACE_MS = 1_500;
@@ -49,6 +56,7 @@ export type TranslationRequestDeps = {
   readonly refreshPublication?: (entry: TranslationEntry) => Promise<void>;
   readonly now?: () => number;
   readonly afterTextGrace?: (run: () => void) => void;
+  readonly afterThrottle?: (run: () => void, delayMs: number) => void;
 };
 
 export function createTranslationRequests({
@@ -59,10 +67,13 @@ export function createTranslationRequests({
   refreshPublication,
   now = Date.now,
   afterTextGrace = (run) => void setTimeout(run, TEXT_GRACE_MS),
+  afterThrottle = (run, delayMs) => void setTimeout(run, delayMs),
 }: TranslationRequestDeps) {
   const { store } = requests;
   /** Le compte dont on a lu ce que le serveur tient, demandes d'un autre appareil comprises. */
   let readFor: string | null = null;
+  /** Des demandes freinées attendent la minute suivante, toutes ensemble. */
+  let isHeldBack = false;
 
   const awaitsServer = (): boolean =>
     Object.values(store.getState().entries).some(({ request }) => request.engine === 'meeshy' && !isTranslationRequestSettled(request.state));
@@ -120,6 +131,19 @@ export function createTranslationRequests({
     conclude(translationEntryKey(served.target, served.targetLanguage), isLive);
   };
 
+  /**
+   * Un frein n'a pas d'autre déclencheur que le temps : ni le réseau ni l'app ne sont partis (#26658). Une seule attente à la
+   * fois ; une demande restée sans réponse trop longtemps finit par se dire échouée.
+   */
+  const resendAfterThrottle = (): void => {
+    if (isHeldBack) return;
+    isHeldBack = true;
+    afterThrottle(() => {
+      isHeldBack = false;
+      void sendUnsent(store.getState().entries).then(expire);
+    }, THROTTLE_WINDOW_MS);
+  };
+
   const send = async (target: TranslationTarget, language: string): Promise<void> => {
     const key = translationEntryKey(target, language);
     const { identity } = store.getState();
@@ -128,11 +152,18 @@ export function createTranslationRequests({
       const served = unwrap(await transport.request<TranslationRequest>({ method: 'POST', path: translationRequestsEndpoints.root, body: { target, targetLanguage: language } }));
       if (isSameAccount()) learn(served, false);
     } catch (error) {
+      if (!isSameAccount()) return;
+      if (isThrottled(error)) resendAfterThrottle();
       const failure = translationFailureOf(error);
-      if (failure === null || !isSameAccount()) return;
+      if (failure === null) return;
       requests.settle(key, { state: 'failed', failure }, now());
       conclude(key);
     }
+  };
+
+  /** Ce qui n'est jamais parti repart. */
+  const sendUnsent = async (entries: TranslationEntries): Promise<void> => {
+    await Promise.all(Object.values(entries).filter(isTranslationRequestToSend).map(({ request }) => send(request.target, request.targetLanguage)));
   };
 
   /** L'app a pu se fermer pendant le calcul : la relecture passe par ici autant que le délai. */
@@ -185,7 +216,7 @@ export function createTranslationRequests({
       const { identity, entries } = store.getState();
       if (identity === null) return;
       Object.keys(entries).forEach(relaySilentDevice);
-      await Promise.all(Object.values(entries).filter(isTranslationRequestToSend).map(({ request }) => send(request.target, request.targetLanguage)));
+      await sendUnsent(entries);
       try {
         if (readFor === identity && !awaitsServer()) return;
         const served = unwrap(await transport.request<readonly unknown[]>({ method: 'GET', path: translationRequestsEndpoints.root }));
