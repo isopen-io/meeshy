@@ -37,23 +37,33 @@ const MAX_DEPTH = 8;
 const MAX_NODES = 40_000;
 
 /**
- * L'AUTEUR D'UN MESSAGE EST UN PARTICIPANT, versionné comme son COMPTE : le nom
- * et la photo qu'il porte peuvent être ceux de CETTE conversation (un surnom).
- * Rangés sous la version du compte, ils nommeraient la personne ainsi partout.
+ * L'AUTEUR D'UN MESSAGE EST UN PARTICIPANT : son `id` n'est pas celui de son
+ * compte, et le nom et la photo qu'il porte peuvent être ceux de CETTE
+ * conversation (un surnom). Rangés sous la version du compte, ils nommeraient la
+ * personne ainsi partout. Servis SANS version (l'auteur d'un message cité) ou
+ * relus d'une page ancienne gardée par l'appareil, ils feraient oublier la
+ * version connue, et chaque ouverture du fil redemanderait la personne : ce que
+ * dit un auteur CÈDE à l'identité déjà connue.
  */
-const mayWearLocalName = (record: Loose, account: string): boolean => {
+const isParticipant = (record: Loose): boolean => {
   const id = text(record['id']);
-  return id !== null && id !== account && text(record['identityVersion']) !== null;
+  const account = text(record['userId']);
+  return id !== null && account !== null && id !== account;
 };
 
-function personOf(record: Loose, carrierRing: ServedProfileDecorItem | null | undefined): ObservedPerson | null {
+/** Ce que l'objet qui porte une personne dit d'elle : son contour, et si elle est (ou vient d')un auteur de message. */
+type Carrier = { readonly ring?: ServedProfileDecorItem | null; readonly author?: boolean };
+
+const NO_CARRIER: Carrier = {};
+
+function personOf(record: Loose, carrier: Carrier): ObservedPerson | null {
   const id = text(record['userId']) ?? text(record['id']);
   const username = text(record['username']);
   if (id === null || username === null) return null;
   const identityVersion = text(record['identityVersion']);
-  const ring = 'profileDecor' in record ? ringOf(record) : carrierRing;
-  if (mayWearLocalName(record, id)) return { id, username, ...(ring == null ? {} : { ring }) };
+  const ring = 'profileDecor' in record ? ringOf(record) : carrier.ring;
   const complete = identityVersion !== null;
+  if (complete && isParticipant(record)) return { id, username, ...(ring == null ? {} : { ring }), yields: true };
   return {
     id,
     username,
@@ -61,28 +71,32 @@ function personOf(record: Loose, carrierRing: ServedProfileDecorItem | null | un
     ...('avatar' in record ? { avatar: text(record['avatar']) } : {}),
     ...(ring !== undefined && (ring !== null || complete) ? { ring } : complete ? { ring: null } : {}),
     ...(complete ? { identityVersion } : {}),
+    ...(carrier.author === true && !complete ? { yields: true as const } : {}),
   };
 }
 
 export function observedPeople(value: unknown): readonly ObservedPerson[] {
   const found: ObservedPerson[] = [];
   let budget = MAX_NODES;
-  const visit = (node: unknown, depth: number, carrierRing: ServedProfileDecorItem | null | undefined): void => {
+  const visit = (node: unknown, depth: number, carrier: Carrier): void => {
     if (depth > MAX_DEPTH || budget <= 0) return;
     budget -= 1;
     if (Array.isArray(node)) {
-      node.forEach((child) => visit(child, depth + 1, undefined));
+      node.forEach((child) => visit(child, depth + 1, NO_CARRIER));
       return;
     }
     if (!isRecord(node)) return;
-    const person = personOf(node, carrierRing);
+    const person = personOf(node, carrier);
     if (person !== null) found.push(person);
-    const childRing = isRecord(node['user']) ? ('profileDecor' in node ? ringOf(node) : undefined) : undefined;
+    const carrierOf = (key: string, child: unknown): Carrier => {
+      if (key === 'user') return { ...(isRecord(child) && 'profileDecor' in node ? { ring: ringOf(node) } : {}), author: person?.yields === true };
+      return key === 'sender' ? { author: isRecord(child) && isParticipant(child) } : NO_CARRIER;
+    };
     Object.entries(node).forEach(([key, child]) => {
-      if (typeof child === 'object' && child !== null) visit(child, depth + 1, key === 'user' ? childRing : undefined);
+      if (typeof child === 'object' && child !== null) visit(child, depth + 1, carrierOf(key, child));
     });
   };
-  visit(value, 0, undefined);
+  visit(value, 0, NO_CARRIER);
   return found;
 }
 
@@ -150,6 +164,9 @@ function hydratedParticipant(participant: unknown, lookup: Lookup, unresolved: s
   };
 }
 
+/** Un nom absent tel que la passerelle le sert à un auteur entier (`userMinimalSchema.displayName` n'est pas nullable) : l'écran teste la chaîne vide. */
+const SERVED_NAMELESS = '';
+
 function hydratedSender(sender: unknown, lookup: Lookup, unresolved: string[]): unknown {
   if (!isReduced(sender)) return sender;
   const ref = refOf(sender, undefined);
@@ -158,7 +175,7 @@ function hydratedSender(sender: unknown, lookup: Lookup, unresolved: string[]): 
     if (ref !== null) unresolved.push(ref.id);
     return sender;
   }
-  return { ...sender, username: entry.username, displayName: entry.displayName, avatar: entry.avatar, ...decorOf(entry.ring) };
+  return { ...sender, username: entry.username, displayName: entry.displayName ?? SERVED_NAMELESS, avatar: entry.avatar, ...decorOf(entry.ring) };
 }
 
 /**

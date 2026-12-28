@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
 import * as usersEndpoints from '@meeshy/shared/api/endpoints/users';
+import { messageSchema } from '@meeshy/shared/types/api-schemas';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 import { IDENTITY_REF_SURFACE_CAPABILITIES, withIdentityVersion } from '@meeshy/shared/utils/person-identity';
 
@@ -9,6 +10,8 @@ import { observedPeople } from '@/lib/people/identity-refs';
 import { knownPeople } from '@/lib/people/known-people-instance';
 import { createKnownPeopleStore, type KnownPeopleStore } from '@/lib/people/known-people-store';
 import { participantAvatarOf } from '@/lib/view/conversation';
+import { mediaCarrierOf } from '@/lib/view/media';
+import { deferred } from '@/test-support/live-relecture';
 
 import { CAPABILITIES_HEADER } from './capabilities';
 import { httpTransport } from './client';
@@ -23,6 +26,12 @@ import { loadPinnedMessages } from './pinned-messages';
 const { withPeopleReduced } = (await import(new URL('../../../../../services/gateway/src/routes/identity-ref-surfaces.ts', import.meta.url).href)) as {
   readonly withPeopleReduced: <T>(value: T, keepWhole: ReadonlySet<string>) => T;
 };
+/* Et son sérialiseur : le schéma de la route décide de ce qui part, un nom absent compris. */
+const { default: serializerOf } = (await import(new URL('../../../../../services/gateway/node_modules/fast-json-stringify/index.js', import.meta.url).href)) as {
+  readonly default: (schema: object) => (value: unknown) => string;
+};
+const asServed = serializerOf({ type: 'array', items: messageSchema });
+const throughSchema = (rows: readonly object[]): readonly object[] => JSON.parse(asServed(rows)) as readonly object[];
 
 /**
  * **UNE FENÊTRE DE MESSAGES ARRIVE SANS LES IDENTITÉS DÉJÀ CONNUES** (#26651,
@@ -40,6 +49,8 @@ const ADA: Account = { id: 'aaaaaaaaaaaaaaaaaaaaaaaa', username: 'ada', displayN
 const BOB: Account = { id: 'bbbbbbbbbbbbbbbbbbbbbbbb', username: 'bob', displayName: 'Bob', avatar: null };
 const EVE: Account = { id: 'eeeeeeeeeeeeeeeeeeeeeeee', username: 'eve', displayName: 'Ève', avatar: 'https://cdn.test/eve.webp' };
 const PEOPLE = [ADA, BOB, EVE];
+/** Un compte sans nom affiché : le schéma de la route sert ce nom absent en chaîne vide. */
+const NAMELESS: Account = { id: 'dddddddddddddddddddddddd', username: 'solo', displayName: null, avatar: null };
 
 /** L'auteur tel que `messages-list-query.ts` le compose : un participant, l'identité servie, la version de son COMPTE. */
 const senderOf = (account: Account, served: Partial<Account> = {}) => ({
@@ -81,6 +92,8 @@ type Gateway = {
   readonly identities?: 'serves' | 'forgets' | 'over-budget' | 'unavailable';
   /** Les comptes que la passerelle garde entiers : ils ont bloqué ce lecteur. */
   readonly blocks?: readonly Account[];
+  /** Le compte ouvert sur l'appareil, relu par le transport au départ et à l'arrivée de chaque requête. */
+  readonly session?: { account: string };
 };
 
 const DEFAULT_ROWS = Array.from({ length: 50 }, (_, index) => row(50 - index, senderOf(PEOPLE[index % PEOPLE.length] as Account)));
@@ -93,8 +106,9 @@ const REFUSALS = {
 type Wire = { readonly kind: 'messages' | 'identities'; readonly capabilities: string | null; readonly bytes: number; readonly query: URLSearchParams };
 
 /** La passerelle au bout du vrai transport : sa réduction, son enveloppe, ses refus. */
-function gatewayApp({ rows = DEFAULT_ROWS, messages = 'reduces', identities = 'serves', blocks = [], known = [] }: Gateway & { readonly rows?: readonly object[]; readonly known?: readonly Account[] } = {}) {
+function gatewayApp({ rows = DEFAULT_ROWS, messages = 'reduces', identities = 'serves', blocks = [], known = [], session }: Gateway & { readonly rows?: readonly object[]; readonly known?: readonly Account[] } = {}) {
   const wire: Wire[] = [];
+  const line: { hold: Promise<void> | null } = { hold: null };
   const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'https://gate.test');
@@ -104,6 +118,7 @@ function gatewayApp({ rows = DEFAULT_ROWS, messages = 'reduces', identities = 's
       return reply(response.status, response.body);
     };
     if (url.pathname === usersEndpoints.identities) {
+      if (line.hold !== null) await line.hold;
       if (identities === 'over-budget' || identities === 'unavailable') {
         const { status, code } = REFUSALS[identities];
         return noted('identities', { status, body: { success: false, error: code, code } });
@@ -114,13 +129,17 @@ function gatewayApp({ rows = DEFAULT_ROWS, messages = 'reduces', identities = 's
     }
     if (url.pathname !== conversationsEndpoints.byIdMessages('c-a')) return reply(404, { success: false, error: 'non prévu' });
     const reduces = messages === 'always-reduced' || (messages === 'reduces' && (capabilities ?? '').split(',').includes('identity-ref-messages'));
-    const data = reduces ? withPeopleReduced(rows, new Set(blocks.map(({ id }) => id))) : rows;
+    const data = throughSchema(reduces ? withPeopleReduced(rows, new Set(blocks.map(({ id }) => id))) : rows);
     return noted('messages', { status: 200, body: { success: true, data, cursorPagination: { limit: 50, hasMore: false, nextCursor: null }, hasNewer: false, meta: { userLanguage: 'fr' } } });
   }) as typeof fetch;
-  const transport = createHttpTransport({ base: '', fetchImpl });
+  const transport = createHttpTransport({
+    base: '',
+    fetchImpl,
+    ...(session === undefined ? {} : { identity: () => session.account, credential: () => ({ kind: 'registered', token: `jeton de ${session.account}` }) }),
+  });
   const store = createKnownPeopleStore();
   store.remember(known.map((account) => ({ id: account.id, username: account.username, displayName: account.displayName, avatar: account.avatar, ring: account.profileDecor?.avatarRing ?? null, identityVersion: withIdentityVersion(account).identityVersion ?? null })));
-  return { transport, store, wire, deps: { source: 'gateway' as const, transport, identityRefs: portOn(transport, store) }, sent: () => wire.map(({ kind, capabilities }) => [kind, capabilities]) };
+  return { transport, store, wire, line, deps: { source: 'gateway' as const, transport, identityRefs: portOn(transport, store) }, sent: () => wire.map(({ kind, capabilities }) => [kind, capabilities]) };
 }
 
 const portOn = (transport: HttpTransport, store: KnownPeopleStore, enabled = true): IdentityRefPort => ({
@@ -152,6 +171,10 @@ const messagesOf = async (deps: Parameters<typeof loadMessages>[0]) => {
   return result.data.messages;
 };
 
+const settled = async (reached: () => boolean): Promise<void> => {
+  for (let turn = 0; turn < 100 && !reached(); turn += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
 const named = (messages: readonly { readonly sender?: unknown }[]): boolean => messages.every((message) => (painted(message).name ?? '') !== '');
 
 describe('la fenêtre d’un fil, ses auteurs déjà connus', () => {
@@ -175,6 +198,17 @@ describe('la fenêtre d’un fil, ses auteurs déjà connus', () => {
     const whole = gatewayApp({ messages: 'whole', known: PEOPLE });
     expect(await messagesOf({ ...reduced.deps, conversationId: 'c-a' })).toEqual(await messagesOf({ ...whole.deps, conversationId: 'c-a' }));
     expect(reduced.wire[0]?.bytes ?? Infinity).toBeLessThan((whole.wire[0]?.bytes ?? 0) * 0.85);
+  });
+
+  test('un auteur sans nom affiché se lit comme servi entier : un nom vide, jamais une valeur nulle', async () => {
+    const rows = [row(1, senderOf(NAMELESS))];
+    const [completed] = await messagesOf({ ...gatewayApp({ rows, known: [NAMELESS] }).deps, conversationId: 'c-a' });
+    const [whole] = await messagesOf({ ...gatewayApp({ rows, messages: 'whole' }).deps, conversationId: 'c-a' });
+    if (completed === undefined || whole === undefined) throw new Error('page vide');
+    expect(completed).toEqual(whole);
+    expect(painted(completed)).toMatchObject({ name: '', handle: 'solo' });
+    /* La visionneuse compose les initiales de ce nom : une valeur nulle la faisait tomber. */
+    expect(mediaCarrierOf({ message: { ...completed, createdAt: new Date(completed.createdAt) }, caption: { text: '', language: 'fr', translated: false } }).sender).toBeNull();
   });
 
   test('la page d’avant, la fenêtre autour d’un message et ses deux bords suivent la même loi', async () => {
@@ -219,6 +253,52 @@ describe('un auteur que l’appareil ne connaît pas encore', () => {
     const messages = await messagesOf({ ...app.deps, conversationId: 'c-a' });
     expect(app.sent()).toEqual([ANNOUNCED, LOOKUP]);
     expect(messages.map((message) => painted(message).name)).not.toContain('Ancien nom');
+  });
+
+  test('une page plus ancienne gardée par l’appareil ne fait pas redemander qui a changé de photo depuis', async () => {
+    const before = { ...ADA, username: 'ada_ancienne', profileDecor: { avatarRing: { ...RING, item: 'braise' } } };
+    const kept = await messagesOf({ ...gatewayApp({ messages: 'whole', rows: [row(1, senderOf(before))] }).deps, conversationId: 'c-a' });
+
+    const app = gatewayApp({ known: PEOPLE });
+    /* Le cache de requêtes rend le fil entier à chaque relecture, ses pages anciennes comprises (`known-people-binding.ts`). */
+    app.store.remember(observedPeople([await messagesOf({ ...app.deps, conversationId: 'c-a' }), kept]));
+    const messages = await messagesOf({ ...app.deps, conversationId: 'c-a' });
+    expect(app.sent()).toEqual([ANNOUNCED, ANNOUNCED]);
+    expect(painted(messages.at(-1))).toEqual(paintedAccount(ADA));
+  });
+
+  test('citer quelqu’un sous son surnom ne le fait pas redemander à chaque ouverture du fil', async () => {
+    const { identityVersion: _version, ...quoted } = senderOf(BOB, { displayName: 'Bobby', avatar: 'https://cdn.test/bobby.webp' });
+    const answer = { ...row(2, senderOf(BOB)), replyTo: { id: 'm0', content: 'avant', createdAt: '2026-12-28T07:00:00.000Z', sender: quoted } };
+    const app = gatewayApp({ rows: [answer, row(1, senderOf(ADA))], known: PEOPLE });
+    const opened = await messagesOf({ ...app.deps, conversationId: 'c-a' });
+    expect(opened.at(-1)).toMatchObject({ sender: { displayName: 'Bob' }, replyTo: { sender: { userId: BOB.id, displayName: 'Bobby' } } });
+
+    app.store.remember(observedPeople(opened));
+    await messagesOf({ ...app.deps, conversationId: 'c-a' });
+    expect(app.sent()).toEqual([ANNOUNCED, ANNOUNCED]);
+  });
+
+  test('demandé par un compte quitté avant la réponse : au retour, le fil le redemande et s’affiche', async () => {
+    const session = { account: 'u:moi' };
+    const app = gatewayApp({ session });
+    const answer = deferred<void>();
+    app.line.hold = answer.promise;
+    void loadMessages({ ...app.deps, conversationId: 'c-a' });
+    await settled(() => app.wire.length === 1);
+
+    /* Le départ d'un compte vide le cache de personnes (`bindKnownPeople`), et le transport ne règle jamais sa réponse. */
+    session.account = 'u:autre';
+    app.store.clear();
+    app.line.hold = null;
+    answer.resolve();
+    await settled(() => app.wire.length === 2);
+    session.account = 'u:moi';
+    app.store.clear();
+
+    const back = await Promise.race([messagesOf({ ...app.deps, conversationId: 'c-a' }), new Promise<'jamais'>((resolve) => setTimeout(() => resolve('jamais'), 2_000))]);
+    expect(back === 'jamais' ? back : named(back)).toBe(true);
+    expect(app.sent().slice(2)).toEqual([ANNOUNCED, LOOKUP]);
   });
 
   (['forgets', 'over-budget', 'unavailable'] as const).forEach((identities) => {
