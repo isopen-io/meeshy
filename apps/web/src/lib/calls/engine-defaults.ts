@@ -231,9 +231,10 @@ export function lazyPreview(ctx: EnginePreviewDeps, load: () => Promise<PreviewM
  * est un chunk à part (`budgets.json` › `call_negotiation`, #26280), chargé dès que le moteur
  * se construit. Une description prête avant lui l'ATTEND, `NEGOTIATION_PATIENCE_MS` au plus
  * (#26713) : passé ce délai, ou s'il ne charge pas, elle part telle quelle (l'appel prime) et la
- * suivante profite du chunk arrivé, ou retente après un échec. Un candidat ICE n'attend que la description qui le précède : le pair reçoit toujours
- * l'offre avant ses candidats. Un renvoi repart à l'identique, réglé ou non : le pair reconnaît
- * une offre à son SDP. La sonde des codecs, elle, ne s'attend jamais (ordre statique sinon).
+ * suivante profite du chunk arrivé, ou retente après un échec. Un candidat ICE n'attend que la
+ * description qui le précède : le pair reçoit toujours l'offre avant ses candidats. Un renvoi
+ * repart à l'identique et sans attendre, réglé ou non : le pair reconnaît une offre à son SDP.
+ * La sonde des codecs, elle, ne s'attend jamais (ordre statique sinon).
  */
 type NegotiationModule = { readonly shapeSentSdp: typeof shapeSentSdp; readonly videoCodecProbe: typeof videoCodecProbe };
 
@@ -285,7 +286,7 @@ export function lazyNegotiation(load: () => Promise<NegotiationModule> = () => i
           void waiting.then((): unknown => send(signal));
           return;
         }
-        if (ready !== null) return deliver(signal);
+        if (ready !== null || sent.has(signal)) return deliver(signal);
         const handed = readyOrOutOfPatience().then(() => ({ outcome: deliver(signal) }));
         const settled = handed.then(
           () => undefined,

@@ -88,10 +88,11 @@ describe('lazyNegotiation — codecs et descriptions envoyées, chargé à la de
     const first = shaped(signal);
     pending[0]?.reject();
     await first;
-    const resend = shaped(signal);
+    const next = shaped(offer('v=1'));
     pending[1]?.resolve();
-    await resend;
-    expect(sent.map(sdpOf)).toEqual(['v=0', 'v=0']);
+    await next;
+    await shaped(signal);
+    expect(sent.map(sdpOf)).toEqual(['v=0', 'v=1+reglee', 'v=0']);
   });
 
   test('une fois chargé, la description part tout de suite, réglée', async () => {
@@ -147,9 +148,9 @@ describe('lazyNegotiation — codecs et descriptions envoyées, chargé à la de
     const shaped = lazyNegotiation(load).shaped(send);
     void shaped(offer());
     void shaped(candidate);
-    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 600));
     expect(sent).toEqual([]);
-    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await new Promise((resolve) => setTimeout(resolve, 600));
     expect(sent.map((signal) => signal.type)).toEqual(['offer', 'ice-candidate']);
     expect(sdpOf(sent[0])).toBe('v=0');
   });
@@ -172,6 +173,19 @@ describe('lazyNegotiation — codecs et descriptions envoyées, chargé à la de
     await shaped(first);
     expect(sent.map(sdpOf)).toEqual(['v=0', 'v=1+reglee', 'v=0']);
     expect(pending).toHaveLength(1);
+  });
+
+  test('le renvoi d une description déjà partie ne réattend pas le chunk pendant, et ne retient pas les candidats qui la suivent (#26713)', async () => {
+    const { load } = heldLoad();
+    const { sent, send } = wire();
+    const shaped = lazyNegotiation(load, 60).shaped(send);
+    const first = offer();
+    await shaped(first);
+    void shaped(first);
+    void shaped(candidate);
+    await settle();
+    expect(sent.map((signal) => signal.type)).toEqual(['offer', 'offer', 'ice-candidate']);
+    expect(sent.map(sdpOf)).toEqual(['v=0', 'v=0', null]);
   });
 
   test('un chunk arrivé avant la fin du délai ne fait partir la description qu une fois', async () => {
