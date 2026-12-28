@@ -63,8 +63,8 @@ export async function readListRowPage(
   },
 ): Promise<ChangedConversations> {
   const limit = Math.min(cap, CONVERSATION_LIST_PAGINATION.maxLimit);
-  const read = await readChangedRows(prisma, changed, limit + 1, (query) =>
-    prisma.conversation.findMany({ ...query, select: { ...conversationListRowSelect(viewerId), closedAt: true } }));
+  const read = await readChangedRows(prisma, changed, limit + 1, ({ where, orderBy, take }) =>
+    prisma.conversation.findMany({ where, orderBy, take, select: { ...conversationListRowSelect(viewerId), closedAt: true } }));
   const page = read.slice(0, limit);
   const listed = page.filter((row) => row.isActive).map(({ closedAt: _closedAt, ...columns }) => columns);
   const composed = await composeConversationListRows(prisma, {

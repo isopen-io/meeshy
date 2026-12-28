@@ -39,7 +39,7 @@ export async function readChangedRows<Row extends DatedKey>(
   if (still.length === ids.length) return readRows(shared);
 
   const [sharedKeys, ownKeys] = await Promise.all([
-    still.length === 0 ? [] : prisma.conversation.findMany({ ...shared, select: KEY_SELECT }),
+    still.length === 0 ? [] : prisma.conversation.findMany({ ...shared, take, select: KEY_SELECT }),
     readByIds(ids.filter((id) => clocks.has(id)), (part) =>
       prisma.conversation.findMany({ where: servable(part), select: KEY_SELECT, take: part.length })),
   ]);

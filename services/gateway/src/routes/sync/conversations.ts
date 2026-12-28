@@ -316,8 +316,8 @@ async function readLeanPage(
   },
   fields: FieldSet,
 ): Promise<ChangedConversations> {
-  const read = await readChangedRows(prisma, changed, cap + 1, (query) =>
-    prisma.conversation.findMany({ ...query, select: selectForFields(syncConversationPlan, fields) }));
+  const read = await readChangedRows(prisma, changed, cap + 1, ({ where, orderBy, take }) =>
+    prisma.conversation.findMany({ where, orderBy, take, select: selectForFields(syncConversationPlan, fields) }));
   const viewerIsGuest = identity.kind === 'anonymous';
   const keptRows = read.slice(0, cap);
   const countServed = identity.kind === 'user' && keptRows.some((row) => row.memberCount !== undefined)
