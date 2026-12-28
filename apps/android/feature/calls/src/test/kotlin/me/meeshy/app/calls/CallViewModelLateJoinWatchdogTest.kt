@@ -418,7 +418,8 @@ class CallViewModelLateJoinWatchdogTest {
         assertThat(reconciler.pending.map { it.callId }).containsExactly("out-1")
 
         every { signalManager.isSocketConnected } returns true
-        reconciler.onSocketConnected()
+        every { signalManager.emitEndAcked(any(), any(), any()) } answers { thirdArg<(Boolean) -> Unit>().invoke(true) }
+        reconciler.onSocketAuthenticated()
 
         verify(exactly = 1) { signalManager.emitEndAcked("out-1", null, any()) }
         assertThat(reconciler.pending).isEmpty()

@@ -5,6 +5,8 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import io.mockk.verifyOrder
+import me.meeshy.sdk.model.call.CallPendingEndLedger
 import me.meeshy.sdk.socket.CallSignalManager
 import org.junit.Test
 
@@ -16,7 +18,10 @@ class CallEndReconcilerTest {
     @Test
     fun `a hang-up without network is deferred then emitted once on reconnect`() {
         var connected = false
-        val s = mockk<CallSignalManager>(relaxed = true) { every { isSocketConnected } answers { connected } }
+        val s = mockk<CallSignalManager>(relaxed = true) {
+            every { isSocketConnected } answers { connected }
+            every { emitEndAcked(any(), any(), any()) } answers { thirdArg<(Boolean) -> Unit>().invoke(true) }
+        }
         val reconciler = CallEndReconciler(s)
 
         reconciler.end("c1")
@@ -25,8 +30,8 @@ class CallEndReconcilerTest {
         assertThat(reconciler.pending.map { it.callId }).containsExactly("c1")
 
         connected = true
-        reconciler.onSocketConnected()
-        reconciler.onSocketConnected()
+        reconciler.onSocketAuthenticated()
+        reconciler.onSocketAuthenticated()
 
         verify(exactly = 1) { s.emitEndAcked("c1", null, any()) }
         assertThat(reconciler.pending).isEmpty()
@@ -40,9 +45,23 @@ class CallEndReconcilerTest {
         reconciler.end("c1", "rejected")
 
         connected = true
-        reconciler.onSocketConnected()
+        reconciler.onSocketAuthenticated()
 
         verify(exactly = 1) { s.emitEndAcked("c1", "rejected", any()) }
+    }
+
+    /** La coupure emporte l'accusé : la bibliothèque ne rappelle personne. */
+    @Test
+    fun `an end whose ack is lost with the connection leaves again, at most four times`() {
+        val s = signals(connected = true)
+        val reconciler = CallEndReconciler(s)
+
+        reconciler.end("c1", "rejected")
+        assertThat(reconciler.pending.map { it.reason }).containsExactly("rejected")
+        repeat(10) { reconciler.onSocketAuthenticated() }
+
+        verify(exactly = 1 + CallPendingEndLedger.MAX_ARMINGS) { s.emitEndAcked("c1", "rejected", any()) }
+        assertThat(reconciler.pending).isEmpty()
     }
 
     @Test
@@ -71,6 +90,23 @@ class CallEndReconcilerTest {
 
         assertThat(reconciler.pending).isEmpty()
         verify(exactly = 0) { s.emitEnd(any(), any()) }
+    }
+
+    /** Un appel de groupe refusé depuis sa notification reste ouvert : on peut le rejoindre, puis le quitter. */
+    @Test
+    fun `a call declined from its notification then joined can still be hung up`() {
+        val s = signals(connected = true)
+        every { s.emitEndAcked(any(), any(), any()) } answers { thirdArg<(Boolean) -> Unit>().invoke(true) }
+        val reconciler = CallEndReconciler(s)
+
+        reconciler.decline("c1")
+        reconciler.end("c1")
+
+        verifyOrder {
+            s.emitEndAcked("c1", "rejected", any())
+            s.emitEndAcked("c1", null, any())
+        }
+        assertThat(reconciler.pending).isEmpty()
     }
 
     @Test

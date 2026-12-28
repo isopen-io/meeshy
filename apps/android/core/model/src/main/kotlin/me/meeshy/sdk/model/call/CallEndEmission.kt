@@ -14,8 +14,8 @@ sealed interface CallEndDecision {
  *
  *  - la raison est reconnue ([normalizedReason]) : une raison hors schéma passerelle est retirée, la fin part quand même ;
  *  - idempotente : une seconde demande pour le même appel est sans effet (la fin ne repart pas deux fois) ;
- *  - rejouable : une fin que la passerelle n'a pas accusée, ou émise socket froide, est armée dans le
- *    [CallPendingEndLedger] et rendue UNE fois par [replayOnReconnect] ; le rejeu ne repasse pas par [request].
+ *  - rejouable : une fin est due ([unacknowledged]) tant que la passerelle ne l'a pas accusée ([acknowledged]), et rendue UNE
+ *    fois par [replayOnReconnect] ; le rejeu ne repasse pas par [request].
  */
 data class CallEndEmission(
     private val requested: List<String> = emptyList(),
@@ -27,9 +27,12 @@ data class CallEndEmission(
         return CallEndDecision.Emit(callId, normalizedReason(reason)) to next
     }
 
-    /** La passerelle n'a pas accusé la fin (ou la socket était froide) : elle sera rejouée à la reconnexion. */
+    /** La passerelle n'a pas encore accusé la fin : elle sera rejouée à la prochaine authentification. */
     fun unacknowledged(callId: String, reason: String?): CallEndEmission =
         copy(ledger = ledger.arm(callId, normalizedReason(reason)))
+
+    /** La passerelle a accusé la fin : rien ne la rejoue plus. */
+    fun acknowledged(callId: String): CallEndEmission = copy(ledger = ledger.settle(callId))
 
     /** Toutes les fins à rejouer, dans l'ordre d'armement ; chacune n'est rendue qu'une fois. */
     fun replayOnReconnect(): Pair<List<CallPendingEnd>, CallEndEmission> {

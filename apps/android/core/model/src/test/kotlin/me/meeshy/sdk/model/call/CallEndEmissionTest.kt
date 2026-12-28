@@ -50,6 +50,13 @@ class CallEndEmissionTest {
     }
 
     @Test
+    fun `an acknowledged end is never replayed`() {
+        val settled = CallEndEmission().unacknowledged("c1", "rejected").acknowledged("c1")
+
+        assertThat(settled.replayOnReconnect().first).isEmpty()
+    }
+
+    @Test
     fun `a replayed end is not requested again`() {
         val (_, requested) = CallEndEmission().request("c1", null)
         val (_, rest) = requested.unacknowledged("c1", null).replayOnReconnect()

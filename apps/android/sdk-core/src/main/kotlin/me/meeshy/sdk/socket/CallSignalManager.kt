@@ -538,9 +538,9 @@ class CallSignalManager internal constructor(
      * blip réseau mid-ring, une reconnexion. Le serveur re-émet
      * `call:initiated` (fenêtre sonnerie < 60 s, jamais l'initiateur, jamais un
      * appel déjà quitté) ; le client dédoublonne par callId. À émettre à CHAQUE
-     * connexion, parité iOS `MessageSocketManager` / web `checkForActiveCall` —
-     * sans lui, un callee Android qui (re)connecte mid-ring laisse l'appel
-     * sonner dans le vide jusqu'au missed.
+     * authentification de la socket (avant elle, le gateway l'ignore), parité web
+     * `call-socket-bridge.ts` — sans lui, un callee Android qui (re)connecte
+     * mid-ring laisse l'appel sonner dans le vide jusqu'au missed.
      */
     fun emitCheckActive() {
         accessory(CallAccessoryRequest.StateQuery, null)

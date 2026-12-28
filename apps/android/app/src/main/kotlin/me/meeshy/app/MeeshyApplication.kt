@@ -15,7 +15,7 @@ import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.auth.WorkManagerServerLogoutScheduler
-import me.meeshy.app.push.DeclinedCallStore
+import me.meeshy.app.calls.CallCatchUp
 import me.meeshy.app.push.NotificationChannelInstaller
 import me.meeshy.app.settings.CrashDiagnosticsRecorder
 import me.meeshy.app.startup.AppInitializerRunner
@@ -27,9 +27,7 @@ import me.meeshy.sdk.lifecycle.AppLifecycleDispatcher
 import me.meeshy.sdk.model.lifecycle.TrimLevel
 import me.meeshy.sdk.call.frames.CallFrameSceneImages
 import me.meeshy.sdk.socket.AppStatePresenceReporter
-import me.meeshy.sdk.socket.CallSignalManager
 import me.meeshy.sdk.socket.PresenceStore
-import me.meeshy.sdk.socket.SocketManager
 import me.meeshy.ui.component.media.MeeshyImageLoader
 import timber.log.Timber
 import javax.inject.Inject
@@ -44,16 +42,10 @@ class MeeshyApplication : Application(), Configuration.Provider, ImageLoaderFact
     lateinit var presenceReporter: AppStatePresenceReporter
 
     @Inject
-    lateinit var socketManager: SocketManager
-
-    @Inject
     lateinit var presenceStore: PresenceStore
 
     @Inject
-    lateinit var callSignalManager: CallSignalManager
-
-    @Inject
-    lateinit var declinedCalls: DeclinedCallStore
+    lateinit var callCatchUp: CallCatchUp
 
     @Inject
     lateinit var crashDiagnosticsRecorder: CrashDiagnosticsRecorder
@@ -105,6 +97,7 @@ class MeeshyApplication : Application(), Configuration.Provider, ImageLoaderFact
         notificationChannelInstaller.install()
         // La carte de présence s'abonne AVANT toute connexion : les flux socket sont chauds sans rejeu.
         presenceStore.start()
+        callCatchUp.bind(ProcessLifecycleOwner.get().lifecycleScope)
         installAppStatePresence()
         // Les illustrations des cadres d'appel se lisent dans les actifs de l'app (le `Bundle.main` d'iOS).
         CallFrameSceneImages.install(this)
@@ -146,17 +139,5 @@ class MeeshyApplication : Application(), Configuration.Provider, ImageLoaderFact
                 }
             },
         )
-        processOwner.lifecycleScope.launch {
-            socketManager.connected.collect {
-                // Replay de sonnerie (parité iOS/web) : une socket qui (re)naît
-                // mid-ring a manqué le call:initiated live — le gateway rejoue
-                // les appels encore sonnants (< 60 s), le client dédoublonne.
-                callSignalManager.emitCheckActive()
-                // Refus prononcés socket froide (bouton « Refuser » de la
-                // notification) : rejoués maintenant que le fil est vivant —
-                // call:end est idempotent, un rejeu tardif est un no-op.
-                declinedCalls.drain().forEach { callSignalManager.emitEnd(it, reason = "rejected") }
-            }
-        }
     }
 }
