@@ -1,11 +1,6 @@
 package me.meeshy.ui.component.bubble
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,10 +16,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +26,6 @@ import me.meeshy.sdk.model.AudioPlayerChrome
 import me.meeshy.sdk.model.AudioPlayerChromePlan
 import me.meeshy.sdk.model.AudioTranscriptionPending
 import me.meeshy.sdk.model.AudioTranscriptionBlock
-import me.meeshy.sdk.model.AudioTranscriptionReveal
 import me.meeshy.sdk.model.MediaKind
 import me.meeshy.sdk.model.MessageTranscriptionFiche
 import me.meeshy.sdk.model.media.LocalFileUrl
@@ -45,24 +35,15 @@ import me.meeshy.sdk.model.media.PlaybackSpeed
 import me.meeshy.sdk.model.playback.BubbleVoiceProjection
 import me.meeshy.sdk.model.media.AudioPresentation
 import me.meeshy.sdk.talkie.TalkieLevelMeter
-import me.meeshy.ui.R
-import me.meeshy.ui.component.MeeshySkeletonBox
 import me.meeshy.ui.component.audio.AudioPlayerActions
 import me.meeshy.ui.component.audio.AudioPlayerState
 import me.meeshy.ui.component.audio.AudioPlayerView
-import me.meeshy.ui.component.audio.AudioTranscriptionSlot
-import me.meeshy.ui.component.audio.AudioTranscriptionText
 import me.meeshy.ui.component.audio.HeardVoice
 import me.meeshy.ui.component.audio.VoiceOriginCaption
 import me.meeshy.ui.component.media.rememberMediaAvailability
-import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.DarkMeeshyTokens
 import me.meeshy.ui.theme.LocalMeeshyTokens
 import me.meeshy.ui.theme.MeeshySpacing
-import me.meeshy.ui.accessibility.LocalReduceMotion
-import me.meeshy.ui.motion.meeshyContentTransform
-import me.meeshy.ui.motion.meeshyPopIn
-import me.meeshy.ui.motion.meeshyPopOut
 
 /**
  * La posture du lecteur vocal de la rangée composée, décidée CÔTÉ APPLICATION ([me.meeshy.sdk.model.AudioPlayerChromeElection]) :
@@ -95,12 +76,7 @@ public fun BubbleVoicePlayer(
 ) {
     val reservesTranscript = rememberTranscriptReservation(audio, receivedAtEpochMs)
     val request by rememberTranscriptionRequest(audio, callbacks)
-    val block = if (!audio.presentation.showsTranscription) AudioTranscriptionBlock.Kind.NONE else AudioTranscriptionBlock.of(
-        hasTranscription = audio.hasTranscription,
-        reservedPassively = reservesTranscript,
-        request = request,
-        canRequest = callbacks.onRequestTranscription != null && AudioPlayerChromePlan.plan(chrome).showsTranscribeCta && !audio.isProtected && audio.url?.let(LocalFileUrl::isLocal) != true,
-    )
+    val block = transcriptBlock(audio, reservesTranscript, request, isRequestOffered = callbacks.onRequestTranscription != null, chrome = chrome)
     val availability = rememberVoiceAvailability(audio)
     val measures = BubbleVoiceProjection.measuresWaveform(availability.state, audio.isProtected)
     val samplesFlow = remember(audio.attachmentId, audio.url, measures, callbacks.audioSamples) {
@@ -113,7 +89,6 @@ public fun BubbleVoicePlayer(
         bubbleVoiceState(audio, playback, availability.state, samples)
     }
     val latestCallbacks by rememberUpdatedState(callbacks)
-    val haptics = rememberMeeshyHaptics()
     val offline = BubbleVoiceProjection.isOfflineBlocked(availability.state)
     val opensFullscreen = callbacks.onAudioFullscreen != null && !audio.isProtected
     val actions = remember(audio, offline, availability, opensFullscreen) {
@@ -128,6 +103,8 @@ public fun BubbleVoicePlayer(
     }
     val onLightInk = onColor.luminance() > INK_LUMINANCE_THRESHOLD
     val playerAccent = if (onLightInk) onColor else accent
+    val languages = remember(audio, callbacks.onShowLanguage != null) { audio.offeredLanguages(isChoiceOffered = callbacks.onShowLanguage != null) }
+    val look = remember(chrome, onColor, playerAccent) { VoiceTranscriptLook(chrome, onColor, playerAccent) }
     val heard = HeardVoice.of(state.isPlaying, audio.isAudioTranslated, audio.audioLanguage, audio.isVoiceCloned, authorName)
     val content: @Composable () -> Unit = {
         Column {
@@ -139,32 +116,16 @@ public fun BubbleVoicePlayer(
                 chrome = chrome,
                 modifier = modifier,
                 liveLevel = TalkieLevelMeter.playback.takeIf { audio.presentation == AudioPresentation.TALKIE },
-                bottomSlot = if (block == AudioTranscriptionBlock.Kind.NONE) null else ({
-                    AudioTranscriptionSlot(
-                        kind = block,
-                        skeleton = { PendingTranscriptSkeleton(inFlight = request == MessageTranscriptionFiche.Request.IN_FLIGHT) },
-                        request = {
-                            RevealTranscriptionCta(
-                                onColor = onColor,
-                                onReveal = {
-                                    haptics.light()
-                                    latestCallbacks.onRequestTranscription?.invoke(audio)
-                                },
-                            )
-                        },
-                        transcript = {
-                            BubbleVoiceTranscript(
-                                audio = audio,
-                                playback = playback,
-                                chrome = chrome,
-                                onColor = onColor,
-                                accent = playerAccent,
-                                autoReveal = autoRevealTranscription,
-                                onReveal = haptics::light,
-                                onSeek = callbacks.onAudioSeek?.let { seek -> { seconds: Double -> seek(audio, seconds) } },
-                                onFullscreen = if (opensFullscreen) ({ latestCallbacks.onAudioFullscreen?.invoke(audio) }) else null,
-                            )
-                        },
+                bottomSlot = if (block == AudioTranscriptionBlock.Kind.NONE && languages.isEmpty()) null else ({
+                    BubbleVoiceTranscript(
+                        audio = audio,
+                        playback = playback,
+                        block = block,
+                        isRequestInFlight = request == MessageTranscriptionFiche.Request.IN_FLIGHT,
+                        languages = languages,
+                        look = look,
+                        autoReveal = autoRevealTranscription,
+                        callbacks = callbacks,
                     )
                 }),
             )
@@ -177,6 +138,19 @@ public fun BubbleVoicePlayer(
         content()
     }
 }
+
+private fun transcriptBlock(
+    audio: BubbleAudio,
+    isReserved: Boolean,
+    request: MessageTranscriptionFiche.Request,
+    isRequestOffered: Boolean,
+    chrome: AudioPlayerChrome,
+): AudioTranscriptionBlock.Kind = if (!audio.presentation.showsTranscription) AudioTranscriptionBlock.Kind.NONE else AudioTranscriptionBlock.of(
+    hasTranscription = audio.hasTranscription,
+    reservedPassively = isReserved,
+    request = request,
+    canRequest = isRequestOffered && AudioPlayerChromePlan.plan(chrome).showsTranscribeCta && !audio.isProtected && audio.url?.let(LocalFileUrl::isLocal) != true,
+)
 
 /** Le portrait passé au lecteur : la pièce active lit le moteur, toute autre son repos servi (position, écoutée). */
 internal fun bubbleVoiceState(
@@ -231,69 +205,6 @@ private class VoiceAvailability(val state: MediaAvailabilityState, val onDownloa
 }
 
 /**
- * La transcription sous le lecteur (iOS `AudioPlayerView.transcriptionBlock`) : révélée d'office pour ses propres
- * messages, derrière « Transcrire » sinon ; le karaoké allume le segment dit et un mot touché y place la lecture.
- */
-@Composable
-private fun BubbleVoiceTranscript(
-    audio: BubbleAudio,
-    playback: BubbleAudioPlayback?,
-    chrome: AudioPlayerChrome,
-    onColor: Color,
-    accent: Color,
-    autoReveal: Boolean,
-    onReveal: () -> Unit,
-    onSeek: ((Double) -> Unit)?,
-    onFullscreen: (() -> Unit)?,
-) {
-    val segments = remember(audio) { audio.karaokeSegments }
-    val live = playback?.takeIf { it.attachmentId == audio.attachmentId }
-    val frame = BubbleAudioKaraoke.frame(segments, live)
-    var revealed by remember(audio.attachmentId) { mutableStateOf(false) }
-    val showCta = AudioTranscriptionReveal.shouldShowRevealCta(
-        hasTranscription = true,
-        autoReveal = autoReveal,
-        manuallyRevealed = revealed,
-    )
-    val reduceMotion = LocalReduceMotion.current
-    AnimatedContent(
-        targetState = showCta,
-        transitionSpec = { meeshyContentTransform(reduceMotion, meeshyPopIn(reduceMotion) togetherWith meeshyPopOut(reduceMotion)) },
-        label = "bubbleVoiceTranscriptReveal",
-        modifier = Modifier.padding(bottom = MeeshySpacing.xs),
-    ) { cta ->
-        if (cta) {
-            RevealTranscriptionCta(
-                onColor = onColor,
-                onReveal = {
-                    onReveal()
-                    revealed = true
-                },
-            )
-        } else {
-            val seek = onSeek?.takeIf { live != null }
-            AudioTranscriptionText(
-                segments = segments,
-                chrome = chrome,
-                activeIndex = frame.activeIndex,
-                ink = onColor,
-                accent = accent,
-                onSeek = seek,
-                onFullscreen = onFullscreen,
-            ) { shown, expanded ->
-                KaraokeTranscript(
-                    segments = shown,
-                    frame = frame,
-                    onColor = onColor,
-                    onSeek = seek,
-                    maxLines = if (expanded) Int.MAX_VALUE else CARD_COLLAPSED_LINES,
-                )
-            }
-        }
-    }
-}
-
-/**
  * La place de la transcription attendue ([AudioTranscriptionPending]) : vraie au premier rendu d'un vocal reçu depuis
  * moins de 90 s, elle tombe d'elle-même à la fin de la fenêtre — jamais un squelette éternel.
  */
@@ -326,30 +237,6 @@ private fun rememberTranscriptionRequest(audio: BubbleAudio, callbacks: BubbleCa
     return flow.collectAsState(initial = MessageTranscriptionFiche.Request.IDLE)
 }
 
-/**
- * Trois lignes qui pulsent à la place de la transcription attendue (iOS `transcriptionBlock`, squelette). Quand une
- * demande tourne ([inFlight]) le lecteur d'écran annonce « Transcription en cours » ; l'attente passive reste muette.
- */
-@Composable
-private fun PendingTranscriptSkeleton(inFlight: Boolean = false) {
-    val label = if (inFlight) stringResource(R.string.media_audio_transcribing) else null
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = MeeshySpacing.xs)
-            .clearAndSetSemantics { label?.let { contentDescription = it } },
-        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-    ) {
-        PENDING_LINE_FRACTIONS.forEach { fraction ->
-            MeeshySkeletonBox(modifier = Modifier.fillMaxWidth(fraction).height(PendingLineHeight))
-        }
-    }
-}
-
-private val PENDING_LINE_FRACTIONS = listOf(1f, 0.85f, 0.6f)
-private val PendingLineHeight = 10.dp
-
 private val NO_SAMPLES: StateFlow<List<Float>> = MutableStateFlow(emptyList<Float>()).asStateFlow()
 
 private const val INK_LUMINANCE_THRESHOLD = 0.5f
-private const val CARD_COLLAPSED_LINES = 6
