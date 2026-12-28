@@ -192,4 +192,99 @@ final class AudienceEventsQueueTests: XCTestCase {
 
         XCTAssertEqual(fixture.service.recordedSocialEventBatches, [[view("r2")]])
     }
+
+    // MARK: - Les impressions montent dans le lot (#26654)
+
+    private func makeBatcher(_ fixture: Fixture) throws -> ImpressionBatcher {
+        let suite = "audience-impressions.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        return ImpressionBatcher(source: "reels", surface: .reels, postService: fixture.service, flushDelay: 60,
+                                 defaults: defaults, accountId: { "u1" }, carrier: fixture.sut)
+    }
+
+    func test_aViewAndTwoPendingImpressions_shareOneRequest() async throws {
+        let fixture = makeSUT()
+        let batcher = try makeBatcher(fixture)
+        batcher.record("r1")
+        batcher.record("r2")
+
+        fixture.sut.record([view("r1")])
+        await fixture.sut.flushNow()
+
+        XCTAssertEqual(fixture.service.recordedSocialEventBatches.map { $0.map(\.postId) }, [["r1", "r1", "r2"]])
+        XCTAssertTrue(batcher.pendingImpressions.isEmpty)
+    }
+
+    func test_impressionsOfALostLot_leaveAgainUnderTheSameEventIds() async throws {
+        let fixture = makeSUT()
+        let batcher = try makeBatcher(fixture)
+        fixture.service.recordSocialEventsResultsQueue = [.failure(MeeshyError.network(.noConnection))]
+        batcher.record("r1")
+        let minted = batcher.pendingImpressions.map(\.stamp.eventId)
+
+        fixture.sut.record([view("r1")])
+        await fixture.sut.flushNow()
+        XCTAssertEqual(batcher.pendingImpressions.map(\.stamp.eventId), minted, "Une panne rend l'impression à sa file.")
+        await fixture.sut.flushNow()
+
+        let attempts = fixture.service.recordedStampedSocialEventBatches.map { $0.map(\.stamp.eventId) }
+        XCTAssertEqual(attempts.count, 2)
+        XCTAssertEqual(attempts.first, attempts.last)
+        XCTAssertTrue(batcher.pendingImpressions.isEmpty)
+    }
+
+    /// Une carte encore à l'écran n'a pas fini de se mesurer : le lot suivant l'emporte, ou la fermeture de la surface.
+    func test_aCardStillBeingMeasured_waitsForItsSurfaceToClose() async throws {
+        let fixture = makeSUT(window: .milliseconds(20))
+        let batcher = try makeBatcher(fixture)
+        _ = batcher.recordListed("r1", position: 0, isVideo: true)
+
+        await fixture.sut.flushNow()
+        XCTAssertEqual(fixture.service.recordSocialEventsCallCount, 0)
+        XCTAssertEqual(batcher.pendingImpressions.count, 1)
+
+        await batcher.flushNow()
+        fixture.sut.record([view("r1")])
+        try await waitForCondition { batcher.pendingImpressions.isEmpty && fixture.service.recordSocialEventsCallCount == 1 }
+        XCTAssertEqual(fixture.service.recordedSocialEventBatches.first?.count, 2)
+    }
+
+    // MARK: - La vue d'une story (#26654)
+
+    private func storyView(_ storyId: String, received: LockBox<Int>) -> DurableSocialEvent {
+        DurableSocialEvent(stamped: StampedSocialEvent.stamping(view(storyId), at: Date())) { received.mutate { $0 += 1 } }
+    }
+
+    func test_aStoryView_leavesWithItsFirstContact_andReleasesItsTrace() async {
+        let fixture = makeSUT()
+        let received = LockBox(0)
+        fixture.service.recordSocialEventsResult = .success(SocialEventsReceipt(recorded: 1, rejected: 0, accepts: everything))
+        fixture.sut.record([view("r0")])
+        await fixture.sut.flushNow()
+
+        let opened = session("s1", postId: "story1")
+        fixture.sut.record(storyView("story1", received: received))
+        fixture.sut.record([.dwellStart(opened)])
+        await fixture.sut.flushNow()
+
+        XCTAssertEqual(fixture.service.recordedSocialEventBatches.dropFirst().map { $0 }, [[view("story1"), .dwellStart(opened)]])
+        XCTAssertEqual(received.value, 1)
+    }
+
+    /// Perdue avec son lot, ou hors ligne, la vue n'attend pas ici : sa ligne d'outbox la rejoue, une seule fois.
+    func test_aStoryViewThatWasNotReceived_isLeftToItsTrace() async {
+        for isOnline in [true, false] {
+            let fixture = makeSUT(isOnline: { isOnline })
+            let received = LockBox(0)
+            fixture.service.recordSocialEventsResultsQueue = [.failure(MeeshyError.network(.noConnection))]
+
+            fixture.sut.record(storyView("story1", received: received))
+            fixture.sut.record([view("r1")])
+            await fixture.sut.flushNow()
+
+            XCTAssertEqual(fixture.sut.waitingEvents.map(\.postId), ["r1"])
+            XCTAssertEqual(received.value, 0)
+        }
+    }
 }

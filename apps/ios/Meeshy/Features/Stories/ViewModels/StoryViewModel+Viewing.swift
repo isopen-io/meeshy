@@ -99,26 +99,6 @@ extension StoryViewModel {
         return intro
     }
 
-    /// Corps réel du seam ci-dessus — `nonisolated static` pour que la valeur
-    /// PAR DÉFAUT de la propriété n'évalue rien d'actor-isolé (Swift 6 :
-    /// « actor-isolated default value in a main actor-isolated context »).
-    nonisolated static func enqueueMarkStoryViewed(_ storyId: String, entry: ContentEntry) async throws {
-        let payload = MarkStoryViewedPayload(
-            clientMutationId: ClientMutationId.generate(),
-            storyId: storyId,
-            entry: entry
-        )
-        _ = try await OfflineQueue.shared.enqueue(
-            .markStoryViewed, payload: payload, conversationId: storyId
-        )
-        // Sans ce réveil explicite, la ligne dort `.pending` jusqu'à ce qu'une
-        // mutation SANS RAPPORT (envoi, réaction) réveille le videur — la
-        // pastille affichait « Synchronisation des vues story » en boucle sans
-        // jamais se vider. C'était le SEUL site d'enfilement à ne pas le faire :
-        // même correctif que `markAsRead` (cf. OutboxFlushTrigger).
-        await OutboxFlushTrigger.flushNow()
-    }
-
     /// C3 (unification des remontées): chaque slide de story affiché émet
     /// UNE impression (non dédupliquée, `source: "story"`) pour CE post-slide — aligne
     /// `impressionCount` de la story sur le détail/réel (« chaque visionnage fait monter

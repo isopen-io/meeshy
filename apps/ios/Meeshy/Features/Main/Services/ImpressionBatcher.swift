@@ -29,6 +29,11 @@ import UIKit
 /// `eventId` que la passerelle déduplique et l'heure de l'apparition. Elle
 /// voyage dans la file persistée, donc une tentative 2, 3… renvoie les mêmes
 /// identifiants, et un lot rejoué après une panne n'est pas recompté.
+///
+/// La file du compte (`AudienceEventsQueue`) emporte ces impressions dans le lot
+/// des vues et des mesures (#26654) : la minuterie, la sortie d'écran et
+/// l'arrière-plan passent par elle. Une file montée sur un autre service (un
+/// témoin) garde sa propre requête.
 /// `ObservableObject` uniquement pour pouvoir être tenu par un `@StateObject`
 /// (durée de vie alignée sur la vue). Aucune propriété `@Published` : le
 /// comptage de portée ne doit jamais provoquer de re-render.
@@ -65,6 +70,10 @@ final class ImpressionBatcher: ObservableObject {
     private let viewability: ListingViewabilityTracking
 
     private var pending: [PendingImpression] = []
+    /// Parties dans le lot commun, encore écrites sur le disque : le rejeu porte
+    /// les mêmes identifiants.
+    private var outgoing: [PendingImpression] = []
+    private let carrier: AudienceEventsQueue?
     private var pendingAccount: String?
     /// Plafond de la file : une longue panne (hors ligne, 5xx, 429, session
     /// expirée) la faisait grossir sans fin, et chaque carte apparue réencodait
@@ -88,7 +97,8 @@ final class ImpressionBatcher: ObservableObject {
         accountId: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id },
         clock: @escaping @MainActor () -> Date = { Date() },
         listings: ListingContextProviding = ListingContextLedger.shared,
-        viewability: ListingViewabilityTracking? = nil
+        viewability: ListingViewabilityTracking? = nil,
+        carrier: AudienceEventsQueue? = nil
     ) {
         self.source = source
         self.surface = surface
@@ -99,13 +109,15 @@ final class ImpressionBatcher: ObservableObject {
         self.clock = clock
         self.listings = listings
         self.viewability = viewability ?? ListingViewabilityTracker(surface: surface.map(SocialSurface.init))
+        self.carrier = carrier ?? (postService is PostService ? AudienceEventsQueue.shared : nil)
         let account = accountId()
         self.pendingAccount = account
         self.pending = Self.restore(
             from: defaults,
             key: Self.storageKey(source: source, surface: surface, accountId: account)
         )
-        subscribeToAppLifecycle()
+        // La file commune vide ses sources au passage en arrière-plan.
+        if let carrier = self.carrier { carrier.join(self) } else { subscribeToAppLifecycle() }
         // Rejeu de ce qu'une session tuée a laissé en attente. Sans ce
         // déclenchement, le lot ne repartait qu'à la faveur d'une NOUVELLE
         // apparition — donc jamais si la surface n'affiche plus rien.
@@ -164,7 +176,9 @@ final class ImpressionBatcher: ObservableObject {
     func flushNow() async {
         flushTask?.cancel()
         flushTask = nil
-        await flush()
+        guard let carrier else { await flush(); return }
+        guard !pending.isEmpty else { return }
+        carrier.sendSoon(carrying: self)
     }
 
     // MARK: - Interne
@@ -174,7 +188,9 @@ final class ImpressionBatcher: ObservableObject {
         flushTask = Task { [weak self] in
             guard let self else { return }
             guard await cancellableSleep(for: .seconds(self.flushDelay)), !Task.isCancelled else { return }
-            await self.flush()
+            guard let carrier = self.carrier else { await self.flush(); return }
+            guard !self.pending.isEmpty else { return }
+            await carrier.flushNow(carrying: self)
         }
     }
 
@@ -229,6 +245,7 @@ final class ImpressionBatcher: ObservableObject {
         let account = accountId()
         guard account != pendingAccount else { return }
         pendingAccount = account
+        outgoing = []
         pending = Self.restore(from: defaults, key: currentStorageKey)
     }
 
@@ -244,11 +261,7 @@ final class ImpressionBatcher: ObservableObject {
             let chunk = batch[start..<min(start + Self.socialEventsCap, batch.count)]
             do {
                 _ = try await postService.recordSocialEvents(
-                    chunk.map { StampedSocialEvent(event: .impression(
-                        postId: $0.postId, source: source, surface: surface,
-                        listing: $0.listing,
-                        visibility: $0.visibility ?? viewability.visibility(of: $0.stamp.eventId)
-                    ), stamp: $0.stamp) },
+                    chunk.map(stamped),
                     credential: .account
                 )
             } catch let error where Self.isPermanentRejection(error) {
@@ -257,6 +270,14 @@ final class ImpressionBatcher: ObservableObject {
                 throw UnsentImpressions(impressions: Array(batch[start...]), cause: error)
             }
         }
+    }
+
+    private func stamped(_ impression: PendingImpression) -> StampedSocialEvent {
+        StampedSocialEvent(event: .impression(
+            postId: impression.postId, source: source, surface: surface,
+            listing: impression.listing,
+            visibility: impression.visibility ?? viewability.visibility(of: impression.stamp.eventId)
+        ), stamp: impression.stamp)
     }
 
     /// Un refus que le rejeu ne changera jamais : un 4xx hors 408/429 (le
@@ -282,7 +303,7 @@ final class ImpressionBatcher: ObservableObject {
     }
 
     private func persist() {
-        Self.store(pending, in: defaults, key: currentStorageKey)
+        Self.store(Array((outgoing + pending).suffix(Self.pendingCap)), in: defaults, key: currentStorageKey)
     }
 
     // MARK: - Format persisté (#10500)
@@ -337,6 +358,36 @@ final class ImpressionBatcher: ObservableObject {
                 .store(in: &cancellables)
         }
         #endif
+    }
+}
+
+// MARK: - Le lot commun (#26654)
+
+extension ImpressionBatcher: PendingImpressionsSource {
+    func takeImpressions(atMost limit: Int, includingUnmeasured: Bool) -> [StampedSocialEvent] {
+        adoptCurrentAccount()
+        let ready = pending.filter { includingUnmeasured || isMeasured($0) }.prefix(max(0, limit))
+        guard !ready.isEmpty else { return [] }
+        let ids = Set(ready.map(\.stamp.eventId))
+        outgoing += ready
+        pending.removeAll { ids.contains($0.stamp.eventId) }
+        return ready.map(stamped)
+    }
+
+    func settleImpressions(_ eventIds: Set<String>, received: Bool) {
+        let settled = outgoing.filter { eventIds.contains($0.stamp.eventId) }
+        guard !settled.isEmpty else { return }
+        outgoing.removeAll { eventIds.contains($0.stamp.eventId) }
+        if !received { pending = Array((settled + pending).suffix(Self.pendingCap)) }
+        persist()
+    }
+
+    /// Une carte de listing encore à l'écran se mesure ; sortie, ou déjà
+    /// reconnue visible, sa mesure ne dépend plus de l'attente.
+    private func isMeasured(_ impression: PendingImpression) -> Bool {
+        guard impression.visibility == nil,
+              let current = viewability.visibility(of: impression.stamp.eventId) else { return true }
+        return current.viewable
     }
 }
 

@@ -95,7 +95,9 @@ final class ReelsViewModel: ObservableObject {
     private let cache: ReelFeedCacheReading
     /// #10483 — l'impression d'un réel porte sa surface (`reels`) ; la source
     /// `feed` reste celle du compteur historique. Groupée et persistée.
-    private lazy var impressions = ImpressionBatcher(source: "feed", surface: .reels, postService: service)
+    /// Chaque réel balayé envoie déjà un lot (sa vue, la mesure du précédent) :
+    /// l'impression y monte. La minuterie ne sert qu'au réel regardé longtemps.
+    private lazy var impressions = ImpressionBatcher(source: "feed", surface: .reels, postService: service, flushDelay: 30)
     /// « Enregistrer » (#15994) : l'écrivain du fil — cache des favoris et toasts compris.
     private lazy var bookmarker = PostBookmarkWriter()
     /// #10501 — l'impression du réel actuellement à l'écran.
