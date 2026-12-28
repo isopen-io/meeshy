@@ -233,6 +233,9 @@ export interface GatewayMessage {
   readonly sender?: Participant;
   /** Traductions disponibles (optionnel: include_translations=true) */
   readonly translations?: readonly MessageTranslation[];
+
+  /** Langues ayant une traduction en base, texte non servi compris (C17, #26684) — présent sous `?languages=` seulement ; absent alors ⇒ ancienne passerelle. */
+  readonly availableLanguages?: readonly string[];
   /** Message de réponse référencé */
   readonly replyTo?: GatewayMessage;
   /** #9915 — sur un message CITÉ : nombre total de photos et vidéos (les pièces servies sont plafonnées à quatre). */

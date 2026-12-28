@@ -189,7 +189,7 @@ const piecesUnderSideContentLaw = (pieces: unknown, carrier: SideContentCarrier)
     : undefined;
 
 export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: MessagesRouteDeps): void {
-  const { prisma, requiredAuth } = deps;
+  const { prisma, requiredAuth, readerAuth } = deps;
 
   // Route pour récupérer un message spécifique
   // OPTIMISÉ: N'inclut plus les statusEntries - utilise les champs dénormalisés
@@ -543,13 +543,14 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
   fastify.get<{
     Params: MessageParams;
   }>('/messages/:messageId/translations', {
-    preValidation: [requiredAuth],
+    // C17 (#26684) — un invité lit ces langues dans son fil : il les choisit ici, sous la même loi de lecture.
+    preValidation: [readerAuth],
     preHandler: [validateParams(MessageParamsSchema)]
   }, async (request, reply) => {
     try {
       const { messageId } = request.params;
       const authRequest = request as UnifiedAuthRequest;
-      const userId = authRequest.authContext.userId;
+      const reader = historyReaderFromAuthContext(authRequest.authContext);
 
       // Vérifier que le message existe et que l'utilisateur a accès
       const message = await prisma.message.findFirst({
@@ -577,15 +578,15 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
       if (!message) {
         return sendNotFound(reply, 'Message non trouvé');
       }
-      if (await captureNoticeWithheldFrom(prisma, { row: message, reader: historyReaderFromAuthContext(authRequest.authContext) })) {
+      if (await captureNoticeWithheldFrom(prisma, { row: message, reader })) {
         return sendNotFound(reply, 'Message non trouvé');
       }
 
-      // Vérifier que l'utilisateur est membre de la conversation
-      const membership = await prisma.participant.findFirst({
+      // Vérifier que le lecteur est membre de la conversation — un invité par SA ligne, jamais par `userId`.
+      const membership = reader && await prisma.participant.findFirst({
         where: {
           conversationId: message.conversationId,
-          userId: userId,
+          ...(reader.kind === 'anonymous' ? { id: reader.participantId } : { userId: reader.userId }),
           ...PARTICIPATION_VIVANTE
         }
       });
@@ -594,7 +595,6 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
         return sendForbidden(reply, 'Accès non autorisé à cette conversation');
       }
 
-      const reader = historyReaderFromAuthContext(authRequest.authContext);
       if (!reader || !(await readerMayReadMessage(prisma, { reader, message, now: new Date(), whenHidingUnreadable: 'serve' }))) {
         return sendNotFound(reply, 'Message non trouvé');
       }

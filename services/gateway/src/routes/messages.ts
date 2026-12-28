@@ -27,6 +27,10 @@ export default async function messageRoutes(fastify: FastifyInstance) {
       requireAuth: true,
       allowAnonymous: false
     }),
+    readerAuth: createUnifiedAuthMiddleware(prisma, {
+      requireAuth: true,
+      allowAnonymous: true
+    }),
     attachmentService: new AttachmentService(prisma),
     translationService: fastify.translationService,
     socketIOHandler: fastify.socketIOHandler,

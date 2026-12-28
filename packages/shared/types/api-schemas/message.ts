@@ -579,6 +579,11 @@ export const messageSchema = {
       items: messageTranslationSchema,
       description: 'Available translations'
     },
+    availableLanguages: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'Served only on a window read with `?languages=`: every language with a usable stored translation, before the filter, sorted, original language excluded. Absent otherwise.'
+    },
 
     // Attachments
     attachments: {
