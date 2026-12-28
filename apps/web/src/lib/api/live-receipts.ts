@@ -118,11 +118,16 @@ export async function readRecentWindow(params: {
   const replay = kept !== undefined && kept.reader === reader && kept.path === request.path ? replayOf(kept, params.cached()) : null;
   const announced = kept !== undefined && replay !== null && (kept.announced || replay.moved);
 
-  const read = await transport.request<readonly Message[]>(
-    announced ? { ...request, headers: { ...request.headers, [CAPABILITIES_HEADER]: LIVE_RECEIPTS_CAPABILITY, 'If-None-Match': kept.etag } } : request,
-  );
+  let etag = null as string | null;
+  const read = await transport.request<readonly Message[]>({
+    ...request,
+    ...(announced ? { headers: { ...request.headers, [CAPABILITIES_HEADER]: LIVE_RECEIPTS_CAPABILITY, 'If-None-Match': kept.etag } } : {}),
+    onHeaders: (headers) => {
+      etag = headers.get('ETag');
+    },
+  });
   if (read.ok) {
-    if (read.etag !== undefined) hold(client, { conversationId, epoch, window: { reader, path: request.path, etag: read.etag, announced, read } });
+    if (etag !== null) hold(client, { conversationId, epoch, window: { reader, path: request.path, etag, announced, read } });
     return read;
   }
   if (!announced || read.status !== 304) return read;
