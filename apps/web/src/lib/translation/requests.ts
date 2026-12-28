@@ -15,6 +15,7 @@ import {
 import { ApiError, unwrap } from '../api/client';
 import type { HttpTransport } from '../api/http';
 import { findCachedThreadMessage, messagesQueryKey } from '../api/messages';
+import { askThreadLanguage, currentThreadLanguages, rereadUncoveredWindows } from '../api/thread-languages';
 
 import { decodeTranslationRequest } from './decode-request';
 import { holdsTranslation } from './delivered-in-thread';
@@ -82,12 +83,32 @@ export function createTranslationRequests({
     else reread();
   };
 
+  /**
+   * Le fil ne porte que les langues qu'on lui demande (#26651) : celle-ci en est désormais, même si l'app s'est rechargée
+   * depuis le geste. Ce que l'appareil a traduit reste sur l'appareil : la passerelle n'apprend pas qu'on l'a voulu.
+   */
+  const keepReadIn = ({ request, place }: TranslationEntry): void => {
+    if (place?.kind === 'message' && request.engine === 'meeshy') askThreadLanguage(place.conversationId, request.targetLanguage);
+  };
+
+  /**
+   * Demande refusée, ou passerelle d'avant `POST /translation-requests` (404, #9223) : la version peut exister en base sans
+   * avoir été jointe. Les fenêtres lues sans cette langue se relisent, une fois.
+   */
+  const recoverFromWindows = ({ place }: TranslationEntry): void => {
+    if (place?.kind === 'message') rereadUncoveredWindows(queryClient, currentThreadLanguages, place.conversationId);
+  };
+
   const conclude = (key: string, isLive = false): void => {
     const entry = store.getState().entries[key];
     if (entry === undefined || !isTranslationEndToAnnounce(entry)) return;
     requests.markAnnounced(key);
     announce(entry);
-    if (entry.request.state === 'failed') return;
+    keepReadIn(entry);
+    if (entry.request.state === 'failed') {
+      recoverFromWindows(entry);
+      return;
+    }
     rereadThread(entry, isLive);
     if (entry.place?.kind === 'post') void refreshPublication?.(entry);
   };

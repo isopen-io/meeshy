@@ -6,7 +6,6 @@ import { apiDeps } from '../api/deps';
 import { findCachedThreadMessage } from '../api/messages';
 import { appQueryClient } from '../api/query-client';
 import { sessionStore } from '../api/session';
-import { askThreadLanguage } from '../api/thread-languages';
 import { watchRealtime } from '../api/watch-realtime';
 import { loadTranslationSheetCatalog, translateTranslationSheet } from '../i18n-translation-sheet-catalog';
 import { currentInterfaceLanguage } from '../interface-language';
@@ -48,12 +47,6 @@ const goTo = ({ place }: TranslationEntry): (() => void) | null => {
   return () => navigate(href('post', { post: place.postId }));
 };
 
-/** Lire ce qu'une demande a livré : la version demandée est choisie, et le fil d'un message la demande avec ses fenêtres (#26651). */
-export const readDelivered = (entry: TranslationEntry): void => {
-  chooseContentLanguage(translationContentId(entry), entry.request.targetLanguage);
-  if (entry.place?.kind === 'message') askThreadLanguage(entry.place.conversationId, entry.request.targetLanguage);
-};
-
 const announceNow = createTranslationAnnouncer({
   isVisible: (entry) => isOnScreen(translationContentId(entry)),
   isProtected: isClosedToReader,
@@ -65,7 +58,7 @@ const announceNow = createTranslationAnnouncer({
     return go === null
       ? null
       : () => {
-          readDelivered(entry);
+          chooseContentLanguage(translationContentId(entry), entry.request.targetLanguage);
           go();
         };
   },

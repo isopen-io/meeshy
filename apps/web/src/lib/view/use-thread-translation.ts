@@ -118,7 +118,7 @@ export function useThreadTranslation(params: {
       const run = members === undefined ? [message] : messages.filter((member) => members.includes(member.id) && follows(member));
       const isTranslated = (member: Message): boolean => translatedLanguagesOf(member).some((known) => isSameLanguage(known, language));
       if (asked !== null && run.some((member) => isTranslated(member) || canRequest(member))) noteTranslated(message.id);
-      /* Les fenêtres du fil demandent désormais cette langue : une relecture ne retire pas la version choisie (#26651). */
+      /* Les fenêtres du fil demanderont désormais cette langue : une relecture ne retire pas la version choisie (#26651). */
       if (asked !== null && run.some(serverReads)) askThreadLanguage(conversationId, asked);
       run.forEach((member) => {
         const to = asked ?? member.originalLanguage;

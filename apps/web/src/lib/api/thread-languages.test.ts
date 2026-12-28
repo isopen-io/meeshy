@@ -1,6 +1,10 @@
 import { InfiniteQueryObserver, type QueryClient } from '@tanstack/react-query';
 import { afterEach, describe, expect, test } from 'bun:test';
 
+import type { TranslationRequest, TranslationTarget } from '@meeshy/shared/types/translation-request';
+
+import { createTranslationRequestStore } from '@/lib/translation/request-store';
+import { createTranslationRequests } from '@/lib/translation/requests';
 import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
 import { liveQueryClient } from '@/test-support/live-query-client';
 import { deferred, settle } from '@/test-support/live-relecture';
@@ -9,7 +13,7 @@ import { isolateSessionStore } from '@/test-support/session-isolation';
 import { httpTransport } from './client';
 import type { ConversationsDeps } from './conversations';
 import { createHttpTransport, type HttpRequest } from './http';
-import { loadMessages, messagesInfiniteOptions, messagesQueryKey } from './messages';
+import { loadMessages, messagesInfiniteOptions, messagesQueryKey, patchThreadMessages } from './messages';
 import { flattenMessagePages, type MessagesInfiniteData, type MessagesPage } from './messages-pages';
 import { anchoredMessagesQuery, loadMessagesWindow } from './messages-window';
 import { served } from './prism';
@@ -72,12 +76,34 @@ const servedRow = (n: number, wanted: readonly string[] | null) => ({
     .map(([language, word]) => ({ id: `${id(n)}-${language}`, messageId: id(n), targetLanguage: language, translatedContent: `${word} ${n}`, isEncrypted: false })),
 });
 
+/** Ce que `POST /translation-requests` répond ; 404 : une passerelle d'avant cette route (production du 2026-12-24). */
+type Asking = 'ready' | 'running' | 404;
+
+const servedRequest = ({ target, targetLanguage }: { readonly target: TranslationTarget; readonly targetLanguage: string }, state: 'ready' | 'running'): TranslationRequest => ({
+  target,
+  sourceLanguage: 'ja',
+  targetLanguage,
+  contentVersion: 'v1',
+  engine: 'meeshy',
+  stages: [{ kind: 'text', state }],
+  state,
+  failure: null,
+  requestedAt: at(0),
+  updatedAt: at(1),
+});
+
 /** La passerelle : les messages 1 à `newest`, du plus récent au plus ancien ; `ignoresLanguages` = une passerelle qui ne connaît pas le paramètre. */
-function gateway(newest: number, behaviour: { readonly ignoresLanguages?: boolean } = {}) {
+function gateway(newest: number, behaviour: { readonly ignoresLanguages?: boolean; readonly asking?: Asking } = {}) {
   const urls: URL[] = [];
   const line: { held: Promise<void> | null } = { held: null };
-  const fetchImpl = (async (input: RequestInfo | URL) => {
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'https://gate.test');
+    if (init?.method === 'POST') {
+      const asking = behaviour.asking ?? 404;
+      return asking === 404
+        ? new Response(JSON.stringify({ message: `Route POST:${url.pathname} not found`, error: 'Not Found', statusCode: 404 }), { status: 404 })
+        : new Response(JSON.stringify({ success: true, data: servedRequest(JSON.parse(String(init.body)), asking) }), { status: 200 });
+    }
     urls.push(url);
     if (line.held !== null) await line.held;
     const asked = url.searchParams.get('languages');
@@ -250,29 +276,148 @@ describe('le transport de l’application demande les langues de la session (#26
     expect(currentThreadLanguages('c-a')).toEqual(base);
   });
 
-  test('et seules les fenêtres de cette conversation se relisent, une fois', async () => {
+  test('la demander ne relit rien d’elle-même : une version déjà là, ou que le temps réel apporte, ne coûte aucune fenêtre', async () => {
     sessionStore.setState({ session: account({ systemLanguage: 'fr', regionalLanguage: 'pt' }) });
-    const base = currentThreadLanguages() ?? [];
-    const other = outside(base);
+    const other = outside(currentThreadLanguages() ?? []);
     const api = gateway(3);
+    const queryClient = liveQueryClient({ defaultOptions: { queries: { retry: false } } });
+    const here = openThread(queryClient, depsOf(api.transport, currentThreadLanguages), 'c-a');
+    const stop = watchThreadLanguages(queryClient);
+    await settle(queryClient);
+    const before = api.urls.length;
+    askThreadLanguage('c-a', other);
+    await settle(queryClient);
+    expect(api.urls.length).toBe(before);
+    stop();
+    here.stop();
+  });
+});
+
+describe('une langue hors des siennes, demandée sur un message (#26651, #26310)', () => {
+  afterEach(() => {
+    askedThreadLanguageStore.setState(askedThreadLanguageStore.getInitialState());
+    sessionStore.setState({ session: { status: 'anonymous' } });
+  });
+
+  /** Deux pages d'un fil ouvert et un autre fil, la langue demandée comme le fait le geste, et de vraies demandes. */
+  const asking = async (reply: Asking) => {
+    sessionStore.setState({ session: account({ systemLanguage: 'fr', regionalLanguage: 'pt' }) });
+    const mine = currentThreadLanguages() ?? [];
+    const other = ['es', 'de'].find((language) => !mine.includes(language)) ?? 'es';
+    const api = gateway(80, { asking: reply });
     const deps = depsOf(api.transport, currentThreadLanguages);
     const queryClient = liveQueryClient({ defaultOptions: { queries: { retry: false } } });
     const here = openThread(queryClient, deps, 'c-a');
     const elsewhere = openThread(queryClient, deps, 'c-b');
-    const stop = watchThreadLanguages(queryClient);
+    const stopWatching = watchThreadLanguages(queryClient);
     await settle(queryClient);
+    await here.observer.fetchNextPage();
+    await settle(queryClient);
+    const kept = new Map<string, string>();
+    const requests = createTranslationRequestStore({ getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => void kept.set(key, value), removeItem: (key) => void kept.delete(key) });
+    requests.bind('u-ada');
+    const grace: (() => void)[] = [];
+    const translations = createTranslationRequests({ requests, transport: api.transport, queryClient, announce: () => undefined, now: () => Date.parse(at(0)), afterTextGrace: (run) => void grace.push(run) });
     const before = api.urls.length;
-    expect(shown(queryClient, 3, [other]).language).toBe('ja');
+    const target = { kind: 'message', id: id(5) } as const;
+    const place = { kind: 'message', conversationId: 'c-a', messageId: id(5) } as const;
+    return {
+      queryClient,
+      other,
+      mine,
+      translations,
+      target,
+      place,
+      asked: (): readonly (readonly [string, string | null])[] => api.urls.slice(before).map((url) => [url.pathname.split('/')[4] ?? '', url.searchParams.get('languages')]),
+      /** Le geste de la feuille : le fil demande la langue, et la version manquante part. */
+      ask: async (): Promise<void> => {
+        askThreadLanguage('c-a', other);
+        translations.request({ target, language: other, place });
+        for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+        await settle(queryClient);
+      },
+      elapse: async (): Promise<void> => {
+        grace.splice(0).forEach((run) => run());
+        await settle(queryClient);
+      },
+      stop: (): void => [stopWatching, here.stop, elsewhere.stop].forEach((end) => end()),
+    };
+  };
 
-    askThreadLanguage('c-a', other);
-    askThreadLanguage('c-a', other);
-    await settle(queryClient);
+  test('elle existait déjà : les deux pages de CE fil se relisent une fois, et le message ancien se lit dedans', async () => {
+    const thread = await asking('ready');
+    expect(shown(thread.queryClient, 5, [thread.other]).language).toBe('ja');
+    await thread.ask();
+    const wanted = [...thread.mine, thread.other].join(',');
+    expect(thread.asked()).toEqual([['c-a', wanted], ['c-a', wanted]]);
+    expect(shown(thread.queryClient, 5, [thread.other])).toEqual({ text: `${HELD[thread.other]} 5`, language: thread.other });
+    thread.stop();
+  });
 
-    expect(api.urls.slice(before).map((url) => [url.pathname, url.searchParams.get('languages')])).toEqual([['/api/v1/conversations/c-a/messages', [...base, other].join(',')]]);
-    expect(shown(queryClient, 3, [other])).toEqual({ text: `${HELD[other]} 3`, language: other });
-    stop();
-    here.stop();
-    elsewhere.stop();
+  test('elle se calcule et arrive par le temps réel : aucune fenêtre ne se relit', async () => {
+    const thread = await asking('running');
+    await thread.ask();
+    patchThreadMessages(thread.queryClient, 'c-a', (messages) =>
+      messages.map((m) => (m.id === id(5) ? { ...m, translations: [...m.translations, { id: 't', messageId: m.id, targetLanguage: thread.other, translatedContent: 'arrivé' } as never] } : m)),
+    );
+    thread.translations.receive(servedRequest({ target: thread.target, targetLanguage: thread.other }, 'ready'));
+    await thread.elapse();
+    expect(thread.asked()).toEqual([]);
+    expect(shown(thread.queryClient, 5, [thread.other])).toEqual({ text: 'arrivé', language: thread.other });
+    thread.stop();
+  });
+
+  test('une passerelle sans `POST /translation-requests` (404) : ce qu’elle tient en base revient quand même, en une relecture (#9223)', async () => {
+    const thread = await asking(404);
+    askThreadLanguage('c-b', thread.other);
+    await thread.ask();
+    const wanted = [...thread.mine, thread.other].join(',');
+    expect(thread.asked()).toEqual([['c-a', wanted], ['c-a', wanted]]);
+    expect(shown(thread.queryClient, 5, [thread.other])).toEqual({ text: `${HELD[thread.other]} 5`, language: thread.other });
+    await thread.ask();
+    expect(thread.asked()).toHaveLength(2);
+    thread.stop();
+  });
+
+  test('conclue après un rechargement, où le geste est oublié : la relecture la demande et la rapporte', async () => {
+    const thread = await asking('running');
+    thread.translations.request({ target: thread.target, language: thread.other, place: thread.place });
+    await settle(thread.queryClient);
+    expect(currentThreadLanguages('c-a')).toEqual(thread.mine);
+    thread.translations.receive(servedRequest({ target: thread.target, targetLanguage: thread.other }, 'ready'));
+    await thread.elapse();
+    expect(shown(thread.queryClient, 5, [thread.other]).language).toBe(thread.other);
+    expect(currentThreadLanguages('c-b')).toEqual(thread.mine);
+    thread.stop();
+  });
+
+  test('refusée après un rechargement, où le geste est oublié : ce que la passerelle tient en base revient quand même', async () => {
+    const thread = await asking(404);
+    thread.translations.request({ target: thread.target, language: thread.other, place: thread.place });
+    for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle(thread.queryClient);
+    expect(thread.asked()).toHaveLength(2);
+    expect(shown(thread.queryClient, 5, [thread.other]).language).toBe(thread.other);
+    thread.stop();
+  });
+
+  test('traduite par l’appareil : la passerelle n’apprend pas la langue demandée', async () => {
+    const thread = await asking('running');
+    thread.translations.followDevice({ target: thread.target, language: thread.other, place: thread.place, mayLeaveDevice: false });
+    thread.translations.deviceDelivered(id(5), thread.other);
+    await settle(thread.queryClient);
+    expect(currentThreadLanguages('c-a')).toEqual(thread.mine);
+    expect(thread.asked().every(([, languages]) => languages === thread.mine.join(','))).toBe(true);
+    thread.stop();
+  });
+
+  test('sur une publication : aucun fil ne la demande', async () => {
+    const thread = await asking('ready');
+    thread.translations.request({ target: { kind: 'post', id: 'p-1' }, language: thread.other, place: { kind: 'post', postId: 'p-1' } });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(currentThreadLanguages('c-a')).toEqual(thread.mine);
+    expect(thread.asked()).toEqual([]);
+    thread.stop();
   });
 });
 
@@ -371,6 +516,27 @@ describe('changer de langue relit ce qui est ouvert (#26651)', () => {
     expect(api.languagesAsked(before)).toEqual(['es,en', 'es,en']);
     expect(pages(queryClient).map((page) => page.languages)).toEqual(['es,en', 'es,en']);
     expect(shown(queryClient, 25, ['es', 'en'])).toEqual({ text: 'Hola 25', language: 'es' });
+    stop();
+    thread.stop();
+  });
+
+  test('la PREMIÈRE lecture du fil est en vol quand les langues changent (profil relu au démarrage) : elle repart dans les nouvelles', async () => {
+    const api = gateway(120);
+    const source = reader(['fr', 'en']);
+    const queryClient = liveQueryClient({ defaultOptions: { queries: { retry: false } } });
+    const stop = watchThreadLanguages(queryClient, source);
+    const release = api.hold();
+    const thread = openThread(queryClient, depsOf(api.transport, source.read));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(api.languagesAsked()).toEqual(['fr,en']);
+
+    source.become(['es', 'en']);
+    release();
+    await settle(queryClient);
+
+    expect(api.languagesAsked()).toEqual(['fr,en', 'es,en']);
+    expect(pages(queryClient).map((page) => page.languages)).toEqual(['es,en']);
+    expect(shown(queryClient, 100, ['es', 'en'])).toEqual({ text: 'Hola 100', language: 'es' });
     stop();
     thread.stop();
   });

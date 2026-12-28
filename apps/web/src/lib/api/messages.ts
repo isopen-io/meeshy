@@ -16,7 +16,7 @@ import { cachedOlderThreadPage, firstThreadPage, withKnownRowKeys } from './mess
 import type { MessagesInfiniteData, MessagesPage, MessagesPageParam } from './messages-pages';
 import type { Message } from './types';
 import { seedMineFromPage, snapshotMine } from './reactions-mine';
-import { languagesStamp, sessionThreadLanguages, threadLanguagesKey } from './thread-languages';
+import { coversThreadLanguages, languagesStamp, sessionThreadLanguages, threadLanguagesKey } from './thread-languages';
 import { sealedIfOpened } from './view-once-seal';
 import { withSenderAccount } from './sender-account';
 
@@ -138,13 +138,19 @@ export async function requestMessageRows(
      toutes les traductions de chaque message, texte, transcriptions et pistes ;
      elle ne joint plus que celles-ci. Une passerelle qui ignore le paramètre
      sert tout, et rien de ce qui se lit ne change. Sans compte : pas de filtre. */
-  const languages = threadLanguagesKey(params.threadLanguages === undefined ? sessionThreadLanguages(params.transport, params.conversationId) : params.threadLanguages(params.conversationId));
+  const wantedNow = (): string | undefined =>
+    threadLanguagesKey(params.threadLanguages === undefined ? sessionThreadLanguages(params.transport, params.conversationId) : params.threadLanguages(params.conversationId));
+  const languages = wantedNow();
   const result = await params.transport.request<readonly Message[]>({
     method: 'GET',
     path: `${conversationsEndpoints.byIdMessages(params.conversationId)}?${new URLSearchParams({ ...params.query, ...languagesStamp(languages) }).toString()}`,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   });
   if (!result.ok) return result;
+  /* LES LANGUES ONT CHANGÉ PENDANT LA LECTURE (un profil ou une interface relus au démarrage) : la page n'a pas les nouvelles,
+     et tant qu'elle n'est pas en cache rien d'autre ne la relirait. Elle repart une fois dans la liste d'à présent. */
+  const wanted = wantedNow();
+  if (wanted !== undefined && !coversThreadLanguages(languages, wanted)) return requestMessageRows(params);
   /* « MA RÉACTION » DÈS LE CHARGEMENT (#5863, #7936) — lue sur la page
      (`currentUserReactions`), sans requête de plus : `reactions-mine.ts`. */
   seedMineFromPage(result.data, mineBefore);

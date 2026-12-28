@@ -76,7 +76,11 @@ export function currentThreadLanguages(conversationId?: string): ThreadLanguages
   return threadLanguagesOf({ session, deviceLocale: currentDeviceLocale(), interfaceLanguage: currentInterfaceLanguage(), asked });
 }
 
-/** La personne veut lire un message de cette conversation dans cette langue : ses fenêtres la demandent désormais. La langue d'origine d'un message ne passe pas par ici. */
+/**
+ * La personne veut lire un message de cette conversation dans cette langue : ses fenêtres la demandent désormais. Rien ne se
+ * relit pour autant : la demande de traduction sait ce qui manque, et le relit alors (`translation/requests.ts`). La langue
+ * d'origine d'un message ne passe pas par ici.
+ */
 export function askThreadLanguage(conversationId: string, language: string): void {
   const { session } = sessionStore.getState();
   if (session.status !== 'authenticated') return;
@@ -121,22 +125,13 @@ export function coversThreadLanguages(held: string | undefined, wanted: string |
 export type ThreadLanguagesSource = {
   /** Sans conversation : les langues du compte, celles de toute conversation où rien n'a été demandé. */
   readonly read: (conversationId?: string) => ThreadLanguages;
-  /** Prévenu sans argument quand les langues du lecteur changent, avec une conversation quand une langue y est demandée. */
-  readonly subscribe: (listener: (conversationId?: string) => void) => () => void;
+  readonly subscribe: (listener: () => void) => () => void;
 };
 
 const sessionSource: ThreadLanguagesSource = {
   read: currentThreadLanguages,
   subscribe: (listener) => {
-    const stops = [
-      sessionStore.subscribe(() => listener()),
-      subscribeInterfaceLanguage(() => listener()),
-      askedThreadLanguageStore.subscribe((now, before) =>
-        Object.keys(now.byConversation)
-          .filter((conversationId) => now.byConversation[conversationId] !== before.byConversation[conversationId])
-          .forEach((conversationId) => listener(conversationId)),
-      ),
-    ];
+    const stops = [sessionStore.subscribe(() => listener()), subscribeInterfaceLanguage(() => listener())];
     return () => stops.forEach((stop) => stop());
   },
 };
@@ -151,30 +146,31 @@ type HeldWindow = { readonly pages: readonly { readonly languages?: string }[] }
 const isHeldWindow = (data: unknown): data is HeldWindow => typeof data === 'object' && data !== null && Array.isArray((data as { readonly pages?: unknown }).pages);
 
 /**
- * **CHANGER DE LANGUE RELIT** — dès que la liste du lecteur gagne une langue,
- * toute fenêtre tenue qui ne la contient pas est périmée : celle qu'on regarde
- * se relit tout de suite, les autres à leur prochaine ouverture (une fenêtre
- * ancrée ou un aperçu ne se relisent pas d'eux-mêmes). Une langue demandée dans
- * une conversation ne périme que les fenêtres de celle-ci. Le fil reste peint
- * pendant la relecture.
+ * Relit les fenêtres tenues à qui manque une langue que le lecteur demande : celle qu'on regarde tout de suite, les autres à
+ * leur prochaine ouverture (une fenêtre ancrée ou un aperçu ne se relisent pas d'eux-mêmes). Le fil reste peint pendant la
+ * relecture. `only` : les fenêtres de cette conversation seulement.
  */
+export function rereadUncoveredWindows(queryClient: QueryClient, read: ThreadLanguagesSource['read'] = currentThreadLanguages, only?: string): void {
+  if (threadLanguagesKey(read(only)) === undefined) return;
+  void queryClient.invalidateQueries({
+    predicate: ({ queryKey, state }) => {
+      if (!isThreadWindow(queryKey) || (only !== undefined && queryKey[1] !== only) || !isHeldWindow(state.data)) return false;
+      const wanted = threadLanguagesKey(read(queryKey[1]));
+      return !state.data.pages.every((page) => coversThreadLanguages(page.languages, wanted));
+    },
+  });
+}
+
+/** **CHANGER DE LANGUE RELIT** — dès que la liste du lecteur gagne une langue, toute fenêtre tenue qui ne la contient pas est périmée. */
 export function watchThreadLanguages(queryClient: QueryClient, source: ThreadLanguagesSource = sessionSource): () => void {
-  const reread = (only?: string): void =>
-    void queryClient.invalidateQueries({
-      predicate: ({ queryKey, state }) => {
-        if (!isThreadWindow(queryKey) || (only !== undefined && queryKey[1] !== only) || !isHeldWindow(state.data)) return false;
-        const wanted = threadLanguagesKey(source.read(queryKey[1]));
-        return wanted !== undefined && !state.data.pages.every((page) => coversThreadLanguages(page.languages, wanted));
-      },
-    });
   let known: string | undefined;
   const followAccount = (): void => {
     const account = threadLanguagesKey(source.read());
     if (account === known) return;
     known = account;
-    reread();
+    rereadUncoveredWindows(queryClient, source.read);
   };
-  const stop = source.subscribe((conversationId) => (conversationId === undefined ? followAccount() : reread(conversationId)));
+  const stop = source.subscribe(followAccount);
   followAccount();
   return stop;
 }

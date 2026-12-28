@@ -4,7 +4,6 @@ import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import type { DeviceTranslationCapability } from '@meeshy/shared/utils/message-action-policy';
-import type { TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
 import { message, minutesAgo, translation } from '@/lib/api/fixtures-base';
 import { apiDeps } from '@/lib/api/deps';
@@ -254,34 +253,5 @@ describe('ce qu’on choisit de lire reste demandé au fil (#26651)', () => {
     const sealed = await mount({ messages: [swedish], conversation: conversationOf('e2ee') });
     act(() => sealed().host.show(swedish, 'sv'));
     expect(currentThreadLanguages('c-a')).toEqual(mine);
-  });
-
-  test('la pilule « traduction prête » ouvre le message dans la version demandée, et son fil la demande', async () => {
-    signIn();
-    const mine = currentThreadLanguages('c-a') ?? [];
-    const { readDelivered } = await import('@/lib/translation/live');
-    const delivered = (targetLanguage: string, place: TranslationEntry['place']): TranslationEntry => ({
-      request: {
-        target: { kind: place?.kind === 'post' ? 'post' : 'message', id: 'm-9' },
-        sourceLanguage: 'en',
-        targetLanguage,
-        contentVersion: 'v1',
-        engine: 'meeshy',
-        stages: [{ kind: 'text', state: 'ready' }],
-        state: 'ready',
-        failure: null,
-        requestedAt: '2026-12-27T10:00:00.000Z',
-        updatedAt: '2026-12-27T10:00:05.000Z',
-      },
-      place,
-      isAnnounced: true,
-      isUnsent: false,
-    });
-    readDelivered(delivered('it', { kind: 'post', postId: 'm-9' }));
-    readDelivered(delivered('it', { kind: 'message', conversationId: 'c-b', messageId: 'm-8' }));
-    expect(currentThreadLanguages('c-a')).toEqual(mine);
-    readDelivered(delivered('sv', { kind: 'message', conversationId: 'c-a', messageId: 'm-9' }));
-    expect(translationChoiceStore.getState().byContent.get('m-9')).toBe('sv');
-    expect(currentThreadLanguages('c-a')).toEqual([...mine, 'sv']);
   });
 });
