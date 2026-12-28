@@ -18,8 +18,9 @@ import type { HttpTransport } from '@/lib/api/http';
  *   aussi, l'erreur remonte et l'interrupteur ne se montre pas.
  * - **Une passerelle plus ancienne ignore `include`** et répond 200 SANS `domains` : ses réglages de base servent, chaque
  *   domaine lit sa route, et la question n'est plus posée jusqu'à la fin de l'onglet.
- * - **La lecture commune en 500** laisse les routes unitaires répondre, cette fois seulement. Coupée, refusée ou limitée,
- *   l'erreur va aux rangées : les redemander une à une n'y changerait rien.
+ * - **La lecture commune en 500, ou refusée pour cette personne** (400, 403, 404), laisse les routes unitaires répondre,
+ *   cette fois seulement. Réseau coupé, session refusée ou limite atteinte, l'erreur va aux rangées : les redemander une à
+ *   une n'y changerait rien.
  *
  * Rien n'est gardé entre deux ouvertures : une écriture, un évènement ou un retour sur l'onglet relisent toujours.
  */
