@@ -52,6 +52,19 @@ enum APIMessageUpsert {
         let senderAvatarURL: String?
     }
 
+    /// Grave une page, et prévient `liveReceipts` des fils dont elle a baissé un compteur d'accusé (#26651).
+    static func engrave(
+        _ apiMessages: [APIMessage], context: Context, through dbWriter: any DatabaseWriter, telling liveReceipts: LiveReceiptsContinuity
+    ) async throws -> Set<String> {
+        let (changed, lowered) = try await dbWriter.write { db -> (Set<String>, Set<String>) in
+            var lowered: Set<String> = []
+            let changed = try upsertBatch(apiMessages, context: context, in: db) { lowered.insert($0) }
+            return (changed, lowered)
+        }
+        lowered.forEach(liveReceipts.missedReceipts(in:))
+        return changed
+    }
+
     /// `loweringReceipts` reçoit la conversation d'une ligne qui compte moins de lecteurs ou de remises qu'avant : la page est
     /// partie avant un accusé, ou n'en porte aucun (recherche, écho). Un 304 ne rendrait pas la coche (#26651).
     static func upsertBatch(
