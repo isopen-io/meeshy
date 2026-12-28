@@ -17,7 +17,8 @@ import org.robolectric.RobolectricTestRunner
  * full-screen en plus de l'UI in-app → double sonnerie. Miroir de l'émission
  * iOS (MessageSocketManager) : edge-only sur les transitions, et re-émission
  * de l'état courant sur chaque (re)connexion — la donnée serveur est
- * par-socket, une socket fraîche ne sait rien.
+ * par-socket, une socket fraîche ne sait rien. Ce que l'accusé de la passerelle
+ * en apprend est dans [AppStatePresenceAckTest].
  */
 @RunWith(RobolectricTestRunner::class)
 class AppStatePresenceReporterTest {
@@ -33,7 +34,7 @@ class AppStatePresenceReporterTest {
         reporter.onAppStateChanged(foreground = true)
 
         verify(exactly = 1) {
-            socket.emit("presence:app-state", match(payloadMatcher(true)))
+            socket.emit("presence:app-state", match(payloadMatcher(true)), any())
         }
     }
 
@@ -46,7 +47,7 @@ class AppStatePresenceReporterTest {
         reporter.onAppStateChanged(foreground = false)
 
         verify(exactly = 1) {
-            socket.emit("presence:app-state", match(payloadMatcher(false)))
+            socket.emit("presence:app-state", match(payloadMatcher(false)), any())
         }
     }
 
@@ -59,7 +60,7 @@ class AppStatePresenceReporterTest {
         reporter.onAppStateChanged(foreground = true)
         reporter.onAppStateChanged(foreground = true)
 
-        verify(exactly = 1) { socket.emit("presence:app-state", any<JSONObject>()) }
+        verify(exactly = 1) { socket.emit("presence:app-state", any<JSONObject>(), any()) }
     }
 
     @Test
@@ -72,7 +73,7 @@ class AppStatePresenceReporterTest {
         reporter.onSocketConnected()
 
         verify(exactly = 2) {
-            socket.emit("presence:app-state", match(payloadMatcher(true)))
+            socket.emit("presence:app-state", match(payloadMatcher(true)), any())
         }
     }
 
@@ -99,5 +100,6 @@ class AppStatePresenceReporterTest {
         reporter.onSocketConnected()
 
         verify(exactly = 0) { socket.emit(any(), any<JSONObject>()) }
+        verify(exactly = 0) { socket.emit(any(), any<JSONObject>(), any()) }
     }
 }

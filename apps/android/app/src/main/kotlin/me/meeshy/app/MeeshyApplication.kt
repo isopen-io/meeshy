@@ -125,7 +125,8 @@ class MeeshyApplication : Application(), Configuration.Provider, ImageLoaderFact
      * pour qu'un device app-ouverte reçoive l'appel entrant par la socket et
      * non par un push full-screen en double. ON_START/ON_STOP du process
      * lifecycle = transitions ; chaque (re)connexion socket re-déclare l'état
-     * courant (la donnée serveur est par-socket).
+     * courant (la donnée serveur est par-socket), et `authenticated` le redit
+     * une fois s'il est arrivé trop tôt pour être pris en compte (#26647).
      */
     private fun installAppStatePresence() {
         val processOwner = ProcessLifecycleOwner.get()
@@ -157,6 +158,9 @@ class MeeshyApplication : Application(), Configuration.Provider, ImageLoaderFact
                 // call:end est idempotent, un rejeu tardif est un no-op.
                 declinedCalls.drain().forEach { callSignalManager.emitEnd(it, reason = "rejected") }
             }
+        }
+        processOwner.lifecycleScope.launch {
+            socketManager.authenticated.collect { presenceReporter.onSocketAuthenticated() }
         }
     }
 }

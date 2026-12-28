@@ -157,6 +157,7 @@ class SocketManager internal constructor(
         private set
 
     private val _connected = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 1)
+    private val _authenticated = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 1)
     private val _disconnected = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 1)
     private val _didReconnect = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 1)
     private val _socketErrors = MutableSharedFlow<String>(replay = 0, extraBufferCapacity = 8)
@@ -164,6 +165,9 @@ class SocketManager internal constructor(
     private val _sessionRevocations = MutableSharedFlow<SocketSessionRevocation>(replay = 0, extraBufferCapacity = 8)
 
     val connected: SharedFlow<Unit> = _connected.asSharedFlow()
+
+    /** La passerelle connaît le compte de LA socket courante (`authenticated`, `success:true`) : elle suit [connected]. */
+    val authenticated: SharedFlow<Unit> = _authenticated.asSharedFlow()
     val disconnected: SharedFlow<Unit> = _disconnected.asSharedFlow()
 
     /** Une connexion qui SUIT une précédente (coupure, retour d'arrière-plan, rotation) : rattraper les manqués. */
@@ -316,9 +320,11 @@ class SocketManager internal constructor(
     }
 
     private fun onAuthenticated(args: Array<Any>) {
-        val announced = (args.firstOrNull() as? JSONObject)?.optJSONArray("capabilities")
+        val payload = args.firstOrNull() as? JSONObject
+        val announced = payload?.optJSONArray("capabilities")
         _serverCapabilities.value =
             announced?.let { tokens -> (0 until tokens.length()).map(tokens::optString).toSet() }.orEmpty()
+        if (payload?.optBoolean("success") == true) _authenticated.tryEmit(Unit)
     }
 
     private fun onHeartbeatAck(args: Array<Any>) {
