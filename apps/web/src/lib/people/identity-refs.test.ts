@@ -29,9 +29,19 @@ const reducedRow = () => ({
 
 describe('les personnes que porte une charge (#23240)', () => {
   test('une ligne de liste entière nourrit le cache : le compte du participant avec son contour, l’auteur du dernier message', () => {
-    const people = observedPeople([wholeRow()]);
+    const people = observedPeople(wholeRow());
     expect(people).toContainEqual({ id: ADA, username: 'ada', displayName: 'Ada', avatar: 'ada.png', ring, identityVersion: 'v1' });
     expect(people).toContainEqual({ id: BOB, username: 'bob', displayName: 'Bob', avatar: null, ring: null, identityVersion: 'w1' });
+  });
+
+  test('la même ligne dans une liste peut dater : elle nomme qui est inconnu, et cède devant une identité connue (#26651)', () => {
+    const store = createKnownPeopleStore();
+    store.remember(observedPeople([wholeRow()]));
+    expect(store.person(ADA)).toMatchObject({ displayName: 'Ada', ring, identityVersion: 'v1' });
+
+    store.remember([{ id: ADA, username: 'ada', displayName: 'Ada King', identityVersion: 'v2' }]);
+    store.remember(observedPeople([wholeRow()]));
+    expect(store.person(ADA)).toMatchObject({ displayName: 'Ada King', identityVersion: 'v2' });
   });
 
   test('une personne réduite n’est pas une observation : elle n’écrase rien par du vide', () => {

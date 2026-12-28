@@ -50,8 +50,10 @@ const MAX_NODES = 40_000;
  * gardée porte de même celui d'une lecture passée, sous la tête relue
  * (`head-reread.ts`) : dans une liste il cède aussi, et c'est la page fraîche
  * qui apprend (`authored-identity-refs.ts`). Une publication lue seule vient
- * d'être servie : son auteur fait foi. Les personnes qu'une publication CITE
- * (`mentions`) suivent son auteur.
+ * d'être servie : son auteur fait foi. Suivent la même règle les personnes
+ * qu'une publication CITE (`mentions`) et les PARTICIPANTS d'une conversation :
+ * le delta de la liste ne ressert pas une ligne dont seule l'identité d'un
+ * participant a changé (`conversations-delta.ts`).
  *
  * L'ACTEUR D'UNE NOTIFICATION est figé à l'envoi : il cède toujours, sinon
  * chaque ouverture ferait oublier qui a changé de nom ou de photo depuis.
@@ -66,6 +68,9 @@ const isParticipant = (record: Loose): boolean => {
 type Carrier = { readonly ring?: ServedProfileDecorItem | null; readonly yields?: boolean };
 
 const NO_CARRIER: Carrier = {};
+
+/** Dans une liste, leur ligne peut être celle d'une lecture passée. */
+const LISTED_CARRIERS: ReadonlySet<string> = new Set(['author', 'mentions', 'participants']);
 
 function personOf(record: Loose, carrier: Carrier): ObservedPerson | null {
   const id = text(record['userId']) ?? text(record['id']);
@@ -100,8 +105,8 @@ export function observedPeople(value: unknown): readonly ObservedPerson[] {
     const person = personOf(node, carrier);
     if (person !== null) found.push(person);
     const carrierOf = (key: string, child: unknown): Carrier => {
-      if (key === 'user') return { ...(isRecord(child) && 'profileDecor' in node ? { ring: ringOf(node) } : {}), yields: person?.yields === true };
-      if (key === 'author' || key === 'mentions') return { yields: listed };
+      if (key === 'user') return { ...(isRecord(child) && 'profileDecor' in node ? { ring: ringOf(node) } : {}), yields: person?.yields === true || carrier.yields === true };
+      if (LISTED_CARRIERS.has(key)) return { yields: listed };
       if (key === 'actor') return { yields: true };
       return key === 'sender' ? { yields: isRecord(child) && isParticipant(child) } : NO_CARRIER;
     };

@@ -4,7 +4,7 @@ import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
 import * as socialEndpoints from '@meeshy/shared/api/endpoints/social';
 import * as usersEndpoints from '@meeshy/shared/api/endpoints/users';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
-import { IDENTITY_REF_SURFACE_CAPABILITIES, withIdentityVersion } from '@meeshy/shared/utils/person-identity';
+import { IDENTITY_REF_SURFACE_CAPABILITIES, identityVersion, withIdentityVersion } from '@meeshy/shared/utils/person-identity';
 
 import { decodeNotifications } from '@/lib/notifications/record';
 import { UNRESOLVED_IDENTITIES, type IdentityRefPort } from '@/lib/people/identity-ref-read';
@@ -13,6 +13,7 @@ import { bindKnownPeople } from '@/lib/people/known-people-binding';
 import { knownPeople } from '@/lib/people/known-people-instance';
 import { memoryKnownPeopleRecords } from '@/lib/people/known-people-records';
 import { createKnownPeopleStore } from '@/lib/people/known-people-store';
+import { routedTransport } from '@/test-support/routed-transport';
 
 import { loadAuthorPosts } from './author-posts';
 import { loadBookmarkedPostsPage } from './bookmarked-posts';
@@ -20,6 +21,7 @@ import { CAPABILITIES_HEADER } from './capabilities';
 import { httpTransport } from './client';
 import { loadRepliesPage } from './comment-replies';
 import { loadCommunityPosts } from './community-posts';
+import { conversationsInfiniteOptions } from './conversations';
 import { feedInfiniteOptions, FEED_QUERY_KEY, loadFeedPage } from './feed';
 import { loadHashtagPage } from './hashtag-posts';
 import { createHttpTransport, type ApiResult, type HttpTransport } from './http';
@@ -417,6 +419,37 @@ describe('au fil des relectures', () => {
       expect(app.sent().slice(seen)).toEqual([announced(HOME), LOOKUP, announced(HOME), announced(HOME)]);
       expect(app.store.person(ADA.id)).toMatchObject({ displayName: 'Ada King', ring: RING });
     });
+  });
+
+  test('la liste des conversations garde la ligne d’avant : le fil ne redemande pas pour autant, à chaque retour, qui a changé de nom', async () => {
+    const app = gatewayApp({ known: PEOPLE, corpus: { home: [postRow(20, ADA)] } });
+    const client = openApp(app);
+    const { profileDecor, ...account } = ADA;
+    const row = { id: 'c1', type: 'group', createdAt: at(1), updatedAt: at(1), participants: [{ id: 'participante', userId: ADA.id, displayName: ADA.displayName, avatar: ADA.avatar, profileDecor, user: { ...account, identityVersion: identityVersion(ADA) } }] };
+    /* Seule l'identité d'une participante a changé : la conversation n'a pas bougé, son delta est vide. */
+    const { transport } = routedTransport((request) => ({
+      ok: true,
+      data: request.path.includes('updatedSince=') ? [] : [row],
+      cursorPagination: { limit: 30, hasMore: false, nextCursor: null },
+      meta: { deletedConversationIds: [], deletedConversationIdsTruncated: false },
+    }));
+    const lists = [new InfiniteQueryObserver(client, conversationsInfiniteOptions({ source: 'gateway', transport }) as never), new InfiniteQueryObserver(client, feedInfiniteOptions(app.deps) as never)];
+    lists.forEach((list) => stops.push(list.subscribe(() => undefined)));
+    await turn();
+
+    const renamed = { ...ADA, displayName: 'Ada King' };
+    app.state.accounts = [renamed];
+    app.state.page = () => ({ rows: [postRow(30, renamed)] });
+    const seen = app.sent().length;
+    const comeBack = async () => {
+      await client.invalidateQueries();
+      await turn();
+    };
+    await comeBack();
+    await comeBack();
+    await comeBack();
+    expect(app.sent().slice(seen)).toEqual([announced(HOME), LOOKUP, announced(HOME), announced(HOME)]);
+    expect(app.store.person(ADA.id)).toMatchObject({ displayName: 'Ada King', ring: RING });
   });
 
   test('ce qui a changé dans les stories arrive réduit, se complète, et les stories retirées s’en vont', async () => {

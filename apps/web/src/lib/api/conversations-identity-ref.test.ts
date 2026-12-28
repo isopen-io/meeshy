@@ -58,6 +58,17 @@ describe('GET /conversations sous identity-ref (#23274)', () => {
     expect(announces(calls()[0] as HttpRequest)).toBe(true);
   });
 
+  test('une ligne qui ARRIVE entière enseigne le nouveau nom de qui était déjà connu (#26651)', async () => {
+    const renamed = { ...account, displayName: 'Ada King', identityVersion: 'v2' };
+    const { transport } = routedTransport((req) =>
+      pathOf(req) === conversationsEndpoints.root ? { ok: true, data: [{ id: 'c1', participants: [{ userId: ADA, displayName: 'Ada King', avatar: 'ada.png', user: renamed }] }] } : undefined,
+    );
+    const identityRefs = portOn(transport);
+    identityRefs.store.remember([account]);
+    await loadConversationsPage({ source: 'gateway', transport, identityRefs });
+    expect(identityRefs.store.person(ADA)).toMatchObject({ displayName: 'Ada King', identityVersion: 'v2' });
+  });
+
   test('sans port, la liste part sans la capacité et garde toutes les autres (#26643)', async () => {
     const { transport, calls } = routedTransport(gateway);
     await loadConversationsPage({ source: 'gateway', transport });

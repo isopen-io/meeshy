@@ -51,7 +51,8 @@ export type IdentitySurface<Row> = {
   readonly teaches: (rows: readonly Row[]) => readonly ObservedPerson[];
 };
 
-const LIST_ROWS: IdentitySurface<ListRowShape> = { refs: identityRefsOfListRows, hydrated: hydratedListRows, teaches: observedPeople };
+/** Les lignes qui ARRIVENT enseignent, chacune lue seule : relues plus tard dans la liste gardée, elles cèdent (`identity-refs.ts`). */
+const LIST_ROWS: IdentitySurface<ListRowShape> = { refs: identityRefsOfListRows, hydrated: hydratedListRows, teaches: (rows) => rows.flatMap((row) => observedPeople(row)) };
 
 /** Une fenêtre de messages n'apprend rien ici (loi de `SurfaceIdentityHydrator`, iOS) : le nom servi avec un auteur peut n'être que celui de cette conversation. */
 export const MESSAGE_ROWS: IdentitySurface<MessageRowShape> = { refs: identityRefsOfMessages, hydrated: hydratedMessages, teaches: () => [] };
