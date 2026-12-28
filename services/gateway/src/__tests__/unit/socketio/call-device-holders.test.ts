@@ -540,6 +540,33 @@ describe("createCallDeviceHolders — qui devient détenteur sort des déposséd
     expect(await holders.refusesHangup(seat('socket-A', CALLER_ID))).toBe(false);
   });
 
+  it('reprise sans personne à écarter, le repreneur encore connecté ailleurs : la dépossédée reste muette', async () => {
+    const shared = flakyStore();
+    const time = clock(0);
+    const both = ioListing(present('socket-A', 'socket-B'));
+    const holders = createCallDeviceHolders({ store: shared.store, now: time.now });
+    await holders.takeOver({ io: both, callId: CALL_ID, userId: CALLER_ID, socketId: 'socket-B' }, ['socket-A']);
+
+    await holders.takeOver({ io: both, callId: CALL_ID, userId: CALLER_ID, socketId: 'socket-A' }, []);
+
+    expect(holders.wasTakenFrom({ callId: CALL_ID, userId: CALLER_ID, socketId: 'socket-A' })).toBe(true);
+    expect(await holders.refusesSignal(claim('socket-A', { userId: CALLER_ID, io: both }))).toBe(true);
+    expect(await holders.refusesHangup({ io: both, callId: CALL_ID, userId: CALLER_ID, socketId: 'socket-A' })).toBe(true);
+    expect(await holders.refusesSignal(claim('socket-B', { userId: CALLER_ID, io: both }))).toBe(false);
+  });
+
+  it('reprise sans personne à écarter, salle du compte illisible : rien ne se reprend sur un doute', async () => {
+    const shared = flakyStore();
+    const both = ioListing(present('socket-A', 'socket-B'));
+    const failing = ioListing(async () => { throw new Error('adapter down'); });
+    const holders = createCallDeviceHolders({ store: shared.store, now: clock(0).now });
+    await holders.takeOver({ io: both, callId: CALL_ID, userId: CALLER_ID, socketId: 'socket-B' }, ['socket-A']);
+
+    await holders.takeOver({ io: failing, callId: CALL_ID, userId: CALLER_ID, socketId: 'socket-A' }, []);
+
+    expect(holders.wasTakenFrom({ callId: CALL_ID, userId: CALLER_ID, socketId: 'socket-A' })).toBe(true);
+  });
+
   it('reprise sans personne à écarter par une socket jamais dépossédée : rien ne bouge', async () => {
     const shared = flakyStore();
     const holders = createCallDeviceHolders({ store: shared.store, now: clock(0).now });
@@ -734,7 +761,7 @@ describe('#26712 — le retour d’un autre appareil après une reprise par gest
     const holders = inMemory(clock(5).now);
     await holders.refusesAnswer({ ...claim('socket-laptop'), alreadyAnswered: false });
     await holders.noteCut(seat('socket-laptop', hands('laptop', 0), both));
-    await holders.takeOver({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-tablet' }, ['socket-other']);
+    await holders.takeOver({ io: ioListing(both), callId: CALL_ID, userId: USER_ID, socketId: 'socket-tablet' }, ['socket-other']);
     await holders.choose(seat('socket-phone', phone, phoneAlone));
 
     expect(await holders.refusesReturn(seat('socket-back', laptop, both))).toBe(true);
@@ -758,7 +785,7 @@ describe('#26712 — le retour d’un autre appareil après une reprise par gest
 
   it('le choix survit à une nouvelle prise de l’appel sans geste', async () => {
     const holders = await cutThenChosen();
-    await holders.takeOver({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-phone-2' }, ['socket-phone']);
+    await holders.takeOver({ io: ioListing(both), callId: CALL_ID, userId: USER_ID, socketId: 'socket-phone-2' }, ['socket-phone']);
 
     expect(await holders.refusesReturn(seat('socket-back', laptop, socketsOf(['socket-phone-2', phone], ['socket-back', laptop])))).toBe(true);
   });

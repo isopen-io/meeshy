@@ -106,7 +106,7 @@ export type CallDeviceHolders = {
    * #26247 — `seat` reprend l'appel aux sockets `from` du même compte : la tenue
    * lui passe (l'initiateur compris), quel que soit le temps écoulé.
    */
-  readonly takeOver: (seat: Pick<CallDeviceClaim, 'callId' | 'userId' | 'socketId'>, from: ReadonlyArray<string>) => Promise<void>;
+  readonly takeOver: (seat: Pick<CallDeviceClaim, 'io' | 'callId' | 'userId' | 'socketId'>, from: ReadonlyArray<string>) => Promise<void>;
   /** Vrai quand l'appel a été repris à cette socket, au su de ce nœud : sa sortie se dit comme une reprise. */
   readonly wasTakenFrom: (seat: Pick<CallDeviceClaim, 'callId' | 'userId' | 'socketId'>) => boolean;
   /** Le battement de cœur du détenteur repousse l'expiration de sa tenue. */
@@ -372,11 +372,16 @@ export function createCallDeviceHolders(
   };
 
   const takeOver = async (
-    seat: Pick<CallDeviceClaim, 'callId' | 'userId' | 'socketId'>,
+    seat: Pick<CallDeviceClaim, 'io' | 'callId' | 'userId' | 'socketId'>,
     from: ReadonlyArray<string>
   ): Promise<void> => {
-    // Personne à écarter : seul un dépossédé qui revient a encore la tenue à reprendre (#26714).
-    await rewrite(seat, (current) => from.length > 0 || current?.dispossessed?.includes(seat.socketId)
+    if (from.length > 0) return rewrite(seat, (current) => handedTo(current, seat.socketId, from));
+    // Personne à écarter : seul un dépossédé dont le repreneur est PROUVÉ parti reprend la tenue (#26714).
+    // L'éviction est locale : un repreneur sur un autre nœud n'est pas écarté, et compte illisible ⇒ rien ne bouge.
+    const account = await socketsIn(seat, ROOMS.user(seat.userId));
+    if (!account) return;
+    await rewrite(seat, (current) => current?.dispossessed?.includes(seat.socketId)
+      && (current.holder === seat.socketId || !account.some((s) => s.id === current.holder))
       ? handedTo(current, seat.socketId, from)
       : null);
   };
