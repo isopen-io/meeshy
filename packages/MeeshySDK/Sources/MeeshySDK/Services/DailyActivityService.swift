@@ -21,11 +21,13 @@ public protocol DailyActivityServiceProviding: Sendable {
 }
 
 public final class DailyActivityService: DailyActivityServiceProviding, Sendable {
-    public static let shared = DailyActivityService()
+    public static let shared = DailyActivityService(deviceSettings: DeviceSettingsReader.shared)
     private let api: APIClientProviding
+    let deviceSettings: DeviceSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil) {
         self.api = api
+        self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
     }
 
     public func report(_ report: DailyActivityReport) async -> DailyActivityReportOutcome {
@@ -42,10 +44,7 @@ public final class DailyActivityService: DailyActivityServiceProviding, Sendable
     }
 
     public func consentSettings() async throws -> DailyActivityConsentSettings {
-        let response: APIResponse<DailyActivityConsentSettings> = try await api.request(
-            MeEndpoint.deviceActivitySettings, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await deviceSettings.read(.activity) { $0.activity }
     }
 
     public func updateConsent(_ update: DailyActivityConsentUpdate) async -> DailyActivityConsentOutcome {

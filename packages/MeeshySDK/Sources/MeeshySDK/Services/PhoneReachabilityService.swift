@@ -21,11 +21,13 @@ public protocol PhoneReachabilityServiceProviding: Sendable {
 }
 
 public final class PhoneReachabilityService: PhoneReachabilityServiceProviding, Sendable {
-    public static let shared = PhoneReachabilityService()
+    public static let shared = PhoneReachabilityService(deviceSettings: DeviceSettingsReader.shared)
     private let api: APIClientProviding
+    let deviceSettings: DeviceSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil) {
         self.api = api
+        self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
     }
 
     public func snapshot() async throws -> [PhoneReachabilityState] {
@@ -66,10 +68,7 @@ public final class PhoneReachabilityService: PhoneReachabilityServiceProviding, 
     }
 
     public func emitterSettings() async throws -> PhoneReachabilityEmitterSettings {
-        let response: APIResponse<PhoneReachabilityEmitterSettings> = try await api.request(
-            MeEndpoint.deviceReachabilitySettings, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await deviceSettings.read(.reachability) { $0.reachability }
     }
 
     public func updateEmitterSettings(sharingEnabled: Bool) async throws -> PhoneReachabilityEmitterSettings {

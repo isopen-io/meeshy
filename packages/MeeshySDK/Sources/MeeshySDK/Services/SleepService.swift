@@ -21,11 +21,13 @@ public protocol SleepServiceProviding: Sendable {
 }
 
 public final class SleepService: SleepServiceProviding, Sendable {
-    public static let shared = SleepService()
+    public static let shared = SleepService(deviceSettings: DeviceSettingsReader.shared)
     private let api: APIClientProviding
+    let deviceSettings: DeviceSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil) {
         self.api = api
+        self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
     }
 
     public func report(_ report: SleepReport) async -> SleepReportOutcome {
@@ -49,10 +51,7 @@ public final class SleepService: SleepServiceProviding, Sendable {
     }
 
     public func consentSettings() async throws -> SleepConsentSettings {
-        let response: APIResponse<SleepConsentSettings> = try await api.request(
-            MeEndpoint.deviceSleepSettings, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await deviceSettings.read(.sleep) { $0.sleep }
     }
 
     public func updateConsent(_ update: SleepConsentUpdate) async -> SleepConsentOutcome {

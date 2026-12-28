@@ -22,11 +22,13 @@ public protocol FallDetectionServiceProviding: Sendable {
 }
 
 public final class FallDetectionService: FallDetectionServiceProviding, Sendable {
-    public static let shared = FallDetectionService()
+    public static let shared = FallDetectionService(deviceSettings: DeviceSettingsReader.shared)
     private let api: APIClientProviding
+    let deviceSettings: DeviceSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil) {
         self.api = api
+        self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
     }
 
     public func report(detectedAt: Date) async -> FallReportOutcome {
@@ -48,10 +50,7 @@ public final class FallDetectionService: FallDetectionServiceProviding, Sendable
     }
 
     public func consentSettings() async throws -> FallConsentSettings {
-        let response: APIResponse<FallConsentSettings> = try await api.request(
-            MeEndpoint.healthFallSettings, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await deviceSettings.read(.fall) { $0.fall }
     }
 
     public func updateConsent(_ update: FallConsentUpdate) async -> FallConsentOutcome {

@@ -21,11 +21,13 @@ public protocol CallAvailabilityServiceProviding: Sendable {
 }
 
 public final class CallAvailabilityService: CallAvailabilityServiceProviding, Sendable {
-    public static let shared = CallAvailabilityService()
+    public static let shared = CallAvailabilityService(deviceSettings: DeviceSettingsReader.shared)
     private let api: APIClientProviding
+    let deviceSettings: DeviceSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil) {
         self.api = api
+        self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
     }
 
     public func set(_ duration: CallAvailabilityDuration, timezone: String) async -> CallAvailabilitySetOutcome {
@@ -57,10 +59,8 @@ public final class CallAvailabilityService: CallAvailabilityServiceProviding, Se
     }
 
     public func mine() async throws -> CallAvailabilityWindow? {
-        let response: APIResponse<CallAvailabilityMine> = try await api.request(
-            MeEndpoint.callAvailability, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data.window
+        let mine: CallAvailabilityMine = try await deviceSettings.read(.callAvailability) { $0.callAvailability }
+        return mine.window
     }
 
     public func snapshot() async throws -> [CallAvailabilityState] {

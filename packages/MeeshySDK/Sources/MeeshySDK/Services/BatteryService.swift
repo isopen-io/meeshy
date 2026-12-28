@@ -24,11 +24,13 @@ public protocol BatteryServiceProviding: Sendable {
 }
 
 public final class BatteryService: BatteryServiceProviding, Sendable {
-    public static let shared = BatteryService()
+    public static let shared = BatteryService(deviceSettings: DeviceSettingsReader.shared)
     private let api: APIClientProviding
+    let deviceSettings: DeviceSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil) {
         self.api = api
+        self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
     }
 
     public func snapshot() async throws -> [BatteryReaderState] {
@@ -75,10 +77,7 @@ public final class BatteryService: BatteryServiceProviding, Sendable {
     }
 
     public func emitterSettings() async throws -> BatteryEmitterSettings {
-        let response: APIResponse<BatteryEmitterSettings> = try await api.request(
-            MeEndpoint.deviceBatterySettings, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await deviceSettings.read(.battery) { $0.battery }
     }
 
     public func updateEmitterSettings(sharingEnabled: Bool) async throws -> BatteryEmitterSettings {

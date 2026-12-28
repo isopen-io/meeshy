@@ -18,11 +18,13 @@ public protocol InactivityCheckServiceProviding: Sendable {
 }
 
 public final class InactivityCheckService: InactivityCheckServiceProviding, Sendable {
-    public static let shared = InactivityCheckService()
+    public static let shared = InactivityCheckService(deviceSettings: DeviceSettingsReader.shared)
     private let api: APIClientProviding
+    let deviceSettings: DeviceSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil) {
         self.api = api
+        self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
     }
 
     public func snapshot() async throws -> [InactivityAlertState] {
@@ -33,10 +35,7 @@ public final class InactivityCheckService: InactivityCheckServiceProviding, Send
     }
 
     public func settings() async throws -> InactivityCheckSettings {
-        let response: APIResponse<InactivityCheckSettings> = try await api.request(
-            MeEndpoint.wellnessSettings, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await deviceSettings.read(.wellness) { $0.wellness }
     }
 
     public func updateSettings(delay: InactivityCheckDelay) async throws -> InactivityCheckSettings {

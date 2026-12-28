@@ -18,11 +18,13 @@ public protocol PhoneCallServiceProviding: Sendable {
 }
 
 public final class PhoneCallService: PhoneCallServiceProviding, Sendable {
-    public static let shared = PhoneCallService()
+    public static let shared = PhoneCallService(deviceSettings: DeviceSettingsReader.shared)
     private let api: APIClientProviding
+    let deviceSettings: DeviceSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil) {
         self.api = api
+        self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
     }
 
     public func report(active: Bool) async -> PhoneCallReportOutcome {
@@ -42,10 +44,7 @@ public final class PhoneCallService: PhoneCallServiceProviding, Sendable {
     }
 
     public func emitterSettings() async throws -> PhoneCallEmitterSettings {
-        let response: APIResponse<PhoneCallEmitterSettings> = try await api.request(
-            MeEndpoint.deviceCallSettings, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await deviceSettings.read(.call) { $0.call }
     }
 
     public func updateEmitterSettings(sharingEnabled: Bool) async throws -> PhoneCallEmitterSettings {

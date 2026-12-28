@@ -8,6 +8,8 @@ public enum GatewayCapability: String, CaseIterable, Codable, Sendable {
     case kernel
     /// `POST /conversations/:id/receipts` (#26650).
     case receipts
+    /// `GET /me/device/settings` (#26646).
+    case deviceSettings
 
     private static let prefixes: [(prefix: String, capability: GatewayCapability)] = [
         (MeEndpoint.mediaLibrary.path, .mediaLibrary),
