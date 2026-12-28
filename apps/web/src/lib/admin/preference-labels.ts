@@ -159,6 +159,7 @@ const MESSAGE: Kinds<MessagePreference> = {
   autoTranslateIncoming: 'flag',
   autoTranslateLanguages: 'languages',
   maxCharacterLimit: 'characters',
+  suggestedRepliesEnabled: 'flag',
 };
 
 /** Le cran d'entourage d'une action (#13929) — de « Personne » à « Tous mes liens ». */

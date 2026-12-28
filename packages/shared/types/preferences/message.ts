@@ -39,6 +39,14 @@ export const MessagePreferenceSchema = z.object({
   maxCharacterLimit: z.number().min(100).max(10000).default(5000),
 
   /**
+   * Réponses suggérées au-dessus du composer de conversation (D4, #22886, #22911) :
+   * activées par défaut. Préférence de la PERSONNE, synchronisée entre ses appareils ;
+   * les suggestions naissent et meurent sur l'appareil, rien n'en part. Les commentaires
+   * auront leurs propres réglages avec leur fonction (#22921).
+   */
+  suggestedRepliesEnabled: z.boolean().default(true),
+
+  /**
    * Le canal de COMPATIBILITÉ ASCENDANTE, déclaré (#4589).
    *
    * Les sept blocs de préférences du SDK iOS le portent
@@ -79,5 +87,6 @@ export const MESSAGE_PREFERENCE_DEFAULTS: MessagePreference = {
   defaultTextAlign: 'left',
   autoTranslateIncoming: false,
   autoTranslateLanguages: [],
-  maxCharacterLimit: 5000
+  maxCharacterLimit: 5000,
+  suggestedRepliesEnabled: true,
 };
