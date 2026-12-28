@@ -98,6 +98,10 @@ public final class ConversationStoreSocketBridge {
     /// Injectée pour que le pont se teste sans réseau.
     private let fetchChangedPreferences: @Sendable @concurrent (_ changedSince: Date?) async throws -> [APIConversationPreferences]
 
+    /// Les listes jointes à une lecture des préférences partie après l'instant donné (#26646) ; `nil` : chaque liste se
+    /// lit à sa route.
+    private let servedLists: @Sendable @concurrent (_ readAfter: Date) async -> PreferencesSnapshot?
+
     /// Le filigrane du rattrapage, persisté par compte (#19307).
     private let watermarkStore: ConversationPreferencesWatermarkStore
 
@@ -113,6 +117,9 @@ public final class ConversationStoreSocketBridge {
         fetchChangedPreferences: @escaping @Sendable (_ changedSince: Date?) async throws -> [APIConversationPreferences] = { changedSince in
             try await PreferenceService.shared.conversationPreferences(changedSince: changedSince)
         },
+        servedLists: @escaping @Sendable (_ readAfter: Date) async -> PreferencesSnapshot? = { instant in
+            await UserPreferencesManager.shared.servedLists(readAfter: instant)
+        },
         watermarkStore: ConversationPreferencesWatermarkStore = .standard
     ) {
         self.watermarkStore = watermarkStore
@@ -122,6 +129,7 @@ public final class ConversationStoreSocketBridge {
         self.fetchConversation = fetchConversation
         self.isConversationOpen = isConversationOpen
         self.fetchChangedPreferences = fetchChangedPreferences
+        self.servedLists = servedLists
     }
 
     /// Wire the shared socket manager's broadcasts to the stores.
@@ -424,6 +432,7 @@ public final class ConversationStoreSocketBridge {
         let store = self.store
         let categoryStore = self.categoryStore
         let fetchChanged = self.fetchChangedPreferences
+        let servedLists = self.servedLists
         let watermark = Locked<Date?>(nil)
         let owner = self.currentUserId
         let persisted = self.watermarkStore
@@ -449,13 +458,17 @@ public final class ConversationStoreSocketBridge {
         // (« une rafale ne déclenche qu'un seul flush groupé ») : sans lui, une
         // reconnexion coûterait deux `flushOutbox(force:)` et deux lectures de
         // catégories.
+        // La PREMIÈRE connexion de la rafale : une lecture partie avant elle n'a rien vu de la coupure (#26646).
+        let burst = Locked<Date?>(nil)
         Publishers.Merge(feeds.didConnect, feeds.didReconnect)
+            .map { @Sendable _ in burst.mutate { $0 = $0 ?? .now } }
             .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
             .relay(through: lane) { _ in
                 socketConnected.mutate { $0 = true }
+                let openedAt = burst.mutate { held -> Date? in defer { held = nil }; return held } ?? .now
                 await Self.performCatchUp(
                     ConversationWindowCatchUp.onConnect(storeHydrated: storeHydrated.read { $0 }),
-                    into: store, categoryStore: categoryStore, fetchingWith: fetchChanged,
+                    into: store, categoryStore: categoryStore, joinedTo: { await servedLists(openedAt) }, fetchingWith: fetchChanged,
                     watermark: watermark, owner: owner, persistedIn: persisted)
             }
             .store(in: &cancellables)
@@ -465,9 +478,10 @@ public final class ConversationStoreSocketBridge {
             .map { @Sendable _ in () }
             .relay(through: lane) { _ in
                 storeHydrated.mutate { $0 = true }
+                let hydratedAt = Date()
                 await Self.performCatchUp(
                     ConversationWindowCatchUp.onFirstHydration(socketConnected: socketConnected.read { $0 }),
-                    into: store, categoryStore: categoryStore, fetchingWith: fetchChanged,
+                    into: store, categoryStore: categoryStore, joinedTo: { await servedLists(hydratedAt) }, fetchingWith: fetchChanged,
                     watermark: watermark, owner: owner, persistedIn: persisted)
             }
             .store(in: &cancellables)
@@ -480,6 +494,7 @@ public final class ConversationStoreSocketBridge {
         _ gestures: [ConversationWindowCatchUp],
         into store: ConversationStore,
         categoryStore: UserCategoryStore,
+        joinedTo lists: @Sendable @concurrent () async -> PreferencesSnapshot?,
         fetchingWith fetchChanged: @Sendable @concurrent (_ changedSince: Date?) async throws -> [APIConversationPreferences],
         watermark: Locked<Date?>,
         owner: @Sendable @concurrent () async -> String?,
@@ -490,6 +505,10 @@ public final class ConversationStoreSocketBridge {
             case .outbox:
                 await store.flushOutbox()
             case .categories:
+                if let joined = await lists()?.everyCategory {
+                    await categoryStore.hydrateFromSnapshot(joined)
+                    continue
+                }
                 do {
                     try await categoryStore.hydrate()
                 } catch {
@@ -498,7 +517,12 @@ public final class ConversationStoreSocketBridge {
                 }
             case .servedPreferences:
                 await catchUpServedPreferences(
-                    into: store, fetchingWith: fetchChanged, watermark: watermark, owner: owner, persistedIn: persisted)
+                    into: store,
+                    fetchingWith: { since in
+                        if let joined = await lists()?.conversationPreferences(changedSince: since) { return joined }
+                        return try await fetchChanged(since)
+                    },
+                    watermark: watermark, owner: owner, persistedIn: persisted)
             }
         }
     }

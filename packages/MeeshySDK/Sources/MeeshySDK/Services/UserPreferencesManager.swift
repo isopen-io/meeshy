@@ -58,6 +58,10 @@ public final class UserPreferencesManager: ObservableObject {
     private var refreshing: Task<Bool, Never>?
     /// Quand les préférences tenues ont été servies pour la dernière fois à CE processus et à CE compte.
     var lastReadAt: Date?
+    /// Les listes jointes à la dernière lecture, et l'instant de son DÉPART.
+    private var snapshot: (startedAt: Date, served: PreferencesSnapshot)?
+    /// La dernière lecture n'a joint aucun bloc : passerelle antérieure, les lectures unitaires partent avec elle.
+    private var gatewayJoinsNothing = false
     /// Avance à la déconnexion : une lecture partie sous un compte ne s'applique jamais au suivant.
     private var sessionGeneration = 0
     /// Les catégories qu'une diffusion vient d'annoncer et qui restent à relire.
@@ -102,7 +106,6 @@ public final class UserPreferencesManager: ObservableObject {
     /// process de la NSE, donc `nonisolated` (constantes immuables Sendable).
     public nonisolated static let appGroupSuiteName = AppGroupPreferences.suiteName
     public nonisolated static let appGroupNotificationPrefsKey = AppGroupPreferences.notificationPreferencesKey
-    private static let minSyncInterval: TimeInterval = 5 * 60
     /// Fenêtre de regroupement des diffusions de catégorie
     /// (`observeRemotePreferenceBroadcast`). `internal` pour que les témoins
     /// dérivent leur attente de la valeur de production plutôt que d'en
@@ -251,34 +254,55 @@ public final class UserPreferencesManager: ObservableObject {
         return await read.value
     }
 
+    /// Les listes jointes à une lecture partie APRÈS `instant` (#26646) : une reconnexion ne rattrape rien avec une
+    /// lecture qui la précède. `nil` : pas de compte, ou lecture en échec.
+    public func servedLists(readAfter instant: Date) async -> PreferencesSnapshot? {
+        guard isUserAuthenticated else { return nil }
+        _ = await refreshing?.value
+        if let snapshot, snapshot.startedAt >= instant { return snapshot.served }
+        await fetchFromBackend(maximumAge: 0)
+        return snapshot.flatMap { $0.startedAt >= instant ? $0.served : nil }
+    }
+
     private func refreshEverything() async -> Bool {
         let generation = sessionGeneration
         let service = self.service
-        let consentService = self.consentService
+        let startedAt = Date()
         isSyncing = true
-        async let servedPreferences = try? await service.getAllPreferences()
-        async let servedConsents = try? await consentService.consents()
-        async let rules: Void = TranslationDisplayStore.shared.refreshRules()
+        async let servedSnapshot = try? await service.getPreferencesSnapshot()
+        if gatewayJoinsNothing { await refreshUnitReads(for: nil, generation: generation) }
 
         // Un échec réseau ne remet rien à zéro : les valeurs locales restent.
-        let preferences = await servedPreferences
-        if let preferences, generation == sessionGeneration {
-            applyRemote(preferences, only: Set(PreferenceCategory.allCases))
+        let served = await servedSnapshot
+        if let served, generation == sessionGeneration {
+            applyRemote(served.preferences, only: Set(PreferenceCategory.allCases))
+            snapshot = (startedAt, served)
             let instant = Date()
             lastReadAt = instant
             lastSyncDate = instant
             UserDefaults.standard.set(instant, forKey: Self.lastSyncKey)
         }
-        let consents = await servedConsents
-        if let consents, generation == sessionGeneration {
-            // Le serveur fait foi : un retrait fait ailleurs (web, assistant du profil vocal) retire l'octroi local.
-            recordGrantedConsents(Set(consents.filter(\.granted).compactMap(\.consentPurpose)))
-        }
-        await rules
+        if !gatewayJoinsNothing { await refreshUnitReads(for: served, generation: generation) }
         guard generation == sessionGeneration else { return false }
+        if let served { gatewayJoinsNothing = served.carriesNoBlock }
         isSyncing = false
         refreshing = nil
-        return preferences != nil
+        return served != nil
+    }
+
+    /// Les consentements et les paires de langues : pris de la lecture jointe, sinon chacun à sa route.
+    private func refreshUnitReads(for served: PreferencesSnapshot?, generation: Int) async {
+        let consentService = self.consentService
+        let joinedConsents = served?.consents
+        let joinedRules = served?.translationRules
+        async let rules: Void = { if joinedRules == nil { await TranslationDisplayStore.shared.refreshRules() } }()
+        let consents: [ConsentEntry]?
+        if let joinedConsents { consents = joinedConsents } else { consents = try? await consentService.consents() }
+        await rules
+        guard generation == sessionGeneration else { return }
+        if let joinedRules { TranslationDisplayStore.shared.adoptRules(joinedRules) }
+        // Le serveur fait foi : un retrait fait ailleurs (web, assistant du profil vocal) retire l'octroi local.
+        if let consents { recordGrantedConsents(Set(consents.filter(\.granted).compactMap(\.consentPurpose))) }
     }
 
     public func resetToDefaults() {
@@ -314,6 +338,8 @@ public final class UserPreferencesManager: ObservableObject {
         refreshing?.cancel()
         refreshing = nil
         lastReadAt = nil
+        snapshot = nil
+        gatewayJoinsNothing = false
         announcedCategories = []
         ownWrites = [:]
 
@@ -640,14 +666,24 @@ public final class UserPreferencesManager: ObservableObject {
         await fetchFromBackend()
     }
 
-    private var foregroundRefreshDue: Bool {
-        -(lastSyncDate?.timeIntervalSinceNow ?? -Self.minSyncInterval - 1) > Self.minSyncInterval
+    /// UNE lecture par retour (#26646) : les règles de traduction n'ont pas d'événement et se relisent à chacun (#26310),
+    /// et la passerelle répond 304 quand rien n'a bougé.
+    private func observeForeground() {
+        let socket = MessageSocketManager.shared
+        observeForeground(
+            NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification).map { _ in () }.eraseToAnyPublisher(),
+            reconnections: socket.didReconnect.eraseToAnyPublisher(),
+            isConnected: { socket.isConnected }
+        )
     }
 
-    private func observeForeground() {
-        NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
-            .filter { [weak self] _ in self?.foregroundRefreshDue ?? false }
-            .map { _ in () }
+    /// `internal` : même couture que `observeSocketReconnection(_:)`.
+    func observeForeground(
+        _ returns: AnyPublisher<Void, Never>, reconnections: AnyPublisher<Void, Never>, isConnected: @escaping () -> Bool
+    ) {
+        returns
+            .map { ForegroundReadTiming.ready(isConnected: isConnected(), reconnections: reconnections) }
+            .switchToLatest()
             .relay(through: refreshLane) { [weak self] _ in await self?.fetchFromBackend() }
             .store(in: &cancellables)
     }
@@ -660,14 +696,11 @@ public final class UserPreferencesManager: ObservableObject {
     ///
     /// - `observeAuth` / `observeForeground` rattrapent ce qu'on a MANQUÉ
     ///   pendant qu'on était absent — mais ils ne se déclenchent que quand
-    ///   l'app change d'état, et le retour au premier plan est de surcroît
-    ///   étranglé à `minSyncInterval` (5 min) ;
+    ///   l'app change d'état ;
     /// - une diffusion dit qu'un réglage VIENT de changer ailleurs, pendant
     ///   qu'on est là. Sans elle, un utilisateur qui coupe ses notifications
     ///   depuis le web garde un iPhone qui sonne selon l'ancienne règle tant
-    ///   qu'il ne quitte pas puis ne rouvre pas l'app — et un aller-retour
-    ///   dans les 5 minutes ne rattrape rien non plus, l'étranglement le
-    ///   sautant. Le bloc `notification` est miroité dans l'App Group que lit
+    ///   qu'il ne quitte pas puis ne rouvre pas l'app. Le bloc `notification` est miroité dans l'App Group que lit
     ///   `NSEPreferencesGate` (`appGroupNotificationPrefsKey`), donc « périmé »
     ///   s'entend littéralement.
     ///
@@ -678,10 +711,6 @@ public final class UserPreferencesManager: ObservableObject {
     /// `pendingCategories` que la relecture complète. Elle n'est jamais absorbée
     /// par une lecture qui vient d'aboutir : elle annonce un état plus récent.
     /// L'écho que le gateway renvoie à l'appareil ÉMETTEUR ne relit rien.
-    ///
-    /// L'étranglement de 5 minutes N'EST PAS appliqué ici : il garde un
-    /// déclencheur qui se produit sans qu'aucune donnée n'ait bougé (rouvrir
-    /// l'app), pas un déclencheur qui est la PREUVE qu'elle a bougé.
     private func observeRemotePreferenceBroadcast() {
         observeRemotePreferenceBroadcast(
             MessageSocketManager.shared.userPreferencesUpdated.eraseToAnyPublisher()
@@ -758,8 +787,7 @@ public final class UserPreferencesManager: ObservableObject {
     /// `didReconnect` ne fire qu'après une reconnexion RÉELLE (garde
     /// `hadPreviousConnection` côté `MessageSocketManager`) : pas de relecture au
     /// premier connect (couvert par `observeAuth`/`initialize`), pas sur un état
-    /// `CONNECTED` qui se répète. Aucun étranglement de 5 min ici (contrairement
-    /// à `observeForeground`) : une reconnexion est la PREUVE d'une fenêtre
+    /// `CONNECTED` qui se répète. Une reconnexion est la PREUVE d'une fenêtre
     /// pendant laquelle une annonce a pu être manquée — comme la diffusion. Seule
     /// une lecture aboutie à l'instant (`refreshFreshness`) la dispense de relire.
     ///
