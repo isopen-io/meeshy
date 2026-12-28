@@ -74,14 +74,14 @@ public struct SyncDeltaRequest: Sendable, Equatable {
 public struct SyncDeltaCollection<Row: Decodable & Sendable>: Decodable, Sendable {
     public internal(set) var added: [Row]
     public internal(set) var modified: [Row]
-    public let deleted: [String]
+    public internal(set) var deleted: [String]
 
     /// L'ancre de la PAGE SUIVANTE, servie quand la fenêtre a coupé — c'est
     /// elle que la demande suivante relaie (`SyncDeltaRequest.cursor`).
-    public let nextCursor: String?
+    public internal(set) var nextCursor: String?
     /// La fenêtre a COUPÉ cette collection (budget d'octets serveur) : la page
     /// est complète en soi mais la collection ne l'est pas.
-    public let truncated: Bool
+    public internal(set) var truncated: Bool
 
     /// La forme que le serveur a HONORÉE (`SyncDeltaRequest.conversationRow`).
     /// Absente, les lignes sont maigres : passerelle antérieure à #26660.
@@ -103,10 +103,10 @@ public struct SyncDeltaCollection<Row: Decodable & Sendable>: Decodable, Sendabl
 
 /// LE CADRE DU DELTA — ce que `routes/sync/index.ts` rend sous `data`.
 public struct SyncDelta<Row: Decodable & Sendable>: Decodable, Sendable {
-    public let checkpoint: String?
+    public internal(set) var checkpoint: String?
     public let checkpointSeq: Int?
     public let hasGap: Bool
-    public let hasMore: Bool
+    public internal(set) var hasMore: Bool
     public internal(set) var collections: [String: SyncDeltaCollection<Row>]
 
     private enum CodingKeys: String, CodingKey { case checkpoint, checkpointSeq, hasGap, hasMore, collections }

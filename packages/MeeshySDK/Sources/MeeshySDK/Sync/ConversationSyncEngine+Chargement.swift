@@ -571,7 +571,7 @@ extension ConversationSyncEngine {
     /// « marquer comme non lu » cross-device définitivement invisible sur le
     /// web. Fermer l'écart demande de faire voyager la frontière de lecture
     /// jusqu'au modèle web — chantier de contrat, pas garde de fusion.
-    private func deltaSyncCore() async -> DeltaOutcome {
+    /* partagé entre les fichiers du moteur (#4172) */ func deltaSyncCore() async -> DeltaOutcome {
         let owner = await currentUserId()
         // Une synchro est déjà en vol : un rattrapage de reconnexion demandé
         // reste posé, et c'est elle qui le rejoue (boucle plus bas).

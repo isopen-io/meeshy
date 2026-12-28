@@ -249,32 +249,8 @@ extension ConversationSyncEngine {
                 ) ?? conversations
             }
         } else {
-            // First time this device sees the conversation (brand-new
-            // DM, group invite the user just got added to, or a record
-            // missed by `fullSync()`'s parallel page fetches). Pull the
-            // full conversation row from the API and prepend it so the
-            // list surfaces the new chat in real time instead of
-            // waiting for the next manual refresh.
-            do {
-                let apiConv = try await ConversationService.shared.getById(msg.conversationId)
-                let userId = await currentUserId()
-                let domainConv = apiConv.toConversation(currentUserId: userId)
-                await cache.conversations.update(for: "list") { conversations in
-                    var updated = conversations
-                    // Defensive dedup: a concurrent handleNewMessage
-                    // for the same conversation could have raced ahead.
-                    updated.removeAll { $0.id == domainConv.id }
-                    updated.insert(domainConv, at: 0)
-                    return updated
-                }
-                // The freshly-fetched conversation may carry an `unreadCount`
-                // > 0 (group the user was added to, missed during fullSync).
-                // Recompute now so the back-button pill is correct before
-                // the next `conversation:unread-updated` arrives.
-                await recomputeTotalUnread()
-            } catch {
-                Self.logger.error("[SyncEngine] Failed to fetch missing conversation \(msg.conversationId): \(error.localizedDescription)")
-            }
+            await UnlistedConversationArrival(engine: self, conversationId: msg.conversationId)
+                .list(listIsHeld: cachedList.snapshot()?.isEmpty == false)
         }
         _conversationsDidChange.send()
 

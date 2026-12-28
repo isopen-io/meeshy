@@ -12,6 +12,8 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
     final class MockSyncDeltaClient: SyncDeltaClientProviding, @unchecked Sendable {
         enum Scripte { case muet, inchange, delta(json: String, validateur: String?) }
         var scripte: Scripte = .muet
+        /// Servies avant `scripte`, une par demande.
+        var suite: [Scripte] = []
         /// Ce qui se passe pendant que la requête est en vol.
         var pendantLaRequete: (@Sendable () async -> Void)?
         private(set) var demandes: [SyncDeltaRequest] = []
@@ -25,7 +27,7 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
             demandes.append(demande)
             creances.append(creance)
             await pendantLaRequete?()
-            switch scripte {
+            switch suite.isEmpty ? scripte : suite.removeFirst() {
             case .muet: return .muet
             case .inchange: return .inchange
             case let .delta(json, validateur):
@@ -366,6 +368,54 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
         _ = await engine.syncSinceLastCheckpoint()
 
         XCTAssertEqual(mockSync.creances, [.membre(jeton: "jeton-rafraichi")])
+    }
+
+    // MARK: - Une fenêtre en plusieurs pages (#26643)
+
+    private func pageComplete(id: String, title: String, suite: String?, checkpoint: String) -> String {
+        """
+        { "checkpoint": "\(checkpoint)", "hasGap": false, "hasMore": \(suite != nil),
+          "collections": { "conversations": { "row": "list", "truncated": \(suite != nil),
+            "nextCursor": \(suite.map { "\"\($0)\"" } ?? "null"), "added": [], "deleted": [],
+            "modified": [{ "id": "\(id)", "type": "group", "title": "\(title)", "isActive": true,
+              "lastMessageAt": "2026-09-04T11:59:00.000Z", "createdAt": "2026-08-01T10:00:00.000Z",
+              "updatedAt": "2026-09-04T11:59:30.000Z" }] } } }
+        """
+    }
+
+    func test_pageCoupee_seSuitParSonCurseur_sansRelireToutLeCompte() async {
+        _ = await semeLeCache()
+        let avant = engine.lastSyncTimestamp
+        defer { engine.lastSyncTimestamp = avant }
+        engine.lastSyncTimestamp = WireDate.date(from: "2026-09-04T10:00:00.000Z")!
+        mockSync.suite = [
+            .delta(json: pageComplete(id: "c1", title: "Un", suite: "a1", checkpoint: "2026-09-04T10:00:00.000Z"), validateur: "\"v1\""),
+            .delta(json: pageComplete(id: "c2", title: "Deux", suite: nil, checkpoint: "2026-09-04T12:00:00.000Z"), validateur: "\"v2\"")
+        ]
+
+        _ = await engine.syncSinceLastCheckpoint()
+
+        XCTAssertEqual(mockSync.demandes.map(\.cursor), [nil, "a1"], "deux pages, deux demandes, aucun plein")
+        XCTAssertEqual(Set(mockSync.demandes.map(\.since)).count, 1)
+        XCTAssertEqual(mockAPI.requestCount, 0)
+        let cached = await CacheCoordinator.shared.conversations.load(for: "list").snapshot() ?? []
+        XCTAssertEqual(Set(cached.map(\.id)), ["c1", "c2"])
+        XCTAssertEqual(engine.lastSyncTimestamp, WireDate.date(from: "2026-09-04T12:00:00.000Z"))
+        XCTAssertNil(engine.listDeltaValidator)
+    }
+
+    func test_suitePerdue_escaladeVersLePlein_etGardeCeQuiAEteServi() async {
+        _ = await semeLeCache()
+        mockSync.suite = [
+            .delta(json: pageComplete(id: "c1", title: "Un", suite: "a1", checkpoint: "2026-09-04T10:00:00.000Z"), validateur: nil),
+            .muet
+        ]
+
+        _ = await engine.syncSinceLastCheckpoint()
+
+        XCTAssertTrue(mockSync.demandes.contains { $0.since.hasPrefix("1970-01-01") }, "la fenêtre n'est pas prouvée couverte")
+        let cached = await CacheCoordinator.shared.conversations.load(for: "list").snapshot() ?? []
+        XCTAssertEqual(cached.first { $0.id == "c1" }?.title, "Un")
     }
 
     // MARK: - L'escalade
