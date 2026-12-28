@@ -161,16 +161,30 @@ class TranslationRequestCenter(
         save()
     }
 
-    private suspend fun send(target: TranslationRequest.Target, language: String) {
+    private suspend fun send(target: TranslationRequest.Target, language: String): TranslationAskOutcome {
         val owner = account
         val outcome = service.ask(target, language)
-        if (account != owner) return
+        if (account != owner) return outcome
         when (outcome) {
             is TranslationAskOutcome.Served -> adopt(outcome.request)
             is TranslationAskOutcome.Refused -> settle(TranslationRequestLedger.keyOf(target, language), outcome.failure)
             TranslationAskOutcome.Throttled -> resendAfterThrottle()
             // Sans réponse du serveur, la demande reste « à envoyer » et repart au prochain retour.
             TranslationAskOutcome.NoAnswer -> Unit
+        }
+        return outcome
+    }
+
+    /**
+     * Ce qui attend part une par une. Le frein vaut pour tout le compte : au premier, le reste attend la même minute au
+     * lieu d'être refusé à son tour. Rien ne part au nom du compte suivant, ni ce qu'un autre retour a déjà fait partir.
+     */
+    private suspend fun sendUnsent() {
+        val owner = account
+        for (key in ledger.value.unsent.map { it.key }) {
+            if (account != owner) return
+            val entry = ledger.value.entries[key]?.takeIf { it.isToSend } ?: continue
+            if (send(entry.request.target, entry.request.targetLanguage) == TranslationAskOutcome.Throttled) return
         }
     }
 
@@ -251,7 +265,8 @@ class TranslationRequestCenter(
         lastSyncMillis = now
         val owner = account
         relaySilentDevices()
-        ledger.value.unsent.forEach { send(it.request.target, it.request.targetLanguage) }
+        sendUnsent()
+        if (account != owner) return
         if (ledger.value.isAwaitingServer) {
             val served = service.mine()
             if (account != owner) return
@@ -319,10 +334,10 @@ class TranslationRequestCenter(
 
     /** Déconnexion : rien de ce qui a été demandé ne reste, ni en mémoire ni sur l'appareil. */
     override suspend fun clear() {
-        throttled?.cancel()
-        throttled = null
         val owner = account
         account = null
+        throttled?.cancel()
+        throttled = null
         storage.withLock { owner?.let { store.save(keyOf(it), EMPTY, nowMillis()) } }
         lastSyncMillis = null
         mutableLedger.update { TranslationRequestLedger() }

@@ -1,6 +1,7 @@
 package me.meeshy.sdk.translation
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -61,9 +62,17 @@ class TranslationRequestCenterTest {
         val asked = mutableListOf<String>()
         var listed = 0
 
+        /** Ce que la minute en cours laisse encore passer. */
+        var allowance = Int.MAX_VALUE
+
+        /** Une réponse qui se fait attendre, tant qu'elle n'est pas complétée. */
+        var answering: CompletableDeferred<Unit>? = null
+
         override suspend fun ask(body: TranslationRequestBody): ApiResponse<TranslationRequest> {
             asked += body.targetLanguage
-            refusal?.let { (status, envelope) -> throw HttpException(Response.error<Any>(status, envelope.toResponseBody())) }
+            answering?.await()
+            (refusal ?: THROTTLED.takeIf { --allowance < 0 })
+                ?.let { (status, envelope) -> throw HttpException(Response.error<Any>(status, envelope.toResponseBody())) }
             return ApiResponse(success = true, data = served(body.target, State.PENDING, body.targetLanguage))
         }
 
@@ -87,17 +96,17 @@ class TranslationRequestCenterTest {
         }
     }
 
+    /** L'horloge du centre suit le temps virtuel : une attente qui se répète finit par faire échouer sa demande, jamais le test par tourner sans fin. */
     private fun TestScope.center(service: TranslationRequestsProviding = this@TranslationRequestCenterTest.service) = TranslationRequestCenter(
         service = service,
         store = store,
         currentAccount = { account },
-        nowMillis = { now },
+        nowMillis = { now + testScheduler.currentTime },
         announcer = { entry, _, open -> announced += entry.request.state to open },
         scope = TestScope(UnconfinedTestDispatcher(testScheduler)),
     )
 
     private fun TestScope.letPass(millis: Long) {
-        now += millis
         advanceTimeBy(millis)
         runCurrent()
     }
@@ -235,6 +244,72 @@ class TranslationRequestCenterTest {
 
         assertThat(gateway.asked).containsExactly("fr", "de", "it", "fr", "de", "it")
         assertThat(gateway.listed).isEqualTo(1)
+        assertThat(sut.ledger.value.unsent).isEmpty()
+    }
+
+    @Test
+    fun `a long suite leaves twenty a minute and stops at the first one held back`() = runTest {
+        val gateway = Gateway().apply { allowance = 20 }
+        val sut = center(TranslationRequestsService(gateway))
+        repeat(60) { sut.ask(Target(Kind.MESSAGE, "m$it"), "fr", place) }
+        assertThat(gateway.asked).hasSize(60)
+        assertThat(sut.ledger.value.unsent).hasSize(40)
+
+        gateway.allowance = 20
+        letPass(MINUTE)
+        assertThat(gateway.asked).hasSize(60 + 21)
+        assertThat(sut.ledger.value.unsent).hasSize(20)
+
+        gateway.allowance = 20
+        letPass(MINUTE)
+        assertThat(gateway.asked).hasSize(60 + 21 + 20)
+        assertThat(sut.ledger.value.unsent).isEmpty()
+
+        letPass(5 * MINUTE)
+        assertThat(gateway.asked).hasSize(60 + 21 + 20)
+        assertThat(announced).isEmpty()
+    }
+
+    @Test
+    fun `signing out while the suite leaves sends nothing of it under the next account`() = runTest {
+        val gateway = Gateway(refusal = THROTTLED)
+        val sut = center(TranslationRequestsService(gateway))
+        listOf("fr", "de", "it").forEach { sut.ask(target, it, place) }
+
+        val answering = CompletableDeferred<Unit>()
+        gateway.refusal = null
+        gateway.answering = answering
+        letPass(MINUTE)
+        assertThat(gateway.asked).containsExactly("fr", "de", "it", "fr").inOrder()
+
+        sut.clear()
+        account = "b"
+        sut.resume()
+        answering.complete(Unit)
+        letPass(MINUTE)
+
+        assertThat(gateway.asked).containsExactly("fr", "de", "it", "fr").inOrder()
+        assertThat(gateway.listed).isEqualTo(0)
+        assertThat(sut.ledger.value.entries).isEmpty()
+    }
+
+    @Test
+    fun `coming back while the suite leaves does not send again what has just left`() = runTest {
+        val gateway = Gateway(refusal = THROTTLED)
+        val sut = center(TranslationRequestsService(gateway))
+        listOf("fr", "de").forEach { sut.ask(target, it, place) }
+
+        val answering = CompletableDeferred<Unit>()
+        gateway.refusal = null
+        gateway.answering = answering
+        letPass(MINUTE)
+        gateway.answering = null
+        letPass(TranslationRequestCenter.SYNC_INTERVAL_MILLIS)
+        sut.resume()
+        answering.complete(Unit)
+        runCurrent()
+
+        assertThat(gateway.asked.count { it == "de" }).isEqualTo(2)
         assertThat(sut.ledger.value.unsent).isEmpty()
     }
 
