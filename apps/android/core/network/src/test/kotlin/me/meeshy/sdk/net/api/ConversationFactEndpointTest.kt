@@ -18,6 +18,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
 import retrofit2.Retrofit
+import java.io.File
 
 /**
  * #26658 — un seul fait d'une conversation sur le fil : l'adresse qui part et ce que la réponse porte vraiment. Les corps sont
@@ -62,6 +63,20 @@ class ConversationFactEndpointTest {
             .containsExactly("type", "encryptionMode", "isActive", "openCommunity", null).inOrder()
     }
 
+    /**
+     * Un nom que la passerelle ne connaît pas rend 400, et la relecture entière le cacherait : l'app marcherait, en payant deux
+     * lectures au lieu d'une. La liste fermée de la route tranche.
+     */
+    @Test
+    fun `chaque fait demande est un champ que la passerelle sert sous ce nom`() {
+        val route = File(RepositoryRoot.containing(DETAIL_ROUTE), DETAIL_ROUTE).readText()
+        val declared = route.substringAfter("export const CONVERSATION_DETAIL_SERVED_FIELDS = [", "").substringBefore("] as const", "")
+        val served = Regex("""'(\w+)'""").findAll(declared.replace(Regex("//.*"), "")).map { it.groupValues[1] }.toSet()
+
+        assertWithMessage("la liste fermée de $DETAIL_ROUTE").that(served.size).isAtLeast(20)
+        assertThat(served).containsAtLeastElementsIn(ConversationFact.entries.map { it.wireName })
+    }
+
     @Test
     fun `un mode servi nul est une reponse, un mode absent n'en est pas une`() = runTest {
         val clear = served(ConversationFact.ENCRYPTION_MODE, """{"id":"$ID","encryptionMode":null,$ALONGSIDE}""")
@@ -101,6 +116,7 @@ class ConversationFactEndpointTest {
 
     private companion object {
         const val ID = "65f0c0de0000000000000001"
+        const val DETAIL_ROUTE = "services/gateway/src/routes/conversations/core-detail.ts"
         const val ALONGSIDE = """"isAnnouncementChannel":false,"slowModeSeconds":0"""
         val JSON = "application/json".toMediaType()
     }
