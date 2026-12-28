@@ -71,7 +71,8 @@ extension AttachmentSendRunner {
             attachments: OutgoingAttachments(ids: pointers.flatMap(\.blobIds), previews: nil, sealed: pointers),
             protection: batch.protection,
             originalLanguage: batch.language,
-            reusedClientMessageId: MessageID(send.tempId)
+            reusedClientMessageId: MessageID(send.tempId),
+            origin: batch.textOrigin
         ))
         return result.isAccepted ? .sent : .refusedBySend
     }

@@ -4,7 +4,7 @@
 import { describe, it, expect } from '@jest/globals';
 import { resolveMessageOrigin } from '../messageOrigin';
 
-const typedSend = { declared: 'typed', forwarded: false, messageSource: 'user', hasText: true } as const;
+const typedSend = { declared: 'typed', forwarded: false, messageSource: 'user', hasText: true, endToEnd: false } as const;
 
 describe('resolveMessageOrigin (#21177)', () => {
   it('retient typed et pasted déclarés', () => {
@@ -32,6 +32,12 @@ describe('resolveMessageOrigin (#21177)', () => {
     expect(resolveMessageOrigin({ ...typedSend, messageSource: 'system', forwarded: true })).toBeNull();
     expect(resolveMessageOrigin({ ...typedSend, hasText: false })).toBeNull();
     expect(resolveMessageOrigin({ ...typedSend, hasText: false, forwarded: true })).toBeNull();
+  });
+
+  it('retient suggested hors E2EE, et ne l’écrit jamais en clair sur un message chiffré de bout en bout (D8, #22890)', () => {
+    expect(resolveMessageOrigin({ ...typedSend, declared: 'suggested' })).toBe('suggested');
+    expect(resolveMessageOrigin({ ...typedSend, declared: 'suggested', endToEnd: true })).toBeNull();
+    expect(resolveMessageOrigin({ ...typedSend, declared: 'typed', endToEnd: true })).toBe('typed');
   });
 
   it('traite une source absente comme user', () => {

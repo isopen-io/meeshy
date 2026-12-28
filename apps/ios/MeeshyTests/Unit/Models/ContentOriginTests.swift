@@ -1,5 +1,6 @@
 import XCTest
 import GRDB
+import MeeshyE2EE
 @testable import MeeshySDK
 @testable import Meeshy
 
@@ -277,5 +278,145 @@ final class ContentOriginTests: XCTestCase {
 
     func test_talkieCopy_isACapturedTalkie() {
         XCTAssertEqual(UploadProvenance.talkieCopy, UploadProvenance(origin: .captured, audioKind: .talkie))
+    }
+
+    // MARK: - D8 (#22890) — un texte né d'une réponse suggérée locale
+
+    func test_suggested_isADeclarableLiveOrigin_thatMarksNothing() throws {
+        let served = try decode(Self.payload(origin: "suggested")).toMessage(currentUserId: Self.reader)
+
+        XCTAssertEqual(ContentOrigin(wire: "suggested"), .suggested)
+        XCTAssertEqual(ContentOrigin.suggested.declarable, .suggested)
+        XCTAssertFalse(ContentOrigin.suggested.isExternal)
+        XCTAssertEqual(served.origin, .suggested)
+        XCTAssertFalse(BubbleContent(message: served, translations: [], preferredTranslation: nil, currentUserId: Self.reader).isExternal,
+                       "D14 : aucune marque visible sur un texte né d'une suggestion")
+    }
+
+    func test_anAttachment_neverDeclaresSuggested() {
+        let prete = MessageAttachment(id: "p", mimeType: "image/jpeg")
+
+        XCTAssertNil(ContentOrigin.suggested.declarableForAttachment, "une suggestion n'est que du texte")
+        XCTAssertNil(ContentOrigin.forwarded.declarableForAttachment)
+        XCTAssertEqual(ContentOrigin.imported.declarableForAttachment, .imported)
+        XCTAssertNil(UploadProvenance(origin: .suggested).origin)
+        XCTAssertNil(PreparationTracking.promoted(prete, capturedInApp: false, origin: .suggested).origin)
+    }
+
+    func test_inClear_suggestedNeverTravelsBesideACiphertext_everyOtherOriginIsUnchanged() {
+        XCTAssertNil(ContentOrigin.suggested.inClear(endToEnd: true))
+        XCTAssertEqual(ContentOrigin.suggested.inClear(endToEnd: false), .suggested)
+        for origin in ContentOrigin.allCases where origin != .suggested {
+            XCTAssertEqual(origin.inClear(endToEnd: true), origin, "\(origin)")
+            XCTAssertEqual(origin.inClear(endToEnd: false), origin, "\(origin)")
+        }
+    }
+
+    func test_plainSendPaths_declareSuggested() {
+        let suggested = outgoing(content: "Avec plaisir", origin: .suggested)
+
+        XCTAssertEqual(suggested.wireRequest(content: "Avec plaisir", isEncrypted: false, encryptionMode: nil,
+                                             context: context(), wireEffectFlags: nil).origin, "suggested")
+        XCTAssertEqual(suggested.retryQueueItem(context: context()).origin, "suggested")
+        XCTAssertEqual(suggested.offlineQueueItem(clientMessageId: MessageID("cid_1"), intent: .none).origin, "suggested")
+    }
+
+    private func libsignalRequest(_ message: OutgoingMessage) -> SendMessageRequest {
+        message.libsignalWireRequest(
+            context: context(), wireEffectFlags: nil, senderDeviceId: 1,
+            envelopes: [E2EEOutgoingEnvelope(userId: "b", deviceId: 1, registrationId: 5, type: 2, body: "eA==")],
+            unapprovedOwnDevices: []
+        )
+    }
+
+    func test_libsignalWireRequest_neverWritesSuggestedInClear_andKeepsTypedAndPasted() throws {
+        let request = libsignalRequest(outgoing(content: "Avec plaisir", origin: .suggested))
+        let wire = String(decoding: try JSONEncoder().encode(request), as: UTF8.self)
+
+        XCTAssertNil(request.origin)
+        XCTAssertFalse(wire.contains("suggested"), "la provenance d'une suggestion ne voyage que dans le chiffré")
+        XCTAssertEqual(libsignalRequest(outgoing(content: "Salut", origin: .typed)).origin, "typed")
+        XCTAssertEqual(libsignalRequest(outgoing(content: "Salut", origin: .pasted)).origin, "pasted")
+    }
+
+    private static let sealedConversation = "6ab16c0b67c87be0efa9a51f"
+
+    private func sealer(_ endToEnd: MockEndToEndMessaging = MockEndToEndMessaging()) -> EndToEndSendSealer {
+        EndToEndSendSealer(
+            conversationId: Self.sealedConversation, encryptionModes: [E2EEWire.mode], isDirect: true,
+            peerUserId: Self.reader, senderUserId: Self.senderId, endToEnd: endToEnd
+        )
+    }
+
+    func test_sealedContent_carriesTheDeclaredOrigin_andNoneWithoutText() throws {
+        let suggested = sealer().content(of: outgoing(content: "Avec plaisir", origin: .suggested), context: context())
+        let pasted = sealer().content(of: outgoing(content: "Salut", origin: .pasted), context: context())
+        let empty = sealer().content(of: outgoing(content: "  ", origin: .suggested), context: context())
+
+        XCTAssertEqual(suggested.origin, .suggested)
+        XCTAssertTrue(String(decoding: try suggested.encoded(), as: UTF8.self).contains(#""origin":"suggested""#))
+        XCTAssertEqual(pasted.origin, .pasted)
+        XCTAssertNil(empty.origin, "sans texte, aucune provenance de texte")
+    }
+
+    func test_replayFromTheVault_keepsTheSealedOrigin_andStillNeverWritesItInClear() async throws {
+        let sut = sealer()
+        let kept = await sut.keep(outgoing(content: "Avec plaisir", origin: .suggested), context: context())
+        XCTAssertTrue(kept)
+        let failed = Message(id: "cid_1", clientMessageId: "cid_1", conversationId: Self.sealedConversation, senderId: Self.senderId,
+                             content: "", originalLanguage: "fr", isEncrypted: true, encryptionMode: E2EEWire.mode,
+                             deliveryStatus: .failed, isMe: true)
+
+        let replay = await sut.replay(of: failed)
+
+        XCTAssertEqual(replay.origin, .suggested)
+        XCTAssertEqual(sut.content(of: replay, context: context()).origin, .suggested)
+        XCTAssertNil(libsignalRequest(replay).origin)
+    }
+
+    func test_composerText_suggestedSurvivesOnlyTheUnmodifiedSuggestion() {
+        XCTAssertEqual(ComposerTextOriginLaw.afterEdit(.suggested, text: "Avec plaisir", suggestion: "Avec plaisir"), .suggested)
+        XCTAssertEqual(ComposerTextOriginLaw.afterEdit(.suggested, text: "Avec plaisir \n", suggestion: "Avec plaisir"), .suggested,
+                       "un blanc de fin ne change pas le texte qui part")
+        XCTAssertEqual(ComposerTextOriginLaw.afterEdit(.suggested, text: "Avec plaisir !", suggestion: "Avec plaisir"), .typed)
+        XCTAssertEqual(ComposerTextOriginLaw.afterEdit(.suggested, text: "", suggestion: "Avec plaisir"), .typed)
+        XCTAssertEqual(ComposerTextOriginLaw.afterEdit(.suggested, text: "Avec plaisir", suggestion: nil), .typed)
+        XCTAssertEqual(ComposerTextOriginLaw.afterEdit(.pasted, text: "Avec plaisir !", suggestion: "Avec plaisir"), .pasted)
+        XCTAssertNil(ComposerTextOriginLaw.afterEdit(nil, text: "brouillon repris", suggestion: nil))
+    }
+
+    func test_composerTextModel_insertedSuggestion_isSuggested_untilItIsEdited() {
+        let model = ConversationComposerTextModel()
+
+        model.text = "Avec plaisir"
+        model.noteSuggestion("Avec plaisir")
+        XCTAssertEqual(model.origin, .suggested)
+
+        model.text = "Avec plaisir "
+        XCTAssertEqual(model.origin, .suggested)
+
+        model.text = "Avec plaisir, à demain"
+        XCTAssertEqual(model.origin, .typed)
+
+        model.text = "Avec plaisir"
+        XCTAssertEqual(model.origin, .typed, "une suggestion retouchée est écrite par l'auteur, même revenue à l'identique")
+    }
+
+    func test_composerTextModel_aSecondSuggestion_replacesTheFirst_andThePasteOrTheEmptyingWins() {
+        let model = ConversationComposerTextModel()
+
+        model.text = "Oui"
+        model.noteSuggestion("Oui")
+        model.text = "Non merci"
+        model.noteSuggestion("Non merci")
+        XCTAssertEqual(model.origin, .suggested)
+
+        model.notePaste()
+        XCTAssertEqual(model.origin, .pasted)
+
+        model.text = ""
+        XCTAssertEqual(model.origin, .typed)
+        model.text = "Non merci"
+        XCTAssertEqual(model.origin, .typed, "l'envoi vide le champ : la suggestion d'avant ne se rappelle pas")
     }
 }

@@ -1,6 +1,7 @@
 package me.meeshy.core.e2ee.content
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.ContentOrigin
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -80,5 +81,54 @@ class E2eeContentTest {
         assertThat(content().isAuthoredBy("anyone", 9)).isTrue()
         assertThat(content().authoredBy("alice", 1).isAuthoredBy("alice", 2)).isFalse()
         assertThat(content().copy(authorUserId = "alice").isAuthoredBy("alice", 1)).isFalse()
+    }
+
+    // --- l'origine scellée (D8, #22890) ---------------------------------------------------------
+
+    private fun suggested(): E2eeContent = E2eeContent.compose(
+        text = "Avec plaisir", language = "fr", replyTo = "m0", conversationId = "c1", clientMessageId = "cid_1",
+        sentAtMillis = 1_790_000_000_000L, origin = ContentOrigin.SUGGESTED,
+    )
+
+    @Test
+    fun aSuggestedReply_sealsItsOriginInsideTheContent_atItsSortedPlace() {
+        assertThat(suggested().encoded().toString(Charsets.UTF_8)).isEqualTo(
+            """{"clientMessageId":"cid_1","conversationId":"c1","language":"fr","origin":"suggested","replyTo":"m0",""" +
+                """"sentAt":1790000000000,"text":"Avec plaisir","v":1}""",
+        )
+        assertThat(E2eeContent.decoded(suggested().encoded())).isEqualTo(suggested())
+    }
+
+    @Test
+    fun aContentWithoutOrigin_writesNoOriginKey() {
+        assertThat(content().origin).isNull()
+        assertThat(content().encoded().toString(Charsets.UTF_8)).doesNotContain("origin")
+    }
+
+    @Test
+    fun composeNeverSealsAnOriginTheAuthorCannotDeclare() {
+        val forwarded = E2eeContent.compose("x", null, null, "c1", null, 1L, origin = ContentOrigin.FORWARDED)
+        assertThat(forwarded.origin).isNull()
+        assertThat(E2eeContent.compose("x", null, null, "c1", null, 1L, origin = ContentOrigin.PASTED).origin).isEqualTo("pasted")
+    }
+
+    @Test
+    fun anOriginOutsideTheSealedContract_isRefusedAtEncoding() {
+        listOf("forwarded", "dictated", "Suggested").forEach { origin ->
+            assertThrows(origin, IllegalArgumentException::class.java) { content().copy(origin = origin).encoded() }
+        }
+    }
+
+    @Test
+    fun aSealedOrigin_isReadTolerantly_andNeverMakesTheContentUnreadable() {
+        fun read(origin: String) = E2eeContent.decoded("""{"v":1,"text":"x","sentAt":1,"conversationId":"c1","origin":$origin}""".toByteArray())
+
+        assertThat(read("\"pasted\"").origin).isEqualTo("pasted")
+        assertThat(read("\"suggested\"").origin).isEqualTo("suggested")
+        listOf("\"forwarded\"", "\"dictated\"", "\"Suggested\"", "12", "true", "[\"suggested\"]", "{\"kind\":\"suggested\"}").forEach { origin ->
+            val decoded = read(origin)
+            assertThat(decoded.origin).isNull()
+            assertThat(decoded.text).isEqualTo("x")
+        }
     }
 }

@@ -16,6 +16,10 @@ enum class OriginFamily { LIVE, EXTERNAL }
  * Comment un contenu est né (#21177) — miroir de `packages/shared/types/content-origin.ts`. [FORWARDED] n'est jamais
  * déclaré par un client : seule la passerelle l'écrit, pour un transfert qu'elle a admis. Une valeur inconnue du fil
  * vaut absente, et l'absence ne montre aucun marqueur.
+ *
+ * [SUGGESTED] (D8, #22890) : un texte né d'une réponse suggérée locale porte cette provenance lisible par machine (AI Act,
+ * art. 50(2)). L'auteur l'a écrite dans l'app : elle est du direct, sans marqueur (D14, #22896). En conversation chiffrée
+ * de bout en bout, elle voyage DANS le contenu scellé, jamais en clair à côté ([inClear]).
  */
 enum class ContentOrigin(val wire: String) {
     CAPTURED("captured"),
@@ -23,17 +27,34 @@ enum class ContentOrigin(val wire: String) {
     PASTED("pasted"),
     IMPORTED("imported"),
     FORWARDED("forwarded"),
+    SUGGESTED("suggested"),
     ;
 
-    val family: OriginFamily get() = if (this == CAPTURED || this == TYPED) OriginFamily.LIVE else OriginFamily.EXTERNAL
+    val family: OriginFamily
+        get() = when (this) {
+            CAPTURED, TYPED, SUGGESTED -> OriginFamily.LIVE
+            PASTED, IMPORTED, FORWARDED -> OriginFamily.EXTERNAL
+        }
 
     val isExternal: Boolean get() = family == OriginFamily.EXTERNAL
 
     /** Ce qu'un client a le droit d'écrire sur le fil : tout sauf [FORWARDED]. */
     val declaredWire: String? get() = wire.takeUnless { this == FORWARDED }
 
+    /** Ce qu'une PIÈCE a le droit de déclarer (`parseDeclaredAttachmentOrigin`) : une pièce ne naît jamais d'une suggestion. */
+    val declaredAttachmentWire: String? get() = declaredWire.takeUnless { this == SUGGESTED }
+
     companion object {
         fun fromWire(raw: String?): ContentOrigin? = entries.firstOrNull { it.wire == raw }
+
+        /** Une origine qu'un auteur peut déclarer (`parseDeclaredOrigin`) ; [FORWARDED] et l'inconnu valent absents. */
+        fun fromDeclaredWire(raw: String?): ContentOrigin? = fromWire(raw)?.takeIf { it.declaredWire != null }
+
+        /**
+         * L'origine qu'un message peut porter EN CLAIR (`originInClear`) : en conversation chiffrée de bout en bout,
+         * [SUGGESTED] voyage dans le contenu scellé ou ne part pas (D8, #22890).
+         */
+        fun inClear(origin: ContentOrigin?, endToEnd: Boolean): ContentOrigin? = origin?.takeUnless { endToEnd && it == SUGGESTED }
     }
 }
 

@@ -32,11 +32,11 @@ class ContentOriginTest {
     }
 
     @Test
-    fun `les cinq origines se lisent depuis le fil et une valeur inconnue vaut absente`() {
-        assertThat(listOf("captured", "typed", "pasted", "imported", "forwarded").map(ContentOrigin::fromWire))
+    fun `les six origines se lisent depuis le fil et une valeur inconnue vaut absente`() {
+        assertThat(listOf("captured", "typed", "pasted", "imported", "forwarded", "suggested").map(ContentOrigin::fromWire))
             .containsExactly(
                 ContentOrigin.CAPTURED, ContentOrigin.TYPED, ContentOrigin.PASTED,
-                ContentOrigin.IMPORTED, ContentOrigin.FORWARDED,
+                ContentOrigin.IMPORTED, ContentOrigin.FORWARDED, ContentOrigin.SUGGESTED,
             ).inOrder()
         assertThat(ContentOrigin.fromWire("scanned")).isNull()
         assertThat(ContentOrigin.fromWire("Captured")).isNull()
@@ -44,20 +44,73 @@ class ContentOriginTest {
     }
 
     @Test
-    fun `capture et frappe sont le direct, collage import et transfert sont externes`() {
+    fun `capture, frappe et suggestion sont le direct, collage import et transfert sont externes`() {
         assertThat(ContentOrigin.entries.associateWith { it.family }).containsExactly(
             ContentOrigin.CAPTURED, OriginFamily.LIVE,
             ContentOrigin.TYPED, OriginFamily.LIVE,
             ContentOrigin.PASTED, OriginFamily.EXTERNAL,
             ContentOrigin.IMPORTED, OriginFamily.EXTERNAL,
             ContentOrigin.FORWARDED, OriginFamily.EXTERNAL,
+            ContentOrigin.SUGGESTED, OriginFamily.LIVE,
         )
     }
 
     @Test
-    fun `un client ne declare jamais forwarded`() {
+    fun `un client ne declare jamais forwarded, il declare suggested`() {
         assertThat(ContentOrigin.FORWARDED.declaredWire).isNull()
         assertThat(ContentOrigin.PASTED.declaredWire).isEqualTo("pasted")
+        assertThat(ContentOrigin.SUGGESTED.declaredWire).isEqualTo("suggested")
+    }
+
+    @Test
+    fun `une origine declarable se lit comme parseDeclaredOrigin, forwarded et l'inconnu tombent`() {
+        assertThat(listOf("captured", "typed", "pasted", "imported", "suggested").map(ContentOrigin::fromDeclaredWire))
+            .containsExactly(
+                ContentOrigin.CAPTURED, ContentOrigin.TYPED, ContentOrigin.PASTED, ContentOrigin.IMPORTED, ContentOrigin.SUGGESTED,
+            ).inOrder()
+        assertThat(ContentOrigin.fromDeclaredWire("forwarded")).isNull()
+        assertThat(ContentOrigin.fromDeclaredWire("dictated")).isNull()
+        assertThat(ContentOrigin.fromDeclaredWire("Suggested")).isNull()
+        assertThat(ContentOrigin.fromDeclaredWire(null)).isNull()
+    }
+
+    @Test
+    fun `une piece ne declare jamais suggested, ni forwarded`() {
+        assertThat(ContentOrigin.SUGGESTED.declaredAttachmentWire).isNull()
+        assertThat(ContentOrigin.FORWARDED.declaredAttachmentWire).isNull()
+        assertThat(ContentOrigin.entries.mapNotNull { it.declaredAttachmentWire })
+            .containsExactly("captured", "typed", "pasted", "imported")
+        assertThat(UploadProvenance(ContentOrigin.SUGGESTED).multipartMetadata()).isNull()
+        val header = TusUploadMetadata.headerValue(
+            fileName = "a.jpg",
+            mimeType = "image/jpeg",
+            context = TusUploadContext.ATTACHMENT,
+            provenance = UploadProvenance(ContentOrigin.SUGGESTED),
+        )
+        assertThat(header.split(",").map { it.substringBefore(" ") }).doesNotContain("origin")
+    }
+
+    @Test
+    fun `suggested ne part jamais en clair a cote d'un contenu chiffre de bout en bout, comme originInClear`() {
+        assertThat(ContentOrigin.inClear(ContentOrigin.SUGGESTED, endToEnd = true)).isNull()
+        assertThat(ContentOrigin.inClear(ContentOrigin.SUGGESTED, endToEnd = false)).isEqualTo(ContentOrigin.SUGGESTED)
+        assertThat(ContentOrigin.entries.filter { ContentOrigin.inClear(it, endToEnd = true) == it })
+            .containsExactlyElementsIn(ContentOrigin.entries - ContentOrigin.SUGGESTED)
+        assertThat(ContentOrigin.inClear(null, endToEnd = true)).isNull()
+    }
+
+    @Test
+    fun `un texte suggere declare suggested sur le REST et la socket, jamais sur un envoi chiffre de bout en bout`() {
+        val context = SendAttemptContext.begin(nowMillis = 0L, effects = MessageEffects(), language = "fr", reusing = "cid_22222222-2222-4222-8222-222222222222")
+        val suggested = OutgoingMessage(conversationId = "c1", content = "Avec plaisir", origin = ContentOrigin.SUGGESTED)
+
+        val clear = suggested.wireRequest(context)
+        assertThat(clear.origin).isEqualTo("suggested")
+        assertThat(SocketSendPayloads.from("c1", clear)!!.body["origin"]?.jsonPrimitive?.content).isEqualTo("suggested")
+
+        assertThat(suggested.wireRequest(context, encryptionMode = "e2ee").origin).isNull()
+        val pasted = OutgoingMessage(conversationId = "c1", content = "lien", origin = ContentOrigin.PASTED)
+        assertThat(pasted.wireRequest(context, encryptionMode = "e2ee").origin).isEqualTo("pasted")
     }
 
     @Test
@@ -76,6 +129,7 @@ class ContentOriginTest {
         assertThat(ContentOriginMarker.isExternal("pasted", emptyList())).isTrue()
         assertThat(ContentOriginMarker.isExternal(null, listOf("imported"))).isTrue()
         assertThat(ContentOriginMarker.isExternal("typed", listOf("captured", "forwarded"))).isTrue()
+        assertThat(ContentOriginMarker.isExternal("suggested", emptyList())).isFalse()
     }
 
     @Test

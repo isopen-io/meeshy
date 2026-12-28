@@ -1,7 +1,10 @@
 import Foundation
 
+/// Miroir de `packages/shared/types/content-origin.ts`. `suggested` (D8, #22890) : un texte né d'une réponse
+/// suggérée locale, sans marqueur (D14, #22896) ; en conversation chiffrée de bout en bout, il voyage DANS le
+/// contenu scellé (`E2EEContent.origin`), jamais en clair à côté (`inClear(endToEnd:)`).
 public enum ContentOrigin: String, Codable, Sendable, CaseIterable {
-    case captured, typed, pasted, imported, forwarded
+    case captured, typed, pasted, imported, forwarded, suggested
 
     public init?(wire raw: String?) {
         guard let raw, let origin = ContentOrigin(rawValue: raw) else { return nil }
@@ -11,11 +14,19 @@ public enum ContentOrigin: String, Codable, Sendable, CaseIterable {
     public var isExternal: Bool {
         switch self {
         case .pasted, .imported, .forwarded: return true
-        case .captured, .typed: return false
+        case .captured, .typed, .suggested: return false
         }
     }
 
+    /// Ce que l'auteur peut déclarer : tout, sauf `forwarded`, que seule la passerelle écrit.
     public var declarable: ContentOrigin? { self == .forwarded ? nil : self }
+
+    /// Ce qu'une PIÈCE JOINTE peut déclarer (`parseDeclaredAttachmentOrigin`) : une suggestion n'est que du texte.
+    public var declarableForAttachment: ContentOrigin? { self == .suggested ? nil : declarable }
+
+    /// L'origine qu'un message porte EN CLAIR (`originInClear`) : `suggested` ne part jamais à côté d'un chiffré
+    /// de bout en bout.
+    public func inClear(endToEnd: Bool) -> ContentOrigin? { endToEnd && self == .suggested ? nil : self }
 
     public static func marksExternal(message: ContentOrigin?, attachments: [ContentOrigin?]) -> Bool {
         ([message] + attachments).contains { $0?.isExternal == true }
@@ -46,7 +57,7 @@ public struct UploadProvenance: Sendable, Hashable {
     public let voicemailCallId: String?
 
     public init(origin: ContentOrigin? = nil, audioKind: AudioKind? = nil, voicemailCallId: String? = nil) {
-        self.origin = origin?.declarable
+        self.origin = origin?.declarableForAttachment
         self.audioKind = audioKind
         self.voicemailCallId = audioKind == .voicemail ? voicemailCallId : nil
     }

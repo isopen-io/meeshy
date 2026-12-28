@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.send
 
 import me.meeshy.sdk.model.ContentOrigin
+import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.SendMessageRequest
 import me.meeshy.sdk.model.SharedPlace
@@ -46,7 +47,8 @@ data class OutgoingMessage(
 
     /**
      * Le corps REST. La requête n'envoie que la durée éphémère et le bit d'effet, JAMAIS une échéance locale (#7451).
-     * [encryptionMode] non nul ⇒ `isEncrypted = true`.
+     * [encryptionMode] non nul ⇒ `isEncrypted = true` ; bout en bout, l'origine ne part en clair que si elle le peut
+     * ([ContentOrigin.inClear]).
      */
     fun wireRequest(context: SendAttemptContext, content: String = text, encryptionMode: String? = null): SendMessageRequest {
         val effects = context.wireEffects
@@ -72,7 +74,7 @@ data class OutgoingMessage(
             copyAttachmentsFromMessageId = copyAttachmentsFromMessageId,
             isEncrypted = if (encryptionMode != null) true else null,
             encryptionMode = encryptionMode,
-            origin = origin?.declaredWire,
+            origin = ContentOrigin.inClear(origin, endToEnd = EndToEndRegime.isEndToEnd(encryptionMode))?.declaredWire,
         )
     }
 

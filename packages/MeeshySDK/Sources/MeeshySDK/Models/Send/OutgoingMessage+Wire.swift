@@ -48,6 +48,8 @@ extension OutgoingMessage {
     /// La story citée y reste aussi, À CÔTÉ de sa forme scellée
     /// (`E2EEContent.storyReplyTo`, #26120) : les lecteurs déjà livrés ne
     /// connaissent que ce champ. Elle le quittera quand tous liront l'autre.
+    /// L'origine déclarée y suit la loi du clair (D8, #22890) : `suggested` ne
+    /// voyage que scellée (`E2EEContent.origin`), jamais ici.
     public func libsignalWireRequest(
         context: SendAttemptContext,
         wireEffectFlags: UInt32?,
@@ -71,7 +73,7 @@ extension OutgoingMessage {
         request.maxViewOnceCount = context.intent.maxViewOnceCount
         request.isBlurred = context.intent.wireIsBlurred
         request.effectFlags = wireEffectFlags
-        request.origin = declaredOrigin?.rawValue
+        request.origin = declaredOrigin?.inClear(endToEnd: true)?.rawValue
         request.bringLink = bringLink
         return request
     }

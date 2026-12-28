@@ -24,6 +24,12 @@ import MeeshySDK
 /// La cible d'une réponse à une story ou à une humeur (#26120) voyage DEDANS : `storyReplyTo`. Lue tolérante : un
 /// client antérieur l'ignore, et une valeur d'un autre type tombe sans emporter le `text`.
 ///
+/// L'origine du texte (D8, #22890) voyage DEDANS : `origin`. C'est le seul endroit où une conversation chiffrée de
+/// bout en bout porte `suggested` (`ContentOrigin.inClear(endToEnd:)`). Lue tolérante : seule une origine que
+/// l'auteur peut déclarer se garde ; `forwarded`, une valeur inconnue ou d'un autre type tombe, le `text` reste.
+/// L'envoi refuse d'en écrire une autre (`originOutsideContract`). Vecteurs `content.vectors.json`
+/// (`suggested-reply`, `origin-unknown`, `origin-of-another-type`).
+///
 /// Les pièces jointes (#10789) et le lieu fixe (#12526) aussi : `attachments`, `location`. Le contenu reste en
 /// VERSION 1, parce qu'un appareil déjà publié acquitte puis perd une version qu'il ne lit pas (#13048). Le `text`
 /// ÉCRIT est alors un repli qui dit à un lecteur antérieur ce qu'il ne montre pas (`fallbackText`), et le texte de
@@ -61,6 +67,8 @@ public struct E2EEContent: Codable, Equatable, Sendable {
     public let liveLocation: E2EELiveLocationCard?
     /// La story ou l'humeur à laquelle ce message répond (vecteur `story-reply`).
     public let storyReplyTo: String?
+    /// L'origine du texte, déclarée par l'auteur (vecteur `suggested-reply`).
+    public let origin: ContentOrigin?
     /// Les pièces jointes chiffrées sur l'appareil (#10789) : leur pointeur,
     /// clé et condensat compris. Absent d'un contenu sans pièce.
     public let attachments: [E2EEAttachmentPointer]?
@@ -80,6 +88,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         stickerRevision: String? = nil,
         liveLocation: E2EELiveLocationCard? = nil,
         storyReplyTo: String? = nil,
+        origin: ContentOrigin? = nil,
         attachments: [E2EEAttachmentPointer]? = nil,
         location: E2EESealedPlace? = nil,
         fallbackText: String? = nil
@@ -101,6 +110,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         self.stickerRevision = sealed.revision
         self.liveLocation = liveLocation
         self.storyReplyTo = storyReplyTo
+        self.origin = origin
     }
 
     private init(copying content: E2EEContent, authorUserId: String, authorDeviceId: UInt32) {
@@ -117,6 +127,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         self.stickerRevision = content.stickerRevision
         self.liveLocation = content.liveLocation
         self.storyReplyTo = content.storyReplyTo
+        self.origin = content.origin
         self.attachments = content.attachments
         self.location = content.location
         self.fallbackText = content.fallbackText
@@ -142,9 +153,12 @@ public struct E2EEContent: Codable, Equatable, Sendable {
 
     /// JSON canonique : clés triées, aucun champ absent écrit. C'est le chemin de l'ENVOI : un sticker scellé ou une
     /// carte de position en direct y exigent leur `text` de repli, sans quoi un lecteur antérieur, qui les ignore,
-    /// n'afficherait qu'une bulle vide (#9223), et des pièces ou un lieu leur `fallbackText`. Une carte ou un lieu qu'un
-    /// lecteur ferait tomber n'est jamais écrit.
+    /// n'afficherait qu'une bulle vide (#9223), et des pièces ou un lieu leur `fallbackText`. Une carte, un lieu ou une
+    /// origine qu'un lecteur ferait tomber n'est jamais écrit.
     public func encoded() throws -> Data {
+        if let origin, origin.declarable == nil {
+            throw E2EEContentError.originOutsideContract
+        }
         let blank = (text ?? "").trimmingCharacters(in: Self.fallbackBlank).isEmpty
         if sticker != nil, blank {
             throw E2EEContentError.stickerWithoutFallbackText
@@ -216,9 +230,14 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         return kept.sticker == sticker && kept.revision == revision
     }
 
+    /// L'origine telle qu'un lecteur du contrat la garde (`parseDeclaredOrigin`) : déclarable par l'auteur, ou rien.
+    static func declaredOrigin(_ raw: String?) -> ContentOrigin? {
+        ContentOrigin(wire: raw)?.declarable
+    }
+
     private enum CodingKeys: String, CodingKey {
         case v, text, language, replyTo, conversationId, clientMessageId, sentAt, authorUserId, authorDeviceId
-        case sticker, stickerRevision, liveLocation, storyReplyTo, attachments, location, caption
+        case sticker, stickerRevision, liveLocation, storyReplyTo, origin, attachments, location, caption
     }
 
     public init(from decoder: any Decoder) throws {
@@ -242,6 +261,8 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         let card = try? fields.decodeIfPresent(E2EELiveLocationCard.self, forKey: .liveLocation)
         self.liveLocation = card.flatMap { $0.fits(sentAt: sentAt) ? $0 : nil }
         self.storyReplyTo = try? fields.decodeIfPresent(String.self, forKey: .storyReplyTo)
+        let declared = try? fields.decodeIfPresent(String.self, forKey: .origin)
+        self.origin = Self.declaredOrigin(declared)
         let pointers = (try? fields.decodeIfPresent([E2EEAttachmentPointer].self, forKey: .attachments)) ?? []
         let place = try? fields.decodeIfPresent(E2EESealedPlace.self, forKey: .location)
         let sealedPlace = place.flatMap { $0.fits ? $0 : nil }
@@ -272,6 +293,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         try fields.encodeIfPresent(stickerRevision, forKey: .stickerRevision)
         try fields.encodeIfPresent(liveLocation, forKey: .liveLocation)
         try fields.encodeIfPresent(storyReplyTo, forKey: .storyReplyTo)
+        try fields.encodeIfPresent(origin?.declarable?.rawValue, forKey: .origin)
         try fields.encodeIfPresent(attachments, forKey: .attachments)
         try fields.encodeIfPresent(location, forKey: .location)
     }
@@ -296,6 +318,8 @@ public enum E2EEContentError: Error, Equatable {
     case piecesWithoutFallbackText
     /// Un lieu qu'un lecteur ferait tomber (coordonnées hors bornes, texte trop long) : jamais écrit.
     case placeOutsideContract
+    /// Une origine que l'auteur ne peut pas déclarer (`forwarded`) : jamais écrite, seule la passerelle la pose.
+    case originOutsideContract
 }
 
 extension E2EEContentError {

@@ -36,6 +36,8 @@ final class ConversationComposerTextModel: ObservableObject {
     nonisolated deinit {}
     @Published var text: String = ""
     private(set) var origin: ContentOrigin? = .typed
+    /// La réponse suggérée insérée telle quelle, tant que le texte est encore elle (D8, #22890).
+    private var insertedSuggestion: String?
 
     /// Installé par la vue (onAppear) : reçoit le texte à persister —
     /// branché sur `persistDraft` côté ConversationView.
@@ -48,7 +50,8 @@ final class ConversationComposerTextModel: ObservableObject {
             .dropFirst()
             .sink { [weak self] newValue in
                 guard let self else { return }
-                self.origin = ComposerTextOriginLaw.afterEdit(self.origin, text: newValue)
+                self.origin = ComposerTextOriginLaw.afterEdit(self.origin, text: newValue, suggestion: self.insertedSuggestion)
+                if self.origin != .suggested { self.insertedSuggestion = nil }
                 if newValue.isEmpty || newValue.last?.isWhitespace == true {
                     self.persistNow(newValue)
                 } else {
@@ -80,11 +83,20 @@ final class ConversationComposerTextModel: ObservableObject {
 
     func notePaste() {
         origin = .pasted
+        insertedSuggestion = nil
+    }
+
+    /// Une réponse suggérée vient d'être insérée dans le champ : le message la déclare `suggested` s'il part sans
+    /// retouche (AI Act, art. 50(2)), sans aucune marque visible (D14).
+    func noteSuggestion(_ inserted: String) {
+        insertedSuggestion = inserted
+        origin = .suggested
     }
 
     func restore(_ draft: String) {
         text = draft
         origin = draft.isEmpty ? .typed : nil
+        insertedSuggestion = nil
     }
 }
 

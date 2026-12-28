@@ -36,6 +36,18 @@ final class ConversationSuggestedRepliesMountingSourceGuardTests: XCTestCase {
         XCTAssertFalse(insertion.lowercased().contains("send"), "Toucher une suggestion n'envoie jamais rien.")
     }
 
+    /// D8 (#22890) — la réponse insérée déclare sa provenance APRÈS que le champ l'a reçue : la frappe qui la
+    /// retouche la rend `typed`, et le message ne déclare `suggested` que si elle part telle quelle.
+    func test_touchingASuggestion_declaresItsProvenance_afterTheFieldReceivesIt() throws {
+        let source = try conversationSource()
+        let insertion = try XCTUnwrap(insertion(in: source), "Le geste d'insertion de la couche est introuvable")
+        let filled = try XCTUnwrap(insertion.range(of: "composerText.text = $0"))
+        let declared = try XCTUnwrap(insertion.range(of: "composerText.noteSuggestion($0)"),
+                                     "Une suggestion insérée part sans sa provenance (AI Act, art. 50(2)).")
+
+        XCTAssertLessThan(filled.lowerBound, declared.lowerBound)
+    }
+
     func test_suggestedReplies_areOffInPreviewAndForGuests() throws {
         let source = try conversationSource()
         let start = try XCTUnwrap(source.range(of: "ConversationSuggestedRepliesLayer("))

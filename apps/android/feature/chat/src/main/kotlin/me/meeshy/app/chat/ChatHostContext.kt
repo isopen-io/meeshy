@@ -356,7 +356,10 @@ internal class ChatHostActions(
     val consumeViewOnce: (String) -> Unit = {},
     val noteViewOnceRevealed: (String) -> Unit = {},
     val leaveViewOnce: (String) -> Boolean = { true },
-    /** #22909 — une réponse suggérée touchée s'écrit dans le composeur, qui prend le focus ; rien ne part. */
+    /**
+     * #22909 — une réponse suggérée touchée s'écrit dans le composeur, qui prend le focus ; rien ne part. Envoyée inchangée,
+     * elle se déclare `suggested` (D8, #22890).
+     */
     val insertSuggestedReply: (String) -> Unit = {},
     val clearEffects: () -> Unit,
     val clearPanelEffects: () -> Unit = {},
@@ -545,7 +548,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
         controllers.find<AfterReadController>()?.leaveViewOnce(id) ?: true
     },
     insertSuggestedReply = { text ->
-        composerTextHolder.replace(text)
+        composerTextHolder.suggested(text)
         composerTextHolder.requestFocus()
     },
     clearEffects = this::clearEffects,
