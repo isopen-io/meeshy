@@ -165,14 +165,14 @@ class ActivationInviteViewModel internal constructor(
         viewModelScope.launch {
             when (val result = authRepository.confirmEmail(EmailVerificationRequest.code(code = current.code, email = email))) {
                 is NetworkResult.Success -> {
-                    (result.data as? LoginOutcome.Authenticated)?.session?.let {
-                        authRepository.closeProvenServerSession(it.token, it.sessionToken)
-                    }
-                    authRepository.refreshAccount()
                     _state.update {
                         it.copy(gate = it.gate.copy(isVerifying = false), code = "", emailSent = false)
                             .withInvite(ActivationInvitePolicy.prove(it.invite, ProofChannel.EMAIL))
                     }
+                    (result.data as? LoginOutcome.Authenticated)?.session?.let {
+                        authRepository.closeProvenServerSession(it.token, it.sessionToken)
+                    }
+                    authRepository.refreshAccount()
                 }
                 is NetworkResult.Failure -> _state.update {
                     it.copy(

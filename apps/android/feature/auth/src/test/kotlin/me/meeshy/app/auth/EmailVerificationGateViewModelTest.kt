@@ -5,6 +5,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,7 +71,10 @@ class EmailVerificationGateViewModelTest {
         assertThat(verdict).isTrue()
     }
 
-    private fun TestScope.proveTheAddressOf(account: AccountProvingItsEmail): Boolean? {
+    private fun TestScope.proveTheAddressOf(
+        account: AccountProvingItsEmail,
+        thenOnTheSheet: (EmailVerificationGateViewModel) -> Unit = {},
+    ): Boolean? {
         val gate = EmailVerificationGateController(account.session, EmailVerificationGateRegistry(), OnboardingPresence())
         var verdict: Boolean? = null
         launch { verdict = gate.verifyEmail(EmailGateReason.PUBLISH) }
@@ -80,6 +84,8 @@ class EmailVerificationGateViewModelTest {
         advanceUntilIdle()
         viewModel.onCodeChange("123456")
         viewModel.verify()
+        advanceUntilIdle()
+        thenOnTheSheet(viewModel)
         advanceUntilIdle()
         return verdict
     }
@@ -93,6 +99,28 @@ class EmailVerificationGateViewModelTest {
         val verdict = proveTheAddressOf(account)
 
         assertThat(verdict).isTrue()
+        assertThat(account.reads).isEqualTo(2)
+        assertThat(account.servedAsProven).isTrue()
+    }
+
+    @Test
+    fun `fermer la feuille pendant la relecture du compte garde l'action debloquee par la preuve`() = runTest(dispatcher) {
+        val account = AccountProvingItsEmail()
+        account.repository.restoreSession()
+        val answer = CompletableDeferred<Unit>()
+        account.readsAnswerOn = answer
+
+        val verdict = proveTheAddressOf(account) { sheet ->
+            assertThat(sheet.state.value.isSubmitting).isFalse()
+            sheet.later()
+        }
+
+        assertThat(verdict).isTrue()
+        assertThat(account.servedAsProven).isFalse()
+
+        answer.complete(Unit)
+        advanceUntilIdle()
+
         assertThat(account.reads).isEqualTo(2)
         assertThat(account.servedAsProven).isTrue()
     }
