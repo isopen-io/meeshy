@@ -155,7 +155,7 @@ export function createUnknownRowCatchUp(params: {
  * racine à elles (`CONVERSATION_CATEGORIES_QUERY_KEY = ['conversation-categories']`).
  * Un cliquet de source la tient (`socket-missed-catch-up.test.ts`).
  */
-const isListOrLiveThread = (queryKey: QueryKey): boolean =>
+export const isListOrLiveThread = (queryKey: QueryKey): boolean =>
   queryKey[0] === CONVERSATIONS_QUERY_KEY[0]
   && (queryKey.length === 1 || queryKey.length === 2 || (queryKey.length === 3 && queryKey[2] === 'messages'));
 

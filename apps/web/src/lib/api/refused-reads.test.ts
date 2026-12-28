@@ -2,17 +2,22 @@ import { InfiniteQueryObserver, QueryClient, QueryObserver, type QueryKey } from
 import { afterEach, describe, expect, test } from 'bun:test';
 
 import { loadPhotoSource } from '@/lib/appearance/photo-source';
+import { listPage, row, settle } from '@/test-support/live-relecture';
+import { openHeldConnection } from '@/test-support/live-connection';
 import { watchRecoils } from '@/test-support/recoil-watch';
 import { SERVED_COMMENTS_PAGE, SERVED_POST } from '@/test-support/served-comments-page';
 
-import { ApiError } from './client';
+import { ApiError, unwrap } from './client';
 import { repliesInfiniteOptions } from './comment-replies';
 import { bannedMembersQueryOptions } from './conversation-banned-members';
+import { conversationMembersQueryOptions } from './conversation-members';
+import { conversationsInfiniteOptions, CONVERSATIONS_QUERY_KEY } from './conversations';
+import type { ConversationsInfiniteData } from './conversations-pages';
 import { createHttpTransport, type HttpTransport } from './http';
 import { pollQueryOptions } from './polls';
 import { commentsInfiniteOptions, commentsQueryKey } from './publication-comments';
+import { anchoredMessagesQueryKey, loadMessagesWindow } from './messages-window';
 import { createAppQueryClient } from './query-client';
-import { installReturnAuthority } from './return-rereads';
 import { PACK_SUBMISSION_RULES_QUERY_KEY, loadSubmissionRules } from './sticker-packs';
 
 /**
@@ -48,7 +53,10 @@ type Read = { readonly kind: 'list' | 'single'; readonly options: (deps: Deps) =
 
 const COMMENTS: Read = { kind: 'list', options: (deps) => commentsInfiniteOptions({ ...deps, postId: SERVED_POST }) };
 
-async function reading(read: Read, answers: readonly (() => Response)[], cache: { readonly held?: unknown; readonly live?: boolean } = {}) {
+/** Le temps réel quand la lecture part : tenu, en train de se prouver après un sommeil, coupé, ou jamais encore accepté. Absent : aucune connexion n'existe. */
+type Realtime = 'tenu' | 'en preuve' | 'coupé' | 'jamais accepté';
+
+async function reading(read: Read, answers: readonly (() => Response)[], cache: { readonly held?: unknown; readonly realtime?: Realtime } = {}) {
   const asked: string[] = [];
   const answerAt = (index: number) => answers[Math.min(index, answers.length - 1)] ?? draining;
   const fetchImpl = async (input: RequestInfo | URL): Promise<Response> => answerAt(asked.push(String(input)) - 1)();
@@ -56,7 +64,11 @@ async function reading(read: Read, answers: readonly (() => Response)[], cache: 
   const queryClient = createAppQueryClient({ storage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined }, buster: 'b' });
   const options = read.options({ source: 'gateway', transport });
   if (cache.held !== undefined) queryClient.setQueryData(options.queryKey, cache.held, { updatedAt: 1 });
-  if (cache.live === true) undo.push(installReturnAuthority({ queryClient, holds: () => true, rereads: () => undefined }));
+  const net = cache.realtime === undefined ? undefined : openHeldConnection(queryClient);
+  if (net !== undefined) undo.push(() => net.connection.destroy());
+  if (net !== undefined && cache.realtime !== 'jamais accepté') net.authenticate();
+  if (net !== undefined && cache.realtime === 'coupé') net.drop();
+  if (net !== undefined && cache.realtime === 'en preuve') net.connection.returns.returning();
 
   const { recoils, restore } = watchRecoils();
   undo.push(restore, () => queryClient.clear());
@@ -64,7 +76,15 @@ async function reading(read: Read, answers: readonly (() => Response)[], cache: 
   await new Promise<void>((resolve) => {
     undo.push(observer.subscribe(({ isFetching }) => (isFetching ? undefined : resolve())));
   });
-  return { asked, recoils: recoils.map((ms) => ms / 1000), result: observer.getCurrentResult(), queryClient };
+  const reconnects = async (): Promise<void> => {
+    net?.authenticate();
+    await settle(queryClient);
+  };
+  const proves = async (): Promise<void> => {
+    net?.connection.returns.proven();
+    await settle(queryClient);
+  };
+  return { asked, recoils: recoils.map((ms) => ms / 1000), result: observer.getCurrentResult(), queryClient, reconnects, proves };
 }
 
 const expectRecoils = (recoils: readonly number[], from: readonly number[]): void => {
@@ -99,24 +119,139 @@ describe('les commentaires d’une publication face à un refus (#26657)', () =>
     expect((await reading(COMMENTS, [throttled(900)])).asked).toHaveLength(1);
   });
 
-  const held = { pages: [{ comments: [{ id: 'c1' }], pagination: { limit: 20, hasMore: false, nextCursor: null } }], pageParams: [undefined] };
-
-  test('des commentaires déjà là et le temps réel coupé : un seul essai, la reconnexion relira', async () => {
-    const { asked, result } = await reading(COMMENTS, [draining], { held });
-    expect(asked).toHaveLength(1);
-    expect(result.data).toEqual(held as never);
-  });
-
-  test('des commentaires déjà là et le temps réel tenu : rien ne relirait, les quatre essais restent', async () => {
-    const { asked, result } = await reading(COMMENTS, [draining], { held, live: true });
-    expect(asked).toHaveLength(4);
-    expect(result.data).toEqual(held as never);
-  });
-
   test('une publication retirée se demande une fois : la redemander ne la ferait pas revenir', async () => {
     const { asked, result } = await reading(COMMENTS, [gone]);
     expect(asked).toHaveLength(1);
     expect(result.error).toMatchObject({ status: 404, code: 'POST_NOT_FOUND' });
+  });
+});
+
+/**
+ * **ON NE COUPE LES REJEUX QUE LÀ OÙ LA RECONNEXION RELIT** (#26657) — devant un
+ * cache et temps réel coupé, la relecture vient avec la connexion pour la liste,
+ * les fils et les familles de `CATCH_UP_FAMILIES`. Pour tout le reste, rien ne
+ * viendrait : couper les rejeux laissait l'écran sur son cache.
+ */
+describe('un écran déjà rempli, passerelle absente (#26657)', () => {
+  const heldComments = { pages: [{ comments: [{ id: 'c1' }], pagination: { limit: 20, hasMore: false, nextCursor: null } }], pageParams: [undefined] };
+  const heldList = { pages: [listPage([row({ title: 'Avant' })])], pageParams: [undefined] };
+  const heldWindow = { pages: [{ messages: [], hasOlder: false, hasNewer: false, nextCursor: null }], pageParams: [{ around: 'm-1' }] };
+  const heldPeople = { pages: [{ members: [], nextCursor: null, totalCount: 0 }], pageParams: [null] };
+
+  const LIST: Read = { kind: 'list', options: (deps) => conversationsInfiniteOptions(deps) };
+  const PEOPLE: Read = { kind: 'list', options: (deps) => conversationMembersQueryOptions(deps, 'c-a') };
+  const WINDOW: Read = {
+    kind: 'list',
+    options: (deps) => ({
+      queryKey: anchoredMessagesQueryKey('c-a', 'm-1'),
+      initialPageParam: { around: 'm-1' },
+      queryFn: async () => unwrap(await loadMessagesWindow({ ...deps, conversationId: 'c-a', param: { around: 'm-1' } })),
+      getNextPageParam: () => undefined,
+    }),
+  };
+  const servedList = signed(200, { success: true, data: [row({ title: 'Après' })], pagination: { limit: 30, offset: 0, total: 1, hasMore: false }, cursorPagination: { limit: 30, hasMore: false, nextCursor: null } });
+  const servedNothing = signed(200, { success: true, data: [], pagination: { limit: 30, offset: 0, total: 0, hasMore: false }, cursorPagination: { limit: 50, hasMore: false, nextCursor: null } });
+  const shownTitle = (queryClient: QueryClient) => queryClient.getQueryData<ConversationsInfiniteData>(CONVERSATIONS_QUERY_KEY)?.pages[0]?.conversations[0]?.title;
+
+  test('temps réel coupé, la liste part une fois ; la reconnexion la relit, une fois', async () => {
+    const { asked, result, queryClient, reconnects } = await reading(LIST, [draining, servedList], { held: heldList, realtime: 'coupé' });
+    expect(asked).toHaveLength(1);
+    expect(result.data).toEqual(heldList as never);
+    await reconnects();
+    expect(asked).toHaveLength(2);
+    expect(shownTitle(queryClient)).toBe('Après');
+  });
+
+  test('temps réel coupé, une famille rattrapée part une fois elle aussi', async () => {
+    const { asked, reconnects } = await reading(PEOPLE, [draining, servedNothing], { held: heldPeople, realtime: 'coupé' });
+    expect(asked).toHaveLength(1);
+    await reconnects();
+    expect(asked).toHaveLength(2);
+  });
+
+  test('temps réel coupé, les commentaires gardent leurs rejeux : la reconnexion ne les relit pas', async () => {
+    const { asked, recoils, result, reconnects } = await reading(COMMENTS, [draining], { held: heldComments, realtime: 'coupé' });
+    expect(asked).toHaveLength(4);
+    expectRecoils(recoils, [5, 10, 20]);
+    expect(result.data).toEqual(heldComments as never);
+    await reconnects();
+    expect(asked).toHaveLength(4);
+  });
+
+  test('la passerelle revient avant la connexion : les nouveaux commentaires s’affichent sans geste', async () => {
+    const { asked, result } = await reading(COMMENTS, [draining, draining, servedPage], { held: heldComments, realtime: 'coupé' });
+    expect(asked).toHaveLength(3);
+    expect(result.isError).toBe(false);
+    expect((result.data as unknown as typeof heldComments).pages[0]?.comments).toHaveLength(SERVED_COMMENTS_PAGE.data.length);
+  });
+
+  test('temps réel tenu : rien ne relirait, les quatre essais restent partout', async () => {
+    expect((await reading(COMMENTS, [draining], { held: heldComments, realtime: 'tenu' })).asked).toHaveLength(4);
+    expect((await reading(LIST, [draining], { held: heldList, realtime: 'tenu' })).asked).toHaveLength(4);
+  });
+
+  test('au réveil, une connexion qui prouve qu’elle vit relit ce qui n’a pas été rejoué', async () => {
+    const { asked, proves } = await reading(LIST, [draining, servedList], { held: heldList, realtime: 'en preuve' });
+    expect(asked).toHaveLength(1);
+    await proves();
+    expect(asked).toHaveLength(2);
+  });
+
+  test('connexion jamais encore acceptée : la liste attend la première, qui la relit', async () => {
+    const { asked, reconnects } = await reading(LIST, [draining, servedList], { held: heldList, realtime: 'jamais accepté' });
+    expect(asked).toHaveLength(1);
+    await reconnects();
+    expect(asked).toHaveLength(2);
+  });
+
+  test('un passé ouvert autour d’un message : la première connexion ne le relit pas, il garde ses rejeux ; une reconnexion le relit', async () => {
+    const first = await reading(WINDOW, [draining], { held: heldWindow, realtime: 'jamais accepté' });
+    expect(first.asked).toHaveLength(4);
+    await first.reconnects();
+    expect(first.asked).toHaveLength(4);
+
+    const cut = await reading(WINDOW, [draining, servedNothing], { held: heldWindow, realtime: 'coupé' });
+    expect(cut.asked).toHaveLength(1);
+    await cut.reconnects();
+    expect(cut.asked).toHaveLength(2);
+  });
+
+  test('sans aucune connexion, personne ne relira : la liste garde ses rejeux', async () => {
+    expect((await reading(LIST, [draining], { held: heldList })).asked).toHaveLength(4);
+  });
+});
+
+/**
+ * **UN `503` SIGNÉ SANS DÉLAI VIENT D'UNE PASSERELLE DEBOUT** (#26657) — un verrou
+ * se libère en un instant, une fonction absente se dit vite. Refus tels que
+ * `routes/me/sos.ts`, `routes/me/kernel-http.ts` et `middleware/auth.ts` les écrivent.
+ */
+describe('une passerelle debout qui refuse un instant', () => {
+  const refusal = (error: string, code: string) => ({ success: false, error, message: error, code });
+  const busy = signed(503, refusal('Réessayez dans un instant', 'SOS_BUSY'));
+  const absent = signed(503, refusal('My Kernel is not available', 'KERNEL_UNAVAILABLE'));
+  const unsettled = signed(503, refusal('Authentification momentanément indisponible', 'AUTH_UNAVAILABLE'));
+
+  for (const [name, answer] of Object.entries({ 'un verrou pris': busy, 'une fonction absente': absent, 'une session illisible': unsettled })) {
+    test(`${name} : deux rejeux, à 2 puis 4 secondes, puis l’erreur se dit`, async () => {
+      const { asked, recoils, result } = await reading(COMMENTS, [answer]);
+      expect(asked).toHaveLength(3);
+      expectRecoils(recoils, [2, 4]);
+      expect(result.isError).toBe(true);
+    });
+  }
+
+  test('le verrou se libère : l’écran se remplit au premier rejeu', async () => {
+    const { asked, recoils, result } = await reading(COMMENTS, [busy, servedPage]);
+    expect(asked).toHaveLength(2);
+    expectRecoils(recoils, [2]);
+    expect(result.isError).toBe(false);
+  });
+
+  test('un refus signé qui demande un délai garde la longue attente, jamais raccourcie', async () => {
+    const { asked, recoils } = await reading(COMMENTS, [signed(503, refusal('Réessayez dans un instant', 'SOS_BUSY'), { 'Retry-After': '12' })]);
+    expect(asked).toHaveLength(4);
+    expectRecoils(recoils, [12, 12, 20]);
   });
 });
 

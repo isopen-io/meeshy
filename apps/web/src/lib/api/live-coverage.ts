@@ -5,6 +5,7 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 import type { SocketClient } from '@/lib/net/socket';
 
 import { CONVERSATIONS_QUERY_KEY } from './conversations-reread';
+import { isListOrLiveThread } from './realtime-thread-catch-up';
 import { installReturnAuthority, LIVE_NET_MS, type ReturningQuery } from './return-rereads';
 
 /**
@@ -48,6 +49,11 @@ export function bindLiveCoverage(params: {
 }): LiveCoverage {
   const { socket, queryClient, now } = params;
   const families: readonly Family[] = [{ queryKey: CONVERSATIONS_QUERY_KEY, exact: false }, ...params.families];
+  const isAmong = (tied: readonly Family[], query: ReturningQuery): boolean => {
+    const cached = queryClient.getQueryCache().get(query.queryHash);
+    return cached === query && tied.some((family) => matchQuery(family, cached));
+  };
+  let authenticatedOnce = false;
   let status: 'live' | 'awaited' | 'down' = 'down';
   let cut = false;
   let net: { readonly handle: unknown; readonly rereads: boolean } | null = null;
@@ -79,16 +85,21 @@ export function bindLiveCoverage(params: {
     queryClient,
     holds: () => status === 'live',
     rereads: (query) => {
-      const cached = queryClient.getQueryCache().get(query.queryHash);
-      if (cached !== query || !families.some((family) => matchQuery(family, cached))) return undefined;
+      if (!isAmong(families, query)) return undefined;
       if (status === 'down') return true;
       return status === 'live' && outlived(query);
+    },
+    /* Le rattrapage d'`authenticated` (`socket.ts`) : la première connexion ne relit des conversations que la liste, les fiches et les fils vivants. */
+    relaunches: (query) => {
+      if (status === 'live') return false;
+      return authenticatedOnce ? isAmong(families, query) : isListOrLiveThread(query.queryKey) || isAmong(params.families, query);
     },
   });
 
   const onAuthenticated = (): void => {
     disarm();
     cut = false;
+    authenticatedOnce = true;
     status = 'live';
   };
   const onDisconnect = (): void => {
