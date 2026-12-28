@@ -91,11 +91,10 @@ class ContentOriginTest {
     }
 
     @Test
-    fun `suggested ne part jamais en clair a cote d'un contenu chiffre de bout en bout, comme originInClear`() {
-        assertThat(ContentOrigin.inClear(ContentOrigin.SUGGESTED, endToEnd = true)).isNull()
-        assertThat(ContentOrigin.inClear(ContentOrigin.SUGGESTED, endToEnd = false)).isEqualTo(ContentOrigin.SUGGESTED)
-        assertThat(ContentOrigin.entries.filter { ContentOrigin.inClear(it, endToEnd = true) == it })
-            .containsExactlyElementsIn(ContentOrigin.entries - ContentOrigin.SUGGESTED)
+    fun `aucune origine ne part en clair a cote d'un contenu chiffre de bout en bout, et toutes partent hors E2EE`() {
+        assertThat(ContentOrigin.entries.mapNotNull { ContentOrigin.inClear(it, endToEnd = true) }).isEmpty()
+        assertThat(ContentOrigin.entries.map { ContentOrigin.inClear(it, endToEnd = false) })
+            .containsExactlyElementsIn(ContentOrigin.entries)
         assertThat(ContentOrigin.inClear(null, endToEnd = true)).isNull()
     }
 
@@ -108,9 +107,11 @@ class ContentOriginTest {
         assertThat(clear.origin).isEqualTo("suggested")
         assertThat(SocketSendPayloads.from("c1", clear)!!.body["origin"]?.jsonPrimitive?.content).isEqualTo("suggested")
 
-        assertThat(suggested.wireRequest(context, encryptionMode = "e2ee").origin).isNull()
-        val pasted = OutgoingMessage(conversationId = "c1", content = "lien", origin = ContentOrigin.PASTED)
-        assertThat(pasted.wireRequest(context, encryptionMode = "e2ee").origin).isEqualTo("pasted")
+        val sealedRequests = listOf(ContentOrigin.SUGGESTED, ContentOrigin.TYPED, ContentOrigin.PASTED).map {
+            OutgoingMessage(conversationId = "c1", content = "Avec plaisir", origin = it).wireRequest(context, encryptionMode = "e2ee")
+        }
+        assertThat(sealedRequests.map { it.origin }.distinct()).containsExactly(null)
+        assertThat(sealedRequests.distinct()).hasSize(1)
     }
 
     @Test

@@ -19,7 +19,7 @@ enum class OriginFamily { LIVE, EXTERNAL }
  *
  * [SUGGESTED] (D8, #22890) : un texte né d'une réponse suggérée locale porte cette provenance lisible par machine (AI Act,
  * art. 50(2)). L'auteur l'a écrite dans l'app : elle est du direct, sans marqueur (D14, #22896). En conversation chiffrée
- * de bout en bout, elle voyage DANS le contenu scellé, jamais en clair à côté ([inClear]).
+ * de bout en bout, toute origine déclarée voyage DANS le contenu scellé, et aucune ne part en clair ([inClear]).
  */
 enum class ContentOrigin(val wire: String) {
     CAPTURED("captured"),
@@ -51,10 +51,11 @@ enum class ContentOrigin(val wire: String) {
         fun fromDeclaredWire(raw: String?): ContentOrigin? = fromWire(raw)?.takeIf { it.declaredWire != null }
 
         /**
-         * L'origine qu'un message peut porter EN CLAIR (`originInClear`) : en conversation chiffrée de bout en bout,
-         * [SUGGESTED] voyage dans le contenu scellé ou ne part pas (D8, #22890).
+         * L'origine qu'un envoi porte EN CLAIR : aucune en conversation chiffrée de bout en bout (D8, #22890), où elle
+         * voyage dans le contenu scellé. Retirer [SUGGESTED] seul ferait de son absence, à côté de [TYPED] et [PASTED],
+         * le signe d'une suggestion. La passerelle (`originInClear`) ne garde que le clair d'un ancien client iOS.
          */
-        fun inClear(origin: ContentOrigin?, endToEnd: Boolean): ContentOrigin? = origin?.takeUnless { endToEnd && it == SUGGESTED }
+        fun inClear(origin: ContentOrigin?, endToEnd: Boolean): ContentOrigin? = origin?.takeUnless { endToEnd }
     }
 }
 

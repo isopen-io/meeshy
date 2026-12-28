@@ -47,7 +47,7 @@ data class OutgoingMessage(
 
     /**
      * Le corps REST. La requête n'envoie que la durée éphémère et le bit d'effet, JAMAIS une échéance locale (#7451).
-     * [encryptionMode] non nul ⇒ `isEncrypted = true` ; bout en bout, l'origine ne part en clair que si elle le peut
+     * [encryptionMode] non nul ⇒ `isEncrypted = true` ; bout en bout, aucune origine ne part en clair
      * ([ContentOrigin.inClear]).
      */
     fun wireRequest(context: SendAttemptContext, content: String = text, encryptionMode: String? = null): SendMessageRequest {
