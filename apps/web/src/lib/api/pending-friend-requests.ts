@@ -16,7 +16,7 @@ import type { ApiResult } from './http';
  *   cache, et la coupe. Le transport ne règle jamais la réponse d'un compte quitté : la rejoindre au retour laissait
  *   les demandes sans réponse jusqu'au rechargement. Même règle que `FriendshipCache.clear()` (iOS, Android).
  * - **Elle ne dit rien de ce qui est arrivé après son départ** : un panier périmé pendant le vol se relit, et la réponse
- *   d'avant n'efface pas sa marque.
+ *   d'avant n'efface pas sa marque. Une panne garde son recul (`query-retry.ts`) : la relecture vient avec le rejeu.
  */
 
 export type PendingBucket = 'received' | 'sent';
@@ -42,6 +42,8 @@ type Flight = {
   readonly reading: Reading;
   /** Les moitiés que cette lecture peut encore servir, et si une demande a déjà pris la sienne. Absente : périmée en vol. */
   readonly halves: Map<PendingBucket, 'free' | 'taken'>;
+  /** Coupée par une lecture plus neuve : ce que le réseau rend alors n'est ni une panne ni un refus. */
+  readonly cut: () => boolean;
   readonly abandon: () => void;
 };
 
@@ -54,6 +56,8 @@ const halfOf = (requests: readonly FriendRequestRecord[], bucket: PendingBucket,
   requests: requests.filter(({ senderId, receiverId }) => (bucket === 'received' ? receiverId : senderId) === readerId),
   nextCursor: null,
 });
+
+const otherThan = (bucket: PendingBucket): PendingBucket => (bucket === 'received' ? 'sent' : 'received');
 
 const isRefusal = (status: number): boolean => status >= 400 && status < 500 && status !== 401 && status !== 429;
 
@@ -76,6 +80,7 @@ function depart({ client, keyOf, together }: PendingRead, identity: string): Fli
     startedAt: Date.now(),
     reading: together(network.signal),
     halves,
+    cut: () => network.signal.aborted,
     abandon: () => {
       halves.clear();
       land();
@@ -88,19 +93,31 @@ function depart({ client, keyOf, together }: PendingRead, identity: string): Fli
 }
 
 /**
- * La lecture en vol, si elle peut encore servir ce panier ; sinon une neuve, qui la remplace. Un panier qui redemande sa
- * moitié alors qu'il est périmé vient d'être invalidé une fois de plus : TanStack n'annonce pas une marque déjà posée,
- * il annule la demande et la relance.
+ * TanStack n'annonce pas une invalidation déjà posée. Un panier qu'on n'a encore jamais lu n'a rien à protéger : sa marque
+ * se lève au départ, pour que le prochain événement s'entende.
+ */
+function hearNextEvent(client: QueryClient, queryKey: readonly unknown[]): void {
+  const query = client.getQueryCache().find({ queryKey });
+  if (query?.state.isInvalidated === true && query.state.data === undefined) query.setState({ isInvalidated: false });
+}
+
+/**
+ * La lecture en vol, si elle peut encore servir ce panier ; sinon une neuve, qui la remplace. Un panier DÉJÀ périmé n'a pas
+ * entendu ce qui est arrivé pendant le vol : il ne monte que si l'autre panier attend encore cette lecture, car un
+ * événement l'aurait relancée.
  */
 function boarded(read: PendingRead, identity: string): Flight {
   const { client, bucket, keyOf } = read;
+  const other = otherThan(bucket);
   const flying = inFlight.get(client);
-  const half = flying?.halves.get(bucket);
-  const invalidatedAgain = half === 'taken' && client.getQueryState(keyOf(bucket))?.isInvalidated === true;
-  const joins = flying !== undefined && flying.identity === identity && half !== undefined && !invalidatedAgain;
+  const half = flying?.identity === identity ? flying.halves.get(bucket) : undefined;
+  const outdated = client.getQueryState(keyOf(bucket))?.isInvalidated === true;
+  const awaited = half === 'free' && flying?.halves.has(other) === true && client.getQueryState(keyOf(other))?.fetchStatus === 'fetching';
+  const joins = flying !== undefined && half !== undefined && (!outdated || awaited);
   if (!joins) flying?.abandon();
   const flight = joins ? flying : depart(read, identity);
   flight.halves.set(bucket, 'taken');
+  hearNextEvent(client, keyOf(bucket));
   return flight;
 }
 
@@ -116,17 +133,18 @@ export async function readPendingRequests(read: PendingRead): Reading {
   const identity = read.identity();
   const readerId = identity === null ? undefined : REGISTERED.exec(identity)?.[1];
   if (identity === null || readerId === undefined || apart.get(client) === identity) return alone();
-  const { reading, startedAt, halves } = boarded(read, identity);
+  const { reading, startedAt, halves, cut } = boarded(read, identity);
   const answer = await reading;
   if (signal?.aborted === true) return answer;
-  if (!halves.has(bucket)) return readPendingRequests(read);
+  if (cut()) return readPendingRequests(read);
   if (answer.ok ? answer.data.nextCursor !== null : isRefusal(answer.status)) {
     apart.set(client, identity);
     return alone();
   }
   if (!answer.ok) return answer;
+  if (!halves.has(bucket)) return readPendingRequests(read);
   const { requests } = answer.data;
-  const other: PendingBucket = bucket === 'received' ? 'sent' : 'received';
+  const other = otherThan(bucket);
   if (halves.has(other)) keepOther(read, other, halfOf(requests, other, readerId), startedAt);
   return { ok: true, data: halfOf(requests, bucket, readerId) };
 }

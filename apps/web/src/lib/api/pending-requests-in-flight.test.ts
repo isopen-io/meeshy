@@ -41,7 +41,7 @@ const FROM_LEA = served('demande-de-lea', LEA, ME);
 const FROM_NORA = served('demande-de-nora', NORA, ME);
 const TO_PIA = served('demande-a-pia', ME, PIA);
 
-type Call = { readonly query: string; readonly signal: AbortSignal | null; readonly answer: (rows: readonly unknown[]) => Promise<void>; readonly refuse: () => Promise<void> };
+type Call = { readonly query: string; readonly signal: AbortSignal | null; readonly answer: (rows: readonly unknown[]) => Promise<void>; readonly refuse: () => Promise<void>; readonly breakDown: () => Promise<void> };
 
 const memory = (): SessionStorage => {
   const data = new Map<string, string>();
@@ -87,6 +87,7 @@ function opened({ deaf = false, linked = true }: { readonly deaf?: boolean; read
         signal,
         answer: (rows) => settled(200, { success: true, data: rows, pagination: { hasMore: false, nextCursor: null, limit: 100 } }),
         refuse: () => settled(400, { success: false, error: 'querystring/direction must be equal to one of the allowed values' }),
+        breakDown: () => settled(503, { success: false, error: 'Service unavailable' }),
       });
     })) as unknown as typeof fetch;
   const transport = createHttpTransport({
@@ -212,6 +213,45 @@ describe('un événement reçu pendant la lecture', () => {
     expect([app.held('received'), app.held('sent')]).toEqual([['demande-de-nora'], ['demande-a-pia']]);
   });
 
+  test('première lecture, un second événement pendant la relecture : c’est la troisième réponse qui reste', async () => {
+    const app = opened();
+    await app.show('received');
+    await app.event();
+    await app.call(0).answer([]);
+    await app.event();
+    await app.call(1).answer([FROM_LEA]);
+
+    expect(app.asked()).toEqual(['any pending', 'any pending', 'any pending']);
+    await app.call(2).answer([FROM_LEA, FROM_NORA]);
+    expect(app.held('received')).toEqual(['demande-de-lea', 'demande-de-nora']);
+  });
+
+  test('l’écran quitté pendant la lecture, l’événement, puis l’écran de l’autre panier : il ne rejoint pas la lecture d’avant', async () => {
+    const app = opened();
+    const leave = await app.show('received');
+    await app.call(0).answer([]);
+    leave();
+    await app.event();
+    const leaveAgain = await app.show('received');
+    leaveAgain();
+    await app.event();
+    await app.show('sent');
+
+    expect(app.asked()).toEqual(['any pending', 'any pending', 'any pending']);
+    await app.call(1).answer([]);
+    await app.call(2).answer([TO_PIA]);
+    expect(app.held('sent')).toEqual(['demande-a-pia']);
+  });
+
+  test('une panne reçue après l’événement garde son recul : rien ne repart aussitôt', async () => {
+    const app = opened();
+    await app.show('received');
+    await app.event();
+    await app.call(0).breakDown();
+
+    expect(app.asked()).toEqual(['any pending']);
+  });
+
   test('un seul panier à l’écran : les deux gardent la seconde réponse', async () => {
     const app = opened();
     const leave = await app.show('sent');
@@ -229,6 +269,21 @@ describe('un événement reçu pendant la lecture', () => {
 });
 
 describe('ce que cela ne coûte pas', () => {
+  test('un panier relancé seul emmène l’autre, qui attendait la même lecture : une de plus, jamais deux qui se coupent', async () => {
+    const app = opened();
+    await app.show('received');
+    await app.show('sent');
+    await app.call(0).answer([]);
+    await app.event();
+    void app.client.refetchQueries({ queryKey: friendRequestsQueryKey('sent') });
+    for (let i = 0; i < 5; i += 1) await turn();
+
+    expect(app.asked()).toEqual(['any pending', 'any pending', 'any pending']);
+    expect(app.calls.map(({ signal }) => signal?.aborted)).toEqual([false, true, false]);
+    await app.call(2).answer([FROM_NORA, TO_PIA]);
+    expect([app.held('received'), app.held('sent')]).toEqual([['demande-de-nora'], ['demande-a-pia']]);
+  });
+
   test('quitter l’écran pendant la lecture puis y revenir rejoint la même', async () => {
     const app = opened();
     const leave = await app.show('received');
@@ -265,11 +320,9 @@ test('une passerelle qui refuse la lecture commune : un événement pendant le v
   await app.show('sent');
   await app.event();
   await app.call(0).refuse();
-  await app.call(app.calls.length - 1).refuse();
-  const alone = app.calls.findLastIndex(({ query }) => query === 'received pending');
-  await app.call(alone).answer([FROM_NORA]);
-  await app.call(app.calls.findLastIndex(({ query }) => query === 'sent pending')).answer([TO_PIA]);
 
+  expect(app.asked()).toEqual(['any pending', 'received pending', 'sent pending']);
+  await app.call(1).answer([FROM_NORA]);
+  await app.call(2).answer([TO_PIA]);
   expect([app.held('received'), app.held('sent')]).toEqual([['demande-de-nora'], ['demande-a-pia']]);
-  expect(app.asked().filter((query) => query !== 'any pending').sort()).toEqual(['received pending', 'sent pending']);
 });
