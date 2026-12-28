@@ -2,11 +2,16 @@ package me.meeshy.app.kernel
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -21,12 +26,16 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayOutputStream
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
+import me.meeshy.core.kernel.keep.KernelKeepSource
 import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.kept.KernelKeptSubject
 import me.meeshy.core.kernel.service.KernelAlertPosition
@@ -65,6 +75,14 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "en-w411dp-h891dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class KernelKeepListHostTest {
+
+    private companion object {
+        const val ENGLISH = "values"
+        const val ARABIC = "values-ar"
+        const val PIECE_ONLY = "Only the attachment, not the message."
+        val TWO_LARGE_LINES = 64.dp
+        const val LEGIBLE = 4.5f
+    }
 
     @get:Rule val compose = createComposeRule()
 
@@ -103,7 +121,15 @@ class KernelKeepListHostTest {
 
     private fun lists(name: String) = compose.onAllNodesWithContentDescription(name, substring = true).fetchSemanticsNodes().isNotEmpty()
 
-    private fun sheet(vararg items: KernelIncoming): KernelKeepViewModel {
+    private lateinit var view: View
+
+    private fun sheet(
+        vararg items: KernelIncoming,
+        fontScale: Float = 1f,
+        frame: Modifier = Modifier,
+        dark: Boolean = false,
+        words: String = ENGLISH,
+    ): KernelKeepViewModel {
         runBlocking {
             val setup = KernelVault(inner, HostOpaque(), appScope)
             setup.refresh()
@@ -114,20 +140,38 @@ class KernelKeepListHostTest {
         parts.coordinator.present(KernelKeepBatch(items.toList(), owner = "me"))
         val viewModel = parts.viewModel()
         compose.setContent {
-            CompositionLocalProvider(LocalReduceMotion provides true) {
-                MeeshyTheme { KernelKeepSheet(onClose = { closes.incrementAndGet() }, onCreatePassword = {}, viewModel = viewModel) }
+            val density = LocalDensity.current
+            view = LocalView.current
+            CompositionLocalProvider(
+                LocalReduceMotion provides true,
+                LocalDensity provides Density(density.density, density.fontScale * fontScale),
+                LocalLayoutDirection provides if (words == ARABIC) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ) {
+                MeeshyTheme(darkTheme = dark) {
+                    Box(modifier = frame) { KernelKeepSheet(onClose = { closes.incrementAndGet() }, onCreatePassword = {}, viewModel = viewModel) }
+                }
             }
         }
         settle { (viewModel.host.value as? KernelHost.Ready)?.vault?.state?.value?.phase is KernelPhase.Locked }
-        settle { shows("Alphanumeric") }
+        settle { shows(said("kernel_pin_useAlphanumeric", words)) }
         return viewModel
+    }
+
+    /** Le texte de cette langue, ses trous remplis. */
+    private fun said(name: String, words: String, vararg blanks: Any): String =
+        String.format(Locale.ROOT, KernelWrittenWords.of("feature/kernel", words, name).single(), *blanks)
+
+    /** Lus dans cet ordre, tous. */
+    private fun assertReadInOrder(vararg said: String) {
+        val order = readingOrder(compose.onRoot().fetchSemanticsNode())
+        assertThat(order).containsAtLeastElementsIn(said).inOrder()
     }
 
     private fun tap(digits: String) = digits.forEach { compose.onNodeWithContentDescription(it.toString()).performClick() }
 
     private fun remove(name: String) = compose.onNodeWithContentDescription("Remove $name").performClick()
 
-    private fun row(name: String) = compose.onNodeWithContentDescription("$name. Filed in", substring = true)
+    private fun row(name: String, limit: String = "Filed in") = compose.onNodeWithContentDescription("$name. $limit", substring = true)
 
     private fun picture(name: String): KernelIncoming {
         val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
@@ -153,6 +197,60 @@ class KernelKeepListHostTest {
         assertThat(shows("2 media")).isTrue()
         assertThat(lists("a.jpg. Filed in Images.")).isTrue()
         assertThat(lists("b.mp4. Filed in Videos.")).isTrue()
+    }
+
+    @Test
+    fun `the piece of a message, kept without it, says so before the code, and another media says nothing`() {
+        sheet(keptMedia("beach.jpg", source = KernelKeepSource.CONVERSATION), keptMedia("mine.jpg"))
+
+        assertThat(lists("beach.jpg. $PIECE_ONLY Filed in Images.")).isTrue()
+        assertThat(lists("mine.jpg. Filed in Images.")).isTrue()
+    }
+
+    @Test
+    fun `what the screen reader says of a piece is written under its name, in full`() {
+        sheet(keptMedia("a.jpg", source = KernelKeepSource.CONVERSATION), keptMedia("b.jpg"), fontScale = 2f, frame = Modifier.width(360.dp))
+
+        val (piece, media) = listOf("a.jpg.", "b.jpg.").map { compose.onNodeWithContentDescription(it, substring = true).getUnclippedBoundsInRoot().height }
+        assertThat(piece - media).isAtLeast(TWO_LARGE_LINES)
+    }
+
+    @Test
+    fun `a screen reader hears what will be added, then the code`() {
+        sheet(keptMedia("a.jpg"), keptMedia("b.jpg"))
+
+        assertReadInOrder(
+            "Add to Kernel", "2 media", "a.jpg. Filed in Images.", "Remove a.jpg", "b.jpg. Filed in Images.", "Remove b.jpg", "1", "0", "Alphanumeric code",
+        )
+    }
+
+    @Test
+    fun `in the dark, what will be added and the code stay readable`() {
+        sheet(keptMedia("beach.jpg", source = KernelKeepSource.CONVERSATION), dark = true)
+
+        listOf(row("beach.jpg", PIECE_ONLY), compose.onNodeWithContentDescription("1")).forEach { node ->
+            val ink = compose.ink(view, node.fetchSemanticsNode().boundsInRoot)
+            assertThat(ink.isDark).isTrue()
+            assertThat(ink.contrast).isAtLeast(LEGIBLE)
+        }
+        assertReadInOrder("beach.jpg. $PIECE_ONLY Filed in Images.", "1")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "ar-w411dp-h891dp")
+    fun `in arabic, the sheet speaks arabic, runs from the right and says what will be added first`() {
+        sheet(keptMedia("beach.jpg", source = KernelKeepSource.CONVERSATION), words = ARABIC)
+        val pieceOnly = said("kernel_kept_goes_pieceOnly", ARABIC)
+        val filed = said("kernel_keep_filedIn", ARABIC, said("kernel_category_image", ARABIC))
+        val line = "beach.jpg. $pieceOnly $filed"
+        val remove = said("kernel_keep_line_removeNamed", ARABIC, "beach.jpg")
+
+        assertReadInOrder(said("kernel_keep_action", ARABIC), line, remove, "1", said("kernel_pin_useAlphanumeric", ARABIC))
+        val (shown, cross) = listOf(line, remove).map { compose.onNodeWithContentDescription(it).getUnclippedBoundsInRoot() }
+        val keys = compose.onNodeWithText(said("kernel_pin_useAlphanumeric", ARABIC)).getUnclippedBoundsInRoot()
+        assertThat(cross.right).isAtMost(shown.left)
+        assertThat(cross.left).isAtLeast(0.dp)
+        assertThat(shown.top).isAtLeast(keys.bottom)
     }
 
     @Test
@@ -279,6 +377,22 @@ class KernelKeepListHostTest {
         assertThat(screen.bottom).isAtMost(568.dp)
         assertThat(lists("photo-0.jpg")).isTrue()
         compose.onNodeWithContentDescription("1").performClick()
+    }
+
+    /** Un lien et un message prennent la place de la liste : ils se lisent eux aussi avant le code. */
+    @Test
+    fun `a kept link is heard before the code`() {
+        val mark = KernelLinkMark.publication("0123456789abcdef01234567", "POST", "Awa", "Un matin")!!
+        compose.setContent {
+            MeeshyTheme {
+                KernelKeepLayout(emptyList(), KernelKeptSubject.Link(mark, KernelKeptLink.Post(mark.id, mark.type)), vault = null, onPreview = {}, onRemove = {}) {
+                    KernelPinPad(title = "Code", onSubmit = { _, _ -> })
+                }
+            }
+        }
+
+        val order = readingOrder(compose.onRoot().fetchSemanticsNode())
+        assertThat(order.indexOfFirst { it.startsWith("Awa") }).isIn(0 until order.indexOf("Code"))
     }
 
     @Test

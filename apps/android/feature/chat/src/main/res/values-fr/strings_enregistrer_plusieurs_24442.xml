@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="meeshy_space_saved_partly">%1$d sur %2$d enregistrés dans la galerie</string>
+</resources>

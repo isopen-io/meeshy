@@ -28,6 +28,7 @@ beforeAll(async () => {
   await Promise.all([loadKernelCatalog('fr'), loadKernelCatalog('ar')]);
 });
 afterEach(() => mounter.unmountAll());
+afterEach(() => clearFeedbackPill());
 afterAll(() => releaseHappyDomIfRegistered());
 
 type Bench = Awaited<ReturnType<typeof kernelBench>>;
@@ -658,9 +659,15 @@ describe('dedans', () => {
     await act(async () => void picker?.dispatchEvent(new Event('change', { bubbles: true })));
   };
   const said = (): string | undefined => feedbackPillStore.getState().current?.message;
+  /** Ouvert sur un Kernel qui tient déjà « port ». */
+  const openedOnPort = async (): ReturnType<typeof opened> => {
+    const s = await opened();
+    await act(async () => s.session.adding.add([secretFile({ text: 'port' })], 'u:lea'));
+    await s.until('rangé', () => s.bench.gateway.items.size === 1 && s.session.adding.store.getState().length === 0);
+    return s;
+  };
 
   test('un fichier choisi qui est déjà là le dit, une fois le lot fini ; un nouveau se voit sans un mot (#26489)', async () => {
-    clearFeedbackPill();
     const s = await opened();
     await choose(s, [new File(['port'], 'port.txt', { type: 'text/plain' })]);
     await s.shows('[data-kernel-entry]');
@@ -671,25 +678,24 @@ describe('dedans', () => {
     await choose(s, [new File(['port'], 'encore.txt', { type: 'text/plain' }), new File(['dune'], 'dune.txt', { type: 'text/plain' })]);
     await s.until('compté', () => said() === 'Gardé dans Documents · Déjà dans ton Kernel : 1');
     expect([s.bench.gateway.items.size, s.host.querySelectorAll('[data-kernel-entry]').length]).toEqual([2, 2]);
-    clearFeedbackPill();
   });
 
   test('sorti du Kernel avant la fin, ou sous un autre compte, rien ne se dit (#26489)', async () => {
-    clearFeedbackPill();
-    const s = await opened();
-    await act(async () => s.session.adding.add([secretFile({ text: 'port' })], 'u:lea'));
-    await s.until('rangé', () => s.bench.gateway.items.size === 1 && s.session.adding.store.getState().length === 0);
+    const s = await openedOnPort();
+    const { gateway } = s.bench;
+    const held: { answer?: () => void } = {};
+    // La réponse attend le changement de compte : rapide, elle dirait « déjà » avant lui, et à raison.
+    gateway.answer('/api/v1/me/kernel/items', () => new Promise((done) => (held.answer = done.bind(null, gateway.respond(gateway.seen.at(-1)!)))));
     await choose(s, [new File(['port'], 'copie.pdf', { type: 'application/pdf' })]);
+    await s.until('cherché', () => held.answer !== undefined);
     await s.become('u:tom');
+    held.answer?.();
     await act(() => settle(50));
     expect(said()).toBeUndefined();
   });
 
   test('l’écran quitté, ce qui se range ensuite ne se dit plus par-dessus un autre (#26489)', async () => {
-    clearFeedbackPill();
-    const s = await opened();
-    await act(async () => s.session.adding.add([secretFile({ text: 'port' })], 'u:lea'));
-    await s.until('rangé', () => s.bench.gateway.items.size === 1 && s.session.adding.store.getState().length === 0);
+    const s = await openedOnPort();
     await act(async () => s.bench.vault.lock());
     await choose(s, [new File(['port'], 'copie.pdf', { type: 'application/pdf' })]);
     expect(s.session.adding.store.getState().length).toBe(1);
@@ -702,10 +708,7 @@ describe('dedans', () => {
   });
 
   test('sorti du Kernel au milieu du lot, ce qui y était se cherche de nouveau avant de se dire (#26489)', async () => {
-    clearFeedbackPill();
-    const s = await opened();
-    await act(async () => s.session.adding.add([secretFile({ text: 'port' })], 'u:lea'));
-    await s.until('rangé', () => s.bench.gateway.items.size === 1 && s.session.adding.store.getState().length === 0);
+    const s = await openedOnPort();
     const holdsCopy = (list: ReturnType<typeof s.session.adding.store.getState>): boolean => list.some(({ incoming }) => incoming.name === 'copie.txt');
     const stop = s.session.adding.store.subscribe((now, before) => {
       if (holdsCopy(before) && !holdsCopy(now)) void s.bench.vault.lock();
@@ -717,7 +720,6 @@ describe('dedans', () => {
     await s.typeCode(CODE);
     await s.until('compté', () => said() === 'Gardé dans Documents · Déjà dans ton Kernel : 1');
     expect([s.bench.gateway.items.size, s.session.adding.store.getState()]).toEqual([2, []]);
-    clearFeedbackPill();
   });
 
   test('un clic droit ouvre la sélection en cochant l’élément, un toucher en coche un autre (#24423)', async () => {

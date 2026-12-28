@@ -71,7 +71,7 @@ class KernelKeptCrossClientTest {
     @Test
     fun `ce que chaque client a scelle s'ouvre ici`() {
         System.getenv("KERNEL_KEPT_SEALED_OUT")?.let { File(it, "kotlin.json").writeText(Json { prettyPrint = true }.encodeToString(Sealed.serializer(), seal())) }
-        listOf("swift", "kotlin", "swift-4kib", "kotlin-4kib").forEach { assertOpens(Json.decodeFromString(Sealed.serializer(), sharedFixture("kernel-kept-sealed/$it.json")), it) }
+        listOf("swift", "kotlin", "web", "swift-4kib", "kotlin-4kib").forEach { assertOpens(Json.decodeFromString(Sealed.serializer(), sharedFixture("kernel-kept-sealed/$it.json")), it) }
     }
 
     /**
@@ -153,7 +153,7 @@ class KernelKeptCrossClientTest {
     @Test
     fun `deux parts scellees par chaque client s'ouvrent ici, dans leur ordre et jusqu'a leur fin`() {
         System.getenv("KERNEL_KEPT_SEALED_OUT")?.let { File(it, "kotlin-two-parts.json").writeText(Json { prettyPrint = true }.encodeToString(TwoParts.serializer(), sealTwoParts())) }
-        listOf("swift", "kotlin").forEach { assertTwoPartsOpen(Json.decodeFromString(TwoParts.serializer(), sharedFixture("kernel-kept-sealed/$it-two-parts.json")), it) }
+        listOf("swift", "kotlin", "web").forEach { assertTwoPartsOpen(Json.decodeFromString(TwoParts.serializer(), sharedFixture("kernel-kept-sealed/$it-two-parts.json")), it) }
     }
 
     private companion object {

@@ -406,6 +406,14 @@ describe('« Enregistrer » — un message à exactement une pièce enregistrabl
     for (const over of refused) expect(keeping(over)).not.toContain('keep');
   });
 
+  test('un message entier se garde (#26055), avec ou sans pièce, et cède sa place à « Copier » et « Répondre »', () => {
+    const idsOf = (over: Partial<MessageMenuContext>) => messageMenuItems(ctx({ keepsWhole: true, piecesLabels: true, ...over })).map((i) => i.id);
+    expect(idsOf({ hasText: true, languageCount: 1 })).toEqual(['reply', 'select', 'copy', 'export', 'forward', 'keep', 'delete', 'more']);
+    expect(messageMenuItems(photo({ canSave: true, keepsWhole: true, piecesLabels: true })).map((i) => i.id)).toEqual(['reply', 'select', 'export', 'forward', 'save', 'keep', 'delete', 'more']);
+    expect(idsOf({ hasText: true, languageCount: 2 })).toEqual(['reply', 'select', 'copy', 'export', 'forward', 'translate', 'delete', 'more']);
+    for (const over of [{ isViewOnce: true }, { gone: true }, { notice: true }, { piecesLabels: false }]) expect(idsOf({ hasText: true, ...over })).not.toContain('keep');
+  });
+
   test('dans le groupe principal, après « Transférer », comme la loi partagée le range (#11210)', () => {
     expect(messageMenuItems(photo({ canSave: true })).map((i) => i.id)).toEqual(['reply', 'select', 'export', 'forward', 'save', 'more']);
   });

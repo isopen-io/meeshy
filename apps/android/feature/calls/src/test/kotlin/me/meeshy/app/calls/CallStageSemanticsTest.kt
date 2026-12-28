@@ -7,6 +7,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import androidx.compose.material3.Text
 import java.time.Duration
 import me.meeshy.sdk.model.call.group.ActiveSpeakerDetector
@@ -41,6 +44,8 @@ import org.robolectric.annotation.Config
 
 private const val LOUD_LEVEL = 0.5
 private const val SPEAKING_SAMPLES = 8
+private const val MID_FADE_MILLIS = 64L
+private const val SETTLED_MILLIS = 1_000L
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -54,10 +59,11 @@ class CallStageSemanticsTest {
         peerVideo: Boolean = true,
         peerQualityDegraded: Boolean = false,
         videoAutoPaused: Boolean = false,
+        media: CallMedia = CallMedia(),
     ) = CallPresenter.present(
         CallState.Connected,
         config,
-        CallMedia(),
+        media,
         elapsedSeconds = 65,
         peerQualityDegraded = peerQualityDegraded,
         peerAudioEnabled = peerAudio,
@@ -137,6 +143,86 @@ class CallStageSemanticsTest {
         rule.onNodeWithText("Contact muted").assertDoesNotExist()
         rule.onNodeWithContentDescription("Poor network (contact)").assertDoesNotExist()
         rule.onNodeWithText("Poor network (contact)").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the audio stage says my muted mic and the speaker under the duration, read by TalkBack, never written`() {
+        rule.setContent {
+            MeeshyTheme {
+                CallAudioStage(
+                    connected(peerAudio = false, media = CallMedia(isMuted = true, isSpeakerOn = true)),
+                    peer = CallPeerVisual.EMPTY,
+                    signalingDegraded = true,
+                )
+            }
+        }
+        val row = listOf("Mic off", "Contact muted", "Speaker", "Server disconnected")
+        val lefts = row.map { rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.left }
+        assertThat(lefts).isInStrictOrder()
+        row.forEach { rule.onNodeWithText(it).assertDoesNotExist() }
+    }
+
+    private fun audioStage(muted: Boolean, reduceMotion: Boolean = false): MutableState<CallMedia> {
+        val media = mutableStateOf(CallMedia(isMuted = muted))
+        rule.setContent {
+            MeeshyTheme {
+                CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
+                    CallAudioStage(connected(media = media.value), peer = CallPeerVisual.EMPTY)
+                }
+            }
+        }
+        rule.mainClock.autoAdvance = false
+        return media
+    }
+
+    private fun changeAndReachMidway(media: MutableState<CallMedia>, next: CallMedia) {
+        rule.runOnIdle { media.value = next }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(MID_FADE_MILLIS)
+    }
+
+    private fun speakerWidth(): Float = rule.onNodeWithContentDescription("Speaker").fetchSemanticsNode().boundsInRoot.width
+
+    @Test
+    fun `my mic coming back takes its icon away in motion, never at once`() {
+        val media = audioStage(muted = true)
+        rule.onNodeWithContentDescription("Mic off").assertExists()
+
+        changeAndReachMidway(media, CallMedia())
+
+        rule.onNodeWithContentDescription("Mic off").assertExists()
+        rule.mainClock.advanceTimeBy(SETTLED_MILLIS)
+        rule.onNodeWithContentDescription("Mic off").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the speaker icon grows into the row, never at once`() {
+        val media = audioStage(muted = true)
+
+        changeAndReachMidway(media, CallMedia(isMuted = true, isSpeakerOn = true))
+        val growing = speakerWidth()
+        rule.mainClock.advanceTimeBy(SETTLED_MILLIS)
+
+        assertThat(growing).isLessThan(speakerWidth())
+    }
+
+    @Test
+    fun `under Reduce animations the speaker icon fades in at its size, it does not grow`() {
+        val media = audioStage(muted = true, reduceMotion = true)
+
+        changeAndReachMidway(media, CallMedia(isMuted = true, isSpeakerOn = true))
+        val fading = speakerWidth()
+        rule.mainClock.advanceTimeBy(SETTLED_MILLIS)
+
+        assertThat(fading).isEqualTo(speakerWidth())
+    }
+
+    @Test
+    fun `an open mic on the earpiece leaves neither icon`() {
+        rule.setContent { MeeshyTheme { CallAudioStage(connected(), peer = CallPeerVisual.EMPTY) } }
+        rule.onNodeWithContentDescription("Mic off").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Speaker").assertDoesNotExist()
     }
 
     @Test

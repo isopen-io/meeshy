@@ -56,7 +56,6 @@ import me.meeshy.ui.component.kit.MeeshyButtonWidth
 import me.meeshy.ui.component.kit.MeeshyMedallion
 import me.meeshy.ui.component.kit.MeeshyMedallionShape
 import me.meeshy.ui.component.kit.MeeshyMedallionSize
-import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.motion.meeshySpec
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyMotion
@@ -203,16 +202,8 @@ private fun TallPage(page: KernelIntroPage, alertsByMail: Boolean, height: Dp, l
 @Composable
 private fun IntroKinds(servesKept: Boolean) {
     Column(modifier = Modifier.padding(top = MeeshySpacing.xs), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
-        if (servesKept) {
-            IntroKindRow(
-                listOf(
-                    IntroKind(R.string.kernel_kept_folder, MeeshyIcons.ChatBubble, MeeshyPalette.TileSaffron),
-                    IntroKind(R.string.kernel_bookmark_folder, MeeshyIcons.Article, MeeshyPalette.TileCoral),
-                    IntroKind(R.string.route_title_communities, MeeshyIcons.GroupsFilled, MeeshyPalette.TileTeal),
-                ),
-            )
-        }
         IntroKindRow(KernelCategory.entries.map { IntroKind(categoryTitleRes(it), categoryIcon(it), categoryTint(it)) })
+        if (servesKept) IntroKindRow(KernelKeptFolder.entries.map { IntroKind(it.presentedTitle, it.icon, it.tint) })
     }
 }
 
@@ -257,7 +248,7 @@ private fun introTitle(page: KernelIntroPage): String = stringResource(
 
 @Composable
 private fun introBody(page: KernelIntroPage, alertsByMail: Boolean): String = when (page) {
-    KernelIntroPage.PURPOSE -> stringResource(R.string.kernel_setup_welcome_body)
+    KernelIntroPage.PURPOSE -> stringResource(if (kernelServesKept()) R.string.kernel_intro_purpose_body_kept else R.string.kernel_setup_welcome_body)
     KernelIntroPage.ADDING -> kernelAddingBody()
     KernelIntroPage.PRIVACY -> stringResource(R.string.kernel_intro_privacy_body)
     KernelIntroPage.DEFENSE -> stringResource(

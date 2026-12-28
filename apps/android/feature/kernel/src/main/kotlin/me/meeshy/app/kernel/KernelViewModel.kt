@@ -14,6 +14,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.deposit.KernelDepositPins
+import me.meeshy.core.kernel.kept.KernelChatsAnswer
+import me.meeshy.core.kernel.kept.KernelChatsDoor
+import me.meeshy.core.kernel.kept.KernelChatsSource
+import me.meeshy.core.kernel.kept.KernelKeptOrigin
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelUnlockLaw
@@ -58,6 +62,7 @@ class KernelViewModel @Inject constructor(
     private val position: KernelPositionSource = KernelPositionSource { null },
     private val password: KernelAccountPassword = KernelAccountPassword { null },
     private val bookmarks: KernelBookmarkSource = KernelBookmarkSource.None,
+    private val chats: KernelChatsSource = KernelChatsSource.None,
 ) : ViewModel() {
 
     private val mutableHost = MutableStateFlow<KernelHost>(KernelHost.Probing)
@@ -177,6 +182,8 @@ class KernelViewModel @Inject constructor(
         return KernelKeptBytes.read(piece.size) { sink -> kept.read(contents, piece, progress, sink) }
     }
 
+    suspend fun chats(origin: KernelKeptOrigin): KernelChatsAnswer = KernelChatsDoor(chats).answer(origin)
+
     /** « Retirer les ajouts illisibles » d'un dossier (#25158) ; le coffre va au bout même l'écran parti. */
     suspend fun discardUnreadable(category: KernelCategory): Boolean = vault?.library?.discardUnreadable(category) ?: true
 
@@ -199,6 +206,12 @@ class KernelViewModel @Inject constructor(
     /** « Sortir » : les clés s'effacent avant que l'écran ne parte. */
     fun leave() {
         vault?.leave()
+    }
+
+    /** Sort du Kernel pour [open] : il est refermé avant que l'écran suivant ne paraisse. */
+    fun leaveTo(open: () -> Unit) {
+        leave()
+        open()
     }
 
     /** L'écran a quitté la composition sans la croix (onglet, recréation de l'activité) : sortir, puis relire la porte. */

@@ -6,7 +6,7 @@ import { isCallLive, type ActiveCall, type CallStoreApi, type WaitingCall } from
 import type { AcceptOptions, CallEngineDeps, JoinCallRequest } from './engine';
 import { baseCall, type Session } from './engine-session';
 import { createRingWarm, type RingWarm } from './engine-ring-warm';
-import type { EffetDuRefus, JoinSettings } from './join-flights';
+import type { EffetDuRefus, JoinMark, JoinSettings } from './join-flights';
 
 /**
  * **LA SONNERIE ENTRANTE ET LE DÉCROCHÉ, DANS LE MOTEUR** (#6382) — sortis de
@@ -51,7 +51,7 @@ export type EngineRingDeps = {
   /** `quiet` : l'échec ne finit pas l'appel et ne dit rien (le média d'une sonnerie, #24457). */
   readonly acquire: (video: boolean, facing: 'user', quiet?: boolean) => Promise<MediaStream | null>;
   readonly releaseStale: (stream: MediaStream) => void;
-  readonly requestJoin: (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus, options?: { readonly onRing?: boolean }) => Promise<ReturnType<typeof decodeAck> | null>;
+  readonly requestJoin: (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus, mark?: JoinMark) => Promise<ReturnType<typeof decodeAck> | null>;
   readonly afterJoinAck: (ack: ReturnType<typeof decodeAck>) => boolean;
   readonly startHeartbeat: (callId: string) => void;
   readonly joinExisting: (request: JoinCallRequest, callId: string) => Promise<void>;

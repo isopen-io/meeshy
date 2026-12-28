@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        {"catalog": "app", "iosKey": "meeshySpace.screen.title", "androidName": "meeshy_space_title", "status": "adopted"},
+        {"catalog": "app", "iosKey": "meeshySpace.screen.choose", "androidName": "meeshy_space_choose", "status": "adopted"},
+        {"catalog": "app", "iosKey": "kernel.selection.empty", "androidName": "meeshy_space_touch_to_choose", "status": "adopted"},
+        {"catalog": "app", "iosKey": "composer.socle.publish", "androidName": "meeshy_space_publish", "status": "adopted"},
+        {"catalog": "app", "iosKey": "media.save.done.files", "androidName": "meeshy_space_saved_to_files", "status": "adopted"}
+      ]
+    }
+  }
+}

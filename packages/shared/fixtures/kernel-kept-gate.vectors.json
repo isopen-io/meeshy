@@ -1,0 +1,563 @@
+{
+  "_doc": "Le portillon d'un message gardé dans le Kernel (#26055) : un cas donne TOUS les faits, aucun n'a de valeur par défaut. `refusal` nul : le message se garde. L'ordre des refus compte. Loi : KernelKeptGate (Swift, Kotlin) et apps/web/src/lib/kernel/kernel-kept-gate.ts. Verdicts écrits à la main, jamais calculés par la loi.",
+  "cases": [
+    {
+      "_label": "un texte d'une personne, envoyé et lisible",
+      "facts": {
+        "messageType": "text",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": null
+    },
+    {
+      "_label": "un message écrit par l'agent d'une personne",
+      "facts": {
+        "messageType": "text",
+        "messageSource": "agent",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": null
+    },
+    {
+      "_label": "la casse du type et de la source ne compte pas",
+      "facts": {
+        "messageType": "IMAGE",
+        "messageSource": "USER",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": null
+    },
+    {
+      "_label": "une image",
+      "facts": {
+        "messageType": "image",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": null
+    },
+    {
+      "_label": "un fichier",
+      "facts": {
+        "messageType": "file",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": null
+    },
+    {
+      "_label": "un vocal",
+      "facts": {
+        "messageType": "audio",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": null
+    },
+    {
+      "_label": "une vidéo",
+      "facts": {
+        "messageType": "video",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": null
+    },
+    {
+      "_label": "un lieu figé",
+      "facts": {
+        "messageType": "location",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": null
+    },
+    {
+      "_label": "un sondage",
+      "facts": {
+        "messageType": "poll",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": null
+    },
+    {
+      "_label": "un sticker",
+      "facts": {
+        "messageType": "sticker",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": null
+    },
+    {
+      "_label": "supprimé",
+      "facts": {
+        "messageType": "text",
+        "messageSource": "user",
+        "isDeleted": true,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": "gone"
+    },
+    {
+      "_label": "échu",
+      "facts": {
+        "messageType": "text",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": true,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": "gone"
+    },
+    {
+      "_label": "dans une conversation qu'on ne lit plus",
+      "facts": {
+        "messageType": "text",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": false,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": "gone"
+    },
+    {
+      "_label": "éphémère",
+      "facts": {
+        "messageType": "text",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": true,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": "protected"
+    },
+    {
+      "_label": "à vue unique",
+      "facts": {
+        "messageType": "text",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": true,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": "protected"
+    },
+    {
+      "_label": "flouté",
+      "facts": {
+        "messageType": "text",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": true,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": "protected"
+    },
+    {
+      "_label": "une de ses pièces est protégée",
+      "facts": {
+        "messageType": "text",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": true,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": "protected"
+    },
+    {
+      "_label": "une position en direct",
+      "facts": {
+        "messageType": "location",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": true,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": "livePlace"
+    },
+    {
+      "_label": "un message du système",
+      "facts": {
+        "messageType": "system",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": "notAPerson"
+    },
+    {
+      "_label": "la source « ads »",
+      "facts": {
+        "messageType": "text",
+        "messageSource": "ads",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": "notAPerson"
+    },
+    {
+      "_label": "une source inconnue",
+      "facts": {
+        "messageType": "text",
+        "messageSource": "inconnue",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": "notAPerson"
+    },
+    {
+      "_label": "aucune source connue",
+      "facts": {
+        "messageType": "text",
+        "messageSource": "",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": "notAPerson"
+    },
+    {
+      "_label": "pas encore envoyé",
+      "facts": {
+        "messageType": "text",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": false,
+        "isDecrypted": true
+      },
+      "refusal": "notSent"
+    },
+    {
+      "_label": "pas encore déchiffré",
+      "facts": {
+        "messageType": "text",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": false
+      },
+      "refusal": "undecrypted"
+    },
+    {
+      "_label": "un type que cette version ne connaît pas",
+      "facts": {
+        "messageType": "hologram",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": "unknownType"
+    },
+    {
+      "_label": "supprimé et à vue unique : il n'est plus là",
+      "facts": {
+        "messageType": "text",
+        "messageSource": "user",
+        "isDeleted": true,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": true,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": "gone"
+    },
+    {
+      "_label": "éphémère et du système : il disparaît",
+      "facts": {
+        "messageType": "system",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": true,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": "protected"
+    },
+    {
+      "_label": "une position en direct d'une source inconnue",
+      "facts": {
+        "messageType": "location",
+        "messageSource": "ads",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": true,
+        "isSent": true,
+        "isDecrypted": true
+      },
+      "refusal": "livePlace"
+    },
+    {
+      "_label": "du système et pas encore envoyé",
+      "facts": {
+        "messageType": "system",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": false,
+        "isDecrypted": true
+      },
+      "refusal": "notAPerson"
+    },
+    {
+      "_label": "ni envoyé ni déchiffré",
+      "facts": {
+        "messageType": "text",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": false,
+        "isDecrypted": false
+      },
+      "refusal": "notSent"
+    },
+    {
+      "_label": "d'un type inconnu et pas déchiffré",
+      "facts": {
+        "messageType": "hologram",
+        "messageSource": "user",
+        "isDeleted": false,
+        "hasExpired": false,
+        "hasAccess": true,
+        "isEphemeral": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "hasProtectedPiece": false,
+        "hasLivePlace": false,
+        "isSent": true,
+        "isDecrypted": false
+      },
+      "refusal": "undecrypted"
+    }
+  ]
+}

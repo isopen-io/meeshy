@@ -101,12 +101,7 @@ nonisolated final class KernelKeptFile: KernelPlainSource {
 
     init(copying source: URL, in folder: URL = folder) throws {
         let files = FileManager.default
-        var home = folder.appendingPathComponent(Self.launch, isDirectory: true)
-        try files.createDirectory(at: home, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
-        var excluded = URLResourceValues()
-        excluded.isExcludedFromBackup = true
-        try home.setResourceValues(excluded)
-        let copy = home.appendingPathComponent(UUID().uuidString)
+        let copy = try Self.home(in: folder).appendingPathComponent(UUID().uuidString)
         defer { try? files.removeItem(at: copy) }
         try files.copyItem(at: source.resolvingSymlinksInPath(), to: copy)
         try files.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: copy.path)
@@ -137,12 +132,41 @@ nonisolated final class KernelKeptFile: KernelPlainSource {
         return window
     }
 
+    /// Le dossier de CE lancement : illisible tant que l'appareil est verrouillé, jamais sauvegardé.
+    static func home(in folder: URL = folder) throws -> URL {
+        var home = folder.appendingPathComponent(launch, isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true,
+                                                attributes: [.protectionKey: FileProtectionType.complete])
+        var excluded = URLResourceValues()
+        excluded.isExcludedFromBackup = true
+        try home.setResourceValues(excluded)
+        return home
+    }
+
     /// Au lancement : ce qu'un arrêt brutal a pu laisser entre la copie et son retrait.
     static func sweep(in folder: URL = folder) {
         let files = FileManager.default
         for left in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where left.lastPathComponent != launch {
             try? files.removeItem(at: left)
         }
+    }
+}
+
+/// **La copie en clair d'une pièce sortie du Kernel pour partir** (#26581), sa retouche et son affiche : dans un dossier à
+/// elles, que le lancement suivant vide sans attendre. Ainsi l'arrêt de l'app n'en laisse aucune sur l'appareil.
+nonisolated enum KernelExitFile {
+    static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kernel-exits", isDirectory: true)
+
+    static func home() throws -> URL { try KernelKeptFile.home(in: folder) }
+
+    static func holds(_ url: URL) -> Bool {
+        url.isFileURL && url.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path + "/")
+    }
+
+    /// La bulle s'en va : ses copies venues du Kernel aussi, que son envoi soit encore tenu ou non.
+    static func erase(of attachments: [MeeshyMessageAttachment]) {
+        attachments.flatMap { [$0.fileUrl, $0.thumbnailUrl].compactMap { $0 } }.compactMap { URL(string: $0) }
+            .filter { holds($0) }.forEach { try? FileManager.default.removeItem(at: $0) }
     }
 }
 
