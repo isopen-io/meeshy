@@ -10,6 +10,7 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { stubGlobal } from '@/test-support/global-patch';
 import { settle } from '@/test-support/kernel-bench';
+import { openComposerPanel } from '@/lib/view/composer-panel-close';
 
 import type { OwnLinks } from './composer-own-conversations';
 import OwnMediaPanel, { type OwnMediaDeps } from './composer-own-media-panel';
@@ -222,6 +223,11 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
     expect(document.activeElement).toBe(body);
     expect([body?.getAttribute('role'), body?.getAttribute('aria-label')]).toEqual(['tabpanel', 'Meeshy']);
     expect([...s.host.querySelectorAll('[data-own-tab]')].map((tab) => tab.getAttribute('aria-controls'))).toEqual([body?.id ?? '', body?.id ?? '']);
+  });
+
+  test('c’est le panneau du (+) : la plaque de verre le porte, et le lancé du fil le ferme (#25712, #26167)', async () => {
+    const { host } = await panel();
+    expect(openComposerPanel(host)?.hasAttribute('data-own-media')).toBe(true);
   });
 
   test('une page sans tuile qui a une suite charge encore : « Aucun média » ne se dit qu’au bout', async () => {

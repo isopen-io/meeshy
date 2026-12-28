@@ -183,7 +183,7 @@ export default function OwnMediaPanel({ text, links, canBrowse, onBack, ...page 
   const named = hasKernel ? { role: 'tabpanel', id } : { role: 'group' };
   return (
     <KernelTextProvider value={text}>
-      <section data-own-media className="flex flex-col" style={{ maxHeight: 'min((100dvh - var(--keyboard-inset, 0px)) * 0.56, 520px)' }}>
+      <section data-own-media data-composer-panel className="flex flex-col" style={{ maxHeight: 'min((100dvh - var(--keyboard-inset, 0px)) * 0.56, 520px)' }}>
         <div ref={body} tabIndex={-1} {...named} aria-label={title} data-own-body className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 ${QUIET_FOCUS}`}>
           {shown === 'kernel' ? (
             <Suspense fallback={null}>
