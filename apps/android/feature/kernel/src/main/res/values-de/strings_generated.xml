@@ -160,6 +160,7 @@
     <string name="kernel_kept_opensWithKernelCode">In einer Nachricht aufbewahrt, öffnen sich Fotos und Dateien mit dem Kernel-Code.</string>
     <string name="kernel_kept_poll_closed">Umfrage beendet</string>
     <string name="kernel_kept_poll_mine">Deine Wahl</string>
+    <string name="kernel_kept_poll_unavailable">Umfrage nicht verfügbar</string>
     <string name="kernel_kept_quote_mood">Antwort auf eine Stimmung</string>
     <string name="kernel_kept_quote_story">Antwort auf eine Story</string>
     <string name="kernel_kept_quote_withheld">Zitierte Nachricht nicht aufbewahrt</string>

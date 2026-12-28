@@ -225,6 +225,9 @@ class KernelKeptToasts @Inject constructor(
         if (retry == null) refuse(message) else offered.offer(again(context.getString(message)), forget, retry)
     }
 
+    override fun pollUnavailable(forget: () -> Unit, retry: () -> Unit) =
+        offered.offer(again(context.getString(R.string.kernel_kept_poll_unavailable)), forget, retry)
+
     override fun tooLarge() = refuse(R.string.kernel_kept_tooLarge)
 
     override fun unconfirmed(thing: KernelKeptThing) = refuse(thing.said(R.string.kernel_kept_unconfirmed, R.string.kernel_bookmark_unconfirmed))

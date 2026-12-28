@@ -160,6 +160,7 @@
     <string name="kernel_kept_opensWithKernelCode">Guardados em uma mensagem, fotos e arquivos abrem com o código do Kernel.</string>
     <string name="kernel_kept_poll_closed">Enquete encerrada</string>
     <string name="kernel_kept_poll_mine">Sua escolha</string>
+    <string name="kernel_kept_poll_unavailable">Enquete indisponível</string>
     <string name="kernel_kept_quote_mood">Resposta a um humor</string>
     <string name="kernel_kept_quote_story">Resposta a um story</string>
     <string name="kernel_kept_quote_withheld">Mensagem citada não guardada</string>

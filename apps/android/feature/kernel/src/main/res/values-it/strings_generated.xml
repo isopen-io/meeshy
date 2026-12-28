@@ -160,6 +160,7 @@
     <string name="kernel_kept_opensWithKernelCode">Conservati in un messaggio, foto e file si aprono con il codice del Kernel.</string>
     <string name="kernel_kept_poll_closed">Sondaggio terminato</string>
     <string name="kernel_kept_poll_mine">La tua scelta</string>
+    <string name="kernel_kept_poll_unavailable">Sondaggio non disponibile</string>
     <string name="kernel_kept_quote_mood">Risposta a un umore</string>
     <string name="kernel_kept_quote_story">Risposta a una storia</string>
     <string name="kernel_kept_quote_withheld">Messaggio citato non conservato</string>

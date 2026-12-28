@@ -145,6 +145,11 @@ internal class RecordingKeptAnnouncer : KernelKeptAnnouncing {
         said += "unread:$reason"
     }
 
+    override fun pollUnavailable(forget: () -> Unit, retry: () -> Unit) {
+        unreads += Again(null, forget, retry)
+        said += "pollUnavailable"
+    }
+
     override fun tooLarge() {
         said += "tooLarge"
     }

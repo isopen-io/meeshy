@@ -195,4 +195,18 @@ class KernelKeepToastsTest {
         assertThat(center.current.value?.message).isEqualTo(context.getString(R.string.kernel_keep_unreadable))
         assertThat(center.current.value?.isTappable).isFalse()
     }
+
+    /** #26612 : un sondage qui ne vient pas se nomme, et se relit d'un toucher. */
+    @Test
+    fun `a poll that does not come is named, and read again on a tap`() {
+        val kept = KernelKeptToasts(context, center, KernelKeepNavigator(), CoroutineScope(Dispatchers.Unconfined))
+        var retried = 0
+        kept.pollUnavailable(forget = {}) { retried++ }
+
+        val said = center.current.value!!
+        assertThat(said.message).startsWith(context.getString(R.string.kernel_kept_poll_unavailable))
+        assertThat(said.message).endsWith(context.getString(R.string.kernel_retry))
+        center.tap(said.id)
+        assertThat(retried).isEqualTo(1)
+    }
 }

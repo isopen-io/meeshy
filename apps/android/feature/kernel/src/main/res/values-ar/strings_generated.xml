@@ -160,6 +160,7 @@
     <string name="kernel_kept_opensWithKernelCode">الصور والملفات المحفوظة في رسالة تُفتح برمز Kernel.</string>
     <string name="kernel_kept_poll_closed">انتهى الاستطلاع</string>
     <string name="kernel_kept_poll_mine">اختيارك</string>
+    <string name="kernel_kept_poll_unavailable">الاستطلاع غير متاح</string>
     <string name="kernel_kept_quote_mood">رد على حالة مزاجية</string>
     <string name="kernel_kept_quote_story">رد على قصة</string>
     <string name="kernel_kept_quote_withheld">الرسالة المقتبسة غير محفوظة</string>

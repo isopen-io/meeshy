@@ -548,13 +548,30 @@ class KernelKeptKeepTest {
         parts.coordinator.keep(pollSource(answers))
         parts.says("unread:UNREACHABLE")
         parts.keptAnnouncer.unreads.single().retry()
-        parts.says("unread:UNREACHABLE", "stopped")
-        assertThat(parts.keptAnnouncer.stops.single().problem).isEqualTo(KernelProblem.GENERIC)
+        parts.says("unread:UNREACHABLE", "pollUnavailable")
         assertThat(gateway.started).isEmpty()
 
-        parts.keptAnnouncer.stops.single().retry()
-        parts.says("unread:UNREACHABLE", "stopped", "kept")
+        parts.keptAnnouncer.unreads.last().retry()
+        parts.says("unread:UNREACHABLE", "pollUnavailable", "kept")
         assertThat(answers.asked.get()).isEqualTo(3)
+        assertThat(gateway.committed).hasSize(1)
+    }
+
+    /** Une réponse sans option ne vaut pas une réponse, que l'écran la tienne ou que le serveur la rende. */
+    @Test
+    fun `a poll without options is read again, and said rather than kept that way`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val bare = poll.copy(options = emptyList())
+        val answers = PollAnswers(PollReading.Served(bare), PollReading.Served(poll))
+
+        parts.coordinator.keep(pollSource(answers, known = bare))
+        parts.says("pollUnavailable")
+        assertThat(gateway.started).isEmpty()
+
+        parts.keptAnnouncer.unreads.single().retry()
+        parts.says("pollUnavailable", "kept")
+        assertThat(answers.asked.get()).isEqualTo(2)
         assertThat(gateway.committed).hasSize(1)
     }
 

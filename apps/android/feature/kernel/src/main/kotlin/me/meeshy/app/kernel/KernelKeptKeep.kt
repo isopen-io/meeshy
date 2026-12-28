@@ -55,6 +55,9 @@ interface KernelKeptAnnouncing {
     /** Un message dont un fichier ne se lit pas ; rien n'est gardé. [retry] `null` : le relire échouerait encore. */
     fun unread(reason: KernelKeepRefusal, forget: () -> Unit = {}, retry: (() -> Unit)? = null)
 
+    /** Un sondage dont les réponses ne viennent pas ; rien n'est gardé, et [retry] les relit (#26612). */
+    fun pollUnavailable(forget: () -> Unit, retry: () -> Unit)
+
     fun tooLarge()
 
     /** [problem] `null` : on est sorti du Kernel. */
@@ -115,7 +118,7 @@ class KernelKeptKeep @Inject constructor(
             is KernelKeptPrepared.Ready -> deposit(prepared.parcel, owner, askCode)
             is KernelKeptPrepared.Refused -> announcer.refused(prepared.refusal)
             is KernelKeptPrepared.Unread -> unread(prepared.reason, source, owner, again)
-            KernelKeptPrepared.PollRefused -> announcer.stopped(KernelProblem.GENERIC, waitAgain(source, owner, again), ::resume)
+            KernelKeptPrepared.PollRefused -> announcer.pollUnavailable(waitAgain(source, owner, again), ::resume)
             KernelKeptPrepared.TooLarge -> announcer.tooLarge()
             KernelKeptPrepared.Invalid -> announcer.notKept(KernelKeptThing.MESSAGE)
         }

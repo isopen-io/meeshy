@@ -25,7 +25,7 @@ sealed interface KernelKeptPrepared {
     data class Refused(val refusal: KernelKeptRefusal) : KernelKeptPrepared
     data class Unread(val reason: KernelKeepRefusal) : KernelKeptPrepared
 
-    /** Un sondage dont le serveur n'a pas servi les réponses (#26612). */
+    /** Un sondage dont les options ne viennent pas (#26612). */
     data object PollRefused : KernelKeptPrepared
     data object TooLarge : KernelKeptPrepared
     data object Invalid : KernelKeptPrepared
@@ -49,7 +49,7 @@ internal class KernelKeptPreparer(
         source.recheck()?.let { return KernelKeptPrepared.Refused(it) }
         if (!source.lacksPoll) return frozen(source, account)
         return when (val read = source.readPoll()) {
-            is PollReading.Served -> frozen(source.copy(poll = read.poll), account)
+            is PollReading.Served -> source.copy(poll = read.poll).let { if (it.lacksPoll) KernelKeptPrepared.PollRefused else frozen(it, account) }
             PollReading.Offline -> KernelKeptPrepared.Unread(KernelKeepRefusal.UNREACHABLE)
             PollReading.Refused -> KernelKeptPrepared.PollRefused
         }

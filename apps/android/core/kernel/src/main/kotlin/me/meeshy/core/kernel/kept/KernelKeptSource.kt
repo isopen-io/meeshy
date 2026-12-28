@@ -70,8 +70,8 @@ public data class KernelKeptSource(
     internal val isOnDevice: (String) -> Boolean,
     public val recheck: suspend () -> KernelKeptRefusal?,
 ) {
-    /** Un sondage sans ses réponses n'en est pas la copie : elles viennent, ou rien ne se garde. */
-    public val lacksPoll: Boolean get() = poll == null && message.messageType.lowercase() == POLL_TYPE
+    /** Un sondage sans ses options n'en est pas la copie : elles viennent, ou rien ne se garde. */
+    public val lacksPoll: Boolean get() = poll?.options.isNullOrEmpty() && message.messageType.lowercase() == POLL_TYPE
 
     override fun toString(): String = "KernelKeptSource"
 
