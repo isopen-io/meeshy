@@ -54,6 +54,8 @@ internal class MessageHistoryReader(
     private val media: AcknowledgedBubbleMedia? = null,
     /** #19049 — the window sends its validator only while the socket kept its receipts live since its last full read. */
     private val receipts: LiveReceiptsContinuity? = null,
+    /** #26651 — the languages every window asks for; `null`: the pages carry every translation. */
+    private val languages: MessageWindowLanguages? = null,
 ) {
     /**
      * #5189 — the nominal-flow observe window, per conversation: how many of
@@ -249,10 +251,10 @@ internal class MessageHistoryReader(
             rows.map { row -> row.toLocalMessage().let { translations?.project(it) ?: it } }
         }
 
-    /** Whether the cached window was synced within the messages policy's freshness window. */
+    /** Whether the cached window was synced within the messages policy's freshness window, for the languages of its reader. */
     suspend fun isCacheFresh(conversationId: String): Boolean {
         val syncedAt = syncMetaDao.lastSyncedAt(ThreadSyncKey.of(conversationId)) ?: return false
-        return clock.nowMillis() - syncedAt < CachePolicy.Messages.freshForMillis
+        return clock.nowMillis() - syncedAt < CachePolicy.Messages.freshForMillis && syncMetaDao.threadCovers(conversationId, languages?.asked())
     }
 
     /**
@@ -358,6 +360,7 @@ internal class MessageHistoryReader(
         revalidations = revalidations,
         streamFreshness = streamFreshness,
         receipts = receipts,
+        languages = languages,
     )
 
     companion object {

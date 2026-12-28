@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.database.dao.MessageDao
+import me.meeshy.sdk.conversation.MessageWindowLanguages
 import me.meeshy.sdk.conversation.MessageWindowLanguagesModule
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.net.InMemoryTokenStore
@@ -31,7 +32,7 @@ class ThreadRepliesWithoutTotalTest {
     private val api = MeeshyApi.create(
         MeeshyConfig(apiBaseUrl = server.url("/api/v1/").toString(), socketUrl = "x"),
         InMemoryTokenStore(),
-        extraContributors = listOf(MessageWindowLanguagesModule.providesMessageWindowContributor(dagger.Lazy { session })),
+        extraContributors = listOf(MessageWindowLanguagesModule.providesMessageWindowContributor(MessageWindowLanguages(dagger.Lazy { session }))),
     )
     private val thread = ThreadRepliesLoader(api.service(ThreadRepliesApi::class.java), mockk<MessageDao>())
 

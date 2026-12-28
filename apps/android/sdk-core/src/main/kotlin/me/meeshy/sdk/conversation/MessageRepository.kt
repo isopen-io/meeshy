@@ -87,11 +87,14 @@ class MessageRepository internal constructor(
         receipts: LiveReceiptsContinuity? = null,
         /** #26580 — les octets scellés des pièces d'une bulle retirée partent avec elle. */
         blobs: MediaBlobStore? = null,
+        /** #26651 — les langues que chaque fenêtre demande : la page gardée dit pour lesquelles elle a été filtrée. */
+        languages: MessageWindowLanguages? = null,
     ) : this(
         history = MessageHistoryReader(
             messageApi, database, messageDao, syncMetaDao, clock, fence, regime, events, erasures, TranslationLayer.of(database),
             media = AcknowledgedBubbleMedia(adoption, previews, AcknowledgedBubbleMedia.ORIGIN_PAGE),
             receipts = receipts,
+            languages = languages,
         ),
         sends = MessageSendCoordinator(
             database, messageDao, outboxRepository, clock, regime, adoption, previews = previews, listPreviews = listPreviews, blobs = blobs,
