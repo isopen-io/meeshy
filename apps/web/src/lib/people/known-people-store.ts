@@ -15,6 +15,10 @@ import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor'
  *   connaissait** : une charge qui ne sélectionne pas une colonne ne l'efface
  *   pas. Si elle change l'identité, la version connue est oubliée : la
  *   prochaine personne réduite la redemandera.
+ * - **Ce qui date cède à une identité connue** (#26651) : une page ancienne
+ *   gardée par l'appareil, une citation, une notification portent l'identité
+ *   d'alors. Elles ne nomment que qui n'a pas encore de version ici
+ *   (`identity-refs.ts` dit lesquelles).
  * - Jamais une fiche : ni relation, ni présence, ni rôle.
  */
 export const DEFAULT_CAPACITY = 4000;
@@ -35,6 +39,8 @@ export type ObservedPerson = {
   readonly avatar?: string | null;
   readonly ring?: ServedProfileDecorItem | null;
   readonly identityVersion?: string | null;
+  /** N'apprend rien d'une personne déjà connue sous une version. */
+  readonly yields?: true;
 };
 
 export type IdentityRef = { readonly id: string; readonly identityVersion: string };
@@ -49,6 +55,8 @@ export type KnownPeopleStore = {
   readonly restore: (entries: readonly KnownPersonEntry[]) => void;
   readonly entries: () => readonly KnownPersonEntry[];
   readonly clear: () => void;
+  /** Avance à chaque `clear` : ce qui a été demandé avant l'a été pour un compte parti. */
+  readonly epoch: () => number;
   readonly subscribe: (listener: () => void) => () => void;
 };
 
@@ -72,6 +80,7 @@ const sameEntry = (a: KnownPersonEntry, b: KnownPersonEntry): boolean =>
   sameRing(a.ring, b.ring);
 
 function merged(previous: KnownPersonEntry | undefined, observed: ObservedPerson): KnownPersonEntry {
+  if (observed.yields === true && previous !== undefined && previous.identityVersion !== null) return previous;
   if (previous === undefined || (observed.identityVersion ?? null) !== null) return replaced(observed);
   const next = {
     id: observed.id,
@@ -89,6 +98,7 @@ const handleKey = (handle: string): string => handle.trim().toLowerCase();
 export function createKnownPeopleStore(options: { readonly capacity?: number } = {}): KnownPeopleStore {
   const capacity = options.capacity ?? DEFAULT_CAPACITY;
   let table = new Map<string, KnownPersonEntry>();
+  let epoch = 0;
   const listeners = new Set<() => void>();
   const notify = (): void => listeners.forEach((listener) => listener());
 
@@ -130,8 +140,10 @@ export function createKnownPeopleStore(options: { readonly capacity?: number } =
     clear: () => {
       const had = table.size > 0;
       table = new Map();
+      epoch += 1;
       if (had) notify();
     },
+    epoch: () => epoch,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {

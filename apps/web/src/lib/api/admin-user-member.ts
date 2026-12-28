@@ -1,6 +1,7 @@
 import * as adminEndpoints from '@meeshy/shared/api/endpoints/admin';
 
 import { type AdminDeps, asCount, asRecord } from './admin';
+import { unwrap } from './client';
 import type { ApiResult } from './http';
 
 /**
@@ -121,11 +122,8 @@ export async function patchAdminUserPreferences(
 export function adminUserStatsQueryOptions(deps: AdminDeps, userId: string) {
   return {
     queryKey: adminUserStatsQueryKey(userId),
-    queryFn: async ({ signal }: { readonly signal?: AbortSignal }): Promise<AdminUserStats> => {
-      const resultat = await loadAdminUserStats({ ...deps, userId, ...(signal === undefined ? {} : { signal }) });
-      if (!resultat.ok) throw new Error(resultat.error);
-      return resultat.data;
-    },
+    queryFn: async ({ signal }: { readonly signal?: AbortSignal }): Promise<AdminUserStats> =>
+      unwrap(await loadAdminUserStats({ ...deps, userId, ...(signal === undefined ? {} : { signal }) })),
     retry: false,
   };
 }

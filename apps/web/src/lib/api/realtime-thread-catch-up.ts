@@ -158,7 +158,7 @@ export function createUnknownRowCatchUp(params: {
  * racine à elles (`CONVERSATION_CATEGORIES_QUERY_KEY = ['conversation-categories']`).
  * Un cliquet de source la tient (`socket-missed-catch-up.test.ts`).
  */
-const isListOrLiveThread = (queryKey: QueryKey): boolean =>
+export const isListOrLiveThread = (queryKey: QueryKey): boolean =>
   queryKey[0] === CONVERSATIONS_QUERY_KEY[0]
   && (queryKey.length === 1 || queryKey.length === 2 || (queryKey.length === 3 && queryKey[2] === 'messages'));
 
@@ -172,9 +172,16 @@ const isListOrLiveThread = (queryKey: QueryKey): boolean =>
  * puisque sa réponse est postérieure à son départ. Dans les deux cas la
  * relancer coûterait une requête de plus sur le chemin de la première
  * peinture, sans rien apprendre.
+ *
+ * Une page DEMANDÉE au défilement ne couvre rien de tel (#26657) : elle apporte
+ * le passé, et peut attendre cinquante secondes une passerelle qui redémarre.
+ * Les pages déjà là se relisent donc sans l'attendre.
  */
-const servedAndAtRest = (query: { readonly state: { readonly dataUpdatedAt: number; readonly fetchStatus: string } }): boolean =>
-  query.state.dataUpdatedAt > 0 && query.state.fetchStatus !== 'fetching';
+const servedAndAtRest = (query: Query): boolean =>
+  query.state.dataUpdatedAt > 0 && (query.state.fetchStatus !== 'fetching' || asksForMore(query));
+
+/** Une page de plus est demandée : relire la requête reprend les pages déjà là, jamais celle-ci. */
+export const asksForMore = (query: Query): boolean => query.state.fetchMeta?.fetchMore !== undefined;
 
 /**
  * **CE QUE LA PAGE VIENT DE LIRE NE SE REDEMANDE PAS À LA CONNEXION** (#26652) — au plus une lecture par minute, la règle

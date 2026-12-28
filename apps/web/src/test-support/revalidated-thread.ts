@@ -11,6 +11,7 @@ import type { Message } from '@/lib/api/types';
 import type { ThreadLanguages } from '@/lib/api/thread-languages';
 import { conversationStore } from '@/lib/conversation-store';
 import type { SocketClient, SocketHandler } from '@/lib/net/socket';
+import type { IdentityRefPort } from '@/lib/people/identity-ref-read';
 import { createOutboxStore } from '@/lib/send/outbox-store';
 import { liveQueryClient } from '@/test-support/live-query-client';
 import { deferred, settle } from '@/test-support/live-relecture';
@@ -24,6 +25,9 @@ type GatewayReply = { readonly header: (name: string, value: string) => void; re
 const { revalidateMessageWindow } = (await import(
   new URL('../../../../services/gateway/src/routes/conversations/messages-window-validator.ts', import.meta.url).href
 )) as { readonly revalidateMessageWindow: (request: GatewayRequest, reply: GatewayReply, payload: { readonly data: readonly unknown[] }) => unknown };
+const { withPeopleReduced } = (await import(new URL('../../../../services/gateway/src/routes/identity-ref-surfaces.ts', import.meta.url).href)) as {
+  readonly withPeopleReduced: <T>(value: T, keepWhole: ReadonlySet<string>) => T;
+};
 
 /**
  * **UN FIL QUI SE REVALIDE, DE LA PASSERELLE À L'ÉCRAN** (#26651) — la fenêtre
@@ -87,7 +91,10 @@ const conversationOf = (url: URL): string => url.pathname.split('/').at(-2) ?? '
 /** La réponse de la passerelle, validateur compris : cinquante messages au plus, du plus récent au plus ancien. */
 function answered(kind: GatewayKind, rows: readonly ServedRow[], asked: Headers, before: string | null) {
   const older = before === null ? rows : rows.slice(0, rows.findIndex(({ id }) => id === before));
-  const data = older.slice(-PAGE).reverse();
+  const announced = (asked.get('X-Meeshy-Capabilities') ?? '').split(',');
+  const window = older.slice(-PAGE).reverse();
+  /* `messages-list.ts` réduit les auteurs AVANT de valider la fenêtre (#23294). */
+  const data = announced.includes('identity-ref-messages') ? withPeopleReduced(window, new Set()) : window;
   const hasMore = older.length > PAGE;
   const payload = { success: true, data, cursorPagination: { limit: PAGE, hasMore, nextCursor: hasMore ? (data.at(-1)?.id ?? null) : null } };
   const request = { headers: Object.fromEntries([...asked].filter(([name]) => kind === 'current' || name !== 'x-meeshy-capabilities')) };
@@ -125,7 +132,7 @@ function browserOver(server: { kind: GatewayKind; rows: Readonly<Record<string, 
     if (copy !== undefined) asked.set('If-None-Match', copy.etag);
     const conversationId = conversationOf(address);
     const { status, headers, body } = answered(server.kind, server.rows[conversationId] ?? [], asked, address.searchParams.get('before'));
-    reads.push({ conversationId, announces: asked.get('X-Meeshy-Capabilities') === 'live-receipts', status, bytes: body.length });
+    reads.push({ conversationId, announces: (asked.get('X-Meeshy-Capabilities') ?? '').split(',').includes('live-receipts'), status, bytes: body.length });
     if (line.gate !== null) await line.gate;
     const etag = headers.get('ETag');
     if ((!byThePage || browser === 'chrome') && status === 200 && etag !== null) kept.set(url, { etag, body });
@@ -153,7 +160,13 @@ function fakeSocket() {
 
 type ReceiptOptions = { readonly heard?: boolean; readonly by?: string; readonly type?: 'read' | 'received'; readonly isGuest?: boolean; readonly isNamed?: boolean };
 
-export function revalidatedThread(params: { readonly rows: Readonly<Record<string, readonly ServedRow[]>>; readonly kind?: GatewayKind; readonly browser?: BrowserKind }) {
+export function revalidatedThread(params: {
+  readonly rows: Readonly<Record<string, readonly ServedRow[]>>;
+  readonly kind?: GatewayKind;
+  readonly browser?: BrowserKind;
+  /** Les personnes que cet appareil connaît déjà ; absent, le fil se lit sans la capacité `identity-ref-messages`. */
+  readonly identityRefs?: IdentityRefPort;
+}) {
   const server = { kind: params.kind ?? 'current', rows: params.rows };
   const browser = browserOver(server, params.browser ?? 'fetch');
   const who: { identity: string; languages: ThreadLanguages } = { identity: 'u:ada', languages: ['fr'] };
@@ -177,7 +190,7 @@ export function revalidatedThread(params: { readonly rows: Readonly<Record<strin
     },
   );
   const observerOf = (conversationId: string) =>
-    new InfiniteQueryObserver(queryClient, messagesQuery({ source: 'gateway', transport, threadLanguages: () => who.languages }, conversationId));
+    new InfiniteQueryObserver(queryClient, messagesQuery({ source: 'gateway', transport, threadLanguages: () => who.languages, ...(params.identityRefs === undefined ? {} : { identityRefs: params.identityRefs }) }, conversationId));
   const observe = (conversationId: string): (() => void) => observerOf(conversationId).subscribe(() => undefined);
   return {
     server,

@@ -381,8 +381,13 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
  *    `InfiniteData`.
  *  - **3** (#6972) — `['conversations', <id>, 'messages']` :
  *    `{ messages, hasOlder }` → `InfiniteData<MessagesPage>`.
+ *  - **4** (#26651) — la forme n'a pas changé, le CONTENU ne peut plus être cru :
+ *    les lignes complétées depuis le cache de personnes ont pu recevoir un nom
+ *    inventé (`people/person-positions.ts`), et le delta ne ressert pas une
+ *    conversation que rien n'a touchée. Purgé une fois, avec le cache de
+ *    personnes (`LEARNING_LAW`) : l'un réapprendrait le faux à l'autre.
  *
- * Un cache écrit AVANT un de ces lots et restauré APRÈS ferait lever `select`
+ * Un cache écrit AVANT un des deux premiers lots et restauré APRÈS ferait lever `select`
  * (`flattenConversationPages`, `flattenMessagePages`) sur un `.pages` que la
  * donnée ne porte pas — le buster par IDENTITÉ (`currentBuster`) ne protège
  * pas de ÇA, il protège du compte SUIVANT sur le même navigateur (D-6). Les
@@ -394,7 +399,7 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
  * pas d'ancienne forme à restaurer. Il ne serait apparu que chez les
  * utilisateurs EXISTANTS, au premier chargement, sur l'écran le plus visité.
  */
-export const CACHE_SCHEMA = 3;
+export const CACHE_SCHEMA = 4;
 
 /**
  * Le `buster` d'un cache — le SCHÉMA, l'ORIGINE de l'API (#8674 : un même

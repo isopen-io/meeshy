@@ -1,4 +1,8 @@
+import type { AuthoredSurface } from '@/lib/people/authored-identity-refs';
+import type { IdentityRefPort } from '@/lib/people/identity-ref-read';
 import type { ServedListing } from '@/lib/telemetry/served-listing';
+import { httpTransport } from './client';
+import type { ApiResult, HttpRequest, HttpTransport } from './http';
 import type { PostComment } from './publication-comments';
 import type { InfiniteData } from '@tanstack/react-query';
 import type { Attachment, ImageVariant, MediaRendition } from '@meeshy/shared/types/attachment';
@@ -166,6 +170,38 @@ export type FeedRepostOf = {
  * arriverait v3 et personne ne la peindrait).
  */
 export const CANVAS_CAPS_HEADERS: Readonly<Record<string, string>> = { 'X-Canvas-Caps': '3' };
+
+export type IdentityRefDeps = { readonly transport: HttpTransport; readonly identityRefs?: IdentityRefPort };
+
+/**
+ * **UNE PAGE DE PUBLICATIONS OU DE COMMENTAIRES SANS LES IDENTITÉS DÉJÀ
+ * CONNUES** (#26651) — `requestPublications` pour chaque `GET social.posts`
+ * (fil, réels, communauté, enregistrées, hashtag, profil, proximité, stories et
+ * leur delta, humeurs) sous `identity-ref-feed` ; `requestComments` pour les
+ * commentaires et les réponses sous `identity-ref-comments`. L'appelant garde
+ * son adresse et ses en-têtes ; la requête peut repartir une fois sans la
+ * capacité, la page arrive alors entière.
+ *
+ * Passent ailleurs, parce que la passerelle ne les réduit pas : une publication
+ * seule, la recherche, une création.
+ *
+ * Même port et même règle que la liste et les messages : celui que l'appelant
+ * pose, sinon celui de l'application pour le transport de la session. Un autre
+ * transport lit comme avant. La mécanique se charge à la demande, dans le
+ * morceau que la liste a déjà demandé au démarrage.
+ */
+function requestAuthored<Row>(surface: AuthoredSurface, { transport, identityRefs }: IdentityRefDeps, request: HttpRequest): Promise<ApiResult<readonly Row[]>> {
+  if (identityRefs === undefined && transport !== httpTransport) return transport.request<readonly Row[]>(request);
+  return import('@/lib/people/web-identity-ref-port').then(({ readAuthoredWithIdentityRefs, webIdentityRefPort }) =>
+    readAuthoredWithIdentityRefs(identityRefs ?? webIdentityRefPort, surface, (capability) =>
+      transport.request<readonly Row[]>({ ...request, headers: { ...request.headers, ...capability } }),
+    ),
+  );
+}
+
+export const requestPublications = <Row>(deps: IdentityRefDeps, request: HttpRequest): Promise<ApiResult<readonly Row[]>> => requestAuthored<Row>('feed', deps, request);
+
+export const requestComments = <Row>(deps: IdentityRefDeps, request: HttpRequest): Promise<ApiResult<readonly Row[]>> => requestAuthored<Row>('comments', deps, request);
 
 export type FeedPost = {
   readonly id: string;

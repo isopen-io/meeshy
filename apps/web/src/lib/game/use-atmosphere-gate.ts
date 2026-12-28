@@ -5,13 +5,12 @@ import { useStore } from 'zustand/react';
 import type { GloryAtmosphere } from '@meeshy/shared/types/glory-atmospheres';
 
 import { apiOrigin } from '@/lib/api/api-origin';
-import { httpTransport } from '@/lib/api/client';
+import { httpTransport, unwrap } from '@/lib/api/client';
 import { newClientMessageId } from '@/lib/api/client-message-id';
 import { apiDeps } from '@/lib/api/deps';
 import type { GameBlock } from '@meeshy/shared/types/game';
 import { packQueryKeys } from '@/lib/api/pack-query-keys';
-import type { ApiResult } from '@/lib/api/http';
-import { loadFramePackCatalogue, loadInstalledFramePacks, type FramePackSummary } from '@/lib/api/packs-glory-frame';
+import { loadFramePackCatalogue, loadInstalledFramePacks } from '@/lib/api/packs-glory-frame';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
@@ -60,21 +59,14 @@ const useViewerKey = (): string => {
   return resolveViewer({ source: apiDeps.source, session }).id ?? 'anonymous';
 };
 
-/** Une liste de packs, ou l'erreur du port : la même loi que la boutique (`frame-pack-shop.tsx`) sur les mêmes clés. */
-const listed = async (loading: Promise<ApiResult<readonly FramePackSummary[]>>): Promise<readonly FramePackSummary[]> => {
-  const result = await loading;
-  if (!result.ok) throw new Error(result.error);
-  return result.data;
-};
-
 /** Les sept tuiles, la même valeur de rangée que la boutique ; sans résumé (rien lu, ancien serveur), les noms suffisent. */
 export function useAtmosphereTiles(enabled: boolean): readonly AtmosphereTile[] {
   const catalogue = useQuery(
-    { queryKey: FRAME_KEYS.catalogue, enabled, staleTime: STALE_TIME, retry: false, queryFn: ({ signal }) => listed(loadFramePackCatalogue({ ...apiDeps, signal })) },
+    { queryKey: FRAME_KEYS.catalogue, enabled, staleTime: STALE_TIME, retry: false, queryFn: async ({ signal }) => unwrap(await loadFramePackCatalogue({ ...apiDeps, signal })) },
     appQueryClient,
   );
   const installed = useQuery(
-    { queryKey: FRAME_KEYS.installed, enabled, staleTime: STALE_TIME, retry: false, queryFn: ({ signal }) => listed(loadInstalledFramePacks({ ...apiDeps, signal })) },
+    { queryKey: FRAME_KEYS.installed, enabled, staleTime: STALE_TIME, retry: false, queryFn: async ({ signal }) => unwrap(await loadInstalledFramePacks({ ...apiDeps, signal })) },
     appQueryClient,
   );
   const summaries = catalogue.data;

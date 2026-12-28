@@ -1,5 +1,5 @@
 {
- "schema": 3,
+ "schema": 4,
  "families": {
   "bookmarks": {
    "named": "@tanstack#InfiniteData<FeedPage, FeedPageParam>"

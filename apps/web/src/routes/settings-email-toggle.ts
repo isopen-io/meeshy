@@ -1,5 +1,6 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 
+import { unwrap } from '@/lib/api/client';
 import type { ApiResult } from '@/lib/api/http';
 
 export type EmailToggle = { readonly checked: boolean; readonly disabled: boolean; readonly onToggle: (enabled: boolean) => void };
@@ -20,11 +21,7 @@ export function useEmailNotificationsToggle(deps: EmailToggleDeps): EmailToggle 
   const query = useQuery(
     {
       queryKey: EMAIL_NOTIFICATIONS_QUERY_KEY,
-      queryFn: async () => {
-        const result = await load();
-        if (!result.ok) throw new Error(result.error);
-        return result.data;
-      },
+      queryFn: async () => unwrap(await load()),
       retry: false,
       enabled,
     },

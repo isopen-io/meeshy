@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
+import { unwrap } from '@/lib/api/client';
 import { addConversationMembers } from '@/lib/api/conversation-member-actions';
 import type { ConversationMember } from '@/lib/api/conversation-members';
 import type { ConversationsDeps } from '@/lib/api/conversations';
@@ -70,11 +71,7 @@ export function AddMembersSheet({
   const searching = trimmed.length >= MIN_QUERY_LENGTH;
   const results = useQuery({
     queryKey: ['users', 'search', trimmed],
-    queryFn: async () => {
-      const result = await searchUsers(deps, trimmed);
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async () => unwrap(await searchUsers(deps, trimmed)),
     enabled: searching,
   });
 

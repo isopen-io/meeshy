@@ -1,11 +1,7 @@
 import { focusManager, onlineManager, QueryObserver, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 
-import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
-
-import type { SocketClient, SocketHandler } from '@/lib/net/socket';
-import { conversationStore } from '@/lib/conversation-store';
-import { createOutboxStore } from '@/lib/send/outbox-store';
+import { openHeldConnection } from '@/test-support/live-connection';
 
 import { CONVERSATIONS_QUERY_KEY } from './conversations';
 import { FEED_QUERY_KEY } from './feed';
@@ -13,8 +9,6 @@ import { RETURN_NET_MS } from './live-coverage';
 import { NOTIFICATION_COUNTS_QUERY_KEY } from './notifications';
 import { createAppQueryClient } from './query-client';
 import { LIVE_NET_MS } from './return-rereads';
-import { createRealtimeConnection } from './socket';
-import { createTypingStore } from './typing-store';
 
 /**
  * **REVENIR NE DÉCLENCHE QU'UNE VAGUE DE RELECTURES** (#26647) — mesuré sur
@@ -25,33 +19,6 @@ import { createTypingStore } from './typing-store';
 const T0 = Date.UTC(2026, 11, 27, 10, 0, 0);
 const COVERED: readonly QueryKey[] = [CONVERSATIONS_QUERY_KEY, NOTIFICATION_COUNTS_QUERY_KEY, FEED_QUERY_KEY];
 const UNCOVERED: QueryKey = ['translation-display'];
-
-function fakeSocket() {
-  const handlers = new Map<string, Set<SocketHandler>>();
-  const state = { connected: false };
-  const socket: SocketClient = {
-    get connected() {
-      return state.connected;
-    },
-    connect: () => undefined,
-    disconnect: () => undefined,
-    on: (event, handler) => void handlers.set(event, (handlers.get(event) ?? new Set()).add(handler as SocketHandler)),
-    off: (event, handler) => void handlers.get(event)?.delete(handler as SocketHandler),
-    emit: () => undefined,
-  };
-  const fire = (event: string): void => [...(handlers.get(event) ?? [])].forEach((handler) => handler(undefined));
-  return {
-    socket,
-    authenticate: () => {
-      state.connected = true;
-      fire(SERVER_EVENTS.AUTHENTICATED);
-    },
-    drop: () => {
-      state.connected = false;
-      fire('disconnect');
-    },
-  };
-}
 
 const running: (() => void)[] = [];
 afterEach(() => {
@@ -83,29 +50,17 @@ async function openedApp({ connected }: { readonly connected: boolean }) {
       },
     }).subscribe(() => undefined),
   );
-  const net = fakeSocket();
   const timers: { readonly fn: () => void; readonly ms: number; cleared: boolean }[] = [];
   const online: (() => void)[] = [];
-  const connection = createRealtimeConnection(
-    { token: 't', sessionToken: 's' },
-    {
-      base: '',
-      socketFactory: () => net.socket,
-      queryClient,
-      typing: createTypingStore(),
-      conversationStore,
-      outbox: createOutboxStore(),
-      viewerId: () => 'u-viewer',
-      onClearSession: () => undefined,
-      scheduleTimeout: (fn, ms) => {
-        const timer = { fn, ms, cleared: false };
-        timers.push(timer);
-        return timer;
-      },
-      clearTimeoutFn: (handle) => void ((handle as { cleared: boolean }).cleared = true),
-      windowTarget: { addEventListener: (_type, listener) => void online.push(listener), removeEventListener: () => undefined },
+  const { connection, ...net } = openHeldConnection(queryClient, {
+    scheduleTimeout: (fn, ms) => {
+      const timer = { fn, ms, cleared: false };
+      timers.push(timer);
+      return timer;
     },
-  );
+    clearTimeoutFn: (handle) => void ((handle as { cleared: boolean }).cleared = true),
+    windowTarget: { addEventListener: (_type, listener) => void online.push(listener), removeEventListener: () => undefined },
+  });
   await settle(queryClient);
   if (connected) net.authenticate();
   await settle(queryClient);

@@ -8,6 +8,7 @@ import { parseGloryFramePackContract, parsePackStrings, type GloryFramePackFrame
 import type { PackAssetRef } from '@meeshy/shared/types/content-pack';
 
 import type { PackShopAdapter } from './pack-shop';
+import { unwrap } from '@/lib/api/client';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY, loadEngagementProgress } from '@/lib/api/engagement';
@@ -187,11 +188,7 @@ function AccountFramePackShop(props: FramePackShopProps) {
   const progress = useQuery(
     {
       queryKey: ENGAGEMENT_PROGRESS_QUERY_KEY,
-      queryFn: async ({ signal }) => {
-        const result = await loadEngagementProgress({ ...deps, signal });
-        if (!result.ok) throw new Error(result.error);
-        return result.data;
-      },
+      queryFn: async ({ signal }) => unwrap(await loadEngagementProgress({ ...deps, signal })),
       staleTime: STALE_TIME,
     },
     appQueryClient,
@@ -222,11 +219,7 @@ function FramePackShopBody({ language, deps = apiDeps, assets, atmosphere }: Fra
 
   const installed = useQuery({
     queryKey: FRAME_KEYS.installed,
-    queryFn: async ({ signal }) => {
-      const result = await loadInstalledFramePacks({ ...deps, signal });
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadInstalledFramePacks({ ...deps, signal })),
     staleTime: STALE_TIME,
   });
   const packs = installed.data ?? [];
@@ -303,11 +296,7 @@ function FramePackFrames({
 }) {
   const detail = useQuery({
     queryKey: FRAME_KEYS.detail(slug),
-    queryFn: async ({ signal }) => {
-      const result = await loadFramePack({ ...deps, signal }, slug);
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadFramePack({ ...deps, signal }, slug)),
     staleTime: STALE_TIME,
   });
   const [state, setState] = useState<FramesState>({ kind: 'loading' });

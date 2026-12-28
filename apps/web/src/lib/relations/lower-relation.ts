@@ -20,6 +20,9 @@ type LowerDeps = RelationDeps & { readonly queryClient: QueryClient };
 const withLink = (links: readonly RelationLink[] | undefined, userId: string, next: (link: RelationLink) => RelationLink) =>
   links?.map((link) => (link.userId === userId ? next(link) : link));
 
+/** La réponse est le lien NU : la personne qu'il nommait (#26653) reste nommée. */
+const keepingPerson = (served: RelationLink, { identity }: RelationLink): RelationLink => (identity === undefined ? served : { ...served, identity });
+
 const refresh = (queryClient: QueryClient): void => {
   void queryClient.invalidateQueries({ queryKey: FRIENDS_QUERY_PREFIX });
   void queryClient.invalidateQueries({ queryKey: PUBLIC_PROFILE_QUERY_PREFIX });
@@ -45,7 +48,7 @@ export async function performLowerRelation(params: {
     return 'failed';
   }
   const served = result.data;
-  if (served !== null) queryClient.setQueryData<readonly RelationLink[]>(RELATION_LINKS_QUERY_KEY, (links) => withLink(links, userId, () => served));
+  if (served !== null) queryClient.setQueryData<readonly RelationLink[]>(RELATION_LINKS_QUERY_KEY, (links) => withLink(links, userId, (held) => keepingPerson(served, held)));
   refresh(queryClient);
   return 'done';
 }

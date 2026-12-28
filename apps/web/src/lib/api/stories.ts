@@ -3,8 +3,8 @@ import * as socialEndpoints from '@meeshy/shared/api/endpoints/social';
 
 import { unwrap } from './client';
 import type { DataSource } from './config';
-import { CANVAS_CAPS_HEADERS } from './feed-pages';
-import type { ApiResult, HttpRequest, HttpTransport } from './http';
+import { CANVAS_CAPS_HEADERS, requestPublications, type IdentityRefDeps } from './feed-pages';
+import type { ApiResult, HttpRequest } from './http';
 import { rereadsStoriesByDelta, type DeltaStory } from './stories-delta';
 
 /**
@@ -108,10 +108,7 @@ export type StoryTrayPost = {
   readonly media?: readonly StoryTrayMedia[];
 };
 
-export type StoriesDeps = {
-  readonly source: DataSource;
-  readonly transport: HttpTransport;
-};
+export type StoriesDeps = IdentityRefDeps & { readonly source: DataSource };
 
 const TRAY_REQUEST: HttpRequest = { method: 'GET', path: `${socialEndpoints.posts}?scope=stories&projection=tray&limit=50`, headers: CANVAS_CAPS_HEADERS };
 const FEED_REQUEST: HttpRequest = { ...TRAY_REQUEST, path: `${socialEndpoints.posts}?scope=stories&limit=50` };
@@ -135,7 +132,7 @@ export async function loadStoryTray(
     const { withoutFixtureRemovals } = await import('./fixture-story-removals');
     return { ok: true, data: withoutFixtureRemovals([...posted, ...STORY_TRAY]) };
   }
-  return params.transport.request<readonly StoryTrayPost[]>({
+  return requestPublications<StoryTrayPost>(params, {
     ...TRAY_REQUEST,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   });
@@ -143,7 +140,7 @@ export async function loadStoryTray(
 
 /** Un corpus déjà tenu ne redemande que ce qui a changé (`stories-delta.ts`) ; les fixtures se relisent entières. */
 const byDelta = <T extends DeltaStory>(deps: StoriesDeps, request: HttpRequest, now?: () => number) =>
-  deps.source === 'fixtures' ? {} : { persister: rereadsStoriesByDelta<T>(deps.transport, request, now) };
+  deps.source === 'fixtures' ? {} : { persister: rereadsStoriesByDelta<T>(deps, request, now) };
 
 export function storyTrayQueryOptions(deps: StoriesDeps, now?: () => number) {
   return {
@@ -196,7 +193,7 @@ export async function loadStatusMoods(
     }));
     return { ok: true, data: [...posted, ...STATUS_MOODS] };
   }
-  return params.transport.request<readonly StatusMoodPost[]>({
+  return requestPublications<StatusMoodPost>(params, {
     method: 'GET',
     path: `${socialEndpoints.posts}?scope=statuses&limit=50`,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
@@ -299,7 +296,7 @@ export async function loadStoryFeed(
     const { withoutFixtureRemovals } = await import('./fixture-story-removals');
     return { ok: true, data: withoutFixtureRemovals(STORY_FEED) };
   }
-  return params.transport.request<readonly StoryFeedPost[]>({
+  return requestPublications<StoryFeedPost>(params, {
     ...FEED_REQUEST,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   });

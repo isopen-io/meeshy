@@ -33,6 +33,12 @@ describe('loadSubmissionRules', () => {
     expect(await loadSubmissionRules(deps)).toEqual({ films: false, combinations: false });
   });
 
+  test('une passerelle absente ne dit pas « fermé » : la lecture échoue avec son statut et son délai (#26657)', async () => {
+    const { deps } = depsAnswering(() => ({ ok: false, status: 503, error: 'Service momentanément indisponible', code: 'SERVICE_SHUTTING_DOWN', retryAfter: 5 }));
+    const outcome = await loadSubmissionRules(deps).catch((error: unknown) => error);
+    expect(outcome).toMatchObject({ status: 503, code: 'SERVICE_SHUTTING_DOWN', retryAfter: 5 });
+  });
+
   test('une réponse illisible ferme tout, même si un champ dit « ouvert »', async () => {
     const { deps } = depsAnswering(() => ({ ok: true, data: { films: true } }));
     expect(await loadSubmissionRules(deps)).toEqual({ films: false, combinations: false });
