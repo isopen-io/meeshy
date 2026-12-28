@@ -17,7 +17,8 @@ import MeeshySDK
 ///    les surfaces dans un seul lot (`AudienceEventsQueue`),
 /// 3. persistance des occurrences en attente à chaque `record`, rejouées au
 ///    lancement suivant — le seul filet qui couvre une app tuée dans la
-///    fenêtre de groupement.
+///    fenêtre de groupement. Il ne couvre pas le lot EN VOL : ses impressions
+///    ont quitté le disque au départ, et n'y reviennent que si l'envoi échoue.
 ///
 /// ## Aucune impression n'a sa requête (#26654)
 ///

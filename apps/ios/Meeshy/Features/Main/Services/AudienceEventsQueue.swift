@@ -223,11 +223,11 @@ final class AudienceEventsQueue: AudienceEventsRecording {
 
         let fates: [Fate]
         if mergesFirstContact {
-            fates = await send([counted, measures, impressions, firstContacts])
+            fates = await send([counted, measures, impressions, firstContacts], as: sender)
         } else {
-            let common = await send([counted, measures, impressions])
+            let common = await send([counted, measures, impressions], as: sender)
             let isCut = common.contains(.unsent)
-            fates = common + [isCut ? .unsent : await post(firstContacts)]
+            fates = common + [isCut ? .unsent : await post(firstContacts, as: sender)]
         }
 
         wasInterrupted = fates.contains(.unsent)
@@ -248,19 +248,21 @@ final class AudienceEventsQueue: AudienceEventsRecording {
     /// Envoie des familles d'événements dans UNE requête et rend le sort de
     /// chacune. Un refus définitif vise le lot entier : chaque famille repart
     /// alors seule, pour qu'aucune n'emporte les autres.
-    private func send(_ families: [[StampedSocialEvent]]) async -> [Fate] {
-        let fate = await post(families.flatMap { $0 })
+    private func send(_ families: [[StampedSocialEvent]], as sender: String?) async -> [Fate] {
+        let fate = await post(families.flatMap { $0 }, as: sender)
         guard fate == .refused, families.filter({ !$0.isEmpty }).count > 1 else {
             return families.map { $0.isEmpty ? .received : fate }
         }
         mergesFirstContact = false
         var fates: [Fate] = []
-        for family in families { fates.append(await post(family)) }
+        for family in families { fates.append(await post(family, as: sender)) }
         return fates
     }
 
-    private func post(_ events: [StampedSocialEvent]) async -> Fate {
+    private func post(_ events: [StampedSocialEvent], as sender: String?) async -> Fate {
         guard !events.isEmpty else { return .received }
+        // Le compte a pu changer pendant la requête précédente du même lot.
+        guard accountId() == sender else { return .unsent }
         do {
             let receipt = try await postService.recordSocialEvents(events, credential: .account)
             mergesFirstContact = receipt.acceptsFirstContact
@@ -270,7 +272,8 @@ final class AudienceEventsQueue: AudienceEventsRecording {
             return .received
         } catch MeeshyError.auth {
             // La session a expiré : ce qui a été vu l'a été, et repart une fois
-            // le compte reconnecté (#10398).
+            // le compte reconnecté (#10398). La route ne le dit pas par un 401 :
+            // `UnadmittedSession` traduit son refus.
             Self.logger.debug("audience lot kept until the session is renewed (\(events.count, privacy: .public) events)")
             return .unsent
         } catch where SocialEventsDispatch.isPermanentRefusal(error) || Self.isPermanentRejection(error) {
