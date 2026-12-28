@@ -68,6 +68,7 @@ export function ProfileNewsNotifyRow({ language, userId, onNotice, showsDivider 
       return;
     }
     appQueryClient.setQueryData<ReceptionSettings | undefined>(key, (current) => withNews(current, isOn));
+    void appQueryClient.invalidateQueries({ queryKey: key, exact: true });
     onNotice(translateCircles(language, 'circles.settings.newsNotify.failed'));
   };
 

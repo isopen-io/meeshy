@@ -94,6 +94,7 @@ function usePersonSettings(userId: string, deps: StepsDeps, client: QueryClient,
     setProblem(key);
     if (key === 'steps.problem.busy') return replay(() => void send(shared, before));
     client.setQueryData<StepsPersonShare>(queryKey, before);
+    void client.invalidateQueries({ queryKey, exact: true });
   };
   const save = async (shared: boolean): Promise<void> => {
     const before = client.getQueryData<StepsPersonShare>(queryKey);

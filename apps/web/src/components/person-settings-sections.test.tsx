@@ -141,6 +141,57 @@ const appears = async (marker: string): Promise<void> => {
 const SWITCHES = ['fall', 'unwell', 'inactivity', 'call-availability', 'phone-call', 'sleep', 'motion', 'steps', 'phone-reachability', 'battery'] as const;
 const WHOLE_PROFILE = 'GET sang/settings?include=activity,battery,call-availability,fall,inactivity,motion,phone-call,phone-reachability,sleep,unwell';
 
+const flipped = (one: string | null): string => (one === 'true' ? 'false' : 'true');
+
+/** Mes réglages tels qu'un autre de mes appareils vient de les changer : tous basculés. */
+const changedBlocks = Object.fromEntries(Object.entries(PERSON_BLOCKS).map(([name, block]) => [name, { ...block, shared: !block.shared }])) as typeof PERSON_BLOCKS;
+const changed = (path: string): Answer => {
+  const block = path.includes('?include=') ? null : personBlockAt(path);
+  return ok(block === null ? { ...personSettingsAnswer(path, changedBlocks), newsNotify: false } : { ...block, shared: !block.shared });
+};
+
+/** La fiche ouverte, une relecture partie que la passerelle ne rend qu'après mes gestes : ils la croisent tous. */
+async function toggledWhileRereading({
+  markers = SWITCHES.map((marker) => `[data-${marker}-share]`),
+  write,
+  changedElsewhere = false,
+}: {
+  readonly markers?: readonly string[];
+  readonly write: (path: string, body: HttpRequest['body']) => Answer;
+  readonly changedElsewhere?: boolean;
+}) {
+  let release = (): void => undefined;
+  const late = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let slow = false;
+  const { asked, deps } = gateway(async (path, body) => {
+    if (body !== undefined) return write(path, body);
+    if (!slow) return current(path);
+    const served = changedElsewhere ? changed(path) : current(path);
+    await late;
+    return served;
+  });
+  await openProfile({ deps: personSettingsDepsOf(deps) });
+  await appears('steps');
+  await appears('battery');
+  const before = SWITCHES.map(switchOf);
+  expect(before).not.toContain(null);
+
+  slow = true;
+  void appQueryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey.includes(SANG) && queryKey.some((part) => String(part).endsWith('settings')) });
+  for (let turn = 0; turn < 200 && asked.length < 2; turn += 1) {
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  expect(asked).toEqual([WHOLE_PROFILE, WHOLE_PROFILE]);
+  for (const marker of markers) await act(async () => document.querySelector<HTMLButtonElement>(marker)?.click());
+  await settle();
+  release();
+  for (let turn = 0; turn < 10; turn += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  return { asked, before };
+}
+
 describe('la fiche d’un Sang', () => {
   test('son profil : une lecture de mes réglages pour elle, pas onze', async () => {
     const { asked, deps } = gateway(current);
@@ -199,36 +250,18 @@ describe('la fiche d’un Sang', () => {
   });
 
   test('basculés pendant une relecture encore en vol, ils gardent tous ce que je viens de choisir', async () => {
-    let release = (): void => undefined;
-    const late = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let slow = false;
-    const { asked, deps } = gateway(async (path, write) => {
-      if (write !== undefined) return ok({ ...personBlockAt(path), ...(write as object) });
-      const readBefore = current(path);
-      if (slow) await late;
-      return readBefore;
-    });
-    await openProfile({ deps: personSettingsDepsOf(deps) });
-    await appears('steps');
-    await appears('battery');
-    const before = SWITCHES.map(switchOf);
-    expect(before).not.toContain(null);
-
-    slow = true;
-    void appQueryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey.includes(SANG) && queryKey.some((part) => String(part).endsWith('settings')) });
-    for (let turn = 0; turn < 200 && asked.length < 2; turn += 1) {
-      await settle();
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    expect(asked).toEqual([WHOLE_PROFILE, WHOLE_PROFILE]);
-    for (const marker of SWITCHES) await act(async () => document.querySelector<HTMLButtonElement>(`[data-${marker}-share]`)?.click());
-    await settle();
-    release();
-    await settle();
-    await settle();
+    const { asked, before } = await toggledWhileRereading({ write: (path, body) => ok({ ...personBlockAt(path), ...(body as object) }) });
     expect(asked.filter((one) => one.startsWith('PUT'))).toHaveLength(SWITCHES.length);
-    expect(SWITCHES.map(switchOf)).toEqual(before.map((one) => (one === 'true' ? 'false' : 'true')));
+    expect(SWITCHES.map(switchOf)).toEqual(before.map(flipped));
+  });
+
+  test('refusés pendant une relecture encore en vol, ils disent ce que la passerelle tient, pas ce que le cache croyait', async () => {
+    const { before } = await toggledWhileRereading({
+      markers: [...SWITCHES.map((marker) => `[data-${marker}-share]`), '[data-profile-card-news]'],
+      write: () => ({ ok: false, status: 500, error: 'Erreur interne' }),
+      changedElsewhere: true,
+    });
+    expect(SWITCHES.map(switchOf)).toEqual(before.map(flipped));
+    expect(newsSwitch()).toBe('false');
   });
 });

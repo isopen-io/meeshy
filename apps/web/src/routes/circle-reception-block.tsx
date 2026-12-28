@@ -146,6 +146,7 @@ export function PersonSettingSwitch({
       return;
     }
     appQueryClient.setQueryData<ReceptionSettings>(key, (current) => withField(current, field, !next));
+    void appQueryClient.invalidateQueries({ queryKey: key, exact: true });
     onNotice(copy.failed);
   };
 

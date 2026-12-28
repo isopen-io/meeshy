@@ -87,7 +87,10 @@ function usePersonSettings(userId: string, deps: CallAvailabilityDeps, client: Q
     }
     const key = callAvailabilityFailure(result);
     setProblem(key);
-    if (key !== 'callAvailability.problem.busy') return void client.setQueryData<CallAvailabilityPersonShare>(queryKey, before);
+    if (key !== 'callAvailability.problem.busy') {
+      client.setQueryData<CallAvailabilityPersonShare>(queryKey, before);
+      return void client.invalidateQueries({ queryKey, exact: true });
+    }
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;

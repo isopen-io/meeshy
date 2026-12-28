@@ -71,6 +71,7 @@ function usePersonSettings(userId: string, deps: InactivityDeps, client: QueryCl
     const result = await saveInactivityPersonSettings(deps, userId, shared);
     if (result.ok) return void client.setQueryData<InactivityPersonSettings>(queryKey, result.data);
     client.setQueryData<InactivityPersonSettings>(queryKey, before);
+    void client.invalidateQueries({ queryKey, exact: true });
     setProblem(settingsFailure(result));
   };
   return { settings: query.data ?? null, problem, save };

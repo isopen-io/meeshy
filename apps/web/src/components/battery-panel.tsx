@@ -110,6 +110,7 @@ function usePersonSettings(userId: string, deps: BatteryDeps, client: QueryClien
     const result = await saveBatteryPersonSettings(deps, userId, update);
     if (result.ok) return void client.setQueryData<BatteryPersonSettings>(queryKey, result.data);
     client.setQueryData<BatteryPersonSettings>(queryKey, before);
+    void client.invalidateQueries({ queryKey, exact: true });
     setProblem(settingsFailure(result));
   };
   return { settings: query.data ?? null, problem, save };

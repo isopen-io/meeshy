@@ -72,6 +72,7 @@ function usePersonSettings(userId: string, deps: PhoneReachabilityDeps, client: 
     const result = await savePhoneReachabilityPersonSettings(deps, userId, shared);
     if (result.ok) return void client.setQueryData<PhoneReachabilityPersonSettings>(queryKey, result.data);
     client.setQueryData<PhoneReachabilityPersonSettings>(queryKey, before);
+    void client.invalidateQueries({ queryKey, exact: true });
     setProblem(settingsFailure(result));
   };
   return { settings: query.data ?? null, problem, save };

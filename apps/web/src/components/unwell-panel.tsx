@@ -85,7 +85,10 @@ function usePersonSettings(userId: string, deps: UnwellDeps, client: QueryClient
     }
     const key = unwellFailure(result);
     setProblem(key);
-    if (key !== 'unwell.problem.busy') return void client.setQueryData<UnwellPersonShare>(queryKey, before);
+    if (key !== 'unwell.problem.busy') {
+      client.setQueryData<UnwellPersonShare>(queryKey, before);
+      return void client.invalidateQueries({ queryKey, exact: true });
+    }
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;

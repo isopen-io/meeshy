@@ -62,6 +62,7 @@ function usePersonSettings(userId: string, deps: FallDeps, client: QueryClient, 
     const result = await saveFallPersonSettings(deps, userId, shared);
     if (result.ok) return void client.setQueryData<FallPersonShare>(queryKey, result.data);
     client.setQueryData<FallPersonShare>(queryKey, before);
+    void client.invalidateQueries({ queryKey, exact: true });
     setProblem(settingsFailure(result));
   };
   return { settings: query.data ?? null, problem, save };

@@ -98,6 +98,7 @@ function usePersonSettings(userId: string, deps: SleepDeps, client: QueryClient,
     const result = await saveSleepPersonSettings(deps, userId, shared);
     if (result.ok) return void client.setQueryData<SleepPersonShare>(queryKey, result.data);
     client.setQueryData<SleepPersonShare>(queryKey, before);
+    void client.invalidateQueries({ queryKey, exact: true });
     setProblem(failureOf(result));
   };
   return { settings: query.data ?? null, problem, save };
