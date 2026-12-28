@@ -57,10 +57,11 @@ class SessionRepository @Inject constructor(
     /** Changer de génération et écrire l'identité, ou vérifier la génération et publier l'identité gardée : jamais entrelacés. */
     private val identityTransition = Any()
 
+    /** Le départ de la dernière lecture du compte, tant qu'elle n'a pas échoué : la fenêtre d'une minute court de là. */
     @Volatile
     private var lastRevalidatedAtMillis: Long? = null
 
-    /** Le rang de départ de chaque lecture du compte : la dernière partie tient la fenêtre d'une minute. */
+    /** Le rang de départ de chaque lecture du compte, pris avec sa fenêtre : la dernière partie, et elle seule, la tient. */
     private val startedReads = AtomicLong()
 
     /**
@@ -219,7 +220,7 @@ class SessionRepository @Inject constructor(
      */
     suspend fun refresh() {
         val generation = transition.generation
-        val read = startedReads.incrementAndGet()
+        val read = startRead()
         var published = false
         try {
             if (!tokenStore.isAuthenticated) {
@@ -227,7 +228,6 @@ class SessionRepository @Inject constructor(
                 return
             }
             restoreRemembered(generation)
-            lastRevalidatedAtMillis = nowMillis()
             val atDeparture = _currentUser.value
             val result = apiCall { authApi.me() }
             if (generation != transition.generation) return
@@ -253,7 +253,7 @@ class SessionRepository @Inject constructor(
                 if (_sessionOrigin.value == null) _sessionOrigin.value = SessionOrigin.RESTORED
             }
         } finally {
-            if (!published && read == startedReads.get()) lastRevalidatedAtMillis = null
+            if (!published) closeWindowOf(read)
             _hasResolvedStoredSession.value = true
         }
     }
@@ -267,6 +267,20 @@ class SessionRepository @Inject constructor(
         val last = lastRevalidatedAtMillis
         if (last != null && nowMillis() - last < REVALIDATION_WINDOW_MILLIS) return
         refresh()
+    }
+
+    /**
+     * Prend rang et ouvre la fenêtre d'un seul geste, au départ : une lecture que le coffre retarde ne la rouvre pas
+     * après l'échec d'une plus récente.
+     */
+    private fun startRead(): Long = synchronized(identityTransition) {
+        lastRevalidatedAtMillis = nowMillis()
+        startedReads.incrementAndGet()
+    }
+
+    /** La lecture [read] n'a rien publié : la surface suivante relit, sauf si une lecture plus récente tient la fenêtre. */
+    private fun closeWindowOf(read: Long) = synchronized(identityTransition) {
+        if (read == startedReads.get()) lastRevalidatedAtMillis = null
     }
 
     private fun publish(user: MeeshyUser) {
