@@ -21,7 +21,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 /**
  * Les lectures que l'application refait telles quelles (#26655) : les pages de fil, la première comme les suivantes, à chaque
  * reconnexion ou retour ; la première page des commentaires ; un post rouvert ; les paquets de stickers à chaque ouverture du
- * panneau ; les états de mes proches, la première page des notifications, leurs compteurs et mon profil à chaque branchement
+ * panneau ; la première page des notifications, leurs compteurs et mon profil à chaque branchement
  * (#26651) ; et celles que la passerelle sert sous leur propre validateur ([validated], #26651). La passerelle sait répondre
  * 304 à toutes ses lectures : encore faut-il lui rendre le validateur, et avoir gardé le corps qu'il désigne.
  */
@@ -64,7 +64,6 @@ internal object KeptReads {
         when (path.firstOrNull()) {
             "posts" -> path.getOrNull(1)?.matches(identifier) == true && path.drop(2) in postReads
             "sticker-packs" -> path.drop(1).let { it.isEmpty() || it == listOf("installed") }
-            "relations" -> path.drop(1) == listOf("states")
             "notifications" -> path.drop(1).let { it.isEmpty() || it == listOf("counts") }
             "auth" -> path.drop(1) == listOf("me")
             else -> false
@@ -125,6 +124,8 @@ internal object KeptReads {
  * la première lecture repart avec son validateur au lieu de tout reprendre. Un visiteur et une publication protégée n'y vont
  * jamais, et aucun jeton n'y est écrit.
  *
+ * Une réponse `no-store` (les états de mes proches : positions, santé, batterie) ne se garde nulle part, mémoire comprise.
+ *
  * Les en-têtes sont ceux de la réponse NEUVE, le corps est l'ancien, à un champ près : l'identifiant d'une page de fil désigne
  * SA lecture, il vient de `X-Feed-Request-Id` et prend dans le corps gardé la place de celui d'avant, comme sur le web et iOS.
  */
@@ -146,7 +147,7 @@ internal class KeptReadInterceptor(
             answer.close()
             return answer.newBuilder().code(OK).message("OK").body(known.toResponseBody(pageId)).build()
         }
-        val etag = answer.header("ETag")
+        val etag = answer.header("ETag")?.takeUnless { answer.cacheControl.noStore }
         val body = answer.body
         if (answer.code in GONE) disk?.drop(key)
         if (answer.code != OK || etag == null || body == null) return answer

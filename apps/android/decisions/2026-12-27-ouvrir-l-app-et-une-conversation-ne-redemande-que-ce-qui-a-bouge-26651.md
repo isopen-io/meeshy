@@ -24,7 +24,7 @@
 - **Un accusé qui n'annonce que le dernier message d'un lot ne fige plus les coches d'avant** : tant qu'un message plus ancien est moins avancé que ce que le même lecteur a déjà confirmé, la relecture part sans validateur, une fois, et la page entière règle les coches.
 - **Le nombre de requêtes d'un lancement a un plafond écrit** (#26689, `LaunchRequestBudgetTest`), et tout fichier qui écoute la connexion de la socket y déclare ce qu'il coûte.
 - **Les réglages d'une personne se gardent 30 s et se lisent une fois pour plusieurs écrans** (`PersonSettingsReader`, `PeopleReads`) ; un lien baissé ailleurs (`relation:level-lowered`) les oublie aussitôt.
-- **Validateur gardé en mémoire** pour les états de mes proches, les notifications et mon profil de session (`KeptReads`) : jamais sur le disque.
+- **Validateur gardé en mémoire** pour les notifications et mon profil de session (`KeptReads`) : jamais sur le disque. Les états de mes proches (positions, santé, batterie) sont servis `no-store` et ne se gardent nulle part.
 
 **Ce que cela coûte.**
 - Une page ne porte que les traductions que le lecteur lit : hors ligne, « voir dans une autre langue » n'offre que celles déjà gardées.

@@ -19,10 +19,13 @@ import me.meeshy.sdk.net.api.UserApi
 import me.meeshy.sdk.outbox.OutboxRepository
 import me.meeshy.sdk.profile.ProfileCacheRepository
 import me.meeshy.sdk.session.SessionRepository
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import retrofit2.HttpException
+import retrofit2.Response
 
 /** #26655 — le nom et les images d'un auteur : le cache d'abord, sinon ces champs seuls. */
 @RunWith(RobolectricTestRunner::class)
@@ -107,6 +110,28 @@ class PublicIdentityReaderTest {
         assertThat(reader.identity(id)?.displayName).isEqualTo("Lea")
 
         verifyReads(2)
+    }
+
+    @Test
+    fun `un compte que la passerelle ne sert plus ne se reaffiche pas depuis le cache`() = runTest {
+        profiles.store(MeeshyUser(id = id, username = "lea", displayName = "Lea"), id, ticket = null)
+        now += 24 * 60 * 60 * 1_000L
+        coEvery { api.getPublicProfile(id, any(), any()) } throws HttpException(Response.error<Any>(404, "{}".toResponseBody()))
+
+        assertThat(reader.identity(id)).isNull()
+
+        assertThat(reader.kept(id)).isNull()
+        assertThat(profiles.cachedProfile("lea")).isNull()
+    }
+
+    @Test
+    fun `une passerelle en panne n efface pas l identite gardee`() = runTest {
+        serve(MeeshyUser(id = id, username = "lea", displayName = "Lea"))
+        reader.identity(id)
+        now += 24 * 60 * 60 * 1_000L
+        coEvery { api.getPublicProfile(id, any(), any()) } throws HttpException(Response.error<Any>(503, "{}".toResponseBody()))
+
+        assertThat(reader.identity(id)?.displayName).isEqualTo("Lea")
     }
 
     @Test

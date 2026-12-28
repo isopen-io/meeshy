@@ -24,6 +24,7 @@ class KeptReadInterceptorTest {
         var served: String = "v1"
         var status = 200
         var validates = true
+        var cacheControl: String? = null
 
         private val client = OkHttpClient.Builder()
             .addInterceptor(KeptReadInterceptor(memory) { shelf })
@@ -37,6 +38,7 @@ class KeptReadInterceptorTest {
                 whileServing()
                 Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(statuses.last()).message("m")
                     .apply { if (validates) header("ETag", etag) }
+                    .apply { cacheControl?.let { header("Cache-Control", it) } }
                     .body((if (unchanged) "" else body).toResponseBody("application/json".toMediaType()))
                     .build()
             }
@@ -96,9 +98,9 @@ class KeptReadInterceptorTest {
     }
 
     @Test
-    fun `two connections with nothing new cost a 304 on the relative states, the notifications and my profile, never on the disk`() {
+    fun `two connections with nothing new cost a 304 on the notifications and my profile, never on the disk`() {
         val disk = Disk()
-        listOf("relations/states", "notifications?limit=30", "notifications/counts", "auth/me").forEach { path ->
+        listOf("notifications?limit=30", "notifications/counts", "auth/me").forEach { path ->
             val gateway = Gateway(shelf = disk)
             gateway.read(path, token = "a")
 
@@ -111,10 +113,22 @@ class KeptReadInterceptorTest {
         assertThat(disk.rested).isEmpty()
 
         val gateway = Gateway()
-        listOf("notifications?cursor=abc", "relations/65f0c0ffee65f0c0ffee65f0", "relations").forEach { path ->
+        listOf("notifications?cursor=abc", "relations/states", "relations/65f0c0ffee65f0c0ffee65f0", "relations").forEach { path ->
             repeat(2) { gateway.read(path) }
         }
         assertThat(gateway.validators.toSet()).containsExactly(null)
+    }
+
+    @Test
+    fun `an answer the gateway forbids to store is kept nowhere`() {
+        val disk = Disk()
+        val gateway = Gateway(shelf = disk)
+        gateway.cacheControl = "private, no-store"
+
+        repeat(2) { gateway.read("posts/feed?limit=30") }
+
+        assertThat(gateway.validators).containsExactly(null, null)
+        assertThat(disk.rested).isEmpty()
     }
 
     @Test
