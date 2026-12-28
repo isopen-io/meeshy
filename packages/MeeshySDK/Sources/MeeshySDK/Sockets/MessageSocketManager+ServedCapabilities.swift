@@ -10,23 +10,31 @@ struct SocketServedCapabilities: Sendable {
     private let tokens = Locked<Set<String>>([])
     /// Les fenêtres de messages que cette connexion tient à jour (#26651) : elles vivent et meurent avec elle.
     private let windows: HeldMessageWindows
+    /// Ce que la liste rapportera d'une absence de cette connexion (#26651).
+    private let threads: ServedThreadWindows
 
-    init(windows: HeldMessageWindows = HeldMessageWindows()) {
+    init(windows: HeldMessageWindows = HeldMessageWindows(), threads: ServedThreadWindows = ServedThreadWindows()) {
         self.windows = windows
+        self.threads = threads
     }
 
     func learn(_ data: [Any]) {
         let payload = data.first as? [String: Any]
         let isAuthenticated = payload?["success"] as? Bool == true
         let served = isAuthenticated ? payload?["capabilities"] as? [String] : nil
-        if isAuthenticated { windows.connected() } else { windows.disconnected() }
+        if isAuthenticated { windows.connected(); threads.connected() } else { leave() }
         let announced = Set(served ?? [])
         tokens.mutate { $0 = announced }
     }
 
     func forget() {
         tokens.mutate { $0 = [] }
+        leave()
+    }
+
+    private func leave() {
         windows.disconnected()
+        threads.disconnected()
     }
 
     func serves(_ token: String) -> Bool {

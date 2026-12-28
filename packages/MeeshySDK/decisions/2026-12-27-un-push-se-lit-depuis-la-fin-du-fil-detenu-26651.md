@@ -14,3 +14,10 @@
 - (2026-12-28) Une fenêtre dont seuls les accusés ont bougé n'est plus retéléchargée (`live-receipts`, `HeldMessageWindows`). La copie gardée en mémoire reçoit chaque `read-status:updated`, fil ouvert ou fermé ; sur un 304 c'est elle qui est rendue, puis gravée. Elle ne vaut que dans la connexion qui l'a lue entière : une coupure l'oublie et la lecture suivante est entière. Une page lue pendant qu'un accusé arrivait n'est pas gardée. Cette lecture ne consulte pas `URLCache`, qui resservirait les compteurs d'avant.
 
 **Refus levé (2026-12-28).** `live-receipts` avait été écarté parce que iOS rebâtissait ses sockets à chaque retour et qu'un fil fermé ne gravait pas les accusés reçus : un 304 y aurait figé les coches. Un court passage en arrière-plan garde désormais la connexion (#26647), et la copie rendue porte ces accusés. Restent ceux du dernier 200, comme sur Android et le web : `deliveredToAllAt`, et `recipientCount` quand un membre arrive ou part sans accusé.
+
+**Les fenêtres jointes à la liste (2026-12-28).** Au retour d'une vraie absence, `/sync` joint les trente derniers messages de dix fils changés au plus (`windows=30`) ; `ServedThreadWindows` les garde une minute et le préchargement les grave au lieu de les demander un à un.
+- Elles ne se demandent que si la socket a manqué une minute ou plus, et si la base n'a rien reçu depuis : connectée, ou suivie par les push, l'app a déjà ces messages.
+- Jamais en arrière-plan ni pour un invité, ni quand une conversation est verrouillée : `/sync` ne sait pas l'exclure, et ses messages ne se demandent pas (#11387).
+- Une fenêtre sert à son compte, dans ses langues, si elle porte le message que la liste annonce. Elle n'avance pas le filigrane de contiguïté : un trou se comble à l'ouverture, comme avant. Absente ou illisible, passerelle ancienne : le fil se lit par sa route.
+- L'`etag` servi avec elle n'est pas gardé : il vaut pour une lecture sans `live-receipts` ni personnes réduites, que ce client ne fait pas.
+- Écarté : la collection `messages` de `/sync`. Elle coupe du plus ancien au plus récent et laisserait des trous par fil.

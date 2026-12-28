@@ -19,6 +19,10 @@ struct ConversationListDelta: Sendable {
     let api: any APIClientProviding
     let client: any SyncDeltaClientProviding
     var identities: any ConversationIdentityHydrating = ConversationIdentityHydrator.shared
+    /// La base du compte ; sans elle, aucune fenêtre n'est demandée avec la liste.
+    var threads: ThreadSweepStore?
+    var servedWindows = ServedThreadWindows.shared
+    var requestedLanguages: @Sendable @concurrent () async -> [String]? = { await ReaderPrism.requestedLanguages() }
 
     /// #10927 — le jeton RAFRAÎCHI s'il était échu : `/sync` part par son propre
     /// client, que la garde d'expiration d'`APIClient` ne couvre pas.
@@ -34,6 +38,7 @@ struct ConversationListDelta: Sendable {
         since: String,
         cursor: String? = nil,
         row: SyncConversationRow? = nil,
+        windows: WantedWindows? = nil,
         validator: String? = nil,
         credential: SyncDeltaCredential
     ) async -> SyncDeltaOutcome<APIConversation> {
@@ -42,6 +47,8 @@ struct ConversationListDelta: Sendable {
             collections: [Self.collection],
             seq: await SyncSeqTracker.shared.lastSeq.flatMap { Int(exactly: $0) },
             conversationRow: row,
+            windows: windows.map { _ in ServedThreadWindows.windowSize },
+            languages: windows?.languages,
             validateur: validator,
             cursor: cursor
         )
@@ -65,10 +72,12 @@ struct ConversationListDelta: Sendable {
     /// un delta il n'a presque rien à relire, et des lignes complètes y feraient
     /// recomposer l'aperçu de toute la liste.
     func changes(since: String, validator: String?, credential: SyncDeltaCredential) async -> SyncDeltaOutcome<APIConversation> {
-        let first = await completePage(since: since, cursor: nil, validator: validator, credential: credential)
+        let wanted = await wantedWindows(since: since, credential: credential)
+        let first = await completePage(since: since, cursor: nil, windows: wanted, validator: validator, credential: credential)
+        if let wanted { keep(first, for: wanted) }
         guard case .delta(var window, _) = first, var cursor = window.conversationsCursor else { return first }
         for _ in 1..<Self.maxPages {
-            let next = await completePage(since: since, cursor: cursor, validator: nil, credential: credential)
+            let next = await completePage(since: since, cursor: cursor, windows: nil, validator: nil, credential: credential)
             guard case let .delta(page, _) = next, page.servesListRows == window.servesListRows else { break }
             window.append(page)
             guard let following = page.conversationsCursor, following != cursor else { break }
@@ -77,12 +86,43 @@ struct ConversationListDelta: Sendable {
         return .delta(window, validateur: nil)
     }
 
+    struct WantedWindows: Sendable {
+        let ownerId: String
+        let languages: [String]?
+        let absence: Date
+    }
+
+    /// Un message entré dans la base depuis le début de l'absence est venu d'un push : les push apportent alors les
+    /// fils changés un à un, et les fenêtres les renverraient.
+    private func wantedWindows(since: String, credential: SyncDeltaCredential) async -> WantedWindows? {
+        guard case .membre(let token) = credential, let ownerId = AccountDeletedSignal.owner(ofJWT: token),
+              let threads, let watermark = WireDate.date(from: since), let absence = await servedWindows.absence()
+        else { return nil }
+        guard !(await threads.holdsMessages(max(absence, watermark))) else {
+            servedWindows.caughtUp(absence)
+            return nil
+        }
+        return WantedWindows(ownerId: ownerId, languages: await requestedLanguages(), absence: absence)
+    }
+
+    private func keep(_ outcome: SyncDeltaOutcome<APIConversation>, for wanted: WantedWindows) {
+        switch outcome {
+        case .delta(let page, _):
+            servedWindows.note(page.windows.mapValues(\.messages), ownerId: wanted.ownerId, languages: wanted.languages)
+            servedWindows.caughtUp(wanted.absence)
+        case .inchange:
+            servedWindows.caughtUp(wanted.absence)
+        case .muet, .refuse:
+            break
+        }
+    }
+
     private func completePage(
-        since: String, cursor: String?, validator: String?, credential: SyncDeltaCredential
+        since: String, cursor: String?, windows: WantedWindows?, validator: String?, credential: SyncDeltaCredential
     ) async -> SyncDeltaOutcome<APIConversation> {
         do {
             let (served, rows) = try await identities.hydrate(
-                fetching: { await page(since: since, cursor: cursor, row: .list, validator: validator, credential: credential) },
+                fetching: { await page(since: since, cursor: cursor, row: .list, windows: windows, validator: validator, credential: credential) },
                 conversations: { $0.listRows }
             )
             return served.replacingListRows(with: rows)

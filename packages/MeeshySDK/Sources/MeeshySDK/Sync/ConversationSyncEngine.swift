@@ -472,7 +472,7 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
         UserDefaults.standard.removeObject(forKey: cleanupDateKey)
         UserDefaults.standard.removeObject(forKey: fullReconcileKey)
         engineState.mutate { $0.forgetDelta() }
-        SocketDeliveredMessages.shared.reset()
+        SocketDeliveredMessages.shared.reset(); ServedThreadWindows.shared.reset()
     }
 
     /// #8674 — le point de reprise du compte ACTIF, pour le garder avec son

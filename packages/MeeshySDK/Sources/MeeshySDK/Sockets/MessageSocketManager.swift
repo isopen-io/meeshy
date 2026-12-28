@@ -177,7 +177,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     private var reconnectTask: Task<Void, Never>?
     private var hadPreviousConnection = false
     private let opening = SocketTransportOpening()
-    let served = SocketServedCapabilities(windows: .shared)
+    let served = SocketServedCapabilities(windows: .shared, threads: .shared)
     private let transportRetirement = SocketTransportRetirement()
     private var lifecycleCancellables = Set<AnyCancellable>()
 

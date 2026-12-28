@@ -166,6 +166,23 @@ final class ConversationListMessagePrefetcherTests: XCTestCase {
         """)
     }
 
+    /// #26651 — la fenêtre que `/sync` a jointe à la liste se grave sans rien redemander ; un autre fil se lit seul.
+    func test_schedule_aWindowBroughtWithTheList_isEngravedWithoutARequest() async throws {
+        let served = ServedThreadWindows()
+        served.note(["a": page(["last-a", "m1"], conversationId: "a").data], ownerId: owner.userId, languages: nil)
+        let service = MockMessageService()
+        let store = MockConversationListPrefetchStore()
+        let sut = ConversationListMessagePrefetcher(messageService: service, store: store)
+        var asked = request(["a", "b"])
+        asked.servedWindows = served
+
+        sut.schedule(asked)
+        await sut.waitUntilIdle()
+
+        XCTAssertEqual(store.persistedPageSizes["a"], 2)
+        XCTAssertEqual(service.listCallCount, 1)
+    }
+
     // MARK: Ce qui se saute
 
     func test_needsPrefetch_whenTheWindowLacksTheLatestMessage_returnsTrue() {
