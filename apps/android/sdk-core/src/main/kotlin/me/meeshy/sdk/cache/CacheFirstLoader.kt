@@ -80,6 +80,7 @@ class CacheFirstLoader<K : Any, V>(
             }
             is CacheResult.Syncing -> loadExpired(cached.value, fetch)
             CacheResult.Empty -> loadExpired(null, fetch)
+            is CacheResult.Failed -> loadExpired(cached.value, fetch)
         }
     }
 

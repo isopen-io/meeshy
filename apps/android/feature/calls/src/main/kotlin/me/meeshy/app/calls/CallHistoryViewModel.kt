@@ -135,6 +135,7 @@ class CallHistoryViewModel @Inject constructor(
                     is CacheResult.Stale -> result.value
                     is CacheResult.Syncing -> result.value
                     CacheResult.Empty -> null
+                    is CacheResult.Failed -> result.value
                 } ?: return@collect
                 searched = query to answer
                 _state.update { it.withVisible() }
@@ -285,6 +286,7 @@ class CallHistoryViewModel @Inject constructor(
                 showSkeleton = result.value == null && combinedEmpty && errorMessage == null,
             )
             CacheResult.Empty -> copy(isSyncing = false, showSkeleton = errorMessage == null)
+            is CacheResult.Failed -> copy(isSyncing = false, showSkeleton = false, errorMessage = result.error.message)
         }
     }
 
@@ -311,4 +313,5 @@ private fun CacheResult<List<CallRecord>>.recordsOr(fallback: List<CallRecord>):
     is CacheResult.Stale -> value
     is CacheResult.Syncing -> value ?: fallback
     CacheResult.Empty -> emptyList()
+    is CacheResult.Failed -> value ?: fallback
 }

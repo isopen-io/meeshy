@@ -344,6 +344,7 @@ class ProfilePostsViewModel @Inject constructor(
             is CacheResult.Fresh -> apply(cached.value, loaded = true)
             is CacheResult.Stale -> { apply(cached.value, loaded = true); fetch(userId, cursor = null) }
             is CacheResult.Syncing -> { cached.value?.let { apply(it, loaded = true) }; fetch(userId, cursor = null) }
+            is CacheResult.Failed -> { cached.value?.let { apply(it, loaded = true) }; fetch(userId, cursor = null) }
             CacheResult.Empty -> {
                 model.update { it.copy(isLoading = true) }
                 fetch(userId, cursor = null)

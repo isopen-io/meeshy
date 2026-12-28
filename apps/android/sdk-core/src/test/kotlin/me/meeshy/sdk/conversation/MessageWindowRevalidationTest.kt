@@ -162,6 +162,7 @@ class MessageWindowRevalidationTest {
         is CacheResult.Stale -> value
         is CacheResult.Syncing -> value.orEmpty()
         CacheResult.Empty -> emptyList()
+        is CacheResult.Failed -> value.orEmpty()
     }.map { it.message.id }
 
     // — what the page may prune —
@@ -507,7 +508,7 @@ class MessageWindowRevalidationTest {
             assertThat(settled).isEqualTo("failed: MessageSyncException")
             assertThat(failures).hasSize(1)
             assertThat(failures.single().message.orEmpty()).doesNotContain(CONVERSATION)
-            assertThat(seen.map { it::class }).containsExactly(CacheResult.Stale::class)
+            assertThat(seen.map { it::class }).containsExactly(CacheResult.Stale::class, CacheResult.Failed::class).inOrder()
             assertThat(harness.database.messageDao().find("m27")).isNull()
             assertThat(harness.database.syncMetaDao().lastSyncedAt(KEY)).isEqualTo(syncedBefore)
             assertThat(history.validators).hasSize(1)

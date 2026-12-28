@@ -32,6 +32,7 @@ internal object StoryTrayReducer {
         is CacheResult.Stale -> result.value
         is CacheResult.Syncing -> result.value ?: fallback
         CacheResult.Empty -> emptyList()
+        is CacheResult.Failed -> result.value ?: fallback
     }
 
     /**
@@ -48,5 +49,6 @@ internal object StoryTrayReducer {
         is CacheResult.Syncing ->
             StoryTrayFlags(isSyncing = true, showSkeleton = result.value == null && !hasData)
         CacheResult.Empty -> StoryTrayFlags(isSyncing = false, showSkeleton = true)
+        is CacheResult.Failed -> StoryTrayFlags(isSyncing = false, showSkeleton = false)
     }
 }

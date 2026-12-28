@@ -23,6 +23,7 @@ data class SuggestionsSnapshot(
  *   on cold empty).
  * - Any cached data — fresh, stale, or expired-and-revalidating — paints
  *   immediately, never a spinner.
+ * - A failed refresh keeps what was held and ends the skeleton.
  * - A revalidated-but-empty list is content (an empty suggestions surface),
  *   not loading: the network genuinely returned no one to suggest.
  *
@@ -42,6 +43,7 @@ object DiscoverSuggestions {
                     SuggestionsSnapshot(users = data, isLoading = false)
                 }
             }
+            is CacheResult.Failed -> SuggestionsSnapshot(users = result.value.orEmpty(), isLoading = false)
             is CacheResult.Fresh -> SuggestionsSnapshot(users = result.value, isLoading = false)
             is CacheResult.Stale -> SuggestionsSnapshot(users = result.value, isLoading = false)
         }

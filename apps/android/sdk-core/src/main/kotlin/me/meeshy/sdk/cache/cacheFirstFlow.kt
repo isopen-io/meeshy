@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.transformLatest
  * - Age ≤ [CachePolicy.keepForMillis] → [CacheResult.Stale] + background revalidate.
  * - Age > [CachePolicy.keepForMillis] → [CacheResult.Syncing](stale data) + revalidate.
  *
+ * When revalidation fails → [CacheResult.Failed] with the same data: the failure is a value of the flow, not only a call to
+ * [onRevalidateError] beside it (#26688).
+ *
  * When revalidation completes, [source] emits new data → `transformLatest` cancels the current
  * transform and restarts, naturally yielding a [CacheResult.Fresh] result — no explicit state
  * machine needed.
@@ -55,18 +58,18 @@ fun <T> cacheFirstFlowOf(
 
             val result = classifyCache(data, ageMillis, policy)
             emit(result)
-            if (result !is CacheResult.Fresh) revalidateSafe(revalidate, onRevalidateError)
+            if (result is CacheResult.Fresh) return@transformLatest
+            val failure = failureOf(revalidate) ?: return@transformLatest
+            onRevalidateError(failure)
+            emit(result.failedWith(failure))
         }
 
-private suspend fun revalidateSafe(
-    revalidate: suspend () -> Unit,
-    onError: (Throwable) -> Unit,
-) {
+private suspend fun failureOf(revalidate: suspend () -> Unit): Throwable? =
     try {
         revalidate()
+        null
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {
-        onError(e)
+        e
     }
-}

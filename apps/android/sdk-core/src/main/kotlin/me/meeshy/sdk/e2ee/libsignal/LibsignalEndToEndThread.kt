@@ -189,6 +189,7 @@ internal class LibsignalEndToEndThread @Inject constructor(
             is CacheResult.Stale -> result.copy(value = projected(userId, conversationId, result.value))
             is CacheResult.Syncing -> result.copy(value = result.value?.let { projected(userId, conversationId, it) })
             CacheResult.Empty -> result
+            is CacheResult.Failed -> result.copy(value = result.value?.let { projected(userId, conversationId, it) })
         }
     }
 

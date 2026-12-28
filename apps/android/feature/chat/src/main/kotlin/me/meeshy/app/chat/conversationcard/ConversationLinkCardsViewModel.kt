@@ -143,6 +143,7 @@ internal class ConversationLinkCardsViewModel @Inject constructor(
                     is CacheResult.Stale -> flow.update { it.served(result.value, isFresh = false) }
                     is CacheResult.Syncing -> result.value?.let { cached -> flow.update { it.served(cached, isFresh = false) } }
                     CacheResult.Empty -> Unit
+                    is CacheResult.Failed -> flow.update { it.refreshFailed() }
                 }
             }
         }

@@ -173,6 +173,7 @@ class BookmarksViewModel @Inject constructor(
                 is CacheResult.Stale -> held.value
                 is CacheResult.Syncing -> held.value
                 CacheResult.Empty -> null
+                is CacheResult.Failed -> held.value
             }
             if (snapshot != null) {
                 listTicket = ticket

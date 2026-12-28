@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.cache.valueOrNull
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.MyStoriesSelection
@@ -299,7 +300,7 @@ class MyStoriesViewModel internal constructor(
             failed = queue.failed
             hasWork = queue.pending.isNotEmpty() || queue.failed.isNotEmpty()
             trayReady = true
-            rebuild(coldDone = posts != null)
+            rebuild(coldDone = posts != null || result is CacheResult.Failed)
         }
     }
 

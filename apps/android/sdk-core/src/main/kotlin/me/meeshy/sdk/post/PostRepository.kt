@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.transformLatest
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CachePolicy
 import me.meeshy.sdk.cache.CacheResult
+import me.meeshy.sdk.cache.classifyCache
+import me.meeshy.sdk.cache.failedWith
 import me.meeshy.sdk.cache.SystemCacheClock
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.FeedGeneration
@@ -142,22 +144,14 @@ class PostRepository @Inject constructor(
         combine(_feedCache, _feedSyncedAt) { data, syncedAt -> data to syncedAt }
             .distinctUntilChanged()
             .transformLatest { (data, syncedAt) ->
-                if (data == null) {
-                    emit(CacheResult.Empty)
-                    revalidateFeed(onError = onSyncError)
-                    return@transformLatest
-                }
-                val age = syncedAt?.let { clock.nowMillis() - it } ?: Long.MAX_VALUE
-                when {
-                    age <= policy.freshForMillis -> emit(CacheResult.Fresh(data, age))
-                    age <= policy.keepForMillis -> {
-                        emit(CacheResult.Stale(data, age))
-                        revalidateFeed(onError = onSyncError)
-                    }
-                    else -> {
-                        emit(CacheResult.Syncing(data))
-                        revalidateFeed(onError = onSyncError)
-                    }
+                val held = classifyCache(data, syncedAt?.let { clock.nowMillis() - it } ?: Long.MAX_VALUE, policy)
+                emit(held)
+                if (held is CacheResult.Fresh) return@transformLatest
+                var failure: Throwable? = null
+                revalidateFeed { failure = it }
+                failure?.let {
+                    onSyncError(it)
+                    emit(held.failedWith(it))
                 }
             }
 

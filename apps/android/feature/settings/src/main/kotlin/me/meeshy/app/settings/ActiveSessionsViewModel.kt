@@ -92,6 +92,7 @@ class ActiveSessionsViewModel @Inject constructor(
             is CacheResult.Stale -> result.value
             is CacheResult.Syncing -> result.value
             CacheResult.Empty -> null
+            is CacheResult.Failed -> result.value
         }
     }
 

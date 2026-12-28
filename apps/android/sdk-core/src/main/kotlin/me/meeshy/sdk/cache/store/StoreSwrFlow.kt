@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import me.meeshy.sdk.cache.CacheResult
+import me.meeshy.sdk.cache.failedWith
 import me.meeshy.sdk.cache.valueOrNull
 
 /**
@@ -25,16 +26,15 @@ internal fun <V, T : Any> RoomCacheStore<V>.swrFlow(
     val first = load(key).projected(select)
     emit(first)
     if (first !is CacheResult.Fresh) {
-        val revalidated = try {
+        val failure = try {
             revalidate()
-            true
+            null
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (failure: Exception) {
-            onRevalidateError(failure)
-            false
+        } catch (refused: Exception) {
+            refused.also(onRevalidateError)
         }
-        if (revalidated) emit(load(key).projected(select))
+        emit(if (failure == null) load(key).projected(select) else first.failedWith(failure))
     }
     emitAll(
         observe(key)
@@ -52,5 +52,6 @@ private fun <V, T : Any> CacheResult<List<V>>.projected(select: (List<V>) -> T?)
         is CacheResult.Stale -> CacheResult.Stale(picked, ageMillis)
         is CacheResult.Syncing -> CacheResult.Syncing(picked)
         CacheResult.Empty -> CacheResult.Empty
+        is CacheResult.Failed -> CacheResult.Failed(picked, error)
     }
 }

@@ -662,6 +662,7 @@ private fun CacheResult<List<ApiPost>>.postsOrNull(): List<ApiPost>? = when (thi
     is CacheResult.Stale -> value
     is CacheResult.Syncing -> value
     CacheResult.Empty -> emptyList()
+    is CacheResult.Failed -> value.orEmpty()
 }
 
 private fun List<ApiPost>.toPresentations(
@@ -685,15 +686,15 @@ private fun FeedUiState.project(
 ): FeedUiState {
     val prefs = user ?: EmptyContentPreferences
     val projected = posts.toPresentations(prefs, mediaBaseUrl, user?.role)
-    val stillFailed = loadFailed && result !is CacheResult.Fresh && projected.isEmpty()
+    val stillFailed = (loadFailed || result is CacheResult.Failed) && result !is CacheResult.Fresh && projected.isEmpty()
     val isSyncing = when (result) {
         is CacheResult.Fresh -> false
         is CacheResult.Stale -> true
         is CacheResult.Syncing -> true
-        CacheResult.Empty -> false
+        CacheResult.Empty, is CacheResult.Failed -> false
     }
     val showSkeleton = when (result) {
-        is CacheResult.Fresh, is CacheResult.Stale -> false
+        is CacheResult.Fresh, is CacheResult.Stale, is CacheResult.Failed -> false
         is CacheResult.Syncing, CacheResult.Empty -> projected.isEmpty() && !stillFailed
     }
     return copy(
