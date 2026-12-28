@@ -55,7 +55,10 @@ final class MockConversationSocketDelegate: ConversationSocketDelegate {
 
     // Track calls
     var evictedMessages: [Message] = []
-    var syncMissedCalled = false
+    var syncMissedCalls = 0
+    var syncMissedCalled: Bool { syncMissedCalls > 0 }
+    /// Porte posée par un témoin d'ORDRE : la lecture du rattrapage y attend.
+    var syncMissedGate: (@MainActor () async -> Void)?
 
     func evictViewOnceMedia(message: Message) {
         evictedMessages.append(message)
@@ -76,7 +79,8 @@ final class MockConversationSocketDelegate: ConversationSocketDelegate {
     }
 
     func syncMissedMessages() async {
-        syncMissedCalled = true
+        syncMissedCalls += 1
+        await syncMissedGate?()
     }
 
     /// Les lots d'ids passés à `restoreMessagesForMe`, dans l'ordre. Une LISTE

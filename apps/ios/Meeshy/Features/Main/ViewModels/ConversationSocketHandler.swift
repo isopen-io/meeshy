@@ -16,6 +16,10 @@ final class ConversationSocketHandler {
     let conversationId: String
     let currentUserId: String
     let messageSocket: MessageSocketProviding
+    /// Les retours dans l'app qu'aucune reconnexion ne rattrape (`ResumeCatchUp`).
+    let uncoveredReturns: AnyPublisher<Void, Never>
+    /// Les accusés et les envois restés en attente : ils partent derrière la lecture du rattrapage.
+    let flushPending: @MainActor () async -> Void
     // `nonisolated(unsafe)` for the same reason as the typing state below:
     // `deinit` needs to snapshot this reference into a local BEFORE handing
     // it (not `self`) to the MainActor `Task` that clears it — self is
@@ -94,12 +98,19 @@ final class ConversationSocketHandler {
         conversationId: String,
         currentUserId: String,
         messageSocket: MessageSocketProviding = MessageSocketManager.shared,
-        endToEndTyping: (@MainActor (Bool) -> Bool)? = nil
+        endToEndTyping: (@MainActor (Bool) -> Bool)? = nil,
+        uncoveredReturns: AnyPublisher<Void, Never> = ResumeCatchUp.shared.uncovered.eraseToAnyPublisher(),
+        flushPending: @escaping @MainActor () async -> Void = {
+            await PendingStatusQueue.shared.flush()
+            await OutboxFlushTrigger.flushNow()
+        }
     ) {
         self.conversationId = conversationId
         self.currentUserId = currentUserId
         self.messageSocket = messageSocket
         self.endToEndTyping = endToEndTyping
+        self.uncoveredReturns = uncoveredReturns
+        self.flushPending = flushPending
     }
 
     /// Side-effects d'ouverture : join de la room socket + publication de la
@@ -493,4 +504,6 @@ final class ConversationSocketHandler {
     }
 
     var lastSyncTriggerAt: Date = .distantPast
+    /// La dernière lecture du rattrapage : la suivante part derrière elle.
+    var missedMessagesRead: Task<Void, Never>?
 }
