@@ -51,6 +51,10 @@ final class PushedMessageSweepTests: XCTestCase {
         MessagesAPIResponse(success: true, data: messages, pagination: nil, cursorPagination: nil, hasNewer: nil, meta: nil)
     }
 
+    private func pushed(_ messageId: String, _ type: String) -> PushedMessage {
+        PushedMessage(userInfo: ["messageId": messageId, "type": type])
+    }
+
     private func heldIds(_ bench: Bench) throws -> Set<String> {
         Set(try bench.database.messages(for: Self.conversationId, limit: 100).compactMap(\.serverId))
     }
@@ -68,6 +72,27 @@ final class PushedMessageSweepTests: XCTestCase {
         XCTAssertEqual(try heldIds(bench), ["held", "missed", "pushed"])
         let watermark = try await ConversationContiguity.base(of: Self.conversationId, on: bench.database).watermark
         XCTAssertEqual(watermark, held + 10, "le push suivant repart de ce message")
+    }
+
+    /// #26650 — la socket a déjà livré et gravé ce message : son push n'a rien à lire. Un message qu'elle n'a pas livré,
+    /// ou une réaction à celui qu'elle a livré, se lisent toujours.
+    func test_aPushedMessageTheSocketAlreadyBrought_readsNothing_butAnythingElseIsRead() async throws {
+        let bench = try await makeBench(heldUpTo: held)
+        let delivered = SocketDeliveredMessages()
+        delivered.note("held")
+
+        for type in ["new_message", "message_reply", "user_mentioned"] {
+            await pushed("held", type).bring(into: Self.conversationId, engine: bench.engine, delivered: delivered)
+        }
+        XCTAssertTrue(bench.service.listAfterInstants.isEmpty)
+        XCTAssertEqual(bench.service.listCallCount, 0)
+
+        await pushed("other", "new_message").bring(into: Self.conversationId, engine: bench.engine, delivered: delivered)
+        XCTAssertEqual(bench.service.listAfterInstants.count, 1)
+        await pushed("held", "message_reaction").bring(into: Self.conversationId, engine: bench.engine, delivered: delivered)
+        await PushedMessage(userInfo: ["messageId": "held"])
+            .bring(into: Self.conversationId, engine: bench.engine, delivered: delivered)
+        XCTAssertEqual(bench.service.listAfterInstants.count, 3)
     }
 
     /// Une réaction ou une édition vise un message plus ancien que le curseur : la fenêtre est sa seule relecture.

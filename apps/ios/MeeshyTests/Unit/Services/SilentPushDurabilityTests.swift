@@ -95,6 +95,14 @@ final class SilentPushDurabilityTests: XCTestCase {
         )
     }
 
+    /// #26650 — les deux remises d'un push au premier plan passent par la lecture qui se tait quand la socket a déjà
+    /// livré le message. Son comportement s'éprouve dans `PushedMessageSweepTests`.
+    func test_lesDeuxRemisesDUnPush_neRelisentPasUnMessageDejaLivre() throws {
+        let code = AppSourceGuard.stripComments(try appDelegateSource())
+        XCTAssertEqual(code.components(separatedBy: "await pushed.bring(into: convId)").count - 1, 2)
+        XCTAssertFalse(code.contains(".ensureMessages("))
+    }
+
     /// Le fusible : sans lui, la garde ci-dessus passerait au vert sur une
     /// source vide le jour où le chemin du fichier change.
     func test_laGardeLitBienLeDelegue() throws {

@@ -9,6 +9,7 @@
 - Le trou se comble par pages de cinquante, tant que `hasMore` le dit ; sans ce champ, une page pleine en annonce une autre.
 - Le préchargement retient ses passes d'un lancement à l'autre (`ConversationPrefetchLedger`, app). Une marque ne vaut que si la base détient encore le dernier message annoncé.
 - (2026-12-28) Le préchargement d'arrière-plan des fils non lus lit de même après ce qu'il détient (`UnreadThreadPrefetch`), et un cache frais ne se relit pas.
+- (2026-12-28) Un push qui annonce un message que la socket a déjà livré ne lit rien (`PushedMessage`, `SocketDeliveredMessages`) : app ouverte, iOS le remet deux fois, en silence et pour l'afficher. Une réaction, une édition ou une épingle se lisent toujours : elles nomment un message détenu pour dire qu'il a changé.
 - (2026-12-28) Les langues d'une fenêtre se retiennent d'une ouverture à l'autre (`HeldWindowLanguages`, app) : un fil rouvert à cache chaud redemande ses traductions une fois quand le lecteur a ajouté une langue.
 
 **Écarté.** Les accusés servis à part (`live-receipts`) : le contrat impose de relire un fil entier après chaque reconnexion, iOS reconstruit ses sockets à chaque retour au premier plan, et un fil fermé ne grave pas les accusés reçus par la socket. Un 304 y figerait les coches sans que rien ne le dise. Repris le 2026-12-28, ces trois raisons levées : `2026-12-28-un-fil-dont-seuls-les-accuses-ont-bouge-revient-en-304-26651.md`.
