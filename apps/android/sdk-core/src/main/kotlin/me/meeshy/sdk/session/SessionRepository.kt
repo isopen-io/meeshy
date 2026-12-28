@@ -21,6 +21,7 @@ import me.meeshy.sdk.net.SessionTransitionFlags
 import me.meeshy.sdk.net.TokenStore
 import me.meeshy.sdk.net.api.AuthApi
 import me.meeshy.sdk.net.apiCall
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -57,6 +58,16 @@ class SessionRepository @Inject constructor(
     @Volatile
     private var lastRevalidatedAtMillis: Long? = null
 
+    /** Le rang de départ de chaque lecture du compte : la dernière partie tient la fenêtre d'une minute. */
+    private val startedReads = AtomicLong()
+
+    /**
+     * Le rang de la dernière lecture publiée, ou de la dernière partie quand une identité est adoptée (connexion, preuve
+     * par le lien) : une réponse partie avant est plus ancienne et ne la remplace pas.
+     */
+    @Volatile
+    private var publishedRead = 0L
+
     private val _currentUser = MutableStateFlow<MeeshyUser?>(null)
 
     private val _hasResolvedStoredSession = MutableStateFlow(false)
@@ -91,6 +102,7 @@ class SessionRepository @Inject constructor(
                 transition.bumpGeneration()
                 lastRevalidatedAtMillis = null
             }
+            publishedRead = startedReads.get()
             _currentUser.value = user
         }
         tokenStore.userId = user.id
@@ -178,9 +190,14 @@ class SessionRepository @Inject constructor(
      * value untouched (offline-tolerant). The server answer is merged onto the
      * local identity and every profile edit still pending in the outbox is
      * re-applied on top — a restart before confirmation never loses an edit.
+     *
+     * Deux lectures peuvent se croiser : la dernière PARTIE gagne, quel que soit l'ordre d'arrivée, et elle seule tient
+     * la fenêtre de [revalidateIfStale].
      */
     suspend fun refresh() {
         val generation = transition.generation
+        val read = startedReads.incrementAndGet()
+        var published = false
         try {
             if (!tokenStore.isAuthenticated) {
                 clear()
@@ -193,21 +210,24 @@ class SessionRepository @Inject constructor(
             if (result is NetworkResult.Success) {
                 val server = result.data.user
                 val pending = pendingEditsFor(server.id)
-                if (generation != transition.generation) return
-                _currentUser.value = ProfileGuard.fold(
-                    ProfileSnapshot.mergingServerUser(server, _currentUser.value),
-                    pending,
-                )
+                published = synchronized(identityTransition) {
+                    val current = generation == transition.generation && read > publishedRead
+                    if (current) {
+                        publishedRead = read
+                        _currentUser.value = ProfileGuard.fold(
+                            ProfileSnapshot.mergingServerUser(server, _currentUser.value),
+                            pending,
+                        )
+                    }
+                    current
+                }
+                if (!published) return
                 tokenStore.userId = server.id
                 _currentUser.value?.let(identities::remember)
                 if (_sessionOrigin.value == null) _sessionOrigin.value = SessionOrigin.RESTORED
-            } else {
-                lastRevalidatedAtMillis = null
             }
-        } catch (e: CancellationException) {
-            if (generation == transition.generation) lastRevalidatedAtMillis = null
-            throw e
         } finally {
+            if (!published && read == startedReads.get()) lastRevalidatedAtMillis = null
             _hasResolvedStoredSession.value = true
         }
     }
