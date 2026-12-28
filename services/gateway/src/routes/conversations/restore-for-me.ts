@@ -7,11 +7,13 @@ import { sendSuccess, sendInternalError, sendNotFound, sendForbidden, sendBadReq
 import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
 import { invalidateParticipantLookup } from '../../utils/participant-lookup-cache';
 import { unsetOrNull } from '../../utils/prisma-unset';
+import { MemberRole, isMemberCreator, memberRoleCasings } from '@meeshy/shared/types/role-types';
 import { SERVER_EVENTS, type ConversationRestoredEventData } from '@meeshy/shared/types/socketio-events';
 import { broadcastToUser } from '../../utils/socket-broadcast';
 import { announceConversationLanguageChange } from '../../services/message-translation/conversationLanguageChanges';
 import { planSalonReturn } from '../../services/conversations/communityMembershipSync';
 import { checkSalonEntry, SALON_ENTRY_UNVERIFIABLE } from '../../services/conversations/salonEntryConfirmation';
+import { PARTICIPATION_VIVANTE } from './utils/access-control';
 import { rejoinRestoredMembership } from './utils/rejoin-restored-membership';
 import { emptyDirectVisibility } from './utils/list-viewer-scope';
 import { noteConversationRestored } from '../../services/conversations/conversationReturned';
@@ -27,6 +29,23 @@ function refuseNonMemberReturn(reply: FastifyReply): void {
 
 function refuseBannedRestore(reply: FastifyReply): void {
   return sendForbidden(reply, 'You are banned from this conversation', { code: 'BANNED' });
+}
+
+/**
+ * Le rang que la restauration réécrit : aucun, sauf celui d'un créateur dont le fil a
+ * trouvé un autre créateur pendant son absence. `delete-for-me` cède désormais le rang
+ * avec la promotion ; les lignes d'avant le portent encore, et se rattrapent ici.
+ */
+async function rankOnReturn(
+  prisma: PrismaClient,
+  { id, role, conversationId }: { readonly id: string; readonly role: string | null; readonly conversationId: string },
+): Promise<MemberRole | undefined> {
+  if (!isMemberCreator(role ?? MemberRole.MEMBER)) return undefined;
+  const successor = await prisma.participant.findFirst({
+    where: { conversationId, ...PARTICIPATION_VIVANTE, id: { not: id }, role: { in: memberRoleCasings([MemberRole.CREATOR]) } },
+    select: { id: true },
+  });
+  return successor ? MemberRole.MEMBER : undefined;
 }
 
 /**
@@ -64,6 +83,7 @@ export async function restoreConversationForMe(
         where: { conversationId, userId },
         select: {
           id: true,
+          role: true,
           deletedForMe: true,
           bannedAt: true,
           language: true,
@@ -117,10 +137,11 @@ export async function restoreConversationForMe(
       // disparue. La route relit la ligne pour rendre la vraie cause.
       // #23572 — la paire se juge sur l'état d'AVANT l'écriture.
       const sealedBefore = await pairsSealedBeforeReturn(prisma, { conversationId, conversation: participant.conversation, returningUserId: userId });
+      const rank = await rankOnReturn(prisma, { id: participant.id, role: participant.role, conversationId });
       try {
         await prisma.participant.update({
           where: { id: participant.id, ...unsetOrNull('bannedAt') },
-          data: { deletedForMe: null, isActive: true },
+          data: { deletedForMe: null, isActive: true, role: rank },
         });
       } catch (error) {
         if ((error as { code?: unknown } | null)?.code === 'P2025') {

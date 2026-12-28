@@ -16,7 +16,6 @@
  */
 import { promises as fs } from 'fs';
 import { Queue, Worker, type Job } from 'bullmq';
-import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { MetadataManager } from '../services/attachments/MetadataManager';
 import { runFfmpeg } from '../services/attachments/ffmpeg-run';
 import { MEDIA_QUEUE_NAME, readMediaJob, type MediaJobKind } from '../services/attachments/media-processing/jobs';
@@ -30,6 +29,7 @@ import {
 } from '../services/attachments/media-processing/queue';
 import { markMediaJobFailed, processMediaJob, type MediaJobOutcome, type ProcessJobDeps } from '../services/attachments/media-processing/process-job';
 import { PENDING_SWEEP_INTERVAL_MS, sweepPendingMedia } from '../services/attachments/media-processing/sweep';
+import { createGatewayPrisma } from '../utils/gateway-prisma';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { guardedInterval } from '../utils/guarded-timer';
 
@@ -79,7 +79,7 @@ async function main(): Promise<void> {
   const redisUrl = process.env.REDIS_URL;
   if (!redisUrl) throw new Error('REDIS_URL requis pour le worker de médias');
   const uploadBasePath = process.env.UPLOAD_PATH || '/app/uploads';
-  const prisma = new PrismaClient();
+  const prisma = createGatewayPrisma();
   const deps: ProcessJobDeps = { prisma: prisma as never, uploadBasePath, metadataManager: new MetadataManager(uploadBasePath), runFfmpeg };
   const worker = new Worker(MEDIA_QUEUE_NAME, (job) => runMediaJob(deps, job), {
     connection: mediaQueueConnection(redisUrl),

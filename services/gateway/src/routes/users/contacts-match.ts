@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { logError, logWarn } from '../../utils/logger';
 import { sendSuccess, sendUnauthorized, sendBadRequest, sendInternalError } from '../../utils/response.js';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
-import { normalizeContacts, MAX_CONTACTS_PER_SYNC } from '../../utils/contact-identifiers';
+import { normalizeContactsInTurns, MAX_CONTACTS_PER_SYNC } from '../../utils/contact-identifiers';
 import {
   countContactIdentifiers,
   refuseContactIdentifierBudget,
@@ -100,7 +100,7 @@ export async function matchContacts(fastify: FastifyInstance) {
       }
 
       const totalContacts = body.contacts.length;
-      const contacts = normalizeContacts(body.contacts, body.defaultCountry as string | undefined);
+      const contacts = await normalizeContactsInTurns(body.contacts, body.defaultCountry as string | undefined);
 
       if (totalContacts > MAX_CONTACTS_PER_SYNC) {
         logWarn(

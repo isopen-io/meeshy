@@ -15,6 +15,7 @@ import { randomUUID } from 'crypto';
 import path from 'path';
 import { AudioTranslateService } from './AudioTranslateService';
 import { ZmqTranslationClient } from './zmq-translation';
+import { AUDIO_BASE64_SIZE_THRESHOLD } from './zmq-translation/types';
 import { MultiLevelJobMappingCache } from './MultiLevelJobMappingCache';
 import type { VoiceTranslationResult, ServiceResult } from '@meeshy/shared/types';
 import type { AttachmentTranscription, AttachmentTranslations } from '@meeshy/shared/types/attachment-audio';
@@ -392,6 +393,12 @@ export class AttachmentTranslateService {
     // =========================================================================
     // 3. TRADUIRE LES LANGUES MANQUANTES
     // =========================================================================
+
+    // Le fichier part entier, en base64, dans un seul message : au-delà du plafond de l'envoi automatique, il
+    // occuperait la boucle d'événements au détriment de toutes les connexions. Refusé avant d'être lu.
+    if (attachment.fileSize > AUDIO_BASE64_SIZE_THRESHOLD) {
+      return { success: false, errorCode: 'AUDIO_TOO_LARGE', error: 'Audio too large to translate' };
+    }
 
     logger.debug('Envoi au Translator', { languageCount: languagesToTranslate.length });
 

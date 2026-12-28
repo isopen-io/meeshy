@@ -6,15 +6,21 @@ import {
   createPhoneTransferCodeRateLimiter,
   createPhoneTransferResendRateLimiter
 } from '../../utils/rate-limiter.js';
+import type { UnifiedAuthRequest } from '../../middleware/auth';
 import { AuthRouteContext } from './types';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import {
   sendSuccess,
   sendBadRequest,
+  sendForbidden,
   sendInternalError
 } from '../../utils/response.js';
 
 const logger = enhancedLogger.child({ module: 'PhoneTransferRoutes' });
+
+/** Le SMS prouve la possession du NUMÉRO ; seule la session prouve celle du compte qui le reçoit. */
+const sessionUserId = (request: FastifyRequest): string | undefined =>
+  (request as UnifiedAuthRequest).authContext?.registeredUser?.id;
 
 /**
  * Register phone transfer routes (for registration with existing phone number)
@@ -165,10 +171,13 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
           }
         },
         429: errorResponseSchema,
+        401: errorResponseSchema,
+        403: errorResponseSchema,
         500: errorResponseSchema
       },
-      security: []
+      security: [{ bearerAuth: [] }]
     },
+    preValidation: [fastify.authenticate],
     preHandler: [phoneTransferRateLimiter.middleware()]
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
@@ -177,6 +186,11 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
         phoneCountryCode?: string;
         newUserId: string;
       };
+
+      const callerUserId = sessionUserId(request);
+      if (!callerUserId || newUserId !== callerUserId) {
+        return sendForbidden(reply, 'Le numéro ne peut être rattaché qu’à votre propre compte');
+      }
 
       const { normalizePhoneWithCountry } = await import('../../utils/normalize');
       const normalized = normalizePhoneWithCountry(phoneNumber, phoneCountryCode || 'FR');
@@ -190,7 +204,7 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
       const result = await phoneTransferService.initiateTransfer({
         phoneNumber: normalized.phoneNumber,
         phoneCountryCode: normalized.countryCode,
-        newUserId,
+        newUserId: callerUserId,
         ipAddress: requestContext.ip,
         userAgent: requestContext.userAgent || 'Unknown'
       });
@@ -237,20 +251,26 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
             error: { type: 'string' }
           }
         },
+        401: errorResponseSchema,
+        403: errorResponseSchema,
         500: errorResponseSchema
       },
-      security: []
+      security: [{ bearerAuth: [] }]
     },
+    preValidation: [fastify.authenticate],
     preHandler: [phoneTransferCodeRateLimiter.middleware()]
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const { transferId, code } = request.body as { transferId: string; code: string };
+      const callerUserId = sessionUserId(request);
+      if (!callerUserId) return sendForbidden(reply, 'Un compte est nécessaire pour recevoir un numéro');
       const requestContext = await getRequestContext(request);
 
       const result = await phoneTransferService.verifyAndTransfer({
         transferId,
         code,
-        ipAddress: requestContext.ip
+        ipAddress: requestContext.ip,
+        callerUserId
       });
 
       if (!result.success) {

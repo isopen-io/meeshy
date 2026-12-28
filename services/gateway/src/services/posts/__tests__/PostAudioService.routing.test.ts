@@ -39,7 +39,12 @@ const makeMockZmqClient = () => {
   };
 };
 
+/** Des auteurs qui ont donné leur accord sur leur voix : sans lui, rien ne part (dit dans `comprehensive`). */
+const CONSENTED = new Date('2026-01-01T00:00:00.000Z');
+
 const makeMockPrisma = () => ({
+  user: { findUnique: jest.fn(async () => ({ dataProcessingConsentAt: CONSENTED, voiceDataConsentAt: CONSENTED })) },
+  userPreferences: { findUnique: jest.fn(async () => null) },
   postMedia: {
     update: jest.fn(async () => ({})),
   },

@@ -842,7 +842,7 @@ describe('AuthMiddleware — fire-and-forget catch callbacks', () => {
 // ─── Anonymous context error path ─────────────────────────────────────────────
 
 describe('AuthMiddleware — anonymous context error path', () => {
-  it('throws Invalid session token when participant.findFirst throws', async () => {
+  it('une lecture en échec dit « indisponible », jamais « session invalide »', async () => {
     const prisma = createMockPrisma({
       participantFindFirst: (jest.fn() as jest.Mock<any>).mockRejectedValue(new Error('DB error')),
     });
@@ -850,7 +850,7 @@ describe('AuthMiddleware — anonymous context error path', () => {
 
     await expect(
       middleware.createAuthContext(undefined, 'anon_error_test')
-    ).rejects.toThrow('Invalid session token');
+    ).rejects.toMatchObject({ name: 'SessionLookupUnavailableError' });
   });
 
   it('throws Invalid session token when participant is null (no active participant)', async () => {

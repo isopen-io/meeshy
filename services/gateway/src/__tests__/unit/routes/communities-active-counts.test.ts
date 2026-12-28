@@ -32,6 +32,7 @@ jest.mock('../../../utils/sanitize', () => ({
 import { registerSearchRoutes } from '../../../routes/communities/search';
 import { registerSettingsRoutes } from '../../../routes/communities/settings';
 import { getDashboardStats } from '../../../routes/users/preferences';
+import { communitySearchTables } from '../../helpers/community-search-tables';
 import { idAmong } from '../../../services/conversations/memberConversations';
 import { COMMUNITY_ACTIVE_COUNTS } from '../../../routes/communities/serialization';
 
@@ -100,22 +101,31 @@ async function build(register: (app: FastifyInstance) => Promise<void> | void) {
 const firstArg = (fn: jest.Mock<any>): Row => (fn.mock.calls[0] as Row[])[0];
 
 describe('GET /communities/search', () => {
-  it('compte les seuls membres actifs', async () => {
-    const { app, prisma } = await build(registerSearchRoutes);
-    await app.inject({ method: 'GET', url: '/communities/search?q=abc' });
-
-    expect((firstArg(prisma.community.findMany).include as Row)._count).toEqual({ select: COMMUNITY_ACTIVE_COUNTS });
+  const search = async () => {
+    const tables = communitySearchTables([{ ...communityRow(), id: COMMUNITY, _count: { members: 3, Conversation: 2 } }]);
+    tables.user.findMany.mockResolvedValueOnce([{ id: USER }]);
+    const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
+    app.decorate('authenticate', async () => undefined);
+    app.decorate('prisma', tables as any);
+    await registerSearchRoutes(app);
+    const body = (await app.inject({ method: 'GET', url: '/communities/search?q=abc' })).json();
     await app.close();
+    return { tables, body };
+  };
+
+  it('compte les seuls membres actifs et les seuls salons actifs', async () => {
+    const { tables, body } = await search();
+
+    expect(body.data[0]).toMatchObject({ memberCount: 3, conversationCount: 2 });
+    const page = { communityId: { in: [COMMUNITY] }, isActive: true };
+    expect(tables.communityMember.groupBy).toHaveBeenLastCalledWith(expect.objectContaining({ where: page }));
+    expect(tables.conversation.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: page }));
   });
 
   it('ne trouve plus une communauté par le nom d’un ANCIEN membre', async () => {
-    const { app, prisma } = await build(registerSearchRoutes);
-    await app.inject({ method: 'GET', url: '/communities/search?q=abc' });
+    const { tables } = await search();
 
-    const clauses = (firstArg(prisma.community.findMany).where as Row).OR as Row[];
-    const parMembre = clauses.find((clause) => clause.members !== undefined) as { members: { some: Row } };
-    expect(parMembre.members.some.isActive).toBe(true);
-    await app.close();
+    expect(tables.communityMember.groupBy).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { userId: { in: [USER] }, isActive: true } }));
   });
 });
 

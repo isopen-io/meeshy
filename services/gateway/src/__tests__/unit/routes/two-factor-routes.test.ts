@@ -7,7 +7,7 @@
  * @jest-environment node
  */
 
-import { describe, it, expect, beforeAll, beforeEach, afterAll, jest } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 
 // ─── Mock all dependencies BEFORE importing the route file ───────────────────
@@ -91,15 +91,13 @@ async function buildApp(withNotification = false): Promise<FastifyInstance> {
 describe('TwoFactor Routes', () => {
   let app: FastifyInstance;
 
-  beforeAll(async () => {
-    app = await buildApp();
-  });
-
-  afterAll(async () => {
+  // Une instance par témoin : les plafonds d'essais vivent dans l'instance.
+  afterEach(async () => {
     await app.close();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    app = await buildApp();
     jest.clearAllMocks();
     mockNotificationService.createTwoFactorNotification.mockResolvedValue(undefined as any);
   });
@@ -282,6 +280,22 @@ describe('TwoFactor Routes', () => {
   // ══════════════════════════════════════════════════════════════════════════
   // POST /disable
   // ══════════════════════════════════════════════════════════════════════════
+
+  describe.each([
+    ['/enable', mockEnable, { code: '000000' }],
+    ['/disable', mockDisable, { password: 'faux' }],
+  ] as const)('POST %s — les essais sont comptés', (url, service, payload) => {
+    it('se ferme au onzième essai', async () => {
+      service.mockResolvedValue({ success: false, error: 'refusé' });
+      const neuve = await buildApp();
+      const statuts: number[] = [];
+      for (let i = 0; i < 11; i += 1) statuts.push((await neuve.inject({ method: 'POST', url, payload })).statusCode);
+
+      expect(statuts).toEqual([...Array(10).fill(400), 429]);
+      expect(service).toHaveBeenCalledTimes(10);
+      await neuve.close();
+    });
+  });
 
   describe('POST /disable', () => {
     it('returns 200 on success', async () => {

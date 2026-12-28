@@ -420,41 +420,25 @@ describe('MessageTranslationService — branch supplement', () => {
       audioDurationMs: 3000
     };
 
-    it('continues without voice cloning when consent service throws an Error (covers instanceof=true branch)', async () => {
-      // Covers: catch (consentError) block (line 2171)
-      //         consentError instanceof Error → TRUE (line 2173: shows .stack)
-      //         if (bypassConsentCheck) → FALSE (bypass not set) → else sets consent=false
-      jest.mocked(ConsentValidationService).mockImplementationOnce(
-        () => ({
-          getConsentStatus: jest.fn().mockRejectedValue(
-            new Error('Consent DB unavailable')
-          )
-        }) as any
-      );
+    it.each([new Error('Consent DB unavailable'), 'string-error-not-an-Error-object'])(
+      'ne traite pas la voix quand l’accord ne peut pas être lu (%p)',
+      async (failure) => {
+        jest.mocked(ConsentValidationService).mockImplementationOnce(
+          () => ({ getConsentStatus: jest.fn().mockRejectedValue(failure) }) as any
+        );
 
-      const taskId = await svc.processAudioAttachment(audioParams);
+        expect(await svc.processAudioAttachment(audioParams)).toBeNull();
+        expect(mockZmqClient.sendAudioProcessRequest).not.toHaveBeenCalled();
+      },
+    );
 
-      // Service must proceed to sendAudioProcessRequest (just without cloning)
-      expect(mockZmqClient.sendAudioProcessRequest).toHaveBeenCalled();
-      // generateVoiceClone defaults to true but consent is false → useOriginalVoice=false
-      expect(mockZmqClient.sendAudioProcessRequest).toHaveBeenCalledWith(
-        expect.objectContaining({ useOriginalVoice: false })
-      );
-      expect(typeof taskId === 'string' || taskId === null).toBe(true);
-    });
+    it('transcrit la voix d’un invité, sans lire d’accord ni la cloner', async () => {
+      const reads = jest.mocked(ConsentValidationService).mock.calls.length;
 
-    it('continues when consent service throws a non-Error value (covers instanceof=false branch)', async () => {
-      // Covers: consentError instanceof Error → FALSE (line 2173: shows 'N/A')
-      jest.mocked(ConsentValidationService).mockImplementationOnce(
-        () => ({
-          getConsentStatus: jest.fn().mockRejectedValue('string-error-not-an-Error-object')
-        }) as any
-      );
+      await svc.processAudioAttachment({ ...audioParams, senderIsGuest: true });
 
-      const taskId = await svc.processAudioAttachment(audioParams);
-
-      expect(mockZmqClient.sendAudioProcessRequest).toHaveBeenCalled();
-      expect(typeof taskId === 'string' || taskId === null).toBe(true);
+      expect(jest.mocked(ConsentValidationService).mock.calls.length).toBe(reads);
+      expect(mockZmqClient.sendAudioProcessRequest).toHaveBeenCalledWith(expect.objectContaining({ useOriginalVoice: false }));
     });
   });
 

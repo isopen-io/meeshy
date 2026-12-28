@@ -15,7 +15,6 @@
  */
 
 import crypto from 'crypto';
-import speakeasy from 'speakeasy';
 import axios from 'axios';
 import { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import type { CacheStore } from './CacheStore';
@@ -23,11 +22,13 @@ import { EmailService } from './EmailService';
 import { GeoIPService } from './GeoIPService';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { hashPassword, verifyPassword } from '../utils/password-hash';
+import { claimAttempt, releaseAttempt } from '../utils/attempt-slots';
 import { unsetOrNull } from '../utils/prisma-unset';
 import { validatePasswordStrength } from '../utils/password-strength';
 import { RECIPIENT_LANG_SELECT, recipientLanguage, type RecipientLanguagePrefs } from '../utils/recipient-language';
 import { emailProofFields, settleEmailAddressProof } from './auth/email-address-proof';
 import { scheduleContactJoinedAnnouncement } from './notifications/contact-joined';
+import { isAccountLocked } from './LoginAttemptService';
 import { retireDevicesAfterSessionEnd } from './e2ee/device-retirement';
 import { retirePushTokensAfterSessionEnd } from './pushTokenSessions';
 import { emailSecretLink } from '../utils/email-secret-link';
@@ -36,6 +37,7 @@ import {
   RESET_SECOND_FACTOR_MAX_ATTEMPTS,
   type ResetSecondFactorAttempts
 } from './auth/reset-second-factor-attempts';
+import { takeSecondFactor, withSecondFactor, type SecondFactorStores, type TakenSecondFactor } from './auth/second-factor';
 
 // Logger dédié pour PasswordResetService
 const logger = enhancedLogger.child({ module: 'PasswordResetService' });
@@ -43,7 +45,11 @@ const logger = enhancedLogger.child({ module: 'PasswordResetService' });
 
 const TOKEN_EXPIRY_MINUTES = 15;
 const MAX_RESET_ATTEMPTS_24H = 10;
+const MAX_REQUESTS_PER_EMAIL = 3;
+const MAX_REQUESTS_PER_IP = 5;
+const REQUEST_WINDOW_SECONDS = 3600;
 const PASSWORD_HISTORY_COUNT = 10;
+const RESET_ABUSE_LOCK_REASON = 'PASSWORD_RESET_ABUSE';
 
 /**
  * Le préfixe d'un jeton LIVRÉ PAR E-MAIL (#6642).
@@ -135,10 +141,7 @@ export class PasswordResetService {
   ): Promise<{ success: boolean; message: string }> {
     const { email, captchaToken, deviceFingerprint, ipAddress, userAgent } = request;
 
-    logger.info('[PasswordResetService] 📧 ======== PASSWORD RESET REQUEST ========');
-    logger.info(`[PasswordResetService] 📧 Email email=${email}`);
-    logger.info(`[PasswordResetService] 📧 IP ipAddress=${ipAddress}`);
-    logger.info(`[PasswordResetService] 📧 BYPASS_CAPTCHA process.env.BYPASS_CAPTCHA=${process.env.BYPASS_CAPTCHA}`);
+    logger.info('[PasswordResetService] 📧 réinitialisation demandée', { email, ipAddress, bypassCaptcha: process.env.BYPASS_CAPTCHA });
 
     try {
       // 1. Verify CAPTCHA (optional - rate limiting middleware handles most protection)
@@ -219,7 +222,7 @@ export class PasswordResetService {
       const resetCount = await this.getResetAttemptsCount(user.id);
       if (resetCount >= MAX_RESET_ATTEMPTS_24H) {
         // Lock account for suspicious activity
-        await this.lockAccount(user.id, 'PASSWORD_RESET_ABUSE');
+        await this.lockAccount(user.id, RESET_ABUSE_LOCK_REASON);
         await this.logSecurityEvent(user.id, 'PASSWORD_RESET_ABUSE', 'CRITICAL', {
           resetCount,
           ipAddress
@@ -317,9 +320,7 @@ export class PasswordResetService {
       newPassword,
       confirmPassword,
       twoFactorCode,
-      deviceFingerprint,
-      ipAddress,
-      userAgent
+      ipAddress
     } = request;
 
     try {
@@ -401,107 +402,19 @@ export class PasswordResetService {
 
       // 9. Verify 2FA if enabled — chaque code consomme un essai du JETON,
       // réservé avant la vérification (#10866).
-      if (user.twoFactorEnabledAt) {
-        if (!twoFactorCode) {
-          return refuse('TWO_FACTOR_REQUIRED', '2FA code required');
-        }
-        const refusal = await this.checkSecondFactor({ resetTokenId: resetToken.id, user, twoFactorCode, ipAddress });
-        if (refusal) return refusal;
+      if (user.twoFactorEnabledAt && !twoFactorCode) {
+        return refuse('TWO_FACTOR_REQUIRED', '2FA code required');
       }
+      const secondFactor = user.twoFactorEnabledAt && twoFactorCode
+        ? await this.checkSecondFactor({ resetTokenId: resetToken.id, user, twoFactorCode, ipAddress })
+        : { taken: null };
+      if ('refusal' in secondFactor) return secondFactor.refusal;
 
-      // 10. Check password history (prevent reuse)
-      const isPasswordUnique = await this.checkPasswordHistory(user.id, newPassword);
-      if (!isPasswordUnique) {
-        return refuse('RESET_PASSWORD_REUSED', 'Password was used recently. Please choose a different password.');
-      }
+      // 10 à 13. Un nouveau mot de passe qui ne s'écrit pas rend le code : la
+      // personne garde le sien à l'écran pour en choisir un autre.
+      const { geoData, provenAt, mailboxProof } = await withSecondFactor(this.factors(), secondFactor.taken, () =>
+        this.writeNewPassword({ resetTokenId: resetToken.id, user, request }));
 
-      // 11. Detect anomalies
-      const geoData = await this.geoIPService.lookup(ipAddress);
-      const anomaly = await this.detectAnomalies(
-        user.id,
-        deviceFingerprint || '',
-        geoData?.location || ''
-      );
-
-      if (anomaly.isAnomaly) {
-        await this.logSecurityEvent(user.id, 'SUSPICIOUS_PASSWORD_RESET', 'CRITICAL', {
-          reason: anomaly.reason,
-          ipAddress,
-          geoLocation: geoData?.location || null
-        });
-        // Send security alert email
-        await this.emailService.sendSecurityAlertEmail({
-          to: user.email,
-          name: `${user.firstName} ${user.lastName}`,
-          alertType: 'Suspicious password reset detected',
-          details: anomaly.reason || 'Anomaly detected',
-          language: recipientLanguage(user, 'en')
-        });
-      }
-
-      // 12. Hash new password — coût UNIQUE du dépôt (`utils/password-hash`)
-      const hashedPassword = await hashPassword(newPassword);
-
-      // 13. Transaction: Update password, invalidate sessions, mark token used.
-      // Un lien DÉPOSÉ dans la boîte prouve qu'on la possède (#6642) : il pose
-      // `emailVerifiedAt` s'il manquait, sans quoi un compte qui vient de définir
-      // son premier mot de passe redeviendrait muet à sa prochaine demande. Un
-      // jeton du parcours SMS ne prouve que le téléphone (`EMAIL_LINK_TOKEN_PREFIX`).
-      // Le fragment vient du site UNIQUE de la preuve d'adresse par e-mail
-      // (#8238, `./auth/email-address-proof`).
-      const provenAt = new Date();
-      const mailboxProof = token.startsWith(EMAIL_LINK_TOKEN_PREFIX) ? emailProofFields(user, provenAt) : {};
-      await this.prisma.$transaction(async (tx) => {
-        // #10475 — le jeton se consomme D'ABORD, par une écriture
-        // CONDITIONNELLE : deux réinitialisations concurrentes passaient toutes
-        // deux la lecture de `usedAt` (étape 4) et écrivaient chacune un mot de
-        // passe. Celle qui perd annule sa transaction avant toute autre écriture.
-        // `usedAt` d'un jeton frais est ABSENT du document : `unsetOrNull`.
-        const consumed = await tx.passwordResetToken.updateMany({
-          where: { id: resetToken.id, isRevoked: false, ...unsetOrNull('usedAt') },
-          data: { usedAt: new Date() }
-        });
-        if (consumed.count !== 1) throw new ResetTokenAlreadyConsumed();
-
-        // Update password
-        await tx.user.update({
-          where: { id: user.id },
-          data: {
-            ...mailboxProof,
-            password: hashedPassword,
-            lastPasswordChange: new Date(),
-            passwordResetAttempts: 0,
-            failedLoginAttempts: 0,
-            lockedUntil: null,
-            lockedReason: null,
-            lastLoginAt: new Date(),
-            lastLoginIp: ipAddress,
-            lastLoginLocation: geoData?.location || null,
-            lastLoginDevice: deviceFingerprint || null
-          }
-        });
-
-        // Add to password history
-        await tx.passwordHistory.create({
-          data: {
-            userId: user.id,
-            passwordHash: hashedPassword,
-            changedVia: 'RESET',
-            ipAddress,
-            userAgent
-          }
-        });
-
-        // Invalidate all user sessions
-        await tx.userSession.updateMany({
-          where: { userId: user.id, isValid: true },
-          data: {
-            isValid: false,
-            invalidatedAt: new Date(),
-            invalidatedReason: 'PASSWORD_RESET'
-          }
-        });
-      });
       // #12543 — les appareils chiffrés des sessions fermées cessent d'être destinataires.
       await retireDevicesAfterSessionEnd(this.prisma, { userId: user.id }, (error) =>
         logger.warn('e2ee devices not retired after password reset; the sweep will', { error }));
@@ -543,6 +456,9 @@ export class PasswordResetService {
       };
 
     } catch (error) {
+      if (error instanceof ResetPasswordReused) {
+        return refuse('RESET_PASSWORD_REUSED', 'Password was used recently. Please choose a different password.');
+      }
       if (error instanceof ResetTokenAlreadyConsumed || isWriteConflict(error)) {
         return refuse('RESET_TOKEN_INVALID', INVALID_RESET_TOKEN);
       }
@@ -556,6 +472,114 @@ export class PasswordResetService {
   // =====================================
 
   /**
+   * Étapes 10 à 13 : l'historique, l'alerte d'anomalie, puis l'écriture du mot
+   * de passe avec la consommation du jeton et la fermeture des sessions.
+   */
+  private async writeNewPassword(params: {
+    resetTokenId: string;
+    user: SecondFactorHolder & { emailVerifiedAt: Date | null };
+    request: PasswordResetCompletion;
+  }) {
+    const { resetTokenId, user, request: { token, newPassword, deviceFingerprint, ipAddress, userAgent } } = params;
+
+    // 10. Check password history (prevent reuse)
+    const isPasswordUnique = await this.checkPasswordHistory(user.id, newPassword);
+    if (!isPasswordUnique) {
+      throw new ResetPasswordReused();
+    }
+
+    // 11. Detect anomalies
+    const geoData = await this.geoIPService.lookup(ipAddress);
+    const anomaly = await this.detectAnomalies(
+      user.id,
+      deviceFingerprint || '',
+      geoData?.location || ''
+    );
+
+    if (anomaly.isAnomaly) {
+      await this.logSecurityEvent(user.id, 'SUSPICIOUS_PASSWORD_RESET', 'CRITICAL', {
+        reason: anomaly.reason,
+        ipAddress,
+        geoLocation: geoData?.location || null
+      });
+      // Send security alert email
+      await this.emailService.sendSecurityAlertEmail({
+        to: user.email,
+        name: `${user.firstName} ${user.lastName}`,
+        alertType: 'Suspicious password reset detected',
+        details: anomaly.reason || 'Anomaly detected',
+        language: recipientLanguage(user, 'en')
+      });
+    }
+
+    // 12. Hash new password — coût UNIQUE du dépôt (`utils/password-hash`)
+    const hashedPassword = await hashPassword(newPassword);
+
+    // 13. Transaction: Update password, invalidate sessions, mark token used.
+    // Un lien DÉPOSÉ dans la boîte prouve qu'on la possède (#6642) : il pose
+    // `emailVerifiedAt` s'il manquait, sans quoi un compte qui vient de définir
+    // son premier mot de passe redeviendrait muet à sa prochaine demande. Un
+    // jeton du parcours SMS ne prouve que le téléphone (`EMAIL_LINK_TOKEN_PREFIX`).
+    // Le fragment vient du site UNIQUE de la preuve d'adresse par e-mail
+    // (#8238, `./auth/email-address-proof`).
+    const provenAt = new Date();
+    const mailboxProof = token.startsWith(EMAIL_LINK_TOKEN_PREFIX) ? emailProofFields(user, provenAt) : {};
+    await this.prisma.$transaction(async (tx) => {
+      // #10475 — le jeton se consomme D'ABORD, par une écriture
+      // CONDITIONNELLE : deux réinitialisations concurrentes passaient toutes
+      // deux la lecture de `usedAt` (étape 4) et écrivaient chacune un mot de
+      // passe. Celle qui perd annule sa transaction avant toute autre écriture.
+      // `usedAt` d'un jeton frais est ABSENT du document : `unsetOrNull`.
+      const consumed = await tx.passwordResetToken.updateMany({
+        where: { id: resetTokenId, isRevoked: false, ...unsetOrNull('usedAt') },
+        data: { usedAt: new Date() }
+      });
+      if (consumed.count !== 1) throw new ResetTokenAlreadyConsumed();
+
+      // Update password
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          ...mailboxProof,
+          password: hashedPassword,
+          lastPasswordChange: new Date(),
+          passwordResetAttempts: 0,
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+          lockedReason: null,
+          lastLoginAt: new Date(),
+          lastLoginIp: ipAddress,
+          lastLoginLocation: geoData?.location || null,
+          lastLoginDevice: deviceFingerprint || null
+        }
+      });
+
+      // Add to password history
+      await tx.passwordHistory.create({
+        data: {
+          userId: user.id,
+          passwordHash: hashedPassword,
+          changedVia: 'RESET',
+          ipAddress,
+          userAgent
+        }
+      });
+
+      // Invalidate all user sessions
+      await tx.userSession.updateMany({
+        where: { userId: user.id, isValid: true },
+        data: {
+          isValid: false,
+          invalidatedAt: new Date(),
+          invalidatedReason: 'PASSWORD_RESET'
+        }
+      });
+    });
+
+    return { geoData, provenAt, mailboxProof };
+  }
+
+  /**
    * Le code 2FA d'une réinitialisation (#10866). L'essai est RÉSERVÉ avant la
    * vérification — un rang atomique par jeton — et rendu quand le code est
    * juste. Au-delà du plafond, ou au dernier code faux, le jeton est révoqué :
@@ -566,22 +590,22 @@ export class PasswordResetService {
     user: SecondFactorHolder;
     twoFactorCode: string;
     ipAddress: string;
-  }): Promise<PasswordResetCompletionResult | null> {
+  }): Promise<{ readonly refusal: PasswordResetCompletionResult } | { readonly taken: TakenSecondFactor | null }> {
     const { resetTokenId, user, twoFactorCode, ipAddress } = params;
     const rank = await this.secondFactorAttempts.reserve(resetTokenId);
     if (rank === null) {
       logger.error('[PasswordResetService] Second-factor attempt counter unavailable — reset refused');
-      return refuse('RESET_UNAVAILABLE', RESET_FAILED);
+      return { refusal: refuse('RESET_UNAVAILABLE', RESET_FAILED) };
     }
     if (rank > RESET_SECOND_FACTOR_MAX_ATTEMPTS) {
       await this.revokeAfterSecondFactorFailures({ resetTokenId, user, ipAddress });
-      return this.secondFactorExhausted();
+      return { refusal: this.secondFactorExhausted() };
     }
 
-    const is2FAValid = await this.verify2FA(user.id, twoFactorCode);
-    if (is2FAValid) {
+    const code = await this.takeResetCode(user.id, twoFactorCode);
+    if (code.accepted) {
       await this.secondFactorAttempts.release(resetTokenId);
-      return null;
+      return { taken: code.taken };
     }
 
     await this.logSecurityEvent(user.id, 'TWO_FA_FAILED', 'HIGH', {
@@ -590,10 +614,10 @@ export class PasswordResetService {
       ipAddress
     });
     if (rank < RESET_SECOND_FACTOR_MAX_ATTEMPTS) {
-      return refuse('TWO_FACTOR_INVALID', 'Invalid 2FA code');
+      return { refusal: refuse('TWO_FACTOR_INVALID', 'Invalid 2FA code') };
     }
     await this.revokeAfterSecondFactorFailures({ resetTokenId, user, ipAddress });
-    return this.secondFactorExhausted();
+    return { refusal: this.secondFactorExhausted() };
   }
 
   private secondFactorExhausted(): PasswordResetCompletionResult {
@@ -664,52 +688,37 @@ export class PasswordResetService {
     }
   }
 
+  /** Même geste que `consumeSend` (`auth/account-from-email.ts`) : un refus ne débite rien. */
   private async checkRateLimit(email: string, ipAddress: string): Promise<boolean> {
-    const emailKey = `ratelimit:password-reset:email:${email.toLowerCase()}`;
-    const ipKey = `ratelimit:password-reset:ip:${ipAddress}`;
+    const ipScope = `ratelimit:password-reset:ip:${ipAddress}`;
+    const ipRank = await claimAttempt(this.cache, ipScope, MAX_REQUESTS_PER_IP, REQUEST_WINDOW_SECONDS);
+    if (ipRank === null) return true;
 
-    // Check email rate limit (3 requests per hour)
-    const emailCount = await this.cache.get(emailKey);
-    if (emailCount && parseInt(emailCount) >= 3) {
-      return true; // Rate limited
-    }
+    const emailScope = `ratelimit:password-reset:email:${email.toLowerCase().trim()}`;
+    if ((await claimAttempt(this.cache, emailScope, MAX_REQUESTS_PER_EMAIL, REQUEST_WINDOW_SECONDS)) !== null) return false;
 
-    // Check IP rate limit (5 requests per hour)
-    const ipCount = await this.cache.get(ipKey);
-    if (ipCount && parseInt(ipCount) >= 5) {
-      return true; // Rate limited
-    }
-
-    // Increment counters
-    if (emailCount) {
-      await this.cache.set(emailKey, (parseInt(emailCount) + 1).toString(), 3600);
-    } else {
-      await this.cache.set(emailKey, '1', 3600);
-    }
-
-    if (ipCount) {
-      await this.cache.set(ipKey, (parseInt(ipCount) + 1).toString(), 3600);
-    } else {
-      await this.cache.set(ipKey, '1', 3600);
-    }
-
-    return false; // Not rate limited
+    await releaseAttempt(this.cache, ipScope, ipRank).catch((error: unknown) =>
+      logger.warn('[PasswordResetService] essai de l’IP non rendu', { error })
+    );
+    return true;
   }
 
   private async checkAccountLockout(userId: string): Promise<boolean> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { lockedUntil: true }
+      select: { lockedUntil: true, lockedReason: true }
     });
 
     if (!user) return false;
 
-    if (user.lockedUntil && user.lockedUntil > new Date()) {
-      return true; // Account is locked
+    // Le verrou de connexion ne ferme pas la réinitialisation : c'est la porte
+    // qui rend le compte à son titulaire. Seul l'abus de réinitialisation la ferme.
+    if (isAccountLocked(user.lockedUntil)) {
+      return user.lockedReason === RESET_ABUSE_LOCK_REASON;
     }
 
     // Auto-unlock if expired
-    if (user.lockedUntil && user.lockedUntil <= new Date()) {
+    if (user.lockedUntil) {
       await this.prisma.user.update({
         where: { id: userId },
         data: {
@@ -814,7 +823,15 @@ export class PasswordResetService {
     return true; // Password is unique
   }
 
-  private async verify2FA(userId: string, token: string): Promise<boolean> {
+  private factors(): SecondFactorStores {
+    return { prisma: this.prisma, store: this.cache };
+  }
+
+  /** Prend le code présenté. Un second facteur éteint entre-temps, ou sans secret, n'a rien à prendre. */
+  private async takeResetCode(
+    userId: string,
+    code: string
+  ): Promise<{ readonly accepted: boolean; readonly taken: TakenSecondFactor | null }> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -822,20 +839,10 @@ export class PasswordResetService {
         twoFactorEnabledAt: true
       }
     });
+    if (!user?.twoFactorEnabledAt || !user.twoFactorSecret) return { accepted: true, taken: null };
 
-    if (!user?.twoFactorEnabledAt || !user.twoFactorSecret) {
-      return true; // 2FA not enabled
-    }
-
-    // Verify TOTP (assuming twoFactorSecret is stored in base32 format)
-    const isValid = speakeasy.totp.verify({
-      secret: user.twoFactorSecret,
-      encoding: 'base32',
-      token,
-      window: 1 // 90-second window
-    });
-
-    return isValid;
+    const taken = await takeSecondFactor(this.factors(), { userId, secret: user.twoFactorSecret, code, acceptsBackupCode: false });
+    return { accepted: taken !== null, taken };
   }
 
   // #5355 — décision produit sur les deux questions laissées ouvertes par
@@ -939,6 +946,9 @@ export class PasswordResetService {
 
 /** Le jeton a été consommé par une AUTRE réinitialisation entre la lecture et l'écriture (#10475). */
 class ResetTokenAlreadyConsumed extends Error {}
+
+/** Le nouveau mot de passe a déjà servi à ce compte. */
+class ResetPasswordReused extends Error {}
 
 /**
  * #10475 — sur MongoDB, la réinitialisation qui PERD la course ne voit pas

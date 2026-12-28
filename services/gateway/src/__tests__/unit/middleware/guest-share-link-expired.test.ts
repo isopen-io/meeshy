@@ -148,7 +148,7 @@ describe('Invité au lien expiré — la session se ferme à la résolution (#10
   it('ne sert rien quand le lien est illisible — fail-closed', async () => {
     const res = await call(await sonde({ participants: [guest()], links: [], linkReadFails: true }));
 
-    expect(res.statusCode).toBe(401);
+    expect(res.statusCode).toBe(503);
   });
 });
 
@@ -184,7 +184,7 @@ describe('Invité au lien expiré ET à la participation morte — une seule cau
   it('lien illisible et participation désactivée ⇒ refus SANS code de fin d’accès : un accroc de la base ne coûte pas la session', async () => {
     const res = await call(await sonde({ participants: [guest({ isActive: false })], links: [], linkReadFails: true }));
 
-    expect(res.statusCode).toBe(401);
+    expect(res.statusCode).toBe(503);
     expect(res.body).not.toContain('GUEST_ACCESS_REVOKED');
     expect(res.body).not.toContain('SHARE_LINK_EXPIRED');
   });

@@ -250,6 +250,41 @@ describe('MediaAltTranslationService', () => {
       expect(socialEvents.broadcastMediaAltTranslationUpdated).not.toHaveBeenCalled();
     });
 
+    const COMMENTAIRE = { id: 'media-1', postId: null, commentId: 'comment-1', alt: 'Bonjour', altLanguage: 'fr', altTranslations: null };
+    it.each<[string, MakePrismaOpts]>([
+      ['un média supprimé', { postMedia: null }],
+      ['un post supprimé', { post: { authorId: 'author-1', visibility: 'PUBLIC', visibilityUserIds: [], deletedAt: new Date() } }],
+      ['un post introuvable', { post: null }],
+      ['un commentaire supprimé', { postMedia: COMMENTAIRE, postComment: { postId: 'post-9', authorId: 'c-1', deletedAt: new Date(), effectFlags: 0 } }],
+      ['un commentaire introuvable', { postMedia: COMMENTAIRE, postComment: null }],
+      ['un commentaire flouté', { postMedia: COMMENTAIRE, postComment: { postId: 'post-9', authorId: 'c-1', deletedAt: null, effectFlags: 2 } }],
+    ])('n’écrit ni ne diffuse pour %s', async (_cas, opts) => {
+      const { zmqClient, prisma, socialEvents } = makeService(opts);
+      zmqClient.emit('translationCompleted', { targetLanguage: 'en', result: { messageId: 'media-alt:media-1', translatedText: 'Hello' } });
+      await flushPromises();
+      expect(prisma.$runCommandRaw).not.toHaveBeenCalled();
+      expect(socialEvents.broadcastMediaAltTranslationUpdated).not.toHaveBeenCalled();
+    });
+
+    it('n’écrit la description que si elle porte encore le texte traduit', async () => {
+      const { zmqClient, prisma, socialEvents } = makeService();
+      prisma.$runCommandRaw.mockResolvedValueOnce({ ok: 1, n: 0, nModified: 0 });
+      zmqClient.emit('translationCompleted', { targetLanguage: 'en', sourceText: 'ancien', result: { messageId: 'media-alt:media-1', translatedText: 'old' } });
+      await flushPromises();
+      expect(prisma.$runCommandRaw.mock.calls[0][0].updates[0].q).toEqual({ _id: { $oid: 'media-1' }, alt: 'ancien' });
+      expect(socialEvents.broadcastMediaAltTranslationUpdated).not.toHaveBeenCalled();
+    });
+
+    it('un média envoyé avant sa publication garde sa traduction, sans rien diffuser', async () => {
+      const { zmqClient, prisma, socialEvents } = makeService({
+        postMedia: { id: 'media-1', postId: null, commentId: null, alt: 'Bonjour', altLanguage: 'fr', altTranslations: null },
+      });
+      zmqClient.emit('translationCompleted', { targetLanguage: 'en', sourceText: 'Bonjour', result: { messageId: 'media-alt:media-1', translatedText: 'Hello' } });
+      await flushPromises();
+      expect(prisma.$runCommandRaw).toHaveBeenCalledTimes(1);
+      expect(socialEvents.broadcastMediaAltTranslationUpdated).not.toHaveBeenCalled();
+    });
+
     it('resolves the owning post through the comment when the media belongs to a comment', async () => {
       const { zmqClient, prisma, socialEvents } = makeService({
         postMedia: { id: 'media-1', postId: null, commentId: 'comment-1', alt: 'Bonjour', altLanguage: 'fr', altTranslations: null },
@@ -261,7 +296,7 @@ describe('MediaAltTranslationService', () => {
       });
       await flushPromises();
 
-      expect(prisma.postComment.findUnique).toHaveBeenCalledWith({ where: { id: 'comment-1' }, select: { postId: true, authorId: true } });
+      expect(prisma.postComment.findUnique).toHaveBeenCalledWith({ where: { id: 'comment-1' }, select: { postId: true, authorId: true, deletedAt: true, effectFlags: true } });
       expect(socialEvents.broadcastMediaAltTranslationUpdated).toHaveBeenCalledWith(
         expect.objectContaining({ mediaId: 'media-1', postId: 'post-9', commentId: 'comment-1', language: 'en' }),
         'author-1', 'PUBLIC', [], 'commentateur-1',

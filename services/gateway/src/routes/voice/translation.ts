@@ -15,6 +15,7 @@ import { diffTranslationTargets } from '../../utils/translation-targets';
 import { logger } from '../../utils/logger';
 import { sendSuccess, sendError, sendForbidden, sendInternalError, sendNotFound, sendUnauthorized, sendBadRequest } from '../../utils/response';
 import { toServedJob, toCancelOutcome, isTranslatorNotFound } from './servedJob';
+import { readTranscribeUpload, type TranscribeInput } from './transcribeUpload';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
 import {
   creditAcceptedTranslationRequest,
@@ -776,6 +777,10 @@ export function registerTranslationRoutes(
           description: 'Attachment not found, or not readable by the caller (when using attachmentId)',
           ...errorResponseSchema
         },
+        413: {
+          description: 'Uploaded audio file too large to be transcribed (AUDIO_TOO_LARGE)',
+          ...errorResponseSchema
+        },
         500: {
           description: 'Internal server error or transcription service failure',
           ...errorResponseSchema
@@ -789,42 +794,14 @@ export function registerTranslationRoutes(
     }
 
     try {
-      let audioBase64: string | undefined;
-      let audioFormat: string | undefined;
-      let attachmentId: string | undefined;
-      let language: string | undefined;
-
       const contentType = request.headers['content-type'] || '';
       const isMultipart = contentType.includes('multipart/form-data');
 
-      if (isMultipart) {
-        const parts = request.parts();
-        for await (const part of parts) {
-          if (part.type === 'file' && part.fieldname === 'file') {
-            const buffer = await part.toBuffer();
-            audioBase64 = buffer.toString('base64');
-            const filename = part.filename || '';
-            const ext = filename.split('.').pop()?.toLowerCase();
-            audioFormat = ext || part.mimetype?.split('/').pop() || 'wav';
-            logger.info(`[VoiceRoutes] Transcribe file upload: ${filename}, format=${audioFormat}, size=${(buffer.length / 1024).toFixed(1)}KB`);
-          } else if (part.type === 'field') {
-            if (part.fieldname === 'language') language = part.value as string;
-            if (part.fieldname === 'attachmentId') attachmentId = part.value as string;
-            if (part.fieldname === 'audioFormat') audioFormat = part.value as string;
-          }
-        }
-      } else {
-        const body = request.body as {
-          audioBase64?: string;
-          audioFormat?: string;
-          attachmentId?: string;
-          language?: string;
-        };
-        audioBase64 = body.audioBase64;
-        audioFormat = body.audioFormat;
-        attachmentId = body.attachmentId;
-        language = body.language;
+      const input = isMultipart ? await readTranscribeUpload(request) : (request.body ?? {}) as TranscribeInput;
+      if (input === null) {
+        return sendError(reply, 413, 'AUDIO_TOO_LARGE', { message: 'Audio too large to transcribe', code: 'AUDIO_TOO_LARGE' });
       }
+      const { audioBase64, audioFormat, attachmentId, language } = input;
 
       if (!audioBase64 && !attachmentId) {
         return sendBadRequest(reply, 'INVALID_REQUEST', { message: 'Must provide file, audioBase64, or attachmentId' });

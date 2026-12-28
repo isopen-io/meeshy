@@ -9,7 +9,8 @@ import { validatePagination } from '../../utils/pagination';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { sendPaginatedSuccess, sendInternalError, createPaginationMeta } from '../../utils/response.js';
 import { resolveCommunityMemberPresence } from '../../services/community-member-presence';
-import { COMMUNITY_ACTIVE_COUNTS, communityTextAsWritten } from './serialization';
+import { communityTextAsWritten } from './serialization';
+import { communityIdsByMemberName, textContains, withPageFacts } from './search-lookup';
 
 const logger = enhancedLogger.child({ module: 'CommunitySearchRoutes' });
 
@@ -116,83 +117,31 @@ export async function registerSearchRoutes(fastify: FastifyInstance) {
 
       const { offset: offsetNum, limit: limitNum } = validatePagination(offset, limit);
 
-      // Build where clause for public communities
+      const byMember = await communityIdsByMemberName(fastify.prisma, q);
+      const contains = textContains(q);
       const whereClause = {
         isPrivate: false,
         // #8876 — une communauté désactivée par l'administration ne se trouve plus.
         isActive: true,
         OR: [
-          { name: { contains: q, mode: 'insensitive' as const } },
-          { identifier: { contains: q, mode: 'insensitive' as const } },
-          { description: { contains: q, mode: 'insensitive' as const } },
-          {
-            members: {
-              some: {
-                isActive: true,
-                user: {
-                  OR: [
-                    { username: { contains: q, mode: 'insensitive' as const } },
-                    { displayName: { contains: q, mode: 'insensitive' as const } },
-                    { firstName: { contains: q, mode: 'insensitive' as const } },
-                    { lastName: { contains: q, mode: 'insensitive' as const } }
-                  ],
-                  isActive: true
-                }
-              }
-            }
-          }
+          { name: contains },
+          { identifier: contains },
+          { description: contains },
+          ...(byMember.length > 0 ? [{ id: { in: byMember } }] : [])
         ]
       };
 
-      const [communities, totalCount] = await Promise.all([
+      const [found, totalCount] = await Promise.all([
         fastify.prisma.community.findMany({
           where: whereClause,
-          include: {
-            creator: {
-              select: {
-                id: true,
-                username: true,
-                displayName: true,
-                avatar: true
-              }
-            },
-            members: {
-              // Sans ce filtre, l'aperçu pouvait présenter comme membre
-              // quelqu'un qui a quitté la communauté. Invisible tant que le
-              // schéma vidait `members[]` en `{}` ; servi dès que la réponse
-              // porte vraiment ses champs.
-              where: { isActive: true },
-              take: 5,
-              // Un `select` EXPLICITE (#19429) : la porte d'entrée et le pays
-              // d'arrivée d'un membre ne partent qu'à ceux qui animent la
-              // communauté, jamais à qui la cherche.
-              select: {
-                id: true,
-                communityId: true,
-                userId: true,
-                role: true,
-                isActive: true,
-                joinedAt: true,
-                leftAt: true,
-                user: {
-                  select: {
-                    id: true,
-                    username: true,
-                    displayName: true,
-                    avatar: true,
-                    isOnline: true
-                  }
-                }
-              }
-            },
-            _count: { select: COMMUNITY_ACTIVE_COUNTS }
-          },
+          include: { creator: { select: { id: true, username: true, displayName: true, avatar: true } } },
           orderBy: { createdAt: 'desc' },
           skip: offsetNum,
           take: limitNum
         }),
         fastify.prisma.community.count({ where: whereClause })
       ]);
+      const communities = await withPageFacts(fastify.prisma, found);
 
       const memberVisibility = await resolveCommunityMemberPresence(fastify, request, communities);
 
@@ -204,8 +153,8 @@ export async function registerSearchRoutes(fastify: FastifyInstance) {
         description: community.description,
         avatar: community.avatar,
         isPrivate: community.isPrivate,
-        memberCount: community._count.members,
-        conversationCount: community._count.Conversation,
+        memberCount: community.memberCount,
+        conversationCount: community.conversationCount,
         createdAt: community.createdAt,
         creator: community.creator,
         members: community.members.map(member =>

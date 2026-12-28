@@ -30,6 +30,7 @@ import type { MediaRendition } from '@meeshy/shared/types/attachment';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { timeMediaStage } from '../metrics/mediaStageMetrics';
 import { FFMPEG_DEFAULT_TIMEOUT_MS } from './ffmpeg-run.js';
+import { withFfmpegPlace } from './ffmpeg-places';
 import { mediaInput } from './media-input';
 
 const logger = enhancedLogger.child({ module: 'video-compat-rendition' });
@@ -95,13 +96,13 @@ export function compatRenditionPathFor(relPath: string): string {
 }
 
 function runProbe(args: readonly string[]): Promise<string | null> {
-  return new Promise((resolve) => {
-    const child = spawn('ffprobe', [...args], { timeout: PROBE_TIMEOUT_MS });
+  return withFfmpegPlace(() => new Promise((resolve) => {
+    const child = spawn('ffprobe', [...args], { timeout: PROBE_TIMEOUT_MS, killSignal: 'SIGKILL' });
     const chunks: Buffer[] = [];
     child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
     child.on('error', () => resolve(null));
     child.on('close', (code) => resolve(code === 0 ? Buffer.concat(chunks).toString() : null));
-  });
+  }));
 }
 
 export type VideoStream = { readonly codec_name?: string; readonly color_transfer?: string; readonly width?: number; readonly height?: number; readonly duration?: string };
@@ -122,13 +123,13 @@ const filterCache = new Map<string, Promise<boolean>>();
 export function ffmpegHasFilter(name: string): Promise<boolean> {
   const cached = filterCache.get(name);
   if (cached) return cached;
-  const probe = new Promise<boolean>((resolve) => {
-    const child = spawn('ffmpeg', ['-hide_banner', '-filters'], { timeout: PROBE_TIMEOUT_MS });
+  const probe = withFfmpegPlace(() => new Promise<boolean>((resolve) => {
+    const child = spawn('ffmpeg', ['-hide_banner', '-filters'], { timeout: PROBE_TIMEOUT_MS, killSignal: 'SIGKILL' });
     let out = '';
     child.stdout.on('data', (chunk: Buffer) => { out += chunk.toString(); });
     child.on('error', () => resolve(false));
     child.on('close', () => resolve(new RegExp(`\\s${name}\\s`).test(out)));
-  });
+  }));
   filterCache.set(name, probe);
   return probe;
 }

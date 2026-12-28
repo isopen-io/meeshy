@@ -54,9 +54,13 @@ const memoire = () => {
   const store = new Map<string, string>();
   return {
     store,
-    get: jest.fn(async (k: string) => store.get(k) ?? null),
-    set: jest.fn(async (k: string, v: string) => {
+    setnx: jest.fn(async (k: string, v: string) => {
+      if (store.has(k)) return false;
       store.set(k, v);
+      return true;
+    }),
+    del: jest.fn(async (k: string) => {
+      store.delete(k);
     }),
   };
 };
@@ -380,5 +384,52 @@ describe('porte « e-mail seul »', () => {
 
     expect(issue).toEqual({ kind: 'rate-limited' });
     expect(mockSendEmailVerification).not.toHaveBeenCalled();
+  });
+
+  const rafale = (demandes: ReadonlyArray<{ email: string; ip?: string }>, cache = memoire()) =>
+    Promise.all(demandes.map((demande) => demarrer({ ...demande, door: 'email-only', cache })));
+  const envoyees = (issues: Awaited<ReturnType<typeof rafale>>) => issues.filter(({ issue }) => issue.kind === 'verification-required').length;
+
+  it('des demandes simultanées ne passent pas le quota par adresse', async () => {
+    const demandes = Array.from({ length: ACCOUNT_EMAIL_SENDS_PER_HOUR * 2 }, (_, i) => ({ email: 'visee@example.com', ip: `198.51.100.${i}` }));
+
+    expect(envoyees(await rafale(demandes))).toBe(ACCOUNT_EMAIL_SENDS_PER_HOUR);
+    expect(mockSendEmailVerification).toHaveBeenCalledTimes(ACCOUNT_EMAIL_SENDS_PER_HOUR);
+  });
+
+  it('des demandes simultanées ne passent pas le quota par adresse IP', async () => {
+    const demandes = Array.from({ length: ACCOUNT_IP_SENDS_PER_HOUR * 2 }, (_, i) => ({ email: `b${i}@example.com` }));
+
+    expect(envoyees(await rafale(demandes))).toBe(ACCOUNT_IP_SENDS_PER_HOUR);
+  });
+
+  it('une adresse épuisée ne coûte rien à l’adresse IP qui la redemande', async () => {
+    const cache = memoire();
+    for (let i = 0; i < ACCOUNT_IP_SENDS_PER_HOUR * 2; i += 1) await demarrer({ email: 'seul@example.com', door: 'email-only', cache });
+
+    const { issue } = await demarrer({ email: 'voisin@example.com', door: 'email-only', cache });
+
+    expect(issue).toMatchObject({ kind: 'verification-required' });
+  });
+
+  it('une adresse IP épuisée ne coûte rien à l’adresse qu’elle vise', async () => {
+    const cache = memoire();
+    await rafale(Array.from({ length: ACCOUNT_IP_SENDS_PER_HOUR }, (_, i) => ({ email: `c${i}@example.com` })), cache);
+    for (let i = 0; i < ACCOUNT_EMAIL_SENDS_PER_HOUR; i += 1) await demarrer({ email: 'visee@example.com', door: 'email-only', cache });
+
+    const { issue } = await demarrer({ email: 'visee@example.com', door: 'email-only', cache, ip: '198.51.100.9' });
+
+    expect(issue).toMatchObject({ kind: 'verification-required' });
+  });
+
+  it('un magasin en panne laisse entrer', async () => {
+    const panne = async () => {
+      throw new Error('redis indisponible');
+    };
+    const cache = { ...memoire(), setnx: jest.fn(panne), del: jest.fn(panne) };
+
+    const { issue } = await demarrer({ email: 'nouvelle@example.com', door: 'email-only', cache });
+
+    expect(issue).toMatchObject({ kind: 'verification-required' });
   });
 });

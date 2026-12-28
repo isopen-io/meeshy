@@ -2,6 +2,7 @@ import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ensureIndexesByCommand, ensureSocialEventIndexesByCommand, type IndexSpec } from './social/socialEventIndexes';
 import { ensureMessageDedupIndexes as ensureMessageDedupIndexesByCommand } from './messaging/messageDedupIndex';
 import { AuthService } from './AuthService';
+import { CASELESS } from '../utils/account-lookup';
 import { UserRoleEnum } from '@meeshy/shared/types';
 import type { MemberRoleType } from '@meeshy/shared/types/role-types';
 import { generateCompactConversationIdentifier } from '@meeshy/shared/utils/conversation-helpers';
@@ -379,6 +380,17 @@ export class InitService {
   async ensureContactDeltaIndex(): Promise<void> {
     await this.ensureBootIndexes('delta UserContact', [
       { collection: 'UserContact', name: 'UserContact_owner_updatedAt', key: { ownerId: 1, updatedAt: 1 } },
+    ]);
+  }
+
+  /**
+   * Un compte se cherche par son nom ou son adresse sans tenir compte de la casse (`utils/account-lookup.ts`) : l'index
+   * unique de Prisma, sensible à la casse, ne sert pas cette lecture. Sans ceux-ci elle reste juste, et lit tout.
+   */
+  async ensureAccountLookupIndexes(): Promise<void> {
+    await this.ensureBootIndexes('recherche de compte', [
+      { collection: 'User', name: 'User_username_ci', key: { username: 1 }, collation: CASELESS },
+      { collection: 'User', name: 'User_email_ci', key: { email: 1 }, collation: CASELESS },
     ]);
   }
 

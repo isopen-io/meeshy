@@ -127,4 +127,12 @@ describe('l’arrêt de la passerelle ferme ses sockets (#8297)', () => {
     expect(realtime).toBeGreaterThan(-1);
     expect(realtime).toBeLessThan(stop.indexOf('this.server.close()'));
   });
+
+  it('MeeshyServer.stop() confie l’effacement des clés à la dernière étape de l’arrêt, et à elle seule', () => {
+    const source = readFileSync(join(__dirname, '../../../server.ts'), 'utf8');
+    const stop = source.slice(source.indexOf('public async stop()'), source.indexOf('private async closeServices()'));
+    const closeServices = source.slice(source.indexOf('private async closeServices()'), source.indexOf('// APPLICATION BOOTSTRAP'));
+    expect(stop).toMatch(/wipeKeys: .*shutdownEncryptionService/);
+    expect(closeServices).not.toContain('shutdownEncryptionService');
+  });
 });

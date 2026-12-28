@@ -15,13 +15,21 @@ import QRCode from 'qrcode';
 import crypto from 'crypto';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { verifyPassword } from '../utils/password-hash.js';
+import { getCacheStore } from './CacheStore';
+import {
+  hashBackupCode,
+  isBackupCodeOf,
+  takeSecondFactor,
+  withSecondFactor,
+  type SecondFactorStores,
+} from './auth/second-factor';
+import { totpSecretToStore } from './auth/totp-secret';
 import { EngagementService } from './engagement/EngagementService';
 
 const logger = enhancedLogger.child({ module: 'TwoFactorService' });
 
 // Constants
 const APP_NAME = 'Meeshy';
-const TOTP_WINDOW = 1; // Allow 1 step before/after (90 seconds total)
 const BACKUP_CODE_COUNT = 10;
 const BACKUP_CODE_LENGTH = 8;
 
@@ -86,11 +94,21 @@ export class TwoFactorService {
     }
   }
 
-  /**
-   * Génère un hash SHA-256 pour les codes de secours
-   */
-  private hashBackupCode(code: string): string {
-    return crypto.createHash('sha256').update(code).digest('hex');
+  private factors(): SecondFactorStores {
+    return { prisma: this.prisma, store: getCacheStore() };
+  }
+
+  /** Le compte dont le second facteur est armé, ou pourquoi il ne l'est pas. */
+  private async armedAccount(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, twoFactorSecret: true, twoFactorBackupCodes: true, twoFactorEnabledAt: true }
+    });
+    if (!user) return { armed: false, error: 'Utilisateur non trouvé' } as const;
+    if (!user.twoFactorEnabledAt || !user.twoFactorSecret) {
+      return { armed: false, error: '2FA n\'est pas activé sur ce compte' } as const;
+    }
+    return { armed: true, secret: user.twoFactorSecret, backupCodes: user.twoFactorBackupCodes } as const;
   }
 
   /**
@@ -155,7 +173,7 @@ export class TwoFactorService {
       await this.prisma.user.update({
         where: { id: userId },
         data: {
-          twoFactorPendingSecret: secret.base32
+          twoFactorPendingSecret: totpSecretToStore(userId, secret.base32)
         }
       });
 
@@ -214,24 +232,23 @@ export class TwoFactorService {
         return { success: false, error: 'Veuillez d\'abord initier la configuration du 2FA' };
       }
 
-      // Vérifier le code TOTP
-      const isValid = speakeasy.totp.verify({
+      const factors = this.factors();
+      const taken = await takeSecondFactor(factors, {
+        userId,
         secret: user.twoFactorPendingSecret,
-        encoding: 'base32',
-        token: code,
-        window: TOTP_WINDOW
+        code,
+        acceptsBackupCode: false
       });
-
-      if (!isValid) {
+      if (!taken) {
         return { success: false, error: 'Code invalide. Veuillez réessayer.' };
       }
 
       // Générer les codes de secours
       const backupCodes = this.generateBackupCodes();
-      const hashedBackupCodes = backupCodes.map(c => this.hashBackupCode(c.replace('-', '')));
+      const hashedBackupCodes = backupCodes.map(c => hashBackupCode(c.replace('-', '')));
 
       // Activer le 2FA
-      await this.prisma.user.update({
+      await withSecondFactor(factors, taken, () => this.prisma.user.update({
         where: { id: userId },
         data: {
           twoFactorSecret: user.twoFactorPendingSecret,
@@ -239,7 +256,7 @@ export class TwoFactorService {
           twoFactorBackupCodes: hashedBackupCodes,
           twoFactorEnabledAt: new Date()
         }
-      });
+      }));
 
       logger.debug('2FA enabled', { username: user.username });
       this.creditTwoFactor(userId);
@@ -290,21 +307,16 @@ export class TwoFactorService {
       }
 
       // Vérifier le code 2FA si fourni
-      if (code) {
-        const isValid = speakeasy.totp.verify({
-          secret: user.twoFactorSecret,
-          encoding: 'base32',
-          token: code,
-          window: TOTP_WINDOW
-        });
-
-        if (!isValid) {
-          return { success: false, error: 'Code 2FA invalide' };
-        }
+      const factors = this.factors();
+      const taken = code
+        ? await takeSecondFactor(factors, { userId, secret: user.twoFactorSecret, code, acceptsBackupCode: false })
+        : null;
+      if (code && !taken) {
+        return { success: false, error: 'Code 2FA invalide' };
       }
 
       // Désactiver le 2FA
-      await this.prisma.user.update({
+      await withSecondFactor(factors, taken, () => this.prisma.user.update({
         where: { id: userId },
         data: {
           twoFactorSecret: null,
@@ -312,7 +324,7 @@ export class TwoFactorService {
           twoFactorBackupCodes: [],
           twoFactorEnabledAt: null
         }
-      });
+      }));
 
       logger.debug('2FA disabled', { username: user.username });
 
@@ -329,64 +341,14 @@ export class TwoFactorService {
    */
   async verify(userId: string, code: string): Promise<TwoFactorVerifyResult> {
     try {
-      const user = await this.prisma.user.findUnique({
-        where: { id: userId },
-        select: {
-          id: true,
-          twoFactorSecret: true,
-          twoFactorBackupCodes: true,
-          twoFactorEnabledAt: true
-        }
-      });
+      const account = await this.armedAccount(userId);
+      if (!account.armed) return { success: false, error: account.error };
 
-      if (!user) {
-        return { success: false, error: 'Utilisateur non trouvé' };
-      }
+      const taken = await takeSecondFactor(this.factors(), { userId, secret: account.secret, code, acceptsBackupCode: true });
+      if (!taken) return { success: false, error: 'Code invalide' };
 
-      // Vérifier si 2FA est activé
-      if (!user.twoFactorEnabledAt || !user.twoFactorSecret) {
-        return { success: false, error: '2FA n\'est pas activé sur ce compte' };
-      }
-
-      // Nettoyer le code (enlever les tirets pour les codes de secours)
-      const cleanCode = code.replace(/-/g, '').toUpperCase();
-
-      // Essayer d'abord le code TOTP (6 chiffres)
-      if (/^\d{6}$/.test(cleanCode)) {
-        const isValid = speakeasy.totp.verify({
-          secret: user.twoFactorSecret,
-          encoding: 'base32',
-          token: cleanCode,
-          window: TOTP_WINDOW
-        });
-
-        if (isValid) {
-          return { success: true, usedBackupCode: false };
-        }
-      }
-
-      // Essayer les codes de secours (8 caractères alphanumériques)
-      if (/^[A-Z0-9]{8}$/.test(cleanCode)) {
-        const hashedCode = this.hashBackupCode(cleanCode);
-        const backupCodeIndex = user.twoFactorBackupCodes.indexOf(hashedCode);
-
-        if (backupCodeIndex !== -1) {
-          // Supprimer le code utilisé
-          const updatedCodes = [...user.twoFactorBackupCodes];
-          updatedCodes.splice(backupCodeIndex, 1);
-
-          await this.prisma.user.update({
-            where: { id: userId },
-            data: { twoFactorBackupCodes: updatedCodes }
-          });
-
-          logger.debug('2FA backup code used', { userId, remaining: updatedCodes.length });
-
-          return { success: true, usedBackupCode: true };
-        }
-      }
-
-      return { success: false, error: 'Code invalide' };
+      if (taken.kind === 'backup') logger.debug('2FA backup code used', { userId, remaining: taken.left.length });
+      return { success: true, usedBackupCode: taken.kind === 'backup' };
 
     } catch (error) {
       logger.error('2FA verify error', error as Error);
@@ -431,26 +393,27 @@ export class TwoFactorService {
    */
   async regenerateBackupCodes(userId: string, code: string): Promise<BackupCodesResult> {
     try {
-      // Vérifier le code 2FA d'abord
-      const verifyResult = await this.verify(userId, code);
+      const account = await this.armedAccount(userId);
+      if (!account.armed) return { success: false, error: account.error };
 
-      if (!verifyResult.success) {
-        return { success: false, error: verifyResult.error };
-      }
-
-      // Ne pas permettre la régénération avec un code de secours
-      if (verifyResult.usedBackupCode) {
-        return { success: false, error: 'Veuillez utiliser votre application d\'authentification pour cette opération' };
+      // Un code de secours ne régénère pas la liste : il n'est ni accepté, ni consommé.
+      const factors = this.factors();
+      const taken = await takeSecondFactor(factors, { userId, secret: account.secret, code, acceptsBackupCode: false });
+      if (!taken) {
+        const error = isBackupCodeOf(account.backupCodes, code)
+          ? 'Veuillez utiliser votre application d\'authentification pour cette opération'
+          : 'Code invalide';
+        return { success: false, error };
       }
 
       // Générer de nouveaux codes
       const backupCodes = this.generateBackupCodes();
-      const hashedBackupCodes = backupCodes.map(c => this.hashBackupCode(c.replace('-', '')));
+      const hashedBackupCodes = backupCodes.map(c => hashBackupCode(c.replace('-', '')));
 
-      await this.prisma.user.update({
+      await withSecondFactor(factors, taken, () => this.prisma.user.update({
         where: { id: userId },
         data: { twoFactorBackupCodes: hashedBackupCodes }
-      });
+      }));
 
       logger.debug('2FA backup codes regenerated', { userId });
 

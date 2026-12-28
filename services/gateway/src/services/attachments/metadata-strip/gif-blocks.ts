@@ -52,13 +52,15 @@ function blockEnd(buffer: Buffer, offset: number): number | null {
 export function stripGifMetadataBlocks(buffer: Buffer): Buffer | null {
   if (buffer.length < HEADER_LENGTH || !/^GIF8[79]a$/.test(buffer.toString('latin1', 0, 6))) return null;
   const headerEnd = Math.min(buffer.length, HEADER_LENGTH + colorTableLength(buffer[10]));
-  const kept: Buffer[] = [buffer.subarray(0, headerEnd)];
+  const stripped = Buffer.allocUnsafe(buffer.length + 1);
+  let written = buffer.copy(stripped, 0, 0, headerEnd);
   let offset = headerEnd;
   while (offset < buffer.length && (buffer[offset] === EXTENSION || buffer[offset] === IMAGE)) {
     const end = blockEnd(buffer, offset);
     if (end === null) break;
-    if (buffer[offset] === IMAGE || keepsExtension(buffer, offset)) kept.push(buffer.subarray(offset, end));
+    if (buffer[offset] === IMAGE || keepsExtension(buffer, offset)) written += buffer.copy(stripped, written, offset, end);
     offset = end;
   }
-  return Buffer.concat([...kept, Buffer.from([TRAILER])]);
+  stripped[written] = TRAILER;
+  return stripped.subarray(0, written + 1);
 }

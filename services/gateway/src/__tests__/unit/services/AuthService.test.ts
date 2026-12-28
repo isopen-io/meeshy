@@ -12,7 +12,7 @@
  * Run with: npm test -- auth.service.test.ts
  */
 
-import { describe, it, expect, beforeEach, jest } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
 
 // Mock @meeshy/shared/types BEFORE importing AuthService
 /**
@@ -109,6 +109,7 @@ jest.mock('../../../services/PhonePasswordResetService', () => ({
 
 import { BCRYPT_COST } from '../../../utils/password-hash';
 import { executeurImmediat } from '../../helpers/after-response';
+import { freshLoginAttempts } from '../../helpers/login-attempt-store';
 import { AuthService, LoginCredentials, RegisterData, TokenPayload } from '../../../services/AuthService';
 
 // Get references to mocked SessionService functions
@@ -186,6 +187,7 @@ jest.mock('@meeshy/shared/types/validation', () => {
 
 // Mock Prisma Client
 const mockPrisma = {
+  $runCommandRaw: jest.fn(freshLoginAttempts),
   user: {
     findFirst: jest.fn(),
     findUnique: jest.fn(),
@@ -193,7 +195,8 @@ const mockPrisma = {
     // candidats en UNE requête (#5216) — sept candidats, un `findMany … { in }`.
     findMany: jest.fn(),
     create: jest.fn(),
-    update: jest.fn()
+    update: jest.fn(),
+    updateMany: jest.fn()
   },
   conversation: {
     findFirst: jest.fn(),
@@ -381,7 +384,6 @@ describe('AuthService', () => {
     it('should return null for invalid password', async () => {
       mockPrisma.user.findFirst.mockResolvedValue(mockUser);
       mockBcryptCompare.mockResolvedValue(false);
-      mockPrisma.user.update.mockResolvedValue({ failedLoginAttempts: 1 });
 
       const result = await authService.authenticate(validCredentials);
 
@@ -393,7 +395,7 @@ describe('AuthService', () => {
         .flatMap((appel: any[]) => Object.keys(appel[0].data));
       expect(champsEcrits).not.toContain('isOnline');
       expect(champsEcrits).not.toContain('lastActiveAt');
-      expect(champsEcrits).toContain('failedLoginAttempts');
+      expect(mockPrisma.$runCommandRaw).toHaveBeenCalledTimes(1);
     });
 
     it('should update lastActiveAt and isOnline on successful authentication', async () => {
@@ -413,12 +415,10 @@ describe('AuthService', () => {
       });
     });
 
-    it('should return null and handle error gracefully', async () => {
+    it('une base illisible n’est pas un mauvais mot de passe', async () => {
       mockPrisma.user.findFirst.mockRejectedValue(new Error('Database error'));
 
-      const result = await authService.authenticate(validCredentials);
-
-      expect(result).toBeNull();
+      await expect(authService.authenticate(validCredentials)).rejects.toMatchObject({ name: 'SessionLookupUnavailableError' });
     });
 
     it('should normalize username to lowercase for search', async () => {
@@ -1449,7 +1449,6 @@ describe('AuthService - Security Tests', () => {
   it('should not update lastActiveAt on failed authentication', async () => {
     mockPrisma.user.findFirst.mockResolvedValue(mockUser);
     mockBcryptCompare.mockResolvedValue(false);
-    mockPrisma.user.update.mockResolvedValue({ failedLoginAttempts: 1 });
 
     await authService.authenticate({
       username: 'testuser',
@@ -1632,7 +1631,15 @@ describe('AuthService - completeAuthWith2FA', () => {
     jest.clearAllMocks();
     mockGenerateSessionToken.mockReturnValue('mock-session-token');
     mockCreateSession.mockResolvedValue(mockSessionData);
+    // La consommation d'un code de secours relit la ligne, puis l'écrit sous condition.
+    mockPrisma.user.findUnique.mockImplementation((args: unknown) => mockPrisma.user.findFirst(args));
+    mockPrisma.user.updateMany.mockResolvedValue({ count: 1 });
     authService = new AuthService(mockPrisma, jwtSecret);
+  });
+
+  afterEach(() => {
+    mockPrisma.user.findUnique.mockReset();
+    mockPrisma.user.updateMany.mockReset();
   });
 
   const userWith2FA = {
@@ -1729,9 +1736,9 @@ describe('AuthService - completeAuthWith2FA', () => {
     // secours vient d'être consommé, et ne pouvait jamais le faire.
     expect(authResult.usedBackupCode).toBe(true);
     // Backup code should be removed
-    expect(mockPrisma.user.update).toHaveBeenCalledWith({
-      where: { id: userWithBackupCode.id },
-      data: { twoFactorBackupCodes: [] }
+    expect(mockPrisma.user.updateMany).toHaveBeenCalledWith({
+      where: { id: userWithBackupCode.id, twoFactorBackupCodes: { equals: [hash] } },
+      data: { twoFactorBackupCodes: { set: [] } }
     });
   });
 
@@ -1778,12 +1785,10 @@ describe('AuthService - completeAuthWith2FA', () => {
     expect(authResult.sessionToken).toBe('mock-session-token');
   });
 
-  it('should return error on database exception', async () => {
+  it('une base illisible n’est pas un mauvais code', async () => {
     mockPrisma.user.findFirst.mockRejectedValue(new Error('DB error'));
 
-    const result = await authService.completeAuthWith2FA('some-token', '123456');
-
-    expect(result).toEqual({ success: false, error: expect.stringContaining('Erreur') });
+    await expect(authService.completeAuthWith2FA('some-token', '123456')).rejects.toMatchObject({ name: 'SessionLookupUnavailableError' });
   });
 
   it('should use requestContext timezone only when user has no timezone', async () => {
@@ -2041,9 +2046,7 @@ describe('AuthService - sendPhoneVerificationCode', () => {
     expect(mockPrisma.user.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          phoneNumber: expect.objectContaining({
-            contains: expect.any(String)
-          })
+          phoneNumber: { in: expect.arrayContaining(['+33612345678']) }
         })
       })
     );

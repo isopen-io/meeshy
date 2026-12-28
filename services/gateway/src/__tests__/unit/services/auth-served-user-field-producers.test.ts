@@ -65,11 +65,10 @@ import crypto from 'crypto';
 // corps, ni `formatUserResponse`. Seules les dépendances d'INFRASTRUCTURE sont
 // remplacées — Redis, GeoIP, sessions, journal.
 
-jest.mock('../../../utils/logger-enhanced', () => ({
-  enhancedLogger: {
-    child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() })
-  }
-}));
+jest.mock('../../../utils/logger-enhanced', () => {
+  const journal = { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() };
+  return { enhancedLogger: { ...journal, child: () => journal } };
+});
 
 jest.mock('../../../utils/rate-limiter.js', () => ({
   createLoginRateLimiter: () => ({ middleware: () => async () => {} }),
@@ -110,6 +109,7 @@ jest.mock('../../../services/SessionService', () => ({
 
 import { userSchema } from '@meeshy/shared/types';
 import { AuthService } from '../../../services/AuthService';
+import { loginAttemptCommands } from '../../helpers/login-attempt-store';
 import { registerLoginRoutes } from '../../../routes/auth/login';
 
 // ─── La ligne EN BASE ───────────────────────────────────────────────────────
@@ -197,6 +197,7 @@ const correspondFeuille = (valeur: unknown, condition: unknown): boolean => {
   const insensible = clause.mode === 'insensitive';
   const texte = (v: unknown) => (typeof v === 'string' && insensible ? v.toLowerCase() : v);
 
+  if (Array.isArray(clause.equals)) return JSON.stringify(valeur) === JSON.stringify(clause.equals);
   if ('equals' in clause) return texte(valeur) === texte(clause.equals);
   if ('gt' in clause) {
     if (!(valeur instanceof Date) || !(clause.gt instanceof Date)) return false;
@@ -237,6 +238,7 @@ const magasin = (graine: Ligne) => {
   };
 
   return {
+    $runCommandRaw: loginAttemptCommands(lignes),
     user: {
       findFirst: jest.fn(async (args: { where: Clause; select?: Clause }) => lire(args)),
       findUnique: jest.fn(async (args: { where: Clause; select?: Clause }) => lire(args)),
@@ -246,7 +248,12 @@ const magasin = (graine: Ligne) => {
         Object.assign(ligne, data);
         return { ...ligne };
       }),
-      updateMany: jest.fn(async () => ({ count: 0 }))
+      updateMany: jest.fn(async ({ where, data }: { where: Clause; data: Ligne }) => {
+        const ligne = trouver(where);
+        if (!ligne) return { count: 0 };
+        Object.entries(data).forEach(([cle, v]) => { ligne[cle] = (v as { set?: unknown } | null)?.set ?? v; });
+        return { count: 1 };
+      })
     },
     securityEvent: { create: jest.fn(async () => ({ id: 'sec-1' })) },
     userSession: { findFirst: jest.fn(async () => null), update: jest.fn(async () => ({})) }

@@ -2,6 +2,7 @@ import { describe, it, expect, jest } from '@jest/globals';
 import Fastify from 'fastify';
 import { registerSoundRoutes } from '../sounds';
 import { registerStoryAudioRoutes } from '../audio';
+import { noBlockUserDelegate } from '../../../__tests__/helpers/separation-double';
 
 /**
  * #9848 — un auteur retire de sa bibliothèque un son qu'il a téléversé ou
@@ -72,6 +73,7 @@ function soundPrisma(initial: Record<string, unknown> | null) {
         { id: 'post-public-2', viewCount: 5 },
       ]),
     },
+    user: noBlockUserDelegate(),
   };
 }
 

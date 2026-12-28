@@ -10,6 +10,8 @@ import { describe, it, expect } from '@jest/globals';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import type { MediaObjectStore } from '../../../../../services/storage/objects/MediaObjectStore';
 import { storageKeyOfMediaUrl, storedMediaImageLoader, storedMediaStreamReader } from '../../../../../services/linkUnfurl/ogImage/storedImage';
 
 const KEY = '2026/11/66f0c0ffee0000000000aaaa/plage_1080w.webp';
@@ -110,5 +112,44 @@ describe('Le son d’un aperçu se sert EN FLUX, jamais chargé en mémoire (#24
     expect(await storedMediaStreamReader({ uploadRoot: root, mirror: null, atRest: null }, 4)(SON)).toBeNull();
     expect(await storedMediaStreamReader({ uploadRoot: root, mirror: null, atRest: null })('2026/11/66f0c0ffee0000000000aaaa/absent.m4a')).toBeNull();
     expect(await storedMediaStreamReader({ uploadRoot: root, mirror: null, atRest: null })('../secret')).toBeNull();
+  });
+
+  describe('la lecture s’arrête des deux côtés', () => {
+    const ouvert = async (taille: number, source: Readable) => {
+      const seau = { head: async () => ({ size: taille, etag: 'e' }), read: async () => source } as unknown as MediaObjectStore;
+      const servi = await storedMediaStreamReader({ uploadRoot: '/absent', mirror: seau, atRest: null })(SON);
+      servi!.stream.on('error', () => undefined);
+      return servi!.stream;
+    };
+    const sansFin = () => new Readable({ read() { this.push(Buffer.alloc(1024)); } });
+    const unTour = () => new Promise((suite) => setTimeout(suite, 20));
+
+    it('un lecteur qui s’en va ferme le fichier', async () => {
+      const source = sansFin();
+      const flux = await ouvert(1_000_000, source);
+      await new Promise((lu) => flux.once('data', lu));
+      flux.destroy();
+      await unTour();
+      expect(source.destroyed).toBe(true);
+    });
+
+    it('un fichier plus long qu’annoncé est coupé, et fermé', async () => {
+      const source = sansFin();
+      const flux = await ouvert(1_500, source);
+      const erreur = await new Promise<Error>((suite) => flux.once('error', suite).resume());
+      await unTour();
+      expect(erreur.message).toBe('stored media larger than announced');
+      expect(source.destroyed).toBe(true);
+    });
+
+    it('un fichier illisible en cours de route rend son erreur au lecteur', async () => {
+      const source = new Readable({ read: () => undefined });
+      source.push(Buffer.alloc(1024));
+      const flux = await ouvert(1_000_000, source);
+      const erreur = new Promise<Error>((suite) => flux.once('error', suite));
+      await new Promise((lu) => flux.once('data', lu));
+      source.destroy(new Error('EIO'));
+      expect((await erreur).message).toBe('EIO');
+    });
   });
 });

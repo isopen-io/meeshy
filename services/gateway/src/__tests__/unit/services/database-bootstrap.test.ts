@@ -21,6 +21,7 @@ const STEP_NAMES = [
   'ensurePostGeoIndex',
   'ensureFriendRequestIndexes',
   'ensureContactDeltaIndex',
+  'ensureAccountLookupIndexes',
   'ensureMessageDedupIndexes',
   'initializeDatabase',
   'ensureSeedAccountsVerified',
@@ -60,6 +61,7 @@ describe('bootstrapDatabase — ce qui vit hors de la porte du seed (#6581)', ()
       'ensurePostGeoIndex',
       'ensureFriendRequestIndexes',
       'ensureContactDeltaIndex',
+      'ensureAccountLookupIndexes',
       'ensureMessageDedupIndexes',
       'shouldInitialize',
     ]);
@@ -138,6 +140,7 @@ describe('bootstrapDatabase — une étape en échec n’emporte pas les autres 
     expect(order).toEqual([
       'ensurePostGeoIndex',
       'ensureFriendRequestIndexes',
+      'ensureAccountLookupIndexes',
       'ensureMessageDedupIndexes',
       'shouldInitialize',
       'ensureSeedAccountsVerified',

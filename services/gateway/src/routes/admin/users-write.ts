@@ -16,6 +16,7 @@ import { dateDeRetrait, depreciee } from '../../utils/deprecation';
 import { evaluerLoiDesChamps, champsDeLaFamille } from './user-field-law';
 import { logError } from '../../utils/logger.js';
 import { replyIdentifierTaken } from '../../services/admin/admin-identifier-taken';
+import { AccountRemovedError, replyAccountRemoved } from '../../services/admin/admin-account-removed';
 import { replyEmailDomainRefused } from '../../services/auth/email-domain-guard';
 import { refreshParticipantNameSnapshots, type AccountNameFields } from '../../services/participantNameSnapshots';
 import { evictFromAdminRooms, isAdminRank } from '../../socketio/evictFromAdminRooms';
@@ -241,6 +242,7 @@ function rendreErreur(
     return;
   }
   if (replyIdentifierTaken(reply, error)) return;
+  if (replyAccountRemoved(reply, error)) return;
   if (replyEmailDomainRefused(reply, error)) return;
   logError(fastify.log, message, error);
   sendInternalError(reply, 'Internal server error', { message });
@@ -361,6 +363,8 @@ export function registerUserWriteRoutes(fastify: FastifyInstance, deps: Deps): v
 
       const champsProfil = champsDeLaFamille('profil').filter((c) => c in corps);
       const veutStatut = 'isActive' in corps;
+      // Avant toute écriture du lot : un refus ne laisse pas la moitié d'une fiche écrite.
+      if (corps.isActive === true && cible!.deletedAt) throw new AccountRemovedError();
 
       // La TROISIÈME question du rôle : le rang VISÉ. Posée avant toute
       // écriture, comme les deux autres.
