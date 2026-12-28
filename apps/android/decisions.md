@@ -1611,6 +1611,7 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 
 ## Une décision, un fichier (#7711)
 
+- [Les réponses suggérées ont leur interrupteur, dans un bloc « Messages » des Réglages, et la conversation ouverte le lit en direct (2026-12-28, #22911)](decisions/2026-12-28-les-reponses-suggerees-ont-leur-interrupteur-dans-un-bloc-messages-22911.md)
 - [Le refus d'appel par message vers une directe chiffrée part SCELLÉ ; ce qui ne se scelle pas se garde sur l'appareil (2026-12-24, #22297)](decisions/2026-12-24-le-refus-d-appel-vers-une-directe-chiffree-part-scelle-22297.md)
 - [Ce que plusieurs écrans demandent ensemble se lit une fois (2026-12-27, #26644, #26646, #26652, #26653, #26654, #26655, #26656, #26659, #26661)](decisions/2026-12-27-ce-que-plusieurs-ecrans-demandent-ensemble-se-lit-une-fois-26644.md)
 - [Ouvrir l'app et une conversation ne redemande que ce qui a bougé (2026-12-27, #26647, #26648, #26649, #26651, #26657, #26660)](decisions/2026-12-27-ouvrir-l-app-et-une-conversation-ne-redemande-que-ce-qui-a-bouge-26651.md)

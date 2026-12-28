@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.settings.SettingsHubRow
 import me.meeshy.ui.component.settings.SettingsCard
+import me.meeshy.ui.component.settings.SettingsInfo
 import me.meeshy.ui.component.settings.SettingsRow
 import me.meeshy.ui.component.settings.SettingsSectionHeader
 import me.meeshy.ui.component.settings.SettingsSeparator
@@ -71,7 +72,10 @@ internal fun SettingsChevronRow(
     )
 }
 
-/** Interrupteur de réglage : bascule à l'écran (état hissé, donc optimiste) avec un retour haptique de sélection. */
+/**
+ * Interrupteur de réglage : bascule à l'écran (état hissé, donc optimiste) avec un retour haptique de sélection. Un
+ * [info] pose le (i) de la rangée, que [onInfo] présente.
+ */
 @Composable
 internal fun NotificationToggleRow(
     label: String,
@@ -81,6 +85,8 @@ internal fun NotificationToggleRow(
     icon: ImageVector = MeeshyIcons.BellFilled,
     color: Color = MeeshyPalette.Warning,
     subtitle: String? = null,
+    info: SettingsInfo? = null,
+    onInfo: ((SettingsInfo) -> Unit)? = null,
 ) {
     val haptics = rememberMeeshyHaptics()
     SettingsSwitchRow(
@@ -90,6 +96,8 @@ internal fun NotificationToggleRow(
         subtitle = subtitle,
         checked = checked,
         enabled = enabled,
+        info = info,
+        onInfo = onInfo,
         onCheckedChange = {
             haptics.selection()
             onCheckedChange(it)
