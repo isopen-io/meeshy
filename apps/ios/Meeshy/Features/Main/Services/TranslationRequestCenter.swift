@@ -174,6 +174,7 @@ final class TranslationRequestCenter: ObservableObject {
         outgoing.append(Outgoing(target: target, language: language))
         guard departure == nil else { return }
         departure = Task {
+            bindAccount()
             let leaving = outgoing
             outgoing = []
             departure = nil
@@ -201,7 +202,7 @@ final class TranslationRequestCenter: ObservableObject {
         ledger.begin(target, language: language, place: place, engine: .device, mayReachServer: mayLeaveDevice, now: now())
         save()
         let isDone = await translate()
-        guard account == owner else { return }
+        guard isStill(owner) else { return }
         let key = TranslationRequestLedger.key(target, language: language)
         guard !isDone, mayLeaveDevice else {
             settle(key, failure: isDone ? nil : .unavailable)
@@ -226,7 +227,7 @@ final class TranslationRequestCenter: ObservableObject {
         } catch {
             answers = targets.map { _ in .failure(error) }
         }
-        guard account == owner else { return }
+        guard isStill(owner) else { return }
         for (target, answer) in zip(targets, answers) {
             switch answer {
             case .success(let served): receive(served)
@@ -297,9 +298,9 @@ final class TranslationRequestCenter: ObservableObject {
         let owner = account
         relaySilentDevices()
         let waiting = ledger.unsent.map { Outgoing(target: $0.request.target, language: $0.request.targetLanguage) }
-        for envelope in Self.envelopes(waiting) where account == owner { await send(envelope.targets, language: envelope.language) }
-        if account == owner, ledger.isWaiting, let served = try? await BackgroundCatchUp.withoutReplay({ try await service.mine() }), account == owner { served.forEach(receive) }
-        guard account == owner else { return }
+        for envelope in Self.envelopes(waiting) where isStill(owner) { await send(envelope.targets, language: envelope.language) }
+        if isStill(owner), ledger.isWaiting, let served = try? await BackgroundCatchUp.withoutReplay({ try await service.mine() }), isStill(owner) { served.forEach(receive) }
+        guard isStill(owner) else { return }
         ledger.expire(now: now())
         save()
         ledger.toAnnounce.forEach { conclude($0.key) }
@@ -354,6 +355,12 @@ final class TranslationRequestCenter: ObservableObject {
         let stored = storage.data(forKey: Self.storageKey).flatMap { try? JSONDecoder().decode(Stored.self, from: $0) }
         ledger = stored.flatMap { $0.account == current ? $0.ledger : nil } ?? TranslationRequestLedger()
         return current != nil
+    }
+
+    /// Le compte d'avant une attente est-il encore connecté ? Se demande à la session, jamais à la seule copie tenue ici :
+    /// elle ne change qu'au prochain geste. Une déconnexion passée entre-temps répond non, même si le compte est revenu.
+    private func isStill(_ owner: String?) -> Bool {
+        account == owner && bindAccount() && account == owner
     }
 
     private func save() {

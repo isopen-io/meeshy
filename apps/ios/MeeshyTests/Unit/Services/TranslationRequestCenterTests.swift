@@ -317,6 +317,19 @@ final class TranslationRequestCenterTests: XCTestCase {
         XCTAssertEqual(service.listings, 0)
     }
 
+    /// Un geste fait juste avant le changement de compte ne part pas sous le jeton de l'autre.
+    func test_ask_accountChangesBeforeTheDeparture_sendsNothing() async {
+        let service = MockTranslationRequestsService()
+        let session = Session()
+        let sut = TranslationRequestCenter.isolated(service: service, account: { session.account })
+
+        sut.ask(target, language: "fr", place: place)
+        session.account = "b"
+        for _ in 0..<50 { await Task.yield() }
+
+        XCTAssertEqual(service.asked, [])
+    }
+
     func test_resetForLogout_leavesNothingOnTheDevice() {
         let storage = makeStorage()
         let sut = TranslationRequestCenter.isolated(storage: storage)
