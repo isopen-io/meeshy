@@ -89,6 +89,9 @@ public struct AudioPlayerView: View {
     /// rebuild the queue. Backward-compat: when nil, behavior is unchanged.
     private var onPlayRequest: (() -> Void)? = nil
     private var externalLanguage: Binding<String?>?
+    /// Les drapeaux du pied (#26780), absents quand l'hôte n'offre pas ce choix. Internal — lu par
+    /// AudioPlayerView+Transcription.swift.
+    var languageChoice: AudioLanguageChoice?
     private var topSlot: AnyView?
     private var bottomSlot: AnyView?
     private var availability: AudioAvailability
@@ -178,11 +181,9 @@ public struct AudioPlayerView: View {
     @State private var pendingSegmentStart: Double?
     /// La vitesse réglée avant que le moteur partagé ne joue ce vocal (#25943).
     @State internal var pendingSpeed: PlaybackSpeed?
-    /// Tenue CARTE seule : la transcription longue est-elle dépliée ? Le
-    /// chevron la bascule sur place, la bulle ayant la place de s'étendre.
-    /// Internal — read by `body` (`.animation(value:)`) here AND by
-    /// `transcriptionBlock`/`expandToggleButton` in the extension file.
-    @State internal var isTranscriptionExpanded = false
+    /// Le vocal dont la transcription longue est dépliée (#26780) : gardé par son identité, il ne déplie pas le suivant
+    /// quand la cellule se recycle. Internal — lu par `body` ici ET par AudioPlayerView+Transcription.swift.
+    @State internal var unfoldedTranscriptId: String?
     /// Opt-out d'affichage (#4956) : posé par un tap sur le CTA « Transcrire »
     /// rendu quand `autoRevealTranscription == false` alors qu'une
     /// transcription existe déjà. Ne déclenche aucune requête réseau — la
@@ -252,6 +253,7 @@ public struct AudioPlayerView: View {
         onDelete: (() -> Void)? = nil, onEdit: (() -> Void)? = nil,
         onPlayingChange: ((Bool) -> Void)? = nil,
         externalLanguage: Binding<String?>? = nil,
+        languageChoice: AudioLanguageChoice? = nil,
         availability: AudioAvailability = .ready,
         onDownload: (() -> Void)? = nil,
         externalPlayer: AudioPlaybackManager? = nil,
@@ -280,6 +282,7 @@ public struct AudioPlayerView: View {
         self.onPlayingChange = onPlayingChange
         self.onPlayRequest = onPlayRequest
         self.externalLanguage = externalLanguage
+        self.languageChoice = languageChoice
         self.availability = availability
         self.onDownload = onDownload
         // External engine wiring. When the caller passes an externally-owned
@@ -308,7 +311,7 @@ public struct AudioPlayerView: View {
         VStack(spacing: 0) {
             mainPlayer
         }
-        .meeshyMotion(.rise, value: isTranscriptionExpanded)
+        .meeshyMotion(.rise, value: unfoldedTranscriptId)
         .onAppear {
             if player.isPlaying { player.meteringEnabled = animatesWaveWithLevel }
             // CRITICAL: when an external engine is injected, the parent owns
@@ -467,7 +470,7 @@ public struct AudioPlayerView: View {
     /// Empile, dans cet ordre strict :
     /// 1. `topSlot` (reply) + son séparateur quand il existe
     /// 2. Les contrôles du player (play / waveform / time)
-    /// 3. Le bloc de transcription (texte ou bouton "Transcrire") sans footer
+    /// 3. Le bloc de transcription (texte ou bouton "Transcrire") et son pied, drapeaux et dépliant (#26780)
     /// 4. `bottomSlot` (footer) ancré tout en bas, séparé par un unique
     ///    `Divider` quand quelque chose précède
     ///
@@ -510,12 +513,8 @@ public struct AudioPlayerView: View {
             .padding(.horizontal, chromePlan.rowInset(isCompact: context.isCompact))
             .padding(.vertical, chromePlan.rowPadding(isCompact: context.isCompact))
 
-            if !chromePlan.rendersTranscription {
-                EmptyView()
-            } else if chromePlan.rendersFlatTranscription {
-                flatTranscriptionBlock
-            } else {
-                transcriptionBlock
+            if chromePlan.rendersTranscription {
+                transcriptSection
             }
 
             if let slot = bottomSlot {

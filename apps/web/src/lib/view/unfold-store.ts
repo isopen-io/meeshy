@@ -22,13 +22,16 @@ import { createContext, useContext, useRef, useSyncExternalStore } from 'react';
  * dépliage — la suite se déroule alors sous l'extrait, sans saut.
  *
  * Les clés sont celles des rangées du fil (`threadRowKeyOf`) : celles que le
- * virtualiseur remet à `shouldAdjustScrollPositionOnItemSizeChange`.
+ * virtualiseur remet à `shouldAdjustScrollPositionOnItemSizeChange`. Ce qui se
+ * déplie DANS une rangée (la transcription d'un vocal, #26780) a la sienne, et
+ * nomme sa rangée pour le haut à tenir ; lui se replie (`fold`).
  */
 type Listener = () => void;
 
 export type UnfoldStore = {
   readonly isUnfolded: (key: string) => boolean;
-  readonly unfold: (key: string) => void;
+  readonly unfold: (key: string, rowKey?: string) => void;
+  readonly fold: (key: string) => void;
   readonly subscribe: (listener: Listener) => () => void;
   readonly releasesTopHold: (key: string) => boolean;
 };
@@ -39,11 +42,14 @@ export function createUnfoldStore(): UnfoldStore {
   const heldTops = new Set<string>();
   return {
     isUnfolded: (key) => unfolded.has(key),
-    unfold: (key) => {
+    unfold: (key, rowKey = key) => {
       if (unfolded.has(key)) return;
       unfolded.add(key);
-      heldTops.add(key);
+      heldTops.add(rowKey);
       listeners.forEach((listener) => listener());
+    },
+    fold: (key) => {
+      if (unfolded.delete(key)) listeners.forEach((listener) => listener());
     },
     subscribe: (listener) => {
       listeners.add(listener);
@@ -58,7 +64,7 @@ export function createUnfoldStore(): UnfoldStore {
 export const UnfoldStoreContext = createContext<UnfoldStore | null>(null);
 
 /** Ne réveille QUE la rangée dont le verdict bascule — jamais tout le fil. */
-export function useUnfoldedRow(key: string): { readonly unfolded: boolean; readonly unfold: () => void } {
+export function useUnfoldedRow(key: string, rowKey: string = key): { readonly unfolded: boolean; readonly unfold: () => void; readonly fold: () => void } {
   const shared = useContext(UnfoldStoreContext);
   const own = useRef<UnfoldStore | null>(null);
   const store = shared ?? (own.current ??= createUnfoldStore());
@@ -67,5 +73,5 @@ export function useUnfoldedRow(key: string): { readonly unfolded: boolean; reado
     () => store.isUnfolded(key),
     () => false,
   );
-  return { unfolded, unfold: () => store.unfold(key) };
+  return { unfolded, unfold: () => store.unfold(key, rowKey), fold: () => store.fold(key) };
 }

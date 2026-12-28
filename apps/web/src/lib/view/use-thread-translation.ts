@@ -23,7 +23,7 @@ import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 import { displayPrism } from './display-prism';
 import { browserIdle } from './screen-preload';
 import { deviceTranslationWanted, hasDeviceTranslationSupport, loadDeviceTranslationSupport } from './device-translation-request';
-import { messageCarriesVoice, messageTranslationAction, readMessage, rememberedActions, translatedKindOf, useRequestedStates, type MessageTranslationHost } from './message-translation';
+import { holdsVersionIn, messageCarriesVoice, messageTranslationAction, readMessage, rememberedActions, translatedKindOf, useRequestedStates, type MessageTranslationHost } from './message-translation';
 import { servedMessageLanguage, translatedLanguagesOf } from './message';
 import { useConversationTranslationOffer } from './use-conversation-translation-offer';
 import { useConversationTranslationDisplay } from './use-conversation-display-languages';
@@ -119,7 +119,7 @@ export function useThreadTranslation(params: {
       if (asked !== null && run.some((member) => isTranslated(member) || canRequest(member))) noteTranslated(message.id);
       run.forEach((member) => {
         const to = asked ?? member.originalLanguage;
-        const isThere = isSameLanguage(member.originalLanguage, to) || isTranslated(member);
+        const isThere = holdsVersionIn(member, to);
         if (serverReads(member) && isOpenToTranslation(member)) {
           const from = servedMessageLanguage({ message: member, chosen: standingLanguageOf(readMessage(member)), languages: displayPrism(settings) });
           noteReading({ contentId: member.id, kind: translatedKindOf(member), originalLanguage: member.originalLanguage, from, to, isThere });

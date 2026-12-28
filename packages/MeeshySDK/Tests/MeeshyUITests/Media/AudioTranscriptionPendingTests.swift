@@ -138,7 +138,7 @@ struct AudioTranscriptionReserveWiringGuardTests {
         let lines = code
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespaces) }
-        guard let start = lines.firstIndex(where: { $0.hasPrefix("var transcriptionBlock") }) else {
+        guard let start = lines.firstIndex(where: { $0.hasPrefix("private func transcriptionBlock(") }) else {
             return nil
         }
         return lines[start...].first { $0.hasPrefix("if ") && $0.contains("displaySegments.isEmpty") }

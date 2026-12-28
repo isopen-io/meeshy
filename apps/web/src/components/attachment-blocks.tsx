@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 import { maskedAttachment as servedMasked } from '@meeshy/shared/utils/attachment-protection';
 import { isContactCardAttachment } from '@meeshy/shared/utils/vcard';
@@ -28,23 +28,18 @@ import { useCarriedPlayback } from '@/lib/view/audio-carry';
 import { useAudioFullscreenRequest } from '@/lib/view/audio-fullscreen-request';
 import { keyboardSeekTargetIn, seekFractionIn } from '@/lib/view/seek-track';
 import { AUDIO_TRACK_MIN_WIDTH, audioPresentationOf, formatAudioTime } from '@/lib/view/audio-kind-presentation';
-import {
-  karaokeSegments,
-  KARAOKE_TONE_MS,
-  karaokeTone,
-  segmentSeekTarget,
-} from '@/lib/view/transcript-karaoke';
-import { KARAOKE_STYLE } from '@/lib/view/karaoke-style';
+import { karaokeSegments } from '@/lib/view/transcript-karaoke';
 import { ThreadMediaContext } from '@/lib/view/thread-media-context';
 import { useKaraokeIndex } from '@/lib/view/use-karaoke';
 import { transcriptionOffered } from '@/lib/view/audio-on-demand';
+import { threadRowKeyOf } from '@/lib/view/use-arrival-motion';
 import { useAudioOnDemand } from '@/lib/view/use-audio-on-demand';
 import { useVoiceNowPlaying } from '@/lib/view/use-voice-now-playing';
+import { useVoiceVersions } from '@/lib/view/use-voice-versions';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { fileWeightLabel } from '@/lib/view/file-weight';
 import { startsAlone } from '@/lib/view/voice-starts-alone';
-import { TRANSCRIPT_TEXT_OPACITY } from '@/lib/reading-mode/metrics';
 
 import { MaskedAttachment } from './masked-attachment';
 import { MediaGrid } from './media-grid';
@@ -55,6 +50,7 @@ import { AudioWaveCounter, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-r
 import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
 import { VoiceFileName, VoiceKindHeading, VoiceTranscribeZone, VoiceOriginLine } from './voice-bubble-parts';
 import { VoiceConsentNotice } from './voice-consent-notice';
+import { VoiceTranscript } from './voice-transcript';
 import { VeilRevealContext, revealedAttachment, useAttachmentMasked } from './view-once-opened';
 import { PieceTransfer } from './transfer-badge';
 
@@ -296,6 +292,7 @@ function VoiceAttachment({
    */
   const lang = transcript.language !== '' ? transcript.language : undefined;
   const transcriptShown = transcript.text !== '' && transcript.text !== attachment.originalName;
+  const versions = useVoiceVersions({ attachment, fallbackLanguage, message, carried });
 
   return (
     /* LE VOCAL EN CARTE TEINTÉE PAR L'ACCENT (#10004, `styles/conversation-look.css`). */
@@ -436,41 +433,19 @@ function VoiceAttachment({
       <VoiceOriginLine track={heard} author={carrier?.sender?.displayName} isPlaying={isPlaying} language={uiLanguage} />
       {/* LES RÉACTIONS DE LA PISTE (#10745) — la pastille partagée, au coin bas-gauche de la carte, comme sur une photo (`FocalAttachmentBlock.reactionsBadge`, toutes natures). */}
       <AttachmentReactionBadge attachment={attachment} />
-      {transcriptShown ? (
-        <p
-          data-transcript
-          className="text-title"
-          /* `TRANSCRIPT_TEXT_OPACITY`, jamais `META_TEXT_OPACITY` (revue
-             #5805) : la transcription est le CONTENU servi par le Prisme, et
-             l'opacité de l'heure la faisait tomber à 3,74:1 en schéma clair.
-             Segmentée, l'opacité descend sur CHAQUE mot (#7911) : posée sur
-             le bloc, elle plafonnait le segment actif — une opacité se
-             multiplie, un enfant ne peut pas être plus opaque que son parent. */
-          {...(segments === undefined ? { style: { opacity: TRANSCRIPT_TEXT_OPACITY } } : {})}
-          {...(lang !== undefined ? { lang } : {})}
-        >
-          {segments === undefined
-            ? transcript.text
-            : segments.map((segment, i) => {
-                const tone = karaokeTone(i, activeSegment);
-                return (
-                  <Fragment key={`${segment.startMs}-${i}`}>
-                    <span
-                      data-karaoke={tone}
-                      onClick={() => {
-                        const target = segmentSeekTarget(segments, i);
-                        if (target !== null) seek(target);
-                      }}
-                      className="cursor-pointer rounded-[4px] transition-[color,background-color,opacity]"
-                      style={{ ...KARAOKE_STYLE[tone], transitionDuration: `${KARAOKE_TONE_MS}ms` }}
-                    >
-                      {segment.text}
-                    </span>{' '}
-                  </Fragment>
-                );
-              })}
-        </p>
-      ) : null}
+      <VoiceTranscript
+        attachmentId={attachment.id}
+        rowKey={message === undefined ? undefined : threadRowKeyOf(message)}
+        text={transcriptShown ? transcript.text : null}
+        lang={lang}
+        segments={segments}
+        active={activeSegment}
+        seek={seek}
+        languages={versions.languages}
+        heard={heard.language}
+        onListen={versions.listenIn}
+        language={uiLanguage}
+      />
 
       {isError ? (
         <div data-audio-status="error" className="flex items-center">

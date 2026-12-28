@@ -160,32 +160,12 @@ struct LanguageFlagChip: View {
     /// personne ; « JA » se lit, se reconnaît et s'annonce. Le `"?"` ne reste
     /// que pour le cas où il n'y a **rien** à dire — aucun code du tout, ce
     /// qu'une source optionnelle peut rendre.
-    /// **Deux tables, dans cet ordre — et la seconde n'est pas un luxe.**
     ///
-    /// `LanguageDisplay` porte 41 langues, avec la couleur dont la puce a
-    /// besoin ; `LanguageData` en porte **78**, dont l'écrasante majorité des
-    /// langues africaines et sud-asiatiques du produit (wolof, yoruba, igbo,
-    /// persan, ourdou, tamoul, serbe…) et les alias (`fil` → `tl`).
-    ///
-    /// Le 252i (#4260) a failli livrer la régression que cet ordre empêche :
-    /// `FocalRow` lisait `LanguageData`, et le router vers une source unique
-    /// qui n'aurait lu que `LanguageDisplay` aurait rendu « WO » là où la
-    /// rangée montrait 🇸🇳 — silencieusement, pour 39 langues, et seulement
-    /// chez les locuteurs concernés. **Une source unique doit être plus riche
-    /// que la plus riche des copies qu'elle remplace, jamais leur
-    /// intersection.**
-    /// Le troisième essai — la NORMALISATION — vient en dernier et ne change
-    /// rien à ce que #4248 a testé (`"xx"` → `"XX"`, `""` → `"?"`) : il ne
-    /// s'exerce que sur les codes RÉGIONAUX, `pt-BR` ou `zh-Hans`, qu'aucune
-    /// table n'indexe tels quels et que toutes deux servent sous leur base.
+    /// La résolution vit dans le SDK (`LanguageDisplay.flag(for:)`) : deux tables, la seconde (`LanguageData`, 78
+    /// langues) couvrant le wolof, le yoruba ou l'ourdou que la première n'a pas, puis la base d'un code régional.
+    /// Le pied d'un vocal montre ainsi le même drapeau que ces puces (#26780).
     static func flag(for code: String) -> String {
-        if let flag = LanguageDisplay.from(code: code)?.flag { return flag }
-        if let flag = LanguageData.info(for: code.lowercased())?.flag { return flag }
-        if let base = MeeshyUser.normalizeLanguageCode(code) {
-            if let flag = LanguageDisplay.from(code: base)?.flag { return flag }
-            if let flag = LanguageData.info(for: base)?.flag { return flag }
-        }
-        return Self.rawName(for: code) ?? "?"
+        LanguageDisplay.flag(for: code)
     }
 
     private static func rawName(for code: String) -> String? {

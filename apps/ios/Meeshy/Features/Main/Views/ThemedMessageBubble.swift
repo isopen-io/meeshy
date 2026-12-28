@@ -545,6 +545,7 @@ struct ThemedMessageBubble: View {
             onReactToAttachment: onReactToAttachment,
             onShowTranslationDetail: onShowTranslationDetail,
             onPlayAudio: onPlayAudio,
+            onChooseAudioLanguage: onSetActiveDisplayLanguage.map { choose in { choose($0) } },
             onScrollToMessage: onScrollToMessage,
             conversationName: conversationName,
             audioQueueTailProvider: audioQueueTailProvider,

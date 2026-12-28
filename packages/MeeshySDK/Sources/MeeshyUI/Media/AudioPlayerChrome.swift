@@ -15,7 +15,7 @@ nonisolated public enum AudioPlayerChrome: String, Sendable, Equatable, CaseIter
     /// « … » tronquée — rien d'autre.
     case flatMinimal
     /// Bande nue ENRICHIE : + vitesse, pourcentage d'avancement,
-    /// glyphes/drapeaux de traduction, transcription entière.
+    /// transcription entière, repliée quand elle est longue.
     case flatFocused
 }
 
@@ -34,14 +34,6 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
     /// tronquée (un karaoké coupé à 2 lignes n'aurait rien à surligner
     /// passé la coupe).
     public let flatTranscriptionFollowsPlayback: Bool
-    /// Coupe du bloc karaoké, en MOTS — `nil` = pas de coupe (tenue minimale,
-    /// qui n'a pas de karaoké mais une citation statique déjà bornée en
-    /// lignes). Directive 2026-08-24 : « la transcription d'un audio limitée
-    /// à quelques trentaine de mots, et un bouton voir plus qui affiche cela
-    /// en plein écran ». C'est une coupe sur les SEGMENTS, jamais un
-    /// `lineLimit` : le karaoké surligne des segments, borner la hauteur du
-    /// bloc laisserait le surlignage courir hors champ.
-    public let transcriptionWordLimit: Int?
     /// #21889 — la note ne dit que son AVANCEMENT : le décompte du temps
     /// restant, le pourcentage au-dessus du bouton et la durée totale. Ni
     /// transcription, ni Transcrire, ni vitesse, ni langues. Le SDK ne sait
@@ -56,6 +48,12 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
 
     /// Le bloc de transcription (texte, attente ou « Transcrire ») est rendu.
     public var rendersTranscription: Bool { !showsOnlyProgress }
+
+    /// Une transcription longue se replie et se déplie sur place (#26780), en carte comme en rangée plate. La citation
+    /// de la tenue minimale, bornée en lignes, n'a rien à déplier.
+    public var foldsTranscription: Bool {
+        rendersTranscription && (!rendersFlatTranscription || flatTranscriptionFollowsPlayback)
+    }
 
     /// La puce de vitesse : la tenue la montre, ou la nature de l'audio
     /// l'impose (fichier audio, #21179) — jamais dans une note d'avancement.
@@ -88,7 +86,6 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
             rendersFlatTranscription: rendersFlatTranscription,
             flatTranscriptionLineLimit: flatTranscriptionLineLimit,
             flatTranscriptionFollowsPlayback: flatTranscriptionFollowsPlayback,
-            transcriptionWordLimit: transcriptionWordLimit,
             showsOnlyProgress: true,
             drawsFrame: drawsFrame
         )
@@ -103,21 +100,10 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
             rendersFlatTranscription: rendersFlatTranscription,
             flatTranscriptionLineLimit: flatTranscriptionLineLimit,
             flatTranscriptionFollowsPlayback: flatTranscriptionFollowsPlayback,
-            transcriptionWordLimit: transcriptionWordLimit,
             showsOnlyProgress: showsOnlyProgress,
             drawsFrame: false
         )
     }
-
-    /// La trentaine de mots — coupe de la RANGÉE PLATE seule.
-    ///
-    /// La tenue carte (mode bulles) garde son dépliage en ligne à 255
-    /// caractères : il convient là où la bulle a déjà sa carte pour
-    /// s'étendre (arbitrage user 2026-08-24, « la transcription en mode
-    /// bulle est déjà ok comme ça »). C'est la rangée plate qui n'a pas
-    /// cette place — d'où le renvoi au plein écran plutôt qu'un dépliage
-    /// qui repousserait tout le fil.
-    public static let standardTranscriptionWordLimit = 30
 
     public init(
         showsCardBackground: Bool,
@@ -126,7 +112,6 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
         rendersFlatTranscription: Bool,
         flatTranscriptionLineLimit: Int?,
         flatTranscriptionFollowsPlayback: Bool = false,
-        transcriptionWordLimit: Int? = nil,
         showsOnlyProgress: Bool = false,
         drawsFrame: Bool? = nil
     ) {
@@ -136,7 +121,6 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
         self.rendersFlatTranscription = rendersFlatTranscription
         self.flatTranscriptionLineLimit = flatTranscriptionLineLimit
         self.flatTranscriptionFollowsPlayback = flatTranscriptionFollowsPlayback
-        self.transcriptionWordLimit = transcriptionWordLimit
         self.showsOnlyProgress = showsOnlyProgress
         self.drawsFrame = drawsFrame ?? showsCardBackground
     }
@@ -166,8 +150,7 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
                 showsTranscribeCTA: true,
                 rendersFlatTranscription: true,
                 flatTranscriptionLineLimit: nil,
-                flatTranscriptionFollowsPlayback: true,
-                transcriptionWordLimit: standardTranscriptionWordLimit
+                flatTranscriptionFollowsPlayback: true
             )
         }
     }

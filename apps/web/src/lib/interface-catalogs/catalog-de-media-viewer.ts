@@ -24,6 +24,7 @@ const deMediaViewer = {
   'media.audio.skip_back': '10 Sekunden zurück',
   'media.audio.skip_forward': '10 Sekunden vor',
   'media.audio.transcript_empty': 'Keine Transkription',
+  'media.audio.transcript_full': 'Vollständige Transkription',
   'media.audio.languages': 'In einer anderen Sprache anhören',
   'media.audio.transcribe': 'Transkribieren',
   'media.audio.transcribing': 'Wird transkribiert …',
