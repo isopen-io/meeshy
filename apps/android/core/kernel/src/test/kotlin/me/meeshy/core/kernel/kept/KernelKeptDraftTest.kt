@@ -52,6 +52,19 @@ class KernelKeptDraftTest {
         assertThat(kept.text?.content).isEqualTo(long)
     }
 
+    /** #26550 : le visage de l'auteur voyage avec la copie, et cède la place à un texte trop long, comme les vignettes. */
+    @Test
+    fun `le visage de l'auteur se garde, et part avant qu'un texte soit refuse`() {
+        val face = KernelKeptImage.of(ByteArray(3_000) { it.toByte() })
+        fun signed(content: String) = keptMessage(content = content).let { it.copy(author = it.author.copy(avatar = face)) }
+        assertThat(reread(ready(signed("Bonjour"))).message.author.avatar).isEqualTo(face)
+
+        val heavy = signed("é".repeat(300_000)).let { it.copy(author = it.author.copy(avatar = KernelKeptImage.of(ByteArray(600_000)))) }
+        val kept = reread(ready(heavy)).message
+        assertThat(kept.author).isEqualTo(heavy.author.copy(avatar = null))
+        assertThat(kept.text).isEqualTo(heavy.text)
+    }
+
     @Test
     fun `un message trop long se refuse, jamais tronque`() {
         assertThat(KernelKeptDraft.compose(keptMessage(content = "é".repeat(600_000)), emptyList(), "me", 0L)).isEqualTo(KernelKeptComposition.TooLarge)

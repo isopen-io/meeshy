@@ -11,6 +11,7 @@ import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiMessageReplyPreview
 import me.meeshy.sdk.model.ApiMessageSender
+import me.meeshy.sdk.model.ApiMessageSenderUser
 import me.meeshy.sdk.model.ApiPostReplyTarget
 import me.meeshy.sdk.model.ApiTextTranslation
 import me.meeshy.sdk.model.MessageSticker
@@ -52,6 +53,18 @@ class KernelKeptComposerTest {
 
     private fun photo(id: String = "a1", url: String = "/p.jpg") =
         ApiMessageAttachment(id = id, originalName = "plage.jpg", mimeType = "image/jpeg", fileUrl = url, width = 40, height = 0, alt = "La plage")
+
+    @Test
+    fun `le visage de l'auteur se demande a son adresse, jamais a un fichier de l'appareil`() {
+        fun portraitOf(avatar: String?, account: String? = null) = KernelKeptComposer.compose(
+            source(message { copy(sender = sender?.copy(avatar = avatar, user = ApiMessageSenderUser(id = "u1", avatar = account))) }), now,
+        ).portrait?.url
+
+        assertThat(portraitOf("/awa.jpg")).isEqualTo("https://media.test/awa.jpg")
+        assertThat(portraitOf(null, account = "/compte.jpg")).isEqualTo("https://media.test/compte.jpg")
+        assertThat(portraitOf(null)).isNull()
+        assertThat(portraitOf("file:///data/user/0/secret.jpg")).isNull()
+    }
 
     @Test
     fun `le texte, ses traductions lisibles, son auteur et son origine se gardent`() {

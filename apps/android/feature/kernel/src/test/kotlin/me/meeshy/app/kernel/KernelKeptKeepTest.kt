@@ -16,13 +16,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import me.meeshy.core.kernel.KernelBase64Url
+import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.deposit.KernelDepositBox
 import me.meeshy.core.kernel.deposit.KernelDepositKeyScope
 import me.meeshy.core.kernel.deposit.KernelDepositPin
 import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.kept.KernelKept
+import me.meeshy.core.kernel.kept.KernelKeptAuthor
 import me.meeshy.core.kernel.kept.KernelKeptLink
+import me.meeshy.core.kernel.kept.KernelKeptMessage
 import me.meeshy.core.kernel.kept.KernelKeptPoll
 import me.meeshy.core.kernel.kept.KernelKeptRefusal
 import me.meeshy.core.kernel.kept.KernelKeptShape
@@ -504,10 +507,16 @@ class KernelKeptKeepTest {
         resolve = { it }, isOnDevice = { false }, recheck = recheck,
     )
 
+    private suspend fun keptPoll(source: KernelKeptSource): KernelKeptPoll? = keptMessage(source).poll
+
     /** Garde [source] par la feuille, puis rend ce que sa copie montre. */
-    private suspend fun keptPoll(source: KernelKeptSource): KernelKeptPoll? {
+    private suspend fun keptMessage(
+        source: KernelKeptSource,
+        fetcher: KernelKeepFetching = MapFetcher(emptyMap()),
+        thumbnails: KernelKeepThumbnails = KernelKeepThumbnails { _, _ -> null },
+    ): KernelKeptMessage {
         val gateway = Gateway()
-        val parts = KeepParts(gateway, appScope).ready()
+        val parts = KeepParts(gateway, appScope, fetcher = fetcher, thumbnails = thumbnails).ready()
         val vault = KernelVault(gateway, HostOpaque(), appScope)
         vault.refresh()
         vault.create(KEEP_CODE)
@@ -515,7 +524,37 @@ class KernelKeptKeepTest {
         until { parts.navigator.navigation.value == KernelKeepNavigation.SHEET }
         vault.kept.keep(checkNotNull(parts.coordinator.take()?.parcel), "me")
         vault.kept.reload()
-        return (vault.kept.open(vault.kept.state.value.entries.single()) as KernelKeptOpening.Opened).content.message.poll
+        return (vault.kept.open(vault.kept.state.value.entries.single()) as KernelKeptOpening.Opened).content.message
+    }
+
+    /** Ne sait faire que des visages : le portrait ne passe pas par la vignette d'une pièce. */
+    private object Faces : KernelKeepThumbnails {
+        override fun make(source: KernelPlainSource, mimeType: String): ByteArray? = null
+
+        override fun portrait(source: KernelPlainSource, mimeType: String): ByteArray = "$mimeType ".encodeToByteArray() + source.read(0, source.size.toInt())
+    }
+
+    private fun signed(avatar: String?) = source(message().let { it.copy(sender = it.sender?.copy(avatar = avatar)) })
+
+    /** #26550 : la copie montre le visage que l'écran montrait, sans jamais dire à Meeshy quel message se garde. */
+    @Test
+    fun `the author keeps the face the screen already showed, nothing is downloaded for it`() = runBlocking<Unit> {
+        val face = "https://media.test/awa.jpg"
+        val fetcher = MapFetcher(emptyMap(), shown = mapOf(face to byteArrayOf(-1, -40, -1, 7)))
+
+        val kept = keptMessage(signed(face), fetcher, Faces)
+
+        assertThat(kept.author.avatar?.bytes()).isEqualTo("image/jpeg ".encodeToByteArray() + byteArrayOf(-1, -40, -1, 7))
+        assertThat(fetcher.reads.get()).isEqualTo(0)
+    }
+
+    @Test
+    fun `a face this phone does not hold is left out, and the message is kept all the same`() = runBlocking<Unit> {
+        val fetcher = MapFetcher(emptyMap())
+
+        assertThat(keptMessage(signed("https://media.test/awa.jpg"), fetcher, Faces).author).isEqualTo(KernelKeptAuthor("Awa", userId = "u1"))
+        assertThat(keptMessage(signed(null), fetcher, Faces).text?.content).isEqualTo("Un matin")
+        assertThat(fetcher.reads.get()).isEqualTo(0)
     }
 
     /** #26612 : garder un sondage que l'écran n'a pas encore le lit d'abord, avec ses options et ses votes. */

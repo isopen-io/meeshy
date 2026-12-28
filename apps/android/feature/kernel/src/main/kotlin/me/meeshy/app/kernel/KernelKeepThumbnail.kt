@@ -16,6 +16,9 @@ import me.meeshy.core.kernel.KernelPlainSource
 /** La petite image que le manifeste CHIFFRÉ d'un média gardé porte, et que sa tuile montre ; `null` : l'icône du dossier. */
 fun interface KernelKeepThumbnails {
     fun make(source: KernelPlainSource, mimeType: String): ByteArray?
+
+    /** Un visage, plus petit encore : le portrait de l'auteur d'un message gardé (#26550). */
+    fun portrait(source: KernelPlainSource, mimeType: String): ByteArray? = null
 }
 
 /**
@@ -27,10 +30,15 @@ internal class DeviceKernelKeepThumbnails internal constructor(private val first
     @Inject
     constructor() : this(::firstFrameOf)
 
-    override fun make(source: KernelPlainSource, mimeType: String): ByteArray? = try {
+    override fun make(source: KernelPlainSource, mimeType: String): ByteArray? = small(source, mimeType, SIDE)
+
+    override fun portrait(source: KernelPlainSource, mimeType: String): ByteArray? =
+        if (mimeType.startsWith("image/", ignoreCase = true)) small(source, mimeType, PORTRAIT_SIDE) else null
+
+    private fun small(source: KernelPlainSource, mimeType: String, side: Int): ByteArray? = try {
         when (mimeType.substringBefore('/').lowercase()) {
-            "image" -> decoded(source)?.let { jpeg(it, orientationOf(source)) }
-            "video" -> firstFrame(source)?.let { jpeg(it, ExifInterface.ORIENTATION_NORMAL) }
+            "image" -> decoded(source, side)?.let { jpeg(it, orientationOf(source), side) }
+            "video" -> firstFrame(source)?.let { jpeg(it, ExifInterface.ORIENTATION_NORMAL, side) }
             else -> null
         }
     } catch (_: IOException) {
@@ -41,22 +49,22 @@ internal class DeviceKernelKeepThumbnails internal constructor(private val first
         null
     }
 
-    private fun decoded(source: KernelPlainSource): Bitmap? {
+    private fun decoded(source: KernelPlainSource, side: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeStream(KernelPlainStream(source), null, bounds)
         val edge = maxOf(bounds.outWidth, bounds.outHeight)
         if (edge <= 0) return null
         val options = BitmapFactory.Options().apply {
             inMutable = true
-            inSampleSize = generateSequence(1) { it * 2 }.takeWhile { it == 1 || edge / it >= SIDE }.last()
+            inSampleSize = generateSequence(1) { it * 2 }.takeWhile { it == 1 || edge / it >= side }.last()
         }
         return BitmapFactory.decodeStream(KernelPlainStream(source), null, options)
     }
 
-    private fun jpeg(bitmap: Bitmap, orientation: Int): ByteArray? {
+    private fun jpeg(bitmap: Bitmap, orientation: Int, side: Int): ByteArray? {
         var small: Bitmap? = null
         try {
-            small = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, placed(bitmap, orientation), true)
+            small = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, placed(bitmap, orientation, side), true)
             val out = ByteArrayOutputStream()
             return if (small.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)) out.toByteArray() else null
         } finally {
@@ -66,8 +74,8 @@ internal class DeviceKernelKeepThumbnails internal constructor(private val first
     }
 
     /** `BitmapFactory` ignore l'orientation : sans elle, une prise de l'objectif arriverait couchée. */
-    private fun placed(bitmap: Bitmap, orientation: Int): Matrix = Matrix().apply {
-        val scale = (SIDE.toFloat() / maxOf(bitmap.width, bitmap.height)).coerceAtMost(1f)
+    private fun placed(bitmap: Bitmap, orientation: Int, side: Int): Matrix = Matrix().apply {
+        val scale = (side.toFloat() / maxOf(bitmap.width, bitmap.height)).coerceAtMost(1f)
         postScale(scale, scale)
         when (orientation) {
             ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> postScale(-1f, 1f)
@@ -88,6 +96,7 @@ internal class DeviceKernelKeepThumbnails internal constructor(private val first
 
     internal companion object {
         const val SIDE = 256
+        const val PORTRAIT_SIDE = 96
         private const val QUALITY = 70
 
         private fun firstFrameOf(source: KernelPlainSource): Bitmap? {

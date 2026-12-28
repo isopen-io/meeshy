@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.keep.KernelKeepRequest
+import me.meeshy.core.kernel.kept.KernelKeptComposed
 import me.meeshy.core.kernel.kept.KernelKeptComposer
 import me.meeshy.core.kernel.kept.KernelKeptComposition
 import me.meeshy.core.kernel.kept.KernelKeptDraft
@@ -64,14 +65,30 @@ internal class KernelKeptPreparer(
                 is KernelKeepFetch.Refused -> return KernelKeptPrepared.Unread(read.reason)
             }
         }
+        val portrait = portrait(composed)
         return withContext(Dispatchers.Default) {
             try {
-                parcel(source, described(composed.message, composed.files, files), files, account, now)
+                parcel(source, described(composed.message, composed.files, files).signedBy(portrait), files, account, now)
             } catch (_: IOException) {
                 KernelKeptPrepared.Unread(KernelKeepRefusal.UNREADABLE)
             }
         }
     }
+
+    /** Le visage que l'écran a déjà montré, en petit ; son absence n'empêche jamais de garder (#26550). */
+    private suspend fun portrait(composed: KernelKeptComposed): KernelKeptImage? {
+        val asked = composed.portrait ?: return null
+        val shown = fetcher.onDevice(asked) ?: return null
+        return withContext(Dispatchers.Default) {
+            try {
+                thumbnails.portrait(shown, shown.mimeType(asked))?.let(KernelKeptImage::of)
+            } catch (_: IOException) {
+                null
+            }
+        }
+    }
+
+    private fun KernelKeptMessage.signedBy(portrait: KernelKeptImage?): KernelKeptMessage = copy(author = author.copy(avatar = portrait))
 
     /** Le type que les octets disent, et la petite image des pièces d'origine. */
     private fun described(message: KernelKeptMessage, requests: List<KernelKeepRequest>, files: List<KernelPlainSource>): KernelKeptMessage =

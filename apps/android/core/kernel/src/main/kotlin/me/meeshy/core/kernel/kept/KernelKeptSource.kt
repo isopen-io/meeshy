@@ -81,7 +81,12 @@ public data class KernelKeptSource(
 }
 
 /** Le corps d'un message gardé et ses fichiers, un par pièce, dans le même ordre. */
-public class KernelKeptComposed(public val message: KernelKeptMessage, public val files: List<KernelKeepRequest>)
+public class KernelKeptComposed(
+    public val message: KernelKeptMessage,
+    public val files: List<KernelKeepRequest>,
+    /** Le visage de l'auteur tel que l'écran le montre : à prendre sur l'appareil, jamais à télécharger. */
+    public val portrait: KernelKeepRequest? = null,
+)
 
 /** Fige un message d'un seul tenant : une règle par nature de message (conception D2). Pur : aucun réseau. */
 public object KernelKeptComposer {
@@ -107,7 +112,8 @@ public object KernelKeptComposer {
             forward = message.forwardedFrom?.let { KernelKeptForward(filled(it.sender?.displayName) ?: filled(it.sender?.username)) },
             ref = KernelKeptOrigin(message.conversationId, message.id, source.wasE2EE, filled(source.conversationTitle), source.conversationType),
         )
-        return KernelKeptComposed(kept, pieces.map { it.file })
+        val portrait = message.sender?.resolvedAvatar?.let { file(it, null, null, source) }?.takeIf { it.url.isNotEmpty() }
+        return KernelKeptComposed(kept, pieces.map { it.file }, portrait)
     }
 
     private fun filled(text: String?): String? = text?.takeIf { it.isNotBlank() }
