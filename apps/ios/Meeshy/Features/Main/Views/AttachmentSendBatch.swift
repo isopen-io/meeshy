@@ -85,9 +85,7 @@ struct AttachmentSendBatch {
             mediaGroupSends: [OutgoingMediaGroup(group: group, tempId: failed.id, locals: failed.attachments,
                                                  carriesKernelPiece: files.values.contains { KernelExitFile.holds($0) })],
             mediaFiles: files, thumbnails: [:], textGroup: nil, textTempId: nil, place: nil,
-            relation: .legacy(replyToId: failed.replyToId, storyReplyToId: failed.storyReplyToId, storyReference: nil,
-                              forwardedFromId: failed.forwardedFromId,
-                              forwardedFromConversationId: failed.forwardedFromConversationId, attachmentReplyTo: nil),
+            relation: FailedMessageReplay.relation(of: failed, storyReplyToId: failed.storyReplyToId),
             replyToId: failed.replyToId, protection: FailedMessageReplay.protection(of: failed),
             language: failed.originalLanguage, currentUserId: currentUserId, guestAllowedKinds: nil
         )
