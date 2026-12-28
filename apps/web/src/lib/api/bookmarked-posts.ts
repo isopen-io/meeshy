@@ -14,6 +14,7 @@ import {
   type FeedPagination,
   type FeedPost,
 } from './feed-pages';
+import { rereadsWholeSparingly } from './head-reread';
 import type { ApiResult, HttpTransport } from './http';
 import { readSurface } from './surface-identity-refs';
 
@@ -96,10 +97,11 @@ export async function loadBookmarkedPostsPage(
 
 /** Spreadable dans `useInfiniteQuery`, SANS `select` — même motif que
  * `feedInfiniteOptions`. */
-export function bookmarkedPostsInfiniteOptions(deps: BookmarkedPostsDeps) {
+export function bookmarkedPostsInfiniteOptions(deps: BookmarkedPostsDeps, now?: () => number) {
   return {
     queryKey: BOOKMARKS_QUERY_KEY,
     structuralSharing: holdViewerPoints,
+    ...rereadsWholeSparingly<FeedPage>(now),
     queryFn: async ({ pageParam, signal }: { readonly pageParam?: FeedPageParam; readonly signal?: AbortSignal }) =>
       unwrap(
         await loadBookmarkedPostsPage({

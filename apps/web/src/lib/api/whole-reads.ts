@@ -1,4 +1,4 @@
-import type { Query, QueryClient, QueryFilters } from '@tanstack/react-query';
+import type { QueryClient, QueryFilters } from '@tanstack/react-query';
 
 /**
  * **QUAND CETTE LISTE A-T-ELLE ÉTÉ LUE EN ENTIER ?** (#26655) — une relecture partielle (la tête du fil, le delta des
@@ -8,16 +8,19 @@ import type { Query, QueryClient, QueryFilters } from '@tanstack/react-query';
  */
 export const WHOLE_READ_INTERVAL_MS = 15 * 60_000;
 
-const reads = new WeakMap<Query, number>();
+/** Une requête n'est ici qu'une CLÉ : son type suit ses données, et une liste typée ne passerait pas pour une `Query` nue. */
+type ReadKey = object;
 
-export const wholeReadOf = (query: Query): number | undefined => reads.get(query);
+const reads = new WeakMap<ReadKey, number>();
 
-export const noteWholeRead = (query: Query, at: number): void => void reads.set(query, at);
+export const wholeReadOf = (query: ReadKey): number | undefined => reads.get(query);
+
+export const noteWholeRead = (query: ReadKey, at: number): void => void reads.set(query, at);
 
 /** La prochaine relecture de cette liste sera entière. */
-export const oweWholeRead = (query: Query): void => noteWholeRead(query, Number.NEGATIVE_INFINITY);
+export const oweWholeRead = (query: ReadKey): void => noteWholeRead(query, Number.NEGATIVE_INFINITY);
 
-export const isWholeReadDue = (query: Query, now: number, interval: number = WHOLE_READ_INTERVAL_MS): boolean =>
+export const isWholeReadDue = (query: ReadKey, now: number, interval: number = WHOLE_READ_INTERVAL_MS): boolean =>
   now - (wholeReadOf(query) ?? Number.NEGATIVE_INFINITY) >= interval;
 
 /** Relire en entier : un tirer-pour-rafraîchir, ou une ligne NOMMÉE à corriger, qui peut vivre à n'importe quelle page. */

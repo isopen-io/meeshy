@@ -6,6 +6,7 @@ import { HASHTAG_QUERY_ROOT } from './card-caches';
 import { unwrap } from './client';
 import type { DataSource } from './config';
 import { CANVAS_CAPS_HEADERS, type FeedPost } from './feed-pages';
+import { rereadsWholeSparingly } from './head-reread';
 import type { ApiResult, HttpTransport } from './http';
 import { readSurface } from './surface-identity-refs';
 
@@ -91,11 +92,12 @@ export async function loadHashtagPage(
 
 export const HASHTAG_STALE_TIME = 60_000;
 
-export function hashtagInfiniteOptions(deps: HashtagDeps & { readonly tag: string }) {
+export function hashtagInfiniteOptions(deps: HashtagDeps & { readonly tag: string }, now?: () => number) {
   return {
     queryKey: hashtagQueryKey(deps.tag),
     structuralSharing: holdViewerPoints,
     staleTime: HASHTAG_STALE_TIME,
+    ...rereadsWholeSparingly<HashtagPage>(now),
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }: { readonly pageParam: number; readonly signal: AbortSignal }) =>
       loadHashtagPage({ ...deps, cursor: pageParam, signal }).then(unwrap),
