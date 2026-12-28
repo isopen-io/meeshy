@@ -5770,6 +5770,8 @@ Le prompt des Cadres de gloire (`docs/product/cadres-de-gloire/PROMPT-developpem
 
 **Ce que ce lot ne fait pas.** L'éditeur d'image du composeur ne sait pas ouvrir un HEIC sur Chrome : il n'est plus proposé. La console d'administration (`admin-user-image-sheet.tsx`) dit encore « échec » générique sur un refus de format. L'attribution de la cause est probable, non certaine : la passerelle n'indique pas quel fichier elle a écarté.
 
+**Révision du 2026-12-28 (#26656).** La passerelle l'indique depuis le 2026-12-25 (`data.failed`, par rang dans la requête). `uploadedByRank` (`lib/api/attachments.ts`, miroir de `MediaUploadResponse.byRank` sur Android) rend chaque pièce à son fichier : un message retient celles qui sont gardées (`mounted-pieces.ts`) et « Réessayer » ne remonte que les autres ; le format n'est nommé que pour un HEIC écarté sous `UNSUPPORTED_MEDIA_TYPE`. `failed` absent (passerelle plus ancienne) ou dont le compte ne tombe pas juste : aucune pièce n'est attribuée, tout le lot est en cause et repart, comme avant. La feuille de partage remonte encore tout le lot. Garde : `lib/send/upload-pending-bytes.test.ts`.
+
 **Gardes.** `lib/media/heif.test.ts`, `lib/api/upload-shortfall.test.ts`, `lib/profile/image-upload.test.ts`, `lib/send/failure-reason.test.ts`, `components/composer-tray-heif.test.tsx`.
 
 ## D-222 — Le registre des packs s'administre depuis l'écran du barème : publier, retirer, ordonner, mettre à prix, dater et cibler, avec la révision lue et une piste d'audit (2026-10-23, #11323 ; consomme S20 #11275)
