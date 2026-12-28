@@ -74,6 +74,8 @@ export function createTranslationRequests({
   let readFor: string | null = null;
   /** Des demandes freinées attendent la minute suivante, toutes ensemble. */
   let isHeldBack = false;
+  /** Les envois sans réponse encore. L'heure du frein et un retour dans l'app tombent ensemble dès que l'arrière-plan a gelé les minuteurs. */
+  let inFlight: ReadonlyMap<string, Promise<void>> = new Map();
 
   const awaitsServer = (): boolean =>
     Object.values(store.getState().entries).some(({ request }) => request.engine === 'meeshy' && !isTranslationRequestSettled(request.state));
@@ -144,7 +146,7 @@ export function createTranslationRequests({
     }, THROTTLE_WINDOW_MS);
   };
 
-  const send = async (target: TranslationTarget, language: string): Promise<void> => {
+  const post = async (target: TranslationTarget, language: string): Promise<void> => {
     const key = translationEntryKey(target, language);
     const { identity } = store.getState();
     const isSameAccount = () => store.getState().identity === identity;
@@ -161,9 +163,28 @@ export function createTranslationRequests({
     }
   };
 
+  const send = (target: TranslationTarget, language: string): Promise<void> => {
+    const key = translationEntryKey(target, language);
+    const sent = post(target, language).finally(() => {
+      if (inFlight.get(key) === sent) inFlight = new Map([...inFlight].filter(([known]) => known !== key));
+    });
+    inFlight = new Map([...inFlight, [key, sent]]);
+    return sent;
+  };
+
+  /** Un envoi en chemin se laisse finir : il ne se double pas, et ne se refait que s'il s'est perdu. */
+  const resend = async (key: string, { request }: TranslationEntry): Promise<void> => {
+    if (inFlight.has(key)) {
+      while (inFlight.has(key)) await inFlight.get(key);
+      const entry = store.getState().entries[key];
+      if (isHeldBack || entry === undefined || !isTranslationRequestToSend(entry)) return;
+    }
+    await send(request.target, request.targetLanguage);
+  };
+
   /** Ce qui n'est jamais parti repart. */
   const sendUnsent = async (entries: TranslationEntries): Promise<void> => {
-    await Promise.all(Object.values(entries).filter(isTranslationRequestToSend).map(({ request }) => send(request.target, request.targetLanguage)));
+    await Promise.all(Object.entries(entries).filter(([, entry]) => isTranslationRequestToSend(entry)).map(([key, entry]) => resend(key, entry)));
   };
 
   /** L'app a pu se fermer pendant le calcul : la relecture passe par ici autant que le délai. */

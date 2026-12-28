@@ -313,6 +313,64 @@ describe('une demande freinée par un 429 (#26658)', () => {
     expect(posts).toHaveLength(2);
   });
 
+  test('revenir dans l’app à l’instant où la minute s’achève n’envoie chaque demande qu’une fois', async () => {
+    const { posts, transportAt } = gateway(({ inMinute }, body) => (inMinute > 20 ? throttled() : accepted(body)));
+    const { api, requests, elapse } = setup({ transportAt });
+    Array.from({ length: 30 }, (_, rank) => `m${rank}`).forEach((id) => api.request({ target: { kind: 'message', id }, language: 'fr', place: { kind: 'message', conversationId: 'c1', messageId: id } }));
+    await answered();
+    expect(posts).toHaveLength(30);
+
+    /* L’app en arrière-plan gèle les minuteurs : au retour, l’échéance passée et la relecture tombent ensemble. */
+    const woken = elapse(5 * MINUTE);
+    await Promise.all([woken, api.sync()]);
+    await answered();
+    expect(posts).toHaveLength(30 + 10);
+    expect(Object.values(requests.store.getState().entries).map(({ request }) => request.state)).toEqual(Array.from({ length: 30 }, () => 'running'));
+  });
+
+  test('un envoi perdu pendant que l’app dormait se refait au retour, sans attendre le suivant', async () => {
+    const connection = { drops: (): void => undefined };
+    const reached: number[] = [];
+    const transportAt = (now: () => number): HttpTransport =>
+      createHttpTransport({
+        base: '',
+        fetchImpl: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+          if (init?.method !== 'POST') return json(200, { success: true, data: [] });
+          reached.push(now());
+          if (reached.length > 1) return accepted(JSON.parse(String(init.body)));
+          return new Promise<Response>((_resolve, reject) => {
+            connection.drops = () => reject(new TypeError('Load failed'));
+          });
+        }) as typeof fetch,
+      });
+    const { api, entry } = setup({ transportAt });
+    api.request({ target, language: 'fr', place });
+    await answered();
+
+    const back = api.sync();
+    await answered();
+    expect(reached).toHaveLength(1);
+    connection.drops();
+    await back;
+    expect(reached).toHaveLength(2);
+    expect(entry()?.request.state).toBe('running');
+  });
+
+  test('l’app se ferme pendant l’attente : la demande se retrouve en route et repart au lancement suivant', async () => {
+    const storage = memoryStorage();
+    const { posts, transportAt } = gateway(({ overall }, body) => (overall === 1 ? throttled() : accepted(body)));
+    const closed = setup({ storage, transportAt });
+    closed.api.request({ target, language: 'fr', place });
+    await answered();
+
+    const { api, entry, announced } = setup({ storage, transportAt });
+    expect(entry()?.request).toMatchObject({ state: 'pending', failure: null });
+    await api.sync();
+    expect(posts).toHaveLength(2);
+    expect(entry()?.request.state).toBe('running');
+    expect(announced).toEqual([]);
+  });
+
   test('le compte change pendant l’attente : rien de ce que le précédent a demandé ne part', async () => {
     const { posts, transportAt } = gateway(throttled);
     const { api, requests, elapse } = setup({ transportAt });
