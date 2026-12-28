@@ -15,7 +15,6 @@ import me.meeshy.sdk.model.auth.RequestOwnership
 import me.meeshy.sdk.model.auth.RetiredTokenRing
 import me.meeshy.sdk.model.auth.SessionOwner
 import me.meeshy.sdk.model.auth.TokenRefreshPolicy
-import me.meeshy.sdk.model.net.EndpointAuthKind
 import me.meeshy.sdk.model.net.EndpointPolicy
 import okhttp3.Request
 
@@ -101,11 +100,10 @@ public class SessionRefresher(
      * isTokenExpired`), ou `null` quand elle part telle quelle : elle porte déjà son identité (jeton figé), sa route n'en
      * attend pas, le jeton est bon, ou son renouvellement vient de rester sans réponse. Une passerelle qui ne répond pas
      * n'est pas rappelée avant CHAQUE requête ([RETRY_DELAY_SECONDS], le délai du web) ; son premier 401 prouve qu'elle
-     * répond de nouveau, et c'est lui qui redemande.
+     * répond de nouveau, et c'est lui qui redemande. Lit le coffre des jetons : jamais sur le fil de l'écran.
      */
     public fun jwtToRenewBefore(request: Request): String? {
-        val carried = RequestCredential.carriedBy(request) != null || request.header(RequestCredential.SESSION_TOKEN) != null
-        if (carried || request.routePolicy().authKind != EndpointAuthKind.BEARER) return null
+        if (!request.takesSessionIdentity()) return null
         val endpoint = EndpointPolicy.routeOf(request.url.encodedPath)
         return tokenStore.jwt?.takeIf {
             TokenRefreshPolicy.shouldRefreshBeforeSend(endpoint, it, nowEpochSeconds()) && !waitsToRetry(it)

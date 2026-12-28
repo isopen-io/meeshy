@@ -1,5 +1,6 @@
 package me.meeshy.sdk.net
 
+import me.meeshy.sdk.model.net.EndpointAuthKind
 import okhttp3.Request
 
 /**
@@ -51,5 +52,10 @@ internal class SentCredential(
     val pinned: Boolean,
     val isCanceled: () -> Boolean = { false },
 )
+
+/** Vrai quand la requête prendra l'identité de la session en cours : elle n'en porte aucune et sa route en attend une. */
+internal fun Request.takesSessionIdentity(): Boolean =
+    header(RequestCredential.AUTHORIZATION) == null && header(RequestCredential.SESSION_TOKEN) == null &&
+        routePolicy().authKind == EndpointAuthKind.BEARER
 
 internal fun Request.sentCredential(): SentCredential? = tag(SentCredential::class.java)
