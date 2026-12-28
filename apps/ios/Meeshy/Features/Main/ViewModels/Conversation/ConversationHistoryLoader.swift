@@ -240,9 +240,12 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         }
     }
 
+    /// Un accusé arrivé entre la page et ce cache y serait effacé, et un 304 ne le rendrait pas : le fil se relit (#26651).
     func mergeIntoMessageCache(_ messages: [Message], placement: CachePlacement) async {
-        await CacheCoordinator.shared.messages.mergeUpdate(for: conversationId) { cached in
-            Self.merged(messages, into: cached, placement: placement)
+        await CacheCoordinator.shared.messages.mergeUpdate(for: conversationId) { [conversationId, liveReceipts] cached in
+            let next = Self.merged(messages, into: cached, placement: placement)
+            if ReadStatusReceipt.lowersReceipts(of: cached, with: next) { liveReceipts.missedReceipts(in: conversationId) }
+            return next
         }
     }
 

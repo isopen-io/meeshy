@@ -223,6 +223,24 @@ final class ConversationHistoryLoaderTests: XCTestCase {
                       deliveredCount: 1, readCount: reads)
     }
 
+    /// L'accusé arrive entre la page gravée et le cache mémoire, que cette page baisse : un 304 ne le rendrait pas.
+    func test_mergeIntoMessageCache_aPageOlderThanTheReceipt_leavesTheThreadToBeReadInFull() async throws {
+        let service = MockMessageService()
+        service.listResult = .success(response(ids: ids(3)))
+        let receipts = LiveReceiptsContinuity()
+        receipts.connected()
+        let loader = try makeLoader(service: service, liveReceipts: receipts)
+        await CacheCoordinator.shared.messages.invalidate(for: conversationId)
+        _ = await loader.refreshLatest(warmCache: true, readerPrism: [])
+
+        await loader.mergeIntoMessageCache([sent("m1", content: "avant", reads: 1, status: .read)], placement: .authoritative)
+        await assertNextRead(in: receipts, isConditional: true)
+
+        await loader.mergeIntoMessageCache([sent("m1", content: "avant", reads: 0, status: .delivered)], placement: .authoritative)
+        await assertNextRead(in: receipts, isConditional: false)
+        await CacheCoordinator.shared.messages.invalidate(for: conversationId)
+    }
+
     /// Une page rejouée par un 304 rend ses messages, jamais ses comptes d'avant : la coche bleue du cache reste.
     func test_merged_revalidatedPage_keepsTheReceiptsOfTheCache() {
         let cached = [sent("m1", content: "avant", reads: 1, status: .read)]

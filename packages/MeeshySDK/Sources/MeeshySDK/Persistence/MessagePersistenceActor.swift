@@ -22,6 +22,8 @@ public actor MessagePersistenceActor {
     private(set) var currentUserId: String?
     /// La mémoire du compte : cette conversation est-elle apprise chiffrée de bout en bout (`ServedSignalAdmission`) ?
     public nonisolated let conversationSeals: ServedSignalAdmission.ConversationSeals?
+    /// Prévenue quand une page baisse un compteur d'accusé que la base tenait (#26651).
+    let liveReceipts: LiveReceiptsContinuity
 
     enum WriteOperation: Sendable {
         case reconcileBatch([IncomingMessageData])
@@ -37,10 +39,14 @@ public actor MessagePersistenceActor {
         case readStatusSummary(conversationId: String, summary: ReadStatusSummary, currentUserId: String)
     }
 
-    public init(dbWriter: any DatabaseWriter, currentUserId: String? = nil, conversationSeals: ServedSignalAdmission.ConversationSeals? = nil) {
+    public init(
+        dbWriter: any DatabaseWriter, currentUserId: String? = nil,
+        conversationSeals: ServedSignalAdmission.ConversationSeals? = nil, liveReceipts: LiveReceiptsContinuity = .shared
+    ) {
         self.dbWriter = dbWriter
         self.currentUserId = currentUserId
         self.conversationSeals = conversationSeals
+        self.liveReceipts = liveReceipts
         let (stream, continuation) = AsyncStream.makeStream(of: WriteOperation.self)
         self.writeStream = stream
         self.writeContinuation = continuation

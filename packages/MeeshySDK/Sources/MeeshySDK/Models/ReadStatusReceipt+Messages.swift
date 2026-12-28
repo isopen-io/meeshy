@@ -51,6 +51,20 @@ extension ReadStatusReceipt {
         return updated
     }
 
+    /// Une page laisse-t-elle un message avec moins de remises ou de lectures que l'appareil n'en tenait (#26651) ? Partie avant
+    /// un accusé, elle vient d'effacer la coche qu'il a posée.
+    static func lowers(_ held: (delivered: Int, read: Int), to next: (delivered: Int, read: Int)) -> Bool {
+        next.delivered < held.delivered || next.read < held.read
+    }
+
+    /// La même question pour un fil gardé en mémoire.
+    public static func lowersReceipts(of held: [MeeshyMessage], with page: [MeeshyMessage]) -> Bool {
+        let counted = Dictionary(held.map { ($0.id, ($0.deliveredCount, $0.readCount)) }, uniquingKeysWith: { _, last in last })
+        return page.contains { message in
+            counted[message.id].map { lowers($0, to: (message.deliveredCount, message.readCount)) } ?? false
+        }
+    }
+
     /// Ce résumé laisse-t-il derrière lui un de MES messages dont l'accusé n'est pas arrivé (#26651) ?
     ///
     /// Un lecteur qui ne déclare pas ce qu'il a lu fait partir un seul résumé, celui du dernier message : qui a lu

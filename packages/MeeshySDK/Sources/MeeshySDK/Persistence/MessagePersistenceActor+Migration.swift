@@ -20,9 +20,12 @@ extension MessagePersistenceActor {
         let context = APIMessageUpsert.Context(
             currentUserId: currentUserId, preferredLanguages: preferredLanguages, conversationSeals: conversationSeals)
         await carrySentCopies(to: apiMessages)
-        let changedConvIds = try await dbWriter.write { db -> Set<String> in
-            try APIMessageUpsert.upsertBatch(apiMessages, context: context, in: db)
+        let (changedConvIds, loweredConvIds) = try await dbWriter.write { db -> (Set<String>, Set<String>) in
+            var lowered: Set<String> = []
+            let changed = try APIMessageUpsert.upsertBatch(apiMessages, context: context, in: db) { lowered.insert($0) }
+            return (changed, lowered)
         }
+        loweredConvIds.forEach(liveReceipts.missedReceipts(in:))
         if !changedConvIds.isEmpty {
             postMessageStoreRefresh(conversationIds: changedConvIds)
         }

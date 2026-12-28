@@ -51,10 +51,12 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
         sut.receipts.heard(in: threadId, fromMe: false)
     }
 
-    private func makeStore() throws -> (base: MessagePersistenceActor, queue: DatabaseQueue) {
+    private func makeStore(
+        _ receipts: LiveReceiptsContinuity = LiveReceiptsContinuity()
+    ) throws -> (base: MessagePersistenceActor, queue: DatabaseQueue) {
         let queue = try DatabaseQueue()
         try MessageDatabaseMigrations.runAll(on: queue)
-        return (MessagePersistenceActor(dbWriter: queue, currentUserId: me), queue)
+        return (MessagePersistenceActor(dbWriter: queue, currentUserId: me, liveReceipts: receipts), queue)
     }
 
     private func heldRow(in queue: DatabaseQueue) async throws -> MessageRecord? {
@@ -121,6 +123,29 @@ final class LiveReceiptsRevalidationTests: XCTestCase {
         let row = try await heldRow(in: store.queue)
         XCTAssertEqual(row?.readCount, 1)
         XCTAssertEqual(row?.toMessage(currentUserId: me).deliveryStatus, .read)
+    }
+
+    /// Une autre page du même fil — préchargée, ramenée par un push, une recherche — partie avant l'accusé et gravée après :
+    /// elle baisse la coche, et un 304 ne la rendrait pas.
+    func test_list_anotherPageLowersTheReceipt_theThreadIsReadInFull() async throws {
+        let sut = makeSUT()
+        let store = try makeStore(sut.receipts)
+        serve(delivered: 1, read: 0)
+        try await store.base.upsertFromAPIMessages(try await openThread(sut).data)
+        peerAcknowledges(sut)
+        let late = try await openThread(sut).data
+        try await store.base.upsertFromAPIMessages(late)
+
+        serve(delivered: 1, read: 1)
+        peerAcknowledges(sut)
+        let counted = try await countRead(in: store.base)
+        XCTAssertTrue(counted)
+        try await store.base.upsertFromAPIMessages(late)
+        try await store.base.upsertFromAPIMessages(try await openThread(sut).data)
+
+        XCTAssertEqual(WindowGateway.exchanges.map(\.isLive), [false, true, false])
+        let row = try await heldRow(in: store.queue)
+        XCTAssertEqual(row?.readCount, 1)
     }
 
     /// La page rejouée prouve l'arrivée d'un envoi que la base croit encore en vol : la bulle ne reste pas « en cours ».
