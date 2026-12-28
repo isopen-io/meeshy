@@ -5,6 +5,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.firstOrNull
@@ -91,7 +92,7 @@ class CallLaunchResume(
     suspend fun check(): CallLaunchResumeRequest? {
         val me = currentUserId()?.takeIf { it.isNotEmpty() } ?: return null
         if (!isIdle()) return null
-        val session = runCatching { ownActiveCall() }.getOrNull() ?: return null
+        val session = readOwnCall() ?: return null
         if (!isIdle() || !CallResumePolicy.shouldResumeOnLaunch(session, me)) return null
         // iOS compte TOUS les autres membres, partis compris : un groupe dont un membre est sorti reste un groupe.
         val isGroup = session.participants.map { it.userId }.toSet().minus(me).size > 1
@@ -105,6 +106,15 @@ class CallLaunchResume(
             isVideo = session.isVideo,
             isGroupConversation = isGroup,
         )
+    }
+
+    /** Une relecture en échec vaut « rien à reprendre » ; annulée, elle n'a rien appris et ne consomme pas la reprise. */
+    private suspend fun readOwnCall(): ActiveCallSession? = try {
+        ownActiveCall()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
     }
 }
 
