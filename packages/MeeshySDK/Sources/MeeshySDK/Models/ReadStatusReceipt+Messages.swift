@@ -90,8 +90,8 @@ extension ReadStatusReceipt {
         return !countsEveryone && !countsThisPeer
     }
 
-    /// La date du message que ce pair vient d'atteindre, si son compte le prouve en montant (`last` : le dernier résumé
-    /// entendu). Qui n'a lu qu'une partie du fil fait nommer le dernier message sans y être compté.
+    /// La date du message que ce pair vient d'atteindre, si son compte le prouve en montant (`last` : le dernier résumé entendu
+    /// de ce message, le mien compris). Qui n'a lu qu'une partie du fil fait nommer le dernier message sans y être compté.
     static func reach(
         of summary: ReadStatusSummary, by act: PeerAct, since last: ReadStatusSummary?, in messages: [MeeshyMessage]
     ) -> Date? {

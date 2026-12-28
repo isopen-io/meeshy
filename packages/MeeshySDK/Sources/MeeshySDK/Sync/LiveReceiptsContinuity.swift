@@ -30,8 +30,9 @@ public final class LiveReceiptsContinuity: Sendable {
         var heardAtFullRead: Int?
         /// La date du dernier message où les accusés de chaque pair l'ont compté.
         var countedUpTo: [String: [ReadStatusReceipt.PeerAct: Date]] = [:]
-        /// Le dernier résumé d'un pair : l'appareil ne pose pas les comptes d'un message qui n'est pas le mien.
-        var lastHeard: ReadStatusSummary?
+        /// Le dernier résumé de chaque message, ma lecture comprise : l'appareil ne pose pas les comptes d'un message qui n'est
+        /// pas le mien.
+        var lastHeard: [String: ReadStatusSummary] = [:]
     }
 
     private struct State {
@@ -102,13 +103,13 @@ public final class LiveReceiptsContinuity: Sendable {
         if ReadStatusReceipt.leavesOlderBehind(event.summary, by: act, peerCountedUpTo: counted, in: messages) {
             missedReceipts(in: threadId)
         }
-        guard let act else { return }
+        guard let messageId = event.summary.messageId else { return }
         state.mutate { known in
             var receipts = known.threads[threadId] ?? Receipts()
-            if let reach = ReadStatusReceipt.reach(of: event.summary, by: act, since: receipts.lastHeard, in: messages) {
+            let last = receipts.lastHeard.updateValue(event.summary, forKey: messageId)
+            if let act, let reach = ReadStatusReceipt.reach(of: event.summary, by: act, since: last, in: messages) {
                 receipts.countedUpTo[peer, default: [:]][act] = max(receipts.countedUpTo[peer]?[act] ?? reach, reach)
             }
-            receipts.lastHeard = event.summary
             known.threads[threadId] = receipts
         }
     }

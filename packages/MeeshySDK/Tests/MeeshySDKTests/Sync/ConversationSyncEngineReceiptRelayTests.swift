@@ -253,6 +253,36 @@ final class ConversationSyncEngineReceiptRelayTests: XCTestCase {
         await assertNextRead(of: threadId, in: sut.receipts, isConditional: true)
     }
 
+    /// Le dernier message est de B et JE l'ai lu : l'appareil n'en pose pas le compte. C ouvre le fil au milieu, et la passerelle
+    /// nomme `t5` où seul moi suis compté ; quand C lit enfin tout, `m4` manque encore. Un accusé d'un autre message, glissé
+    /// entre les deux, n'y change rien.
+    func test_readStatusUpdated_partialReadingOfAMessageIRead_makesTheNextReadStrictAgain() async throws {
+        for interleaved in [nil, "t3"] {
+            let sut = try await makeSUT()
+            let theirs = { (id: String, seconds: TimeInterval) in
+                MeeshyMessage(id: id, conversationId: self.threadId, senderId: "u-b", content: id,
+                              createdAt: Date(timeIntervalSince1970: seconds), deliveryStatus: .sent, isMe: false)
+            }
+            try await sut.cache.messages.save(
+                [theirs("t3", 3), mine("m4", at: 4, delivered: 2, read: 1), theirs("t5", 5)], for: threadId
+            )
+            sut.socket.readStatusUpdated.send(read("t5", by: "u-me", members: 2, readers: 1))
+            if let interleaved {
+                sut.socket.readStatusUpdated.send(read(interleaved, by: "u-me", members: 2, readers: 1))
+            }
+            sut.socket.readStatusUpdated.send(read("t5", by: "u-c", members: 2, readers: 1))
+            let partial = await waitUntil { await sut.relayed.mutations.count == 1 }
+            XCTAssertTrue(partial)
+            sut.receipts.readInFull(threadId, since: sut.receipts.departure(of: threadId))
+
+            sut.socket.readStatusUpdated.send(read("t5", by: "u-c", members: 2, readers: 2))
+
+            let whole = await waitUntil { await sut.relayed.mutations.count == 2 }
+            XCTAssertTrue(whole)
+            await assertNextRead(of: threadId, in: sut.receipts, isConditional: false)
+        }
+    }
+
     // MARK: - Les compteurs changent sans accusé
 
     /// Taire puis rendre mes accusés, ici ou sur un autre appareil : la passerelle recompte, et un 304 ne le dirait pas.
