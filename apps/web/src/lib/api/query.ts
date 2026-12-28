@@ -28,6 +28,7 @@ import { recordPostShare } from './feed-share';
 import { commentsInfiniteOptions, flattenCommentPages, performComment, type CommentInfiniteData, type CommentResult, type CommentStickerSend, type PostComment } from './publication-comments';
 import type { PostMediaUploadResult } from './post-media-upload';
 import { postQueryOptions } from './publication-detail';
+import { commentsSeedOf, commentsStaleTime, reopenedPostStaleTime } from './publication-freshness';
 import { performRepost, type RepostIntent, type RepostResult } from './publication-repost';
 import type { PostToggleKind } from '@/lib/feed/interactions';
 import { paginationStateOf } from '@/lib/lens/pagination';
@@ -166,19 +167,20 @@ export function recordShareAction(postId: string): Promise<boolean> {
  * `usePost` (#6278) — le détail d'une publication, CACHE D'ABORD : ouvert
  * depuis N'IMPORTE QUEL écran qui montrait la carte — le Flux, un hashtag, un
  * profil, les enregistrées, un fil de Réels (#7384) —, il se peint AVEC la
- * carte déjà reçue (`cachedCardSeed`, datée de la caisse qui l'a fournie, que
- * `staleTime: 0` revalide en fond) — jamais un squelette sur une publication
+ * carte déjà reçue (`cachedCardSeed`, datée de la caisse qui l'a fournie), que
+ * sa route relit en fond — sauf quand elle vient de la lire (`reopenedPostStaleTime`,
+ * #26655) ; `always` relit quoi qu'il arrive, pour l'écran qui MODIFIE — jamais un squelette sur une publication
  * que l'écran précédent affichait. La relecture REMPLACE la carte sans la
  * retirer : une carte de liste qui ne porterait pas tous les champs est
  * complétée, jamais effacée. Ouvert par un lien direct, aucune caisse ne la
  * porte et le squelette est juste. `retry: false` : un 404 est un VERDICT
  * (D-6), pas une panne à réessayer.
  */
-export function usePost(postId: string) {
+export function usePost(postId: string, options: { readonly always?: boolean } = {}) {
   return useQuery({
     ...postQueryOptions({ ...apiDeps, postId }),
     ...cachedCardSeed(appQueryClient, postId),
-    staleTime: 0,
+    staleTime: options.always === true ? 0 : reopenedPostStaleTime(appQueryClient),
     retry: false,
   });
 }
@@ -423,10 +425,15 @@ export function reactAction(conversationId: string, messageId: string, emoji: st
  *
  * `enabled` : une story qui n'a pas encore ouvert son panneau ne charge pas
  * son fil. Le compteur du rail vient du corpus, jamais d'une requête.
+ *
+ * Les commentaires de la carte peignent le fil en attendant sa lecture ; rouvert, il ne se relit pas tant que la salle de
+ * la publication est tenue depuis (`publication-freshness.ts`, #26655).
  */
 export function useComments(postId: string, options?: { readonly enabled?: boolean }) {
   return useInfiniteQuery({
     ...commentsInfiniteOptions({ ...apiDeps, postId }),
+    ...commentsSeedOf(appQueryClient, postId),
+    staleTime: commentsStaleTime(appQueryClient, postId),
     ...(options?.enabled === undefined ? {} : { enabled: options.enabled }),
   });
 }

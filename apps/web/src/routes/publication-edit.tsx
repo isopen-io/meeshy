@@ -46,7 +46,7 @@ export function PublicationEditView({ postId }: { readonly postId: string }) {
   const lang = currentInterfaceLanguage();
   const session = useStore(sessionStore, (s) => s.session);
   const viewerId = session.status === 'authenticated' ? session.user.id : null;
-  const query = usePost(postId);
+  const query = usePost(postId, { always: true });
   const hydrate = (post: FeedPost): StudioEditHydration =>
     studioEditHydration({ post, viewerId, resolveUrl: attachmentSrc, language: lang });
   const [hydration, setHydration] = useState<StudioEditHydration | null>(() => (query.data === undefined ? null : hydrate(query.data)));

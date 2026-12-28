@@ -6,6 +6,7 @@ import { unwrap } from './client';
 import type { DataSource } from './config';
 import { CANVAS_CAPS_HEADERS, type FeedPost } from './feed-pages';
 import type { ApiResult, HttpTransport } from './http';
+import { noteWholeRead } from './whole-reads';
 
 /**
  * LE PORT DU DÉTAIL D'UNE PUBLICATION (#6278) — `GET posts.byPostId`
@@ -67,22 +68,29 @@ export async function loadPost(
  * registre) ; seule une modification que la passerelle ne DIFFUSE pas peut
  * attendre la fenêtre.
  *
- * **La fenêtre est neutralisée dans `usePost`, et c'est assumé** : `usePost`
- * (`query.ts`) repose `staleTime: 0` APRÈS avoir répandu cette fabrique —
+ * **La fenêtre est resserrée dans `usePost`, et c'est assumé** : `usePost`
+ * (`query.ts`) repose la sienne APRÈS avoir répandu cette fabrique —
  * cache-first par `initialData` (la carte de n'importe quelle caisse du
- * registre, datée de sa caisse — `cachedCardSeed`, #7384), revalidation en
- * fond, justifié par son propre doc-comment et hors périmètre de #6974. La
- * valeur ci-dessous gouverne donc la GRAINE des Réels (`routes/reels.tsx`, qui
+ * registre, datée de sa caisse — `cachedCardSeed`, #7384), relue en fond sauf
+ * si la fiche vient de l'être par cette route (`publication-freshness.ts`,
+ * #26655) : le `persister` note l'instant de la lecture. La valeur ci-dessous
+ * gouverne donc la GRAINE des Réels (`routes/reels.tsx`, qui
  * ne repose rien : une graine amorcée d'une caisse de moins de cinq minutes
  * n'est pas relue), et tout consommateur à venir.
  */
 export const PUBLICATION_STALE_TIME = 5 * 60_000;
 
-export function postQueryOptions(deps: PublicationDeps & { readonly postId: string }) {
+export function postQueryOptions(deps: PublicationDeps & { readonly postId: string }, now: () => number = Date.now) {
   return {
     queryKey: postQueryKey(deps.postId),
     structuralSharing: holdViewerPoints,
     staleTime: PUBLICATION_STALE_TIME,
     queryFn: ({ signal }: { readonly signal: AbortSignal }) => loadPost({ ...deps, signal }).then(unwrap),
+    persister: async <TContext>(read: (context: TContext) => FeedPost | Promise<FeedPost>, context: TContext, query: object): Promise<FeedPost> => {
+      const startedAt = now();
+      const post = await read(context);
+      noteWholeRead(query, startedAt);
+      return post;
+    },
   };
 }
