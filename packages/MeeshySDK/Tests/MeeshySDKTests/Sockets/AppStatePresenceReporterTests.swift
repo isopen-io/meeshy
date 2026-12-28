@@ -27,14 +27,14 @@ private final class RecordingGateway: SocketAckEmitting {
 }
 
 /// #26647 — `presence:app-state` part avec un accusé. Les charges sont celles que la passerelle écrit sur le fil
-/// (`AuthHandler.handleAppState`, et `authenticated` de `dev` puis de `main`), relues comme Socket.IO les remet.
+/// (`AuthHandler.handleAppState`, et `authenticated` avec puis sans capacités), relues comme Socket.IO les remet.
 final class AppStatePresenceReporterTests: XCTestCase {
 
     private let applied = #"{"success":true}"#
     private let notAuthenticated = #"{"success":false,"code":"NOT_AUTHENTICATED"}"#
     private let invalidPayload = #"{"success":false,"code":"INVALID_PAYLOAD"}"#
-    private let authenticatedByDev = #"{"success":true,"user":{"id":"000000000000000000000001","language":"fr","isAnonymous":false},"version":"1.1.0","capabilities":["auto-delivery"]}"#
-    private let authenticatedByMain = #"{"success":true,"user":{"id":"000000000000000000000001","language":"fr","isAnonymous":false},"version":"1.1.0"}"#
+    private let authenticated = #"{"success":true,"user":{"id":"000000000000000000000001","language":"fr","isAnonymous":false},"version":"1.1.0","capabilities":["auto-delivery"]}"#
+    private let authenticatedByAFormerGateway = #"{"success":true,"user":{"id":"000000000000000000000001","language":"fr","isAnonymous":false},"version":"1.1.0"}"#
     private let authenticationRefused = #"{"success":false}"#
     private let noAck = "NO ACK"
 
@@ -44,8 +44,17 @@ final class AppStatePresenceReporterTests: XCTestCase {
         super.tearDown()
     }
 
+    /// Une app ouverte : elle s'est dite au premier plan avant que sa socket ne se connecte.
     private func makeSUT() -> (sut: AppStatePresenceReporter, gateway: RecordingGateway) {
-        (AppStatePresenceReporter(), RecordingGateway())
+        let sut = AppStatePresenceReporter()
+        sut.declare(true)
+        return (sut, RecordingGateway())
+    }
+
+    /// Le gestionnaire est un singleton : chaque témoin le reprend au premier plan.
+    private func makeManager() -> MessageSocketManager {
+        MessageSocketManager.shared.emitAppForeground(true)
+        return MessageSocketManager.shared
     }
 
     private func wire(_ text: String) throws -> Any {
@@ -59,7 +68,7 @@ final class AppStatePresenceReporterTests: XCTestCase {
 
     // MARK: - Ce qui part
 
-    func test_connected_freshReporter_declaresForegroundAndAwaitsAShortAcknowledgement() throws {
+    func test_connected_declaresTheStateAndAwaitsAShortAcknowledgement() throws {
         let (sut, gateway) = makeSUT()
 
         sut.connected(on: gateway)
@@ -94,7 +103,7 @@ final class AppStatePresenceReporterTests: XCTestCase {
     }
 
     func test_connected_neverKeepsTheSocketAlive() {
-        let sut = AppStatePresenceReporter()
+        let (sut, _) = makeSUT()
         weak var socket: RecordingGateway?
         do {
             let gateway = RecordingGateway()
@@ -106,6 +115,30 @@ final class AppStatePresenceReporterTests: XCTestCase {
         XCTAssertNil(socket, "la socket démontée part avec son gestionnaire")
     }
 
+    // MARK: - Un processus réveillé en arrière-plan
+
+    /// Un appel VoIP ou un talkie connecte la socket sans qu'aucun écran ne soit ouvert.
+    func test_connected_beforeTheAppSpoke_saysNothingEvenOnceAuthenticated() throws {
+        let sut = AppStatePresenceReporter()
+        let gateway = RecordingGateway()
+
+        sut.connected(on: gateway)
+        sut.authenticated([try wire(authenticated)])
+
+        XCTAssertEqual(gateway.emissions, [], "« premier plan » ferait sonner l'appel dans une app que personne ne regarde")
+    }
+
+    func test_declare_onceTheWokenAppIsOpened_leavesOnTheSocketAlreadyConnected() throws {
+        let sut = AppStatePresenceReporter()
+        let gateway = RecordingGateway()
+        sut.connected(on: gateway)
+        sut.authenticated([try wire(authenticated)])
+
+        sut.declare(true)
+
+        XCTAssertEqual(gateway.foregrounds, [true])
+    }
+
     // MARK: - Accusé `success` : rien de plus
 
     func test_authenticated_afterAnAppliedAcknowledgement_restatesNothing() throws {
@@ -113,7 +146,7 @@ final class AppStatePresenceReporterTests: XCTestCase {
         sut.connected(on: gateway)
         gateway.answer(0, try wire(applied))
 
-        sut.authenticated([try wire(authenticatedByDev)])
+        sut.authenticated([try wire(authenticated)])
 
         XCTAssertEqual(gateway.foregrounds, [true])
     }
@@ -126,7 +159,7 @@ final class AppStatePresenceReporterTests: XCTestCase {
         gateway.answer(0, try wire(notAuthenticated))
         XCTAssertEqual(gateway.foregrounds, [true], "rien ne repart avant `authenticated`")
 
-        sut.authenticated([try wire(authenticatedByDev)])
+        sut.authenticated([try wire(authenticated)])
         gateway.answer(1, try wire(applied))
 
         XCTAssertEqual(gateway.emissions, [
@@ -142,7 +175,7 @@ final class AppStatePresenceReporterTests: XCTestCase {
         sut.declare(false)
         gateway.answer(1, try wire(notAuthenticated))
 
-        sut.authenticated([try wire(authenticatedByDev)])
+        sut.authenticated([try wire(authenticated)])
 
         XCTAssertEqual(gateway.foregrounds, [true, false, false])
     }
@@ -150,7 +183,7 @@ final class AppStatePresenceReporterTests: XCTestCase {
     func test_refusal_arrivingAfterAuthenticated_restatesTheStateOnce() throws {
         let (sut, gateway) = makeSUT()
         sut.connected(on: gateway)
-        sut.authenticated([try wire(authenticatedByDev)])
+        sut.authenticated([try wire(authenticated)])
 
         gateway.answer(0, try wire(notAuthenticated))
 
@@ -163,10 +196,10 @@ final class AppStatePresenceReporterTests: XCTestCase {
         let (sut, gateway) = makeSUT()
         sut.connected(on: gateway)
         gateway.answer(0, try wire(notAuthenticated))
-        sut.authenticated([try wire(authenticatedByDev)])
+        sut.authenticated([try wire(authenticated)])
 
         gateway.answer(1, try wire(notAuthenticated))
-        sut.authenticated([try wire(authenticatedByDev)])
+        sut.authenticated([try wire(authenticated)])
         gateway.answer(0, try wire(notAuthenticated))
 
         XCTAssertEqual(gateway.foregrounds, [true, true])
@@ -177,7 +210,7 @@ final class AppStatePresenceReporterTests: XCTestCase {
         sut.connected(on: gateway)
         gateway.answer(0, try wire(invalidPayload))
 
-        sut.authenticated([try wire(authenticatedByDev)])
+        sut.authenticated([try wire(authenticated)])
 
         XCTAssertEqual(gateway.foregrounds, [true])
     }
@@ -200,22 +233,22 @@ final class AppStatePresenceReporterTests: XCTestCase {
         sut.connected(on: current)
 
         former.answer(0, try wire(notAuthenticated))
-        sut.authenticated([try wire(authenticatedByDev)])
+        sut.authenticated([try wire(authenticated)])
 
         XCTAssertEqual(former.foregrounds, [true])
         XCTAssertEqual(current.foregrounds, [true], "seules les deux connexions ont parlé")
     }
 
-    // MARK: - Repli : la passerelle de `main` n'accuse pas
+    // MARK: - Repli : une passerelle antérieure n'accuse pas
 
     func test_connected_againstAGatewayThatNeverAcknowledges_restatesNothingAndTheNextConnectionReplays() throws {
         let (sut, gateway) = makeSUT()
         sut.declare(false)
         sut.connected(on: gateway)
 
-        sut.authenticated([try wire(authenticatedByMain)])
+        sut.authenticated([try wire(authenticatedByAFormerGateway)])
         gateway.answer(0, noAck)
-        sut.authenticated([try wire(authenticatedByMain)])
+        sut.authenticated([try wire(authenticatedByAFormerGateway)])
         XCTAssertEqual(gateway.foregrounds, [false], "sans accusé, l'état n'est pas redit")
 
         sut.connected(on: gateway)
@@ -230,7 +263,7 @@ final class AppStatePresenceReporterTests: XCTestCase {
     }
 
     func test_emitAppForeground_onTheManager_leavesOnTheConnectedSocket() {
-        let manager = MessageSocketManager.shared
+        let manager = makeManager()
         let gateway = RecordingGateway()
         manager.appState.connected(on: gateway)
 
@@ -240,7 +273,7 @@ final class AppStatePresenceReporterTests: XCTestCase {
     }
 
     func test_emitAppForeground_onTheManager_isReplayedAtTheNextConnection() {
-        let manager = MessageSocketManager.shared
+        let manager = makeManager()
         let gateway = RecordingGateway()
 
         manager.emitAppForeground(false)
@@ -250,20 +283,20 @@ final class AppStatePresenceReporterTests: XCTestCase {
     }
 
     func test_authenticatedRoute_ofTheMessageTable_restatesTheRefusedStateOnTheSameSocket() throws {
-        let manager = MessageSocketManager.shared
+        let manager = makeManager()
         let gateway = RecordingGateway()
         let route = try authenticatedRoute(of: manager)
         manager.appState.connected(on: gateway)
         gateway.answer(0, try wire(notAuthenticated))
 
-        route.receive([try wire(authenticatedByDev)])
+        route.receive([try wire(authenticated)])
 
         XCTAssertEqual(gateway.foregrounds, [true, true])
         XCTAssertTrue(manager.marksDeliveredItself, "la même route apprend toujours les capacités servies")
     }
 
     func test_handleTransportConnected_onTheManager_voidsTheRefusalOfThePreviousConnection() async throws {
-        let manager = MessageSocketManager.shared
+        let manager = makeManager()
         let gateway = RecordingGateway()
         let route = try authenticatedRoute(of: manager)
         manager.appState.connected(on: gateway)
@@ -271,7 +304,7 @@ final class AppStatePresenceReporterTests: XCTestCase {
 
         manager.handleTransportConnected()
         await settleMainHops()
-        route.receive([try wire(authenticatedByDev)])
+        route.receive([try wire(authenticated)])
 
         XCTAssertEqual(gateway.foregrounds, [true])
     }
