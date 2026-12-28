@@ -45,7 +45,7 @@ import { applyMessageReactionUpdate, isMessageReactionUpdate } from './realtime-
    périmer. */
 import { FEED_QUERY_KEY } from './feed';
 import { STATUS_MOODS_QUERY_KEY, STORY_TRAY_QUERY_KEY } from './stories';
-import { FRIENDS_QUERY_PREFIX } from './friends-keys';
+import { FRIENDS_CATCH_UP_ROOTS, FRIENDS_QUERY_PREFIX } from './friends-keys';
 import { ACTIVE_CALL_QUERY_KEY, CONVERSATION_ACTIVE_CALLS_ROOT } from './call-keys';
 import { CALL_HISTORY_QUERY_PREFIX, MY_PREFERENCES_QUERY_KEYS, MY_PROFILE_QUERY_KEY } from './me-keys';
 import { GROUP_CHALLENGE_QUERY_ROOT } from './game-group-challenge';
@@ -145,9 +145,9 @@ import { TYPING_SAFETY_TIMEOUT_MS, type TypingStoreApi } from './typing-store';
  *   coupure du seul socket ni un démarrage à froid n'en produit un (le
  *   navigateur n'a jamais cessé d'être « en ligne », et la fenêtre est déjà au
  *   premier plan) ;
- * - **les DEMANDES D'AMITIÉ** (#6321) parce qu'une demande reçue dans
- *   l'intervalle n'a atteint aucun socket, et que la pastille du barreau
- *   « Découvrir » la compterait trop tard ;
+ * - **les DEMANDES D'AMITIÉ et les CERCLES** (#6321, #26647) parce qu'une demande
+ *   reçue dans l'intervalle n'a atteint aucun socket ; ni les suggestions ni les
+ *   bloqués, qu'aucun événement ne nourrit (`FRIENDS_CATCH_UP_ROOTS`) ;
  * - **les MESSAGES FAVORIS** (#7378) parce qu'un `message:starred` posé depuis
  *   un AUTRE appareil dans l'intervalle n'a atteint aucun socket, et que
  *   l'étoile du fil mentirait jusqu'à la prochaine relecture ;
@@ -241,7 +241,7 @@ type CatchUpFamily = {
 const CATCH_UP_FAMILIES: readonly CatchUpFamily[] = [
   { queryKey: NOTIFICATION_LISTS_KEY, exact: false },
   { queryKey: NOTIFICATION_COUNTS_QUERY_KEY, exact: false },
-  { queryKey: FRIENDS_QUERY_PREFIX, exact: false },
+  ...FRIENDS_CATCH_UP_ROOTS.map((queryKey) => ({ queryKey, exact: false })),
   { queryKey: STARRED_MESSAGES_QUERY_ROOT, exact: false },
   { queryKey: MY_PROFILE_QUERY_KEY, exact: false },
   { queryKey: FEED_QUERY_KEY, exact: true },
