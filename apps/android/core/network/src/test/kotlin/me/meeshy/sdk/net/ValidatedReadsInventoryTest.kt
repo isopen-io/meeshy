@@ -110,13 +110,15 @@ class ValidatedReadsInventoryTest {
     @Test
     fun `the gateway still hashes what it serves on every kept read`() {
         val routes = File(RepositoryRoot.containing(GATEWAY_ROUTES), GATEWAY_ROUTES)
+        assertThat(File(routes.parentFile, "server.ts").readText()).contains("addHook('onSend', conditionalGetOnSend)")
         val sources = routes.walkTopDown().filter { it.extension == "ts" && "__tests__" !in it.path }
             .associate { it.relativeTo(routes).invariantSeparatorsPath to it.readText() }
 
         (survey.filterValues { it == KEPT }.keys + "conversations").forEach { route ->
             val handlers = sources.flatMap { (file, source) -> handlersOf(route, file, source) }
             assertWithMessage("$route : aucun fichier de la passerelle ne l'enregistre").that(handlers).isNotEmpty()
-            assertWithMessage("$route a perdu son validateur").that(handlers.any { hashed in it }).isTrue()
+            val validated = if (route in hashedOnTheWire) handlers.none { ownCaching in it } else handlers.any { hashed in it }
+            assertWithMessage("$route a perdu son validateur").that(validated).isTrue()
         }
     }
 
@@ -147,6 +149,10 @@ class ValidatedReadsInventoryTest {
             "conversations/{conversationId}/receipts" to "getReceipts: guarded(",
             "social/posts" to "function envoyerFeedUnifie(",
         )
+
+        /** Les routes qui ne posent ni `ETag` ni `Cache-Control` : `conditionalGetOnSend` hache les octets servis, pour toute l'application. */
+        val hashedOnTheWire = setOf("translation-requests")
+        val ownCaching = Regex("""(?i)['"](?:etag|cache-control)['"]""")
         val placeholder = Regex("""\{\w+\}""")
         val verb = Regex("""(?=@(?:GET|POST|PUT|PATCH|DELETE|HEAD|HTTP)\()""")
         val get = Regex("""^@GET\(\s*(?:"([^"]*)"|(ApiRoutes\w+\.\w+))\s*\)""")
