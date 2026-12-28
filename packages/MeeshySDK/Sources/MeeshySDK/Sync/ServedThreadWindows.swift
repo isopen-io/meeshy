@@ -52,7 +52,15 @@ public final class ServedThreadWindows: Sendable {
 
     public func welcome(_ answer: @escaping Welcome) { presence.mutate { $0.welcome = answer } }
 
-    func connected() { presence.mutate { $0.isLive = true } }
+    /// Une coupure courte s'arrête là : gardée ouverte, elle vieillirait socket connectée et passerait pour une longue
+    /// absence à la première liste relue plus tard. Une longue attend la liste qui la rattrape.
+    func connected() {
+        let instant = now()
+        presence.mutate {
+            if let since = $0.awaySince, instant.timeIntervalSince(since) < Self.shortAbsence { $0.awaySince = nil }
+            $0.isLive = true
+        }
+    }
 
     func disconnected() {
         let instant = now()

@@ -135,6 +135,42 @@ final class ServedThreadWindowsTests: XCTestCase {
         XCTAssertNotNil(long)
     }
 
+    /// Reconnectée à temps, la socket a déjà tout apporté : une coupure de quelques secondes ne devient pas une longue
+    /// absence parce qu'aucune liste ne se relit avant une heure, ni parce qu'une autre coupure la suit.
+    func test_absence_shortCutThenReconnected_neverBecomesALongOne() async {
+        let clock = Clock()
+        let windows = makeWindows(clock: clock)
+        _ = await read([.inchange], windows: windows)
+        windows.connected()
+
+        windows.disconnected()
+        clock.now += 5
+        windows.connected()
+        clock.now += 3_600
+        let whileConnected = await windows.absence()
+        windows.disconnected()
+        clock.now += 5
+        let secondShortCut = await windows.absence()
+
+        XCTAssertNil(whileConnected)
+        XCTAssertNil(secondShortCut)
+    }
+
+    func test_absence_longCut_staysToCatchUpOnceReconnected() async {
+        let clock = Clock()
+        let windows = makeWindows(clock: clock)
+        _ = await read([.inchange], windows: windows)
+        windows.connected()
+
+        windows.disconnected()
+        let cut = clock.now
+        clock.now += ServedThreadWindows.shortAbsence
+        windows.connected()
+        let absence = await windows.absence()
+
+        XCTAssertEqual(absence, cut)
+    }
+
     func test_absence_aSilentGateway_leavesItToCatchUp_andAnAnswerSettlesIt() async {
         let windows = makeWindows()
 
