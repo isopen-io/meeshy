@@ -24,7 +24,9 @@ import type { Message } from './types';
  * `If-None-Match` posé par la page le met hors jeu pour cette seule lecture : le
  * 304 arrive tel quel, et la page gardée est resservie avec les accusés du
  * cache. Les lectures sans la capacité passent par lui comme avant, et la copie
- * hors ligne du service worker reste écrite par chaque 200 (D-285).
+ * hors ligne du service worker reste écrite par chaque 200 (D-285). Chrome range
+ * la page servie sous la capacité, et son ETag faible : présenté ensuite sans
+ * elle, il ne vaut jamais un 304, donc aucun compteur périmé n'en revient.
  *
  * Tant que rien n'a bougé, le régime d'avant suffit : son ETag fort rend déjà un
  * 304. L'annonce part quand un accusé tenu diffère de la page gardée — la

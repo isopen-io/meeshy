@@ -50,6 +50,9 @@ export type ServedRow = {
 /** Les trois passerelles que ce client rencontre : celle d'à présent, celle d'avant `live-receipts`, et un relais qui retire l'ETag. */
 export type GatewayKind = 'current' | 'strict-only' | 'no-etag';
 
+/** Ce que le cache HTTP fait d'une page demandée sous le validateur de la page : rien (Fetch), ou la ranger (Chrome). */
+export type BrowserKind = 'fetch' | 'chrome';
+
 export type WireRead = { readonly conversationId: string; readonly announces: boolean; readonly status: number; readonly bytes: number };
 
 export const at = (n: number): string => new Date(Date.UTC(2026, 11, 28, 8, 0, n)).toISOString();
@@ -103,11 +106,13 @@ function answered(kind: GatewayKind, rows: readonly ServedRow[], asked: Headers,
 }
 
 /**
- * LE CACHE HTTP DU NAVIGATEUR, tel que Fetch le décrit : sans validateur posé
- * par la page, il revalide sa copie et rejoue son corps sur un 304 ; avec un
- * `If-None-Match` de la page, il ne lit ni n'écrit rien et rend le 304 tel quel.
+ * LE CACHE HTTP DU NAVIGATEUR : sans validateur posé par la page, il revalide sa
+ * copie et rejoue son corps sur un 304 ; avec un `If-None-Match` de la page, il
+ * rend le 304 tel quel. Fetch veut alors qu'il n'écrive rien non plus ; Chrome
+ * range quand même la page servie, sous l'ETag faible de la capacité (mesuré
+ * sur Chrome le 2026-12-28, service worker posé ou non).
  */
-function browserOver(server: { kind: GatewayKind; rows: Readonly<Record<string, readonly ServedRow[]>> }) {
+function browserOver(server: { kind: GatewayKind; rows: Readonly<Record<string, readonly ServedRow[]>> }, browser: BrowserKind) {
   const kept = new Map<string, { readonly etag: string; readonly body: string }>();
   const reads: WireRead[] = [];
   const line: { gate: Promise<void> | null } = { gate: null };
@@ -123,7 +128,7 @@ function browserOver(server: { kind: GatewayKind; rows: Readonly<Record<string, 
     reads.push({ conversationId, announces: asked.get('X-Meeshy-Capabilities') === 'live-receipts', status, bytes: body.length });
     if (line.gate !== null) await line.gate;
     const etag = headers.get('ETag');
-    if (!byThePage && status === 200 && etag !== null) kept.set(url, { etag, body });
+    if ((!byThePage || browser === 'chrome') && status === 200 && etag !== null) kept.set(url, { etag, body });
     if (status === 304 && copy !== undefined) return new Response(copy.body, { status: 200, headers: { ETag: copy.etag } });
     return new Response(status === 304 ? null : body, { status, headers });
   }) as typeof fetch;
@@ -146,9 +151,9 @@ function fakeSocket() {
   return { socket, state, fire: (event: string, payload?: unknown): void => [...(handlers.get(event) ?? [])].forEach((handler) => handler(payload)) };
 }
 
-export function revalidatedThread(params: { readonly rows: Readonly<Record<string, readonly ServedRow[]>>; readonly kind?: GatewayKind }) {
+export function revalidatedThread(params: { readonly rows: Readonly<Record<string, readonly ServedRow[]>>; readonly kind?: GatewayKind; readonly browser?: BrowserKind }) {
   const server = { kind: params.kind ?? 'current', rows: params.rows };
-  const browser = browserOver(server);
+  const browser = browserOver(server, params.browser ?? 'fetch');
   const who: { identity: string; languages: ThreadLanguages } = { identity: 'u:ada', languages: ['fr'] };
   const transport = createHttpTransport({ base: '', fetchImpl: browser.fetchImpl, identity: () => who.identity });
   const queryClient = liveQueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -215,17 +220,21 @@ export function revalidatedThread(params: { readonly rows: Readonly<Record<strin
       net.fire('disconnect');
     },
     fire: net.fire,
-    /** Le serveur compte un accusé, et la socket l'annonce — ou non. */
-    receipt: (messageId: string, counters: { readonly deliveredCount: number; readonly readCount: number }, { heard = true }: { readonly heard?: boolean } = {}): void => {
+    /** Le serveur compte un accusé de `by`, et la socket l'annonce — ou non. */
+    receipt: (
+      messageId: string,
+      counters: { readonly deliveredCount: number; readonly readCount: number },
+      { heard = true, by = 'u-bob', type = 'read' }: { readonly heard?: boolean; readonly by?: string; readonly type?: 'read' | 'received' } = {},
+    ): void => {
       const [conversationId = ''] = messageId.split('-m');
       server.rows = { ...server.rows, [conversationId]: (server.rows[conversationId] ?? []).map((row) => (row.id === messageId ? { ...row, ...counters } : row)) };
       const row = server.rows[conversationId]?.find(({ id }) => id === messageId);
       if (!heard || row === undefined) return;
       net.fire(SERVER_EVENTS.READ_STATUS_UPDATED, {
         conversationId,
-        participantId: 'p-bob',
-        userId: 'u-bob',
-        type: 'read',
+        participantId: `p-${by}`,
+        userId: by,
+        type,
         updatedAt: at(59),
         summary: { totalMembers: row.recipientCount, messageId, ...counters },
       });

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
-import { revalidatedThread, servedRow, type GatewayKind } from '@/test-support/revalidated-thread';
+import { revalidatedThread, servedRow, VIEWER, type BrowserKind, type GatewayKind, type ServedRow } from '@/test-support/revalidated-thread';
 import { deliveryOf } from '@/lib/view/message';
 
 import { patchThreadMessages } from './messages';
@@ -19,12 +19,10 @@ afterEach(() => running.splice(0).forEach((stop) => stop()));
 /** Deux messages à moi : l'avant-dernier déjà lu par tous, le dernier par personne. */
 const mine = (conversationId = 'c-a') => [servedRow(conversationId, 1, { deliveredCount: 2, readCount: 2 }), servedRow(conversationId, 2)];
 
-function openedApp(options: { readonly kind?: GatewayKind; readonly conversations?: readonly string[] } = {}) {
-  const conversations = options.conversations ?? ['c-a'];
-  const app = revalidatedThread({
-    rows: Object.fromEntries(conversations.map((id) => [id, mine(id)])),
-    ...(options.kind === undefined ? {} : { kind: options.kind }),
-  });
+type AppOptions = { readonly kind?: GatewayKind; readonly browser?: BrowserKind; readonly conversations?: readonly string[] };
+
+function openedApp({ conversations = ['c-a'], ...gateway }: AppOptions = {}) {
+  const app = revalidatedThread({ rows: Object.fromEntries(conversations.map((id) => [id, mine(id)])), ...gateway });
   running.push(app.destroy);
   return app;
 }
@@ -34,11 +32,22 @@ const LIVE = { conversationId: 'c-a', announces: true };
 const outcome = (reads: readonly { readonly announces: boolean; readonly status: number }[]) => reads.map(({ announces, status }) => ({ announces, status }));
 
 /** Le fil lu en entier, puis relu une fois sous la capacité : le prochain accusé seul revient en 304. */
-async function heldThread(options: { readonly kind?: GatewayKind } = {}) {
+async function heldThread(options: AppOptions = {}) {
   const app = openedApp(options);
   app.authenticate();
   await app.visit();
   app.receipt('c-a-m2', { deliveredCount: 1, readCount: 0 });
+  await app.visit();
+  return app;
+}
+
+/** Mon message, puis la réponse d'un pair, que j'ai lue : le fil est tenu sous la capacité, mon message n'est lu par personne. */
+async function answeredThread(mineBefore: Partial<ServedRow> = {}) {
+  const app = openedApp();
+  app.server.rows = { 'c-a': [servedRow('c-a', 1, mineBefore), servedRow('c-a', 2, { senderId: 'u-bob' })] };
+  app.authenticate();
+  await app.visit();
+  app.receipt('c-a-m2', { deliveredCount: 1, readCount: 1 }, { by: VIEWER });
   await app.visit();
   return app;
 }
@@ -68,6 +77,30 @@ describe('la socket tient les accusés : la lecture annonce la capacité', () =>
 
     expect(app.wire.at(-1)).toMatchObject({ ...LIVE, status: 304 });
     expect(app.row('c-a-m2')).toMatchObject({ deliveredCount: 2, readCount: 2 });
+  });
+
+  test('un accusé reçu pendant la lecture n’est pas décoché par la page entière partie avant lui', async () => {
+    const app = await heldThread();
+    app.server.rows = { 'c-a': (app.server.rows['c-a'] ?? []).map((row) => (row.id === 'c-a-m1' ? { ...row, content: 'corrigé' } : row)) };
+    const release = app.hold();
+    const close = app.observe('c-a');
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 });
+    release();
+    await app.settled();
+    close();
+
+    expect(app.wire.at(-1)).toMatchObject({ ...LIVE, status: 200 });
+    expect(app.row('c-a-m1')?.content).toBe('corrigé');
+    expect(app.row('c-a-m2')).toMatchObject({ deliveredCount: 2, readCount: 2 });
+    expect(await app.visit()).toEqual([{ ...LIVE, status: 304, bytes: 0 }]);
+    expect(app.row('c-a-m2')).toMatchObject({ deliveredCount: 2, readCount: 2 });
+  });
+
+  test('ma propre lecture ne dit rien de mes messages : le fil garde sa capacité', async () => {
+    const app = await answeredThread();
+    app.receipt('c-a-m2', { deliveredCount: 1, readCount: 1 }, { by: VIEWER });
+
+    expect(await app.visit()).toEqual([{ ...LIVE, status: 304, bytes: 0 }]);
   });
 
   test('un message modifié rend la page entière, et ses compteurs font foi', async () => {
@@ -122,18 +155,20 @@ describe('la continuité rompue : la lecture suivante part sans la capacité', (
     expect(outcome(await app.visit('c-a'))).toEqual([{ announces: true, status: 200 }]);
   });
 
-  test('après une coupure, elle part sans elle et répare l’accusé manqué ; la suivante l’annonce de nouveau', async () => {
-    const app = await heldThread();
-    app.drop();
-    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 1 }, { heard: false });
-    app.authenticate();
+  for (const browser of ['fetch', 'chrome'] as const) {
+    test(`après une coupure, elle part sans elle et répare l’accusé manqué ; la suivante l’annonce de nouveau (cache HTTP : ${browser})`, async () => {
+      const app = await heldThread({ browser });
+      app.drop();
+      app.receipt('c-a-m2', { deliveredCount: 2, readCount: 1 }, { heard: false });
+      app.authenticate();
 
-    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
-    expect(app.row('c-a-m2')).toMatchObject({ deliveredCount: 2, readCount: 1 });
+      expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+      expect(app.row('c-a-m2')).toMatchObject({ deliveredCount: 2, readCount: 1 });
 
-    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 });
-    expect(outcome(await app.visit())).toEqual([{ announces: true, status: 200 }]);
-  });
+      app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 });
+      expect(outcome(await app.visit())).toEqual([{ announces: true, status: 200 }]);
+    });
+  }
 
   test('la relecture que lance la reconnexion sur le fil ouvert compte pour elle', async () => {
     const app = openedApp();
@@ -215,6 +250,51 @@ describe('la continuité rompue : la lecture suivante part sans la capacité', (
 
     expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
     expect(app.row('c-a-m1')).toMatchObject({ deliveredCount: 1, readCount: 1 });
+  });
+
+  test('le pair répond puis lit : son accusé ne décrit que son propre message, et les miens se relisent', async () => {
+    const app = await answeredThread({ deliveredCount: 1 });
+    app.receipt('c-a-m1', { deliveredCount: 1, readCount: 1 }, { heard: false });
+    app.receipt('c-a-m2', { deliveredCount: 1, readCount: 1 });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(app.row('c-a-m1')).toMatchObject({ deliveredCount: 1, readCount: 1 });
+  });
+
+  test('la remise d’un pair vaut aussi pour mon message d’avant sa réponse', async () => {
+    const app = await answeredThread();
+    app.receipt('c-a-m1', { deliveredCount: 1, readCount: 0 }, { heard: false });
+    app.receipt('c-a-m2', { deliveredCount: 1, readCount: 1 }, { type: 'received' });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(app.row('c-a-m1')).toMatchObject({ deliveredCount: 1, readCount: 0 });
+  });
+
+  test('un accusé sans décompte est le chemin d’erreur de la passerelle : quelqu’un a lu, rien ne dit quoi', async () => {
+    const app = await heldThread();
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 }, { heard: false });
+    app.fire(SERVER_EVENTS.READ_STATUS_UPDATED, {
+      conversationId: 'c-a',
+      participantId: 'p-bob',
+      userId: 'u-bob',
+      type: 'read',
+      updatedAt: '2026-12-28T08:00:59.000Z',
+      summary: { totalMembers: 0, deliveredCount: 0, readCount: 0 },
+    });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(app.row('c-a-m2')).toMatchObject({ deliveredCount: 2, readCount: 2 });
+  });
+
+  test('mes accusés coupés ou rétablis, d’ici ou d’un autre appareil, changent ce que je vois des leurs : le fil se relit en entier', async () => {
+    const app = await heldThread();
+    app.server.rows = { 'c-a': (app.server.rows['c-a'] ?? []).map((row) => ({ ...row, readCount: 0 })) };
+    app.fire(SERVER_EVENTS.USER_PREFERENCES_UPDATED, { userId: VIEWER, category: 'application' });
+    expect(outcome(await app.visit())).toEqual([{ announces: true, status: 304 }]);
+
+    app.fire(SERVER_EVENTS.USER_PREFERENCES_UPDATED, { userId: VIEWER, category: 'privacy' });
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(app.row('c-a-m1')?.readCount).toBe(0);
   });
 
   test('un membre arrivé ou parti change le nombre de destinataires : le fil se relit en entier', async () => {
