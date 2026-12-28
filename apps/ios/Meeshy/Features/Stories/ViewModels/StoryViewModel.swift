@@ -160,7 +160,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
 
     func loadStories(forceNetwork: Bool = false) async {
         guard !isLoading else { return await trayReads.waitForFullRead() }
-        guard !forceNetwork else { return await readFullTray() }
+        guard !forceNetwork else { return await trayReads.refresh { [weak self] in await self?.rereadTray() } }
 
         let cached = await CacheCoordinator.shared.stories.load(for: Self.storiesCacheKey)
         switch cached {
@@ -182,31 +182,30 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
             sortStoryGroupsInPlace()
             prefetchAllStoryMedia(storyGroups)
             renderMissingReceiverCovers()
-            // R8 inc.1 — en DELTA quand le tray porte un curseur, dérivé APRÈS la purge :
-            // tiré d'une story qu'on vient de retirer, il sauterait des tombstones.
+            // Le curseur du delta se dérive APRÈS la purge : tiré d'une story
+            // qu'on vient de retirer, il sauterait des tombstones.
             revalidateTray()
             return
         case .expired, .empty:
-            await readFullTray()
+            await fetchStoriesFromNetwork()
         }
     }
 
     private var trayPager: StoryTrayPager { StoryTrayPager(storyService: storyService) }
 
+    /// R8 inc.1 — DELTA avec un curseur : seulement les stories créées ou modifiées depuis. Merge REPLACE
+    /// (isViewed monotone), jamais d'overwrite. Toute erreur delta retombe sur la lecture entière, partagée avec
+    /// qui la demande au même moment.
     func fetchStoriesFromNetwork(deltaSince: Date? = nil) async {
-        // R8 inc.1 — refetch silencieux DELTA : quand le cache fournit un
-        // curseur (max updatedAt), on ne demande que les stories créées ou
-        // modifiées depuis (G1a serveur). Merge REPLACE (isViewed monotone),
-        // jamais d'overwrite du tray — les stories pendantes et l'état local
-        // survivent par construction. Toute erreur delta retombe sur le full
-        // historique ci-dessous (résilience > économie).
         if let deltaSince, await mergeTrayDelta(since: deltaSince) { return trayReads.deltaSettled() }
+        await trayReads.full { await self.replaceTray() }
+    }
 
-        // Capture les stories optimistes hors-ligne AVANT l'overwrite serveur :
-        // le payload `getStories` ne contient pas les stories non encore publiées,
-        // donc sans ré-injection elles disparaîtraient du tray de l'auteur après
-        // un refetch (alors qu'elles sont toujours en attente dans la queue).
-        let pendingBeforeFetch = currentPendingStoryItems()
+    private func replaceTray() async {
+        // Un tray déjà peuplé se relit en silence : ni squelette, ni écran suivant qui attend.
+        if storyGroups.isEmpty { isLoading = true }
+        defer { if isLoading { isLoading = false } }
+        let departure = Date()
         let announcedMark = trayAnnouncements.mark
 
         do {
@@ -242,23 +241,12 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
                 }
             }
 
-            storyGroups = groups
-
-            // Ré-injecte les stories optimistes hors-ligne encore en attente
-            // (le serveur ne les renvoie pas). Dédupliqué par id : si le
-            // serveur a déjà la version publiée, elle a un autre id et la
-            // réconciliation a déjà retiré le pending — pas de doublon.
-            if !pendingBeforeFetch.isEmpty, let user = AuthManager.shared.currentUser {
-                let authorName = user.displayName ?? user.username
-                for item in pendingBeforeFetch {
-                    insertOrAppendStoryItem(
-                        item,
-                        authorId: user.id,
-                        authorName: authorName,
-                        authorAvatar: user.avatar
-                    )
-                }
+            // Relevé à l'instant du remplacement : ce qui est parti ou arrivé
+            // dans la file pendant la lecture compte aussi.
+            for held in StoryTrayRules.unserved(in: storyGroups, archiveOf: myStoriesArchiveDrained ? selfId : nil) {
+                StoryTrayRules.merge(held, into: &groups, selfId: selfId, replacingExisting: false)
             }
+            storyGroups = groups
 
             // Tri unifié (ma story d'abord > non-vues > récence), identique au
             // chemin socket. `toStoryGroups()` est appelé sans `currentUserId`
@@ -270,6 +258,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
             await bestEffort("storyViewModel.stories.save", category: .cache) { try await CacheCoordinator.shared.stories.save(storyGroups, for: StoryViewModel.storiesCacheKey) }
             prefetchAllStoryMedia(storyGroups)
             renderMissingReceiverCovers()
+            trayReads.fullSettled(at: departure)
             if loadFailure != nil { loadFailure = nil }
         } catch {
             // Le motif est PUBLIÉ, pas seulement journalisé (#7007) : le rail
@@ -290,6 +279,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
                 Logger.messages.error("[StoryVM] Server truncated its story tombstones — escalating to a full tray fetch")
                 return false
             }
+            if loadFailure != nil { loadFailure = nil }
             let deltaGroups = drained.reconciled(drained.posts.toStoryGroups(currentUserId: AuthManager.shared.currentUser?.id))
             if !deltaGroups.isEmpty { insertOrMergeStoryGroups(deltaGroups, replacingExisting: true) }
             // Le merge ci-dessus est additif — il ne peut RIEN retirer. Les
@@ -549,7 +539,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in
                 guard let self, !self.isLoading else { return }
-                self.trayReads.catchUp { [weak self] in await self?.readTrayDelta() }
+                self.trayReads.catchUp { [weak self] in await self?.rereadTray() }
             }
             .store(in: &socketCancellables)
 
@@ -815,9 +805,9 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
     /// 2026-07-04-story-store-dirty-write-plan.md) : écriture DIRTY débouncée
     /// (L1 + markDirty → flush coalescé ~2 s), freshness PRÉSERVÉE — ces
     /// chemins n'ont pas re-validé le tray entier auprès du serveur, le
-    /// prochain `.stale` doit toujours déclencher son refetch delta. Le SEUL
-    /// write full + freshness-reset est le `save()` direct du fetch réseau
-    /// complet (fetchStoriesFromNetwork). Fenêtre de perte ≤2 s sur kill dur
+    /// prochain `.stale` doit toujours déclencher sa relecture. Le SEUL
+    /// write full + freshness-reset est le `save()` direct de la lecture
+    /// entière (`replaceTray`). Fenêtre de perte ≤2 s sur kill dur
     /// assumée : cache dont la vérité est serveur ; le « vu » est durable via
     /// l'outbox markStoryViewed (R6), pas via ce cache.
     func persistStoryCache() {
