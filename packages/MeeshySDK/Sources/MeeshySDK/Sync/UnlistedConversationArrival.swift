@@ -19,13 +19,24 @@ struct UnlistedConversationArrival: Sendable {
         do {
             let row = try await engine.conversationService.getById(conversationId)
                 .toConversation(currentUserId: await engine.currentUserId())
-            await engine.cache.conversations.update(for: "list") { [row] + $0.filter { $0.id != row.id } }
+            await place(row)
             // Une ligne neuve peut porter des non-lus : le total se recalcule sans attendre
             // `conversation:unread-updated`.
             await engine.recomputeTotalUnread()
         } catch {
             ConversationSyncEngine.logger.error("[SyncEngine] Failed to fetch missing conversation \(conversationId): \(error.localizedDescription)")
         }
+    }
+
+    /// Une liste VIDE ne se relit pas du disque : app relancée ou mémoire rendue, `update` n'aurait rien à compléter et
+    /// la première conversation d'un compte n'apparaîtrait pas. Elle naît alors de cette ligne, périmée d'emblée, donc
+    /// relue. Tant qu'aucune lecture complète n'a abouti, l'absence ne dit pas « vide » : le premier chargement sert tout.
+    private func place(_ row: MeeshyConversation) async {
+        let conversations = engine.cache.conversations
+        guard engine.lastFullReconcileAt != nil else {
+            return await conversations.update(for: "list") { [row] + $0.filter { $0.id != row.id } }
+        }
+        await conversations.upsert(item: row, for: "list") { held, row in [row] + held.filter { $0.id != row.id } }
     }
 
     private func isListed() async -> Bool {

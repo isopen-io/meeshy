@@ -120,4 +120,32 @@ final class UnlistedConversationArrivalTests: XCTestCase {
         XCTAssertEqual(sync.demandes.count, 0)
         XCTAssertEqual(service.getByIdRequests, ["c-new"])
     }
+
+    /// L'app relancée : la liste vide n'est plus en mémoire, et le disque ne la rend pas.
+    func test_emptyListAfterARelaunch_showsTheFirstConversation_andStaysToBeRead() async throws {
+        await hold([])
+        await CacheCoordinator.shared.conversations.evictL1()
+
+        arrive("m1")
+
+        let listed = try await waitUntilListed()
+        XCTAssertEqual(listed, ["c-new"])
+        guard case .stale = await CacheCoordinator.shared.conversations.load(for: "list") else {
+            return XCTFail("une liste née d'une seule ligne doit se relire")
+        }
+    }
+
+    /// Avant la première lecture complète, une seule ligne passerait pour toute la liste.
+    func test_aListNeverRead_isNotBornFromOneRow() async throws {
+        UserDefaults.standard.removeObject(forKey: "me.meeshy.lastFullReconcileAt")
+        await CacheCoordinator.shared.conversations.invalidate(for: "list")
+
+        arrive("m1")
+
+        for _ in 0..<100 where service.getByIdRequests.isEmpty { try await Task.sleep(nanoseconds: 20_000_000) }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(service.getByIdRequests, ["c-new"])
+        let list = await CacheCoordinator.shared.conversations.load(for: "list").snapshot()
+        XCTAssertNil(list)
+    }
 }
