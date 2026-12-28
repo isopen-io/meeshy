@@ -7,6 +7,7 @@ import {
   UnifiedAuthRequest
 } from '../../middleware/auth';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
+import { isValidMongoId } from '@meeshy/shared/utils/conversation-helpers';
 import { createLegacyHybridRequest } from './utils/link-helpers';
 import { getConversationMessagesWithDetails, countConversationMessages } from './utils/prisma-queries';
 import { formatLinkMessageWithDetails } from './utils/message-formatters';
@@ -118,18 +119,13 @@ export async function registerMessagesRetrievalRoutes(fastify: FastifyInstance) 
         }
       };
 
-      let shareLink;
-      if (isLinkId) {
-        shareLink = await fastify.prisma.conversationShareLink.findUnique({
-          where: { linkId: identifier },
-          select: shareLinkSelect
-        });
-      } else {
-        shareLink = await fastify.prisma.conversationShareLink.findUnique({
-          where: { id: identifier },
-          select: shareLinkSelect
-        });
-      }
+      // Un identifiant mal formé ne se lit pas : la base le refuserait au lieu de ne rien trouver.
+      const shareLink = isLinkId || isValidMongoId(identifier)
+        ? await fastify.prisma.conversationShareLink.findUnique({
+            where: isLinkId ? { linkId: identifier } : { id: identifier },
+            select: shareLinkSelect
+          })
+        : null;
 
       if (!shareLink) {
         return sendNotFound(reply, 'Lien de partage non trouvé');
