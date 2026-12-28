@@ -310,7 +310,7 @@ final class ConversationSyncEngineReceiptRelayTests: XCTestCase {
         sut.receipts.readInFull("c-other", since: sut.receipts.departure(of: "c-other"))
 
         sut.socket.participantSelfLeft.send(try JSONDecoder().decode(
-            ParticipantLeftEvent.self, from: Data(#"{"conversationId":"c-closed","userId":"u-d","leftAt":"2026-12-28T10:00:00.000Z"}"#.utf8)
+            ParticipantLeftEvent.self, from: Data(#"{"conversationId":"c-closed","userId":"u-d","displayName":"Dana","leftAt":"2026-12-28T10:00:00.000Z"}"#.utf8)
         ))
 
         await assertNextRead(of: threadId, in: sut.receipts, isConditional: false)
