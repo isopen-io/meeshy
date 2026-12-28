@@ -4,7 +4,7 @@ import GRDB
 @testable import MeeshySDK
 
 /// #26658 — le dernier message d'une conversation disparaît : sa ligne de liste cesse aussitôt de montrer son texte, sans
-/// rien demander au serveur. Le message précédent arrive par le `conversation:updated` que la passerelle émet derrière.
+/// rien demander au serveur. Derrière une suppression, le message précédent arrive par `conversation:updated`.
 ///
 /// La fiche répond ici ce que la passerelle sert : la date du dernier message, jamais le message. Le service est le
 /// vrai, posé sur `MockAPIClient` : une lecture de la fiche, entière ou réduite à un champ, se compte donc.
@@ -20,6 +20,10 @@ final class ConversationSyncEngineDeletionPreviewTests: XCTestCase {
 
         func row(_ id: String = "c1") async -> MeeshyConversation? {
             await cache.conversations.load(for: "list").snapshot()?.first { $0.id == id }
+        }
+
+        func order() async -> [String]? {
+            await cache.conversations.load(for: "list").snapshot()?.map(\.id)
         }
     }
 
@@ -54,6 +58,11 @@ final class ConversationSyncEngineDeletionPreviewTests: XCTestCase {
     private func message(_ id: String, _ content: String, before seconds: TimeInterval) -> MeeshyMessage {
         TestFactories.makeMessage(
             id: id, conversationId: "c1", content: content, createdAt: Self.sentAt.addingTimeInterval(-seconds))
+    }
+
+    /// Mon envoi, à l'heure de l'appareil.
+    private func sending(_ id: String, after seconds: TimeInterval) -> LastMessageFacet {
+        LastMessageFacet(id: id, preview: "Salut", senderName: "Vous", at: Self.sentAt.addingTimeInterval(seconds))
     }
 
     /// Une charge du socket, lue par le décodeur que le socket utilise.
@@ -128,7 +137,7 @@ final class ConversationSyncEngineDeletionPreviewTests: XCTestCase {
         XCTAssertEqual(row?.resolvedLastMessagePreview(preferredLanguages: ["de", "fr"]), "On se voit là-bas")
         XCTAssertEqual(row?.lastMessageSenderName, "Bob")
         XCTAssertEqual(row?.lastMessageAt, Self.sentAt.addingTimeInterval(-1200))
-        let order = await scene.cache.conversations.load(for: "list").snapshot()?.map(\.id)
+        let order = await scene.order()
         XCTAssertEqual(order, ["c2", "c1"], "la ligne redescend au rang du message qu'elle montre")
         XCTAssertEqual(scene.api.requests.map(\.endpoint), [])
     }
@@ -144,6 +153,7 @@ final class ConversationSyncEngineDeletionPreviewTests: XCTestCase {
         XCTAssertEqual(scene.api.requests.map(\.endpoint), [])
     }
 
+    /// L'échéance d'un seul lecteur : la passerelle n'annonce que `message:expired`, aucun `conversation:updated` ne suit.
     func test_messageExpired_withoutACachedSurvivor_clearsThePreviewWithoutAnyRequest() async throws {
         let scene = try await makeScene()
 
@@ -164,6 +174,73 @@ final class ConversationSyncEngineDeletionPreviewTests: XCTestCase {
 
         assertCleared(await scene.row())
         XCTAssertEqual(scene.api.requests.map(\.endpoint), [])
+    }
+
+    // MARK: Mon envoi retiré rend sa place à la ligne
+
+    /// L'envoi a monté la ligne à l'heure de l'appareil, qui n'est celle d'aucun message une fois l'envoi retiré.
+    func test_withdrawLocalMessage_withoutACachedSurvivor_givesTheRowItsPlaceBack() async throws {
+        let scene = try await makeScene()
+        await scene.engine.updateConversationAfterSend(sending("cid_refused", after: 3600), conversationId: "c2")
+        let raised = await scene.order()
+        XCTAssertEqual(raised, ["c2", "c1"])
+
+        await scene.engine.withdrawLocalMessage(conversationId: "c2", messageId: "cid_refused")
+
+        let row = await scene.row("c2")
+        XCTAssertNil(row?.lastMessageId)
+        XCTAssertNil(row?.lastMessagePreview)
+        XCTAssertEqual(row?.lastMessageAt, Self.sentAt.addingTimeInterval(-600))
+        let order = await scene.order()
+        XCTAssertEqual(order, ["c1", "c2"])
+        XCTAssertEqual(scene.api.requests.map(\.endpoint), [])
+    }
+
+    func test_withdrawLocalMessage_afterTwoSendsInARow_givesBackThePlaceBeforeTheFirst() async throws {
+        let scene = try await makeScene()
+        await scene.engine.updateConversationAfterSend(sending("cid_1", after: 3600), conversationId: "c2")
+        await scene.engine.updateConversationAfterSend(sending("cid_2", after: 3601), conversationId: "c2")
+
+        await scene.engine.withdrawLocalMessage(conversationId: "c2", messageId: "cid_1")
+        await scene.engine.withdrawLocalMessage(conversationId: "c2", messageId: "cid_2")
+
+        let row = await scene.row("c2")
+        XCTAssertNil(row?.lastMessageId)
+        XCTAssertEqual(row?.lastMessageAt, Self.sentAt.addingTimeInterval(-600))
+    }
+
+    /// Un envoi accusé existe : l'envoi suivant, retiré, rend la place de celui-là, pas une place plus ancienne.
+    func test_withdrawLocalMessage_afterAnAcknowledgedSend_givesBackThePlaceOfThatSend() async throws {
+        let scene = try await makeScene()
+        await scene.engine.updateConversationAfterSend(sending("cid_1", after: 3600), conversationId: "c2")
+        await scene.engine.updateConversationAfterSend(
+            sending("m-acked", after: 30), conversationId: "c2", replacing: ["cid_1"])
+        await scene.engine.updateConversationAfterSend(sending("cid_2", after: 3601), conversationId: "c2")
+
+        await scene.engine.withdrawLocalMessage(conversationId: "c2", messageId: "cid_2")
+
+        let row = await scene.row("c2")
+        XCTAssertNil(row?.lastMessageId)
+        XCTAssertEqual(row?.lastMessageAt, Self.sentAt.addingTimeInterval(30))
+    }
+
+    /// Un appareil en avance d'une heure : le vrai message suivant, daté par le serveur, doit entrer sur la ligne.
+    func test_conversationUpdated_afterAWithdrawnSendOnADeviceRunningAhead_showsTheNewMessage() async throws {
+        let scene = try await makeScene()
+        await scene.engine.updateConversationAfterSend(sending("cid_refused", after: 3600), conversationId: "c2")
+        await scene.engine.withdrawLocalMessage(conversationId: "c2", messageId: "cid_refused")
+
+        scene.socket.conversationUpdated.send(try served(ConversationUpdatedEvent.self, """
+        {"conversationId":"c2","updatedBy":{"id":"u-bob"},"updatedAt":"2026-12-28T10:00:20.000Z",\
+        "lastMessageAt":"2026-12-28T10:00:20.000Z","lastMessageId":"m-next","senderId":"p-bob",\
+        "lastMessagePreview":"Tu es là ?","lastMessageTranslations":null,"lastMessageOriginalLanguage":"fr",\
+        "lastMessageSenderName":"Bob","lastMessageSenderUserId":"u-bob"}
+        """))
+
+        let shown = await waitUntil { await scene.row("c2")?.lastMessageId == "m-next" }
+        XCTAssertTrue(shown)
+        let row = await scene.row("c2")
+        XCTAssertEqual(row?.lastMessagePreview, "Tu es là ?")
     }
 
     // MARK: Un message précédent en cache

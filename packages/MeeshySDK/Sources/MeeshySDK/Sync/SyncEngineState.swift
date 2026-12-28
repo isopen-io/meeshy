@@ -43,6 +43,7 @@ struct SyncEngineState: Sendable {
     var lastDeltaSyncAt: Date = .distantPast
     var reconnectCatchUpPending = false
     var listDeltaValidator: ListDeltaValidator?
+    var rankBeforeSend = RowRankBeforeSend()
     /// La liste du cache a été rattrapée depuis la dernière coupure du socket (#26649).
     private(set) var listIsCaughtUp = false
 

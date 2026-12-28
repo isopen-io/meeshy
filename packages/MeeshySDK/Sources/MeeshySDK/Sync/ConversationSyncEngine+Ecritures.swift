@@ -266,7 +266,10 @@ extension ConversationSyncEngine {
     public func updateConversationAfterSend(
         _ facet: LastMessageFacet, conversationId: String, replacing aliases: [String]
     ) async {
-        await cache.conversations.update(for: "list") { conversations in
+        await cache.conversations.update(for: "list") { [engineState] conversations in
+            if let row = conversations.first(where: { $0.id == conversationId }) {
+                engineState.mutate { $0.rankBeforeSend.noteSend(facet.id, replacing: aliases, over: row) }
+            }
             var updated = ConversationListLastMessage.applying(
                 facet.sealedForEndToEnd(in: conversations, conversationId: conversationId), conversationId: conversationId, aliases: aliases, to: conversations
             ) ?? conversations

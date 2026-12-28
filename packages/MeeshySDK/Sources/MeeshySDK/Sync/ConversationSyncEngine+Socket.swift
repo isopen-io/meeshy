@@ -484,8 +484,10 @@ extension ConversationSyncEngine {
     /// cache ou, s'il n'y en a pas (conversation jamais ouverte), plus rien.
     ///
     /// Aucune lecture de `GET /conversations/:id` ici (#26658) : la fiche ne sert que la DATE du dernier message, jamais
-    /// le message. Le précédent arrive par le `conversation:updated` recalculé que la passerelle émet derrière
-    /// `message:deleted` et `message:expired`, et qui remplace ce que ce geste a posé.
+    /// le message. Derrière une suppression, ou un message échu pour TOUS, la passerelle émet un `conversation:updated`
+    /// recalculé qui apporte le précédent et remplace ce que ce geste a posé. Rien ne suit l'échéance d'un SEUL lecteur
+    /// (décompte personnel, « vu puis quitté ») ni un envoi retiré : la ligne attend alors la prochaine lecture de la
+    /// liste, et un envoi retiré lui rend la place qu'elle avait avant lui.
     /* partagé entre les fichiers du moteur (#4172) */ func recomputeLastMessagePreviewAfterDeletion(
         conversationId: String, deletedMessageId: String
     ) async {
@@ -498,9 +500,13 @@ extension ConversationSyncEngine {
         } else {
             previous = nil
         }
+        let rankBeforeSend = engineState.mutate {
+            $0.rankBeforeSend.take(beforeSending: deletedMessageId, in: conversationId)
+        }
         await cache.conversations.update(for: "list") { conversations in
             ConversationListLastMessage.revertingDeletion(
-                of: deletedMessageId, conversationId: conversationId, previous: previous, in: conversations
+                of: deletedMessageId, conversationId: conversationId, previous: previous,
+                rankBeforeSend: rankBeforeSend, in: conversations
             ) ?? conversations
         }
         _conversationsDidChange.send()

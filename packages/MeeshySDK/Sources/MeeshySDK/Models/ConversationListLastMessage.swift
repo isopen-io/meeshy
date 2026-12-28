@@ -40,6 +40,8 @@ public enum ConversationListLastMessage {
     ///   cache. La ligne se vide alors, sans changer de rang : un aperçu vide
     ///   vaut mieux que le texte d'un message supprimé, et le
     ///   `conversation:updated` recalculé par la passerelle apporte le précédent.
+    /// - Parameter rankBeforeSend: la place de la ligne avant l'envoi retiré,
+    ///   `nil` pour un message que le serveur a eu. Une ligne vidée la reprend.
     ///
     /// Rend `nil` quand la ligne ne décrit plus le message disparu — ce
     /// `conversation:updated`, ou un message plus récent, est passé entre-temps
@@ -48,6 +50,7 @@ public enum ConversationListLastMessage {
         of deletedMessageId: String,
         conversationId: String,
         previous: LastMessageFacet?,
+        rankBeforeSend: Date? = nil,
         in conversations: [MeeshyConversation]
     ) -> [MeeshyConversation]? {
         guard let index = conversations.firstIndex(where: { $0.id == conversationId }),
@@ -56,7 +59,9 @@ public enum ConversationListLastMessage {
         var updated = conversations
         guard let previous, previous.id != nil, previous.id != deletedMessageId else {
             updated[index].clearLastMessage()
-            return updated
+            guard let rankBeforeSend else { return updated }
+            updated[index].lastMessageAt = rankBeforeSend
+            return sortedNewestFirst(updated)
         }
         updated[index].applyLastMessage(previous)
         return sortedNewestFirst(updated)

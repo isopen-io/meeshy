@@ -10,4 +10,6 @@
 
 **Et une demande de traduction freinée (429) n'est pas un échec** : elle reste « à envoyer » et repart seule après une minute, la fenêtre que compte la passerelle. Au-delà d'une demi-heure sans réponse, elle se dit échouée comme les autres.
 
-**Et la fiche ne dit pas quel message précède** : `GET /conversations/:id` sert la date du dernier message, jamais le message. Quand le dernier message disparaît (supprimé, échu, envoi retiré), la ligne montre donc le survivant du cache ou se vide, sans requête ; le précédent arrive par le `conversation:updated` recalculé de la passerelle. Même règle que `revertingDeletion` sur Android.
+**Et la fiche ne dit pas quel message précède** : `GET /conversations/:id` sert la date du dernier message, jamais le message. Quand le dernier message disparaît (supprimé, échu, envoi retiré), la ligne montre donc le survivant du cache ou se vide, sans requête. Même règle que `revertingDeletion` sur Android. Derrière une suppression, ou un message échu pour tous, le précédent arrive par le `conversation:updated` recalculé de la passerelle ; rien ne suit l'échéance d'un seul lecteur ni un envoi retiré, et la ligne attend la prochaine lecture de la liste.
+
+**Un envoi retiré rend à la ligne la place qu'elle avait** (`RowRankBeforeSend`) : la fiche, relue avant ce lot, corrigeait l'heure de l'appareil que l'envoi avait posée. Gardée, cette heure tenait la ligne vide en tête de liste et, sur un appareil en avance, faisait refuser les vrais messages suivants.
