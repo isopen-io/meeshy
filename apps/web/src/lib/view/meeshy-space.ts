@@ -73,21 +73,31 @@ export function sceneMonthsOf(sections: readonly SceneSection[], language: strin
 /** Le champ n'existe que s'il peut trouver quelque chose : une publication servie avec son texte. */
 export const searchIsOffered = (sections: readonly SceneSection[]): boolean => sections.some(({ excerpt }) => excerpt !== '');
 
+type SceneSearch = {
+  readonly typed: string;
+  /** Le dernier texte auquel la passerelle a répondu, et ce qu'elle a trouvé. */
+  readonly answered: string;
+  readonly found: readonly SceneSection[];
+  /** Ce qui est déjà là sans rien chercher. */
+  readonly already: readonly SceneSection[];
+};
+
 /**
  * CE QUE LA RECHERCHE MONTRE PENDANT QU'ELLE CHERCHE (`MeeshySpaceSearch`) : la réponse de la passerelle telle quelle ; pour
  * un texte voisin, ce qu'elle avait trouvé reste, car elle cherche dans tout le texte dont l'extrait n'est que le début ;
- * sinon l'extrait filtre sous le doigt. `isSettled` : la passerelle a répondu à CE texte, donc l'absence peut se dire.
+ * sinon l'extrait filtre sous le doigt ce qui est déjà là. `isSettled` : la passerelle a répondu à CE texte, donc l'absence peut se dire.
  */
-export function searchScenes(sections: readonly SceneSection[], { typed, answered }: { readonly typed: string; readonly answered: string }): { readonly shown: readonly SceneSection[]; readonly isSettled: boolean } {
-  if (typed.trim() === answered) return { shown: sections, isSettled: true };
+export function searchScenes({ typed, answered, found, already }: SceneSearch): { readonly shown: readonly SceneSection[]; readonly isSettled: boolean } {
+  if (typed.trim() === answered) return { shown: found, isSettled: true };
+  if (found.length > 0 && isNeighbourSearch(typed, answered)) return { shown: found, isSettled: false };
   const needle = typed.trim().toLowerCase();
-  return { shown: isNeighbourSearch(typed, answered) ? sections : sections.filter(({ excerpt }) => excerpt.toLowerCase().includes(needle)), isSettled: false };
+  return { shown: already.filter(({ excerpt }) => excerpt.toLowerCase().includes(needle)), isSettled: false };
 }
 
 /** Deux textes dont l'un prolonge l'autre : ce que l'un a trouvé vaut en attendant l'autre. */
-export function isNeighbourSearch(typed: string, answered: string): boolean {
+function isNeighbourSearch(typed: string, answered: string): boolean {
   const [needle, served] = [typed.trim().toLowerCase(), answered.toLowerCase()];
-  return served !== '' && (needle.includes(served) || served.includes(needle));
+  return needle !== '' && served !== '' && (needle.includes(served) || served.includes(needle));
 }
 
 /** L'adresse qui montre la publication entière en carte. Rien pour ce qui recopie la story d'un autre, ni pour une story que plus personne ne peut ouvrir. */

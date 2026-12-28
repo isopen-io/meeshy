@@ -34,7 +34,11 @@ const beach = { postId: PLAGE, type: 'POST', createdAt: '2026-12-09T12:00:00.000
 const POSTS = [row('b2', { ...beach, mediaIndex: 1 }), row('b1', beach), row('v1', { postId: VIEUX, type: 'POST', createdAt: '2026-11-15T12:00:00.000Z' })];
 const STORIES = [row('s1', { postId: STORY, type: 'STORY', createdAt: '2026-12-02T12:00:00.000Z' }, { mimeType: 'video/mp4', duration: 12_000 })];
 
-const ok = (data: readonly unknown[]): ApiResult<unknown> => ({ ok: true, data }) as ApiResult<unknown>;
+const ok = (data: readonly unknown[], nextCursor?: string): ApiResult<unknown> => {
+  const page = nextCursor === undefined ? { data } : { data, pagination: { nextCursor } };
+  return { ok: true, ...page } as ApiResult<unknown>;
+};
+const NONE = (typed: string): string => `Aucune publication ne contient «\u00a0${typed}\u00a0»`;
 const served = (path: string): ApiResult<unknown> => {
   const query = new URL(path, 'https://x.test').searchParams;
   if (query.has('q')) return ok(query.get('kind') === 'post' && query.get('q') === 'plage' ? POSTS.slice(0, 2) : []);
@@ -62,6 +66,9 @@ async function scenes(options: { readonly answer?: (path: string) => ApiResult<u
   return { host, asked, written, until, tiles, say: (text: string) => mounter.rerender(host, drawn(text)), type: (value: string) => mounter.type(host, '[data-own-search]', value) };
 }
 
+/** Un moment sous les 300 ms de la frappe : ce qui se voit là n'a rien attendu. */
+const AT_ONCE = 20;
+const said = (host: ParentNode): readonly [boolean, string | undefined] => [host.querySelector('[role="progressbar"]') !== null, host.querySelector('[role="alert"], p[role="status"]')?.textContent ?? undefined];
 const headings = (host: ParentNode): readonly string[] => [...host.querySelectorAll('[data-scene-section] h3')].map((title) => title.textContent ?? '');
 const wrote = (path: string): string | null => new URL(path, 'https://x.test').searchParams.get('q');
 
@@ -104,7 +111,65 @@ describe('chercher dans mes publications (#24418)', () => {
     await s.until('le vide', () => s.host.querySelector('[role="status"]')?.textContent === 'Aucune publication ne contient «\u00a0montagne\u00a0»');
     expect(s.host.querySelector('[data-own-search]')).not.toBeNull();
     s.type('');
-    await s.until('tout', () => s.tiles().length === 4);
+    expect([s.tiles(), ...said(s.host)]).toEqual([['b1', 'b2', 's1', 'v1'], false, undefined]);
+    await act(() => settle(AT_ONCE));
+    expect([s.tiles(), ...said(s.host)]).toEqual([['b1', 'b2', 's1', 'v1'], false, undefined]);
+  });
+
+  test('un champ vidé oublie son texte : en écrire un autre aussitôt ne redemande pas l’ancien', async () => {
+    const s = await scenes();
+    await s.until('le champ', () => s.host.querySelector('[data-own-search]') !== null);
+    const asks = (typed: string): number => s.asked.filter((path) => wrote(path) === typed).length;
+    s.type('montagne');
+    await s.until('le vide', () => said(s.host)[1] === NONE('montagne'));
+    s.type('');
+    await act(() => settle(AT_ONCE));
+    s.type('plage');
+    await s.until('la demande', () => asks('plage') === 3);
+    expect(asks('montagne')).toBe(3);
+  });
+
+  test('vider le champ après une recherche en panne rend tout aussitôt, l’erreur part avec elle', async () => {
+    const s = await scenes({ answer: (path) => (wrote(path) === null ? served(path) : ({ ok: false, status: 500 } as ApiResult<unknown>)) });
+    await s.until('le champ', () => s.host.querySelector('[data-own-search]') !== null);
+    s.type('plage');
+    await s.until('la panne', () => s.host.querySelector('[role="alert"]') !== null);
+    expect(s.tiles()).toEqual([]);
+    s.type('');
+    expect([s.tiles(), ...said(s.host)]).toEqual([['b1', 'b2', 's1', 'v1'], false, undefined]);
+  });
+
+  test('un autre texte juste après une recherche sans résultat filtre aussitôt ce qui est déjà là', async () => {
+    const s = await scenes();
+    await s.until('le champ', () => s.host.querySelector('[data-own-search]') !== null);
+    s.type('montagne');
+    await s.until('le vide', () => said(s.host)[1] === NONE('montagne'));
+    s.type('plage');
+    await act(() => settle(AT_ONCE));
+    expect([s.tiles(), ...said(s.host)]).toEqual([['b1', 'b2'], false, undefined]);
+  });
+
+  test('un texte raccourci après une recherche sans résultat aussi : rien trouvé ne vaut pas pour lui', async () => {
+    const s = await scenes();
+    await s.until('le champ', () => s.host.querySelector('[data-own-search]') !== null);
+    s.type('plagex');
+    await s.until('le vide', () => said(s.host)[1] === NONE('plagex'));
+    s.type('plage');
+    await act(() => settle(AT_ONCE));
+    expect([s.tiles(), ...said(s.host)]).toEqual([['b1', 'b2'], false, undefined]);
+  });
+
+  test('la suite ne se demande pas tant que la recherche n’a pas répondu : ce serait celle d’un autre texte', async () => {
+    const answers: ((answer: ApiResult<unknown>) => void)[] = [];
+    const s = await scenes({ answer: (path) => (wrote(path) === null ? (path.includes('kind=post') ? ok(POSTS, 'c2') : served(path)) : new Promise((resolve) => answers.push(resolve))) });
+    const hasEnd = (): boolean => s.host.querySelector('[data-scene-end]') !== null;
+    await s.until('la suite de la liste', hasEnd);
+    s.type('plage');
+    expect([s.tiles(), hasEnd()]).toEqual([['b1', 'b2'], false]);
+    await s.until('la demande', () => answers.length === 3);
+    expect([s.tiles(), hasEnd()]).toEqual([['b1', 'b2'], false]);
+    await act(async () => answers.forEach((answer) => answer(ok(POSTS.slice(0, 2), 'c3'))));
+    await s.until('la suite de la recherche', hasEnd);
   });
 
   test('hors ligne, ce qui est déjà là se filtre encore ; sans rien, la coupure se dit', async () => {

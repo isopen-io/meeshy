@@ -7,6 +7,7 @@ import type { KernelKey } from '@/lib/i18n-kernel';
 import type { KernelKeepRequest } from '@/lib/kernel/kernel-offer';
 import type { fetchPiece, SavableMedia } from '@/lib/media/save-piece';
 import type { PendingMark } from '@/lib/send/attachments';
+import { useDebouncedValue } from '@/lib/view/use-media-hub-index';
 
 import { INK_2, LoadProblem, useKernelText } from './kernel/kernel-parts';
 import { NextPage } from './kernel/kernel-paging';
@@ -67,8 +68,14 @@ export function useJoining({ deps, attached, onJoin, onLeave }: OwnPageProps) {
   return { coming, hasFailed, join };
 }
 
-/** Une recherche part quand la frappe se repose. */
-export const TYPING_REST_MS = 300;
+const TYPING_REST_MS = 300;
+
+/** Une recherche part quand la frappe se repose ; un champ vidé rend sa liste aussitôt, comme sur l'iPhone. */
+export function useSearchTerm(typed: string): string {
+  const term = typed.trim();
+  const rested = useDebouncedValue(term, term === '' ? 0 : TYPING_REST_MS);
+  return term === '' ? '' : rested;
+}
 
 export function SearchField({ label, value, onChange }: { readonly label: string; readonly value: string; readonly onChange: (value: string) => void }) {
   return (

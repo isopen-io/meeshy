@@ -51,8 +51,8 @@ describe('les mois de la poignée (#24418)', () => {
 describe('chercher dans mes publications (#24418)', () => {
   const beach = section('plage', { excerpt: 'À la Plage' });
   const deep = section('profond');
-  const found = (typed: string, answered: string, sections = [beach, deep]) => {
-    const { shown, isSettled } = searchScenes(sections, { typed, answered });
+  const found = (typed: string, answered: string, sections = [beach, deep], already = [beach, deep]) => {
+    const { shown, isSettled } = searchScenes({ found: sections, already, typed, answered });
     return [shown.map(({ key }) => key), isSettled];
   };
 
@@ -73,7 +73,15 @@ describe('chercher dans mes publications (#24418)', () => {
   });
 
   test('un champ vidé rend tout, sans filtrer sur le vide', () => {
-    expect(found('', 'plage')).toEqual([['plage', 'profond'], false]);
+    expect([found('', 'plage'), found('', 'plage', [beach])]).toEqual([[['plage', 'profond'], false], [['plage', 'profond'], false]]);
+  });
+
+  test('la réponse à un autre texte ne cache rien de ce qui est déjà là', () => {
+    expect([found('plage', 'montagne', []), found('plage', 'mer', [deep]), found('', 'montagne', [])]).toEqual([[['plage'], false], [['plage'], false], [['plage', 'profond'], false]]);
+  });
+
+  test('une réponse vide à un texte voisin ne vaut pas pour celui-ci', () => {
+    expect([found('plage', 'plagex', []), found('plage', 'plage', [])]).toEqual([[['plage'], false], [[], true]]);
   });
 });
 

@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, type InfiniteData } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useState } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
@@ -6,16 +6,15 @@ import { GLYPHS } from '@/components/glyphs';
 import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { mediaLibraryAvailability } from '@/lib/api/media-library-availability';
-import { keepableOf, mediaLibraryQueryOptions, pictureOf, scenesInOrder, type SceneKind, type SceneMedia } from '@/lib/api/media-library';
+import { keepableOf, mediaLibraryQueryOptions, pictureOf, scenesInOrder, type SceneCursors, type SceneKind, type SceneMedia, type ScenesPage as ScenesAnswer } from '@/lib/api/media-library';
 import type { KernelText } from '@/lib/i18n-kernel';
 import { clockOf } from '@/lib/kernel/kernel-screen-laws';
 import { dateRailIsShown } from '@/lib/view/date-rail';
-import { holdsCard, isNeighbourSearch, sceneCardOf, sceneMonthsOf, sceneSectionsOf, searchIsOffered, searchScenes, toggleCard, type SceneSection } from '@/lib/view/meeshy-space';
+import { holdsCard, sceneCardOf, sceneMonthsOf, sceneSectionsOf, searchIsOffered, searchScenes, toggleCard, type SceneSection } from '@/lib/view/meeshy-space';
 import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
-import { useDebouncedValue } from '@/lib/view/use-media-hub-index';
 
 import { DATE_RAIL_ROOM, DateRail } from './composer-own-date-rail';
-import { EmptyListing, JoinFailure, ListingEnd, SearchField, TYPING_REST_MS, useJoining, type OwnPageProps } from './composer-own-parts';
+import { EmptyListing, JoinFailure, ListingEnd, SearchField, useJoining, useSearchTerm, type OwnPageProps } from './composer-own-parts';
 import { CARD, FOCUS, INK_2, kindName, RankBadge, useKernelText } from './kernel/kernel-parts';
 
 /** Le message en cours d'écriture : son texte, et de quoi le changer sans prendre le focus au panneau. */
@@ -119,19 +118,24 @@ function SceneRow({ section, message, attached, coming, onPress, keepOf }: RowPr
   );
 }
 
+const sectionsOf = (listing: { readonly pages: readonly ScenesAnswer[] } | undefined): readonly SceneSection[] => sceneSectionsOf(scenesInOrder(listing?.pages ?? []));
+
 /** Ce que la passerelle a lu de mes publications, et ce que la recherche en montre. */
 function useScenes({ deps, kinds, typed }: Pick<OwnPageProps, 'deps'> & { readonly kinds: readonly SceneKind[]; readonly typed: string }) {
   const { language } = useKernelText();
-  const term = useDebouncedValue(typed.trim(), TYPING_REST_MS);
+  const term = useSearchTerm(typed);
   const family = kinds.join();
-  /* En attendant la réponse : ce qu'un texte voisin a trouvé, sinon tout ce qui est déjà là. */
-  const listing = useInfiniteQuery({ ...mediaLibraryQueryOptions(deps, kinds, term), placeholderData: (previous, query) => (query?.queryKey[2] === family && isNeighbourSearch(term, query.queryKey[3] ?? '') ? previous : deps.client.getQueryData(mediaLibraryQueryOptions(deps, kinds).queryKey)) }, deps.client);
-  const pages = listing.data?.pages;
-  const loaded = useMemo(() => pages?.flatMap((page) => page.items) ?? [], [pages]);
-  const sections = useMemo(() => sceneSectionsOf(scenesInOrder(pages ?? [])), [pages]);
-  const { shown, isSettled } = useMemo(() => searchScenes(sections, { typed, answered: pages?.[0]?.term ?? '' }), [sections, typed, pages]);
+  const all = deps.client.getQueryData<InfiniteData<ScenesAnswer, SceneCursors>>(mediaLibraryQueryOptions(deps, kinds).queryKey);
+  const listing = useInfiniteQuery({ ...mediaLibraryQueryOptions(deps, kinds, term), placeholderData: (previous, query) => (query?.queryKey[2] === family ? previous : all) }, deps.client);
+  const answer = listing.data;
+  const found = useMemo(() => sectionsOf(answer), [answer]);
+  const already = useMemo(() => (all === undefined || all === answer ? found : sectionsOf(all)), [all, answer, found]);
+  /* La recherche de CE texte a échoué : c'est son erreur qui se montre. */
+  const isRefused = listing.isLoadingError && typed.trim() === term;
+  const { shown, isSettled } = useMemo(() => searchScenes({ typed, answered: answer?.pages[0]?.term ?? '', found, already: isRefused ? [] : already }), [typed, answer, found, already, isRefused]);
+  const loaded = useMemo(() => shown.flatMap(({ media }) => media), [shown]);
   const months = useMemo(() => sceneMonthsOf(shown, language), [shown, language]);
-  return { listing, loaded, shown, months, isSettled, hasSearch: typed !== '' || term !== '' || searchIsOffered(sections) };
+  return { listing, loaded, shown, months, isSettled, hasSearch: typed !== '' || searchIsOffered(already) };
 }
 
 type ScenesPageProps = OwnPageProps & { readonly kinds: readonly SceneKind[]; readonly message: OwnMessage; readonly canKeep: boolean; readonly onAbsent: () => void };

@@ -271,6 +271,9 @@ describe('mes conversations dans l’onglet Meeshy (#23089)', () => {
     mounter.type(s.host, '[data-own-search]', 'bail');
     await s.until('le résultat', () => s.host.querySelector('[data-own-attachment="bail"]') !== null);
     expect(s.asked.filter((path) => path.includes('/attachments/search'))).toEqual(['/api/v1/attachments/search?limit=30&q=bail']);
+    mounter.type(s.host, '[data-own-search]', '');
+    await act(() => settle(20));
+    expect([s.host.textContent?.includes('Cherche par nom'), s.host.querySelector('[data-own-attachment]') !== null]).toEqual([true, false]);
   });
 
   test('l’appui long garde dans le Kernel un média d’une conversation ; rien à montrer se dit', async () => {
@@ -285,11 +288,16 @@ describe('mes conversations dans l’onglet Meeshy (#23089)', () => {
 
   test('un lien de la conversation ouverte s’écrit dans le message', async () => {
     const written: string[] = [];
-    const transport = { request: async () => ({ ok: true, data: [{ id: 'msg', content: 'regarde https://meeshy.me/x', messageType: 'text', sender: { id: 'p1', type: 'user' }, createdAt: '2026-12-02T10:00:00.000Z', conversationId: 'c1' }] }) };
+    const transport = { request: async ({ path }: HttpRequest) => ({ ok: true, data: path.includes('introuvable') ? [] : [{ id: 'msg', content: 'regarde https://meeshy.me/x', messageType: 'text', sender: { id: 'p1', type: 'user' }, createdAt: '2026-12-02T10:00:00.000Z', conversationId: 'c1' }] }) };
     const s = await panel({ answer, links: { conversationId: 'c1', deps: { source: 'gateway', transport } as never, onLink: (href) => void written.push(href) } });
     await s.press('[data-space-filter="link"]');
     await s.press('[data-own-link]');
     expect(written).toEqual(['https://meeshy.me/x']);
+    mounter.type(s.host, '[data-own-search]', 'introuvable');
+    await s.until('le vide', () => s.host.querySelector('[data-own-link]') === null);
+    mounter.type(s.host, '[data-own-search]', '');
+    await act(() => settle(20));
+    expect(s.host.querySelector('[data-own-link]') !== null).toBe(true);
   });
 
   test('« Parcourir les fichiers » joint ce qu’on choisit sur l’appareil ; absent quand rien ne peut partir', async () => {
