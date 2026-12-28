@@ -72,6 +72,7 @@ class StoryRepository @Inject constructor(
         clock = SystemCacheClock,
         fence = fence,
         viewerId = { session?.currentUserId },
+        onGone = { postCache.invalidate(it) },
     )
 
     /**
@@ -89,6 +90,14 @@ class StoryRepository @Inject constructor(
     /** Explicit refresh (pull-to-refresh / retry). Throws on failure. */
     suspend fun refresh() {
         cacheSource.revalidate()
+    }
+
+    /**
+     * This device just published: reads the tray with a request that leaves AFTER the publication, since a read already
+     * under way does not carry it. Throws on failure.
+     */
+    suspend fun refreshAfterPublish() {
+        cacheSource.revalidateAnew()
     }
 
     /** The link is back: reads what the outage may have hidden, once for every screen that heard it (#26655). Throws on failure. */

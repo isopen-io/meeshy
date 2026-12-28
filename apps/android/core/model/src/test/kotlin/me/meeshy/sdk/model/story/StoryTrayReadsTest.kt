@@ -171,6 +171,46 @@ class StoryTrayReadsTest {
     }
 
     @Test
+    fun `une lecture en route que la coupure fait echouer n'emporte pas le rattrapage`() = runTest {
+        val page = CompletableDeferred<Unit>()
+        val reads = reads { if (departures.size == 1) page.await() }
+        launch { runCatching { reads.reread() } }
+        elapse(1_000)
+
+        launch { reads.catchUp() }
+        elapse(1_000)
+        page.completeExceptionally(IOException("coupé"))
+        advanceUntilIdle()
+
+        assertThat(departures).hasSize(2)
+    }
+
+    @Test
+    fun `ce qui vient d'etre publie se lit par une lecture partie apres, sans attendre la fenetre`() = runTest {
+        val page = CompletableDeferred<Unit>()
+        val reads = reads { if (departures.size == 1) page.await() }
+        launch { reads.reread() }
+        elapse(1_000)
+
+        val published = async { reads.readAnew() }
+        elapse(1_000)
+        page.complete(Unit)
+        published.await()
+
+        assertThat(departures).containsExactly(0L, 2_000L).inOrder()
+    }
+
+    @Test
+    fun `une lecture qui echoue pour ma story publiee me le dit`() = runTest {
+        val reads = reads { throw IOException("coupé") }
+
+        val published = runCatching { reads.readAnew() }
+
+        assertThat(published.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(departures).hasSize(1)
+    }
+
+    @Test
     fun `une lecture en echec n'arme pas la fenetre`() = runTest {
         val reads = reads { if (departures.size == 1) throw IOException("coupé") }
         launch { runCatching { reads.catchUp() } }

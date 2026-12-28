@@ -37,7 +37,8 @@ internal class StorySyncException(message: String) : Exception(message)
  * Mirrors [me.meeshy.sdk.conversation.ConversationCacheSource]: each story post
  * is cached as a serialized payload, `sync_meta` records freshness so an
  * unchanged feed is not rewritten on every revalidation, and a synced-but-empty
- * feed (a real empty list) is distinguished from a cold cache (`null`).
+ * feed (a real empty list) is distinguished from a cold cache (`null`). [onGone] hears the
+ * stories a read no longer serves, so no other cache keeps showing them.
  */
 internal class StoryCacheSource(
     private val database: MeeshyDatabase,
@@ -47,6 +48,7 @@ internal class StoryCacheSource(
     private val clock: CacheClock,
     private val fence: AccountFence? = null,
     private val viewerId: () -> String? = { null },
+    private val onGone: (Set<String>) -> Unit = {},
 ) : SwrCacheSource<List<ApiPost>> {
 
     /**
@@ -56,6 +58,21 @@ internal class StoryCacheSource(
      */
     private val writeSequence = AtomicLong()
     private val localWrites = ConcurrentHashMap<String, Long>()
+
+    /** Le même ordre pour les retraits locaux ([deleteLocal]) : la page d'une lecture partie avant ne les ramène pas. */
+    private val localRemovals = ConcurrentHashMap<String, Long>()
+
+    /** Ce qu'une lecture retient de son départ : son compte, son rang parmi les écritures locales, son heure. */
+    private class Departure(val ticket: AccountTicket?, val reader: String?, val rank: Long, val atMillis: Long)
+
+    private class ReadUpTo(val reader: String?, val cursor: String)
+
+    /**
+     * Jusqu'où les LECTURES ont vu, seules à avancer le curseur de la différence. Une story arrivée en direct est plus
+     * récente que celles qu'une coupure a tues : une différence partie d'elle ne les rendrait jamais.
+     */
+    @Volatile
+    private var readUpTo: ReadUpTo? = null
 
     private val reads = StoryTrayReads(now = clock::nowMillis, owner = viewerId, read = ::readTray)
 
@@ -90,14 +107,15 @@ internal class StoryCacheSource(
     suspend fun readLocal(): List<ApiPost> = storyDao.observeAll().first().mapNotNull { it.decodedOrNull() }
 
     /** Relit le plateau, ou attend la relecture déjà partie (#26655). */
-    override suspend fun revalidate() = orThrow(reads.reread())
+    override suspend fun revalidate() {
+        if (!reads.reread()) throw StorySyncException("stories read failed")
+    }
 
     /** Le lien revient d'une coupure, qui a pu taire des stories : une lecture partie après elle ([StoryTrayReads.catchUp]). */
-    suspend fun catchUp() = orThrow(reads.catchUp())
+    suspend fun catchUp() = reads.catchUp()
 
-    private fun orThrow(answered: Boolean) {
-        if (!answered) throw StorySyncException("stories read failed")
-    }
+    /** Une lecture partie après cet appel, celle déjà en route ne portant pas ce qui vient d'être publié. */
+    suspend fun revalidateAnew() = reads.readAnew()
 
     /**
      * La date rangée dans `sync_meta` est le départ de la dernière lecture ENTIÈRE, qu'une différence ne touche pas : en
@@ -119,13 +137,12 @@ internal class StoryCacheSource(
      * before that story existed, so it proves nothing about it.
      */
     private suspend fun readTray() {
-        val ticket = ticket()
-        val startedAt = writeSequence.get()
-        val departedAt = clock.nowMillis()
-        val held = purgeDead(ticket)
-        val cursor = StoryDeltaCursor.forReread(held, viewerId(), syncMetaDao.lastSyncedAt(RESOURCE_KEY), departedAt)
-        if (cursor != null && revalidateDelta(cursor, ticket)) return
-        revalidateFull(ticket, startedAt, departedAt)
+        val from = Departure(ticket(), viewerId(), writeSequence.get(), clock.nowMillis())
+        val held = purgeDead(from.ticket)
+        val cursor = StoryDeltaCursor.forReread(held, from.reader, syncMetaDao.lastSyncedAt(RESOURCE_KEY), from.atMillis)
+            ?.let { ofHeld -> readUpTo?.takeIf { it.reader == from.reader }?.cursor ?: ofHeld }
+        if (cursor != null && revalidateDelta(cursor, from)) return
+        revalidateFull(from)
     }
 
     /**
@@ -135,7 +152,7 @@ internal class StoryCacheSource(
      * TRONQUÉS (aucun curseur de reprise : la seule façon de faire sortir les fantômes restants est le
      * remplacement du plateau) et pour une fenêtre non épuisée au plafond de pages.
      */
-    private suspend fun revalidateDelta(cursor: String, ticket: AccountTicket?): Boolean {
+    private suspend fun revalidateDelta(cursor: String, from: Departure): Boolean {
         val collected = mutableListOf<ApiPost>()
         val deleted = mutableSetOf<String>()
         var truncated = false
@@ -161,18 +178,21 @@ internal class StoryCacheSource(
         if (!exhausted || truncated) return false
 
         val now = clock.nowMillis()
-        val rows = withSeenHere(collected).map { it.toEntity(now) }
-        fence.commitOrWrite(ticket) {
+        val rows = withSeenHere(collected, readLocal()).map { it.toEntity(now) }
+        fence.commitOrWrite(from.ticket) {
             database.withTransaction {
-                if (rows.isNotEmpty()) storyDao.upsertAll(rows)
+                val served = rows.withoutRemovedSince(from)
+                if (served.isNotEmpty()) storyDao.upsertAll(served)
                 if (deleted.isNotEmpty()) storyDao.deleteByIds(deleted.toList())
             }
+            readUpTo = ReadUpTo(from.reader, StoryDeltaCursor.of(collected) ?: cursor)
+            onGone(deleted)
         }
-        purgeDead(ticket, deleted)
+        purgeDead(from.ticket, deleted)
         return true
     }
 
-    private suspend fun revalidateFull(ticket: AccountTicket?, startedAt: Long, departedAt: Long) {
+    private suspend fun revalidateFull(from: Departure) {
         val collected = mutableListOf<ApiPost>()
         var cursor: String? = null
         var isComplete = false
@@ -192,7 +212,7 @@ internal class StoryCacheSource(
             }
         }
 
-        persist(collected, prune = isComplete, ticket, writtenAfter = startedAt, departedAt)
+        persist(collected, prune = isComplete, from)
     }
 
     /**
@@ -225,7 +245,11 @@ internal class StoryCacheSource(
      * over-broadcast deletion for a story the viewer never cached causes no repaint.
      */
     suspend fun deleteLocal(storyId: String, ticket: AccountTicket?) {
-        fence.commitOrWrite(ticket) { storyDao.deleteById(storyId) }
+        fence.commitOrWrite(ticket) {
+            localRemovals[storyId] = writeSequence.incrementAndGet()
+            localWrites.remove(storyId)
+            storyDao.deleteById(storyId)
+        }
     }
 
     /** Le compte auquel appartient un événement ou une requête qui part MAINTENANT (#13560) ; `null` sans garde. */
@@ -246,6 +270,7 @@ internal class StoryCacheSource(
      */
     suspend fun upsertLocal(story: ApiPost, ticket: AccountTicket?) {
         localWrites[story.id] = writeSequence.incrementAndGet()
+        localRemovals.remove(story.id)
         fence.commitOrWrite(ticket) { storyDao.upsertAll(listOf(story.toEntity(clock.nowMillis()))) }
     }
 
@@ -262,26 +287,29 @@ internal class StoryCacheSource(
      * soit arrivée au serveur ne regriserait pas l'anneau à l'envers (vue monotone, comme
      * [me.meeshy.sdk.model.StoryUpdateMerge]).
      */
-    private suspend fun withSeenHere(stories: List<ApiPost>): List<ApiPost> {
-        val seenHere = readLocal().filter { it.isViewedByMe == true }.mapTo(HashSet()) { it.id }
+    private fun withSeenHere(stories: List<ApiPost>, held: List<ApiPost>): List<ApiPost> {
+        val seenHere = held.filter { it.isViewedByMe == true }.mapTo(HashSet()) { it.id }
         return stories.map { if (it.id in seenHere && it.isViewedByMe != true) it.copy(isViewedByMe = true) else it }
     }
 
-    private suspend fun persist(
-        stories: List<ApiPost>,
-        prune: Boolean,
-        ticket: AccountTicket?,
-        writtenAfter: Long,
-        departedAt: Long,
-    ) {
+    private fun List<StoryEntity>.withoutRemovedSince(from: Departure): List<StoryEntity> =
+        filterNot { (localRemovals[it.id] ?: 0L) > from.rank }
+
+    private suspend fun persist(stories: List<ApiPost>, prune: Boolean, from: Departure) {
         val now = clock.nowMillis()
-        val rows = withSeenHere(stories).map { it.toEntity(now) }
-        fence.commitOrWrite(ticket) {
-            database.withTransaction {
-                storyDao.upsertAll(rows)
-                if (prune) storyDao.deleteNotIn(rows.map { it.id } + localWrites.filterValues { it > writtenAfter }.keys)
-                syncMetaDao.upsert(SyncMetaEntity(RESOURCE_KEY, departedAt))
+        val held = readLocal()
+        val rows = withSeenHere(stories, held).map { it.toEntity(now) }
+        fence.commitOrWrite(from.ticket) {
+            val kept = database.withTransaction {
+                val served = rows.withoutRemovedSince(from)
+                val kept = served.mapTo(HashSet()) { it.id } + localWrites.filterValues { it > from.rank }.keys
+                storyDao.upsertAll(served)
+                if (prune) storyDao.deleteNotIn(kept.toList())
+                syncMetaDao.upsert(SyncMetaEntity(RESOURCE_KEY, from.atMillis))
+                kept
             }
+            readUpTo = StoryDeltaCursor.of(stories)?.let { ReadUpTo(from.reader, it) }
+            if (prune) onGone(held.mapTo(HashSet()) { it.id } - kept)
         }
     }
 

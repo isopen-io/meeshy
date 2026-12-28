@@ -12,7 +12,8 @@ import me.meeshy.sdk.model.net.SharedRead
  * qui clignote, ne font donc qu'une lecture par fenêtre de [CATCH_UP_WINDOW_MILLIS] ; la coupure tombée dans la fenêtre
  * se rattrape à son terme, jamais perdue.
  *
- * [read] lève quand la lecture échoue : un échec ne rattrape rien. [owner] est le compte au nom duquel on lit.
+ * [read] lève quand la lecture échoue : un échec ne rattrape rien, et celui qui la portait le reçoit. [owner] est le
+ * compte au nom duquel on lit.
  */
 public class StoryTrayReads(
     private val now: () -> Long,
@@ -35,18 +36,29 @@ public class StoryTrayReads(
         last = departing
     } != null
 
-    /** Le lien revient : `true` dès qu'une lecture partie après ce signal a abouti, la mienne ou celle d'un autre. */
-    public suspend fun catchUp(): Boolean {
+    /**
+     * Le serveur vient d'apprendre quelque chose qu'une lecture déjà partie ne porte pas (ma story publiée) : revient
+     * quand une lecture partie après cet appel a abouti, sans attendre de fenêtre.
+     */
+    public suspend fun readAnew() {
+        val reader = owner()
+        val departedBefore = departures.get()
+        while (!isCaughtUp(reader, departedBefore)) reread()
+    }
+
+    /**
+     * Le lien revient : aboutit avec une lecture partie après ce signal, la mienne ou celle d'un autre. Une lecture que
+     * la coupure a surprise en route peut échouer sans l'emporter : celle qui rattrape part à sa suite.
+     */
+    public suspend fun catchUp() {
         val reader = owner()
         val departedBefore = departures.get()
         delay(SETTLE_MILLIS)
-        return turn.withLock {
+        turn.withLock {
             while (!isCaughtUp(reader, departedBefore)) {
                 delay(untilNextCatchUp(reader))
-                if (isCaughtUp(reader, departedBefore)) break
-                if (!reread()) return@withLock false
+                if (!isCaughtUp(reader, departedBefore)) reread()
             }
-            true
         }
     }
 

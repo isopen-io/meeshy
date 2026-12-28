@@ -290,7 +290,9 @@ class StoriesViewModelTest {
             advanceUntilIdle()
 
             assertThat(vm.state.value.tray.isEmpty).isTrue()
-            coVerify(exactly = 1) { repo.refresh() }
+            // A read already under way does not carry the story: the hand-off asks for one that leaves after it.
+            coVerify(exactly = 1) { repo.refreshAfterPublish() }
+            coVerify(exactly = 0) { repo.refresh() }
         }
 
     @Test
@@ -305,6 +307,7 @@ class StoriesViewModelTest {
 
         assertThat(vm.state.value.tray.self?.storyCount).isEqualTo(1)
         coVerify(exactly = 0) { repo.refresh() }
+        coVerify(exactly = 0) { repo.refreshAfterPublish() }
     }
 
     @Test
@@ -326,6 +329,7 @@ class StoriesViewModelTest {
             assertThat(vm.state.value.tray.isEmpty).isTrue()
             // A failed publish is NOT a delivery: it must not provoke a hand-off refresh.
             coVerify(exactly = 0) { repo.refresh() }
+            coVerify(exactly = 0) { repo.refreshAfterPublish() }
         }
 
     @Test

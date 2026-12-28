@@ -15,12 +15,15 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.database.MeeshyDatabase
+import me.meeshy.core.database.entity.SyncMetaEntity
 import me.meeshy.sdk.cache.CacheClock
+import me.meeshy.sdk.cache.CachePolicy
 import me.meeshy.sdk.model.ApiAuthor
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.ApiResponseMeta
 import me.meeshy.sdk.model.Pagination
+import me.meeshy.sdk.model.StoryDeltaCursor
 import me.meeshy.sdk.net.InMemoryTokenStore
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.MeeshyConfig
@@ -340,6 +343,56 @@ class StoryCacheSourceTest {
 
         assertThat(tray.ids()).containsExactly("gardee")
         assertThat(asked()).containsExactly("tout", TOUCHED).inOrder()
+    }
+
+    @Test
+    fun `une story arrivee en direct ne fait pas sauter celles que la coupure a tues`() = runTest {
+        val tray = tray()
+        serve(servedStory("gardee"))
+        tray.revalidate()
+
+        tray.upsertLocal(story("en direct", updatedAt = "2026-11-03T09:00:00.000Z"), ticket = null)
+        serve(servedStory("tue par la coupure"))
+        tray.catchUp()
+
+        assertThat(asked()).containsExactly("tout", TOUCHED).inOrder()
+        assertThat(tray.ids()).containsExactly("gardee", "en direct", "tue par la coupure")
+    }
+
+    @Test
+    fun `une story supprimee pendant une lecture ne revient pas avec elle`() = runTest {
+        val repo = repository()
+        coEvery { api.list(null, any(), any()) } coAnswers {
+            repo.removeCachedStory("supprimee")
+            ApiResponse(success = true, data = listOf(story("gardee"), story("supprimee")))
+        }
+
+        repo.refresh()
+        assertThat(held()).containsExactly("gardee")
+
+        repo.refresh()
+        assertThat(held()).containsExactly("gardee")
+        coVerify(exactly = 1) { api.list(null, any(), TOUCHED) }
+    }
+
+    @Test
+    fun `une story retiree par la lecture entiere ne s'ouvre plus de memoire`() = runTest {
+        val repo = repository()
+        coEvery { api.list(null, any(), null) } returns ApiResponse(success = true, data = listOf(story("gardee"), story("retiree")))
+        repo.refresh()
+        listOf("gardee", "retiree").forEach { repo.cache(story(it)) }
+
+        db.syncMetaDao().upsert(SyncMetaEntity(StoryCacheSource.RESOURCE_KEY, System.currentTimeMillis() - 5 * MINUTE))
+        coEvery { api.list(null, any(), null) } returns ApiResponse(success = true, data = listOf(story("gardee")))
+        repo.refresh()
+
+        assertThat(repo.cachedPost("retiree")).isNull()
+        assertThat(repo.cachedPost("gardee")).isNotNull()
+    }
+
+    @Test
+    fun `un plateau perime se relit toujours en entier, seule lecture qui le rende frais`() {
+        assertThat(CachePolicy.Stories.freshForMillis).isAtLeast(StoryDeltaCursor.WHOLE_READ_INTERVAL_MILLIS)
     }
 
     /** Une passerelle qui ne connaît pas la différence : elle sert tout, sans rien dire de ce qui a disparu. */
