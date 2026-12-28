@@ -52,6 +52,12 @@ export function createEngineQuality(ctx: EngineQualityDeps): EngineQuality {
     deps.reports.final(ctx.session().telemetry, { callId, now: deps.now(), isVideo: call.media === 'video', endReason: 'in_progress', platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
   };
 
+  /** La phase de l'appel tant qu'il est connecté (#26718, iOS `callState == .connected`). */
+  const connection = () => {
+    const phase = read()?.phase;
+    return phase?.kind === 'connected' ? phase : null;
+  };
+
   /** Un relevé : le niveau et la survie à l'écran, l'échantillon au rapport de fin, le rapport à la passerelle (5 s au plus). */
   const sample = async (): Promise<void> => {
     const loop = ctx.session().loop;
@@ -59,7 +65,7 @@ export function createEngineQuality(ctx: EngineQualityDeps): EngineQuality {
     if (loop === null || callId === null) return;
     const tick = await loop.tick();
     if (ctx.session().loop !== loop || read()?.callId !== callId) return;
-    if (tick === null) return snapshot(callId);
+    if (tick === null || connection() === null) return snapshot(callId);
     const session = ctx.session();
     const { total, stage, codec, media = {}, profile, audioBitrate } = tick;
     session.telemetry = withMedia(withCodec(withSample(session.telemetry, total), codec), media, total.jitter);
@@ -79,6 +85,7 @@ export function createEngineQuality(ctx: EngineQualityDeps): EngineQuality {
       wantsVideo: () => (ctx.stream()?.getVideoTracks().length ?? 0) > 0,
       sharingScreen: () => read()?.screenSharing === true,
       now: deps.now,
+      connection,
       peerSilent: (userId) => {
         const member = read()?.members[userId];
         return member !== undefined && member.micMuted && !member.cameraOn && !member.screenSharing;
