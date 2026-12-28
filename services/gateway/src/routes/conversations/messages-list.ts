@@ -770,7 +770,7 @@ export function registerMessagesListRoute(
       // socket authentifiée vivante (page de lien avant l'authentification
       // socket, coque en reprise). Son expéditeur restait à une seule coche.
       if (messages.length > 0 && currentParticipantId) {
-        void receiveOnReading(receipts, { conversationId, participantId: currentParticipantId, userId, isAnonymous: isAnonymousUser })
+        void receiveOnReading(receipts, { conversationId, participantId: currentParticipantId, userId: userId ?? currentParticipantId, isAnonymous: isAnonymousUser })
           .catch((error: unknown) => logger.warn('Error marking messages as received:', error));
       }
       timings.markAsReceived = performance.now() - t0; // ~0 : dispatch non-bloquant désormais
