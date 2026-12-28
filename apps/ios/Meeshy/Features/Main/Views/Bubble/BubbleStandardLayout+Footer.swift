@@ -45,7 +45,7 @@ extension BubbleStandardLayout {
             isMe: content.isMe,
             isOnline: networkIsOnline,
             sender: sender,
-            translation: translation.action, listensToTranslation: translation.listens,
+            translation: translation.action, listensToTranslation: translation.listens, originalLanguage: content.translation?.originalLangCode,
             sendStartedAt: message.createdAt, retryBandShown: retryBandShown,
             edit: BubbleEditMark.resolve(editedAt: content.editedAt, isSaving: content.isEditSaving, byModerator: content.editedByModerator), integrity: content.deviceLayerIntegrity, isExternal: content.isExternal
         )

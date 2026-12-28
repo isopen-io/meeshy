@@ -5,7 +5,7 @@ import type { TranslationAction } from '@meeshy/shared/utils/translation-display
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 
-import { translationMarkOf, translationMarkTap } from './translation-mark-words';
+import { translationMarkFlag, translationMarkOf, translationMarkTap } from './translation-mark-words';
 
 type Shown = Exclude<TranslationAction, { readonly action: 'none' }>;
 type Translate = Extract<TranslationAction, { readonly action: 'translate' }>;
@@ -99,6 +99,21 @@ describe('sous un vocal, la version s’écoute (#26429, loi 7)', () => {
       expect(translationMarkOf(language, into('ready'), undefined, true).words.showTranslation).not.toBe(translationMarkOf(language, into('ready')).words.showTranslation);
       expect(translationMarkOf(language, ORIGINAL, 'fr', true).words.showOriginal).not.toBe(translationMarkOf(language, ORIGINAL, 'fr').words.showOriginal);
     }
+  });
+});
+
+describe('dans une conversation, le drapeau de la langue que le toucher donne (#26779)', () => {
+  test('la langue proposée, dans tous les états', () => {
+    for (const state of ['ready', 'request', 'pending', 'waiting', 'failed', 'unavailable'] as const) expect(translationMarkFlag(into(state), 'en')).toBe('🇫🇷');
+  });
+
+  test('traduit : la langue d’origine du message, sans sa région', () => {
+    expect([translationMarkFlag(ORIGINAL, 'en'), translationMarkFlag(ORIGINAL, 'es-MX'), translationMarkFlag(ORIGINAL, 'ES')]).toEqual(['🇬🇧', '🇪🇸', '🇪🇸']);
+  });
+
+  test('une langue sans drapeau connu se montre par son code court ; une langue inconnue n’en invente aucun', () => {
+    expect([translationMarkFlag(ORIGINAL, 'xx'), translationMarkFlag(ORIGINAL, 'xx-Latn')]).toEqual(['XX', 'XX']);
+    expect([translationMarkFlag(ORIGINAL, ''), translationMarkFlag(ORIGINAL, '  ')]).toEqual([undefined, undefined]);
   });
 });
 

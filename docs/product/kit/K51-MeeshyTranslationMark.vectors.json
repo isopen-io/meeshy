@@ -13,7 +13,9 @@
     "pressedScale": 0.94,
     "pressedInk": 0.62,
     "fonduMs": 200,
-    "etroit": 320
+    "etroit": 320,
+    "drapeau": 16,
+    "signeDrapeau": 12
   },
   "modes": [
     {
@@ -67,6 +69,28 @@
       "encreGlyphe": "muted",
       "encreVerbe": "full",
       "toucher": true
+    }
+  ],
+  "drapeau": [
+    {
+      "etat": "ready",
+      "signe": null
+    },
+    {
+      "etat": "pending",
+      "signe": "ring"
+    },
+    {
+      "etat": "waiting",
+      "signe": "offline"
+    },
+    {
+      "etat": "failed",
+      "signe": "retry"
+    },
+    {
+      "etat": "unavailable",
+      "signe": "blocked"
     }
   ],
   "bascule": [

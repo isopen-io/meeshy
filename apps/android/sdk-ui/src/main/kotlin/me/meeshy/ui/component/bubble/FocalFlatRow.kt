@@ -62,6 +62,7 @@ import me.meeshy.sdk.model.reading.focal.FocalOwnStripe
 import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.ui.accessibility.ProvideSpokenLanguage
 import me.meeshy.ui.component.kit.TranslationActionMark
+import me.meeshy.ui.component.kit.TranslationMarkFace
 import me.meeshy.ui.component.focal.ElectedMetrics
 import me.meeshy.ui.component.focal.FocalElectedFrame
 import me.meeshy.ui.component.focal.FocalGlassBlock
@@ -587,7 +588,7 @@ private fun FlatBottomLine(
     val onShowLanguage = callbacks.onShowGroupLanguage ?: callbacks.onShowLanguage
     val mark: @Composable () -> Unit = {
         if (!groupTranslation.isGone && onShowLanguage != null) {
-            GroupTranslation(groupTranslation, content.listensToTranslation, onShowLanguage, callbacks.onTranslateGroup ?: callbacks.onTranslate)
+            GroupTranslation(groupTranslation, content, onShowLanguage, callbacks.onTranslateGroup ?: callbacks.onTranslate)
         }
     }
     val reactions: @Composable () -> Unit = {
@@ -629,7 +630,7 @@ private fun FlatBottomLine(
 @Composable
 private fun GroupTranslation(
     presence: HeldPresence<TranslationAction>,
-    listens: Boolean,
+    content: BubbleContent,
     onShowLanguage: (String?) -> Unit,
     onExplore: (() -> Unit)?,
 ) {
@@ -654,7 +655,8 @@ private fun GroupTranslation(
             onToggle = onShowLanguage,
             tint = MeeshyTheme.tokens.textSecondary,
             onExplore = onExplore,
-            listens = listens,
+            listens = content.listensToTranslation,
+            face = TranslationMarkFace.Flag(content.originalLanguage),
         )
     }
 }

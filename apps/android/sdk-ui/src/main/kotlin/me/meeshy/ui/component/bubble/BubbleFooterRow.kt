@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.ui.component.kit.TranslationActionMark
+import me.meeshy.ui.component.kit.TranslationMarkFace
 import me.meeshy.ui.component.kit.translationTakesOwnLine
 import me.meeshy.ui.theme.MeeshyMessageStateColors
 import me.meeshy.ui.component.protection.FlameEyeGlyph
@@ -231,6 +232,7 @@ private fun BubbleFooterMark(content: BubbleContent, onColor: Color, metaColor: 
         statusInk = onColor.takeIf { content.isOutgoing },
         onExplore = onTranslate,
         listens = content.listensToTranslation,
+        face = TranslationMarkFace.Flag(content.originalLanguage),
     )
 }
 

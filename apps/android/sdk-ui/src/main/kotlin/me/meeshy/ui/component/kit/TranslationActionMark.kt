@@ -1,9 +1,12 @@
 package me.meeshy.ui.component.kit
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import me.meeshy.sdk.lang.LanguageCodeNormalizer
+import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.sdk.translation.TranslationRequest
 
@@ -74,8 +77,35 @@ internal data class TranslationMarkReading(
     }
 }
 
+/** Ce que la marque montre ; ce qu'elle dit ne change pas, la phrase entière dans les deux cas. Jumeau iOS : `TranslationActionMark.Face`. */
+@Immutable
+public sealed interface TranslationMarkFace {
+    public data object Verb : TranslationMarkFace
+
+    /**
+     * Dans une conversation (#26779), le drapeau de la langue que le toucher donne. [originalLanguage] : la langue du message,
+     * celle que le retour à l'original donne.
+     */
+    @Immutable
+    public data class Flag(val originalLanguage: String?) : TranslationMarkFace
+}
+
+/** Le drapeau à montrer, ou le code court d'une langue qui n'en a pas ; `null` : la langue est inconnue, la marque montre son verbe. */
+internal fun TranslationMarkFace.flagFor(action: TranslationAction): String? {
+    val given = when (this) {
+        TranslationMarkFace.Verb -> null
+        is TranslationMarkFace.Flag -> when (action) {
+            TranslationAction.None -> null
+            TranslationAction.ShowOriginal -> originalLanguage
+            is TranslationAction.Translate -> action.language
+        }
+    }
+    return given?.trim()?.takeIf(String::isNotEmpty)?.let { ComposerLanguage.flag(LanguageCodeNormalizer.normalizeForDedup(it)) }
+}
+
 /**
- * **L'action de traduction d'un contenu** (#26314) : la marque du kit (K51), dite par son verbe. Un toucher montre la
+ * **L'action de traduction d'un contenu** (#26314) : la marque du kit (K51), dite par son verbe ou, dans une conversation,
+ * montrée par le drapeau de la langue que le toucher donne ([face], #26779). Un toucher montre la
  * langue proposée ([onToggle] reçoit son code), rend l'original (`null`), relance un échec ou ouvre la feuille d'une langue
  * indisponible ; l'appui long ouvre la feuille dans tous les états. [statusInk] : l'encre des états sur une couleur ou un
  * média ; `null` : celle du texte, et celle d'un échec. Jumeau iOS : `TranslationActionMark`.
@@ -90,6 +120,7 @@ public fun TranslationActionMark(
     onExplore: (() -> Unit)? = null,
     /** Ce que le geste donne s'écoute : « Écouter en français » (#26429). */
     listens: Boolean = false,
+    face: TranslationMarkFace = TranslationMarkFace.Verb,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val words = rememberTranslationMarkWords()
@@ -110,5 +141,6 @@ public fun TranslationActionMark(
         },
         verb = reading.verb,
         onExplore = onExplore,
+        flag = face.flagFor(action),
     )
 }

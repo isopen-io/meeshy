@@ -84,7 +84,8 @@ internal fun rememberTranslationMarkWords(): MeeshyTranslationMarkWords {
  * état. En cours et en attente du réseau un toucher ne fait rien ; l'appui long ouvre toujours la feuille.
  * [statusInk] : l'encre des états sur une couleur ou un média, où ni l'encre du texte ni celle d'un échec ne se lisent.
  * En [MeeshyTranslationMarkDensity.Action] elle se réduit au glyphe et à son verbe. [verb] : le verbe dit par l'hôte
- * (« Voir en français »). [onExplore] : l'appui long ouvre la feuille des langues.
+ * (« Voir en français »). [flag] : le drapeau, déjà résolu, de la langue que le toucher donne ; il se montre à la place du
+ * verbe, qui reste dit (#26779). [onExplore] : l'appui long ouvre la feuille des langues.
  * Jumeau iOS : `MeeshyTranslationMark`.
  */
 @Composable
@@ -102,6 +103,7 @@ public fun MeeshyTranslationMark(
     onToggle: (() -> Unit)? = null,
     verb: String? = null,
     onExplore: (() -> Unit)? = null,
+    flag: String? = null,
 ) {
     val reduce = LocalReduceMotion.current
     val resolvedMode = MeeshyTranslationMarkRecipe.resolveMode(mode, isShowingOriginal)
@@ -132,14 +134,14 @@ public fun MeeshyTranslationMark(
     }
     if (density == MeeshyTranslationMarkDensity.Action) {
         val values = MeeshyTranslationMarkRecipe.resolve(density, resolvedMode, onToggle != null, pressed, status, 0f, reduce)
-        MarkAction(verb ?: words.toggle(resolvedMode), values, inkOf, modifier.then(gesture(values)))
+        MarkAction(verb ?: words.toggle(resolvedMode), flag, values, inkOf, modifier.then(gesture(values)))
         return
     }
     BoxWithConstraints(modifier = modifier) {
         val values = MeeshyTranslationMarkRecipe.resolve(density, resolvedMode, onToggle != null, pressed, status, maxWidth.value, reduce)
         val mention = words.mention(resolvedMode, languageName)
         val glyph: @Composable () -> Unit = {
-            MarkSign(values, inkOf(values.glyphInk), label = mention.takeUnless { values.showsMention })
+            MarkSign(values.glyph, values.glyphSizeDp.dp, values.ringFraction, inkOf(values.glyphInk), label = mention.takeUnless { values.showsMention })
         }
         val mentionText: @Composable () -> Unit = {
             Crossfade(targetState = mention, animationSpec = tween(values.crossfadeMillis), label = "translation-mark-mention") {
@@ -201,43 +203,68 @@ internal fun translationTakesOwnLine(): Boolean = TranslationActionLineRule.take
 
 /** Le signe de l'état. L'anneau est décoratif : le verbe, à côté, dit déjà ce qui court. */
 @Composable
-private fun MarkSign(values: MeeshyTranslationMarkValues, ink: Color, label: String?) {
-    val icon = when (values.glyph) {
+private fun MarkSign(glyph: MeeshyTranslationMarkGlyph, size: Dp, ringFraction: Float?, ink: Color, label: String?) {
+    val icon = when (glyph) {
         MeeshyTranslationMarkGlyph.Translate -> MeeshyIcons.Translate
         MeeshyTranslationMarkGlyph.Offline -> MeeshyIcons.WifiOff
         MeeshyTranslationMarkGlyph.Retry -> MeeshyIcons.Refresh
+        MeeshyTranslationMarkGlyph.Blocked -> MeeshyIcons.Block
         MeeshyTranslationMarkGlyph.Ring -> null
     }
     if (icon == null) {
         MeeshyProgressRing(
-            progress = values.ringFraction, label = label, diameter = values.glyphSizeDp.dp,
+            progress = ringFraction, label = label, diameter = size,
             tint = MeeshyProgressRingTint.Solid(ink), showsPercent = false,
         )
     } else {
-        Icon(icon, contentDescription = label, tint = ink, modifier = Modifier.size(values.glyphSizeDp.dp))
+        Icon(icon, contentDescription = label, tint = ink, modifier = Modifier.size(size))
     }
 }
 
-/** Une seule cible, glyphe compris. Compose étend d'elle-même la zone touchée au-delà du dessin : la rangée ne grandit pas. */
+/**
+ * Une seule cible, glyphe compris. Compose étend d'elle-même la zone touchée au-delà du dessin : la rangée ne grandit pas.
+ * Avec un [flag], la phrase n'est plus écrite, et la cible la dit.
+ */
 @Composable
-private fun MarkAction(verb: String, values: MeeshyTranslationMarkValues, inkOf: (MeeshyTranslationMarkInk) -> Color, gesture: Modifier) {
+private fun MarkAction(
+    verb: String,
+    flag: String?,
+    values: MeeshyTranslationMarkValues,
+    inkOf: (MeeshyTranslationMarkInk) -> Color,
+    gesture: Modifier,
+) {
     Row(
         Modifier
             .then(gesture)
+            .then(if (flag == null) Modifier else Modifier.semantics { contentDescription = verb })
             .heightIn(min = TRANSLATION_ACTION_HEIGHT)
             .graphicsLayer { scaleX = values.toggleScale; scaleY = values.toggleScale }
             .alpha(values.toggleInkOpacity),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (flag == null) 4.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MarkSign(values, inkOf(values.glyphInk), label = null)
-        Text(
-            verb,
-            color = inkOf(values.toggleInk),
-            fontSize = values.textSizeSp.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = TranslationActionLineRule.maxLines(LocalDensity.current.fontScale),
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (flag == null) {
+            MarkSign(values.glyph, values.glyphSizeDp.dp, values.ringFraction, inkOf(values.glyphInk), label = null)
+            Text(
+                verb,
+                color = inkOf(values.toggleInk),
+                fontSize = values.textSizeSp.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = TranslationActionLineRule.maxLines(LocalDensity.current.fontScale),
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else {
+            Text(
+                flag,
+                color = inkOf(values.toggleInk),
+                fontSize = MeeshyTranslationMarkRecipe.FLAG_SIZE_SP.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                modifier = Modifier.decorative(),
+            )
+            values.flagSign?.let { sign ->
+                MarkSign(sign, MeeshyTranslationMarkRecipe.FLAG_SIGN_SIZE_DP.dp, values.ringFraction, inkOf(values.glyphInk), label = null)
+            }
+        }
     }
 }
