@@ -14,7 +14,8 @@ package me.meeshy.sdk.model
  *
  * Un fil porte soit un APERÇU ([previewedIds] : les premières réponses venues avec la page de commentaires, #26655), soit
  * sa première page entière ([loadedIds]) : l'aperçu n'est jamais pris pour le fil, le déplier lit la suite. [ends] garde
- * la fin de page telle que servie, d'où « Voir plus » reprend.
+ * la fin de page telle que servie, d'où « Voir plus » reprend. Un fil court est entier par son seul aperçu
+ * ([wholePreviewIds]) : le déplier ne demande rien, et un aperçu plus récent le remplace encore.
  */
 data class CommentRepliesState(
     val expandedIds: Set<String> = emptySet(),
@@ -24,6 +25,7 @@ data class CommentRepliesState(
     val pendingReplyIds: Set<String> = emptySet(),
     val previewedIds: Set<String> = emptySet(),
     val ends: Map<String, CommentPageEnd> = emptyMap(),
+    val wholePreviewIds: Set<String> = emptySet(),
 ) {
     fun isExpanded(id: String): Boolean = id in expandedIds
 
@@ -44,6 +46,9 @@ data class CommentRepliesState(
     fun isPendingReply(id: String): Boolean = id in pendingReplyIds
 
     fun repliesFor(id: String): List<ApiPostComment> = repliesByParent[id] ?: emptyList()
+
+    /** Mes réponses encore en vol sous [id] : la passerelle ne les compte pas. */
+    fun pendingRepliesUnder(id: String): Int = repliesFor(id).count { it.id in pendingReplyIds }
 
     /**
      * Profondeur de [id] dans le fil : 0 pour un commentaire de premier niveau (ou inconnu), +1 par
@@ -105,25 +110,42 @@ data class CommentRepliesState(
 
     /**
      * Pose les aperçus que [roots] portent (`repliesPreview`). Un aperçu qui contient TOUT le fil vaut le fil : le déplier
-     * ne demande rien. Un fil déjà lu ou en cours de lecture n'est pas touché. [resumable] faux (aperçu relu du disque) :
-     * l'aperçu s'affiche, mais déplier relit le fil depuis sa première page, les réponses ayant pu changer entre-temps.
+     * ne demande rien. Un fil déjà LU ou en cours de lecture n'est pas touché ; celui que seul un aperçu a dit prend le plus
+     * récent (la tête relue après une coupure). [resumable] faux (aperçu relu du disque) : l'aperçu s'affiche, mais déplier
+     * relit le fil depuis sa première page, les réponses ayant pu changer entre-temps.
      *
      * Un aperçu VIDE n'est pas un aperçu absent : la passerelle dit qu'aucune de ces réponses ne se lit (auteurs bloqués),
      * il n'y a rien à redemander.
      */
     fun previewed(roots: List<ApiPostComment>, resumable: Boolean = true): CommentRepliesState {
         val served = roots.mapNotNull { root -> root.repliesPreview?.let { root.id to it } }
-            .filterNot { (id, _) -> id in loadedIds || id in loadingIds }
+            .filterNot { (id, _) -> wasRead(id) || id in loadingIds }
         if (served.isEmpty()) return this
+        val ids = served.mapTo(HashSet()) { it.first }
         val whole = served.filter { (_, preview) -> resumable && !preview.hasMore }.mapTo(HashSet()) { it.first }
         return copy(
-            loadedIds = loadedIds + whole,
-            previewedIds = (previewedIds + served.map { it.first }) - whole,
-            repliesByParent = repliesByParent + served.associate { (id, preview) -> id to merged(id, preview.items, continues = false) },
+            loadedIds = loadedIds - ids + whole,
+            wholePreviewIds = wholePreviewIds - ids + whole,
+            previewedIds = previewedIds + ids - whole,
+            repliesByParent = repliesByParent + served.associate { (id, preview) -> id to underPreview(id, preview) },
             ends = ends + served.associate { (id, preview) ->
                 id to if (resumable) CommentPageEnd(preview.nextCursor, preview.hasMore) else CommentPageEnd.LAST
             },
         )
+    }
+
+    private fun wasRead(id: String): Boolean = id in loadedIds && id !in wholePreviewIds
+
+    /**
+     * L'aperçu, mes réponses en vol devant ; s'il s'arrête avant la fin du fil, les réponses reçues au-delà de sa dernière
+     * ligne restent derrière : il ne dit rien d'elles, alors qu'une ligne plus ancienne qu'il ne porte plus a été supprimée.
+     */
+    private fun underPreview(id: String, preview: ApiCommentRepliesPreview): List<ApiPostComment> {
+        val page = merged(id, preview.items, continues = false)
+        val end = isoToEpochMillisOrNull(preview.items.lastOrNull()?.createdAt)
+        if (!preview.hasMore || end == null) return page
+        val placed = page.mapTo(HashSet()) { it.id }
+        return page + repliesFor(id).filter { it.id !in placed && (isoToEpochMillisOrNull(it.createdAt) ?: end) >= end }
     }
 
     /** « Voir plus de réponses » : `null` quand une lecture est en vol ou qu'il n'y a pas de suite servie. */
@@ -143,6 +165,7 @@ data class CommentRepliesState(
         copy(
             loadingIds = loadingIds - id,
             loadedIds = loadedIds + id,
+            wholePreviewIds = wholePreviewIds - id,
             previewedIds = previewedIds - id,
             repliesByParent = repliesByParent + (id to merged(id, replies, continues)),
             ends = ends + (id to end),
@@ -287,6 +310,7 @@ data class CommentRepliesState(
             repliesByParent = repliesByParent - parentId,
             pendingReplyIds = pendingReplyIds - purgedReplyIds,
             previewedIds = previewedIds - parentId,
+            wholePreviewIds = wholePreviewIds - parentId,
             ends = ends - parentId,
         )
     }

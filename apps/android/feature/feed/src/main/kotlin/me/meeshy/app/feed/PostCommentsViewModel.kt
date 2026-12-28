@@ -14,6 +14,7 @@ import me.meeshy.sdk.model.vanishedFromFirstPage
 import me.meeshy.sdk.model.reactionAggregated
 import me.meeshy.sdk.model.aggregated
 import me.meeshy.sdk.model.CommentRepliesState
+import me.meeshy.sdk.model.CommentThreadSnapshot
 import me.meeshy.sdk.model.CommentThreadState
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -335,12 +336,19 @@ class PostCommentsViewModel @Inject constructor(
         }
     }
 
-    /** After a reconnection the comments emitted during the cut are lost: the first page is read again, silently. */
+    /**
+     * After a reconnection the comments emitted during the cut are lost: the first page is read again, silently. The
+     * replies it carries go to the threads they preview (#26655); a root that moved while the page was on its way keeps
+     * what the room said, which is newer.
+     */
     private suspend fun resyncHead() {
         socialSocket.joinPostRoom(postId)
+        val departure = CommentThreadSnapshot(thread.value, replies.value)
         try {
             (postRepository.commentPage(postId, null, PAGE_SIZE) as? NetworkResult.Success)?.let { ok ->
-                thread.update { it.headResynced(ok.data.data) }
+                val page = CommentThreadSnapshot(thread.value, replies.value).unmovedSince(departure, ok.data.data)
+                thread.update { it.headResynced(page, replies.value::pendingRepliesUnder) }
+                replyReader.seed(page, resumable = true)
             }
         } catch (e: CancellationException) {
             throw e
