@@ -1,9 +1,10 @@
 /**
- * La RÉSERVATION atomique de la fenêtre du mode lent des nouveaux comptes
- * (règle 4 de `conversationWriteAdmission`, #7740).
+ * La RÉSERVATION atomique de la fenêtre des deux modes lents : celui d'une
+ * conversation et celui des nouveaux comptes (règles 3 et 4 de
+ * `conversationWriteAdmission`, #7740).
  *
- * Lire « ce compte a-t-il écrit dans les 30 dernières secondes ? » ne suffit
- * pas : la ligne `Message` n'existe qu'après `MessageProcessor.saveMessage`,
+ * Lire « ce compte a-t-il écrit dans la fenêtre ? » ne suffit pas : la ligne
+ * `Message` n'existe qu'après `MessageProcessor.saveMessage`,
  * bien après l'admission (la détection de langue peut coûter un aller-retour
  * HTTP entre les deux). Rien ne sérialisait les envois d'un même expéditeur :
  * dix `message:send` dans le même tick lisaient tous « rien » et passaient
@@ -64,6 +65,10 @@ export type SendReservationStore = {
 export const newcomerSendReservationKey = (conversationId: string, senderParticipantId: string): string =>
   `newcomer-slow:${conversationId}:${senderParticipantId}`;
 
+/** Le réglage fait partie de la clé : le raccourcir n'attend pas la fin de l'ancienne fenêtre. */
+export const slowModeReservationKey = (conversationId: string, senderParticipantId: string, slowModeSeconds: number): string =>
+  `slow-mode:${conversationId}:${senderParticipantId}:${slowModeSeconds}`;
+
 type Reservation = { readonly at: number; readonly holder: string };
 
 const encode = (reservation: Reservation): string => `${reservation.at}|${reservation.holder}`;
@@ -78,8 +83,8 @@ const decode = (raw: string | null): Reservation | null => {
 
 /**
  * La réservation sur le cache partagé. `cacheOf` est résolu à CHAQUE appel :
- * construire un `MessagingService` n'ouvre aucune connexion, seul un nouveau
- * compte qui écrit dans le salon global la sollicite.
+ * construire un `MessagingService` n'ouvre aucune connexion, seul un envoi
+ * soumis à l'un des deux modes lents la sollicite.
  */
 export function cacheSendReservations(cacheOf: () => ReservationCache): SendReservationStore {
   return {

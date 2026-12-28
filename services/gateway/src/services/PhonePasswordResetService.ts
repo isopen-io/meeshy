@@ -17,6 +17,7 @@
 
 import crypto from 'crypto';
 import { generateNumericCode } from '../utils/verification-code';
+import { claimAttempt } from '../utils/attempt-slots';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { CacheStore } from './CacheStore';
 import { SmsService } from './SmsService';
@@ -32,6 +33,7 @@ const logger = enhancedLogger.child({ module: 'PhonePasswordResetService' });
 const CODE_EXPIRY_MINUTES = 10;
 const MAX_IDENTITY_ATTEMPTS = 3;
 const MAX_CODE_ATTEMPTS = 5;
+const MAX_CODE_RESENDS = 3;
 const RATE_LIMIT_LOOKUP_PER_HOUR = 5;
 const RATE_LIMIT_WINDOW_SECONDS = 3600;
 
@@ -86,14 +88,6 @@ export interface CodeVerificationResult {
   success: boolean;
   resetToken?: string;
   error?: string;
-}
-
-export interface PhoneTransferRequest {
-  fromUserId: string;
-  toUserId: string;
-  phoneNumber: string;
-  phoneCountryCode: string;
-  ipAddress: string;
 }
 
 // ============================================================================
@@ -186,10 +180,7 @@ export class PhonePasswordResetService {
   async lookupByPhone(request: PhoneLookupRequest): Promise<PhoneLookupResult> {
     const { phoneNumber, countryCode, ipAddress, userAgent } = request;
 
-    logger.info('[PhonePasswordReset] 📱 ======== PHONE LOOKUP ========');
-    logger.info(`[PhonePasswordReset] 📱 Phone phoneNumber=${phoneNumber}`);
-    logger.info(`[PhonePasswordReset] 📱 Country countryCode=${countryCode}`);
-    logger.info(`[PhonePasswordReset] 📱 IP ipAddress=${ipAddress}`);
+    logger.info('[PhonePasswordReset] 📱 recherche par numéro', { phoneNumber, countryCode, ipAddress });
 
     try {
       // 1. Rate limiting by IP
@@ -260,12 +251,12 @@ export class PhonePasswordResetService {
         ipAddress
       });
 
-      // 8. Return user info (displayName in full, username/email masked for security)
+      // 8. Return user info, every field masked
       return {
         success: true,
         tokenId: token.id,
         maskedUserInfo: {
-          displayName: user.displayName || user.username, // Full name, not masked
+          displayName: maskDisplayName(user.displayName),
           username: maskUsername(user.username),
           email: maskEmail(user.email),
           avatar: user.avatar || undefined
@@ -285,9 +276,7 @@ export class PhonePasswordResetService {
   async verifyIdentity(request: IdentityVerificationRequest): Promise<IdentityVerificationResult> {
     const { tokenId, fullUsername, fullEmail, ipAddress, userAgent } = request;
 
-    logger.info('[PhonePasswordReset] 🔐 ======== IDENTITY VERIFICATION ========');
-    logger.info(`[PhonePasswordReset] 🔐 Token tokenId=${tokenId}`);
-    logger.info(`[PhonePasswordReset] 🔐 IP ipAddress=${ipAddress}`);
+    logger.info('[PhonePasswordReset] 🔐 vérification d\'identité', { tokenId, ipAddress });
 
     try {
       // 1. Find token
@@ -419,9 +408,7 @@ export class PhonePasswordResetService {
   async verifyCode(request: CodeVerificationRequest): Promise<CodeVerificationResult> {
     const { tokenId, code, ipAddress, userAgent } = request;
 
-    logger.info('[PhonePasswordReset] ✉️ ======== CODE VERIFICATION ========');
-    logger.info(`[PhonePasswordReset] ✉️ Token tokenId=${tokenId}`);
-    logger.info(`[PhonePasswordReset] ✉️ IP ipAddress=${ipAddress}`);
+    logger.info('[PhonePasswordReset] ✉️ vérification du code', { tokenId, ipAddress });
 
     try {
       // 1. Find token
@@ -548,7 +535,7 @@ export class PhonePasswordResetService {
         }
       });
 
-      if (!token || token.isRevoked || token.usedAt) {
+      if (!token || token.isRevoked || token.usedAt || token.expiresAt <= new Date()) {
         return { success: false, error: 'invalid_token' };
       }
 
@@ -558,10 +545,11 @@ export class PhonePasswordResetService {
 
       // Rate limit resend (1 per 60 seconds)
       const resendKey = `ratelimit:phone-reset:resend:${tokenId}`;
-      const lastResend = await this.cache.get(resendKey);
-      if (lastResend) {
-        return { success: false, error: 'rate_limited' };
-      }
+      if (!(await this.cache.setnx(resendKey, '1', 60))) return { success: false, error: 'rate_limited' };
+
+      // Chaque renvoi remet les essais à zéro : sans total, un jeton vaut des essais sans fin.
+      const resend = await claimAttempt(this.cache, `ratelimit:phone-reset:resends:${tokenId}`, MAX_CODE_RESENDS, RATE_LIMIT_WINDOW_SECONDS);
+      if (resend === null) return { success: false, error: 'rate_limited' };
 
       // Generate new code
       const code = this.generateCode();
@@ -584,11 +572,9 @@ export class PhonePasswordResetService {
       );
 
       if (!smsResult.success) {
+        await this.cache.del(resendKey);
         return { success: false, error: 'sms_send_failed' };
       }
-
-      // Set rate limit for resend
-      await this.cache.set(resendKey, '1', 60);
 
       await this.logSecurityEvent(token.userId, 'PHONE_RESET_CODE_RESENT', 'LOW', {
         tokenId,
@@ -598,86 +584,6 @@ export class PhonePasswordResetService {
       return { success: true };
     } catch (error) {
       logger.error('[PhonePasswordReset] Error in resendCode', error);
-      return { success: false, error: 'internal_error' };
-    }
-  }
-
-  /**
-   * Transfer phone number from one account to another
-   * Used when creating new account with phone that belongs to existing account
-   */
-  async transferPhone(request: PhoneTransferRequest): Promise<{ success: boolean; error?: string }> {
-    const { fromUserId, toUserId, phoneNumber, phoneCountryCode, ipAddress } = request;
-
-    logger.info('[PhonePasswordReset] 📲 ======== PHONE TRANSFER ========');
-    logger.info(`[PhonePasswordReset] 📲 From fromUserId=${fromUserId}`);
-    logger.info(`[PhonePasswordReset] 📲 To toUserId=${toUserId}`);
-
-    try {
-      // Atomic transaction
-      await this.prisma.$transaction(async (tx) => {
-        // 1. Remove phone from old account
-        await tx.user.update({
-          where: { id: fromUserId },
-          data: {
-            phoneNumber: null,
-            phoneCountryCode: null,
-            phoneVerifiedAt: null,
-            phoneVerificationCode: null,
-            phoneVerificationExpiry: null
-          }
-        });
-
-        // 2. Add phone to new account with transfer tracking
-        await tx.user.update({
-          where: { id: toUserId },
-          data: {
-            phoneNumber,
-            phoneCountryCode,
-            phoneVerifiedAt: new Date(),
-            phoneTransferredFromUserId: fromUserId,
-            phoneTransferredAt: new Date()
-          }
-        });
-
-        // 3. Log security event on old account
-        await tx.securityEvent.create({
-          data: {
-            userId: fromUserId,
-            eventType: 'PHONE_TRANSFERRED_OUT',
-            severity: 'HIGH',
-            status: 'SUCCESS',
-            description: 'Phone number transferred to another account',
-            metadata: {
-              toUserId,
-              phoneHash: this.hashForLog(phoneNumber)
-            },
-            ipAddress
-          }
-        });
-
-        // 4. Log security event on new account
-        await tx.securityEvent.create({
-          data: {
-            userId: toUserId,
-            eventType: 'PHONE_TRANSFERRED_IN',
-            severity: 'MEDIUM',
-            status: 'SUCCESS',
-            description: 'Phone number transferred from another account',
-            metadata: {
-              fromUserId,
-              phoneHash: this.hashForLog(phoneNumber)
-            },
-            ipAddress
-          }
-        });
-      });
-
-      logger.info('[PhonePasswordReset] ✅ Phone transferred successfully');
-      return { success: true };
-
-    } catch (error) {
-      logger.error('[PhonePasswordReset] Error in transferPhone', error);
       return { success: false, error: 'internal_error' };
     }
   }

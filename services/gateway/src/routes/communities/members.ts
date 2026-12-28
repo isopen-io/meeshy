@@ -19,7 +19,7 @@ import { isAddableUser } from './addable-user';
 import {
   refuseCommunityAddition,
   spendCommunityAdditionByActor,
-  spendCommunityAdditionOfTarget,
+  spendCommunityAdditionOfTargetsUndoable,
 } from '../../utils/community-addition-budget';
 import { scheduleCommunityMemberBroadcastFrom, communityMemberRoleOf } from '../../services/community-member-broadcast';
 import { closePendingJoinRequests } from '../../services/community-join-request-lifecycle';
@@ -42,7 +42,8 @@ import { validatePagination } from '../../utils/pagination';
 import { activeMembershipOf, COMMUNITY_NOT_FOUND, hiddenFromViewer } from './serialization';
 import { isCommunitySteward } from '../../services/community-entries';
 import { UnifiedAuthRequest } from '../../middleware/auth';
-import { memberDeparture, memberReturn } from '../../services/community-activity-pair';
+import { memberDeparture } from '../../services/community-activity-pair';
+import { readMemberRow, writeMemberEntry } from '../../services/community-member-entry';
 
 /** #6375 — le créateur garde la main : ni rétrogradé ni retiré par un administrateur. */
 const CREATOR_PROTECTED = 'COMMUNITY_CREATOR_PROTECTED';
@@ -351,87 +352,40 @@ const community = await fastify.prisma.community.findFirst({
       }
 
       // Verifier si le membre existe deja
-      const existingMember = await fastify.prisma.communityMember.findFirst({
-        where: {
-          communityId: id,
-          userId: validatedData.userId
-        }
-      });
+      const added = { communityId: id, userId: validatedData.userId };
+      const existingMember = await readMemberRow(fastify.prisma, added);
 
-      if (!existingMember?.isActive) {
-        const ofTarget = await spendCommunityAdditionOfTarget(fastify, validatedData.userId, userId);
-        if (!ofTarget.allowed) {
-          return refuseCommunityAddition(reply, ofTarget.retryAfter);
-        }
+      const ofTarget = existingMember?.isActive
+        ? null
+        : await spendCommunityAdditionOfTargetsUndoable(fastify, [validatedData.userId], userId);
+      if (ofTarget && !ofTarget.verdict.allowed) {
+        return refuseCommunityAddition(reply, ofTarget.verdict.retryAfter);
       }
 
-      let member;
-      if (existingMember?.isActive) {
-        member = existingMember;
-      } else if (existingMember) {
-        // Ligne laissée par un départ (#5760) : on la RÉACTIVE avec le rôle
-        // demandé, plutôt que d'ouvrir une seconde ligne pour la même paire
-        // (communityId, userId) — même règle que POST .../join et .../invite.
-        member = await fastify.prisma.communityMember.update({
-          where: { id: existingMember.id },
-          data: {
-            ...memberReturn(),
-            joinedAt: new Date(),
+      // Une ligne laissée par un départ (#5760) se RÉACTIVE avec le rôle demandé, et deux ajouts
+      // simultanés n'en font qu'une — même règle que POST .../join et .../invite.
+      const { member, entered } = existingMember?.isActive
+        ? { member: existingMember, entered: false }
+        : await writeMemberEntry(fastify.prisma, added, existingMember, {
             /* istanbul ignore next -- AddMemberSchema's `role` is `.optional().default(CommunityRole.MEMBER)`, so Zod's own parse() already guarantees a defined value here */
             role: (validatedData.role || CommunityRole.MEMBER) as string,
             joinedVia: 'invited',
             joinCountry: null
-          },
-          include: {
-            user: {
-              select: {
-                id: true,
-                username: true,
-                displayName: true,
-                avatar: true,
-                isOnline: true,
-                deactivatedAt: true
-              }
-            }
-          }
-        });
-      } else {
-        // Ajouter le membre avec le role specifie (par defaut: MEMBER)
-        member = await fastify.prisma.communityMember.create({
-          data: {
-            communityId: id,
-            userId: validatedData.userId,
-            /* istanbul ignore next -- AddMemberSchema's `role` is `.optional().default(CommunityRole.MEMBER)`, so Zod's own parse() already guarantees a defined value here */
-            role: (validatedData.role || CommunityRole.MEMBER) as string,
-            joinedVia: 'invited'
-          },
-          include: {
-            user: {
-              select: {
-                id: true,
-                username: true,
-                displayName: true,
-                avatar: true,
-                isOnline: true,
-                deactivatedAt: true
-              }
-            }
-          }
-        });
-      }
+          });
 
-      if (!existingMember?.isActive) {
+      if (entered) {
         scheduleCommunityAddedAnnouncement(fastify.prisma, { communityId: id, actorId: userId, recipientIds: [validatedData.userId] });
         scheduleCommunityMemberBroadcastFrom(fastify, {
           kind: 'joined', communityId: id, userId: validatedData.userId, role: communityMemberRoleOf(member.role), via: 'invited',
         });
         await closePendingJoinRequests(fastify.prisma, { communityId: id, userIds: [validatedData.userId], decidedBy: userId });
+      } else {
+        await ofTarget?.rendre();
       }
 
       // Critère STRICT avec le viewer réel (l'admin qui vient d'ajouter le
       // membre) — la co-appartenance qu'ils viennent de créer ne vaut aucun
-      // accès à la présence. La branche `existingMember` ne charge aucun
-      // `user` — le gate la laisse passer.
+      // accès à la présence.
       return sendSuccess(reply, await gateCoMemberPresence(fastify.prisma, viewerFromRequest(request), member));
     } catch (error) {
       logger.error('Error adding community member', error as Error);
@@ -600,6 +554,12 @@ const community = await fastify.prisma.community.findFirst({
         return sendNotFound(reply, 'Member not found in this community');
       }
 
+      // Une paire dédoublée par une course d'avant garderait son ancien rôle sur l'autre ligne active.
+      await fastify.prisma.communityMember.updateMany({
+        where: { communityId: id, ...activeMembershipOf(updatedMember.userId), id: { not: updatedMember.id } },
+        data: { role: validatedData.role as string }
+      });
+
       scheduleCommunityMemberBroadcastFrom(fastify, {
         kind: 'role-updated', communityId: id, userId: updatedMember.userId, role: communityMemberRoleOf(updatedMember.role),
       });
@@ -716,19 +676,16 @@ const community = await fastify.prisma.community.findFirst({
         return sendForbidden(reply, 'The community creator cannot be removed', { code: CREATOR_PROTECTED });
       }
 
-      const activeMembership = await fastify.prisma.communityMember.findFirst({
-        where: { communityId: id, ...activeMembershipOf(memberId) }
-      });
-
-      if (!activeMembership) {
-        return sendNotFound(reply, 'Member not found in this community');
-      }
-
+      // Toutes les lignes actives de la paire : l'appartenance se lit sur l'existence d'UNE seule.
       const leftAt = new Date();
-      await fastify.prisma.communityMember.update({
-        where: { id: activeMembership.id },
+      const { count: departed } = await fastify.prisma.communityMember.updateMany({
+        where: { communityId: id, ...activeMembershipOf(memberId) },
         data: memberDeparture(leftAt)
       });
+
+      if (departed === 0) {
+        return sendNotFound(reply, 'Member not found in this community');
+      }
 
       // #16704 — retiré d'une communauté qui garde ses salons, on ne les lit plus.
       if (communityGuardsItsSalons(community)) {

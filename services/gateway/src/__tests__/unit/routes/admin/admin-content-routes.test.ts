@@ -28,6 +28,7 @@ import { registerContentRoutes } from '../../../../routes/admin/content';
 // Shared helpers
 // ---------------------------------------------------------------------------
 
+const MOTIF = 'reason=signalement-4821';
 const makeAuthContext = (role = 'ADMIN') => ({
   isAuthenticated: true,
   registeredUser: {
@@ -74,9 +75,7 @@ function buildApp(role = 'ADMIN'): FastifyInstance {
 function buildNoAuthApp(): FastifyInstance {
   const app = Fastify({ logger: false });
   app.decorate('prisma', mockPrisma);
-  app.decorate('authenticate', async (_request: any) => {
-    // deliberately does NOT set authContext
-  });
+  app.decorate('authenticate', async () => undefined);
   app.register(registerContentRoutes);
   return app;
 }
@@ -112,7 +111,7 @@ describe('Admin content routes — GET /messages', () => {
     const noAuthApp = buildNoAuthApp();
     await noAuthApp.ready();
 
-    const response = await noAuthApp.inject({ method: 'GET', url: '/messages' });
+    const response = await noAuthApp.inject({ method: 'GET', url: `/messages?${MOTIF}` });
     expect(response.statusCode).toBe(401);
     await noAuthApp.close();
   });
@@ -121,7 +120,7 @@ describe('Admin content routes — GET /messages', () => {
     const partialApp = buildPartialAuthApp({ isAuthenticated: false, registeredUser: null });
     await partialApp.ready();
 
-    const response = await partialApp.inject({ method: 'GET', url: '/messages' });
+    const response = await partialApp.inject({ method: 'GET', url: `/messages?${MOTIF}` });
     expect(response.statusCode).toBe(401);
     await partialApp.close();
   });
@@ -130,7 +129,7 @@ describe('Admin content routes — GET /messages', () => {
     const partialApp = buildPartialAuthApp({ isAuthenticated: true, registeredUser: null });
     await partialApp.ready();
 
-    const response = await partialApp.inject({ method: 'GET', url: '/messages' });
+    const response = await partialApp.inject({ method: 'GET', url: `/messages?${MOTIF}` });
     expect(response.statusCode).toBe(401);
     await partialApp.close();
   });
@@ -139,7 +138,7 @@ describe('Admin content routes — GET /messages', () => {
     app = buildApp('USER');
     await app.ready();
 
-    const response = await app.inject({ method: 'GET', url: '/messages' });
+    const response = await app.inject({ method: 'GET', url: `/messages?${MOTIF}` });
     expect(response.statusCode).toBe(403);
   });
 
@@ -147,7 +146,7 @@ describe('Admin content routes — GET /messages', () => {
     const analystApp = buildApp('ANALYST');
     await analystApp.ready();
 
-    const response = await analystApp.inject({ method: 'GET', url: '/messages' });
+    const response = await analystApp.inject({ method: 'GET', url: `/messages?${MOTIF}` });
     expect(response.statusCode).toBe(403);
     await analystApp.close();
   });
@@ -157,7 +156,7 @@ describe('Admin content routes — GET /messages', () => {
     const auditApp = buildApp('AUDIT');
     await auditApp.ready();
 
-    const response = await auditApp.inject({ method: 'GET', url: '/messages' });
+    const response = await auditApp.inject({ method: 'GET', url: `/messages?${MOTIF}` });
     expect(response.statusCode).toBe(403);
     await auditApp.close();
   });
@@ -166,7 +165,7 @@ describe('Admin content routes — GET /messages', () => {
     app = buildApp('ADMIN');
     await app.ready();
 
-    const response = await app.inject({ method: 'GET', url: '/messages' });
+    const response = await app.inject({ method: 'GET', url: `/messages?${MOTIF}` });
     expect(response.statusCode).toBe(200);
     const body = JSON.parse(response.body);
     expect(body.success).toBe(true);
@@ -194,7 +193,7 @@ describe('Admin content routes — GET /messages', () => {
     const modApp = buildApp('MODERATOR');
     await modApp.ready();
 
-    const response = await modApp.inject({ method: 'GET', url: '/messages' });
+    const response = await modApp.inject({ method: 'GET', url: `/messages?${MOTIF}` });
     expect(response.statusCode).toBe(200);
     const body = JSON.parse(response.body);
     expect(body.success).toBe(true);
@@ -207,7 +206,7 @@ describe('Admin content routes — GET /messages', () => {
     app = buildApp('ADMIN');
     await app.ready();
 
-    const response = await app.inject({ method: 'GET', url: '/messages?search=hello' });
+    const response = await app.inject({ method: 'GET', url: `/messages?${MOTIF}&search=hello` });
     expect(response.statusCode).toBe(200);
 
     const call = mockPrisma.message.findMany.mock.calls[0][0];
@@ -270,7 +269,7 @@ describe('Admin content routes — GET /messages', () => {
 
       app = buildApp('ADMIN');
       await app.ready();
-      const response = await app.inject({ method: 'GET', url: '/messages?search=4821' });
+      const response = await app.inject({ method: 'GET', url: `/messages?${MOTIF}&search=4821` });
       expect(response.statusCode).toBe(200);
 
       // La page est restreinte aux ids SERVABLES — le protégé n'y est pas.
@@ -290,7 +289,7 @@ describe('Admin content routes — GET /messages', () => {
 
       app = buildApp('ADMIN');
       await app.ready();
-      const response = await app.inject({ method: 'GET', url: '/messages?search=4821' });
+      const response = await app.inject({ method: 'GET', url: `/messages?${MOTIF}&search=4821` });
 
       const pageCall = mockPrisma.message.findMany.mock.calls[1][0];
       expect(pageCall.where.id).toEqual({ in: [ID_ORDINAIRE] });
@@ -305,7 +304,7 @@ describe('Admin content routes — GET /messages', () => {
 
       app = buildApp('ADMIN');
       await app.ready();
-      const response = await app.inject({ method: 'GET', url: '/messages' });
+      const response = await app.inject({ method: 'GET', url: `/messages?${MOTIF}` });
 
       const body = JSON.parse(response.body);
       // Une seule requête de page : le chemin sans recherche est inchangé.
@@ -322,7 +321,7 @@ describe('Admin content routes — GET /messages', () => {
     app = buildApp('ADMIN');
     await app.ready();
 
-    const response = await app.inject({ method: 'GET', url: '/messages?period=today' });
+    const response = await app.inject({ method: 'GET', url: `/messages?${MOTIF}&period=today` });
     expect(response.statusCode).toBe(200);
 
     const call = mockPrisma.message.findMany.mock.calls[0][0];
@@ -334,7 +333,7 @@ describe('Admin content routes — GET /messages', () => {
     app = buildApp('BIGBOSS');
     await app.ready();
 
-    const response = await app.inject({ method: 'GET', url: '/messages?period=week' });
+    const response = await app.inject({ method: 'GET', url: `/messages?${MOTIF}&period=week` });
     expect(response.statusCode).toBe(200);
 
     const call = mockPrisma.message.findMany.mock.calls[0][0];
@@ -346,7 +345,7 @@ describe('Admin content routes — GET /messages', () => {
     app = buildApp('ADMIN');
     await app.ready();
 
-    const response = await app.inject({ method: 'GET', url: '/messages?period=month' });
+    const response = await app.inject({ method: 'GET', url: `/messages?${MOTIF}&period=month` });
     expect(response.statusCode).toBe(200);
 
     const call = mockPrisma.message.findMany.mock.calls[0][0];
@@ -358,7 +357,7 @@ describe('Admin content routes — GET /messages', () => {
     app = buildApp('ADMIN');
     await app.ready();
 
-    const response = await app.inject({ method: 'GET', url: '/messages?type=audio' });
+    const response = await app.inject({ method: 'GET', url: `/messages?${MOTIF}&type=audio` });
     expect(response.statusCode).toBe(200);
 
     const call = mockPrisma.message.findMany.mock.calls[0][0];
@@ -369,7 +368,7 @@ describe('Admin content routes — GET /messages', () => {
     app = buildApp('ADMIN');
     await app.ready();
 
-    await app.inject({ method: 'GET', url: '/messages' });
+    await app.inject({ method: 'GET', url: `/messages?${MOTIF}` });
 
     const call = mockPrisma.message.findMany.mock.calls[0][0];
     expect(call.where.deletedAt).toBeNull();
@@ -381,7 +380,7 @@ describe('Admin content routes — GET /messages', () => {
     app = buildApp('ADMIN');
     await app.ready();
 
-    const response = await app.inject({ method: 'GET', url: '/messages' });
+    const response = await app.inject({ method: 'GET', url: `/messages?${MOTIF}` });
     expect(response.statusCode).toBe(500);
   });
 });
@@ -562,7 +561,7 @@ describe('Admin content routes — GET /translations', () => {
     const noAuthApp = buildNoAuthApp();
     await noAuthApp.ready();
 
-    const response = await noAuthApp.inject({ method: 'GET', url: '/translations' });
+    const response = await noAuthApp.inject({ method: 'GET', url: `/translations?${MOTIF}` });
     expect(response.statusCode).toBe(401);
     await noAuthApp.close();
   });
@@ -571,7 +570,7 @@ describe('Admin content routes — GET /translations', () => {
     app = buildApp('USER');
     await app.ready();
 
-    const response = await app.inject({ method: 'GET', url: '/translations' });
+    const response = await app.inject({ method: 'GET', url: `/translations?${MOTIF}` });
     expect(response.statusCode).toBe(403);
   });
 
@@ -580,7 +579,7 @@ describe('Admin content routes — GET /translations', () => {
     const modApp = buildApp('MODERATOR');
     await modApp.ready();
 
-    const response = await modApp.inject({ method: 'GET', url: '/translations' });
+    const response = await modApp.inject({ method: 'GET', url: `/translations?${MOTIF}` });
     expect(response.statusCode).toBe(403);
     await modApp.close();
   });
@@ -597,7 +596,7 @@ describe('Admin content routes — GET /translations', () => {
     app = buildApp('ADMIN');
     await app.ready();
 
-    const response = await app.inject({ method: 'GET', url: '/translations' });
+    const response = await app.inject({ method: 'GET', url: `/translations?${MOTIF}` });
     expect(response.statusCode).not.toBe(403);
   });
 
@@ -607,7 +606,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    const response = await bigbossApp.inject({ method: 'GET', url: '/translations' });
+    const response = await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}` });
     expect(response.statusCode).toBe(200);
     const body = JSON.parse(response.body);
     expect(body.success).toBe(true);
@@ -625,7 +624,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    const response = await bigbossApp.inject({ method: 'GET', url: '/translations' });
+    const response = await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}` });
     expect(response.statusCode).toBe(200);
     const body = JSON.parse(response.body);
     expect(body.data).toHaveLength(0);
@@ -637,7 +636,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    const response = await bigbossApp.inject({ method: 'GET', url: '/translations?sourceLanguage=es' });
+    const response = await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}&sourceLanguage=es` });
     expect(response.statusCode).toBe(200);
 
     const call = mockPrisma.message.findMany.mock.calls[0][0];
@@ -649,7 +648,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    const response = await bigbossApp.inject({ method: 'GET', url: '/translations?period=today' });
+    const response = await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}&period=today` });
     expect(response.statusCode).toBe(200);
 
     const call = mockPrisma.message.findMany.mock.calls[0][0];
@@ -662,7 +661,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    const response = await bigbossApp.inject({ method: 'GET', url: '/translations?period=week' });
+    const response = await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}&period=week` });
     expect(response.statusCode).toBe(200);
 
     const call = mockPrisma.message.findMany.mock.calls[0][0];
@@ -677,7 +676,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    const response = await bigbossApp.inject({ method: 'GET', url: '/translations?targetLanguage=fr' });
+    const response = await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}&targetLanguage=fr` });
     expect(response.statusCode).toBe(200);
     const body = JSON.parse(response.body);
     // Only 'fr' entry survives the in-memory filter
@@ -704,7 +703,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    await bigbossApp.inject({ method: 'GET', url: '/translations' });
+    await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}` });
     const args = (mockPrisma.message.findMany as any).mock.calls[0][0];
     expect(args.where.deletedAt).toBeNull();
     await bigbossApp.close();
@@ -714,7 +713,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    await bigbossApp.inject({ method: 'GET', url: '/translations' });
+    await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}` });
     const args = (mockPrisma.message.findMany as any).mock.calls[0][0];
     // Un champ de protection présent au modèle et absent de la requête est un
     // piège armé : le prédicat répondrait « non protégé » sur TOUT message.
@@ -737,7 +736,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    const response = await bigbossApp.inject({ method: 'GET', url: '/translations' });
+    const response = await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}` });
     expect(response.statusCode).toBe(200);
 
     // La CHARGE ENTIÈRE est inspectée, pas seulement les deux champs qu'on
@@ -760,7 +759,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    const response = await bigbossApp.inject({ method: 'GET', url: '/translations' });
+    const response = await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}` });
     const body = JSON.parse(response.body);
     // Sans ce témoin, une garde qui exclut TOUT passerait les quatre ci-dessus.
     expect(body.data).toHaveLength(2);
@@ -772,7 +771,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    await bigbossApp.inject({ method: 'GET', url: '/translations' });
+    await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}` });
 
     const call = mockPrisma.message.findMany.mock.calls[0][0];
     expect(call.where.translations).toBeDefined();
@@ -786,7 +785,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    const response = await bigbossApp.inject({ method: 'GET', url: '/translations' });
+    const response = await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}` });
     const body = JSON.parse(response.body);
 
     const entry = body.data.find((t: any) => t.targetLanguage === 'fr');
@@ -803,7 +802,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    const response = await bigbossApp.inject({ method: 'GET', url: '/translations?period=month' });
+    const response = await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}&period=month` });
     expect(response.statusCode).toBe(200);
 
     const call = mockPrisma.message.findMany.mock.calls[0][0];
@@ -829,7 +828,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    const response = await bigbossApp.inject({ method: 'GET', url: '/translations?targetLanguage=fr' });
+    const response = await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}&targetLanguage=fr` });
     const body = JSON.parse(response.body);
     expect(body.data).toHaveLength(1);
     expect(body.data[0].sourceLanguage).toBe('unknown');
@@ -848,7 +847,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    const response = await bigbossApp.inject({ method: 'GET', url: '/translations?targetLanguage=fr' });
+    const response = await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}&targetLanguage=fr` });
     const body = JSON.parse(response.body);
     expect(body.data).toHaveLength(1);
     expect(body.data[0].confidenceScore).toBe(0);
@@ -867,7 +866,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    const response = await bigbossApp.inject({ method: 'GET', url: '/translations?targetLanguage=fr' });
+    const response = await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}&targetLanguage=fr` });
     const body = JSON.parse(response.body);
     expect(body.data).toHaveLength(1);
     expect(body.data[0].confidenceScore).toBeNull();
@@ -892,7 +891,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    const response = await bigbossApp.inject({ method: 'GET', url: '/translations?targetLanguage=fr' });
+    const response = await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}&targetLanguage=fr` });
     const body = JSON.parse(response.body);
     expect(body.data).toHaveLength(1);
     expect(new Date(body.data[0].createdAt).getTime()).toBe(msgDate.getTime());
@@ -914,7 +913,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    const response = await bigbossApp.inject({ method: 'GET', url: '/translations' });
+    const response = await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}` });
     const body = JSON.parse(response.body);
     expect(body.data).toHaveLength(0);
     expect(body.pagination.total).toBe(0);
@@ -927,7 +926,7 @@ describe('Admin content routes — GET /translations', () => {
     const bigbossApp = buildApp('BIGBOSS');
     await bigbossApp.ready();
 
-    const response = await bigbossApp.inject({ method: 'GET', url: '/translations' });
+    const response = await bigbossApp.inject({ method: 'GET', url: `/translations?${MOTIF}` });
     expect(response.statusCode).toBe(500);
     await bigbossApp.close();
   });

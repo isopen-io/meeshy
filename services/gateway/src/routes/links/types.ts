@@ -41,10 +41,23 @@ const allowedCountriesSchema = z
 // ZOD VALIDATION SCHEMAS
 // ═══════════════════════════════════════════════════════════════════════════
 
+/**
+ * Bien au-dessus de ce que les écrans laissent écrire (100 et 500 sur le web) :
+ * un ancien client n'est jamais refusé pour un texte réel.
+ */
+export const LINK_NAME_MAX_LENGTH = 500;
+export const LINK_DESCRIPTION_MAX_LENGTH = 5_000;
+
+/** La borne de `POST /conversations` (`packages/shared/utils/validation-conversation.ts`) : deux portes de création, une règle. */
+export const NEW_CONVERSATION_MAX_MEMBERS = 250;
+
+const linkName = z.string().max(LINK_NAME_MAX_LENGTH);
+const linkDescription = z.string().max(LINK_DESCRIPTION_MAX_LENGTH);
+
 export const createLinkSchema = z.object({
   conversationId: z.string().optional(),
-  name: z.string().optional(),
-  description: z.string().optional(),
+  name: linkName.optional(),
+  description: linkDescription.optional(),
   maxUses: z.number().int().positive().optional(),
   maxConcurrentUsers: z.number().int().positive().optional(),
   maxUniqueSessions: z.number().int().positive().optional(),
@@ -61,15 +74,17 @@ export const createLinkSchema = z.object({
   allowedLanguages: z.array(z.string()).optional(),
   allowedIpRanges: z.array(z.string()).optional(),
   newConversation: z.object({
-    title: z.string().min(1, 'Le titre de la conversation est requis'),
-    description: z.string().optional(),
-    memberIds: z.array(z.string().regex(OBJECT_ID_REGEX)).optional()
+    title: linkName.min(1, 'Le titre de la conversation est requis'),
+    description: linkDescription.optional(),
+    memberIds: z.array(z.string().regex(OBJECT_ID_REGEX))
+      .max(NEW_CONVERSATION_MAX_MEMBERS, { message: 'Au maximum 250 participants à la création — utiliser l\'ajout incrémental au-delà' })
+      .optional()
   }).optional()
 });
 
 export const updateLinkSchema = z.object({
-  name: z.string().optional(),
-  description: z.string().optional(),
+  name: linkName.optional(),
+  description: linkDescription.optional(),
   maxUses: z.number().int().positive().nullable().optional(),
   maxConcurrentUsers: z.number().int().positive().nullable().optional(),
   maxUniqueSessions: z.number().int().positive().nullable().optional(),
@@ -562,8 +577,8 @@ export const createLinkBodySchema = {
   description: 'Create share link request body',
   properties: {
     conversationId: { type: 'string', description: 'Existing conversation ID (optional if creating new conversation)' },
-    name: { type: 'string', description: 'Link display name' },
-    description: { type: 'string', description: 'Link description' },
+    name: { type: 'string', maxLength: LINK_NAME_MAX_LENGTH, description: 'Link display name' },
+    description: { type: 'string', maxLength: LINK_DESCRIPTION_MAX_LENGTH, description: 'Link description' },
     maxUses: { type: 'number', minimum: 1, description: 'Maximum uses allowed' },
     maxConcurrentUsers: { type: 'number', minimum: 1, description: 'Maximum concurrent users' },
     maxUniqueSessions: { type: 'number', minimum: 1, description: 'Maximum unique sessions' },
@@ -592,9 +607,9 @@ export const createLinkBodySchema = {
       type: 'object',
       description: 'Create new conversation with this link',
       properties: {
-        title: { type: 'string', minLength: 1, description: 'Conversation title (required)' },
-        description: { type: 'string', description: 'Conversation description' },
-        memberIds: { type: 'array', items: { type: 'string' }, description: 'Initial member user IDs' }
+        title: { type: 'string', minLength: 1, maxLength: LINK_NAME_MAX_LENGTH, description: 'Conversation title (required)' },
+        description: { type: 'string', maxLength: LINK_DESCRIPTION_MAX_LENGTH, description: 'Conversation description' },
+        memberIds: { type: 'array', maxItems: NEW_CONVERSATION_MAX_MEMBERS, items: { type: 'string' }, description: 'Initial member user IDs' }
       },
       required: ['title']
     }
@@ -605,8 +620,8 @@ export const updateLinkBodySchema = {
   type: 'object',
   description: 'Update share link request body (all fields optional)',
   properties: {
-    name: { type: 'string' },
-    description: { type: 'string' },
+    name: { type: 'string', maxLength: LINK_NAME_MAX_LENGTH },
+    description: { type: 'string', maxLength: LINK_DESCRIPTION_MAX_LENGTH },
     maxUses: { type: 'number', nullable: true, minimum: 1 },
     maxConcurrentUsers: { type: 'number', nullable: true, minimum: 1 },
     maxUniqueSessions: { type: 'number', nullable: true, minimum: 1 },

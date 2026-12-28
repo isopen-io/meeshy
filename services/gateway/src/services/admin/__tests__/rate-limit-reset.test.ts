@@ -121,6 +121,7 @@ describe('resetRateLimits — un utilisateur', () => {
       `ratelimit:e2ee:keys:${USER_ID}:${OTHER_ID}`,
       'ratelimit:password-reset:email:jean@meeshy.me',
       'ratelimit:auth:password-reset-daily:email:jean@meeshy.me',
+      'ratelimit:account-from-email:email:jean@meeshy.me:2',
       'ratelimit:phone-reset:lookup:+33612345678',
       `fastify-rate-limit-POST/api/v1/posts-social:write:${USER_ID}`,
       'ratelimit:directory:username:jean',
@@ -128,6 +129,7 @@ describe('resetRateLimits — un utilisateur', () => {
     const theirs = [
       `ratelimit:bring:day:${OTHER_ID}`,
       'ratelimit:password-reset:email:jeanne@meeshy.me',
+      'ratelimit:account-from-email:email:jeanne@meeshy.me:2',
       'ratelimit:auth:login:ip:1.2.3.4:jea',
       'fastify-rate-limit-global:1.2.3.4',
       'ratelimit:directory:username:jeanpierre',

@@ -37,6 +37,8 @@ export type DatabaseBootstrapSteps = {
   ensurePostGeoIndex(): Promise<void>;
   ensureFriendRequestIndexes(): Promise<void>;
   ensureContactDeltaIndex(): Promise<void>;
+  /** La recherche d'un compte sans tenir compte de la casse — facultatif pour les doubles antérieurs. */
+  ensureAccountLookupIndexes?(): Promise<void>;
   /** Index de la télémétrie v2 (#10510) — facultatif pour les doubles antérieurs. */
   ensureSocialEventIndexes?(): Promise<void>;
   /**
@@ -102,6 +104,7 @@ export async function bootstrapDatabase(
     ['ensurePostGeoIndex', () => steps.ensurePostGeoIndex()],
     ['ensureFriendRequestIndexes', () => steps.ensureFriendRequestIndexes()],
     ['ensureContactDeltaIndex', () => steps.ensureContactDeltaIndex()],
+    ['ensureAccountLookupIndexes', () => steps.ensureAccountLookupIndexes?.()],
     ['ensureSocialEventIndexes', () => steps.ensureSocialEventIndexes?.()],
     ['ensureMessageDedupIndexes', () => steps.ensureMessageDedupIndexes?.()],
     ['ensemencement', () => seedWhenEmpty(steps, logger)],

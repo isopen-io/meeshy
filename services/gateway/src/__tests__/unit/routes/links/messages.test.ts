@@ -170,6 +170,20 @@ describe('POST /links/:identifier/messages — anonymous', () => {
     expect(res.statusCode).toBe(404);
   });
 
+  it('returns 404 when the address is neither a linkId nor a well-formed id', async () => {
+    // La base REFUSE un identifiant mal formé (P2023) au lieu de ne rien trouver.
+    (app as any).prisma.conversationShareLink.findUnique.mockRejectedValueOnce(new Error('Malformed ObjectID'));
+    const res = await app.inject({
+      method: 'POST', url: '/links/undefined/messages',
+      headers: { 'x-session-token': SESSION_TOKEN },
+      payload: VALID_BODY,
+    });
+    (app as any).prisma.conversationShareLink.findUnique.mockReset();
+    (app as any).prisma.conversationShareLink.findUnique.mockImplementation(async (opts: any) =>
+      opts?.where?.id === mockAnonParticipant.anonymousSession.shareLinkId ? mockParticipantShareLink : mockShareLink);
+    expect(res.statusCode).toBe(404);
+  });
+
   it('returns 401 when anonymous participant not found', async () => {
     (app as any).prisma.conversationShareLink.findUnique.mockResolvedValueOnce(mockShareLink);
     (app as any).prisma.participant.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(null);

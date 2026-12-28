@@ -225,7 +225,7 @@ const DETTE_HERITEE: Readonly<Record<string, number>> = {
   // #24282 — 2759 → 2664 : la réaction de l'agent vit dans `agent-reaction-bridge.ts`.
   'socketio/MeeshySocketIOManager.ts': 2664,
   // #26467 — ranger une traduction vit dans `MessageTranslationStore.ts`, retenir les pistes déjà livrées dans `DeliveredTracks.ts`.
-  'services/message-translation/MessageTranslationService.ts': 2633,
+  'services/message-translation/MessageTranslationService.ts': 2559,
   'services/MessageReadStatusService.ts': 2151,
   'services/CallService.ts': 3049,
   'services/PostService.ts': 2114,

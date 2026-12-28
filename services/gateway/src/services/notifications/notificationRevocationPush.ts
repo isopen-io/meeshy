@@ -178,22 +178,24 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
   );
 }
 
-function groupByRecipient(revoked: readonly RetractedNotification[]): Map<string, RecipientBatch> {
-  return revoked.reduce((groups, row) => {
-    if (!row.id || !row.userId) return groups;
+/** Les tableaux grandissent sur place : un message retiré d'une grande conversation a un destinataire par membre. */
+function groupByRecipient(revoked: readonly RetractedNotification[]): ReadonlyMap<string, RecipientBatch> {
+  const groups = new Map<string, { ids: string[]; conversationIds: string[]; types: string[]; seen: Set<string> }>();
+  for (const row of revoked) {
     // Rien n'a été livré à un appareil : il n'y a rien à y retirer.
-    if (row.pushSent !== true) return groups;
-    const current = groups.get(row.userId) ?? { ids: [], conversationIds: [], types: [] };
-    if (current.ids.includes(row.id)) return groups;
+    if (!row.id || !row.userId || row.pushSent !== true) continue;
+    const group = groups.get(row.userId) ?? { ids: [], conversationIds: [], types: [], seen: new Set<string>() };
+    groups.set(row.userId, group);
+    if (group.seen.has(row.id)) continue;
     const conversationId = row.conversationId ?? '';
-    return new Map(groups).set(row.userId, {
-      ids: [...current.ids, row.id],
-      conversationIds: [...current.conversationIds, conversationId],
-      // Le type QUALIFIE la conversation : hors d'elle il ne décide rien, et
-      // l'omettre garde la charge loin du plafond APNs.
-      types: [...current.types, conversationId && row.type ? bannerTypeOf(row.type) : ''],
-    });
-  }, new Map<string, RecipientBatch>());
+    group.seen.add(row.id);
+    group.ids.push(row.id);
+    group.conversationIds.push(conversationId);
+    // Le type QUALIFIE la conversation : hors d'elle il ne décide rien, et
+    // l'omettre garde la charge loin du plafond APNs.
+    group.types.push(conversationId && row.type ? bannerTypeOf(row.type) : '');
+  }
+  return groups;
 }
 
 function buildPush(

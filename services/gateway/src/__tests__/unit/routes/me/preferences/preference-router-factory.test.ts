@@ -64,8 +64,6 @@ function makePrisma(opts: {
   updateError?: Error | null;
   findUniqueError?: Error | null;
   upsertError?: Error | null;
-  /** Nombre de lignes touchées par la remise à zéro : 0 = compte sans ligne. */
-  updateManyCount?: number;
 } = {}) {
   const {
     findUniqueResult = { notification: STORED_PREFS, id: 'pref-1' },
@@ -73,12 +71,13 @@ function makePrisma(opts: {
     updateError = null,
     findUniqueError = null,
     upsertError = null,
-    updateManyCount = 1,
   } = opts;
 
   return {
-    // La fusion d'un `PATCH` se fait DANS la base (`preference-atomic-merge`).
-    $runCommandRaw: jest.fn<any>().mockResolvedValue({ ok: 1, n: 1 }),
+    // Toute écriture se fait DANS la base (`preference-atomic-merge`), remise à zéro comprise.
+    $runCommandRaw: updateError
+      ? jest.fn<any>().mockRejectedValue(updateError)
+      : jest.fn<any>().mockResolvedValue({ ok: 1, n: 1 }),
     userPreferences: {
       findUnique: findUniqueError
         ? jest.fn<any>().mockRejectedValue(findUniqueError)
@@ -86,12 +85,6 @@ function makePrisma(opts: {
       upsert: upsertError
         ? jest.fn<any>().mockRejectedValue(upsertError)
         : jest.fn<any>().mockResolvedValue(upsertResult),
-      update: jest.fn<any>().mockResolvedValue(undefined),
-      // La remise à zéro passe par `updateMany` (cycle 48) : `updateError`
-      // pilote donc ce verbe-là, celui que le DELETE appelle réellement.
-      updateMany: updateError
-        ? jest.fn<any>().mockRejectedValue(updateError)
-        : jest.fn<any>().mockResolvedValue({ count: updateManyCount }),
     },
   };
 }
@@ -525,8 +518,6 @@ async function buildDefaultedApp(stored: Partial<DefaultedPrefs>): Promise<Fasti
     userPreferences: {
       findUnique: jest.fn<any>(store.userPreferences.findUnique),
       upsert: jest.fn<any>(store.userPreferences.upsert),
-      update: jest.fn<any>().mockResolvedValue({}),
-      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
   } as any);
 

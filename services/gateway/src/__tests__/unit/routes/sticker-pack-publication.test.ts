@@ -292,6 +292,43 @@ describe('approuver une proposition publie la version N+1 de son slug (#23143)',
     }
   });
 
+  /** Retient la première décision après sa lecture de la proposition : l'autre aboutit entre les deux. */
+  const holdFirstDecision = (w: Awaited<ReturnType<typeof world>>) => {
+    const packs = w.db.prisma.stickerPack;
+    const read = packs.findUnique.bind(packs) as unknown as (args: unknown) => Promise<unknown>;
+    const gate = { read: () => undefined as void, release: () => undefined as void };
+    const hasRead = new Promise<void>((resolve) => void (gate.read = resolve));
+    const released = new Promise<void>((resolve) => void (gate.release = resolve));
+    jest.spyOn(packs, 'findUnique').mockImplementationOnce((async (args: unknown) => {
+      const row = await read(args);
+      gate.read();
+      await released;
+      return row;
+    }) as never);
+    return { hasRead, release: () => gate.release() };
+  };
+
+  it.each([
+    ['un refus lu avant une approbation ne la défait pas', 'reject', 'approve', [404, 200]],
+    ['une approbation lue avant un refus publie, et le pack est approuvé', 'approve', 'reject', [200, 200]],
+  ] as const)('deux décisions contraires à la fois : %s', async (_name, held, between, statuses) => {
+    const w = await world();
+    try {
+      await w.submit(manifest(), await imagesOf());
+      const hold = holdFirstDecision(w);
+      const first = w.review('chats-de-paris', held);
+      await hold.hasRead;
+      const second = await w.review('chats-de-paris', between);
+      hold.release();
+
+      expect([(await first).statusCode, second.statusCode]).toEqual(statuses);
+      expect(w.table.rows.map((row) => row.rev)).toEqual([1]);
+      expect(w.db.packs.map((pack) => pack.status)).toEqual(['approved']);
+    } finally {
+      await w.close();
+    }
+  });
+
   it('refuser une proposition ne publie rien', async () => {
     const w = await world();
     try {

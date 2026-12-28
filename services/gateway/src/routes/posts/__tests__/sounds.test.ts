@@ -3,6 +3,7 @@ import Fastify from 'fastify';
 import { registerSoundRoutes } from '../sounds';
 import { resetCacheStore } from '../../../services/CacheStore';
 import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
+import { noBlockUserDelegate } from '../../../__tests__/helpers/separation-double';
 
 // ⚠ v1 : les fixtures utilisaient 'sound-1', rejeté par la garde ObjectId de
 // la route elle-même — 4 tests sur 6 recevaient 400, dont celui censé prouver
@@ -313,6 +314,7 @@ describe('GET /sounds/:id/posts', () => {
     return {
       soundUsage: { findMany: jest.fn<(a: unknown) => Promise<unknown[]>>().mockResolvedValue(usages) },
       post: { findMany: jest.fn<(a: unknown) => Promise<unknown[]>>().mockResolvedValue(posts) },
+      user: noBlockUserDelegate(),
     };
   }
 

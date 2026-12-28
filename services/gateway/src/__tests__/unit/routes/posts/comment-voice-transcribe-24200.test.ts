@@ -50,11 +50,18 @@ function authAs(userId: string | null) {
   };
 }
 
-async function transcribe(options: { voice?: Voice; userId?: string | null; body?: Record<string, unknown>; times?: number } = {}) {
+const CONSENTED = new Date('2026-01-01T00:00:00.000Z');
+
+async function transcribe(options: { voice?: Voice; userId?: string | null; body?: Record<string, unknown>; times?: number; voiceConsentAt?: Date | null; audioPreferences?: Record<string, unknown> } = {}) {
   const voice = options.voice === undefined
     ? { id: VOCAL, fileUrl: '2026/12/u/v.m4a', duration: 8_200, transcription: null, translations: null }
     : options.voice;
-  const prisma = { postMedia: { findFirst: jest.fn<any>().mockResolvedValue(voice) } } as any;
+  const authorConsents = { dataProcessingConsentAt: CONSENTED, voiceDataConsentAt: options.voiceConsentAt === undefined ? CONSENTED : options.voiceConsentAt };
+  const prisma = {
+    postMedia: { findFirst: jest.fn<any>().mockResolvedValue(voice) },
+    user: { findUnique: jest.fn<any>().mockResolvedValue(authorConsents) },
+    userPreferences: { findUnique: jest.fn<any>().mockResolvedValue(options.audioPreferences ? { audio: options.audioPreferences } : null) },
+  } as any;
   const app = Fastify({ logger: false });
   registerCommentVoiceRoutes(app, prisma, authAs(options.userId === undefined ? READER : options.userId));
   await app.ready();
@@ -135,6 +142,26 @@ describe('#24200 — transcrire le vocal d’un commentaire à la demande', () =
     const { responses, calls } = await transcribe({ times: 2 });
     expect(responses.map((r) => r.json().data.status)).toEqual(['processing', 'processing']);
     expect(calls).toHaveLength(1);
+  });
+
+  it('sans l’accord de l’AUTEUR sur sa voix, la demande est refusée : rien ne se traitera', async () => {
+    const { responses, prisma, calls } = await transcribe({ voiceConsentAt: null });
+    expect(responses[0].statusCode).toBe(403);
+    expect(responses[0].json()).toMatchObject({ success: false, code: 'AUDIO_TRANSCRIPTION_NOT_ENABLED' });
+    expect(prisma.user.findUnique.mock.calls[0][0].where).toEqual({ id: AUTHOR });
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['déjà transcrit : terminé, rien ne repart', TRANSCRIBED, 'completed', 0],
+    ['jamais transcrit : sa transcription part', null, 'processing', 1],
+  ] as const)('l’AUTEUR a coupé les voix traduites — %s', async (_cas, transcription, status, relaunched) => {
+    const { responses, calls } = await transcribe({
+      voice: { id: VOCAL, fileUrl: 'v.m4a', duration: null, transcription, translations: null },
+      audioPreferences: { ttsEnabled: false },
+    });
+    expect(responses[0].json().data).toEqual({ status, mediaId: VOCAL });
+    expect(calls).toHaveLength(relaunched);
   });
 
   it('un fil que le lecteur ne voit pas se sert comme un commentaire absent', async () => {

@@ -208,13 +208,22 @@ export type SealedBytes = { readonly ciphertext: Buffer; readonly authTag: Buffe
 const ALGORITHM = 'aes-256-gcm';
 const AUTH_TAG_BYTES = 16;
 
+/** L'arrêt remplit de zéros les clés du coffre, y compris celles qu'un travail en cours tient encore. */
+export const isWipedKey = (key: Buffer): boolean => key.every((byte) => byte === 0);
+
+/** La clé telle que reçue, ou un refus si l'arrêt l'a effacée entre-temps : rien ne se scelle sous des zéros. */
+export function unwipedKey(key: Buffer): Buffer {
+  if (isWipedKey(key)) throw new ServerAtRestUnavailableError('missing');
+  return key;
+}
+
 export function sealBytes(params: {
   readonly key: Buffer;
   readonly iv: Buffer;
   readonly plaintext: Buffer;
   readonly aad?: Buffer;
 }): SealedBytes {
-  const cipher = crypto.createCipheriv(ALGORITHM, params.key, params.iv, { authTagLength: AUTH_TAG_BYTES });
+  const cipher = crypto.createCipheriv(ALGORITHM, unwipedKey(params.key), params.iv, { authTagLength: AUTH_TAG_BYTES });
   if (params.aad) cipher.setAAD(params.aad);
   const ciphertext = Buffer.concat([cipher.update(params.plaintext), cipher.final()]);
   return { ciphertext, authTag: cipher.getAuthTag() };

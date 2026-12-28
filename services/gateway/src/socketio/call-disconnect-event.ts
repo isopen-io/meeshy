@@ -12,7 +12,9 @@ import { callSocketIdsOf } from './call-room-sockets';
 import type { CallEventDeps, CallSocketContext, DisconnectParticipation } from './call-event-deps';
 import type { MeeshySocket as Socket } from './typed-socket';
 
-export type CallDisconnectEventDeps = Pick<CallEventDeps, 'armDisconnectGrace' | 'isShuttingDown' | 'peerReconnection' | 'prisma'>;
+export type CallDisconnectEventDeps = Pick<CallEventDeps, 'armDisconnectGrace' | 'callHolders' | 'isShuttingDown' | 'peerReconnection' | 'prisma'>;
+
+const CALL_ROOM_PREFIX = ROOMS.call('');
 
 // Pre-answer disconnects: long enough to absorb a socket churn / transport
 // blip of the caller mid-ring, short enough that a real crash still resolves
@@ -20,6 +22,20 @@ export type CallDisconnectEventDeps = Pick<CallEventDeps, 'armDisconnectGrace' |
 const PRE_ANSWER_GRACE_MS = 10_000;
 
 export function registerCallDisconnectEvent(deps: CallDisconnectEventDeps, socket: Socket, { io, getUserId, recoverUserId }: CallSocketContext): void {
+  /**
+   * #26712 — la coupure se lit AVANT que la socket quitte ses salles : celle qui tenait un appel y laisse la
+   * signature de son appareil, que le geste qui reprendra l'appel ailleurs retiendra. Rien pendant un arrêt.
+   */
+  socket.on('disconnecting', () => {
+    const userId = recoverUserId();
+    if (!userId || deps.isShuttingDown()) return;
+    const callIds = [...socket.rooms].filter((room) => room.startsWith(CALL_ROOM_PREFIX)).map((room) => room.slice(CALL_ROOM_PREFIX.length));
+    callIds.forEach((callId) => {
+      deps.callHolders.noteCut({ io, callId, userId, socketId: socket.id, handshake: socket.handshake })
+        .catch((error: unknown) => logger.warn('📞 #26712 — call holder cut not noted', { callId, userId, error }));
+    });
+  });
+
   /**
    * Handle disconnect - auto-leave any active calls
    *

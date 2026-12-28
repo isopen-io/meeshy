@@ -168,7 +168,7 @@ describe('POST /communities/:id/conversations/:conversationId — le rattachemen
 
     expect((await attach(app)).statusCode).toBe(200);
     expect(prisma.communityMember.createMany).toHaveBeenCalledWith({
-      data: [{ communityId: COMMUNAUTE, userId: personne(900), role: 'member' }],
+      data: [{ id: expect.any(String), communityId: COMMUNAUTE, userId: personne(900), role: 'member' }],
     });
   });
 

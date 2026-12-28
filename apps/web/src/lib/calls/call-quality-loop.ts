@@ -26,6 +26,8 @@ import { initialSurvival, stepSurvival, type SurvivalStage, type SurvivalState }
  * rend le même niveau ; le profil `degraded` tient jusqu'à un lien `good`.
  * #19777 — pendant un partage d'écran, l'image garde sa résolution : le texte
  * doit rester lisible, quitte à descendre à 15 i/s.
+ * #26718 — hors de l'état connecté (iOS `callState == .connected`), un relevé
+ * ne sert qu'à la sonde du lien muet ; au retour, le premier n'est qu'une base.
  */
 
 export type QualityTick = {
@@ -43,6 +45,8 @@ export type QualityLoopDeps = {
   readonly links: () => ReadonlyArray<readonly [string, RTCPeerConnection]>;
   readonly wantsVideo: () => boolean;
   readonly now: () => number;
+  /** #26718 — la phase connectée en cours, `null` hors d'elle ; une nouvelle identité dit qu'une coupure est passée. */
+  readonly connection?: () => object | null;
   /** Le profil de chemin du moment ; Wi-Fi quand rien n'est annoncé. La boucle y ajoute `degraded` quand le lien l'exige. */
   readonly profile?: () => PathProfile;
   /** Je partage mon écran : la vidéo envoyée est un document, pas un visage (#19777). */
@@ -91,6 +95,7 @@ export function createQualityLoop(deps: QualityLoopDeps): QualityLoop {
   let profileState: DataProfile = 'wifi';
   let jitterCap: JitterCap = initialJitterCap();
   let startedAt: number | null = null;
+  let measured: object | null | undefined;
   let halfOpen: ReadonlyMap<string, readonly [RTCPeerConnection, HalfOpenState]> = new Map();
 
   /**
@@ -149,6 +154,10 @@ export function createQualityLoop(deps: QualityLoopDeps): QualityLoop {
     const rates = reads.map(([userId, pc, read]) => [userId, pc, peerRate(read, previous.get(userId) ?? null), read] as const);
     superviseHalfOpen(links, reads);
     previous = new Map(reads.map(([userId, , read]) => [userId, read]));
+    const connection = deps.connection?.();
+    const resumed = measured !== undefined && measured !== connection;
+    measured = connection;
+    if (connection === null || resumed) return null;
     const total = aggregateQuality(rates.map(([, , rate]) => rate));
     if (total === null) return null;
     const wantsVideo = deps.wantsVideo();
