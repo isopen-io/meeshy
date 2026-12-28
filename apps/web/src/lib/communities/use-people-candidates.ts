@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from 'zustand/react';
 
+import { unwrap } from '@/lib/api/client';
 import type { CommunityActionDeps } from '@/lib/api/community-actions';
 import { flattenFriendRequests, friendRequestsQueryOptions } from '@/lib/api/friend-requests';
 import { sessionStore } from '@/lib/api/session';
@@ -47,11 +48,7 @@ export function usePeopleCandidates({ deps, query }: { readonly deps: CommunityA
   const results = useQuery(
     {
       queryKey: ['users', 'search', trimmed],
-      queryFn: async () => {
-        const result = await searchUsers(deps, trimmed);
-        if (!result.ok) throw new Error(result.error);
-        return result.data;
-      },
+      queryFn: async () => unwrap(await searchUsers(deps, trimmed)),
       enabled: searching,
     },
     deps.queryClient,

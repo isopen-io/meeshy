@@ -39,6 +39,13 @@ internal fun bookmarkRow(row: ApiPost, bookmarked: Boolean): ApiPost? =
     if ((row.isBookmarkedByMe == true) == bookmarked) null
     else row.copy(isBookmarkedByMe = bookmarked, bookmarkCount = adjustedCount(row.bookmarkCount, wasSet = !bookmarked))
 
+/** Le j'aime de la ligne [written] reporté sur [served], une ligne lue du serveur ; `null` quand elle le dit déjà. */
+internal fun carriedLike(served: ApiPost, written: ApiPost): ApiPost? = likeRow(served, liked = written.isLikedByMe == true)
+
+/** Le pendant de [carriedLike] pour le favori. */
+internal fun carriedBookmark(served: ApiPost, written: ApiPost): ApiPost? =
+    bookmarkRow(served, bookmarked = written.isBookmarkedByMe == true)
+
 internal fun adjustedCount(current: Int?, wasSet: Boolean): Int =
     ((current ?: 0) + if (wasSet) -1 else 1).coerceAtLeast(0)
 

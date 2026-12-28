@@ -1,7 +1,13 @@
 package me.meeshy.sdk.session
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.AuthSession
@@ -292,6 +298,99 @@ class SessionRepositoryTest {
 
         assertThat(calls).isEqualTo(2)
         assertThat(repo.currentUserId).isEqualTo("u9")
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `une relecture abandonnee laisse partir la suivante dans la minute`() = runTest {
+        var calls = 0
+        val served = FakeAuthApi(ApiResponse(success = true, data = MeEnvelope(user("u9"))))
+        val api = object : AuthApi by served {
+            override suspend fun me(): ApiResponse<MeEnvelope> {
+                calls++
+                if (calls == 1) awaitCancellation()
+                return served.me()
+            }
+        }
+        val repo = SessionRepository(api, InMemoryTokenStore(jwt = "jwt")).apply { nowMillis = { 1_000_000L } }
+        val leavingScreen = launch { repo.revalidateIfStale() }
+        runCurrent()
+        leavingScreen.cancelAndJoin()
+        assertThat(leavingScreen.isCancelled).isTrue()
+        assertThat(repo.currentUserId).isNull()
+
+        repo.revalidateIfStale()
+        repo.revalidateIfStale()
+
+        assertThat(calls).isEqualTo(2)
+        assertThat(repo.currentUserId).isEqualTo("u9")
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `une relecture retardee par le coffre n arme pas la fenetre apres l echec d une plus recente`() = runTest {
+        var calls = 0
+        var online = false
+        val served = FakeAuthApi(ApiResponse(success = true, data = MeEnvelope(user("u9"))))
+        val api = object : AuthApi by served {
+            override suspend fun me(): ApiResponse<MeEnvelope> {
+                calls++
+                return if (online) served.me() else throw java.io.IOException("hors ligne")
+            }
+        }
+        val vaultOpens = CompletableDeferred<Unit>()
+        var recalls = 0
+        val slowVault = object : SignedInIdentityStore {
+            override suspend fun recall(userId: String): MeeshyUser? {
+                if (++recalls == 1) vaultOpens.await()
+                return null
+            }
+
+            override fun remember(user: MeeshyUser) = Unit
+        }
+        val repo = SessionRepository(
+            api, InMemoryTokenStore(jwt = "jwt", userId = "u9"), me.meeshy.sdk.net.SessionTransitionFlags(), identities = slowVault,
+        ).apply {
+            nowMillis = { 1_000_000L }
+            restoreOn = StandardTestDispatcher(testScheduler)
+        }
+        val coldStart = launch { repo.refresh() }
+        runCurrent()
+        repo.refresh()
+        vaultOpens.complete(Unit)
+        coldStart.join()
+        assertThat(calls).isEqualTo(2)
+
+        online = true
+        repo.revalidateIfStale()
+
+        assertThat(calls).isEqualTo(3)
+        assertThat(repo.currentUserId).isEqualTo("u9")
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `une relecture abandonnee par le compte quitte ne fait pas relire le suivant`() = runTest {
+        var calls = 0
+        val served = FakeAuthApi(ApiResponse(success = true, data = MeEnvelope(user("u10"))))
+        val api = object : AuthApi by served {
+            override suspend fun me(): ApiResponse<MeEnvelope> {
+                calls++
+                if (calls == 1) awaitCancellation()
+                return served.me()
+            }
+        }
+        val repo = SessionRepository(api, InMemoryTokenStore(jwt = "jwt")).apply { nowMillis = { 1_000_000L } }
+        val leavingScreen = launch { repo.revalidateIfStale() }
+        runCurrent()
+        repo.adopt(user("u10"))
+        repo.revalidateIfStale()
+
+        leavingScreen.cancelAndJoin()
+        repo.revalidateIfStale()
+
+        assertThat(calls).isEqualTo(2)
+        assertThat(repo.currentUserId).isEqualTo("u10")
     }
 
     @Test

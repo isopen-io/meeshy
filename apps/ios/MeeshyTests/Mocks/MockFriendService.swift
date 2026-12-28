@@ -21,6 +21,8 @@ final class MockFriendService: FriendServiceProviding, @unchecked Sendable {
     /// défaut : tant qu'elle est vide, `allFriendRequests` retombe sur le résultat
     /// FIXE `allFriendRequestsResult` — aucun test existant à un seul appel n'est cassé.
     var allFriendRequestsResults: [Result<OffsetPaginatedAPIResponse<[FriendRequest]>, Error>] = []
+    /// Ce qui se passe pendant que cette lecture est en route : un test y retient la réponse. `nil` : elle revient aussitôt.
+    var whileReadingAllFriendRequests: (@Sendable () async -> Void)?
     var respondResult: Result<FriendRequest, Error> = .failure(NSError(domain: "test", code: 0))
     var deleteResult: Result<Void, Error> = .success(())
     var sendEmailInvitationResult: Result<Void, Error> = .success(())
@@ -93,6 +95,7 @@ final class MockFriendService: FriendServiceProviding, @unchecked Sendable {
         lastAllFriendRequestsOffset = offset
         lastAllFriendRequestsLimit = limit
         allFriendRequestsOffsets.append(offset)
+        await whileReadingAllFriendRequests?()
         if !allFriendRequestsResults.isEmpty {
             return try allFriendRequestsResults.removeFirst().get()
         }
@@ -128,6 +131,8 @@ final class MockFriendService: FriendServiceProviding, @unchecked Sendable {
 
     /// Les curseurs REÇUS, dans l'ordre. `nil` en tête = la première page.
     var friendRequestsCursors: [String?] = []
+    /// Joué UNE fois PENDANT la lecture des demandes, avant sa réponse : ce qui est déjà parti pendant qu'elle est en vol.
+    var friendRequestsHook: (@Sendable () async -> Void)?
 
     func friendRequests(
         direction: FriendRequestDirection,
@@ -137,6 +142,9 @@ final class MockFriendService: FriendServiceProviding, @unchecked Sendable {
         limit: Int
     ) async throws -> PaginatedAPIResponse<[FriendRequest]> {
         friendRequestsCursors.append(cursor)
+        let hook = friendRequestsHook
+        friendRequestsHook = nil
+        await hook?()
         let depart = Self.offset(fromCursor: cursor)
         // **`direction` décide QUEL endpoint répond**, exactement comme le pont
         // du SDK : `.received` → `receivedRequests`, `.sent` → `sentRequests`,
@@ -213,6 +221,7 @@ final class MockFriendService: FriendServiceProviding, @unchecked Sendable {
         lastAllFriendRequestsLimit = nil
         allFriendRequestsOffsets = []
         allFriendRequestsResults = []
+        whileReadingAllFriendRequests = nil
         friendRequestsCursors = []
         respondCallCount = 0
         lastRespondRequestId = nil

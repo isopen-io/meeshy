@@ -29,13 +29,14 @@ final class RequestsViewModelTests: XCTestCase {
     // MARK: - Factory
 
     private func makeSUT(
-        friendService: MockFriendService = MockFriendService()
+        friendService: MockFriendService = MockFriendService(),
+        viewerId: String? = "me"
     ) -> (sut: RequestsViewModel, friendService: MockFriendService) {
         // Inject a mock outbox so accept/reject never touch the real
         // OfflineQueue.shared actor (which would throw `poolNotConfigured` in
         // the unit environment). Tests that assert on the queue use
         // `makeSUTWithQueue` below.
-        let sut = RequestsViewModel(friendService: friendService, offlineQueue: MockOfflineQueue())
+        let sut = RequestsViewModel(friendService: friendService, offlineQueue: MockOfflineQueue(), viewerId: { viewerId })
         return (sut, friendService)
     }
 
@@ -574,6 +575,308 @@ final class RequestsViewModelTests: XCTestCase {
 
         XCTAssertEqual(sut.sentRequests.map(\.id), ["sent-cached"])
         XCTAssertEqual(mock.sentRequestsCallCount, 0)
+    }
+
+    // MARK: - Ouvrir l'écran lit les deux sens en une fois (#26653)
+
+    private func received(_ id: String) -> FriendRequest {
+        FriendRequestFixture.make(id: id, senderId: "from-\(id)", receiverId: "me")
+    }
+
+    private func sent(_ id: String) -> FriendRequest {
+        FriendRequestFixture.make(id: id, senderId: "me", receiverId: "to-\(id)")
+    }
+
+    /// Ce que chaque route par sens sert à part : le repli se reconnaît à ces deux lignes.
+    private func serveEachDirectionApart(_ mock: MockFriendService) {
+        mock.receivedRequestsResult = .success(FriendRequestFixture.makePaginated(requests: [received("apart-in")]))
+        mock.sentRequestsResult = .success(FriendRequestFixture.makePaginated(requests: [sent("apart-out")]))
+    }
+
+    private func keepInCache(received: [FriendRequest]? = nil, sent: [FriendRequest]? = nil, age: TimeInterval) async throws {
+        let store = await CacheCoordinator.shared.friendRequests
+        for (key, requests) in [("requests:received", received), ("requests:sent", sent)] {
+            guard let requests else { continue }
+            try await store.save(requests, for: key)
+            await store.debugRewindFetchTimestamp(by: age, for: key)
+        }
+    }
+
+    func test_load_emptyCaches_fillsBothTabsFromOneSharedRead() async {
+        let (sut, mock) = makeSUT()
+        serveEachDirectionApart(mock)
+        mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: [received("in-1"), sent("out-1"), received("in-2")], limit: 100))
+
+        await sut.load()
+
+        XCTAssertEqual(sut.receivedRequests.map(\.id), ["in-1", "in-2"])
+        XCTAssertEqual(sut.sentRequests.map(\.id), ["out-1"])
+        XCTAssertEqual(sut.loadState, .loaded)
+        XCTAssertEqual(mock.allFriendRequestsCallCount, 1, "ouvrir l'écran fait UNE lecture")
+        XCTAssertEqual(mock.lastAllFriendRequestsStatus, "pending")
+        XCTAssertEqual(mock.lastAllFriendRequestsLimit, 100)
+        XCTAssertEqual(mock.receivedRequestsCallCount, 0)
+        XCTAssertEqual(mock.sentRequestsCallCount, 0)
+        let keptReceived = await CacheCoordinator.shared.friendRequests.load(for: "requests:received").snapshot()
+        let keptSent = await CacheCoordinator.shared.friendRequests.load(for: "requests:sent").snapshot()
+        XCTAssertEqual(keptReceived?.map(\.id), ["in-1", "in-2"])
+        XCTAssertEqual(keptSent?.map(\.id), ["out-1"])
+    }
+
+    /// La réponse de `GET /directory/friend-requests?direction=any&status=pending`, relevée sur la route.
+    func test_load_gatewayPayload_ranksEachRequestOnItsSide() async {
+        let viewer = "507f1f77bcf86cd799439011"
+        func person(_ id: String) -> String {
+            #"{"id":"\#(id)","username":"\#(id)","displayName":"\#(id)","avatar":null,"isOnline":false,"firstName":null,"lastName":null,"contactName":null,"lastActiveAt":null}"#
+        }
+        let dates = #""respondedAt":null,"createdAt":"2026-11-17T10:00:00.000Z","updatedAt":"2026-11-17T10:00:00.000Z""#
+        let json = #"{"success":true,"data":[{"id":"aaaaaaaaaaaaaaaaaaaaaaa1","senderId":"507f1f77bcf86cd799439022","receiverId":"\#(viewer)","message":"التقينا في المهرجان","status":"pending",\#(dates),"sender":\#(person("507f1f77bcf86cd799439022")),"receiver":\#(person(viewer)),"targetLevel":null,"messageOriginalLanguage":"ar","messageTranslation":{"language":"es","text":"¡Nos cruzamos en el festival!"},"remindedAt":null},{"id":"aaaaaaaaaaaaaaaaaaaaaaa2","senderId":"\#(viewer)","receiverId":"507f1f77bcf86cd799439033","message":"التقينا في المهرجان","status":"pending",\#(dates),"sender":\#(person(viewer)),"receiver":\#(person("507f1f77bcf86cd799439033")),"targetLevel":null,"remindedAt":null,"remindCount":0,"nextRemindAt":"2026-11-18T10:00:00.000Z"}],"pagination":{"hasMore":false,"nextCursor":null,"limit":100}}"#
+        let (sut, mock) = makeSUT(viewerId: viewer)
+        mock.allFriendRequestsResult = .success(JSONStub.decode(json))
+
+        await sut.load()
+
+        XCTAssertEqual(sut.receivedRequests.map(\.id), ["aaaaaaaaaaaaaaaaaaaaaaa1"])
+        XCTAssertEqual(sut.receivedRequests.first?.sender?.id, "507f1f77bcf86cd799439022")
+        XCTAssertEqual(sut.receivedRequests.first?.noteTranslations, ["es": "¡Nos cruzamos en el festival!"])
+        XCTAssertEqual(sut.sentRequests.map(\.id), ["aaaaaaaaaaaaaaaaaaaaaaa2"])
+        XCTAssertEqual(sut.sentRequests.first?.receiver?.id, "507f1f77bcf86cd799439033")
+    }
+
+    func test_load_freshCaches_asksNothing() async throws {
+        let (sut, mock) = makeSUT()
+        try await keepInCache(received: [received("in-1")], sent: [sent("out-1")], age: 0)
+
+        await sut.load()
+
+        XCTAssertEqual(sut.receivedRequests.map(\.id), ["in-1"])
+        XCTAssertEqual(sut.sentRequests.map(\.id), ["out-1"])
+        XCTAssertEqual(mock.allFriendRequestsCallCount + mock.receivedRequestsCallCount + mock.sentRequestsCallCount, 0)
+    }
+
+    /// Un cache connu mais ancien se montre d'abord ; la relecture des deux listes part ensuite, une seule fois.
+    func test_load_staleCaches_showThemFirst_thenRefreshBothWithOneRead() async throws {
+        let (sut, mock) = makeSUT()
+        let anHourAgo: TimeInterval = 3600
+        try await keepInCache(received: [received("in-old")], sent: [sent("out-old")], age: anHourAgo)
+        mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: [received("in-new"), sent("out-new")], limit: 100))
+        var shown: [[String]] = []
+        let watch = sut.$receivedRequests.dropFirst().sink { shown.append($0.map(\.id)) }
+
+        await sut.load()
+        try await waitForCondition { sut.receivedRequests.first?.id == "in-new" && sut.sentRequests.first?.id == "out-new" }
+
+        watch.cancel()
+        XCTAssertEqual(shown, [["in-old"], ["in-new"]])
+        XCTAssertEqual(mock.allFriendRequestsCallCount, 1)
+        XCTAssertEqual(mock.receivedRequestsCallCount + mock.sentRequestsCallCount, 0)
+    }
+
+    func test_load_pullToRefresh_ignoresFreshCachesAndReadsOnce() async throws {
+        let (sut, mock) = makeSUT()
+        try await keepInCache(received: [received("in-1")], sent: [sent("out-1")], age: 0)
+        mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: [received("in-2"), sent("out-2")], limit: 100))
+
+        await sut.load(forceNetwork: true)
+
+        XCTAssertEqual(sut.receivedRequests.map(\.id), ["in-2"])
+        XCTAssertEqual(sut.sentRequests.map(\.id), ["out-2"])
+        XCTAssertEqual(mock.allFriendRequestsCallCount, 1)
+        XCTAssertEqual(mock.receivedRequestsCallCount + mock.sentRequestsCallCount, 0)
+    }
+
+    func test_load_unknownViewer_readsEachDirectionApart() async {
+        let (sut, mock) = makeSUT(viewerId: nil)
+        serveEachDirectionApart(mock)
+
+        await sut.load()
+
+        XCTAssertEqual(sut.receivedRequests.map(\.id), ["apart-in"])
+        XCTAssertEqual(sut.sentRequests.map(\.id), ["apart-out"])
+        XCTAssertEqual(mock.allFriendRequestsCallCount, 0)
+    }
+
+    /// Le compte a changé pendant la lecture : aucune ligne ne se range au hasard.
+    func test_load_aRequestThatIsNotMine_readsEachDirectionApart() async {
+        let (sut, mock) = makeSUT()
+        serveEachDirectionApart(mock)
+        mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: [received("in-1"), FriendRequestFixture.make(id: "alien", senderId: "a", receiverId: "b")], limit: 100))
+
+        await sut.load()
+
+        XCTAssertEqual(sut.receivedRequests.map(\.id), ["apart-in"])
+        XCTAssertEqual(sut.sentRequests.map(\.id), ["apart-out"])
+    }
+
+    func test_load_sharedReadRefusedOrUnreadable_readsEachDirectionApart() async {
+        let failures: [Error] = [
+            MeeshyError.server(statusCode: 400, message: "refus"),
+            MeeshyError.server(statusCode: 404, message: "adresse inconnue"),
+            MeeshyError.server(statusCode: 500, message: "panne"),
+            MeeshyError.forbidden(reason: nil, body: nil),
+            DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "illisible"))
+        ]
+        for failure in failures {
+            let (sut, mock) = makeSUT()
+            serveEachDirectionApart(mock)
+            mock.allFriendRequestsResult = .failure(failure)
+
+            await sut.load(forceNetwork: true)
+
+            XCTAssertEqual(sut.receivedRequests.map(\.id), ["apart-in"], "\(failure)")
+            XCTAssertEqual(sut.sentRequests.map(\.id), ["apart-out"], "\(failure)")
+            XCTAssertEqual(sut.loadState, .loaded, "\(failure)")
+            XCTAssertEqual([mock.allFriendRequestsCallCount, mock.receivedRequestsCallCount, mock.sentRequestsCallCount], [1, 1, 1], "\(failure)")
+        }
+    }
+
+    /// Réseau coupé, session finie, serveur débordé : relire chaque sens échouerait pareil. Les listes montrées restent.
+    func test_load_outage_keepsShownListsAndAddsNoRead() async {
+        let failures: [Error] = [
+            MeeshyError.network(.noConnection),
+            MeeshyError.auth(.sessionExpired),
+            MeeshyError.server(statusCode: 429, message: "trop de requêtes"),
+            MeeshyError.server(statusCode: 503, message: "indisponible")
+        ]
+        for failure in failures {
+            let (sut, mock) = makeSUT()
+            sut.receivedRequests = [received("in-1")]
+            sut.sentRequests = [sent("out-1")]
+            mock.allFriendRequestsResult = .failure(failure)
+
+            await sut.load(forceNetwork: true)
+
+            XCTAssertEqual(sut.receivedRequests.map(\.id), ["in-1"], "\(failure)")
+            XCTAssertEqual(sut.sentRequests.map(\.id), ["out-1"], "\(failure)")
+            XCTAssertEqual(mock.allFriendRequestsCallCount, 1, "\(failure)")
+            XCTAssertEqual(mock.receivedRequestsCallCount + mock.sentRequestsCallCount, 0, "\(failure)")
+        }
+    }
+
+    /// Cent dix demandes en attente : la page commune en laisse, chaque sens se lit chez lui et le bas de liste va au bout.
+    func test_load_moreThanTheSharedPage_reachesEveryRequestThroughEachDirection() async {
+        let (sut, mock) = makeSUT()
+        mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: (0..<99).map { received("r-\($0)") } + [sent("s-0")], hasMore: true, limit: 100))
+        mock.receivedRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: (0..<30).map { received("r-\($0)") }, total: 59, hasMore: true))
+        mock.sentRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: (0..<30).map { sent("s-\($0)") }, total: 51, hasMore: true))
+        await sut.load()
+
+        mock.receivedRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: (30..<59).map { received("r-\($0)") }, total: 59, hasMore: false, offset: 30))
+        mock.sentRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: (30..<51).map { sent("s-\($0)") }, total: 51, hasMore: false, offset: 30))
+        await sut.receivedRowAppeared(id: "r-29")
+        await sut.sentRowAppeared(id: "s-29")
+
+        XCTAssertEqual(sut.receivedRequests.map(\.id), (0..<59).map { "r-\($0)" })
+        XCTAssertEqual(sut.sentRequests.map(\.id), (0..<51).map { "s-\($0)" })
+        XCTAssertEqual([mock.lastReceivedOffset, mock.lastSentOffset], [30, 30])
+        XCTAssertFalse(sut.receivedHasMore)
+        XCTAssertFalse(sut.sentHasMore)
+    }
+
+    /// Soixante demandes tiennent dans la page commune : tout est là d'un coup, et le bas de liste n'en répète aucune.
+    func test_load_fullListsWithinTheSharedPage_areWholeAndNeverRepeated() async {
+        let (sut, mock) = makeSUT()
+        let everyone = (0..<35).map { received("r-\($0)") } + (0..<25).map { sent("s-\($0)") }
+        mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(requests: everyone, limit: 100))
+        await sut.load()
+
+        await sut.receivedRowAppeared(id: "r-34")
+        await sut.sentRowAppeared(id: "s-24")
+
+        XCTAssertEqual(sut.receivedRequests.map(\.id), (0..<35).map { "r-\($0)" })
+        XCTAssertEqual(sut.sentRequests.map(\.id), (0..<25).map { "s-\($0)" })
+        XCTAssertEqual([mock.receivedRequestsCallCount, mock.sentRequestsCallCount], [0, 0], "tout est là : rien à redemander")
+    }
+
+    /// Une relecture des seules reçues, page par page, rouvre leur bas de liste : la fin connue était celle de la lecture d'avant.
+    func test_loadReceived_afterAWholeSharedRead_reachesTheNextPageAgain() async {
+        let (sut, mock) = makeSUT()
+        mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: (0..<35).map { received("r-\($0)") }, limit: 100))
+        await sut.load()
+        mock.receivedRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: (0..<30).map { received("r-\($0)") }, total: 36, hasMore: true))
+        await sut.loadReceived(forceNetwork: true)
+
+        mock.receivedRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: (30..<36).map { received("r-\($0)") }, total: 36, hasMore: false, offset: 30))
+        await sut.receivedRowAppeared(id: "r-29")
+
+        XCTAssertEqual(sut.receivedRequests.map(\.id), (0..<36).map { "r-\($0)" })
+        XCTAssertEqual(mock.lastReceivedOffset, 30)
+    }
+
+    /// Déjà plus de cent demandes reçues connues : la page commune n'y suffirait pas, elle ne se demande pas.
+    func test_load_receivedAlreadyBeyondTheSharedPage_readsEachDirectionAtOnce() async {
+        let (sut, mock) = makeSUT()
+        serveEachDirectionApart(mock)
+        for index in 0...100 { FriendshipCache.shared.didReceiveRequest(from: "peer-\(index)", requestId: "req-\(index)") }
+
+        await sut.load()
+
+        XCTAssertEqual([mock.allFriendRequestsCallCount, mock.receivedRequestsCallCount, mock.sentRequestsCallCount], [0, 1, 1])
+        XCTAssertEqual(sut.receivedRequests.map(\.id), ["apart-in"])
+    }
+
+    /// Soixante reçues et quarante et une envoyées : la page commune n'y suffirait pas non plus, aucune lecture n'est perdue.
+    func test_load_bothDirectionsTogetherBeyondTheSharedPage_readsEachDirectionAtOnce() async {
+        let (sut, mock) = makeSUT()
+        serveEachDirectionApart(mock)
+        for index in 0..<60 { FriendshipCache.shared.didReceiveRequest(from: "in-\(index)", requestId: "req-in-\(index)") }
+        for index in 0..<41 { FriendshipCache.shared.didSendRequest(to: "out-\(index)", requestId: "req-out-\(index)") }
+
+        await sut.load()
+
+        XCTAssertEqual([mock.allFriendRequestsCallCount, mock.receivedRequestsCallCount, mock.sentRequestsCallCount], [0, 1, 1])
+        XCTAssertEqual(sut.sentRequests.map(\.id), ["apart-out"])
+    }
+
+    /// Seules les demandes en attente se montrent, même si une réponse en rend d'autres.
+    func test_load_answeredRequestsInTheSharedRead_areLeftOut() async {
+        let (sut, mock) = makeSUT()
+        mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(requests: [
+            received("in-1"), sent("out-1"),
+            FriendRequestFixture.make(id: "in-friend", senderId: "alice", receiverId: "me", status: "accepted"),
+            FriendRequestFixture.make(id: "out-friend", senderId: "me", receiverId: "bob", status: "accepted")
+        ], limit: 100))
+
+        await sut.load()
+
+        XCTAssertEqual(sut.receivedRequests.map(\.id), ["in-1"])
+        XCTAssertEqual(sut.sentRequests.map(\.id), ["out-1"])
+    }
+
+    /// L'écran se ferme (la personne sort, ou change de compte) pendant la lecture : sa réponse ne s'affiche ni ne se garde,
+    /// comme quand chaque lecture s'arrêtait avec l'écran.
+    func test_load_screenLeftDuringTheSharedRead_showsAndKeepsNothing() async throws {
+        let (sut, mock) = makeSUT()
+        let (held, release) = AsyncStream<Void>.makeStream()
+        mock.whileReadingAllFriendRequests = { for await _ in held {} }
+        mock.allFriendRequestsResult = .success(FriendRequestFixture.makePaginated(
+            requests: [received("in-late"), sent("out-late")], limit: 100))
+
+        let opening = Task { await sut.load() }
+        try await waitForCondition { mock.allFriendRequestsCallCount == 1 }
+        opening.cancel()
+        release.finish()
+        await opening.value
+
+        XCTAssertTrue(sut.receivedRequests.isEmpty)
+        XCTAssertTrue(sut.sentRequests.isEmpty)
+        let keptReceived = await CacheCoordinator.shared.friendRequests.load(for: "requests:received").snapshot()
+        let keptSent = await CacheCoordinator.shared.friendRequests.load(for: "requests:sent").snapshot()
+        XCTAssertNil(keptReceived)
+        XCTAssertNil(keptSent)
+        XCTAssertEqual(mock.receivedRequestsCallCount + mock.sentRequestsCallCount, 0)
     }
 
     // MARK: - user:updated (#9307)

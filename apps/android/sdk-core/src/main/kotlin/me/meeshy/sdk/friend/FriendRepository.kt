@@ -163,7 +163,7 @@ class FriendRepository @Inject constructor(
     suspend fun friendshipGraph(currentUserId: String): NetworkResult<FriendshipPages> = coroutineScope {
         val readings = listOf(
             async { acceptedFriendRequests() },
-            async { allPending() },
+            async { allPendingRequests(FriendRequestDirection.Any) },
         )
         val pages = readings.map { reading ->
             when (val read = reading.await()) {
@@ -180,16 +180,20 @@ class FriendRepository @Inject constructor(
         NetworkResult.Success(FriendshipPages(sent = acceptedSent + sent, received = acceptedReceived + received))
     }
 
-    /** Received and sent share the pages, so the cap leaves room for both. */
-    private suspend fun allPending(): NetworkResult<List<FriendRequest>> =
-        drainByCursor(cap = 2 * FRIENDS_FETCH_CAP) { cursor ->
-            readPage(FriendRequestDirection.Any, STATUS_PENDING, cursor, FRIENDS_PAGE_SIZE)
+    /**
+     * Every pending request of [direction], page after page, for a reader that never scrolls for more. In
+     * [FriendRequestDirection.Any], received and sent share the pages: the cap leaves room for both.
+     */
+    suspend fun allPendingRequests(direction: FriendRequestDirection): NetworkResult<List<FriendRequest>> =
+        drainByCursor(cap = if (direction == FriendRequestDirection.Any) 2 * FRIENDS_FETCH_CAP else FRIENDS_FETCH_CAP) { cursor ->
+            readPage(direction, STATUS_PENDING, cursor, FRIENDS_PAGE_SIZE)
                 .map { DrainedPage(it.requests, it.nextCursor, it.hasMore) }
         }
 
     /**
      * Everything pending, received AND sent, in one reading (#26653). Both ways share the page: when
-     * [FriendRequestPage.hasMore], one of them may be cut short — read each way with [pendingRequests].
+     * [FriendRequestPage.hasMore], one of them may be cut short — read each way, by page with [pendingRequests] or whole
+     * with [allPendingRequests].
      */
     suspend fun pendingBothWays(): NetworkResult<FriendRequestPage> =
         readPage(FriendRequestDirection.Any, STATUS_PENDING, cursor = null, limit = FRIENDS_PAGE_SIZE)

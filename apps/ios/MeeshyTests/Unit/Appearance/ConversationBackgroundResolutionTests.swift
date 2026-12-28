@@ -136,6 +136,23 @@ final class ConversationBackgroundResolutionTests: XCTestCase {
         XCTAssertEqual(photo.fullUrl, attachment.fileUrl)
     }
 
+    /// #26656 — le fond du fil et ses deux aperçus demandaient la vignette ET l'original de plusieurs mégaoctets.
+    func test_photo_asksTheServedFormThatCoversTheScreen_neverTheOriginal() {
+        let variants = [640, 1080, 1920].map { MeeshyImageVariant(width: $0, height: $0, url: "https://cdn.test/\($0).webp", size: $0) }
+        func photo(_ served: [MeeshyImageVariant]?, thumbHash: String?) -> ConversationBackgroundPhoto {
+            ConversationBackgroundPhoto(MeeshyMessageAttachment(
+                mimeType: "image/jpeg", fileUrl: "https://cdn.test/original.jpg", width: 4032, height: 3024,
+                thumbnailUrl: "https://cdn.test/thumb.jpg", thumbHash: thumbHash, imageVariants: served
+            ), isOnDevice: { _ in false })
+        }
+
+        XCTAssertEqual(photo(variants, thumbHash: "h"),
+                       ConversationBackgroundPhoto(thumbnailUrl: nil, fullUrl: "https://cdn.test/1920.webp", thumbHash: "h"))
+        XCTAssertEqual(photo(nil, thumbHash: nil),
+                       ConversationBackgroundPhoto(thumbnailUrl: "https://cdn.test/thumb.jpg", fullUrl: "https://cdn.test/original.jpg", thumbHash: nil),
+                       "une passerelle qui ne sert pas de variantes garde l'original sous sa vignette")
+    }
+
     func test_photo_memoryBeatsTheDownloadRoute() {
         let remembered = ConversationBackgroundPhoto(thumbnailUrl: "t", fullUrl: "f", thumbHash: "h")
         XCTAssertEqual(ConversationBackgroundPhoto.resolve(attachmentId: "a1", known: nil, remembered: remembered, serverOrigin: "https://gate.test"), remembered)

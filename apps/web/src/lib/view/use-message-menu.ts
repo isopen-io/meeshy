@@ -61,7 +61,7 @@ import { copyPlainText } from './copy-text';
 import { isMineOf } from './message';
 import { mapsUrlOf, stickerOf } from './message-body';
 import { editOffered } from './message-edit';
-import { useDisplayLanguageOf } from './message-translation';
+import { mayHaveOtherLanguages, useDisplayLanguageOf } from './message-translation';
 import { useDoubleTap, type DoubleTap } from './use-double-tap';
 import { SELECTION_CAP, copyTextOf, orderedIds, selectionReducer, type SelectionState } from './selection';
 import { useMessageDelete } from './use-message-delete';
@@ -905,7 +905,7 @@ export function useMessageMenu(params: {
       ...menuContextOf(message),
       canRetry: retryableOf(menuTarget.messageId),
       canDiscard: discardableOf(menuTarget.messageId),
-      canTranslate: params.canTranslate?.(message) === true,
+      canTranslate: params.canTranslate?.(message) === true || mayHaveOtherLanguages(conversationId, message),
       piecesLabels: isMessagePiecesCatalogLoaded(lang),
       hasDefaultExportFormat: readDefaultMessageCardFormat(safeLocalStorage()) !== null,
       discussionImageable: discussionImageableOf(menuTarget.messageId),

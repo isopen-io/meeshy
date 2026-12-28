@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntRect
 import kotlin.math.min
@@ -40,6 +41,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.meeshy.sdk.model.ImageRequestSizing
+import me.meeshy.sdk.model.ImageVariantPicker
 import me.meeshy.sdk.model.reading.focal.FocalMediaGridLayout
 import me.meeshy.sdk.model.reading.focal.MediaGridLayout
 import me.meeshy.ui.R
@@ -72,6 +75,7 @@ internal fun BubbleImageGrid(
         images.size == 1 -> {
             val image = images.first()
             val slot = FocalMediaGridLayout.soloImageSlot(image.width, image.height, GRID_WIDTH.value)
+            val slotWidthPx = ImageRequestSizing.widthPx(slot.width, LocalDensity.current.density)
             Box(
                 modifier = modifier
                     .width(slot.width.dp)
@@ -85,7 +89,7 @@ internal fun BubbleImageGrid(
                     },
             ) {
                 BubblePolicyImage(
-                    url = image.url,
+                    image = remember(image, slotWidthPx) { image.soloAt(slotWidthPx) },
                     fallbackUrl = image.thumbnailUrl,
                     sizeBytes = image.sizeBytes,
                     contentDescription = bubbleImageContentDescription(image, stringResource(R.string.bubble_image_description)),
@@ -158,6 +162,7 @@ private fun BubbleImageCell(
     onImageLongClick: ((Int) -> Unit)?,
     accent: Color,
 ) {
+    val cellWidthPx = ImageVariantPicker.displayWidthPx(BubbleAttachmentBuilder.GRID_IMAGE_CELL_WIDTH_DP, LocalDensity.current.density)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -172,7 +177,7 @@ private fun BubbleImageCell(
             },
     ) {
         BubblePolicyImage(
-            url = image.thumbnailUrl ?: image.url,
+            image = remember(image, cellWidthPx) { image.tileAt(cellWidthPx) },
             fallbackUrl = image.thumbnailUrl,
             sizeBytes = if (image.thumbnailUrl != null) null else image.sizeBytes,
             contentDescription = bubbleImageContentDescription(image, stringResource(R.string.bubble_image_description)),

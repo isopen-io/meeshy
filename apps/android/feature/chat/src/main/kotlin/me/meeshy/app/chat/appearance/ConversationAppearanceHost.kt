@@ -36,6 +36,7 @@ import me.meeshy.ui.appearance.rememberPowerSaver
 import me.meeshy.ui.component.lottie.PackLottieLayer
 import me.meeshy.ui.component.chrome.ConversationAnimatedBackground
 import me.meeshy.ui.component.chrome.rememberReduceTransparency
+import me.meeshy.ui.component.media.sized
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 
@@ -153,7 +154,7 @@ private fun PhotoLayer(photo: ConversationBackgroundResolution.Photo, host: Conv
     val source = remember(photo.attachmentId) { host.photoSource(photo.attachmentId) }
     val context = LocalContext.current
     val request = remember(source) {
-        ImageRequest.Builder(context).data(source.fullUrl).apply {
+        ImageRequest.Builder(context).sized(source.shown).apply {
             host.photoHeaders(source).forEach { (name, value) -> addHeader(name, value) }
         }.build()
     }

@@ -373,13 +373,84 @@ final class UnauthorizedReplayOwnershipTests: XCTestCase {
         XCTAssertEqual(OwnershipStubProtocol.authorizations,
                        ["Bearer \(Self.tokenA1)", "Bearer \(Self.tokenA2)"])
     }
+
+    // MARK: - Une porte à authentification facultative (#26654)
+
+    /// Le corps que `POST /social/events` sert à un compte dont la session n'est plus admise : jamais un 401.
+    private static let unadmitted = #"{"success":false,"error":"Missing or invalid session key","message":"Missing or invalid session key","code":"VALIDATION_ERROR"}"#
+
+    private func recordAView(through client: APIClient) async throws -> SocialEventsReceipt {
+        let events = [StampedSocialEvent.stamping(.view(postId: "p1", durationMs: nil, surface: .reels), at: Date())]
+        return try await PostService(api: client).recordSocialEvents(events, credential: .account)
+    }
+
+    private func refusal(of request: () async throws -> SocialEventsReceipt) async -> MeeshyError? {
+        do {
+            _ = try await request()
+            return nil
+        } catch {
+            return error as? MeeshyError
+        }
+    }
+
+    func test_anUnadmittedSession_onAnOptionalRoute_refreshesOnce_andReplaysUnderTheFreshToken() async throws {
+        try AuthManager.shared.applySession(token: Self.tokenA1, sessionToken: "sess-a", user: makeUser("user-a"))
+        authService.served = [Self.tokenA1: (Self.tokenA2, makeUser("user-a"))]
+        let client = makeStubbedClient(token: Self.tokenA1)
+        OwnershipStubProtocol.script = [
+            .served(400, Self.unadmitted),
+            .served(200, #"{"success":true,"data":{"recorded":1,"rejected":0}}"#)
+        ]
+
+        let receipt = try await recordAView(through: client)
+
+        XCTAssertEqual(receipt.recorded, 1)
+        XCTAssertEqual(authService.presentedTokens, [Self.tokenA1])
+        XCTAssertEqual(OwnershipStubProtocol.authorizations,
+                       ["Bearer \(Self.tokenA1)", "Bearer \(Self.tokenA2)"])
+    }
+
+    /// Refusée encore sous un jeton neuf, la requête s'arrête là : ni second rafraîchissement, ni session fermée. Elle se
+    /// lit comme une session échue, que l'appelant garde pour plus tard.
+    func test_anUnadmittedSession_refusedAgainUnderTheFreshToken_isAnExpiredSession_andStopsThere() async throws {
+        let auth = AuthManager.shared
+        try auth.applySession(token: Self.tokenA1, sessionToken: "sess-a", user: makeUser("user-a"))
+        authService.served = [Self.tokenA1: (Self.tokenA2, makeUser("user-a"))]
+        let client = makeStubbedClient(token: Self.tokenA1)
+        OwnershipStubProtocol.script = [.served(400, Self.unadmitted), .served(400, Self.unadmitted)]
+
+        let refused = await refusal { try await self.recordAView(through: client) }
+
+        guard case .auth(.sessionExpired)? = refused else { return XCTFail("attendu : session échue, reçu \(String(describing: refused))") }
+        XCTAssertEqual(OwnershipStubProtocol.authorizations.count, 2)
+        XCTAssertEqual(authService.presentedTokens, [Self.tokenA1])
+        XCTAssertTrue(auth.isAuthenticated)
+    }
+
+    /// Sans jeton de compte, le même refus parle du visiteur ; un lot mal formé parle du lot. Aucun ne touche à la session.
+    func test_aRefusalThatIsNotAboutTheSession_refreshesNothing() async throws {
+        try AuthManager.shared.applySession(token: Self.tokenA1, sessionToken: "sess-a", user: makeUser("user-a"))
+        let visitor = makeStubbedClient(token: Self.tokenA1)
+        visitor.authToken = nil
+        OwnershipStubProtocol.script = [.served(400, Self.unadmitted)]
+        let unknownVisitor = await refusal { try await self.recordAView(through: visitor) }
+
+        OwnershipStubProtocol.script = [.served(400, #"{"success":false,"error":"Invalid social events batch","message":"Invalid social events batch","code":"VALIDATION_ERROR"}"#)]
+        let malformed = await refusal { try await self.recordAView(through: self.makeStubbedClient(token: Self.tokenA1)) }
+
+        for refused in [unknownVisitor, malformed] {
+            guard case .server(statusCode: 400, _)? = refused else { return XCTFail("attendu : le 400 tel quel, reçu \(String(describing: refused))") }
+        }
+        XCTAssertEqual(OwnershipStubProtocol.authorizations.count, 2, "aucun rejeu")
+        XCTAssertEqual(authService.presentedTokens, [])
+    }
 }
 
 // MARK: - Doublures
 
 /// Répond selon un script ; une réponse `held` attend `release()`.
 private final class OwnershipStubProtocol: URLProtocol {
-    enum Step { case held(Int), immediate(Int) }
+    enum Step { case held(Int), immediate(Int), served(Int, String) }
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var _authorizations: [String] = []
@@ -410,10 +481,13 @@ private final class OwnershipStubProtocol: URLProtocol {
         }
         let status: Int
         let waits: Bool
+        var body = #"{"success":false,"error":"Unauthorized"}"#
         switch step {
         case .held(let code): status = code; waits = true
         case .immediate(let code): status = code; waits = false
+        case .served(let code, let served): status = code; waits = false; body = served
         }
+        let payload = Data(body.utf8)
         DispatchQueue.global().async { [self] in
             if waits {
                 for _ in 0..<5_000 where !Self.locked({ Self._released }) { usleep(2_000) }
@@ -422,7 +496,7 @@ private final class OwnershipStubProtocol: URLProtocol {
                 url: request.url ?? URL(string: "https://stub.meeshy.test")!,
                 statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: Data(#"{"success":false,"error":"Unauthorized"}"#.utf8))
+            client?.urlProtocol(self, didLoad: payload)
             client?.urlProtocolDidFinishLoading(self)
         }
     }

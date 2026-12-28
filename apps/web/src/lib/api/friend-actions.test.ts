@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { BLOCKED_USERS_QUERY_KEY, type BlockedData } from './blocks';
 import { performBlock, performRespondToRequest, performSendRequest, performUnblock, type FriendActionDeps } from './friend-actions';
 import { friendRequestsQueryKey, pendingRequestsOf, type FriendRequestRecord, type FriendRequestsData, type PersonSummary } from './friend-requests';
+import { FRIEND_SUGGESTIONS_QUERY_KEY, type FriendSuggestionsResponse } from './friend-suggestions';
 import { createHttpTransport } from './http';
 import { publicProfileQueryKey, type PublicProfileView, type ServedRelation } from './public-profile';
 import { performEmailInvitation } from './invitations';
@@ -108,6 +109,72 @@ describe('accepter ou refuser une demande reçue', () => {
     expect(await performRespondToRequest({ request: request('f-ada', ada), action: 'reject', deps: h.deps })).toBe('offline');
     expect(h.ids('received')).toEqual(['f-ada']);
     expect(h.calls).toHaveLength(0);
+  });
+});
+
+/**
+ * **UNE PERSONNE À QUI J'AI RÉPONDU N'EST PLUS PROPOSÉE** (#26647) — la passerelle écarte de `GET /directory/suggestions`
+ * quiconque m'a adressé une demande, quel qu'en soit le statut (`FriendSuggestionService.loadCandidates`). Une demande
+ * arrivée pendant une coupure se lit à la reconnexion, les suggestions non : sans cette règle, refuser ou accepter
+ * retirait la demande et ramenait la même personne, « Ajouter » au bout du doigt.
+ */
+describe('répondre à une demande et les suggestions en cache', () => {
+  const suggested = (...ids: readonly string[]): FriendSuggestionsResponse => ({
+    day: '2026-12-28',
+    dailyLimit: 6,
+    refreshesAt: '2026-12-29T00:00:00.000Z',
+    suggestions: ids.map((id) => ({ id, username: id, displayName: id, avatarUrl: null, reasons: [] })) as unknown as FriendSuggestionsResponse['suggestions'],
+  });
+  const shown = (h: ReturnType<typeof harness>) => h.queryClient.getQueryData<FriendSuggestionsResponse>(FRIEND_SUGGESTIONS_QUERY_KEY)?.suggestions.map((person) => person.id);
+  const received = (reply: Reply) => {
+    const h = harness(reply);
+    h.queryClient.setQueryData(friendRequestsQueryKey('received'), pages(request('f-ada', ada)));
+    h.queryClient.setQueryData(FRIEND_SUGGESTIONS_QUERY_KEY, suggested('u-grace', 'u-ada', 'u-linus'));
+    return h;
+  };
+
+  for (const [action, status] of [['accept', 'accepted'], ['reject', 'rejected']] as const) {
+    test(`« ${action} » : la personne quitte les suggestions au geste et n’y revient pas`, async () => {
+      const h = received(ok({ ...request('f-ada', ada), status }));
+
+      const outcome = performRespondToRequest({ request: request('f-ada', ada), action, deps: h.deps });
+      expect(shown(h)).toEqual(['u-grace', 'u-linus']);
+
+      h.release();
+      expect(await outcome).toBe('done');
+      expect(shown(h)).toEqual(['u-grace', 'u-linus']);
+      expect(h.calls.map((call) => call.method)).toEqual(['PATCH']);
+    });
+  }
+
+  test('la passerelle refuse le geste : la personne reprend sa place, avec sa demande', async () => {
+    const h = received(refused);
+    const outcome = performRespondToRequest({ request: request('f-ada', ada), action: 'reject', deps: h.deps });
+    h.release();
+    expect(await outcome).toBe('failed');
+    expect(shown(h)).toEqual(['u-grace', 'u-ada', 'u-linus']);
+    expect(h.ids('received')).toEqual(['f-ada']);
+  });
+
+  test('annuler MA demande laisse la carte : la passerelle l’efface, la personne redevient proposable', async () => {
+    const h = received(ok(null));
+    h.queryClient.setQueryData(friendRequestsQueryKey('sent'), pages(request('f-grace', grace, false)));
+    const outcome = performRespondToRequest({ request: request('f-grace', grace, false), action: 'cancel', deps: h.deps });
+    h.release();
+    expect(await outcome).toBe('done');
+    expect(shown(h)).toEqual(['u-grace', 'u-ada', 'u-linus']);
+  });
+
+  test('des suggestions jamais lues restent à lire : le geste n’en invente pas, même refusé', async () => {
+    const h = harness(refused);
+    h.queryClient.setQueryData(friendRequestsQueryKey('received'), pages(request('f-ada', ada)));
+    const reading = h.queryClient.fetchQuery({ queryKey: FRIEND_SUGGESTIONS_QUERY_KEY, queryFn: () => new Promise<FriendSuggestionsResponse>((resolve) => setTimeout(() => resolve(suggested('u-linus')), 20)) });
+    const outcome = performRespondToRequest({ request: request('f-ada', ada), action: 'accept', deps: h.deps });
+    expect(shown(h)).toBeUndefined();
+    h.release();
+    expect(await outcome).toBe('failed');
+    await reading;
+    expect(shown(h)).toEqual(['u-linus']);
   });
 });
 

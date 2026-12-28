@@ -9,7 +9,7 @@ import { COMMUNITIES_GLYPHS } from '@/components/glyphs-communities';
 import { Sheet } from '@/components/sheet';
 import type { CommunitySummary } from '@/lib/api/communities';
 import { performAddConversationToCommunity, type AddConversationOutcome, type CommunityActionDeps } from '@/lib/api/community-actions';
-import { conversationsQuery } from '@/lib/api/conversations';
+import { conversationsQuery, loadNextConversations } from '@/lib/api/conversations';
 import type { Conversation } from '@/lib/api/types';
 import { addableConversationsOf, belongsToAnotherCommunity, communityAccent } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
@@ -81,11 +81,11 @@ export default function CommunityAddConversationSheet({
 
   const canLoadMore = list.hasNextPage && !list.isFetchingNextPage && !list.isFetchNextPageError;
   const viewport = useRef<Element | null>(null);
-  const sentinel = useLoadMoreSentinel({ root: viewport, rootMargin: '0px 0px 240px 0px', enabled: canLoadMore, onReach: () => void list.fetchNextPage() });
+  const sentinel = useLoadMoreSentinel({ root: viewport, rootMargin: '0px 0px 240px 0px', enabled: canLoadMore, onReach: () => void loadNextConversations(deps.queryClient, list) });
   const searching = query.trim() !== '';
   useEffect(() => {
-    if (searching && offered.length === 0 && canLoadMore) void list.fetchNextPage();
-  }, [searching, offered.length, canLoadMore, list]);
+    if (searching && offered.length === 0 && canLoadMore) void loadNextConversations(deps.queryClient, list);
+  }, [searching, offered.length, canLoadMore, list, deps.queryClient]);
 
   const add = (conversation: Conversation) => {
     if (!online) return;

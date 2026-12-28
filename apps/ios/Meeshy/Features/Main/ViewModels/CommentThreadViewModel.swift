@@ -83,6 +83,10 @@ final class CommentThreadViewModel: ObservableObject {
     @Published var liveCount: Int?
     @Published var rootsInFlight: CommentThreadEntity?
     var rootsNextCursor: String?
+    /// Rows shown from the feed or the cache that no served page has reached yet (#26661).
+    var unconfirmedRoots: Set<String> = []
+    /// Rows the pages served, from the first one down to `rootsNextCursor`, without a gap (#26661).
+    var servedRoots: Set<String> = []
     var rootsTouched = false
     /// Which reply threads the surface only holds the beginning of (#26655).
     var replyPreviews = CommentReplyPreviews()
@@ -122,6 +126,7 @@ final class CommentThreadViewModel: ObservableObject {
         self.store = store
         self.transport = transport
         self.roots = embedded
+        self.unconfirmedRoots = Set(embedded.map(\.id))
         self.rootsTouched = false
         StickerRefWarmUp.warm(in: embedded)
     }
@@ -160,6 +165,8 @@ final class CommentThreadViewModel: ObservableObject {
         replyPreviews = CommentReplyPreviews()
         rootsHasMore = nil
         rootsNextCursor = nil
+        unconfirmedRoots = []
+        servedRoots = []
         rootsInFlight = nil
         liveCount = nil
         rootsTouched = false

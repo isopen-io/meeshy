@@ -27,13 +27,14 @@ data class KnownPerson(
     val ring: ServedProfileDecorItem? get() = decor?.avatarRing
 
     /**
-     * Une nouvelle observation sur une ancienne. Deux versions connues et DIFFÉRENTES : l'identité a changé, la nouvelle
-     * remplace l'ancienne entière, contour retiré compris. Sinon, ce qu'elle ne porte pas garde ce qu'on connaissait : un
-     * modèle décodé ne distingue pas « servi sans contour » de « non servi ».
+     * Une nouvelle observation sur une ancienne. VERSIONNÉE, elle est complète (la passerelle ne pose une version que sur les
+     * quatre champs réunis) : elle remplace entière une entrée d'une autre version, ou gardée sans version, photo et contour
+     * retirés compris. Sinon, ce qu'elle ne porte pas garde ce qu'on connaissait : un modèle décodé ne distingue pas « servi
+     * sans contour » de « non servi ».
      */
     fun mergedOver(previous: KnownPerson?): KnownPerson {
         if (previous == null) return this
-        if (identityVersion != null && previous.identityVersion != null && identityVersion != previous.identityVersion) return this
+        if (identityVersion != null && identityVersion != previous.identityVersion) return this
         return KnownPerson(
             id = id,
             name = name ?: previous.name,

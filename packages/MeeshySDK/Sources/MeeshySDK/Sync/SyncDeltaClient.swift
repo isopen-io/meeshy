@@ -70,6 +70,24 @@ public struct SyncDeltaRequest: Sendable, Equatable {
     }
 }
 
+/// UNE DISPARITION telle que la passerelle la sert : `{ id, conversationId,
+/// deletedAt }` (`syncTombstoneSchema`, `routes/sync/schema-shared.ts`). Seul
+/// `id` sert ici — pour une conversation, `id == conversationId`. Une chaîne
+/// nue se lit encore.
+private struct SyncTombstone: Decodable {
+    let id: String
+
+    private enum CodingKeys: String, CodingKey { case id }
+
+    init(from decoder: Decoder) throws {
+        if let nue = try? decoder.singleValueContainer().decode(String.self) {
+            id = nue
+        } else {
+            id = try decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .id)
+        }
+    }
+}
+
 /// UNE COLLECTION DU DELTA — ajoutées, modifiées, supprimées (des identifiants).
 public struct SyncDeltaCollection<Row: Decodable & Sendable>: Decodable, Sendable {
     public internal(set) var added: [Row]
@@ -94,7 +112,7 @@ public struct SyncDeltaCollection<Row: Decodable & Sendable>: Decodable, Sendabl
         let conteneur = try decoder.container(keyedBy: CodingKeys.self)
         added = try conteneur.decodeIfPresent([Row].self, forKey: .added) ?? []
         modified = try conteneur.decodeIfPresent([Row].self, forKey: .modified) ?? []
-        deleted = try conteneur.decodeIfPresent([String].self, forKey: .deleted) ?? []
+        deleted = try conteneur.decodeIfPresent([SyncTombstone].self, forKey: .deleted)?.map(\.id) ?? []
         nextCursor = try conteneur.decodeIfPresent(String.self, forKey: .nextCursor)
         truncated = try conteneur.decodeIfPresent(Bool.self, forKey: .truncated) ?? false
         row = try conteneur.decodeIfPresent(String.self, forKey: .row)

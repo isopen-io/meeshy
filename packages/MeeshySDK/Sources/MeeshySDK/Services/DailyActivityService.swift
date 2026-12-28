@@ -21,11 +21,17 @@ public protocol DailyActivityServiceProviding: Sendable {
 }
 
 public final class DailyActivityService: DailyActivityServiceProviding, Sendable {
-    public static let shared = DailyActivityService()
+    public static let shared = DailyActivityService(deviceSettings: DeviceSettingsReader.shared, personReader: PersonSettingsReader.shared)
     private let api: APIClientProviding
+    let deviceSettings: DeviceSettingsReader
+    let personReader: PersonSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(
+        api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil, personReader: PersonSettingsReader? = nil
+    ) {
         self.api = api
+        self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
+        self.personReader = personReader ?? PersonSettingsReader(api: api)
     }
 
     public func report(_ report: DailyActivityReport) async -> DailyActivityReportOutcome {
@@ -42,10 +48,7 @@ public final class DailyActivityService: DailyActivityServiceProviding, Sendable
     }
 
     public func consentSettings() async throws -> DailyActivityConsentSettings {
-        let response: APIResponse<DailyActivityConsentSettings> = try await api.request(
-            MeEndpoint.deviceActivitySettings, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await deviceSettings.read(.activity) { $0.activity }
     }
 
     public func updateConsent(_ update: DailyActivityConsentUpdate) async -> DailyActivityConsentOutcome {
@@ -71,10 +74,7 @@ public final class DailyActivityService: DailyActivityServiceProviding, Sendable
     }
 
     public func personSettings(userId: String) async throws -> DailyActivityPersonSettings {
-        let response: APIResponse<DailyActivityPersonSettings> = try await api.request(
-            RelationsEndpoint.byUserIdActivitySettings(userId: userId), method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await personReader.read(.activity, of: userId) { $0.activity }
     }
 
     public func updatePersonSettings(userId: String, isShared: Bool) async throws -> DailyActivityPersonSettings {

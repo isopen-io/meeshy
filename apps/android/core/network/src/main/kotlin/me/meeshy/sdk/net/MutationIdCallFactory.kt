@@ -26,11 +26,13 @@ public suspend fun <T> withMutationId(cmid: String, block: suspend () -> T): T =
     if (ClientIdFormat.isValidCmid(cmid)) withContext(MutationIdContext.element(cmid)) { block() } else block()
 
 /**
- * A [Call.Factory] that stamps `X-Client-Mutation-Id` from [MutationIdContext] on a request that does not carry its own (a
- * sender that already sets the header, like a post creation, keeps its value).
+ * A [Call.Factory] that stamps on a request what the coroutine building it carries: `X-Client-Mutation-Id` from
+ * [MutationIdContext], unless the request has its own (a sender that already sets the header, like a post creation, keeps its
+ * value), and the reduced identities its read knows how to complete ([SurfaceIdentityAnnouncement], #26651). Both are read
+ * HERE, once: a replay or a renewed token resends the stamped request from another thread.
  */
 public class MutationIdCallFactory(public val delegate: Call.Factory) : Call.Factory {
-    override fun newCall(request: Request): Call = delegate.newCall(stamped(request))
+    override fun newCall(request: Request): Call = delegate.newCall(SurfaceIdentityAnnouncement.stamped(stamped(request)))
 
     private fun stamped(request: Request): Request {
         val cmid = MutationIdContext.currentCmid() ?: return request

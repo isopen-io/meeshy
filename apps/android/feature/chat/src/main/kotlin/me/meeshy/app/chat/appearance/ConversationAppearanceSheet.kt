@@ -341,7 +341,7 @@ private fun LazyGridScope.photoSection(
                 accent = accent,
                 onClick = {
                     haptic()
-                    viewModel.selectPhoto(piece.id, BackgroundPhotoSource(piece.thumbnailUrl, piece.url))
+                    viewModel.selectPhoto(piece.id, BackgroundPhotoSource(piece.thumbnailUrl, piece.url, width = piece.width, variants = piece.variants))
                 },
             ) {
                 AsyncImage(model = piece.tileUrl(240), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

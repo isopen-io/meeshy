@@ -59,7 +59,42 @@ enum ConversationDeltaRules {
         let deltas = servies
             .filter { parId[$0.id] != nil || !$0.isActive }
             .map { fusionneLigneDeSync(existante: parId[$0.id], recue: $0) }
-        return (deltas, ConversationSyncEngine.fenetreDeRehydratation(servies: servies, cache: parId))
+        return (deltas, fenetreDeRehydratation(servies: servies, cache: parId))
+    }
+
+    /// La borne `updatedSince` qui couvre toutes les lignes à réhydrater. La
+    /// borne serveur est STRICTE (`updatedAt > since`) : une milliseconde en
+    /// deçà de la plus ancienne. `nil` quand rien n'est à réhydrater.
+    static func fenetreDeRehydratation(
+        servies: [MeeshyConversation],
+        cache parId: [String: MeeshyConversation]
+    ) -> Date? {
+        servies
+            .filter { ConversationSyncEngine.doitEtreRehydratee($0, existante: parId[$0.id]) }
+            .map(\.updatedAt)
+            .min()?
+            .addingTimeInterval(-0.001)
+    }
+
+    /// LES SORTIES À CROIRE parmi celles qu'une page de `/sync` annonce.
+    ///
+    /// Une passerelle antérieure à #26643 annonce partie une conversation où le
+    /// lecteur siège encore, dès qu'une de ses ANCIENNES participations s'y est
+    /// close. Or elle ne sert une ligne active que là où il siège : la ligne
+    /// dément l'annonce, et la conversation reste. Une passerelle qui sert des
+    /// lignes COMPLÈTES ne se trompe plus : chez elle, une sortie annoncée à
+    /// côté de sa ligne est un départ survenu pendant la lecture, et elle gagne.
+    ///
+    /// Ce même départ, démenti à tort par une passerelle ancienne, revient au
+    /// delta suivant : `checkpoint` est posé avant la lecture.
+    static func sortiesAAppliquer(
+        _ annoncees: [String],
+        servies: [MeeshyConversation],
+        completes: Bool
+    ) -> [String] {
+        guard !completes else { return annoncees }
+        let presentes = Set(servies.filter(\.isActive).map(\.id))
+        return annoncees.filter { !presentes.contains($0) }
     }
 
     /// LA RELECTURE NE FAIT JAMAIS RECULER UN APERÇU ÉCRIT PENDANT SA REQUÊTE

@@ -43,10 +43,12 @@ import androidx.room.PrimaryKey
  * apply to a FULL sweep (`updatedSince` absent), or to a delta at a
  * DIFFERENT watermark. It records the exact `updatedSince` value (or a
  * sentinel for "no `updatedSince`") [etag] was captured under, so a caller
- * only ever sends `If-None-Match` when replaying that EXACT request. Unused
- * by resources with a single, unvarying request shape (e.g. a conversation's
- * message window, `me.meeshy.sdk.conversation.MessageCacheSource`) — always
- * `null` there.
+ * only ever sends `If-None-Match` when replaying that EXACT request. For a
+ * conversation's message window (`me.meeshy.sdk.conversation.MessageCacheSource`,
+ * #26651) it is the `languages` list that window was asked for, `null` when it
+ * was served unfiltered: it scopes [etag], and tells a page that lacks a language
+ * its reader gained from one that is simply recent. `null` for a resource
+ * whose request never varies.
  */
 @Entity(tableName = "sync_meta")
 public data class SyncMetaEntity(

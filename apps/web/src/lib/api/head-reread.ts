@@ -1,4 +1,4 @@
-import type { InfiniteData, Query } from '@tanstack/react-query';
+import type { InfiniteData, Query, QueryClient } from '@tanstack/react-query';
 
 import { unwrap } from './client';
 import type { FeedPage, FeedPost } from './feed-pages';
@@ -24,9 +24,10 @@ import { isWholeReadDue, noteWholeRead, oweWholeRead, wholeReadOf } from './whol
 type Row = { readonly id: string; readonly createdAt?: string | Date | null };
 type Page = { readonly pagination: { readonly hasMore: boolean } };
 type Pages<TPage> = InfiniteData<TPage, unknown>;
+type Reading = { readonly signal?: AbortSignal; readonly client?: QueryClient };
 
 export type RereadList<TPage extends Page, TRow extends Row> = {
-  readonly readHead: (signal: AbortSignal | undefined) => Promise<TPage>;
+  readonly readHead: (signal: AbortSignal | undefined, client: QueryClient | undefined) => Promise<TPage>;
   readonly rowsOf: (page: TPage) => readonly TRow[];
   readonly withRows: (page: TPage, rows: readonly TRow[]) => TPage;
   readonly now?: (() => number) | undefined;
@@ -62,7 +63,7 @@ function underHead<TPage extends Page, TRow extends Row>(held: Pages<TPage>, hea
 export function rereadsItsHead<TPage extends Page, TRow extends Row>(list: RereadList<TPage, TRow>) {
   const now = list.now ?? Date.now;
 
-  const read = async (readAll: () => Promise<Pages<TPage>>, signal: AbortSignal | undefined, query: Query): Promise<Pages<TPage>> => {
+  const read = async (readAll: () => Promise<Pages<TPage>>, { signal, client }: Reading, query: Query): Promise<Pages<TPage>> => {
     const heldOf = () => query.state.data as Pages<TPage> | undefined;
     const unread = wholeReadOf(query) === undefined;
     if (query.state.fetchMeta?.fetchMore !== undefined) {
@@ -79,7 +80,7 @@ export function rereadsItsHead<TPage extends Page, TRow extends Row>(list: Rerea
     const bounded = (query.options as { readonly pages?: number }).pages !== undefined;
     if (bounded || (!unread && isWholeReadDue(query, startedAt)) || (heldOf()?.pages.length ?? 0) < 2) return whole();
 
-    const head = await list.readHead(signal);
+    const head = await list.readHead(signal, client);
     const held = heldOf();
     if (unread || held === undefined) {
       noteWholeRead(query, startedAt);
@@ -90,8 +91,8 @@ export function rereadsItsHead<TPage extends Page, TRow extends Row>(list: Rerea
 
   /* TanStack type cet emballage par PAGE ; autour d'une liste paginée il en reçoit et en rend la liste entière
      (`infiniteQueryBehavior`), d'où ces deux assertions, ici et nulle part ailleurs. */
-  return (readAll: unknown, context: { readonly signal?: AbortSignal }, query: Query): Promise<TPage> =>
-    read(readAll as () => Promise<Pages<TPage>>, context.signal, query) as unknown as Promise<TPage>;
+  return (readAll: unknown, context: Reading, query: Query): Promise<TPage> =>
+    read(readAll as () => Promise<Pages<TPage>>, context, query) as unknown as Promise<TPage>;
 }
 
 /** Les listes de publications : le fil, un profil, une communauté. */

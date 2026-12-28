@@ -51,8 +51,9 @@ public enum SocialEvent: Codable, Sendable, Equatable {
     case dwell(EngagementSession)
     /// #10764 — le PREMIER CONTACT d'une session de consommation : le corps
     /// d'un `dwell`, sous la même clé de session, envoyé dès qu'elle commence.
-    /// Un serveur qui ne sait pas fusionner une session le refuse ; il part
-    /// donc toujours dans une requête à lui.
+    /// Un serveur qui ne sait pas fusionner une session le refuse : il ne
+    /// rejoint le lot commun qu'une fois annoncé (`acceptsFirstContact`), et
+    /// part dans une requête à lui sinon.
     case dwellStart(EngagementSession)
 
     public var postId: String {

@@ -294,17 +294,9 @@ private fun ReelMedia(
                 modifier = Modifier.fillMaxSize(),
             )
         } else Unit
-        showsCarousel -> ReelImageCarousel(imageUrls = reel.imageUrls, state = imagesState)
+        showsCarousel -> ReelImageCarousel(photos = remember(reel) { reel.imageUrls.map(reel::photo) }, state = imagesState)
         else -> when (val backdrop = stage.backdrop) {
-            is ReelBackdrop.Picture -> {
-                ReelBlurredFill(backdrop.url)
-                AsyncImage(
-                    model = backdrop.url,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            is ReelBackdrop.Picture -> ReelPhoto(remember(reel, backdrop) { reel.photo(backdrop.url) })
             ReelBackdrop.AudioCanvas -> ReelAudioCanvas(accent = accent, modifier = Modifier.fillMaxSize())
             ReelBackdrop.None -> Unit
         }

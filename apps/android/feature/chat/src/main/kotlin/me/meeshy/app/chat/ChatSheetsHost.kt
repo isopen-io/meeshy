@@ -117,6 +117,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             authorIdentities = gallery.authorIdentities,
             timestamps = galleryTimestamps,
             thumbnailUrls = gallery.thumbnailUrls,
+            previewUrls = gallery.previewUrls,
             altTexts = gallery.altTexts,
             exportable = gallery.exportable,
             keepable = gallery.keepable,

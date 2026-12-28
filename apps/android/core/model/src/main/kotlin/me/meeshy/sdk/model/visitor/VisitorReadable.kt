@@ -4,6 +4,8 @@ import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostMedia
+import me.meeshy.sdk.model.MeeshyImageVariant
+import me.meeshy.sdk.model.SizedImage
 import me.meeshy.sdk.model.displayContent
 import me.meeshy.sdk.model.isTranslated
 import me.meeshy.sdk.model.resolvedCaption
@@ -21,7 +23,13 @@ data class VisitorMedia(
     val aspectRatio: Float?,
     val altText: String?,
     val caption: String?,
-)
+    val width: Int? = null,
+    val variants: List<MeeshyImageVariant> = emptyList(),
+) {
+    /** La photo à la largeur de sa case (#26656), ses adresses rendues chargeables par [resolveUrl] ; sans variante, l'original. */
+    fun shownAt(widthPx: Int, resolveUrl: (String) -> String): SizedImage =
+        SizedImage(resolveUrl(url), width, variants.map { it.copy(url = resolveUrl(it.url)) }, widthPx)
+}
 
 /** Le post servi a un visiteur, deja descendu par le Prisme (iOS `toFeedPost(preferredLanguages:)` + `VisitorPostReader`). */
 data class VisitorReadable(
@@ -77,5 +85,7 @@ private fun ApiPostMedia.toVisitorMedia(languages: List<String>): VisitorMedia? 
         aspectRatio = if (w != null && h != null && w > 0 && h > 0) w.toFloat() / h else null,
         altText = alt?.takeIf { it.isNotBlank() },
         caption = resolvedCaption(languages)?.takeIf { it.isNotBlank() },
+        width = w,
+        variants = if (kind == VisitorMediaKind.IMAGE) imageVariants.orEmpty().filter { it.url.isNotBlank() } else emptyList(),
     )
 }

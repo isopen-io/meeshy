@@ -12,6 +12,7 @@ import { INK2 } from '@/components/admin/tone';
 import { adminMoment } from '@/lib/admin/format';
 import { draftOfProposal, editBody, hasIssues, validateDraft, type DraftIssues, type SeasonDraft, ADMIN_SEASON_CALENDAR_QUERY_KEY } from '@/lib/admin/game-season-form';
 import type { AdminDeps } from '@/lib/api/admin';
+import { unwrap } from '@/lib/api/client';
 import {
   ADMIN_GAME_SEASONS_QUERY_KEY,
   adminSeasonProposalsQueryKey,
@@ -293,11 +294,7 @@ export function ProposalsSection({
   const [filter, setFilter] = useState<ProposalStatusFilter>('pending');
   const query = useQuery({
     queryKey: adminSeasonProposalsQueryKey(filter),
-    queryFn: async ({ signal }) => {
-      const result = await loadSeasonProposals({ ...deps, status: filter, signal });
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadSeasonProposals({ ...deps, status: filter, signal })),
     retry: false,
   });
 

@@ -33,7 +33,7 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
     /// premier plan avant sa fin, l'app ne doit perdre ni ses sockets ni sa base ; REPARTIE en arrière-plan
     /// avant sa fin, elle doit les suspendre quand même — c'est le registre qui le dit, pas une génération.
     private var ledger = BackgroundTransitionLedger()
-    private let listCatchUp = ResumeListCatchUp()
+    private let catchUp = ResumeCatchUp.shared
 
     private init() {}
 
@@ -154,7 +154,7 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
 
     /// `false` : une transition court déjà, ce départ la rejoint.
     private func startsTransition() -> Bool {
-        listCatchUp.cancel()
+        catchUp.cancel()
         return ledger.enterBackground() == .start
     }
 
@@ -182,8 +182,9 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
         logger.info("Foreground resume (no account session)")
         ledger.resume()
         DatabaseSuspension.resume()
-        guard !CallManagerHost.shared.isCallActiveForAudioGuard,
-              let guestSession = APIClient.shared.anonymousSessionToken, !guestSession.isEmpty else { return }
+        guard let guestSession = APIClient.shared.anonymousSessionToken, !guestSession.isEmpty else { return }
+        guard !CallManagerHost.shared.isCallActiveForAudioGuard else { return catchUp.playNow() }
+        catchUp.followReconnection()
         MessageSocketManager.shared.connectAnonymous(sessionToken: guestSession)
     }
 
@@ -224,10 +225,10 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
             // signaling. Only reconnect when no call is active.
             if CallManagerHost.shared.isCallActiveForAudioGuard {
                 logger.info("Skipping socket resume reconnect — call active (socket kept alive)")
-                listCatchUp.playNow()
+                catchUp.playNow()
             } else {
-                // #26647 — la reconnexion rattrape la liste ; les envois en attente ne patientent plus derrière elle.
-                listCatchUp.followReconnection()
+                // #26647 — la reconnexion rattrape la liste et le fil ouvert ; les envois en attente ne l'attendent plus.
+                catchUp.followReconnection()
                 MessageSocketManager.shared.resumeFromBackground()
                 SocialSocketManager.shared.resumeFromBackground()
             }
@@ -245,7 +246,7 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
         await resumeStep(epoch, "push.retryPending") {
             await PushDeliveryReceiptService.shared.flushPending()
             // PendingStatusQueue is also flushed on socket reconnect via
-            // ConversationSocketHandler.triggerSyncIfNeeded(), but that observer
+            // ConversationSocketHandler.flushPending, but that observer
             // only exists while a conversation is open. Flush here to cover the
             // case where the user returns to the foreground on the list screen.
             await PendingStatusQueue.shared.flush()

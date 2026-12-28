@@ -129,4 +129,13 @@ class ImageViewerSourceTest {
         assertThat(ImageViewerSource.sharpest("orig", emptyList())).isEqualTo("orig")
         assertThat(ImageViewerSource.sharpest(null, listOf(ImageVariant("")))).isNull()
     }
+
+    @Test
+    fun `the wait for the original is covered by the sharpest variant the device holds`() {
+        val previews = listOf("v/1920", "v/1080", "v/640")
+
+        assertThat(ImageViewerSource.cover(previews) { it == "v/1080" || it == "v/640" }).isEqualTo("v/1080")
+        assertThat(ImageViewerSource.cover(previews) { false }).isNull()
+        assertThat(ImageViewerSource.cover(emptyList()) { true }).isNull()
+    }
 }

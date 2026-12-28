@@ -36,12 +36,14 @@ afterEach(() => {
   appQueryClient.clear();
 });
 
-function scripted(put: () => Promise<ApiResult<unknown>>) {
+const UNCUT: ApiResult<unknown> = { ok: true, data: { userId: 'u-ada', bringBlocked: false, talkieBlocked: false } };
+
+function scripted(put: () => Promise<ApiResult<unknown>>, get: () => Promise<ApiResult<unknown>> = async () => UNCUT) {
   const requests: HttpRequest[] = [];
   const transport = (async () => ({ ok: true, data: null })) as unknown as HttpTransport;
   transport.request = (async (req: HttpRequest) => {
     requests.push(req);
-    return req.method === 'PUT' ? put() : { ok: true, data: { userId: 'u-ada', bringBlocked: false, talkieBlocked: false } };
+    return req.method === 'PUT' ? put() : get();
   }) as HttpTransport['request'];
   return { deps: { source: 'gateway' as const, transport }, requests };
 }
@@ -80,6 +82,38 @@ describe('Bloquer ses Bring', () => {
     await click(toggle(node));
     expect(toggle(node)?.checked).toBe(false);
     expect(notices).toEqual(['Le réglage n’a pas pu être enregistré']);
+  });
+
+  test('bloqué pendant une relecture encore en vol, il le reste : la réponse partie avant mon geste ne le débloque pas (#26646)', async () => {
+    let release = (): void => undefined;
+    const late = new Promise<ApiResult<unknown>>((resolve) => {
+      release = () => resolve(UNCUT);
+    });
+    const answers: readonly Promise<ApiResult<unknown>>[] = [Promise.resolve(UNCUT), late];
+    let read = 0;
+    const { deps } = scripted(async () => ({ ok: true, data: { userId: 'u-ada', bringBlocked: true } }), () => answers[read++] ?? late);
+    const node = await mount(<CircleReceptionBlockSwitch block="bringBlocked" language="fr" userId="u-ada" level="FRIEND" deps={deps} onNotice={() => undefined} />);
+    void appQueryClient.invalidateQueries({ queryKey: personSettingsQueryKey('u-ada') });
+    await settle();
+    expect(read).toBe(2);
+    await click(toggle(node));
+    release();
+    await settle();
+    expect(toggle(node)?.checked).toBe(true);
+  });
+
+  test('refusé pendant une relecture encore en vol, il dit ce que la passerelle tient : bloqué depuis mon téléphone (#26646)', async () => {
+    const blockedElsewhere: ApiResult<unknown> = { ok: true, data: { userId: 'u-ada', bringBlocked: true, talkieBlocked: false } };
+    const answers: readonly (() => Promise<ApiResult<unknown>>)[] = [async () => UNCUT, () => new Promise(() => undefined), async () => blockedElsewhere];
+    let read = 0;
+    const { deps } = scripted(async () => ({ ok: false, status: 500, error: 'x' }), () => answers[read++]?.() ?? Promise.resolve(blockedElsewhere));
+    const node = await mount(<CircleReceptionBlockSwitch block="bringBlocked" language="fr" userId="u-ada" level="FRIEND" deps={deps} onNotice={() => undefined} />);
+    void appQueryClient.invalidateQueries({ queryKey: personSettingsQueryKey('u-ada') });
+    await settle();
+    expect(read).toBe(2);
+    await click(toggle(node));
+    await settle();
+    expect(toggle(node)?.checked).toBe(true);
   });
 
   test('bloquer ou débloquer relit MA disponibilité de Bring vers cette personne', async () => {

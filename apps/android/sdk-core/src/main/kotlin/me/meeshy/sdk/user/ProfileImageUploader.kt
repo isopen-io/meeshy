@@ -10,7 +10,6 @@ import me.meeshy.sdk.model.ImageUploadTarget
 import me.meeshy.sdk.model.ImageUploadValidation
 import me.meeshy.sdk.model.ImageUploadValidator
 import me.meeshy.sdk.model.MeeshyUser
-import me.meeshy.sdk.model.ProfileSnapshot
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.session.AccountFence
 import me.meeshy.sdk.session.AccountTicket
@@ -26,10 +25,12 @@ sealed interface ProfileImageUploadOutcome {
 }
 
 /**
- * Le trajet UNIQUE « envoyer les octets → peindre l'adresse sur la session → confirmer par le PATCH avatar/bannière →
- * adopter l'identité servie, ou revenir à l'instantané », partagé par l'édition du profil et la carte d'onboarding
- * « Montre-toi » (#17238). Chaque adoption passe sous le TICKET de compte pris au choix ([AccountFence.commit], #13568).
- * Ne libère jamais l'item : son appelant en décide (il peut le garder pour « Réessayer »). Ne lève que l'annulation.
+ * Le trajet UNIQUE « envoyer les octets → peindre l'image sur la session → confirmer par le PATCH avatar/bannière →
+ * fusionner l'identité servie, ou remettre l'image d'avant », partagé par l'édition du profil et la carte d'onboarding
+ * « Montre-toi » (#17238). Seule l'image bouge, jamais un cliché de l'identité entière : ce qu'une lecture du compte a
+ * publié pendant l'envoi (adresse prouvée, langue) y reste. Chaque écriture passe sous le TICKET de compte pris au choix
+ * ([AccountFence.commit], #13568). Ne libère jamais l'item : son appelant en décide (il peut le garder pour
+ * « Réessayer »). Ne lève que l'annulation.
  */
 class ProfileImageUploader @Inject constructor(
     private val mediaRepository: MediaRepository,
@@ -46,46 +47,33 @@ class ProfileImageUploader @Inject constructor(
         }
     }
 
-    /** Valide puis envoie, l'instantané et le ticket étant pris MAINTENANT. */
+    /** Valide puis envoie, le ticket étant pris MAINTENANT. */
     suspend fun upload(target: ImageUploadTarget, item: MediaUploadItem): ProfileImageUploadOutcome {
         validate(target, item)?.let { return ProfileImageUploadOutcome.Rejected(it) }
-        return send(target, item, sessionRepository.currentUser.value, fence.ticket())
+        return send(target, item, fence.ticket())
     }
 
-    /** Envoie une image déjà validée ; [snapshot] et [ticket] sont ceux du moment du choix. */
-    suspend fun send(
-        target: ImageUploadTarget,
-        item: MediaUploadItem,
-        snapshot: MeeshyUser?,
-        ticket: AccountTicket,
-    ): ProfileImageUploadOutcome {
-        suspend fun adoptUnderTicket(user: MeeshyUser) = fence.commit(ticket) { sessionRepository.adopt(user) }
-        return try {
-            val uploaded = when (val result = mediaRepository.upload(listOf(item))) {
-                is NetworkResult.Success -> result.data
-                is NetworkResult.Failure -> return ProfileImageUploadOutcome.UploadFailed
-            }
-            val url = AvatarBannerUpload.firstUploadedUrl(uploaded) ?: return ProfileImageUploadOutcome.UploadFailed
-            if (snapshot != null) adoptUnderTicket(AvatarBannerApply.apply(snapshot, target, url))
-            when (val confirm = confirm(target, url)) {
-                is NetworkResult.Success -> {
-                    adoptUnderTicket(ProfileSnapshot.mergingServerUser(confirm.data, sessionRepository.currentUser.value))
-                    val served = when (target) {
-                        ImageUploadTarget.AVATAR -> confirm.data.avatar
-                        ImageUploadTarget.BANNER -> confirm.data.banner
-                    }
-                    ProfileImageUploadOutcome.Applied(served?.takeIf { it.isNotBlank() } ?: url)
-                }
-                is NetworkResult.Failure -> {
-                    snapshot?.let { adoptUnderTicket(it) }
-                    ProfileImageUploadOutcome.UpdateFailed
-                }
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            snapshot?.let { adoptUnderTicket(it) }
-            ProfileImageUploadOutcome.UpdateFailed
+    /** Envoie une image déjà validée ; [ticket] est celui du moment du choix. */
+    suspend fun send(target: ImageUploadTarget, item: MediaUploadItem, ticket: AccountTicket): ProfileImageUploadOutcome {
+        val uploaded = served { mediaRepository.upload(listOf(item)) } ?: return ProfileImageUploadOutcome.UploadFailed
+        val url = AvatarBannerUpload.firstUploadedUrl(uploaded) ?: return ProfileImageUploadOutcome.UploadFailed
+        val replaced = fence.commit(ticket) { sessionRepository.paintProfileImage(target, url) }
+        val confirmed = served { confirm(target, url) }
+        if (confirmed == null) {
+            fence.commit(ticket) { sessionRepository.restoreProfileImage(target, painted = url, replaced = replaced) }
+            return ProfileImageUploadOutcome.UpdateFailed
+        }
+        fence.commit(ticket) { keep(confirmed) }
+        return ProfileImageUploadOutcome.Applied(
+            AvatarBannerApply.imageOf(confirmed, target)?.takeIf { it.isNotBlank() } ?: url,
+        )
+    }
+
+    private suspend fun keep(confirmed: MeeshyUser) {
+        if (sessionRepository.currentUser.value == null) {
+            sessionRepository.adopt(confirmed)
+        } else {
+            sessionRepository.adoptMerging(confirmed)
         }
     }
 
@@ -93,4 +81,17 @@ class ProfileImageUploader @Inject constructor(
         ImageUploadTarget.AVATAR -> userRepository.updateAvatar(url)
         ImageUploadTarget.BANNER -> userRepository.updateBanner(url)
     }
+
+    /** Ce que [call] a servi, ou `null` s'il a échoué, exception comprise. */
+    private suspend fun <T : Any> served(call: suspend () -> NetworkResult<T>): T? =
+        try {
+            when (val result = call()) {
+                is NetworkResult.Success -> result.data
+                is NetworkResult.Failure -> null
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
 }

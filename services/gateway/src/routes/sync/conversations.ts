@@ -13,7 +13,9 @@ import { participantProfileDecorSchema } from '@meeshy/shared/types/api-schemas'
 import { EXTERNAL_CONVERSATION_TYPE } from '@meeshy/shared/types/external-conversation';
 import { emptyDirectVisibility } from '../conversations/utils/list-viewer-scope';
 import { memberCountsServedTo } from './conversation-member-counts';
-import { byUpdate, changedSince, loadOwnClocks, readPageWithOwnClocks, type OwnClocks } from '../../services/conversations/ownClock';
+import { loadOwnClocks, type OwnClocks } from '../../services/conversations/ownClock';
+import { loadPreferenceMoves, withPreferenceMoves } from '../../services/conversations/preferenceMoves';
+import { readChangedRows, type ChangedWindow } from './changed-page';
 import { LIST_ROW, listedRoles, readListRowPage, syncConversationRowSchema, type ChangedConversations, type ListRowRequest } from './conversation-list-rows';
 
 /**
@@ -278,28 +280,19 @@ async function syncConversationDepartures(opts: {
   };
 }
 
-type ChangedWindow = {
+/**
+ * Ce que ce lecteur peut recevoir, quelle que soit la ligne servie. #26643 — seules ses horloges PROPRES révèlent une
+ * conversation : une préférence date une ligne, elle ne la rend pas visible.
+ */
+const servableTo = ({ identity, ownClocks, servesExternal }: {
   readonly identity: SyncIdentity;
-  readonly membership: SyncMembership;
-  readonly clocks: OwnClocks;
-  readonly where: Prisma.ConversationWhereInput;
-  readonly cap: number;
-};
-
-/** Ce que « a changé » veut dire pour ce lecteur, quelle que soit la ligne servie. */
-const changedWhere = (window: {
-  readonly identity: SyncIdentity;
-  readonly clocks: OwnClocks;
-  readonly conversationIds: readonly string[];
-  readonly sinceDate: Date;
-  readonly cursor?: CursorKey;
+  readonly ownClocks: OwnClocks;
   readonly servesExternal?: boolean;
-}): Prisma.ConversationWhereInput => ({
-  id: { in: [...window.conversationIds] },
-  ...(window.servesExternal ? {} : { type: { not: EXTERNAL_CONVERSATION_TYPE } }),
+}): ChangedWindow['servable'] => (ids) => ({
+  id: { in: ids },
+  ...(servesExternal ? {} : { type: { not: EXTERNAL_CONVERSATION_TYPE } }),
   // #26042 — une conversation silencieuse n'existe que chez qui l'a créée, comme dans la liste.
-  ...(window.identity.kind === 'user' ? { AND: [{ OR: emptyDirectVisibility(window.identity.userId, [...window.clocks.keys()]) }] } : {}),
-  ...changedSince(window.clocks, window.cursor ? { at: new Date(window.cursor.u), id: window.cursor.i } : { at: window.sinceDate }),
+  ...(identity.kind === 'user' ? { AND: [{ OR: emptyDirectVisibility(identity.userId, ids.filter((id) => ownClocks.has(id))) }] } : {}),
 });
 
 const withProfileDecor = (participants: SyncConversation['participants']): SyncConversation['participants'] =>
@@ -315,16 +308,16 @@ const withProfileDecor = (participants: SyncConversation['participants']): SyncC
  */
 async function readLeanPage(
   prisma: FastifyInstance['prisma'],
-  { identity, membership, clocks, where, cap }: ChangedWindow,
+  { identity, membership, changed, cap }: {
+    readonly identity: SyncIdentity;
+    readonly membership: SyncMembership;
+    readonly changed: ChangedWindow;
+    readonly cap: number;
+  },
   fields: FieldSet,
 ): Promise<ChangedConversations> {
-  const readRows = (clause: Prisma.ConversationWhereInput, { take }: { readonly take: number }) => prisma.conversation.findMany({
-    where: clause,
-    select: selectForFields(syncConversationPlan, fields),
-    orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
-    take,
-  });
-  const read = await readPageWithOwnClocks({ clocks, where, read: readRows, compare: byUpdate, take: cap + 1 });
+  const read = await readChangedRows(prisma, changed, cap + 1, ({ where, orderBy, take }) =>
+    prisma.conversation.findMany({ where, orderBy, take, select: selectForFields(syncConversationPlan, fields) }));
   const viewerIsGuest = identity.kind === 'anonymous';
   const keptRows = read.slice(0, cap);
   const countServed = identity.kind === 'user' && keptRows.some((row) => row.memberCount !== undefined)
@@ -389,15 +382,17 @@ export async function syncConversations(opts: {
   });
 
   const readChanged = async (): Promise<ChangedConversations> => {
-    const clocks = await loadOwnClocks(prisma, identity.kind === 'user' ? identity.userId : null);
-    const window = { identity, clocks, sinceDate, cursor: cursor?.c, servesExternal: opts.servesExternal };
-    if (!listRow) {
-      const where = changedWhere({ ...window, conversationIds: membership.conversationIds });
-      return readLeanPage(prisma, { identity, membership, clocks, where, cap }, opts.fields ?? null);
-    }
+    const userId = identity.kind === 'user' ? identity.userId : null;
+    const since = cursor?.c ? { at: new Date(cursor.c.u), id: cursor.c.i } : { at: sinceDate };
+    const [ownClocks, moves] = await Promise.all([
+      loadOwnClocks(prisma, userId),
+      loadPreferenceMoves(prisma, { userId, since: since.at }),
+    ]);
+    const window = { clocks: withPreferenceMoves(ownClocks, moves), servable: servableTo({ identity, ownClocks, servesExternal: opts.servesExternal }), since };
+    const { conversationIds } = membership;
+    if (!listRow) return readLeanPage(prisma, { identity, membership, changed: { ...window, conversationIds }, cap }, opts.fields ?? null);
     const roleIn = await listedRoles(prisma, listRow.viewerId);
-    const where = changedWhere({ ...window, conversationIds: membership.conversationIds.filter((id) => roleIn.has(id)) });
-    return readListRowPage(prisma, listRow, { clocks, where, cap, roleIn });
+    return readListRowPage(prisma, listRow, { changed: { ...window, conversationIds: conversationIds.filter((id) => roleIn.has(id)) }, cap, roleIn });
   };
   // Aucune conversation active : soit l'appelant n'en a AUCUNE, soit toutes ont
   // dû être retirées faute de plancher lisible (`droppedCount > 0`).

@@ -1,8 +1,11 @@
-import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 
 import { CONVERSATIONS_QUERY_KEY, findCachedConversation } from './conversations';
+import { ENGAGEMENT_PROGRESS_QUERY_KEY } from './game-state-order';
+import { MY_PROFILE_QUERY_KEY } from './me-keys';
 import { findCachedThreadMessage, messagesQueryKey } from './messages';
 import type { MessagesInfiniteData } from './messages-pages';
+import { ownReadAt } from './own-reads';
 
 /**
  * **UN MESSAGE ANNONCÉ FINIT DANS LE FIL OUVERT** (#9291) — retour porteur
@@ -155,7 +158,7 @@ export function createUnknownRowCatchUp(params: {
  * racine à elles (`CONVERSATION_CATEGORIES_QUERY_KEY = ['conversation-categories']`).
  * Un cliquet de source la tient (`socket-missed-catch-up.test.ts`).
  */
-const isListOrLiveThread = (queryKey: QueryKey): boolean =>
+export const isListOrLiveThread = (queryKey: QueryKey): boolean =>
   queryKey[0] === CONVERSATIONS_QUERY_KEY[0]
   && (queryKey.length === 1 || queryKey.length === 2 || (queryKey.length === 3 && queryKey[2] === 'messages'));
 
@@ -169,9 +172,32 @@ const isListOrLiveThread = (queryKey: QueryKey): boolean =>
  * puisque sa réponse est postérieure à son départ. Dans les deux cas la
  * relancer coûterait une requête de plus sur le chemin de la première
  * peinture, sans rien apprendre.
+ *
+ * Une page DEMANDÉE au défilement ne couvre rien de tel (#26657) : elle apporte
+ * le passé, et peut attendre cinquante secondes une passerelle qui redémarre.
+ * Les pages déjà là se relisent donc sans l'attendre.
  */
-const servedAndAtRest = (query: { readonly state: { readonly dataUpdatedAt: number; readonly fetchStatus: string } }): boolean =>
-  query.state.dataUpdatedAt > 0 && query.state.fetchStatus !== 'fetching';
+const servedAndAtRest = (query: Query): boolean =>
+  query.state.dataUpdatedAt > 0 && (query.state.fetchStatus !== 'fetching' || asksForMore(query));
+
+/** Une page de plus est demandée : relire la requête reprend les pages déjà là, jamais celle-ci. */
+export const asksForMore = (query: Query): boolean => query.state.fetchMeta?.fetchMore !== undefined;
+
+/**
+ * **CE QUE LA PAGE VIENT DE LIRE NE SE REDEMANDE PAS À LA CONNEXION** (#26652) — au plus une lecture par minute, la règle
+ * d'iOS (`AuthManager.refreshCurrentUserProfile`) et d'Android (`SessionRepository.revalidateIfStale`). Deux familles
+ * seulement : l'évènement suivant répare ce qu'un évènement émis entre la lecture et l'entrée dans les salles aurait
+ * apporté — `profile:updated` porte l'état de ce que la session affiche et sa date, `game:updated` fait relire toute la
+ * progression. Les autres gardent leur relecture. Au-delà d'une minute, après une coupure même antérieure à la première
+ * connexion (`live-coverage.ts`), une copie du disque ou une donnée invalidée se relisent comme avant.
+ */
+const HELD_BY_OWN_READ: readonly QueryKey[] = [MY_PROFILE_QUERY_KEY, ENGAGEMENT_PROGRESS_QUERY_KEY];
+const OWN_READ_HOLDS_MS = 60_000;
+
+const justReadHere = (queryClient: QueryClient, query: Query): boolean => {
+  const readAt = ownReadAt(queryClient, query);
+  return readAt !== undefined && !query.state.isInvalidated && Date.now() - readAt < OWN_READ_HOLDS_MS;
+};
 
 /**
  * LE RATTRAPAGE DE LA PREMIÈRE CONNEXION (#10573, #18573) — le socket se
@@ -213,7 +239,8 @@ const servedAndAtRest = (query: { readonly state: { readonly dataUpdatedAt: numb
  * le prix de la justesse, et c'est le MÊME que les cinq familles personnelles
  * paient déjà — pas une gratuité. Dire « gratuit » serait faux là où ce lot
  * agit le plus : sur un cache restauré, qui est précisément le cas où la
- * fenêtre a emporté quelque chose.
+ * fenêtre a emporté quelque chose. Seuls le profil et la progression s'en
+ * dispensent, quand cette page vient de les lire (`justReadHere`, #26652).
  */
 export type CatchUpFamilyScope = {
   readonly queryKey: readonly unknown[];
@@ -230,7 +257,12 @@ export function catchUpFirstAuthentication(
     predicate: (query) => servedAndAtRest(query) && isListOrLiveThread(query.queryKey),
   });
   for (const { queryKey, exact } of families) {
-    void queryClient.invalidateQueries({ queryKey, exact, predicate: servedAndAtRest });
+    const held = HELD_BY_OWN_READ.includes(queryKey);
+    void queryClient.invalidateQueries({
+      queryKey,
+      exact,
+      predicate: (query) => servedAndAtRest(query) && !(held && justReadHere(queryClient, query)),
+    });
   }
 }
 

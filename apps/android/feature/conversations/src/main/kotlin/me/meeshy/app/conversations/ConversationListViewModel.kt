@@ -159,7 +159,6 @@ class ConversationListViewModel @Inject constructor(
         starredStore = starredStore,
         currentUserId = { _state.value.currentUserId },
         patcher = livePatcher,
-        connectionState = socketManager.connectionState,
     )
     private val pullRefresh = ConversationListPullRefresh(
         storyRepository = storyRepository,

@@ -14,8 +14,9 @@ import type { ApiResult } from './http';
  * (`services/gateway/src/routes/directory/blocks.ts`). Débloquer est une
  * appartenance à un ensemble : le second appel ne refuse rien.
  *
- * La clé vit sous le préfixe `['friends']` : une invalidation de la famille
- * (retour de connexion, événement d'amitié) couvre les bloqués avec le reste.
+ * La clé vit sous le préfixe `['friends']` : un événement d'amitié périme les
+ * bloqués avec le reste. Une reconnexion, elle, ne les relit pas (#26647,
+ * `FRIENDS_CATCH_UP_ROOTS`) : ils n'ont que leur fenêtre.
  */
 
 export const BLOCKED_PAGE_SIZE = 100;
@@ -63,11 +64,9 @@ type PageContext = { readonly pageParam: string | null; readonly signal?: AbortS
 
 /**
  * **LA FENÊTRE DE LA FAMILLE, jamais une seconde valeur** (#6974) — la clé
- * vit sous `['friends']` (§ doc-comment du fichier), donc `socket.ts:385` et
- * `:469` l'invalident avec le reste de la famille : le raisonnement qui
- * autorise les cinq minutes est celui de `FRIENDS_STALE_TIME`, écrit UNE fois
- * chez `friend-requests.ts`. Deux littéraux auraient divergé au premier
- * réglage de l'un des deux.
+ * vit sous `['friends']` (§ doc-comment du fichier) et garde la fenêtre de la
+ * famille, `FRIENDS_STALE_TIME`, écrite UNE fois. Deux littéraux auraient
+ * divergé au premier réglage de l'un des deux.
  *
  * Ce que la fenêtre coûte ici est encore plus mince qu'ailleurs : bloquer et
  * débloquer sont des gestes du PORTEUR, et `friend-actions.ts:182` écrit le

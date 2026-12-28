@@ -8,6 +8,8 @@ import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.ConversationFact
+import me.meeshy.sdk.model.ConversationFacts
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.ConversationApi
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -28,28 +30,34 @@ class ConversationOpenCommunityReadTest {
         mockk(relaxed = true),
     )
 
-    private fun serves(fields: String?, openCommunity: Boolean?) =
-        coEvery { api.getById("c1", fields) } returns ApiResponse(success = true, data = ApiConversation(id = "c1", openCommunity = openCommunity))
+    private fun servesAlone(openCommunity: Boolean?) =
+        coEvery { api.facts("c1", FIELD) } returns ApiResponse(
+            success = true,
+            data = ConversationFacts(null, null, null, openCommunity, served = setOf(ConversationFact.OPEN_COMMUNITY)),
+        )
+
+    private fun servesWhole(openCommunity: Boolean?) =
+        coEvery { api.getById("c1") } returns ApiResponse(success = true, data = ApiConversation(id = "c1", openCommunity = openCommunity))
 
     private fun refuses(status: Int) =
-        coEvery { api.getById("c1", FIELD) } throws
+        coEvery { api.facts("c1", FIELD) } throws
             HttpException(Response.error<Any>(status, """{"success":false,"error":"no","code":"UNKNOWN_FIELD"}""".toResponseBody()))
 
     private suspend fun read() = (repository().isInOpenCommunity("c1") as? NetworkResult.Success)?.data
 
     @Test
     fun `seul le champ est demande`() = runTest {
-        serves(FIELD, openCommunity = true)
+        servesAlone(openCommunity = true)
 
         assertThat(read()).isTrue()
-        coVerify(exactly = 1) { api.getById("c1", FIELD) }
-        coVerify(exactly = 0) { api.getById("c1", null) }
+        coVerify(exactly = 1) { api.facts("c1", FIELD) }
+        coVerify(exactly = 0) { api.getById(any()) }
     }
 
     @Test
     fun `une passerelle qui refuse le nom du champ est relue en entier`() = runTest {
         refuses(status = 400)
-        serves(null, openCommunity = true)
+        servesWhole(openCommunity = true)
 
         assertThat(read()).isTrue()
     }
@@ -57,20 +65,20 @@ class ConversationOpenCommunityReadTest {
     @Test
     fun `une fiche qui tait l'ouverture repond non, elle ne se redemande pas`() = runTest {
         refuses(status = 400)
-        serves(null, openCommunity = null)
+        servesWhole(openCommunity = null)
 
         assertThat(read()).isFalse()
     }
 
     @Test
     fun `hors ligne ou serveur en panne, aucune seconde lecture ne part`() = runTest {
-        coEvery { api.getById("c1", FIELD) } throws IOException("offline")
+        coEvery { api.facts("c1", FIELD) } throws IOException("offline")
         assertThat(read()).isNull()
 
         refuses(status = 503)
         assertThat(read()).isNull()
 
-        coVerify(exactly = 0) { api.getById("c1", null) }
+        coVerify(exactly = 0) { api.getById(any()) }
     }
 
     private companion object {

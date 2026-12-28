@@ -26,6 +26,7 @@ internal class FakeRealtimeSocket(val auth: Map<String, Any>) : RealtimeSocket {
     var live = false
     var reconnectsStopped = false
     val emitted = mutableListOf<String>()
+    val payloads = mutableListOf<Pair<String, JSONObject>>()
     val acks = mutableListOf<Pair<String, (Array<Any>) -> Unit>>()
 
     override val isConnected: Boolean get() = live
@@ -48,9 +49,11 @@ internal class FakeRealtimeSocket(val auth: Map<String, Any>) : RealtimeSocket {
     }
     override fun emit(event: String, data: JSONObject) {
         emitted += event
+        payloads += event to data
     }
     override fun emit(event: String, data: JSONObject, ack: (Array<Any>) -> Unit) {
         emitted += event
+        payloads += event to data
         acks += event to ack
     }
 

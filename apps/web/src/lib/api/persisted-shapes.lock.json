@@ -1,5 +1,5 @@
 {
- "schema": 3,
+ "schema": 4,
  "families": {
   "bookmarks": {
    "named": "@tanstack#InfiniteData<FeedPage, FeedPageParam>"
@@ -3328,6 +3328,19 @@
       ]
      }
     },
+    "languages": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
     "messages": {
      "optional": false,
      "type": {
@@ -3656,6 +3669,22 @@
         }
        }
       }
+     }
+    },
+    "preview": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "\"head\""
+       },
+       {
+        "primitive": "\"read\""
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
      }
     }
    }

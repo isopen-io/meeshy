@@ -36,13 +36,27 @@ public final class VoiceProfileService: VoiceProfileServiceProviding, Sendable {
             voiceCloningConsent: voiceCloningConsent ? true : nil,
             birthDate: birthDate
         )
-        let response: APIResponse<VoiceConsentResponse> = try await api.post(VoiceEndpoint.profileConsent, body: body)
-        return response.data
+        return try await writeConsent(body)
     }
 
     public func revokeConsent() async throws {
-        let body = VoiceConsentRequest(voiceRecordingConsent: false)
-        let _: APIResponse<VoiceConsentResponse> = try await api.post(VoiceEndpoint.profileConsent, body: body)
+        _ = try await writeConsent(VoiceConsentRequest(voiceRecordingConsent: false))
+    }
+
+    private func writeConsent(_ body: VoiceConsentRequest) async throws -> VoiceConsentResponse {
+        try await writingConsents {
+            let response: APIResponse<VoiceConsentResponse> = try await api.post(VoiceEndpoint.profileConsent, body: body)
+            return response.data
+        }
+    }
+
+    /// Les accords tenus par `UserPreferencesManager` se relisent à la prochaine occasion, échec compris : une réponse
+    /// perdue dans une coupure ne dit pas si le serveur a écrit.
+    private func writingConsents<Response>(_ write: () async throws -> Response) async throws -> Response {
+        let outcome: Result<Response, any Error>
+        do { outcome = .success(try await write()) } catch { outcome = .failure(error) }
+        await UserPreferencesManager.shared.noteConsentsWritten()
+        return try outcome.get()
     }
 
     // MARK: - Voice Profile
@@ -110,14 +124,14 @@ public final class VoiceProfileService: VoiceProfileServiceProviding, Sendable {
     /// (y compris `false` pour désactiver — le chemin `grantConsent` omet le
     /// champ quand il est faux, ce qui ne désactiverait rien).
     public func toggleVoiceCloning(enabled: Bool) async throws {
-        let body = VoiceConsentRequest(voiceRecordingConsent: true, voiceCloningConsent: enabled)
-        let _: APIResponse<VoiceConsentResponse> = try await api.post(VoiceEndpoint.profileConsent, body: body)
+        _ = try await writeConsent(VoiceConsentRequest(voiceRecordingConsent: true, voiceCloningConsent: enabled))
     }
 
     // MARK: - GDPR Delete
 
+    /// La passerelle retire aussi les accords du profil vocal et du clonage.
     public func deleteProfile() async throws {
-        _ = try await api.delete(VoiceEndpoint.profile)
+        _ = try await writingConsents { try await api.delete(VoiceEndpoint.profile) }
     }
 
     /// Pas de route gateway pour supprimer un échantillon individuel (le

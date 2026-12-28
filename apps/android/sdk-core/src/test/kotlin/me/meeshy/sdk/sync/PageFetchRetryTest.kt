@@ -5,6 +5,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.conversation.ConversationSyncException
 import org.junit.Test
 
 class PageFetchRetryTest {
@@ -26,6 +27,22 @@ class PageFetchRetryTest {
         val result = fetchPageWithRetry(waitMillis = {}) { calls.incrementAndGet(); throw IOException("down") }
         assertThat(result.isFailure).isTrue()
         assertThat(calls.get()).isEqualTo(3)
+    }
+
+    private suspend fun requestsFor(status: Int): Int {
+        val calls = AtomicInteger()
+        fetchPageWithRetry(waitMillis = {}) { calls.incrementAndGet(); throw ConversationSyncException("refused", status) }
+        return calls.get()
+    }
+
+    @Test
+    fun `a page the network layer already replayed is not asked again`() = runTest {
+        listOf(429, 502, 503, 504).forEach { assertThat(requestsFor(it)).isEqualTo(1) }
+    }
+
+    @Test
+    fun `a page the gateway got wrong is still asked three times, the network layer never replays a 500`() = runTest {
+        assertThat(requestsFor(500)).isEqualTo(3)
     }
 
     @Test

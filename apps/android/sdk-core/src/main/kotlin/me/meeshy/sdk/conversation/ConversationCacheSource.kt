@@ -62,8 +62,8 @@ import me.meeshy.sdk.session.AccountTicket
 import me.meeshy.sdk.session.commitOrWrite
 import me.meeshy.sdk.util.isoToEpochMillis
 
-/** Thrown when a conversation revalidation fails; carries the API error message. */
-internal class ConversationSyncException(message: String) : Exception(message)
+/** Thrown when a conversation revalidation fails; carries the API error message and the status answered, if any. */
+internal class ConversationSyncException(message: String, val httpStatus: Int? = null) : Exception(message)
 
 /**
  * Room-backed [SwrCacheSource] for the conversation list (ARCHITECTURE.md §4).
@@ -281,7 +281,7 @@ internal class ConversationCacheSource(
             }
         ) {
             is NetworkResult.Success -> Fetched(result.data, heardPage(result.data.data, requested))
-            is NetworkResult.Failure -> throw ConversationSyncException(result.error.message)
+            is NetworkResult.Failure -> throw ConversationSyncException(result.error.message, result.error.httpStatus)
         }
     }
 
@@ -714,6 +714,27 @@ internal class ConversationCacheSource(
             if (servedByGateway) confirmServedClear(listOf(carried))
             conversationDao.upsertAll(listOf(entityOf(carried, now)))
             searchIndex.indexConversation(carried)
+        }
+    }
+
+    /**
+     * #26658 — the mode the gateway has just served ALONE (`?fields=encryptionMode`): the ledger learns it as from a whole
+     * conversation, and the cached row takes it, keeping everything else it holds. A conversation that is not cached does not
+     * enter the list, and is not confirmed clear either: only a row that carries its mode may let plaintext through.
+     */
+    suspend fun rememberServedMode(conversationId: String, encryptionMode: String?) {
+        val ticket = fence?.currentTicket()
+        fence.commitOrWrite(ticket) {
+            database.withTransaction {
+                seedEndToEndFromCache()
+                if (EndToEndRegime.isEndToEnd(encryptionMode)) endToEnd.learn(conversationId)
+                val row = conversationDao.find(conversationId) ?: return@withTransaction
+                val cached = runCatching { MeeshyApi.json.decodeFromString<ApiConversation>(row.payload) }.getOrNull()
+                    ?: return@withTransaction
+                val carried = keepingEndToEnd(cached.copy(encryptionMode = encryptionMode))
+                confirmServedClear(listOf(carried))
+                if (carried != cached) conversationDao.upsertAll(listOf(row.copy(payload = MeeshyApi.json.encodeToString(carried))))
+            }
         }
     }
 

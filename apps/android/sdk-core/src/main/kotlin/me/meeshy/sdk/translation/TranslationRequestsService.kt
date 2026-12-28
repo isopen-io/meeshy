@@ -8,10 +8,13 @@ import me.meeshy.sdk.net.api.TranslationRequestsApi
 import me.meeshy.sdk.net.apiCall
 import javax.inject.Inject
 
-/** Ce que rend un envoi : la demande servie, un refus, ou pas de réponse (elle repartira). */
+/** Ce que rend un envoi : la demande servie, un refus, un frein ou pas de réponse (dans les deux cas, elle repartira). */
 sealed interface TranslationAskOutcome {
     data class Served(val request: TranslationRequest) : TranslationAskOutcome
     data class Refused(val failure: TranslationRequest.Failure) : TranslationAskOutcome
+
+    /** Trop de demandes à la fois (#26658) : le serveur n'a rien dit de celle-ci, elle repart une fois la minute passée. */
+    data object Throttled : TranslationAskOutcome
     data object NoAnswer : TranslationAskOutcome
 }
 
@@ -38,6 +41,7 @@ class TranslationRequestsService @Inject constructor(private val api: Translatio
     internal companion object {
         fun outcomeOf(error: ApiError): TranslationAskOutcome {
             val status = error.httpStatus ?: return TranslationAskOutcome.NoAnswer
+            if (status == 429) return TranslationAskOutcome.Throttled
             val code = error.code?.takeIf { it.startsWith("TRANSLATION_") }
             return TranslationAskOutcome.Refused(
                 when {

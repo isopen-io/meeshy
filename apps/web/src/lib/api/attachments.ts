@@ -24,11 +24,10 @@ import type { Attachment } from './types';
  * n'y pose que `duration` (ms), pour un vocal (`upload.ts:146`,
  * `UploadProcessor.ts:744-745`). Miroir `legacy-web-final:apps/web/services/attachmentService.ts:53-76`.
  *
- * `uploadMultiple` AVALE les échecs PAR FICHIER (`UploadProcessor.ts:744-751`)
- * — un fichier au MIME refusé (#5615) disparaît de la réponse SOUS
- * `success: true`. Ce port ne réconcilie PAS lui-même (c'est
- * `send/perform-send.ts` qui compare `attachments.length` au nombre de
- * fichiers envoyés, § 0 « UPLOAD_PARTIAL ») : il rend la réponse telle quelle.
+ * Un fichier que `uploadMultiple` n'a pas su TRAITER manque à la réponse SOUS
+ * `success: true` : `failed` le nomme (#26656). Ce port ne réconcilie PAS
+ * lui-même (`uploadShortfall` et `uploadedByRank`, plus bas) : il rend la
+ * réponse telle quelle.
  */
 export type PendingUpload = {
   readonly file: File;
@@ -46,6 +45,16 @@ export type PendingUpload = {
   readonly voicemailCallId?: string;
   /** Rien de cette pièce ne s'écrit sur l'appareil, pas même un point de reprise (#24421). */
   readonly memoryOnly?: true;
+};
+
+/**
+ * Ce que la route rend d'un lot. `failed` nomme, par son rang dans la REQUÊTE,
+ * chaque fichier reçu et non gardé ; il manque quand tout est gardé, et d'une
+ * passerelle d'avant le 2026-12-25.
+ */
+export type UploadedBatch = {
+  readonly attachments: readonly Attachment[];
+  readonly failed?: readonly { readonly index: number; readonly code?: string }[];
 };
 
 function declaredMetadataOf(p: PendingUpload): Record<string, unknown> {
@@ -139,14 +148,14 @@ export async function uploadAttachments(
     /** Les octets partis du lot (#25141) — le corps multipart part par `XMLHttpRequest`, qui les mesure. */
     readonly onUploadProgress?: (sent: number, total: number) => void;
   },
-): Promise<ApiResult<{ readonly attachments: readonly Attachment[] }>> {
+): Promise<ApiResult<UploadedBatch>> {
   if (params.pending.length === 0) return { ok: true, data: { attachments: [] } };
 
   if (__FIXTURES__ && params.source === 'fixtures') {
     return { ok: true, data: { attachments: uploadedAttachmentsOf(params.pending) } };
   }
 
-  return params.transport.request<{ readonly attachments: readonly Attachment[] }>({
+  return params.transport.request<UploadedBatch>({
     method: 'POST',
     path: attachmentsEndpoints.upload,
     body: formDataOf(params.pending),
@@ -276,24 +285,46 @@ export { UPLOAD_FORMAT_REFUSED };
 
 const UNSUPPORTED_MEDIA_TYPE = 415;
 
+/** Le code d'un fichier refusé pour son type dans `failed` — le même refus que le `415` d'un fichier envoyé seul. */
+const UNSUPPORTED_MEDIA_TYPE_CODE = 'UNSUPPORTED_MEDIA_TYPE';
+
+/**
+ * **CE QUE CHAQUE FICHIER DU LOT EST DEVENU, RANG POUR RANG** (#26656) —
+ * `undefined` pour un fichier non gardé, et pour TOUS quand la réponse ne rend
+ * pas compte de ce qui manque (`failed` absent ou incohérent) : un fichier ne
+ * reçoit jamais l'identifiant d'un autre. Miroir Android
+ * `MediaUploadResponse.byRank` (`core/model/.../Media.kt`).
+ */
+export function uploadedByRank(count: number, batch: UploadedBatch): readonly (Attachment | undefined)[] {
+  const lost = new Set((batch.failed ?? []).map(({ index }) => index));
+  const kept = Array.from({ length: count }, (_, rank) => rank).filter((rank) => !lost.has(rank));
+  const served = new Map(kept.length === batch.attachments.length ? kept.map((rank, position) => [rank, batch.attachments[position]] as const) : []);
+  return Array.from({ length: count }, (_, rank) => served.get(rank));
+}
+
 /**
  * **LE VERDICT D'UN LOT TÉLÉVERSÉ** (W9, #11315) — `null` quand chaque fichier
- * a sa pièce. `uploadMultiple` avale un fichier refusé SOUS `success: true` :
- * moins de pièces que de fichiers est un échec (`UPLOAD_PARTIAL`), jamais un
- * envoi amputé. Quand le lot porte une photo HEIC, la cause probable est
- * nommée — le format — par `UPLOAD_FORMAT_REFUSED`, et un `415` sur ce lot
- * aussi ; tout autre échec traverse inchangé.
+ * a sa pièce. Moins de pièces que de fichiers est un échec (`UPLOAD_PARTIAL`),
+ * jamais un envoi amputé. Seuls les fichiers non gardés sont en cause : quand
+ * l'un d'eux est une photo HEIC refusée pour son type, le format est nommé par
+ * `UPLOAD_FORMAT_REFUSED`, et un `415` sur ce lot aussi. Quand la réponse ne
+ * dit pas lesquels manquent, tout le lot est en cause. Tout autre échec
+ * traverse inchangé.
  */
 export function uploadShortfall(
   files: readonly { readonly type: string; readonly name: string }[],
-  result: ApiResult<{ readonly attachments: readonly Attachment[] }>,
+  result: ApiResult<UploadedBatch>,
 ): ApiFailure | null {
-  const carriesHeif = files.some(isHeifFamily);
   if (!result.ok) {
-    return result.status === UNSUPPORTED_MEDIA_TYPE && carriesHeif ? { ...result, code: UPLOAD_FORMAT_REFUSED } : result;
+    return result.status === UNSUPPORTED_MEDIA_TYPE && files.some(isHeifFamily) ? { ...result, code: UPLOAD_FORMAT_REFUSED } : result;
   }
   if (result.data.attachments.length >= files.length) return null;
-  return carriesHeif
+  const served = uploadedByRank(files.length, result.data);
+  const namesTheLost = served.some((piece) => piece !== undefined);
+  const refusedForItsType = (rank: number): boolean =>
+    !namesTheLost || result.data.failed?.find(({ index }) => index === rank)?.code === UNSUPPORTED_MEDIA_TYPE_CODE;
+  const formatRefused = files.some((file, rank) => served[rank] === undefined && isHeifFamily(file) && refusedForItsType(rank));
+  return formatRefused
     ? { ok: false, status: 200, error: 'Format de photo refusé par la passerelle', code: UPLOAD_FORMAT_REFUSED }
     : { ok: false, status: 200, error: 'Lot de pièces jointes incomplet', code: 'UPLOAD_PARTIAL' };
 }

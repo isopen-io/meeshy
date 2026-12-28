@@ -15,6 +15,8 @@ import me.meeshy.sdk.e2ee.libsignal.EndToEndThreadAccess
 import me.meeshy.sdk.friend.OutboxFlushScheduler
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiParticipant
+import me.meeshy.sdk.model.ConversationFact
+import me.meeshy.sdk.model.ConversationFacts
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
@@ -149,25 +151,54 @@ class CallDeclineMessengerTest {
         nothingLeftInClear()
     }
 
+    private fun servesTheMode(mode: String?) {
+        coEvery { conversations.cachedById("c1") } returns null
+        coEvery { conversations.fact("c1", ConversationFact.ENCRYPTION_MODE) } returns
+            NetworkResult.Success(ConversationFacts(null, mode, null, null, served = setOf(ConversationFact.ENCRYPTION_MODE)))
+    }
+
     @Test
     fun `une conversation absente du cache est relue au serveur avant toute ecriture et scellee si chiffree`() = runTest {
-        coEvery { conversations.cachedById("c1") } returns null
+        servesTheMode("e2ee")
         coEvery { conversations.getById("c1") } returns NetworkResult.Success(sealedDirect())
 
         assertThat(messenger().send("peer", "c1", "Salut")).isEqualTo(CallDeclineOutcome.Queued)
 
-        assertThat(thread.sealed).hasSize(1)
+        assertThat(thread.sealed).containsExactly(listOf("c1", "peer", "Salut"))
         nothingLeftInClear()
     }
 
     @Test
-    fun `une conversation absente du cache et relue en clair part par la file`() = runTest {
-        coEvery { conversations.cachedById("c1") } returns null
-        coEvery { conversations.getById("c1") } returns NetworkResult.Success(ApiConversation(id = "c1"))
+    fun `une conversation absente du cache et relue en clair part par la file, sans lire sa fiche entiere`() = runTest {
+        servesTheMode(null)
 
         assertThat(messenger().send("peer", "c1", "Salut")).isEqualTo(CallDeclineOutcome.Queued)
         assertThat(notices).isEmpty()
         assertThat(thread.sealed).isEmpty()
+        coVerify(exactly = 1) { messages.sendOptimistic(conversationId = "c1", content = "Salut", originalLanguage = any(), sender = me) }
+        coVerify(exactly = 0) { conversations.getById(any()) }
+    }
+
+    @Test
+    fun `#26658 chiffree mais sans fiche pour nommer le correspondant, le texte est garde sans clair`() = runTest {
+        servesTheMode("e2ee")
+        coEvery { conversations.getById("c1") } returns NetworkResult.Failure(ApiError("offline"))
+
+        assertThat(messenger().send("peer", "c1", "Salut")).isEqualTo(CallDeclineOutcome.EndToEndKept)
+
+        assertThat(thread.kept).containsExactly(listOf("c1", "Salut"))
+        nothingLeftInClear()
+    }
+
+    @Test
+    fun `#26658 une conversation tenue ne demande rien au serveur`() = runTest {
+        coEvery { conversations.cachedById("c1") } returns sealedDirect()
+        messenger().send("peer", "c1", "Salut")
+        coEvery { conversations.cachedById("c1") } returns ApiConversation(id = "c1")
+        messenger().send("peer", "c1", "Salut")
+
+        coVerify(exactly = 0) { conversations.fact(any(), any()) }
+        coVerify(exactly = 0) { conversations.getById(any()) }
     }
 
     @Test
@@ -180,6 +211,7 @@ class CallDeclineMessengerTest {
 
         assertThat(thread.kept).containsExactly(listOf("c1", "Salut"))
         nothingLeftInClear()
+        coVerify(exactly = 0) { conversations.fact(any(), any()) }
     }
 
     @Test

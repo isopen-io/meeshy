@@ -172,6 +172,18 @@ const rewritesProfile = (level: RelationRequestLevel | undefined): boolean => le
 const update = (queryClient: QueryClient, bucket: FriendRequestBucket, next: (data: FriendRequestsData | undefined) => FriendRequestsData | undefined) =>
   queryClient.setQueryData<FriendRequestsData>(friendRequestsQueryKey(bucket), next);
 
+const withoutSuggestion = (data: FriendSuggestionsResponse | undefined, userId: string): FriendSuggestionsResponse | undefined =>
+  data === undefined ? data : { ...data, suggestions: data.suggestions.filter((suggestion) => suggestion.id !== userId) };
+
+/**
+ * **RÉPONDRE À QUELQU'UN LE RETIRE DES SUGGESTIONS** (#26647) — la passerelle n'y remet pas une personne qui m'a adressé
+ * une demande, quel qu'en soit le statut. Sa demande la masquait ; la demande partie, elle revenait « Ajouter » tant que
+ * la file n'était pas relue. Annuler MA demande, au contraire, l'efface : la personne redevient proposable. Des
+ * suggestions jamais lues n'entrent pas dans l'instantané : les rendre au néant retirerait leur lecture en vol.
+ */
+const suggestionsAnsweredBy = (queryClient: QueryClient, action: FriendRequestAction): readonly QueryKey[] =>
+  action === 'cancel' || queryClient.getQueryData(FRIEND_SUGGESTIONS_QUERY_KEY) === undefined ? [] : [FRIEND_SUGGESTIONS_QUERY_KEY];
+
 const OPTIMISTIC_PREFIX = 'optimiste:';
 
 const isProvisional = (request: FriendRequestRecord): boolean => request.id.startsWith(OPTIMISTIC_PREFIX);
@@ -219,8 +231,10 @@ export function performRespondToRequest({
     /* L'AUTRE partie : l'expéditeur d'une reçue, le destinataire d'une envoyée
        — la personne dont la FICHE porte cette relation. */
     const otherId = action === 'cancel' ? request.receiverId : request.senderId;
-    const snapshot = relationalSnapshot(deps.queryClient, otherId, [friendRequestsQueryKey(from), friendRequestsQueryKey('accepted')]);
+    const suggestions = suggestionsAnsweredBy(deps.queryClient, action);
+    const snapshot = relationalSnapshot(deps.queryClient, otherId, [friendRequestsQueryKey(from), friendRequestsQueryKey('accepted'), ...suggestions]);
     update(deps.queryClient, from, (data) => withoutRequest(data, request.id));
+    suggestions.forEach((key) => deps.queryClient.setQueryData<FriendSuggestionsResponse>(key, (data) => withoutSuggestion(data, otherId)));
     /* Accepter, refuser, annuler ÉTEIGNENT la ligne : il n'y a plus rien à
        patcher, et un identifiant survivant offrirait un geste sans objet. */
     if (rewritesProfile(request.targetLevel)) patchProfileRelations(deps.queryClient, otherId, action === 'accept' ? 'friend' : 'none', null);
@@ -378,9 +392,7 @@ export function performDismissSuggestion({ userId, deps }: { readonly userId: st
   return once(`dismiss:${userId}`, async () => {
     if (!deps.isOnline()) return 'offline';
     const snapshot = snapshotOf(deps.queryClient, [FRIEND_SUGGESTIONS_QUERY_KEY]);
-    deps.queryClient.setQueryData<FriendSuggestionsResponse>(FRIEND_SUGGESTIONS_QUERY_KEY, (data) =>
-      data === undefined ? data : { ...data, suggestions: data.suggestions.filter((suggestion) => suggestion.id !== userId) },
-    );
+    deps.queryClient.setQueryData<FriendSuggestionsResponse>(FRIEND_SUGGESTIONS_QUERY_KEY, (data) => withoutSuggestion(data, userId));
 
     const result = await dismissFriendSuggestion(deps, userId);
     if (!result.ok) {

@@ -383,7 +383,8 @@ describe('read-status:updated — comment l\'événement nomme un acteur sans co
     // Diffusion AUTORISÉE : c'est la branche qui construit le payload.
     mockShouldShowReadReceipts.mockReset().mockResolvedValue(true);
     mockGetUnreadCount.mockReset().mockResolvedValue(UNREAD_COUNT);
-    mockMarkMessagesAsRead.mockReset().mockResolvedValue(0);
+    // Une lecture qui grave quelque chose : celle qui ne change rien ne nomme plus personne (#26650).
+    mockMarkMessagesAsRead.mockReset().mockResolvedValue(FROZEN_COUNT);
     mockMarkMessagesAsReceived.mockReset().mockResolvedValue(undefined);
     mockGetLatestMessageSummary.mockReset().mockResolvedValue({
       totalMembers: 2, deliveredCount: 1, readCount: 1

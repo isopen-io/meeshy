@@ -2,8 +2,10 @@ package me.meeshy.sdk.call
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import me.meeshy.sdk.conversation.readFact
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.model.ConversationClearance
+import me.meeshy.sdk.model.ConversationFact
 import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.call.CallRecordingKind
 import me.meeshy.sdk.model.call.CallRecordingSocketEvent
@@ -54,7 +56,7 @@ class ConversationCallRecordingEncryptionGate @Inject constructor(
         if (conversationId.isNullOrBlank()) return null
         if (ledger.isSealed(conversationId)) return true
         val served = try {
-            conversations.getById(conversationId).takeIf { it.success }?.data
+            conversations.readFact(conversationId, ConversationFact.ENCRYPTION_MODE).getOrNull()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {

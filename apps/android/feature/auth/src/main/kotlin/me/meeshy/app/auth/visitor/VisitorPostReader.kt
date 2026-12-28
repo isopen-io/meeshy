@@ -3,6 +3,7 @@ package me.meeshy.app.auth.visitor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -16,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import me.meeshy.feature.auth.R
 import me.meeshy.sdk.model.visitor.VisitorMedia
 import me.meeshy.sdk.model.visitor.VisitorMediaKind
@@ -34,6 +37,7 @@ import me.meeshy.sdk.util.resolveMediaUrl
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.media.rememberThumbHashPainter
+import me.meeshy.ui.component.media.sized
 import me.meeshy.ui.component.video.ReelVideoSurface
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyRadius
@@ -100,14 +104,21 @@ internal fun VisitorMediaView(media: VisitorMedia, playsAlone: Boolean, modifier
         .background(MeeshyTheme.tokens.backgroundTertiary)
     when (media.kind) {
         VisitorMediaKind.IMAGE -> {
+            val context = LocalContext.current
             val description = media.altText ?: stringResource(R.string.visitor_media_image)
-            AsyncImage(
-                model = resolveMediaUrl(media.url, base),
-                contentDescription = description,
-                contentScale = ContentScale.Fit,
-                placeholder = rememberThumbHashPainter(media.thumbHash),
-                modifier = frame,
-            )
+            BoxWithConstraints(frame) {
+                val widthPx = constraints.maxWidth
+                val request = remember(media, base, widthPx) {
+                    ImageRequest.Builder(context).sized(media.shownAt(widthPx) { resolveMediaUrl(it, base) }).build()
+                }
+                AsyncImage(
+                    model = request,
+                    contentDescription = description,
+                    contentScale = ContentScale.Fit,
+                    placeholder = rememberThumbHashPainter(media.thumbHash),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
         VisitorMediaKind.VIDEO -> Box(frame.background(MeeshyMediaChromeColors.MediaBackdrop).semantics {
             media.altText?.let { contentDescription = it }

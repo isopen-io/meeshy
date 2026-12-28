@@ -10,8 +10,10 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 
 /**
- * Le quota de 30 requêtes par minute que le gateway partage entre `mark-read` et `mark-as-received` :
- * une fenêtre glissante, comptée sur l'horloge injectée. Les deux chemins l'acquièrent avant de partir.
+ * Le frein que l'APPAREIL met à ses accusés de réception coalescés : une fenêtre glissante, comptée sur l'horloge injectée,
+ * que seul [ReceiptCoalescer] acquiert. Il reste sous le quota de la passerelle, 120 écritures par minute et par COMPTE
+ * (`RECEIPTS_WRITE_RATE_LIMIT_MAX`), que tous les accusés partagent : une rafale de messages reçus laisse passer les
+ * accusés de LECTURE.
  */
 @Singleton
 public class ReceiptQuota @Inject constructor() {

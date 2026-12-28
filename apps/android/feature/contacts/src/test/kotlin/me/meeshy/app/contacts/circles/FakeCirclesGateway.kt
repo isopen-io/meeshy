@@ -3,6 +3,7 @@ package me.meeshy.app.contacts.circles
 import kotlinx.coroutines.flow.MutableSharedFlow
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.FriendRequestDirection
+import me.meeshy.sdk.model.FriendRequestPage
 import me.meeshy.sdk.model.relation.CirclePerson
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.relation.RelationLink
@@ -34,6 +35,15 @@ internal class FakeCirclesGateway(
     val ritualReplies = ArrayDeque<NetworkResult<RelationRitualStep>>()
     var refreshCount = 0
 
+    /** Les lectures de demandes parties à la passerelle, dans l'ordre. */
+    val requestReads = mutableListOf<FriendRequestDirection>()
+
+    /** Les lectures de demandes que la passerelle ne rend pas. */
+    var unreadable: Set<FriendRequestDirection> = emptySet()
+
+    /** Ce qui se passe à l'écran pendant qu'une lecture de demandes voyage : sa réponse est déjà arrêtée. */
+    var duringRequestRead: () -> Unit = {}
+
     override val exhausted = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     override suspend fun cachedLinks(): List<RelationLink>? = cached
@@ -45,8 +55,21 @@ internal class FakeCirclesGateway(
 
     override suspend fun config(): RelationsConfig? = null
 
-    override suspend fun pendingRequests(direction: FriendRequestDirection): List<FriendRequest>? =
-        if (direction == FriendRequestDirection.Received) received else sent
+    override suspend fun pendingRequests(direction: FriendRequestDirection): List<FriendRequest>? {
+        requestReads += direction
+        if (direction in unreadable) return null
+        return if (direction == FriendRequestDirection.Received) received else sent
+    }
+
+    /** Une page commune aux deux sens, la demande la plus récente d'abord, coupée à cent comme sur la passerelle. */
+    override suspend fun pendingBothWays(): FriendRequestPage? {
+        requestReads += FriendRequestDirection.Any
+        val waiting = (received + sent).sortedByDescending { it.createdAt.orEmpty() }
+        duringRequestRead()
+        if (FriendRequestDirection.Any in unreadable) return null
+        val hasMore = waiting.size > SHARED_PAGE
+        return FriendRequestPage(waiting.take(SHARED_PAGE), nextCursor = "suite".takeIf { hasMore }, hasMore = hasMore)
+    }
 
     override suspend fun enqueueRaise(userId: String, target: RelationLevel): String? {
         raises += userId to target
@@ -76,6 +99,10 @@ internal class FakeCirclesGateway(
         NetworkResult.Success(link(userId, level))
 
     override suspend fun raiseGate(userId: String): RelationRaiseGate? = null
+
+    private companion object {
+        const val SHARED_PAGE = 100
+    }
 }
 
 internal fun link(

@@ -38,8 +38,14 @@ final class MockRelationsService: RelationsProviding, @unchecked Sendable {
         ritualCalls.filter { $0.phase == phase }.count
     }
 
+    /// Joué UNE fois PENDANT `GET /relations`, avant sa réponse : ce qui est déjà parti pendant qu'elle est en vol.
+    var linksHook: (@Sendable () async -> Void)?
+
     func links() async throws -> [RelationLink] {
         linksCallCount += 1
+        let hook = linksHook
+        linksHook = nil
+        await hook?()
         return try linksResult.get()
     }
 

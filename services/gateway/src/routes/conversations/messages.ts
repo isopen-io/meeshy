@@ -100,7 +100,7 @@ export function registerMessagesRoutes(
     return messagingService;
   }
 
-  registerMessagesListRoute(fastify, prisma, optionalAuth);
+  registerMessagesListRoute(fastify, prisma, optionalAuth, receiptsCtx);
 
   registerMarkReadRoute(fastify, participantAuth, receipts);
 

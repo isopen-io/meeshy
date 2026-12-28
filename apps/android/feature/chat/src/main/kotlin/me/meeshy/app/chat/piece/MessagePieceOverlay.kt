@@ -41,6 +41,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -51,12 +53,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.app.chat.reactionSettleMillis
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.ImageRequestSizing
 import me.meeshy.sdk.model.piece.MessagePieceTarget
 import me.meeshy.ui.component.EmojiQuickStrip
+import me.meeshy.ui.component.media.sized
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.icons.MeeshyIcons
@@ -147,7 +152,7 @@ internal fun MessagePieceOverlay(
                         val piece = model.pages[page]
                         val fitted = MessagePieceTarget.fittedSize(piece.ratio, stageWidth.value, stageHeight.value)
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            PiecePageView(piece, page, model.pages.size, accent, Modifier.size(fitted.width.dp, fitted.height.dp))
+                            PiecePageView(piece, page, model.pages.size, accent, fitted.width, Modifier.size(fitted.width.dp, fitted.height.dp))
                         }
                     }
                 }
@@ -195,7 +200,10 @@ internal fun MessagePieceOverlay(
 }
 
 @Composable
-private fun PiecePageView(piece: PiecePage, page: Int, count: Int, accent: Color, modifier: Modifier) {
+private fun PiecePageView(piece: PiecePage, page: Int, count: Int, accent: Color, widthDp: Float, modifier: Modifier) {
+    val context = LocalContext.current
+    val widthPx = ImageRequestSizing.widthPx(widthDp, LocalDensity.current.density)
+    val request = remember(piece, widthPx) { piece.shownAt(widthPx)?.let { ImageRequest.Builder(context).sized(it).build() } }
     val spoken = if (piece.isVideo) stringResource(R.string.piece_a11y_video, page + 1, count) else stringResource(R.string.piece_a11y_photo, page + 1, count)
     Box(
         modifier = modifier
@@ -207,7 +215,7 @@ private fun PiecePageView(piece: PiecePage, page: Int, count: Int, accent: Color
         if (piece.isProtected) {
             Icon(MeeshyIcons.LockFilled, null, tint = MeeshyMediaChromeColors.OnMedia, modifier = Modifier.size(40.dp))
         } else {
-            AsyncImage(model = piece.url, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
             if (piece.isVideo) {
                 Icon(MeeshyIcons.Video, null, tint = MeeshyMediaChromeColors.OnMedia, modifier = Modifier.size(48.dp))
             }

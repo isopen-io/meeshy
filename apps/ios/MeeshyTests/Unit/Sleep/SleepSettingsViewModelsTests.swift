@@ -193,4 +193,24 @@ final class SleepSettingsViewModelsTests: XCTestCase {
         await sut.load()
         XCTAssertEqual(service.consentSettingsCallCount, 1)
     }
+
+    /// La rangée demande son réglage avec les autres de la fiche (#26646) : attendre d'abord l'accord la laisserait partir
+    /// seule, dans une requête de plus.
+    func test_person_load_asksItsSettingWhileTheConsentIsStillRead() async {
+        let (sut, service, _) = makePersonSUT(consented: nil)
+        service.consentSettingsResult = .success(MockSleepService.consented)
+        let askedMeanwhile = Locked(0)
+        service.consentSettingsHook = { [unowned service] in
+            let deadline = Date().addingTimeInterval(5)
+            while service.personSettingsCallCount == 0, Date() < deadline { await Task.yield() }
+            askedMeanwhile.mutate { $0 = service.personSettingsCallCount }
+        }
+
+        await sut.load()
+
+        XCTAssertEqual(askedMeanwhile.read { $0 }, 1)
+        XCTAssertEqual(service.personSettingsCallCount, 1)
+        XCTAssertTrue(sut.canShare)
+        XCTAssertEqual(sut.settings?.isShared, false)
+    }
 }

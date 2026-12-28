@@ -239,8 +239,18 @@ suspend fun <T> rawApiCall(block: suspend () -> T): NetworkResult<T> =
  * current. #5188.
  */
 sealed interface ConditionalResult<out T> {
-    /** A decoded 2xx body, plus the response's own `ETag` header (if any) to remember for next time. */
-    data class Fresh<T>(val data: T, val pagination: Pagination?, val etag: String?, val meta: ApiResponseMeta? = null) : ConditionalResult<T>
+    /**
+     * A decoded 2xx body, plus the response's own `ETag` header (if any) to remember for next time, and [asked]: the query
+     * of the request the server ANSWERED, as the client's interceptors completed it — not what the caller expected of them
+     * before the request left (#26651).
+     */
+    data class Fresh<T>(
+        val data: T,
+        val pagination: Pagination?,
+        val etag: String?,
+        val meta: ApiResponseMeta? = null,
+        val asked: Map<String, String> = emptyMap(),
+    ) : ConditionalResult<T>
 
     /** 304 — the caller's held validator still matches; there is no body to read. */
     data object NotModified : ConditionalResult<Nothing>
@@ -269,6 +279,10 @@ private fun apiErrorFromResponse(response: Response<*>): ApiError {
     )
 }
 
+private fun queryOf(response: Response<*>): Map<String, String> = response.raw().request.url.let { url ->
+    url.queryParameterNames.associateWith { name -> url.queryParameter(name).orEmpty() }
+}
+
 /**
  * Runs a conditional GET (`If-None-Match`) whose Retrofit method returns the raw
  * [Response] rather than an unwrapped [ApiResponse] — required to reach the `ETag`
@@ -287,7 +301,7 @@ suspend fun <T> conditionalApiCall(block: suspend () -> Response<ApiResponse<T>>
                 val envelope = response.body()
                 val data = envelope?.data
                 if (envelope?.success == true && data != null) {
-                    ConditionalResult.Fresh(data, envelope.pagination, response.headers()["ETag"], envelope.meta)
+                    ConditionalResult.Fresh(data, envelope.pagination, response.headers()["ETag"], envelope.meta, queryOf(response))
                 } else {
                     ConditionalResult.Failure(
                         envelope?.toApiError(

@@ -52,7 +52,25 @@ enum APIMessageUpsert {
         let senderAvatarURL: String?
     }
 
-    static func upsertBatch(_ apiMessages: [APIMessage], context: Context, in db: Database) throws -> Set<String> {
+    /// Grave une page, et prévient `liveReceipts` des fils dont elle a baissé un compteur d'accusé (#26651).
+    static func engrave(
+        _ apiMessages: [APIMessage], context: Context, through dbWriter: any DatabaseWriter, telling liveReceipts: LiveReceiptsContinuity
+    ) async throws -> Set<String> {
+        let (changed, lowered) = try await dbWriter.write { db -> (Set<String>, Set<String>) in
+            var lowered: Set<String> = []
+            let changed = try upsertBatch(apiMessages, context: context, in: db) { lowered.insert($0) }
+            return (changed, lowered)
+        }
+        lowered.forEach(liveReceipts.missedReceipts(in:))
+        return changed
+    }
+
+    /// `loweringReceipts` reçoit la conversation d'une ligne qui compte moins de lecteurs ou de remises qu'avant : la page est
+    /// partie avant un accusé, ou n'en porte aucun (recherche, écho). Un 304 ne rendrait pas la coche (#26651).
+    static func upsertBatch(
+        _ apiMessages: [APIMessage], context: Context, in db: Database,
+        loweringReceipts: (String) -> Void = { _ in }
+    ) throws -> Set<String> {
         let pending = PendingMutations.load(db)
         let sealed = try sealedConversations(of: apiMessages, context: context, in: db)
         let encoder = JSONEncoder()
@@ -60,7 +78,7 @@ enum APIMessageUpsert {
         for api in apiMessages {
             let changed = try upsertOne(
                 api, context: context, pending: pending, encoder: encoder,
-                conversationSealed: sealed.contains(api.conversationId), in: db
+                conversationSealed: sealed.contains(api.conversationId), in: db, loweringReceipts: loweringReceipts
             )
             if let conversationId = changed {
                 changedConversationIds.insert(conversationId)
@@ -99,7 +117,8 @@ enum APIMessageUpsert {
         pending: PendingMutations,
         encoder: JSONEncoder,
         conversationSealed: Bool = false,
-        in db: Database
+        in db: Database,
+        loweringReceipts: (String) -> Void = { _ in }
     ) throws -> String? {
         let incoming = columns(for: api, context: context, encoder: encoder)
         let reply = MessagePersistenceActor.ingestedReply(
@@ -115,6 +134,9 @@ enum APIMessageUpsert {
                 tombstoneStands: try MessageTombstone.stands(existing, against: api, in: db)
             )
             let written = try persistMerged(updated, before: existing, api: api, in: db)
+            if ReadStatusReceipt.lowers(
+                (existing.deliveredCount, existing.readCount), to: (updated.deliveredCount, updated.readCount)
+            ) { loweringReceipts(api.conversationId) }
             changedConversationId = written ? api.conversationId : nil
             settled = updated
         } else {

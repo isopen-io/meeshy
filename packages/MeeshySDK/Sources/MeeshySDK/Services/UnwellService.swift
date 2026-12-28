@@ -23,11 +23,17 @@ public protocol UnwellServiceProviding: Sendable {
 }
 
 public final class UnwellService: UnwellServiceProviding, Sendable {
-    public static let shared = UnwellService()
+    public static let shared = UnwellService(deviceSettings: DeviceSettingsReader.shared, personReader: PersonSettingsReader.shared)
     private let api: APIClientProviding
+    let deviceSettings: DeviceSettingsReader
+    let personReader: PersonSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(
+        api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil, personReader: PersonSettingsReader? = nil
+    ) {
         self.api = api
+        self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
+        self.personReader = personReader ?? PersonSettingsReader(api: api)
     }
 
     public func declare() async -> UnwellDeclareOutcome {
@@ -57,10 +63,7 @@ public final class UnwellService: UnwellServiceProviding, Sendable {
     }
 
     public func consentSettings() async throws -> UnwellConsentSettings {
-        let response: APIResponse<UnwellConsentSettings> = try await api.request(
-            MeEndpoint.healthUnwellSettings, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await deviceSettings.read(.unwell) { $0.unwell }
     }
 
     public func updateConsent(_ update: UnwellConsentUpdate) async -> UnwellConsentOutcome {
@@ -86,10 +89,7 @@ public final class UnwellService: UnwellServiceProviding, Sendable {
     }
 
     public func personSettings(userId: String) async throws -> UnwellPersonSettings {
-        let response: APIResponse<UnwellPersonSettings> = try await api.request(
-            RelationsEndpoint.byUserIdUnwellSettings(userId: userId), method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await personReader.read(.unwell, of: userId) { $0.unwell }
     }
 
     public func updatePersonSettings(userId: String, isShared: Bool) async throws -> UnwellPersonSettings {

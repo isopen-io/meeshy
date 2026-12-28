@@ -252,6 +252,20 @@ describe('#19375 — GET /relations/summary : les autres cercles et les demandes
     expect(parNiveau).toBe(1);
   });
 
+  it('#26659 — un Sang ancien se compte en Sang derrière 501 Connaissances, comme GET /relations le sert', async () => {
+    const id = (n: number) => `70${String(n).padStart(22, '0')}`;
+    const lienDe = (autre: string, niveau: string, updatedAt: Date): MongoDocument => ({
+      ...lienAmi(MOI, autre), id: `aa${autre.slice(2)}`, grantedByLow: niveau, grantedByHigh: niveau, updatedAt,
+    });
+    const foule = Array.from({ length: 501 }, (_, n) => id(n));
+    const res = await resume({
+      comptes: [compte(AMI), ...foule.map((v) => compte(v))],
+      liens: [...foule.map((v) => lienDe(v, 'ACQUAINTANCE', NOW)), lienDe(AMI, 'BLOOD', new Date(NOW.getTime() - 200 * 86_400_000))],
+    });
+
+    expect(res.body.data.counts).toMatchObject({ BLOOD: 1, FRIEND: 0, ACQUAINTANCE: 499 });
+  });
+
   it.each([
     ['suspendu', { isActive: false, deactivatedAt: NOW }],
     ['supprimé en attente de purge', { isActive: false, deletedAt: NOW }],

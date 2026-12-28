@@ -122,6 +122,8 @@ public struct APIMessage: Sendable {
     /// Même patron `var`/défaut que `trackingLinks` : l'init memberwise reste
     /// source-compatible.
     public var editAuthorship: EditAuthorship = .untouched
+    /// La page vient d'un 304 qui ne dit rien de ses accusés (#26651) : ceux de l'appareil valent, ses compteurs non.
+    public internal(set) var receiptsAreLocal = false
 
     /// #11375 — l'éditeur tiers servi (`User.id`, ou la marque sans identité) ;
     /// `nil` quand c'est l'auteur ou que la charge ne le dit pas. Sa présence

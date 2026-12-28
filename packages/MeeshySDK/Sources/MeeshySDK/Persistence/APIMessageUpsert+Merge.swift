@@ -173,6 +173,8 @@ extension APIMessageUpsert {
             next.reactionsJson = columns.reactionsJson
             next.reactionCount = columns.reactionCount
         }
+        // Un envoi encore en vol n'a aucun accusé à garder, et la page prouve qu'il est arrivé (#26651).
+        guard !api.receiptsAreLocal || next.state < .sent else { return next }
         next.adoptServedReceipts(
             deliveredCount: columns.deliveredCount, readCount: columns.readCount,
             recipientCount: api.recipientCount,

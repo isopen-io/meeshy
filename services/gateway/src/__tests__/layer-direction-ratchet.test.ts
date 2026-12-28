@@ -10,8 +10,8 @@ import { runtimeImportGraph, runtimeSpecifiersIn } from './helpers/runtime-impor
 
 /** Imports d'exécution à l'envers, comptés le 2026-12-26. */
 const COUNTS: Readonly<Record<string, number>> = {
-  'services -> routes': 11,
-  'socketio -> routes': 3,
+  'services -> routes': 10,
+  'socketio -> routes': 2,
   'utils -> services': 5,
   'utils -> routes': 1,
   'utils -> socketio': 1,

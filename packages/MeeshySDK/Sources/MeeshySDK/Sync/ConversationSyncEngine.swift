@@ -62,6 +62,8 @@ public enum RealtimeMessageMutation: Sendable, Equatable {
     case attachmentEnriched(AttachmentEnrichment)
     /// `message:translation` (#18934) — les traductions d'un message, même site.
     case translationsReceived([TranslationData])
+    /// `read-status:updated` (#26651) — l'accusé du message que `summary` décrit, s'il est à `authorId`.
+    case receiptsCounted(conversationId: String, summary: ReadStatusSummary, authorId: String)
 }
 
 extension RealtimeMessageMutation {
@@ -320,6 +322,14 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
         set { engineState.mutate { $0.messageTranslationsReader = newValue } }
     }
 
+    /// Prévenu des fils que la passerelle sert NON LUS et que la lecture de cet appareil ramène à zéro (#26650) : marqués
+    /// non lus ailleurs, ou servis avant que notre accusé n'arrive. La ligne n'en garde rien, l'app doit donc oublier ce
+    /// qu'elle tenait pour reçu. Installé par l'app ; `nil` en test.
+    public var servedUnreadObserver: (@Sendable @concurrent ([String]) async -> Void)? {
+        get { engineState.read { $0.servedUnreadObserver } }
+        set { engineState.mutate { $0.servedUnreadObserver = newValue } }
+    }
+
     /// La base du compte pour le rattrapage d'un push (#26651). Installée par l'app ; `nil` en test.
     public var threadSweepStore: ThreadSweepStore? {
         get { engineState.read { $0.threadSweepStore } }
@@ -431,6 +441,7 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
     /// Le compte ACTIF — injecté pour que les témoins changent de compte
     /// pendant une synchronisation (#8651).
     private let currentUserIdProvider: @Sendable @concurrent () async -> String
+    /* partagé entre les fichiers du moteur (#4172) */ let liveReceipts: LiveReceiptsContinuity
 
     init(
         cache: CacheCoordinator = .shared,
@@ -442,11 +453,13 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
         syncDelta: SyncDeltaClientProviding? = nil,
         fullReconcileInterval: TimeInterval = 86_400,
         markAsReceivedWindow: TimeInterval = 1.0,
+        liveReceipts: LiveReceiptsContinuity = .shared,
         currentUserId: @escaping @Sendable @concurrent () async -> String = {
             await MainActor.run { AuthManager.shared.currentUser?.id ?? "" }
         }
     ) {
         self.currentUserIdProvider = currentUserId
+        self.liveReceipts = liveReceipts
         self.syncDeltaOverride = syncDelta
         self.cache = cache
         self.conversationService = conversationService
@@ -553,11 +566,10 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
             } else {
                 existing = await cache.conversations.load(for: cacheKey).snapshot() ?? []
             }
-            reconciled = Self.reconcileUnread(
-                incoming: items,
-                existing: existing,
-                openConversationIds: openConversationIds
-            )
+            let open = openConversationIds
+            reconciled = Self.reconcileUnread(incoming: items, existing: existing, openConversationIds: open)
+            let lowered = Self.unreadLoweredHere(served: items, reconciled: reconciled, openConversationIds: open)
+            if !lowered.isEmpty { await servedUnreadObserver?(lowered) }
         } else {
             reconciled = items
         }

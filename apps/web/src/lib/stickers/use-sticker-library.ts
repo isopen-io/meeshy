@@ -5,6 +5,7 @@ import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import type { StickerSemantics } from '@meeshy/shared/types/sticker-copy';
 import type { StickerDefinition } from '@meeshy/shared/types/sticker-definition';
 
+import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import { STICKERS_QUERY_KEY, STICKERS_STALE_TIME, createSticker, loadMyStickers, withStickerFirst } from '@/lib/api/stickers';
 
@@ -30,11 +31,7 @@ export function useStickerLibrary(enabled = true) {
   const library = useQuery({
     queryKey: STICKERS_QUERY_KEY,
     enabled,
-    queryFn: async ({ signal }) => {
-      const result = await loadMyStickers({ ...apiDeps, signal });
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadMyStickers({ ...apiDeps, signal })),
     staleTime: STICKERS_STALE_TIME,
   });
   const added = useSyncExternalStore(subscribeAdded, addedSnapshot, addedSnapshot);

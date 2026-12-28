@@ -3,8 +3,6 @@ package me.meeshy.app.conversations
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.chat.StarredMessagesStore
 import me.meeshy.sdk.conversation.ConversationEventApplier
@@ -13,7 +11,6 @@ import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.socket.MessageSocketManager
 import me.meeshy.sdk.socket.collectArrived
 import me.meeshy.sdk.socket.PreferencesSocketManager
-import me.meeshy.sdk.socket.SocketConnectionState
 
 /**
  * Pont temps reel de la liste : chaque trame socket se plie EN PLACE dans la ligne Room qu'elle
@@ -22,9 +19,11 @@ import me.meeshy.sdk.socket.SocketConnectionState
  * ViewModel, qui lui prete son [scope] : aucune coroutine ne survit a `onCleared`.
  *
  * Les patchs passent par UNE voie serialisee, dans l'ordre d'ARRIVEE : un `conversation:updated`
- * ne double jamais le `message:new` du meme message, suspendu dans son ecriture. La seule relecture
- * complete qui reste est le rattrapage d'une RECONNEXION (evenements manques que le socket ne
- * rejoue pas) et celle du tirer-pour-rafraichir.
+ * ne double jamais le `message:new` du meme message, suspendu dans son ecriture. Ce pont ne relit
+ * JAMAIS la liste : les evenements manques d'une RECONNEXION, que le socket ne rejoue pas, sont
+ * rattrapes une fois, liste ouverte ou non, par le coordinateur d'application
+ * ([ConversationSyncCoordinator][me.meeshy.sdk.sync.ConversationSyncCoordinator], #26647) - un
+ * rattrapage demande d'ici s'ajouterait au sien, deux relectures pour une seule reconnexion.
  */
 internal class ConversationListRealtimeBinder(
     private val scope: CoroutineScope,
@@ -34,14 +33,10 @@ internal class ConversationListRealtimeBinder(
     private val starredStore: StarredMessagesStore,
     private val currentUserId: () -> String?,
     private val patcher: ConversationLivePatcher,
-    private val connectionState: Flow<SocketConnectionState> = emptyFlow(),
     private val events: ConversationEventApplier = ConversationEventApplier(patcher),
 ) {
 
     private val lane = Channel<suspend () -> Unit>(Channel.UNLIMITED)
-
-    /** Rattrapage de reconnexion, FUSIONE : une demande en attente suffit. */
-    private val catchUpRequests = Channel<Unit>(Channel.CONFLATED)
 
     /** Lance les collecteurs de preferences distantes, la voie de patch et ses sources. */
     fun start() {
@@ -59,9 +54,6 @@ internal class ConversationListRealtimeBinder(
             }
         }
         scope.launch { for (patch in lane) runSilently(patch) }
-        // #18927 — un rattrapage part APRÈS la demande : une passe de plus derrière le balayage en vol, jamais celui-ci.
-        scope.launch { for (request in catchUpRequests) runSilently { repository.catchUp() } }
-        scope.launch { watchReconnections() }
         scope.launch { messageSocketManager.messageReceived.collect { enqueue { patcher.applyMessage(it) } } }
         scope.launch { messageSocketManager.messageEdited.collect { enqueue { patcher.applyEdited(it) } } }
         scope.launch { messageSocketManager.messageDeleted.collect { enqueue { patcher.applyDeleted(it) } } }
@@ -104,22 +96,6 @@ internal class ConversationListRealtimeBinder(
         }
         scope.launch { messageSocketManager.participantJoined.collect { enqueue { patcher.applyJoined(it) } } }
         scope.launch { messageSocketManager.participantUnbanned.collect { enqueue { patcher.applyUnbanned(it) } } }
-    }
-
-    /** Une fois la socket tombee puis revenue, les evenements manques ne seront jamais rejoues. */
-    private suspend fun watchReconnections() {
-        var wasConnected = false
-        var dropped = false
-        connectionState.collect { state ->
-            when (state) {
-                SocketConnectionState.CONNECTED -> {
-                    if (wasConnected && dropped) catchUpRequests.trySend(Unit)
-                    wasConnected = true
-                    dropped = false
-                }
-                else -> if (wasConnected) dropped = true
-            }
-        }
     }
 
     private fun enqueue(patch: suspend () -> Unit) {
