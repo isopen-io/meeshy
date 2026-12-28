@@ -660,10 +660,7 @@ export function registerMessagesListRoute(
 
       // Mapper les messages avec les champs alignés au type GatewayMessage de @meeshy/shared/types
       // `mappedMessages` reste non annoté (any[], hérité du retour `any` DÉLIBÉRÉ
-      // de `mapMessageRowForList` — voir son doc-comment) : `firstMsg`/`lastMsg`
-      // plus bas alimentent `new Date(...)`, qui n'a pas de surcharge acceptant
-      // un `Date` déjà construit — un typage `MappedMessageRow[]` casserait ces
-      // deux sites pour un gain hors du fichier réservé par ce lot.
+      // de `mapMessageRowForList` — voir son doc-comment).
       const mappedMessages = messages.map((message) => mapMessageRowForList(message, {
         includeTranslations,
         includeReplies,
