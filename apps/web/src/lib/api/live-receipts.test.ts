@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
 import { revalidatedThread, servedRow, VIEWER, type BrowserKind, type GatewayKind, type ServedRow } from '@/test-support/revalidated-thread';
+import { localMessage } from '@/test-support/thread-cache';
 import { deliveryOf } from '@/lib/view/message';
 
 import { patchThreadMessages } from './messages';
@@ -51,6 +52,24 @@ async function answeredThread(mineBefore: Partial<ServedRow> = {}) {
   await app.visit();
   return app;
 }
+
+/* Le banc sert la page avec ce fichier. L'adresse est écrite ici, pas seulement chez lui : c'est ce qui range ces témoins
+   dans la voie de parité (`scripts/ci/voie-parite.mjs`), jouée aussi quand seule la passerelle change. */
+const GATEWAY_VALIDATOR = new URL('../../../../../services/gateway/src/routes/conversations/messages-window-validator.ts', import.meta.url).href;
+
+test('le validateur de la passerelle : un accusé seul ne change que l’ETag de la page entière, et aucun des deux ne vaut pour l’autre', async () => {
+  const { messageWindowETag } = (await import(GATEWAY_VALIDATOR)) as {
+    readonly messageWindowETag: (payload: { readonly data: readonly unknown[] }, params: { readonly liveReceipts: boolean }) => string;
+  };
+  const before = { data: [servedRow('c-a', 1, { deliveredCount: 2, readCount: 1 })] };
+  const after = { data: [servedRow('c-a', 1, { deliveredCount: 2, readCount: 2 })] };
+  const [plain, live] = [false, true].map((liveReceipts) => [messageWindowETag(before, { liveReceipts }), messageWindowETag(after, { liveReceipts })]);
+
+  expect(plain?.[0]).not.toBe(plain?.[1]);
+  expect(live?.[0]).toBe(live?.[1]);
+  expect(live?.[0]).toMatch(/^W\/"/);
+  expect(plain).not.toContain(live?.[0]?.slice(2));
+});
 
 describe('la socket tient les accusés : la lecture annonce la capacité', () => {
   test('un accusé seul rend un 304 sans corps, et l’écran garde le compteur reçu par la socket', async () => {
@@ -286,6 +305,20 @@ describe('la continuité rompue : la lecture suivante part sans la capacité', (
     expect(app.row('c-a-m2')).toMatchObject({ deliveredCount: 2, readCount: 2 });
   });
 
+  test('le même chemin d’erreur sur MA lecture ne dit rien de mes messages', async () => {
+    const app = await heldThread();
+    app.fire(SERVER_EVENTS.READ_STATUS_UPDATED, {
+      conversationId: 'c-a',
+      participantId: `p-${VIEWER}`,
+      userId: VIEWER,
+      type: 'read',
+      updatedAt: '2026-12-28T08:00:59.000Z',
+      summary: { totalMembers: 0, deliveredCount: 0, readCount: 0 },
+    });
+
+    expect(await app.visit()).toEqual([{ ...LIVE, status: 304, bytes: 0 }]);
+  });
+
   test('mes accusés coupés ou rétablis, d’ici ou d’un autre appareil, changent ce que je vois des leurs : le fil se relit en entier', async () => {
     const app = await heldThread();
     app.server.rows = { 'c-a': (app.server.rows['c-a'] ?? []).map((row) => ({ ...row, readCount: 0 })) };
@@ -311,6 +344,206 @@ describe('la continuité rompue : la lecture suivante part sans la capacité', (
       expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
       expect(app.row('c-a-m2')?.recipientCount).toBe(1);
     }
+  });
+});
+
+/**
+ * EN GROUPE, UN COMPTE NE DIT PAS QUI (#26651) — un lecteur du web fait partir
+ * un seul résumé, celui du dernier message : que mon message d'avant en compte
+ * autant ne prouve pas que CE lecteur y est compté. Il l'est si la socket l'a
+ * déjà annoncé jusque-là.
+ */
+describe('en groupe : un lecteur annoncé par le seul dernier message', () => {
+  const deliveryIn = (app: ReturnType<typeof openedApp>, messageId: string) => {
+    const row = app.row(messageId);
+    return row === undefined ? undefined : deliveryOf(row);
+  };
+
+  /** Bob et Carole me lisent. Le fil est tenu sous la capacité, et son dernier message a déjà bougé. */
+  async function group(rows: readonly ServedRow[], moved: Parameters<ReturnType<typeof openedApp>['receipt']>) {
+    const app = openedApp();
+    app.server.rows = { 'c-a': rows };
+    app.authenticate();
+    await app.visit();
+    app.receipt(...moved);
+    expect(outcome(await app.visit())).toEqual([{ announces: true, status: 200 }]);
+    return app;
+  }
+
+  /** Bob a lu mon premier message, puis répondu ; j'ai lu sa réponse. */
+  const answered = (mineBefore: Partial<ServedRow> = {}) =>
+    group(
+      [servedRow('c-a', 1, { deliveredCount: 2, readCount: 1, ...mineBefore }), servedRow('c-a', 2, { senderId: 'u-bob', deliveredCount: 1 })],
+      ['c-a-m2', { deliveredCount: 1, readCount: 1 }, { by: VIEWER }],
+    );
+
+  /** Mes deux messages, le premier lu par Bob, le second par personne. */
+  const twoOfMine = (first: Partial<ServedRow> = {}) =>
+    group(
+      [servedRow('c-a', 1, { deliveredCount: 2, readCount: 1, ...first }), servedRow('c-a', 2, { deliveredCount: 1 })],
+      ['c-a-m2', { deliveredCount: 2, readCount: 0 }, { type: 'received' }],
+    );
+
+  test('Bob a répondu, Carole ouvre le fil : mon message, lu par tous, l’est aussi à l’écran', async () => {
+    const app = await answered();
+    app.receipt('c-a-m1', { deliveredCount: 2, readCount: 2 }, { heard: false, by: 'u-carole' });
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 }, { by: 'u-carole' });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(deliveryIn(app, 'c-a-m1')).toBe('read');
+  });
+
+  test('Carole lit d’un coup mes deux messages, dont Bob avait déjà lu le premier : il passe à « lu »', async () => {
+    const app = await twoOfMine();
+    app.receipt('c-a-m1', { deliveredCount: 2, readCount: 2 }, { heard: false, by: 'u-carole' });
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 1 }, { by: 'u-carole' });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(deliveryIn(app, 'c-a-m1')).toBe('read');
+  });
+
+  test('deux invités sont deux lecteurs : avoir entendu l’un ne vaut pas pour l’autre', async () => {
+    const app = await twoOfMine({ recipientCount: 3 });
+    app.receipt('c-a-m1', { deliveredCount: 2, readCount: 2 }, { by: 'p-eve', isGuest: true });
+    app.receipt('c-a-m1', { deliveredCount: 3, readCount: 3 }, { heard: false, by: 'p-zoe', isGuest: true });
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 1 }, { by: 'p-zoe', isGuest: true });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(deliveryIn(app, 'c-a-m1')).toBe('read');
+  });
+
+  test('un lecteur déjà entendu sur mon message d’avant ne fait rien relire, même si un autre ne l’a jamais lu', async () => {
+    const app = await twoOfMine({ recipientCount: 3 });
+    app.receipt('c-a-m1', { deliveredCount: 2, readCount: 2 }, { by: 'u-carole' });
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 1 }, { by: 'u-carole' });
+
+    expect(await app.visit()).toEqual([{ ...LIVE, status: 304, bytes: 0 }]);
+    expect(app.row('c-a-m1')?.readCount).toBe(2);
+  });
+
+  test('Carole n’a d’abord lu qu’une partie du fil : l’accusé nomme le dernier message sans l’y compter, et la suite se voit quand même', async () => {
+    const app = await group(
+      [servedRow('c-a', 1, { deliveredCount: 2, readCount: 1 }), servedRow('c-a', 2, { deliveredCount: 2, readCount: 1 }), servedRow('c-a', 3, { senderId: 'u-bob', deliveredCount: 1 })],
+      ['c-a-m3', { deliveredCount: 1, readCount: 1 }, { by: VIEWER }],
+    );
+    app.receipt('c-a-m1', { deliveredCount: 2, readCount: 2 }, { heard: false, by: 'u-carole' });
+    app.receipt('c-a-m3', { deliveredCount: 1, readCount: 1 }, { by: 'u-carole' });
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect([deliveryIn(app, 'c-a-m1'), deliveryIn(app, 'c-a-m2')]).toEqual(['read', 'delivered']);
+
+    app.receipt('c-a-m3', { deliveredCount: 2, readCount: 1 }, { by: 'u-carole', type: 'received' });
+    await app.visit();
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 }, { heard: false, by: 'u-carole' });
+    app.receipt('c-a-m3', { deliveredCount: 2, readCount: 2 }, { by: 'u-carole' });
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(deliveryIn(app, 'c-a-m2')).toBe('read');
+  });
+
+  test('Carole reçoit sans lire : la remise ne fait rien relire', async () => {
+    const app = await answered();
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 1 }, { by: 'u-carole', type: 'received' });
+
+    expect(await app.visit()).toEqual([{ ...LIVE, status: 304, bytes: 0 }]);
+  });
+
+  test('un accusé que la socket n’a jamais apporté se voit au compte du suivant', async () => {
+    const app = await twoOfMine({ readCount: 0 });
+    app.receipt('c-a-m1', { deliveredCount: 2, readCount: 1 }, { by: 'u-bob' });
+    app.receipt('c-a-m1', { deliveredCount: 2, readCount: 2 }, { heard: false, by: 'u-carole' });
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 }, { by: 'u-bob' });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(deliveryIn(app, 'c-a-m1')).toBe('read');
+  });
+
+  test('une remise manquée se voit au compte de la suivante', async () => {
+    const app = await twoOfMine({ recipientCount: 3 });
+    app.receipt('c-a-m1', { deliveredCount: 3, readCount: 1 }, { heard: false, by: 'u-carole', type: 'received' });
+    app.receipt('c-a-m2', { deliveredCount: 3, readCount: 0 }, { by: 'u-carole', type: 'received' });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(app.row('c-a-m1')?.deliveredCount).toBe(3);
+  });
+
+  test('un lecteur entendu sur mon premier message a encore à dire du suivant', async () => {
+    const app = await group(
+      [servedRow('c-a', 1, { deliveredCount: 2, readCount: 0 }), servedRow('c-a', 2, { deliveredCount: 2, readCount: 1 }), servedRow('c-a', 3, { deliveredCount: 1 })],
+      ['c-a-m3', { deliveredCount: 2, readCount: 0 }, { type: 'received' }],
+    );
+    app.receipt('c-a-m1', { deliveredCount: 2, readCount: 1 }, { by: 'u-carole' });
+    await app.visit();
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 }, { heard: false, by: 'u-carole' });
+    app.receipt('c-a-m3', { deliveredCount: 2, readCount: 1 }, { by: 'u-carole' });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(deliveryIn(app, 'c-a-m2')).toBe('read');
+  });
+
+  test('la remise ne vaut pas lecture : Carole reçoit d’abord, puis lit', async () => {
+    const app = await group(
+      [servedRow('c-a', 1, { deliveredCount: 2, readCount: 1 }), servedRow('c-a', 2, { senderId: 'u-bob' })],
+      ['c-a-m2', { deliveredCount: 2, readCount: 1 }, { by: 'u-carole', type: 'received' }],
+    );
+    app.receipt('c-a-m1', { deliveredCount: 2, readCount: 2 }, { heard: false, by: 'u-carole' });
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 }, { by: 'u-carole' });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(deliveryIn(app, 'c-a-m1')).toBe('read');
+  });
+
+  test('ce que Carole a lu dans un autre fil ne dit rien de celui-ci', async () => {
+    const app = await twoOfMine();
+    app.server.rows = { ...app.server.rows, 'c-b': [servedRow('c-b', 9)] };
+    await app.visit('c-b');
+    app.receipt('c-b-m9', { deliveredCount: 1, readCount: 1 }, { by: 'u-carole' });
+    app.receipt('c-a-m1', { deliveredCount: 2, readCount: 2 }, { heard: false, by: 'u-carole' });
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 1 }, { by: 'u-carole' });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(deliveryIn(app, 'c-a-m1')).toBe('read');
+  });
+
+  test('mon message d’APRÈS celui qu’elle a lu n’a rien à y gagner', async () => {
+    const app = await twoOfMine();
+    app.receipt('c-a-m1', { deliveredCount: 2, readCount: 2 }, { by: 'u-carole' });
+
+    expect(await app.visit()).toEqual([{ ...LIVE, status: 304, bytes: 0 }]);
+    expect(deliveryIn(app, 'c-a-m1')).toBe('read');
+  });
+
+  test('ni un message supprimé ni un envoi encore en vol n’attendent un accusé', async () => {
+    const app = await group(
+      [servedRow('c-a', 1, { deletedAt: '2026-12-28T08:00:01.500Z' }), servedRow('c-a', 3, { senderId: 'u-bob', deliveredCount: 1 })],
+      ['c-a-m3', { deliveredCount: 1, readCount: 1 }, { by: VIEWER }],
+    );
+    const inFlight = localMessage({ id: 'cid-1', clientMessageId: 'cid-1', conversationId: 'c-a', senderId: VIEWER, createdAt: new Date('2026-12-28T08:00:02.000Z') });
+    patchThreadMessages(app.queryClient, 'c-a', (messages) => [...messages, inFlight]);
+    app.receipt('c-a-m3', { deliveredCount: 2, readCount: 2 }, { by: 'u-carole' });
+
+    expect(await app.visit()).toEqual([{ ...LIVE, status: 304, bytes: 0 }]);
+  });
+
+  test('l’accusé seul arrivé pendant une lecture entière : la page servie avant lui ne permet pas de 304', async () => {
+    const app = await answered();
+    app.server.rows = { 'c-a': (app.server.rows['c-a'] ?? []).map((row) => (row.id === 'c-a-m2' ? { ...row, content: 'corrigé' } : row)) };
+    const release = app.hold();
+    const close = app.observe('c-a');
+    app.receipt('c-a-m1', { deliveredCount: 2, readCount: 2 }, { heard: false, by: 'u-carole' });
+    app.receipt('c-a-m2', { deliveredCount: 2, readCount: 2 }, { by: 'u-carole' });
+    release();
+    await app.settled();
+    close();
+    expect(app.wire.at(-1)).toMatchObject({ ...LIVE, status: 200 });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(deliveryIn(app, 'c-a-m1')).toBe('read');
+  });
+
+  test('invité moi-même, ma lecture est dite sous ma participation, et reste la mienne', async () => {
+    const app = await answered({ deliveredCount: 0, readCount: 0 });
+    app.receipt('c-a-m2', { deliveredCount: 1, readCount: 1 }, { by: VIEWER, isGuest: true });
+
+    expect(await app.visit()).toEqual([{ ...LIVE, status: 304, bytes: 0 }]);
   });
 });
 
@@ -374,6 +607,33 @@ describe('contre une passerelle qui ne connaît pas la capacité', () => {
 
     expect(await app.visit()).toEqual([{ ...LIVE, status: 304, bytes: 0 }]);
     expect(app.row('c-a-m2')).toMatchObject({ content: 'message 2', deliveredCount: 1, readCount: 0 });
+  });
+
+  test('un résumé qui ne nomme pas son message décrit le dernier du fil : mes messages d’avant se relisent', async () => {
+    const app = openedApp();
+    app.server.rows = { 'c-a': [servedRow('c-a', 1, { recipientCount: 1 }), servedRow('c-a', 2, { recipientCount: 1 })] };
+    app.authenticate();
+    await app.visit();
+    app.receipt('c-a-m2', { deliveredCount: 1, readCount: 0 }, { type: 'received' });
+    await app.visit();
+    app.receipt('c-a-m1', { deliveredCount: 1, readCount: 1 }, { heard: false });
+    app.receipt('c-a-m2', { deliveredCount: 1, readCount: 1 }, { isNamed: false });
+
+    expect(outcome(await app.visit())).toEqual([{ announces: false, status: 200 }]);
+    expect(app.row('c-a-m1')).toMatchObject({ deliveredCount: 1, readCount: 1 });
+  });
+
+  test('un résumé qui ne nomme pas son message, dans un fil où je n’en ai qu’un, ne fait rien relire', async () => {
+    const app = openedApp();
+    app.server.rows = { 'c-a': [servedRow('c-a', 1, { recipientCount: 1 })] };
+    app.authenticate();
+    await app.visit();
+    app.receipt('c-a-m1', { deliveredCount: 1, readCount: 0 }, { type: 'received', isNamed: false });
+    await app.visit();
+    app.receipt('c-a-m1', { deliveredCount: 1, readCount: 1 }, { isNamed: false });
+
+    expect(await app.visit()).toEqual([{ ...LIVE, status: 304, bytes: 0 }]);
+    expect(app.row('c-a-m1')).toMatchObject({ deliveredCount: 1, readCount: 1 });
   });
 
   test('sans ETag, la capacité n’est jamais annoncée et la page est lue telle quelle', async () => {

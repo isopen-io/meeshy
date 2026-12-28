@@ -151,6 +151,8 @@ function fakeSocket() {
   return { socket, state, fire: (event: string, payload?: unknown): void => [...(handlers.get(event) ?? [])].forEach((handler) => handler(payload)) };
 }
 
+type ReceiptOptions = { readonly heard?: boolean; readonly by?: string; readonly type?: 'read' | 'received'; readonly isGuest?: boolean; readonly isNamed?: boolean };
+
 export function revalidatedThread(params: { readonly rows: Readonly<Record<string, readonly ServedRow[]>>; readonly kind?: GatewayKind; readonly browser?: BrowserKind }) {
   const server = { kind: params.kind ?? 'current', rows: params.rows };
   const browser = browserOver(server, params.browser ?? 'fetch');
@@ -220,11 +222,14 @@ export function revalidatedThread(params: { readonly rows: Readonly<Record<strin
       net.fire('disconnect');
     },
     fire: net.fire,
-    /** Le serveur compte un accusé de `by`, et la socket l'annonce — ou non. */
+    /**
+     * Le serveur compte un accusé de `by`, et la socket l'annonce — ou non. `isGuest` : `by` n'a pas de compte, sa
+     * participation seule le nomme ; `isNamed: false` : la passerelle d'avant ne disait pas quel message elle décrit.
+     */
     receipt: (
       messageId: string,
       counters: { readonly deliveredCount: number; readonly readCount: number },
-      { heard = true, by = 'u-bob', type = 'read' }: { readonly heard?: boolean; readonly by?: string; readonly type?: 'read' | 'received' } = {},
+      { heard = true, by = 'u-bob', type = 'read', isGuest = false, isNamed = true }: ReceiptOptions = {},
     ): void => {
       const [conversationId = ''] = messageId.split('-m');
       server.rows = { ...server.rows, [conversationId]: (server.rows[conversationId] ?? []).map((row) => (row.id === messageId ? { ...row, ...counters } : row)) };
@@ -232,11 +237,11 @@ export function revalidatedThread(params: { readonly rows: Readonly<Record<strin
       if (!heard || row === undefined) return;
       net.fire(SERVER_EVENTS.READ_STATUS_UPDATED, {
         conversationId,
-        participantId: `p-${by}`,
-        userId: by,
+        participantId: isGuest ? by : `p-${by}`,
+        userId: isGuest ? null : by,
         type,
         updatedAt: at(59),
-        summary: { totalMembers: row.recipientCount, messageId, ...counters },
+        summary: { totalMembers: row.recipientCount, ...(isNamed ? { messageId } : {}), ...counters },
       });
     },
     /** Le fil dans l'ordre de lecture, la page la plus ancienne d'abord, sans dédoublonner. */
