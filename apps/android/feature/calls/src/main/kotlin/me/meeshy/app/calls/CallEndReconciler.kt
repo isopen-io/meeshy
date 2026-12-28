@@ -46,6 +46,16 @@ class CallEndReconciler @Inject constructor(
      */
     fun decline(callId: String) = send(callId, CallEndEmission.REJECTED)
 
+    /**
+     * La personne rejoint [callId] : la fin due d'un raccroché précédent partirait APRÈS le `call:join` et la sortirait de
+     * l'appel. Elle est rendue à qui rejoint, pour redevenir due si la jonction échoue ; raccrocher ensuite repart.
+     */
+    fun joining(callId: String): CallPendingEnd? = synchronized(lock) {
+        val (owed, next) = emission.joining(callId)
+        emission = next
+        owed
+    }
+
     private fun send(callId: String, reason: String?) {
         synchronized(lock) { emission = emission.unacknowledged(callId, reason) }
         if (!signals.isSocketConnected) {
@@ -54,9 +64,16 @@ class CallEndReconciler @Inject constructor(
             return
         }
         signals.emitEndAcked(callId, reason) { acked ->
-            if (acked) synchronized(lock) { emission = emission.acknowledged(callId) } else signals.emitEnd(callId, reason)
+            when {
+                acked -> counted(callId)
+                stillOwed(callId) -> signals.emitEnd(callId, reason)
+            }
         }
     }
+
+    private fun counted(callId: String) = synchronized(lock) { emission = emission.acknowledged(callId) }
+
+    private fun stillOwed(callId: String): Boolean = synchronized(lock) { emission.owes(callId) }
 
     /** La passerelle connaît le compte de la socket : toutes les fins dues repartent, refus compris, dans l'ordre. */
     fun onSocketAuthenticated() {

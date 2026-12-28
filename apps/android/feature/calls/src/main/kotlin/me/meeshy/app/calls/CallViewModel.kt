@@ -668,6 +668,7 @@ class CallViewModel @Inject constructor(
         dispatch(CallEvent.LocalAnswer)
         selfPreview.handedOff()
         if (callId.isBlank()) return
+        val owedBefore = endReconciler.joining(callId)
         val opensCamera = config.isVideo && !localCameraPending
         // La salle est déjà rejointe depuis la sonnerie : le pair préchauffé prend l'offre retenue, sans second aller-retour.
         if (!coordinator.hasBufferedOffer(callId)) watchdogs.armOfferWatchdog()
@@ -687,6 +688,7 @@ class CallViewModel @Inject constructor(
             when (result) {
                 is CallJoinResult.Success -> openIncomingMedia(result.iceServers, opensCamera)
                 is CallJoinResult.Failure -> {
+                    owedBefore?.takeIf { CallJoinFlight.endStaysDue(result) }?.let { endReconciler.end(it.callId, it.reason) }
                     releaseMedia()
                     dispatch(CallEvent.ConnectionFailed(result.message))
                 }

@@ -34,6 +34,17 @@ data class CallEndEmission(
     /** La passerelle a accusé la fin : rien ne la rejoue plus. */
     fun acknowledged(callId: String): CallEndEmission = copy(ledger = ledger.settle(callId))
 
+    /** La fin de [callId] est encore due à la passerelle. */
+    fun owes(callId: String): Boolean = ledger.pending.any { it.callId == callId }
+
+    /**
+     * La personne rejoint [callId] : la fin encore due, rendue ici, viserait l'appel où elle revient. Elle n'est plus
+     * rejouée, et raccrocher de nouveau compte comme une première demande.
+     */
+    fun joining(callId: String): Pair<CallPendingEnd?, CallEndEmission> =
+        ledger.pending.firstOrNull { it.callId == callId } to
+            copy(requested = requested - callId, ledger = ledger.settle(callId))
+
     /** Toutes les fins à rejouer, dans l'ordre d'armement ; chacune n'est rendue qu'une fois. */
     fun replayOnReconnect(): Pair<List<CallPendingEnd>, CallEndEmission> {
         val (entries, rest) = ledger.drain()
