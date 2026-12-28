@@ -6,9 +6,11 @@ import me.meeshy.app.chat.kernelProvenance
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.KeepProvenance
+import me.meeshy.sdk.model.MeeshyImageVariant
 import me.meeshy.sdk.model.MessageExitOffer
 import me.meeshy.sdk.model.MimeTypeResolver
 import me.meeshy.sdk.model.ObjectIdGuard
+import me.meeshy.sdk.model.SizedImage
 import me.meeshy.sdk.model.exitOffer
 import me.meeshy.sdk.model.piece.MessagePieceTarget
 import me.meeshy.sdk.model.piece.PieceClearAddress
@@ -33,7 +35,13 @@ internal data class PiecePage(
      * le nom et le type du média entier serait un faux succès. Faux par défaut, échec fermé.
      */
     val showsOriginal: Boolean = false,
-)
+    /** La largeur en pixels du fichier et ses formes plus légères ; vides pour une pièce protégée ou sans variante. */
+    val pixelWidth: Int? = null,
+    val variants: List<MeeshyImageVariant> = emptyList(),
+) {
+    /** Ce que la page charge dans une scène de [widthPx] pixels (#26656) : la variante qui la couvre, sinon [url]. */
+    fun shownAt(widthPx: Int): SizedImage? = url?.let { SizedImage(it, pixelWidth, variants, widthPx) }
+}
 
 /**
  * Les actions de la pièce dont l'effet est BRANCHÉ sur cet appareil (#13494) : une action sans effet reste absente du menu,
@@ -136,6 +144,9 @@ internal data class PieceOverlayModel(
                     name = piece.originalName?.takeIf { it.isNotBlank() },
                     mimeType = piece.mimeType?.takeIf { it.isNotBlank() },
                     showsOriginal = original != null,
+                    pixelWidth = piece.width,
+                    variants = if (protected || original == null) emptyList()
+                    else piece.imageVariants.orEmpty().filter { it.url.isNotEmpty() }.map { it.copy(url = resolveUrl(it.url)) },
                 )
             }
             val start = pages.indexOfFirst { it.attachmentId == attachmentId }.coerceAtLeast(0)

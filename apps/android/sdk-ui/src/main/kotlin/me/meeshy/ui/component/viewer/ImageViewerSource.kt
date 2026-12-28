@@ -61,6 +61,12 @@ public object ImageViewerSource {
     }
 
     /**
+     * Ce qui couvre l'attente de l'original (#26656) : la première des [previews], rangées de la plus nette à la plus
+     * étroite, que l'appareil tient déjà. `null` : rien de net, l'attente garde son fond flou.
+     */
+    public fun cover(previews: List<String>, isAtHand: (String) -> Boolean): String? = previews.firstOrNull(isAtHand)
+
+    /**
      * L'URL plein écran est la variante la PLUS NETTE connue : la plus large des variantes servies, à défaut
      * l'original. Une variante sans largeur ne passe qu'après toutes les mesurées ; une URL vide ne gagne jamais.
      */

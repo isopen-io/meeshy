@@ -3,6 +3,7 @@ package me.meeshy.app.reels
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostMedia
+import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.translation.AutomaticTranslationRule
 import org.junit.Rule
 import org.junit.Test
@@ -177,6 +178,33 @@ class ReelBuilderTest {
         assertThat(reels[1].videoUrl).isNull()
         assertThat(reels[2].audioUrl).isEqualTo("https://cdn.test/a-0")
         assertThat(reels[3].layout).isInstanceOf(me.meeshy.sdk.model.ReelMediaLayout.ImagesWithAudio::class.java)
+    }
+
+    private fun servedPhoto(imageVariants: String): ReelPresentation = ReelBuilder.build(
+        listOf(
+            ApiPost(
+                id = "p",
+                type = "REEL",
+                media = listOf(
+                    MeeshyApi.json.decodeFromString<ApiPostMedia>(
+                        """{"id":"m0","mimeType":"image/jpeg","fileUrl":"https://cdn.test/original.jpg","width":4000,"height":3000,$imageVariants"order":0}""",
+                    ),
+                ),
+            ),
+        ),
+        mediaBaseUrl = "https://cdn.test",
+    ).single()
+
+    @Test
+    fun `a photo of a reel loads the variant that covers the page, and without variants its original`() {
+        val sized = servedPhoto(""""imageVariants":[{"width":1080,"height":810,"url":"https://cdn.test/1080.webp","size":120000}],""")
+        val original = "https://cdn.test/original.jpg"
+
+        assertThat(sized.imageUrls).containsExactly(original)
+        assertThat(sized.photo(original).copy(targetWidthPx = 1080).url).isEqualTo("https://cdn.test/1080.webp")
+        assertThat(sized.photo(original).copy(targetWidthPx = 1440).url).isEqualTo(original)
+        assertThat(servedPhoto("").photo(original).copy(targetWidthPx = 1080).url).isEqualTo(original)
+        assertThat(servedPhoto("\"imageVariants\":null,").photo(original).copy(targetWidthPx = 1080).url).isEqualTo(original)
     }
 
     @Test

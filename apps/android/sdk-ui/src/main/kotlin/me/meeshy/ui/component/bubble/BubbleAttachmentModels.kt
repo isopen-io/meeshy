@@ -2,8 +2,10 @@ package me.meeshy.ui.component.bubble
 
 import androidx.compose.runtime.Immutable
 import me.meeshy.sdk.model.media.AudioPresentation
+import me.meeshy.sdk.model.MeeshyImageVariant
 import me.meeshy.sdk.model.MeeshyMediaConsumption
 import me.meeshy.sdk.model.MessageTranscriptionSegment
+import me.meeshy.sdk.model.SizedImage
 import me.meeshy.sdk.model.contacts.ContactCardResolutionScope
 
 @Immutable
@@ -32,7 +34,16 @@ public data class BubbleImage(
     val viewOnceCount: Int = 0,
     /** L'empreinte ThumbHash (base64) de la pièce : le flou peint tant que l'image n'est pas là, sans réseau. */
     val thumbHash: String? = null,
+    /** Les formes plus légères de [url] servies par la passerelle ; vide pour une pièce protégée ou chiffrée (#26656). */
+    val variants: List<MeeshyImageVariant> = emptyList(),
 )
+
+/** Ce que charge la photo SEULE d'une bulle dans une case de [widthPx] pixels : la variante qui la couvre, sinon l'original. */
+internal fun BubbleImage.soloAt(widthPx: Int): SizedImage = SizedImage(url, width, variants, widthPx)
+
+/** Ce que charge une case de grille ou la rangée plate : la même règle, et sans variante la vignette servie, jamais l'original. */
+internal fun BubbleImage.tileAt(widthPx: Int): SizedImage =
+    if (variants.isEmpty()) SizedImage(thumbnailUrl ?: url) else soloAt(widthPx)
 
 @Immutable
 public data class BubbleFile(

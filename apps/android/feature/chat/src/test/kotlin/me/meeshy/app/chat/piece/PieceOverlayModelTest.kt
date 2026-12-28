@@ -3,6 +3,7 @@ package me.meeshy.app.chat.piece
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.model.piece.MessagePieceTarget
 import org.junit.Test
 
@@ -48,6 +49,29 @@ class PieceOverlayModelTest {
     @Test
     fun `une piece inconnue du message ne s'ouvre pas`() {
         assertThat(PieceOverlayModel.of(message(photo("a")), "ghost", canReply = true, resolveUrl = resolve)).isNull()
+    }
+
+    private fun served(imageVariants: String): PiecePage {
+        val piece = MeeshyApi.json.decodeFromString<ApiMessageAttachment>(
+            """{"id":"a","mimeType":"image/jpeg","fileUrl":"/full/a","thumbnailUrl":"/thumb/a","width":4000,"height":3000,$imageVariants"isBlurred":false}""",
+        )
+        return PieceOverlayModel.of(message(piece), "a", canReply = true, resolveUrl = resolve)!!.pages.single()
+    }
+
+    @Test
+    fun `l'apercu charge la variante qui couvre sa scene, l'adresse enregistree reste l'original`() {
+        val page = served(""""imageVariants":[{"width":640,"height":480,"url":"/v/640","size":42000},{"width":1080,"height":810,"url":"/v/1080","size":120000}],""")
+
+        assertThat(page.shownAt(900)?.url).isEqualTo("https://cdn/v/1080")
+        assertThat(page.shownAt(2000)?.url).isEqualTo("https://cdn/full/a")
+        assertThat(page.url).isEqualTo("https://cdn/full/a")
+    }
+
+    @Test
+    fun `sans variante servie, l'apercu charge l'original`() {
+        listOf("", "\"imageVariants\":null,").forEach { field ->
+            assertThat(served(field).shownAt(900)?.url).isEqualTo("https://cdn/full/a")
+        }
     }
 
     @Test

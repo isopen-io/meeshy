@@ -89,6 +89,11 @@ public fun MeeshyImageViewer(
      * backdrop while the full image loads, and the filmstrip tile. Never the displayed sharp image.
      */
     thumbnailUrls: List<String?> = emptyList(),
+    /**
+     * Per page, the lighter forms of the image, sharpest first (#26656): the one the thread was showing covers the wait for
+     * the original. Never the server thumbnail.
+     */
+    previewUrls: List<List<String>> = emptyList(),
     /** Per-page author-authored accessibility description (#6739, #6813), aligned with [imageUrls]. */
     altTexts: List<String?> = emptyList(),
     /**
@@ -232,6 +237,7 @@ public fun MeeshyImageViewer(
                 ZoomableImagePage(
                     url = imageUrls[index],
                     thumbnailUrl = thumbnailUrls.getOrNull(index),
+                    previews = previewUrls.getOrNull(index).orEmpty(),
                     altText = altTexts.getOrNull(index)?.takeIf { it.isNotBlank() },
                     isActive = index == pagerState.settledPage,
                     onZoomChanged = { zoomed -> if (index == pagerState.settledPage) currentPageZoomed = zoomed },

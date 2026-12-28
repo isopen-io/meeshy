@@ -64,6 +64,8 @@ private enum class PageGesture { Undecided, Transform, DismissDrag, Released }
  * - Une page qui n'est plus [isActive] revient au repos.
  * - Un échec de chargement est un état DESSINÉ ([GalleryImageLoadPhase]) : « Réessayer » rejoue
  *   la requête.
+ * - Une image qui n'est pas encore là part de la plus nette de ses [previews] déjà en mémoire (#26656) : celle que la
+ *   bulle montrait. Elle reste à l'écran quand l'original n'arrive pas (miroir de `sharpestOnDevice`, iOS).
  */
 @Composable
 internal fun ZoomableImagePage(
@@ -77,6 +79,8 @@ internal fun ZoomableImagePage(
     onDismiss: () -> Unit,
     secure: Boolean = false,
     onLongPress: (() -> Unit)? = null,
+    /** Les variantes de l'image, de la plus nette à la plus étroite ; jamais sa vignette (#3878). */
+    previews: List<String> = emptyList(),
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -85,6 +89,9 @@ internal fun ZoomableImagePage(
         mutableStateOf(context.imageLoader.memoryCache?.get(MemoryCache.Key(url)) != null)
     }
     var phase by remember(url) { mutableStateOf(GalleryImageLoadPhase()) }
+    val cover = remember(url, previews) {
+        ImageViewerSource.cover(previews) { context.imageLoader.memoryCache?.get(MemoryCache.Key(it)) != null }
+    }
     val canRenderBlurredBackdrop = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val mount = remember(url, thumbnailUrl, isFullDisplayed, canRenderBlurredBackdrop) {
         ImageViewerSource.resolve(
@@ -193,7 +200,7 @@ internal fun ZoomableImagePage(
     ) {
         when {
             mount == null -> MediaUnavailableState(onRetry = null)
-            phase.isFailed -> MediaUnavailableState(onRetry = { phase = phase.retried() })
+            phase.isFailed && cover == null -> MediaUnavailableState(onRetry = { phase = phase.retried() })
             else -> {
                 mount.backdropUrl?.let { backdropUrl ->
                     AsyncImage(
@@ -206,9 +213,11 @@ internal fun ZoomableImagePage(
                     )
                 }
                 val attempt = phase.attempt
-                val request = remember(mount.fullUrl, attempt) {
+                val shown = cover?.takeIf { phase.isFailed } ?: mount.fullUrl
+                val request = remember(shown, attempt) {
                     ImageRequest.Builder(context)
-                        .data(mount.fullUrl)
+                        .data(shown)
+                        .placeholderMemoryCacheKey(cover)
                         .apply { if (secure) diskCachePolicy(CachePolicy.DISABLED) }
                         .setParameter(RETRY_PARAMETER, attempt, memoryCacheKey = null)
                         .build()
@@ -219,7 +228,7 @@ internal fun ZoomableImagePage(
                     contentScale = ContentScale.Fit,
                     onState = { state ->
                         when (state) {
-                            is AsyncImagePainter.State.Success -> isFullDisplayed = true
+                            is AsyncImagePainter.State.Success -> isFullDisplayed = shown == mount.fullUrl
                             is AsyncImagePainter.State.Loading -> isFullDisplayed = false
                             is AsyncImagePainter.State.Error -> phase = phase.failed(attempt)
                             else -> Unit
