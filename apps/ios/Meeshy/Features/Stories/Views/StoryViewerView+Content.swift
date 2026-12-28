@@ -288,8 +288,12 @@ extension StoryViewerView {
             // Contenu consommé → ses notifications ne doivent plus être non lues,
             // ET toute notification qui arrive PENDANT la lecture naît consommée
             // (`activePostId`). Idempotent : le manager ignore une story déjà
-            // déclarée active et coalesce les appels serveur.
-            if let postId = PendingStoryMarker.serverId(of: story.id) { NotificationToastManager.shared.onPostOpened(postId) }
+            // déclarée active et coalesce les appels serveur. La vue qui vient de
+            // partir marque déjà celles d'une story d'autrui ; les siennes se
+            // disent, leurs commentaires arrivent après qu'on l'a vue.
+            if let postId = PendingStoryMarker.serverId(of: story.id) {
+                NotificationToastManager.shared.onPostOpened(postId, trustsFirstView: !isOwnStory)
+            }
         }
     }
 }

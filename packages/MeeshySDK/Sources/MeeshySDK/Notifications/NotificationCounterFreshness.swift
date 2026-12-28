@@ -22,8 +22,8 @@ struct NotificationCounterFreshness: Equatable, Sendable {
     private var pushes = 0
     private var pushedOnThisConnection = false
     private var servedAt: Date?
-    /// Le dernier compte que la passerelle a dit, poussé ou lu, depuis la dernière coupure. La pastille n'en tient pas
-    /// lieu : elle bouge aussi sans la passerelle, par un −1 optimiste ou par un push muet qui y écrit le badge des
+    /// Le dernier compte que la passerelle a dit, poussé ou lu, sur CETTE connexion. La pastille n'en tient pas lieu :
+    /// elle bouge aussi sans la passerelle, par un −1 optimiste ou par un push muet qui y écrit le badge des
     /// conversations.
     private var served: Int?
     private var isConnected = false
@@ -48,8 +48,13 @@ struct NotificationCounterFreshness: Equatable, Sendable {
         return true
     }
 
+    /// Un compte lu AVANT l'ouverture ne prouve rien : ce qui est arrivé entre les deux ne s'est pas annoncé. La
+    /// passerelle le repousse à la connexion ; celle qui se tait est redemandée à la première ouverture. Un compte poussé
+    /// a déjà ouvert la connexion : il reste.
     mutating func connectionOpened() {
+        guard !isConnected else { return }
         isConnected = true
+        served = nil
     }
 
     mutating func connectionLost(at now: Date = Date()) {
@@ -66,14 +71,19 @@ struct NotificationCounterFreshness: Equatable, Sendable {
         servedAt = nil
     }
 
-    /// La liste gardée, lue à `readAt`, porte-t-elle dans ses `unread` lignes non lues TOUTES celles que la passerelle
-    /// compte ? Trois conditions, et dans le doute la réponse est non :
+    /// La liste gardée, lue à `readAt`, suit-elle encore la passerelle ? Deux conditions :
     /// - la connexion est là, donc ce qui bouge s'annonce ;
-    /// - la liste a été relue depuis la dernière coupure. Au retour, le compteur est poussé avant elle : ses vieilles
-    ///   lignes, lues ailleurs entre-temps, tiendraient lieu de celles qu'elle ignore ;
-    /// - elle en porte au moins autant que le compteur.
+    /// - la liste a été relue depuis la dernière coupure, ou depuis le lancement : celle d'hier ne sait rien de ce qui est
+    ///   arrivé app fermée. Au retour, le compteur est poussé avant elle : ses vieilles lignes, lues ailleurs
+    ///   entre-temps, tiendraient lieu de celles qu'elle ignore.
+    func isCurrent(readAt: Date) -> Bool {
+        isConnected && readAt >= lostAt
+    }
+
+    /// Porte-t-elle dans ses `unread` lignes non lues TOUTES celles que la passerelle compte ? À jour, et au moins autant
+    /// que le compte dit sur cette connexion ; dans le doute, non.
     func isFullyHeld(unread: Int, readAt: Date) -> Bool {
-        guard isConnected, readAt >= lostAt, let served else { return false }
+        guard isCurrent(readAt: readAt), let served else { return false }
         return unread >= served
     }
 

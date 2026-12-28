@@ -94,12 +94,16 @@ extension NotificationToastManager {
     /// publié une story », commentaires et réactions dessus) ne doivent plus
     /// apparaître comme non lues.
     ///
-    /// Ne PAS confondre avec l'appel opportuniste que le gateway fait déjà
-    /// depuis `POST /posts/:postId/view` : celui-là est borné à la PREMIÈRE vue,
-    /// et le « vu » client est coalescé (binaire) donc une seconde ouverture ne
-    /// repart même pas. Une notification arrivée après la première vue resterait
-    /// non lue pour toujours.
-    public func onPostOpened(_ postId: String) {
+    /// Ne PAS confondre avec ce que le gateway fait déjà de la vue
+    /// (`POST /social/events`) : il ne marque qu'à la PREMIÈRE vue d'un lecteur.
+    /// Une notification arrivée après elle resterait non lue pour toujours.
+    ///
+    /// - Parameter trustsFirstView: cette première vue suffit, même quand la
+    ///   cloche ne prouve rien. Pour un contenu D'AUTRUI qui défile dans un
+    ///   lecteur, slide de story ou réel : douter coûterait une requête par
+    ///   slide. Jamais pour un contenu du lecteur : ses commentaires arrivent
+    ///   après qu'il l'a vu.
+    public func onPostOpened(_ postId: String, trustsFirstView: Bool = false) {
         guard postId != activePostId else { return }
 
         activePostId = postId
@@ -108,7 +112,7 @@ extension NotificationToastManager {
             dismissToast()
         }
 
-        consumePostLocally(postId)
+        consumePostLocally(postId, trustsFirstView: trustsFirstView)
     }
 
     /// Jumelle de `onConversationMarkedRead` pour un POST : consomme ses
@@ -129,9 +133,9 @@ extension NotificationToastManager {
 
     /// Le pendant de `consumeConversationLocally` pour un post — même raison
     /// d'être un site unique, mêmes deux appelants jumeaux.
-    private func consumePostLocally(_ postId: String) {
+    private func consumePostLocally(_ postId: String, trustsFirstView: Bool = false) {
         postNotificationsRead.send(postId)
-        markPostNotificationsRead(postId)
+        markPostNotificationsRead(postId, trustsFirstView: trustsFirstView)
         deliveredBannerPurger?(.post(id: postId))
     }
 
@@ -160,16 +164,17 @@ extension NotificationToastManager {
         tellRead(.conversation(id: conversationId)) { try await send(conversationId) }
     }
 
-    private func markPostNotificationsRead(_ postId: String) {
+    private func markPostNotificationsRead(_ postId: String, trustsFirstView: Bool) {
         let send = sendPostRead
-        tellRead(.post(id: postId)) { try await send(postId) }
+        tellRead(.post(id: postId), trustsFirstView: trustsFirstView) { try await send(postId) }
     }
 
     /// Une lecture par contenu à la fois. Un geste arrivé pendant l'envoi se
     /// règle DERRIÈRE lui, par la même décision : une ligne arrivée depuis le
     /// départ de la requête n'est pas dedans, et repart donc à son tour.
     private func tellRead(
-        _ scope: NotificationReadScope, send: @escaping @Sendable @concurrent () async throws -> Void
+        _ scope: NotificationReadScope, trustsFirstView: Bool = false,
+        send: @escaping @Sendable @concurrent () async throws -> Void
     ) {
         guard readTasks[scope] == nil else {
             readsAskedAgain.insert(scope)
@@ -178,7 +183,7 @@ extension NotificationToastManager {
         readTasks[scope] = Task { [weak self] in
             repeat {
                 self?.readsAskedAgain.remove(scope)
-                await self?.settleRead(scope, send: send)
+                await self?.settleRead(scope, trustsFirstView: trustsFirstView, send: send)
             } while !Task.isCancelled && self?.readsAskedAgain.contains(scope) == true
             guard !Task.isCancelled else { return }
             self?.readTasks[scope] = nil
@@ -194,7 +199,8 @@ extension NotificationToastManager {
     /// - aucune : le silence, si une lecture vient d'être dite ou si la cloche
     ///   prouve qu'il ne reste rien (`accountsForEveryUnread`).
     private func settleRead(
-        _ scope: NotificationReadScope, send: @Sendable @concurrent () async throws -> Void
+        _ scope: NotificationReadScope, trustsFirstView: Bool,
+        send: @Sendable @concurrent () async throws -> Void
     ) async {
         let bell = await CacheCoordinator.shared.notifications.loadIgnoringExpiry(for: "all")
         guard !Task.isCancelled else { return }
@@ -206,7 +212,8 @@ extension NotificationToastManager {
         } else if !unread.isEmpty {
             await sendRead(scope, reading: unread, send: send)
         } else if !wasJustSent {
-            if !accountsForEveryUnread(rows, readAt: Date().addingTimeInterval(-(bell?.age ?? 0)), scope: scope) {
+            let readAt = Date().addingTimeInterval(-(bell?.age ?? 0))
+            if !accountsForEveryUnread(rows, readAt: readAt, scope: scope, trustsFirstView: trustsFirstView) {
                 await sendRead(scope, reading: [], send: send)
             } else if case .post = scope {
                 return
@@ -250,20 +257,24 @@ extension NotificationToastManager {
     /// L'absence d'une ligne non lue pour `scope` prouve-t-elle qu'il n'y en a
     /// aucune ? Jamais sur un cache vide : le serveur fait autorité.
     ///
-    /// **Post** : oui dès qu'il est peuplé. La passerelle marque elle-même les
-    /// notifications d'un post à sa première vue, et chaque slide de story est
-    /// un post : douter coûterait dix POST pour une story de dix slides.
+    /// **Post** : si la cloche est À JOUR (`NotificationCounterFreshness.isCurrent`),
+    /// celle d'hier ne sait rien d'un commentaire reçu app fermée. Les comptes
+    /// ne se comparent pas : une cloche à jour qui n'en porte que trente sur
+    /// quarante coûterait dix POST pour une story de dix slides. Un contenu
+    /// d'autrui qui défile s'en remet à sa première vue (`trustsFirstView`).
     ///
     /// **Conversation** : seulement s'il porte TOUS les non-lus que la
     /// passerelle compte (`NotificationCounterFreshness.isFullyHeld`). Elle les
     /// marque avec l'accusé de lecture, qu'un fil déjà lu n'envoie plus
     /// (#26650) : sans ce POST, une réaction que le cache ignore (trente lignes
     /// relues, démarrage à froid) resterait non lue.
-    private func accountsForEveryUnread(_ rows: [APINotification], readAt: Date, scope: NotificationReadScope) -> Bool {
+    private func accountsForEveryUnread(
+        _ rows: [APINotification], readAt: Date, scope: NotificationReadScope, trustsFirstView: Bool
+    ) -> Bool {
         guard !rows.isEmpty else { return false }
-        guard case .conversation = scope else { return true }
-        return NotificationCoordinator.shared.bellHoldsEveryUnread(
-            NotificationCachePatch.unreadIds(rows, scope: .all).count, readAt: readAt)
+        let coordinator = NotificationCoordinator.shared
+        guard case .conversation = scope else { return trustsFirstView || coordinator.bellIsCurrent(readAt: readAt) }
+        return coordinator.bellHoldsEveryUnread(NotificationCachePatch.countedUnread(rows, at: Date()), readAt: readAt)
     }
 
     /// **Ferme UNE conversation nommée — et seulement si c'est elle** (#5938).

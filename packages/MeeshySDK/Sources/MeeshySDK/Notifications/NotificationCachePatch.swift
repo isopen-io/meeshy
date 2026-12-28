@@ -111,6 +111,15 @@ public enum NotificationCachePatch {
         items.filter { !$0.isRead && matches($0, scope) }.map(\.id)
     }
 
+    /// Les lignes non lues que la passerelle compte encore à `now` : elle écarte une notification périmée de sa liste et de
+    /// son compteur (`visibleNotificationsWhere`), sans l'annoncer.
+    static func countedUnread(_ items: [APINotification], at now: Date) -> Int {
+        items.filter { item in
+            guard !item.isRead else { return false }
+            return item.state.expiresAt.flatMap(WireDate.date(from:)).map { $0 > now } ?? true
+        }.count
+    }
+
     private static func matches(_ item: APINotification, _ scope: NotificationReadScope) -> Bool {
         switch scope {
         case .all:

@@ -16,6 +16,8 @@ final class NotificationContextReadRequestsTests: XCTestCase {
     private actor Gateway {
         private(set) var conversations: [String] = []
         private(set) var posts: [String] = []
+        /// Les `GET /notifications/unread-count` : le compteur a sa requête, que l'ouverture parle ou se taise.
+        private(set) var countReads = 0
         private var refusals: Int
 
         init(refusals: Int) { self.refusals = refusals }
@@ -28,6 +30,10 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         func markPost(_ id: String) throws {
             posts.append(id)
             try answer()
+        }
+
+        func countWasRead() {
+            countReads += 1
         }
 
         private func answer() throws {
@@ -86,7 +92,10 @@ final class NotificationContextReadRequestsTests: XCTestCase {
     private func serving(refusals: Int = 0) -> Gateway {
         let gateway = Gateway(refusals: refusals)
         coordinator.counter.connectionOpened()
-        manager.readUnreadCount = { await NotificationCoordinator.shared.inAppNotificationUnread }
+        manager.readUnreadCount = {
+            await gateway.countWasRead()
+            return await NotificationCoordinator.shared.inAppNotificationUnread
+        }
         manager.sendConversationRead = { try await gateway.markConversation($0) }
         manager.sendPostRead = { try await gateway.markPost($0) }
         return gateway
@@ -94,16 +103,18 @@ final class NotificationContextReadRequestsTests: XCTestCase {
 
     // MARK: - La cloche
 
-    private func row(_ id: String, conversation: String, read: Bool) -> String {
-        row(id, type: "message_reaction", context: #""conversationId": "\#(conversation)", "messageId": "m-1""#, read: read)
+    private func row(_ id: String, conversation: String, read: Bool, expiresAt: Date? = nil) -> String {
+        row(id, type: "message_reaction", context: #""conversationId": "\#(conversation)", "messageId": "m-1""#, read: read, expiresAt: expiresAt)
     }
 
     private func row(_ id: String, post: String, read: Bool) -> String {
         row(id, type: "post_comment", context: #""postId": "\#(post)", "commentId": "co-1""#, read: read)
     }
 
-    private func row(_ id: String, type: String, context: String, read: Bool) -> String {
+    /// `expiresAt` : la passerelle l'omet quand la notification ne périme pas.
+    private func row(_ id: String, type: String, context: String, read: Bool, expiresAt: Date? = nil) -> String {
         let readAt = read ? #""2026-12-27T10:00:00.000Z""# : "null"
+        let expiry = expiresAt.map { #", "expiresAt": "\#(WireDate.string(from: $0))""# } ?? ""
         return """
         {
           "id": "\(id)", "userId": "u1", "type": "\(type)", "priority": "normal",
@@ -111,7 +122,7 @@ final class NotificationContextReadRequestsTests: XCTestCase {
           "actor": { "id": "a1", "username": "alice", "displayName": "Alice", "avatar": null },
           "context": { \(context) },
           "metadata": {},
-          "state": { "isRead": \(read), "readAt": \(readAt), "createdAt": "2026-12-27T09:00:00.000Z" },
+          "state": { "isRead": \(read), "readAt": \(readAt), "createdAt": "2026-12-27T09:00:00.000Z"\(expiry) },
           "delivery": { "emailSent": false, "pushSent": true }
         }
         """
@@ -147,6 +158,13 @@ final class NotificationContextReadRequestsTests: XCTestCase {
     private func reconnect() async {
         await CacheCoordinator.shared.notifications.debugRewindFetchTimestamp(by: 60, for: "all")
         coordinator.counter.connectionLost()
+        coordinator.counter.connectionOpened()
+    }
+
+    /// L'app rouverte le lendemain : la cloche du disque date d'hier, le socket vient de s'ouvrir.
+    private func reopenTheAppTheDayAfter() async {
+        await CacheCoordinator.shared.notifications.debugRewindFetchTimestamp(by: 86_400, for: "all")
+        coordinator.counter = NotificationCounterFreshness()
         coordinator.counter.connectionOpened()
     }
 
@@ -193,16 +211,33 @@ final class NotificationContextReadRequestsTests: XCTestCase {
     func test_openingAConversation_theBellHoldsNothingUnreadForIt_sendsNothing() async throws {
         let gateway = serving()
         try await bell([row("n1", conversation: "c-lue", read: true), row("n2", conversation: "c-autre", read: false)], unread: 0)
+        manager.lastUnreadRefreshAt = nil
 
         await openConversation("c-lue")
         let sent = await gateway.conversations
         XCTAssertEqual(sent, [])
         let unread = await unreadRows()
         XCTAssertEqual(unread, ["n2"], "les lignes des autres conversations restent non lues")
+        let countReads = await gateway.countReads
+        XCTAssertEqual(countReads, 1, "sans compteur poussé sur cette connexion, il se demande encore")
 
         await openConversation("c-autre")
         let sentNext = await gateway.conversations
         XCTAssertEqual(sentNext, ["c-autre"])
+    }
+
+    /// Le compteur poussé sur cette connexion : l'ouverture ne coûte plus rien, ni lecture ni compteur.
+    func test_openingAConversation_theBellHoldsNothingUnread_andTheSocketDeliveredTheCount_asksForNothing() async throws {
+        let gateway = serving()
+        try await bell([row("n1", conversation: "c1", read: true)], unread: 0)
+        coordinator.applyInAppNotificationCounts(total: 40, unread: 0)
+
+        await openConversation("c1")
+
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, [])
+        let countReads = await gateway.countReads
+        XCTAssertEqual(countReads, 0)
     }
 
     func test_openingAConversation_withAnUnreadRow_sendsOneRequest_andReadsTheRow() async throws {
@@ -373,6 +408,61 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         await openConversation("c1")
         let sentNext = await gateway.conversations
         XCTAssertEqual(sentNext, ["c1"])
+    }
+
+    /// Liste relue, PUIS socket ouvert : ce qui est arrivé entre les deux n'est ni dans la liste ni dans son compte. Une
+    /// passerelle qui pousse le compteur à la connexion le redit aussitôt ; celle de production se tait, et la requête part.
+    func test_openingAConversation_theListWasReadBeforeTheConnectionOpened_sendsOneRequest() async throws {
+        let gateway = serving()
+        coordinator.counter.connectionLost()
+        try await bell([row("n1", conversation: "c1", read: true)], unread: 0)
+        coordinator.counter.connectionOpened()
+        manager.lastUnreadRefreshAt = nil
+
+        await openConversation("c1")
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, ["c1"])
+
+        await openConversation("c2")
+        let sentNext = await gateway.conversations
+        XCTAssertEqual(sentNext, ["c1"], "l'ouverture de c1 a relu le compte : la cloche prouve de nouveau")
+    }
+
+    func test_openingAConversation_theCountPushedAtTheConnection_provesTheListReadBefore() async throws {
+        let gateway = serving()
+        coordinator.counter.connectionLost()
+        try await bell([row("n1", conversation: "c1", read: true)], unread: 0)
+        coordinator.applyInAppNotificationCounts(total: 40, unread: 0)
+        coordinator.counter.connectionOpened()
+
+        await openConversation("c1")
+
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, [])
+    }
+
+    /// La passerelle ne compte plus une notification périmée : gardée non lue, elle tiendrait lieu de la réaction de `c1`
+    /// que la cloche ignore.
+    func test_openingAConversation_anExpiredRowOfAnotherOne_doesNotStandForTheOneTheBellIgnores() async throws {
+        let gateway = serving()
+        let expired = row("n2", conversation: "c2", read: false, expiresAt: Date().addingTimeInterval(-60))
+        try await bell([row("n1", conversation: "c1", read: true), expired], unread: 1)
+
+        await openConversation("c1")
+
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, ["c1"])
+    }
+
+    func test_openingAConversation_aRowThatHasNotExpiredYet_stillCounts() async throws {
+        let gateway = serving()
+        let ephemeral = row("n2", conversation: "c2", read: false, expiresAt: Date().addingTimeInterval(3_600))
+        try await bell([row("n1", conversation: "c1", read: true), ephemeral], unread: 1)
+
+        await openConversation("c1")
+
+        let sent = await gateway.conversations
+        XCTAssertEqual(sent, [])
     }
 
     /// Socket coupé, liste relue par une requête : ce qui arrive ensuite ne s'annonce pas.
@@ -553,7 +643,64 @@ final class NotificationContextReadRequestsTests: XCTestCase {
         XCTAssertEqual(sent, ["p1"])
     }
 
-    /// Chaque slide est un post : la passerelle les marque à leur première vue, douter coûterait dix requêtes.
+    /// Deux commentaires reçus app fermée : la cloche d'hier les ignore, et la passerelle ne marque un post qu'à sa
+    /// première vue. Relue, la cloche prouve de nouveau.
+    func test_openingAPost_withYesterdaysBell_sendsOneRequest_thenNoneOnceReadAgain() async throws {
+        let gateway = serving()
+        try await bell([row("n1", post: "p-autre", read: true)], unread: 0)
+        await reopenTheAppTheDayAfter()
+
+        await openPost("p1")
+        let sent = await gateway.posts
+        XCTAssertEqual(sent, ["p1"])
+
+        try await bell([row("n1", post: "p-autre", read: true)], unread: 2)
+        await openPost("p2")
+        let sentNext = await gateway.posts
+        XCTAssertEqual(sentNext, ["p1"])
+    }
+
+    /// Socket coupé : un commentaire qui arrive ne s'annonce pas, l'absence de ligne ne dit rien.
+    func test_openingAPost_whileTheConnectionIsDown_sendsOneRequest() async throws {
+        let gateway = serving()
+        coordinator.counter.connectionLost()
+        try await bell([row("n1", post: "p1", read: true)], unread: 0)
+
+        await openPost("p1")
+
+        let sent = await gateway.posts
+        XCTAssertEqual(sent, ["p1"])
+    }
+
+    /// Dans un lecteur où les contenus d'autrui défilent, la première vue de chacun suffit : c'est elle qui marque.
+    func test_sweepingThroughTenSlidesOfSomeoneElse_withYesterdaysBell_sendsNothing() async throws {
+        let gateway = serving()
+        try await bell([row("n1", post: "p-autre", read: false)], unread: 1)
+        await reopenTheAppTheDayAfter()
+
+        for slide in 0..<10 {
+            manager.onPostOpened("slide-\(slide)", trustsFirstView: true)
+            await manager.readTasks[.post(id: "slide-\(slide)")]?.value
+            manager.onPostClosed("slide-\(slide)")
+        }
+
+        let sent = await gateway.posts
+        XCTAssertEqual(sent, [])
+    }
+
+    func test_openingAPost_thatTrustsTheFirstView_stillTellsAnUnreadRow() async throws {
+        let gateway = serving()
+        try await bell([row("n1", post: "slide", read: false)], unread: 1)
+
+        manager.onPostOpened("slide", trustsFirstView: true)
+        await manager.readTasks[.post(id: "slide")]?.value
+
+        let sent = await gateway.posts
+        XCTAssertEqual(sent, ["slide"])
+    }
+
+    /// Une cloche à jour prouve l'absence, même quand elle ne porte pas les quarante non-lus du compte : douter coûterait
+    /// une requête par slide.
     func test_openingAStoryOfTenSlides_whoseRowsAreNotInTheBell_sendsNothing() async throws {
         let gateway = serving()
         try await bell([row("n1", post: "p-autre", read: false)], unread: 40)
