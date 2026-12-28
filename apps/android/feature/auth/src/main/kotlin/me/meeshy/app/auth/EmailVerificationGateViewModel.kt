@@ -101,7 +101,7 @@ class EmailVerificationGateViewModel @Inject constructor(
                     (result.data as? LoginOutcome.Authenticated)?.session?.let {
                         authRepository.closeProvenServerSession(it.token, it.sessionToken)
                     }
-                    authRepository.restoreSession()
+                    authRepository.refreshAccount()
                     _state.update { it.copy(isSubmitting = false) }
                     gate.settle(true)
                 }

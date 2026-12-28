@@ -10,6 +10,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -67,5 +68,49 @@ class EmailVerificationGateViewModelTest {
 
         coVerify(exactly = 1) { repository.closeProvenServerSession("proof-jwt", "proof-session") }
         assertThat(verdict).isTrue()
+    }
+
+    private fun TestScope.proveTheAddressOf(account: AccountProvingItsEmail): Boolean? {
+        val gate = EmailVerificationGateController(account.session, EmailVerificationGateRegistry(), OnboardingPresence())
+        var verdict: Boolean? = null
+        launch { verdict = gate.verifyEmail(EmailGateReason.PUBLISH) }
+        advanceUntilIdle()
+        val viewModel = EmailVerificationGateViewModel(account.repository, gate)
+        viewModel.begin(gate.request.value!!)
+        advanceUntilIdle()
+        viewModel.onCodeChange("123456")
+        viewModel.verify()
+        advanceUntilIdle()
+        return verdict
+    }
+
+    @Test
+    fun `une adresse prouvee dans la minute d'une lecture du compte le fait relire et parait prouvee`() = runTest(dispatcher) {
+        val account = AccountProvingItsEmail()
+        account.repository.restoreSession()
+        assertThat(account.servedAsProven).isFalse()
+
+        val verdict = proveTheAddressOf(account)
+
+        assertThat(verdict).isTrue()
+        assertThat(account.reads).isEqualTo(2)
+        assertThat(account.servedAsProven).isTrue()
+    }
+
+    @Test
+    fun `une relecture en panne apres la preuve rend quand meme le verdict et l'ouverture suivante relit`() = runTest(dispatcher) {
+        val account = AccountProvingItsEmail()
+        account.repository.restoreSession()
+        account.readsFail = true
+
+        val verdict = proveTheAddressOf(account)
+        assertThat(verdict).isTrue()
+        assertThat(account.servedAsProven).isFalse()
+
+        account.readsFail = false
+        account.repository.restoreSession()
+
+        assertThat(account.reads).isEqualTo(3)
+        assertThat(account.servedAsProven).isTrue()
     }
 }

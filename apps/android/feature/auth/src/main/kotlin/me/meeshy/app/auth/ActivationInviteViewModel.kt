@@ -168,7 +168,7 @@ class ActivationInviteViewModel internal constructor(
                     (result.data as? LoginOutcome.Authenticated)?.session?.let {
                         authRepository.closeProvenServerSession(it.token, it.sessionToken)
                     }
-                    authRepository.restoreSession()
+                    authRepository.refreshAccount()
                     _state.update {
                         it.copy(gate = it.gate.copy(isVerifying = false), code = "", emailSent = false)
                             .withInvite(ActivationInvitePolicy.prove(it.invite, ProofChannel.EMAIL))

@@ -204,6 +204,9 @@ class SessionRepository @Inject constructor(
             } else {
                 lastRevalidatedAtMillis = null
             }
+        } catch (e: CancellationException) {
+            if (generation == transition.generation) lastRevalidatedAtMillis = null
+            throw e
         } finally {
             _hasResolvedStoredSession.value = true
         }
@@ -211,7 +214,8 @@ class SessionRepository @Inject constructor(
 
     /**
      * La relecture de mon profil quand une surface s'ouvre (#26652) : au plus UNE par minute, et sans effet hors session.
-     * Une lecture qui a échoué ne compte pas : la surface suivante la retente. Après une écriture, c'est [refresh].
+     * Une lecture qui a échoué ou que son écran a abandonnée ne compte pas : la surface suivante la retente. Après une
+     * écriture, c'est [refresh].
      */
     suspend fun revalidateIfStale() {
         val last = lastRevalidatedAtMillis
