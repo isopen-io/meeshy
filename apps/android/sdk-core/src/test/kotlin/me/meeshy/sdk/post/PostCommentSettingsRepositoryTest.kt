@@ -23,11 +23,13 @@ class PostCommentSettingsRepositoryTest {
         val current = rows.associateBy { it.id }.toMutableMap()
         val posts: PostRepository = mockk(relaxed = true)
         every { posts.cachedPost(any()) } answers { current[firstArg()] }
-        coEvery { posts.applyPostUpdate(any()) } answers {
-            val updated = firstArg<ApiPost>()
-            current[updated.id] = updated
-            folded += updated
-            true
+        coEvery { posts.applyEngagement(any(), any()) } answers {
+            val updated = current[firstArg()]?.let(secondArg<(ApiPost) -> ApiPost?>())
+            if (updated != null) {
+                current[updated.id] = updated
+                folded += updated
+            }
+            updated != null
         }
         return posts to folded
     }
@@ -66,6 +68,7 @@ class PostCommentSettingsRepositoryTest {
         val result = PostCommentSettingsRepository(api, posts).setCommentsDisabled("p9", disabled = false)
 
         assertThat(result).isEqualTo(NetworkResult.Success(false))
+        coVerify(exactly = 0) { posts.applyEngagement(any(), any()) }
         coVerify(exactly = 0) { posts.applyPostUpdate(any()) }
     }
 }

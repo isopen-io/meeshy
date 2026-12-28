@@ -59,6 +59,15 @@ class NetworkPathSnapshotTest {
     }
 
     @Test
+    fun `a network reaches the internet whether or not it is validated, and no network never does`() {
+        everyCapabilitySet.forEach { flags ->
+            assertThat(snapshot(flags).reachesInternet).isEqualTo(flags.internet)
+        }
+        assertThat(NetworkPathSnapshot.OFFLINE.reachesInternet).isFalse()
+        assertThat(NetworkPathSnapshot.UNKNOWN.reachesInternet).isTrue()
+    }
+
+    @Test
     fun `the binary and the qualitative readings never disagree about being offline`() {
         everyCapabilitySet.forEach { flags ->
             val snapshot = snapshot(flags)

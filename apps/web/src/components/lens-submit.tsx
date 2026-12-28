@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
+import { unwrap } from '@/lib/api/client';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import { LENS_SUBMISSIONS_QUERY_KEY, loadLensSubmissions, submitLens, type LensPack } from '@/lib/api/lens-packs';
@@ -68,11 +69,7 @@ export function LensSubmit({
   const queryClient = useQueryClient();
   const submissions = useQuery({
     queryKey: LENS_SUBMISSIONS_QUERY_KEY,
-    queryFn: async () => {
-      const result = await loadLensSubmissions(deps);
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async () => unwrap(await loadLensSubmissions(deps)),
     retry: false,
   });
   const [mode, setMode] = useState<Mode>('compose');

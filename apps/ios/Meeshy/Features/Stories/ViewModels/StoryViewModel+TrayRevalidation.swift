@@ -1,38 +1,66 @@
 import Foundation
 import MeeshySDK
 
-/// Les relectures du tray de stories, une à la fois (#26655).
+/// Les relectures du tray de stories, une à la fois, et ce que chacune demande (#26655).
 ///
-/// Un delta ne réarme pas la fraîcheur du cache — seule la lecture complète fait sortir une story révoquée —, donc un
-/// cache passé à `.stale` le reste : sans cette mémoire, chaque écran qui se monte relançait le même delta.
+/// Même règle que le web (`stories-delta.ts`) : par différence, et en entier quand la dernière lecture entière date. Un
+/// delta ne dit ni une story sortie de mon audience, ni une vue faite sur un autre appareil, ni le compte de vues de mes
+/// stories (`postCounters.ts` l'écrit sans dater la story) : la lecture entière les rend.
 @MainActor
 final class StoryTrayReads {
     nonisolated deinit {}
 
     typealias Read = @MainActor () async -> Void
 
+    /// Une lecture entière vaut la fenêtre de fraîcheur du cache, qu'elle est seule à réarmer.
+    static let fullReadInterval: TimeInterval = CachePolicy.stories.staleTTL ?? 5 * 60
+    /// Plus court quand une de MES stories est en ligne : on revient voir combien l'ont regardée.
+    static let ownCountsInterval: TimeInterval = 60
+
     /// Fin du dernier delta abouti et entier.
     private(set) var settledAt: Date?
-    private(set) var isReadingDelta = false
-    /// La socket est revenue pendant un delta parti avant elle : un autre doit suivre.
+    /// Départ de la dernière lecture entière aboutie ; `nil` au lancement, le tray gardé n'ayant jamais été relu ici.
+    private(set) var fullReadAt: Date?
+    /// Le lecteur est ouvert : rien n'y bouge (#24812). Une lecture entière en retirerait la story ouverte par un lien,
+    /// qui vit hors du tray servi, et le lecteur se fermerait.
+    var isReaderOpen = false
+    var isReadingDelta: Bool { reread != nil }
+    private var reread: Task<Void, Never>?
+    /// La socket est revenue pendant une relecture partie avant elle : une autre doit suivre.
     private var owedCatchUp: Read?
     private var fullRead: Task<Void, Never>?
 
     func deltaSettled(at date: Date = Date()) { settledAt = date }
 
-    /// Un cache périmé vient d'être servi : au plus un delta par fenêtre de fraîcheur, et un seul à la fois.
+    func fullSettled(at date: Date = Date()) { fullReadAt = date }
+
+    /// D'où repart la prochaine relecture ; `nil`, elle est entière.
+    func deltaCursor(in groups: [StoryGroup], readerId: String?) -> Date? {
+        let mineIsOnline = groups.contains { $0.id == readerId && !$0.isFullyExpired() }
+        let interval = mineIsOnline ? Self.ownCountsInterval : Self.fullReadInterval
+        guard isReaderOpen || isRecent(fullReadAt, within: interval) else { return nil }
+        return StoryViewModel.deltaSince(for: groups)
+    }
+
+    /// Un cache périmé vient d'être servi : au plus une relecture par fenêtre de fraîcheur, et une seule à la fois.
     func revalidate(_ read: @escaping Read) {
-        guard !isReadingDelta, !isSettled(at: Date()) else { return }
-        startDelta(read)
+        let owesFullRead = !isReaderOpen && !isRecent(fullReadAt, within: Self.fullReadInterval)
+        guard reread == nil, owesFullRead || !isRecent(settledAt, within: Self.fullReadInterval) else { return }
+        start(read)
     }
 
     /// La socket revient d'une coupure, qui a pu taire des stories : la relecture part toujours, après celle en cours.
     func catchUp(_ read: @escaping Read) {
-        guard !isReadingDelta else {
+        guard reread == nil else {
             owedCatchUp = read
             return
         }
-        startDelta(read)
+        start(read)
+    }
+
+    /// Le geste relit toujours ; une relecture déjà partie est la sienne, et il en attend la fin.
+    func refresh(_ read: @escaping Read) async {
+        await (reread ?? start(read)).value
     }
 
     /// Une lecture complète à la fois : un second appelant attend la première au lieu de la refaire.
@@ -46,42 +74,41 @@ final class StoryTrayReads {
 
     func waitForFullRead() async { await fullRead?.value }
 
-    private func isSettled(at now: Date) -> Bool {
-        guard let settledAt else { return false }
-        return now.timeIntervalSince(settledAt) < (CachePolicy.stories.staleTTL ?? 0)
+    private func isRecent(_ date: Date?, within interval: TimeInterval) -> Bool {
+        guard let date else { return false }
+        return (0..<interval).contains(Date().timeIntervalSince(date))
     }
 
-    private func startDelta(_ read: @escaping Read) {
-        isReadingDelta = true
-        Task {
+    @discardableResult
+    private func start(_ read: @escaping Read) -> Task<Void, Never> {
+        let task = Task {
             await read()
-            self.deltaEnded()
+            self.rereadEnded()
         }
+        reread = task
+        return task
     }
 
-    private func deltaEnded() {
-        isReadingDelta = false
+    private func rereadEnded() {
+        reread = nil
         guard let owed = owedCatchUp else { return }
         owedCatchUp = nil
-        startDelta(owed)
+        start(owed)
     }
 }
 
 extension StoryViewModel {
-    func readFullTray() async {
-        await trayReads.full {
-            self.isLoading = true
-            await self.fetchStoriesFromNetwork()
-            self.isLoading = false
-        }
-    }
+    var readerId: String? { AuthManager.shared.currentUser?.id }
 
     func revalidateTray() {
-        trayReads.revalidate { [weak self] in await self?.readTrayDelta() }
+        trayReads.revalidate { [weak self] in await self?.rereadTray() }
     }
 
     /// Le curseur se dérive au départ de la relecture : il reflète ce que le tray détient à cet instant.
-    func readTrayDelta() async {
-        await fetchStoriesFromNetwork(deltaSince: Self.deltaSince(for: storyGroups))
+    func rereadTray() async {
+        await fetchStoriesFromNetwork(deltaSince: trayReads.deltaCursor(in: storyGroups, readerId: readerId))
     }
+
+    /// Une lecture partie sous un compte ne se range pas chez celui qui lit ensuite : le cache du tray n'a qu'une clé.
+    func isStillRead(by reader: String?) -> Bool { reader == nil || reader == readerId }
 }

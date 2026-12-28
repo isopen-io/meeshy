@@ -378,7 +378,18 @@ final class ReelPosterPrefetchTests: XCTestCase {
     func test_imageReel_prefetchesTheFullImageTheCellReads() {
         let media = FeedMedia(id: "m1", type: .image, url: "/u/p.jpg", thumbnailUrl: "/u/p-thumb.jpg")
         XCTAssertEqual(ReelPosterPrefetch.posterURL(for: reel(media)), resolved("/u/p.jpg"),
-                       "même clé que ReelImageCell(fullUrl: media.url ?? media.thumbnailUrl)")
+                       "sans variante servie, l'original, comme ReelImageCell")
+    }
+
+    /// #26656 — la page montre l'image de la carte : précharger l'original la téléchargerait une seconde fois.
+    func test_imageReelWithVariants_prefetchesTheImageTheCardAlreadyShowed() {
+        let media = FeedMedia(id: "m1", type: .image, url: "/u/p.jpg", thumbnailUrl: "/u/p-thumb.jpg", thumbHash: "hash",
+                              width: 4032, height: 3024,
+                              imageVariants: [640, 1080].map { MeeshyImageVariant(width: $0, height: $0, url: "/u/p-\($0).webp", size: $0) },
+                              mimeType: "image/jpeg")
+
+        XCTAssertEqual(ReelPosterPrefetch.posterURL(for: reel(media)), resolved("/u/p-1080.webp"))
+        XCTAssertEqual(FeedImageSource.of(media).addresses, ["/u/p-1080.webp"], "la page et la carte lisent la même règle")
     }
 
     func test_audioReel_hasNoPoster() {

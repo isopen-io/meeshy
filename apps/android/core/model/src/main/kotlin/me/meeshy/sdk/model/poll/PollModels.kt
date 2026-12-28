@@ -77,6 +77,17 @@ public data class PollCreated(val poll: PollResults)
 @Serializable
 public data class PollVoteRequest(val optionIds: List<String>)
 
+/** Ce que rend la lecture d'un sondage. */
+public sealed interface PollReading {
+    public data class Served(val poll: PollResults) : PollReading
+
+    /** Le réseau n'a pas répondu. */
+    public data object Offline : PollReading
+
+    /** Le serveur a répondu, sans servir ce sondage. */
+    public data object Refused : PollReading
+}
+
 /** Ce qu'un vote est devenu, tel que la bulle le dit. */
 public enum class PollVoteOutcome { DONE, CLOSED, OFFLINE, FAILED }
 

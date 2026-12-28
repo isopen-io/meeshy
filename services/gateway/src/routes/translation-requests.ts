@@ -5,7 +5,8 @@
  *   la même chose rend la même demande, sans relancer de travail.
  * - `GET /translation-requests` : ce que la personne a demandé, à jour. C'est ce
  *   qu'une app lit à son retour ; entre-temps, `translation:request-updated` lui
- *   arrive à elle seule.
+ *   arrive à elle seule. Une liste inchangée se relit en 304 (#26647) : la route ne
+ *   pose ni `ETag` ni `Cache-Control`, `conditionalGetOnSend` valide les octets servis.
  *
  * Réservé aux comptes : un invité garde les anciennes routes, sans mémoire. Aucune
  * réponse ne porte de texte ; la traduction se lit là où se lit le contenu.
@@ -194,7 +195,6 @@ export async function translationRequestRoutes(fastify: FastifyInstance): Promis
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     const userId = accountOf(request);
     if (!userId) return refuseGuest(reply);
-    reply.header('cache-control', 'private, no-store');
     try {
       return sendSuccess(reply, await requests.list(userId));
     } catch (error) {

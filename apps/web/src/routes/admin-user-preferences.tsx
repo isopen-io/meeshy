@@ -7,6 +7,7 @@ import { INK, INK2 } from '@/components/admin/tone';
 import { CollapsibleSection } from '@/components/collapsible-section';
 import { interpretPreferenceValue, preferenceLabel, preferenceOptions } from '@/lib/admin/preference-labels';
 import type { AdminDeps } from '@/lib/api/admin';
+import { unwrap } from '@/lib/api/client';
 import {
   ADMIN_PREFERENCE_CATEGORIES,
   ADMIN_READ_ONLY_PREFERENCES,
@@ -80,11 +81,7 @@ export function AdminUserPreferencesTab({
 
   const preferences = useQuery({
     queryKey: cle,
-    queryFn: async ({ signal }) => {
-      const resultat = await loadAdminUserPreferences({ ...deps, userId, signal });
-      if (!resultat.ok) throw new Error(resultat.error);
-      return resultat.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadAdminUserPreferences({ ...deps, userId, signal })),
     retry: false,
   });
 

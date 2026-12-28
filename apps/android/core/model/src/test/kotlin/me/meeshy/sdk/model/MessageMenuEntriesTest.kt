@@ -116,12 +116,36 @@ class MessageMenuEntriesTest {
     }
 
     @Test
-    fun `share is absent where a file share already exists, on several pieces, or when the exit refuses it`() {
-        assertThat(MessageMenuEntries.shareTarget(Facts(pieces = listOf(Piece.FILE)))).isNull()
-        assertThat(MessageMenuEntries.shareTarget(Facts(pieces = listOf(Piece.VIDEO)))).isNull()
+    fun `a file or a video goes through the same sheet, even beside other pieces`() {
+        assertThat(MessageMenuEntries.shareTarget(Facts(pieces = listOf(Piece.FILE)))).isEqualTo(ShareTarget.PIECE)
+        assertThat(MessageMenuEntries.shareTarget(Facts(pieces = listOf(Piece.VIDEO)))).isEqualTo(ShareTarget.PIECE)
+        assertThat(MessageMenuEntries.shareTarget(Facts(pieces = listOf(Piece.IMAGE, Piece.FILE)))).isEqualTo(ShareTarget.PIECE)
+        assertThat(MessageMenuEntries.shareTarget(Facts(pieces = listOf(Piece.FILE), isViewOnce = true))).isNull()
+    }
+
+    @Test
+    fun `share is absent on several photos, or when the exit refuses it`() {
         assertThat(MessageMenuEntries.shareTarget(Facts(pieces = listOf(Piece.IMAGE, Piece.IMAGE)))).isNull()
         assertThat(MessageMenuEntries.shareTarget(Facts(hasText = true, isBlurred = true, exits = blurredExit))).isNull()
         assertThat(MessageMenuEntries.shareTarget(Facts(pieces = listOf(Piece.IMAGE), isLive = false))).isNull()
+    }
+
+    @Test
+    fun `an encrypted piece never leaves Meeshy, its message only lets its text out`() {
+        val encrypted = MessageExitOffer(ContentExitLaw.Ordinary, holdsBlur = false, isEncrypted = true)
+        listOf(
+            Facts(pieces = listOf(Piece.IMAGE), exits = encrypted),
+            Facts(pieces = listOf(Piece.FILE), conversationIsEndToEnd = true),
+        ).forEach { facts ->
+            assertThat(MessageMenuEntries.shareTarget(facts)).isNull()
+            assertThat(MessageMenuEntries.shareTarget(facts.copy(hasText = true))).isEqualTo(ShareTarget.TEXT)
+        }
+    }
+
+    @Test
+    fun `a text that failed to leave, or that is encrypted, still goes out as text`() {
+        assertThat(MessageMenuEntries.shareTarget(Facts(hasText = true, isLive = false))).isEqualTo(ShareTarget.TEXT)
+        assertThat(MessageMenuEntries.shareTarget(Facts(hasText = true, conversationIsEndToEnd = true))).isEqualTo(ShareTarget.TEXT)
     }
 
     private fun pollFacts(metadata: MessageContentKind.Metadata = MessageContentKind.Metadata(carriesPoll = true)) = Facts(

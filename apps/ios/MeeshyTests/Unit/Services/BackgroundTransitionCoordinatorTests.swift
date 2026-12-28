@@ -139,10 +139,24 @@ final class BackgroundTransitionCoordinatorTests: XCTestCase {
     /// envois en attente derrière lui.
     func test_resumeFromBackground_leavesTheListToTheReconnection() throws {
         let src = try sourceOf("Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift")
-        let follow = try XCTUnwrap(src.range(of: "listCatchUp.followReconnection()"))
-        let rebuild = try XCTUnwrap(src.range(of: "MessageSocketManager.shared.resumeFromBackground()"))
+        let start = try XCTUnwrap(src.range(of: "func resumeFromBackground() async {\n        logger"))
+        let resume = String(src[start.upperBound...])
+        let follow = try XCTUnwrap(resume.range(of: "catchUp.followReconnection()"))
+        let rebuild = try XCTUnwrap(resume.range(of: "MessageSocketManager.shared.resumeFromBackground()"))
         XCTAssertLessThan(follow.lowerBound, rebuild.lowerBound, "le filet s'abonne avant que la reconnexion ne parte")
         XCTAssertFalse(src.contains("syncSinceLastCheckpoint"))
+    }
+
+    /// #26647 — le fil ouvert d'un invité n'a plus que ce filet quand son socket tarde à revenir.
+    func test_resumeWithoutSession_armsTheFallbackBeforeTheGuestReconnects() throws {
+        let src = try sourceOf("Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift")
+        let start = try XCTUnwrap(src.range(of: "func resumeWithoutSession() {"))
+        let end = try XCTUnwrap(src.range(of: "func resumeFromBackground() async {\n        logger"))
+        let resume = String(src[start.upperBound..<end.lowerBound])
+        let follow = try XCTUnwrap(resume.range(of: "catchUp.followReconnection()"))
+        let rebuild = try XCTUnwrap(resume.range(of: "MessageSocketManager.shared.connectAnonymous("))
+        XCTAssertLessThan(follow.lowerBound, rebuild.lowerBound)
+        XCTAssertTrue(resume.contains("else { return catchUp.playNow() }"), "socket gardé par un appel : aucune reconnexion")
     }
 
     func test_enterBackground_suspendsThroughTheLedger_notAGenerationEquality() throws {

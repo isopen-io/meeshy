@@ -57,10 +57,12 @@ function usePersonSettings(userId: string, deps: FallDeps, client: QueryClient, 
     const before = client.getQueryData<FallPersonShare>(queryKey);
     if (before === undefined) return;
     setProblem(null);
+    await client.cancelQueries({ queryKey });
     client.setQueryData<FallPersonShare>(queryKey, { shared });
     const result = await saveFallPersonSettings(deps, userId, shared);
     if (result.ok) return void client.setQueryData<FallPersonShare>(queryKey, result.data);
     client.setQueryData<FallPersonShare>(queryKey, before);
+    void client.invalidateQueries({ queryKey, exact: true });
     setProblem(settingsFailure(result));
   };
   return { settings: query.data ?? null, problem, save };

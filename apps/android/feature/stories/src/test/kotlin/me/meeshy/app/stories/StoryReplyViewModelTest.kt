@@ -24,6 +24,8 @@ import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.e2ee.InMemoryEndToEndRegimeLedger
 import me.meeshy.sdk.lang.LanguageIdentification
 import me.meeshy.sdk.lang.LanguageIdentifying
+import me.meeshy.sdk.model.ConversationFact
+import me.meeshy.sdk.model.ConversationFacts
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
@@ -67,8 +69,9 @@ class StoryReplyViewModelTest {
         fromCache = true,
     )
 
-    private fun served(id: String, mode: String?) =
-        NetworkResult.Success(mockk<me.meeshy.sdk.model.ApiConversation>(relaxed = true) { every { this@mockk.id } returns id; every { encryptionMode } returns mode })
+    /** Le mode seul (#26658) : la réponse à une story ne lit plus la fiche entière. */
+    private fun served(mode: String?) =
+        NetworkResult.Success(ConversationFacts(null, mode, null, null, served = setOf(ConversationFact.ENCRYPTION_MODE)))
 
     private fun noSend() = coVerify(exactly = 0) { messages.sendOptimistic(conversationId = any(), content = any(), originalLanguage = any(), sender = any(), storyReplyToId = any()) }
 
@@ -202,7 +205,7 @@ class StoryReplyViewModelTest {
     @Test
     fun `a cached conversation with no known mode is read again, and a server that says end-to-end refuses the reply (#13621)`() = runTest(dispatcher) {
         coEvery { conversations.directConversationWith("author") } returns cached("c1")
-        coEvery { conversations.getById("c1") } returns served("c1", "e2ee")
+        coEvery { conversations.fact("c1", ConversationFact.ENCRYPTION_MODE) } returns served("e2ee")
         val vm = viewModel()
         vm.onTextChange("trop bien")
 
@@ -217,13 +220,15 @@ class StoryReplyViewModelTest {
     @Test
     fun `a cached conversation with no known mode that the server says is clear lets the reply leave (#13621)`() = runTest(dispatcher) {
         coEvery { conversations.directConversationWith("author") } returns cached("c1")
-        coEvery { conversations.getById("c1") } returns served("c1", "server")
+        coEvery { conversations.fact("c1", ConversationFact.ENCRYPTION_MODE) } returns served("server")
         val vm = viewModel()
         vm.onTextChange("trop bien")
 
         vm.send("story-1", "author")
 
-        coVerify(exactly = 1) { conversations.getById("c1") }
+        coVerify(exactly = 1) { conversations.fact("c1", ConversationFact.ENCRYPTION_MODE) }
+        coVerify(exactly = 1) { conversations.rememberServedMode("c1", "server") }
+        coVerify(exactly = 0) { conversations.getById(any()) }
         coVerify(exactly = 1) { messages.sendOptimistic(conversationId = "c1", content = "trop bien", originalLanguage = any(), sender = any(), storyReplyToId = "story-1") }
         assertThat(vm.state.value.phase).isEqualTo(StoryReplyPhase.SENT)
     }
@@ -231,7 +236,7 @@ class StoryReplyViewModelTest {
     @Test
     fun `a cached conversation with no known mode while offline sends nothing and keeps the words (#13621)`() = runTest(dispatcher) {
         coEvery { conversations.directConversationWith("author") } returns cached("c1")
-        coEvery { conversations.getById("c1") } returns NetworkResult.Failure(ApiError(message = "offline", code = "OFFLINE"))
+        coEvery { conversations.fact("c1", ConversationFact.ENCRYPTION_MODE) } returns NetworkResult.Failure(ApiError(message = "offline", code = "OFFLINE"))
         val vm = viewModel()
         vm.onTextChange("trop bien")
 
@@ -253,6 +258,7 @@ class StoryReplyViewModelTest {
 
         assertThat(vm.state.value.phase).isEqualTo(StoryReplyPhase.ENCRYPTED)
         coVerify(exactly = 0) { conversations.getById(any()) }
+        coVerify(exactly = 0) { conversations.fact(any(), any()) }
         noSend()
     }
 
@@ -266,6 +272,7 @@ class StoryReplyViewModelTest {
 
         assertThat(vm.state.value.phase).isEqualTo(StoryReplyPhase.ENCRYPTED)
         coVerify(exactly = 0) { conversations.getById(any()) }
+        coVerify(exactly = 0) { conversations.fact(any(), any()) }
         noSend()
     }
 }

@@ -209,6 +209,7 @@ const makePrisma = (): any => ({
     count: jest.fn().mockResolvedValue(0),
   },
   conversationReadCursor: { findMany: jest.fn().mockResolvedValue([]) },
+  userConversationPreferences: { findMany: jest.fn().mockResolvedValue([]) },
   message: {
     findFirst: jest.fn().mockResolvedValue(null),
     findMany: jest.fn().mockResolvedValue([]),

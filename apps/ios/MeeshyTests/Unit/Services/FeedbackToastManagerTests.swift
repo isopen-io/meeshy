@@ -99,7 +99,7 @@ final class FeedbackToastManagerTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Meeshy/Features")
         for path in ["Auth/Views/LoginView.swift", "Settings/Views/ChangePasswordView.swift",
                      "Settings/Views/TwoFactorSetupView.swift"] {
-            let source = try String(contentsOf: views.appendingPathComponent(path), encoding: .utf8)
+            let source = try AppSourceGuard.slimmedText(at: views.appendingPathComponent(path))
             XCTAssertTrue(source.contains("FeedbackToastManager.shared.showNotice("), path)
             for inline in ["Text(errorMessage)", "Text(codeError)", "Text(disableError)"] {
                 XCTAssertFalse(source.contains(inline), "\(path) : \(inline)")

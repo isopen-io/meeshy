@@ -8,6 +8,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -289,7 +290,9 @@ class StoriesViewModelTest {
             advanceUntilIdle()
 
             assertThat(vm.state.value.tray.isEmpty).isTrue()
-            coVerify(exactly = 1) { repo.refresh() }
+            // A read already under way does not carry the story: the hand-off asks for one that leaves after it.
+            coVerify(exactly = 1) { repo.refreshAfterPublish() }
+            coVerify(exactly = 0) { repo.refresh() }
         }
 
     @Test
@@ -304,6 +307,7 @@ class StoriesViewModelTest {
 
         assertThat(vm.state.value.tray.self?.storyCount).isEqualTo(1)
         coVerify(exactly = 0) { repo.refresh() }
+        coVerify(exactly = 0) { repo.refreshAfterPublish() }
     }
 
     @Test
@@ -325,6 +329,7 @@ class StoriesViewModelTest {
             assertThat(vm.state.value.tray.isEmpty).isTrue()
             // A failed publish is NOT a delivery: it must not provoke a hand-off refresh.
             coVerify(exactly = 0) { repo.refresh() }
+            coVerify(exactly = 0) { repo.refreshAfterPublish() }
         }
 
     @Test
@@ -572,7 +577,7 @@ class StoriesViewModelTest {
     }
 
     @Test
-    fun `a social reconnection catches the tray up by revalidating`() = runTest(dispatcher) {
+    fun `a social reconnection catches the tray up`() = runTest(dispatcher) {
         val repo = repositoryReturning(flowOf(CacheResult.Fresh(emptyList(), ageMillis = 0)))
         viewModel(repo)
         advanceUntilIdle()
@@ -580,7 +585,38 @@ class StoriesViewModelTest {
         reconnectedFlow.tryEmit(Unit)
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { repo.refresh() }
+        coVerify(exactly = 1) { repo.catchUp() }
+    }
+
+    @Test
+    fun `a second reconnection is heard while the first outage is still being caught up`() = runTest(dispatcher) {
+        val repo = repositoryReturning(flowOf(CacheResult.Fresh(emptyList(), ageMillis = 0)))
+        val answer = CompletableDeferred<Unit>()
+        coEvery { repo.catchUp() } coAnswers { answer.await() }
+        viewModel(repo)
+        advanceUntilIdle()
+
+        repeat(2) {
+            reconnectedFlow.tryEmit(Unit)
+            advanceUntilIdle()
+        }
+
+        coVerify(exactly = 2) { repo.catchUp() }
+        answer.complete(Unit)
+    }
+
+    @Test
+    fun `a catch-up that fails keeps the tray without announcing a failure`() = runTest(dispatcher) {
+        val repo = repositoryReturning(flowOf(CacheResult.Fresh(listOf(story("s1", "u2", "nora")), ageMillis = 0)))
+        coEvery { repo.catchUp() } throws RuntimeException("offline")
+        val vm = viewModel(repo)
+        advanceUntilIdle()
+
+        reconnectedFlow.tryEmit(Unit)
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.tray.others).isNotEmpty()
+        assertThat(vm.state.value.loadFailed).isFalse()
     }
 
     @Test

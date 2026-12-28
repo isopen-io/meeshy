@@ -64,7 +64,6 @@ public object OutboxLocalTargets {
         OutboxKind.RESTORE_FOR_ME,
         OutboxKind.REMOVE_ATTACHMENT,
         OutboxKind.MODERATION_DELETE,
-        OutboxKind.MARK_RECEIVED,
         OutboxKind.REPOST_STORY,
         OutboxKind.MARK_STORY_VIEWED,
         OutboxKind.DELETE_COMMENT,

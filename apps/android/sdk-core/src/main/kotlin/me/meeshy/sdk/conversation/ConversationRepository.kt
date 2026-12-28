@@ -35,6 +35,8 @@ import me.meeshy.sdk.model.MemberRole
 import me.meeshy.sdk.model.MemberRosterPage
 import me.meeshy.sdk.model.UpdateConversationResponse
 import me.meeshy.sdk.model.UpdateConversationSettingsRequest
+import me.meeshy.sdk.model.ConversationFact
+import me.meeshy.sdk.model.ConversationFacts
 import me.meeshy.sdk.model.ConversationReorderItem
 import me.meeshy.sdk.model.ConversationVaultErasure
 import me.meeshy.sdk.model.UserPreferencesConversationUpdatedSocketData
@@ -224,13 +226,9 @@ class ConversationRepository @Inject constructor(
 
     /**
      * #18927 — the socket came back: events were missed, so a sweep that STARTS after this call — one more behind the
-     * sweep in flight, never that one, built before them. Throws on failure.
+     * sweep in flight, never that one, built before them. Silent: a failure is reported as `false`, the cache stays on
+     * screen.
      */
-    suspend fun catchUp() {
-        cacheSource.catchUp()
-    }
-
-    /** [catchUp], silent: a failure is reported as `false`, the cache stays on screen. */
     suspend fun catchUpSilently(): Boolean =
         try {
             cacheSource.catchUp()
@@ -305,15 +303,12 @@ class ConversationRepository @Inject constructor(
     suspend fun getById(id: String): NetworkResult<ApiConversation> =
         apiCall { conversationApi.getById(id) }
 
-    /**
-     * Le salon est-il celui d'une communauté ouverte ? Ce seul champ est demandé, sans les participants ni leur présence
-     * (#26658) ; une passerelle qui en refuse le nom est relue en entier. Une fiche qui le tait n'est pas ouverte.
-     */
-    suspend fun isInOpenCommunity(id: String): NetworkResult<Boolean> {
-        val narrow = apiCall { conversationApi.getById(id, fields = "openCommunity") }
-        val served = if ((narrow as? NetworkResult.Failure)?.error?.httpStatus == HTTP_BAD_REQUEST) getById(id) else narrow
-        return served.map { it.openCommunity == true }
-    }
+    /** Un seul fait de la conversation, sans sa fiche ([readFact]) : pour qui ne lit qu'une valeur. Rien n'est écrit au cache. */
+    suspend fun fact(id: String, fact: ConversationFact): NetworkResult<ConversationFacts> = conversationApi.readFact(id, fact)
+
+    /** Le salon est-il celui d'une communauté ouverte ? Une fiche qui le tait n'est pas ouverte. */
+    suspend fun isInOpenCommunity(id: String): NetworkResult<Boolean> =
+        fact(id, ConversationFact.OPEN_COMMUNITY).map { it.openCommunity == true }
 
     /** One cached conversation by id (Room read, no network), or null when never cached or undecodable. */
     suspend fun cachedById(id: String): ApiConversation? =
@@ -329,6 +324,11 @@ class ConversationRepository @Inject constructor(
     /** #13628 — [remember] for a body the gateway has just served: its null mode is confirmed clear. Never for a cached or built copy. */
     suspend fun rememberServed(conversation: ApiConversation) {
         cacheSource.rememberServed(conversation)
+    }
+
+    /** [rememberServed] pour le seul mode que [fact] vient de lire : la ligne tenue le reçoit et garde tout le reste. */
+    suspend fun rememberServedMode(id: String, encryptionMode: String?) {
+        cacheSource.rememberServedMode(id, encryptionMode)
     }
 
     /**
@@ -1079,9 +1079,6 @@ class ConversationRepository @Inject constructor(
 
         /** #18926 — a badge written on this device during a list sweep: the page built before keeps it. */
         private val UNREAD_FACET: Set<ConversationLiveFacet> = setOf(ConversationLiveFacet.UNREAD)
-
-        /** A gateway older than the requested column refuses the read (`UNKNOWN_FIELD`). */
-        private const val HTTP_BAD_REQUEST: Int = 400
 
         /** [ApiError.code] of a call that never reached the server (airplane mode, DNS, timeout). */
         private const val OFFLINE_ERROR_CODE: String = "NETWORK"

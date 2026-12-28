@@ -4,9 +4,13 @@ import { bringMessageClientId } from '@meeshy/shared/utils/bring-message';
 import { logError } from '../../utils/logger';
 import { noticeDelivery } from '../conversations/conversationNotice';
 import { createDirectConversation } from '../conversations/createDirectConversation';
+import { ConversationBridgeService } from '../ConversationBridgeService';
 import { conversationMessageStatsService, statsAuthorKey } from '../ConversationMessageStatsService';
 import { MessageReadStatusService } from '../MessageReadStatusService';
+import { announceSenderBacklogRead } from '../messaging/senderBacklogRead';
+import { writingReceipt } from '../../socketio/owedReceipts';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
+import { PrivacyPreferencesService } from '../PrivacyPreferencesService';
 import { getCacheStore } from '../CacheStore';
 import { noticeSealerOf } from '../conversations/noticeAtRest';
 import { withCacheLock } from '../phoneReachability/phoneReachabilityStore';
@@ -45,14 +49,30 @@ const countMessage = ({ prisma }: FastifyInstance, { conversationId, author, con
 /**
  * Répondre lit la conversation, comme tout envoi (`MessagingService`) ; mais depuis l'écran de sonnerie, seul le
  * message du Bring a été VU : l'accusé de lecture ne se pose que sur lui. Faire sonner ne lit rien.
+ * La lecture se dit où elle s'écrit (#26650) : l'accusé de l'ouverture du fil, redondant, ne la rattrape plus.
  */
-async function readWhatWasAnswered({ prisma }: FastifyInstance, { conversationId, author, messageId, mark }: WrittenBringMessage): Promise<void> {
+async function readWhatWasAnswered({ prisma, socketIOHandler }: FastifyInstance, { conversationId, author, messageId, mark }: WrittenBringMessage): Promise<void> {
   if (mark.direction !== 'reply') return;
   const rung = await prisma.message.findFirst({
     where: { conversationId, clientMessageId: bringMessageClientId({ bringId: mark.bringId, direction: 'sent' }) },
     select: { id: true },
   });
-  await new MessageReadStatusService(prisma).markMessagesAsRead(author.id, conversationId, messageId, {
-    messageIds: rung ? [rung.id, messageId] : [messageId],
+  const readStatusService = new MessageReadStatusService(prisma);
+  const frozenSince = new Date();
+  const frozenCount = await writingReceipt({ conversationId, participantId: author.id }, frozenSince, () =>
+    readStatusService.markMessagesAsRead(author.id, conversationId, messageId, { messageIds: rung ? [rung.id, messageId] : [messageId] }));
+  await announceSenderBacklogRead({
+    depsProvider: () => ({
+      io: socketIOHandler?.getManager()?.getIO(),
+      prisma,
+      readStatusService,
+      privacyPreferencesService: new PrivacyPreferencesService(prisma),
+      bridgeService: new ConversationBridgeService(prisma),
+    }),
+    frozenCount,
+    frozenSince,
+    participantId: author.id,
+    conversationId,
+    senderUserId: author.userId,
   });
 }

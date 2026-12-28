@@ -7,8 +7,8 @@
  * DISPARITION invisible — une conversation fermée, quittée, supprimée-pour-moi
  * depuis un autre appareil, ou dont l'utilisateur a été banni pendant sa
  * coupure ne sort d'aucune réponse delta. Elle reste en cache local jusqu'à la
- * réconciliation complète : 24 h côté iOS (`fullReconcileInterval`) comme côté
- * web (`FULL_RECONCILE_INTERVAL_MS`).
+ * réconciliation complète : 24 h sur iOS (`fullReconcileInterval`) et Android
+ * (`ReconcilePlan`), 15 min sur le web (`FULL_RECONCILE_INTERVAL_MS`).
  *
  * Ce module rend la liste des ids qui ont QUITTÉ la vue de l'utilisateur depuis
  * `since`. Symétrique exact de `meta.deletedStoryIds` sur le tray stories.

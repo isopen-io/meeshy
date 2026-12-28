@@ -12,6 +12,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.app.conversations.ConversationPeekSheet
 import me.meeshy.sdk.model.NotificationBannerSwipe
+import me.meeshy.sdk.model.navigation.PresentedSurfaceKind
+import me.meeshy.ui.component.surface.DeclarePresentedSurface
 
 /**
  * L'aperçu de conversation ouvert par la bannière (iOS `notificationPreviewConversation`) : l'état de la feuille
@@ -54,6 +56,7 @@ fun rememberBannerPeekState(): BannerPeekState {
 @Composable
 fun BannerPeekSheetHost(state: BannerPeekState, onOpenConversation: (String) -> Unit) {
     state.conversationId?.let { id ->
+        DeclarePresentedSurface(PresentedSurfaceKind.SHEET, onClose = state::dismiss)
         ConversationPeekSheet(
             conversationId = id,
             onDismiss = state::dismiss,

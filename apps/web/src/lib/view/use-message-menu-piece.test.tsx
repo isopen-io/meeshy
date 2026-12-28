@@ -218,10 +218,10 @@ describe('le menu agit sur la pièce visée (#9908, #9906)', () => {
     expect(cached?.pages[0]?.messages[0]?.attachments?.map((a) => a.id)).toEqual(['a-1', 'a-2', 'a-4']);
   });
 
-  test('l’auteur voit « Supprimer ce média » ; le menu garde l’accès au message entier', () => {
+  test('l’auteur voit « Supprimer le média » ; le menu garde l’accès au message entier', () => {
     const { api } = mount();
     rightClick(container.querySelector('[data-tile="a-3"]')!);
-    expect(api().menuData?.piece?.items.map((i) => i.id)).toEqual(['pieceReply', 'pieceSave', 'pieceForward', 'pieceDelete', 'wholeMessage']);
+    expect(api().menuData?.piece?.items.map((i) => i.id)).toEqual(['pieceReply', 'pieceForward', 'pieceSave', 'pieceDelete', 'wholeMessage']);
   });
 
   test('réagir depuis le rail vise la pièce (#9910) : l’émoji part sur la 3ᵉ pièce, et sa pastille bouge', async () => {

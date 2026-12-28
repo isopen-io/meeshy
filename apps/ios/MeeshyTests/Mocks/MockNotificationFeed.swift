@@ -22,6 +22,7 @@ final class MockNotificationFeed: NotificationFeedProviding {
     let typesReadSubject = PassthroughSubject<[String], Never>()
     let allReadSubject = PassthroughSubject<Void, Never>()
     let rolledBackSubject = PassthroughSubject<String, Never>()
+    let givenBackSubject = PassthroughSubject<[String], Never>()
     let deletedSubject = PassthroughSubject<String, Never>()
     let arrivedQuietlySubject = PassthroughSubject<APINotification, Never>()
     let readPurgedSubject = PassthroughSubject<Void, Never>()
@@ -42,6 +43,7 @@ final class MockNotificationFeed: NotificationFeedProviding {
     var typeNotificationsRead: AnyPublisher<[String], Never> { typesReadSubject.eraseToAnyPublisher() }
     var allNotificationsRead: AnyPublisher<Void, Never> { allReadSubject.eraseToAnyPublisher() }
     var notificationReadRolledBack: AnyPublisher<String, Never> { rolledBackSubject.eraseToAnyPublisher() }
+    var notificationReadsGivenBack: AnyPublisher<[String], Never> { givenBackSubject.eraseToAnyPublisher() }
     var notificationWasDeleted: AnyPublisher<String, Never> { deletedSubject.eraseToAnyPublisher() }
     var notificationArrivedQuietly: AnyPublisher<APINotification, Never> { arrivedQuietlySubject.eraseToAnyPublisher() }
     var readNotificationsPurged: AnyPublisher<Void, Never> { readPurgedSubject.eraseToAnyPublisher() }

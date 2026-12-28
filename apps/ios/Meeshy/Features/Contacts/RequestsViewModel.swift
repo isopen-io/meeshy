@@ -17,8 +17,11 @@ final class RequestsViewModel: ObservableObject {
     /// success/failure + terminal outcome) deterministically, mirroring the
     /// pattern used by FeedViewModel / StatusViewModel / EditProfileViewModel.
     private let offlineQueue: OfflineQueueing
+    private let viewerId: @MainActor () -> String?
     private var profileRepaintSubscription: AnyCancellable?
     private var receivedOffset = 0
+    /// Les demandes reçues sont arrivées TOUTES d'un coup : le bas de liste n'a rien à demander.
+    private var receivedIsWhole = false
     /// Rang SERVEUR de la page suivante des demandes envoyées : la route les
     /// rend tous statuts confondus et la liste ne garde que celles en attente,
     /// donc le nombre de lignes affichées n'est pas un rang (#8026).
@@ -45,10 +48,12 @@ final class RequestsViewModel: ObservableObject {
     init(
         friendService: FriendServiceProviding = FriendService.shared,
         offlineQueue: OfflineQueueing = OfflineQueue.shared,
-        profileUpdates: AnyPublisher<UserUpdatedEvent, Never> = MessageSocketManager.shared.userUpdated.eraseToAnyPublisher()
+        profileUpdates: AnyPublisher<UserUpdatedEvent, Never> = MessageSocketManager.shared.userUpdated.eraseToAnyPublisher(),
+        viewerId: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId }
     ) {
         self.friendService = friendService
         self.offlineQueue = offlineQueue
+        self.viewerId = viewerId
         profileRepaintSubscription = profileUpdates
             .receive(on: DispatchQueue.main)
             .sink { [weak self] event in self?.repaint(with: event) }
@@ -66,17 +71,40 @@ final class RequestsViewModel: ObservableObject {
         sentRevalidationTask?.cancel()
     }
 
+    // MARK: - Les deux sens à l'ouverture (#26653)
+
+    /// Remplit les deux listes. Chacune montre d'abord son cache ; ce qui doit être relu l'est en UNE lecture commune.
+    func load(forceNetwork: Bool = false) async {
+        let together = sharedRead()
+        async let received: Void = loadReceived(forceNetwork: forceNetwork, together: together)
+        async let sent: Void = loadSent(forceNetwork: forceNetwork, together: together)
+        _ = await (received, sent)
+    }
+
+    /// `nil` quand la lecture commune ne servirait à rien : lecteur inconnu, ou déjà plus de demandes en attente que sa page.
+    private func sharedRead() -> PendingRequestsOnce? {
+        guard let viewerId = viewerId(),
+              FriendshipCache.shared.pendingCount <= PendingRequestsOnce.pageSize else { return nil }
+        return PendingRequestsOnce(friends: friendService, viewerId: viewerId)
+    }
+
     // MARK: - Load Received
 
-    func loadReceived(forceNetwork: Bool = false) async {
+    func loadReceived(forceNetwork: Bool = false, together: PendingRequestsOnce? = nil) async {
         receivedOffset = 0
+        receivedIsWhole = false
         let friendService = self.friendService
         let pageSize = self.pageSize
         let store = await CacheCoordinator.shared.friendRequests
         let loader = CacheFirstLoader(store: store, key: receivedKey)
         receivedRevalidationTask?.cancel()
-        let fetch: @Sendable () async throws -> [FriendRequest] = {
+        let fetch: @Sendable () async throws -> [FriendRequest] = { [weak self] in
+            if let halves = try await together?.halves() {
+                await self?.noteReceived(isWhole: true)
+                return halves.received
+            }
             let response = try await friendService.receivedRequests(offset: 0, limit: pageSize)
+            await self?.noteReceived(isWhole: false)
             return response.data
         }
         let setLoadState: @MainActor @Sendable (LoadState) -> Void = { [weak self] state in
@@ -87,7 +115,7 @@ final class RequestsViewModel: ObservableObject {
             self.receivedRequests = requests
             self.receivedOffset = requests.count
             // hasMore: assume more if we filled the page; refined by network response
-            self.receivedHasMore = requests.count >= pageSize
+            self.receivedHasMore = !self.receivedIsWhole && requests.count >= pageSize
         }
         if forceNetwork {
             await loader.refresh(fetch: fetch, setLoadState: setLoadState, apply: apply)
@@ -154,6 +182,10 @@ final class RequestsViewModel: ObservableObject {
         return shown + page.filter { !known.contains($0.id) }
     }
 
+    private func noteReceived(isWhole: Bool) {
+        receivedIsWhole = isWhole
+    }
+
     private func noteSentFirstPage(servedCount: Int, hasMore: Bool) {
         sentOffset = servedCount
         sentHasMore = hasMore
@@ -161,13 +193,17 @@ final class RequestsViewModel: ObservableObject {
 
     // MARK: - Load Sent
 
-    func loadSent(forceNetwork: Bool = false) async {
+    func loadSent(forceNetwork: Bool = false, together: PendingRequestsOnce? = nil) async {
         let friendService = self.friendService
         let pageSize = self.pageSize
         let store = await CacheCoordinator.shared.friendRequests
         let loader = CacheFirstLoader(store: store, key: sentKey)
         sentRevalidationTask?.cancel()
         let fetch: @Sendable () async throws -> [FriendRequest] = { [weak self] in
+            if let halves = try await together?.halves() {
+                await self?.noteSentFirstPage(servedCount: halves.sent.count, hasMore: false)
+                return halves.sent
+            }
             let response = try await friendService.sentRequests(offset: 0, limit: pageSize)
             let servedCount = response.data.count
             let hasMore = response.pagination?.hasMore ?? (servedCount >= pageSize)
@@ -394,5 +430,50 @@ final class RequestsViewModel: ObservableObject {
     private static func confirmQuietly(_ sentence: String) {
         HapticFeedback.success()
         UIAccessibility.post(notification: .announcement, argument: sentence)
+    }
+}
+
+/// Les demandes en attente des DEUX sens en une lecture (#26653), pour une ouverture de l'écran : la première liste qui
+/// doit aller au serveur la lance, l'autre reçoit la même réponse. Deux caches frais n'en lancent aucune.
+actor PendingRequestsOnce {
+    static let pageSize = 100
+
+    private let friends: FriendServiceProviding
+    private let viewerId: String
+    private var reading: Task<FriendRequestsByDirection?, Error>?
+
+    init(friends: FriendServiceProviding, viewerId: String) {
+        self.friends = friends
+        self.viewerId = viewerId
+    }
+
+    /// `nil` : cette lecture ne suffit pas, chaque sens se lit chez lui. La lecture partagée ne s'arrête pas avec l'une
+    /// des listes ; celle qui n'attend plus (écran fermé, compte changé) n'en reçoit rien, ni à montrer ni à garder.
+    func halves() async throws -> FriendRequestsByDirection? {
+        let reading = reading ?? Task { [friends, viewerId] in try await Self.read(from: friends, viewerId: viewerId) }
+        self.reading = reading
+        let halves = try await reading.value
+        try Task.checkCancellation()
+        return halves
+    }
+
+    private static func read(from friends: FriendServiceProviding, viewerId: String) async throws -> FriendRequestsByDirection? {
+        do {
+            let page = try await friends.friendRequests(direction: .any, status: "pending", q: nil, cursor: nil, limit: pageSize)
+            let hasMore = page.pagination?.hasMore ?? (page.data.count >= pageSize)
+            return hasMore ? nil : FriendRequestsByDirection(page.data.filter { $0.status == "pending" }, viewerId: viewerId)
+        } catch where concernsThisReadOnly(error) {
+            return nil
+        }
+    }
+
+    /// Réseau coupé, session finie, serveur débordé : relire chaque sens échouerait pareil, l'erreur remonte. Un refus,
+    /// une panne ou une réponse illisible ne touchent que cette lecture.
+    private static func concernsThisReadOnly(_ error: Error) -> Bool {
+        switch MeeshyError.from(error) {
+        case .network, .auth: return false
+        case .server(let statusCode, _): return ![429, 502, 503, 504].contains(statusCode)
+        default: return true
+        }
     }
 }

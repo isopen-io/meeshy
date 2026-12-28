@@ -29,18 +29,21 @@ struct ConversationListDelta: Sendable {
     }
 
     /// Une page de la collection `conversations`, le `seq` ANNONCÉ : sans lui
-    /// la passerelle ne calcule jamais de trou (`routes/sync/index.ts`).
+    /// la passerelle ne calcule jamais de trou (`routes/sync/index.ts`). La
+    /// relecture complète le tait : elle EST la réponse au trou, et une
+    /// passerelle qui en voit un rend des collections vides.
     func page(
         since: String,
         cursor: String? = nil,
         row: SyncConversationRow? = nil,
         validator: String? = nil,
+        announcesSeq: Bool = true,
         credential: SyncDeltaCredential
     ) async -> SyncDeltaOutcome<APIConversation> {
         let demande = SyncDeltaRequest(
             since: since,
             collections: [Self.collection],
-            seq: await SyncSeqTracker.shared.lastSeq.flatMap { Int(exactly: $0) },
+            seq: announcesSeq ? await SyncSeqTracker.shared.lastSeq.flatMap { Int(exactly: $0) } : nil,
             conversationRow: row,
             validateur: validator,
             cursor: cursor
@@ -56,10 +59,17 @@ struct ConversationListDelta: Sendable {
     /// Le PLEIN (`page` depuis l'époque) garde les lignes maigres : juste après
     /// un delta il n'a presque rien à relire, et des lignes complètes y feraient
     /// recomposer l'aperçu de toute la liste.
-    func changes(since: String, validator: String?, credential: SyncDeltaCredential) async -> SyncDeltaOutcome<APIConversation> {
+    func changes(
+        since: String,
+        cursor: String? = nil,
+        validator: String?,
+        credential: SyncDeltaCredential
+    ) async -> SyncDeltaOutcome<APIConversation> {
         do {
             let (served, rows) = try await identities.hydrate(
-                fetching: { await page(since: since, row: .list, validator: validator, credential: credential) },
+                fetching: {
+                    await page(since: since, cursor: cursor, row: .list, validator: validator, credential: credential)
+                },
                 conversations: { $0.listRows }
             )
             return served.replacingListRows(with: rows)

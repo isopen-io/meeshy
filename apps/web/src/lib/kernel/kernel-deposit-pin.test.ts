@@ -4,7 +4,7 @@ import { purgeAccountLocalData } from '../api/accounts';
 
 import { randomKey } from './kernel-crypto';
 import { sealDepositSetting } from './kernel-deposit-crypto';
-import { createKernelDepositPins, EMPTY_PIN, entering, forgettingFolder, kernelDepositPinKey, nextSettingVersion, pinning, reading, settingAtOpening, type KernelDepositMemory, type KernelDepositPin } from './kernel-deposit-pin';
+import { createKernelDepositPins, EMPTY_PIN, entering, forgettingFolder, forgettingKeys, hardening, kernelDepositPinKey, nextSettingVersion, owingWithdrawal, pinning, reading, settingAtOpening, withdrew, type KernelDepositMemory, type KernelDepositPin } from './kernel-deposit-pin';
 import { decodeStatus } from './kernel-wire';
 
 const VAULT = { vaultId: 'a'.repeat(24), epoch: 1 };
@@ -19,12 +19,12 @@ describe('l’épingle', () => {
   test('le même coffre relu la garde ; détruit, recréé ou inconnu, ses clés s’effacent et le réglage reste', () => {
     expect(reading(PINNED, status('ACTIVE'))).toEqual(PINNED);
     for (const gone of [status('DESTROYED'), status('ACTIVE', LATER), status('ACTIVE', {}), status('NONE', {})]) {
-      expect(reading(PINNED, gone)).toEqual({ vault: null, keys: {}, setting: MEMORY });
+      expect(reading(PINNED, gone)).toEqual({ vault: null, keys: {}, setting: MEMORY, withdrawals: [] });
     }
   });
 
   test('une clé d’un autre coffre remplace toutes les anciennes, et une ouverture d’un autre coffre les efface', () => {
-    expect(pinning(PINNED, { vault: LATER, folder: 'VIDEO', publicKey: 'neuve' })).toEqual({ vault: LATER, keys: { VIDEO: 'neuve' }, setting: MEMORY });
+    expect(pinning(PINNED, { vault: LATER, folder: 'VIDEO', publicKey: 'neuve' })).toEqual({ vault: LATER, keys: { VIDEO: 'neuve' }, setting: MEMORY, withdrawals: [] });
     expect(entering(PINNED, LATER).keys).toEqual({});
     expect(entering(PINNED, { ...VAULT })).toBe(PINNED);
     expect(forgettingFolder(PINNED, 'IMAGE').keys).toEqual({});
@@ -77,6 +77,19 @@ describe('la règle du réglage à une ouverture', () => {
   test('une mémoire d’un autre coffre, dont le sceau ne s’ouvre plus, est oubliée', async () => {
     const old = { seal: await seal(9, 'CODE_REQUIRED', VAULT, randomKey()), requiresCode: true, version: 9 };
     expect(await outcome(served(null), old)).toEqual({ requiresCode: false, version: 0, trustsTheVault: true });
+  });
+
+  test('un retrait dû se retient une fois, sans les clés, jusqu’à ce qu’il soit fait (#26565)', () => {
+    const owing = ['a', 'a', 'b'].reduce(owingWithdrawal, PINNED);
+    expect(owing.withdrawals).toEqual(['a', 'b']);
+    const other = { vaultId: 'z'.repeat(24), epoch: 1 };
+    expect([forgettingKeys(owing), forgettingFolder(owing, 'IMAGE'), hardening(owing), pinning(owing, { vault: other, folder: 'IMAGE', publicKey: 'x' })].map(({ withdrawals }) => withdrawals)).toEqual([['a', 'b'], ['a', 'b'], ['a', 'b'], ['a', 'b']]);
+    expect(withdrew(owing, ['a']).withdrawals).toEqual(['b']);
+    const values = new Map([[kernelDepositPinKey('u:lea'), '{"keys":{}}']]);
+    const pins = createKernelDepositPins(() => ({ getItem: (key) => values.get(key) ?? null, setItem: (key, value) => void values.set(key, value), removeItem: (key) => void values.delete(key) }));
+    expect(pins.pin('u:lea')?.withdrawals).toEqual([]);
+    pins.edit('u:lea', () => owing);
+    expect(pins.pin('u:lea')?.withdrawals).toEqual(['a', 'b']);
   });
 
   test('la version d’un nouveau réglage dépasse tout ce qu’on connaît, sans sortir de 32 bits', () => {

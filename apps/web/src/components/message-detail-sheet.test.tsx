@@ -206,7 +206,7 @@ describe('« Plus… » déplie Composer ET Imager (#8693)', () => {
     });
     const entries = [...host.querySelectorAll<HTMLElement>('[data-message-create]')];
     expect(entries.map((el) => el.getAttribute('data-message-create'))).toEqual(['compose', 'image']);
-    expect(entries.map((el) => el.textContent)).toEqual(['Composer', 'Imager']);
+    expect(entries.map((el) => el.textContent)).toEqual(['Post it', 'Imager']);
     await mounter.click(entries[1] ?? null);
     expect(journal).toEqual(['image', 'close']);
   });

@@ -25,17 +25,15 @@ extension StoryViewerView {
             storyCommentLoadingReplies: thread.loadingReplies,
             storyCommentRepliesHasMore: thread.repliesHasMore,
             isLoadingComments: commentSession.isLoadingRoots,
+            nextPage: thread.nextRootsPage,
+            loadNextPage: { await commentSession.loadMoreRoots() },
             isStoryExpired: currentStory?.isExpired() ?? false,
             storyId: currentStory?.id,
             targetCommentId: targetCommentId,
             targetParentCommentId: targetParentCommentId,
-            huntTargetComment: {
-                await commentSession.huntTarget(Set([targetCommentId, targetParentCommentId].compactMap { $0 }))
-            },
+            huntTargetComment: { await commentSession.huntTarget([targetCommentId, targetParentCommentId]) },
             loadMoreStoryCommentReplies: { await commentSession.loadMoreReplies(commentId: $0) },
-            revealTargetReply: { parentId, replyId in
-                await commentSession.revealReply(parentId: parentId, replyId: replyId)
-            },
+            revealTargetReply: { await commentSession.revealReply(parentId: $0, replyId: $1) },
             showCommentsOverlay: $showCommentsOverlay,
             replyingToStoryComment: $commentSession.replyTarget,
             zone: zone,

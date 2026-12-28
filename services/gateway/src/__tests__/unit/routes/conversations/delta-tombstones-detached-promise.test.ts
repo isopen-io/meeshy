@@ -64,6 +64,7 @@ const makePrisma = (): any => ({
   participant: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },
   message: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },
   user: { findMany: jest.fn<any>().mockResolvedValue([]) },
+  userConversationPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
 });
 
 const captureListHandler = (prisma: unknown): Function => {

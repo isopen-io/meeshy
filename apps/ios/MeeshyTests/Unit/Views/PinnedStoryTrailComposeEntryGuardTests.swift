@@ -19,8 +19,8 @@ final class PinnedStoryTrailComposeEntryGuardTests: XCTestCase {
     /// strip, la garde échouerait sur sa propre documentation.
     private func source(_ relativePath: String) throws -> String {
         let projectRoot = #filePath.components(separatedBy: "/MeeshyTests/").first ?? ""
-        let raw = try String(
-            contentsOfFile: "\(projectRoot)/Meeshy/\(relativePath)", encoding: .utf8)
+        let raw = try AppSourceGuard.slimmedText(
+            at: URL(fileURLWithPath: "\(projectRoot)/Meeshy/\(relativePath)"))
         return raw
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map { line -> Substring in

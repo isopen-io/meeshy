@@ -61,7 +61,7 @@ function Hote({
   readonly ready: boolean;
   readonly unreadBoundary: UnreadBoundarySnapshot;
   readonly jumps: Jump[];
-  readonly anchor?: { readonly messageId: string; readonly anchored: string[] };
+  readonly anchor?: { readonly messageId: string | null; readonly anchored: string[] };
   readonly placed?: readonly PlacedLike[];
   readonly followTail?: boolean;
   readonly pins?: { count: number };
@@ -143,6 +143,19 @@ describe('useThreadOpenScroll — une ouverture ancrée remet le message au saut
 
     expect(anchored).toEqual(['m-1']);
     expect(jumps).toEqual([]);
+  });
+
+  test('le fil déjà ouvert, l’adresse nomme un autre message : on y va aussi, une fois (#26055)', async () => {
+    const anchored: string[] = [];
+    const at = (messageId: string | null) => <Hote ready unreadBoundary={null} jumps={[]} anchor={{ messageId, anchored }} />;
+    const host = await mounter.mount(at(null));
+    expect(anchored).toEqual([]);
+    await mounter.rerender(host, at('m-1'));
+    await mounter.rerender(host, at('m-1'));
+    expect(anchored).toEqual(['m-1']);
+    await mounter.rerender(host, at(null));
+    await mounter.rerender(host, at('m-1'));
+    expect(anchored).toEqual(['m-1', 'm-1']);
   });
 });
 

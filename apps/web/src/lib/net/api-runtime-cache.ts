@@ -160,8 +160,15 @@
  * disque offrirait à qui vole l'appareil de quoi essayer des codes sans la
  * passerelle, et survivrait à la destruction du coffre.
  */
+/**
+ * ## TOUTES LES TRADUCTIONS D'UN MESSAGE EN SORTENT (#26651)
+ *
+ * La feuille de traduction les lit à son ouverture, en ligne seulement
+ * (`api/message-languages.ts`) : la copie ne servirait jamais, et un message
+ * éphémère laisserait son texte et toutes ses versions sept jours sur le poste.
+ */
 export const API_RESPONSE_CACHE_PATTERN =
-  /^https?:\/\/[^/]+\/api\/(?!v1\/admin(?:[/?#]|$))(?!(?:v1\/)?attachments\/)(?!(?:v1\/)?static\/)(?!v1\/auth\/sessions(?:[/?#]|$))(?!v1\/world\/participants(?:[/?#]|$))(?!v1\/relations\/locations(?:[/?#]|$))(?!v1\/e2ee(?:[/?#]|$))(?!v1\/me\/kernel(?:[/?#]|$))/;
+  /^https?:\/\/[^/]+\/api\/(?!v1\/admin(?:[/?#]|$))(?!(?:v1\/)?attachments\/)(?!(?:v1\/)?static\/)(?!v1\/auth\/sessions(?:[/?#]|$))(?!v1\/world\/participants(?:[/?#]|$))(?!v1\/relations\/locations(?:[/?#]|$))(?!v1\/e2ee(?:[/?#]|$))(?!v1\/me\/kernel(?:[/?#]|$))(?!v1\/messages\/[^/?#]+\/translations(?:[/?#]|$))/;
 
 /**
  * LA ROUTE DE FLUX DES MÉDIAS — le COMPLÉMENT du motif ci-dessus sur `/api/`.

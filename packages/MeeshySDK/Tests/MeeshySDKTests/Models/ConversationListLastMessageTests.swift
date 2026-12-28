@@ -9,8 +9,8 @@ import XCTest
 /// 2. le ViewModel gravait un groupe dépouillé par-dessus l'état complet du
 ///    moteur — deux écrivains du même groupe ;
 /// 3. « Vous » ne valait pas sur tous les chemins ;
-/// 4. supprimer le dernier message d'une conversation jamais ouverte VIDAIT
-///    la ligne au lieu de revenir au message précédent.
+/// 4. supprimer le dernier message laissait la ligne le décrire au lieu de
+///    revenir au message précédent.
 final class ConversationListLastMessageTests: XCTestCase {
 
     private static let t0 = Date(timeIntervalSince1970: 1_700_000_000)
@@ -226,15 +226,15 @@ final class ConversationListLastMessageTests: XCTestCase {
 
     // MARK: - 4. Supprimer le dernier message revient au précédent
 
-    func test_deletingTheLastMessage_ofANeverOpenedConversation_revertsToThePreviousOne() throws {
+    func test_deletingTheLastMessage_withAKnownPreviousOne_revertsToIt() throws {
         let row = makeRow(lastMessageId: "m-deleted", at: Self.t0.addingTimeInterval(60))
-        var server = makeRow(lastMessageId: "m-previous", at: Self.t0, preview: "le précédent")
-        server.lastMessageSenderName = "Bob"
-        server.lastMessageAttachments = [MeeshyMessageAttachment(id: "att-prev")]
-        server.lastMessageAttachmentCount = 1
+        let previous = LastMessageFacet(
+            id: "m-previous", preview: "le précédent", senderName: "Bob", at: Self.t0,
+            attachments: [MeeshyMessageAttachment(id: "att-prev")], attachmentCount: 1
+        )
 
         let list = try XCTUnwrap(ConversationListLastMessage.revertingDeletion(
-            of: "m-deleted", conversationId: "conv-1", server: server, in: [row]
+            of: "m-deleted", conversationId: "conv-1", previous: previous, in: [row]
         ))
 
         XCTAssertEqual(list[0].lastMessageId, "m-previous")
@@ -244,11 +244,11 @@ final class ConversationListLastMessageTests: XCTestCase {
         XCTAssertEqual(list[0].lastMessageAt, Self.t0, "le rang suit le message qu'elle décrit désormais")
     }
 
-    func test_deletingTheLastMessage_whenTheServerCannotBeRead_clearsRatherThanShowingIt() throws {
+    func test_deletingTheLastMessage_withoutAKnownPreviousOne_clearsRatherThanShowingIt() throws {
         let row = makeRow(lastMessageId: "m-deleted")
 
         let list = try XCTUnwrap(ConversationListLastMessage.revertingDeletion(
-            of: "m-deleted", conversationId: "conv-1", server: nil, in: [row]
+            of: "m-deleted", conversationId: "conv-1", previous: nil, in: [row]
         ))
 
         XCTAssertNil(list[0].lastMessageId)
@@ -259,7 +259,8 @@ final class ConversationListLastMessageTests: XCTestCase {
         let row = makeRow(lastMessageId: "m-newer")
 
         XCTAssertNil(ConversationListLastMessage.revertingDeletion(
-            of: "m-deleted", conversationId: "conv-1", server: makeRow(lastMessageId: "m-x"), in: [row]
+            of: "m-deleted", conversationId: "conv-1",
+            previous: LastMessageFacet(id: "m-x", preview: "x", senderName: nil, at: Self.t0), in: [row]
         ))
     }
 }

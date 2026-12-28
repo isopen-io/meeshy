@@ -279,10 +279,7 @@ final class WorldGuestEntryViewModelTests: XCTestCase {
             .deletingLastPathComponent()   // Unit
             .deletingLastPathComponent()   // MeeshyTests
             .deletingLastPathComponent()   // apps/ios
-        let source = try String(
-            contentsOf: appRoot.appendingPathComponent("Meeshy/Features/Auth/Views/LoginView.swift"),
-            encoding: .utf8
-        )
+        let source = try AppSourceGuard.slimmedText(at: appRoot.appendingPathComponent("Meeshy/Features/Auth/Views/LoginView.swift"))
         XCTAssertFalse(source.contains("WorldEntryLoginCard"))
         XCTAssertFalse(source.contains("WorldEntryCardModel"))
         XCTAssertFalse(source.contains("requestedWorldEntry"))

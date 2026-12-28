@@ -66,7 +66,10 @@ export type AppOptions = {
   readonly reglages?: ReadonlyArray<Record<string, unknown>>;
   /** Le document `UserPreferences.privacy` de chaque compte (#19362). */
   readonly privacy?: Readonly<Record<string, Record<string, boolean>>>;
-  /** L'état de compte de chacun (#19571) : `isActive`, `deactivatedAt`, `deletedAt` posés sur sa ligne `User`. */
+  /**
+   * L'état de compte de chacun (#19571) : `isActive`, `deactivatedAt`, `deletedAt` posés sur sa ligne `User`.
+   * Un identifiant hors de MOI, AUTRE et TIERS y ajoute un compte (#26659 : une liste de cinq cents liens).
+   */
   readonly comptes?: Readonly<Record<string, Record<string, unknown>>>;
   /** La présence en base de chaque compte (#19539) : `isOnline` et `lastActiveAt`. */
   readonly presences?: Readonly<Record<string, { readonly isOnline: boolean; readonly lastActiveAt: Date | null }>>;
@@ -115,7 +118,7 @@ export async function buildRelationApp(
     createSystemNotification: jest.fn(async () => undefined),
   };
   const users = new Map<string, Record<string, unknown>>(
-    [MOI, AUTRE, TIERS].map((id) => [id, {
+    [...new Set([MOI, AUTRE, TIERS, ...Object.keys(options.comptes ?? {})])].map((id) => [id, {
       id, role: 'USER', isActive: true, deletedAt: null, deactivatedAt: null,
       blockedUserIds: options.bloques && id === AUTRE ? [...options.bloques] : [],
       birthDate: options.naissances?.[id] ?? null, username: `u${id.slice(-2)}`, displayName: `U${id.slice(-2)}`,

@@ -1,17 +1,21 @@
 import { createContext, useCallback } from 'react';
 import { useStore } from 'zustand/react';
 
-import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
+import { isSameLanguage, normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
+import { isServerTranslatableLanguage } from '@meeshy/shared/utils/server-translatable-language';
 import type { TranslatableContentKind, TranslationAction } from '@meeshy/shared/utils/translation-display';
 import { contentTranslationAction, type TranslationOfferInput, type TranslationOfferSettings } from '@meeshy/shared/utils/translation-offer';
 import { translationEntriesForContent, type TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
+import { apiDeps } from '@/lib/api/deps';
+import { currentThreadLanguages } from '@/lib/api/thread-languages';
 import type { Message } from '@/lib/api/types';
 import { sameItems } from '@/lib/grouping';
 import { translationChoiceStore, type ReadContent } from '@/lib/translation/choices';
 import { useStandingLanguageOf } from '@/lib/translation/standing-language';
 import { translationRequestStore, type TranslationRequests } from '@/lib/translation/request-store';
 
+import { endToEndSealed } from './end-to-end-sealed';
 import { kindOf, translatedLanguagesOf } from './message';
 
 /**
@@ -38,6 +42,23 @@ export const messageCarriesVoice = (message: Message): boolean => (message.attac
 
 /** Un vocal sans texte se lit par sa transcription ; tout autre message par son texte. */
 export const translatedKindOf = (message: Message): TranslatableContentKind => (message.content.trim() === '' && messageCarriesVoice(message) ? 'voice' : 'message');
+
+/** La règle d'envoi au traducteur (`ZmqRequestSender`, `translatableSource`) : une langue tue se devine ; une langue qu'il ne sert pas n'a jamais donné aucune version. */
+const mayHaveBeenTranslated = ({ originalLanguage }: Message): boolean =>
+  !originalLanguage || originalLanguage === 'auto' || isServerTranslatableLanguage(normalizeLanguageForDedup(originalLanguage));
+
+/**
+ * LA PASSERELLE PEUT TENIR DE CE MESSAGE DES LANGUES QUE LE FIL N'A PAS (#26651) — la page part avec les langues du lecteur
+ * et elles seules. « Traduire » s'offre donc sans compter ce que le fil tient, et la feuille lit le reste à son ouverture.
+ * Sans compte, la page est arrivée entière ; un message sans texte, scellé ou d'une langue que Meeshy ne traduit pas n'a
+ * rien de plus à donner.
+ */
+export const mayHaveOtherLanguages = (conversationId: string, message: Message): boolean =>
+  apiDeps.source === 'gateway' &&
+  message.content.trim() !== '' &&
+  !endToEndSealed(message) &&
+  mayHaveBeenTranslated(message) &&
+  currentThreadLanguages(conversationId) !== null;
 
 export const messageTranslationAction = ({
   message,

@@ -54,7 +54,7 @@ const surfaces = (message: (typeof NATURES)[keyof typeof NATURES]) => {
 describe('menu du message, sous-menu de Transférer et « Plus… » — nature × action', () => {
   test('ORDINAIRE : tout est offert', () => {
     expect(surfaces(NATURES.ordinary)).toEqual({
-      menu: ['reply', 'select', 'copy', 'export', 'forward', 'translate', 'more'],
+      menu: ['reply', 'select', 'copy', 'forward', 'export', 'translate', 'more'],
       forwardSubmenu: ['forward', 'exportDiscussion'],
       plusImager: true,
       plusComposer: 0,
@@ -123,7 +123,7 @@ describe('une réponse qui cite un contenu protégé ne s’image pas', () => {
 
   test('témoin : une citation ordinaire laisse tout offert', () => {
     expect(surfaces(replying(quoted))).toEqual({
-      menu: ['reply', 'select', 'copy', 'export', 'forward', 'translate', 'more'],
+      menu: ['reply', 'select', 'copy', 'forward', 'export', 'translate', 'more'],
       forwardSubmenu: ['forward', 'exportDiscussion'],
       plusImager: true,
       plusComposer: 0,

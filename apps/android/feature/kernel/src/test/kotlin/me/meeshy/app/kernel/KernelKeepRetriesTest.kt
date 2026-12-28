@@ -85,7 +85,7 @@ class KernelKeepRetriesTest {
 
         override fun adding() = Unit
 
-        override fun kept(items: List<KernelIncoming>) = Unit
+        override fun kept(items: List<KernelIncoming>, withoutCode: Boolean) = Unit
 
         override fun stopped(problem: KernelProblem?, kept: Int, total: Int, failed: List<String>, forget: () -> Unit, retry: () -> Unit) {
             center.show(failed.joinToString(), FeedbackToastKind.ERROR, onTap = retry, onEnd = { if (it == FeedbackToastEnd.DISMISSED) forget() })

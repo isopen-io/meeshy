@@ -36,7 +36,9 @@ import coil.memory.MemoryCache
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import me.meeshy.sdk.model.fullscreen.FullscreenVideoGestures
@@ -45,6 +47,7 @@ import me.meeshy.sdk.model.fullscreen.ImageViewerDismissOutcome
 import me.meeshy.sdk.model.fullscreen.GalleryImageLoadPhase
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.media.holdsOnDisk
 import me.meeshy.ui.theme.MeeshyMotion
 
 /** Radius of the blurred backdrop shown behind an image that has not resolved to a sharp frame yet (#3878). */
@@ -64,6 +67,9 @@ private enum class PageGesture { Undecided, Transform, DismissDrag, Released }
  * - Une page qui n'est plus [isActive] revient au repos.
  * - Un échec de chargement est un état DESSINÉ ([GalleryImageLoadPhase]) : « Réessayer » rejoue
  *   la requête.
+ * - Une image qui n'est pas encore là part de la plus nette de ses [previews] déjà en mémoire (#26656) : celle que la
+ *   bulle montrait. Quand l'original n'arrive pas, elle reste, ou celle que le disque tient d'une session passée
+ *   (miroir de `sharpestOnDevice`, iOS) : hors ligne, une photo déjà vue se revoit. Rien de tenu : « Réessayer ».
  */
 @Composable
 internal fun ZoomableImagePage(
@@ -77,6 +83,8 @@ internal fun ZoomableImagePage(
     onDismiss: () -> Unit,
     secure: Boolean = false,
     onLongPress: (() -> Unit)? = null,
+    /** Les variantes de l'image, de la plus nette à la plus étroite ; jamais sa vignette (#3878). */
+    previews: List<String> = emptyList(),
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -85,6 +93,17 @@ internal fun ZoomableImagePage(
         mutableStateOf(context.imageLoader.memoryCache?.get(MemoryCache.Key(url)) != null)
     }
     var phase by remember(url) { mutableStateOf(GalleryImageLoadPhase()) }
+    val cover = remember(url, previews) {
+        ImageViewerSource.cover(previews) { context.imageLoader.memoryCache?.get(MemoryCache.Key(it)) != null }
+    }
+    val skipsDisk = secure || previews.isEmpty()
+    var fallback by remember(url, previews, secure) { mutableStateOf(OriginalFallback(cover, diskRead = skipsDisk)) }
+    LaunchedEffect(phase.isFailed, fallback) {
+        if (!phase.isFailed || !fallback.wantsDisk) return@LaunchedEffect
+        val untried = previews.filter { it != fallback.url }
+        val held = withContext(Dispatchers.IO) { ImageViewerSource.cover(untried, context.imageLoader::holdsOnDisk) }
+        fallback = OriginalFallback(held, diskRead = true)
+    }
     val canRenderBlurredBackdrop = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val mount = remember(url, thumbnailUrl, isFullDisplayed, canRenderBlurredBackdrop) {
         ImageViewerSource.resolve(
@@ -193,7 +212,12 @@ internal fun ZoomableImagePage(
     ) {
         when {
             mount == null -> MediaUnavailableState(onRetry = null)
-            phase.isFailed -> MediaUnavailableState(onRetry = { phase = phase.retried() })
+            phase.isFailed && fallback.isMissing -> MediaUnavailableState(
+                onRetry = {
+                    fallback = OriginalFallback(url = null, diskRead = skipsDisk)
+                    phase = phase.retried()
+                },
+            )
             else -> {
                 mount.backdropUrl?.let { backdropUrl ->
                     AsyncImage(
@@ -206,10 +230,15 @@ internal fun ZoomableImagePage(
                     )
                 }
                 val attempt = phase.attempt
-                val request = remember(mount.fullUrl, attempt) {
+                val shown = fallback.url?.takeIf { phase.isFailed } ?: mount.fullUrl
+                val request = remember(shown, attempt) {
                     ImageRequest.Builder(context)
-                        .data(mount.fullUrl)
-                        .apply { if (secure) diskCachePolicy(CachePolicy.DISABLED) }
+                        .data(shown)
+                        .placeholderMemoryCacheKey(cover)
+                        .apply {
+                            if (secure) diskCachePolicy(CachePolicy.DISABLED)
+                            if (shown != mount.fullUrl) networkCachePolicy(CachePolicy.DISABLED)
+                        }
                         .setParameter(RETRY_PARAMETER, attempt, memoryCacheKey = null)
                         .build()
                 }
@@ -219,9 +248,15 @@ internal fun ZoomableImagePage(
                     contentScale = ContentScale.Fit,
                     onState = { state ->
                         when (state) {
-                            is AsyncImagePainter.State.Success -> isFullDisplayed = true
+                            is AsyncImagePainter.State.Success -> isFullDisplayed = shown == mount.fullUrl
                             is AsyncImagePainter.State.Loading -> isFullDisplayed = false
-                            is AsyncImagePainter.State.Error -> phase = phase.failed(attempt)
+                            is AsyncImagePainter.State.Error -> {
+                                if (shown == mount.fullUrl) {
+                                    phase = phase.failed(attempt)
+                                } else {
+                                    fallback = fallback.copy(isUnreadable = true)
+                                }
+                            }
                             else -> Unit
                         }
                     },
@@ -237,6 +272,13 @@ internal fun ZoomableImagePage(
             }
         }
     }
+}
+
+/** Ce que l'appareil tient à la place d'un original qui n'arrive pas : la mémoire d'abord, puis le disque, lu une seule fois. */
+private data class OriginalFallback(val url: String?, val diskRead: Boolean, val isUnreadable: Boolean = false) {
+    private val hasNothing: Boolean get() = url == null || isUnreadable
+    val wantsDisk: Boolean get() = hasNothing && !diskRead
+    val isMissing: Boolean get() = hasNothing && diskRead
 }
 
 private const val RETRY_PARAMETER = "meeshy.viewer.attempt"

@@ -4,13 +4,16 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
+import me.meeshy.sdk.model.ApiResponse
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -106,10 +109,55 @@ class ReplayingCallFactoryTest {
 
     @Test
     fun `Retry-After superieur a 30 s est plafonne`() =
-        harness(status(429, retryAfter = "600"), status(200)) {
+        harness(status(429, retryAfter = "45"), status(200)) {
             get("/api/v1/conversations")
             assertThat(pause.armed).containsExactly(30_000L)
         }
+
+    @Test
+    fun `un Retry-After de plus d'une minute n'est pas rejoue, le refus se dit tout de suite`() =
+        harness(status(429, retryAfter = "600"), status(200)) {
+            assertThat(get("/api/v1/conversations")).isEqualTo(429)
+            assertThat(server.requestCount).isEqualTo(1)
+            assertThat(pause.armed).isEmpty()
+        }
+
+    @Test
+    fun `un 503 signe sans Retry-After se rejoue a 2 puis 4 secondes et se dit`() =
+        harness(*Array(4) { status(503, SOS_BUSY) }) {
+            assertThat(get("/api/v1/me/sos")).isEqualTo(503)
+            assertThat(server.requestCount).isEqualTo(3)
+            assertThat(pause.armed).containsExactly(2_000L, 4_000L).inOrder()
+        }
+
+    @Test
+    fun `une passerelle qui se vide garde l'echelle d'un redeploiement, son code ne la raccourcit pas`() =
+        harness(status(503, DRAINING, retryAfter = "5"), status(503, DRAINING), status(503, "no available server"), status(200)) {
+            assertThat(get("/api/v1/conversations")).isEqualTo(200)
+            assertThat(pause.armed).containsExactly(5_000L, 10_000L, 20_000L).inOrder()
+        }
+
+    @Test
+    fun `une lecture que le routeur ne peut remettre attend le retour de la passerelle`() {
+        listOf(502, 504).forEach { code ->
+            harness(status(code, "<html>Bad Gateway</html>"), status(200)) {
+                assertThat(get("/api/v1/conversations")).isEqualTo(200)
+                assertThat(pause.armed).containsExactly(5_000L)
+            }
+        }
+    }
+
+    @Test
+    fun `une ecriture que le routeur a peut-etre remise ne repart pas toute seule`() {
+        listOf(502, 504).forEach { code ->
+            harness(status(code, "<html>Bad Gateway</html>"), status(200)) {
+                val sent = request("/api/v1/conversations/c/messages").newBuilder().post("{}".toRequestBody()).build()
+
+                assertThat(send(factory.newCall(sent)).get(10, TimeUnit.SECONDS)).isEqualTo(code)
+                assertThat(server.requestCount).isEqualTo(1)
+            }
+        }
+    }
 
     @Test
     fun `un 429 DAILY_COMMENT_LIMIT n'est jamais rejoue`() =
@@ -226,6 +274,27 @@ class ReplayingCallFactoryTest {
     interface Probe {
         @GET("probe")
         suspend fun probe(): okhttp3.ResponseBody
+
+        @GET("probe")
+        suspend fun read(): ApiResponse<List<String>>
+    }
+
+    @Test
+    fun `l'ecran recoit un refus long tout de suite, avec sa phrase`() = runBlocking {
+        val server = MockWebServer().apply { enqueue(status(429, RATE_LIMITED, retryAfter = "900")); enqueue(status(200)); start() }
+        try {
+            val config = MeeshyConfig(apiBaseUrl = server.url("/api/v1/").toString(), socketUrl = "x")
+            val api = MeeshyApi.from(MeeshyApi.buildRetrofit(config, OkHttpClient()))
+
+            val answer = withTimeoutOrNull(10_000L) { apiCall { api.service(Probe::class.java).read() } }
+
+            val refusal = (answer as? NetworkResult.Failure)?.error
+            assertThat(refusal?.httpStatus).isEqualTo(429)
+            assertThat(refusal?.servedMessage).isEqualTo(TOO_MANY_LOGINS)
+            assertThat(server.requestCount).isEqualTo(1)
+        } finally {
+            server.shutdown()
+        }
     }
 
     @Test
@@ -246,5 +315,18 @@ class ReplayingCallFactoryTest {
         } finally {
             server.shutdown()
         }
+    }
+
+    private companion object {
+        const val TOO_MANY_LOGINS = "Trop de tentatives de connexion. Veuillez réessayer dans 15 minutes."
+
+        /** `utils/rate-limiter.ts` : le corps d'un 429 de limite de débit. */
+        const val RATE_LIMITED = """{"success":false,"message":"$TOO_MANY_LOGINS","error":"RATE_LIMIT_EXCEEDED","retryAfter":900,"limit":5}"""
+
+        /** `routes/me/sos.ts` : la passerelle est debout, un verrou est pris. */
+        const val SOS_BUSY = """{"success":false,"error":"Réessayez dans un instant","code":"SOS_BUSY"}"""
+
+        /** `utils/shutdown-drain.ts` : elle se vide avant un redéploiement. */
+        const val DRAINING = """{"success":false,"error":"Service momentanément indisponible","code":"SERVICE_SHUTTING_DOWN"}"""
     }
 }

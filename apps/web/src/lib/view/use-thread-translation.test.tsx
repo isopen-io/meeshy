@@ -9,6 +9,7 @@ import { message, minutesAgo, translation } from '@/lib/api/fixtures-base';
 import { apiDeps } from '@/lib/api/deps';
 import type { HttpRequest } from '@/lib/api/http';
 import { sessionStore } from '@/lib/api/session';
+import { askedThreadLanguageStore, currentThreadLanguages } from '@/lib/api/thread-languages';
 import type { Conversation, Message } from '@/lib/api/types';
 import { clearTranslationChoices, translationChoiceStore } from '@/lib/translation/choices';
 import { REQUEST_STORAGE_PREFIX, translationRequestStore } from '@/lib/translation/request-store';
@@ -246,5 +247,37 @@ describe('demander ce qui manque', () => {
     });
     expect(standingLanguageOf(readMessage(voice))).toBe('en');
     expect(sent.filter(({ method }) => method === 'POST')).toEqual([]);
+  });
+});
+
+describe('ce qu’on choisit de lire reste demandé au fil (#26651)', () => {
+  const real = sessionStore.getState().session;
+  const signIn = (): void => sessionStore.setState({ session: { status: 'authenticated', user: { id: 'u-me', username: 'moi', systemLanguage: 'fr' }, token: 't' } as never });
+  /* Une langue que ni ce compte ni ce poste ne lisent. */
+  const swedish = row('m-1', { translations: [translation('m-1', 'fr', 'Bonjour m-1'), translation('m-1', 'sv', 'Hej m-1')] });
+  afterEach(() => {
+    askedThreadLanguageStore.setState(askedThreadLanguageStore.getInitialState());
+    sessionStore.setState({ session: real });
+  });
+
+  test('une langue hors des siennes, choisie dans la feuille : les fenêtres du fil la demandent, après les siennes', async () => {
+    signIn();
+    const mine = currentThreadLanguages('c-a') ?? [];
+    expect(mine[0]).toBe('fr');
+    expect(mine).not.toContain('sv');
+    const api = await mount({ messages: [swedish] });
+    act(() => api().host.show(swedish, 'sv'));
+    expect(translationChoiceStore.getState().byContent.get('m-1')).toBe('sv');
+    expect(currentThreadLanguages('c-a')).toEqual([...mine, 'sv']);
+  });
+
+  test('« Voir l’original » et une conversation chiffrée de bout en bout ne demandent rien de plus', async () => {
+    signIn();
+    const mine = currentThreadLanguages('c-a');
+    const open = await mount({ messages: [swedish] });
+    act(() => open().host.show(swedish, 'en'));
+    const sealed = await mount({ messages: [swedish], conversation: conversationOf('e2ee') });
+    act(() => sealed().host.show(swedish, 'sv'));
+    expect(currentThreadLanguages('c-a')).toEqual(mine);
   });
 });

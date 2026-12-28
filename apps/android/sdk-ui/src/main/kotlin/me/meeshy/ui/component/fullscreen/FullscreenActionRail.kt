@@ -54,8 +54,8 @@ public sealed interface FullscreenActionStyle {
     public val tone: FullscreenChromeTone
 
     /**
-     * Le disque de verre du chrome : colonne COURTE (3 actions au plus, sans compteur) posée à côté
-     * d'un média cadré — la galerie de pièces jointes.
+     * Le disque de verre du chrome : colonne sans compteur posée à côté d'un média cadré — la galerie de pièces
+     * jointes et celle d'un post. Ses actions viennent de la table des médias ([MediaPieceRail], #25206).
      */
     public data class Disc(override val tone: FullscreenChromeTone = FullscreenChromeTone.OnMedia) :
         FullscreenActionStyle

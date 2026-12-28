@@ -83,10 +83,12 @@ function useEmitterSettings(deps: LocalTimeDeps, client: QueryClient) {
     const before = client.getQueryData<LocalTimeEmitterSettings>(queryKey);
     if (before === undefined) return;
     setProblem(null);
+    void client.cancelQueries({ queryKey });
     client.setQueryData<LocalTimeEmitterSettings>(queryKey, { sharingEnabled });
     const result = await saveLocalTimeEmitterSettings(deps, sharingEnabled);
     if (result.ok) return void client.setQueryData<LocalTimeEmitterSettings>(queryKey, result.data);
     client.setQueryData<LocalTimeEmitterSettings>(queryKey, before);
+    void client.invalidateQueries({ queryKey, exact: true });
     setProblem(settingsFailure(result));
   };
   return { settings: query.data ?? null, problem, save };

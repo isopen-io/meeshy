@@ -107,6 +107,23 @@ class RetrofitKernelTransportTest {
         assertThat(error.failures).isEqualTo(3)
     }
 
+    /** #26665 — le client partagé rejoue un 503 après 5 s au moins ; la vérification d'un code, elle, suit le délai servi. */
+    @Test
+    fun `une panne pendant la vérification d'un code refait la même demande, sans le rejeu du client`() = runTest {
+        val pauses = mutableListOf<Long>()
+        val verifying = KernelService(RetrofitKernelTransport(MeeshyApi.create(config, InMemoryTokenStore()) {}), replayPause = { pauses += it })
+        repeat(2) { server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "2").setBody("""{"success":false,"code":"KERNEL_UNAVAILABLE"}""")) }
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"success":true,"data":{"sessionToken":"ks","expiresAt":"2026-12-28T11:00:00.000Z","epoch":1}}"""))
+
+        val grant = verifying.unlockFinish("essai", "preuve", session = "ks")
+
+        assertThat(grant.sessionToken).isEqualTo("ks")
+        assertThat(pauses).containsExactly(2_000L, 2_000L).inOrder()
+        val sent = List(3) { server.takeRequest() }
+        assertThat(sent.map { "${it.method} ${it.path}" }.toSet()).containsExactly("POST /api/v1/me/kernel/unlock/finish")
+        assertThat(sent.map { it.body.readUtf8() }.toSet()).containsExactly("""{"loginId":"essai","finishLoginRequest":"preuve"}""")
+    }
+
     @Test
     fun `une part se télécharge en octets, sans détour par une chaîne`() = runTest {
         val sealed = ByteArray(2048) { (255 - it % 256).toByte() }

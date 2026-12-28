@@ -12,9 +12,9 @@ import me.meeshy.sdk.model.ApiPost
  * `posts.size`: acknowledging (scroll-to-top) clears the count while the posts stay at
  * the head, exactly like iOS `acknowledgeNewPosts()`.
  *
- * [removedIds] are posts a live `post:deleted` has retired: the feed hides them from
- * both the head and the cache-projected list until a background refresh drops them from
- * the cache, at which point [FeedRealtimeReducer.reconcile] releases the tombstone.
+ * [removedIds] are posts a delete tap or a live `post:deleted` has retired: the feed hides
+ * them from both the head and the cache-projected list until the confirmed deletion drops them
+ * from the cache, at which point [FeedRealtimeReducer.reconcile] releases the tombstone.
  * Android analogue of iOS FeedViewModel removing the post from its in-memory array.
  *
  * [likes] are live like-count overrides keyed by post id: a `post:liked` / `post:unliked`

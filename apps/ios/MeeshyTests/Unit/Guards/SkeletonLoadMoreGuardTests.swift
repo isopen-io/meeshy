@@ -27,7 +27,7 @@ final class SkeletonLoadMoreGuardTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent(relativePath)
-        return try String(contentsOf: url, encoding: .utf8)
+        return try AppSourceGuard.slimmedText(at: url)
     }
 
     /// Le bloc qui rend les publications : du dernier `ForEach` qui précède

@@ -40,11 +40,13 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import me.meeshy.sdk.model.BlurRevealLifecycle
+import me.meeshy.sdk.model.ImageRequestSizing
 import me.meeshy.sdk.model.media.formatMediaDuration
 import me.meeshy.sdk.model.piece.PieceBadge
 import me.meeshy.sdk.model.reading.focal.AttachmentReactionOffer
@@ -75,6 +77,7 @@ import me.meeshy.ui.component.bubble.bubbleImageContentDescription
 import me.meeshy.ui.component.bubble.bubbleVideoRatio
 import me.meeshy.ui.component.bubble.opensOnTap
 import me.meeshy.ui.component.bubble.rememberVideoAutoDownloadBadge
+import me.meeshy.ui.component.bubble.tileAt
 import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
@@ -272,9 +275,10 @@ private fun FocalGridCell(
             },
     ) {
         when (layer) {
-            FocalCellMediaLayer.Clear -> FocalCellMedia(visual, Modifier.fillMaxSize(), isSolo)
+            FocalCellMediaLayer.Clear -> FocalCellMedia(visual, slot.width, Modifier.fillMaxSize(), isSolo)
             is FocalCellMediaLayer.Blurred -> FocalCellMedia(
                 visual,
+                slot.width,
                 isSolo = isSolo,
                 modifier = Modifier
                     .fillMaxSize()
@@ -336,17 +340,20 @@ private fun describe(visual: FocalVisual, protection: FocalMediaProtectionState)
 }
 
 @Composable
-private fun FocalCellMedia(visual: FocalVisual, modifier: Modifier, isSolo: Boolean = false) {
+private fun FocalCellMedia(visual: FocalVisual, widthDp: Float, modifier: Modifier, isSolo: Boolean = false) {
     when (visual) {
-        is FocalVisual.Photo -> BubblePolicyImage(
-            url = visual.image.thumbnailUrl ?: visual.image.url,
-            fallbackUrl = visual.image.thumbnailUrl,
-            sizeBytes = if (visual.image.thumbnailUrl != null) null else visual.image.sizeBytes,
-            contentDescription = "",
-            modifier = modifier,
-            thumbHash = visual.image.thumbHash,
-            contentScale = if (isSolo) ContentScale.Fit else ContentScale.Crop,
-        )
+        is FocalVisual.Photo -> {
+            val widthPx = ImageRequestSizing.widthPx(widthDp, LocalDensity.current.density)
+            BubblePolicyImage(
+                image = remember(visual.image, widthPx) { visual.image.tileAt(widthPx) },
+                fallbackUrl = visual.image.thumbnailUrl,
+                sizeBytes = if (visual.image.thumbnailUrl != null) null else visual.image.sizeBytes,
+                contentDescription = "",
+                modifier = modifier,
+                thumbHash = visual.image.thumbHash,
+                contentScale = if (isSolo) ContentScale.Fit else ContentScale.Crop,
+            )
+        }
         is FocalVisual.Clip -> Box(modifier) { VideoPoster(visual.video) }
     }
 }

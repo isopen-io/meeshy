@@ -193,7 +193,8 @@ export async function dismissFriendSuggestion(deps: FriendRequestsDeps, userId: 
  * La file ne gagne des personnes qu'une fois par jour : la fenêtre de la famille
  * `['friends']` suffit, et `friend-request:*` l'invalide avec elle
  * (`socket.ts`) — une personne dont la demande vient d'arriver quitte les
- * suggestions sans attendre.
+ * suggestions sans attendre. Une reconnexion ne la relit pas (#26647) : les deux
+ * surfaces retirent d'elles-mêmes qui est entré dans les demandes ou les cercles.
  */
 export function friendSuggestionsQueryOptions(deps: FriendRequestsDeps) {
   return {

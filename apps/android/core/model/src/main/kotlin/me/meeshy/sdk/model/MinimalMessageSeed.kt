@@ -35,6 +35,13 @@ data class MinimalMessageSeed(
         private val MESSAGE_TYPES = setOf("new_message", "message_reply", "voicemail")
 
         /**
+         * Vrai tant que rien n'a complété la ligne : une graine ne porte aucun EXPÉDITEUR servi, quel que soit le push
+         * qui l'a semée, là où la passerelle joint le sien à tout message remis. Un message remis sans expéditeur
+         * passe donc pour une graine : un accusé de trop, jamais un accusé perdu.
+         */
+        fun isStillSeed(message: ApiMessage): Boolean = message.sender == null
+
+        /**
          * La graine d'un push, ou `null` quand il ne décrit pas un message neuf identifiable.
          *
          * Fail-closed : la bannière d'un message protégé (`notificationLocKey`, drapeau de cycle de

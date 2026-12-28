@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import me.meeshy.sdk.model.MessageExit
+import me.meeshy.sdk.model.sharpestFirst
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.viewer.ImageViewerAuthor
 
@@ -22,6 +23,8 @@ public data class GalleryPage(
      * chiffré, ancien format sans variantes).
      */
     val thumbnailUrl: String? = null,
+    /** Les variantes de l'image, de la plus nette à la plus étroite : celle que la bulle montrait couvre l'attente (#26656). */
+    val previewUrls: List<String> = emptyList(),
     val caption: String? = null,
     val senderName: String? = null,
     /** Le compte et la photo de l'auteur (point de présence vivant) ; `null` sans auteur nommé. */
@@ -74,6 +77,9 @@ public data class ConversationGallery(
      * it — the sharp [imageUrls] entry is the only thing it ever renders).
      */
     val thumbnailUrls: List<String?> get() = pages.map { it.thumbnailUrl }
+
+    /** The per-page lighter forms, sharpest first, positionally aligned with [imageUrls]; empty when the page has none. */
+    val previewUrls: List<List<String>> get() = pages.map { it.previewUrls }
 
     /**
      * The per-page captions, positionally aligned with [imageUrls]; a page with
@@ -188,6 +194,7 @@ public object ConversationMediaGallery {
                     GalleryPage(
                         url = sharp ?: it.url,
                         thumbnailUrl = if (sharp != null) it.thumbnailUrl ?: it.url else it.thumbnailUrl,
+                        previewUrls = it.variants.sharpestFirst(),
                         caption = caption,
                         senderName = senderName,
                         author = author,

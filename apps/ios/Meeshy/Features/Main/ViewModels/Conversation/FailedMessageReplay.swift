@@ -133,8 +133,10 @@ struct PlainPieceReplay {
         }
     }
 
+    /// Une mise en file dont la copie a échoué a pu laisser une ligne terminée : le lot part d'ici, elle s'en va d'abord.
     private func send(_ batch: AttachmentSendBatch, as tempId: String) async {
         let collaborators = thread.collaborators
+        await thread.offlineQueue.clearSendMessageRow(clientMessageId: tempId)
         await thread.sendCoordinator.markRetrying(localId: tempId)
         collaborators.uploadProgress.begin([tempId])
         await runner(thread, .reporting(

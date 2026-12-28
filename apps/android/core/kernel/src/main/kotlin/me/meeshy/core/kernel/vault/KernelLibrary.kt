@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.KernelCrypto
+import me.meeshy.core.kernel.KernelManifest
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.deposit.KernelProvenance
 import me.meeshy.core.kernel.service.KernelCategory
@@ -305,12 +306,17 @@ public class KernelLibrary internal constructor(
     /**
      * Envoyer, SANS confirmation : chaque pièce est annoncée aussitôt (nom, vignette) pour que la zone d'envoi la
      * montre, puis lue et remise en clair, en mémoire, [SEND_WIDTH] à la fois. [decoded] remet le contenu qu'une
-     * visionneuse a déjà déchiffré, que l'envoi ne relit pas.
+     * visionneuse a déjà déchiffré, que l'envoi ne relit pas. [nameOf] : le nom montré, sous lequel la copie part (#26578).
      */
-    public fun send(picked: List<KernelEntry>, decoded: Map<String, ByteArray> = emptyMap(), deliver: (KernelPickEvent) -> Unit): Job {
+    public fun send(
+        picked: List<KernelEntry>,
+        decoded: Map<String, ByteArray> = emptyMap(),
+        nameOf: (KernelManifest) -> String,
+        deliver: (KernelPickEvent) -> Unit,
+    ): Job {
         val arrivals = picked.map { entry ->
             UUID.randomUUID().toString().also {
-                deliver(KernelPickEvent.Started(it, entry.manifest.name, entry.manifest.mimeType, entry.manifest.thumbnail))
+                deliver(KernelPickEvent.Started(it, nameOf(entry.manifest), entry.manifest.mimeType, entry.manifest.thumbnail))
             }
         }
         return vault.launch {
@@ -320,7 +326,7 @@ public class KernelLibrary internal constructor(
                     gate.acquire()
                     launch {
                         try {
-                            hand(entry, arrival, decoded[entry.id], deliver)
+                            hand(entry, arrival, decoded[entry.id], nameOf, deliver)
                         } finally {
                             gate.release()
                         }
@@ -330,11 +336,17 @@ public class KernelLibrary internal constructor(
         }
     }
 
-    private suspend fun hand(entry: KernelEntry, arrival: String, ready: ByteArray?, deliver: (KernelPickEvent) -> Unit) {
+    private suspend fun hand(
+        entry: KernelEntry,
+        arrival: String,
+        ready: ByteArray?,
+        nameOf: (KernelManifest) -> String,
+        deliver: (KernelPickEvent) -> Unit,
+    ) {
         try {
             val data = ready ?: content(entry) { deliver(KernelPickEvent.Progressed(arrival, it)) }
             val manifest = entry.manifest
-            deliver(KernelPickEvent.Delivered(arrival, data, manifest.name, manifest.mimeType, manifest.thumbnail))
+            deliver(KernelPickEvent.Delivered(arrival, data, nameOf(manifest), manifest.mimeType, manifest.thumbnail))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

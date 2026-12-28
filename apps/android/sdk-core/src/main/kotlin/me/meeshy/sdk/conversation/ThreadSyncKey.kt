@@ -1,6 +1,8 @@
 package me.meeshy.sdk.conversation
 
 import me.meeshy.core.database.MeeshyDatabase
+import me.meeshy.core.database.dao.SyncMetaDao
+import me.meeshy.sdk.model.chat.MessageWindowQuery
 
 /**
  * The `sync_meta` key of a thread's recent window ([MessageCacheSource]): its freshness and its validator (`ETag`).
@@ -22,6 +24,10 @@ internal object ThreadSyncKey {
 
     private const val GAP_SUFFIX = ":gap"
 }
+
+/** #26651 — whether the window held was asked for every language [asked] names: a language gained makes it stale at once. */
+internal suspend fun SyncMetaDao.threadCovers(conversationId: String, asked: String?): Boolean =
+    MessageWindowQuery.covers(held = etagRequestKey(ThreadSyncKey.of(conversationId)), asked = asked)
 
 /** Forgets every sync key of a thread: its freshness and validator, and its gap (#19050, #19114). */
 internal suspend fun MeeshyDatabase.forgetThreadSync(conversationId: String) {

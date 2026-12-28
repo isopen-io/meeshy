@@ -41,6 +41,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -51,12 +53,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.app.chat.reactionSettleMillis
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.ImageRequestSizing
 import me.meeshy.sdk.model.piece.MessagePieceTarget
 import me.meeshy.ui.component.EmojiQuickStrip
+import me.meeshy.ui.component.media.sized
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.icons.MeeshyIcons
@@ -147,7 +152,7 @@ internal fun MessagePieceOverlay(
                         val piece = model.pages[page]
                         val fitted = MessagePieceTarget.fittedSize(piece.ratio, stageWidth.value, stageHeight.value)
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            PiecePageView(piece, page, model.pages.size, accent, Modifier.size(fitted.width.dp, fitted.height.dp))
+                            PiecePageView(piece, page, model.pages.size, accent, fitted.width, Modifier.size(fitted.width.dp, fitted.height.dp))
                         }
                     }
                 }
@@ -195,7 +200,10 @@ internal fun MessagePieceOverlay(
 }
 
 @Composable
-private fun PiecePageView(piece: PiecePage, page: Int, count: Int, accent: Color, modifier: Modifier) {
+private fun PiecePageView(piece: PiecePage, page: Int, count: Int, accent: Color, widthDp: Float, modifier: Modifier) {
+    val context = LocalContext.current
+    val widthPx = ImageRequestSizing.widthPx(widthDp, LocalDensity.current.density)
+    val request = remember(piece, widthPx) { piece.shownAt(widthPx)?.let { ImageRequest.Builder(context).sized(it).build() } }
     val spoken = if (piece.isVideo) stringResource(R.string.piece_a11y_video, page + 1, count) else stringResource(R.string.piece_a11y_photo, page + 1, count)
     Box(
         modifier = modifier
@@ -207,7 +215,7 @@ private fun PiecePageView(piece: PiecePage, page: Int, count: Int, accent: Color
         if (piece.isProtected) {
             Icon(MeeshyIcons.LockFilled, null, tint = MeeshyMediaChromeColors.OnMedia, modifier = Modifier.size(40.dp))
         } else {
-            AsyncImage(model = piece.url, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
             if (piece.isVideo) {
                 Icon(MeeshyIcons.Video, null, tint = MeeshyMediaChromeColors.OnMedia, modifier = Modifier.size(48.dp))
             }
@@ -232,15 +240,7 @@ private fun PositionChip(text: String) {
 
 @Composable
 private fun PieceActionRow(action: MessagePieceTarget.Action, accent: Color, modifier: Modifier, onClick: () -> Unit) {
-    val label = when (action) {
-        MessagePieceTarget.Action.REPLY -> stringResource(R.string.chat_action_reply)
-        MessagePieceTarget.Action.FORWARD -> stringResource(R.string.chat_action_forward)
-        MessagePieceTarget.Action.SAVE -> stringResource(R.string.piece_action_save)
-        MessagePieceTarget.Action.KEEP_IN_KERNEL -> stringResource(R.string.chat_action_keep_in_kernel)
-        MessagePieceTarget.Action.COPY -> stringResource(R.string.chat_action_copy)
-        MessagePieceTarget.Action.DELETE -> stringResource(R.string.piece_action_delete)
-        MessagePieceTarget.Action.WHOLE_MESSAGE -> stringResource(R.string.piece_whole_message)
-    }
+    val label = stringResource(pieceActionLabel(action))
     val tint = if (action == MessagePieceTarget.Action.DELETE) MeeshyTheme.tokens.error else accent
     Row(
         modifier = modifier
@@ -254,14 +254,4 @@ private fun PieceActionRow(action: MessagePieceTarget.Action, accent: Color, mod
         Icon(pieceActionIcon(action), null, tint = tint, modifier = Modifier.size(20.dp))
         Text(label, color = if (action == MessagePieceTarget.Action.DELETE) tint else MeeshyTheme.tokens.textPrimary, fontSize = MeeshyFontSize.body)
     }
-}
-
-private fun pieceActionIcon(action: MessagePieceTarget.Action) = when (action) {
-    MessagePieceTarget.Action.REPLY -> MeeshyIcons.Reply
-    MessagePieceTarget.Action.FORWARD -> MeeshyIcons.ForwardMessage
-    MessagePieceTarget.Action.SAVE -> MeeshyIcons.Download
-    MessagePieceTarget.Action.KEEP_IN_KERNEL -> MeeshyIcons.Lock
-    MessagePieceTarget.Action.COPY -> MeeshyIcons.Copy
-    MessagePieceTarget.Action.DELETE -> MeeshyIcons.Delete
-    MessagePieceTarget.Action.WHOLE_MESSAGE -> MeeshyIcons.Article
 }

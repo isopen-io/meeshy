@@ -11,6 +11,8 @@ final class MockPhoneReachabilityService: PhoneReachabilityServiceProviding, @un
     var personSettingsResult: Result<PhoneReachabilityPersonSettings, Error> = .success(
         PhoneReachabilityPersonSettings(userId: "peer", isShared: false)
     )
+    /// Joué UNE fois PENDANT la lecture, après que la réponse est fixée : le témoin y laisse passer une lecture plus récente.
+    var onPersonSettings: (@Sendable () async -> Void)?
     var updatePersonSettingsResult: Result<PhoneReachabilityPersonSettings, Error>?
     var updateAlertResult: Result<PhoneReachabilityPersonSettings, Error>?
     var emitterSettingsResult: Result<PhoneReachabilityEmitterSettings, Error> = .success(
@@ -28,7 +30,13 @@ final class MockPhoneReachabilityService: PhoneReachabilityServiceProviding, @un
 
     func state(userId: String) async throws -> PhoneReachabilityState? { try stateResult.get() }
 
-    func personSettings(userId: String) async throws -> PhoneReachabilityPersonSettings { try personSettingsResult.get() }
+    func personSettings(userId: String) async throws -> PhoneReachabilityPersonSettings {
+        let result = personSettingsResult
+        let hook = onPersonSettings
+        onPersonSettings = nil
+        await hook?()
+        return try result.get()
+    }
 
     func updatePersonSettings(userId: String, isShared: Bool) async throws -> PhoneReachabilityPersonSettings {
         lock.withLock { updatePersonSettingsCalls.append(isShared) }

@@ -56,11 +56,13 @@
     <string name="kernel_destroyed_request">El %1$s, a petición tuya.</string>
     <string name="kernel_destroyed_title">Tu Kernel ha sido destruido</string>
     <string name="kernel_destroyed_unknown">El %1$s.</string>
+    <string name="kernel_error_attemptPending">Una apertura anterior no ha terminado. Inténtalo de nuevo en %1$s.</string>
     <string name="kernel_error_categoryClosed">Esta categoría tiene su propio código.</string>
     <string name="kernel_error_codeChanges">Demasiados cambios de código. No ha cambiado nada. Inténtalo más tarde.</string>
     <string name="kernel_error_codeNotProven">No se pudo verificar este código. No ha cambiado nada. Inténtalo de nuevo.</string>
     <string name="kernel_error_destroyed">Este Kernel ha sido destruido.</string>
     <string name="kernel_error_generic">Se ha producido un error. Vuelve a intentarlo.</string>
+    <string name="kernel_error_interrupted_wait">Se interrumpieron varias aperturas. Inténtalo de nuevo en %1$s.</string>
     <string name="kernel_error_locked">Tu Kernel se ha bloqueado. Vuelve a abrirlo.</string>
     <string name="kernel_error_password">Contraseña de la cuenta incorrecta.</string>
     <string name="kernel_error_unavailable">My Kernel no está disponible por el momento.</string>
@@ -158,6 +160,7 @@
     <string name="kernel_kept_opensWithKernelCode">Guardados en un mensaje, fotos y archivos se abren con el código del Kernel.</string>
     <string name="kernel_kept_poll_closed">Encuesta terminada</string>
     <string name="kernel_kept_poll_mine">Tu elección</string>
+    <string name="kernel_kept_poll_unavailable">Encuesta no disponible</string>
     <string name="kernel_kept_quote_mood">Respuesta a un estado de ánimo</string>
     <string name="kernel_kept_quote_story">Respuesta a una historia</string>
     <string name="kernel_kept_quote_withheld">Mensaje citado no guardado</string>

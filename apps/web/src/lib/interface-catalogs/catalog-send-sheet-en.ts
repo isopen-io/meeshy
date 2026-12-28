@@ -1,14 +1,11 @@
 import type { SendSheetCatalog } from '@/lib/i18n-send-sheet-catalog';
 
 const en = {
-  'sendSheet.title.forward': 'Forward',
-  'sendSheet.title.share': 'Send',
-  'sendSheet.title.sendTo': 'Send to…',
   'sendSheet.cancel': 'Cancel',
   'sendSheet.caption.label': 'Message',
   'sendSheet.caption.placeholder': 'Add a message…',
-  'sendSheet.search.label': 'Search for a person, a group',
-  'sendSheet.search.placeholder': 'Search for a person, a group',
+  'sendSheet.search.label': 'Search for a person or a group',
+  'sendSheet.search.placeholder': 'Search for a person or a group',
   'sendSheet.empty': 'No results',
   'sendSheet.section.recent': 'Recent',
   'sendSheet.section.people': 'People',
@@ -26,6 +23,7 @@ const en = {
   'sendSheet.state.failed': 'Failed',
   'sendSheet.state.retry': 'Try again',
   'sendSheet.state.waitingNetwork': 'Waiting for network',
+  'sendSheet.shareAgain': 'The file is ready: tap “Share” again',
   'sendSheet.failure.download': 'Couldn’t get the file',
   'sendSheet.failure.refused': 'The send was declined',
   'sendSheet.duration.title': 'Disappears after',
@@ -87,7 +85,6 @@ const en = {
   'sendSheet.grouping.separate': 'Separately',
   'sendSheet.createGroup': 'Create a group with {names}',
   'sendSheet.sendTo': 'Send to {count} recipients',
-  'sendSheet.forwardCount': 'Forward · {count}',
   'sendSheet.toast.sent': 'Sent to {name}',
   'sendSheet.toast.sentMany': 'Sent to {count} recipients',
   'sendSheet.toast.open': 'Open',

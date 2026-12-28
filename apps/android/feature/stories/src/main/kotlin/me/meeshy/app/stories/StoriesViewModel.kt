@@ -155,12 +155,13 @@ class StoriesViewModel @Inject constructor(
     }
 
     /**
-     * Reconnexion sociale : des stories ont pu être créées ou supprimées pendant la coupure (aucun rejeu côté
-     * serveur). Le rattrapage est la revalidation par delta — curseur pris au moment de l'événement.
+     * Reconnexion sociale : des stories ont pu être créées ou supprimées pendant la coupure (aucun rejeu côté serveur).
+     * Un rattrapage peut attendre la fin de sa fenêtre (#26655) : chacun vit à part, l'écoute reste libre d'entendre la
+     * reconnexion suivante.
      */
     private fun observeReconnection() {
         viewModelScope.launch {
-            socialSocket.reconnected.collectEachSafely { refreshQuietly() }
+            socialSocket.reconnected.collect { launch { catchUpQuietly() } }
         }
     }
 
@@ -243,9 +244,9 @@ class StoriesViewModel @Inject constructor(
         }
     }
 
-    private suspend fun refreshQuietly() {
+    private suspend fun catchUpQuietly() {
         try {
-            storyRepository.refresh()
+            storyRepository.catchUp()
             _state.update { it.copy(loadFailed = false) }
         } catch (e: CancellationException) {
             throw e
@@ -310,7 +311,8 @@ class StoriesViewModel @Inject constructor(
     /**
      * A publish present last emission but gone now was **delivered** (a succeeded
      * outbox row is deleted) — pull the real story in so the optimistic ring hands
-     * off to it without waiting for the next background revalidation. A publish
+     * off to it without waiting for the next background revalidation, with a read that
+     * leaves after it: one already under way does not carry the story. A publish
      * that vanished into the [failed] set instead **exhausted**: it is surfaced as
      * a failure (retry/discard), never mistaken for a delivery, so no spurious
      * refresh fires.
@@ -323,7 +325,7 @@ class StoriesViewModel @Inject constructor(
         val failedIds = failed.mapTo(HashSet()) { it.tempId }
         val delivered = lastPendingIds.any { it !in currentIds && it !in failedIds }
         lastPendingIds = currentIds
-        if (delivered) refresh()
+        if (delivered) reread { storyRepository.refreshAfterPublish() }
     }
 
     /**
@@ -347,10 +349,12 @@ class StoriesViewModel @Inject constructor(
     }
 
     /** Pull-to-refresh / retry. Background SWR keeps the visible tray; a failure just leaves the skeleton. */
-    fun refresh() {
+    fun refresh() = reread { storyRepository.refresh() }
+
+    private fun reread(read: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                storyRepository.refresh()
+                read()
                 _state.update { it.copy(loadFailed = false) }
             } catch (e: CancellationException) {
                 throw e

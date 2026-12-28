@@ -657,9 +657,6 @@ const PENDING_CLIENT_ENTRIES = {
   // la feuille des messages (#26314) ; l'écriture des paires reste à la console web.
   'AdminEndpoint.translationDisplay': { issue: 26319, reason: 'GET+PUT /admin/translation-display — ouvrir ou fermer une paire, console web seulement' },
   'AdminEndpoint.translationQuality': { issue: 26319, reason: 'GET /admin/translation-quality — les nombres par paire de langues, console web seulement' },
-  // Les réglages de l'appareil en une réponse (#26646) : l'écran du web les ouvrait en dix lectures. iOS garde les
-  // siennes, chacune fraîche cinq minutes.
-  'MeEndpoint.deviceSettings': { issue: 26646, reason: 'GET /me/device/settings — réglages groupés, dont le web est le premier client' },
   // Les dossiers gardés du Kernel (#26055) : le serveur est en ligne, l'écran « Messages » de l'iPhone l'appellera.
 };
 

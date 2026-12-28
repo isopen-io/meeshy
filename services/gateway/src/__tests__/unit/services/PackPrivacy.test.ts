@@ -231,6 +231,53 @@ describe('purgePackData — la purge à l’expiration de la grâce (#10151)', (
     expect(db.tables.userStickerCitation.rows.map((row) => row.id)).toEqual(['k2']);
   });
 
+  it('efface aussi une ligne retirée (deletedAt) et sa citation (#7973)', async () => {
+    const { db, files } = seed();
+    const row = db.tables.userSticker.rows.find((r) => r.id === 's1');
+    if (row) row.deletedAt = LATER;
+
+    await purgePackData(db as never, PARTI, { files: files.store });
+
+    expect(db.tables.userSticker.rows.map((row) => row.id)).toEqual(['s2']);
+    expect(db.tables.userStickerCitation.rows.map((row) => row.id)).toEqual(['k2']);
+  });
+
+  it('supprime le répertoire stickers/<userId>/, et jamais celui du voisin (#7973)', async () => {
+    const { db, files } = seed();
+
+    await purgePackData(db as never, PARTI, { files: files.store });
+
+    expect(files.directoriesRemoved).toEqual([`stickers/${PARTI}`]);
+    expect(files.directoriesRemoved).not.toContain(`stickers/${VOISIN}`);
+    expect([...files.files]).toContain(`stickers/${VOISIN}/b.png`);
+  });
+
+  it('ne touche pas les chemins datés d’upload ni les copies déjà envoyées dans des messages (#7973)', async () => {
+    const { db, files } = seed();
+    files.files.add('uploads/2026-12-28/copie.webp');
+    files.files.add('messages/conv1/copie.webp');
+
+    await purgePackData(db as never, PARTI, { files: files.store });
+
+    expect([...files.files]).toContain('uploads/2026-12-28/copie.webp');
+    expect([...files.files]).toContain('messages/conv1/copie.webp');
+  });
+
+  it('un échec de suppression du répertoire propage et laisse les lignes intactes (#7973)', async () => {
+    const { db, files } = seed();
+    const failingStore = {
+      ...files.store,
+      removeDirectory: async (_directory: string): Promise<boolean> => {
+        throw new Error('disque indisponible');
+      },
+    };
+
+    await expect(purgePackData(db as never, PARTI, { files: failingStore })).rejects.toThrow('disque indisponible');
+
+    expect(db.tables.userSticker.rows.map((row) => row.id)).toEqual(['s1', 's2']);
+    expect(db.tables.userStickerCitation.rows.map((row) => row.id)).toEqual(['k1', 'k2']);
+  });
+
   it('laisse en place le pack PUBLIÉ, son auteur anonymisé (PP8)', async () => {
     const { db, files } = seed();
 
@@ -262,6 +309,7 @@ describe('purgePackData — la purge à l’expiration de la grâce (#10151)', (
     expect(JSON.stringify(db.tables)).toBe(before);
     expect(db.writes).toEqual([]);
     expect(files.removed).toEqual([]);
+    expect(files.directoriesRemoved).toEqual([]);
   });
 
   it('ne liste jamais un répertoire hors de la forme d’un identifiant de compte', async () => {
@@ -271,6 +319,7 @@ describe('purgePackData — la purge à l’expiration de la grâce (#10151)', (
 
     expect(summary.filesDeleted).toBe(0);
     expect(files.removed).toEqual([]);
+    expect(files.directoriesRemoved).toEqual([]);
   });
 });
 

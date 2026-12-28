@@ -17,11 +17,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.fullscreen.FullscreenChromeSymbol
-import me.meeshy.sdk.model.fullscreen.MediaGalleryAction
+import me.meeshy.sdk.model.piece.MediaPieceAction
 import me.meeshy.ui.R
 import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
 import me.meeshy.ui.component.fullscreen.FullscreenChromeDimens
 import me.meeshy.ui.component.fullscreen.icon
+import me.meeshy.ui.component.fullscreen.labelRes
 import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.component.kit.MeeshyObjectMenuAlignment
 import me.meeshy.ui.component.kit.MeeshyObjectMenuAnchorState
@@ -30,7 +31,6 @@ import me.meeshy.ui.component.kit.MeeshyObjectMenuHost
 import me.meeshy.ui.component.kit.MeeshyObjectMenuItem
 import me.meeshy.ui.component.kit.meeshyObjectMenuAnchor
 import me.meeshy.ui.component.kit.rememberMeeshyObjectMenuAnchorState
-import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 
 /**
@@ -79,8 +79,8 @@ internal fun ImageViewerMoreButton(menu: ImageViewerMenu, isBusy: Boolean) {
 @Composable
 internal fun BoxScope.ImageViewerMenuHost(
     menu: ImageViewerMenu,
-    entries: List<MediaGalleryAction>,
-    onSelect: (MediaGalleryAction) -> Unit,
+    entries: List<MediaPieceAction>,
+    onSelect: (MediaPieceAction) -> Unit,
 ) {
     val items = entries.map { entry -> entry.menuItem() }
     MeeshyObjectMenuHost(
@@ -101,27 +101,12 @@ internal fun BoxScope.ImageViewerMenuHost(
 }
 
 @Composable
-private fun MediaGalleryAction.menuItem(): MeeshyObjectMenuItem {
-    val (title, icon) = when (this) {
-        MediaGalleryAction.SAVE -> stringResource(R.string.viewer_save) to FullscreenChromeSymbol.Save.icon
-        MediaGalleryAction.KEEP_IN_KERNEL -> stringResource(R.string.viewer_keep_in_kernel) to MeeshyIcons.Lock
-        MediaGalleryAction.IMAGER -> stringResource(R.string.media_imager_title) to FullscreenChromeSymbol.Imager.icon
-        MediaGalleryAction.FORWARD -> stringResource(R.string.a11y_message_actions_forward) to FullscreenChromeSymbol.Forward.icon
-        MediaGalleryAction.SHARE -> stringResource(R.string.viewer_share_outside) to FullscreenChromeSymbol.Share.icon
-        MediaGalleryAction.REACT -> stringResource(R.string.media_react_title) to FullscreenChromeSymbol.React.icon
-        MediaGalleryAction.REPLY -> stringResource(R.string.media_reply_title) to FullscreenChromeSymbol.Reply.icon
-    }
-    return MeeshyObjectMenuItem(id = name, title = title, icon = icon)
-}
+private fun MediaPieceAction.menuItem(): MeeshyObjectMenuItem =
+    MeeshyObjectMenuItem(id = name, title = stringResource(labelRes), icon = icon)
 
-/** Une sortie de la vidéo ou de la visionneuse sans hôte d'actions, dans la langue du menu. */
-internal fun ImageViewerExit.asMenuAction(): MediaGalleryAction = when (this) {
-    ImageViewerExit.Save -> MediaGalleryAction.SAVE
-    ImageViewerExit.Share -> MediaGalleryAction.SHARE
-}
-
-internal fun MediaGalleryAction.asExit(): ImageViewerExit? = when (this) {
-    MediaGalleryAction.SAVE -> ImageViewerExit.Save
-    MediaGalleryAction.SHARE -> ImageViewerExit.Share
+/** La sortie de l'appareil que porte cette action, ou `null` quand elle reste dans Meeshy. */
+internal fun MediaPieceAction.asExit(): ImageViewerExit? = when (this) {
+    MediaPieceAction.SAVE -> ImageViewerExit.Save
+    MediaPieceAction.SHARE -> ImageViewerExit.Share
     else -> null
 }

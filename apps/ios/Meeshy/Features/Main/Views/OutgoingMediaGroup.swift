@@ -33,8 +33,9 @@ struct OutgoingMediaGroup {
                 guard let fileURL = mediaFiles[att.id] else { return nil }
                 let isImage = att.mimeType.hasPrefix("image/")
                 // #10789 — en E2EE, aucun clair ne gagne le cache d'images : la bulle
-                // optimiste lit son fichier local (`file://`) directement.
-                if isImage, pending == nil {
+                // optimiste lit son fichier local (`file://`) directement. Une photo du Kernel
+                // de même : le cache lui survivrait sur l'appareil (#26581).
+                if isImage, pending == nil, !kernelPieceIds.contains(att.id) {
                     // Seed in-memory NSCache + on-disk image cache so the
                     // optimistic bubble keeps the picture across navigation
                     // until the server `message:new` reconciliation lands.

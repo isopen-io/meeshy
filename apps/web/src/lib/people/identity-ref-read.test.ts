@@ -46,6 +46,13 @@ describe('la liste lue avec la capacité identity-ref (#23274)', () => {
     expect(h.identityCalls).toEqual([]);
   });
 
+  test('drapeau éteint : la page fraîche apprend quand même le nouveau nom de qui était déjà connu (#26651)', async () => {
+    const h = harness({ enabled: false });
+    h.store.remember([{ ...adaIdentity, displayName: 'Ancien nom', identityVersion: 'v0' }]);
+    await h.run();
+    expect(h.store.person(ADA)).toMatchObject({ displayName: 'Ada', identityVersion: 'v1' });
+  });
+
   test('l’en-tête annonce identity-ref en plus des capacités déjà déclarées', () => {
     expect(IDENTITY_REF_HEADER_VALUE.split(',')).toContain('identity-ref');
     expect(IDENTITY_REF_HEADER_VALUE.split(',')).toContain('onboarding-age');

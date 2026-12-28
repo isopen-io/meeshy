@@ -95,7 +95,8 @@ private fun BubbleContent.menuKernelKeepRequest(conversationIsEndToEnd: Boolean,
     return onlyKernelKeepRequest(conversationIsEndToEnd)
 }
 
-private fun BubbleContent.onlyPiece(attachmentId: String): BubbleContent = copy(
+/** La bulle réduite à la pièce [attachmentId] : ce que le Kernel garde et ce que « Partager » emporte d'une pièce choisie. */
+internal fun BubbleContent.onlyPiece(attachmentId: String): BubbleContent = copy(
     images = images.filter { it.attachmentId == attachmentId },
     files = files.filter { it.attachmentId == attachmentId },
     audios = audios.filter { it.attachmentId == attachmentId },

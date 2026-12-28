@@ -18,6 +18,7 @@ import {
 } from '@/lib/api/call-availability';
 import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
+import type { ApiFailure } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import { relationLinksQueryOptions } from '@/lib/api/relations';
 import { CALL_AVAILABILITY_MINE_QUERY_KEY } from '@/lib/call-availability/call-availability-live';
@@ -87,7 +88,10 @@ function usePersonSettings(userId: string, deps: CallAvailabilityDeps, client: Q
     }
     const key = callAvailabilityFailure(result);
     setProblem(key);
-    if (key !== 'callAvailability.problem.busy') return void client.setQueryData<CallAvailabilityPersonShare>(queryKey, before);
+    if (key !== 'callAvailability.problem.busy') {
+      client.setQueryData<CallAvailabilityPersonShare>(queryKey, before);
+      return void client.invalidateQueries({ queryKey, exact: true });
+    }
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;
@@ -98,6 +102,7 @@ function usePersonSettings(userId: string, deps: CallAvailabilityDeps, client: Q
     const before = client.getQueryData<CallAvailabilityPersonShare>(queryKey);
     if (before === undefined) return;
     setProblem(null);
+    await client.cancelQueries({ queryKey });
     client.setQueryData<CallAvailabilityPersonShare>(queryKey, { shared });
     await send(shared, before);
   };
@@ -194,23 +199,27 @@ function useMeCallAvailability(deps: CallAvailabilityDeps, client: QueryClient, 
   const begin = (): MyCallAvailability | null => {
     setProblem(null);
     setStopped(false);
+    void client.cancelQueries({ queryKey: CALL_AVAILABILITY_MINE_QUERY_KEY });
     return client.getQueryData<MyCallAvailability | null>(CALL_AVAILABILITY_MINE_QUERY_KEY) ?? null;
+  };
+  const refused = (before: MyCallAvailability | null, result: ApiFailure): void => {
+    write(before);
+    void client.invalidateQueries({ queryKey: CALL_AVAILABILITY_MINE_QUERY_KEY, exact: true });
+    setProblem(callAvailabilityFailure(result));
   };
   const pose = async (duration: CallAvailabilityDuration): Promise<void> => {
     const before = begin();
     write(optimisticCallAvailability({ duration, timeZone, now: Date.now() }));
     const result = await setCallAvailability(deps, { until: duration, timezone: timeZone });
     if (result.ok) return write({ since: result.data.since, until: result.data.availableUntil });
-    write(before);
-    setProblem(callAvailabilityFailure(result));
+    refused(before, result);
   };
   const stop = async (): Promise<void> => {
     const before = begin();
     write(null);
     const result = await clearCallAvailability(deps);
     if (result.ok) return setStopped(true);
-    write(before);
-    setProblem(callAvailabilityFailure(result));
+    refused(before, result);
   };
   return { mine: query.data, problem, stopped, pose, stop };
 }

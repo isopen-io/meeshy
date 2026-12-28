@@ -8,16 +8,30 @@ struct SocketServedCapabilities: Sendable {
     static let autoDelivery = "auto-delivery"
 
     private let tokens = Locked<Set<String>>([])
+    private let liveReceipts: LiveReceiptsContinuity
 
+    init(liveReceipts: LiveReceiptsContinuity = LiveReceiptsContinuity()) {
+        self.liveReceipts = liveReceipts
+    }
+
+    /// `authenticated` part une fois les salles rejointes, de toute passerelle : à partir de là, la socket tient les accusés
+    /// (#26651). Un refus ne tient rien.
     func learn(_ data: [Any]) {
         let payload = data.first as? [String: Any]
-        let served = payload?["success"] as? Bool == true ? payload?["capabilities"] as? [String] : nil
+        let isAuthenticated = payload?["success"] as? Bool == true
+        let served = isAuthenticated ? payload?["capabilities"] as? [String] : nil
         let announced = Set(served ?? [])
         tokens.mutate { $0 = announced }
+        if isAuthenticated { liveReceipts.connected() } else { liveReceipts.interrupted() }
     }
 
     func forget() {
         tokens.mutate { $0 = [] }
+        liveReceipts.interrupted()
+    }
+
+    func leftForeground() {
+        liveReceipts.leftForeground()
     }
 
     func serves(_ token: String) -> Bool {
@@ -29,7 +43,12 @@ extension MessageSocketManager {
 
     public var marksDeliveredItself: Bool { served.serves(SocketServedCapabilities.autoDelivery) }
 
+    /// `authenticated` : la connexion apprend ce que la passerelle sert, et redit l'état « premier plan » refusé
+    /// avant l'authentification (`AppStatePresenceReporter`).
     var capabilityRoutes: [SocketInboundRoute] {
-        [.raw(.authenticated) { [served] data in served.learn(data) }]
+        [.raw(.authenticated) { [served, appState] data in
+            served.learn(data)
+            appState.authenticated(data)
+        }]
     }
 }

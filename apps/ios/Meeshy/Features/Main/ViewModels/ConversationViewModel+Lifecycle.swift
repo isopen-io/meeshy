@@ -180,6 +180,7 @@ extension ConversationViewModel {
         // `FirstUnreadBoundary`), tout son compte en regard. Seule une lecture COMPLÈTE (`sendReadReceipt`) ou un geste
         // explicite date une frontière. Une scène = une ouverture (multi-fenêtre).
         syncEngine.openConversation(conversationId)
+        collaborators.readReceipts.noteOpening(conversationId: conversationId, unreadCount: initialUnreadCount)
         // Open side-effects (socket room join + active-conversation publish to
         // the notification singletons). Lives here — NOT in the handler's init
         // — so the throwaway VMs SwiftUI allocates on every parent

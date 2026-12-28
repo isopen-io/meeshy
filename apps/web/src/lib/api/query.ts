@@ -12,7 +12,7 @@ import { announceRowEvent } from '@/lib/view/row-action-notice';
 import { cachedCardSeed } from './card-caches';
 import { ApiError, currentOwnerCredential } from './client';
 import { performCommentGesture, type CommentGestureRequest, type CommentGestureResult } from './comment-gestures';
-import { repliesInfiniteOptions } from './comment-replies';
+import { onlyPreviewed, repliesInfiniteOptions } from './comment-replies';
 import { appRowGestures } from './app-row-gestures';
 import { performRowAction } from './conversation-actions';
 import { conversationQuery, conversationsQuery, refreshConversations } from './conversations';
@@ -433,7 +433,8 @@ export function useComments(postId: string, options?: { readonly enabled?: boole
 
 /**
  * `useCommentReplies` (#8583) — les réponses d'UNE racine, chargées quand son
- * fil est DÉPLIÉ seulement : un fil replié ne coûte aucune requête.
+ * fil est DÉPLIÉ seulement : un fil replié ne coûte aucune requête, il montre
+ * les premières, arrivées avec la page (#26655).
  */
 export function useCommentReplies(postId: string, parentId: string, options: { readonly enabled: boolean }) {
   return useInfiniteQuery({ ...repliesInfiniteOptions({ ...apiDeps, postId, parentId }), enabled: options.enabled });
@@ -441,16 +442,18 @@ export function useCommentReplies(postId: string, parentId: string, options: { r
 
 /**
  * LES RÉPONSES D'UNE RACINE, POUR LES JOINDRE À SA CARTE (#8734) — la caisse
- * du fil déplié si elle existe (`ensureInfiniteQueryData`), sinon la première
- * page lue et gardée pour le dépliage suivant. Une lecture ratée rend `[]` :
- * la carte part sans elles, elle n'attend pas.
+ * du fil lu si elle existe, sinon la première page lue et gardée pour le
+ * dépliage suivant ; un simple aperçu ne vaut pas le fil. Une lecture ratée
+ * rend ce qui est déjà là : la carte n'attend pas.
  */
 export async function loadCommentRepliesAction(postId: string, parentId: string): Promise<readonly PostComment[]> {
+  const options = repliesInfiniteOptions({ ...apiDeps, postId, parentId });
+  const held = appQueryClient.getQueryData<CommentInfiniteData>(options.queryKey);
+  if (held !== undefined && !onlyPreviewed(held)) return flattenCommentPages(held);
   try {
-    const data = await appQueryClient.ensureInfiniteQueryData(repliesInfiniteOptions({ ...apiDeps, postId, parentId }));
-    return flattenCommentPages(data as CommentInfiniteData);
+    return flattenCommentPages(await appQueryClient.fetchInfiniteQuery(options));
   } catch {
-    return [];
+    return flattenCommentPages(held);
   }
 }
 

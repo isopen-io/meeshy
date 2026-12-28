@@ -37,8 +37,8 @@ internal data class ShareSheetModel(
     val isSignedOut: Boolean = false,
     /** Le lien du contenu (carte, lien, adresse reçue) : « Copier le lien », quand le plan l'offre. */
     val copyableLink: String? = null,
-    /** Le texte qui part hors de Meeshy (« Partager hors de Meeshy »), quand le plan l'offre. */
-    val shareOutText: String? = null,
+    /** Faux : ce message ne peut que sortir de Meeshy (#25206) — ni destinataires, ni légende, ni Envoyer. */
+    val sendsInMeeshy: Boolean = true,
 )
 
 internal fun ForwardTarget.toRecipient(): ShareRecipient = ShareRecipient.conversation(
@@ -50,8 +50,12 @@ internal fun ForwardTarget.toRecipient(): ShareRecipient = ShareRecipient.conver
     peerUserId = peerUserId,
 )
 
-/** La porte « message » du fil vue par la feuille unique : ses cibles sont des conversations, récents en tête. */
-internal fun ForwardUiState.toSheetModel(): ShareSheetModel {
+/**
+ * La porte « message » du fil vue par la feuille unique : ses cibles sont des conversations, récents en tête. Un message qui
+ * ne peut que sortir de Meeshy montre ce que son « Partager » emporte ([leaving]), jamais un plan d'envoi.
+ */
+internal fun ForwardUiState.toSheetModel(leaving: SendSheetShareOut? = null): ShareSheetModel {
+    if (!sendsInMeeshy) return ShareSheetModel(plan = null, contentLines = leaving.contentLines(), sendsInMeeshy = false)
     val conversations = targets.map { it.toRecipient() }
     val selected = selectedConversationIds.map { "conv:$it" }.toSet()
     val servedFirst = selectedConversationIds.firstOrNull { deliveries[it].let { d -> d == ShareDelivery.Sent || d == ShareDelivery.Queued } }
@@ -67,4 +71,10 @@ internal fun ForwardUiState.toSheetModel(): ShareSheetModel {
         firstServed = servedFirst?.let { id -> conversations.firstOrNull { it.conversationId == id }?.let { ShareServed(it, id) } },
         recipientLimitExceeded = (plan?.limits?.overRecipients ?: 0) > 0,
     )
+}
+
+private fun SendSheetShareOut?.contentLines(): List<String> = when (this) {
+    is SendSheetShareOut.Text -> listOf(text)
+    is SendSheetShareOut.File -> listOfNotNull(name, caption)
+    null -> emptyList()
 }

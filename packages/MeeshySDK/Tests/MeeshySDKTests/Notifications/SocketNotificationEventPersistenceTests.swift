@@ -72,6 +72,20 @@ final class SocketNotificationEventPersistenceTests: XCTestCase {
         XCTAssertEqual(api.context?.postExpiresAt, "2026-11-02T08:00:00.000Z")
     }
 
+    /// La ligne d'un message éphémère garde son échéance, sans quoi elle compterait encore une fois périmée (#26645).
+    func test_toAPINotification_carriesTheExpiry_andNoneWhenTheGatewayOmitsIt() throws {
+        func arrived(_ state: String) throws -> APINotification {
+            try makeEvent("""
+            { "id": "n1", "userId": "u1", "type": "new_message", "content": "Salut", "state": \(state) }
+            """).toAPINotification(createdAt: "2026-06-28T10:00:00.000Z")
+        }
+
+        let ephemeral = try arrived(#"{ "isRead": false, "readAt": null, "createdAt": "2026-06-28T09:00:00.000Z", "expiresAt": "2026-06-28T09:05:00.000Z" }"#)
+        XCTAssertEqual(ephemeral.state.expiresAt, "2026-06-28T09:05:00.000Z")
+        let lasting = try arrived(#"{ "isRead": false, "readAt": null, "createdAt": "2026-06-28T09:00:00.000Z" }"#)
+        XCTAssertNil(lasting.state.expiresAt)
+    }
+
     func test_toAPINotification_isReadDefaultsToFalseWhenAbsent() throws {
         let event = try makeEvent("""
         { "id": "n2", "userId": "u1", "type": "friend_request", "content": "x" }

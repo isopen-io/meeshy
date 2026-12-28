@@ -195,7 +195,7 @@ public class KernelKeptDraft private constructor(
         /**
          * Fige [message]. [files] porte le contenu de chaque pièce, au même rang que `message.pieces` ; `offset` et `size`
          * se calculent d'après eux. [account] : le compte connecté. Une citation retenue ne garde que son
-         * genre. Quatre vignettes au plus ; elles partent toutes avant qu'un texte trop long soit refusé.
+         * genre. Quatre vignettes au plus ; elles et le visage partent tous avant qu'un texte trop long soit refusé.
          */
         public fun compose(message: KernelKeptMessage, files: List<KernelPlainSource>, account: String, addedAtEpochMillis: Long): KernelKeptComposition {
             if (account.isBlank() || message.pieces.size != files.size || files.any { it.size < 1 }) return KernelKeptComposition.Invalid
@@ -203,7 +203,7 @@ public class KernelKeptDraft private constructor(
             val plainSize = KernelKept.paddedContentSize(files.sumOf { it.size }) ?: return KernelKeptComposition.TooLarge
             val placed = placed(message, files)
             val json = manifest(KernelKept.KIND_MESSAGE, placed.toJson(), plainSize, addedAtEpochMillis)
-                ?: manifest(KernelKept.KIND_MESSAGE, placed.withPreviews(0).toJson(), plainSize, addedAtEpochMillis)
+                ?: manifest(KernelKept.KIND_MESSAGE, placed.withoutPictures().toJson(), plainSize, addedAtEpochMillis)
                 ?: return KernelKeptComposition.TooLarge
             if (KernelKept.read(json, KernelCrypto.partCount(plainSize)) !is KernelKeptReading.Message) return KernelKeptComposition.Invalid
             return KernelKeptComposition.Ready(KernelKeptDraft(json, KernelKeptContent(files.toList(), plainSize), account))
@@ -226,6 +226,8 @@ public class KernelKeptDraft private constructor(
 
         private fun KernelKeptMessage.withoutWithheldQuote(): KernelKeptMessage =
             if (quote?.withheld != true) this else copy(quote = KernelKeptQuote(quote.kind, withheld = true))
+
+        private fun KernelKeptMessage.withoutPictures(): KernelKeptMessage = withPreviews(0).copy(author = author.copy(avatar = null))
 
         private fun KernelKeptMessage.withPreviews(limit: Int): KernelKeptMessage {
             var left = limit

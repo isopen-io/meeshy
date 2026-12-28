@@ -10,9 +10,10 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { stubGlobal } from '@/test-support/global-patch';
 import { settle } from '@/test-support/kernel-bench';
+import { openComposerPanel } from '@/lib/view/composer-panel-close';
 
 import type { OwnLinks } from './composer-own-conversations';
-import OwnMediaPanel, { type OwnMediaDeps } from './composer-own-media-panel';
+import OwnMediaPanel, { type OwnMediaDeps, type OwnMediaPanelProps } from './composer-own-media-panel';
 
 const mounter = createActMounter();
 beforeAll(async () => {
@@ -34,11 +35,11 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({ id, mimeType:
 const stories = (answer: (path: string) => ApiResult<unknown>) => (path: string): ApiResult<unknown> => (/kind=(reel|post)/.test(path) ? ({ ok: true, data: [] } as ApiResult<unknown>) : answer(path));
 const storyDemands = (asked: readonly string[]): number => asked.filter((path) => path.includes('kind=story')).length;
 
-async function panel(options: { readonly hasKernel?: boolean; readonly keepsLinks?: boolean; readonly attached?: readonly string[]; readonly fetchPiece?: OwnMediaDeps['fetchPiece']; readonly answer?: (path: string) => ApiResult<unknown>; readonly links?: OwnLinks | null; readonly canBrowse?: boolean } = {}) {
+async function panel(options: { readonly hasKernel?: boolean; readonly keepsLinks?: boolean; readonly attached?: readonly string[]; readonly fetchPiece?: OwnMediaDeps['fetchPiece']; readonly answer?: (path: string) => ApiResult<unknown>; readonly links?: OwnLinks | null; readonly canBrowse?: boolean; readonly message?: OwnMediaPanelProps['message'] } = {}) {
   const asked: string[] = [];
   const joined: { readonly files: readonly File[]; readonly key: string | undefined }[] = [];
   const left: string[] = [];
-  const seen = { backs: 0 };
+  const seen = { backs: 0, went: [] as string[] };
   const kept: KernelKeepRequest[] = [];
   const deps: OwnMediaDeps = {
     client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
@@ -50,12 +51,12 @@ async function panel(options: { readonly hasKernel?: boolean; readonly keepsLink
       },
     },
     fetchPiece: options.fetchPiece ?? (async (media) => ({ status: 'ready', blob: new Blob(['octets'], { type: 'image/jpeg' }), fileName: media.originalName })),
-    kernel: { isOffered: () => options.hasKernel === true, keepsLinks: () => options.keepsLinks !== false, prepare: async () => undefined, keep: async (request) => void kept.push(request), Page: ({ onExit }) => <button type="button" data-page onClick={onExit} /> },
+    kernel: { isOffered: () => options.hasKernel === true, keepsLinks: () => options.keepsLinks !== false, prepare: async () => undefined, keep: async (request) => void kept.push(request), openConversation: ({ messageId }) => void seen.went.push(`ouvre ${messageId}`), Page: ({ onExit, onOpenConversation }) => <><button type="button" data-page onClick={onExit} /><button type="button" data-page-open onClick={() => onOpenConversation({ conversationId: 'c-1', messageId: 'm-1' })} /></> },
   };
   deps.client.mount();
   mounted.push(deps.client);
   const host = await mounter.mount(
-    <OwnMediaPanel deps={deps} text={kernelTextOf('fr')} links={options.links ?? null} canBrowse={options.canBrowse ?? true} attached={options.attached ?? []} onJoin={(files, markOf) => void joined.push({ files, key: files[0] === undefined ? undefined : markOf(files[0]).sourceKey })} onLeave={(key) => void left.push(key)} onBack={() => void (seen.backs += 1)} />,
+    <OwnMediaPanel deps={deps} text={kernelTextOf('fr')} links={options.links ?? null} canBrowse={options.canBrowse ?? true} message={options.message ?? { text: '', onText: () => undefined }} attached={options.attached ?? []} onJoin={(files, markOf) => void joined.push({ files, key: files[0] === undefined ? undefined : markOf(files[0]).sourceKey })} onLeave={(key) => void left.push(key)} onBack={() => void (seen.backs += 1)} onClose={() => void seen.went.push('replié')} />,
   );
   const until = async (fact: string, holds: () => boolean): Promise<void> => {
     for (let turn = 0; turn < 200 && !holds(); turn += 1) await act(() => settle(5));
@@ -123,6 +124,13 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
     expect(s.host.querySelector('[data-space-filter]')).toBeNull();
     await s.press('[data-page]');
     expect([s.host.querySelector('[data-page]'), s.host.querySelector('[data-space-filter]') === null]).toEqual([null, false]);
+  });
+
+  test('« Voir dans la conversation » replie le panneau, puis ouvre la conversation sur le message (#26055)', async () => {
+    const s = await panel({ hasKernel: true });
+    await s.press('[data-own-tab="kernel"]');
+    await s.press('[data-page-open]');
+    expect(s.seen.went).toEqual(['replié', 'ouvre m-1']);
   });
 
   test('l’appui long garde le lien de la publication ; jamais la story d’un autre, ni sans Kernel qui prend les liens (#26059)', async () => {
@@ -224,6 +232,11 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
     expect([...s.host.querySelectorAll('[data-own-tab]')].map((tab) => tab.getAttribute('aria-controls'))).toEqual([body?.id ?? '', body?.id ?? '']);
   });
 
+  test('c’est le panneau du (+) : la plaque de verre le porte, et le lancé du fil le ferme (#25712, #26167)', async () => {
+    const { host } = await panel();
+    expect(openComposerPanel(host)?.hasAttribute('data-own-media')).toBe(true);
+  });
+
   test('une page sans tuile qui a une suite charge encore : « Aucun média » ne se dit qu’au bout', async () => {
     const s = await panel({ answer: stories((path) => (path.includes('cursor=') ? { ok: true, data: [] } : { ok: true, data: [], pagination: { nextCursor: 'c2' } }) as ApiResult<unknown>) });
     await s.until('la suite', () => s.host.querySelector('[data-kernel-action="scene-more"]') !== null);
@@ -265,6 +278,9 @@ describe('mes conversations dans l’onglet Meeshy (#23089)', () => {
     mounter.type(s.host, '[data-own-search]', 'bail');
     await s.until('le résultat', () => s.host.querySelector('[data-own-attachment="bail"]') !== null);
     expect(s.asked.filter((path) => path.includes('/attachments/search'))).toEqual(['/api/v1/attachments/search?limit=30&q=bail']);
+    mounter.type(s.host, '[data-own-search]', '');
+    await act(() => settle(20));
+    expect([s.host.textContent?.includes('Cherche par nom'), s.host.querySelector('[data-own-attachment]') !== null]).toEqual([true, false]);
   });
 
   test('l’appui long garde dans le Kernel un média d’une conversation ; rien à montrer se dit', async () => {
@@ -279,11 +295,16 @@ describe('mes conversations dans l’onglet Meeshy (#23089)', () => {
 
   test('un lien de la conversation ouverte s’écrit dans le message', async () => {
     const written: string[] = [];
-    const transport = { request: async () => ({ ok: true, data: [{ id: 'msg', content: 'regarde https://meeshy.me/x', messageType: 'text', sender: { id: 'p1', type: 'user' }, createdAt: '2026-12-02T10:00:00.000Z', conversationId: 'c1' }] }) };
+    const transport = { request: async ({ path }: HttpRequest) => ({ ok: true, data: path.includes('introuvable') ? [] : [{ id: 'msg', content: 'regarde https://meeshy.me/x', messageType: 'text', sender: { id: 'p1', type: 'user' }, createdAt: '2026-12-02T10:00:00.000Z', conversationId: 'c1' }] }) };
     const s = await panel({ answer, links: { conversationId: 'c1', deps: { source: 'gateway', transport } as never, onLink: (href) => void written.push(href) } });
     await s.press('[data-space-filter="link"]');
     await s.press('[data-own-link]');
     expect(written).toEqual(['https://meeshy.me/x']);
+    mounter.type(s.host, '[data-own-search]', 'introuvable');
+    await s.until('le vide', () => s.host.querySelector('[data-own-link]') === null);
+    mounter.type(s.host, '[data-own-search]', '');
+    await act(() => settle(20));
+    expect(s.host.querySelector('[data-own-link]') !== null).toBe(true);
   });
 
   test('« Parcourir les fichiers » joint ce qu’on choisit sur l’appareil ; absent quand rien ne peut partir', async () => {

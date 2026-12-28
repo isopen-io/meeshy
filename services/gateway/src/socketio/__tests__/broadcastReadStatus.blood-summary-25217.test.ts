@@ -15,6 +15,7 @@
 import { describe, it, expect, jest, beforeEach, afterAll } from '@jest/globals';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { broadcastReadStatus } from '../broadcastReadStatus';
+import { forgetOwedReceipts } from '../owedReceipts';
 import { MessageReadStatusService } from '../../services/MessageReadStatusService';
 import { PrivacyPreferencesService } from '../../services/PrivacyPreferencesService';
 import { clearPrivacyPreferencesCache } from '../../services/preferences/privacy-cache';
@@ -152,6 +153,7 @@ describe('read-status:updated — le résumé d’une room servie au titre du Sa
   const cutoverOfThisRunner = process.env[CUTOVER_ENV];
   beforeEach(() => {
     clearPrivacyPreferencesCache();
+    forgetOwedReceipts();
     delete process.env[CUTOVER_ENV];
   });
   afterAll(() => {

@@ -37,7 +37,7 @@ import { ViewerMessageTranslation } from './viewer-message-translation';
  * l'approche du DÉBUT (les plus anciens), l'hôte demande la page d'index
  * suivante — la visionneuse suit sa page par identité.
  *
- * Les cinq actions (Enregistrer, Réagir, Répondre, Partager, Créer avec ce média) sont
+ * Les cinq actions (Enregistrer, Réagir, Répondre, Partager, Post it) sont
  * décidées page par page par `mediaPageOffers`, sur la pièce ORIGINALE, puis
  * bornées par les verdicts du message pour CE lecteur (`mediaOffersWithin`,
  * #11372) : Réagir, Répondre et Partager s'y lisent comme au menu du message.

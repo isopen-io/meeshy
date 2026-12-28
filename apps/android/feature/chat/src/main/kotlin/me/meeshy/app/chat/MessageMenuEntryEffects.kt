@@ -1,8 +1,5 @@
 package me.meeshy.app.chat
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,18 +79,5 @@ internal fun rememberSaveToGallery(): (GallerySource?) -> Unit {
                 }
             }
         }
-    }
-}
-
-/** « Partager » le texte d'un message (iOS `.share`) : la feuille de partage du système. */
-internal fun shareMessageText(context: Context, text: String, chooserTitle: String) {
-    val send = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, text)
-    }
-    try {
-        context.startActivity(Intent.createChooser(send, chooserTitle))
-    } catch (_: ActivityNotFoundException) {
-        Unit
     }
 }

@@ -131,12 +131,8 @@ private struct ReelImageCell: View {
                                         fileUrl: media.url ?? "",
                                         pointSize: max(fit.width, fit.height),
                                         explicitOpen: true, contentMode: .fit) {
-                    ProgressiveCachedImage(
-                        thumbHash: media.thumbHash,
-                        thumbnailUrl: media.thumbnailUrl ?? media.url,
-                        fullUrl: media.url ?? media.thumbnailUrl,
-                        autoLoad: true
-                    ) {
+                    // L'image déjà vue dans le fil, que `ReelPosterPrefetch` a pu poser en mémoire (#26656).
+                    ProgressiveCachedImage(thumbHash: media.thumbHash, source: FeedImageSource.of(media), autoLoad: true) {
                         Color.clear
                     }
                 }

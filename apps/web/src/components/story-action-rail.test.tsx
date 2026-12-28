@@ -80,7 +80,7 @@ describe('le rail rend la loi, et rien qu’elle', () => {
   test('« Composer » ne se pose plus au rail de la story d’autrui : il vit au menu « … », comme iOS (#25787)', async () => {
     const host = await monter({ plan: resolveStoryActionRailPlan(inputs()), language: 'fr', handlers: TOUS });
     expect(actions(host)).not.toContain('compose');
-    expect(host.querySelector('[data-story-action-rail] [aria-label="Créer avec ce média"]')).toBeNull();
+    expect(host.querySelector('[data-story-action-rail] [aria-label="Post it"]')).toBeNull();
   });
 
   test('chaque bouton du rail joue un retour haptique léger, comme iOS', async () => {

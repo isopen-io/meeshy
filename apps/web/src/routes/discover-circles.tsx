@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import type { RelationRequestLevel } from '@meeshy/shared/types/relation';
 import { RELATION_SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/relation-event-names';
 import { useEffect, useMemo, useState } from 'react';
@@ -10,7 +10,7 @@ import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-reques
 import { FRIENDS_QUERY_PREFIX } from '@/lib/api/friends-keys';
 import { publicProfileQueryOptions, type PublicProfileView } from '@/lib/api/public-profile';
 import { appQueryClient } from '@/lib/api/query-client';
-import { RELATION_PROGRESS_STALE_TIME, relationLinksQueryOptions, type RelationLink } from '@/lib/api/relations';
+import { RELATION_PROGRESS_STALE_TIME, relationLinksQueryOptions, type RelationDeps, type RelationLink } from '@/lib/api/relations';
 import { profileNameOf, shownNameOf } from '@/lib/discover/view';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
@@ -48,10 +48,11 @@ import { Link } from '@/routes/route-table';
  *   paniers que la section « À répondre » lit déjà ; le cran en attente se lit dans
  *   le panier des envoyées, où le geste optimiste l'écrit au tap
  *   (`performSendRequest`).
- * - **Les noms** : `GET /relations` n'en sert aucun (RG-07). Le panier des
- *   contacts et des demandes les porte déjà ; une Connaissance née seule se
- *   nomme par sa fiche publique (`/directory/people/:id`), au plus quarante à
- *   la fois — iso `CirclePeopleDirectory`.
+ * - **Les noms** (#26653) : le panier des contacts et des demandes les porte
+ *   déjà, avec le nom de mon carnet ; les autres viennent AVEC les liens
+ *   (`?expand=identity`). La fiche publique (`/directory/people/:id`) ne nomme
+ *   plus que qui la passerelle n'a pas joint, au plus quarante à la fois — iso
+ *   `CirclePeopleDirectory` et `RelationsRepository.people`.
  * - **Le temps réel** : `relation:level-raised` relit la famille `['friends']`
  *   tant que l'onglet est monté (`watchLiveSocket`) ; les quatre événements de
  *   demande la relisent déjà depuis `socket.ts`.
@@ -62,15 +63,43 @@ const PROFILE_FETCH_CAP = 40;
 const personOfProfile = (view: PublicProfileView | undefined): PersonSummary | null =>
   view === undefined ? null : { id: view.profile.id, username: view.profile.username, displayName: view.profile.displayName, avatar: view.profile.avatar };
 
-/** Qui sait nommer chaque personne d'un lien : les paniers d'abord (aucune requête), puis la fiche publique. */
-function useCirclePeople(params: { readonly ids: readonly string[]; readonly rows: readonly FriendRequestRecord[]; readonly enabled: boolean }): ReadonlyMap<string, PersonSummary> {
-  const { ids, rows, enabled } = params;
+type CirclePeopleParams = {
+  readonly deps: RelationDeps;
+  readonly links: readonly RelationLink[];
+  readonly reading: UseQueryResult<readonly RelationLink[]>;
+  readonly rows: readonly FriendRequestRecord[];
+  readonly enabled: boolean;
+};
+
+const byId = (people: readonly (PersonSummary | null | undefined)[]) =>
+  people.flatMap((person) => (person === null || person === undefined ? [] : [[person.id, person] as const]));
+
+/**
+ * Qui sait nommer chaque personne d'un lien : les paniers d'abord (aucune requête, et le nom de mon carnet), puis
+ * l'identité jointe à son lien, puis sa fiche publique. Une liste lue SANS les noms par une autre surface se redemande
+ * avec eux, une fois ; la fiche n'est lue que si la passerelle n'a pas joint l'identité, ou si cette lecture échoue.
+ */
+function useCirclePeople({ deps, links, reading, rows, enabled }: CirclePeopleParams): ReadonlyMap<string, PersonSummary> {
+  const { fetchStatus, isError, refetch } = reading;
   const known = useMemo(
-    () => new Map(rows.flatMap((row) => [row.sender, row.receiver]).flatMap((person) => (person === null ? [] : [[person.id, person] as const]))),
-    [rows],
+    () => new Map([...byId(links.map((link) => link.identity)), ...byId(rows.flatMap((row) => [row.sender, row.receiver]))]),
+    [links, rows],
   );
-  const missing = useMemo(() => ids.filter((id) => !known.has(id)).slice(0, PROFILE_FETCH_CAP), [ids, known]);
-  const profiles = useQueries({ queries: missing.map((id) => ({ ...publicProfileQueryOptions({ ...apiDeps, handle: id }), enabled })) }, appQueryClient);
+  const unnamed = useMemo(() => links.filter((link) => !known.has(link.userId)), [links, known]);
+  const settled = fetchStatus === 'idle';
+  const readWithoutNames = enabled && settled && !isError && unnamed.some((link) => link.identity === undefined);
+  useEffect(() => {
+    if (readWithoutNames) void refetch();
+  }, [readWithoutNames, refetch]);
+  const profiles = useQueries(
+    {
+      queries: unnamed.slice(0, PROFILE_FETCH_CAP).map(({ userId, identity }) => ({
+        ...publicProfileQueryOptions({ ...deps, handle: userId }),
+        enabled: enabled && (identity === null || (settled && isError)),
+      })),
+    },
+    appQueryClient,
+  );
   return useMemo(() => {
     const fetched = profiles.flatMap((query) => {
       const person = personOfProfile(query.data);
@@ -117,16 +146,17 @@ export type CirclesPanelProps = {
   readonly onFindContacts: () => void;
   /** Le nom que je donne à quelqu'un (#21417) : un texte le change, `null` le vide. */
   readonly onRename: (userId: string, name: string | null) => Promise<FriendActionOutcome>;
+  readonly deps?: RelationDeps;
 };
 
 export function CirclesPanel(props: CirclesPanelProps) {
-  const { language, enabled, online, now, received, sent, accepted, requestHandlers, onRaise, onFindContacts, onRename } = props;
+  const { language, enabled, online, now, received, sent, accepted, requestHandlers, onRaise, onFindContacts, onRename, deps = apiDeps } = props;
   const catalogReady = useCirclesCatalog(language);
-  const query = useQuery({ ...relationLinksQueryOptions(apiDeps), staleTime: RELATION_PROGRESS_STALE_TIME, enabled }, appQueryClient);
+  const query = useQuery({ ...relationLinksQueryOptions(deps, { identity: true }), staleTime: RELATION_PROGRESS_STALE_TIME, enabled }, appQueryClient);
   useLevelRaisedLive(enabled);
   const links = useMemo(() => listedLinks(query.data ?? []), [query.data]);
   const rows = useMemo(() => [...accepted, ...received, ...sent], [accepted, received, sent]);
-  const people = useCirclePeople({ ids: useMemo(() => links.map((link) => link.userId), [links]), rows, enabled });
+  const people = useCirclePeople({ deps, links, reading: query, rows, enabled });
   const nameOf = (userId: string): string | null => shownNameOf(people.get(userId) ?? null);
   const sections = circleSections(links, nameOf);
   const raises = raiseRequests({ links, received, sent });

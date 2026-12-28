@@ -531,15 +531,6 @@ extension StoryViewModel {
         insertOrAppendStoryItem(published.item, forAuthor: published.post.author)
     }
 
-    /// Snapshot des stories optimistes actuellement affichées (tous groupes).
-    /// Utilisé par `fetchStoriesFromNetwork` pour les ré-injecter après un
-    /// overwrite serveur (sinon elles disparaîtraient du tray de l'auteur).
-    func currentPendingStoryItems() -> [StoryItem] {
-        storyGroups.flatMap { group in
-            group.stories.filter { $0.id.hasPrefix(Self.pendingStoryIdPrefix) }
-        }
-    }
-
     private func launchUploadTask(for id: String) {
         // L'état est relu depuis la file : il porte les slides ENRICHIES
         // (thumbHashes) posées à la fin de la phase `.preparing`.

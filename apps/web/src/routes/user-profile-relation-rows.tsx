@@ -3,6 +3,7 @@ import { Suspense, type ComponentType } from 'react';
 import type { PersonSummary } from '@/lib/api/friend-requests';
 import type { ProfileRelation } from '@/lib/profile/relation';
 import { sendContentOffered, type RelationActionId, type RelationActionItem } from '@/lib/profile/relation-face';
+import { personSettingsDeps } from '@/lib/relations/person-settings-reads';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { translate } from '@/lib/i18n-catalog';
 import { announcementToneOf } from '@/lib/view/announcement-tone';
@@ -98,6 +99,7 @@ export function ProfileRelationRows({
   viewerId,
   items,
   announce,
+  deps = personSettingsDeps,
 }: {
   readonly language: InterfaceLanguage;
   readonly person: RelationRowPerson;
@@ -105,6 +107,8 @@ export function ProfileRelationRows({
   readonly viewerId: string | null;
   readonly items: readonly RelationActionItem[] | null;
   readonly announce: (message: string, tone: 'neutral' | 'error') => void;
+  /** Ce que je règle pour elle, lu une fois pour toutes les rangées (#26646). */
+  readonly deps?: typeof personSettingsDeps;
 }) {
   const friend = relation.kind === 'friend';
   const summary = { id: person.id, username: person.username, displayName: person.displayName, avatar: person.avatar };
@@ -132,18 +136,18 @@ export function ProfileRelationRows({
       {sendContentOffered(items) ? (
         <ProfileSendContentRow.Component language={language} person={{ id: person.id, name: person.displayName ?? person.username }} viewerId={viewerId} onNotice={notice} />
       ) : null}
-      <ProfileFallRow.Component language={language} person={named} />
-      <ProfileUnwellRow.Component language={language} person={named} />
-      <ProfileInactivityRow.Component language={language} person={named} />
-      <ProfileCallAvailabilityRow.Component language={language} person={named} />
-      <ProfilePhoneCallRow.Component language={language} person={named} />
+      <ProfileFallRow.Component language={language} person={named} deps={deps} />
+      <ProfileUnwellRow.Component language={language} person={named} deps={deps} />
+      <ProfileInactivityRow.Component language={language} person={named} deps={deps} />
+      <ProfileCallAvailabilityRow.Component language={language} person={named} deps={deps} />
+      <ProfilePhoneCallRow.Component language={language} person={named} deps={deps} />
       <ProfileLocalTimeRow.Component language={language} person={named} />
-      <ProfileSleepRow.Component language={language} person={named} />
-      <ProfileMotionRow.Component language={language} person={named} />
-      <ProfileStepsRow.Component language={language} person={named} />
+      <ProfileSleepRow.Component language={language} person={named} deps={deps} />
+      <ProfileMotionRow.Component language={language} person={named} deps={deps} />
+      <ProfileStepsRow.Component language={language} person={named} deps={deps} />
       <ProfileDistanceRow.Component language={language} person={named} />
-      {offered('unreachable') ? <ProfilePhoneReachabilityRow.Component language={language} viewerId={viewerId} person={named} /> : null}
-      {offered('battery') ? <ProfileBatteryRow.Component language={language} viewerId={viewerId} person={named} /> : null}
+      {offered('unreachable') ? <ProfilePhoneReachabilityRow.Component language={language} viewerId={viewerId} person={named} deps={deps} /> : null}
+      {offered('battery') ? <ProfileBatteryRow.Component language={language} viewerId={viewerId} person={named} deps={deps} /> : null}
       <ProfileShareLocationRow.Component language={language} person={summary} offered={offered('location')} onNotice={(message) => announce(message, 'error')} />
       {items !== null && !offered('bring') ? null : (
         <ProfileBringRow.Component language={language} person={summary} friend={offered('bring')} onNotice={(message) => announce(message, 'error')} />

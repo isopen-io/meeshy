@@ -254,9 +254,7 @@ struct CommentsSheetView: View {
                                     isLoadingReplies: loadingReplies.contains(comment.id),
                                     accentColor: accentColor, post: post, commentsClosed: closure.isClosed,
                                     hearts: hearts,
-                                    onReply: { target in
-                                        beginReply(to: target)
-                                    },
+                                    onReply: { target in beginReply(to: target) },
                                     onToggleThread: {
                                         Task { await toggleThread(comment.id) }
                                     },
@@ -288,6 +286,8 @@ struct CommentsSheetView: View {
                                 .animation(MeeshyMotion.reducedFade, value: highlightedCommentId)
                                 .id("comment-\(comment.id)")
                             }
+                            CommentsNextPageButton(kind: .text, tint: Color(hex: accentColor),
+                                                   page: thread.nextRootsPage, load: loadMoreComments)
                         }
                         .padding(.horizontal, MeeshySpacing.lg)
                         .padding(.bottom, 100)

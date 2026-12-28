@@ -14,15 +14,19 @@ final class MockMotionService: MotionServiceProviding, @unchecked Sendable {
     var updateEmitterSettingsResult: Result<MotionEmitterSettings, Error>?
     var personSettingsResult: Result<MotionPersonSettings, Error> = .success(MotionPersonSettings(userId: "peer", isShared: false, lockedByLevel: false))
     var updatePersonSettingsResult: Result<MotionPersonSettings, Error>?
+    /// Joué PENDANT la lecture de la coupure globale, avant sa réponse : ce qui est déjà parti pendant qu'elle est en vol.
+    var emitterSettingsHook: (@Sendable () async -> Void)?
 
     private var reports: [MotionReport] = []
     private var emitterUpdates: [Bool] = []
     private var emitterReads = 0
+    private var personReads = 0
     private var personUpdates: [Bool] = []
 
     var reportCalls: [MotionReport] { lock.withLock { reports } }
     var updateEmitterSettingsCalls: [Bool] { lock.withLock { emitterUpdates } }
     var emitterSettingsCallCount: Int { lock.withLock { emitterReads } }
+    var personSettingsCallCount: Int { lock.withLock { personReads } }
     var updatePersonSettingsCalls: [Bool] { lock.withLock { personUpdates } }
 
     func report(_ report: MotionReport) async -> MotionReportOutcome {
@@ -39,6 +43,7 @@ final class MockMotionService: MotionServiceProviding, @unchecked Sendable {
             emitterReads += 1
             return emitterSettingsResult
         }
+        if let emitterSettingsHook { await emitterSettingsHook() }
         return try result.get()
     }
 
@@ -48,7 +53,10 @@ final class MockMotionService: MotionServiceProviding, @unchecked Sendable {
         return MotionEmitterSettings(sharingEnabled: sharingEnabled)
     }
 
-    func personSettings(userId: String) async throws -> MotionPersonSettings { try personSettingsResult.get() }
+    func personSettings(userId: String) async throws -> MotionPersonSettings {
+        lock.withLock { personReads += 1 }
+        return try personSettingsResult.get()
+    }
 
     func updatePersonSettings(userId: String, isShared: Bool) async throws -> MotionPersonSettings {
         lock.withLock { personUpdates.append(isShared) }

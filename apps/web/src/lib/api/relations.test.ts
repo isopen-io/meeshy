@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
+import { QueryClient } from '@tanstack/react-query';
+
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
 import { FRIENDS_QUERY_PREFIX } from './friends-keys';
 import {
@@ -110,6 +112,56 @@ describe('loadRelationLinks — GET /api/v1/relations', () => {
     expect(RELATION_LINKS_QUERY_KEY.slice(0, FRIENDS_QUERY_PREFIX.length)).toEqual([...FRIENDS_QUERY_PREFIX]);
     const { transport } = fakeTransport({ ok: true, data: [] });
     expect(relationLinksQueryOptions({ source: 'gateway', transport }).queryKey).toEqual(RELATION_LINKS_QUERY_KEY);
+  });
+});
+
+describe('l’identité des personnes jointe aux liens (#26653) — GET /api/v1/relations?expand=identity', () => {
+  const ring = { pack: 'contours-essentiels', item: 'filet', origin: 'builtin', contract: null };
+  const identity = { username: 'ada', displayName: 'Ada Lovelace', avatar: 'https://cdn.example/ada.png', avatarRing: ring };
+  const readWith = async (served: Readonly<Record<string, unknown>>) => {
+    const { transport, requests } = fakeTransport({ ok: true, data: [servedLink(served)] });
+    const result = await loadRelationLinks({ source: 'gateway', transport, identity: true });
+    return { person: result.ok ? result.data[0]?.identity : 'échec', paths: requests.map((request) => request.path) };
+  };
+
+  test('demandée, elle nomme la personne du lien, contour compris', async () => {
+    const { person, paths } = await readWith({ identity });
+    expect(paths).toEqual(['/api/v1/relations?expand=identity']);
+    expect(person).toEqual({ id: '64b000000000000000000001', username: 'ada', displayName: 'Ada Lovelace', avatar: 'https://cdn.example/ada.png', ring });
+  });
+
+  test('sans nom affiché, sans photo ni contour : le nom d’utilisateur suffit', async () => {
+    expect((await readWith({ identity: { username: 'ada', displayName: ' ', avatar: null, avatarRing: null } })).person).toEqual({
+      id: '64b000000000000000000001',
+      username: 'ada',
+      displayName: null,
+      avatar: null,
+    });
+  });
+
+  test('demandée et pas servie, ou illisible : `null` — l’écran lit alors la fiche', async () => {
+    expect((await readWith({})).person).toBeNull();
+    expect((await readWith({ identity: { username: ' ' } })).person).toBeNull();
+    expect((await readWith({ identity: 'ada' })).person).toBeNull();
+  });
+
+  test('non demandée, elle n’est ni dans l’adresse ni dans le lien', async () => {
+    const { transport, requests } = fakeTransport({ ok: true, data: [servedLink()] });
+    const result = await loadRelationLinks({ source: 'gateway', transport });
+    expect(requests.map((request) => request.path)).toEqual(['/api/v1/relations']);
+    expect(result.ok && Object.keys(result.data[0] ?? {})).not.toContain('identity');
+  });
+
+  test('une seule entrée : la relecture d’une autre surface garde les noms à jour au lieu de les effacer', async () => {
+    const client = new QueryClient();
+    const { transport, requests } = fakeTransport({ ok: true, data: [servedLink({ identity })] });
+    const deps = { source: 'gateway' as const, transport };
+    await client.fetchQuery({ ...relationLinksQueryOptions(deps), staleTime: 0 });
+    await client.fetchQuery({ ...relationLinksQueryOptions(deps, { identity: true }), staleTime: 0 });
+    await client.fetchQuery({ ...relationLinksQueryOptions(deps), staleTime: 0 });
+    expect(requests.map((request) => request.path)).toEqual(['/api/v1/relations', '/api/v1/relations?expand=identity', '/api/v1/relations?expand=identity']);
+    expect(client.getQueryCache().getAll()).toHaveLength(1);
+    expect(client.getQueryData<readonly { readonly identity?: { readonly username: string } | null }[]>(RELATION_LINKS_QUERY_KEY)?.[0]?.identity?.username).toBe('ada');
   });
 });
 

@@ -8,6 +8,7 @@ import type { TranslationAction } from '@meeshy/shared/utils/translation-display
 import { followsTranslationSuiteTap } from '@meeshy/shared/utils/translation-suite';
 import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
 
+import { askThreadLanguage } from '@/lib/api/thread-languages';
 import type { Conversation, Message } from '@/lib/api/types';
 import { useDeviceTranslationCapability } from '@/lib/device-translation/use-device-translation-capability';
 import { useOnline } from '@/lib/net/online';
@@ -117,6 +118,8 @@ export function useThreadTranslation(params: {
       const run = members === undefined ? [message] : messages.filter((member) => members.includes(member.id) && follows(member));
       const isTranslated = (member: Message): boolean => translatedLanguagesOf(member).some((known) => isSameLanguage(known, language));
       if (asked !== null && run.some((member) => isTranslated(member) || canRequest(member))) noteTranslated(message.id);
+      /* Les fenêtres du fil demanderont désormais cette langue : une relecture ne retire pas la version choisie (#26651). */
+      if (asked !== null && run.some(serverReads)) askThreadLanguage(conversationId, asked);
       run.forEach((member) => {
         const to = asked ?? member.originalLanguage;
         const isThere = holdsVersionIn(member, to);

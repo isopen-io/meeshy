@@ -16,7 +16,7 @@ import me.meeshy.ui.theme.MeeshyTheme
 /**
  * Affiche la feuille de code avant tout contenu quand la conversation est verrouillee ; [content]
  * (le fil, ses ViewModels, la presence « ici ») n'est compose qu'une fois la conversation admise.
- * Fermer la feuille quitte l'ecran : rien ne reste arme (recherche demandee abandonnee avec le code).
+ * Fermer la feuille quitte l'ecran : rien ne reste arme ([ChatLockGateViewModel.abandon]).
  */
 @Composable
 fun ChatLockGate(
@@ -41,6 +41,9 @@ fun ChatLockGate(
         conversationName = name,
         onDigit = { viewModel.onDigit(conversationId, it) },
         onDelete = { viewModel.onDelete(conversationId) },
-        onDismiss = onBack,
+        onDismiss = {
+            viewModel.abandon(conversationId)
+            onBack()
+        },
     )
 }

@@ -58,7 +58,7 @@ public extension SocketNotificationEvent {
                 isRead: resolvedIsRead ?? false,
                 readAt: nil,
                 createdAt: wireCreatedAt ?? createdAt,
-                expiresAt: nil
+                expiresAt: state?.expiresAt
             ),
             delivery: nil
         )
