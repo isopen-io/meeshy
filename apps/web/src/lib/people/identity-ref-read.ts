@@ -75,14 +75,15 @@ function settled<T, R>(port: IdentityRefPort, result: ApiResult<T>, lens: ListRo
   return { ...result, data: lens.with(result.data, hydrated.rows) };
 }
 
-/** Une page de n'importe quelle surface : lue réduite, complétée, relue entière quand une identité manque. */
+/** Une page de n'importe quelle surface : lue réduite, complétée, relue entière quand une identité manque. Capacité coupée, elle est lue entière et enseigne quand même : relue plus tard dans la liste gardée, elle céderait. */
 export async function readSurfaceWithIdentityRefs<T, R>(
   port: IdentityRefPort | undefined,
   read: (announce: boolean) => Promise<ApiResult<T>>,
   lens: ListRowsLens<T, R>,
   surface: IdentitySurface<R>,
 ): Promise<ApiResult<T>> {
-  if (port === undefined || !port.enabled) return read(false);
+  if (port === undefined) return read(false);
+  if (!port.enabled) return settled(port, await read(false), lens, surface);
   const result = await read(true);
   if (!result.ok) return result;
   const refs = surface.refs(lens.of(result.data));
