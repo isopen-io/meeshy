@@ -28,6 +28,7 @@ import { interpolatedLevel, waveformBarCount } from '@/lib/view/waveform';
 import { audioPresentationOf } from '@/lib/view/audio-kind-presentation';
 
 import { CompactAudioPlayer } from './compact-audio-player';
+import { ComposerCountdownRing } from './composer-countdown-ring';
 import { confirmSendGesture } from './composer-send-rebound';
 import { impact, warning } from '@/lib/view/haptics';
 import { MeeshyButton } from './kit/meeshy-button';
@@ -704,7 +705,8 @@ function PlaceChip({ place, onRemove }: { readonly place: SharedPlace; readonly 
 /**
  * LA BANDE VOCALE (#24424, § I1, I2, I7, I11) — jumelle de `ComposerVoiceBand` (iOS). L'onde se lit en MIROIR : le plus
  * récent touche le compteur des deux côtés. Sous « Réduire les animations », elle est fixe. Le ■ arrête et fait de
- * l'audio une pièce jointe ; sous la durée minimale il ne fait rien d'autre que le dire, la prise continue.
+ * l'audio une pièce jointe ; sous la durée minimale il ne fait rien d'autre que le dire, la prise continue. Sous un
+ * plafond, le temps qui reste se lit sur un anneau autour de la marque (#26781).
  */
 function VoiceBand({
   recorderState,
@@ -728,7 +730,10 @@ function VoiceBand({
       <Waveform levels={leading} ink={ink} />
       <span role="timer" className="flex shrink-0 items-center gap-1.5 text-time tabular-nums" {...(remaining === null ? {} : { 'data-recording-near-limit': '', style: { color: 'var(--color-warning)' } })}>
         {mark === 'dot' ? (
-          <span aria-hidden className={`size-2 rounded-full${REDUCED_MOTION() ? '' : ' animate-pulse'}`} style={{ backgroundColor: 'var(--ios-error-strong)' }} />
+          <span aria-hidden data-composer-voice-dot="" className={limitMs === undefined ? 'grid place-items-center' : 'relative -my-2 grid size-11 shrink-0 place-items-center'}>
+            <span className={`size-2 rounded-full${REDUCED_MOTION() ? '' : ' animate-pulse'}`} style={{ backgroundColor: 'var(--ios-error-strong)' }} />
+            <ComposerCountdownRing mark="dot" elapsedMs={recorderState.durationMs} limitMs={limitMs} ink={ink} />
+          </span>
         ) : (
           <button
             type="button"
@@ -742,11 +747,12 @@ function VoiceBand({
               onStop();
             }}
             {...(canStop ? {} : { 'aria-disabled': true })}
-            className="-my-2 grid size-11 shrink-0 place-items-center rounded-full active:opacity-70"
+            className="relative -my-2 grid size-11 shrink-0 place-items-center rounded-full active:opacity-70"
             aria-label={translate(language, 'composer.recording.stop')}
             title={canStop ? translate(language, 'composer.recording.stop.hint') : translate(language, 'composer.recording.holdOn')}
           >
             <GlyphSvg glyph={COMPOSER_GLYPHS.stop} size={14} style={{ color: 'var(--ios-error-strong)' }} />
+            <ComposerCountdownRing mark="stop" elapsedMs={recorderState.durationMs} limitMs={limitMs} ink={ink} />
           </button>
         )}
         <span className="sr-only">{`${translate(language, 'composer.recording.inProgress')}, `}</span>

@@ -8,6 +8,12 @@ export function captureCountdownSeconds(elapsedMs: number, limitMs: number | nul
   return Math.max(0, Math.ceil((limitMs - elapsedMs) / 1000));
 }
 
+/** La part du plafond déjà prise, de 0 à 1 (jumelle de `CaptureCountdown.fraction`, iOS) ; sans plafond, rien à dessiner. */
+export function captureFraction(elapsedMs: number, limitMs: number | null | undefined): number | null {
+  if (limitMs == null || limitMs <= 0) return null;
+  return Math.min(1, Math.max(0, elapsedMs / limitMs));
+}
+
 export type CaptureClock = {
   readonly now: () => number;
   readonly interval: (callback: () => void, ms: number) => () => void;
