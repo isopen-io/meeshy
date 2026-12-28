@@ -6,18 +6,27 @@ permissions:
   contents: read
 jobs:
   sonde:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-15, macos-26]
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Mesurer
         run: |
           set -euo pipefail
-          X=$(ls -d /Applications/Xcode_26.1.1.app | sort | tail -1); export DEVELOPER_DIR="$X/Contents/Developer"
+          X=/Applications/Xcode_26.1.1.app
+          [ -d "$X" ] || X=$(ls -d /Applications/Xcode_26*.app | sort | tail -1)
+          export DEVELOPER_DIR="$X/Contents/Developer"
           xcodebuild -version
           xcrun --sdk iphonesimulator swiftc -parse-as-library -O -target arm64-apple-ios17.0-simulator Sonde.swift KernelMemoryResourceLoader.swift -o sonde
           xcrun simctl list runtimes | grep iOS
-          U=$(xcrun simctl list devices available -j | jq -r '.devices | to_entries[] | select(.key|test("iOS-26-1")) | .value[] | select(.name=="iPhone 16 Pro" or .name=="iPhone 17 Pro") | .udid' | head -1)
-          echo "simulateur $U"
+          for V in iOS-26-1 iOS-26; do
+            U=$(xcrun simctl list devices available -j | jq -r --arg v "$V" '[.devices | to_entries[] | select(.key|contains($v)) | .value[] | select(.name|startswith("iPhone"))][0].udid // empty')
+            [ -n "$U" ] && break
+          done
+          xcrun simctl list devices available | grep "$U"; echo "version $V"
           xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b | tail -1
           xcrun simctl spawn "$U" "$PWD/sonde"
