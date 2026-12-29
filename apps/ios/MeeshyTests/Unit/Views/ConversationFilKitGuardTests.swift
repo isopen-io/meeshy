@@ -55,7 +55,7 @@ final class ConversationFilKitGuardTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent(relativeToApp)
-        return AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+        return AppSourceGuard.stripComments(try AppSourceGuard.slimmedText(at: url))
     }
 
     func test_convertedFiles_drawNoGlassOutsideTheKit() throws {
