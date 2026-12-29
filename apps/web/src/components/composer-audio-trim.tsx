@@ -268,7 +268,7 @@ export default function ComposerAudioTrim({
         {failed ? <p role="alert" className="text-caption">{translate(lang, 'story.studio.retouch.failed')}</p> : null}
         {edit === null && !failed ? (
           <span data-audio-trim-reading="" className="grid min-h-11 place-items-center">
-            <MeeshyProgressRing progress={null} label={translate(lang, 'media.buffering')} />
+            <MeeshyProgressRing progress={null} label={translate(lang, 'media.buffering')} diameter={32} tone="theme" />
           </span>
         ) : null}
         {edit !== null ? (

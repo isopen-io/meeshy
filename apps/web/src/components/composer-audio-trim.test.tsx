@@ -61,8 +61,11 @@ describe('couper un audio en attente', () => {
       return host;
     };
     const [read, unreadable] = [await open(), await open()];
-    const ring = (host: HTMLElement) => host.querySelector('[data-audio-trim-reading] [data-kit-progress-ring]');
+    const ring = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-audio-trim-reading] [data-kit-progress-ring]');
     expect(ring(read)?.getAttribute('data-form')).toBe('indeterminate');
+    /* La feuille est claire en thème clair : l'encre des médias (blanche) y effacerait le cercle. */
+    expect(ring(read)?.outerHTML).not.toContain('--ios-on-media');
+    expect(ring(read)?.style.width).toBe('32px');
     await act(async () => (decoding[0]?.(tenSeconds()), decoding[1]?.(null)));
     expect(ring(read)).toBeNull();
     expect(read.querySelectorAll('[data-audio-tool]')).toHaveLength(5);
