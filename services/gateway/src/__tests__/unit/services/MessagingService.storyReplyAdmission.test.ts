@@ -182,9 +182,9 @@ describe('MessagingService.handleMessage — admission de storyReplyToId (#7882)
       trackingLink: { updateMany: jest.fn() },
       messageAttachment: { findMany: jest.fn().mockResolvedValue([]) },
       // L'admission d'une réponse à story passe par la porte de consommation, qui lit la
-      // séparation par blocage (#20717). `usableAccountsFindMany` (#20679) et le `findUnique`
-      // du témoin GARDENT leur réponse ; le délégué n'apporte que `findFirst`.
-      user: { ...noBlockUserDelegate(), findUnique: jest.fn(), findMany: usableAccountsFindMany() }
+      // séparation par blocage (#20717) : `noBlockUserDelegate` répond « personne n'est bloqué »
+      // partout, `usableAccountsFindMany` (#20679) garde seulement `findMany`.
+      user: { ...noBlockUserDelegate(), findMany: usableAccountsFindMany() }
     };
 
     service = new MessagingService(
