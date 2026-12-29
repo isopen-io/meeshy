@@ -343,15 +343,19 @@ describe('ReelSceneStage — un réel composé se rejoue comme sa scène (T6, #6
   test('(g)+(h) la progression s’écrit sur la ref sans re-rendu ; le tour de boucle REMONTE la piste', async () => {
     const originalRaf = window.requestAnimationFrame;
     const originalCaf = window.cancelAnimationFrame;
-    const queue: Array<(t: number) => void> = [];
+    // Une trame rejoue TOUS les rappels en attente, et une trame annulée ne se
+    // rejoue pas : la piste de fond a la sienne tant que la scène ne mène pas (#6923).
+    const queue = new Map<number, (t: number) => void>();
+    let nextFrame = 1;
     window.requestAnimationFrame = ((cb: FrameRequestCallback) => {
-      queue.push(cb as (t: number) => void);
-      return queue.length;
+      queue.set(nextFrame, cb as (t: number) => void);
+      return nextFrame++;
     }) as typeof window.requestAnimationFrame;
-    window.cancelAnimationFrame = (() => {}) as typeof window.cancelAnimationFrame;
+    window.cancelAnimationFrame = ((id: number) => queue.delete(id)) as typeof window.cancelAnimationFrame;
     const flushTo = (ms: number) => {
-      const cb = queue.shift();
-      if (cb !== undefined) act(() => cb(ms));
+      const pending = [...queue.values()];
+      queue.clear();
+      act(() => pending.forEach((cb) => cb(ms)));
     };
     try {
       let renders = 0;

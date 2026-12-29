@@ -156,6 +156,21 @@ describe('electBackgroundTrack — le son du DOCUMENT (`document.sound`), sans o
  * `StoryAudioAvailability.hasAudibleSound` (`StoryViewerView.swift:1796`),
  * réduit à ce que le lecteur web JOUE réellement.
  */
+describe('electBackgroundTrack — les fondus de l’auteur (#6923)', () => {
+  const audio = (payload: Record<string, unknown>) =>
+    documentWith({ id: 's1', objects: [{ id: 'a', kind: 'audio', anchor: { t: 'free', x: 0.5, y: 0.5 }, plane: 'bg', z: 0, transform: { scale: 1, rotation: 0, opacity: 1 }, payload: { isBackground: true, mediaURL: 'https://cdn.test/a.m4a', ...payload } }] });
+
+  test('`fadeIn`/`fadeOut`/`duration` en secondes ⇒ fondus en millisecondes', () => {
+    const track = electBackgroundTrack({ document: audio({ fadeIn: 2, fadeOut: 0.5, duration: 6 }), sceneIndex: 0, carrier: carrier([]) });
+    expect(track?.fades).toEqual({ inMs: 2000, outMs: 500, clipMs: 6000 });
+  });
+
+  test('aucun fondu, nul ou négatif ⇒ rien de déclaré : l’enveloppe par défaut s’applique', () => {
+    expect(electBackgroundTrack({ document: audio({}), sceneIndex: 0, carrier: carrier([]) })?.fades).toBeUndefined();
+    expect(electBackgroundTrack({ document: audio({ fadeIn: 0, fadeOut: -1 }), sceneIndex: 0, carrier: carrier([]) })?.fades).toBeUndefined();
+  });
+});
+
 describe('sceneHasControllableSound — un bouton son qui a un effet', () => {
   const media = (id: string, payload: Record<string, unknown>, plane = 'content') => ({
     id,

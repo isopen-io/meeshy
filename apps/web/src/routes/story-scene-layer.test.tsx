@@ -221,7 +221,8 @@ describe('StorySceneLayer — le son de fond', () => {
     const audio = el.querySelector('[data-scene-sound-track]') as HTMLAudioElement | null;
     expect(audio?.getAttribute('src')).toBe('data:audio/mp4;base64,TRACK');
     expect(audio?.muted).toBe(true);
-    expect(audio?.volume).toBeCloseTo(0.4, 5);
+    // Le plancher de l'enveloppe d'entrée (#6923) : 30 % du volume déclaré.
+    expect(audio?.volume).toBeCloseTo(0.12, 5);
   });
 
   /* `pendingBackgroundActivation` (`StoryCanvasUIView.swift:477-487`) : ni la
@@ -398,7 +399,7 @@ describe('StorySceneLayer — le son de fond de BIBLIOTHÈQUE (#6924)', () => {
     expect(audio.getAttribute('src')).toBe('blob:meeshy/library-track');
     expect(audio.getAttribute('src')).not.toContain('/api/v1/static/');
     expect(audio.muted).toBe(true);
-    expect(audio.volume).toBeCloseTo(0.4, 5);
+    expect(audio.volume).toBeCloseTo(0.12, 5);
     expect(heard.at(-1)).toBe(true);
     expect(gateway.calls().map((c) => `${c.method} ${c.path}`)).toEqual(['GET /api/v1/sounds/lib-1']);
   });
@@ -422,7 +423,7 @@ describe('StorySceneLayer — le son de fond de BIBLIOTHÈQUE (#6924)', () => {
       audio.dispatchEvent(new window.Event('loadedmetadata'));
     });
     expect(audio.currentTime).toBe(2);
-    expect(audio.volume).toBeCloseTo(0.4, 5);
+    expect(audio.volume).toBeCloseTo(0.12, 5);
     expect(durations).toContain(4000);
   });
 

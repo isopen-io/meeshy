@@ -5,6 +5,7 @@ import { useProtectedMediaSrc } from '@/lib/api/use-protected-media';
 import type { BackgroundTrack } from '@/lib/canvas/background-sound';
 import { trackMediaTimeline } from '@/lib/canvas/media-seek';
 
+import { useBackgroundVolumeEnvelope } from './background-volume-envelope';
 import type { SceneClockHandle } from './scene-clock';
 import { useSceneMediaSync } from './scene-media-seek';
 
@@ -14,7 +15,8 @@ import { useSceneMediaSync } from './scene-media-seek';
  * piste, qui part `startOffsetMs` après le début de la diapositive (horloge
  * de LECTURE : la pause l'arrête), jouée dans sa fenêtre source (`bounds`,
  * rebouclée dans la fenêtre si `loop`), à son `volume`, sous le muet viewer.
- * Fondus hors lot (question 9.3 de la spécification `stories-lecteur`).
+ * Son volume suit l'enveloppe d'entrée et de sortie d'iOS
+ * (`useBackgroundVolumeEnvelope`, #6923).
  *
  * DÉPLACÉ tel quel depuis `routes/story-scene-layer.tsx` (§ 5.3 de la
  * spécification `reels-scene`, #6903) : le studio a déjà sa JUMELLE
@@ -44,6 +46,9 @@ export type BackgroundTrackAudioProps = {
   /** L'horloge de la scène (`ScenePlayer.onClock`, #7879) — la piste se
    * recale à chaque `seek` du parcours au doigt. Absente ⇒ inchangé. */
   readonly clock?: SceneClockHandle | null;
+  /** La durée de la diapositive : le fondu de sortie finit avec elle.
+   * Absente ⇒ pas de fondu de sortie (#6923). */
+  readonly slideDurationMs?: number;
 };
 
 /** `NotAllowedError` — le refus de la politique de lecture automatique. */
@@ -96,6 +101,7 @@ function BackgroundTrackElement({
   onDurationKnown,
   onPlaybackBlocked,
   clock = null,
+  slideDurationMs,
   src,
 }: Omit<BackgroundTrackAudioProps, 'mediaDeps' | 'onUnavailable'> & { readonly src: string }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -104,10 +110,13 @@ function BackgroundTrackElement({
   callbacks.current = { onDurationKnown, onPlaybackBlocked };
   const { bounds } = track;
 
-  useEffect(() => {
-    const el = audioRef.current;
-    if (el !== null) el.volume = track.volume;
-  }, [track.volume]);
+  const { noteClip } = useBackgroundVolumeEnvelope({
+    ref: audioRef,
+    track,
+    playing,
+    clock,
+    ...(slideDurationMs === undefined ? {} : { slideDurationMs }),
+  });
 
   // LA PISTE SUIT LA TIMELINE DE LA SCÈNE (#7879) — la MÊME loi que les
   // médias de la scène (`trackMediaTimeline` → `mediaTimeAt`) : départ
@@ -163,6 +172,7 @@ function BackgroundTrackElement({
         const el = event.currentTarget;
         if (bounds !== undefined) el.currentTime = bounds.startMs / 1000;
         const windowMs = bounds !== undefined ? bounds.endMs - bounds.startMs : el.duration * 1000;
+        if (Number.isFinite(windowMs)) noteClip(windowMs);
         callbacks.current.onDurationKnown(track.startOffsetMs + windowMs);
       }}
       onTimeUpdate={(event) => {

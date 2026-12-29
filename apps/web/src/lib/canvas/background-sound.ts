@@ -1,4 +1,5 @@
 import { attachmentSrc } from '@/lib/api/media-url';
+import type { BackgroundFades } from '@/lib/canvas/background-envelope';
 import { objectMediaIdentity, type SceneCarrier } from '@/lib/canvas/carrier';
 import { backgroundAudioOf, type CanvasDocument } from '@/lib/canvas/document';
 import { backgroundMedia } from '@/lib/feed/scene-framing';
@@ -36,6 +37,9 @@ export type BackgroundTrack = {
   /** Recopié ssi `end >= start` — même garantie que `TimingSchema`/
    * `BackgroundSoundSchema.bounds` (`canvas-v3.ts`). */
   readonly bounds?: BackgroundTrackBounds;
+  /** Les fondus posés par l'auteur (`payload.fadeIn`/`fadeOut`) — ils
+   * remplacent l'enveloppe par défaut (#6923). */
+  readonly fades?: BackgroundFades;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -47,6 +51,14 @@ function boundsOf(start: unknown, end: unknown): BackgroundTrackBounds | undefin
   const e = finiteNumber(end);
   if (s === undefined || e === undefined || e < s) return undefined;
   return { startMs: s * 1000, endMs: e * 1000 };
+}
+
+function fadesOf(payload: Readonly<Record<string, unknown>>): BackgroundFades | undefined {
+  const inMs = Math.max(0, finiteNumber(payload.fadeIn) ?? 0) * 1000;
+  const outMs = Math.max(0, finiteNumber(payload.fadeOut) ?? 0) * 1000;
+  if (inMs === 0 && outMs === 0) return undefined;
+  const clip = finiteNumber(payload.duration);
+  return { inMs, outMs, ...(clip !== undefined && clip > 0 ? { clipMs: clip * 1000 } : {}) };
 }
 
 export function electBackgroundTrack(params: {
@@ -66,12 +78,14 @@ export function electBackgroundTrack(params: {
     const src = fromCarrier ?? (typeof mediaURL === 'string' && mediaURL !== '' ? attachmentSrc(mediaURL) : undefined);
     if (src === undefined) return null;
     const bounds = boundsOf(backgroundAudio.payload.sourceStart, backgroundAudio.payload.sourceEnd);
+    const fades = fadesOf(backgroundAudio.payload);
     return {
       src,
       volume: clampVolume(finiteNumber(backgroundAudio.payload.volume)),
       startOffsetMs: (finiteNumber(backgroundAudio.payload.startTime) ?? 0) * 1000,
       loop: backgroundAudio.payload.loop === true,
       ...(bounds !== undefined ? { bounds } : {}),
+      ...(fades !== undefined ? { fades } : {}),
     };
   }
 

@@ -382,6 +382,7 @@ export function StorySceneLayer({
           onDurationKnown={(ms) => reportDuration('track', ms)}
           onPlaybackBlocked={onPlaybackBlocked}
           clock={clock}
+          {...(durationSeconds !== undefined ? { slideDurationMs: durationSeconds * 1000 } : {})}
           onUnavailable={setSoundUnavailable}
           {...(mediaDeps !== undefined ? { mediaDeps } : {})}
         />

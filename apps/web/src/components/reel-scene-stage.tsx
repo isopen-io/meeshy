@@ -239,6 +239,7 @@ export default function ReelSceneStage({
             onDurationKnown={noteDuration}
             onPlaybackBlocked={onSoundBlocked}
             clock={clock}
+            {...(duration !== null ? { slideDurationMs: duration * 1000 } : {})}
             onUnavailable={(reason) => {
               setSoundUnavailable(reason);
               onSoundUnavailable?.(reason);
