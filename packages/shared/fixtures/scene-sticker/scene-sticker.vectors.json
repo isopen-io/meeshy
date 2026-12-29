@@ -1,0 +1,714 @@
+{
+  "linkStyles": [
+    "link.card",
+    "link.pill",
+    "link.button",
+    "link.outline",
+    "link.dark",
+    "link.note"
+  ],
+  "nextLinkStyle": [
+    {
+      "input": "link.card",
+      "expected": "link.pill"
+    },
+    {
+      "input": "link.pill",
+      "expected": "link.button"
+    },
+    {
+      "input": "link.button",
+      "expected": "link.outline"
+    },
+    {
+      "input": "link.outline",
+      "expected": "link.dark"
+    },
+    {
+      "input": "link.dark",
+      "expected": "link.note"
+    },
+    {
+      "input": "link.note",
+      "expected": "link.card"
+    },
+    {
+      "input": "link.inconnu",
+      "expected": "link.card"
+    }
+  ],
+  "typedLinks": [
+    {
+      "_label": "adresse-complete",
+      "input": "https://meeshy.me/a?b=1#c",
+      "expected": {
+        "url": "https://meeshy.me/a?b=1#c",
+        "host": "meeshy.me"
+      }
+    },
+    {
+      "_label": "adresse-http",
+      "input": "http://exemple.fr",
+      "expected": {
+        "url": "http://exemple.fr",
+        "host": "exemple.fr"
+      }
+    },
+    {
+      "_label": "blancs-autour",
+      "input": "  https://meeshy.me/a \n",
+      "expected": {
+        "url": "https://meeshy.me/a",
+        "host": "meeshy.me"
+      }
+    },
+    {
+      "_label": "schema-en-capitales",
+      "input": "HTTPS://meeshy.me/a",
+      "expected": {
+        "url": "HTTPS://meeshy.me/a",
+        "host": "meeshy.me"
+      }
+    },
+    {
+      "_label": "www-retire-de-l-hote",
+      "input": "https://www.lemonde.fr/x",
+      "expected": {
+        "url": "https://www.lemonde.fr/x",
+        "host": "lemonde.fr"
+      }
+    },
+    {
+      "_label": "domaine-nu",
+      "input": "meeshy.me",
+      "expected": {
+        "url": "https://meeshy.me",
+        "host": "meeshy.me"
+      }
+    },
+    {
+      "_label": "majuscule-du-clavier",
+      "input": "Meeshy.me",
+      "expected": {
+        "url": "https://Meeshy.me",
+        "host": "meeshy.me"
+      }
+    },
+    {
+      "_label": "domaine-nu-et-chemin",
+      "input": "meeshy.me/post/1?x=y",
+      "expected": {
+        "url": "https://meeshy.me/post/1?x=y",
+        "host": "meeshy.me"
+      }
+    },
+    {
+      "_label": "domaine-nu-et-port",
+      "input": "exemple.com:8080/a",
+      "expected": {
+        "url": "https://exemple.com:8080/a",
+        "host": "exemple.com"
+      }
+    },
+    {
+      "_label": "sous-domaine",
+      "input": "docs.exemple.co.uk/a",
+      "expected": {
+        "url": "https://docs.exemple.co.uk/a",
+        "host": "docs.exemple.co.uk"
+      }
+    },
+    {
+      "_label": "www-sans-schema",
+      "input": "www.exemple.fr",
+      "expected": {
+        "url": "https://www.exemple.fr",
+        "host": "exemple.fr"
+      }
+    },
+    {
+      "_label": "www-extension-hors-liste",
+      "input": "www.exemple.museum",
+      "expected": {
+        "url": "https://www.exemple.museum",
+        "host": "exemple.museum"
+      }
+    },
+    {
+      "_label": "tiret-dans-le-domaine",
+      "input": "mon-site.org",
+      "expected": {
+        "url": "https://mon-site.org",
+        "host": "mon-site.org"
+      }
+    },
+    {
+      "_label": "arobase-dans-le-chemin",
+      "input": "tiktok.com/@jc",
+      "expected": {
+        "url": "https://tiktok.com/@jc",
+        "host": "tiktok.com"
+      }
+    },
+    {
+      "_label": "vide",
+      "input": "",
+      "expected": null
+    },
+    {
+      "_label": "blancs",
+      "input": "   ",
+      "expected": null
+    },
+    {
+      "_label": "un-mot",
+      "input": "bonjour",
+      "expected": null
+    },
+    {
+      "_label": "phrase",
+      "input": "va voir meeshy.me",
+      "expected": null
+    },
+    {
+      "_label": "phrase-qui-finit-par-un-lien",
+      "input": "regarde https://meeshy.me",
+      "expected": null
+    },
+    {
+      "_label": "deux-lignes",
+      "input": "https://meeshy.me\nhttps://exemple.fr",
+      "expected": null
+    },
+    {
+      "_label": "extension-hors-liste",
+      "input": "photo.jpg",
+      "expected": null
+    },
+    {
+      "_label": "fichier",
+      "input": "readme.md",
+      "expected": null
+    },
+    {
+      "_label": "nombre",
+      "input": "3.14",
+      "expected": null
+    },
+    {
+      "_label": "heure",
+      "input": "12:30",
+      "expected": null
+    },
+    {
+      "_label": "points-de-suspension",
+      "input": "ok...",
+      "expected": null
+    },
+    {
+      "_label": "point-final",
+      "input": "meeshy.me.",
+      "expected": null
+    },
+    {
+      "_label": "courriel",
+      "input": "jc@meeshy.me",
+      "expected": null
+    },
+    {
+      "_label": "mention",
+      "input": "@jc",
+      "expected": null
+    },
+    {
+      "_label": "mot-diese",
+      "input": "#meeshy.me",
+      "expected": null
+    },
+    {
+      "_label": "autre-schema",
+      "input": "javascript:alert(1)",
+      "expected": null
+    },
+    {
+      "_label": "fichier-local",
+      "input": "file:///etc/passwd",
+      "expected": null
+    },
+    {
+      "_label": "courriel-schema",
+      "input": "mailto:jc@meeshy.me",
+      "expected": null
+    },
+    {
+      "_label": "identifiants",
+      "input": "https://banque.fr@pirate.io",
+      "expected": null
+    },
+    {
+      "_label": "identifiants-sans-schema",
+      "input": "banque.fr:mdp@pirate.io",
+      "expected": null
+    },
+    {
+      "_label": "tiret-en-tete",
+      "input": "-site.org",
+      "expected": null
+    },
+    {
+      "_label": "etiquette-vide",
+      "input": "meeshy..me",
+      "expected": null
+    },
+    {
+      "_label": "schema-seul",
+      "input": "https://",
+      "expected": null
+    },
+    {
+      "_label": "domaine-seul",
+      "input": "com",
+      "expected": null
+    }
+  ],
+  "content": [
+    {
+      "_label": "post",
+      "templateId": "link.card",
+      "slots": {
+        "linkUrl": "https://meeshy.me/post/66f0c0ffee0000000000c0de",
+        "linkHost": "meeshy.me",
+        "linkContent": "POST"
+      },
+      "expected": {
+        "postId": "66f0c0ffee0000000000c0de",
+        "type": "POST"
+      }
+    },
+    {
+      "_label": "reel",
+      "templateId": "link.card",
+      "slots": {
+        "linkUrl": "https://meeshy.me/reel/66f0c0ffee0000000000c0de",
+        "linkHost": "meeshy.me",
+        "linkContent": "REEL"
+      },
+      "expected": {
+        "postId": "66f0c0ffee0000000000c0de",
+        "type": "REEL"
+      }
+    },
+    {
+      "_label": "story",
+      "templateId": "link.card",
+      "slots": {
+        "linkUrl": "https://meeshy.me/story/66f0c0ffee0000000000c0de",
+        "linkHost": "meeshy.me",
+        "linkContent": "STORY"
+      },
+      "expected": {
+        "postId": "66f0c0ffee0000000000c0de",
+        "type": "STORY"
+      }
+    },
+    {
+      "_label": "humeur",
+      "templateId": "link.card",
+      "slots": {
+        "linkUrl": "https://meeshy.me/mood/66f0c0ffee0000000000c0de",
+        "linkHost": "meeshy.me",
+        "linkContent": "STATUS"
+      },
+      "expected": {
+        "postId": "66f0c0ffee0000000000c0de",
+        "type": "STATUS"
+      }
+    },
+    {
+      "_label": "l-adresse-dit-le-type-avant-la-marque",
+      "templateId": "link.card",
+      "slots": {
+        "linkUrl": "https://meeshy.me/reel/66f0c0ffee0000000000c0de",
+        "linkContent": "POST"
+      },
+      "expected": {
+        "postId": "66f0c0ffee0000000000c0de",
+        "type": "REEL"
+      }
+    },
+    {
+      "_label": "forme-ancienne-la-marque-dit-le-type",
+      "templateId": "link.card",
+      "slots": {
+        "linkUrl": "https://meeshy.me/p/66f0c0ffee0000000000c0de",
+        "linkContent": "REEL"
+      },
+      "expected": {
+        "postId": "66f0c0ffee0000000000c0de",
+        "type": "REEL"
+      }
+    },
+    {
+      "_label": "staging",
+      "templateId": "link.card",
+      "slots": {
+        "linkUrl": "https://staging.meeshy.me/post/66f0c0ffee0000000000c0de",
+        "linkContent": "POST"
+      },
+      "expected": {
+        "postId": "66f0c0ffee0000000000c0de",
+        "type": "POST"
+      }
+    },
+    {
+      "_label": "sans-marque-un-lien-ordinaire",
+      "templateId": "link.card",
+      "slots": {
+        "linkUrl": "https://meeshy.me/post/66f0c0ffee0000000000c0de",
+        "linkHost": "meeshy.me"
+      },
+      "expected": null
+    },
+    {
+      "_label": "marque-inconnue",
+      "templateId": "link.card",
+      "slots": {
+        "linkUrl": "https://meeshy.me/post/66f0c0ffee0000000000c0de",
+        "linkContent": "AUTRE"
+      },
+      "expected": null
+    },
+    {
+      "_label": "autre-forme-un-lien-ordinaire",
+      "templateId": "link.pill",
+      "slots": {
+        "linkUrl": "https://meeshy.me/post/66f0c0ffee0000000000c0de",
+        "linkContent": "POST"
+      },
+      "expected": null
+    },
+    {
+      "_label": "autre-hote",
+      "templateId": "link.card",
+      "slots": {
+        "linkUrl": "https://pirate.io/post/66f0c0ffee0000000000c0de",
+        "linkContent": "POST"
+      },
+      "expected": null
+    },
+    {
+      "_label": "lien-suivi-non-resolu",
+      "templateId": "link.card",
+      "slots": {
+        "linkUrl": "https://meeshy.me/l/Ab3xYz",
+        "linkContent": "POST"
+      },
+      "expected": null
+    },
+    {
+      "_label": "sans-adresse",
+      "templateId": "link.card",
+      "slots": {
+        "linkContent": "POST"
+      },
+      "expected": null
+    },
+    {
+      "_label": "autre-gabarit",
+      "templateId": "place.pin",
+      "slots": {
+        "linkUrl": "https://meeshy.me/post/66f0c0ffee0000000000c0de",
+        "linkContent": "POST"
+      },
+      "expected": null
+    },
+    {
+      "_label": "sans-gabarit",
+      "templateId": null,
+      "slots": {
+        "linkUrl": "https://meeshy.me/post/66f0c0ffee0000000000c0de",
+        "linkContent": "POST"
+      },
+      "expected": null
+    }
+  ],
+  "contentSlots": [
+    {
+      "_label": "post",
+      "origin": "https://meeshy.me",
+      "type": "POST",
+      "postId": "66f0c0ffee0000000000c0de",
+      "expected": {
+        "linkUrl": "https://meeshy.me/post/66f0c0ffee0000000000c0de",
+        "linkHost": "meeshy.me",
+        "linkContent": "POST"
+      }
+    },
+    {
+      "_label": "humeur-barre-finale",
+      "origin": "https://meeshy.me/",
+      "type": "STATUS",
+      "postId": "66f0c0ffee0000000000c0de",
+      "expected": {
+        "linkUrl": "https://meeshy.me/mood/66f0c0ffee0000000000c0de",
+        "linkHost": "meeshy.me",
+        "linkContent": "STATUS"
+      }
+    },
+    {
+      "_label": "www",
+      "origin": "https://www.meeshy.me",
+      "type": "REEL",
+      "postId": "66f0c0ffee0000000000c0de",
+      "expected": {
+        "linkUrl": "https://www.meeshy.me/reel/66f0c0ffee0000000000c0de",
+        "linkHost": "meeshy.me",
+        "linkContent": "REEL"
+      }
+    }
+  ],
+  "mentionVariants": [
+    {
+      "id": "brand",
+      "look": {
+        "textStyle": "bold",
+        "textColor": "FFFFFF",
+        "backgroundHex": "6366F1",
+        "frameShape": "rounded",
+        "frameBorderWidth": null,
+        "frameBorderColor": null,
+        "textEffect": null
+      }
+    },
+    {
+      "id": "light",
+      "look": {
+        "textStyle": "bold",
+        "textColor": "4338CA",
+        "backgroundHex": "FFFFFF",
+        "frameShape": "pill",
+        "frameBorderWidth": null,
+        "frameBorderColor": null,
+        "textEffect": null
+      }
+    },
+    {
+      "id": "dark",
+      "look": {
+        "textStyle": "bold",
+        "textColor": "FFFFFF",
+        "backgroundHex": "111827",
+        "frameShape": "pill",
+        "frameBorderWidth": null,
+        "frameBorderColor": null,
+        "textEffect": null
+      }
+    },
+    {
+      "id": "outline",
+      "look": {
+        "textStyle": "bold",
+        "textColor": "FFFFFF",
+        "backgroundHex": null,
+        "frameShape": "pill",
+        "frameBorderWidth": 4,
+        "frameBorderColor": "FFFFFF",
+        "textEffect": null
+      }
+    },
+    {
+      "id": "neon",
+      "look": {
+        "textStyle": "neon",
+        "textColor": "FFFFFF",
+        "backgroundHex": null,
+        "frameShape": "rounded",
+        "frameBorderWidth": null,
+        "frameBorderColor": null,
+        "textEffect": "neonPink"
+      }
+    },
+    {
+      "id": "note",
+      "look": {
+        "textStyle": "note",
+        "textColor": "1F2937",
+        "backgroundHex": "FBBF24",
+        "frameShape": "rectangle",
+        "frameBorderWidth": null,
+        "frameBorderColor": null,
+        "textEffect": null
+      }
+    }
+  ],
+  "mentionCycle": [
+    {
+      "_label": "brand",
+      "look": {
+        "textStyle": "bold",
+        "textColor": "FFFFFF",
+        "backgroundHex": "6366F1",
+        "frameShape": "rounded",
+        "frameBorderWidth": null,
+        "frameBorderColor": null,
+        "textEffect": null
+      },
+      "variant": "brand",
+      "next": "light"
+    },
+    {
+      "_label": "light",
+      "look": {
+        "textStyle": "bold",
+        "textColor": "4338CA",
+        "backgroundHex": "FFFFFF",
+        "frameShape": "pill",
+        "frameBorderWidth": null,
+        "frameBorderColor": null,
+        "textEffect": null
+      },
+      "variant": "light",
+      "next": "dark"
+    },
+    {
+      "_label": "dark",
+      "look": {
+        "textStyle": "bold",
+        "textColor": "FFFFFF",
+        "backgroundHex": "111827",
+        "frameShape": "pill",
+        "frameBorderWidth": null,
+        "frameBorderColor": null,
+        "textEffect": null
+      },
+      "variant": "dark",
+      "next": "outline"
+    },
+    {
+      "_label": "outline",
+      "look": {
+        "textStyle": "bold",
+        "textColor": "FFFFFF",
+        "backgroundHex": null,
+        "frameShape": "pill",
+        "frameBorderWidth": 4,
+        "frameBorderColor": "FFFFFF",
+        "textEffect": null
+      },
+      "variant": "outline",
+      "next": "neon"
+    },
+    {
+      "_label": "neon",
+      "look": {
+        "textStyle": "neon",
+        "textColor": "FFFFFF",
+        "backgroundHex": null,
+        "frameShape": "rounded",
+        "frameBorderWidth": null,
+        "frameBorderColor": null,
+        "textEffect": "neonPink"
+      },
+      "variant": "neon",
+      "next": "note"
+    },
+    {
+      "_label": "note",
+      "look": {
+        "textStyle": "note",
+        "textColor": "1F2937",
+        "backgroundHex": "FBBF24",
+        "frameShape": "rectangle",
+        "frameBorderWidth": null,
+        "frameBorderColor": null,
+        "textEffect": null
+      },
+      "variant": "note",
+      "next": "brand"
+    },
+    {
+      "_label": "badge-d-avant-les-variantes",
+      "look": {
+        "textStyle": "bold",
+        "textColor": "FFFFFF",
+        "backgroundHex": "6366F1",
+        "frameShape": null,
+        "frameBorderWidth": null,
+        "frameBorderColor": null,
+        "textEffect": null
+      },
+      "variant": "brand",
+      "next": "light"
+    },
+    {
+      "_label": "hex-en-minuscules-et-diese",
+      "look": {
+        "textStyle": "bold",
+        "textColor": "#ffffff",
+        "backgroundHex": "#6366f1",
+        "frameShape": null,
+        "frameBorderWidth": null,
+        "frameBorderColor": null,
+        "textEffect": null
+      },
+      "variant": "brand",
+      "next": "light"
+    },
+    {
+      "_label": "liseré-nul",
+      "look": {
+        "textStyle": "bold",
+        "textColor": "4338CA",
+        "backgroundHex": "FFFFFF",
+        "frameShape": "pill",
+        "frameBorderWidth": 0,
+        "frameBorderColor": null,
+        "textEffect": "none"
+      },
+      "variant": "light",
+      "next": "dark"
+    },
+    {
+      "_label": "retouche-a-la-main",
+      "look": {
+        "textStyle": "bold",
+        "textColor": "FF0000",
+        "backgroundHex": "6366F1",
+        "frameShape": "pill",
+        "frameBorderWidth": null,
+        "frameBorderColor": null,
+        "textEffect": null
+      },
+      "variant": null,
+      "next": "brand"
+    },
+    {
+      "_label": "aucun-attribut",
+      "look": {
+        "textStyle": null,
+        "textColor": null,
+        "backgroundHex": null,
+        "frameShape": null,
+        "frameBorderWidth": null,
+        "frameBorderColor": null,
+        "textEffect": null
+      },
+      "variant": null,
+      "next": "brand"
+    }
+  ],
+  "contentCard": {
+    "designSide": 140,
+    "width": 616,
+    "coverHeight": 440,
+    "height": 614,
+    "cornerRadius": 36,
+    "padding": 24,
+    "descriptionFontSize": 30,
+    "descriptionLineHeight": 38,
+    "descriptionLines": 2,
+    "rowGap": 16,
+    "countFontSize": 26,
+    "countLineHeight": 34
+  }
+}

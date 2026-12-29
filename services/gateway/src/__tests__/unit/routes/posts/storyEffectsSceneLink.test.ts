@@ -65,3 +65,31 @@ describe('forme v3 non stricte — scenes[].objects', () => {
     expect(StoryEffectsSchema.safeParse(sceneSticker('javascript:alert(1)')).success).toBe(false);
   });
 });
+
+describe('la carte d’une publication posée sur une scène (#26806)', () => {
+  const slots = {
+    linkUrl: 'https://meeshy.me/reel/66f0c0ffee0000000000c0de',
+    linkHost: 'meeshy.me',
+    linkContent: 'REEL',
+  };
+
+  it('traverse la passerelle avec sa marque, sans aucune donnée de la publication', () => {
+    const parsed = StoryEffectsSchema.safeParse({ stickerObjects: [{ ...linkSticker(slots.linkUrl), slots }] });
+    expect(parsed.success && parsed.data.stickerObjects?.[0]).toMatchObject({ templateId: 'link.card', slots });
+  });
+
+  it('traverse aussi la forme v3', () => {
+    const scene = sceneSticker(slots.linkUrl);
+    const [first] = scene.scenes;
+    const [object] = first!.objects;
+    const carried = { ...scene, scenes: [{ ...first!, objects: [{ ...object!, payload: { ...object!.payload, slots } }] }] };
+    const parsed = StoryEffectsSchema.safeParse(carried);
+    expect(parsed.success).toBe(true);
+    expect(JSON.stringify(parsed.success && parsed.data)).toContain('"linkContent":"REEL"');
+  });
+
+  it.each(['link.button', 'link.outline', 'link.dark', 'link.note'])('admet la forme %s (#26804)', (templateId) => {
+    const parsed = StoryEffectsSchema.safeParse({ stickerObjects: [{ ...linkSticker('https://meeshy.me/p/1'), templateId }] });
+    expect(parsed.success && parsed.data.stickerObjects?.[0]).toMatchObject({ templateId });
+  });
+});
