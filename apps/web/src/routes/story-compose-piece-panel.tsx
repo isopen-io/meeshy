@@ -11,9 +11,11 @@ import SceneLinkSticker from '@/components/scene-link-sticker';
 import { translate } from '@/lib/i18n-catalog';
 import type { SceneObjectCatalog } from '@/lib/i18n-scene-object-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import type { StudioDraft } from '@/lib/stories/studio';
 import type { PublicationLookup } from '@/lib/stories/studio-link-facts';
 import { studioLinkAddress } from '@/lib/stories/studio-piece-fields';
-import { studioLinkOf, type StudioPerson } from '@/lib/stories/studio-pieces';
+import { withPosedMention, type StudioPerson } from '@/lib/stories/studio-mention-pose';
+import { studioLinkOf } from '@/lib/stories/studio-pieces';
 import type { StudioLink } from '@/lib/stories/studio-text';
 import { useMentionSource } from '@/lib/view/mention-source';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
@@ -30,13 +32,15 @@ import { STUDIO_PLATE } from '@/routes/story-compose-chrome';
  */
 type PanelProps = {
   readonly lang: InterfaceLanguage;
+  /** La langue des textes que l'auteur écrit sur la scène. */
+  readonly language: string;
   readonly words: SceneObjectCatalog;
   readonly kind: 'link' | 'mention' | 'publication';
   /** Le lien que « Modifier » rouvre. */
   readonly edited?: StudioLink;
   readonly onLink: (link: StudioLink) => void;
   readonly onLookUp: (link: StudioLink) => Promise<PublicationLookup>;
-  readonly onPerson: (person: StudioPerson) => void;
+  readonly onPose: (change: (draft: StudioDraft) => StudioDraft) => void;
   readonly onClose: () => void;
 };
 
@@ -215,7 +219,7 @@ const needleOf = (value: string): string =>
     .split(/\s+/)
     .reduce((longest, word) => (word.length > longest.length ? word : longest), '');
 
-function PersonSearch({ lang, words, onPerson, onClose }: PanelProps) {
+function PersonSearch({ lang, language, words, onPose, onClose }: PanelProps) {
   const fieldRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState('');
   const listId = useId();
@@ -223,6 +227,7 @@ function PersonSearch({ lang, words, onPerson, onClose }: PanelProps) {
   const source = useMentionSource(DIRECTORY);
   const text = `@${needleOf(query)}`;
   const suggestions = useMentionSuggestions({ text, caret: text.length, enabled: true, source });
+  const onPerson = (person: StudioPerson) => onPose((draft) => withPosedMention(draft, person, 'brand', language));
 
   useEffect(() => {
     fieldRef.current?.focus();

@@ -6,7 +6,6 @@ import {
   nextSceneLinkStyle,
   nextSceneMentionVariant,
   SCENE_LINK_STYLES,
-  SCENE_MENTION_VARIANTS,
   sceneLinkDisplayHost,
   sceneLinkFromText,
   sceneMentionVariantOf,
@@ -20,7 +19,6 @@ import { TEXT_EFFECTS, type StoryTextEffect } from '@/lib/canvas/text-effect';
 import { currentStudioPage, withPage, withTextLayer, type StudioDraft } from './studio';
 import { pageTextCount, type StudioPage } from './studio-page';
 import { studioLinkAddress } from './studio-piece-fields';
-import { IDENTITY_POSE } from './studio-pose';
 import { mentionOfLayer, newTextLayer, nextTextLayerId, STUDIO_TEXT_STYLES, type StudioLink, type StudioTextLayer } from './studio-text';
 
 /**
@@ -29,14 +27,9 @@ import { mentionOfLayer, newTextLayer, nextTextLayerId, STUDIO_TEXT_STYLES, type
  * est UN changement, donc UN pas d'historique. Les formes, leur ordre et la
  * reconnaissance d'une adresse sont à la loi partagée
  * (`@meeshy/shared/utils/scene-sticker-style`) ; ici ne vit que l'endroit où
- * elles s'écrivent.
+ * elles s'écrivent. POSER une mention vit avec son panneau
+ * (`studio-mention-pose.ts`) : le studio ne le paie pas à l'ouverture.
  */
-
-/** Une taille de police plus petite que celle d'un texte : un badge, pas un titre (`SceneMentionPose` iOS). */
-const MENTION_FONT_SIZE = 64;
-const MENTION_FIRST_Y = 0.62;
-const MENTION_STEP_Y = 0.06;
-const MENTION_ROWS = 5;
 
 /* ── LES LIENS ────────────────────────────────────────────────────────────── */
 
@@ -70,10 +63,10 @@ const linkCount = (page: StudioPage): number => page.texts.length - pageTextCoun
 export const studioLinkRefused = (draft: StudioDraft): boolean => linkCount(currentStudioPage(draft)) >= STORY_LIMITS.maxStickersPerScene;
 
 /** Un objet se pose À LA PLACE de l'invite : un texte vide sous lui n'a plus de raison d'être. */
-const withPosedLayer = (draft: StudioDraft, layer: StudioTextLayer): StudioDraft =>
+export const withPosedLayer = (draft: StudioDraft, layer: StudioTextLayer): StudioDraft =>
   withPage(draft, draft.currentPage, (page) => ({ ...page, texts: [...page.texts.filter((other) => other.text.trim() !== ''), layer], selected: layer.id }));
 
-const nextLayerId = (draft: StudioDraft): string => nextTextLayerId(draft.pages.flatMap((page) => page.texts));
+export const nextLayerId = (draft: StudioDraft): string => nextTextLayerId(draft.pages.flatMap((page) => page.texts));
 
 export function withPosedLink(draft: StudioDraft, link: StudioLink, language: string): StudioDraft {
   if (studioLinkRefused(draft)) return draft;
@@ -102,8 +95,6 @@ export function withTypedLink(draft: StudioDraft, id: string): StudioDraft {
 
 /* ── LES MENTIONS ─────────────────────────────────────────────────────────── */
 
-export type StudioPerson = { readonly id: string; readonly username: string };
-
 const mentionLookOf = (layer: StudioTextLayer): SceneMentionLook => ({
   textStyle: layer.style,
   textColor: layer.color,
@@ -116,7 +107,7 @@ const mentionLookOf = (layer: StudioTextLayer): SceneMentionLook => ({
 
 const oneOf = <T extends string>(table: readonly T[], value: string | null, fallback: T): T => table.find((candidate) => candidate === value) ?? fallback;
 
-const withMentionLook = (layer: StudioTextLayer, look: SceneMentionLook): StudioTextLayer => ({
+export const withMentionLook = (layer: StudioTextLayer, look: SceneMentionLook): StudioTextLayer => ({
   ...layer,
   style: oneOf(STUDIO_TEXT_STYLES, look.textStyle, 'bold'),
   effect: oneOf<StoryTextEffect | 'none'>(TEXT_EFFECTS, look.textEffect, 'none'),
@@ -128,26 +119,6 @@ const withMentionLook = (layer: StudioTextLayer, look: SceneMentionLook): Studio
     ...(look.frameBorderColor !== null ? { borderColor: look.frameBorderColor } : {}),
   },
 });
-
-/** Poser la mention d'une personne — un badge par personne et par scène : la
- * choisir encore change l'apparence du sien (`SceneMentionPose` iOS). */
-export function withPosedMention(draft: StudioDraft, person: StudioPerson, variant: string, language: string): StudioDraft {
-  const look = (SCENE_MENTION_VARIANTS.find((candidate) => candidate.id === variant) ?? SCENE_MENTION_VARIANTS[0]).look;
-  const page = currentStudioPage(draft);
-  const badge = page.texts.find((layer) => mentionOfLayer(layer)?.userId === person.id);
-  if (badge !== undefined) {
-    return withPage(draft, page.id, (current) => ({ ...current, selected: badge.id, texts: current.texts.map((layer) => (layer.id === badge.id ? withMentionLook(layer, look) : layer)) }));
-  }
-  if (pageTextCount(page) >= STORY_LIMITS.maxTextsPerScene) return draft;
-  const row = page.texts.filter((layer) => layer.text.startsWith('@')).length % MENTION_ROWS;
-  const layer: StudioTextLayer = {
-    ...newTextLayer({ id: nextLayerId(draft), language, text: `@${person.username}` }),
-    fontSize: MENTION_FONT_SIZE,
-    pose: { ...IDENTITY_POSE, y: MENTION_FIRST_Y + row * MENTION_STEP_Y },
-    mention: { userId: person.id, username: person.username },
-  };
-  return withPosedLayer(draft, withMentionLook(layer, look));
-}
 
 /* ── CHANGER DE FORME ─────────────────────────────────────────────────────── */
 
