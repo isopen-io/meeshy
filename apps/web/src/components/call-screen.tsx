@@ -739,7 +739,6 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
         preview={<StreamVideo stream={call.localStream} mirrored={selfPreviewMirrored(call)} className="size-full" videoRef={myPreview} />}
         selfVideo={() => myPreview.current}
         others={{ ...call, Portrait, colorOf: speakerColor }}
-        captions={call.captions}
         onExit={exitMode}
         startOn={looksStart}
         hold={liveFrameHold(call, liveFrame)}

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type WheelEvent } from 'react';
 import { useStore } from 'zustand/react';
 
-import type { CallCaption } from '@/lib/calls/call-captions';
 import type { ActiveCall } from '@/lib/calls/call-store';
 import { callAudioOf, hasVideo } from '@/lib/calls/call-view';
 import { captureStill, filmedTrack, type ClipEnv } from '@/lib/calls/call-capture-live';
@@ -79,6 +78,7 @@ export const companionsOf = ({ members, remoteStreams, Portrait: Face, colorOf }
       id: member.userId,
       name: member.name,
       color: colorOf(member.userId),
+      stream,
       render: (width) =>
         shows ? <StreamVideo stream={stream} mirrored={false} fit={member.screenSharing ? 'contain' : 'cover'} className="absolute inset-0 size-full" label={member.name} /> : <Face name={member.name} avatar={member.avatar} size={Math.round(width / 2)} pulse={member.link === 'ringing'} presenceKey={member.userId} />,
     };
@@ -95,8 +95,6 @@ type ModeProps = {
   /** Les autres participants, qui accompagnent mon image (#8737) : remis par l'écran (`others`), ou déjà composés. */
   readonly others?: CallOthers;
   readonly companions?: readonly EffectsCompanion[];
-  /** Les sous-titres de l'appel : qui parle, faute d'un niveau audio (#8737). */
-  readonly captions?: readonly CallCaption[];
   readonly onExit: () => void;
   readonly onWheel?: ((event: WheelEvent<HTMLElement>) => void) | undefined;
   readonly apply?: (patch: Partial<VideoEffects>) => void;
@@ -269,7 +267,7 @@ const OWNED: readonly EffectGenre[] = ['face', 'color', 'frame'];
 
 const layerChoice = (id: string): string => (id === 'none' || id === 'natural' ? NO_CHOICE : id);
 
-export function CallEffectsMode({ language, colorAvailable, blurAvailable, preview, selfVideo, others, companions = others === undefined ? [] : companionsOf(others), captions = [], onExit, onWheel = onRowWheel, apply = applyNow, audio = () => callAudioOf(others), grab = VIDEO_GRAB, save, clipEnv, startOn = 'face', hold, onOpenFrames, leaving = false, onGone = () => undefined }: ModeProps) {
+export function CallEffectsMode({ language, colorAvailable, blurAvailable, preview, selfVideo, others, companions = others === undefined ? [] : companionsOf(others), onExit, onWheel = onRowWheel, apply = applyNow, audio = () => callAudioOf(others), grab = VIDEO_GRAB, save, clipEnv, startOn = 'face', hold, onOpenFrames, leaving = false, onGone = () => undefined }: ModeProps) {
   const effects = useStore(videoEffectsStore, (state) => state.effects);
   const root = useRef<HTMLDivElement>(null);
   const [category, setCategory] = useState<EffectsCategory>(startOn);
@@ -376,7 +374,7 @@ export function CallEffectsMode({ language, colorAvailable, blurAvailable, previ
       <div className="pointer-events-none fixed inset-0 z-0 bg-media-backdrop" data-call-mode-preview="effects">
         {preview}
       </div>
-      {companions.length === 0 ? null : <CallEffectsCompanions language={language} companions={companions} captions={captions} floor={controls} />}
+      {companions.length === 0 ? null : <CallEffectsCompanions language={language} companions={companions} floor={controls} />}
       {studio.recording ? <RecordingStop language={language} elapsedMs={studio.elapsedMs} onStop={() => void studio.stop()} /> : null}
       <div ref={controls} className={`relative z-10 flex w-full flex-col items-center gap-3 ${MODE_FIT}`}>
         <div ref={rider} className={`flex w-full flex-col items-center gap-3 ${RIDER_FIT}`} data-call-mode-rider="">
