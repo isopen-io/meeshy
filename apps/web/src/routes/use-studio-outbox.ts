@@ -4,6 +4,7 @@ import type { PublicationKeyring } from '@/lib/stories/publication-mutation-key'
 import type { PublishChoice } from '@/lib/stories/publication-layout';
 import type { StudioDraft } from '@/lib/stories/studio';
 import { draftWithOutbox, outboxSlotsOf, type StudioOutbox, type StudioOutboxIntent } from '@/lib/stories/studio-outbox';
+import { useMountedState } from '@/lib/view/use-mounted-state';
 
 /** Ce que l'auteur a DIT au moment de Publier — l'état et les clés s'y ajoutent. */
 export type StudioPublishIntent = { readonly choice: PublishChoice; readonly promoted: boolean };
@@ -49,7 +50,7 @@ export function useStudioOutbox(params: {
   const active = outbox !== null && viewerId !== null;
   const [loaded, setLoaded] = useState(!active);
   const [unsent, setUnsent] = useState<StudioOutboxIntent | null>(null);
-  const [durable, setDurable] = useState(true);
+  const [durable, setDurable] = useMountedState(true);
   const intentRef = useRef<StudioPublishIntent & { readonly state: StudioOutboxIntent['state'] } | null>(null);
   const latest = useRef(params);
   latest.current = params;

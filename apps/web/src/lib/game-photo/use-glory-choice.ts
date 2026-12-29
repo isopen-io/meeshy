@@ -6,6 +6,7 @@ import type { FrameRef } from '@meeshy/shared/utils/game/glory-frames';
 import type { PhotoEnv } from './env';
 import { INITIAL_CHOICE, chooseFrame, choosePose, presenceOf, reconcileChoice, type GloryChoice, type GloryOffer, type TilePresence } from './glory-choice';
 import type { GloryScene, GloryStep, GloryTexts } from './glory/glory-scene';
+import { useMountedState } from '@/lib/view/use-mounted-state';
 
 /**
  * LE CADRE ET LA POSE DU DÉROULÉ (#10164, L11) — ce que l'écran tient entre la
@@ -57,12 +58,12 @@ type SceneWant = { readonly kind: 'preselected'; readonly pose: GloryFrameBirdLa
 export function useGloryChoice({ env, step, texts, epoch, initialPose = null }: Input): GloryChoiceState {
   const [offer, setOffer] = useState<GloryOffer | null>(null);
   const [choice, setChoice] = useState<GloryChoice>(() => ({ ...INITIAL_CHOICE, pose: initialPose }));
-  const [lived, setLived] = useState<ReadonlyMap<string, TilePresence>>(new Map());
+  const [lived, setLived] = useMountedState<ReadonlyMap<string, TilePresence>>(new Map());
   /* La scène montrée et le souhait qu'elle a servi : tant que ce souhait n'est pas l'actuel, une autre est en route. */
   const [shown, setShown] = useState<{ readonly want: SceneWant; readonly scene: GloryScene | null } | null>(null);
   const scene = shown?.scene ?? null;
   /* Un chargement abouti rouvre la scène : la tuile qui vient d'arriver se peint sans autre geste. */
-  const [warmed, setWarmed] = useState(0);
+  const [warmed, setWarmed] = useMountedState(0);
   const hasOffer = env.gloryOffer !== undefined;
 
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 
 import type { HostMetricsSnapshot } from '@meeshy/shared/types/admin-ops';
 import { ADMIN_METRICS_CLIENT_EVENTS, ADMIN_METRICS_SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/admin-metrics-event-names';
@@ -11,6 +11,7 @@ import { unwrap } from '@/lib/api/client';
 import type { SocketClient } from '@/lib/net/socket';
 
 import { mergeSnapshot } from './host-metrics';
+import { useMountedState } from '@/lib/view/use-mounted-state';
 
 /**
  * **L'HÔTE EN DIRECT** (#10396) — l'instantané (cache d'abord : un écran rouvert montre la
@@ -44,7 +45,7 @@ export const appLiveSource: LiveSource = async (watcher) => {
 export function useHostMetrics(params: { readonly deps: AdminDeps; readonly enabled: boolean; readonly liveSource?: LiveSource | null; readonly pollMs?: number }) {
   const { deps, enabled, liveSource = appLiveSource, pollMs = POLL_MS } = params;
   const queryClient = useQueryClient();
-  const [live, setLive] = useState(false);
+  const [live, setLive] = useMountedState(false);
   const query = useQuery({
     queryKey: ADMIN_OPS_METRICS_KEY,
     queryFn: async ({ signal }) => unwrap(await loadHostMetrics({ ...deps, signal })),

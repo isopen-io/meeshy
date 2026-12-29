@@ -1,9 +1,9 @@
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
-import { useState } from 'react';
 
 import type { ApiFailure, ApiResult } from '@/lib/api/http';
 import { translateAdmin, type AdminPlainCatalogKey, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
+import { useMountedState } from '@/lib/view/use-mounted-state';
 
 type ActionState =
   | { readonly phase: 'idle' }
@@ -68,7 +68,7 @@ export function useAdminAction<Result>(params: {
   readonly onAnnounce: (message: string, tone?: AnnouncementTone) => void;
 }) {
   const queryClient = useQueryClient();
-  const [state, setState] = useState<ActionState>({ phase: 'idle' });
+  const [state, setState] = useMountedState<ActionState>({ phase: 'idle' });
 
   const run = async (gesture: AdminGesture<Result>): Promise<Result | null> => {
     setState({ phase: 'running' });

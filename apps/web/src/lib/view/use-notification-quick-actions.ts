@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useStore } from 'zustand/react';
 
 import { createDirectConversation } from '@/lib/api/conversations';
@@ -11,6 +11,7 @@ import { sessionStore } from '@/lib/api/session';
 import type { NotificationRecord } from '@/lib/notifications/record';
 import type { NotificationQuickAction } from '@/lib/notifications/row-presentation';
 import { href, navigate } from '@/routes/route-table';
+import { useMountedState } from '@/lib/view/use-mounted-state';
 
 /**
  * **LES GESTES D'UNE LIGNE DE LA CLOCHE** (#8727, miroir de
@@ -61,7 +62,7 @@ export function useNotificationQuickActions({
     [viewerId],
   );
 
-  const [writingId, setWritingId] = useState<string | null>(null);
+  const [writingId, setWritingId] = useMountedState<string | null>(null);
   const opening = useRef(false);
 
   const perform = useCallback(

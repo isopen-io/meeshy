@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 import type { StickerDefinition, StickerOrigin } from '@meeshy/shared/types/sticker-definition';
 
@@ -7,6 +7,7 @@ import { createSticker } from '@/lib/api/stickers';
 import { eachBounded } from '@/lib/media/each-bounded';
 
 import { prepareStickerSource } from './prepare';
+import { useMountedState } from '@/lib/view/use-mounted-state';
 
 /** Une image choisie qui devient un sticker : son aperçu local, le temps de la réduire et de l'envoyer. */
 export type StickerCreation = { readonly id: number; readonly url: string };
@@ -25,7 +26,7 @@ export function useStickerCreations({
   readonly onCreated: (sticker: StickerDefinition) => void;
   readonly onRefused: (code: string | undefined) => void;
 }): { readonly creations: readonly StickerCreation[]; readonly add: (sources: readonly Blob[], origin: StickerOrigin) => Promise<void> } {
-  const [creations, setCreations] = useState<readonly StickerCreation[]>([]);
+  const [creations, setCreations] = useMountedState<readonly StickerCreation[]>([]);
   const shown = useRef<ReadonlySet<string>>(new Set());
   const lastId = useRef(0);
 

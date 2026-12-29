@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { StrictMode, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterAll, beforeAll, describe, expect, jest, test } from 'bun:test';
 
@@ -444,5 +444,100 @@ describe('retranscrire un vocal déjà transcrit (#21749)', () => {
     expect(probe.read().transcribing).toBe(false);
     expect(probe.read().canRetranscribe).toBe(true);
     probe.unmount();
+  });
+});
+
+/**
+ * #22338 — `transcribe()` distribue une fermeture `.then` qui pose
+ * `setTranscribeAskedOver` / `setNotice` / `setSupplied` après l'appel au
+ * transport. Sans drapeau, une réponse tardive programme un rendu sur un
+ * écran parti (`delete globalThis.window`).
+ */
+describe('useAudioOnDemand — réponse tardive après démontage (#22338)', () => {
+  function deferred<T>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void } {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((res) => {
+      resolve = res;
+    });
+    return { promise, resolve };
+  }
+
+  function gatedTransport(gate: { readonly promise: Promise<ApiResult<unknown>> }) {
+    const transport = {
+      request: (_request: HttpRequest): Promise<ApiResult<unknown>> => gate.promise,
+    } as unknown as HttpTransport;
+    return { source: 'gateway', transport } as ConversationsDeps;
+  }
+
+  function mountGated(deps: ConversationsDeps, strict: boolean) {
+    const state: { current: AudioOnDemand | null } = { current: null };
+    function Probe() {
+      state.current = useAudioOnDemand({
+        attachment: bare(),
+        fallbackLanguage: 'fr',
+        deps,
+        stallAfterMs: 10_000,
+        failures: createMediaProcessingFailuresStore(),
+      });
+      return null;
+    }
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => {
+      root.render(strict ? <StrictMode>{<Probe />}</StrictMode> : <Probe />);
+    });
+    const read = (): AudioOnDemand => {
+      if (state.current === null) throw new Error('sonde non montée');
+      return state.current;
+    };
+    return {
+      read,
+      unmount: () => {
+        act(() => root.unmount());
+        container.remove();
+      },
+    };
+  }
+
+  test('sous StrictMode, une transcription servie devient la pièce enrichie', async () => {
+    const gate = deferred<ApiResult<unknown>>();
+    const probe = mountGated(gatedTransport(gate), true);
+    await act(async () => {
+      probe.read().transcribe();
+      await Promise.resolve();
+    });
+    expect(probe.read().transcribing).toBe(true);
+    gate.resolve({ ok: true, data: { transcription: { transcribedText: 'Bonjour à tous', language: 'fr', source: 'whisper' } } });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(probe.read().served.transcription).toMatchObject({ transcribedText: 'Bonjour à tous' });
+    expect(probe.read().transcribing).toBe(false);
+    probe.unmount();
+  });
+
+  test('un refus résolu après le démontage ne programme AUCUN rendu, même sans window', async () => {
+    const gate = deferred<ApiResult<unknown>>();
+    const probe = mountGated(gatedTransport(gate), false);
+    await act(async () => {
+      probe.read().transcribe();
+      await Promise.resolve();
+    });
+    expect(probe.read().transcribing).toBe(true);
+    probe.unmount();
+    const realWindow = globalThis.window;
+    delete (globalThis as { window?: unknown }).window;
+    try {
+      gate.resolve({ ok: false, status: 500, error: 'panne' });
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    } finally {
+      (globalThis as { window?: unknown }).window = realWindow;
+    }
+    expect(probe.read().notice).toBeNull();
+    expect(probe.read().transcribing).toBe(true);
   });
 });
