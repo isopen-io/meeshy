@@ -13,7 +13,9 @@ struct KernelHomeView: View {
     var mode: KernelRootView.Mode = .browse
     var showsExit = true
     let onExit: () -> Void
-    @State private var shown: KernelHomeChip = .home
+    /// `nil` : rien n'est encore touché, l'accueil montre ce pour quoi on l'a ouvert.
+    @State private var shown: KernelHomeChip?
+    @Environment(\.kernelOpensOn) private var opensOn
     @State private var settings = false
     @State private var viewing: KernelEntry?
     @State private var selection = KernelSelection()
@@ -45,7 +47,8 @@ struct KernelHomeView: View {
         VStack(spacing: MeeshySpacing.md) {
             VStack(spacing: 0) {
                 if panelQuery == nil, let query, isSearchable || query.isSearching { KernelSearchField(query: query) }
-                KernelHomeChipsBar(selected: searchesEverywhere ? nil : current, onShow: show, onSettings: { settings = true }, servesMessages: model.servesMessages)
+                KernelHomeChipsBar(selected: searchesEverywhere ? nil : current, onShow: show, onSettings: { settings = true },
+                                   servesMessages: model.servesMessages, showsChats: deliver == nil)
                     .padding(.top, MeeshySpacing.sm)
             }
             content.frame(maxHeight: .infinity)
@@ -80,7 +83,11 @@ struct KernelHomeView: View {
     private var isSearchable: Bool {
         !listed.isEmpty || model.servesMessages && (model.keptShelf.entries.map { !$0.isEmpty } ?? ((model.status?.keptFolder?.itemCount ?? 0) > 0))
     }
-    private var query: ComposerPanelQuery? { panelQuery ?? ComposerDrawerSelection.query(.kernel, in: $ownSearch) }
+    /// Les chats rangés ici ne se cherchent pas : leur puce ne montre aucun champ, sauf si l'on cherche partout.
+    private var query: ComposerPanelQuery? {
+        let query = panelQuery ?? ComposerDrawerSelection.query(.kernel, in: $ownSearch)
+        return current.isReadApart && query?.everywhere != true ? nil : query
+    }
     private var searchesEverywhere: Bool { query?.everywhere == true && query?.isSearching == true }
 
     /// La recherche, tant qu'elle a un texte.
@@ -120,7 +127,10 @@ struct KernelHomeView: View {
         kept.contains { entry in entry.linkedId.map { bookmarks.card(of: $0) == card } ?? false }
     }
 
-    private var current: KernelHomeChip { shown.isKept && !model.servesMessages ? .home : shown }
+    private var current: KernelHomeChip {
+        let chip = shown ?? opensOn
+        return KernelHomeChip.scrolling(servesMessages: model.servesMessages, showsChats: deliver == nil).contains(chip) ? chip : .home
+    }
 
     /// Ce qui demande de relire : un compte servi, un dossier qui devient lisible ou change de code.
     private var decodeKey: String {
@@ -133,6 +143,8 @@ struct KernelHomeView: View {
         if searchesEverywhere, let search {
             KernelEverywhereList(model: model, bookmarks: bookmarks, files: KernelSearch.found(listed, words: search.words), search: search,
                                  selection: selection, isBrowsing: deliver == nil, onTouch: touch, onHold: hold)
+        } else if current == .chats {
+            KernelChatsShelf(model: model)
         } else if current == .messages {
             KernelKeptList(model: model, deletes: deliver == nil, search: search)
         } else if current == .publications || current == .communities {

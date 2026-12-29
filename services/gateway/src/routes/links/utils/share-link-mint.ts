@@ -8,6 +8,7 @@ import { resolveConversationId } from '../../../utils/conversation-id-cache';
 import { PARTICIPATION_VIVANTE } from '../../conversations/utils/access-control';
 import { SecuritySanitizer } from '../../../utils/sanitize';
 import { logError } from '../../../utils/logger';
+import { agentInvitationRefusal } from '../../../services/official-agent/exclusions';
 import { sendNotFound, sendForbidden, sendError } from '../../../utils/response';
 import type { NotificationService } from '../../../services/notifications/NotificationService';
 import type { MeeshySocketIOHandler } from '../../../socketio/MeeshySocketIOHandler';
@@ -287,8 +288,13 @@ export async function mintConversationShareLink(params: MintShareLinkParams): Pr
 
       const memberUsers = await prisma.user.findMany({
         where: { id: { in: uniqueMemberIds } },
-        select: { id: true, displayName: true, username: true, ...RECIPIENT_LANG_SELECT }
+        select: { id: true, displayName: true, username: true, role: true, ...RECIPIENT_LANG_SELECT }
       });
+      const agentRefusal = agentInvitationRefusal({ type: 'public', accounts: memberUsers });
+      if (agentRefusal) {
+        sendError(reply, agentRefusal.statusCode, agentRefusal.error, { code: agentRefusal.code });
+        return null;
+      }
       const memberMap = new Map(memberUsers.map((u) => [u.id, u]));
       const languageByMemberId = new Map(memberUsers.map((u) => [u.id, recipientLanguage(u, 'fr')]));
       // #14107 (audit B4, RG-22) — le créateur y met ces membres lui-même : qui
@@ -314,8 +320,8 @@ export async function mintConversationShareLink(params: MintShareLinkParams): Pr
         ...(await implicitConversationRegime(prisma, { enabledBy: userId })),
         identifier: conversationIdentifier,
         type: 'public',
-        title: input.newConversation.title,
-        description: input.newConversation.description || null,
+        title: SecuritySanitizer.sanitizeText(input.newConversation.title),
+        description: input.newConversation.description ? SecuritySanitizer.sanitizeText(input.newConversation.description) : null,
         participants: { create: participantsToCreate }
       }
     });

@@ -31,6 +31,11 @@ describe('sendFailureReason', () => {
     }
   });
 
+  test('le fichier refusé se nomme quand la passerelle l’a dit (#26656)', () => {
+    const plain = sendFailureReason(failure(200, { code: 'UPLOAD_PARTIAL' }));
+    expect(sendFailureReason(failure(200, { code: 'UPLOAD_PARTIAL', fileName: 'b.pdf' }))).toBe(`${plain} (b.pdf)`);
+  });
+
   test('chaque statut a sa cause, et le délai de garde se distingue du réseau', () => {
     expect(sendFailureReason(failure(0))).toBe('réseau indisponible');
     expect(sendFailureReason(failure(0, { code: 'TIMEOUT' }))).toBe('la passerelle n’a pas répondu');

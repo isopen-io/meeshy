@@ -14,7 +14,8 @@ import MeeshySDK
 /// Avec sa bascule, elle occupe la largeur offerte (contenu calé au bord de début) :
 /// c'est cette largeur, et non celle de son propre contenu, qui décide si la bascule
 /// passe sous la mention. En `.action`, elle se réduit au glyphe et à son verbe et n'occupe
-/// que leur largeur. `verb` : le verbe dit par l'hôte (« Voir en français »).
+/// que leur largeur. `verb` : le verbe dit par l'hôte (« Voir en français »). `flag` : en `.action`, le drapeau déjà
+/// résolu de la langue que le toucher donne ; il se montre à la place du verbe, qui reste dit (#26779).
 ///
 /// `status` dit ce qui arrive à la version promise (#26426) : un anneau (K09) pendant qu'elle court, un signe et une
 /// encre par état. En cours et en attente du réseau un toucher ne fait rien ; la tenir ouvre toujours la feuille.
@@ -38,6 +39,7 @@ public struct MeeshyTranslationMark: View {
     private let exploreHoldDuration: Double
     private let label: String?
     private let verb: String?
+    private let flag: String?
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
@@ -64,7 +66,8 @@ public struct MeeshyTranslationMark: View {
                 onExplore: (() -> Void)? = nil,
                 exploreHoldDuration: Double = MeeshyTranslationMarkRecipe.defaultExploreHoldDuration,
                 label: String? = nil,
-                verb: String? = nil) {
+                verb: String? = nil,
+                flag: String? = nil) {
         self.sourceLanguageName = sourceLanguageName
         self.originalLanguageName = originalLanguageName
         self.isShowingOriginal = isShowingOriginal
@@ -80,6 +83,7 @@ public struct MeeshyTranslationMark: View {
         self.exploreHoldDuration = exploreHoldDuration
         self.label = label
         self.verb = verb
+        self.flag = flag
     }
 
     private var accent: Color { tint ?? .accentColor }
@@ -127,20 +131,52 @@ public struct MeeshyTranslationMark: View {
     }
 
     private func glyph(recipe: MeeshyTranslationMarkRecipe, mode: MeeshyTranslationMarkMode) -> some View {
-        sign(recipe: recipe).meeshyScaledFont(recipe.glyphSize, weight: .semibold)
+        sign(recipe.glyph, size: recipe.glyphSize, recipe: recipe).meeshyScaledFont(recipe.glyphSize, weight: .semibold)
     }
 
     /// Le signe à la police qu'on lui donne ; l'anneau suit la taille du texte du lecteur.
     @ViewBuilder
-    private func sign(recipe: MeeshyTranslationMarkRecipe) -> some View {
-        if let systemImage = recipe.glyph.systemImage {
+    private func sign(_ glyph: MeeshyTranslationMarkGlyph, size: Double, recipe: MeeshyTranslationMarkRecipe) -> some View {
+        if let systemImage = glyph.systemImage {
             Image(systemName: systemImage)
                 .foregroundStyle(color(recipe.glyphInk))
                 .accessibilityHidden(true)
         } else {
             MeeshyProgressRing(progress: recipe.ringFraction, label: nil,
-                               diameter: MeeshyFont.scaledPointSize(CGFloat(recipe.glyphSize), at: dynamicTypeSize),
+                               diameter: MeeshyFont.scaledPointSize(CGFloat(size), at: dynamicTypeSize),
                                tint: .solid(color(recipe.glyphInk)), showsPercent: false)
+        }
+    }
+
+    /// Aux tailles d'accessibilité, le verbe passe à la ligne au lieu de se couper ; ailleurs, la rangée garde sa hauteur.
+    static func actionLineLimit(at typeSize: DynamicTypeSize) -> Int { typeSize.isAccessibilitySize ? 2 : 1 }
+
+    /// Le signe et son verbe, sur la hauteur de la cible ; ou le drapeau seul, entouré de ce que sa cible déborde.
+    @ViewBuilder
+    private func actionFace(recipe: MeeshyTranslationMarkRecipe, mode: MeeshyTranslationMarkMode) -> some View {
+        if let flag {
+            let side = recipe.tapTarget - 2 * MeeshyTranslationMarkRecipe.actionOverflow
+            HStack(spacing: MeeshySpacing.xxs) {
+                Text(verbatim: flag)
+                    .meeshyScaledFont(MeeshyTranslationMarkRecipe.flagSize, weight: .semibold)
+                    .foregroundStyle(color(recipe.toggleInk))
+                    .fixedSize()
+                if let flagSign = recipe.flagSign {
+                    sign(flagSign, size: MeeshyTranslationMarkRecipe.flagSignSize, recipe: recipe)
+                        .meeshyScaledFont(MeeshyTranslationMarkRecipe.flagSignSize, weight: .semibold)
+                }
+            }
+            .frame(minWidth: side, minHeight: side)
+            .padding(.all, MeeshyTranslationMarkRecipe.actionOverflow)
+        } else {
+            HStack(spacing: MeeshySpacing.xs) {
+                sign(recipe.glyph, size: recipe.glyphSize, recipe: recipe)
+                Text(verbatim: words(mode))
+                    .lineLimit(Self.actionLineLimit(at: dynamicTypeSize)).multilineTextAlignment(.leading)
+                    .foregroundStyle(color(recipe.toggleInk))
+            }
+            .meeshyScaledFont(recipe.textSize, weight: .semibold)
+            .frame(minWidth: recipe.tapTarget, minHeight: recipe.tapTarget, alignment: .leading)
         }
     }
 
@@ -150,16 +186,10 @@ public struct MeeshyTranslationMark: View {
             guard !hold.consumesTap(), recipe.acceptsToggle else { return }
             onToggle?()
         } label: {
-            HStack(spacing: MeeshySpacing.xs) {
-                sign(recipe: recipe)
-                Text(verbatim: words(mode)).lineLimit(1).foregroundStyle(color(recipe.toggleInk))
-            }
-            .meeshyScaledFont(recipe.textSize, weight: .semibold)
-            .frame(minWidth: recipe.tapTarget, minHeight: recipe.tapTarget, alignment: .leading)
-            .contentShape(Rectangle())
+            actionFace(recipe: recipe, mode: mode).contentShape(Rectangle())
         }
         .buttonStyle(MeeshyTranslationMarkToggleStyle(recipe: recipe, reduceMotion: reduceMotion, hold: $hold))
-        .padding(.vertical, -MeeshyTranslationMarkRecipe.actionOverflow)
+        .padding(flag == nil ? Edge.Set.vertical : Edge.Set.all, -MeeshyTranslationMarkRecipe.actionOverflow)
         .accessibilityLabel(label ?? words(mode))
         .modifier(MeeshyTranslationMarkExplore(onExplore: onExplore, holdDuration: recipe.exploreHoldDuration,
                                                hold: $hold))

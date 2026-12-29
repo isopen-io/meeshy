@@ -25,11 +25,23 @@ public object FocalScrollPerspective {
 
     public const val FOCUS_CARD_CORNER_RADIUS: Double = 18.0
     public const val FOCUS_CARD_HORIZONTAL_INSET: Double = 6.0
-    public const val FOCUS_CARD_INNER_MARGIN: Double = FocalMetrics.Row.PADDING_VERTICAL
+    /**
+     * La marge visible entre le bord de la carte et le contenu : le jeton partagé `glassVerticalInset` (2), celui que
+     * lisent le web et iOS. Elle ne suit PAS l'air de Focal (#25144) : le verre garde sa marge, c'est l'écart de la rangée
+     * à ses voisines qui s'aère — et elle tient sous les deux rythmes (jamais plus que la marge d'une rangée).
+     */
+    public const val FOCUS_CARD_INNER_MARGIN: Double = FocalMetrics.Glass.VERTICAL_INSET
 
     public const val ELECTED_CARD_MARGIN: Double =
         FocalMetrics.Row.PADDING_HORIZONTAL - FOCUS_CARD_HORIZONTAL_INSET
-    public const val ELECTED_CONTENT_BREATHING: Double = FocalMetrics.Row.PADDING_VERTICAL
+    public const val ELECTED_CONTENT_BREATHING: Double = FocalMetrics.AiredRow.PADDING_VERTICAL
+
+    /**
+     * Le rythme vertical que cette géométrie suppose : celui de Focal (#25144). Elle n'existe qu'en Focal — Script
+     * n'élit rien —, donc elle lit les cotes AÉRÉES de la rangée, jamais celles du fil resserré. La tuck de la ligne de
+     * drapeaux n'y entre pas : la hauteur du contenu est un majorant qui compte déjà cette ligne en entier.
+     */
+    private val rhythm: FocalRowRhythm get() = FocalRowRhythm.focal
 
     public data class Pose(val scale: Double, val alpha: Double) {
         public companion object {
@@ -118,9 +130,8 @@ public object FocalScrollPerspective {
     public data class Insets(val top: Double, val left: Double, val bottom: Double, val right: Double)
 
     public fun focusCardInsets(isFirstInGroup: Boolean): Insets {
-        val top = FocalMetrics.Row.PADDING_VERTICAL +
-            (if (isFirstInGroup) FocalMetrics.Row.GROUP_TOP_PADDING else 0.0) - FOCUS_CARD_INNER_MARGIN
-        val bottom = FocalMetrics.Row.PADDING_VERTICAL - FOCUS_CARD_INNER_MARGIN
+        val top = rhythm.paddingVertical + rhythm.headBreathing(isFirstInGroup, isSystem = false) - FOCUS_CARD_INNER_MARGIN
+        val bottom = rhythm.paddingVertical - FOCUS_CARD_INNER_MARGIN
         return Insets(
             top = max(0.0, top),
             left = FOCUS_CARD_HORIZONTAL_INSET,
@@ -174,11 +185,11 @@ public object FocalScrollPerspective {
 
     /** Ce dont le contenu de l'élu descend en RENDU : la pastille d'identité d'une suite, plus la respiration. */
     public fun electedContentLift(isFirstInGroup: Boolean): Double =
-        FocalMetrics.FocusStrip.contentLift(isFirstInGroup) + ELECTED_CONTENT_BREATHING
+        FocalMetrics.FocusStrip.contentLift(isFirstInGroup, rhythm) + ELECTED_CONTENT_BREATHING
 
     public fun electedStripTop(columnHeight: Double, contentMinY: Double, contentHeight: Double, scale: Double): Double =
         max(columnHeight, contentMinY + scale * contentHeight) +
-            FocalMetrics.FocusStrip.STRIP_GAP + ELECTED_CONTENT_BREATHING
+            rhythm.paddingVertical + ELECTED_CONTENT_BREATHING
 
     /** Ce que le contenu grossi déborde de sa colonne du côté de fin de lecture. */
     public fun electedExtraWidth(columnWidth: Double, contentWidth: Double, scale: Double): Double =
@@ -194,15 +205,15 @@ public object FocalScrollPerspective {
      * [ELECTED_CARD_MARGIN]. La hauteur du contenu est un majorant : le cadre réel n'est jamais plus grand.
      */
     public fun electedGeometry(isFirstInGroup: Boolean, cellHeight: Double, contentScale: Double): ElectedGeometry {
-        val pad = FocalMetrics.Row.PADDING_VERTICAL
-        val blockTop = pad + if (isFirstInGroup) FocalMetrics.Row.GROUP_TOP_PADDING else 0.0
+        val pad = rhythm.paddingVertical
+        val blockTop = pad + rhythm.headBreathing(isFirstInGroup, isSystem = false)
         val blockBottom = cellHeight - pad
         val lift = electedContentLift(isFirstInGroup)
         val header = if (isFirstInGroup) FocalMetrics.Focus.AVATAR_SIZE + pad else 0.0
         val contentTop = blockTop + lift + header
         val contentHeight = max(0.0, blockBottom + lift - contentTop)
         val contentBottom = contentTop + contentScale * contentHeight
-        val stripTop = contentBottom + FocalMetrics.FocusStrip.STRIP_GAP + ELECTED_CONTENT_BREATHING
+        val stripTop = contentBottom + pad + ELECTED_CONTENT_BREATHING
         val identity = Span(blockTop, blockTop + FocalMetrics.FocusStrip.IDENTITY_CHIP_HEIGHT)
         val strip = Span(stripTop, stripTop + FocalMetrics.FocusStrip.CHIP_HEIGHT)
         return ElectedGeometry(
@@ -230,7 +241,7 @@ public object FocalScrollPerspective {
     public data class ElectionClearance(val above: Double, val below: Double)
 
     public fun electionClearance(isFirstInGroup: Boolean, cellHeight: Double, scale: Double): ElectionClearance {
-        val pad = FocalMetrics.Row.PADDING_VERTICAL
+        val pad = rhythm.paddingVertical
         val card = electedGeometry(isFirstInGroup, cellHeight, scale).card
         return ElectionClearance(
             above = max(0.0, -pad - card.top + pad),

@@ -9,6 +9,9 @@ import MeeshySDK
 /// les rafales en une relecture, et remet l'entrée de la loi au coordinateur. La frappe et le défilement passent
 /// sans attendre : la liste se cache au premier caractère, pas après lui.
 ///
+/// Il suit aussi le réglage de la personne (#22911) : coupé, la liste part à l'instant et le fil ne se relit plus ;
+/// rallumé, la relecture suivante la rend.
+///
 /// Tout vit en mémoire et meurt au départ de l'écran (`detach`) : rien ne s'écrit, rien ne se journalise.
 @MainActor
 final class ConversationSuggestionFeed: ObservableObject {
@@ -20,10 +23,12 @@ final class ConversationSuggestionFeed: ObservableObject {
     let coordinator: SuggestedRepliesCoordinator
 
     private let blurWitness: BlurRevealWitness
+    private let setting: any SuggestedRepliesSettingProviding
     private let clock: () -> Date
     private weak var viewModel: ConversationViewModel?
     private var composerEmpty = true
     private var anchorDisplayed = false
+    private var suggestedRepliesEnabled = true
     private var displayedFlames: Set<String> = []
     private var subscriptions: Set<AnyCancellable> = []
     private var pendingRefresh: Task<Void, Never>?
@@ -31,10 +36,12 @@ final class ConversationSuggestionFeed: ObservableObject {
     init(
         coordinator: SuggestedRepliesCoordinator = SuggestedRepliesCoordinator(),
         blurWitness: BlurRevealWitness = .shared,
+        setting: any SuggestedRepliesSettingProviding = UserPreferencesManager.shared,
         clock: @escaping () -> Date = Date.init
     ) {
         self.coordinator = coordinator
         self.blurWitness = blurWitness
+        self.setting = setting
         self.clock = clock
     }
 
@@ -43,6 +50,10 @@ final class ConversationSuggestionFeed: ObservableObject {
         self.viewModel = viewModel
         self.anchorDisplayed = anchorDisplayed
         composerEmpty = Self.isEmpty(composer.text)
+        suggestedRepliesEnabled = setting.isSuggestedRepliesEnabled
+        setting.suggestedRepliesEnabledChanges
+            .sink { [weak self] enabled in self?.settingDidChange(enabled: enabled) }
+            .store(in: &subscriptions)
         changes(of: viewModel)
             .sink { [weak self] in self?.scheduleRefresh() }
             .store(in: &subscriptions)
@@ -77,6 +88,13 @@ final class ConversationSuggestionFeed: ObservableObject {
         refresh()
     }
 
+    /// La valeur publiée fait foi : `@Published` publie avant d'écrire, relire le réglage rendrait l'ancienne.
+    private func settingDidChange(enabled: Bool) {
+        guard enabled != suggestedRepliesEnabled else { return }
+        suggestedRepliesEnabled = enabled
+        refresh()
+    }
+
     /// Les publications partent AVANT que la valeur ne change (`@Published`) : la relecture attend le tour
     /// suivant, et une rafale n'en demande qu'une.
     private func scheduleRefresh() {
@@ -90,7 +108,7 @@ final class ConversationSuggestionFeed: ObservableObject {
 
     private func refresh() {
         guard let viewModel else { return }
-        let messages = ConversationSuggestionSource.window(of: viewModel)
+        let messages = suggestedRepliesEnabled ? ConversationSuggestionSource.window(of: viewModel) : []
         noteDisplayedFlames(among: messages, in: viewModel)
         let input = ConversationSuggestionSource.input(
             messages: messages,
@@ -122,6 +140,7 @@ final class ConversationSuggestionFeed: ObservableObject {
             anchorDisplayed: anchorDisplayed,
             isGroup: conversation.map { !Self.oneToOne.contains($0.type) } ?? true,
             activeMembers: conversation?.memberCount,
+            suggestedRepliesEnabled: suggestedRepliesEnabled,
             now: clock()
         )
     }

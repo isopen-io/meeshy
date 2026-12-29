@@ -5,6 +5,7 @@ import type { PollOptionResult, PollResults, PollViewerResults } from '@meeshy/s
 
 import { canSendPlaintext } from '@/lib/end-to-end-regime-ledger';
 
+import { unwrap } from './client';
 import type { ApiResult, HttpRequest } from './http';
 
 /**
@@ -61,8 +62,7 @@ export async function readPoll(params: { readonly transport: Transport; readonly
     path: conversationsEndpoints.byIdMessagesByMessageIdPoll(params.conversationId, params.messageId),
     ...(params.signal === undefined ? {} : { signal: params.signal }),
   });
-  if (!result.ok) throw new Error(result.error);
-  return decodePollResults(result.data);
+  return decodePollResults(unwrap(result));
 }
 
 export function pollQueryOptions(params: { readonly transport: Transport; readonly conversationId: string; readonly messageId: string }) {

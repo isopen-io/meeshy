@@ -3,9 +3,10 @@ import { isSupportedLanguage } from './languages.js';
 
 /**
  * LA QUESTION DE LANGUE À L'ENVOI (#26317) — « Ce message semble être en
- * anglais. » Un contenu part dans la langue de l'interface de son auteur, ou
- * celle qu'il a choisie. Une détection ne change jamais cette langue en silence :
- * elle pose une question, une fois par brouillon.
+ * anglais. » Un contenu part dans la langue DÉCLARÉE : celle que son auteur a
+ * choisie, sinon la dernière qu'il a écrite dans la conversation, sinon celle de
+ * son interface (`resolveComposeLanguage`, #26727). Une détection ne change
+ * jamais cette langue en silence : elle pose une question, une fois par brouillon.
  *
  * Pas de question sur ce qui ne dit rien d'une langue : liens, adresses,
  * mentions, mots-dièse, emojis et chiffres sont retirés avant de compter.

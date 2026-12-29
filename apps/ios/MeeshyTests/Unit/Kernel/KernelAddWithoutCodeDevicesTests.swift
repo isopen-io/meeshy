@@ -43,9 +43,18 @@ final class KernelAddWithoutCodeDevicesTests: XCTestCase {
         let gateway = KernelGatewayDouble()
         let a = KernelPhone(gateway), b = KernelPhone(gateway)
 
-        async let first: Void = a.openOnce()
-        async let second: Void = b.openOnce()
-        _ = try await (first, second)
+        // La passerelle ne prend qu'un code à la fois ; les clés d'ajout, elles, se posent des deux côtés ensemble.
+        let first = a.model(), second = b.model()
+        for model in [first, second] {
+            await model.refresh()
+            let opening = await model.unlock(code: KernelGatewayDouble.code)
+            XCTAssertEqual(opening, .opened)
+        }
+        async let onA: Void = first.deposits.settle()
+        async let onB: Void = second.deposits.settle()
+        _ = await (onA, onB)
+        await first.leave().value
+        await second.leave().value
 
         XCTAssertEqual(Set(a.pin?.keys.keys.map { $0 } ?? []).subtracting(["KEPT"]), Set(KernelCategory.allCases.map(\.rawValue)))
         XCTAssertEqual(a.pin?.keys, b.pin?.keys)
@@ -238,6 +247,24 @@ final class KernelMediaOnceTests: XCTestCase {
 
         XCTAssertEqual(phone.gateway.items.count, 2)
         XCTAssertEqual(toast?.message, KernelKeepCopy.kept(in: .image))
+    }
+
+    /// Un gros média tient en plusieurs parts : sa première seule ne prouve pas qu'il est entier.
+    func test_theSameContent_whoseLastPartIsGone_isKeptAgain() async throws {
+        let large = Data(repeating: 4, count: KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize + 10)
+        let phone = KernelPhone(KernelGatewayDouble())
+        try await phone.keep([photo("mer.jpg", large)])
+        phone.gateway.forgetTape()
+
+        let whole = try await phone.keep([photo("mer.jpg", large)])
+        XCTAssertEqual(whole?.message, KernelKeptCopy.alreadyKept)
+        XCTAssertEqual(phone.gateway.tape.filter { $0.contains("/parts/") }, ["GET /me/kernel/items/i1/parts/0", "GET /me/kernel/items/i1/parts/1"])
+
+        phone.gateway.dropPart(1)
+        let shortened = try await phone.keep([photo("mer.jpg", large)])
+
+        XCTAssertEqual(phone.gateway.items.count, 2)
+        XCTAssertEqual(shortened?.message, KernelKeepCopy.kept(in: .image))
     }
 
     func test_oneByteOfDifference_isAnotherMedia() async throws {

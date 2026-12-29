@@ -136,6 +136,30 @@ final class PostDetailCommentsTests: PostDetailViewModelTestCase {
         await CacheCoordinator.shared.comments.invalidate(for: "post-\(postId)")
     }
 
+    /// Le compte servi avec le post dit qu'il y a une suite, même quand le cache suffit (#26661) : le bouton paraît
+    /// sans réseau, et le premier appui ajoute des lignes.
+    func test_loadComments_freshCache_withALargerServedCount_offersTheRest() async {
+        let (sut, mock) = makeSUT()
+        let postId = "pFreshCommentsServedTotal"
+        await CacheCoordinator.shared.comments.invalidate(for: "post-\(postId)")
+        let seeded = [FeedComment(id: "p1c", author: "Alice", content: "c", timestamp: Date(timeIntervalSince1970: 1_767_225_600))]
+        try? await CacheCoordinator.shared.comments.save(seeded, for: "post-\(postId)")
+        mock.getCommentsResultsQueue = [
+            .success(Self.makePaginatedComments(comments: [Self.makeAPIComment(id: "p1c")], hasMore: true, nextCursor: "cur1")),
+            .success(Self.makePaginatedComments(comments: [Self.makeAPIComment(id: "p2c")], hasMore: true, nextCursor: "cur2")),
+        ]
+
+        await sut.loadComments(postId, serverTotal: 3)
+        XCTAssertEqual(sut.hasMoreComments, true)
+        XCTAssertEqual(mock.getCommentsCallCount, 0)
+
+        await sut.loadMoreComments(postId)
+
+        XCTAssertEqual(Set(sut.comments.map(\.id)), ["p1c", "p2c"])
+        XCTAssertEqual(mock.lastGetCommentsCursor, "cur1")
+        await CacheCoordinator.shared.comments.invalidate(for: "post-\(postId)")
+    }
+
     // MARK: - loadCommentsUntilPresent (chasse paginée — commentaire notifié)
 
     func test_loadCommentsUntilPresent_targetOnThirdPage_pagesUntilFound() async {

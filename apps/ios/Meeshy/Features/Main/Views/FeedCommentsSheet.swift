@@ -131,7 +131,8 @@ struct CommentsSheetView: View {
         targetParentCommentId: String? = nil,
         onCommentSent: ((_ postId: String) -> Void)? = nil,
         initialReplyTarget: FeedComment? = nil,
-        entity: CommentThreadEntity? = nil
+        entity: CommentThreadEntity? = nil,
+        pendingPieces: [ComposerAttachment] = []
     ) {
         self.post = post
         self.accentColor = accentColor
@@ -144,6 +145,7 @@ struct CommentsSheetView: View {
         ))
         _thread = StateObject(wrappedValue: CommentThreadViewModel(entity: entity ?? .post(post.id), embedded: post.comments))
         _closure = State(initialValue: CommentsClosureState(served: post.commentsClosed))
+        _commentAttachments = State(initialValue: pendingPieces)
     }
 
     var comments: [FeedComment] { thread.roots }
@@ -252,9 +254,7 @@ struct CommentsSheetView: View {
                                     isLoadingReplies: loadingReplies.contains(comment.id),
                                     accentColor: accentColor, post: post, commentsClosed: closure.isClosed,
                                     hearts: hearts,
-                                    onReply: { target in
-                                        beginReply(to: target)
-                                    },
+                                    onReply: { target in beginReply(to: target) },
                                     onToggleThread: {
                                         Task { await toggleThread(comment.id) }
                                     },
@@ -286,6 +286,8 @@ struct CommentsSheetView: View {
                                 .animation(MeeshyMotion.reducedFade, value: highlightedCommentId)
                                 .id("comment-\(comment.id)")
                             }
+                            CommentsNextPageButton(kind: .text, tint: Color(hex: accentColor),
+                                                   page: thread.nextRootsPage, load: loadMoreComments)
                         }
                         .padding(.horizontal, MeeshySpacing.lg)
                         .padding(.bottom, 100)

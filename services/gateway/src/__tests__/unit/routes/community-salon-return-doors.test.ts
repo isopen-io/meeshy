@@ -301,7 +301,7 @@ describe('#16703 — rattacher une conversation à une communauté privée', () 
     expect(res.statusCode).toBe(200);
     expect(prisma.conversation.update).toHaveBeenCalled();
     expect(prisma.communityMember.createMany).toHaveBeenCalledWith({
-      data: [{ communityId: COMMUNAUTE, userId: CIBLE, role: 'member' }],
+      data: [{ id: expect.any(String), communityId: COMMUNAUTE, userId: CIBLE, role: 'member' }],
     });    expect(prisma.communityMember.createMany.mock.invocationCallOrder[0])
       .toBeLessThan(prisma.conversation.update.mock.invocationCallOrder[0]);
   });

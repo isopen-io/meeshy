@@ -7,6 +7,7 @@
     <string name="a11y_media_download_action">Descargar</string>
     <string name="a11y_media_download_cancel">Cancelar descarga</string>
     <string name="a11y_message_actions_forward">Reenviar</string>
+    <string name="a11y_translation_shown_in">Traducido al %1$s</string>
     <string name="agent_message_generated">Generado por IA</string>
     <string name="audio_consent_notice_action">Configurar mi voz</string>
     <string name="audio_editor_a11y_playhead">Posición de reproducción</string>
@@ -50,6 +51,7 @@
     <string name="audio_editor_use">Usar el audio</string>
     <string name="audio_editor_volume_normal">Normal</string>
     <string name="audio_fullscreen_airplay">Transmitir a un dispositivo</string>
+    <string name="audio_fullscreen_autoplay">Reproducción automática</string>
     <string name="audio_fullscreen_dial">Posición en el mensaje de voz</string>
     <string name="audio_fullscreen_language_choose">Traducir el audio</string>
     <string name="audio_fullscreen_transcription_action">Transcribir</string>
@@ -68,6 +70,9 @@
     <string name="audio_trim_play">Reproducir la selección</string>
     <string name="audio_trim_stop">Detener</string>
     <string name="audio_trim_strip">Banda de recorte</string>
+    <string name="audio_voice_cloned">Voz clonada, en %1$s</string>
+    <string name="audio_voice_cloned_of">Voz clonada de %1$s, en %2$s</string>
+    <string name="audio_voice_synthetic">Voz sintética, en %1$s</string>
     <string name="auth_password_strength_excellent">Excelente</string>
     <string name="auth_password_strength_good">Buena</string>
     <string name="auth_password_strength_medium">Media</string>
@@ -112,6 +117,8 @@
     <string name="bubble_edited">editado</string>
     <string name="bubble_ephemeral_expires_a11y">Mensaje efímero, desaparece en %1$s</string>
     <string name="bubble_failed_kernel_online_only">Un archivo de tu Kernel solo sale con conexión: nunca espera en el dispositivo. Vuelve a intentarlo cuando tengas conexión.</string>
+    <string name="bubble_failed_media_refused">Este archivo no se acepta aquí.</string>
+    <string name="bubble_failed_media_too_large">Archivo demasiado grande</string>
     <string name="bubble_forwarded">Reenviado</string>
     <string name="bubble_forwarded_from">Reenviado desde %1$s</string>
     <string name="bubble_forwarded_from_person">Reenviado de %1$s</string>
@@ -336,8 +343,15 @@
     <string name="kit_progress_ring_countdown_minutes">quedan %1$d min</string>
     <string name="kit_progress_ring_countdown_over">terminado</string>
     <string name="kit_translation_mark_explore">Explorar idiomas</string>
+    <string name="kit_translation_mark_listen_in">Escuchar en %1$s</string>
+    <string name="kit_translation_mark_listen_original">Escuchar el original</string>
     <string name="kit_translation_mark_pending">Traduciendo…</string>
+    <string name="kit_translation_mark_retry">Reintentar</string>
     <string name="kit_translation_mark_see_in">Ver en %1$s</string>
+    <string name="kit_translation_mark_transcribing">Transcribiendo…</string>
+    <string name="kit_translation_mark_unavailable_in">No disponible en %1$s</string>
+    <string name="kit_translation_mark_voicing">Traduciendo la voz…</string>
+    <string name="kit_translation_mark_waiting">Esperando la red</string>
     <string name="kit_translation_pill_failed">La traducción a %1$s no se completó</string>
     <string name="kit_translation_pill_many_failed">%1$d traducciones no se completaron</string>
     <string name="kit_translation_pill_many_ready">%1$d traducciones están listas</string>
@@ -346,6 +360,8 @@
     <string name="kit_translation_pill_reported">Gracias, queda señalado. Su texto no se envía.</string>
     <string name="kit_translation_pill_see">Ver</string>
     <string name="kit_translation_sheet_configure_voice">Configurar mi voz</string>
+    <string name="kit_translation_sheet_setting_account">Traducir automáticamente al %1$s</string>
+    <string name="kit_translation_sheet_setting_conversation">Traducir siempre esta conversación</string>
     <string name="lentille_mode_menu_selected">seleccionado</string>
     <string name="listening_category_browsing">Navega</string>
     <string name="listening_category_music">Escucha música</string>
@@ -371,7 +387,6 @@
     <string name="media_caption_see_more">ver más</string>
     <string name="media_caption_see_more_hint">Muestra la leyenda completa</string>
     <string name="media_compose_hint">Abre el compositor con este contenido colocado.</string>
-    <string name="media_compose_title">Crear con este contenido</string>
     <string name="media_crop_a11y_handle_bottom">Borde inferior</string>
     <string name="media_crop_a11y_handle_bottomLeft">Esquina inferior izquierda</string>
     <string name="media_crop_a11y_handle_bottomRight">Esquina inferior derecha</string>
@@ -389,6 +404,7 @@
     <string name="media_crop_a11y_size">Ancho %1$s, alto %2$s</string>
     <string name="media_download">Descargar</string>
     <string name="media_forward_rail_hint">Envía este contenido a otra conversación.</string>
+    <string name="media_imager_rail_hint">Convierte el mensaje y este contenido en una tarjeta de imagen.</string>
     <string name="media_imager_title">Crear imagen</string>
     <string name="media_label_audio">Audio</string>
     <string name="media_label_file">Archivo</string>
@@ -412,6 +428,7 @@
     <string name="media_react_title">Reaccionar</string>
     <string name="media_reply_hint_inPlace">Abre el área de escritura sobre este contenido, citándolo.</string>
     <string name="media_reply_title">Responder</string>
+    <string name="media_save_rail_hint">Guarda este contenido en el dispositivo.</string>
     <string name="media_skipBack10s">Retroceder 10 segundos</string>
     <string name="media_skipForward10s">Avanzar 10 segundos</string>
     <string name="media_summary_file">📎 Archivo</string>
@@ -426,6 +443,7 @@
     <string name="media_voice_message">Mensaje de voz</string>
     <string name="media_voice_recording">Mensaje de voz (%1$s)</string>
     <string name="message_long_read_more">Leer más</string>
+    <string name="message_postIt_title">Post it</string>
     <string name="mini_player_a11y_now_playing">Audio de %1$s, %2$s</string>
     <string name="mini_player_a11y_open_hint">Abrir la conversación</string>
     <string name="mini_player_close">Cerrar el reproductor</string>

@@ -68,7 +68,6 @@ import { MessagingService } from './services/MessagingService';
 import { MentionService } from './services/MentionService';
 import { OrphanMediaCleanupService } from './services/storage/OrphanMediaCleanupService';
 import { logger } from './gateway-logger';
-import { resolveBuildInfo } from '@meeshy/shared/utils/build-info';
 
 import {
   ROUTE_TABLE_BEFORE_USER_DELETIONS,
@@ -93,8 +92,7 @@ import { getAudioTranslateService } from './services/AudioTranslateService';
 import * as TranslationNonBlocking from './routes/translation-non-blocking';
 import * as TranslationBlocking from './routes/translation';
 import { translationJobsRoutes } from './routes/translation-jobs';
-import { geoIpDatabaseStatus } from './services/GeoIPService';
-import { boundedProbe } from './utils/bounded-probe';
+import { healthDiagnosticRoute } from './routes/health/diagnostic';
 import { attachMetricsServer, metricsServerConfig } from './services/metrics/metricsServer';
 import { processMediaStageMetrics } from './services/metrics/mediaStageMetrics';
 
@@ -117,9 +115,6 @@ export interface RouteRegistrationDeps {
   orphanMediaCleanup: OrphanMediaCleanupService;
 }
 
-/** La sonde du traducteur dans `/health`, bien sous le délai du contrôle de santé Docker (3 s). */
-const TRANSLATION_HEALTH_PROBE_MS = 1000;
-
 /**
  * Enregistre l'intégralité des routes REST du gateway sur l'instance Fastify
  * fournie. Corps identique à l'ancien `MeeshyServer.setupRoutes()`.
@@ -130,49 +125,7 @@ export async function registerAllRoutes(server: FastifyInstance, deps: RouteRegi
     // #11257 — les mesures de la chaîne média, sur un port INTERNE et opt-in (`METRICS_PORT`), jamais sur l'API routée.
     attachMetricsServer(server, metricsServerConfig(process.env), processMediaStageMetrics.registry);
 
-    // Health check endpoint
-    server.get('/health', async (_request, reply) => {
-      try {
-        const [userCount, translationHealthy] = await Promise.all([
-          deps.prisma.user.count(),
-          // #19280 — bornée : un traducteur qui ne répond plus se lit `down`,
-          // jamais comme une sonde qui ne revient pas (Traefik écarterait la
-          // passerelle entière après deux contrôles de 3 s).
-          boundedProbe(() => deps.translationService.healthCheck(), TRANSLATION_HEALTH_PROBE_MS)
-        ]);
-
-        const health = {
-          status: 'healthy',
-          timestamp: new Date().toISOString(),
-          environment: process.env.NODE_ENV || 'development',
-          version: '1.0.0',
-          // Identifie le code réellement en cours d'exécution. Sans lui, savoir
-          // si un correctif est en production imposait un `docker inspect` sur
-          // l'hôte, ou une corrélation entre l'uptime du container et
-          // l'horodatage des tags `sha-<short>` du registre.
-          build: resolveBuildInfo(),
-          services: {
-            database: { status: 'up', userCount },
-            translation: { status: translationHealthy ? 'up' : 'down' },
-            websocket: { status: 'up' },
-            // #9609 — la base de géolocalisation LOCALE : `loaded`, `missing`,
-            // `unreadable` ou `unchecked`. Absente, le service reste sain mais le
-            // lieu des sessions est inconnu — cela se lit ici, pas après coup.
-            geoip: { status: geoIpDatabaseStatus() }
-          },
-          uptime: process.uptime()
-        };
-
-        reply.code(200).send(health);
-      } catch (error) {
-        logger.error('Health check failed:', error);
-        reply.code(503).send({
-          status: 'unhealthy',
-          timestamp: new Date().toISOString(),
-          error: error instanceof Error ? error.message : 'Unknown error'
-        });
-      }
-    });
+    healthDiagnosticRoute(server, deps);
 
     // ═══════════════════════════════════════════════════════════════════
     // Traduction : décore le service AVANT d'enregistrer trois sous-modules

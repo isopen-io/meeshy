@@ -16,8 +16,11 @@ public class AccessibilityAnnouncer(
     private val isScreenReaderActive: () -> Boolean,
     private val sink: AnnouncementSink,
 ) {
+    /** Un lecteur d'écran parcourt l'app en ce moment. */
+    public val isListening: Boolean get() = isScreenReaderActive()
+
     public fun announce(text: String, priority: AnnouncementPriority = AnnouncementPriority.POLITE) {
-        if (text.isBlank() || !isScreenReaderActive()) return
+        if (text.isBlank() || !isListening) return
         sink.announce(text, priority)
     }
 

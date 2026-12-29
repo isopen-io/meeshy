@@ -252,6 +252,20 @@ describe('#19375 — GET /relations/summary : les autres cercles et les demandes
     expect(parNiveau).toBe(1);
   });
 
+  it('#26659 — un Sang ancien se compte en Sang derrière 501 Connaissances, comme GET /relations le sert', async () => {
+    const id = (n: number) => `70${String(n).padStart(22, '0')}`;
+    const lienDe = (autre: string, niveau: string, updatedAt: Date): MongoDocument => ({
+      ...lienAmi(MOI, autre), id: `aa${autre.slice(2)}`, grantedByLow: niveau, grantedByHigh: niveau, updatedAt,
+    });
+    const foule = Array.from({ length: 501 }, (_, n) => id(n));
+    const res = await resume({
+      comptes: [compte(AMI), ...foule.map((v) => compte(v))],
+      liens: [...foule.map((v) => lienDe(v, 'ACQUAINTANCE', NOW)), lienDe(AMI, 'BLOOD', new Date(NOW.getTime() - 200 * 86_400_000))],
+    });
+
+    expect(res.body.data.counts).toMatchObject({ BLOOD: 1, FRIEND: 0, ACQUAINTANCE: 499 });
+  });
+
   it.each([
     ['suspendu', { isActive: false, deactivatedAt: NOW }],
     ['supprimé en attente de purge', { isActive: false, deletedAt: NOW }],
@@ -298,5 +312,43 @@ describe('#19375 — GET /relations/summary : les autres cercles et les demandes
     await app.close();
 
     expect(liste.body.data).toEqual([]);
+  });
+});
+
+describe('#26686 — au-delà du plafond, les cercles les plus proches passent d’abord', () => {
+  const id = (n: number) => `70${String(n).padStart(22, '0')}`;
+  const lien = (n: number, niveau: string): MongoDocument => ({ ...lienAmi(MOI, id(n)), id: `aa${String(n).padStart(22, '0')}`, grantedByLow: niveau, grantedByHigh: niveau });
+  const foule = Array.from({ length: 500 }, (_, n) => lien(n, 'ACQUAINTANCE'));
+  const comptes = Array.from({ length: 502 }, (_, n) => compte(id(n)));
+
+  it('un Sang et un Proche enregistrés en dernier sont servis, et la réponse dit qu’elle est coupée', async () => {
+    const app = await appli({ comptes, liens: [...foule, lien(500, 'CLOSE'), lien(501, 'BLOOD')] });
+    const res = await app.call(PREFIXE);
+    await app.close();
+
+    const niveaux = new Map((res.body.data as { userId: string; effectiveLevel: string }[]).map((l) => [l.userId, l.effectiveLevel]));
+    expect(niveaux.size).toBe(500);
+    expect(niveaux.get(id(501))).toBe('BLOOD');
+    expect(niveaux.get(id(500))).toBe('CLOSE');
+    expect(res.headers['x-relations-truncated']).toBe('true');
+  });
+
+  it('à 500 liens tout est servi, sans en-tête de coupe', async () => {
+    const app = await appli({ comptes, liens: foule });
+    const res = await app.call(PREFIXE);
+    await app.close();
+
+    expect(res.body.data).toHaveLength(500);
+    expect(res.headers['x-relations-truncated']).toBeUndefined();
+  });
+
+  it('des liens quittés au-delà du plafond ne font pas dire coupée une liste entière', async () => {
+    const quittes = Array.from({ length: 501 }, (_, n) => lien(n, 'PUBLIC'));
+    const app = await appli({ comptes, liens: [...quittes, lien(501, 'CLOSE')] });
+    const res = await app.call(PREFIXE);
+    await app.close();
+
+    expect(res.body.data).toHaveLength(1);
+    expect(res.headers['x-relations-truncated']).toBeUndefined();
   });
 });

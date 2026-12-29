@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState, type FocusEventHandler, type ReactNode } from 'react';
 
+import { useSuggestedRepliesEnabledFromCache } from '@/lib/api/app-preferences-live';
 import { suggestedReplyDeadlineOf } from '@/lib/suggested-replies/deadline';
 
 import type { SuggestedRepliesProps, SuggestedRepliesSource } from './suggested-replies-row';
@@ -47,7 +48,8 @@ const SuggestedReplies = lazy(() =>
  *
  * `suggestions` pose les RÉPONSES SUGGÉRÉES au-dessus de la barre (#22910), jamais dans
  * `Composer` : elles ne paraissent que sur une barre repliable, et « vide » se lit sur ce
- * que la barre retient (`onPending`), fermé tant qu'elle ne l'a pas dit.
+ * que la barre retient (`onPending`), fermé tant qu'elle ne l'a pas dit. Le réglage du
+ * compte (#22911) se lit ICI : le couper n'oblige pas le fil entier à se redessiner.
  */
 export function ThreadComposerChrome({
   children,
@@ -60,14 +62,15 @@ export function ThreadComposerChrome({
   readonly fold?: ComposerFoldSpec;
   readonly onFocus?: FocusEventHandler<HTMLDivElement>;
   readonly onBlur?: FocusEventHandler<HTMLDivElement>;
-  readonly suggestions?: SuggestedRepliesSource;
+  readonly suggestions?: Omit<SuggestedRepliesSource, 'enabled'>;
 }) {
   const [pending, setPending] = useState(true);
+  const enabled = useSuggestedRepliesEnabledFromCache();
   return (
     <div className="thread-composer-chrome thread-column" onFocus={onFocus} onBlur={onBlur}>
       {suggestions === undefined || fold === undefined ? null : (
         <Suspense fallback={null}>
-          <SuggestedReplies source={suggestions} composerEmpty={!pending} deadlineOf={suggestedReplyDeadlineOf} />
+          <SuggestedReplies source={{ ...suggestions, enabled }} composerEmpty={!pending} deadlineOf={suggestedReplyDeadlineOf} />
         </Suspense>
       )}
       <div className="thread-composer-dock" {...(fold === undefined ? { 'data-plate': 'always' } : {})}>

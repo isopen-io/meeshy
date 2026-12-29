@@ -15,12 +15,15 @@ import { socketJoinCallSchema } from '../validation/call-schemas';
 import { announceParticipantJoined, joinedEventFor } from './call-join-announce';
 import { resolveJoinParticipantId } from './call-participants';
 import { announceRecordingArrival } from './call-recording-events';
+import { dismissLosingDevice } from './call-device-holders';
 import { isCallRevenant } from './call-rejoin';
 import { evictStaleSameUserSockets } from './call-room-eviction';
 import { parseCallHandlerError } from './utils/call-error-parsing';
 import type { CallError, CallJoinAck, CallJoinEvent, CallParticipantJoinedEvent } from '@meeshy/shared/types/video-call';
 import type { CallEventDeps, CallSocketContext } from './call-event-deps';
 import type { MeeshySocket as Socket } from './typed-socket';
+
+type JoinedSession = NonNullable<CallJoinAck['data']>['callSession'];
 
 export type CallJoinEventDeps = Pick<CallEventDeps,
   | 'bufferedOfferFor'
@@ -150,11 +153,23 @@ export function registerCallJoinEvent(deps: CallJoinEventDeps, socket: Socket, {
       const calleeStillRinging = !callSession.answeredAt && callSession.initiatorId !== userId;
       const idempotentJoin = joinResult.rejoined === true && (alreadyInRoom || calleeStillRinging);
 
+      // #24484 — reprendre l'appel exige une preuve : l'initiateur (aucun de ses appareils ne sonne), un geste (`takeOver`), un média tenu.
+      const takesOver = callSession.initiatorId === userId || data.takeOver === true || data.mediaConnectionKept === true;
+      const answeredHere = hasUserAlreadyAnswered(callSession, userId);
+
+      // #26712 — une jointure sans geste d'un appareil revenu d'une coupure ne reprend pas l'appel à celui que l'utilisateur a choisi.
+      const seat = { io, callId: data.callId, userId, socketId: socket.id, handshake: socket.handshake };
+      if (data.takeOver !== true && data.onRing !== true && await deps.callHolders.refusesReturn({ ...seat, mediaConnectionKept: data.mediaConnectionKept })) {
+        dismissLosingDevice(socket, data.callId, { takenOver: true });
+        ack?.({ success: true, data: { callSession: callSession as unknown as JoinedSession, iceServers } });
+        return;
+      }
+
       // #25742 — l'appareil perdant qui rejoint après le décroché reste hors de la salle.
-      if (await deps.callHolders.refusesJoin({ io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id, onRing: data.onRing })) {
+      if (await deps.callHolders.refusesJoin({ io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id, onRing: data.onRing, takesOver })) {
         socket.leave(ROOMS.call(data.callId));
         socket.emit(CALL_EVENTS.ALREADY_ANSWERED, { callId: data.callId });
-        ack?.({ success: true, data: { callSession: callSession as unknown as CallJoinAck['data']['callSession'], iceServers } });
+        ack?.({ success: true, data: { callSession: callSession as unknown as JoinedSession, iceServers } });
         return;
       }
 
@@ -162,10 +177,13 @@ export function registerCallJoinEvent(deps: CallJoinEventDeps, socket: Socket, {
       await socket.join(ROOMS.call(data.callId));
 
       deps.peerReconnection.rejoined(socket, { callId: data.callId, participantId: joinParticipantId, userId });
+      // #26712 — le geste se retient AVANT l'éviction : elle passe la tenue, et la coupure de l'ancien détenteur avec elle.
+      if (data.takeOver === true && (answeredHere || callSession.initiatorId === userId)) await deps.callHolders.choose(seat);
       // C8 — evict our own stale sockets; the remaining room feeds the broadcast below (#9087).
-      const roomAfterEviction = calleeStillRinging
+      // #24484 — une jointure sans preuve, le compte ayant décroché, n'écarte personne : l'appareil qui tient l'appel le garde.
+      const roomAfterEviction = calleeStillRinging || (answeredHere && !takesOver)
         ? null
-        : await evictStaleSameUserSockets({ io, callId: data.callId, userId, socketId: socket.id, getUserId, takeOver: hasUserAlreadyAnswered(callSession, userId) ? deps.callHolders.takeOver : undefined });
+        : await evictStaleSameUserSockets({ io, callId: data.callId, userId, socketId: socket.id, getUserId, takeOver: answeredHere ? deps.callHolders.takeOver : undefined });
 
       // Get the participant that just joined
       const participant = callSession.participants.find(
@@ -175,6 +193,10 @@ export function registerCallJoinEvent(deps: CallJoinEventDeps, socket: Socket, {
       if (!participant) {
         throw new Error('Participant not found after joining');
       }
+
+      // #26717 — cette arrivée-là ne change rien au média du pair : elle ne s'annonce pas, il renégocierait.
+      const unannounced = idempotentJoin || (answeredHere && !takesOver
+        && await deps.callHolders.joinsBesideHolder({ io, callId: data.callId, userId, socketId: socket.id }));
 
       // Prepare event data
       const joinedEvent: CallParticipantJoinedEvent = {
@@ -196,12 +218,12 @@ export function registerCallJoinEvent(deps: CallJoinEventDeps, socket: Socket, {
       };
 
       // ACK with call session and ICE servers (with time-limited TURN credentials)
-      ack?.({ success: true, data: { callSession: callSession as unknown as CallJoinAck['data']['callSession'], iceServers } });
+      ack?.({ success: true, data: { callSession: callSession as unknown as JoinedSession, iceServers } });
 
       // Broadcast to all OTHER call participants with per-user TURN credentials (§3.4)
       // The caller needs iceServers from this event to configure WebRTC before creating SDP offer
       announceParticipantJoined({
-        sockets: idempotentJoin ? [] : (roomAfterEviction ?? await io.local.in(ROOMS.call(data.callId)).fetchSockets()),
+        sockets: unannounced ? [] : (roomAfterEviction ?? await io.local.in(ROOMS.call(data.callId)).fetchSockets()),
         joinerSocketId: socket.id,
         getUserId,
         generateIceServers: (remoteUserId) => deps.callService.generateIceServers(remoteUserId),

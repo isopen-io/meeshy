@@ -9,6 +9,7 @@ import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.QuotedAttachmentSend
 import me.meeshy.sdk.model.SendMessageRequest
 import me.meeshy.sdk.model.SharedPlace
+import me.meeshy.sdk.model.mayHoldLivePlace
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.outbox.OutboxLanes
 import org.junit.Test
@@ -81,5 +82,18 @@ class MessageSendRelationTest {
 
         val retried = harness.queuedRequest()
         assertThat(retried).isEqualTo(original)
+    }
+
+    /** #26614 : un lieu choisi ici est connu ; `message:new` ne sert pas sa fiche, et ne l'oublie pas. */
+    @Test
+    fun `un lieu choisi ici est fixe sans attendre une lecture, et l'echo du serveur ne l'oublie pas`() = runHarnessTest { harness ->
+        val place = SharedPlace(48.85, 2.35, name = "Paris")
+        val cid = coordinator(harness).sendOptimistic("c1", "", "fr", sender, messageType = "location", location = place)
+        assertThat(harness.cachedMessage(cid).mayHoldLivePlace).isFalse()
+
+        val echo = IngestFixtures.socket().copy(clientMessageId = cid, messageType = "location", location = place)
+        MessageIngestPipeline(harness.database).ingest(listOf(echo), harness.clock.now)
+
+        assertThat(harness.cachedMessage("m1").mayHoldLivePlace).isFalse()
     }
 }

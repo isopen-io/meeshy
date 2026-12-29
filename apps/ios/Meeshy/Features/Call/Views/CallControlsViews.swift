@@ -274,17 +274,32 @@ struct CallAddPeopleSheet: View {
             }
         }
         .task {
-            friends = await CallInviteFriendsLoader.load()
+            await CallInviteFriendsLoader.load(show: { friends = $0 })
             loaded = true
         }
     }
 }
 
+/// Mes amis pour la feuille : le cache d'abord, puis la lecture commune quand il est périmé ou vide (#26653). Hors
+/// ligne, ce que le cache a montré reste.
 enum CallInviteFriendsLoader {
-    static func load(service: any FriendServiceProviding = FriendService.shared) async -> [FriendRequestUser] {
-        guard let me = AuthManager.shared.currentUser?.id,
-              let page = try? await service.friendRequests(direction: .any, status: "accepted", q: nil, cursor: nil, limit: 100)
-        else { return [] }
-        return FriendListAggregator.aggregate(received: page.data, currentUserId: me)
+    static func load(
+        reader: AcceptedFriendsReader = .shared,
+        currentUserId: String? = AuthManager.shared.currentUser?.id,
+        cached: @MainActor () async -> CacheResult<[FriendRequestUser]> = AcceptedFriendsReader.loadCache,
+        show: @MainActor ([FriendRequestUser]) -> Void
+    ) async {
+        guard let currentUserId else { return }
+        switch await cached() {
+        case .fresh(let friends, _):
+            show(friends)
+            return
+        case .stale(let friends, _):
+            show(friends)
+        case .expired, .empty:
+            break
+        }
+        guard let served = try? await reader.friends(currentUserId: currentUserId) else { return }
+        show(served)
     }
 }

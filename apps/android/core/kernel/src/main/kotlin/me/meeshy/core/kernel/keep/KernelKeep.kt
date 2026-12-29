@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import me.meeshy.core.kernel.KernelCrypto
+import me.meeshy.core.kernel.KernelNameLaw
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.kept.KernelKeptSource
 import me.meeshy.core.kernel.screen.KernelEntryAvailability
@@ -67,6 +68,12 @@ public class KernelKeepRequest(
     /** Ni l'adresse ni le nom ne partent dans un journal : ils disent ce que l'utilisateur met à l'abri. */
     override fun toString(): String = "KernelKeepRequest(${source.wire}, $mimeType)"
 }
+
+/**
+ * La pièce d'un message, gardée sans lui (#26551) : l'hôte l'a déclarée venue d'une conversation, et le message entier ne peut
+ * pas être gardé, ou l'on n'a choisi que cette pièce. La feuille le dit avant le code.
+ */
+public val KernelIncoming.isPieceOnly: Boolean get() = origin == KernelKeepSource.CONVERSATION.wire
 
 /**
  * Un texte ou un lien reçu d'une autre app (#26192, miroir de `KernelIncomingName.text` d'iOS) : il se range en document
@@ -211,7 +218,7 @@ public enum class KernelKeepRefusal { TOO_LARGE, DEVICE_MEMORY, UNREADABLE, UNRE
 /**
  * Ce qui se range, fabriqué depuis les octets lus et la requête : le type déclaré, sinon celui de l'extension, sinon celui
  * que les octets disent — jamais `application/octet-stream` pour un média reconnu. La catégorie s'en DÉDUIT (décision 17 :
- * aucune question). Sans nom connu, « <genre> <date>.<ext> », comme une pièce rangée depuis l'appareil.
+ * aucune question). Sans nom choisi par une personne ([KernelNameLaw]), « <genre> <date>.<ext> », comme une pièce de l'appareil.
  */
 public object KernelKeepIncoming {
 
@@ -264,10 +271,12 @@ public object KernelKeepIncoming {
     ): KernelIncoming {
         val mime = mimeType(source.read(0, minOf(source.size, KernelMimeSniffer.HEAD.toLong()).toInt()), request)
         val category = KernelCategory.inferred(mime)
-        val name = request.name?.trim()?.takeIf { it.isNotEmpty() } ?: untitledName(untitled(category), stamp, mime)
+        val given = request.name.orEmpty().trim()
+        val name = KernelNameLaw.chosen(given, mime)
+            ?: KernelNameLaw.made("${untitled(category)} $stamp", given) { MimeTypeResolver.preferredExtensionForMime(mime) }
         return KernelIncoming(
             source = source,
-            name = free(name, taken),
+            name = KernelNameLaw.free(name, taken),
             mimeType = mime,
             category = category,
             width = request.width,
@@ -279,17 +288,6 @@ public object KernelKeepIncoming {
             piece = request.piece,
             permission = request.isStillPermitted,
         )
-    }
-
-    private fun untitledName(word: String, stamp: String, mime: String): String =
-        MimeTypeResolver.preferredExtensionForMime(mime)?.let { "$word $stamp.$it" } ?: "$word $stamp"
-
-    /** Le même nom, numéroté avant son extension s'il est pris. Une extension porte une lettre : des secondes n'en sont pas une. */
-    private fun free(name: String, taken: Set<String>): String {
-        if (name !in taken) return name
-        val extension = name.substringAfterLast('.', "").takeIf { it.any(Char::isLetter) }?.let { ".$it" }.orEmpty()
-        val base = name.removeSuffix(extension)
-        return generateSequence(2) { it + 1 }.map { "$base ($it)$extension" }.first { it !in taken }
     }
 
     private fun telling(mime: String?): String? = mime?.trim()?.takeIf { it.isNotEmpty() && '*' !in it && !it.equals(OCTET_STREAM, ignoreCase = true) }

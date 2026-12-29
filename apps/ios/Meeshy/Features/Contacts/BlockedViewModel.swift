@@ -11,14 +11,18 @@ final class BlockedViewModel: ObservableObject {
     private let blockService: BlockServiceProviding
     private let networkMonitor: any NetworkMonitorProviding
     private var revalidationTask: Task<Void, Never>?
-    private let cacheKey = "blocked:list"
+    private var gestureSubscription: AnyCancellable?
+    static let cacheKey = "blocked:list"
 
     init(
         blockService: BlockServiceProviding = BlockService.shared,
-        networkMonitor: any NetworkMonitorProviding = NetworkMonitor.shared
+        networkMonitor: any NetworkMonitorProviding = NetworkMonitor.shared,
+        ownGestures: AnyPublisher<OwnRelationGesture, Never> = OwnRelationGestures.applied
     ) {
         self.blockService = blockService
         self.networkMonitor = networkMonitor
+        gestureSubscription = ownGestures
+            .relay(through: OrderedEventLane()) { [weak self] gesture in await self?.receive(gesture) }
     }
 
     nonisolated deinit {
@@ -28,7 +32,7 @@ final class BlockedViewModel: ObservableObject {
     func loadBlocked(forceNetwork: Bool = false) async {
         let blockService = self.blockService
         let store = await CacheCoordinator.shared.blockedUsers
-        let loader = CacheFirstLoader(store: store, key: cacheKey, networkMonitor: networkMonitor)
+        let loader = CacheFirstLoader(store: store, key: Self.cacheKey, networkMonitor: networkMonitor)
         revalidationTask?.cancel()
         let fetch: @Sendable () async throws -> [BlockedUser] = { try await blockService.listBlockedUsers() }
         let setLoadState: @MainActor @Sendable (LoadState) -> Void = { [weak self] state in
@@ -42,6 +46,21 @@ final class BlockedViewModel: ObservableObject {
             return
         }
         revalidationTask = await loader.load(fetch: fetch, setLoadState: setLoadState, apply: apply)
+    }
+
+    /// Un blocage posé ou levé sur un autre de mes appareils, déjà écrit au cache (#19366) : la liste ouverte s'y
+    /// repeint. Une personne débloquée en sort sans lecture ; une personne bloquée se relit, la charge ne la nomme pas.
+    func receive(_ gesture: OwnRelationGesture) async {
+        guard loadState != .idle else { return }
+        switch gesture {
+        case .blocked(let userId):
+            guard !blockedUsers.contains(where: { $0.id == userId }) else { return }
+            await loadBlocked()
+        case .unblocked(let userId):
+            blockedUsers.removeAll { $0.id == userId }
+        case .lowered:
+            return
+        }
     }
 
     /// R6-4 incr.2 — unblock via l'outbox durable (survit offline + kill), pas

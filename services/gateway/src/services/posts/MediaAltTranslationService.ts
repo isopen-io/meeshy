@@ -21,6 +21,7 @@ import type { SocialEventsHandler } from '../../socketio/handlers/SocialEventsHa
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { translationTargetId, translationTargetNamespace } from '../zmq-translation/utils/zmq-helpers';
 import { detectContentLanguage } from '../../utils/content-language';
+import { isVeiled, stillTheTranslatedText } from './translationArrival';
 
 const log = enhancedLogger.child({ module: 'MediaAltTranslationService' });
 
@@ -186,6 +187,27 @@ export class MediaAltTranslationService {
     };
 
     try {
+      const media = await this.prisma.postMedia.findUnique({
+        where: { id: mediaId },
+        select: { postId: true, commentId: true },
+      });
+      if (!media) return;
+
+      // L'auteur du commentaire tait la diffusion chez qui en est séparé (#20216).
+      const comment = media.commentId
+        ? await this.prisma.postComment.findUnique({ where: { id: media.commentId }, select: { postId: true, authorId: true, deletedAt: true, effectFlags: true } })
+        : null;
+      if (media.commentId && (!comment || comment.deletedAt || isVeiled(comment.effectFlags))) return;
+
+      const postId = media.postId ?? comment?.postId;
+      const post = postId
+        ? await this.prisma.post.findUnique({
+            where: { id: postId },
+            select: { authorId: true, visibility: true, visibilityUserIds: true, deletedAt: true },
+          })
+        : null;
+      if (postId && (!post || post.deletedAt)) return;
+
       // Mise à jour en PIPELINE (même garde que #6558 pour la légende) : un
       // `$set` pointé (`altTranslations.<langue>`) sur un `altTranslations`
       // null est refusé par MongoDB, qui le rend dans `writeErrors` d'une
@@ -196,7 +218,7 @@ export class MediaAltTranslationService {
       }).$runCommandRaw({
         update: 'PostMedia',
         updates: [{
-          q: { _id: { $oid: mediaId } },
+          q: { _id: { $oid: mediaId }, ...stillTheTranslatedText('alt', event.sourceText) },
           u: [{
             $set: {
               altTranslations: {
@@ -211,6 +233,10 @@ export class MediaAltTranslationService {
       });
 
       const writeErrors = result?.writeErrors ?? [];
+      if (writeErrors.length === 0 && result?.n === 0 && event.sourceText !== undefined) {
+        log.info('MediaAltTranslation: alt text changed or gone, not persisted', { mediaId, targetLanguage });
+        return;
+      }
       if (writeErrors.length > 0 || (result?.n ?? 0) === 0) {
         log.error('MediaAltTranslation: persist refused', new Error('altTranslations not written'), {
           mediaId, targetLanguage, matched: result?.n ?? 0, writeErrors,
@@ -220,24 +246,7 @@ export class MediaAltTranslationService {
 
       log.info('MediaAltTranslation: persisted', { mediaId, targetLanguage });
 
-      const media = await this.prisma.postMedia.findUnique({
-        where: { id: mediaId },
-        select: { postId: true, commentId: true },
-      });
-      if (!media) return;
-
-      // L'auteur du commentaire tait la diffusion chez qui en est séparé (#20216).
-      const comment = media.commentId
-        ? await this.prisma.postComment.findUnique({ where: { id: media.commentId }, select: { postId: true, authorId: true } })
-        : null;
-      const postId = media.postId ?? comment?.postId;
-      if (!postId) return;
-
-      const post = await this.prisma.post.findUnique({
-        where: { id: postId },
-        select: { authorId: true, visibility: true, visibilityUserIds: true },
-      });
-      if (!post) return;
+      if (!postId || !post) return;
 
       this.socialEvents.broadcastMediaAltTranslationUpdated({
         mediaId,

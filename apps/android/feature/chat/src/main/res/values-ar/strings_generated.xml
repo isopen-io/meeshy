@@ -36,8 +36,6 @@
     <string name="chat_action_reply">رد</string>
     <string name="chat_action_report">إبلاغ</string>
     <string name="chat_action_save_media">حفظ</string>
-    <string name="chat_action_share">مشاركة</string>
-    <string name="chat_action_share_file">مشاركة</string>
     <string name="chat_action_star">مفضّل</string>
     <string name="chat_action_thread">المناقشة</string>
     <string name="chat_action_transcription">النسخ النصي</string>
@@ -425,6 +423,9 @@
     <string name="conversation_stats_type_text">نص</string>
     <string name="conversation_stats_type_video">مقاطع الفيديو</string>
     <string name="conversation_stats_words">الكلمات</string>
+    <string name="conversation_translation_offer_activate">تفعيل</string>
+    <string name="conversation_translation_offer_active">هذه المحادثة مترجمة</string>
+    <string name="conversation_translation_offer_undo">تراجع</string>
     <string name="dashboard_health">الصحة</string>
     <string name="dashboard_period_all">منذ البداية</string>
     <string name="dashboard_period_month">آخر 30 يومًا</string>
@@ -667,6 +668,11 @@
     <string name="media_hub_tile_video">فيديو من %1$s، %2$s</string>
     <string name="media_hub_title">الوسائط والروابط والمستندات</string>
     <string name="media_reply_placeholder">الرد على هذا المرفق…</string>
+    <string name="meeshy_space_choose">اختيار</string>
+    <string name="meeshy_space_publish">نشر</string>
+    <string name="meeshy_space_saved_to_files">حُفظ في الملفات</string>
+    <string name="meeshy_space_title">مساحتي في Meeshy</string>
+    <string name="meeshy_space_touch_to_choose">المس العناصر لاختيارها</string>
     <string name="member_management_action_ban">حظر نهائي</string>
     <string name="member_management_action_demote_member">خفض إلى عضو</string>
     <string name="member_management_action_expel">طرد</string>

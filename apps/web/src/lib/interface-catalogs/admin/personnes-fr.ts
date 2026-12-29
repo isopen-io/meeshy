@@ -130,6 +130,7 @@ const f = {
   'admin.people.pref.message.autoTranslateIncoming': 'Traduire automatiquement les messages reçus',
   'admin.people.pref.message.autoTranslateLanguages': 'Langues traduites automatiquement',
   'admin.people.pref.message.maxCharacterLimit': 'Longueur maximale d’un message',
+  'admin.people.pref.message.suggestedRepliesEnabled': 'Réponses suggérées',
   'admin.people.pref.notification.pushEnabled': 'Notifications push',
   'admin.people.pref.notification.emailEnabled': 'Notifications par e-mail',
   'admin.people.pref.notification.soundEnabled': 'Sons',

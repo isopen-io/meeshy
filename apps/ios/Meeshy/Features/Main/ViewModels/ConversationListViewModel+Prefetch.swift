@@ -45,7 +45,7 @@ extension ConversationListViewModel {
 
     /// L'app redevient active : re-tri en mémoire, relecture du cache, préchargement — sans delta (#26647). Un passage
     /// inactif → actif (centre de contrôle, Face ID) n'a coupé aucun socket ; un vrai retour est rattrapé par sa
-    /// reconnexion (`ResumeListCatchUp`), qui revient par `conversationsDidChange`. Les stories ont `handleForegroundReturn()`.
+    /// reconnexion (`ResumeCatchUp`), qui revient par `conversationsDidChange`. Les stories ont `handleForegroundReturn()`.
     func handleForegroundReactivation() {
         setConversations(conversations)
         Task { [weak self] in

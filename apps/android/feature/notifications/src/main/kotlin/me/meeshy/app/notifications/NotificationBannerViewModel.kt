@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.conversation.ConversationRepository
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.sealsContentOf
 import me.meeshy.sdk.model.ActiveContextMatch
 import me.meeshy.sdk.model.ApiNotification
 import me.meeshy.sdk.model.ConversationBannerName
@@ -89,6 +91,7 @@ class NotificationBannerViewModel @Inject constructor(
     private val clock: NotificationToastClock,
     private val activeConversationStore: ActiveConversationStore,
     private val consumption: NotificationConsumptionService,
+    private val locks: ConversationLockStore,
 ) : ViewModel() {
 
     private val _banner = MutableStateFlow<InAppBanner?>(null)
@@ -202,6 +205,7 @@ class NotificationBannerViewModel @Inject constructor(
             openConversationIds = openConversationIds(),
             isDuplicateDelivery = admit.isDuplicate,
             preferences = prefs,
+            isConversationProtected = notification.context?.conversationId?.let(locks::sealsContentOf) ?: false,
         )
         val shown = (decision as? NotificationToastDecision.Show)?.notification ?: return
 

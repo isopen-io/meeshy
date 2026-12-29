@@ -27,6 +27,8 @@ import { withMutationLog, withMutationOutcome } from '../../utils/withMutationLo
 import { MutationInFlight } from '../../services/MutationLogService';
 import { validatePagination } from '../../utils/pagination';
 import { withMentions } from '../../services/posts/postReferences';
+import { servedWireReader } from '../../services/posts/separatedReader';
+import { hasSeparableCompanions } from '../../services/posts/separatedCompanions';
 import { withAudienceListFor } from '../../services/posts/audienceList';
 import { servePublishedPost, hoistLocation } from './publication';
 import { WIRE_BROADCAST, wireReaderFromRequest } from '../../services/posts/storyEffectsV3';
@@ -153,6 +155,18 @@ export function registerInteractionRoutes(
       // résultat de `withMentions` (`Omit<…, 'mentions'|'postMentions'> & …`) et
       // non celui de `likePost`. L'écrire à la main ici invitait à nommer le
       // mauvais des deux — c'est ce que la première version de ce lot a fait.
+      const op = async () => {
+        // #9584 — venu d'une republication simple, le like la crédite AUSSI,
+        // pour de vrai : la résolution ci-dessus l'a traversée et la rend.
+
+        const res = await postService.likePost(targetPostId, authContext.registeredUser.id, emoji, { through: target.redirectedFrom });
+        if (!res) throw new Error('POST_NOT_FOUND');
+        // Les deux branches rendent la MÊME forme de post : `likePost` porte
+        // la relation brute `postMentions`, `getPostById` sa forme aplatie et
+        // projetée. Aplatir les deux ici, plutôt que d'assertion en assertion,
+        // c'est la seule façon que le rejeu ne se distingue pas de l'écriture.
+        return withMentions(res as typeof res & { id: string }, wireReaderFromRequest(request as UnifiedAuthRequest));
+      };
       const outcome = await withMutationOutcome({
         request,
         fastify,
@@ -160,21 +174,16 @@ export function registerInteractionRoutes(
         kind: 'toggleLikePost',
         // `converges` — voir `ReplayCost` : rejouer cette op rend le même état.
         replayCost: 'converges',
-        op: async () => {
-          // #9584 — venu d'une republication simple, le like la crédite AUSSI,
-          // pour de vrai : la résolution ci-dessus l'a traversée et la rend.
-
-          const res = await postService.likePost(targetPostId, authContext.registeredUser.id, emoji, { through: target.redirectedFrom });
-          if (!res) throw new Error('POST_NOT_FOUND');
-          // Les deux branches rendent la MÊME forme de post : `likePost` porte
-          // la relation brute `postMentions`, `getPostById` sa forme aplatie et
-          // projetée. Aplatir les deux ici, plutôt que d'assertion en assertion,
-          // c'est la seule façon que le rejeu ne se distingue pas de l'écriture.
-          return withMentions(res as typeof res & { id: string }, wireReaderFromRequest(request as UnifiedAuthRequest));
-        },
+        op,
         onDuplicate: async (_resultId) => {
           const res = await postService.getPostById(targetPostId, authContext.registeredUser.id);
-          return res ? withMentions(res as typeof res & { id: string }, wireReaderFromRequest(request as UnifiedAuthRequest)) : null;
+          if (!res) return null;
+          // La fiche projette `visibilityUserIds` (auteur non-repost seul, #7408)
+          // là où `likePost` rend la ligne brute : le rejeu diffère de `op` sur
+          // cette seule clé, que ni la diffusion (via `target`) ni la réponse
+          // ne lisent — il se type donc sur la forme de `op`, sans réinjecter
+          // la liste.
+          return withMentions(res as typeof res & { id: string }, wireReaderFromRequest(request as UnifiedAuthRequest)) as unknown as Awaited<ReturnType<typeof op>>;
         },
       }).catch((err) => {
         if (err instanceof Error && err.message === 'POST_NOT_FOUND') return null;
@@ -333,6 +342,11 @@ export function registerInteractionRoutes(
       // la ligne `PostReaction` n'existe plus — et il rend donc `null`, ce qui
       // vaut « rien à annoncer ». C'est exactement ce que le commentaire
       // ci-dessus promettait déjà et que le code ne faisait pas.
+      const op = async () => {
+        const res = await postService.unlikePost(targetPostId, authContext.registeredUser.id, requestedEmoji);
+        if (!res) throw new Error('POST_NOT_FOUND');
+        return { ...res, post: withMentions(res.post, wireReaderFromRequest(request as UnifiedAuthRequest)) };
+      };
       const outcome = await withMutationLog({
         request,
         fastify,
@@ -340,14 +354,18 @@ export function registerInteractionRoutes(
         kind: 'toggleLikePost',
         // `converges` — voir `ReplayCost` : rejouer cette op rend le même état.
         replayCost: 'converges',
-        op: async () => {
-          const res = await postService.unlikePost(targetPostId, authContext.registeredUser.id, requestedEmoji);
-          if (!res) throw new Error('POST_NOT_FOUND');
-          return { ...res, post: withMentions(res.post, wireReaderFromRequest(request as UnifiedAuthRequest)) };
-        },
+        op,
         onDuplicate: async (_resultId) => {
           const res = await postService.getPostById(targetPostId, authContext.registeredUser.id);
-          return res ? { id: res.id, post: withMentions(res, wireReaderFromRequest(request as UnifiedAuthRequest)), removedEmoji: null } : null;
+          if (!res) return null;
+          // Même projection que le like : la fiche ne porte `visibilityUserIds`
+          // que pour l'auteur non-repost (#7408), là où `unlikePost` rend la
+          // ligne brute — le rejeu se type sur `op`, sans réinjecter la liste.
+          return {
+            id: res.id,
+            post: withMentions(res, wireReaderFromRequest(request as UnifiedAuthRequest)),
+            removedEmoji: null,
+          } as unknown as Awaited<ReturnType<typeof op>>;
         },
       }).catch((err) => {
         if (err instanceof Error && err.message === 'POST_NOT_FOUND') return null;
@@ -753,7 +771,9 @@ export function registerInteractionRoutes(
       // (F3 : une seule charge pour une audience hétérogène).
       const payload = withMentions(
         withAudienceListFor(republished, authContext.registeredUser.id),
-        wireReaderFromRequest(request as UnifiedAuthRequest),
+        hasSeparableCompanions(republished)
+          ? await servedWireReader(prisma, request as UnifiedAuthRequest)
+          : wireReaderFromRequest(request as UnifiedAuthRequest),
       );
       const broadcastPayload = withMentions(republished, WIRE_BROADCAST);
 

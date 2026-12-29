@@ -6,11 +6,14 @@ import io.mockk.every
 import io.mockk.mockk
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.model.MeeshyUser
@@ -196,5 +199,31 @@ class StorySoundSheetViewModelTest {
 
         assertThat(placed).isEqualTo(0)
     }
-}
 
+    @Test
+    fun `a chosen file shows it is being copied from the moment of the choice, then its take`() = runTest {
+        val vm = model()
+        val copied = CompletableDeferred<MediaUploadItem?>()
+
+        val import = launch(UnconfinedTestDispatcher(testScheduler)) { vm.onImport { copied.await() } }
+        assertThat(vm.state.value.importing).isTrue()
+
+        copied.complete(take().first)
+        import.join()
+        assertThat(vm.state.value.importing).isFalse()
+        assertThat(vm.state.value.take!!.durationSeconds).isEqualTo(2.5f)
+        assertThat(vm.state.value.failure).isNull()
+    }
+
+    @Test
+    fun `a file that cannot be read, or is not a sound, is said and leaves no copy behind`() = runTest {
+        val vm = model()
+        vm.onImport { null }
+        assertThat(vm.state.value.failure).isEqualTo(SoundSheetFailure.IMPORT)
+
+        vm.onImport { MediaUploadItem(byteArrayOf(1), "a.pdf", "application/pdf") }
+        assertThat(vm.state.value.failure).isEqualTo(SoundSheetFailure.IMPORT)
+        assertThat(vm.state.value.take).isNull()
+        assertThat(vm.state.value.importing).isFalse()
+    }
+}

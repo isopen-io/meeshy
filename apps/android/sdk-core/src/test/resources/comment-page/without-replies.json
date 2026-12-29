@@ -1,0 +1,120 @@
+{
+ "success": true,
+ "pagination": {
+  "limit": 20,
+  "hasMore": false,
+  "nextCursor": null
+ },
+ "meta": {
+  "mentionedUsers": [
+   {
+    "userId": "000000000000000000000003",
+    "username": "bob",
+    "displayName": "Bob",
+    "avatar": null
+   }
+  ]
+ },
+ "data": [
+  {
+   "id": "000000000000000000000068",
+   "content": "texte 104",
+   "originalLanguage": "fr",
+   "translations": null,
+   "likeCount": 0,
+   "reactionSummary": null,
+   "reactionCount": 0,
+   "effectFlags": 0,
+   "replyCount": 1,
+   "parentId": null,
+   "createdAt": "2026-12-27T09:44:00.000Z",
+   "metadata": null,
+   "postId": "00000000000000000000000a",
+   "author": {
+    "id": "000000000000000000000003",
+    "username": "bob",
+    "displayName": "bob",
+    "avatar": null,
+    "identityVersion": "a4598365495a5d20"
+   },
+   "media": [],
+   "currentUserReactions": [],
+   "isLikedByMe": false
+  },
+  {
+   "id": "000000000000000000000067",
+   "content": "texte 103",
+   "originalLanguage": "fr",
+   "translations": null,
+   "likeCount": 0,
+   "reactionSummary": null,
+   "reactionCount": 0,
+   "effectFlags": 0,
+   "replyCount": 0,
+   "parentId": null,
+   "createdAt": "2026-12-27T09:43:00.000Z",
+   "metadata": null,
+   "postId": "00000000000000000000000a",
+   "author": {
+    "id": "000000000000000000000002",
+    "username": "alice",
+    "displayName": "alice",
+    "avatar": null,
+    "identityVersion": "ed22ede3b9af0c21"
+   },
+   "media": [],
+   "currentUserReactions": [],
+   "isLikedByMe": false
+  },
+  {
+   "id": "000000000000000000000066",
+   "content": "texte 102",
+   "originalLanguage": "fr",
+   "translations": null,
+   "likeCount": 0,
+   "reactionSummary": null,
+   "reactionCount": 0,
+   "effectFlags": 0,
+   "replyCount": 1,
+   "parentId": null,
+   "createdAt": "2026-12-27T09:42:00.000Z",
+   "metadata": null,
+   "postId": "00000000000000000000000a",
+   "author": {
+    "id": "000000000000000000000002",
+    "username": "alice",
+    "displayName": "alice",
+    "avatar": null,
+    "identityVersion": "ed22ede3b9af0c21"
+   },
+   "media": [],
+   "currentUserReactions": [],
+   "isLikedByMe": false
+  },
+  {
+   "id": "000000000000000000000065",
+   "content": "texte 101",
+   "originalLanguage": "fr",
+   "translations": null,
+   "likeCount": 0,
+   "reactionSummary": null,
+   "reactionCount": 0,
+   "effectFlags": 0,
+   "replyCount": 4,
+   "parentId": null,
+   "createdAt": "2026-12-27T09:41:00.000Z",
+   "metadata": null,
+   "postId": "00000000000000000000000a",
+   "author": {
+    "id": "000000000000000000000002",
+    "username": "alice",
+    "displayName": "alice",
+    "avatar": null,
+    "identityVersion": "ed22ede3b9af0c21"
+   },
+   "media": [],
+   "currentUserReactions": [],
+   "isLikedByMe": false
+  }
+ ]
+}

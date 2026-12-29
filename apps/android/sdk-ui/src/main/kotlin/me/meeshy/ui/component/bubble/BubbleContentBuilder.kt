@@ -1,5 +1,6 @@
 package me.meeshy.ui.component.bubble
 
+import me.meeshy.sdk.lang.LanguageCodeNormalizer
 import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.showsExternalOrigin
 import me.meeshy.sdk.model.reading.focal.FocalCallParticipants
@@ -199,7 +200,10 @@ public object BubbleContentBuilder {
             isShowingOriginal = isShowingOriginal,
             originalText = if (isTranslated && !isShowingOriginal && !viewOnceSealed) message.content else null,
             translation = translation,
+            isTranslationOfferedByReader = message.content.isBlank() && audios.any { it.offers(translation) },
+            listensToTranslation = message.listensTo(translation, activeCode),
             originalLanguage = originalCode,
+            textLanguage = activeCode.takeIf { noticeText == null && text.isNotBlank() },
             displayedLanguage = activeCode.takeUnless { activeIsOriginal } ?: audios.firstOrNull { it.isAudioTranslated }?.audioLanguage.normalizedCode(),
             senderName = senderName,
             showSenderName = showSenderName && !isOutgoing,
@@ -415,6 +419,24 @@ public object BubbleContentBuilder {
         if (offer == null || isSpeechless || isEmojiOnly || !DeviceTranslationEligibility.isUnprotected(message)) return TranslationAction.None
         val kind = if (message.content.isBlank()) ContentKind.VOICE else ContentKind.MESSAGE
         return offer.action(kind, message.originalLanguage, message.translatedLanguages, chosen)
+    }
+}
+
+/**
+ * « Écouter » ou « Voir » sous un vocal (#26429, loi 7) : un vocal s'écoute quand la voix traduite existe ou qu'on la demande.
+ * Une traduction qui n'a que sa transcription se lit. [displayed] : la langue de la version affichée.
+ */
+internal fun ApiMessage.listensTo(action: TranslationAction, displayed: String?): Boolean {
+    if (content.isNotBlank() || attachments.none { it.isAudio }) return false
+    fun hasVoiceIn(language: String?) = language != null && attachments.any { piece ->
+        piece.isAudio && piece.translations.orEmpty().any { (code, track) ->
+            !track.url.isNullOrBlank() && LanguageCodeNormalizer.normalizeForDedup(code) == LanguageCodeNormalizer.normalizeForDedup(language)
+        }
+    }
+    return when (action) {
+        TranslationAction.None -> false
+        TranslationAction.ShowOriginal -> hasVoiceIn(displayed)
+        is TranslationAction.Translate -> action.state == TranslationAction.State.REQUEST || hasVoiceIn(action.language)
     }
 }
 

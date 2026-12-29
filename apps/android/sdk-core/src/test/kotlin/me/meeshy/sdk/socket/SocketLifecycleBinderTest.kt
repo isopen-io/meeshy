@@ -12,6 +12,32 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class SocketLifecycleBinderTest {
 
+    @Test
+    fun `au demarrage la socket attend les ecouteurs, et ce qui suit authenticated est recu (#26647)`() = runTest {
+        val rig = SocketRig()
+        val binder = SocketLifecycleBinder(rig.manager, ActiveCallGuard(CallActivityGate()), this, 5_000L)
+
+        binder.onProcessStart()
+        binder.onNetworkRestored()
+        assertThat(rig.factory.created).isEmpty()
+
+        val snapshots = mutableListOf<Any?>()
+        rig.manager.on("presence:snapshot") { snapshots += it.firstOrNull() }
+        rig.manager.connect()
+        val socket = rig.factory.created.single()
+        assertThat(socket.connectCalls).isEqualTo(1)
+        socket.fire("presence:snapshot", "instantane")
+        assertThat(snapshots).containsExactly("instantane")
+
+        rig.manager.suspendForBackground()
+        binder.onProcessStart()
+        assertThat(rig.factory.created).hasSize(2)
+
+        rig.manager.disconnect()
+        binder.onProcessStart()
+        assertThat(rig.factory.created).hasSize(2)
+    }
+
     private class FakeTarget : SocketLifecycleTarget {
         override var isConnected = true
         val calls = mutableListOf<String>()

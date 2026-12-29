@@ -7,12 +7,17 @@ public struct ThreadSweepStore: Sendable {
     public typealias Cursor = @Sendable @concurrent (_ conversationId: String) async -> Date?
     public typealias Engraver = @Sendable @concurrent (_ page: [APIMessage], _ conversationId: String, _ cursor: Date) async -> Bool
 
+    /// La base détient-elle un message servi postérieur à cet instant, dans n'importe quel fil ?
+    public typealias HoldsMessages = @Sendable @concurrent (_ after: Date) async -> Bool
+
     let cursor: Cursor
     let engrave: Engraver
+    let holdsMessages: HoldsMessages
 
-    public init(cursor: @escaping Cursor, engrave: @escaping Engraver) {
+    public init(cursor: @escaping Cursor, engrave: @escaping Engraver, holdsMessages: @escaping HoldsMessages = { _ in true }) {
         self.cursor = cursor
         self.engrave = engrave
+        self.holdsMessages = holdsMessages
     }
 
     /// Le point de départ est la fin du fil détenu SANS TROU (`ConversationContiguity`), jamais le plus récent message
@@ -40,6 +45,10 @@ public struct ThreadSweepStore: Sendable {
                     Logger.messages.error("Swept page not engraved: \(error.localizedDescription, privacy: .public)")
                     return false
                 }
+            },
+            holdsMessages: { instant in
+                guard let store = await persistence() else { return true }
+                return (try? await ConversationContiguity.holdsMessages(after: instant, on: store)) ?? true
             }
         )
     }

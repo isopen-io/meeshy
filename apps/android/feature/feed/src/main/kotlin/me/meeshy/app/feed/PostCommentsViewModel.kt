@@ -14,16 +14,15 @@ import me.meeshy.sdk.model.vanishedFromFirstPage
 import me.meeshy.sdk.model.reactionAggregated
 import me.meeshy.sdk.model.aggregated
 import me.meeshy.sdk.model.CommentRepliesState
+import me.meeshy.sdk.model.CommentThreadSnapshot
 import me.meeshy.sdk.model.CommentThreadState
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -56,6 +55,8 @@ import me.meeshy.sdk.model.SocketCommentTranslationUpdatedData
 import me.meeshy.sdk.model.mention.MentionContext
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.net.PagedResult
+import me.meeshy.sdk.net.catchingUp
 import me.meeshy.sdk.outbox.SendFailureClassifier
 import me.meeshy.sdk.outbox.SendResult
 import me.meeshy.sdk.model.comment.CommentEditRequest
@@ -79,6 +80,7 @@ import me.meeshy.sdk.model.ContentRemovalReason
 import me.meeshy.sdk.post.UnsentCommentStore
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
+import me.meeshy.ui.component.composer.ComposerPickedMedia
 import javax.inject.Inject
 import me.meeshy.sdk.translation.ComposeLanguageGate
 import me.meeshy.sdk.translation.ComposeLanguageHold
@@ -120,7 +122,6 @@ class PostCommentsViewModel @Inject constructor(
     private val postId: String = savedStateHandle[POST_ID_ARG] ?: ""
 
     private val quotes = CommentQuotationBinding(commentQuotations, postId, viewModelScope)
-    private val refusals = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     private val offline = MutableStateFlow(false)
 
@@ -150,6 +151,9 @@ class PostCommentsViewModel @Inject constructor(
     private val replies = MutableStateFlow(CommentRepliesState())
     private val composer = MutableStateFlow<ReplyTarget?>(null)
     private val replyReader = CommentRepliesReader(postId, postRepository, viewModelScope, replies, likes)
+
+    /** The deletions waiting in the durable queue, each with the thread as it was before it. */
+    private val queuedDeletions = mutableMapOf<String, Pair<CommentThreadState, CommentRepliesState>>()
 
     /** The rows served from the disk and not written back untouched (it would renew their age). */
     private var persistBaseline: List<ApiPostComment>? = null
@@ -189,8 +193,7 @@ class PostCommentsViewModel @Inject constructor(
      *  a different reply strips exactly that prefix rather than any leading text. */
     private var prefilledMention: String? = null
 
-    private val attachments = MutableStateFlow(CommentAttachmentTray())
-    private var pieceSeq = 0
+    private val pieces = CommentPieceIntake(viewModelScope, mediaUploader) { status.update { it.copy(notice = CommentNotice.MEDIA_FAILED) } }
 
     private val _state = MutableStateFlow(PostCommentsUiState())
     val state: StateFlow<PostCommentsUiState> = _state.asStateFlow()
@@ -217,7 +220,7 @@ class PostCommentsViewModel @Inject constructor(
                     ProjectionBundle(postId, inputs, replyTarget, draft), config.apiBaseUrl,
                     onRoster = mentions::updateRoster,
                 )
-            }.combine(attachments) { projected, tray -> projected.copy(attachments = tray) }
+            }.combine(pieces.tray) { projected, tray -> projected.copy(attachments = tray) }
                 .combine(closed) { projected, isClosed -> projected.copy(commentsClosed = isClosed) }
                 .collect { projected -> _state.value = projected }
         }
@@ -299,6 +302,7 @@ class PostCommentsViewModel @Inject constructor(
         viewModelScope.launch {
             socialSocket.commentDeleted.collect { event ->
                 if (event.postId != postId) return@collect
+                queuedDeletions.remove(event.commentId)
                 onCommentDeleted(event.commentId)
             }
         }
@@ -335,12 +339,25 @@ class PostCommentsViewModel @Inject constructor(
         }
     }
 
-    /** After a reconnection the comments emitted during the cut are lost: the first page is read again, silently. */
+    /**
+     * After a reconnection the comments emitted during the cut are lost: the first page is read again, silently. The
+     * replies it carries go to the threads they preview (#26655); a root that moved while the page was on its way keeps
+     * what the room said, which is newer, and so does one whose deletion, or a reply's, has not left the queue. A thread
+     * nothing had filled yet (opened offline) takes the page as its first one, with its end and its hearts.
+     */
     private suspend fun resyncHead() {
         socialSocket.joinPostRoom(postId)
+        val departure = CommentThreadSnapshot(thread.value, replies.value)
+        val deleting = queuedDeletions.mapTo(HashSet()) { (id, before) -> before.second.parentOfReply(id) ?: id }
         try {
-            (postRepository.commentPage(postId, null, PAGE_SIZE) as? NetworkResult.Success)?.let { ok ->
-                thread.update { it.headResynced(ok.data.data) }
+            val served = catchingUp(isShown = thread.value.hasLoaded) { postRepository.commentPage(postId, null, PAGE_SIZE) }
+            (served as? NetworkResult.Success)?.let { ok ->
+                if (!thread.value.hasLoaded) return landed(ok.data, cursor = null)
+                val page = CommentThreadSnapshot(thread.value, replies.value).unmovedSince(departure, ok.data.data).filterNot { it.id in deleting }
+                val known = thread.value.comments.mapTo(HashSet()) { it.id }
+                likes.update { it.seeded(page.filterNot { row -> row.id in known }, HEART_EMOJI) }
+                thread.update { it.headResynced(page, replies.value::pendingRepliesUnder) }
+                replyReader.seed(page, resumable = true)
             }
         } catch (e: CancellationException) {
             throw e
@@ -434,7 +451,7 @@ class PostCommentsViewModel @Inject constructor(
     /** Leaves the realtime room this VM joined in [observeRealtime]. */
     override fun onCleared() {
         if (postId.isNotBlank()) socialSocket.leavePostRoom(postId)
-        attachments.value.pieces.forEach { MediaIntake.release(it.item) }
+        pieces.clear()
         quotes.clear()
         super.onCleared()
     }
@@ -506,22 +523,7 @@ class PostCommentsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 when (val result = postRepository.commentPage(postId, cursor, PAGE_SIZE)) {
-                    is NetworkResult.Success -> {
-                        val page = result.data.data
-                        val end = result.data.pagination.commentPageEnd()
-                        val served = persistBaseline
-                        persistBaseline = null
-                        networkConfirmed = true
-                        val vanished = if (cursor == null && served != null) vanishedFromFirstPage(served, page, end.canContinue) else emptySet()
-                        thread.update {
-                            if (cursor != null) it.appended(page, end.nextCursor, end.hasMore)
-                            else it.copy(comments = it.comments.filter { row -> row.id !in vanished }).mergedFirstPage(page, end.nextCursor, end.hasMore)
-                        }
-                        likes.update { it.seeded(page, HEART_EMOJI) }
-                        status.update { it.copy(isLoading = false, isLoadingMore = false, error = null) }
-                        replyReader.seed(page, resumable = true)
-                        replyReader.preloadMissing(thread.value.comments)
-                    }
+                    is NetworkResult.Success -> landed(result.data, cursor)
                     is NetworkResult.Failure -> status.update { it.fetchFailed(result.error.message, loadingMore) }
                 }
             } catch (e: CancellationException) {
@@ -530,6 +532,24 @@ class PostCommentsViewModel @Inject constructor(
                 status.update { it.fetchFailed(e.message, loadingMore) }
             }
         }
+    }
+
+    /** A page as the gateway served it, the first one or the one [cursor] asked for: its rows, its end, its hearts, its first replies. */
+    private fun landed(read: PagedResult<List<ApiPostComment>>, cursor: String?) {
+        val page = read.data
+        val end = read.pagination.commentPageEnd()
+        val served = persistBaseline
+        persistBaseline = null
+        networkConfirmed = true
+        val vanished = if (cursor == null && served != null) vanishedFromFirstPage(served, page, end.canContinue) else emptySet()
+        thread.update {
+            if (cursor != null) it.appended(page, end.nextCursor, end.hasMore)
+            else it.copy(comments = it.comments.filter { row -> row.id !in vanished }).mergedFirstPage(page, end.nextCursor, end.hasMore)
+        }
+        likes.update { it.seeded(page, HEART_EMOJI) }
+        status.update { it.copy(isLoading = false, isLoadingMore = false, error = null) }
+        replyReader.seed(page, resumable = true)
+        replyReader.preloadMissing(thread.value.comments)
     }
 
     /**
@@ -585,7 +605,7 @@ class PostCommentsViewModel @Inject constructor(
 
     /** Un emoji rapide part aussitôt comme commentaire (iOS `sendQuickEmoji`) — jamais par-dessus un brouillon. */
     fun sendQuickEmoji(emoji: String) {
-        if (composerDraft.value.text.isNotBlank() || attachments.value.hasMedia) return
+        if (composerDraft.value.text.isNotBlank() || pieces.tray.value.hasMedia) return
         composerDraft.update { it.copy(text = emoji) }
         submit()
     }
@@ -610,7 +630,7 @@ class PostCommentsViewModel @Inject constructor(
     fun submit() {
         composerDraft.value.editing?.let { return submitEdit(it) }
         val content = composerDraft.value.text.trim()
-        val tray = attachments.value
+        val tray = pieces.tray.value
         if (postId.isBlank() || status.value.isSubmitting || closed.value) return
         val gate = CommentSendGate.decide(content, tray.pieces.map { CommentSendGate.Piece(it.id, isReady = it.uploaded != null) }, hasPlace = false)
         if (gate !is CommentSendGate.Decision.Send) return
@@ -618,8 +638,7 @@ class PostCommentsViewModel @Inject constructor(
         val attachmentIds = tray.attachmentIds.takeIf { it.isNotEmpty() }
         val pill = composerDraft.value.language
         val extras = CommentExtras(CommentEffects.wire(composerDraft.value.effects), composerDraft.value.place, quotes.consume())
-        attachments.value = CommentAttachmentTray()
-        tray.pieces.flatMap { it.owned }.forEach(MediaIntake::release)
+        pieces.clear()
         if (offline.value && outbox != null) return queueOffline(content, attachmentIds, pill, extras)
         clearDraft()
         deliver(content, attachmentIds, pill, extras)
@@ -694,54 +713,14 @@ class PostCommentsViewModel @Inject constructor(
     val quotation: StateFlow<CommentQuotedMedia?> = quotes.quotation
     fun removeQuotation() = quotes.clear()
 
-    /** Une pièce n'est pas entrée (pas un média, ou plafond atteint) : l'écran avertit par l'haptique. */
-    val attachmentRefusals: SharedFlow<Unit> = refusals.asSharedFlow()
+    val attachmentRefusals: SharedFlow<Unit> = pieces.refusals
 
-    /** Joint une photo ou une vidéo (#12972) : elle entre au bandeau et se téléverse aussitôt. */
-    fun attachMedia(item: MediaUploadItem) {
-        val outcome = attachments.value.admission(item, nextPieceId = "piece-$pieceSeq")
-        if (outcome.shouldWarn) refusals.tryEmit(Unit)
-        if (outcome.accepted.isEmpty()) {
-            MediaIntake.release(item)
-            status.update { it.copy(notice = CommentNotice.MEDIA_FAILED) }
-            return
-        }
-        val id = "piece-${pieceSeq++}"
-        attachments.update { it.adding(id, item) }
-        upload(id, item)
-    }
+    /** Joint des pièces choisies (#12972, #26812) : chacune paraît au bandeau aussitôt, se copie, puis se téléverse. */
+    fun attachPicked(picked: List<ComposerPickedMedia>) = pieces.pick(picked)
 
-    /**
-     * La pièce retouchée (#12735) remplace l'autre à sa place, et se téléverse de nouveau ; son original et sa recette
-     * ([retouch], #14844) restent pour la rouvrir. Seuls les fichiers que la nouvelle pièce ne tient plus quittent le disque.
-     */
-    fun replaceMedia(id: String, item: MediaUploadItem, retouch: CommentPieceRetouch? = null) {
-        val replaced = attachments.value.piece(id) ?: return
-        attachments.update { it.replacing(id, item, retouch) }
-        val kept = listOfNotNull(item, retouch?.original)
-        replaced.owned.filter { owned -> kept.none { it === owned } }.forEach(MediaIntake::release)
-        upload(id, item)
-    }
+    fun replaceMedia(id: String, item: MediaUploadItem, retouch: CommentPieceRetouch? = null) = pieces.replace(id, item, retouch)
 
-    fun removeMedia(id: String) {
-        attachments.value.piece(id)?.owned?.forEach(MediaIntake::release)
-        attachments.update { it.removing(id) }
-    }
-
-    /** Une réponse ne s'applique qu'à la pièce qu'elle téléversait : une pièce retouchée ou retirée entre-temps l'ignore. */
-    private fun upload(id: String, item: MediaUploadItem) {
-        viewModelScope.launch {
-            val media = mediaUploader.firstUploaded(item)
-            attachments.update { tray ->
-                when {
-                    tray.piece(id)?.item !== item -> tray
-                    media != null -> tray.uploaded(id, media)
-                    else -> tray.failed(id).also { MediaIntake.release(item) }
-                }
-            }
-            if (media == null) status.update { it.copy(notice = CommentNotice.MEDIA_FAILED) }
-        }
-    }
+    fun removeMedia(id: String) = pieces.remove(id)
 
     /**
      * Aim the composer at [commentId]. Replying to a reply attaches to the *root* parent
@@ -810,8 +789,7 @@ class PostCommentsViewModel @Inject constructor(
             effectFlags = CommentEditing.wireFlags(draft.effects),
             originalLanguage = draft.language.display(ComposerLanguage.current()),
         )
-        attachments.value.pieces.flatMap { it.owned }.forEach(MediaIntake::release)
-        attachments.value = CommentAttachmentTray()
+        pieces.clear()
         mentions.reset()
         composerDraft.update { ComposerDraft(language = it.language.forNextDraft()) }
         viewModelScope.launch {
@@ -1015,8 +993,6 @@ class PostCommentsViewModel @Inject constructor(
         replies.value = snapshot.second
         status.update { it.copy(notice = CommentNotice.DELETE_FAILED) }
     }
-
-    private val queuedDeletions = mutableMapOf<String, Pair<CommentThreadState, CommentRepliesState>>()
 
     /**
      * Delete a comment the viewer authored (the UI gates the affordance to

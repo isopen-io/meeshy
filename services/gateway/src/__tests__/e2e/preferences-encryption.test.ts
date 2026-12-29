@@ -10,6 +10,7 @@ import {
   AUDIO_PREFERENCE_DEFAULTS,
   APPLICATION_PREFERENCE_DEFAULTS
 } from '@meeshy/shared/types/preferences';
+import { makeUserPreferencesStore } from '../helpers/user-preferences-store';
 
 // Mock auth middleware
 jest.mock('../../middleware/auth', () => ({
@@ -38,12 +39,10 @@ describe('E2E: Preferences Encryption & Security', () => {
   const mockPrisma = {
     userPreferences: {
       findUnique: jest.fn(),
-      upsert: jest.fn(),
-      update: jest.fn(),
-      // La remise à zéro passe par `updateMany` (cycle 48) : une ligne absente
-      // y rend `{ count: 0 }` au lieu de lever `P2025`.
-      updateMany: jest.fn()
+      upsert: jest.fn()
     },
+    // Les écritures passent par un pipeline appliqué DANS la base.
+    $runCommandRaw: jest.fn(),
     // Le SECOND rangement de la confidentialité : lignes clé/valeur héritées
     // de janvier 2026, lues et retirées par les routes `privacy`
     // (`services/preferences/privacy-storage`).
@@ -55,6 +54,15 @@ describe('E2E: Preferences Encryption & Security', () => {
       findMany: jest.fn()
     },
     $transaction: jest.fn()
+  };
+
+  /** La ligne du compte avant le geste ; `null` quand il n'en a pas. Rend la table, qui garde ce que la route écrit. */
+  const tableWith = (row: Record<string, unknown> | null) => {
+    const store = makeUserPreferencesStore({ rows: row ? { [userId]: row } : {} });
+    mockPrisma.userPreferences.findUnique.mockImplementation(store.userPreferences.findUnique);
+    mockPrisma.userPreferences.upsert.mockImplementation(store.userPreferences.upsert);
+    mockPrisma.$runCommandRaw.mockImplementation(store.$runCommandRaw);
+    return store;
   };
 
   beforeAll(async () => {
@@ -83,11 +91,7 @@ describe('E2E: Preferences Encryption & Security', () => {
         encryptionPreference: 'always' as const
       };
 
-      mockPrisma.userPreferences.findUnique.mockResolvedValue(null);
-      mockPrisma.userPreferences.upsert.mockResolvedValue({
-        userId,
-        privacy: preferences
-      });
+      tableWith(null);
 
       const response = await app.inject({
         method: 'PUT',
@@ -125,14 +129,7 @@ describe('E2E: Preferences Encryption & Security', () => {
         encryptionPreference: 'optional' as const
       };
 
-      mockPrisma.userPreferences.findUnique.mockResolvedValue({
-        userId,
-        privacy: existingPrefs
-      });
-      mockPrisma.userPreferences.upsert.mockResolvedValue({
-        userId,
-        privacy: { ...existingPrefs, encryptionPreference: 'always' }
-      });
+      tableWith({ privacy: existingPrefs });
 
       const response = await app.inject({
         method: 'PATCH',
@@ -157,11 +154,7 @@ describe('E2E: Preferences Encryption & Security', () => {
         voiceCloneQuality: 'quality' as const
       };
 
-      mockPrisma.userPreferences.findUnique.mockResolvedValue(null);
-      mockPrisma.userPreferences.upsert.mockResolvedValue({
-        userId,
-        audio: preferences
-      });
+      tableWith(null);
 
       const response = await app.inject({
         method: 'PUT',
@@ -219,11 +212,7 @@ describe('E2E: Preferences Encryption & Security', () => {
         telemetryEnabled: true
       };
 
-      mockPrisma.userPreferences.findUnique.mockResolvedValue(null);
-      mockPrisma.userPreferences.upsert.mockResolvedValue({
-        userId,
-        application: preferences
-      });
+      tableWith(null);
 
       const response = await app.inject({
         method: 'PUT',
@@ -247,11 +236,7 @@ describe('E2E: Preferences Encryption & Security', () => {
         telemetryEnabled: true
       };
 
-      mockPrisma.userPreferences.findUnique.mockResolvedValue(null);
-      mockPrisma.userPreferences.upsert.mockResolvedValue({
-        userId,
-        application: preferences
-      });
+      tableWith(null);
 
       const response = await app.inject({
         method: 'PUT',
@@ -267,7 +252,7 @@ describe('E2E: Preferences Encryption & Security', () => {
 
   describe('Data Protection - Reset to Defaults', () => {
     it('should reset privacy preferences including encryption settings', async () => {
-      mockPrisma.userPreferences.updateMany.mockResolvedValue({ count: 1 });
+      const table = tableWith({ privacy: { ...PRIVACY_PREFERENCE_DEFAULTS, encryptionPreference: 'always' } });
 
       const response = await app.inject({
         method: 'DELETE',
@@ -278,10 +263,11 @@ describe('E2E: Preferences Encryption & Security', () => {
       const body = JSON.parse(response.body);
       expect(body.success).toBe(true);
       expect(body.message).toContain('reset');
+      expect(table.rowOf(userId)?.privacy).toBeNull();
     });
 
     it('should reset audio preferences including voice profile', async () => {
-      mockPrisma.userPreferences.updateMany.mockResolvedValue({ count: 1 });
+      const table = tableWith({ audio: { ...AUDIO_PREFERENCE_DEFAULTS, voiceProfileEnabled: true } });
 
       const response = await app.inject({
         method: 'DELETE',
@@ -291,6 +277,7 @@ describe('E2E: Preferences Encryption & Security', () => {
       expect(response.statusCode).toBe(200);
       const body = JSON.parse(response.body);
       expect(body.success).toBe(true);
+      expect(table.rowOf(userId)?.audio).toBeNull();
     });
   });
 
@@ -335,10 +322,7 @@ describe('E2E: Preferences Encryption & Security', () => {
         encryptionPreference: 'always' as const
       };
 
-      mockPrisma.userPreferences.findUnique.mockResolvedValue({
-        userId,
-        privacy: oldEncryptedPrefs
-      });
+      tableWith({ privacy: oldEncryptedPrefs });
 
       const response = await app.inject({
         method: 'GET',
@@ -362,14 +346,7 @@ describe('E2E: Preferences Encryption & Security', () => {
         encryptionPreference: 'always' as const
       };
 
-      mockPrisma.userPreferences.findUnique.mockResolvedValue({
-        userId,
-        privacy: existingPrefs
-      });
-      mockPrisma.userPreferences.upsert.mockResolvedValue({
-        userId,
-        privacy: updatedPrefs
-      });
+      tableWith({ privacy: existingPrefs });
 
       const response = await app.inject({
         method: 'PATCH',
@@ -388,7 +365,7 @@ describe('E2E: Preferences Encryption & Security', () => {
 
   describe('End-to-End Encryption Preferences', () => {
     it('should get default encryption preferences on first access', async () => {
-      mockPrisma.userPreferences.findUnique.mockResolvedValue(null);
+      tableWith(null);
 
       const response = await app.inject({
         method: 'GET',
@@ -407,11 +384,7 @@ describe('E2E: Preferences Encryption & Security', () => {
         encryptionPreference: 'always' as const
       };
 
-      mockPrisma.userPreferences.findUnique.mockResolvedValue(null);
-      mockPrisma.userPreferences.upsert.mockResolvedValue({
-        userId,
-        privacy: newPrefs
-      });
+      tableWith(null);
 
       const putResponse = await app.inject({
         method: 'PUT',
@@ -421,11 +394,7 @@ describe('E2E: Preferences Encryption & Security', () => {
 
       expect(putResponse.statusCode).toBe(200);
 
-      // Verify it was stored
-      mockPrisma.userPreferences.findUnique.mockResolvedValue({
-        userId,
-        privacy: newPrefs
-      });
+      // La lecture qui suit rend ce que le PUT a écrit dans la table.
 
       const getResponse = await app.inject({
         method: 'GET',

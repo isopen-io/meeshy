@@ -23,6 +23,9 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import AdminScreen from './admin';
 import { EDITABLE_OPERATION_COUNT } from './admin-engagement-scale-operations';
 import { AdminEngagementScalePanel } from './admin-engagement-scale-parts';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/admin/agent/stats', '/admin/analytics/kpis', '/admin/analytics/realtime', '/admin/broadcasts', '/admin/dashboard', '/admin/monitoring', '/admin/ops/host-metrics', '/admin/reports/stats', '/me/permissions');
 
 /**
  * LE BARÈME DE POINTS (#8906, #8959) — l'écran d'administration charge le

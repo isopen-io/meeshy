@@ -64,6 +64,11 @@ export const MEDIA_VIDEO_DATA_URI =
   'o5iBEZQAEQIAARAQABgAGFgv9AAIgIEAAACjmIETiAARAgABEBAAGAAYWC/0AAiAgQAAAB9DtnXS54IVfKOYgQAAABECAAEQEAAYABhYL/QACICB' +
   'AAAAo5iBAfQAEQIAARAQABgAGFgv9AAIgIEAAACjmIED6AARAgABEBAAGAAYWC/0AAiAgQAAABxTu2uRu4+zgQC3iveBAfGCAaPwgQM=';
 
+/** Le format d'une photo d'appareil — celui que portent, sauf mention contraire, toutes les pièces du corpus grille. */
+const GRID_IMAGE_LANDSCAPE = { width: 640, height: 427 } as const;
+/** Son pendant en hauteur : de quoi montrer qu'une grille SUIT le rapport de ses pièces (#25144). */
+const GRID_IMAGE_PORTRAIT = { width: 427, height: 640 } as const;
+
 /** Une pièce IMAGE du corpus grille — extension de `imageAttachment()` (D4 : `imageVariants`, `thumbHash`). */
 const gridImage = (params: {
   readonly id: string;
@@ -71,6 +76,7 @@ const gridImage = (params: {
   readonly alt: string;
   readonly translations?: Attachment['translations'];
   readonly isBlurred?: boolean;
+  readonly format?: { readonly width: number; readonly height: number };
 }): Attachment => ({
   ...attachmentDefaults,
   id: params.id,
@@ -82,9 +88,8 @@ const gridImage = (params: {
   fileUrl: GRID_IMAGE_DATA_URI,
   thumbnailUrl: GRID_IMAGE_DATA_URI,
   thumbHash: GRID_THUMB_HASH,
-  width: 640,
-  height: 427,
-  imageVariants: [{ width: 640, height: 427, url: GRID_IMAGE_DATA_URI, size: 96, format: 'webp' }],
+  ...(params.format ?? GRID_IMAGE_LANDSCAPE),
+  imageVariants: [{ ...(params.format ?? GRID_IMAGE_LANDSCAPE), url: GRID_IMAGE_DATA_URI, size: 96, format: 'webp' }],
   alt: params.alt,
   uploadedBy: 'u-amina',
   createdAt: params.createdAt.toISOString(),
@@ -127,7 +132,14 @@ const media15 = mediaMessage({
   attachments: [gridVideo(MEDIA_SOLO_VIDEO_WITNESS_ID, media15CreatedAt)],
 });
 
-// ===== media-11 — DEUX IMAGES (09:26) =====
+// ===== media-11 — DEUX IMAGES (09:26), UN PAYSAGE ET UN PORTRAIT (#25144) =====
+/**
+ * Les grilles suivent les rapports de leurs pièces (décision porteur du
+ * 2026-12-20) : une paire de deux paysages et une paire mixte ne dessinent pas la
+ * même boîte, et c'est la paire MIXTE qui le montre — deux cases de largeurs
+ * différentes sous une hauteur commune. Le corpus la porte ici, pour que les
+ * gates navigateur mesurent une rangée justifiée et non deux moitiés égales.
+ */
 export const MEDIA_GRID_PAIR_WITNESS_ID = 'media-11';
 const media11CreatedAt = dayAt(0, 9, 26);
 const media11 = mediaMessage({
@@ -141,7 +153,7 @@ const media11 = mediaMessage({
   createdAt: media11CreatedAt,
   attachments: [
     gridImage({ id: `${MEDIA_GRID_PAIR_WITNESS_ID}-a1`, createdAt: media11CreatedAt, alt: 'Vue du port au matin' }),
-    gridImage({ id: `${MEDIA_GRID_PAIR_WITNESS_ID}-a2`, createdAt: media11CreatedAt, alt: 'Les voiliers amarrés' }),
+    gridImage({ id: `${MEDIA_GRID_PAIR_WITNESS_ID}-a2`, createdAt: media11CreatedAt, alt: 'Les voiliers amarrés', format: GRID_IMAGE_PORTRAIT }),
   ],
 });
 

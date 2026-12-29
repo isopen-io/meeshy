@@ -95,6 +95,9 @@ struct AudioMediaView: View, Equatable {
     /// the bubble's visual output, so comparing them would force
     /// re-evaluation on every refresh.
     var onPlayAudio: ((String) -> Void)? = nil
+    /// #26780 — un drapeau touché au pied du vocal : la langue vaut pour ce message, piste et transcription ensemble.
+    /// `nil` ⇒ aucun drapeau (médiathèque, posts). Exclu d'Equatable.
+    var onChooseAudioLanguage: ((String) -> Void)? = nil
 
     /// Nom de la conversation — cold-open (F1) : porté par le cover plein
     /// écran comme `AudioFullscreenSource.nowPlayingContextName` pour que la
@@ -365,7 +368,7 @@ struct AudioMediaView: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            zoomingPlayer
+            zoomingPlayer.modifier(VoiceOriginCaption(attachmentId: attachment.id, tracks: translatedAudios, isDark: isDark))
 
             // Legacy caption rendering OUTSIDE the playerBackground (faded,
             // visually disconnected from the audio widget). Conservée pour le
@@ -550,96 +553,44 @@ struct AudioMediaView: View, Equatable {
         }
     }
 
-    /// The playable audio widget. Trois variantes pour préserver la détection
-    /// EmptyView du SDK (qui n'opère que sur le défaut littéral, pas sur un
-    /// `_ConditionalContent<..., EmptyView>` issu d'un @ViewBuilder interne) :
-    /// - reply présent → top (citation) + bottom (footer toujours injecté pour
-    ///   `audioHostsReply`, garanti par la matrice du spec §4.4) ;
-    /// - reply absent, footer présent → bottom seul (variant A historique) ;
-    /// - reply absent, footer absent → aucun slot (variant B historique).
-    @ViewBuilder
+    /// Les drapeaux du vocal (#26780), quand l'hôte sait changer la langue de ce message.
+    private var languageChoice: AudioLanguageChoice? {
+        onChooseAudioLanguage.map { AudioLanguageChoice(origin: trackOriginLanguage, select: $0) }
+    }
+
+    /// The playable audio widget, routed through `AudioBubbleRouter`, which decides (per body re-eval) whether to give
+    /// `AudioPlayerView` the shared coordinator engine (when this attachment is the coordinator's `activeContext`) or
+    /// its owned local engine (otherwise). The play tap bubbles up through `onPlayAudio` to
+    /// `ConversationViewModel.playAudio`, which builds the queue and asks the coordinator to start.
+    ///
+    /// Un emplacement sans contenu vaut `nil`, jamais une vue vide enveloppée : le lecteur ne le reconnaîtrait pas pour
+    /// vide. Une réponse porte sa citation en haut ET son pied (matrice du spec §4.4) ; sinon, le pied seul s'il existe.
     private var audioPlayer: some View {
-        // All three variants route through `AudioBubbleRouter`, which decides
-        // (per body re-eval) whether to give `AudioPlayerView` the shared
-        // coordinator engine (when this attachment is the coordinator's
-        // `activeContext`) or its owned local engine (otherwise). The play
-        // tap is intercepted via `onPlayRequest` and bubbled up through
-        // `onPlayAudio` -> `BubbleStandardLayout` -> `ThemedMessageBubble`
-        // -> `MessageListViewController` -> `ConversationViewModel.playAudio`,
-        // which builds the queue and asks the coordinator to start.
-        if replyReference != nil {
-            AudioBubbleRouter(
-                attachmentId: attachment.id,
-                attachment: attachment,
-                accentColorHex: contactColor,
-                chrome: chrome,
-                transcription: transcription,
-                translatedAudios: translatedAudios,
-                initialTranscriptionLanguage: resolvedPreferredTranscriptionLanguage,
-                autoRevealTranscription: autoRevealTranscription,
-                onFullscreen: openFullscreen,
-                onRequestTranscription: {
-                    Task {
-                        try? await AttachmentService.shared.requestTranscription(
-                            attachmentId: attachment.id, force: false
-                        )
-                    }
-                },
-                externalLanguage: $selectedAudioLangCode,
-                availability: availability,
-                onDownload: { triggerCurrentLanguageDownload(origin: .manual) },
-                topContent: AnyView(replyTopSlot),
-                bottomContent: AnyView(playerBottomContent),
-                onPlayRequest: { onPlayAudio?(attachment.id) }
-            )
-        } else if footerModel != nil {
-            AudioBubbleRouter(
-                attachmentId: attachment.id,
-                attachment: attachment,
-                accentColorHex: contactColor,
-                chrome: chrome,
-                transcription: transcription,
-                translatedAudios: translatedAudios,
-                initialTranscriptionLanguage: resolvedPreferredTranscriptionLanguage,
-                autoRevealTranscription: autoRevealTranscription,
-                onFullscreen: openFullscreen,
-                onRequestTranscription: {
-                    Task {
-                        try? await AttachmentService.shared.requestTranscription(
-                            attachmentId: attachment.id, force: false
-                        )
-                    }
-                },
-                externalLanguage: $selectedAudioLangCode,
-                availability: availability,
-                onDownload: { triggerCurrentLanguageDownload(origin: .manual) },
-                bottomContent: AnyView(playerBottomContent),
-                onPlayRequest: { onPlayAudio?(attachment.id) }
-            )
-        } else {
-            AudioBubbleRouter(
-                attachmentId: attachment.id,
-                attachment: attachment,
-                accentColorHex: contactColor,
-                chrome: chrome,
-                transcription: transcription,
-                translatedAudios: translatedAudios,
-                initialTranscriptionLanguage: resolvedPreferredTranscriptionLanguage,
-                autoRevealTranscription: autoRevealTranscription,
-                onFullscreen: openFullscreen,
-                onRequestTranscription: {
-                    Task {
-                        try? await AttachmentService.shared.requestTranscription(
-                            attachmentId: attachment.id, force: false
-                        )
-                    }
-                },
-                externalLanguage: $selectedAudioLangCode,
-                availability: availability,
-                onDownload: { triggerCurrentLanguageDownload(origin: .manual) },
-                onPlayRequest: { onPlayAudio?(attachment.id) }
-            )
-        }
+        AudioBubbleRouter(
+            attachmentId: attachment.id,
+            attachment: attachment,
+            accentColorHex: contactColor,
+            chrome: chrome,
+            transcription: transcription,
+            translatedAudios: translatedAudios,
+            initialTranscriptionLanguage: resolvedPreferredTranscriptionLanguage,
+            autoRevealTranscription: autoRevealTranscription,
+            onFullscreen: openFullscreen,
+            onRequestTranscription: {
+                Task {
+                    try? await AttachmentService.shared.requestTranscription(
+                        attachmentId: attachment.id, force: false
+                    )
+                }
+            },
+            externalLanguage: $selectedAudioLangCode,
+            languageChoice: languageChoice,
+            availability: availability,
+            onDownload: { triggerCurrentLanguageDownload(origin: .manual) },
+            topContent: replyReference == nil ? nil : AnyView(replyTopSlot),
+            bottomContent: replyReference == nil && footerModel == nil ? nil : AnyView(playerBottomContent),
+            onPlayRequest: { onPlayAudio?(attachment.id) }
+        )
     }
 
     /// Caption text rendered INSIDE the playerBackground when

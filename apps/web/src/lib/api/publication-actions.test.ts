@@ -4,7 +4,7 @@ import { QueryClient, type QueryKey } from '@tanstack/react-query';
 import { scriptedTransport } from '@/test-support/scripted-transport';
 
 import { BOOKMARKS_QUERY_KEY } from './bookmarked-posts';
-import { updateCardPost } from './card-caches';
+import { findCardPost, updateCardPost } from './card-caches';
 import { FEED_QUERY_KEY } from './feed';
 import type { FeedInfiniteData, FeedPost } from './feed-pages';
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
@@ -27,6 +27,9 @@ const feedWith = (ids: readonly string[]) => {
 const idsOf = (queryClient: QueryClient): readonly string[] =>
   (queryClient.getQueryData(FEED_QUERY_KEY) as { pages: { posts: { id: string }[] }[] }).pages.flatMap((p) => p.posts.map((post) => post.id));
 
+/** La relecture d'une publication refusée suit le geste sans le retenir. */
+const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
+
 describe('deletePost', () => {
   test('la carte quitte le fil AVANT la réponse, et la requête est un DELETE sur la publication', async () => {
     const queryClient = feedWith(['p1', 'p2']);
@@ -39,12 +42,43 @@ describe('deletePost', () => {
     expect(calls().map((c) => `${c.method} ${c.path}`)).toEqual(['DELETE /api/v1/posts/p1']);
   });
 
-  test('un refus est un échec servi, et le fil est relu', async () => {
-    const queryClient = feedWith(['p1']);
-    const { transport } = scriptedTransport({ 'DELETE /api/v1/posts/p1': { ok: false, status: 403, error: 'FORBIDDEN' } });
+  test('un refus est un échec servi : la carte revient à sa place et ELLE SEULE se relit (#26655)', async () => {
+    const queryClient = feedWith(['p0', 'p1', 'p2']);
+    const { transport, calls } = scriptedTransport({
+      'DELETE /api/v1/posts/p1': { ok: false, status: 403, error: 'FORBIDDEN' },
+      'GET /api/v1/posts/p1': { ok: true, data: { id: 'p1', type: 'POST', createdAt: '2026-09-13T11:55:00.000Z', content: 'à jour' } },
+    });
 
     expect(await deletePost({ postId: 'p1', deps: { source: 'gateway', transport, queryClient } })).toBe('failed');
+    await settled();
+    expect(idsOf(queryClient)).toEqual(['p0', 'p1', 'p2']);
+    expect(findCardPost(queryClient, 'p1')?.content).toBe('à jour');
+    expect(calls().map((c) => `${c.method} ${c.path}`)).toEqual(['DELETE /api/v1/posts/p1', 'GET /api/v1/posts/p1']);
+    expect(queryClient.getQueryState(FEED_QUERY_KEY)?.isInvalidated).toBe(false);
+  });
+
+  test('refusée mais introuvable : la publication n’existe plus, sa carte part pour de bon', async () => {
+    const queryClient = feedWith(['p1', 'p2']);
+    const { transport } = scriptedTransport({ 'DELETE /api/v1/posts/p1': { ok: false, status: 500, error: 'INTERNAL_ERROR' } });
+
+    expect(await deletePost({ postId: 'p1', deps: { source: 'gateway', transport, queryClient } })).toBe('offline');
+    await settled();
+    expect(idsOf(queryClient)).toEqual(['p2']);
+  });
+
+  test('sans réponse, rien ne dit ce que le serveur tient : le fil est relu, les stories non', async () => {
+    const queryClient = feedWith(['p1']);
+    queryClient.setQueryData(STORY_TRAY_QUERY_KEY, [{ id: 's9', type: 'STORY', createdAt: '2026-09-24T10:00:00.000Z' }]);
+    const { transport } = scriptedTransport({
+      'DELETE /api/v1/posts/p1': { ok: false, status: 0, error: 'réseau' },
+      'GET /api/v1/posts/p1': { ok: false, status: 0, error: 'réseau' },
+    });
+
+    expect(await deletePost({ postId: 'p1', deps: { source: 'gateway', transport, queryClient } })).toBe('offline');
+    await settled();
+    expect(idsOf(queryClient)).toEqual(['p1']);
     expect(queryClient.getQueryState(FEED_QUERY_KEY)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(STORY_TRAY_QUERY_KEY)?.isInvalidated).toBe(false);
   });
 
   test('RETIRER UN RÉEL (#11156) : refusé, il REVIENT à sa place dans le fil GELÉ des Réels, et sa fiche aussi', async () => {
@@ -106,11 +140,30 @@ describe('deletePost — une story quitte le plateau AVANT la réponse, et y rev
     expect(await pending).toBe('done');
   });
 
-  test('un refus relit le plateau des stories, comme le Flux — la story revient', async () => {
-    const queryClient = trayWith(['s1']);
-    const { transport } = scriptedTransport({ 'DELETE /api/v1/posts/s1': { ok: false, status: 500, error: 'INTERNAL_ERROR' } });
+  test('un refus rend la story à son rang, sans relire le plateau (#26655)', async () => {
+    const queryClient = trayWith(['s0', 's1', 's2']);
+    const { transport, calls } = scriptedTransport({
+      'DELETE /api/v1/posts/s1': { ok: false, status: 500, error: 'INTERNAL_ERROR' },
+      'GET /api/v1/posts/s1': { ok: true, data: { id: 's1', type: 'STORY', createdAt: '2026-09-24T10:00:00.000Z' } },
+    });
 
     expect(await deletePost({ postId: 's1', deps: { source: 'gateway', transport, queryClient } })).toBe('offline');
+    await settled();
+    expect(trayIdsOf(queryClient)).toEqual(['s0', 's1', 's2']);
+    expect(calls().map((c) => `${c.method} ${c.path}`)).toEqual(['DELETE /api/v1/posts/s1', 'GET /api/v1/posts/s1']);
+    expect(queryClient.getQueryState(STORY_TRAY_QUERY_KEY)?.isInvalidated).toBe(false);
+  });
+
+  test('un refus sans réponse relit le plateau qui portait la story', async () => {
+    const queryClient = trayWith(['s1']);
+    const { transport } = scriptedTransport({
+      'DELETE /api/v1/posts/s1': { ok: false, status: 0, error: 'réseau' },
+      'GET /api/v1/posts/s1': { ok: false, status: 0, error: 'réseau' },
+    });
+
+    expect(await deletePost({ postId: 's1', deps: { source: 'gateway', transport, queryClient } })).toBe('offline');
+    await settled();
+    expect(trayIdsOf(queryClient)).toEqual(['s1']);
     expect(queryClient.getQueryState(STORY_TRAY_QUERY_KEY)?.isInvalidated).toBe(true);
   });
 

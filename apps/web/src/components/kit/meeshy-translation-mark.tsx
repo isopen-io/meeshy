@@ -40,7 +40,13 @@ export type MeeshyTranslationMarkProps = {
   readonly haptic?: 'selection' | 'none' | undefined;
   readonly glyph?: ReactNode;
   readonly caption?: ReactNode;
+  /** Le drapeau de la langue que le toucher donne, déjà résolu, à la place de la mention et du verbe, qui restent dits. */
+  readonly flag?: string | undefined;
   readonly className?: string | undefined;
+  /** La version que cette personne a choisie de lire, d'où qu'elle l'ait choisie : la feuille aussi est un geste. */
+  readonly chosen?: string | undefined;
+  /** La langue de ses mots, quand elle se pose sous un texte d'une autre langue. */
+  readonly lang?: string | undefined;
 };
 
 const drawn = (path: string): ReactNode => (
@@ -53,19 +59,45 @@ const TRANSLATE_GLYPH = drawn('M2 4h7M5.5 2.5V4M3.5 4c.4 2.2 2 4.1 4.2 5M7.5 4c-
 const STATUS_GLYPHS: Readonly<Record<Exclude<MeeshyTranslationMarkGlyph, 'translate' | 'ring'>, ReactNode>> = {
   offline: drawn('M2 6.5a8.5 8.5 0 0 1 12 0M4.3 8.8a5.2 5.2 0 0 1 7.4 0M6.6 11.1a2 2 0 0 1 2.8 0M3 2.5l10 11'),
   retry: drawn('M13 3v3.5H9.5M3 13V9.5h3.5M12.4 6.5A5 5 0 0 0 3.6 6M3.6 9.5a5 5 0 0 0 8.8.5'),
+  blocked: drawn('M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11M4.1 4.1l7.8 7.8'),
 };
 const RING_TINT = { solid: 'currentColor' } as const;
 
-/** Un état qui CHANGE se dit une fois, poliment ; la marque qui paraît dans son état ne dit rien. */
-function useSaidStatus(status: MeeshyTranslationMarkStatus | undefined, verb: string): string {
+type Asked = { readonly promised: string; readonly told: readonly MeeshyTranslationMarkStatus[] };
+
+/**
+ * Le résultat d'un geste du lecteur se dit une fois, poliment (#26430), qu'il touche la marque ou choisisse dans la feuille. Sans geste, rien : ni une
+ * traduction automatique, ni une demande faite ailleurs. « En cours » ne répond qu'au geste ; ensuite, seul ce qui
+ * arrive se dit.
+ */
+function useSaidOutcome(status: MeeshyTranslationMarkStatus | undefined, isShowingOriginal: boolean, verb: string, words: MeeshyTranslationMarkWords, chosen: string | undefined) {
   const [said, setSaid] = useState('');
-  const shown = useRef(status);
+  const asked = useRef<Asked | null>(null);
+  const shown = useRef({ status, isShowingOriginal });
+  const lastChosen = useRef(chosen);
   useEffect(() => {
-    if (shown.current === status) return;
-    shown.current = status;
-    setSaid(status === undefined ? '' : verb);
-  }, [status, verb]);
-  return said;
+    const picked = chosen !== undefined && lastChosen.current !== chosen;
+    lastChosen.current = chosen;
+    if (picked) asked.current = { promised: words.saidTranslation, told: [] };
+    const before = shown.current;
+    if (!picked && before.status === status && before.isShowingOriginal === isShowingOriginal) return;
+    shown.current = { status, isShowingOriginal };
+    const ask = asked.current;
+    if (ask === null) return setSaid('');
+    if (status === undefined) {
+      if (isShowingOriginal && before.isShowingOriginal) return setSaid('');
+      asked.current = null;
+      return setSaid(isShowingOriginal ? words.saidOriginal : ask.promised);
+    }
+    if (status === 'pending' ? ask.told.length > 0 : ask.told.includes(status)) return;
+    asked.current = status === 'pending' || status === 'waiting' ? { promised: words.saidTranslation, told: [...ask.told, status] } : null;
+    setSaid(verb);
+  }, [status, isShowingOriginal, verb, words, chosen]);
+  const ask = (): void => {
+    asked.current = { promised: words.saidTranslation, told: [] };
+    setSaid('');
+  };
+  return { said, ask };
 }
 
 /**
@@ -98,6 +130,9 @@ function useExploring(onExplore: (() => void) | undefined) {
  * `status` dit ce qui arrive à la version promise (#26426) : un anneau (K09) pendant qu'elle court, un glyphe et une
  * encre par état, jamais un demi-effacement. En cours et en attente du réseau le toucher ne fait rien, mais la marque
  * reste dans le parcours clavier et la tenir ouvre toujours les langues.
+ *
+ * `flag` : dans une conversation, la ligne se réduit au drapeau de la langue que le toucher donne (#26779), avec le petit
+ * signe de l'état ; le bouton garde sa phrase pour nom.
  */
 export const MeeshyTranslationMark = memo(function MeeshyTranslationMark({
   isShowingOriginal,
@@ -117,36 +152,42 @@ export const MeeshyTranslationMark = memo(function MeeshyTranslationMark({
   haptic = 'selection',
   glyph,
   caption,
+  flag,
   className,
+  chosen,
+  lang,
 }: MeeshyTranslationMarkProps) {
-  const { exploredRef, exploring } = useExploring(onExplore);
   const resolvedMode: MeeshyTranslationMarkMode = mode ?? (isShowingOriginal ? 'original' : 'translated');
   const recipe = meeshyTranslationMarkRecipe({ density, mode: resolvedMode, hasToggle: onToggle !== undefined, status });
   const texts = meeshyTranslationMarkTexts({ mode: resolvedMode, sourceLanguageName, originalLanguageName, words });
-  const said = useSaidStatus(status, texts.toggle);
-  const glyphNode = (
-    <span className="kit-translation__glyph" data-kit-translation-glyph="" data-glyph={recipe.glyphKind} data-tone={recipe.glyphTone} aria-hidden="true">
-      {recipe.glyphKind === 'ring' ? (
-        <MeeshyProgressRing progress={progress} label={null} diameter={recipe.glyph} tint={RING_TINT} showsPercent={false} />
-      ) : recipe.glyphKind === 'translate' ? (
+  const { said, ask } = useSaidOutcome(status, isShowingOriginal, texts.toggle, words, chosen);
+  const { exploredRef, exploring } = useExploring(onExplore);
+  const signOf = (kind: MeeshyTranslationMarkGlyph, diameter: number): ReactNode => (
+    <span className="kit-translation__glyph" data-kit-translation-glyph="" data-glyph={kind} data-tone={recipe.glyphTone} aria-hidden="true">
+      {kind === 'ring' ? (
+        <MeeshyProgressRing progress={progress} label={null} diameter={diameter} tint={RING_TINT} showsPercent={false} />
+      ) : kind === 'translate' ? (
         (glyph ?? TRANSLATE_GLYPH)
       ) : (
-        STATUS_GLYPHS[recipe.glyphKind]
+        STATUS_GLYPHS[kind]
       )}
     </span>
   );
+  const glyphNode = signOf(recipe.glyphKind, recipe.glyph);
   const toggle = (event: MouseEvent<HTMLElement>): void => {
     const endsAPress = exploredRef.current && event.detail !== 0;
     exploredRef.current = false;
     if (endsAPress) return;
     if (onToggle === undefined || recipe.isInert) return;
     if (haptic !== 'none') impact('light');
+    ask();
     onToggle();
   };
   const toneProps = tone === undefined ? {} : { tone };
   const rootProps = {
     className: className === undefined ? 'kit-translation' : `kit-translation ${className}`,
     style: meeshyTranslationMarkStyle(recipe, tint),
+    lang,
     'data-kit-translation-mark': '',
     'data-density': density,
     'data-mode': resolvedMode,
@@ -198,6 +239,19 @@ export const MeeshyTranslationMark = memo(function MeeshyTranslationMark({
           </MeeshyGlass>
         )}
         {onToggle === undefined ? null : saidNode}
+      </span>
+    );
+  }
+  if (flag !== undefined && recipe.showsToggle) {
+    return (
+      <span {...rootProps} data-flag="">
+        <button type="button" className="kit-translation__toggle" data-tone={recipe.toggleTone} aria-label={label ?? texts.toggle} {...stateProps} onClick={toggle} {...exploring}>
+          <span data-kit-translation-flag="" aria-hidden="true">
+            {flag}
+          </span>
+          {recipe.flagGlyphKind === null ? null : signOf(recipe.flagGlyphKind, recipe.flagSign)}
+        </button>
+        {saidNode}
       </span>
     );
   }

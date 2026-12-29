@@ -192,6 +192,7 @@ import androidx.compose.material.icons.filled.ShoppingCart as FiShoppingCart
 import androidx.compose.material.icons.filled.Shuffle as FiShuffle
 import androidx.compose.material.icons.filled.SignalCellularAlt as FiSignalCellularAlt
 import androidx.compose.material.icons.filled.SignalWifiConnectedNoInternet4 as FiSignalWifiConnectedNoInternet4
+import androidx.compose.material.icons.filled.SkipNext as FiSkipNext
 import androidx.compose.material.icons.filled.Slideshow as FiSlideshow
 import androidx.compose.material.icons.filled.Smartphone as FiSmartphone
 import androidx.compose.material.icons.filled.SouthEast as FiSouthEast
@@ -574,6 +575,7 @@ public object MeeshyIcons {
     public val ShoppingFilled: ImageVector get() = Icons.Filled.FiShoppingBag
     public val Shuffle: ImageVector get() = Icons.Filled.FiShuffle
     public val SignalCellular: ImageVector get() = Icons.Filled.FiSignalCellularAlt
+    public val SkipNext: ImageVector get() = Icons.Filled.FiSkipNext
     public val Slideshow: ImageVector get() = Icons.Filled.FiSlideshow
     public val Smartphone: ImageVector get() = Icons.Filled.FiSmartphone
     public val SpaceBar: ImageVector get() = Icons.Filled.FiSpaceBar

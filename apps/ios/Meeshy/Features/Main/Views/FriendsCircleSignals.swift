@@ -6,6 +6,19 @@ nonisolated struct FriendsCircleSignalFacts: Equatable, Sendable {
     var eligibleRaiseLevels: [RelationLevel] = []
     var unreadAcquaintancePromotions: Int = 0
 
+    /// Les demandes et les liens d'une lecture ; les promotions ont la leur.
+    func withCircles(of read: FriendsCircleSignalFacts) -> FriendsCircleSignalFacts {
+        FriendsCircleSignalFacts(receivedRequestLevels: read.receivedRequestLevels,
+                                 eligibleRaiseLevels: read.eligibleRaiseLevels,
+                                 unreadAcquaintancePromotions: unreadAcquaintancePromotions)
+    }
+
+    func withPromotions(_ count: Int) -> FriendsCircleSignalFacts {
+        FriendsCircleSignalFacts(receivedRequestLevels: receivedRequestLevels,
+                                 eligibleRaiseLevels: eligibleRaiseLevels,
+                                 unreadAcquaintancePromotions: max(0, count))
+    }
+
     static func make(
         received: [FriendRequest],
         sent: [FriendRequest],
@@ -61,7 +74,10 @@ nonisolated enum FriendsCircleSignals {
 
 nonisolated protocol FriendsCircleSignalSourcesProviding: Sendable {
     func cached() async -> FriendsCircleSignalFacts
-    func freshFacts() async -> FriendsCircleSignalFacts?
+    /// Les demandes en attente et les liens, sans les promotions ; `nil` si une lecture a échoué.
+    func freshCircles() async -> FriendsCircleSignalFacts?
+    /// Les promotions en Connaissance non lues ; `nil` si la lecture a échoué.
+    func freshPromotions() async -> Int?
 }
 
 nonisolated struct LiveFriendsCircleSignalSources: FriendsCircleSignalSourcesProviding {
@@ -91,21 +107,23 @@ nonisolated struct LiveFriendsCircleSignalSources: FriendsCircleSignalSourcesPro
         FriendsCircleSignalFacts.make(received: await cachedReceived(), sent: [], links: [], unreadPromotions: 0, now: Date())
     }
 
-    func freshFacts() async -> FriendsCircleSignalFacts? {
+    func freshCircles() async -> FriendsCircleSignalFacts? {
         do {
             async let requests = pendingRequests()
             async let links = relations.links()
-            async let promotions = notifications.list(
-                offset: nil, cursor: nil, limit: 1, unreadOnly: true,
-                types: [MeeshyNotificationType.relationAcquaintance.rawValue], hideReadTypes: []
-            )
             return try await FriendsCircleSignalFacts.make(
-                received: requests.received, sent: requests.sent, links: links,
-                unreadPromotions: promotions.data.count, now: Date()
+                received: requests.received, sent: requests.sent, links: links, unreadPromotions: 0, now: Date()
             )
         } catch {
             return nil
         }
+    }
+
+    func freshPromotions() async -> Int? {
+        try? await notifications.list(
+            offset: nil, cursor: nil, limit: 1, unreadOnly: true,
+            types: [MeeshyNotificationType.relationAcquaintance.rawValue], hideReadTypes: []
+        ).data.count
     }
 
     /// Une lecture pour les deux sens (#26653) ; deux quand le sens d'une ligne ne se lit pas.
@@ -120,30 +138,51 @@ nonisolated struct LiveFriendsCircleSignalSources: FriendsCircleSignalSourcesPro
     }
 }
 
+/// Ce qui vient de bouger, donc ce qui se relit.
+nonisolated enum FriendsCircleSignalReason: Sendable {
+    /// Mes demandes, mes amis ou un lien : les demandes et les liens. Une promotion en Connaissance bouge aussi le
+    /// compte des notifications, qui relit la sienne.
+    case circles
+    /// Le compte des notifications : les promotions seules.
+    case notifications
+}
+
 @MainActor
 final class FriendsCircleSignalsStore: ObservableObject {
     @Published private(set) var levels: [RelationLevel] = []
 
     private let sources: FriendsCircleSignalSourcesProviding
     private let settle: Duration
+    private let clock: @MainActor () -> Date
+    private var facts = FriendsCircleSignalFacts()
     private var hasFreshRead = false
     private var reading: Task<Void, Never>?
+    private var circlesAreDue = true
+    private var promotionsAreDue = true
+    private var circlesReadAt: Date?
+    /// Un lien devient éligible sans qu'aucun événement ne le dise : au-delà, une notification relit aussi les liens.
+    static let circlesLifetime: TimeInterval = 600
 
     /// `settle` : une même nouvelle bouge le cache d'amitié, monte un lien et change le compte des notifications ; elle
     /// coûte une seule relecture (#26653).
     init(
         sources: FriendsCircleSignalSourcesProviding = LiveFriendsCircleSignalSources(),
-        settle: Duration = .milliseconds(300)
+        settle: Duration = .milliseconds(300),
+        clock: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.sources = sources
         self.settle = settle
+        self.clock = clock
     }
 
     nonisolated deinit {}
 
-    func refresh() async {
+    func refresh(_ reason: FriendsCircleSignalReason = .circles) async {
+        if reason == .circles || circlesAreOld { circlesAreDue = true }
+        if reason == .notifications { promotionsAreDue = true }
         if !hasFreshRead {
-            publish(FriendsCircleSignals.levels(await sources.cached()))
+            let cached = await sources.cached()
+            if !hasFreshRead { publish(facts.withCircles(of: cached)) }
         }
         reading?.cancel()
         let read = Task { [weak self] in
@@ -156,12 +195,30 @@ final class FriendsCircleSignalsStore: ObservableObject {
 
     private func readFresh() async {
         do { try await Task.sleep(for: settle) } catch { return }
-        guard let fresh = await sources.freshFacts(), !Task.isCancelled else { return }
-        hasFreshRead = true
-        publish(FriendsCircleSignals.levels(fresh))
+        let sources = self.sources
+        let (readsCircles, readsPromotions) = (circlesAreDue, promotionsAreDue)
+        async let promotions = readsPromotions ? sources.freshPromotions() : nil
+        async let served = readsCircles ? sources.freshCircles() : nil
+        let (count, circles) = await (promotions, served)
+        guard !Task.isCancelled else { return }
+        if count != nil { promotionsAreDue = false }
+        if let circles {
+            circlesAreDue = false
+            circlesReadAt = clock()
+            hasFreshRead = true
+        }
+        let read = circles.map(facts.withCircles) ?? facts
+        publish(count.map(read.withPromotions) ?? read)
     }
 
-    private func publish(_ next: [RelationLevel]) {
+    private var circlesAreOld: Bool {
+        guard let circlesReadAt else { return true }
+        return clock().timeIntervalSince(circlesReadAt) > Self.circlesLifetime
+    }
+
+    private func publish(_ read: FriendsCircleSignalFacts) {
+        facts = read
+        let next = FriendsCircleSignals.levels(read)
         guard next != levels else { return }
         levels = next
     }

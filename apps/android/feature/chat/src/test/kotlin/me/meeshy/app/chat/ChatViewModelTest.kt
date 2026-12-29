@@ -3,9 +3,11 @@ package me.meeshy.app.chat
 import androidx.lifecycle.SavedStateHandle
 import androidx.work.WorkManager
 import com.google.common.truth.Truth.assertThat
+import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
 import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.slot
@@ -29,6 +31,8 @@ import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.call.ActiveCallRepository
+import me.meeshy.sdk.chat.ComposeLanguageMemoryStore
+import me.meeshy.sdk.chat.InMemoryComposeLanguageMemoryStore
 import me.meeshy.sdk.chat.InMemoryConversationDraftStore
 import me.meeshy.sdk.chat.InMemoryLocallyHiddenMessagesStore
 import me.meeshy.sdk.chat.InMemoryStarredMessagesStore
@@ -224,6 +228,7 @@ class ChatViewModelTest {
         offline: Boolean = false,
         initialDraftArg: String? = null,
         socket: MessageSocketManager = socketManager(),
+        languageMemory: ComposeLanguageMemoryStore = InMemoryComposeLanguageMemoryStore(),
     ): Harness {
         val repo = mockk<MessageRepository>(relaxed = true)
         every { repo.messagesStream(any(), any(), any()) } returns stream
@@ -292,6 +297,7 @@ class ChatViewModelTest {
                 outOfThreadSendGate = OutOfThreadSendGate { OutOfThreadAdmission.SEND },
                 openConversations = io.mockk.mockk(relaxed = true),
                 mentionContacts = mentionContacts,
+                languageMemoryStore = languageMemory,
             ),
             repo,
             workManager,
@@ -1232,6 +1238,30 @@ class ChatViewModelTest {
         advanceUntilIdle()
 
         assertThat(vm.state.value.composerLanguageCode).isEqualTo("de")
+    }
+
+    @Test
+    fun opening_a_conversation_puts_the_last_language_written_there_on_the_pill() = runTest(dispatcher) {
+        val h = harness(flowOf(CacheResult.Empty), languageMemory = InMemoryComposeLanguageMemoryStore(mapOf("c1" to "en")))
+        advanceUntilIdle()
+
+        assertThat(h.vm.state.value.composerLanguageCode).isEqualTo("en")
+    }
+
+    @Test
+    fun a_text_sent_leaves_its_language_to_the_conversation() = runTest(dispatcher) {
+        val memory = InMemoryComposeLanguageMemoryStore()
+        val user = MeeshyUser(id = "me", username = "atabeth", systemLanguage = "fr")
+        val h = harness(flowOf(CacheResult.Empty), currentUser = user, languageMemory = memory)
+        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
+        advanceUntilIdle()
+        h.vm.onDraftChange("Hallo zusammen, wie geht es euch")
+        h.vm.onComposerLanguagePicked("de")
+
+        h.vm.send()
+        advanceUntilIdle()
+
+        assertThat(memory.load("c1")).isEqualTo("de")
     }
 
     @Test
@@ -3798,6 +3828,26 @@ class ChatViewModelTest {
         assertThat(h.locallyHidden.hidden.value.isHidden("m2")).isTrue()
         assertThat(h.vm.state.value.actionMessageId).isNull()
         coVerify(exactly = 0) { h.repo.deleteOptimistic(any()) }
+    }
+
+    /** #26580 — un envoi en échec, que le serveur n'a jamais eu, ne se masque pas : il part, avec ses pièces en attente. */
+    @Test
+    fun deleteForMe_on_a_failed_send_withdraws_it_and_hides_nothing() = runTest(dispatcher) {
+        val failed = LocalMessage(
+            ApiMessage(id = "cid_b", conversationId = "c1", senderId = "me", content = "broken"),
+            LocalSendState.FAILED,
+        )
+        val h = harness(stream = flowOf(CacheResult.Fresh(listOf(failed), ageMillis = 0)), currentUser = me)
+        coEvery { h.repo.withdrawFailedSend(any()) } just Runs
+        advanceUntilIdle()
+
+        h.vm.onMessageLongPress("cid_b")
+        h.vm.deleteForMe("cid_b")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { h.repo.withdrawFailedSend("cid_b") }
+        assertThat(h.locallyHidden.hidden.value.isHidden("cid_b")).isFalse()
+        assertThat(h.vm.state.value.actionMessageId).isNull()
     }
 
     @Test

@@ -26,7 +26,8 @@ final class AudioFullscreenTouchTargetTests: XCTestCase {
             .appendingPathComponent("Meeshy/Features/Main/Views")
         // #10383 — la page a quitté `AudioFullscreenView.swift` (plafond de
         // taille) : ses contrôles vivent dans la page et son extension.
-        return try ["AudioFullscreenPage.swift", "AudioFullscreenPage+Transcription.swift"]
+        return try ["AudioFullscreenPage.swift", "AudioFullscreenPage+Actions.swift",
+                    "AudioFullscreenPage+Transcription.swift"]
             .map { try String(contentsOf: url.appendingPathComponent($0), encoding: .utf8) }
             .joined(separator: "\n")
     }

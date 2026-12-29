@@ -209,7 +209,7 @@ public actor EngagementOutbox {
         let nowTs = now().timeIntervalSince1970
         let ready: [(String, EngagementSession, Int)]
         do {
-            ready = try await db.read { db -> [(String, EngagementSession, Int)] in
+            ready = try await db.readOrThrow { db -> [(String, EngagementSession, Int)] in
             let rows = try Row.fetchAll(db, sql: """
                 SELECT session_id, payload_json, attempts FROM engagement_sessions
                 WHERE lifecycle = 'finalized' AND (next_retry_at IS NULL OR next_retry_at <= ?)

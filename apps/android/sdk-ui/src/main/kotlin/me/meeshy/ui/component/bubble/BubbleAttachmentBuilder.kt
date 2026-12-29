@@ -7,6 +7,7 @@ import me.meeshy.sdk.model.contacts.ContactCardResolutionScope
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.isAudio
 import me.meeshy.sdk.model.ImageVariantPicker
+import me.meeshy.sdk.model.MeeshyImageVariant
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.MessageTranscriptionSegment
@@ -38,8 +39,13 @@ internal object BubbleAttachmentBuilder {
     private const val SOLO_IMAGE_WIDTH_DP = 252
     private const val MAX_TILE_EMOJIS = 3
 
-    /** Largeur (dp) d'une case de la grille de 2 à 4 images — celle de `BubbleImageGrid`. */
-    private const val GRID_IMAGE_CELL_WIDTH_DP = 124
+    /**
+     * Largeur (dp) NOMINALE d'une case de la grille de 2 à 4 images : celle de deux pièces de même rapport dans
+     * `BubbleImageGrid` ((252 − 4) ÷ 2). Depuis #25144 chaque case suit le rapport de sa pièce (la loi `MediaGridLayout`) :
+     * une case peut être plus large (jusqu'à 186 dp pour une paire déséquilibrée) ou plus étroite. Le nominal reste la
+     * cible d'élection de la vignette — viser la plus large alourdirait toutes les grilles pour le seul cas extrême.
+     */
+    const val GRID_IMAGE_CELL_WIDTH_DP = 124
 
     fun build(
         visibleAttachments: List<ApiMessageAttachment>,
@@ -155,7 +161,9 @@ internal object BubbleAttachmentBuilder {
         return imageAttachments
             .mapNotNull { attachment ->
                 val paintable = attachment.paintableUrl ?: return@mapNotNull null
-                val lighterPreview = if (lighterPreviewsAllowed) attachment.lighterPreviewUrl(previewWidthPx) else null
+                val variants = if (lighterPreviewsAllowed) attachment.showableVariants else emptyList()
+                val lighterPreview =
+                    ImageVariantPicker.lighterPreviewUrl(variants, attachment.fileUrl.orEmpty(), attachment.width, previewWidthPx)
                 BubbleImage(
                     attachmentId = attachment.id,
                     url = resolveMediaUrl(paintable, mediaBaseUrl),
@@ -170,6 +178,7 @@ internal object BubbleAttachmentBuilder {
                     isViewOnce = attachment.declaresViewOnce,
                     viewOnceCount = attachment.viewOnceCount ?: 0,
                     thumbHash = attachment.thumbHash?.ifBlank { null },
+                    variants = variants.map { it.copy(url = resolveMediaUrl(it.url, mediaBaseUrl)) },
                 )
             }
     }
@@ -221,6 +230,7 @@ internal object BubbleAttachmentBuilder {
             transcriptionLanguage = voice.textLanguage,
             isTranscriptionTranslated = voice.isTranslated,
             isAudioTranslated = translatedAudio != null,
+            isVoiceCloned = translatedAudio?.isCloned == true,
             audioLanguage = translatedAudio?.language ?: voice.textLanguage,
             transcriptionSegments = servedSegments(attachment, voice),
             lastPlayPositionMs = attachment.currentUserConsumption?.lastPlayPositionMs,
@@ -266,14 +276,11 @@ internal object BubbleAttachmentBuilder {
     }
 
     /**
-     * L'URL de la variante WebP d'aperçu quand elle est plus légère que l'original, `null`
-     * sinon. Une image chiffrée n'a pas de variante ; une pièce qui n'a pas PROUVÉ qu'elle
-     * est ordinaire (vue unique, floutée, ou muette sur sa protection) garde ses URL d'avant.
+     * Les variantes WebP que la bulle a le droit de charger. Une image chiffrée n'en a pas ; une pièce qui n'a pas
+     * PROUVÉ qu'elle est ordinaire (vue unique, floutée, ou muette sur sa protection) garde ses URL d'avant.
      */
-    private fun ApiMessageAttachment.lighterPreviewUrl(targetWidthPx: Int): String? {
-        if (isEncrypted == true || isProtected) return null
-        return ImageVariantPicker.lighterPreviewUrl(imageVariants, fileUrl.orEmpty(), width, targetWidthPx)
-    }
+    private val ApiMessageAttachment.showableVariants: List<MeeshyImageVariant>
+        get() = if (isEncrypted == true || isProtected) emptyList() else imageVariants.orEmpty().filter { it.url.isNotEmpty() }
 
     /** Le fichier de l'image ; en attente d'envoi, ses octets scellés, l'aperçu local qui le remplace (#15104). */
     private val ApiMessageAttachment.paintableUrl: String?

@@ -1,24 +1,91 @@
 import type { KernelKeptMessageBody, KernelKeptPiece } from '@meeshy/shared/types/kernel-kept';
-import { useMemo, useState } from 'react';
+import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 
+import { AvatarFace } from '@/components/avatar-face';
 import { GlyphSvg } from '@/components/glyph';
 import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
+import { RichText } from '@/components/rich-text';
+import type { Served } from '@/lib/api/prism';
 import { translate } from '@/lib/i18n-catalog';
-import { blobOfPiece, originalPieces, servedKept, textOf, trackOf, translatedInto } from '@/lib/kernel/kernel-kept-message';
+import type { KernelChatsDoor, KernelChatsPlace } from '@/lib/kernel/kernel-chats-door';
+import { tracksLinks } from '@/lib/kernel/kernel-kept-links';
+import { blobOfPiece, originalPieces, portraitOf, servedKept, textOf, trackOf, translatedInto } from '@/lib/kernel/kernel-kept-message';
 import type { KernelEntry, KernelLibrary } from '@/lib/kernel/kernel-library';
+import { chosenKernelName, shownKernelName } from '@/lib/kernel/kernel-names';
 import { coqueCourante } from '@/lib/native-shell';
+import { initialsOf } from '@/lib/view/conversation';
 import { spokenLanguageName } from '@/lib/view/language-name';
 import { mapsUrlOf } from '@/lib/view/message-body';
 import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 
 import { dayOf, kindOf } from './kernel-kept-list';
-import { CARD, FOCUS, INK, INK_2, TextButton, useBlobUrl, useKernelText } from './kernel-parts';
+import { KernelOpenConversation } from './kernel-open-conversation';
+import { CARD, FOCUS, INK, INK_2, QUIET_FOCUS, TextButton, useBlobUrl, useFocusWhenLost, useKernelText } from './kernel-parts';
 import { ContentProblem, previewOf, Shown, useContent, ViewerFrame } from './kernel-viewer';
 
 type Message = KernelKeptMessageBody;
 type Spoken = { readonly message: Message; readonly languages: readonly string[] };
+
+const NO_MENTIONS: readonly string[] = [];
+const WRITTEN = 'whitespace-pre-wrap break-words';
+
+/** Les adresses s'ouvrent, sauf un lien suivi resté inconnu (il dirait qui ouvre quoi) et celles d'un invité (#10286). */
+function KeptText({ said, message, ...rest }: { readonly said: Served; readonly message: Message; readonly 'data-kernel-kept-text'?: boolean }) {
+  const isInert = message.author.isGuest === true || tracksLinks(said.text);
+  return <RichText text={said.text} dir="auto" {...(said.language ? { lang: said.language } : {})} mentions={NO_MENTIONS} links={isInert ? 'plain' : 'live'} className={`${WRITTEN} text-body`} style={INK} {...rest} />;
+}
+
+const PORTRAIT = 44;
+
+/** Qui l'a écrit, et quand. Son visage est celui de la copie : rien ne se redemande. */
+function Author({ message }: { readonly message: Message }) {
+  const text = useKernelText();
+  const { author, sentAt } = message;
+  const portrait = useBlobUrl(useMemo(() => portraitOf(message), [message]));
+  const name = author.displayName || text.say('kernel.kept.author.unknown');
+  const sent = text.say('kernel.kept.sentOn', dayOf(text, sentAt));
+  return (
+    <div data-kernel-kept-author className="flex items-center gap-3">
+      <AvatarFace size={PORTRAIT} initials={initialsOf(name)} color={authorAccentColor(author.userId, name)} {...(portrait === null ? {} : { src: portrait })} />
+      <div className="grid min-w-0">
+        <p dir="auto" className="break-words text-body font-semibold" style={INK}>{name}</p>
+        <p className="text-caption" style={INK_2}>{author.isGuest === true ? `${text.say('kernel.kept.author.guest')} · ${sent}` : sent}</p>
+      </div>
+    </div>
+  );
+}
+
+const StickerImage = lazy(async () => ({ default: (await import('@/components/sticker-ref-view')).StickerRefView }));
+const STICKER_SIDE = 160;
+
+/** Gardé par sa référence, son image vient d'ailleurs : rien ne se lit avant un toucher. Celle d'un fournisseur ne se lit pas encore ici (#23223). */
+function Sticker({ sticker, languages }: { readonly sticker: NonNullable<Message['sticker']>; readonly languages: readonly string[] }) {
+  const text = useKernelText();
+  const root = useRef<HTMLDivElement>(null);
+  const [isAsked, setIsAsked] = useState(false);
+  useFocusWhenLost(root, String(isAsked));
+  const { ref, emoji, alt } = sticker;
+  const said = [emoji, alt, ref?.kind === 'provider' ? ref.title : undefined].find((one) => one !== undefined && one.trim() !== '') ?? text.say('kernel.kept.kind.sticker');
+  const still = <p dir="auto" className={emoji === undefined ? 'text-body' : 'text-hero'} style={INK}>{said}</p>;
+  if (ref?.kind !== 'pack' && ref?.kind !== 'user') return still;
+  return (
+    <div ref={root} tabIndex={-1} className={`grid justify-items-start gap-2 ${QUIET_FOCUS}`}>
+      {isAsked ? (
+        <Suspense fallback={<div style={{ height: STICKER_SIDE }} />}>
+          <StickerImage reference={ref} side={STICKER_SIDE} alt={said} fallback={still} prism={languages} />
+        </Suspense>
+      ) : (
+        <>
+          {still}
+          <div className="-ms-4"><TextButton data="show-sticker" onClick={() => setIsAsked(true)}>{text.say('kernel.kept.loadSticker')}</TextButton></div>
+        </>
+      )}
+    </div>
+  );
+}
 
 /** Une pièce : une photo, une vidéo, un vocal et ce qu'il dit, sinon un fichier à télécharger. */
 function Piece({ content, piece, message, languages }: Spoken & { readonly content: Blob; readonly piece: KernelKeptPiece }) {
@@ -31,14 +98,17 @@ function Piece({ content, piece, message, languages }: Spoken & { readonly conte
   const [isUnreadable, setIsUnreadable] = useState(false);
   const preview = isUnreadable || piece.role !== 'original' ? null : previewOf(played.mimeType, blob);
   const kind = kindOf(text, preview === null || preview === 'text' ? 'file' : preview).name;
-  const name = piece.name ?? piece.title ?? kind;
+  const chosen = chosenKernelName(piece.name ?? '', piece.mimeType) ?? piece.title;
+  const name = chosen ?? kind;
+  const fileName = chosen ?? shownKernelName({ name: piece.name ?? '', mimeType: played.mimeType, addedAtMs: Date.parse(message.sentAt) }, text);
   const alt = piece.alt === undefined ? null : servedKept(piece.alt, languages).text;
   return (
     <figure data-kernel-piece className="grid justify-items-center gap-2">
-      {url === null ? null : <Shown name={name} label={alt || kind} blob={blob} url={url} preview={preview} isPiece onUnreadable={() => setIsUnreadable(true)} />}
+      {url === null ? null : <Shown name={fileName} label={alt || kind} blob={blob} url={url} preview={preview} isPiece onUnreadable={() => setIsUnreadable(true)} />}
       <figcaption className="grid w-full gap-1 text-body" style={INK}>
         {preview === null || preview === 'text' ? <span dir="auto" className="break-words font-medium">{name}</span> : null}
-        {[said, caption].map((one, at) => (one === null || one.text === '' ? null : <span key={at} dir="auto" lang={one.language || undefined} className="whitespace-pre-wrap break-words">{one.text}</span>))}
+        {said === null || said.text === '' ? null : <span dir="auto" lang={said.language || undefined} className={WRITTEN}>{said.text}</span>}
+        {caption === null || caption.text === '' ? null : <KeptText said={caption} message={message} />}
       </figcaption>
     </figure>
   );
@@ -119,32 +189,32 @@ function useVersions(message: Message) {
   return { languages, flip: { label, act: () => setIsOther(!isOther) } };
 }
 
-type ReaderProps = { readonly library: KernelLibrary; readonly entry: KernelEntry; readonly message: Message; readonly onDelete?: () => void; readonly onClose: () => void };
+type ReaderProps = { readonly library: KernelLibrary; readonly entry: KernelEntry; readonly message: Message; readonly chats: KernelChatsDoor; /** Referme le Kernel, puis ouvre la conversation. */ readonly onOpenConversation: (place: KernelChatsPlace) => void; readonly onDelete?: () => void; readonly onClose: () => void };
 
 /** Un message gardé, en entier : la copie se lit même quand l'original a disparu (#26055). */
-export function KernelKeptReader({ library, entry, message, onDelete, onClose }: ReaderProps) {
+export function KernelKeptReader({ library, entry, message, chats, onOpenConversation, onDelete, onClose }: ReaderProps) {
   const text = useKernelText();
   const { languages, flip } = useVersions(message);
-  const { author, sticker, forward, quote, poll, place, editedAt } = message;
+  const { sticker, forward, quote, poll, place, editedAt } = message;
   const written = textOf(message);
   const said = written === null || poll !== undefined || sticker !== undefined ? null : servedKept(written, languages);
-  const sent = text.say('kernel.kept.sentOn', dayOf(text, message.sentAt));
   return (
-    <ViewerFrame entry={entry} title={author.displayName || text.say('kernel.kept.author.unknown')} onDelete={onDelete} onClose={onClose}>
+    <ViewerFrame entry={entry} title={text.say('kernel.kept.kind.text')} onDelete={onDelete} onClose={onClose}>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         <article className="mx-auto grid w-full max-w-2xl gap-4">
-          <p className="text-caption" style={INK_2}>{author.isGuest === true ? `${text.say('kernel.kept.author.guest')} · ${sent}` : sent}</p>
+          <Author message={message} />
           {forward === undefined ? null : <p dir="auto" className="text-caption" style={INK_2}>{forward.author === undefined ? text.say('kernel.kept.forwarded') : text.say('kernel.kept.forwarded.from', forward.author)}</p>}
           {quote === undefined ? null : <Quote quote={quote} />}
-          {sticker === undefined || message.pieces.length > 0 ? null : <p dir="auto" className={sticker.emoji === undefined ? 'text-body' : 'text-hero'} style={INK}>{sticker.emoji ?? sticker.alt ?? text.say('kernel.kept.kind.sticker')}</p>}
+          {sticker === undefined || message.pieces.length > 0 ? null : <Sticker sticker={sticker} languages={languages} />}
           {message.pieces.length === 0 ? null : <Pieces library={library} entry={entry} message={message} languages={languages} />}
-          {said === null ? null : <p dir="auto" lang={said.language || undefined} data-kernel-kept-text className="whitespace-pre-wrap break-words text-body" style={INK}>{said.text}</p>}
-          {flip === null ? null : <div><TextButton onClick={flip.act}>{flip.label}</TextButton></div>}
+          {said === null ? null : <KeptText said={said} message={message} data-kernel-kept-text />}
+          {flip === null ? null : <div className="-ms-4"><TextButton onClick={flip.act}>{flip.label}</TextButton></div>}
           {poll === undefined ? null : <Poll poll={poll} />}
           {place === undefined ? null : <Place place={place} />}
           <p className="text-caption" style={INK_2}>
             {[editedAt === undefined ? null : text.say('kernel.kept.editedOn', dayOf(text, editedAt)), text.say('kernel.kept.keptOn', dayOf(text, message.keptAt))].filter(Boolean).join(' · ')}
           </p>
+          <KernelOpenConversation origin={message.ref} chats={chats} onOpen={onOpenConversation} />
         </article>
       </div>
     </ViewerFrame>

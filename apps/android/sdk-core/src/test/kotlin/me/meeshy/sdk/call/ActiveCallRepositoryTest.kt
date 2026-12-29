@@ -103,4 +103,10 @@ class ActiveCallRepositoryTest {
         coEvery { api.activeCallForConversation("conv-1") } throws CancellationException("left the screen")
         assertThrows(CancellationException::class.java) { runBlocking { repository.probeFor("conv-1") } }
     }
+
+    @Test
+    fun `a cancelled ownActiveCall stays cancelled, never « no active call »`() {
+        coEvery { api.activeCall() } throws CancellationException("activity recreated")
+        assertThrows(CancellationException::class.java) { runBlocking { repository.ownActiveCall() } }
+    }
 }

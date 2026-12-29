@@ -166,6 +166,23 @@ final class ConversationListMessagePrefetcherTests: XCTestCase {
         """)
     }
 
+    /// #26651 — la fenêtre que `/sync` a jointe à la liste se grave sans rien redemander ; un autre fil se lit seul.
+    func test_schedule_aWindowBroughtWithTheList_isEngravedWithoutARequest() async throws {
+        let served = ServedThreadWindows()
+        served.note(["a": page(["last-a", "m1"], conversationId: "a").data], ownerId: owner.userId, languages: nil)
+        let service = MockMessageService()
+        let store = MockConversationListPrefetchStore()
+        let sut = ConversationListMessagePrefetcher(messageService: service, store: store)
+        var asked = request(["a", "b"])
+        asked.servedWindows = served
+
+        sut.schedule(asked)
+        await sut.waitUntilIdle()
+
+        XCTAssertEqual(store.persistedPageSizes["a"], 2)
+        XCTAssertEqual(service.listCallCount, 1)
+    }
+
     // MARK: Ce qui se saute
 
     func test_needsPrefetch_whenTheWindowLacksTheLatestMessage_returnsTrue() {
@@ -214,6 +231,21 @@ final class ConversationListMessagePrefetcherTests: XCTestCase {
         await nextLaunch.waitUntilIdle()
 
         XCTAssertEqual(service.listCallCount, 1)
+    }
+
+    /// Le fil préchargé s'ouvre à cache chaud : son ouverture sait dans quelles langues il a été lu.
+    func test_schedule_notesTheLanguagesOfTheWindowItBrought() async throws {
+        let held = HeldWindowLanguages(defaults: try XCTUnwrap(UserDefaults(suiteName: "HeldWindowLanguages-\(UUID().uuidString)")))
+        let store = MockConversationListPrefetchStore(windows: ["a": .empty])
+        let sut = ConversationListMessagePrefetcher(messageService: MockMessageService(), store: store, windowLanguages: held)
+        var asked = request(["a"])
+        asked.languages = ["fr"]
+
+        sut.schedule(asked)
+        await sut.waitUntilIdle()
+
+        XCTAssertTrue(held.cover(["fr"], of: "a", ownerId: owner.userId))
+        XCTAssertFalse(held.cover(["es"], of: "a", ownerId: owner.userId))
     }
 
     func test_schedule_aThreadWhoseLastMessageChanged_isReadAtTheNextLaunch() async {

@@ -2,8 +2,10 @@ package me.meeshy.ui.component.bubble
 
 import androidx.compose.runtime.Immutable
 import me.meeshy.sdk.model.media.AudioPresentation
+import me.meeshy.sdk.model.MeeshyImageVariant
 import me.meeshy.sdk.model.MeeshyMediaConsumption
 import me.meeshy.sdk.model.MessageTranscriptionSegment
+import me.meeshy.sdk.model.SizedImage
 import me.meeshy.sdk.model.contacts.ContactCardResolutionScope
 
 @Immutable
@@ -32,7 +34,16 @@ public data class BubbleImage(
     val viewOnceCount: Int = 0,
     /** L'empreinte ThumbHash (base64) de la pièce : le flou peint tant que l'image n'est pas là, sans réseau. */
     val thumbHash: String? = null,
+    /** Les formes plus légères de [url] servies par la passerelle ; vide pour une pièce protégée ou chiffrée (#26656). */
+    val variants: List<MeeshyImageVariant> = emptyList(),
 )
+
+/** Ce que charge la photo SEULE d'une bulle dans une case de [widthPx] pixels : la variante qui la couvre, sinon l'original. */
+internal fun BubbleImage.soloAt(widthPx: Int): SizedImage = SizedImage(url, width, variants, widthPx)
+
+/** Ce que charge une case de grille ou la rangée plate : la même règle, et sans variante la vignette servie, jamais l'original. */
+internal fun BubbleImage.tileAt(widthPx: Int): SizedImage =
+    if (variants.isEmpty()) SizedImage(thumbnailUrl ?: url) else soloAt(widthPx)
 
 @Immutable
 public data class BubbleFile(
@@ -165,6 +176,8 @@ public data class BubbleAudio(
     val transcriptionLanguage: String? = null,
     val isTranscriptionTranslated: Boolean = false,
     val isAudioTranslated: Boolean = false,
+    /** La piste traduite imite la voix de l'auteur ; sinon c'est une voix de synthèse (#26429). */
+    val isVoiceCloned: Boolean = false,
     val audioLanguage: String? = null,
     /**
      * Les segments de [transcriptionText] que le karaoké allume pendant la lecture (#13878). Ils ne gardent leurs
@@ -179,7 +192,7 @@ public data class BubbleAudio(
     /** La consommation SERVIE du lecteur : où il s'était arrêté, et s'il l'a écouté jusqu'au bout. */
     val lastPlayPositionMs: Int? = null,
     val listenedComplete: Boolean = false,
-    /** La langue de la transcription d'origine, puis celles des pistes traduites : les drapeaux du pied d'une pile. */
+    /** La langue de la transcription d'origine, puis celles des pistes traduites : les drapeaux du vocal. */
     val originalLanguage: String? = null,
     val translatedLanguages: List<String> = emptyList(),
     /** Ce que l'audio est (#21179) : vocal, fichier, copie de talkie ou message après un appel manqué. */

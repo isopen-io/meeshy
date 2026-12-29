@@ -26,6 +26,9 @@ data class SyncResponse(
     val hasGap: Boolean = false,
     val hasMore: Boolean = false,
     val collections: Map<String, SyncConversationPage> = emptyMap(),
+    /** Les fenêtres des fils changés, demandées par `windows=N` ; absentes d'une passerelle plus ancienne. */
+    @Serializable(with = SyncThreadWindowsSerializer::class)
+    val windows: Map<String, SyncThreadWindow> = emptyMap(),
 ) {
     val conversations: SyncConversationPage?
         get() = collections[CONVERSATIONS]

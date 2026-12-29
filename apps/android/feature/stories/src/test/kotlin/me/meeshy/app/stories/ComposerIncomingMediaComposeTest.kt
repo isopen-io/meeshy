@@ -149,18 +149,18 @@ class ComposerIncomingMediaComposeTest {
     fun `the chosen media stands on the scene preparing, then posed its badge follows the bytes, both announced`() {
         var report: (Int, Long, Long) -> Unit = { _, _, _ -> }
         hanging { report = it }
-        val copied = CompletableDeferred<List<MediaUploadItem>>()
+        val copied = CompletableDeferred<MediaUploadItem>()
         val vm = viewModel()
         show(vm)
 
-        vm.onMediaChosen(count = 1) { copied.await() }
+        vm.onMediaChosen(chosen { copied.await() })
         compose.waitForIdle()
 
         compose.onNodeWithContentDescription(adding)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo.Indeterminate))
         compose.onNodeWithText(string(me.meeshy.feature.stories.R.string.story_composer_incoming_preparing)).assertExists()
 
-        copied.complete(listOf(photo()))
+        copied.complete(photo())
         compose.waitForIdle()
         report(0, 2L, 4L)
         compose.waitForIdle()
@@ -202,7 +202,7 @@ class ComposerIncomingMediaComposeTest {
         show(vm)
         compose.onNodeWithContentDescription("Add text").assertExists()
 
-        vm.onMediaChosen(count = 1) { CompletableDeferred<List<MediaUploadItem>>().await() }
+        vm.onMediaChosen(chosen { CompletableDeferred<MediaUploadItem>().await() })
         compose.waitForIdle()
 
         compose.onNodeWithContentDescription("Add text").assertDoesNotExist()
@@ -214,7 +214,7 @@ class ComposerIncomingMediaComposeTest {
     fun `the cross cancels the preparation and frees the screen at once`() {
         val vm = viewModel()
         show(vm)
-        vm.onMediaChosen(count = 1) { CompletableDeferred<List<MediaUploadItem>>().await() }
+        vm.onMediaChosen(chosen { CompletableDeferred<MediaUploadItem>().await() })
         compose.waitForIdle()
 
         compose.onNodeWithContentDescription(string(me.meeshy.feature.stories.R.string.story_composer_incoming_cancel)).performClick()

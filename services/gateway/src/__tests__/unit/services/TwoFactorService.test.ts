@@ -4,19 +4,21 @@
  * @jest-environment node
  */
 
-import { describe, it, expect, beforeEach, jest } from '@jest/globals';
+import { describe, it, expect, afterEach, beforeEach, jest } from '@jest/globals';
 import crypto from 'crypto';
 
 // ─── Mock all external dependencies BEFORE importing the module under test ───
 
 const mockUserFindUnique = jest.fn() as jest.Mock<any>;
 const mockUserUpdate = jest.fn() as jest.Mock<any>;
+const mockUserUpdateMany = jest.fn() as jest.Mock<any>;
 
 jest.mock('@meeshy/shared/prisma/client', () => ({
   PrismaClient: jest.fn().mockImplementation(() => ({
     user: {
       findUnique: mockUserFindUnique,
       update: mockUserUpdate,
+      updateMany: mockUserUpdateMany,
     },
   })),
 }));
@@ -51,20 +53,16 @@ jest.mock('../../../utils/password-hash.js', () => ({
   verifyPassword: (...args: unknown[]) => mockBcryptCompare(...args),
 }));
 
-jest.mock('../../../utils/logger-enhanced.js', () => ({
-  enhancedLogger: {
-    child: () => ({
-      debug: jest.fn(),
-      info: jest.fn(),
-      warn: jest.fn(),
-      error: jest.fn(),
-    }),
-  },
-}));
+jest.mock('../../../utils/logger-enhanced.js', () => {
+  const journal = { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+  return { enhancedLogger: { ...journal, child: () => journal } };
+});
 
 // ─── Import module under test ────────────────────────────────────────────────
 
+import { resetCacheStore } from '../../../services/CacheStore';
 import { TwoFactorService } from '../../../services/TwoFactorService';
+import { openSecret } from '../../../utils/secret-at-rest';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -76,6 +74,7 @@ const createMockPrisma = () => ({
   user: {
     findUnique: mockUserFindUnique,
     update: mockUserUpdate,
+    updateMany: mockUserUpdateMany,
   },
 });
 
@@ -106,6 +105,8 @@ describe('TwoFactorService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    // Un code ne sert qu'une fois : chaque cas part d'un magasin neuf.
+    resetCacheStore();
     service = new TwoFactorService(createMockPrisma() as any);
 
     mockGenerateSecret.mockReturnValue({
@@ -117,6 +118,7 @@ describe('TwoFactorService', () => {
     mockBcryptCompare.mockResolvedValue(true);
     mockUserFindUnique.mockResolvedValue(null);
     mockUserUpdate.mockResolvedValue({});
+    mockUserUpdateMany.mockResolvedValue({ count: 1 });
   });
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -161,6 +163,39 @@ describe('TwoFactorService', () => {
       expect(mockUserUpdate).toHaveBeenCalledWith({
         where: { id: 'user-123' },
         data: { twoFactorPendingSecret: 'BASE32SECRET' },
+      });
+    });
+
+    describe('le secret se range scellé quand le réglage est allumé', () => {
+      const env = { ...process.env };
+      afterEach(() => { process.env = { ...env }; });
+      const rangeApresSetup = async ({ allume, cle }: { allume: boolean; cle: boolean }) => {
+        if (allume) process.env.TOTP_SECRETS_SEALED = 'true';
+        else delete process.env.TOTP_SECRETS_SEALED;
+        if (cle) process.env.SECRETS_AT_REST_KEY = crypto.randomBytes(32).toString('base64');
+        else delete process.env.SECRETS_AT_REST_KEY;
+        mockUserFindUnique.mockResolvedValue(createBaseUser());
+        const result = await service.setup('user-123');
+        const [{ data }] = mockUserUpdate.mock.calls[0] as [{ data: { twoFactorPendingSecret: string } }];
+        return { result, range: data.twoFactorPendingSecret };
+      };
+
+      it('allumé : la base ne reçoit pas le secret en clair, la personne si', async () => {
+        const { result, range } = await rangeApresSetup({ allume: true, cle: true });
+
+        expect(range).not.toContain('BASE32SECRET');
+        expect(openSecret(range, 'User.twoFactorSecret:user-123')).toBe('BASE32SECRET');
+        expect(result).toMatchObject({ success: true, secret: 'BASE32SECRET' });
+      });
+
+      it.each([
+        ['éteint, la clé posée', { allume: false, cle: true }],
+        ['allumé, sans clé', { allume: true, cle: false }],
+      ])('%s : il se range comme avant', async (_cas, reglage) => {
+        const { result, range } = await rangeApresSetup(reglage);
+
+        expect(range).toBe('BASE32SECRET');
+        expect(result.success).toBe(true);
       });
     });
 
@@ -487,9 +522,9 @@ describe('TwoFactorService', () => {
 
       await service.verify('user-123', plainCode);
 
-      expect(mockUserUpdate).toHaveBeenCalledWith({
-        where: { id: 'user-123' },
-        data: { twoFactorBackupCodes: [otherHash] },
+      expect(mockUserUpdateMany).toHaveBeenCalledWith({
+        where: { id: 'user-123', twoFactorBackupCodes: { equals: [hashed, otherHash] } },
+        data: { twoFactorBackupCodes: { set: [otherHash] } },
       });
     });
 

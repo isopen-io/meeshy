@@ -353,7 +353,7 @@ extension StoryViewModel {
                 $0.slides = enriched
                 $0.queueId = intent?.queueId
                 $0.queueTempStoryId = intent?.tempStoryId
-                $0.ownsQueueClaim = ownsClaim
+                $0.queueClaim = StoryQueueClaim(isHeld: ownsClaim)
                 $0.phase = .queued
             }
             self.drainUploadsIfNeeded()
@@ -531,15 +531,6 @@ extension StoryViewModel {
         insertOrAppendStoryItem(published.item, forAuthor: published.post.author)
     }
 
-    /// Snapshot des stories optimistes actuellement affichées (tous groupes).
-    /// Utilisé par `fetchStoriesFromNetwork` pour les ré-injecter après un
-    /// overwrite serveur (sinon elles disparaîtraient du tray de l'auteur).
-    func currentPendingStoryItems() -> [StoryItem] {
-        storyGroups.flatMap { group in
-            group.stories.filter { $0.id.hasPrefix(Self.pendingStoryIdPrefix) }
-        }
-    }
-
     private func launchUploadTask(for id: String) {
         // L'état est relu depuis la file : il porte les slides ENRICHIES
         // (thumbHashes) posées à la fin de la phase `.preparing`.
@@ -677,11 +668,7 @@ extension StoryViewModel {
         guard let upload = activeUploads.first(where: { $0.id == uploadId }),
               upload.publishedPostIds.isEmpty,
               let queueId = upload.queueId else { return }
-        // Le drapeau tombe SYNCHRONEMENT : un retry immédiat doit savoir qu'il
-        // lui faut re-revendiquer, sans dépendre de l'ordonnancement du
-        // `Task.detached` qui efface le marqueur côté acteur.
-        mutateUpload(id: uploadId) { $0.ownsQueueClaim = false }
-        Task.detached { await StoryPublishQueue.shared.clearInFlight(queueId) }
+        mutateUpload(id: uploadId) { $0.queueClaim = .released(queueId) }
     }
 }
 

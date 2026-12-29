@@ -308,6 +308,52 @@ final class KernelChatsDoorTests: XCTestCase {
         }
     }
 
+    // MARK: - La conversation refusée au moment de chercher le message (#26638)
+
+    /// Le téléphone la croit encore ouverte ; le serveur la nomme dans son refus : on ne quitte pas le Kernel pour rien.
+    func test_answer_aRefusalThatNamesTheConversation_isGone_knownOrNot() async {
+        let named: [(String, Error)] = [
+            ("404", MeeshyError.rejected(APIRejection(statusCode: 404, code: "CONVERSATION_NOT_FOUND", message: "x", isGatewayEnvelope: true))),
+            ("403", MeeshyError.forbidden(reason: "x", body: Data(#"{"success":false,"error":"x","code":"CONVERSATION_ACCESS_DENIED"}"#.utf8))),
+        ]
+        for (status, refusal) in named {
+            let onTheMessage = await KernelChatsDoor(known: { _ in true }, ask: { _ in true }, holds: { _ in throw refusal }).answer(for: origin)
+            let onTheConversation = await KernelChatsDoor(known: { _ in false }, ask: { _ in throw refusal }, holds: { _ in true }).answer(for: origin)
+
+            XCTAssertEqual(onTheMessage, .gone, status)
+            XCTAssertEqual(onTheConversation, .gone, status)
+        }
+    }
+
+    /// Un refus qui ne la nomme pas, ou une coupure, n'affirme rien : la conversation s'ouvre comme avant.
+    func test_answer_anotherRefusal_orACut_opensTheConversationAsBefore() async {
+        let unsure: [(String, Error)] = [
+            ("404 sans code", MeeshyError.rejected(APIRejection(statusCode: 404, message: "x", isGatewayEnvelope: true))),
+            ("404 d'un intermédiaire", MeeshyError.server(statusCode: 404, message: "404 page not found")),
+            ("404 au bon code, sans la passerelle", MeeshyError.rejected(APIRejection(statusCode: 404, code: "CONVERSATION_NOT_FOUND", message: "x"))),
+            ("403 sans code", MeeshyError.forbidden(reason: nil, body: nil)),
+            ("403 d'une autre règle", MeeshyError.forbidden(reason: "x", body: Data(#"{"success":false,"error":"x","code":"EMAIL_NOT_VERIFIED"}"#.utf8))),
+            ("panne", MeeshyError.server(statusCode: 503, message: "x")),
+            ("coupure", URLError(.networkConnectionLost)),
+        ]
+        for (name, error) in unsure {
+            let answer = await KernelChatsDoor(known: { _ in true }, ask: { _ in true }, holds: { _ in throw error }).answer(for: origin)
+            XCTAssertEqual(answer, .reachable, name)
+        }
+    }
+
+    /// Le Kernel reste à l'écran et le dit.
+    func test_request_aConversationRefused_staysInTheKernel_andSaysIt() async {
+        let refusal = MeeshyError.rejected(APIRejection(statusCode: 404, code: "CONVERSATION_NOT_FOUND", message: "x", isGatewayEnvelope: true))
+        let request = KernelConversationRequest()
+        var left = 0
+
+        await request.start(for: origin, through: KernelChatsDoor(known: { _ in true }, ask: { _ in true }, holds: { _ in throw refusal })) { left += 1 }.value
+
+        XCTAssertEqual(left, 0)
+        XCTAssertEqual(request.refusal, KernelChatsCopy.refusal(.gone))
+    }
+
     /// Le bouton le dit d'abord, sans quitter le Kernel ; touché encore, il mène à la conversation.
     func test_button_aMissingMessage_isSaidFirst_thenTheConversationStillOpens() async throws {
         var left = 0

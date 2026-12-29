@@ -23,6 +23,7 @@ import me.meeshy.sdk.model.relation.RelativeStatesWire
 import me.meeshy.sdk.model.sleep.SleepSnapshotWire
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.net.runsWithoutReplay
 import org.junit.Test
 
 /** Le rattrapage unique des états de proches (#26644, #26659) : combien de requêtes, lesquelles, et quand aucune. */
@@ -37,6 +38,11 @@ class RelativeStatesReaderTest {
         }
         val asked = mutableListOf<Set<RelativeStateKind>>()
         val unitReads = mutableListOf<RelativeStateKind>()
+        val replayable = mutableListOf<String>()
+
+        private fun note(read: String) {
+            if (!runsWithoutReplay) replayable += read
+        }
 
         val reader = RelativeStatesReader(
             RelativeStatesSources(
@@ -44,8 +50,9 @@ class RelativeStatesReaderTest {
                 raises = raises,
                 viewerId = { "me" },
                 viewerRole = { "USER" },
-                levels = { levels },
+                levels = { note("levels"); levels },
                 aggregate = { kinds ->
+                    note("states")
                     asked += kinds
                     answer(kinds)
                 },
@@ -56,6 +63,7 @@ class RelativeStatesReaderTest {
 
         suspend fun battery(): Int? =
             reader.read(RelativeStateKind.BATTERY, BatterySnapshotWire.serializer()) {
+                note("battery")
                 unitReads += RelativeStateKind.BATTERY
                 ApiResponse(success = true, data = BatterySnapshotWire(listOf(JsonPrimitive("u"), JsonPrimitive("u"))))
             }?.items?.size
@@ -78,6 +86,17 @@ class RelativeStatesReaderTest {
         assertThat(served).containsExactly(1, 1)
         assertThat(h.asked).containsExactly(setOf(RelativeStateKind.BATTERY, RelativeStateKind.SLEEP))
         assertThat(h.unitReads).isEmpty()
+    }
+
+    @Test
+    fun `aucune lecture du rattrapage n'est rejouee sur un refus, la route unitaire comprise`() = runTest {
+        val h = Harness(this).apply { answer = { NetworkResult.Success(RelativeStatesWire(JsonObject(emptyMap()))) } }
+
+        h.battery()
+
+        assertThat(h.asked).hasSize(1)
+        assertThat(h.unitReads).containsExactly(RelativeStateKind.BATTERY)
+        assertThat(h.replayable).isEmpty()
     }
 
     @Test

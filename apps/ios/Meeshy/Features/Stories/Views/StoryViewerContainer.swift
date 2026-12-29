@@ -333,8 +333,9 @@ struct StoryViewerContainer: View {
         }
 
         // Le cache ne connaît pas ce groupe (story récente d'un contact, tray
-        // périmé) : refetch réseau complet — comportement historique conservé.
-        await viewModel.loadStories(forceNetwork: true)
+        // périmé) : lecture ENTIÈRE. Sa story peut être plus ancienne que le
+        // curseur du tray, et un delta la tairait (#26655).
+        await viewModel.fetchStoriesFromNetwork()
 
         if viewModel.groupIndex(forUserId: uid) != nil { return }
 
@@ -463,7 +464,9 @@ struct StoryReaderCover: ViewModifier {
         .modifier(StoryEdgeReturn(isEnabled: ContentFlowReturn.storyReturnsByEdge(
             coversConversation: coversConversation, routeIsEmpty: router.path.isEmpty)) { request = nil })
         // #24812 — rien ne bouge pendant la lecture ; à la fermeture, les stories vues passent en fin de bandeau.
+        .onAppear { [storyViewModel] in storyViewModel.trayReads.isReaderOpen = true }
         .onDisappear { [storyViewModel] in
+            storyViewModel.trayReads.isReaderOpen = false
             if let settled = StoryTrayRules.settledOrder(storyViewModel.storyGroups, currentUserId: AuthManager.shared.currentUser?.id) {
                 storyViewModel.storyGroups = settled
             }

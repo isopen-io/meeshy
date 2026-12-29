@@ -8,6 +8,8 @@ import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.media.InMemoryMediaDownloadPreferencesStore
 import me.meeshy.sdk.media.InMemoryNetworkConditionMonitor
 import me.meeshy.sdk.model.FeedMediaType
+import me.meeshy.sdk.model.AutoDownloadPolicy
+import me.meeshy.sdk.model.MediaDownloadPreferences
 import me.meeshy.sdk.model.NetworkCondition
 import me.meeshy.sdk.model.story.StoryPreloadMedia
 import me.meeshy.sdk.model.story.StoryPreloadStory
@@ -71,6 +73,34 @@ class StoryMediaPreloaderTest {
         monitor.set(NetworkCondition.WIFI)
         testScheduler.advanceTimeBy(10_000); testScheduler.runCurrent()
         assertThat(recorder.fetched.map { it.first }).containsExactly("https://c/v.mp4")
+    }
+
+    private val heavyTray = (0 until 10).map { g ->
+        listOf(story("https://c/f$g.mp4")) + (1..4).map { story("https://c/n$g-$it.mp4") } + story("https://c/i$g.jpg")
+    }
+
+    private fun TestScope.trayOn(monitor: InMemoryNetworkConditionMonitor, recorder: Recorder) {
+        val always = InMemoryMediaDownloadPreferencesStore(MediaDownloadPreferences(video = AutoDownloadPolicy.ALWAYS))
+        StoryMediaPreloader(monitor, always, recorder, backgroundScope).preload(heavyTray)
+        testScheduler.advanceTimeBy(10_000); testScheduler.runCurrent()
+    }
+
+    @Test
+    fun `sur un reseau facture seule la premiere video de chaque groupe part`() = runTest {
+        val recorder = Recorder()
+        trayOn(InMemoryNetworkConditionMonitor(NetworkCondition.GOOD_CELLULAR), recorder)
+        assertThat(recorder.fetched.map { it.first }).containsExactlyElementsIn((0 until 8).map { "https://c/f$it.mp4" })
+    }
+
+    @Test
+    fun `le wifi rattrape les videos suivantes et ne redemande pas la premiere`() = runTest {
+        val recorder = Recorder()
+        val monitor = InMemoryNetworkConditionMonitor(NetworkCondition.GOOD_CELLULAR)
+        trayOn(monitor, recorder)
+        monitor.set(NetworkCondition.WIFI)
+        testScheduler.advanceTimeBy(10_000); testScheduler.runCurrent()
+        assertThat(recorder.fetched).hasSize(8 * 5)
+        assertThat(recorder.fetched.map { it.first }.distinct()).hasSize(8 * 5)
     }
 
     @Test

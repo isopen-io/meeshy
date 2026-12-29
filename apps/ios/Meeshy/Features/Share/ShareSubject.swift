@@ -1,5 +1,5 @@
-import Foundation
 import MeeshySDK
+import UIKit
 
 /// **Ce que l'écran de partage unique reçoit** (#10947, planche
 /// `docs/product/partage-unique/planche-partage-unique.html`).
@@ -49,12 +49,55 @@ nonisolated struct ShareIncoming: Equatable, Sendable {
     /// Un partage RELAYÉ par l'extension (`ShareRelayHandoff`) rouvre l'écran
     /// sur les conversations que l'auteur y avait déjà choisies.
     var preselectedConversationIds: [String] = []
+    /// L'app hôte n'a pas encore remis le texte ou le lien annoncé (#26812).
+    var awaitsText = false
+
+    /// L'écran est ouvert, mais tout ce qui part n'est pas encore là (#26812).
+    var isPreparing: Bool { awaitsText || media.contains { !$0.isReady } }
+
+    /// Rien ne part, et rien n'est plus attendu.
+    var isEmpty: Bool { media.isEmpty && (text ?? "").isEmpty && !awaitsText }
 
     /// Un texte qui n'est qu'une adresse web part comme un lien (aperçu, « Copier le lien »).
     var link: URL? {
         guard let text, text.hasPrefix("http://") || text.hasPrefix("https://"),
               !text.contains(where: \.isWhitespace) else { return nil }
         return URL(string: text)
+    }
+}
+
+/// **Ce qui arrive APRÈS l'ouverture de l'écran** (#26812) : la feuille de
+/// partage montre une tuile par fichier avant le premier octet copié, puis
+/// chaque pièce avance seule, sous l'identifiant de sa tuile.
+nonisolated enum ShareIncomingUpdate: Equatable, Sendable {
+    /// La part déjà lue et copiée, de 0 à 1.
+    case progress(id: String, fraction: Double)
+    /// L'aperçu que l'app hôte sait montrer avant le fichier.
+    case preview(id: String, image: UIImage)
+    /// La pièce est copiée : elle garde sa place, et devient lisible.
+    case ready(ShareIncomingMedia)
+    /// La pièce ne part pas. `shortfalls` dit TOUTES les pertes du partage.
+    case lost(id: String, shortfalls: [ShareShortfall])
+    /// Le texte joint, ou le lien ; `nil` quand l'app hôte n'a rien rendu.
+    case text(String?)
+}
+
+nonisolated extension ShareIncoming {
+    /// Une pièce que l'utilisateur a retirée ne revient pas quand sa copie finit.
+    mutating func apply(_ update: ShareIncomingUpdate) {
+        switch update {
+        case .progress, .preview:
+            return
+        case .ready(let piece):
+            guard let index = media.firstIndex(where: { $0.id == piece.id }) else { return }
+            media[index] = piece
+        case .lost(let id, let shortfalls):
+            media.removeAll { $0.id == id }
+            self.shortfalls = shortfalls
+        case .text(let text):
+            self.text = text
+            awaitsText = false
+        }
     }
 }
 
@@ -79,6 +122,8 @@ nonisolated struct ShareIncomingMedia: Identifiable, Equatable, Sendable {
     /// Le nom que le fichier portait chez l'app hôte (#11531) : ce que le
     /// serveur garde, quand `fileURL` porte un nom technique (`0.jpeg`).
     var originalName: String? = nil
+    /// Faux tant que le fichier se copie : la tuile est là, sa matière non (#26812).
+    var isReady = true
 
     var kind: AttachmentKind { AttachmentKind(mimeType: mimeType) }
 }

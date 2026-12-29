@@ -200,8 +200,8 @@ public struct LastMessageFacet: Sendable {
     }
 
     /// Le groupe « dernier message » d'une ligne, tel qu'elle le porte — pour
-    /// le recopier EN BLOC sur une autre ligne (retour au message précédent
-    /// après une suppression, écriture qui ne possède pas ce groupe).
+    /// le recopier EN BLOC sur une autre ligne (écriture qui ne possède pas ce
+    /// groupe).
     public init(conversation: MeeshyConversation) {
         self.init(
             id: conversation.lastMessageId,

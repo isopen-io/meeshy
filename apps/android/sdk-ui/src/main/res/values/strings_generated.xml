@@ -7,6 +7,7 @@
     <string name="a11y_media_download_action">Download</string>
     <string name="a11y_media_download_cancel">Cancel download</string>
     <string name="a11y_message_actions_forward">Forward</string>
+    <string name="a11y_translation_shown_in">Translated into %1$s</string>
     <string name="agent_message_generated">AI-generated</string>
     <string name="audio_consent_notice_action">Set up my voice</string>
     <string name="audio_editor_a11y_playhead">Playback position</string>
@@ -50,6 +51,7 @@
     <string name="audio_editor_use">Use audio</string>
     <string name="audio_editor_volume_normal">Normal</string>
     <string name="audio_fullscreen_airplay">Stream to a device</string>
+    <string name="audio_fullscreen_autoplay">Autoplay</string>
     <string name="audio_fullscreen_dial">Position in the voice message</string>
     <string name="audio_fullscreen_language_choose">Translate audio</string>
     <string name="audio_fullscreen_transcription_action">Transcribe</string>
@@ -68,6 +70,9 @@
     <string name="audio_trim_play">Play selection</string>
     <string name="audio_trim_stop">Stop</string>
     <string name="audio_trim_strip">Trim strip</string>
+    <string name="audio_voice_cloned">Cloned voice, in %1$s</string>
+    <string name="audio_voice_cloned_of">Cloned voice of %1$s, in %2$s</string>
+    <string name="audio_voice_synthetic">Synthetic voice, in %1$s</string>
     <string name="auth_password_strength_excellent">Excellent</string>
     <string name="auth_password_strength_good">Good</string>
     <string name="auth_password_strength_medium">Medium</string>
@@ -110,6 +115,8 @@
     <string name="bubble_edited">edited</string>
     <string name="bubble_ephemeral_expires_a11y">Ephemeral message, disappears in %1$s</string>
     <string name="bubble_failed_kernel_online_only">A file from your Kernel only goes out with a connection: it never waits on the device. Try again once you\'re online.</string>
+    <string name="bubble_failed_media_refused">This file isn\'t accepted here.</string>
+    <string name="bubble_failed_media_too_large">File too large</string>
     <string name="bubble_forwarded">Forwarded</string>
     <string name="bubble_forwarded_from">Forwarded from %1$s</string>
     <string name="bubble_forwarded_from_person">Fwd. from %1$s</string>
@@ -333,8 +340,15 @@
     <string name="kit_progress_ring_countdown_minutes">%1$d min left</string>
     <string name="kit_progress_ring_countdown_over">ended</string>
     <string name="kit_translation_mark_explore">Explore languages</string>
+    <string name="kit_translation_mark_listen_in">Listen in %1$s</string>
+    <string name="kit_translation_mark_listen_original">Listen to original</string>
     <string name="kit_translation_mark_pending">Translating…</string>
+    <string name="kit_translation_mark_retry">Try again</string>
     <string name="kit_translation_mark_see_in">See in %1$s</string>
+    <string name="kit_translation_mark_transcribing">Transcribing…</string>
+    <string name="kit_translation_mark_unavailable_in">Unavailable in %1$s</string>
+    <string name="kit_translation_mark_voicing">Translating the voice…</string>
+    <string name="kit_translation_mark_waiting">Waiting for network</string>
     <string name="kit_translation_pill_failed">The %1$s translation didn’t work</string>
     <string name="kit_translation_pill_many_failed">%1$d translations didn’t work</string>
     <string name="kit_translation_pill_many_ready">%1$d translations are ready</string>
@@ -343,6 +357,8 @@
     <string name="kit_translation_pill_reported">Thanks, it’s reported. Your text is not sent.</string>
     <string name="kit_translation_pill_see">View</string>
     <string name="kit_translation_sheet_configure_voice">Set up my voice</string>
+    <string name="kit_translation_sheet_setting_account">Automatically translate into %1$s</string>
+    <string name="kit_translation_sheet_setting_conversation">Always translate this conversation</string>
     <string name="lentille_mode_menu_selected">selected</string>
     <string name="listening_category_browsing">Browsing</string>
     <string name="listening_category_music">Listening to music</string>
@@ -368,7 +384,6 @@
     <string name="media_caption_see_more">see more</string>
     <string name="media_caption_see_more_hint">Shows the full caption</string>
     <string name="media_compose_hint">Opens the composer with this media placed.</string>
-    <string name="media_compose_title">Create with this media</string>
     <string name="media_crop_a11y_handle_bottom">Bottom edge</string>
     <string name="media_crop_a11y_handle_bottomLeft">Bottom left corner</string>
     <string name="media_crop_a11y_handle_bottomRight">Bottom right corner</string>
@@ -386,6 +401,7 @@
     <string name="media_crop_a11y_size">Width %1$s, height %2$s</string>
     <string name="media_download">Download</string>
     <string name="media_forward_rail_hint">Sends this media to another conversation.</string>
+    <string name="media_imager_rail_hint">Turns the message and this media into an image card.</string>
     <string name="media_imager_title">Picture it</string>
     <string name="media_label_audio">Audio</string>
     <string name="media_label_file">File</string>
@@ -409,6 +425,7 @@
     <string name="media_react_title">React</string>
     <string name="media_reply_hint_inPlace">Opens the composer above this media, quoting it.</string>
     <string name="media_reply_title">Reply</string>
+    <string name="media_save_rail_hint">Saves this media to the device.</string>
     <string name="media_skipBack10s">Back 10 seconds</string>
     <string name="media_skipForward10s">Forward 10 seconds</string>
     <string name="media_summary_file">📎 File</string>
@@ -423,6 +440,7 @@
     <string name="media_voice_message">Voice message</string>
     <string name="media_voice_recording">Voice message (%1$s)</string>
     <string name="message_long_read_more">Read more</string>
+    <string name="message_postIt_title">Post it</string>
     <string name="mini_player_a11y_now_playing">Audio from %1$s, %2$s</string>
     <string name="mini_player_a11y_open_hint">Open the conversation</string>
     <string name="mini_player_close">Close the player</string>

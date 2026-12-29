@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MeeshySDK
 
@@ -20,11 +21,14 @@ struct ConversationCollaborators {
     /// La progression de téléversement de chaque bulle, par `clientMessageId` : celle de toute
     /// l'application, la bulle la retrouve quand la conversation se rouvre (#14702, #16275).
     let uploadProgress = MessageUploadProgressStore.shared
+    /// Les pièces en échec que « Réessayer » renvoie, tenues par ce fil et perdues avec lui (#26581).
+    let unsentPieces = UnsentPieces()
 
     init(
         persistence: MessagePersistenceActor,
         syncEngine: ConversationSyncEngineProviding,
         messageService: MessageServiceProviding,
+        messageSocket: any MessageSocketProviding = MessageSocketManager.shared,
         readReceipts: (any ConversationReadReceiptSenderProviding)? = nil,
         voiceConsent: (any VoiceConsentGateProviding)? = nil,
         cacheReader: (any ConversationCacheReaderProviding)? = nil,
@@ -34,7 +38,9 @@ struct ConversationCollaborators {
         regimeLedger: EndToEndRegimeLedger? = nil,
         encryptionService: (any ConversationEncryptionServiceProviding)? = nil
     ) {
-        self.readReceipts = readReceipts ?? ConversationReadReceiptSender(syncEngine: syncEngine)
+        self.readReceipts = readReceipts ?? ConversationReadReceiptSender(
+            syncEngine: syncEngine, unreadUpdates: messageSocket.unreadUpdated.eraseToAnyPublisher()
+        )
         self.voiceConsent = voiceConsent ?? VoiceConsentGate()
         self.voiceConsentRefresher = VoiceConsentRefresher(gate: self.voiceConsent)
         self.cacheReader = cacheReader ?? ConversationCacheReader()

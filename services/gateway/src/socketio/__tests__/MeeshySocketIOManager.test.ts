@@ -1703,7 +1703,7 @@ describe('MeeshySocketIOManager', () => {
       triggerConnection(socket);
       const callback = jest.fn();
       await socket._handlers[CLIENT_EVENTS.REACTION_ADD]({}, callback);
-      expect(callback).toHaveBeenCalledWith({ success: false, error: 'Internal server error' });
+      expect(callback).toHaveBeenCalledWith({ success: false, error: 'Internal server error', code: 'INTERNAL_ERROR' });
     });
 
     it('catches errors in AUTHENTICATE handler without crashing', async () => {

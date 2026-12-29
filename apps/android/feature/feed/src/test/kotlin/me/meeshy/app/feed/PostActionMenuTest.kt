@@ -1,6 +1,9 @@
 package me.meeshy.app.feed
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.piece.MediaPieceAction
+import me.meeshy.sdk.model.piece.MediaPieceActionLaw
+import me.meeshy.sdk.model.piece.MediaPieceOffers
 import org.junit.Test
 
 class PostActionMenuTest {
@@ -94,5 +97,17 @@ class PostActionMenuTest {
     fun `a post without a composed work never offers imager`() {
         val actions = PostActionMenu.actions(PostActionContext(isOwn = true, isBookmarked = false))
         assertThat(actions).doesNotContain(PostAction.Imager)
+    }
+
+    // #25206 — un geste sur un media est UN geste : la carte le tient de la table des medias, avec son rang et son mot.
+    @Test
+    fun `the media entries are the gestures of the media table, in its order`() {
+        val everything = PostActionContext(isOwn = false, isBookmarked = false, hasSaveableMedia = true, canKeepInKernel = true, imageable = true)
+        val gestures = PostActionMenu.actions(everything).mapNotNull { it.media }
+
+        assertThat(gestures).containsExactly(MediaPieceAction.SAVE, MediaPieceAction.KEEP_IN_KERNEL, MediaPieceAction.IMAGER).inOrder()
+        assertThat(gestures).isEqualTo(MediaPieceActionLaw.overflow(MediaPieceOffers(save = true, keepInKernel = true, imager = true)))
+        assertThat(PostActionMenu.actions(everything.copy(canKeepInKernel = false)).mapNotNull { it.media })
+            .doesNotContain(MediaPieceAction.KEEP_IN_KERNEL)
     }
 }

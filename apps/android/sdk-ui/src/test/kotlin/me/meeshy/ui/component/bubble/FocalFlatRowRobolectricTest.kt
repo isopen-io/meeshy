@@ -2,10 +2,14 @@ package me.meeshy.ui.component.bubble
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -13,7 +17,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.reading.focal.FocalRowDensity
 import me.meeshy.sdk.translation.TranslationAction
+import me.meeshy.sdk.translation.TranslationSuite
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -124,7 +130,7 @@ class FocalFlatRowRobolectricTest {
         val row = compose.onNodeWithTag("row").getUnclippedBoundsInRoot()
         val text = compose.onNodeWithText("Bonsoir à tous", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val gapUnderText = row.bottom - text.bottom
-        assertThat(gapUnderText.value).isWithin(0.5f).of(FlatRowMetrics.paddingVertical.value)
+        assertThat(gapUnderText.value).isWithin(0.5f).of(FlatRowRhythm.of(FocalRowDensity.SCRIPT).paddingVertical.value)
     }
 
     @Test
@@ -145,13 +151,33 @@ class FocalFlatRowRobolectricTest {
     @Test
     fun `#24663 the message that speaks for its group offers the translation even when it does not close the group`() {
         show(content(isLastInGroup = false, bearsGroupTranslation = true, translation = inFrench), BubbleCallbacks(onShowGroupLanguage = {}))
-        compose.onNodeWithText(verb, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription(verb, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `#26779 the thread shows the flag of the language, never the phrase, which is only spoken`() {
+        show(content(bearsGroupTranslation = true, translation = inFrench), BubbleCallbacks(onShowGroupLanguage = {}))
+        compose.onNodeWithContentDescription(verb, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText(verb, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `#26779 the way back shows the flag of the message's own language, a message without one keeps the phrase`() {
+        val translated = content(bearsGroupTranslation = true, translation = TranslationAction.ShowOriginal)
+        var shown by mutableStateOf(translated.copy(originalLanguage = "es"))
+        compose.setContent {
+            MeeshyTheme { FocalFlatRow(content = shown, accentColor = Color.Blue, callbacks = BubbleCallbacks(onShowGroupLanguage = {})) }
+        }
+        compose.onNodeWithContentDescription("Show original", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Show original", useUnmergedTree = true).assertDoesNotExist()
+        shown = translated.copy(originalLanguage = null)
+        compose.onNodeWithText("Show original", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
     fun `#24663 the last row of a group that does not speak for it offers nothing`() {
         show(content(isLastInGroup = true, bearsGroupTranslation = false, translation = inFrench))
-        compose.onNodeWithText(verb, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription(verb, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -162,8 +188,24 @@ class FocalFlatRowRobolectricTest {
             content(bearsGroupTranslation = true, translation = inFrench),
             BubbleCallbacks(onShowLanguage = { single += it }, onShowGroupLanguage = { group += it }),
         )
-        compose.onNodeWithText(verb, useUnmergedTree = true).performClick()
+        compose.onNodeWithContentDescription(verb, useUnmergedTree = true).performClick()
         assertThat(group).containsExactly("fr")
         assertThat(single).isEmpty()
+    }
+
+    @Test
+    fun `#26433 the mark of a group tells the failed request of another member, and explores that member`() {
+        val failed = TranslationSuite.Mark(bearer = "m1", about = "m0", action = TranslationAction.Translate("fr", TranslationAction.State.FAILED))
+        val group = mutableListOf<String?>()
+        var explored = 0
+        show(
+            content(bearsGroupTranslation = true, translation = inFrench).copy(suiteMark = failed),
+            BubbleCallbacks(onShowGroupLanguage = { group += it }, onTranslate = {}, onTranslateGroup = { explored++ }),
+        )
+        compose.onNodeWithContentDescription(verb, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Try again", useUnmergedTree = true).performClick()
+        assertThat(group).containsExactly("fr")
+        compose.onNodeWithContentDescription("Try again", useUnmergedTree = true).performTouchInput { longClick() }
+        assertThat(explored).isEqualTo(1)
     }
 }

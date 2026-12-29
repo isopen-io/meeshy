@@ -23,7 +23,7 @@ final class LoginServerPickerTests: XCTestCase {
             .deletingLastPathComponent()   // Unit/
             .deletingLastPathComponent()   // MeeshyTests/
             .appendingPathComponent("Meeshy/Features/Auth/Views/LoginView.swift")
-        return try String(contentsOf: url, encoding: .utf8)
+        return try AppSourceGuard.slimmedText(at: url)
     }
 
     func test_isAvailable_onTheSimulator_isTrue() {

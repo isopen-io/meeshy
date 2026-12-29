@@ -14,6 +14,9 @@ import { mountAdminAt, resetAdminRouter } from '@/test-support/admin-router';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { AdminScreenFrame } from './admin-shell';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/admin/users');
 
 /**
  * **LE CADRE D'ADMINISTRATION** (#7873) — un menu à gauche, toujours là,

@@ -56,6 +56,12 @@ public struct SeenMessageAccumulator: Sendable {
         visibleSince.removeValue(forKey: messageId)
     }
 
+    /// Personne ne regarde depuis `instant` : ce qui a paru après ne compte pas, ce qui paraissait avant reste acquis.
+    public mutating func covered(_ messageId: String, ifAppearedAfter instant: Int) {
+        guard let since = visibleSince[messageId], since > instant else { return }
+        visibleSince.removeValue(forKey: messageId)
+    }
+
     /// La bulle est à découvert ; déjà suivie ou acquise, rien ne repart de zéro.
     public mutating func uncovered(_ messageId: String, at now: Int) {
         guard visibleSince[messageId] == nil, !acquired.contains(messageId) else { return }

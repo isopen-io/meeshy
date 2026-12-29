@@ -7,8 +7,11 @@ import android.os.Build
 import android.os.Environment
 import android.net.Uri
 import android.provider.MediaStore
+import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -100,7 +103,44 @@ class FileAttachmentDownloader @Inject constructor(
             connectTimeout = IO_TIMEOUT_MS
             readTimeout = IO_TIMEOUT_MS
             instanceFollowRedirects = true
-        }.inputStream
+        }.run {
+            if (responseCode == HttpURLConnection.HTTP_NOT_FOUND || responseCode == HttpURLConnection.HTTP_GONE) throw PieceGoneException()
+            inputStream
+        }
+    }
+
+    /** Prête un fichier du cache à une autre app (remplacé par les témoins). */
+    internal var lend: (File) -> Uri = { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }
+
+    /**
+     * **« Partager » une photo ou une vidéo** (#25206) : une copie temporaire, prêtée par le `FileProvider` de l'application
+     * comme le fait le plein écran — ni fichier laissé dans les téléchargements du système, ni notification de fin. Une
+     * seule copie à la fois ; un échec n'en laisse aucune.
+     */
+    fun copyForShare(url: String, fileName: String, mimeType: String): Flow<FileAttachmentDownloadState> = flow {
+        emit(FileAttachmentDownloadState.InProgress(progressPercent = null))
+        val folder = File(context.cacheDir, SHARED_MEDIA_DIR).apply { mkdirs() }
+        folder.listFiles()?.forEach { it.delete() }
+        val copy = File(folder, PublicDownloadName.safe(fileName, mimeType))
+        val terminal = try {
+            stage(url, copy)
+            FileAttachmentDownloadState.Completed(localUri = lend(copy).toString(), mimeType = mimeType)
+        } catch (t: kotlinx.coroutines.CancellationException) {
+            copy.delete()
+            throw t
+        } catch (t: Throwable) {
+            copy.delete()
+            FileAttachmentDownloadState.Failed(shareFailureOf(t))
+        }
+        emit(terminal)
+    }.flowOn(Dispatchers.IO)
+
+    /** `HttpURLConnection` dit une réponse d'erreur par un `FileNotFoundException`, une panne de réseau par toute autre `IOException`. */
+    private fun shareFailureOf(cause: Throwable): FileAttachmentDownloadFailure = when (cause) {
+        is PieceGoneException -> FileAttachmentDownloadFailure.Expired
+        is FileNotFoundException -> FileAttachmentDownloadFailure.ServerError
+        is IOException -> FileAttachmentDownloadFailure.NetworkError
+        else -> FileAttachmentDownloadFailure.ServerError
     }
 
     /**
@@ -270,5 +310,11 @@ class FileAttachmentDownloader @Inject constructor(
         const val IO_TIMEOUT_MS = 15_000
         const val COPY_BUFFER_BYTES = 16 * 1024
         const val SAVE_STAGING_DIR = "file-save"
+
+        /** Le dossier que `res/xml/file_paths.xml` prête, partagé avec le plein écran. */
+        const val SHARED_MEDIA_DIR = "shared-media"
     }
 }
+
+/** La passerelle ne sert plus la pièce (404, 410) : réessayer n'y changerait rien. */
+internal class PieceGoneException : IOException()

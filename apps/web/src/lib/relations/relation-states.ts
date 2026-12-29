@@ -3,9 +3,10 @@ import type { QueryClient } from '@tanstack/react-query';
 import * as relationsEndpoints from '@meeshy/shared/api/endpoints/relations';
 import { compareRelationLevel, parseRelationLevel, type RelationLevel } from '@meeshy/shared/types/relation';
 import { isPlatformTeam } from '@meeshy/shared/types/role-types';
+import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 import { RELATION_SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/relation-event-names';
 
-import { adminIdentityQueryOptions } from '@/lib/api/admin';
+import { adminIdentityQueryOptions, type AdminIdentity } from '@/lib/api/admin';
 import { createAggregateServer, recordOf, rerouted, type Block } from '@/lib/api/aggregated-reads';
 import { apiDeps } from '@/lib/api/deps';
 import type { HttpTransport } from '@/lib/api/http';
@@ -28,6 +29,8 @@ import { opensOutgoing, opensState, reachOf, stateKindOf, statePath, TOP_RELATIO
  *    reçoit son bloc par le décodeur qu'il avait déjà : la porte est un TRANSPORT ({@link RelationStates.deps}). Le
  *    repli d'une passerelle plus ancienne vit dans `aggregated-reads.ts`.
  * 3. **Le lien qui monte.** `relation:level-raised` relit mes liens et raccroche les hôtes que ce niveau ouvre.
+ * 4. **La coupure.** Une socket qui se réauthentifie n'a rien vu de l'intervalle : tous les hôtes rattrapent, par la
+ *    même porte et le même agrégat (#26683).
  *
  * **LE DOUTE OUVRE, il ne ferme pas** : un SOS reçu ne se manque pas. Liens illisibles ou trop lents, rôle inconnu,
  * liste proche du plafond du serveur ⇒ tout est demandé. Un compte de l'équipe est servi sans lien (#16623) : c'est son
@@ -46,6 +49,8 @@ const EVERYTHING: Reach = { level: TOP_RELATION_LEVEL, floors: {} };
 const GATHER_MS = 200;
 /** Des liens plus lents que cela ne retiennent plus un SOS : tout est demandé. */
 const REACH_DEADLINE_MS = 5_000;
+/** Une première authentification plus lente que cela vaut une coupure : la lecture faite à l'accroche a vieilli, ou échoué. */
+const FIRST_AUTHENTICATION_MS = 5_000;
 
 const waitFor = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -113,23 +118,43 @@ function createStateReader({ gate, transport, wait }: { readonly gate: ReachGate
     });
 }
 
-/** Une écoute par socket : les hôtes accrochés s'y inscrivent, un lien qui monte raccroche ceux qu'il ouvre. */
-function createRaiseBoard(onRaised: () => void) {
-  type Host = (level: RelationLevel) => void;
+/**
+ * Une écoute par socket : les hôtes accrochés s'y inscrivent, un lien qui monte raccroche ceux qu'il ouvre, et une
+ * socket qui se RÉAUTHENTIFIE après une coupure les raccroche tous (#26683) — le même objet socket reprend, donc rien
+ * d'autre ne leur dit de rattraper. La porte et l'agrégat font du tout UNE lecture, ou aucune sans lien.
+ */
+function createHostBoard(onLinksMayHaveChanged: () => void, now: () => number) {
+  type Host = (level: RelationLevel | null) => void;
   const boards = new Map<SocketClient, { readonly hosts: Set<Host>; readonly close: () => void }>();
 
   const open = (socket: SocketClient) => {
     const hosts = new Set<Host>();
-    const listener = (payload: unknown): void => {
-      onRaised();
-      const level = parseRelationLevel(recordOf(payload)?.level);
+    const openedAt = now();
+    let missed = !socket.connected;
+    let everCut = false;
+    const rattach = (level: RelationLevel | null): void => {
+      onLinksMayHaveChanged();
       [...hosts].forEach((host) => host(level));
     };
+    const listener = (payload: unknown): void => rattach(parseRelationLevel(recordOf(payload)?.level));
+    const onCut = (): void => {
+      missed = true;
+      everCut = true;
+    };
+    const onAuthenticated = (): void => {
+      const catchUp = missed && (everCut || now() - openedAt > FIRST_AUTHENTICATION_MS);
+      missed = false;
+      if (catchUp) rattach(null);
+    };
     socket.on<unknown>(RELATION_SERVER_EVENTS.RELATION_LEVEL_RAISED, listener);
+    socket.on<unknown>('disconnect', onCut);
+    socket.on<unknown>(SERVER_EVENTS.AUTHENTICATED, onAuthenticated);
     const board = {
       hosts,
       close: () => {
         socket.off<unknown>(RELATION_SERVER_EVENTS.RELATION_LEVEL_RAISED, listener);
+        socket.off<unknown>('disconnect', onCut);
+        socket.off<unknown>(SERVER_EVENTS.AUTHENTICATED, onAuthenticated);
         boards.delete(socket);
       },
     };
@@ -151,7 +176,7 @@ export type RelationStates = {
   /** Les dépendances à remettre à `load…Snapshot` : chaque lecture d'état passe par la porte, tout le reste traverse. */
   readonly deps: RelationDeps;
   readonly read: (kind: RelationStateKind) => Promise<Block>;
-  /** La socket vivante, raccrochée quand un lien monte au niveau que `kind` exige. */
+  /** La socket vivante, raccrochée quand un lien monte au niveau que `kind` exige et après chaque coupure. */
   readonly watch: (kind: RelationStateKind) => WatchRealtime;
   /** Quelqu'un peut-il recevoir ceci de moi ? Le doute répond oui. */
   readonly reaches: (outgoing: RelationOutgoing) => Promise<boolean>;
@@ -164,6 +189,7 @@ export function createRelationStates({
   watch,
   openedAt,
   wait = waitFor,
+  now = Date.now,
 }: {
   readonly client: QueryClient;
   readonly deps: RelationDeps;
@@ -171,10 +197,11 @@ export function createRelationStates({
   readonly watch: WatchRealtime;
   readonly openedAt?: number;
   readonly wait?: (ms: number) => Promise<void>;
+  readonly now?: () => number;
 }): RelationStates {
   const gate = createReachGate({ client, deps, role, openedAt });
   const read = createStateReader({ gate, transport: deps.transport, wait });
-  const onRaise = createRaiseBoard(() => void client.invalidateQueries({ queryKey: RELATION_LINKS_QUERY_KEY, exact: true }, { cancelRefetch: false }));
+  const enlist = createHostBoard(() => void client.invalidateQueries({ queryKey: RELATION_LINKS_QUERY_KEY, exact: true }, { cancelRefetch: false }), now);
 
   const readPath = (path: string): Promise<Block> | null => {
     const kind = stateKindOf(path);
@@ -187,8 +214,8 @@ export function createRelationStates({
     watch: (kind) => (watcher) =>
       watch((socket) => {
         let detach = watcher(socket);
-        const leave = onRaise(socket, (level) => {
-          if (!opensState(kind, level, gate.heldFloors())) return;
+        const leave = enlist(socket, (level) => {
+          if (level !== null && !opensState(kind, level, gate.heldFloors())) return;
           detach();
           detach = watcher(socket);
         });
@@ -205,13 +232,24 @@ export function createRelationStates({
 }
 
 /**
- * La porte de l'onglet. Le rôle est celui que le menu lit déjà (`GET /me/permissions`, même clé) : aucune lecture de
- * plus. La source de démonstration n'a pas de compte : son rôle est inconnu, rien ne part vers la passerelle.
+ * Le rôle est celui que le menu lit déjà (`GET /me/permissions`, même clé) : aucune lecture de plus. Un refus déjà reçu
+ * ne se redemande pas non plus : le rôle reste inconnu, donc ouvert, et c'est le menu qui le relira.
  */
+export function roleServedTo(client: QueryClient, deps: RelationDeps): GateDeps['role'] {
+  const options = adminIdentityQueryOptions(deps);
+  return async () => {
+    const known = client.getQueryState<AdminIdentity>(options.queryKey);
+    if (known?.status === 'error' && known.fetchStatus === 'idle') return known.data?.role ?? null;
+    return (await client.fetchQuery(options)).role;
+  };
+}
+
+const roleOfThisAccount = roleServedTo(appQueryClient, apiDeps);
+
+/** La porte de l'onglet. La source de démonstration n'a pas de compte : son rôle est inconnu, rien ne part vers la passerelle. */
 export const relationStates = createRelationStates({
   client: appQueryClient,
   deps: apiDeps,
-  role: async () =>
-    __FIXTURES__ && apiDeps.source === 'fixtures' ? null : (await appQueryClient.fetchQuery(adminIdentityQueryOptions(apiDeps))).role,
+  role: async () => (__FIXTURES__ && apiDeps.source === 'fixtures' ? null : roleOfThisAccount()),
   watch: watchRealtime,
 });

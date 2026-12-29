@@ -30,6 +30,7 @@ import me.meeshy.sdk.model.PublicationViewersAccess
 import me.meeshy.sdk.model.QualifiedView
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.net.catchingUp
 import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.report.ReportRepository
 import me.meeshy.sdk.net.toContentFetchFailure
@@ -320,7 +321,7 @@ class PostDetailViewModel @Inject constructor(
         }
         listen(socialSocket.reconnected) {
             socialSocket.joinPostRoom(postId)
-            load(silentWhenShown = true)
+            catchingUp(isShown = rawPost.value != null) { load(silentWhenShown = true) }
         }
     }
 
@@ -359,6 +360,9 @@ class PostDetailViewModel @Inject constructor(
      *
      * The post the device already knows is shown before the network answers, and that
      * revalidation stays silent: offline, the reader keeps the known post with no error.
+     *
+     * Reopened less than five minutes after its own read, with the realtime link held without a cut since and no change
+     * received, the post is not read again ([PostRepository.isFreshlyRead], #26655) — the rule iOS and the web share.
      */
     fun loadInitial() {
         if (postId.isBlank()) {
@@ -366,6 +370,12 @@ class PostDetailViewModel @Inject constructor(
             return
         }
         if (status.value.isLoading || status.value.hasLoaded) return
+        val reopened = if (postRepository.isFreshlyRead(postId)) postRepository.lastRead(postId) else null
+        if (reopened != null) {
+            rawPost.value = reopened
+            status.update { it.copy(hasLoaded = true, error = null, failure = null) }
+            return
+        }
         status.update { it.copy(isLoading = true, error = null, failure = null) }
         viewModelScope.launch {
             val known = try {

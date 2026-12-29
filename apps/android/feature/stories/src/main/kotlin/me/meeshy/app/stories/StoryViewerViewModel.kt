@@ -41,6 +41,7 @@ import me.meeshy.sdk.model.story.StoryReaderPause
 import me.meeshy.sdk.model.story.StoryRepostDestination
 import me.meeshy.sdk.model.story.StoryRepostFailure
 import me.meeshy.sdk.model.story.StoryViewerContentRules
+import me.meeshy.sdk.model.story.sizedForScreen
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.PostCommentSettingsRepository
@@ -84,6 +85,7 @@ class StoryViewerViewModel @Inject constructor(
     private val viewedLedger: StoryViewedLedger = InMemoryStoryViewedLedger(),
     private val commentSettings: PostCommentSettingsRepository? = null,
     translations: SocialTranslations? = null,
+    private val screenWidth: StoryScreenWidth = StoryScreenWidth.Unknown,
 ) : ViewModel() {
 
     private val userId: String = savedStateHandle.get<String>(USER_ID_ARG).orEmpty()
@@ -224,7 +226,7 @@ class StoryViewerViewModel @Inject constructor(
                 val storyId = event.story.id
                 val existingSlide = slideNamed(storyId) ?: return@collectEachSafely
                 val prefs = sessionRepository.currentUser.value ?: EmptyContentPreferences
-                val newSlide = event.story.toStoryItem().let { item -> rawItems[item.id] = item; projector.project(item, existingSlide.accentHex, prefs) }
+                val newSlide = event.story.toStoryItem().let { item -> rawItems[item.id] = item; projector.project(item.sizedForScreen(screenWidth.px()), existingSlide.accentHex, prefs) }
                 playback = playback.replacingSlide(newSlide)
                 if (event.engagementReset == true) reactionStates.forget(storyId)
                 emit()
@@ -516,10 +518,21 @@ class StoryViewerViewModel @Inject constructor(
 
     fun markCurrentViewed() {
         val slideId = playback.currentSlide?.id ?: return
-        slideImpressions.record(slideId)
+        val uncounted = isUncountedView(slideId)
+        if (!uncounted) slideImpressions.record(slideId)
         viewModelScope.launch {
-            runCatching { viewReporter.report(slideId) }
+            runCatching { if (uncounted) viewReporter.seenHereOnly(slideId) else viewReporter.report(slideId) }
         }
+    }
+
+    /**
+     * Ma propre story : la passerelle n'en compte ni la vue, ni l'impression, ni la durée (#26654). Une REPUBLICATION à moi
+     * reste comptée : la regarder crédite l'original.
+     */
+    private fun isUncountedView(storyId: String): Boolean {
+        val me = sessionRepository.currentUserId ?: return false
+        val isMine = playback.groups.any { group -> group.userId == me && group.slides.any { it.id == storyId } }
+        return isMine && rawItems[storyId]?.let { it.repostOfId == null && it.originalRepostOfId == null } == true
     }
 
     /**
@@ -565,6 +578,7 @@ class StoryViewerViewModel @Inject constructor(
      * Fire-and-forget, matching the impression: a failure is analytics the viewer should never see fail.
      */
     private fun recordDwellView(view: QualifiedView) {
+        if (isUncountedView(view.postId)) return
         viewModelScope.launch {
             try {
                 postRepository.viewPost(view.postId, view.dwellMs.toInt())
@@ -726,7 +740,7 @@ class StoryViewerViewModel @Inject constructor(
         return StoryGroupSlides(
             userId = id,
             authorName = username,
-            slides = stories.map { projector.project(it.also { item -> rawItems[item.id] = item }, avatarColor, prefs) },
+            slides = stories.map { projector.project(it.also { item -> rawItems[item.id] = item }.sizedForScreen(screenWidth.px()), avatarColor, prefs) },
             avatarUrl = resolveServedImageUrl(avatarURL, config.apiBaseUrl),
             authorPresence = authorPresence,
         )

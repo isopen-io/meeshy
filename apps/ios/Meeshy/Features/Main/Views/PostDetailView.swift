@@ -21,7 +21,7 @@ struct PostDetailView: View {
     @Environment(\.accessibilityReduceMotion) var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) var forcedReduceMotion
     var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
-    @StateObject var viewModel = PostDetailViewModel()
+    @StateObject var viewModel: PostDetailViewModel
     /// Autocomplétion @mention pour le composer de commentaire — contexte `.post`,
     /// donc le backend suggère l'auteur du post, les personnes ayant commenté, puis
     /// les contacts (parité avec `FeedCommentsSheet`).
@@ -35,7 +35,8 @@ struct PostDetailView: View {
         initialPost: FeedPost? = nil,
         showComments: Bool = false,
         targetCommentId: String? = nil,
-        targetParentCommentId: String? = nil
+        targetParentCommentId: String? = nil, pendingPieces: [ComposerAttachment] = [],
+        viewModel: @autoclosure @escaping () -> PostDetailViewModel = PostDetailViewModel()
     ) {
         self.postId = postId
         self.initialPost = initialPost
@@ -44,6 +45,8 @@ struct PostDetailView: View {
         self.targetCommentId = targetCommentId
         self.targetParentCommentId = targetParentCommentId
         _mentionController = StateObject(wrappedValue: MentionComposerController(context: .post(id: postId)))
+        _commentAttachments = State(initialValue: pendingPieces)
+        _viewModel = StateObject(wrappedValue: viewModel())
     }
     @EnvironmentObject var statusViewModel: StatusViewModel
     @Environment(\.routerCommands) var router
@@ -55,8 +58,7 @@ struct PostDetailView: View {
     @State var likeScale: CGFloat = 1.0
     @State var fullscreenMediaId: String? = nil
     @State var showFullscreenGallery = false
-    /// La scène par laquelle on ENTRE en plein écran depuis la mosaïque du
-    /// détail.
+    /// La scène par laquelle on ENTRE en plein écran depuis la mosaïque du détail.
     @State var detailSceneIndex: Int = 0
     @State var audioFullscreen: AudioFullscreenSource?
     @State var chosenAudioLanguages: [String: String] = [:]

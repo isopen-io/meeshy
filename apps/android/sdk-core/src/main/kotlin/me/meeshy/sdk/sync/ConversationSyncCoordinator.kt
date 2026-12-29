@@ -61,7 +61,7 @@ class ConversationSyncCompletions @Inject constructor() {
  * `relayCatchUp`, iOS) : retour au premier plan, reconnexion du socket (`didReconnect`), trou de
  * séquence (`gapDetected`). Il est le SEUL à relire la liste sur ces signaux (#26647) : l'écran n'écoute que
  * [ConversationSyncCompletions], et un retour que la reconnexion rattrape ne lance pas de passe à lui
- * ([ForegroundCatchUps]).
+ * ([ForegroundCatchUps]). Une exception : une liste dont le chargement a échoué, rien à l'écran, se répare elle-même.
  *
  * - Anti-rafale : deux déclenchements à moins de 3 s ne produisent qu'une synchro.
  * - Un rattrapage de reconnexion en attente n'est absorbé NI par l'anti-rafale NI par une synchro en

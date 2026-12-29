@@ -223,4 +223,28 @@ final class ConversationSyncEngineFullViaSyncTests: XCTestCase {
         XCTAssertEqual(mockSync.demandes.count, 2)
         XCTAssertEqual(mockService.listCallCount, 0)
     }
+
+    /// La passerelle garde `truncated` et rend la même ancre tant qu'une
+    /// conversation lui reste illisible (`c3` ici, qu'aucune page ne sert) :
+    /// suivre cette ancre rejouait la même page, cent fois. La liste relue sans
+    /// `c3` ne s'écrit pas, et le filigrane reste.
+    func test_fullSync_cursorThatDoesNotMove_stopsAndKeepsTheWholeList() async {
+        await semeUnCacheChaud(prefixe: "c", de: 1, a: 3)
+        let avant = engine.lastSyncTimestamp
+        defer { engine.lastSyncTimestamp = avant }
+        let premiere = pageJSON(
+            lignes: lignesJSON(prefixe: "c", de: 1, a: 2), nextCursor: "ancre-p1", truncated: true
+        )
+        let immobile = pageJSON(lignes: "", nextCursor: "ancre-p1", truncated: true)
+        mockSync.reponses = ([premiere] + Array(repeating: immobile, count: 100)).map { .delta(json: $0) }
+
+        let succes = await engine.fullSync()
+
+        XCTAssertFalse(succes)
+        XCTAssertEqual(mockSync.demandes.map(\.cursor), [nil, "ancre-p1"])
+        XCTAssertEqual(mockService.listCallCount, 0)
+        XCTAssertEqual(engine.lastSyncTimestamp, avant)
+        let liste = await CacheCoordinator.shared.conversations.load(for: "list").snapshot() ?? []
+        XCTAssertEqual(liste.map(\.id).sorted(), ["c1", "c2", "c3"])
+    }
 }

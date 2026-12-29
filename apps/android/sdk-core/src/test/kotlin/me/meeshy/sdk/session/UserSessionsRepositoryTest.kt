@@ -94,7 +94,8 @@ class UserSessionsRepositoryTest {
         backgroundScope.launch { rig.repository.stream().collect { seen += it } }
         runCurrent()
 
-        assertThat((seen.single() as CacheResult.Stale).value).isEqualTo(served)
+        assertThat((seen.first() as CacheResult.Stale).value).isEqualTo(served)
+        assertThat((seen.drop(1).single() as CacheResult.Failed).value).isEqualTo(served)
         assertThat(rig.store.observe().first()).isEqualTo(served)
         assertThat(rig.repository.syncFailure.value).isNotNull()
     }

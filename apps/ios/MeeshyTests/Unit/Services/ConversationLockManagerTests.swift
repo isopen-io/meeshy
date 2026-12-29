@@ -916,21 +916,26 @@ final class ConversationLockManagerTests: XCTestCase {
         )
 
         XCTAssertFalse(code.contains("forceRemoveMasterPin"))
-        XCTAssertTrue(code.contains("guard lockManager.removeMasterPin() else { return shakeAndReset(errMasterPinStillNeeded) }"))
+        let settings = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Settings/Views/ConversationProtectionSheet.swift")
+        )
+        XCTAssertFalse(settings.contains("forceRemoveMasterPin"))
+        XCTAssertTrue(settings.contains("guard lockManager.removeMasterPin() else { return FeedbackToastManager.shared.showError(ConversationProtectionCopy.stillNeeded) }"))
         let guardedMasterPinWrites = code.components(
             separatedBy: "guard lockManager.setMasterPin(pin) else { return shakeAndReset(errCodeNotSaved) }"
         ).count - 1
-        XCTAssertEqual(guardedMasterPinWrites, 2)
+        XCTAssertEqual(guardedMasterPinWrites, 1, "créer et changer le PIN maître passent par la même écriture")
+        XCTAssertEqual(code.components(separatedBy: "setMasterPin(").count - 1, 1)
     }
 
-    /// Un refus à la confirmation reprend au choix du code. La création du
-    /// PIN maître n'a pas d'étape 1 : elle repart de l'étape 0, sans quoi la
+    /// Un refus à la confirmation reprend au choix du code. Le PIN maître, créé
+    /// ou changé, n'a pas d'étape 1 : il repart de l'étape 0, sans quoi la
     /// saisie suivante se comparait à une confirmation vide, sans fin.
     func test_aRefusalAtConfirmation_resumesAtTheCodeChoice() {
         XCTAssertEqual(ConversationLockSheet.resumedStep(afterRefusalAt: 2, in: .setupMasterPin), 0)
-        XCTAssertEqual(ConversationLockSheet.resumedStep(afterRefusalAt: 2, in: .changeMasterPin), 1)
+        XCTAssertEqual(ConversationLockSheet.resumedStep(afterRefusalAt: 2, in: .changeMasterPin), 0)
         XCTAssertEqual(ConversationLockSheet.resumedStep(afterRefusalAt: 2, in: .lockConversation), 1)
-        XCTAssertEqual(ConversationLockSheet.resumedStep(afterRefusalAt: 0, in: .removeMasterPin), 0)
+        XCTAssertEqual(ConversationLockSheet.resumedStep(afterRefusalAt: 0, in: .openProtections), 0)
     }
 
     /// #18297 — la feuille du code porte sa sortie VISIBLE : un ✕ de verre du
@@ -947,16 +952,17 @@ final class ConversationLockManagerTests: XCTestCase {
                       "fermer la feuille de la porte abandonne l'ouverture retenue")
     }
 
-    /// Garde de SOURCE : les Réglages comptent le jeu de verrous (liste, et
-    /// codes du trousseau tant qu'elle est inconnue) et ne proposent de
+    /// Garde de SOURCE : les Réglages comptent les chats que « Déverrouiller tout »
+    /// ouvre, donc jamais ceux du Kernel (#26777), et ne proposent de
     /// supprimer le PIN maître que sur la décision du gestionnaire.
     func test_theSecuritySettings_countTheContentLockSet_andAskBeforeOfferingRemoval() throws {
         let code = AppSourceGuard.stripComments(try [
             "Meeshy/Features/Settings/Views/SecurityView.swift",
             "Meeshy/Features/Settings/Views/SecurityConversationLockSection.swift",
+            "Meeshy/Features/Settings/Views/ConversationProtectionSheet.swift",
         ].map { try AppSourceGuard.unit($0) }.joined(separator: "\n"))
 
-        XCTAssertTrue(code.contains("lockManager.contentLockedConversationIds.count"))
+        XCTAssertTrue(code.contains("lockManager.protectedConversationIds.count"))
         XCTAssertTrue(code.contains("lockManager.offersMasterPinRemoval"))
         XCTAssertFalse(code.contains("lockManager.lockedConversationIds"))
         XCTAssertFalse(code.contains("lockedCount == 0"))

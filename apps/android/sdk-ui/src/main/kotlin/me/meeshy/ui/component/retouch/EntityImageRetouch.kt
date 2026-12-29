@@ -2,12 +2,12 @@ package me.meeshy.ui.component.retouch
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -20,6 +20,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.io.ByteArrayInputStream
@@ -38,6 +40,10 @@ import me.meeshy.sdk.model.ImageUploadTarget
 import me.meeshy.sdk.model.call.montage.CallMontageCaption
 import me.meeshy.sdk.model.composer.look.ComposerLookPerson
 import me.meeshy.sdk.model.media.ImageByteBudget
+import me.meeshy.ui.R
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshyProgressRing
+import me.meeshy.ui.component.media.MediaPreparingCover
 
 /**
  * **Avatar et bannière se retouchent avec l'outil de la capture caméra** (#17257, jumelle de l'iOS `EntityImageRetouch`,
@@ -72,12 +78,43 @@ public class EntityImageRetouchFlow(
     public var compressing: Boolean by mutableStateOf(false)
         private set
 
+    /** Vrai du choix de la photo à sa copie : la fenêtre est ouverte, l'image arrive (#26812). */
+    public var opening: Boolean by mutableStateOf(false)
+        private set
+
+    private var choice = 0
+
     public fun offer(target: ImageUploadTarget, item: MediaUploadItem) {
         pending = PendingEntityImage(target, item)
     }
 
+    /**
+     * Une photo vient d'être choisie pour [target] : la fenêtre s'ouvre aussitôt, [read] en fait la copie. Rend `false` si
+     * elle ne se lit pas. Abandonnée ou remplacée entre-temps, sa copie s'efface.
+     */
+    public suspend fun open(target: ImageUploadTarget, read: suspend () -> MediaUploadItem?): Boolean {
+        val current = ++choice
+        opening = true
+        var item: MediaUploadItem? = null
+        try {
+            item = read()
+        } finally {
+            if (current == choice) opening = false
+        }
+        val image = item
+        if (current != choice) {
+            image?.let(MediaIntake::release)
+            return true
+        }
+        if (image == null) return false
+        offer(target, image)
+        return true
+    }
+
     /** La croix, le retour, « Abandonner » : la copie est libérée, rien ne part. */
     public fun cancel() {
+        choice++
+        opening = false
         pending?.let { MediaIntake.release(it.item) }
         pending = null
     }
@@ -124,13 +161,18 @@ public fun rememberEntityImageRetouch(onReady: (ImageUploadTarget, MediaUploadIt
 /** La retouche plein écran, ouverte tant qu'une photo attend ; une photo illisible repart telle quelle. */
 @Composable
 public fun EntityImageRetouchHost(flow: EntityImageRetouchFlow, person: ComposerLookPerson? = null) {
-    val pending = flow.pending ?: return
+    val pending = flow.pending
     var image by remember(pending) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(pending) {
-        val decoded = withContext(Dispatchers.IO) { runCatching { RetouchSourceDecoder.decode(pending.item.bytes, ENTITY_IMAGE_LONG_SIDE) }.getOrNull() }
+        val source = pending?.item?.source ?: return@LaunchedEffect
+        val decoded = withContext(Dispatchers.IO) { RetouchSourceDecoder.decode(ENTITY_IMAGE_LONG_SIDE) { source.open() } }
         if (decoded == null) flow.passthrough() else image = decoded
     }
-    val bitmap = image ?: return
+    val bitmap = image
+    if (pending == null || bitmap == null) {
+        if (pending != null || flow.opening) MediaPreparingCover(onCancel = flow::cancel)
+        return
+    }
     val author = remember(person) { (person ?: ComposerLookPerson.author(null, null, null)).lookAuthor(Date()) }
     Dialog(
         onDismissRequest = flow::cancel,
@@ -150,7 +192,16 @@ public fun EntityImageRetouchHost(flow: EntityImageRetouchFlow, person: Composer
                 },
                 onCancel = flow::cancel,
             )
-            if (flow.compressing) CircularProgressIndicator(Modifier.align(Alignment.Center))
+            if (flow.compressing) {
+                MeeshyProgressRing(
+                    progress = null,
+                    label = stringResource(R.string.media_preparing),
+                    modifier = Modifier.align(Alignment.Center),
+                    diameter = 64.dp,
+                    scrim = true,
+                    tone = MeeshyGlassTone.Plain,
+                )
+            }
         }
     }
 }
@@ -162,15 +213,21 @@ private fun ComposerLookPerson.lookAuthor(now: Date): ComposerLookAuthor {
     return ComposerLookAuthor(id, name, handle, CallMontageCaption(CallMontageCaption.BRAND_TITLE, date, clock), date)
 }
 
-/** Le sélecteur de photo système (Photo Picker), branché sur l'avatar ou la bannière : rend « ouvrir pour [ImageUploadTarget] ». */
+/**
+ * Le sélecteur de photo système (Photo Picker), branché sur l'avatar ou la bannière : rend « ouvrir pour [ImageUploadTarget] ».
+ * La photo choisie ouvre la retouche de [flow] aussitôt ; une photo illisible se dit.
+ */
 @Composable
-public fun rememberEntityImagePicker(onPicked: (ImageUploadTarget, MediaUploadItem) -> Unit): (ImageUploadTarget) -> Unit {
+public fun rememberEntityImagePicker(flow: EntityImageRetouchFlow): (ImageUploadTarget) -> Unit {
     val context = LocalContext.current
     var target by rememberSaveable { mutableStateOf(ImageUploadTarget.AVATAR) }
     val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        scope.launch { withContext(Dispatchers.IO) { context.readMediaUploadItem(uri) }?.let { onPicked(target, it) } }
+        scope.launch {
+            val opened = flow.open(target) { withContext(Dispatchers.IO) { context.readMediaUploadItem(uri) } }
+            if (!opened) Toast.makeText(context, R.string.media_unreadable, Toast.LENGTH_LONG).show()
+        }
     }
     return { picked ->
         target = picked

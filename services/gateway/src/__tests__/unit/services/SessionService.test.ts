@@ -23,6 +23,7 @@ import { createHash, randomBytes } from 'crypto';
 // Mock crypto module
 const mockRandomBytes = jest.fn() as jest.Mock<any>;
 jest.mock('crypto', () => ({
+  ...jest.requireActual<typeof import('crypto')>('crypto'),
   createHash: jest.fn((algorithm: string) => ({
     update: jest.fn().mockReturnThis(),
     digest: jest.fn().mockReturnValue('mocked-hash-value')

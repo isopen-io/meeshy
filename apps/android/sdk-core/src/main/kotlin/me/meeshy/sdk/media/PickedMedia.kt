@@ -37,7 +37,7 @@ public object PickedMedia {
         fallbackExtension: String = FALLBACK_EXTENSION,
     ): File {
         val directory = directory(cacheDir)
-        if (!directory.isDirectory && !directory.mkdirs()) throw IOException("dossier de copie indisponible")
+        if (!directory.mkdirs() && !directory.isDirectory) throw IOException("dossier de copie indisponible")
         val destination = File(directory, "$FILE_PREFIX${UUID.randomUUID()}.${extensionOf(sourceName, fallbackExtension)}")
         try {
             destination.outputStream().use { out ->

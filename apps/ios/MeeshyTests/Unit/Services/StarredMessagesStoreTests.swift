@@ -33,6 +33,42 @@ final class StarredMessagesStoreTests: XCTestCase {
         )
     }
 
+    // MARK: - Un chat à code ne se lit pas par ses favoris (#26776, #26777)
+
+    func test_shown_leavesOutTheChatsUnderACode_andKeepsThem() {
+        let sut = makeSUT()
+        sut.toggle(makeSnapshot(id: "msg1", conversationId: "libre"))
+        sut.toggle(makeSnapshot(id: "msg2", conversationId: "coffre"))
+
+        XCTAssertEqual(sut.shown(hiding: ["coffre"]).map(\.id), ["msg1"])
+        XCTAssertEqual(Set(sut.shown(hiding: []).map(\.id)), ["msg1", "msg2"], "la protection retirée, ils reparaissent")
+    }
+
+    func test_clearAll_neverRemovesWhatItDoesNotShow() {
+        let suite = "StarredMessagesStoreTests"
+        let sut = makeSUT()
+        sut.toggle(makeSnapshot(id: "msg1", conversationId: "libre"))
+        sut.toggle(makeSnapshot(id: "msg2", conversationId: "coffre"))
+
+        sut.clearAll(keeping: ["coffre"])
+
+        XCTAssertEqual(sut.snapshots.map(\.id), ["msg2"])
+        XCTAssertEqual(StarredMessagesStore(userDefaults: UserDefaults(suiteName: suite)!).snapshots.map(\.id), ["msg2"])
+        sut.clearAll()
+        XCTAssertTrue(StarredMessagesStore(userDefaults: UserDefaults(suiteName: suite)!).snapshots.isEmpty)
+    }
+
+    func test_theScreen_showsNoTextOfAChatUnderACode() {
+        let sut = makeSUT()
+        sut.toggle(makeSnapshot(id: "msg1", conversationId: "libre", content: "Rendez-vous au marché"))
+        sut.toggle(makeSnapshot(id: "msg2", conversationId: "coffre", content: "Le code du portail"))
+        let screen = RenderedScreen(StarredMessagesView(store: sut, contentLocks: { ["coffre"] }))
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.says("Rendez-vous au marché"))
+        XCTAssertFalse(screen.says("Le code du portail"))
+    }
+
     // MARK: - isStarred
 
     @MainActor

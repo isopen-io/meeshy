@@ -5,16 +5,19 @@ import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import { kernelLink, type KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import { KernelRefused } from '@/lib/kernel/kernel-refusal';
-import type { KernelResponse } from '@/lib/kernel/kernel-transport';
+import { createKernelTransport, type KernelResponse, type KernelTransport } from '@/lib/kernel/kernel-transport';
 import { createKernelLeftover } from '@/lib/kernel/kernel-leftover';
 import { createKernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import type { KernelFolder, KernelItemRow } from '@/lib/kernel/kernel-wire';
 import { idleFetch } from '@/lib/media/idle-fetch';
+import { idleUpload } from '@/lib/media/idle-upload';
 import { createActMounter } from '@/test-support/act-mount';
+import { FakeXhr } from '@/test-support/fake-xhr';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { CODE, secretFile, settle, until } from '@/test-support/kernel-bench';
 import { kernelDepositBench, LEA, settled } from '@/test-support/kernel-deposit-bench';
+import { frozenMessage } from '@/test-support/kernel-kept-parcel';
 
 import { keepWithoutCode } from './kernel-deposit-door';
 import { KernelAddedWithoutCode, KernelCodeOnAdd, KernelUnreadableDeposits } from './kernel-deposit-parts';
@@ -34,10 +37,13 @@ afterAll(() => releaseHappyDomIfRegistered());
 const photo = (name = 'plage.jpg', text = name): KernelIncoming => secretFile({ name, mimeType: 'image/jpeg', text });
 const itemOf = (read: KernelKeepItem['read'], id = 'm1'): KernelKeepItem => ({ id, name: 'plage.jpg', category: 'IMAGE', read });
 
+/** Le vrai transport, devant un réseau qui ne prend plus un octet. */
+const stuck: KernelTransport = createKernelTransport({ base: '', credential: () => null, identity: () => LEA, upload: (url, init) => idleUpload(20, url, init, () => new FakeXhr()) });
+
 /** Un navigateur qui a déjà ouvert son coffre une fois, refermé ; et ce que la porte répond. */
-async function door({ deposits = true, opened = true }: { readonly deposits?: boolean; readonly opened?: boolean } = {}) {
+async function door({ deposits = true, opened = true, through }: { readonly deposits?: boolean; readonly opened?: boolean; readonly through?: (gateway: KernelTransport) => KernelTransport } = {}) {
   const bench = await kernelDepositBench({ deposits });
-  const browser = bench.browser();
+  const browser = bench.browser(undefined, through);
   const vault = browser.open();
   if (opened) {
     await vault.create(CODE, 'alphanumeric');
@@ -47,7 +53,7 @@ async function door({ deposits = true, opened = true }: { readonly deposits?: bo
   let who: string | null = LEA;
   const watchers = new Set<(account: string | null) => void>();
   const leftover = createKernelLeftover();
-  const seen = { ends: [] as KernelKeepEnd[], code: [] as (readonly KernelKeepItem[])[], keptBefore: [] as (readonly KernelFolder[])[], busy: 0, refreshed: 0 };
+  const seen = { ends: [] as KernelKeepEnd[], code: [] as (readonly KernelKeepItem[])[], keptBefore: [] as (readonly KernelFolder[])[], isMessage: [] as boolean[], busy: 0, refreshed: 0 };
   const keep = (items: readonly KernelKeepItem[]): Promise<boolean> =>
     keepWithoutCode({
       session: { leftover, refreshOpen: async () => void (seen.refreshed += 1), account: () => who, watchAccount: (listener) => (watchers.add(listener), () => void watchers.delete(listener)) },
@@ -56,7 +62,7 @@ async function door({ deposits = true, opened = true }: { readonly deposits?: bo
       items,
       onBusy: () => void (seen.busy += 1),
       onEnd: (end) => void seen.ends.push(end),
-      onCode: (rest, kept) => void (seen.code.push(rest), seen.keptBefore.push(kept)),
+      onCode: (rest, kept, isMessage) => void (seen.code.push(rest), seen.keptBefore.push(kept), seen.isMessage.push(isMessage)),
     });
   const become = (next: string | null): void => {
     who = next;
@@ -86,6 +92,21 @@ describe('garder sans code (#25160)', () => {
     expect(d.seen.ends[0]).toEqual({ reason: 'kept', kept: ['IMAGE', 'IMAGE'], rest: [] });
     expect([...d.bench.gateway.items.values()].map(({ state }) => state)).toEqual(['DEPOSITED', 'DEPOSITED']);
     expect(d.watchers.size).toBe(0);
+  });
+
+  test('une pièce gardée sans son message le dit à la fin, comme sur iPhone (#26551)', async () => {
+    const d = await door();
+    const piece: KernelKeepItem = { ...itemOf(async () => photo()), pieceOnly: true };
+    const saying = () => keepEndPill(d.seen.ends.at(-1)!, kernelTextOf('fr'), () => undefined).message;
+    await d.keep([piece]);
+    await until('fini', () => d.seen.ends.length === 1);
+    expect(saying()).toBe('Gardé dans Images. Seulement la pièce, pas le message.');
+    await d.keep([{ ...piece, id: 'm2' }, itemOf(async () => photo('soir.jpg'), 'm3')]);
+    await until('le lot est fini', () => d.seen.ends.length === 2);
+    expect(saying()).toBe('2 médias gardés dans le Kernel. Seulement la pièce, pas le message.');
+    await d.keep([itemOf(async () => photo('soir.jpg'), 'm4')]);
+    await until('un média sans message', () => d.seen.ends.length === 3);
+    expect(saying()).toBe('Gardé dans Images');
   });
 
   test('un jumeau dans le même lot ne part qu’une fois, et la fin dit « Gardé » sans compter (#26489)', async () => {
@@ -147,6 +168,172 @@ describe('garder sans code (#25160)', () => {
     let reads = 0;
     expect(await d.keep([itemOf(async () => ((reads += 1), photo()))])).toBe(false);
     expect([reads, d.bench.gateway.seen.length - from]).toEqual([0, 0]);
+  });
+
+  const messageItem = (incoming: KernelIncoming): KernelKeepItem => ({ id: 'message:m-1', name: 'Awa', category: 'KEPT', message: { author: 'Awa', sentAt: '2026-12-20T08:30:00.000Z', messageType: 'text', excerpt: 'Bonjour', shape: 'text', pieces: 0, categories: [] }, read: async () => incoming });
+  const said = (end: KernelKeepEnd | undefined) => (end === undefined ? undefined : keepEndPill(end, kernelTextOf('fr'), () => undefined));
+
+  /** Le dossier des éléments gardés existe déjà, et sa clé d'ajout est connue de ce navigateur. */
+  const doorWithFolder = async () => {
+    const d = await door();
+    await d.vault.unlock(CODE);
+    await d.vault.library.add(kernelLink({ kind: 'community', id: 'c-1' }, 'Photographes'));
+    await d.vault.leave();
+    await d.vault.unlock(CODE);
+    await settled(d.vault);
+    await d.vault.leave();
+    return d;
+  };
+
+  test('un message entier part sans code, et se dit message (#26055)', async () => {
+    const d = await doorWithFolder();
+    expect(await d.keep([messageItem(frozenMessage().incoming)])).toBe(true);
+    await until('fini', () => d.seen.ends.length === 1);
+    expect(said(d.seen.ends[0])).toMatchObject({ kind: 'success', message: 'Message gardé dans le Kernel' });
+    expect([...d.bench.gateway.items.values()].map(({ json, state }) => [json.category ?? json.folder, state])).toEqual([['KEPT', 'COMMITTED'], ['KEPT', 'DEPOSITED']]);
+  });
+
+  test('deux messages d’un même lot aux contenus pareils ne sont pas des jumeaux : chacun part (#26055, #26489)', async () => {
+    const d = await doorWithFolder();
+    const other = frozenMessage({ ref: { conversationId: 'c-awa', messageId: 'm-2', wasE2EE: false } }).incoming;
+    await d.keep([messageItem(frozenMessage().incoming), { ...messageItem(other), id: 'message:m-2' }]);
+    await until('fini', () => d.seen.ends.length === 1);
+    expect(d.seen.ends[0]).toEqual({ reason: 'kept', kept: ['KEPT', 'KEPT'], isMessage: true, rest: [] });
+    expect(d.bench.gateway.items.size).toBe(3);
+  });
+
+  test('un message parti sans code, puis le code pour le reste : la suite sait que c’était un message (#26055, #26489)', async () => {
+    const d = await doorWithFolder();
+    const refused = async (): Promise<KernelIncoming> => {
+      d.bench.gateway.answer('/api/v1/me/kernel/deposits', () => d.bench.gateway.refuse(409, 'KERNEL_DEPOSIT_INBOX_FULL'));
+      return photo('soir.jpg');
+    };
+    await d.keep([messageItem(frozenMessage().incoming), itemOf(refused, 'm2')]);
+    await until('le code', () => d.seen.code.length === 1);
+    expect([d.seen.keptBefore, d.seen.isMessage]).toEqual([[['KEPT']], [true]]);
+    expect(said({ reason: 'kept', kept: ['KEPT'], already: 1, isMessage: true, rest: [] })?.message).toBe('Message gardé dans le Kernel · Déjà dans ton Kernel : 1');
+  });
+
+  test('supprimé pendant l’envoi, un message ne se garde pas ; on le dit, et ni le code ni « Réessayer » ne se proposent (#26055)', async () => {
+    const d = await doorWithFolder();
+    const { incoming, refuse } = frozenMessage();
+    const reading: KernelKeepItem = { ...messageItem(incoming), read: async () => (refuse('gone'), incoming) };
+    await d.keep([reading]);
+    await until('fini', () => d.seen.ends.length === 1);
+    expect([d.seen.code.length, d.bench.gateway.items.size, incoming.itemKey(), d.leftover.store.getState()]).toEqual([0, 1, null, []]);
+    const pill = said(d.seen.ends[0]);
+    expect([pill?.message, pill?.action]).toEqual(['Ce message n’est plus disponible.', undefined]);
+  });
+
+  /** La copie d'un message refusé après coup attend la prochaine ouverture du Kernel (#26565). */
+  const refusedAfterwards = async (d: Awaited<ReturnType<typeof doorWithFolder>>) => {
+    const pill = said(d.seen.ends.at(-1));
+    expect([pill?.message, pill?.action, d.leftover.store.getState(), d.seen.code.length]).toEqual(['Ce message n’est plus disponible.', undefined, [], 0]);
+    const due = d.browser.pins.pin(LEA)?.withdrawals ?? [];
+    expect(due).toEqual([[...d.bench.gateway.items.keys()].at(-1)!]);
+    return due[0]!;
+  };
+  const openShelf = async (d: Awaited<ReturnType<typeof doorWithFolder>>) => {
+    const from = d.bench.gateway.seen.length;
+    d.vault.reads(true);
+    await d.vault.unlock(CODE);
+    await settled(d.vault);
+    await d.vault.library.loadReadable();
+    const asked = d.bench.gateway.seen.slice(from).map(({ method, path }) => `${method} ${path.replace('/api/v1/me/kernel', '').split('&')[0]}`);
+    return { asked, shown: d.vault.store.getState().library.entries.KEPT?.length };
+  };
+
+  test('supprimé pendant que la réponse de sa validation se perd : on le dit, et sa copie part à la prochaine ouverture, avant la liste (#26565)', async () => {
+    const d = await doorWithFolder();
+    const { incoming, refuse } = frozenMessage();
+    d.loseTheCommit(() => {
+      refuse('gone');
+      return Promise.reject(new KernelRefused({ kind: 'unreachable' }));
+    });
+    await d.keep([messageItem(incoming)]);
+    await until('fini', () => d.seen.ends.length === 1);
+    const copy = await refusedAfterwards(d);
+    expect(incoming.itemKey()).toBeNull();
+    d.bench.gateway.restore();
+    const { asked, shown } = await openShelf(d);
+    expect([shown, d.bench.gateway.items.has(copy), d.browser.pins.pin(LEA)?.withdrawals]).toEqual([1, false, []]);
+    expect(asked.indexOf(`DELETE /items/${copy}`)).toBeGreaterThan(-1);
+    expect(asked.indexOf(`DELETE /items/${copy}`)).toBeLessThan(asked.indexOf('GET /items?category=KEPT'));
+    expect(asked).toContain('GET /items?category=KEPT');
+  });
+
+  test('la passerelle répond « déjà gardé » : le portillon se relit, et refuse le message supprimé entre-temps (#26565)', async () => {
+    const d = await doorWithFolder();
+    const { incoming, refuse } = frozenMessage();
+    d.loseTheCommit();
+    await d.keep([messageItem(incoming)]);
+    await until('arrêté', () => d.seen.ends.length === 1);
+    expect([d.seen.ends[0]?.reason, d.browser.pins.pin(LEA)?.withdrawals]).toEqual(['offline', []]);
+    d.bench.gateway.restore();
+    refuse('gone');
+    await d.keep(d.leftover.store.getState());
+    await until('refusé', () => d.seen.ends.length === 2);
+    await refusedAfterwards(d);
+  });
+
+  test('« déjà gardé » et toujours là : il est gardé, une fois, et rien n’est à retirer (#26565)', async () => {
+    const d = await doorWithFolder();
+    d.loseTheCommit();
+    await d.keep([messageItem(frozenMessage().incoming)]);
+    await until('arrêté', () => d.seen.ends.length === 1);
+    d.bench.gateway.restore();
+    await d.keep(d.leftover.store.getState());
+    await until('gardé', () => d.seen.ends.length === 2);
+    expect([said(d.seen.ends[1])?.message, d.bench.gateway.items.size, d.browser.pins.pin(LEA)?.withdrawals]).toEqual(['Message gardé dans le Kernel', 2, []]);
+  });
+
+  test('un retrait qui échoue reste à faire ; une copie déjà partie est retirée (#26565)', async () => {
+    const d = await doorWithFolder();
+    const { incoming, refuse } = frozenMessage();
+    d.loseTheCommit(() => {
+      refuse('gone');
+      return Promise.reject(new KernelRefused({ kind: 'unreachable' }));
+    });
+    await d.keep([messageItem(incoming)]);
+    await until('fini', () => d.seen.ends.length === 1);
+    const copy = await refusedAfterwards(d);
+    d.bench.gateway.restore();
+    d.bench.gateway.answer(`/api/v1/me/kernel/items/${copy}`, () => Promise.reject(new KernelRefused({ kind: 'unreachable' })));
+    expect([(await openShelf(d)).shown, d.browser.pins.pin(LEA)?.withdrawals]).toEqual([2, [copy]]);
+    await d.vault.leave();
+    d.bench.gateway.restore();
+    d.bench.gateway.items.delete(copy);
+    expect([(await openShelf(d)).shown, d.browser.pins.pin(LEA)?.withdrawals]).toEqual([1, []]);
+  });
+
+  test('une validation refusée n’a rien gardé : il n’y a rien à retirer (#26565)', async () => {
+    const d = await doorWithFolder();
+    const { incoming, refuse } = frozenMessage();
+    const { gateway } = d.bench;
+    gateway.answer('/api/v1/me/kernel/deposits', () => {
+      const created = gateway.respond(gateway.seen.at(-1)!);
+      gateway.answer(`/api/v1/me/kernel/deposits/${[...gateway.items.keys()].at(-1)}/commit`, () => {
+        refuse('gone');
+        return gateway.refuse(409, 'KERNEL_QUOTA_EXCEEDED');
+      });
+      return created;
+    });
+    await d.keep([messageItem(incoming)]);
+    await until('arrêté', () => d.seen.ends.length === 1);
+    expect([d.seen.ends[0]?.reason, d.browser.pins.pin(LEA)?.withdrawals]).toEqual(['full', []]);
+  });
+
+  test('le compte sort pendant la validation : la conversation effacée ne fait rien retirer (#26565)', async () => {
+    const d = await doorWithFolder();
+    const { incoming, refuse } = frozenMessage();
+    d.loseTheCommit(() => {
+      refuse('gone');
+      d.become(null);
+      return Promise.reject(new KernelRefused({ kind: 'unreachable' }));
+    });
+    await d.keep([messageItem(incoming)]);
+    await until('arrêté', () => d.watchers.size === 0);
+    expect([d.seen.ends, d.browser.pins.pin(LEA)?.withdrawals]).toEqual([[], []]);
   });
 
   test('un refus en route : la feuille du code reprend le MÊME élément et le reste, sans un mot', async () => {
@@ -294,13 +481,27 @@ describe('garder sans code (#25160)', () => {
     const frozen: typeof fetch = (async () => new Response(new ReadableStream({ start: (controller) => controller.enqueue(new Uint8Array([1])) }), { headers: { 'Content-Length': '9' } })) as unknown as typeof fetch;
     const media = { id: 'm1', fileUrl: 'https://media.invalid/a.jpg', mimeType: 'image/jpeg', originalName: 'plage.jpg' };
     let turn = 0;
-    await d.keep([itemOf((signal) => (turn++ === 0 ? readMedia(media, signal, idleFetch(30, frozen)) : Promise.resolve(photo())))]);
+    await d.keep([itemOf((signal) => (turn++ === 0 ? readMedia(media, signal, kernelTextOf('fr'), idleFetch(30, frozen)) : Promise.resolve(photo())))]);
     await until('arrêté', () => d.seen.ends.length === 1);
     expect([d.seen.ends[0]?.reason, d.leftover.store.getState().map(({ id }) => id), d.leftover.underWay.getState().size]).toEqual(['offline', ['m1'], 0]);
     expect(keepEndPill(d.seen.ends[0]!, kernelTextOf('fr'), () => undefined).action?.label).toBe('Réessayer');
     await d.keep(d.leftover.store.getState());
     await until('gardé', () => d.seen.ends.length === 2);
     expect(d.bench.gateway.items.size).toBe(1);
+  });
+
+  test('l’envoi se fige : le lot va au reliquat, « Réessayer » le reprend, et rien n’est gardé deux fois (#26492)', async () => {
+    const sending = { frozen: true };
+    const d = await door({ through: (gateway) => (request) => (request.bytes !== undefined && sending.frozen ? stuck(request) : gateway(request)) });
+    const lot = [itemOf(async () => photo()), itemOf(async () => photo('soir.jpg'), 'm2')];
+    await d.keep(lot);
+    await until('arrêté', () => d.seen.ends.length === 1);
+    expect([d.seen.ends[0]?.reason, d.leftover.store.getState().map(({ id }) => id), d.leftover.underWay.getState().size]).toEqual(['offline', ['m1', 'm2'], 0]);
+    expect(said(d.seen.ends[0])?.action?.label).toBe('Réessayer');
+    sending.frozen = false;
+    await d.keep(d.leftover.store.getState());
+    await until('gardés', () => d.seen.ends.length === 2);
+    expect([[...d.bench.gateway.items.values()].map(({ state }) => state), d.leftover.store.getState()]).toEqual([['DEPOSITED', 'DEPOSITED'], []]);
   });
 
   test('ce qui vient d’être gardé se relit dans le Kernel ouvert', async () => {

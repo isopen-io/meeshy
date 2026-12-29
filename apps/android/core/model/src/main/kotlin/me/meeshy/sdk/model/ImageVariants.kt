@@ -72,6 +72,29 @@ object ImageVariantPicker {
     }
 
     /**
+     * L'URL à MONTRER quand une copie est peut-être déjà sur l'appareil, miroir de `ImageVariantSelector.displayedURL`
+     * (iOS) : la variante élue si elle est là, sinon la plus légère variante déjà là qui couvre encore la case, sinon
+     * l'original s'il est là, sinon la variante élue, à demander au réseau.
+     */
+    fun displayedUrl(
+        variants: List<MeeshyImageVariant>,
+        originalUrl: String,
+        originalWidth: Int?,
+        targetWidthPx: Int,
+        isOnDevice: (String) -> Boolean,
+    ): String {
+        val networkPick = bestImageUrl(variants, originalUrl, originalWidth, targetWidthPx)
+        if (isOnDevice(networkPick)) return networkPick
+        return variants
+            .filter { it.url.isNotEmpty() && it.width >= targetWidthPx && it.url != networkPick }
+            .sortedWith(compareBy({ it.width }, { it.url }))
+            .map { it.url }
+            .plus(originalUrl)
+            .firstOrNull(isOnDevice)
+            ?: networkPick
+    }
+
+    /**
      * L'aperçu LÉGER d'une pièce : l'URL de la variante élue quand elle diffère de
      * l'original, `null` sinon — pas de variante, ou l'original est lui-même le
      * meilleur choix. L'appelant garde alors sa vignette serveur.
@@ -90,3 +113,27 @@ object ImageVariantPicker {
     /** Largeur d'affichage en pixels d'une case de [widthDp] à la densité [density]. */
     fun displayWidthPx(widthDp: Int, density: Float): Int = (widthDp * density).roundToInt()
 }
+
+/**
+ * Une image servie et la largeur, en pixels, de la case qui la montre (#26656). Hors du fil, les bulles, l'aperçu d'une
+ * pièce, la carte « Imager » et les photos d'un réel choisissent leur adresse ici : [url] pour le réseau, [displayedUrl]
+ * quand l'appareil en tient peut-être déjà une copie. Sans variante servie, l'original. L'enregistrement et le Kernel
+ * demandent [original] eux-mêmes.
+ */
+data class SizedImage(
+    val original: String,
+    val originalWidth: Int? = null,
+    val variants: List<MeeshyImageVariant> = emptyList(),
+    val targetWidthPx: Int = 0,
+) {
+    val url: String get() = ImageVariantPicker.bestImageUrl(variants, original, originalWidth, targetWidthPx)
+
+    fun displayedUrl(isOnDevice: (String) -> Boolean): String =
+        ImageVariantPicker.displayedUrl(variants, original, originalWidth, targetWidthPx, isOnDevice)
+}
+
+/** Les adresses des variantes, de la plus nette à la plus étroite : la première déjà là couvre l'attente de l'original. */
+fun List<MeeshyImageVariant>.sharpestFirst(): List<String> =
+    filter { it.url.isNotEmpty() }
+        .sortedWith(compareByDescending<MeeshyImageVariant> { it.width }.thenByDescending { it.url })
+        .map { it.url }

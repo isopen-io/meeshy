@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Meeshy
 @testable import MeeshySDK
@@ -555,6 +556,119 @@ final class ShareSheetViewModelTests: XCTestCase {
         sut.removeIncoming("f0")
         sut.removeIncoming("f1")
         XCTAssertEqual(sut.subject.incomingMediaIds, ["f1"], "la dernière pièce ne se retire pas : il reste quelque chose à envoyer")
+    }
+
+    /// La feuille s'ouvre avant la copie des fichiers (#26812) : on choisit à qui
+    /// tout de suite, « Envoyer » s'arme, et l'envoi part quand tout est là.
+    func test_sendingWhileTheFilesAreCopied_leavesOnceTheyAreAllReady() async {
+        let (sut, _, dispatcher) = makeSUT(subject: arriving(["f0", "f1"]))
+        XCTAssertTrue(sut.isPreparing)
+        sut.toggle(person("ana"))
+        XCTAssertTrue(sut.canSend(sut.plan))
+
+        await sut.send()
+        XCTAssertTrue(sut.sendsWhenReady)
+        XCTAssertFalse(sut.hasSent)
+
+        sut.receive(.ready(copied("f1")))
+        XCTAssertTrue(sut.sendsWhenReady, "une pièce manque encore")
+        XCTAssertTrue(dispatcher.delivered.isEmpty)
+
+        sut.receive(.ready(copied("f0")))
+        await waitUntil { sut.isFinished }
+
+        XCTAssertFalse(sut.sendsWhenReady)
+        XCTAssertEqual(dispatcher.delivered.map(\.request.subject.incomingMediaIds), [["f0", "f1"]], "un seul envoi, dans l'ordre")
+    }
+
+    /// La feuille se ferme après un envoi : une pièce perdue après le toucher ne
+    /// part pas en silence sans que l'auteur l'ait lu.
+    func test_aPieceLostAfterTheTap_givesTheHandBack_thenTheOthersLeave() async {
+        let (sut, _, dispatcher) = makeSUT(subject: arriving(["f0", "f1"]))
+        sut.toggle(person("ana"))
+        await sut.send()
+
+        sut.receive(.lost(id: "f1", shortfalls: [.unprepared]))
+        sut.receive(.ready(copied("f0")))
+
+        XCTAssertFalse(sut.sendsWhenReady)
+        XCTAssertFalse(sut.isPreparing)
+        XCTAssertFalse(sut.studioHasMatter, "le studio ouvrirait une pièce qui manque")
+        guard case .incoming(let incoming) = sut.subject else { return XCTFail("le partage a changé de nature") }
+        XCTAssertEqual(incoming.shortfalls, [.unprepared])
+
+        await sut.send()
+        XCTAssertEqual(dispatcher.delivered.map(\.request.subject.incomingMediaIds), [["f0"]])
+    }
+
+    func test_whenEveryPieceIsLost_nothingEmptyLeaves() async {
+        let (sut, _, dispatcher) = makeSUT(subject: arriving(["f0"]))
+        sut.toggle(person("ana"))
+        await sut.send()
+
+        sut.receive(.lost(id: "f0", shortfalls: [.unprepared]))
+        await sut.send()
+
+        XCTAssertTrue(sut.hasNothingToSend)
+        XCTAssertFalse(sut.canSend(sut.plan))
+        XCTAssertFalse(sut.hasSent)
+        XCTAssertTrue(dispatcher.delivered.isEmpty)
+    }
+
+    func test_aPieceRemovedWhileItIsCopied_isDroppedByTheHost_andNeverComesBack() {
+        let (sut, _, _) = makeSUT(subject: arriving(["f0", "f1"]))
+        var dropped: [[String]] = []
+        sut.onIncomingRemoved = { dropped.append($0) }
+        sut.receive(.progress(id: "f1", fraction: 0.4))
+
+        sut.removeIncoming("f1")
+        sut.receive(.ready(copied("f1")))
+
+        XCTAssertEqual(dropped, [["f1"]])
+        XCTAssertEqual(sut.subject.incomingMediaIds, ["f0"])
+        XCTAssertNil(sut.incomingLoads.fractions["f1"])
+    }
+
+    /// L'avancée d'une copie ne redessine que les tuiles, et ne recule jamais.
+    func test_progress_movesTheTile_neverTheScreen() {
+        let (sut, _, _) = makeSUT(subject: arriving(["f0"]))
+        var redraws = 0
+        let watch = sut.objectWillChange.sink { _ in redraws += 1 }
+        defer { watch.cancel() }
+
+        sut.receive(.progress(id: "f0", fraction: 0.6))
+        sut.receive(.progress(id: "f0", fraction: 0.2))
+        XCTAssertEqual(sut.incomingLoads.fractions["f0"], 0.6)
+        XCTAssertEqual(redraws, 0)
+
+        sut.receive(.ready(copied("f0")))
+        XCTAssertNil(sut.incomingLoads.fractions["f0"])
+        XCTAssertFalse(sut.isPreparing)
+    }
+
+    func test_anAwaitedText_isNotAnEmptyShare_andArrives() {
+        let (sut, _, _) = makeSUT(subject: .incoming(ShareIncoming(media: [], text: nil, awaitsText: true)))
+        XCTAssertTrue(sut.isPreparing)
+        XCTAssertFalse(sut.hasNothingToSend)
+
+        sut.receive(.text("https://meeshy.me/x"))
+
+        XCTAssertFalse(sut.isPreparing)
+        XCTAssertEqual(sut.subject.entry(), .link(url: "https://meeshy.me/x", text: nil))
+    }
+
+    private func arriving(_ ids: [String]) -> ShareSubject {
+        .incoming(ShareIncoming(media: ids.map {
+            ShareIncomingMedia(id: $0, mimeType: "image/jpeg", bytes: 0, fileURL: nil, isReady: false)
+        }, text: nil))
+    }
+
+    private func copied(_ id: String) -> ShareIncomingMedia {
+        ShareIncomingMedia(id: id, mimeType: "image/jpeg", bytes: 1_000, fileURL: URL(fileURLWithPath: "/tmp/\(id).jpg"))
+    }
+
+    private func waitUntil(_ condition: @MainActor () -> Bool) async {
+        for _ in 0..<500 where !condition() { try? await Task.sleep(nanoseconds: 10_000_000) }
     }
 
     func test_incomingText_isAText_andALink_isALink() {

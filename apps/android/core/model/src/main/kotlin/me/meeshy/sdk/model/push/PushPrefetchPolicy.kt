@@ -1,5 +1,7 @@
 package me.meeshy.sdk.model.push
 
+import me.meeshy.sdk.model.socket.ServerCapabilities
+
 /** Un message nommé par un push : la conversation qui le porte et son identifiant. */
 public data class PushMessageRef(val conversationId: String, val messageId: String)
 
@@ -44,10 +46,20 @@ public object PushPrefetchPolicy {
     /**
      * [conversationLocked] : une conversation verrouillée par code ne rapatrie pas son message (iOS
      * `NSEPreparationStep.plan` retire `syncMessage` et `prePersistMessage`) ; l'accusé de remise part toujours.
+     *
+     * [messageHeld] : le message est déjà en base. [liveCapabilities] : ce que la passerelle de la socket OUVERTE a annoncé,
+     * vide sans socket. Tenu, et livré sous [ServerCapabilities.AUTO_DELIVERY], il est déjà lu et déjà marqué remis : le push
+     * ne demande plus rien pour lui (#26650). Un processus réveillé sans socket, ou une passerelle antérieure, garde les deux.
      */
-    public fun plan(payload: PushPayload, conversationLocked: Boolean = false): PushPrefetchPlan {
+    public fun plan(
+        payload: PushPayload,
+        conversationLocked: Boolean = false,
+        messageHeld: Boolean = false,
+        liveCapabilities: Set<String> = emptySet(),
+    ): PushPrefetchPlan {
         val type = payload.type?.trim()?.takeIf { it.isNotEmpty() } ?: return PushPrefetchPlan()
-        val ref = refOf(payload)
+        val deliveredLive = messageHeld && ServerCapabilities.AUTO_DELIVERY in liveCapabilities
+        val ref = refOf(payload).takeUnless { deliveredLive }
         return PushPrefetchPlan(
             message = ref.takeIf { type in MESSAGE_ARRIVAL_TYPES && !conversationLocked },
             postId = payload.postId?.takeIf { type in SOCIAL_POST_TYPES },

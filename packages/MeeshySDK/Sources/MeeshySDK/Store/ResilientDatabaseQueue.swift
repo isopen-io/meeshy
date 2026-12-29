@@ -51,3 +51,13 @@ enum ResilientDatabaseQueue {
         }
     }
 }
+
+extension DatabaseQueue {
+    /// Lecture asynchrone d'une base sur FICHIER. `read` async de GRDB décompte sa lecture même quand elle n'a pas pu
+    /// commencer (fichier supprimé, base fermée) : son assertion arrête alors l'app en développement. Ici l'échec se lève.
+    func readOrThrow<T: Sendable>(_ value: @Sendable @escaping (Database) throws -> T) async throws -> T {
+        try await unsafeRead { db in
+            try db.readOnly { try value(db) }
+        }
+    }
+}

@@ -1,5 +1,6 @@
 /* Le pavé vivant (#23089), miroir de `KernelPinPadLook.swift`. La teinte est celle de l'hôte (`--kernel-tint`), la marque à
-   défaut ; la touche prend la place que sa surface lui donne (`--kernel-room`), entre 44 et 88 px. */
+   défaut ; la touche prend la place que sa surface lui donne (`--kernel-room`), entre 44 et 88 px. Au zoom de 200 %, une surface
+   de moins de 141 px la réduit encore : elle garde sa taille sous le doigt, et aucune colonne ne sort (#26100). */
 .kernel-pad {
   --tint: var(--kernel-tint, var(--color-ios-brand));
   container-type: inline-size;
@@ -7,10 +8,14 @@
 }
 
 .kernel-keys {
-  --key: clamp(44px, min((100cqi - 48px) / 3.6, (var(--kernel-room, 100dvh) - var(--kernel-chrome, 236px) - var(--kernel-vault, 0px)) / 4.6), 88px);
+  --key: min(100cqi / 3.2, clamp(44px, min((100cqi - 48px) / 3.6, (var(--kernel-room, 100dvh) - var(--kernel-chrome, 236px) - var(--kernel-vault, 0px)) / 4.6), 88px));
   display: grid;
   grid-template-columns: repeat(3, var(--key));
-  gap: calc(var(--key) * 0.2) calc(var(--key) * 0.3);
+  gap: calc(var(--key) * 0.2) min(calc(var(--key) * 0.3), (100cqi - var(--key) * 3) / 2);
+}
+
+.kernel-dots {
+  gap: min(16px, (100cqi - 6 * 14px) / 5);
 }
 
 .kernel-key {
@@ -85,9 +90,22 @@
   min-height: 0;
 }
 
+/* Un message entier dit aussi, en toutes lettres, ce qui part avec lui (#26055). */
+.kernel-keep[data-kernel-keep-whole] {
+  --line: 5rem;
+}
+
+/* Et quel code l'ouvrira, quand ses pièces en ont d'ordinaire un à elles : la place qui reste, jamais celle d'une touche. */
+.kernel-keep[data-kernel-keep-whole='own-code'] {
+  --list: calc(min(var(--lines), var(--shown)) * 9rem + 1.25rem);
+}
+
+/* La marge rend sa place à l'anneau du champ, que le défilement couperait. */
 .kernel-keep-stage {
   flex: 0 1 auto;
   min-height: 0;
+  margin-inline: -6px;
+  padding-inline: 6px;
   overflow-y: auto;
 }
 
@@ -97,8 +115,9 @@
 }
 
 .kernel-keep-list {
+  container-type: inline-size;
   display: flex;
-  flex: 0 1000 auto;
+  flex: 0 100000 auto;
   flex-direction: column;
   min-height: calc(min(var(--lines), 1.1) * var(--line) + 1.25rem);
 }
@@ -116,9 +135,40 @@
   min-height: var(--line);
 }
 
+/* Trop étroite pour les deux, l'icône du dossier suffit : la place va au nom, comme sur l'iPhone au très grand texte. */
+@container (max-width: 224px) {
+  .kernel-keep-folder {
+    display: none;
+  }
+}
+
 @media (max-height: 40em) {
   .kernel-keep {
     --shown: 1.2;
+  }
+
+  .kernel-keep .kernel-gate {
+    gap: 0.5rem;
+  }
+}
+
+/* Un téléphone couché, ou un écran à 200 % : une liste à demeure ne laisserait pas sa place au code. Tout défile ensemble. */
+@media (max-width: 240px) {
+  .kernel-keep {
+    padding-inline: 0.5rem;
+  }
+}
+
+@media (max-height: 30em) {
+  .kernel-keep {
+    overflow-y: auto;
+  }
+
+  .kernel-keep-stage,
+  .kernel-keep-list,
+  .kernel-keep-lines {
+    flex: none;
+    overflow: visible;
   }
 }
 

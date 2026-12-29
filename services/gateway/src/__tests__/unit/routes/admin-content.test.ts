@@ -29,6 +29,9 @@ import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags'
 // Shared helpers
 // ---------------------------------------------------------------------------
 
+/** Le motif écrit que toute lecture de messages exige, sauf du rang souverain. */
+const MOTIF = 'reason=signalement-4821';
+
 const makeAuthContext = (role = 'ADMIN') => ({
   isAuthenticated: true,
   registeredUser: {
@@ -107,7 +110,7 @@ describe('Admin content routes — GET /messages', () => {
     const noAuthApp = buildNoAuthApp();
     await noAuthApp.ready();
 
-    const response = await noAuthApp.inject({ method: 'GET', url: '/messages' });
+    const response = await noAuthApp.inject({ method: 'GET', url: `/messages?${MOTIF}` });
     expect(response.statusCode).toBe(401);
     const body = JSON.parse(response.body);
     expect(body.success).toBe(false);
@@ -118,7 +121,7 @@ describe('Admin content routes — GET /messages', () => {
     app = buildApp('USER');
     await app.ready();
 
-    const response = await app.inject({ method: 'GET', url: '/messages' });
+    const response = await app.inject({ method: 'GET', url: `/messages?${MOTIF}` });
     expect(response.statusCode).toBe(403);
     const body = JSON.parse(response.body);
     expect(body.success).toBe(false);
@@ -128,7 +131,7 @@ describe('Admin content routes — GET /messages', () => {
     app = buildApp('ADMIN');
     await app.ready();
 
-    const response = await app.inject({ method: 'GET', url: '/messages' });
+    const response = await app.inject({ method: 'GET', url: `/messages?${MOTIF}` });
     expect(response.statusCode).toBe(200);
     const body = JSON.parse(response.body);
     expect(body.success).toBe(true);
@@ -140,7 +143,7 @@ describe('Admin content routes — GET /messages', () => {
     app = buildApp('ADMIN');
     await app.ready();
 
-    const response = await app.inject({ method: 'GET', url: '/messages' });
+    const response = await app.inject({ method: 'GET', url: `/messages?${MOTIF}` });
     expect(response.statusCode).toBe(500);
     const body = JSON.parse(response.body);
     expect(body.success).toBe(false);
@@ -207,7 +210,7 @@ describe('Admin content routes — GET /translations', () => {
     app = buildApp('BIGBOSS');
     await app.ready();
 
-    const response = await app.inject({ method: 'GET', url: '/translations' });
+    const response = await app.inject({ method: 'GET', url: `/translations?${MOTIF}` });
     expect(response.statusCode).toBe(200);
     const body = JSON.parse(response.body);
     expect(body.success).toBe(true);
@@ -223,7 +226,7 @@ describe('Admin content routes — GET /translations', () => {
     app = buildApp('ADMIN');
     await app.ready();
 
-    const response = await app.inject({ method: 'GET', url: '/translations' });
+    const response = await app.inject({ method: 'GET', url: `/translations?${MOTIF}` });
     expect(response.statusCode).toBe(200);
     const body = JSON.parse(response.body);
     expect(body.success).toBe(true);
@@ -235,7 +238,7 @@ describe('Admin content routes — GET /translations', () => {
     app = buildApp('BIGBOSS');
     await app.ready();
 
-    const response = await app.inject({ method: 'GET', url: '/translations' });
+    const response = await app.inject({ method: 'GET', url: `/translations?${MOTIF}` });
     expect(response.statusCode).toBe(500);
     const body = JSON.parse(response.body);
     expect(body.success).toBe(false);
@@ -509,7 +512,7 @@ describe('Admin content routes — les lignes servies, pas seulement le statut',
     const local = buildApp('ADMIN');
     await local.ready();
 
-    const row = JSON.parse((await local.inject({ method: 'GET', url: '/messages' })).body).data[0];
+    const row = JSON.parse((await local.inject({ method: 'GET', url: `/messages?${MOTIF}` })).body).data[0];
     await local.close();
 
     expect(row).toMatchObject({ id: 'msg-1', content: 'Bonjour', messageType: 'text', originalLanguage: 'fr' });
@@ -528,7 +531,7 @@ describe('Admin content routes — les lignes servies, pas seulement le statut',
     const local = buildApp('ADMIN');
     await local.ready();
 
-    const row = JSON.parse((await local.inject({ method: 'GET', url: '/messages' })).body).data[0];
+    const row = JSON.parse((await local.inject({ method: 'GET', url: `/messages?${MOTIF}` })).body).data[0];
     await local.close();
 
     expect(row.attachments[0]).toMatchObject({ id: 'att-1', fileName: 'a.png', mimeType: 'image/png' });
@@ -601,7 +604,7 @@ describe('Admin content routes — #4333 bonus : un média protégé ne sort pas
     const local = buildApp('ADMIN');
     await local.ready();
 
-    const row = JSON.parse((await local.inject({ method: 'GET', url: '/messages' })).body).data[0];
+    const row = JSON.parse((await local.inject({ method: 'GET', url: `/messages?${MOTIF}` })).body).data[0];
     await local.close();
 
     const masque = row.attachments.find((a: Record<string, unknown>) => a.id === 'att-vue-unique');
@@ -624,7 +627,7 @@ describe('Admin content routes — #4333 bonus : un média protégé ne sort pas
     const local = buildApp('ADMIN');
     await local.ready();
 
-    const row = JSON.parse((await local.inject({ method: 'GET', url: '/messages' })).body).data[0];
+    const row = JSON.parse((await local.inject({ method: 'GET', url: `/messages?${MOTIF}` })).body).data[0];
     await local.close();
 
     expect(row.attachments[0].fileUrl).toBeNull();
@@ -636,7 +639,7 @@ describe('Admin content routes — #4333 bonus : un média protégé ne sort pas
     mockPrisma.message.count.mockResolvedValue(1);
     const local = buildApp('ADMIN');
     await local.ready();
-    await local.inject({ method: 'GET', url: '/messages' });
+    await local.inject({ method: 'GET', url: `/messages?${MOTIF}` });
     await local.close();
 
     const select = mockPrisma.message.findMany.mock.calls[0][0].select;
@@ -695,7 +698,7 @@ describe('Admin content routes — #4384 : GET /messages ne sert plus le texte d
     mockPrisma.message.count.mockResolvedValue(1);
     const local = buildApp(role);
     await local.ready();
-    const response = await local.inject({ method: 'GET', url: '/messages' });
+    const response = await local.inject({ method: 'GET', url: `/messages?${MOTIF}` });
     await local.close();
     return JSON.parse(response.body).data[0];
   }
@@ -820,7 +823,7 @@ describe('Admin content routes — #4384 : la charge d’une pièce jointe prot�
     mockPrisma.message.count.mockResolvedValue(1);
     const local = buildApp('ADMIN');
     await local.ready();
-    const response = await local.inject({ method: 'GET', url: '/messages' });
+    const response = await local.inject({ method: 'GET', url: `/messages?${MOTIF}` });
     await local.close();
     return JSON.parse(response.body).data[0].attachments;
   }

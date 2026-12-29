@@ -6,10 +6,13 @@ import MeeshyUI
 /// « Pseudo · HH:mm » en tête de groupe, texte `15` pleine largeur au
 /// contenu et citations sur la colonne du nom, méta discrète, AUCUNE bulle.
 ///
-/// **Densité uniforme** : `input.density` n'est PAS lu par ce fichier —
-/// « même rangée, densité uniforme, zéro perspective ». Aucun pass de
-/// perspective : cette rangée sert le mode Script à plat, sans AUCUN transform —
-/// jamais de `.visualEffect`/`.scaleEffect` conditionnel ici (garde source
+/// **Densité** : `input.density` ne change PAS la disposition — « même rangée,
+/// zéro perspective » — mais son RYTHME vertical (#25144, décision du porteur :
+/// Script est la lecture dense, Focal la lecture aérée). Ce fichier la lit en UN
+/// seul endroit, `FocalMetrics.Rhythm.of(input.density)`, et toutes les marges
+/// verticales de la rangée en viennent. Aucun pass de perspective : cette
+/// rangée sert le mode Script à plat, sans AUCUN transform — jamais de
+/// `.visualEffect`/`.scaleEffect` conditionnel ici (garde source
 /// `FocalRowSourceGuardTests`).
 ///
 /// **Contrainte dure (§WS-4)** : aucun `@State` de langue — la langue
@@ -23,7 +26,8 @@ import MeeshyUI
 /// `.onTapGesture` car ce sont des ZONES DE RANGÉE, pas des CONTRÔLES
 /// (même patron que la bulle historique, `mediaWithReplyContainer`).
 struct FocalRow: View {
-    @Environment(\.carouselPresentation) private var carouselPresentation
+    @Environment(\.carouselPresentation) var carouselPresentation
+    @Environment(\.dynamicTypeSize) var typeSize
     @Environment(\.announcesCapture) private var announcesCapture // #9617 — la surface annonce-t-elle sa capture ?
     let input: FocalRowInput
     let actions: FocalRowActions
@@ -75,9 +79,14 @@ struct FocalRow: View {
         .ephemeralBurn(isBurning: content.isBurning, side: .init(isMine: content.isMe))
         // Ce que les visionneuses ouvertes depuis cette rangée laissent sortir.
         .contentExitGate(content.exitGate)
-        .padding(.top, input.isFirstInGroup ? FocalMetrics.Row.groupTopPadding : 0)
-        .padding(.vertical, FocalMetrics.Row.paddingVertical)
+        .padding(.vertical, rhythm.paddingVertical)
         .padding(.horizontal, FocalMetrics.Row.paddingHorizontal)
+        // Le filet de MES messages couvre la rangée et ses marges verticales —
+        // il se prolonge d'une rangée de la suite à la suivante — mais pas la
+        // respiration de tête de suite, posée juste après : c'est elle qui le
+        // coupe entre deux suites.
+        .overlay(alignment: .leading) { ownMarker }
+        .padding(.top, input.isFirstInGroup ? rhythm.groupTopPadding : 0)
         // Une cellule qui porte encore une hauteur ESTIMÉE (auto-dimension-
         // nement différé pendant le mouvement) propose plus de place que le
         // contenu n'en prend : le contenu reste collé en HAUT, ses espaces
@@ -95,11 +104,31 @@ struct FocalRow: View {
         // seconde résolution — le composeur lit `content` seul, comme WS-4
         // le prescrit).
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(MessageAccessibilityLabelComposer.compose(content))
+        .accessibilityLabel(Text(MessageAccessibilityLabelComposer.compose(content, locale: .current)))
         .accessibilityValue(expansionAccessibilityValue)
         .accessibilityActions {
+            translationAccessibilityActions
             quotedZoneAccessibilityActions
             expansionAccessibilityActions
+        }
+    }
+
+    /// **Le rythme vertical de la rangée**, tel que sa densité le fixe (#25144) :
+    /// Script resserre, Focal aère. Lu ICI, une fois, et nulle part ailleurs dans
+    /// la rangée — marges haute et basse, respiration de tête de suite, écart entre
+    /// deux blocs de la colonne.
+    private var rhythm: FocalMetrics.Rhythm {
+        FocalMetrics.Rhythm.of(input.density)
+    }
+
+    /// **Le filet de MES messages** (#25144) : une barre à l'attaque de la rangée,
+    /// dans l'accent de la conversation, qui dit « c'est moi » sans bulle ni
+    /// alignement à droite. Décor pur : ni toucher ni VoiceOver. Les messages des
+    /// autres n'en portent pas (`FocalOwnMarker.marks`).
+    @ViewBuilder
+    private var ownMarker: some View {
+        if FocalOwnMarker.marks(content) {
+            FocalOwnMarker(accentColor: input.accentHex)
         }
     }
 
@@ -251,7 +280,7 @@ struct FocalRow: View {
     /// colonne, et la ligne basse est conditionnelle.
     @ViewBuilder
     private var contentColumn: some View {
-        VStack(alignment: .leading, spacing: FocalMetrics.Row.paddingVertical) {
+        VStack(alignment: .leading, spacing: rhythm.paddingVertical) {
             // Les badges éphémère/épinglé/transféré restent AU-DESSUS DE L'IDENTITÉ —
             // avant FocalIdentityHeader, pas après, et indépendants de isFirstInGroup
             // (ce sont des propriétés du MESSAGE, pas du groupe).
@@ -453,7 +482,7 @@ struct FocalRow: View {
     /// audio + non-média + texte. Le VStack reprend le MÊME espacement que la
     /// pile parente : hauteur de rangée identique, wrapper monté ou pas.
     private var contentSections: some View {
-        VStack(alignment: .leading, spacing: FocalMetrics.Row.paddingVertical) {
+        VStack(alignment: .leading, spacing: rhythm.paddingVertical) {
             // **Vue `3h` — une story citée est une SCÈNE ici aussi.**
             //
             // `FocalQuotedReplyView` ne rend pas la citation d'une story : un carré
@@ -497,159 +526,6 @@ struct FocalRow: View {
         }
     }
 
-    /// La carte de conversation, la façade vidéo ou l'aperçu de lien du
-    /// premier lien — le MÊME `BubbleLinkEmbed` que la bulle, dans Focal,
-    /// Script et Rivière. Même garde que le texte
-    /// (le widget audio qui héberge la légende n'a pas de carte en bulle non
-    /// plus) ; un sticker ou un emoji seul ne porte aucun lien. La carte d'un
-    /// sondage (#12640) se pose au même retrait, sous sa question.
-    @ViewBuilder
-    private var linkEmbedBlock: some View {
-        if content.sticker == nil, audioMode != .hostsCaption, let text = content.text, !text.isEmojiOnly {
-            BubbleLinkEmbed(text: text, accentColor: input.accentHex, isDark: input.isDark)
-                .padding(.leading, indent)
-        }
-        if let poll = content.poll {
-            BubblePollCard(poll: poll, accentColor: input.accentHex, isDark: input.isDark, onSentBubble: false)
-                .padding(.leading, indent)
-        }
-    }
-
-    /// Matrice §5 « Envoi optimiste / échec » : « Bande orange de retry
-    /// inchangée, exclue de la perspective ». Réutilise
-    /// `BubbleFailedRetryBar` TELLE QUELLE (§1.3 — spinner, blink gaté
-    /// Reduce Motion, a11y) ; seule sa POSE change : une bande compacte sous
-    /// le contenu au retrait de colonne, à la place de l'onglet de bord de
-    /// bulle. `onRetry` est câblé par l'hôte et consommé ici : un message
-    /// échoué offre un moyen de le renvoyer.
-    private var isFailedOutgoing: Bool {
-        content.isMe && content.meta.deliveryStatus == .failed
-    }
-
-    @ViewBuilder
-    private var failedRetrySection: some View {
-        if isFailedOutgoing {
-            BubbleFailedRetryBar(onRetry: { actions.onRetry?(input.localId) })
-                .frame(width: 72, height: 28)
-                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xs, style: .continuous))
-                .padding(.leading, indent)
-        }
-    }
-
-    private var audioMode: FocalAudioMode { FocalAudioRouting.mode(for: content) }
-
-    @ViewBuilder
-    private var visualBlock: some View {
-        let items = FocalAudioRouting.visualAttachments(in: content)
-        if carouselPresentation == .preview, items.count > 1, !items.contains(where: { $0.declaresViewOnce || $0.declaresBlur }) {
-            previewCarousel(items)
-        } else if !items.isEmpty {
-            FocalAttachmentBlock(
-                items: items,
-                accentHex: input.accentHex,
-                messageDeliveryStatus: content.meta.deliveryStatus ?? .sent,
-                onMediaTap: actions.onMediaTap,
-                onConsumeViewOnce: actions.onConsumeViewOnce,
-                onReactToAttachment: actions.onReactToAttachment,
-                maxWidth: FocalMediaGridLayout.gridWidth(rowWidth: input.availableWidth)
-            )
-        }
-    }
-
-    /// **L'aperçu d'appui long fait défiler les visuels** (#18824) : le
-    /// carrousel de la bulle, en présentation d'aperçu, à la largeur de la grille.
-    private func previewCarousel(_ items: [MessageAttachment]) -> some View {
-        BubbleCarouselView(
-            items: items,
-            carouselIndex: .constant(0),
-            showCarousel: .constant(true),
-            fullscreenAttachment: .constant(nil),
-            contactColor: input.accentHex,
-            messageDeliveryStatus: content.meta.deliveryStatus ?? .sent,
-            isDark: input.isDark,
-            containerWidth: FocalMediaGridLayout.gridWidth(rowWidth: input.availableWidth)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: FocalMetrics.Media.radius, style: .continuous))
-        .padding(.leading, FocalMetrics.Row.contentIndent)
-    }
-
-    @ViewBuilder
-    private var audioBlock: some View {
-        if audioMode != .none {
-            FocalAudioBlock(
-                content: content,
-                accentHex: input.accentHex,
-                isDark: input.isDark,
-                allAudioItems: input.allAudioItems,
-                hostMessage: input.audioHostMessage,
-                translatedAudios: input.translatedAudios,
-                mentionDisplayNames: input.mentionDisplayNames,
-                conversationName: input.conversationName,
-                // Le drapeau-toggle de la rangée pilote AUSSI la piste audio
-                // et ses segments karaoké — même bascule
-                // que le texte (`activeDisplayLangCode`), une seule loi.
-                activeAudioLanguage: input.activeDisplayLangCode,
-                voiceConsentMissing: input.voiceConsentMissing,
-                onPlayAudio: actions.onPlayAudio,
-                onShowTranslationDetail: actions.onShowTranslationDetail,
-                onReplyTap: actions.onReplyTap,
-                onStoryReplyTap: actions.onStoryReplyTap,
-                onQuotedAuthorTap: actions.onQuotedAuthorTap,
-                onQuotedMediaTap: actions.onQuotedMediaTap,
-                audioQueueTailProvider: actions.audioQueueTailProvider,
-                onTapConsentNotice: actions.onTapConsentNotice,
-                onMediaTap: actions.onMediaTap
-            )
-        }
-    }
-
-    /// Pièces jointes non-média (fichier) de `content.attachments`, panier
-    /// `.nonMedia`/`.mixed` — même switch que `visualBlock`/`audioBlock`
-    /// (`FocalAudioRouting`), un accesseur pur par consommateur, patron
-    /// déjà établi trois fois dans ce chantier (`BubbleStandardLayout`,
-    /// `MessageAccessibilityLabelComposer`, ici).
-    private var nonMediaAttachments: [MessageAttachment] {
-        switch content.attachments {
-        case .nonMedia(let items): return items
-        case .mixed(_, _, let items): return items
-        case .none, .visualGrid, .audio: return []
-        }
-    }
-
-    /// Lieu partagé (`content.location`) et fichiers (`nonMediaAttachments`)
-    /// — corrige la rangée VIDE d'un message « lieu seul »/« fichier seul »
-    /// (voir doc de tête de `FocalNonMediaBlock`). Même garde que
-    /// `textOrEmojiBlock` : `audioMode == .hostsCaption` ⇒ la bulle
-    /// n'atteint jamais `textBubbleContent` non plus (elle héberge la
-    /// légende DANS le widget audio) — parité bulle assumée, pas une
-    /// correction inventée pour ce cas résiduel.
-    @ViewBuilder
-    private var nonMediaBlock: some View {
-        if FocalNonMediaGate.shouldRender(
-            hasSharedPlace: content.location != nil,
-            nonMediaCount: nonMediaAttachments.count,
-            audioMode: audioMode
-        ) {
-            // Cartes RÉELLES (LocationMessageView + BubbleAttachmentView, réutilisées
-            // telles quelles) : un document est ouvrable en Focal.
-            FocalNonMediaBlock(
-                items: nonMediaAttachments,
-                isDark: input.isDark,
-                location: content.location,
-                accentHex: input.accentHex,
-                isMe: content.isMe,
-                contactCardScope: content.contactCardScope,
-                onTapLocation: actions.onTapLocation,
-                locationSender: BubbleLocationSender(userId: input.senderId, name: input.senderDisplayName,
-                                                     avatarURL: input.senderAvatarURL, accentColor: input.senderColorHex,
-                                                     ring: input.senderRing),
-                sentAt: input.sentAt,
-                onShareFile: actions.onShareFile,
-                messageDeliveryStatus: content.meta.deliveryStatus ?? .sent
-            )
-        }
-    }
-
     /// Miroir de la bulle : emoji seul ⇒ grand emoji libre, citation ou non
     /// (`flatRowRendersLargeEmoji`) ; sinon texte normal SI
     /// du contenu existe ET que l'audio ne l'héberge pas déjà en caption
@@ -663,55 +539,6 @@ struct FocalRow: View {
         } else if content.hasTextOrNonMediaContent && audioMode != .hostsCaption && !effectiveText.isEmpty {
             textBlock
         }
-    }
-
-    /// **Le sticker se DESSINE en Focal, Script et Rivière comme en Bulles.**
-    ///
-    /// Ces trois modes partagent cette rangée, qui « reproduit en une seule
-    /// décision » ce que `BubbleStandardLayout` fait — sticker compris. Sans
-    /// ce cas, un message-sticker serait rendu par son texte de repli,
-    /// c'est-à-dire par l'emoji du gabarit quand il en a un, et par rien
-    /// quand il n'en a pas.
-    ///
-    /// Le dessin n'est pas recopié : `MessageStickerArtwork` est l'atome que la
-    /// bulle monte aussi. Une règle qui divergerait — la priorité gabarit →
-    /// image → emoji, la place réservée avant rasterisation, le mouvement —
-    /// divergerait pour les quatre modes à la fois, donc pour aucun.
-    ///
-    /// Il vient AVANT l'emoji-only : un sticker gabarit porte un emoji de repli
-    /// (`wireEmoji`), si bien qu'un message-sticker peut satisfaire
-    /// `isEmojiOnly` et se faire rendre comme un gros emoji — le repli servi à
-    /// la place de la chose, alors que la chose est disponible.
-    ///
-    /// Le côté est celui de la rangée, plus petit que dans la bulle : le Focal
-    /// tient une colonne de texte, pas une carte.
-    ///
-    /// Une fusion de deux moitiés (#22858) est plus grande que les autres, du
-    /// même rapport que dans la bulle, et signée de ses deux auteurs.
-    @ViewBuilder
-    private func stickerBlock(_ sticker: BubbleContent.Sticker) -> some View {
-        if let signature = sticker.fusion?.signature {
-            VStack(alignment: .leading, spacing: 2) {
-                StickerFusionSignature(text: signature)
-                stickerArtwork(sticker)
-            }
-            .padding(.leading, indent)
-        } else {
-            stickerArtwork(sticker)
-                .padding(.leading, indent)
-        }
-    }
-
-    private func stickerArtwork(_ sticker: BubbleContent.Sticker) -> some View {
-        let side = BubbleSticker.displaySide(
-            fused: sticker.fusion != nil,
-            containerWidth: nil,
-            unit: FocalMetrics.Sticker.side
-        )
-        return MessageStickerArtwork(sticker: sticker, side: side)
-            .stickerFloat()
-            .stickerSheetOnTap(sticker: sticker, isMine: content.isMe, senderName: content.senderName)
-            .accessibilityLabel(BubbleSticker.accessibilityLabel(for: sticker))
     }
 
     /// L'emoji seul prend la taille de `content.text.emojiFontSize` (×4 / ×3 /

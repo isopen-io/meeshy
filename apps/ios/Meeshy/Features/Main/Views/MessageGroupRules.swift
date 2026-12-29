@@ -44,7 +44,8 @@ enum MessageGroupRules {
     /// **Le porteur des drapeaux du groupe** (#24663) : le DERNIER membre
     /// TRADUISIBLE du groupe, jamais le dernier tout court. Un groupe qui finit
     /// par un sticker, un emoji seul ou un média sans texte garde ainsi ses
-    /// drapeaux sur le message qui a quelque chose à traduire.
+    /// drapeaux sur le message qui a quelque chose à traduire. C'est l'élection de `TranslationSuite` (#26433), lue
+    /// depuis une rangée : la suite ne se parcourt que jusqu'au premier membre qui la prend.
     static func carriesGroupLanguageFlags(
         at index: Int,
         in messages: [MessageRecord],
@@ -64,6 +65,11 @@ enum MessageGroupRules {
     /// affiché. C'est la portée qu'un changement de `index` peut redessiner :
     /// une suppression fait de son successeur une tête de groupe (#24664), une
     /// traduction ou une arrivée déplace le porteur des drapeaux (#24663).
+    ///
+    /// Le silence de trois minutes (#25144) rompt le groupe AFFICHÉ, pas cette
+    /// portée — volontairement : elle reste un sur-ensemble de toute suite que
+    /// la loi peut former. Redessiner une rangée de trop ne coûte qu'un rendu ;
+    /// en manquer une laisse un avatar ou un drapeau à la mauvaise place.
     static func sameSpeakerRun(around index: Int, in messages: [MessageRecord]) -> ClosedRange<Int>? {
         guard messages.indices.contains(index) else { return nil }
         var lower = index

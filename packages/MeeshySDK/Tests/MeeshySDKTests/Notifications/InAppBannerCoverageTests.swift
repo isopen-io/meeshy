@@ -2,9 +2,10 @@ import XCTest
 @testable import MeeshySDK
 
 /// Règle produit : **tout ce qui constitue une notification arrive en bannière
-/// in-app quand l'utilisateur est dans l'application.** Seule exception, portée
+/// in-app quand l'utilisateur est dans l'application.** Deux exceptions, portées
 /// par l'appelant et non par les préférences : la conversation OUVERTE, dont le
-/// contenu est déjà à l'écran.
+/// contenu est déjà à l'écran, et la conversation PROTÉGÉE, qui ne s'annonce
+/// jamais (`ProtectedConversationBannerTests`, #26802).
 ///
 /// Ces témoins gardent la frontière entre les deux règles. `allowsNotification`
 /// gouverne l'alerte d'ARRIÈRE-PLAN (push, écran verrouillé) ;

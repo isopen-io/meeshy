@@ -81,7 +81,7 @@ import { chromeStyleVars, sceneStyleVars } from '@/lib/reading-mode/metrics';
 import { backdropStyleVars } from '@/lib/view/thread-backdrop';
 import { useThreadChromeSignals } from '@/lib/view/use-thread-chrome-signals';
 import { useThreadInsets } from '@/lib/view/use-thread-insets';
-import { THREAD_ROW_ESTIMATE, useHeadAnchor, useOlderMessages } from '@/lib/view/use-older-messages';
+import { threadRowEstimateOf, useHeadAnchor, useOlderMessages } from '@/lib/view/use-older-messages';
 import { threadRowKeyOf } from '@/lib/view/use-arrival-motion';
 import { useNewerMessages } from '@/lib/view/use-newer-messages';
 import { useReadTracking } from '@/lib/view/use-read-tracking';
@@ -332,7 +332,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
   useSharedTranslations({ conversationId, messages: threadData.messages, readerLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });
   const interfaceLanguage = currentInterfaceLanguage();
   const translation = useThreadTranslation({ conversationId, conversation, messages, viewerId: viewer.id ?? '', hasAccount: signedIn });
-  const { placed, stickerReplyTarget } = useThreadStickerDuos({ messages, offersTranslation: translation.offers, interfaceLanguage, readerLanguage: readerLanguages[0], viewerId: viewer.id ?? '' });
+  const { placed, stickerReplyTarget } = useThreadStickerDuos({ messages, translationOf: translation.translationOf, interfaceLanguage, readerLanguage: readerLanguages[0], viewerId: viewer.id ?? '' });
   const group = conversation !== undefined && isGroup(conversation);
   /** LES TROIS QUI PARLENT LE PLUS dans ce qui est chargé (#7830) — groupe seulement. */
   const activeMembers = useMemo(() => (group ? topActiveMembers(messages, viewer.id ?? '') : []), [group, messages, viewer.id]);
@@ -381,7 +381,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
   const virtualizer = useVirtualizer({
     count: placed.length,
     getScrollElement: () => scroller.current,
-    estimateSize: () => THREAD_ROW_ESTIMATE,
+    estimateSize: (index) => threadRowEstimateOf({ mode: reading.readingDecision.mode, head: placed[index]?.head ?? false }),
     overscan: 6,
     getItemKey: (index) => (placed[index] === undefined ? index : threadRowKeyOf(placed[index].message)),
     anchorTo,
@@ -944,7 +944,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
             stickyProtection={compose.stickyProtection}
             /* `replyToId` COMPOSÉ PAR `useThreadCompose` (#6175, #7429) — `Composer` ne connaît que la citation PRÉ-ADRESSÉE. */
             onDraftChange={compose.reportComposerDraft}
-            draftPieces={compose.draftPieces}
+            {...compose.ports}
             translationOffer={translation.conversationOffer}
             {...composerAccess}
             {...(compose.replyTo

@@ -31,8 +31,10 @@ final class CommentThreadViewModelRootsTests: XCTestCase {
         return (sut, mock, store)
     }
 
+    /// Dated like the rows `page` serves: a row carries the time the server gave it, never the clock of the test.
     private static func comment(_ id: String, replies: Int = 0) -> FeedComment {
-        FeedComment(id: id, author: "bob", content: "c-\(id)", replies: replies)
+        FeedComment(id: id, author: "bob", content: "c-\(id)",
+                    timestamp: Date(timeIntervalSince1970: 1_767_225_600), replies: replies)
     }
 
     private static func page(_ ids: [String], hasMore: Bool = false, cursor: String? = nil)
@@ -45,6 +47,31 @@ final class CommentThreadViewModelRootsTests: XCTestCase {
         {"success":true,"data":[\(data)],"pagination":\(pagination),"error":null}
         """))
     }
+
+    /// `c1` is the newest row of a thread, `c2` one minute older, and so on: the order the gateway serves.
+    private static func row(_ number: Int, replies: Int = 0) -> FeedComment {
+        FeedComment(id: "c\(number)", author: "bob", content: "c-\(number)", timestamp: date(number), replies: replies)
+    }
+
+    private static func date(_ number: Int) -> Date {
+        Date(timeIntervalSince1970: 1_767_225_600 - Double(number) * 60)
+    }
+
+    /// The rows `numbers` as the gateway serves them; `cursor` leads to the rest, none closes the thread.
+    private static func numbered(_ numbers: [Int], cursor: String? = nil)
+        -> Result<PaginatedAPIResponse<[APIPostComment]>, Error> {
+        let clock = ISO8601DateFormatter()
+        let data = numbers.map {
+            "{\"id\":\"c\($0)\",\"content\":\"c-\($0)\",\"createdAt\":\"\(clock.string(from: date($0)))\","
+                + "\"author\":{\"id\":\"a1\",\"username\":\"alice\"}}"
+        }.joined(separator: ",")
+        let next = cursor.map { "\"\($0)\"" } ?? "null"
+        return .success(JSONStub.decode("""
+        {"success":true,"data":[\(data)],"pagination":{"limit":20,"hasMore":\(cursor != nil),"nextCursor":\(next)},"error":null}
+        """))
+    }
+
+    private static func ids(_ numbers: ClosedRange<Int>) -> [String] { numbers.map { "c\($0)" } }
 
     private struct Offline: Error {}
 
@@ -73,6 +100,50 @@ final class CommentThreadViewModelRootsTests: XCTestCase {
 
         XCTAssertEqual(sut.knownTotal, 3)
         XCTAssertEqual(sut.rootsHasMore, true)
+    }
+
+    /// The card that opens the thread may be older than the notified comment: its count never closes the search.
+    func test_loadRoots_freshCache_aSmallerServerTotal_provesNoEnd() async {
+        let (sut, mock, store) = makeSUT(.post("p1"))
+        store.cached["post-p1"] = .fresh([Self.row(2)], age: 1)
+        mock.getCommentsResult = Self.numbered([1, 2])
+
+        await sut.loadRoots(serverTotal: 1)
+        XCTAssertNil(sut.rootsHasMore)
+
+        let found = await sut.loadRootsUntilPresent(["c1"])
+        XCTAssertTrue(found)
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...2))
+    }
+
+    /// The thread was empty two minutes ago, and somebody commented since: an empty list has no button to ask with.
+    func test_loadRoots_freshCacheOfNothing_underAServerTotal_readsTheFirstPage() async {
+        let (sut, mock, store) = makeSUT(.post("p1"))
+        store.cached["post-p1"] = .fresh([], age: 1)
+        mock.getCommentsResult = Self.numbered([1])
+
+        let outcome = await sut.loadRoots(serverTotal: 1)
+
+        XCTAssertEqual(outcome, .network)
+        XCTAssertEqual(sut.roots.map(\.id), ["c1"])
+        XCTAssertEqual(mock.getCommentsCallCount, 1)
+
+        let (still, unasked, kept) = makeSUT(.post("p2"))
+        kept.cached["post-p2"] = .fresh([], age: 1)
+        await still.loadRoots(serverTotal: 0)
+        XCTAssertEqual(unasked.getCommentsCallCount, 0, "nothing announced: the cache is the answer")
+    }
+
+    /// The total may count rows this reader is not served: a thread read to its end does not offer more on return.
+    func test_loadRoots_againOverAThreadReadToItsEnd_offersNothing() async {
+        let (sut, mock, store) = makeSUT(.post("p1"))
+        mock.getCommentsResult = Self.numbered([1, 2])
+        await sut.loadRoots(serverTotal: 5)
+        store.cached["post-p1"] = .fresh(store.saved["post-p1"] ?? [], age: 1)
+
+        await sut.loadRoots(serverTotal: 5)
+
+        XCTAssertEqual(sut.rootsHasMore, false)
     }
 
     func test_loadRoots_staleCache_servesIt_thenMergesTheFirstPage_keepingLocalRows() async {
@@ -200,6 +271,21 @@ final class CommentThreadViewModelRootsTests: XCTestCase {
         XCTAssertEqual(sut.roots.map(\.id), ["e1", "c1"])
     }
 
+    /// Offline over a copy that is only the beginning: the rest stays offered, so the reader can ask again.
+    func test_loadRoots_networkFailure_withAServerTotal_offersTheRest() async {
+        let (sut, mock, store) = makeSUT(.post("p1"))
+        store.cached["post-p1"] = .stale([Self.row(1), Self.row(2)], age: 99)
+        mock.getCommentsResult = .failure(Offline())
+
+        await sut.loadRoots(serverTotal: 3)
+        XCTAssertEqual(sut.rootsHasMore, true)
+
+        mock.getCommentsResult = Self.numbered([1, 2, 3])
+        await sut.loadMoreRoots()
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...3))
+        XCTAssertEqual(sut.rootsHasMore, false)
+    }
+
     func test_loadRoots_droppedWhenTheSurfaceMovedToAnotherEntity() async {
         let (sut, mock, store) = makeSUT(.story("s1"))
         mock.getCommentsResult = Self.page(["old"])
@@ -226,17 +312,342 @@ final class CommentThreadViewModelRootsTests: XCTestCase {
         XCTAssertEqual(sut.rootsHasMore, false)
     }
 
-    func test_loadMoreRoots_afterAFreshCache_recoversTheFirstPage() async {
+    /// A fresh cache knows no cursor: the first page only brings back what is shown, so the reading goes on to the next.
+    func test_loadMoreRoots_afterAFreshCache_goesPastThePageAlreadyShown() async {
         let (sut, mock, store) = makeSUT(.post("p1"))
-        store.cached["post-p1"] = .fresh([Self.comment("c1")], age: 1)
-        mock.getCommentsResult = Self.page(["c1", "c2"], hasMore: true, cursor: "k1")
+        store.cached["post-p1"] = .fresh((1...20).map { Self.row($0) }, age: 1)
+        mock.getCommentsResultsQueue = [Self.numbered(Array(1...20), cursor: "k20"),
+                                        Self.numbered(Array(21...40), cursor: "k40")]
+        await sut.loadRoots(serverTotal: 45)
+        XCTAssertEqual(sut.nextRootsPage, .offered, "the served total says there is more: the rest is offered at once")
+
+        let outcome = await sut.loadMoreRoots()
+
+        XCTAssertEqual(outcome, .network)
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...40), "one press adds rows")
+        XCTAssertEqual(mock.getCommentsCallCount, 2)
+        XCTAssertEqual(mock.lastGetCommentsCursor, "k20")
+        XCTAssertEqual(sut.rootsNextCursor, "k40")
+        XCTAssertEqual(store.saved["post-p1"]?.map(\.id), Self.ids(1...40))
+    }
+
+    /// The button exists only over rows whose rest was announced, and shows its ring while the page travels.
+    func test_nextRootsPage_saysWhatStandsUnderTheLastRow() async {
+        let (sut, mock, _) = makeSUT(.post("p1"))
+        XCTAssertEqual(sut.nextRootsPage, .none)
+        mock.getCommentsResultsQueue = [Self.numbered([1], cursor: "k1"), Self.numbered([2])]
+        await sut.loadRoots()
+        XCTAssertEqual(sut.nextRootsPage, .offered)
+        var whileTravelling = CommentsNextPage.none
+        mock.duringGetComments = { whileTravelling = sut.nextRootsPage }
+
+        await sut.loadMoreRoots()
+
+        XCTAssertEqual(whileTravelling, .loading)
+        XCTAssertEqual(sut.nextRootsPage, .none)
+    }
+
+    func test_loadMoreRoots_afterAFreshCache_aFirstPageThatAddsRows_isEnough() async {
+        let (sut, mock, store) = makeSUT(.post("p1"))
+        store.cached["post-p1"] = .fresh([Self.row(2)], age: 1)
+        mock.getCommentsResult = Self.numbered([1, 2, 3], cursor: "k3")
         await sut.loadRoots()
 
         await sut.loadMoreRoots()
 
+        XCTAssertEqual(mock.getCommentsCallCount, 1)
         XCTAssertNil(mock.lastGetCommentsCursor)
-        XCTAssertEqual(sut.roots.map(\.id), ["c1", "c2"])
-        XCTAssertEqual(sut.rootsNextCursor, "k1")
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...3))
+        XCTAssertEqual(sut.rootsNextCursor, "k3")
+    }
+
+    func test_loadMoreRoots_theLastPageAlreadyShown_endsThePagination() async {
+        let (sut, mock, store) = makeSUT(.post("p1"))
+        store.cached["post-p1"] = .fresh([Self.row(1), Self.row(2)], age: 1)
+        mock.getCommentsResult = Self.numbered([1, 2])
+        await sut.loadRoots(serverTotal: 9)
+
+        await sut.loadMoreRoots()
+
+        XCTAssertEqual(mock.getCommentsCallCount, 1)
+        XCTAssertEqual(sut.rootsHasMore, false, "nothing further: the button leaves instead of asking in circles")
+    }
+
+    /// A gateway that would answer every cursor with the same page never makes the client spin.
+    func test_loadMoreRoots_aCursorThatDoesNotMove_stopsTheReading() async {
+        let (sut, mock, store) = makeSUT(.post("p1"))
+        store.cached["post-p1"] = .fresh((1...20).map { Self.row($0) }, age: 1)
+        mock.getCommentsResult = Self.numbered(Array(1...20), cursor: "k20")
+        await sut.loadRoots(serverTotal: 45)
+
+        await sut.loadMoreRoots()
+
+        XCTAssertEqual(mock.getCommentsCallCount, 2)
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...20))
+    }
+
+    /// "There is more" without a cursor leads nowhere: the rest is not offered, and nothing shown leaves.
+    func test_loadMoreRoots_moreAnnouncedWithoutACursor_offersNothing_andKeepsTheRows() async {
+        let (sut, mock, store) = makeSUT(.post("p1"))
+        store.cached["post-p1"] = .fresh([Self.row(1), Self.row(9)], age: 1)
+        mock.getCommentsResult = .success(JSONStub.decode("""
+        {"success":true,"data":[{"id":"c1","content":"c-1","createdAt":"2025-12-31T23:59:00Z","author":{"id":"a1","username":"alice"}}],
+         "pagination":{"limit":20,"hasMore":true,"nextCursor":null},"error":null}
+        """))
+        await sut.loadRoots(serverTotal: 9)
+
+        await sut.loadMoreRoots()
+
+        XCTAssertEqual(mock.getCommentsCallCount, 1)
+        XCTAssertEqual(sut.rootsHasMore, false)
+        XCTAssertEqual(sut.roots.map(\.id), ["c1", "c9"])
+    }
+
+    func test_loadMoreRoots_theNetworkDropsOnTheWay_keepsEveryRowInOrder() async {
+        let (sut, mock, store) = makeSUT(.post("p1"))
+        store.cached["post-p1"] = .fresh((1...40).map { Self.row($0) }, age: 1)
+        mock.getCommentsResultsQueue = [Self.numbered(Array(1...20), cursor: "k20"), .failure(Offline())]
+        await sut.loadRoots(serverTotal: 60)
+
+        let outcome = await sut.loadMoreRoots()
+
+        XCTAssertEqual(outcome, .failed)
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...40))
+    }
+
+    /// Three pages kept on disk, then « Charger plus »: every page read finds its place, and the press ends on new rows.
+    func test_loadMoreRoots_overAStaleCacheOfThreePages_keepsTheOrder_untilNewRowsArrive() async {
+        let (sut, mock, store) = makeSUT(.post("p1"))
+        store.cached["post-p1"] = .stale((1...60).map { Self.row($0) }, age: 300)
+        mock.getCommentsResultsQueue = [Self.numbered(Array(1...20), cursor: "k20"),
+                                        Self.numbered(Array(21...40), cursor: "k40"),
+                                        Self.numbered(Array(41...60), cursor: "k60"),
+                                        Self.numbered(Array(61...70))]
+        await sut.loadRoots()
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...60))
+
+        await sut.loadMoreRoots()
+
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...70))
+        XCTAssertEqual(mock.getCommentsCallCount, 4)
+        XCTAssertEqual(mock.lastGetCommentsCursor, "k60")
+        XCTAssertEqual(sut.rootsHasMore, false)
+    }
+
+    /// Deleted while the copy slept, wherever the row sat: the page that covers its place takes it away.
+    func test_loadMoreRoots_aCachedRowDeletedMeanwhile_leavesWithThePageThatCoversIt() async {
+        let (sut, mock, store) = makeSUT(.post("p1"))
+        store.cached["post-p1"] = .stale((1...6).map { Self.row($0) }, age: 300)
+        mock.getCommentsResultsQueue = [Self.numbered([1, 2], cursor: "k2"), Self.numbered([4, 5, 7], cursor: "k7")]
+        await sut.loadRoots()
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...6), "the first page says nothing of the rows beyond it")
+
+        await sut.loadMoreRoots()
+
+        XCTAssertEqual(sut.roots.map(\.id), ["c1", "c2", "c4", "c5", "c7"])
+    }
+
+    // MARK: - The first page read again (a socket reconnect)
+
+    func test_refreshFirstRootsPage_afterTwoPages_keepsTheOrder_andTheNextPageAdds() async {
+        let (sut, mock, _) = makeSUT(.post("p1"))
+        mock.getCommentsResultsQueue = [Self.numbered(Array(1...20), cursor: "k20"),
+                                        Self.numbered(Array(21...40), cursor: "k40"),
+                                        Self.numbered(Array(1...20), cursor: "k20"),
+                                        Self.numbered(Array(41...45))]
+        await sut.loadRoots()
+        await sut.loadMoreRoots()
+
+        await sut.refreshFirstRootsPage()
+
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...40))
+        XCTAssertEqual(sut.rootsHasMore, true)
+
+        await sut.loadMoreRoots()
+
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...45))
+        XCTAssertEqual(mock.lastGetCommentsCursor, "k40", "the rows already read are not asked again")
+        XCTAssertEqual(mock.getCommentsCallCount, 4)
+    }
+
+    func test_refreshFirstRootsPage_onAThreadReadToItsEnd_offersNothingMore() async {
+        let (sut, mock, _) = makeSUT(.post("p1"))
+        mock.getCommentsResultsQueue = [Self.numbered(Array(1...20), cursor: "k20"), Self.numbered(Array(21...25)),
+                                        Self.numbered(Array(1...20), cursor: "k20")]
+        await sut.loadRoots()
+        await sut.loadMoreRoots()
+
+        await sut.refreshFirstRootsPage()
+
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...25))
+        XCTAssertEqual(sut.rootsHasMore, false)
+    }
+
+    /// More than a page arrived while the socket was down: the gap is read before anything older.
+    func test_refreshFirstRootsPage_whenNothingShownIsServed_readsTheGapNext() async {
+        let (sut, mock, _) = makeSUT(.post("p1"))
+        mock.getCommentsResultsQueue = [Self.numbered(Array(51...70), cursor: "k70"),
+                                        Self.numbered(Array(1...20), cursor: "k20"),
+                                        Self.numbered(Array(21...40), cursor: "k40"),
+                                        Self.numbered(Array(41...60), cursor: "k60")]
+        await sut.loadRoots()
+
+        await sut.refreshFirstRootsPage()
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...20) + Self.ids(51...70))
+
+        await sut.loadMoreRoots()
+        XCTAssertEqual(mock.lastGetCommentsCursor, "k20")
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...40) + Self.ids(51...70))
+
+        await sut.loadMoreRoots()
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...70))
+    }
+
+    func test_refreshFirstRootsPage_aRowDeletedMeanwhile_leaves_theDeeperOnesStay() async {
+        let (sut, mock, _) = makeSUT(.post("p1"))
+        mock.getCommentsResultsQueue = [Self.numbered([1, 2, 3], cursor: "k3"), Self.numbered([4, 5]),
+                                        Self.numbered([1, 3, 4], cursor: "k4")]
+        await sut.loadRoots()
+        await sut.loadMoreRoots()
+
+        await sut.refreshFirstRootsPage()
+
+        XCTAssertEqual(sut.roots.map(\.id), ["c1", "c3", "c4", "c5"])
+    }
+
+    /// Only what this device knows alone leads the list: a send in flight, then the echo that landed meanwhile.
+    func test_refreshFirstRootsPage_theRowsOnlyThisDeviceKnows_stayInFront() async {
+        let (sut, mock, store) = makeSUT(.post("p1"))
+        mock.getCommentsResultsQueue = [Self.numbered([2, 3], cursor: "k3"), Self.numbered([4, 5]),
+                                        Self.numbered([2, 3], cursor: "k3")]
+        await sut.loadRoots()
+        await sut.loadMoreRoots()
+        sut.insertOptimistic(FeedComment(id: "cmid_1", author: "me", content: "en vol", timestamp: .distantPast))
+        mock.duringGetComments = { sut.applyEcho(Self.row(1), clientMutationId: nil, at: .last) }
+
+        await sut.refreshFirstRootsPage()
+
+        XCTAssertEqual(sut.roots.map(\.id), ["cmid_1"] + Self.ids(1...5))
+        XCTAssertEqual(store.saved["post-p1"]?.map(\.id), Self.ids(1...5))
+    }
+
+    /// The comment that arrives between the reconnect and the page read again says nothing of those the cut hid: the
+    /// gap under it is read next, never skipped.
+    func test_refreshFirstRootsPage_anEchoBeforeThePage_doesNotHideTheGap() async {
+        let (sut, mock, _) = makeSUT(.post("p1"))
+        mock.getCommentsResultsQueue = [Self.numbered(Array(51...70), cursor: "k70"),
+                                        Self.numbered(Array(1...20), cursor: "k20"),
+                                        Self.numbered(Array(21...40), cursor: "k40")]
+        await sut.loadRoots()
+        sut.applyEcho(Self.row(1), clientMutationId: nil)
+
+        await sut.refreshFirstRootsPage()
+        await sut.loadMoreRoots()
+
+        XCTAssertEqual(mock.lastGetCommentsCursor, "k20")
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...40) + Self.ids(51...70))
+    }
+
+    /// A page that says nothing of what follows it takes nothing away beyond its last row.
+    func test_refreshFirstRootsPage_aPageWithoutPagination_keepsTheDeeperRows() async {
+        let (sut, mock, _) = makeSUT(.post("p1"))
+        mock.getCommentsResultsQueue = [Self.numbered(Array(1...20), cursor: "k20"), Self.numbered(Array(21...25)),
+                                        .success(JSONStub.decode("""
+        {"success":true,"data":[{"id":"c1","content":"c-1","createdAt":"2025-12-31T23:59:00Z","author":{"id":"a1","username":"alice"}}]}
+        """))]
+        await sut.loadRoots()
+        await sut.loadMoreRoots()
+
+        await sut.refreshFirstRootsPage()
+
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...25))
+    }
+
+    // MARK: - A page that does not come
+
+    /// A lost network never closes the thread: the rest stays on offer, and the next press reads the page that failed.
+    func test_loadMoreRoots_aFailedPage_staysOffered_andTheNextPressReadsIt() async {
+        let (sut, mock, _) = makeSUT(.post("p1"))
+        mock.getCommentsResultsQueue = [Self.numbered(Array(1...20), cursor: "k20"), .failure(Offline()),
+                                        Self.numbered(Array(21...40), cursor: "k40")]
+        await sut.loadRoots()
+
+        let outcome = await sut.loadMoreRoots()
+        XCTAssertEqual(outcome, .failed)
+        XCTAssertEqual(sut.nextRootsPage, .offered)
+
+        await sut.loadMoreRoots()
+        XCTAssertEqual(mock.lastGetCommentsCursor, "k20")
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...40))
+    }
+
+    func test_refreshFirstRootsPage_afterAFailedNextPage_offersItStill() async {
+        let (sut, mock, _) = makeSUT(.post("p1"))
+        mock.getCommentsResultsQueue = [Self.numbered(Array(1...20), cursor: "k20"), .failure(Offline()),
+                                        Self.numbered(Array(1...20), cursor: "k20")]
+        await sut.loadRoots()
+        await sut.loadMoreRoots()
+
+        await sut.refreshFirstRootsPage()
+
+        XCTAssertEqual(sut.rootsHasMore, true)
+        XCTAssertEqual(sut.rootsNextCursor, "k20")
+    }
+
+    /// The hunt of a notified comment asks a lost network once, not once per page it may read.
+    func test_loadRootsUntilPresent_aFailedPage_stopsTheHunt() async {
+        let (sut, mock, _) = makeSUT(.post("p1"))
+        mock.getCommentsResultsQueue = [Self.numbered(Array(1...20), cursor: "k20")]
+        mock.getCommentsResult = .failure(Offline())
+        await sut.loadRoots()
+
+        let found = await sut.loadRootsUntilPresent(["c99"])
+
+        XCTAssertFalse(found)
+        XCTAssertEqual(mock.getCommentsCallCount, 2)
+        XCTAssertEqual(sut.nextRootsPage, .offered)
+    }
+
+    // MARK: - The most liked rows the feed embeds, however old
+
+    func test_loadRoots_anEmbeddedRowOlderThanThePage_comesAfterIt() async {
+        let (sut, mock, _) = makeSUT(.post("p1"), embedded: [Self.row(33), Self.row(2)])
+        mock.getCommentsResultsQueue = [Self.numbered(Array(1...20), cursor: "k20"),
+                                        Self.numbered(Array(21...40), cursor: "k40")]
+
+        await sut.loadRoots()
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...20) + ["c33"], "liked is not recent")
+
+        await sut.loadMoreRoots()
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...40))
+    }
+
+    func test_loadRoots_freshCache_anEmbeddedRowOlderThanIt_comesAfterIt() async {
+        let (sut, mock, store) = makeSUT(.post("p1"), embedded: [Self.row(33)])
+        store.cached["post-p1"] = .fresh((1...20).map { Self.row($0) }, age: 1)
+
+        await sut.loadRoots(serverTotal: 40)
+
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...20) + ["c33"])
+        XCTAssertEqual(mock.getCommentsCallCount, 0)
+    }
+
+    /// The surface comes back while its thread is loaded: the rows the server confirmed keep their standing.
+    func test_loadRoots_againOverTwoLoadedPages_keepsTheCursorOfTheSecond() async {
+        let (sut, mock, store) = makeSUT(.post("p1"))
+        mock.getCommentsResultsQueue = [Self.numbered(Array(1...20), cursor: "k20"),
+                                        Self.numbered(Array(21...40), cursor: "k40"),
+                                        Self.numbered(Array(41...50))]
+        await sut.loadRoots()
+        await sut.loadMoreRoots()
+        store.cached["post-p1"] = .fresh(store.saved["post-p1"] ?? [], age: 1)
+
+        await sut.loadRoots(serverTotal: 50)
+        XCTAssertEqual(sut.rootsHasMore, true)
+        await sut.loadMoreRoots()
+
+        XCTAssertEqual(mock.lastGetCommentsCursor, "k40")
+        XCTAssertEqual(sut.roots.map(\.id), Self.ids(1...50))
     }
 
     func test_aFailedNextPage_stopsThePagination() async {
@@ -296,6 +707,20 @@ final class CommentThreadViewModelRootsTests: XCTestCase {
         await sut.preloadReplyPreviews()
 
         XCTAssertEqual(sut.repliesFor("c1").map(\.id), ["r1"])
+    }
+
+    /// The next page of a story reads none of the threads already shown, and an open one keeps the replies it holds.
+    func test_preloadReplyPreviews_onlyUnread_onAStory_leavesTheShownThreads() async {
+        let (sut, mock, _) = makeSUT(.story("s1"))
+        sut.roots = [Self.comment("c1", replies: 2), Self.comment("c2", replies: 1)]
+        sut.replies["c1"] = [Self.comment("r1"), Self.comment("r2")]
+        mock.getCommentRepliesResult = Self.page(["r3"])
+
+        await sut.preloadReplyPreviews(onlyUnread: true)
+
+        XCTAssertEqual(mock.getCommentRepliesCallCount, 1)
+        XCTAssertEqual(sut.repliesFor("c1").map(\.id), ["r1", "r2"])
+        XCTAssertEqual(sut.repliesFor("c2").map(\.id), ["r3"])
     }
 
     // MARK: - Previews served with the page of roots (#26655)

@@ -533,7 +533,7 @@ class StoryComposerViewModel @Inject constructor(
     private val uploads = StoryComposerBackgroundUploads(
         viewModelScope, _state, mediaUploader, mediaUploadQueue, { cmid, media -> onPendingUploadResolved(cmid, media, queued = false) }, ::onUploadDropped,
     )
-    private val mediaPick = StoryComposerMediaPick(viewModelScope, _state, uploads, mediaIds) { record() }
+    private val mediaPick = StoryComposerMediaPick(viewModelScope, _state, uploads, mediaIds, ::record)
     private val soundUploads = StoryComposerSoundUploads(viewModelScope, _state, mediaUploader, ::onSoundReceived)
 
     /**
@@ -634,14 +634,9 @@ class StoryComposerViewModel @Inject constructor(
     fun onMediaPicked(items: List<MediaUploadItem>, asBackground: Boolean = false, replacing: String? = null) =
         mediaPick.pick(items, asBackground, replacing)
 
-    /** [count] files chosen in a system picker: their placeholder holds the screen while [prepare] copies them (#15598). */
-    fun onMediaChosen(
-        count: Int,
-        asBackground: Boolean = false,
-        replacing: String? = null,
-        hints: List<IncomingMediaHint> = emptyList(),
-        prepare: suspend () -> List<MediaUploadItem>,
-    ) = mediaPick.choose(count, asBackground, replacing, hints, prepare)
+    /** Files chosen in a system picker or shot in the viewfinder: their placeholder holds the screen while each is copied (#15598). */
+    internal fun onMediaChosen(choices: List<StoryMediaChoice>, asBackground: Boolean = false, replacing: String? = null) =
+        mediaPick.choose(choices, asBackground, replacing)
 
     /** ✕ sur l'espace réservé (R5 de #13863) : la préparation s'annule, et l'écran se libère dans la même image. */
     fun onCancelMediaPick() = mediaPick.cancel()

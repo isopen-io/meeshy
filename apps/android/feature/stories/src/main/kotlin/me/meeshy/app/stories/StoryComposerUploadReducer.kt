@@ -90,6 +90,40 @@ internal object StoryComposerUploadReducer {
         return kept.landing(cmid, landing, asBackground && index == 0).mirrorDraftToSelection()
     }
 
+    /** What the picker said of a chosen media [before] its type was read is replaced by what it turned out to be. */
+    fun described(state: StoryComposerUiState, before: IncomingMediaHint, after: IncomingMediaHint): StoryComposerUiState =
+        state.copy(incomingHints = state.incomingHints.map { if (it === before) after else it })
+
+    /** The next media of the pick is on the device: it takes the first place still held, the others keep waiting for theirs. */
+    fun landedNext(state: StoryComposerUiState, cmid: String, item: MediaUploadItem, asBackground: Boolean): StoryComposerUiState =
+        queued(state, cmid, item, asBackground).let { landed ->
+            landed.copy(
+                mediaLandings = landed.mediaLandings.drop(1),
+                incomingHints = landed.incomingHints.drop(1),
+                uploadingMedia = landed.uploadingMedia.drop(1),
+            )
+        }
+
+    /** A chosen media that could not be copied: it frees the LAST place held, so the next one takes the place it had. */
+    fun lost(state: StoryComposerUiState): StoryComposerUiState = state.copy(
+        mediaLandings = state.mediaLandings.dropLast(1),
+        incomingHints = state.incomingHints.drop(1),
+        uploadingMedia = state.uploadingMedia.dropLast(1),
+    )
+
+    /**
+     * The pick is over: [landed] media of the [chosen] are on the scene, and what is missing is said, never silent. A refusal
+     * met on the way ([SLIDES_FULL], [INTAKE_BUSY]) stays: the screen, held until now, can only show it from here on.
+     */
+    fun arrived(state: StoryComposerUiState, chosen: Int, landed: Int): StoryComposerUiState {
+        val said = when (landed) {
+            chosen -> state.errorMessage
+            0 -> StoryComposerViewModel.MEDIA_FAILED
+            else -> SOME_MEDIA_LOST
+        }
+        return settled(state).copy(errorMessage = said)
+    }
+
     /** [id] joins the scene where [landing] says: its own new slide, the current slide's background, or posed on it and selected. */
     private fun StoryComposerUiState.landing(id: String, landing: ComposerMediaPlacement.Landing?, designates: Boolean): StoryComposerUiState {
         val onSlide = if (landing?.newSlide == true) withDeckTransform { it.addSlide(newSlideId()) } else this
@@ -112,4 +146,10 @@ internal object StoryComposerUploadReducer {
 
     /** A series that met the slide cap: what found no slide was not taken, and the screen says why. */
     const val SLIDES_FULL: String = "media-slides-full"
+
+    /** A second pick while another media is still being prepared (#26812): refused, and the screen says so. */
+    const val INTAKE_BUSY: String = "media-intake-busy"
+
+    /** Some of the media of a pick could not be read, the others are on the scene (#26812). */
+    const val SOME_MEDIA_LOST: String = "media-some-lost"
 }

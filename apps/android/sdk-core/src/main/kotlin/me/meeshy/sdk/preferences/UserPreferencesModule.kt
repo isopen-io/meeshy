@@ -15,6 +15,7 @@ import me.meeshy.sdk.lifecycle.AppLifecycleHook
 import me.meeshy.sdk.notification.NotificationPreferencesStore
 import me.meeshy.sdk.privacy.PrivacyPreferencesStore
 import me.meeshy.sdk.session.PerAccountCache
+import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.RealtimeBinding
 import me.meeshy.sdk.socket.SocketManager
 import me.meeshy.sdk.voice.ConsentsRepository
@@ -35,6 +36,7 @@ internal object UserPreferencesProvidesModule {
         consents: ConsentsRepository,
         connection: SocketManager,
         coordinator: PreferencesSyncCoordinator,
+        session: SessionRepository,
         clock: CacheClock,
     ): UserPreferencesManager = UserPreferencesManager(
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
@@ -48,6 +50,7 @@ internal object UserPreferencesProvidesModule {
         coordinator = coordinator,
         clock = clock,
         utcOffsetMinutes = { TimeZone.getDefault().getOffset(System.currentTimeMillis()) / MILLIS_PER_MINUTE },
+        accounts = session.registeredAccountId,
     )
 
     private const val MILLIS_PER_MINUTE = 60_000

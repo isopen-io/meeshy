@@ -37,6 +37,7 @@ import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.lang.ReaderPrism
 import me.meeshy.sdk.lang.displayed
+import me.meeshy.sdk.model.ConversationFact
 import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.call.CallAction
 import me.meeshy.sdk.model.call.CallCaptionReader
@@ -52,7 +53,6 @@ import me.meeshy.sdk.model.call.CaptionsMode
 import me.meeshy.sdk.model.call.DataChannelCodec
 import me.meeshy.sdk.model.call.DataChannelInbound
 import me.meeshy.sdk.model.call.OwnSpeechSupport
-import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.CallSignalManager
 import me.meeshy.sdk.socket.CallSocialSignalManager
@@ -82,10 +82,9 @@ class LedgerCallConversationRegime @Inject constructor(
     override suspend fun isEndToEnd(conversationId: String): Boolean? {
         if (conversationId.isBlank()) return null
         if (ledger.isSealed(conversationId)) return true
-        val known = conversations.cachedById(conversationId)
-            ?: (conversations.getById(conversationId) as? NetworkResult.Success)?.data
-            ?: return null
-        return EndToEndRegime.isEndToEnd(known.encryptionMode)
+        conversations.cachedById(conversationId)?.let { return EndToEndRegime.isEndToEnd(it.encryptionMode) }
+        val served = conversations.fact(conversationId, ConversationFact.ENCRYPTION_MODE).getOrNull() ?: return null
+        return EndToEndRegime.isEndToEnd(served.encryptionMode)
     }
 
     override fun changes(conversationId: String): Flow<Unit> =

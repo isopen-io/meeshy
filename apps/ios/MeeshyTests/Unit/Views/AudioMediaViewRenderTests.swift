@@ -1,6 +1,7 @@
 import XCTest
 import SwiftUI
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 @MainActor
@@ -205,15 +206,6 @@ final class AudioMediaViewRenderTests: XCTestCase {
         return body()
     }
 
-    private func makeTranslatedAudio(lang: String) -> MessageTranslatedAudio {
-        MessageTranslatedAudio(
-            id: "ta-\(lang)", attachmentId: "att-test-1", targetLanguage: lang,
-            url: "https://example.com/\(lang).mp3", transcription: "hola",
-            durationMs: 1200, format: "mp3", cloned: false, quality: 0.9,
-            ttsModel: "chatterbox", segments: []
-        )
-    }
-
     /// `deviceLocale` is pinned to a nonsense code on every fixture below so
     /// the 4th-priority `Locale.current` fallback in
     /// `ConversationLanguagePreferences` never coincidentally matches a test
@@ -280,6 +272,15 @@ final class AudioMediaViewRenderTests: XCTestCase {
     }
 }
 
+private func makeTranslatedAudio(lang: String) -> MessageTranslatedAudio {
+    MessageTranslatedAudio(
+        id: "ta-\(lang)", attachmentId: "att-test-1", targetLanguage: lang,
+        url: "https://example.com/\(lang).mp3", transcription: "hola",
+        durationMs: 1200, format: "mp3", cloned: false, quality: 0.9,
+        ttsModel: "chatterbox", segments: []
+    )
+}
+
 // MARK: - #7660 — la rangée audio garde sa hauteur au premier rendu
 
 /// Un vocal déjà présent sur l'appareil se dessinait d'abord comme « à
@@ -317,6 +318,39 @@ final class AudioMediaViewFirstRenderHeightTests: XCTestCase {
         XCTAssertEqual(firstRender, settled, "un vocal déjà sur l'appareil se dessine prêt dès le premier rendu")
     }
 
+    // MARK: - Les langues du vocal, en drapeaux à son pied (#26780)
+
+    private func offeredLanguages(of screen: RenderedScreen) -> Set<String> {
+        Set(["fr", "en", "de"].filter { screen.labels.contains(MeeshyTranslationMarkWords.listen(in: $0)) })
+    }
+
+    func test_languageFlags_offerEveryLanguage_andATapChoosesOne() {
+        var chosen: [String] = []
+        let screen = RenderedScreen(AudioMediaView.makeForTest(
+            translatedAudios: [makeTranslatedAudio(lang: "en"), makeTranslatedAudio(lang: "de")],
+            onChooseAudioLanguage: { chosen.append($0) }
+        ))
+        defer { screen.dismount() }
+
+        XCTAssertEqual(offeredLanguages(of: screen), ["fr", "en", "de"], "la langue parlée et chaque piste traduite")
+        XCTAssertTrue(screen.activate(labeled: MeeshyTranslationMarkWords.listen(in: "de")))
+        XCTAssertEqual(chosen, ["de"], "le toucher remonte la langue au message, qui change piste et transcription")
+    }
+
+    func test_languageFlags_oneLanguageOnly_showNothing() {
+        let screen = RenderedScreen(AudioMediaView.makeForTest(onChooseAudioLanguage: { _ in }))
+        defer { screen.dismount() }
+
+        XCTAssertEqual(offeredLanguages(of: screen), [])
+    }
+
+    func test_languageFlags_withoutAHostThatChooses_showNothing() {
+        let screen = RenderedScreen(AudioMediaView.makeForTest(translatedAudios: [makeTranslatedAudio(lang: "en")]))
+        defer { screen.dismount() }
+
+        XCTAssertEqual(offeredLanguages(of: screen), [], "un drapeau sans effet ne se montre pas")
+    }
+
     func test_availableOnDeviceAtFirstRender_remoteAudioOnDisk_isReady() {
         let availability = AudioMediaView.availableOnDeviceAtFirstRender(
             urlString: "https://example.com/vocal.m4a",
@@ -349,7 +383,8 @@ extension AudioMediaView {
         fileUrl: String = "https://example.com/test.m4a",
         activeAudioLanguageOverride: String? = nil,
         transcription: MessageTranscription? = nil,
-        footerModel: BubbleFooterModel? = nil
+        footerModel: BubbleFooterModel? = nil,
+        onChooseAudioLanguage: ((String) -> Void)? = nil
     ) -> AudioMediaView {
         let attachment = MeeshyMessageAttachment(
             id: "att-test-1",
@@ -387,6 +422,7 @@ extension AudioMediaView {
             footerModel: footerModel,
             replyReference: replyReference,
             replyIsStory: replyIsStory,
+            onChooseAudioLanguage: onChooseAudioLanguage,
             conversationName: conversationName,
             audioQueueTailProvider: audioQueueTailProvider
         )

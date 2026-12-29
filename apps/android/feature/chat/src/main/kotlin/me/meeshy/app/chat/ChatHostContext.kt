@@ -31,6 +31,8 @@ import me.meeshy.sdk.model.composer.PendingAttachment
 import me.meeshy.sdk.model.composer.PendingAttachmentsState
 import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.model.selection.MessageSelection
+import me.meeshy.sdk.translation.TranslationSheetLaw
+import me.meeshy.sdk.translation.TranslationSuite
 
 /**
  * Navigation-level callbacks the screen receives from its host (the nav graph): leaving the
@@ -90,6 +92,20 @@ internal class ChatSheetVisibility {
     var exportCardRequest by mutableStateOf<String?>(null)
 
     val openExportCard: (messageId: String) -> Unit = { exportCardRequest = it }
+
+    val isAnyOpen: Boolean
+        get() = settings || members || stats || info || media || appearance || encryption || securityVerification
+
+    fun closeAll() {
+        settings = false
+        members = false
+        stats = false
+        info = false
+        media = false
+        appearance = false
+        encryption = false
+        securityVerification = false
+    }
 }
 
 /**
@@ -284,12 +300,13 @@ internal class ChatHostActions(
     val openForwardPiece: (String, String) -> Unit,
     val pieceFailures: Flow<PieceFailure>,
     val onHubFileOpen: (String, ApiMessageAttachment) -> Unit,
-    val onFileAttachmentShare: (String, String?) -> Unit,
+    /** « Partager » de la feuille d'envoi (#25206) : le message, sa pièce, et la légende affichée qui part avec elle. */
+    val onFileAttachmentShare: (messageId: String, attachmentId: String?, caption: String?) -> Unit,
     val onReplyPreviewTap: (String) -> Unit,
     /** Le message et la langue à montrer ; `null` : l'original (#26314). */
     val showLanguage: (String, String?) -> Unit = { _, _ -> },
     /** #24663 — le même geste pour toute une suite. */
-    val showGroupLanguage: (List<String>, String?) -> Unit = { _, _ -> },
+    val showGroupLanguage: (List<TranslationSuite.Member>, String?) -> Unit = { _, _ -> },
     val onReplyCountTap: (String) -> Unit,
     val openReplyThread: (String) -> Unit,
     val retryMessage: (String) -> Unit,
@@ -335,6 +352,7 @@ internal class ChatHostActions(
     val addReactionFromDetails: (String, String) -> Unit,
     val dismissReport: () -> Unit,
     val closeTranslationSheet: () -> Unit = {},
+    val changeTranslationSetting: (TranslationSheetLaw.Setting) -> Unit = {},
     val incorrectTranslationReport: (String) -> (() -> Unit)? = { null },
     val dismissEmojiPicker: () -> Unit,
     val closeReactionDetails: () -> Unit,
@@ -353,7 +371,10 @@ internal class ChatHostActions(
     val consumeViewOnce: (String) -> Unit = {},
     val noteViewOnceRevealed: (String) -> Unit = {},
     val leaveViewOnce: (String) -> Boolean = { true },
-    /** #22909 — une réponse suggérée touchée s'écrit dans le composeur, qui prend le focus ; rien ne part. */
+    /**
+     * #22909 — une réponse suggérée touchée s'écrit dans le composeur, qui prend le focus ; rien ne part. Envoyée inchangée,
+     * elle se déclare `suggested` (D8, #22890).
+     */
     val insertSuggestedReply: (String) -> Unit = {},
     val clearEffects: () -> Unit,
     val clearPanelEffects: () -> Unit = {},
@@ -371,8 +392,8 @@ internal class ChatHostActions(
     val joinFile: (File, String, String?, String) -> Unit = { file, _, _, _ -> file.delete() },
     /** #24444 — une pièce choisie dans le Kernel s'annonce, puis arrive en mémoire. */
     val receiveKernelPiece: me.meeshy.ui.component.composer.ComposerKernelDelivery = {},
-    /** #21177 — un fichier collé dans le champ rejoint le plateau en pièce `pasted`. */
-    val pickPastedFile: (File, String, String?) -> Unit = { file, _, _ -> file.delete() },
+    /** #21177 — des médias collés dans le champ rejoignent le plateau en pièces `pasted`, avec le type annoncé. */
+    val pickPastedUris: (List<Uri>, String?) -> Unit = { _, _ -> },
     /** #21177 — un texte collé fait passer le brouillon à `pasted`. */
     val notePastedText: () -> Unit = {},
     val stageCapturedUris: suspend (List<Uri>) -> Unit = {},
@@ -474,9 +495,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     },
     joinFile = { file, name, mime, key -> controllers.find<ComposerTrayController>()?.stageFile(file, mime, name, sourceKey = key) ?: file.delete() },
     receiveKernelPiece = { event -> controllers.find<ComposerTrayController>()?.receive(event) },
-    pickPastedFile = { file, name, mime ->
-        controllers.find<ComposerTrayController>()?.stageFile(file, mime, name, UploadProvenance(ContentOrigin.PASTED))
-    },
+    pickPastedUris = { uris, mime -> controllers.find<ComposerTrayController>()?.stagePasted(uris, mime) },
     notePastedText = composerTextHolder::pasted,
     stageCapturedUris = { uris -> controllers.find<ComposerTrayController>()?.stageUrisAndWait(uris) },
     replacePendingAttachment = { id, bytes, name, mime -> controllers.find<ComposerTrayController>()?.replace(id, bytes, name, mime) },
@@ -512,6 +531,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     addReactionFromDetails = this::addReactionFromDetails,
     dismissReport = this::dismissReport,
     closeTranslationSheet = translation::closeSheet,
+    changeTranslationSetting = translation::changeSetting,
     incorrectTranslationReport = translation::incorrectReport,
     dismissEmojiPicker = this::dismissEmojiPicker,
     closeReactionDetails = this::closeReactionDetails,
@@ -541,7 +561,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
         controllers.find<AfterReadController>()?.leaveViewOnce(id) ?: true
     },
     insertSuggestedReply = { text ->
-        composerTextHolder.replace(text)
+        composerTextHolder.suggested(text)
         composerTextHolder.requestFocus()
     },
     clearEffects = this::clearEffects,

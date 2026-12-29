@@ -77,4 +77,22 @@ class ThreadRevalidationsTest {
 
         assertThat(failures.map { it?.message }).containsExactly("hors ligne", "hors ligne")
     }
+
+    @Test
+    fun `une lecture demandee pour d autres langues ne se rejoint pas`() = runTest {
+        val flights = ThreadRevalidations()
+        val gate = CompletableDeferred<Unit>()
+        val read = mutableListOf<String>()
+        launch { flights.join(key.copy(languages = "fr,es")) { gate.await(); read += "fr,es" } }
+        runCurrent()
+
+        launch { flights.join(key.copy(languages = "de,fr,es")) { read += "de,fr,es" } }
+        launch { flights.join(key.copy(languages = "fr,es")) { error("rejoint") } }
+        runCurrent()
+        assertThat(read).containsExactly("de,fr,es")
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(read).containsExactly("de,fr,es", "fr,es").inOrder()
+    }
 }

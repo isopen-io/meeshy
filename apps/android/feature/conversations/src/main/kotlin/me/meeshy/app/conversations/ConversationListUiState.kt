@@ -226,6 +226,7 @@ internal fun CacheResult<List<ApiConversation>>.rawListOr(
     is CacheResult.Stale -> value
     is CacheResult.Syncing -> value ?: fallback
     CacheResult.Empty -> emptyList()
+    is CacheResult.Failed -> value ?: fallback
 }
 
 /**
@@ -268,4 +269,5 @@ internal fun ConversationListUiState.applyResultFlags(
         showSkeleton = result.value == null && raw.isEmpty() && errorMessage == null,
     )
     CacheResult.Empty -> copy(isSyncing = false, showSkeleton = errorMessage == null)
+    is CacheResult.Failed -> copy(isSyncing = false, showSkeleton = false)
 }

@@ -29,13 +29,14 @@ public nonisolated enum MeeshyTranslationMarkStatus: Sendable, Equatable {
 
 /// Le signe devant le verbe. L'anneau (K09) n'est pas un symbole du système.
 public nonisolated enum MeeshyTranslationMarkGlyph: String, Sendable, Equatable {
-    case translate, ring, offline, retry
+    case translate, ring, offline, retry, blocked
 
     public var systemImage: String? {
         switch self {
         case .translate: return "translate"
         case .offline: return "wifi.slash"
         case .retry: return "arrow.clockwise"
+        case .blocked: return "nosign"
         case .ring: return nil
         }
     }
@@ -55,6 +56,9 @@ public nonisolated struct MeeshyTranslationMarkRecipe: Sendable, Equatable {
     public static let narrowWidth: Double = 320
     /// Ce que la cible de l'action déborde, en haut et en bas, sur une ligne de texte.
     public static let actionOverflow: Double = 14
+    /// Le drapeau qui tient lieu de verbe (#26779) et le petit signe posé contre lui.
+    public static let flagSize: Double = 16
+    public static let flagSignSize: Double = 12
     public static let pressedScale: Double = 0.94
     public static let pressedInkOpacity: Double = 0.62
     /// L'appui long qui ouvre la feuille quand l'hôte ne donne pas son seuil : celui du système, comme le bouton de verre.
@@ -73,6 +77,8 @@ public nonisolated struct MeeshyTranslationMarkRecipe: Sendable, Equatable {
     public let showsSeparator: Bool
     public let wrapsToggle: Bool
     public let glyph: MeeshyTranslationMarkGlyph
+    /// Le petit signe posé contre un drapeau, où aucun verbe ne l'explique ; `nil` : le drapeau suffit.
+    public let flagSign: MeeshyTranslationMarkGlyph?
     public let glyphInk: MeeshyTranslationMarkInk
     public let toggleInk: MeeshyTranslationMarkInk
     /// Ce que l'anneau montre : la part mesurée ; `nil`, il tourne. Sous mouvement réduit, sans mesure, un arc fixe.
@@ -109,6 +115,7 @@ public nonisolated struct MeeshyTranslationMarkRecipe: Sendable, Equatable {
             showsSeparator: showsToggle && density != .action && !wraps,
             wrapsToggle: wraps,
             glyph: appearance.glyph,
+            flagSign: Self.flagSign(of: status),
             glyphInk: appearance.glyphInk,
             toggleInk: appearance.toggleInk,
             ringFraction: Self.ringFraction(of: status, reduceMotion: reduceMotion),
@@ -135,6 +142,17 @@ public nonisolated struct MeeshyTranslationMarkRecipe: Sendable, Equatable {
         case .waiting: return Look(glyph: .offline, glyphInk: .full, toggleInk: .full, acceptsTap: false)
         case .failed: return Look(glyph: .retry, glyphInk: .failure, toggleInk: .failure, acceptsTap: true)
         case .unavailable: return Look(glyph: .translate, glyphInk: .muted, toggleInk: .full, acceptsTap: true)
+        }
+    }
+
+    /// Sans verbe, une langue indisponible ne peut pas garder le glyphe du repos : elle a son signe.
+    private static func flagSign(of status: MeeshyTranslationMarkStatus) -> MeeshyTranslationMarkGlyph? {
+        switch status {
+        case .ready: return nil
+        case .pending: return .ring
+        case .waiting: return .offline
+        case .failed: return .retry
+        case .unavailable: return .blocked
         }
     }
 
@@ -184,6 +202,17 @@ public enum MeeshyTranslationMarkWords {
         return String(localized: "kit.translation_mark.see_in", defaultValue: "Voir en \(name)", bundle: bundle ?? .module, locale: locale)
     }
 
+    /// « Écouter en français » : le verbe sous un vocal, quand la voix traduite existe ou se demande (#26429).
+    public static func listen(in code: String, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        let name = locale.localizedString(forLanguageCode: code) ?? code
+        return String(localized: "kit.translation_mark.listen_in", defaultValue: "Écouter en \(name)", bundle: bundle ?? .module, locale: locale)
+    }
+
+    /// « Écouter l'original » : la bascule quand la voix traduite est servie (#26429).
+    public static func listenOriginal(bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(localized: "kit.translation_mark.listen_original", defaultValue: "Écouter l'original", bundle: bundle ?? .module, locale: locale)
+    }
+
     public static func pending(bundle: Bundle? = nil, locale: Locale = .current) -> String {
         String(localized: "kit.translation_mark.pending", defaultValue: "Traduction en cours…", bundle: bundle ?? .module, locale: locale)
     }
@@ -210,6 +239,11 @@ public enum MeeshyTranslationMarkWords {
     public static func unavailable(in code: String, bundle: Bundle? = nil, locale: Locale = .current) -> String {
         let name = locale.localizedString(forLanguageCode: code) ?? code
         return String(localized: "kit.translation_mark.unavailable_in", defaultValue: "Indisponible en \(name)", bundle: bundle ?? .module, locale: locale)
+    }
+
+    /// L'action nommée qui ouvre la feuille des langues : la marque et l'hôte qui l'absorbe disent le même mot.
+    public static func explore(bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(localized: "kit.translation_mark.explore", defaultValue: "Explorer les langues", bundle: bundle ?? .module, locale: locale)
     }
 
     /// La valeur du bouton : ce qui est affiché en ce moment.

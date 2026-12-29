@@ -261,13 +261,13 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         let convId = userInfo["conversationId"] as? String
         let convUnread = (userInfo["conversationUnread"] as? Int)
             ?? (userInfo["conversationUnread"] as? String).flatMap(Int.init)
-        let messageId = userInfo["messageId"] as? String
+        let pushed = PushedMessage(userInfo: userInfo)
         // Phase A real-time instrumentation — log the silent-push arrival
         // so we can correlate `perf:push.sendViaAPNS` (gateway side) with
         // the actual moment APN delivers it to the device, and measure the
         // background-task completion delta separately.
         let notifReceivedAt = Date()
-        Logger.network.info("perf:ios.notif.silent-push messageId=\(messageId ?? "nil", privacy: .public) conversationId=\(convId ?? "nil", privacy: .public) unreadTotal=\(unreadTotal ?? -1, privacy: .public) appState=\(application.applicationState.rawValue, privacy: .public)")
+        Logger.network.info("perf:ios.notif.silent-push messageId=\(pushed.id ?? "nil", privacy: .public) conversationId=\(convId ?? "nil", privacy: .public) unreadTotal=\(unreadTotal ?? -1, privacy: .public) appState=\(application.applicationState.rawValue, privacy: .public)")
 
         // Guard the entire async chain with a background task so iOS gives us
         // the full ~25s budget instead of suspending the process the moment
@@ -304,7 +304,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
                     group.addTask {
                         await PushDeliveryReceiptService.shared.ack(
                             conversationId: convId,
-                            messageId: messageId
+                            messageId: pushed.id
                         )
                     }
                     group.addTask {
@@ -312,7 +312,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
                         // message exists — bypass the cache TTL so a recently
                         // loaded (still `.fresh`) cache doesn't suppress the
                         // fetch and leave the conversation missing the message.
-                        await BackgroundCatchUp.withoutReplay { await ConversationSyncEngine.shared.ensureMessages(for: convId, holding: messageId) }
+                        await BackgroundCatchUp.withoutReplay { await pushed.bring(into: convId) }
                     }
                 }
             }
@@ -320,7 +320,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             // #8358 — la photo reçue app suspendue rejoindra l'album : le push
             // NOTE, le premier plan VIDE (aucun téléchargement sur ce budget).
             if let convId {
-                PushedMediaAutoSaveQueue.shared.notePush(conversationId: convId, messageId: messageId)
+                PushedMediaAutoSaveQueue.shared.notePush(conversationId: convId, messageId: pushed.id)
                 if application.applicationState == .active { await PushedMediaAutoSaveQueue.shared.drain() }
             }
 
@@ -348,7 +348,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             )
 
             let handledMs = Int(Date().timeIntervalSince(notifReceivedAt) * 1000)
-            Logger.network.info("perf:ios.notif.silent-push.handled messageId=\(messageId ?? "nil", privacy: .public) conversationId=\(convId ?? "nil", privacy: .public) durationMs=\(handledMs, privacy: .public)")
+            Logger.network.info("perf:ios.notif.silent-push.handled messageId=\(pushed.id ?? "nil", privacy: .public) conversationId=\(convId ?? "nil", privacy: .public) durationMs=\(handledMs, privacy: .public)")
             state.finish()
         }
     }
@@ -447,7 +447,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 /// outbox), et une copie de `tmp` n'est plus que du poids.
 nonisolated enum TemporaryMediaSweeper {
     static let prefixes = ["composer_camera_", "composer_file_", "composer_photo_", "composer_sound_",
-                           "recent_", "retouche-", "video_look_", "meeshy-imagine-", PickedMediaStaging.filePrefix]
+                           "recent_", "retouche-", "video_look_", "meeshy-imagine-", PickedMediaStaging.filePrefix,
+                           "\(ImportedCopyName.Door.conversationFile.rawValue)_", "edited_", "optimistic-thumb-"]
     static let maximumAge: TimeInterval = 7 * 24 * 3600
 
     /// Les noms à retirer parmi `entries` (nom, date de modification) à l'instant `now`.
@@ -458,7 +459,9 @@ nonisolated enum TemporaryMediaSweeper {
     }
 
     static func sweep(in directory: URL = FileManager.default.temporaryDirectory, now: Date = Date()) {
-        KernelKeptFile.sweep(in: directory.appendingPathComponent(KernelKeptFile.folder.lastPathComponent, isDirectory: true))
+        for folder in [KernelKeptFile.folder, KernelExitFile.folder] {
+            KernelKeptFile.sweep(in: directory.appendingPathComponent(folder.lastPathComponent, isDirectory: true))
+        }
         let fm = FileManager.default
         let keys: [URLResourceKey] = [.contentModificationDateKey]
         guard let urls = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else { return }
@@ -498,7 +501,7 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
         if BatteryCenter.routesForegroundPush(notification.request.content) || PhoneReachabilityCenter.routesForegroundPush(notification.request.content) || FallDetectionCenter.routesForegroundPush(userInfo) || UnwellCenter.routesForegroundPush(notification.request.content) || CallAvailabilityCenter.routesForegroundPush(notification.request.content) || routeBringPush(userInfo) { return completionHandler([]) }
         if let options = ownPresentation(of: userInfo) { return completionHandler(options) }
         let convId = userInfo["conversationId"] as? String
-        let messageId = userInfo["messageId"] as? String
+        let pushed = PushedMessage(userInfo: userInfo)
 
         Task { @MainActor in
             PushNotificationManager.shared.noteMessageActivity(userInfo: userInfo)
@@ -517,43 +520,21 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
                         // fetch past the cache TTL so the open (or about-to-
                         // open) conversation reflects it even if the socket
                         // lagged or the push arrived via a different path.
-                        await BackgroundCatchUp.withoutReplay { await ConversationSyncEngine.shared.ensureMessages(for: convId, holding: messageId) }
+                        await BackgroundCatchUp.withoutReplay { await pushed.bring(into: convId) }
                     }
                     group.addTask {
                         await PushDeliveryReceiptService.shared.ack(
                             conversationId: convId,
-                            messageId: messageId
+                            messageId: pushed.id
                         )
                     }
                 }
                 // #8358 — au premier plan, la photo synchronisée rejoint l'album tout de suite.
-                PushedMediaAutoSaveQueue.shared.notePush(conversationId: convId, messageId: messageId)
+                PushedMediaAutoSaveQueue.shared.notePush(conversationId: convId, messageId: pushed.id)
                 await PushedMediaAutoSaveQueue.shared.drain()
             }
         }
-        let type = userInfo["type"] as? String ?? "unknown"
-        let conversationId = userInfo["conversationId"] as? String
-        let postId = userInfo["postId"] as? String
-
-        let socketConnected = MessageSocketManager.shared.isConnected
-        logger.info("Foreground notification: type=\(type) conversation=\(conversationId ?? "-") postId=\(postId ?? "-") socketConnected=\(socketConnected)")
-
-        // Socket vivant → le toast in-app (gaté par les préférences) prend le
-        // relais, pas de bannière native. Socket down → bannière système
-        // UNIQUEMENT si les préférences l'autorisent (master push, DND, toggle
-        // par catégorie), son/badge gatés par « Sons »/« Badges ».
-        let options = NotificationPresentationResolver.options(
-            socketConnected: socketConnected,
-            prefs: UserPreferencesManager.shared.notification,
-            rawType: userInfo["type"] as? String,
-            conversationType: userInfo["conversationType"] as? String,
-            conversationId: conversationId,
-            // iPad multi-fenêtre : une conversation affichée dans N'IMPORTE
-            // QUELLE fenêtre tait sa bannière, pas seulement la plus récente.
-            activeConversationId: conversationId.flatMap {
-                NotificationToastManager.shared.isConversationOpen($0) ? $0 : nil
-            } ?? MessageSocketManager.shared.activeConversationId
-        )
+        let options = foregroundPresentation(of: userInfo)
 
         // Un push de REMPLACEMENT (édition, réaction changée) annule la bannière d'avant AVANT
         // que la version d'après soit présentée — même règle que la NSE, pour
@@ -568,6 +549,33 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
             )
             completionHandler(options)
         }
+    }
+
+    private func foregroundPresentation(of userInfo: [AnyHashable: Any]) -> UNNotificationPresentationOptions {
+        let type = userInfo["type"] as? String ?? "unknown"
+        let conversationId = userInfo["conversationId"] as? String
+        let postId = userInfo["postId"] as? String
+
+        let socketConnected = MessageSocketManager.shared.isConnected
+        logger.info("Foreground notification: type=\(type) conversation=\(conversationId ?? "-") postId=\(postId ?? "-") socketConnected=\(socketConnected)")
+
+        // Socket vivant → le toast in-app (gaté par les préférences) prend le
+        // relais, pas de bannière native. Socket down → bannière système
+        // UNIQUEMENT si les préférences l'autorisent (master push, DND, toggle
+        // par catégorie), son/badge gatés par « Sons »/« Badges ».
+        return NotificationPresentationResolver.options(
+            socketConnected: socketConnected,
+            prefs: UserPreferencesManager.shared.notification,
+            rawType: userInfo["type"] as? String,
+            conversationType: userInfo["conversationType"] as? String,
+            conversationId: conversationId,
+            // iPad multi-fenêtre : une conversation affichée dans N'IMPORTE
+            // QUELLE fenêtre tait sa bannière, pas seulement la plus récente.
+            activeConversationId: conversationId.flatMap {
+                NotificationToastManager.shared.isConversationOpen($0) ? $0 : nil
+            } ?? MessageSocketManager.shared.activeConversationId,
+            isConversationProtected: conversationId.map { ConversationLockManager.shared.mayBeLocked($0) } ?? false
+        )
     }
 
     /// Called when the user interacts with a notification (tap, action button, etc.).

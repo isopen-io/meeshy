@@ -119,9 +119,9 @@ data class ChatUiState(
     val isOffline: Boolean = false,
     /** Réciprocité des accusés (`privacy.showReadReceipts`) : qui cache les siens n'ouvre pas « Vu par ». */
     val showReadReceipts: Boolean = true,
-    /** La langue du brouillon : la langue de l'interface, ou celle que l'auteur a choisie (#26317). */
+    /** La langue du brouillon : celle que l'auteur a choisie (#26317), la dernière écrite ici (#26727), ou l'interface. */
     val composerLanguage: ComposerLanguageState = ComposerLanguageState(),
-    /** La langue de l'interface, celle dans laquelle un message part par défaut. */
+    /** La langue de l'interface, celle dans laquelle un message part tant que rien n'a été écrit ici. */
     val composerLanguageSeed: String = ComposerLanguage.current(),
     /** « Ce message semble être en anglais. » : l'envoi attend la réponse. */
     val languageQuestion: ComposeLanguagePrompt? = null,
@@ -259,6 +259,8 @@ data class ForwardUiState(
     val chosenDurationSeconds: Int? = null,
     /** Per recipient: sending, sent, queued or failed — the optimistic row state. */
     val deliveries: Map<String, me.meeshy.sdk.model.share.ShareDelivery> = emptyMap(),
+    /** False when this message may only leave Meeshy (encrypted, failed send — iOS `sendsInMeeshy`): no recipients, « Partager » alone. */
+    val sendsInMeeshy: Boolean = true,
 ) {
     /** The identity of what leaves: the message, or the one piece of it — two pieces of a message are two shares. */
     val shareId: String get() = pieceAttachmentId?.let { "$sourceMessageId#$it" } ?: sourceMessageId

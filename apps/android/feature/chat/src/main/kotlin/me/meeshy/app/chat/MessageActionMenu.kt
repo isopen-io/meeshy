@@ -6,6 +6,7 @@ import me.meeshy.sdk.model.MessageExitOffer
 import me.meeshy.sdk.model.MessageMenuEntries
 import me.meeshy.sdk.model.PinAction
 import me.meeshy.sdk.model.PlainSignalAdmission
+import me.meeshy.sdk.model.piece.MediaPieceAction
 
 /**
  * A single action offered in the long-press message overlay menu (the "action grid").
@@ -14,16 +15,19 @@ import me.meeshy.sdk.model.PlainSignalAdmission
  * + `MessageActionsSheet`. Meeshy Android surfaces a single flat contextual list rather
  * than iOS's two-tier "primary + More…" split, so reply/forward live here directly.
  */
-enum class MessageAction {
-    Reply,
-    Forward,
+enum class MessageAction(
+    /** The media gesture this entry IS: its word and its icon come from the one table of media actions (#25206). */
+    val media: MediaPieceAction? = null,
+) {
+    Reply(MediaPieceAction.REPLY),
+    /** Opens the send sheet: inside Meeshy to its recipients, outside through its « Partager » ([MessageActionContext.offersSendSheet]). */
+    Forward(MediaPieceAction.FORWARD),
     Copy,
     /** Downloads (if needed) and opens the message's FILE attachment via `ACTION_VIEW`.
      * Android's counterpart to iOS's `.saveMedia` for `saveableAttachmentCount == 1` —
      * except Android opens rather than saves, since there is no gallery-equivalent
      * destination for a document/code/archive. */
     OpenFile,
-    ShareFile,
     Pin,
     Unpin,
     Star,
@@ -45,7 +49,7 @@ enum class MessageAction {
     /** Enters multi-select mode starting from this message. */
     Select,
     /** Exports the message as a shareable card. */
-    ExportCard,
+    ExportCard(MediaPieceAction.IMAGER),
     /** Opens the message's first link (iOS `.openLink`). */
     OpenLink,
     /** Copies the message's first link (iOS `.copyLink`). */
@@ -55,11 +59,9 @@ enum class MessageAction {
     /** Opens the language explorer on an untranslated text, which translates on demand (iOS `.translate`). */
     Translate,
     /** Saves the message's only photo or video to the gallery (iOS `.saveMedia`). */
-    SaveMedia,
+    SaveMedia(MediaPieceAction.SAVE),
     /** Keeps the whole message in the Kernel, or its only piece (#24445, #26055, iOS `.keepInKernel`). */
-    KeepInKernel,
-    /** Hands the message's text, or its only photo or sound, to the system share sheet (iOS `.share`). */
-    Share,
+    KeepInKernel(MediaPieceAction.KEEP_IN_KERNEL),
     /** Opens the transcription fiche of an audio or video message (iOS `.transcription`). */
     Transcription,
     /** Opens the who-reacted fiche (iOS `.reactions`). */
@@ -81,9 +83,9 @@ data class MessageActionContext(
     val canDeleteForEveryone: Boolean,
     val pinAction: PinAction,
     /** The message carries at least one non-image/location/audio (FILE) attachment —
-     * `BubbleContent.files.isNotEmpty()`. Gates [MessageAction.OpenFile] / [MessageAction.ShareFile]
-     * independently of [isActionable]: opening/sharing a received file doesn't depend on this
-     * message's own send state. */
+     * `BubbleContent.files.isNotEmpty()`. Gates [MessageAction.OpenFile]
+     * independently of [isActionable]: opening a received file doesn't depend on this message's
+     * own send state. */
     val hasOpenableFile: Boolean = false,
     /** The message was edited after being sent (gates [MessageAction.History]). */
     val isEdited: Boolean = false,
@@ -143,10 +145,14 @@ data class MessageActionContext(
      * A message is "actionable" — eligible for reply / forward / star / edit / delete —
      * only once it exists and is neither a still-in-flight nor a failed send. A deleted
      * tombstone, an optimistic pending bubble, or a failed send expose only the inert
-     * affordances (copy on a still-present body, pin toggle).
+     * affordances (copy on a still-present body, pin toggle) and, for the failed send, its own removal ([offersRemovalForMe]).
      */
     val isActionable: Boolean
         get() = !isDeleted && !isPending && !isFailed
+
+    /** `deleteForMe` of the shared law: a failed send may leave too (#26580), only one on its way or already deleted may not. */
+    val offersRemovalForMe: Boolean
+        get() = !isDeleted && !isPending
 
     /** `canReply` of the shared law: a live, server-known message the reader may answer in writing. */
     val offersReply: Boolean
@@ -155,6 +161,13 @@ data class MessageActionContext(
     /** `forward` of the shared law, its exit verdict aside ([MessageExitOffer]). */
     val offersForward: Boolean
         get() = offersRelay && !isEndToEndSealed && !isEndToEndRegime && exitOffer.offers(MessageExit.FORWARD)
+
+    /**
+     * The send sheet has something to do (iOS `offersSend`, #25206): recipients inside Meeshy, or its « Partager » alone for
+     * a message that may only leave Meeshy — an encrypted text, a send that failed.
+     */
+    val offersSendSheet: Boolean
+        get() = offersForward || (!isDeleted && MessageMenuEntries.Entry.SHARE in entries)
 
     private val offersRelay: Boolean
         get() = isActionable && !isNotice && !isUnconfirmed
@@ -174,7 +187,7 @@ object MessageActionMenu {
         addEntry(MessageAction.OpenLink)
         addEntry(MessageAction.CopyLink)
         addEntry(MessageAction.PollResults)
-        if (ctx.offersForward) add(MessageAction.Forward)
+        if (ctx.offersSendSheet) add(MessageAction.Forward)
         addEntry(MessageAction.Thread)
         addEntry(MessageAction.Translate)
         if (ctx.hasText && !ctx.isDeleted && !ctx.isEndToEndSealed && ctx.exitOffer.offers(MessageExit.COPY)) {
@@ -182,11 +195,7 @@ object MessageActionMenu {
         }
         addEntry(MessageAction.SaveMedia)
         addEntry(MessageAction.KeepInKernel)
-        addEntry(MessageAction.Share)
-        if (ctx.hasOpenableFile && ctx.exitOffer.offers(MessageExit.SHARE)) {
-            add(MessageAction.OpenFile)
-            add(MessageAction.ShareFile)
-        }
+        if (ctx.hasOpenableFile && ctx.exitOffer.offers(MessageExit.SHARE)) add(MessageAction.OpenFile)
         if (!ctx.isDeleted) {
             if (MessageAction.Select in ctx.hostedEntries) add(MessageAction.Select)
             if (MessageAction.ExportCard in ctx.hostedEntries && ctx.offersCard) add(MessageAction.ExportCard)
@@ -207,7 +216,7 @@ object MessageActionMenu {
         if (ctx.isOutgoing && ctx.isActionable && ctx.canDeleteForEveryone && ctx.offersPlainErasure) {
             add(MessageAction.DeleteForEveryone)
         }
-        if (ctx.isActionable) {
+        if (ctx.offersRemovalForMe) {
             add(MessageAction.DeleteForMe)
         }
         // Information entries come after every action, in iOS's order: transcription, reactions, views…
@@ -235,7 +244,6 @@ object MessageActionMenu {
         MessageAction.Translate to MessageMenuEntries.Entry.TRANSLATE,
         MessageAction.SaveMedia to MessageMenuEntries.Entry.SAVE_MEDIA,
         MessageAction.KeepInKernel to MessageMenuEntries.Entry.KEEP_IN_KERNEL,
-        MessageAction.Share to MessageMenuEntries.Entry.SHARE,
         MessageAction.Transcription to MessageMenuEntries.Entry.TRANSCRIPTION,
         MessageAction.Reactions to MessageMenuEntries.Entry.REACTIONS,
     )

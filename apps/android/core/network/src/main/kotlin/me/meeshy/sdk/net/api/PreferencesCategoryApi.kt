@@ -10,6 +10,7 @@ import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 /**
  * Lecture brute d'un bloc de préférences (`GET /me/preferences/{categorie}`, iOS `getPreferences`) : le
@@ -22,10 +23,14 @@ interface PreferencesCategoryApi {
 
     /**
      * Toutes les catégories en une réponse, un bloc brut par catégorie, sous ETag : [ifNoneMatch] rejoue le validateur
-     * gardé et un 304 sans corps dit que rien n'a bougé (#26646).
+     * gardé et un 304 sans corps dit que rien n'a bougé (#26646). [include] joint d'autres lectures sous `data.included` ; une
+     * passerelle qui ne le connaît pas l'ignore et ne sert pas la clé.
      */
     @GET("me/preferences")
-    suspend fun getBlocks(@Header("If-None-Match") ifNoneMatch: String?): Response<ApiResponse<JsonObject>>
+    suspend fun getBlocks(
+        @Header("If-None-Match") ifNoneMatch: String?,
+        @Query("include") include: String = "translation-display",
+    ): Response<ApiResponse<JsonObject>>
 }
 
 /** `POST /user-preferences/communities/reorder` : l'ordre COMPLET des communautés. */

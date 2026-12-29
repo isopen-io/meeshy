@@ -17,7 +17,7 @@ final class FocalRowSourceGuardTests: XCTestCase {
             .deletingLastPathComponent()   // .../MeeshyTests
             .deletingLastPathComponent()   // .../apps/ios
             .appendingPathComponent("Meeshy/Features/Focal/Row/\(fileName)")
-        return try String(contentsOf: url, encoding: .utf8)
+        return try AppSourceGuard.slimmedText(at: url)
     }
 
     /// `FocalRow.swift` et `FocalFocusChrome.swift` (le décor du message en focus,
@@ -25,6 +25,20 @@ final class FocalRowSourceGuardTests: XCTestCase {
     /// gardes négatives balaient tout le code qui vient de la rangée.
     private func rowUnit() throws -> String {
         try source("FocalRow.swift") + "\n" + source("FocalFocusChrome.swift")
+    }
+
+    /// L'unité ENTIÈRE de la rangée : `FocalRow.swift`, toutes ses extensions
+    /// `FocalRow+…` et le décor de focus. Pour COMPTER une lecture, une
+    /// extension sœur ne doit pas pouvoir en cacher une seconde — `rowUnit()`
+    /// ci-dessus ne lit que deux fichiers, ce qui suffit aux gardes négatives
+    /// qui n'ont jamais compté que ces deux-là.
+    private func fullRowUnit() throws -> String {
+        try AppSourceGuard.unitURLs(
+            "Meeshy/Features/Focal/Row/FocalRow.swift",
+            alsoIncluding: ["Meeshy/Features/Focal/Row/FocalFocusChrome.swift"]
+        )
+        .map { try String(contentsOf: $0, encoding: .utf8) }
+        .joined(separator: "\n")
     }
 
     // MARK: - « Aucune bulle nulle part »
@@ -111,19 +125,36 @@ final class FocalRowSourceGuardTests: XCTestCase {
         XCTAssertFalse(stripped.contains(".font(.system(size:"))
     }
 
-    // MARK: - Script = même rangée, zéro perspective conditionnelle
+    // MARK: - Script = lecture dense, Focal = lecture aérée, zéro perspective conditionnelle
 
-    /// « Densité uniforme » : `FocalRow` ne doit JAMAIS lire `input.density`
-    /// pour brancher un effet visuel. RETRAIT FOCAL iOS (2026-08-18) : le
-    /// pass de perspective est supprimé — une lecture de `input.density`
-    /// dans `FocalRow.swift` serait un début de perspective conditionnelle
-    /// réintroduite au mauvais endroit.
-    func test_focalRow_neverReadsDensity_uniformRowRegardlessOfMode() throws {
-        let stripped = AppSourceGuard.stripComments(try rowUnit())
-        XCTAssertFalse(
-            stripped.contains("input.density") || stripped.contains(".density"),
-            "FocalRow.swift ne doit jamais brancher sur la densité — même rangée en Focal et en Script (contrat §3.1 usesFlatRow)"
+    /// « Script = lecture dense, Focal = lecture aérée » (#25144) : la densité
+    /// de la rangée plate pilote UNE chose, son RYTHME vertical, et `FocalRow`
+    /// ne la lit qu'à UN endroit — `FocalMetrics.Rhythm.of(input.density)`.
+    /// Jamais un effet visuel : RETRAIT FOCAL iOS (le pass de perspective est
+    /// supprimé), une autre lecture de `input.density` dans `FocalRow.swift`
+    /// serait un début de perspective conditionnelle réintroduite au mauvais
+    /// endroit.
+    func test_focalRow_readsItsDensityOnce_andOnlyForItsRhythm() throws {
+        let stripped = AppSourceGuard.stripComments(try fullRowUnit())
+
+        XCTAssertEqual(
+            stripped.components(separatedBy: "input.density").count - 1, 1,
+            "la rangée lit la densité à UN seul endroit : le rythme vertical de la rangée"
         )
+        XCTAssertTrue(
+            stripped.contains("FocalMetrics.Rhythm.of(input.density)"),
+            "la rangée tient ses cotes verticales de la loi du rythme (`FocalMetrics.Rhythm`), pas d'un jugement local"
+        )
+    }
+
+    /// …et ne retombe jamais sur les cotes de Script en dur : une marge lue sur
+    /// `FocalMetrics.Row` rendrait Focal aussi dense que Script, sans qu'aucun
+    /// rouge ne le dise (la rangée compile et se rend).
+    func test_focalRow_neverReadsTheScriptCotesDirectly() throws {
+        let stripped = AppSourceGuard.stripComments(try fullRowUnit())
+
+        XCTAssertFalse(stripped.contains("FocalMetrics.Row.paddingVertical"), "la marge verticale vient de `rhythm.paddingVertical`")
+        XCTAssertFalse(stripped.contains("FocalMetrics.Row.groupTopPadding"), "la respiration de tête de suite vient de `rhythm.groupTopPadding`")
     }
 
     func test_focalRow_neverAppliesVisualEffectOrScaleConditionally() throws {

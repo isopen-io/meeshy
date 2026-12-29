@@ -109,6 +109,8 @@ struct EndToEndSendSealer {
     /// ou un lieu y mettent aussi ce qu'un lecteur antérieur affiche à leur place.
     /// Chaque pièce y dit sa protection, « rien » compris (#26446) : ce site est le
     /// seul par où un pointeur part, envoi, renvoi et pointeur gardé confondus.
+    /// L'origine déclarée du texte y voyage aussi (D8, #22890) : c'est le seul
+    /// endroit où `suggested` part d'une conversation chiffrée.
     func content(of outgoing: OutgoingMessage, context: SendAttemptContext) -> E2EEContent {
         let place = outgoing.location.flatMap(E2EESealedPlace.init)
         let written = outgoing.text.isEmpty ? nil : outgoing.text
@@ -121,7 +123,7 @@ struct EndToEndSendSealer {
             text: written, language: context.language, replyTo: outgoing.relation.replyToId,
             conversationId: conversationId, clientMessageId: context.clientMessageId.rawValue, sentAt: context.startedAt,
             sticker: outgoing.sticker?.ref, stickerRevision: outgoing.stickerRevision,
-            storyReplyTo: outgoing.relation.storyReplyToId,
+            storyReplyTo: outgoing.relation.storyReplyToId, origin: outgoing.declaredOrigin,
             attachments: outgoing.attachments.sealed?.map { $0.carrying(protection) }, location: place,
             fallbackText: [written, notice, place?.fallbackText].compactMap { $0 }.joined(separator: "\n")
         )

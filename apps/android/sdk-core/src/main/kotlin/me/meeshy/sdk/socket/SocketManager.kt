@@ -65,8 +65,9 @@ internal fun SocketLinkState.toConnectionState(): SocketConnectionState = when (
  *   Socket.IO) ; [disconnect] ferme, retire les écouteurs et oublie le registre ;
  * - un JWT échu (`exp` moins 30 s) n'ouvre PAS de socket : le renouvellement part en SON nom, puis la
  *   connexion repart avec le jeton frais ;
- * - les écouteurs posés par [on] avant l'ouverture sont gardés et rejoués sur la socket, de sorte
- *   qu'un « connect puis attach » reste valable même quand la connexion attend son renouvellement.
+ * - les écouteurs posés par [on] avant l'ouverture sont gardés et posés sur la socket avant qu'elle ne se connecte ;
+ * - la PREMIÈRE ouverture appartient à la session ([RealtimeSessionCoordinator]) : un retour au premier plan ne
+ *   rouvre que ce qu'elle a déjà ouvert.
  *
  * Les reconnexions sont PILOTÉES par l'app (miroir de `MessageSocketManager`, iOS) : une coupure décidée par la
  * passerelle ([SocketDisconnectPolicy]) ou une reconstruction sans transport arme l'échelle
@@ -135,6 +136,12 @@ class SocketManager internal constructor(
 
     private var _socket: RealtimeSocket? = null
 
+    /**
+     * La session a demandé sa connexion ([connect]) : ses écouteurs sont posés. Avant cela, ni le retour au premier plan ni celui
+     * du réseau n'ouvrent de transport : ce qui suit `authenticated` (instantané de présence, compteurs) n'aurait aucun lecteur (#26647).
+     */
+    private var openedBySession = false
+
     /** The session ([SessionTransitionFlags.generation]) the current socket was opened under (#13558). */
     @Volatile
     private var openedUnder: Long = 0L
@@ -157,6 +164,7 @@ class SocketManager internal constructor(
         private set
 
     private val _connected = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 1)
+    private val _authenticated = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 1)
     private val _disconnected = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 1)
     private val _didReconnect = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 1)
     private val _socketErrors = MutableSharedFlow<String>(replay = 0, extraBufferCapacity = 8)
@@ -164,6 +172,9 @@ class SocketManager internal constructor(
     private val _sessionRevocations = MutableSharedFlow<SocketSessionRevocation>(replay = 0, extraBufferCapacity = 8)
 
     val connected: SharedFlow<Unit> = _connected.asSharedFlow()
+
+    /** La passerelle connaît le compte de LA socket courante (`authenticated`, `success:true`) : elle suit [connected]. */
+    val authenticated: SharedFlow<Unit> = _authenticated.asSharedFlow()
     val disconnected: SharedFlow<Unit> = _disconnected.asSharedFlow()
 
     /** Une connexion qui SUIT une précédente (coupure, retour d'arrière-plan, rotation) : rattraper les manqués. */
@@ -177,8 +188,19 @@ class SocketManager internal constructor(
 
     private val _serverCapabilities = MutableStateFlow<Set<String>>(emptySet())
 
-    /** Les capacités annoncées par la passerelle de LA connexion courante ; vide pour une passerelle qui n'en annonce pas. */
+    /**
+     * Les capacités annoncées par la passerelle de LA connexion courante, vides dès qu'elle tombe (iso iOS,
+     * `SocketServedCapabilities.forget`) et pour une passerelle qui n'en annonce pas.
+     */
     val serverCapabilities: StateFlow<Set<String>> = _serverCapabilities.asStateFlow()
+
+    /**
+     * LA connexion admise en cours, renouvelée à chaque retour ; `null` tant que rien ne tient. Ce qui s'est lu sous elle
+     * n'a manqué aucun évènement aussi longtemps qu'elle est rendue (#26655).
+     */
+    @Volatile
+    var liveSpan: Any? = null
+        private set
 
     /** Événement `error` du serveur : exposé, jamais cause de déconnexion. */
     val socketErrors: SharedFlow<String> = _socketErrors.asSharedFlow()
@@ -210,6 +232,7 @@ class SocketManager internal constructor(
             connectAfterDisconnect = true
             return SocketConnectOutcome.ARMED
         }
+        openedBySession = true
         if (_socket != null) return SocketConnectOutcome.ARMED
         val decision = SocketConnectDecision.decide(tokenStore.jwt, tokenStore.sessionToken, nowEpochSeconds())
         when (decision) {
@@ -283,7 +306,7 @@ class SocketManager internal constructor(
 
     private fun onTransportConnected(socket: RealtimeSocket) {
         if (_socket !== socket) return
-        _serverCapabilities.value = emptySet()
+        forgetSpan()
         var wasReconnect = false
         synchronized(lock) {
             reconnectJob?.cancel()
@@ -300,11 +323,22 @@ class SocketManager internal constructor(
 
     private fun onTransportDisconnected(socket: RealtimeSocket, reason: String?) {
         if (_socket === socket) {
-            heartbeat.stop()
+            forgetConnection()
             updateLink { it.transportLost() }
         }
         _disconnected.tryEmit(Unit)
         if (_socket === socket && SocketDisconnectPolicy.retries(reason)) scheduleReconnect()
+    }
+
+    /** Ce qui ne vaut que le temps d'une connexion : le battement, et ce que sa passerelle a promis. */
+    private fun forgetConnection() {
+        heartbeat.stop()
+        forgetSpan()
+    }
+
+    private fun forgetSpan() {
+        _serverCapabilities.value = emptySet()
+        liveSpan = null
     }
 
     private fun startHeartbeat(socket: RealtimeSocket) {
@@ -315,10 +349,15 @@ class SocketManager internal constructor(
         }
     }
 
+    /** Un refus n'annonce rien : seule une socket admise engage la passerelle (iso iOS, `SocketServedCapabilities.learn`). */
     private fun onAuthenticated(args: Array<Any>) {
-        val announced = (args.firstOrNull() as? JSONObject)?.optJSONArray("capabilities")
+        val admission = (args.firstOrNull() as? JSONObject)?.takeIf { it.optBoolean("success") }
+        val announced = admission?.optJSONArray("capabilities")
         _serverCapabilities.value =
             announced?.let { tokens -> (0 until tokens.length()).map(tokens::optString).toSet() }.orEmpty()
+        if (admission == null) return
+        liveSpan = Any()
+        _authenticated.tryEmit(Unit)
     }
 
     private fun onHeartbeatAck(args: Array<Any>) {
@@ -363,7 +402,7 @@ class SocketManager internal constructor(
 
     /** Retire le transport courant sans fermer les accusés en vol : plus d'écouteur, plus de boucle, fermeture différée. */
     private fun retireCurrentTransport() {
-        heartbeat.stop()
+        forgetConnection()
         refreshJob?.cancel()
         refreshJob = null
         _socket?.let { socket ->
@@ -390,7 +429,7 @@ class SocketManager internal constructor(
             reconnectJob?.cancel()
             reconnectJob = null
             backoff = backoff.reset()
-            if (disconnectRequested || _socket?.isConnected == true) return
+            if (!openedBySession || disconnectRequested || _socket?.isConnected == true) return
             if (_socket != null) retireCurrentTransport()
             connect()
         }
@@ -399,7 +438,7 @@ class SocketManager internal constructor(
 
     override fun reconnectAfterNetworkRestored() {
         synchronized(lock) {
-            if (disconnectRequested || suspended || _socket?.isConnected == true) return
+            if (!openedBySession || disconnectRequested || suspended || _socket?.isConnected == true) return
             backoff = backoff.reset()
             reconnectJob?.cancel()
             reconnectJob = null
@@ -447,6 +486,7 @@ class SocketManager internal constructor(
 
     private fun disconnectNow() = synchronized(lock) {
         disconnectRequested = false
+        openedBySession = false
         suspended = false
         closeTransport(keepHistory = false)
         if (connectAfterDisconnect) {
@@ -480,7 +520,7 @@ class SocketManager internal constructor(
     }
 
     private fun closeTransport(keepHistory: Boolean) {
-        heartbeat.stop()
+        forgetConnection()
         reconnectJob?.cancel()
         reconnectJob = null
         backoff = backoff.reset()

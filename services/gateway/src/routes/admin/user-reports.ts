@@ -55,6 +55,7 @@ import { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
 import { validatePagination } from '../../utils/pagination';
 import { sendNotFound, sendInternalError, sendPaginatedSuccess } from '../../utils/response';
 import { logError } from '../../utils/logger.js';
+import { messageContentIsProtected, messageContentProtectionSelect, type MessageProtectionFields } from './media-protection';
 
 // #4165 — plafonds de l'énumération, en amont de `GET
 // /admin/users/:userId/reported-messages`, des conversations puis des
@@ -97,6 +98,16 @@ export const SEUILS_REPORT: readonly SeuilReport[] = [
       "`attachmentProtectionSelect` (`routes/admin/media-protection.ts`)."
   }
 ];
+
+/** La ligne d'un message signalé, sans les colonnes qui n'ont servi qu'à juger sa protection. */
+const servedReportedMessage = <T extends MessageProtectionFields & { readonly content: string | null }>(
+  message: T,
+  mayReadContent: boolean
+) => {
+  const { isViewOnce, isBlurred, effectFlags, expiresAt, isEncrypted, encryptionMode, content, ...line } = message;
+  const isProtected = messageContentIsProtected({ isViewOnce, isBlurred, effectFlags, expiresAt, isEncrypted, encryptionMode });
+  return { ...line, content: mayReadContent && !isProtected ? content : null };
+};
 
 export function registerUserReportsRoutes(fastify: FastifyInstance): void {
   /**
@@ -264,15 +275,16 @@ export function registerUserReportsRoutes(fastify: FastifyInstance): void {
       const messages = reportedMessageIds.length > 0
         ? await fastify.prisma.message.findMany({
             where: { id: { in: reportedMessageIds } },
-            select: { id: true, content: true, conversationId: true, messageType: true, createdAt: true, deletedAt: true },
+            select: { id: true, content: true, conversationId: true, messageType: true, createdAt: true, deletedAt: true, ...messageContentProtectionSelect },
             take: reportedMessageIds.length
           })
         : [];
       // La ligne reste : un AUDIT doit pouvoir constater qu'un message a été
       // signalé, par qui, pourquoi. Seul `content` — le texte écrit par
-      // l'utilisateur — tombe à `null` pour qui n'a pas canModerateContent.
+      // l'utilisateur — tombe à `null` pour qui n'a pas canModerateContent, et
+      // pour tous quand le message est protégé (vue unique, flou, expiré).
       const messageMap = new Map(
-        messages.map((m) => [m.id, canSeeReportedContent ? m : { ...m, content: null }])
+        messages.map((m) => [m.id, servedReportedMessage(m, canSeeReportedContent)])
       );
 
       // #8876 — la conversation est NOMMÉE : « Message dans Famille », pas « dans

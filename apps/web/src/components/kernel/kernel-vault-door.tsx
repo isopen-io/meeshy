@@ -4,9 +4,10 @@ import '@/styles/kernel-vault.css';
 
 import { GlyphSvg } from '@/components/glyph';
 import { GLYPHS } from '@/components/glyphs';
+import { KERNEL_SHELVES } from '@/lib/kernel/kernel-kept';
 import { KERNEL_FOLDER_ORDER } from '@/lib/kernel/kernel-wire';
 
-import { CATEGORY_GLYPHS, useKernelText } from './kernel-parts';
+import { CATEGORY_GLYPHS, CATEGORY_TINTS, useKeepsMessages, useKernelText } from './kernel-parts';
 
 type Stage = 'closed' | 'checking' | 'opening';
 
@@ -15,13 +16,22 @@ const AJAR = 0.18;
 const LEAVE_MS = 450;
 const SAID_MS = 2_000;
 
-/** Le dessin de `KernelVaultArt` (iOS) : quatre cases derrière une porte. Il ne se dit jamais, son état se dit à côté. */
+/**
+ * Le dessin de `KernelVaultArt` (iOS) : quatre cases derrière une porte, et une pastille à leur croisement pour ce qui se
+ * garde entier ou par son lien. Il ne se dit jamais, son état se dit à côté.
+ */
 function VaultArt({ stage, openness = 0 }: { readonly stage: Stage; readonly openness?: number }) {
+  const keepsMessages = useKeepsMessages();
   return (
     <span aria-hidden="true" dir="ltr" className="kernel-vault" data-kernel-vault={stage} style={{ '--openness': openness } as CSSProperties}>
       {KERNEL_FOLDER_ORDER.map((category) => (
-        <span key={category} className="kernel-vault-slot" data-folder={category}>
+        <span key={category} className="kernel-vault-slot" data-folder={category} style={{ backgroundColor: CATEGORY_TINTS[category] }}>
           <GlyphSvg glyph={CATEGORY_GLYPHS[category]} />
+        </span>
+      ))}
+      {!keepsMessages ? null : KERNEL_SHELVES.map((shelf) => (
+        <span key={shelf} className="kernel-vault-disc" data-shelf={shelf} style={{ backgroundColor: CATEGORY_TINTS[shelf] }}>
+          <GlyphSvg glyph={CATEGORY_GLYPHS[shelf]} />
         </span>
       ))}
       <span className="kernel-vault-leaf">

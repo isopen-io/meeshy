@@ -14,6 +14,7 @@ import me.meeshy.core.database.entity.CallHistoryEntity
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CachePolicy
 import me.meeshy.sdk.cache.CacheResult
+import me.meeshy.sdk.cache.failedWith
 import me.meeshy.sdk.cache.SystemCacheClock
 import me.meeshy.sdk.cache.cacheFirstFlow
 import me.meeshy.sdk.model.call.CallJournalFilter
@@ -102,12 +103,12 @@ class CallHistoryRepository internal constructor(
             val ticket = cacheSource.ticket()
             val remembered = memory.get(query.cacheKey)
             val derived = cacheSource.observe().first()?.let { query.apply(it, fallbackName) }
-            when {
-                remembered != null ->
-                    emit(CacheResult.Stale(remembered.records, clock.nowMillis() - remembered.storedAtMillis))
-                derived != null -> emit(CacheResult.Stale(derived, 0L))
-                else -> emit(CacheResult.Empty)
+            val held: CacheResult<List<CallRecord>> = when {
+                remembered != null -> CacheResult.Stale(remembered.records, clock.nowMillis() - remembered.storedAtMillis)
+                derived != null -> CacheResult.Stale(derived, 0L)
+                else -> CacheResult.Empty
             }
+            emit(held)
             when (val page = fetchJournalPage(query = query, limit = HEAD_PAGE_SIZE)) {
                 is NetworkResult.Success -> {
                     cacheSource.writeUnder(ticket) {
@@ -115,7 +116,11 @@ class CallHistoryRepository internal constructor(
                     } ?: return@flow
                     emit(CacheResult.Fresh(page.data.records, 0L))
                 }
-                is NetworkResult.Failure -> onSyncError(CallHistorySyncException(page.error.message))
+                is NetworkResult.Failure -> {
+                    val failure = CallHistorySyncException(page.error.message)
+                    onSyncError(failure)
+                    emit(held.failedWith(failure))
+                }
             }
         }
     }

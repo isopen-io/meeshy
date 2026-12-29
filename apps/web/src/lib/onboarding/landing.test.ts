@@ -61,6 +61,7 @@ describe('createOnboardingLanding — cache d’abord, une fois par lancement', 
         return state();
       },
       navigate: (path) => visits.push(path),
+      stillHome: () => true,
     });
     return { queryClient, visits, loads: () => loads, landing };
   };
@@ -84,6 +85,7 @@ describe('createOnboardingLanding — cache d’abord, une fois par lancement', 
         return state({ eligible: false, completedAt: '2026-09-24T09:00:00.000Z' });
       },
       navigate: (path) => visits.push(path),
+      stillHome: () => true,
     });
     queryClient.setQueryData(ONBOARDING_QUERY_KEY, state(), { updatedAt: Date.now() - 60 * 60_000 });
     await landing.offer({ source: 'gateway', sessionStatus: 'authenticated', routeKey: 'list', viewerId: 'me' });
@@ -114,6 +116,27 @@ describe('createOnboardingLanding — cache d’abord, une fois par lancement', 
     expect(visits).toEqual(['/onboarding']);
   });
 
+  test('la réponse arrive une fois l’accueil quitté : l’écran ouvert reste, et le parcours se propose au retour sur l’accueil (#26657)', async () => {
+    const visits: string[] = [];
+    const place = { home: true };
+    const landing = createOnboardingLanding({
+      queryClient: new QueryClient(),
+      load: async () => {
+        place.home = false;
+        return state();
+      },
+      navigate: (path) => visits.push(path),
+      stillHome: () => place.home,
+    });
+    const at = { source: 'gateway', sessionStatus: 'authenticated', routeKey: 'list', viewerId: 'me' } as const;
+    await landing.offer(at);
+    expect(visits).toEqual([]);
+
+    place.home = true;
+    await landing.offer(at);
+    expect(visits).toEqual(['/onboarding']);
+  });
+
   test('une lecture qui échoue ne mène nulle part et ne lève pas', async () => {
     const queryClient = new QueryClient();
     const visits: string[] = [];
@@ -123,6 +146,7 @@ describe('createOnboardingLanding — cache d’abord, une fois par lancement', 
         throw new Error('hors ligne');
       },
       navigate: (path) => visits.push(path),
+      stillHome: () => true,
     });
     await landing.offer({ source: 'gateway', sessionStatus: 'authenticated', routeKey: 'list', viewerId: 'me' });
     expect(visits).toEqual([]);

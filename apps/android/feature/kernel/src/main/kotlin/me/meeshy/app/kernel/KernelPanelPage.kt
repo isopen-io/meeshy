@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.meeshy.core.kernel.kept.KernelKeptOrigin
 import me.meeshy.core.kernel.vault.KernelPickEvent
 import me.meeshy.feature.kernel.R
 
@@ -35,36 +36,45 @@ fun KernelPanelPage(
     onLeave: () -> Unit,
     onPick: (KernelPickEvent) -> Unit,
     onCreatePassword: () -> Unit,
+    onOpenConversation: (KernelKeptOrigin) -> Unit = {},
     viewModel: KernelViewModel = hiltViewModel(),
 ) {
     if (!current) return
     KernelSecureWindow()
     val isRecreating = rememberIsRecreating()
     DisposableEffect(viewModel) { onDispose { viewModel.screenLeft(isRecreating()) } }
-    CompositionLocalProvider(LocalKernelHostTint provides accent) { KernelPanelContent(onLeave, onPick, onCreatePassword, viewModel) }
+    CompositionLocalProvider(LocalKernelHostTint provides accent) { KernelPanelContent(onLeave, onPick, onCreatePassword, onOpenConversation, viewModel) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun KernelPanelContent(onLeave: () -> Unit, onPick: (KernelPickEvent) -> Unit, onCreatePassword: () -> Unit, viewModel: KernelViewModel) {
+private fun KernelPanelContent(
+    onLeave: () -> Unit,
+    onPick: (KernelPickEvent) -> Unit,
+    onCreatePassword: () -> Unit,
+    onOpenConversation: (KernelKeptOrigin) -> Unit,
+    viewModel: KernelViewModel,
+) {
     val host by viewModel.host.collectAsStateWithLifecycle()
     val deliver by rememberUpdatedState(onPick)
     val returnToPanel by rememberUpdatedState(onLeave)
+    val goToChats by rememberUpdatedState(onOpenConversation)
     val leave = remember(viewModel) {
         {
             viewModel.leave()
             returnToPanel()
         }
     }
+    val names by rememberUpdatedState(rememberKernelShownNames())
     val pick = remember(viewModel) {
-        KernelPick(KERNEL_PICK_CAP) { entries, decoded -> viewModel.send(entries, decoded) { event -> deliver(event) } }
+        KernelPick(KERNEL_PICK_CAP) { entries, decoded -> viewModel.send(entries, decoded, names::of) { event -> deliver(event) } }
     }
     // Le panneau pose déjà ses onglets au-dessus de la barre de navigation.
     Box(modifier = Modifier.fillMaxSize().consumeWindowInsets(WindowInsets.navigationBars)) {
         when (val shown = host) {
             KernelHost.Probing -> KernelLoading(stringResource(R.string.kernel_loading))
             KernelHost.Unavailable -> KernelMessage(stringResource(R.string.kernel_unavailable))
-            is KernelHost.Ready -> KernelVaultContent(shown.vault, viewModel, leave, onCreatePassword, pick)
+            is KernelHost.Ready -> KernelVaultContent(shown.vault, viewModel, leave, onCreatePassword, pick, openConversation = { viewModel.leaveTo { goToChats(it) } })
         }
     }
 }

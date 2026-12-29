@@ -5,7 +5,7 @@ import type { TranslationAction } from '@meeshy/shared/utils/translation-display
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 
-import { translationMarkOf, translationMarkTap } from './translation-mark-words';
+import { translationMarkFlag, translationMarkOf, translationMarkTap } from './translation-mark-words';
 
 type Shown = Exclude<TranslationAction, { readonly action: 'none' }>;
 type Translate = Extract<TranslationAction, { readonly action: 'translate' }>;
@@ -58,6 +58,62 @@ describe('ce que la marque dit, état par état (#26426, loi 4)', () => {
       expect(new Set(said).size).toBe(STATES.length);
       for (const word of said) expect(word.trim()).not.toBe('');
     }
+  });
+});
+
+describe('ce que la marque dit d’un geste, et dans quelle langue (#26430, loi 8)', () => {
+  test('la langue promise est nommée, le retour aussi', () => {
+    expect(translationMarkOf('fr', into('request')).words).toMatchObject({ saidTranslation: 'Traduit en français', saidOriginal: 'Original affiché' });
+  });
+
+  test('une autre langue choisie dans la feuille est celle qui se nomme', () => {
+    expect(translationMarkOf('fr', ORIGINAL, 'de')).toMatchObject({ chosen: 'de', words: { saidTranslation: 'Traduit en allemand' } });
+    expect(translationMarkOf('fr', into('request'), 'es').words.saidTranslation).toBe('Traduit en français');
+  });
+
+  test('dans les sept langues, le résultat a ses mots et la marque dit leur langue', () => {
+    for (const language of SUPPORTED_INTERFACE_LANGUAGES) {
+      const mark = translationMarkOf(language, into('pending'));
+      expect(mark.lang).toBe(language);
+      const { saidTranslation, saidOriginal, translated, showTranslation } = mark.words;
+      expect(new Set([saidTranslation, saidOriginal, translated, showTranslation]).size).toBe(4);
+      expect(saidTranslation).not.toContain('{language}');
+    }
+  });
+});
+
+describe('sous un vocal, la version s’écoute (#26429, loi 7)', () => {
+  test('« Écouter en français », puis « Écouter l’original »', () => {
+    for (const state of ['ready', 'request'] as const) expect(translationMarkOf('fr', into(state), undefined, true).words.showTranslation).toBe('Écouter en français');
+    expect(translationMarkOf('fr', ORIGINAL, 'fr', true).words.showOriginal).toBe('Écouter l’original');
+  });
+
+  test('ce qui court, attend ou échoue garde son mot', () => {
+    for (const state of ['pending', 'waiting', 'failed', 'unavailable'] as const) {
+      expect(translationMarkOf('fr', into(state), undefined, true).words.showTranslation).toBe(translationMarkOf('fr', into(state)).words.showTranslation);
+    }
+  });
+
+  test('les sept langues disent « écouter » autrement que « voir »', () => {
+    for (const language of SUPPORTED_INTERFACE_LANGUAGES) {
+      expect(translationMarkOf(language, into('ready'), undefined, true).words.showTranslation).not.toBe(translationMarkOf(language, into('ready')).words.showTranslation);
+      expect(translationMarkOf(language, ORIGINAL, 'fr', true).words.showOriginal).not.toBe(translationMarkOf(language, ORIGINAL, 'fr').words.showOriginal);
+    }
+  });
+});
+
+describe('dans une conversation, le drapeau de la langue que le toucher donne (#26779)', () => {
+  test('la langue proposée, dans tous les états', () => {
+    for (const state of ['ready', 'request', 'pending', 'waiting', 'failed', 'unavailable'] as const) expect(translationMarkFlag(into(state), 'en')).toBe('🇫🇷');
+  });
+
+  test('traduit : la langue d’origine du message, sans sa région', () => {
+    expect([translationMarkFlag(ORIGINAL, 'en'), translationMarkFlag(ORIGINAL, 'es-MX'), translationMarkFlag(ORIGINAL, 'ES')]).toEqual(['🇬🇧', '🇪🇸', '🇪🇸']);
+  });
+
+  test('une langue sans drapeau connu se montre par son code court ; une langue inconnue n’en invente aucun', () => {
+    expect([translationMarkFlag(ORIGINAL, 'xx'), translationMarkFlag(ORIGINAL, 'xx-Latn')]).toEqual(['XX', 'XX']);
+    expect([translationMarkFlag(ORIGINAL, ''), translationMarkFlag(ORIGINAL, '  ')]).toEqual([undefined, undefined]);
   });
 });
 

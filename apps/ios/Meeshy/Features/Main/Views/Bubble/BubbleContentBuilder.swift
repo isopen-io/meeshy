@@ -115,7 +115,7 @@ extension BubbleContent {
         translations: [MessageTranslation],
         preferredTranslation: MessageTranslation?,
         translatedAudios: [MessageTranslatedAudio] = [],
-        translationOffer: TranslationOffer? = nil,
+        translationOffer: TranslationOffer? = nil, suiteMark: TranslationSuite.Mark? = nil,
         activeDisplayLangCode: String? = nil,
         // Langue de la piste AUDIO affichée (résolue en amont via
         // `AudioTrackLanguageResolver`) : repli de `activeLang` quand le
@@ -131,9 +131,9 @@ extension BubbleContent {
         // Le sceau retire texte, pièces, sticker et lieu, et les traductions
         // qui les disent : aucune sous-vue, aucun libellé accessible, aucun
         // chargeur de média ne peut plus rendre ce que ce modèle ne porte pas.
-        // #7579 — une vue unique DÉJÀ OUVERTE non plus : son contenu est purgé.
+        // #7579 — ni une vue unique DÉJÀ OUVERTE (purgée), ni un message supprimé dont une traduction reste en mémoire (#26430).
         let isSealed = message.isViewOnceSealed
-        let withholdsContent = isSealed || message.isViewOnceOpened
+        let withholdsContent = isSealed || message.isViewOnceOpened || message.isDeleted
         // #8009 — ce que le toucher de la puce ouvrira, lu AVANT le sceau.
         self.viewOnceOpensFullscreen = isSealed && message.openableViewOnceMedia != nil
         let message = message.sealedForDisplay
@@ -208,13 +208,11 @@ extension BubbleContent {
         // #9617 — l'avis de capture se compose CHEZ LE LECTEUR (langue
         // d'interface, fuseau) ; son `content` n'est que le repli français.
         // #7759 — la ligne d'arrivées de Meeshy Global, de même.
-        let effective = Self.systemNoticeText(for: message)
-            ?? Self.resolveEffectiveContent(
-            message: message,
-            translations: translations,
-            preferredTranslation: preferredTranslation,
-            activeLangCode: activeLang
+        let notice = Self.systemNoticeText(for: message)
+        let served = Self.displayedVersion(
+            of: message, translations: translations, preferredTranslation: preferredTranslation, activeLangCode: activeLang
         )
+        let effective = notice ?? served.text
         // Emoji-only detection MUST analyze the original `message.content`,
         // not the post-translation `effective`. Translated text may add
         // words for an emoji-only original (or vice-versa); the visual
@@ -233,12 +231,13 @@ extension BubbleContent {
             isEmojiOnly: isEmojiOnly,
             emojiFontSize: emojiResult.fontSize
         ).choosingCardLanguage(activeDisplayLangCode)
+            .spoken(as: notice == nil && message.messageSource != .system
+                ? SpokenVersion(language: served.language, originalLanguage: message.originalLanguage) : SpokenVersion())
         self.arrivalsInvite = ArrivalGreeting.invite(for: message, noticeText: effective)
         // --- Traduction ---
         let action = Self.translationAction(of: message, offer: withholdsContent ? nil : translationOffer, languages: languages, chosen: chosen)
-        self.translation = isEmojiOnly || (languages.isEmpty && action == .none) ? nil : Translation(
-            activeLangCode: activeLang, originalLangCode: message.originalLanguage, action: action
-        )
+        self.translation = isEmojiOnly || (languages.isEmpty && action == .none) ? nil
+            : Self.translation(of: message, action: action, served: activeLang, suiteMark: suiteMark, voices: translatedAudios)
 
         // --- Reply ---
         if let replyRef = message.replyTo {
@@ -575,23 +574,17 @@ extension BubbleContent {
         preferredTranslation: MessageTranslation?,
         activeDisplayLangCode: String?
     ) -> String {
-        displayedVersion(
-            of: message, translations: translations,
-            preferredTranslation: preferredTranslation, activeDisplayLangCode: activeDisplayLangCode
-        ).text
+        displayedVersion(of: message, translations: translations, preferredTranslation: preferredTranslation,
+                         activeDisplayLangCode: activeDisplayLangCode).text
     }
 
-    /// Le texte que la bulle AFFICHE et la langue dans laquelle il se lit (#22908) : la descente de
-    /// `displayedText`, projetée une seconde fois, pour qu'un lecteur du texte servi sache dans quelle langue
-    /// le lecteur l'a lu sans refaire la descente.
+    /// Le texte que la bulle AFFICHE et la langue dans laquelle il se lit (#22908) : pour qu'un lecteur du texte servi sache
+    /// dans quelle langue le lecteur l'a lu sans refaire la descente.
     static func displayedVersion(
-        of message: Message,
-        translations: [MessageTranslation],
-        preferredTranslation: MessageTranslation?,
-        activeDisplayLangCode: String?
+        of message: Message, translations: [MessageTranslation], preferredTranslation: MessageTranslation?, activeDisplayLangCode: String?
     ) -> (text: String, language: String) {
-        servedVersion(
-            message: message,
+        displayedVersion(
+            of: message,
             translations: translations,
             preferredTranslation: preferredTranslation,
             activeLangCode: activeLanguage(
@@ -608,17 +601,13 @@ extension BubbleContent {
         preferredTranslation: MessageTranslation?,
         activeLangCode: String
     ) -> String {
-        servedVersion(
-            message: message, translations: translations,
-            preferredTranslation: preferredTranslation, activeLangCode: activeLangCode
-        ).text
+        displayedVersion(of: message, translations: translations, preferredTranslation: preferredTranslation, activeLangCode: activeLangCode).text
     }
 
-    private static func servedVersion(
-        message: Message,
-        translations: [MessageTranslation],
-        preferredTranslation: MessageTranslation?,
-        activeLangCode: String
+    /// Le texte affiché ET la langue dans laquelle il est écrit : une piste traduite sous une légende qui ne l'est pas
+    /// laisse le texte dans sa langue d'origine.
+    static func displayedVersion(
+        of message: Message, translations: [MessageTranslation], preferredTranslation: MessageTranslation?, activeLangCode: String
     ) -> (text: String, language: String) {
         let original = (text: message.content, language: message.originalLanguage)
         let active = activeLangCode.lowercased()
@@ -658,11 +647,35 @@ extension BubbleContent {
             ? .voice : .message
     }
 
-    /// « Voir en français », « Voir l'original », ou rien : un émoji n'a pas de langue, un contenu voilé ne dit pas la sienne.
+    private static func translation(
+        of message: Message, action: TranslationAction, served: String, suiteMark: TranslationSuite.Mark?, voices: [MessageTranslatedAudio]
+    ) -> Translation {
+        Translation(activeLangCode: served, originalLangCode: message.originalLanguage,
+                    action: VoiceTranslationMark.shown(action, of: message, served: served, voices: voices), suiteMark: suiteMark,
+                    listens: listens(to: action, of: message, served: served, voices: voices))
+    }
+
+    /// « Écouter » plutôt que « Voir » (#26429, loi 7) : un vocal dont la voix traduite existe, ou qu'on la demande. Une
+    /// traduction qui n'a que sa transcription se lit. Miroir de `listensToVersion` (`apps/web/src/lib/view/voice-version.ts`).
+    static func listens(to action: TranslationAction, of message: Message, served: String, voices: [MessageTranslatedAudio]) -> Bool {
+        guard translationKind(of: message) == .voice else { return false }
+        func isVoiced(_ language: String) -> Bool {
+            voices.contains { !$0.url.isEmpty && MeeshyUser.isSameLanguage($0.targetLanguage, language) }
+        }
+        switch action {
+        case .none: return false
+        case .showOriginal: return isVoiced(served)
+        case .translate(let language, let state, _, _): return state == .request || isVoiced(language)
+        }
+    }
+
+    /// « Voir en français », « Voir l'original », ou rien : un émoji n'a pas de langue, un contenu voilé ou échu ne dit pas la sienne.
     static func translationAction(
         of message: Message, offer: TranslationOffer?, languages: [String], chosen: String?
     ) -> TranslationAction {
-        guard let offer, emojiOnlyResult(of: message) == .notEmojiOnly, !standingProtection(of: message).requiresVeil else { return .none }
+        guard let offer, emojiOnlyResult(of: message) == .notEmojiOnly else { return .none }
+        let protection = standingProtection(of: message)
+        guard !protection.requiresVeil, !protection.isExpired else { return .none }
         return offer.action(kind: translationKind(of: message), originalLanguage: message.originalLanguage, languages: languages, chosen: chosen)
     }
 

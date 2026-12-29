@@ -11,6 +11,7 @@ final class KernelRevocations {
     static let shared = KernelRevocations(exits: [.shared, .suspending], losses: accountLosses, closeScreens: {
         KernelOpenPresenter.shared.close()
         KernelKeepRetryPresenter.shared.close()
+        KernelBackgroundKeep.shared.forgetRetries()
     })
     private let vaults = NSHashTable<KernelVaultModel>.weakObjects()
     private var underWay: [UUID: (revocation: Task<Void, Never>, patience: KernelPatience)] = [:]
@@ -109,7 +110,12 @@ final class KernelSessionCloser {
         self.revocations = revocations
     }
 
-    func isClosing(_ token: String) -> Bool { closing.contains(token) }
+    /// Le Kernel s'est refermé pendant l'essai : la session dont il se servait ne reste ouverte nulle part. Celle que
+    /// `leave()` révoque déjà ne se révoque pas deux fois ; un verrou venu d'ailleurs, lui, n'a révoqué personne.
+    func closeLeftBehind(_ token: String, heldNow: String?) async {
+        guard token != heldNow, !closing.contains(token) else { return }
+        await close(token).value
+    }
 
     /// Une fois fini l'essai qui se sert de la session, ou passée `limit`. `last` : ce qui se fait encore sous cette session.
     /// La déconnexion écourte l'attente (`KernelRevocations`).

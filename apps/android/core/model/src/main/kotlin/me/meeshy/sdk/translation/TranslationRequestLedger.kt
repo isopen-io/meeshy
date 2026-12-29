@@ -33,8 +33,8 @@ sealed interface TranslationPlace {
 
 /**
  * **Les demandes de traduction de cet appareil (#26314).** Elles survivent à la feuille, à l'écran et à l'app. Une VALEUR :
- * le centre la range par compte, l'efface à la déconnexion et parle au serveur. Aucun texte n'y entre. Jumeau de
- * `TranslationRequestLedger.swift` et de `apps/web/src/lib/translation/request-store.ts`.
+ * le centre la range par compte, l'efface à la déconnexion et parle au serveur. Aucun texte n'y entre. Miroir de
+ * `packages/shared/utils/translation-request-ledger.ts`, qui fait foi (vecteurs `translation-request-ledger.vectors.json`).
  */
 @Serializable
 data class TranslationRequestLedger(val entries: Map<String, Entry> = emptyMap()) {
@@ -50,9 +50,18 @@ data class TranslationRequestLedger(val entries: Map<String, Entry> = emptyMap()
     ) {
         val key: String get() = keyOf(request.target, request.targetLanguage)
         val contentId: String get() = place?.contentId ?: request.target.id
+
+        /** Elle attend de partir vers Meeshy. */
+        val isToSend: Boolean get() = isUnsent && request.engine == TranslationEngine.MEESHY
+
+        /**
+         * Le registre ne range pas la version du texte : une demande d'avant la dernière modification ne dit plus rien de ce
+         * qu'on lit (#26426).
+         */
+        fun speaksOfText(editedAt: String?): Boolean = editedAt == null || Instant.parse(request.requestedAt) >= Instant.parse(editedAt)
     }
 
-    val unsent: List<Entry> get() = entries.values.filter { it.isUnsent && it.request.engine == TranslationEngine.MEESHY }
+    val unsent: List<Entry> get() = entries.values.filter(Entry::isToSend)
 
     /** Le serveur traite une demande dont cet appareil attend la fin : le seul cas où lui redemander la liste apprend quelque chose. */
     val isAwaitingServer: Boolean
@@ -68,9 +77,6 @@ data class TranslationRequestLedger(val entries: Map<String, Entry> = emptyMap()
     /** Les demandes d'UN texte : une légende et le texte de sa publication se lisent au même endroit sans se mélanger. */
     fun requestsFor(target: TranslationRequest.Target): List<TranslationRequest> =
         entries.values.filter { it.request.target == target }.map { it.request }.sortedBy { it.requestedAt }
-
-    fun runningLanguages(contentId: String): List<String> =
-        requestsFor(contentId).filterNot { it.state.isSettled }.map { it.targetLanguage }.distinct()
 
     fun begin(
         target: TranslationRequest.Target,
@@ -151,7 +157,7 @@ data class TranslationRequestLedger(val entries: Map<String, Entry> = emptyMap()
     }
 }
 
-/** Le refus du serveur, par son code. Jumeau de `TranslationRequest.Failure.init(serverCode:)`. */
+/** Le refus du serveur, par son code. Miroir de `translationFailureOfServerCode`. */
 fun translationFailureOf(serverCode: String?): TranslationRequest.Failure = when (serverCode) {
     "TRANSLATION_GONE" -> TranslationRequest.Failure.CONTENT_GONE
     "TRANSLATION_PROTECTED", "TRANSLATION_ENCRYPTED" -> TranslationRequest.Failure.NOT_ALLOWED

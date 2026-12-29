@@ -238,6 +238,8 @@ class ContactsListViewModel @Inject constructor(
     fun refresh() {
         viewModelScope.launch {
             _state.update { it.copy(isRefreshing = true) }
+            friendRepository.forgetReads()
+            blockRepository?.forgetReads()
             try {
                 revalidate()
             } finally {

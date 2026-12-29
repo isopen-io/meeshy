@@ -191,11 +191,18 @@ struct ConversationSearchFieldHost: View {
             text: $searchTextModel.text
         )
             .focused(isSearching)
+            // Le clavier n'apprend pas le code des chats protégés (#26798). Toujours, pour ne pas dire qu'il y en a un.
+            .autocorrectionDisabled()
             .foregroundColor(theme.textPrimary)
             .font(MeeshyFont.relative(MeeshyFont.bodySize))
             .accessibilityLabel(String(localized: "conversation.list.search_conversations", defaultValue: "Rechercher des conversations", bundle: .main))
             .adaptiveOnChange(of: searchTextModel.text.isEmpty, initial: true) { _, nowEmpty in
                 isEmpty = nowEmpty
+            }
+            .onReceive(searchTextModel.codeTyped) {
+                isSearching.wrappedValue = false
+                HapticFeedback.success()
+                UIAccessibility.post(notification: .announcement, argument: ConversationShelfCopy.protected)
             }
 
         if !searchTextModel.text.isEmpty {
@@ -224,7 +231,7 @@ struct ConversationSearchEverywhereRow: View {
     private var theme: ThemeManager { ThemeManager.shared }
 
     private var title: String {
-        guard let query = ConversationSearchEverywhereLaw.quotedQuery(searchTextModel.text) else {
+        guard let query = ConversationSearchEverywhereLaw.quotedQuery(searchTextModel.searched) else {
             return String(localized: "search.everywhere", defaultValue: "Chercher partout")
         }
         return String(format: String(localized: "search.everywhere.query", defaultValue: "Chercher partout « %@ »"), query)

@@ -152,6 +152,8 @@ final class ShareRelayConsumer: ObservableObject {
     func kernelClosed() {
         guard let shown = kernelShareId else { return }
         kernelShareId = nil
+        // Fermée par un changement de compte : personne n'y a renoncé, la fiche attend son compte sur le disque.
+        guard presentable()?.shareId == shown else { return }
         handOver(shown)
     }
 

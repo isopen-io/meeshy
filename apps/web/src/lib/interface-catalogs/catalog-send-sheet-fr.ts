@@ -10,9 +10,6 @@
  * monde, y compris en partage entrant.
  */
 const fr = {
-  'sendSheet.title.forward': 'Transférer',
-  'sendSheet.title.share': 'Envoyer',
-  'sendSheet.title.sendTo': 'Envoyer à…',
   'sendSheet.cancel': 'Annuler',
   'sendSheet.caption.label': 'Message',
   'sendSheet.caption.placeholder': 'Ajouter un message…',
@@ -35,6 +32,7 @@ const fr = {
   'sendSheet.state.failed': 'Échec',
   'sendSheet.state.retry': 'Réessayer',
   'sendSheet.state.waitingNetwork': 'En attente de réseau',
+  'sendSheet.shareAgain': 'Le fichier est prêt : touchez de nouveau « Partager »',
   'sendSheet.failure.download': 'Impossible de récupérer le fichier',
   'sendSheet.failure.refused': 'L’envoi a été refusé',
   'sendSheet.duration.title': 'Disparaît après',
@@ -96,7 +94,6 @@ const fr = {
   'sendSheet.grouping.separate': 'Séparément',
   'sendSheet.createGroup': 'Créer un groupe avec {names}',
   'sendSheet.sendTo': 'Envoyer à {count} destinataires',
-  'sendSheet.forwardCount': 'Transférer · {count}',
   'sendSheet.toast.sent': 'Envoyé à {name}',
   'sendSheet.toast.sentMany': 'Envoyé à {count} destinataires',
   'sendSheet.toast.open': 'Ouvrir',
@@ -112,6 +109,9 @@ const fr = {
   'sendSheet.empty.hint': 'Cherchez une personne par son nom, son pseudo ou son numéro.',
   'sendSheet.preview.profile': 'Profil',
   'sendSheet.preview.invitation': 'Invitation',
+  'sendSheet.arriving': 'Fichiers en cours de lecture : {count}. L’envoi attend qu’ils soient prêts.',
+  'sendSheet.lost': 'Non reçu : {names}',
+  'sendSheet.receiveFailed': 'Le partage n’a pas pu être reçu. Il faut le refaire depuis l’autre application.',
   'shareLinkSheet.title': 'Créer un lien de partage',
   'shareLinkSheet.empty': 'Aucune conversation ne peut recevoir un lien pour l’instant.',
   'shareLinkSheet.createFailed': 'Impossible de créer le lien — réessayez dans un instant.',

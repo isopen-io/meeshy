@@ -5,8 +5,8 @@
  *
  * | régime | validateur | un accusé de lecture seul |
  * |---|---|---|
- * | `strict` (aucune capacité — tout client publié) | ETag FORT, SHA-256 du corps entier | change l'ETag ⇒ 200 |
- * | `live-receipts` | ETag FAIBLE (`W/"…"`), corps sans `LIVE_RECEIPT_FIELDS` | ne le change pas ⇒ 304 |
+ * | `strict` (aucune capacité — tout client publié) | ETag FORT, SHA-256 du corps SERVI | change l'ETag ⇒ 200 |
+ * | `live-receipts` | ETag FAIBLE (`W/"…"`), corps sans `LIVE_RECEIPT_FIELDS` ni présence d'expéditeur | ne le change pas ⇒ 304 |
  *
  * Le corps servi est le même dans les deux régimes ; seul le validateur
  * diffère. Les deux sont DISJOINTS : l'empreinte faible est salée par le nom du
@@ -34,15 +34,48 @@ const LIVE_RECEIPT_FIELD_SET: ReadonlySet<string> = new Set(LIVE_RECEIPT_FIELDS)
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const withoutLiveReceipts = (message: unknown): unknown =>
-  isRecord(message) ? Object.fromEntries(Object.entries(message).filter(([field]) => !LIVE_RECEIPT_FIELD_SET.has(field))) : message;
+const without = (value: Readonly<Record<string, unknown>>, ignored: ReadonlySet<string>): Readonly<Record<string, unknown>> =>
+  Object.keys(value).some((field) => ignored.has(field))
+    ? Object.fromEntries(Object.entries(value).filter(([field]) => !ignored.has(field)))
+    : value;
+
+/**
+ * Ce que la ligne de l'expéditeur porte et que `messageSchema` ne sert PAS : le
+ * compte imbriqué et l'heure de dernière activité. Les compter changeait l'ETag
+ * à chaque battement de présence pour un corps identique à l'octet près.
+ */
+const UNSERVED_SENDER_FIELDS: ReadonlySet<string> = new Set(['user', 'lastActiveAt']);
+/**
+ * Sous `live-receipts`, `sender.isOnline` sort aussi du validateur : un accusé
+ * vient d'une personne qui vient d'ouvrir l'application, donc d'une présence qui
+ * bouge avec lui, et le compter rendait un 200 sur un accusé seul. Aucun client
+ * ne lit la présence d'une personne sur ses messages : elle vit par `user:status`.
+ */
+const LIVE_SENDER_FIELDS: ReadonlySet<string> = new Set([...UNSERVED_SENDER_FIELDS, 'isOnline']);
+
+const validatedMessage =
+  (ignored: { readonly message: ReadonlySet<string>; readonly sender: ReadonlySet<string> }) =>
+  (message: unknown): unknown => {
+    if (!isRecord(message)) return message;
+    const kept = without(message, ignored.message);
+    const sender = isRecord(kept.sender) ? { sender: without(kept.sender, ignored.sender) } : {};
+    const quoted = kept.replyTo;
+    const replyTo = isRecord(quoted) && isRecord(quoted.sender)
+      ? { replyTo: { ...quoted, sender: without(quoted.sender, LIVE_SENDER_FIELDS) } }
+      : {};
+    return { ...kept, ...sender, ...replyTo };
+  };
+
+const NOTHING_IGNORED: ReadonlySet<string> = new Set();
+const strictMessage = validatedMessage({ message: NOTHING_IGNORED, sender: UNSERVED_SENDER_FIELDS });
+const liveReceiptsMessage = validatedMessage({ message: LIVE_RECEIPT_FIELD_SET, sender: LIVE_SENDER_FIELDS });
 
 export const messageWindowValidatorKind = (params: { readonly liveReceipts: boolean }): MessageWindowValidatorKind =>
   params.liveReceipts ? LIVE_RECEIPTS_CAPABILITY : 'strict';
 
 export function messageWindowETag(payload: MessageWindowPayload, params: { readonly liveReceipts: boolean }): string {
-  if (!params.liveReceipts) return computeETag(payload);
-  return `W/${computeETag({ validator: LIVE_RECEIPTS_CAPABILITY, payload: { ...payload, data: payload.data.map(withoutLiveReceipts) } })}`;
+  if (!params.liveReceipts) return computeETag({ ...payload, data: payload.data.map(strictMessage) });
+  return `W/${computeETag({ validator: LIVE_RECEIPTS_CAPABILITY, payload: { ...payload, data: payload.data.map(liveReceiptsMessage) } })}`;
 }
 
 /**

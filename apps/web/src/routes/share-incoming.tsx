@@ -1,9 +1,13 @@
 import { useEffect } from 'react';
 import { useStore } from 'zustand/react';
 
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { apiDeps } from '@/lib/api/deps';
 import { sessionStore } from '@/lib/api/session';
-import { openSendSheet } from '@/lib/send/send-sheet-store';
+import { translate } from '@/lib/i18n-catalog';
+import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { openIncomingShare, sayShareNotReceived } from '@/lib/share-incoming/open-incoming';
+import { SHARE_FAILED_PATH } from '@/lib/share-incoming/share-target';
 import { enterSharedContent, type ShareEntryDeps } from '@/lib/share-incoming/web-entry';
 import { takeWebShare } from '@/lib/share-incoming/web-inbox';
 import { href, navigate } from '@/routes/route-table';
@@ -13,7 +17,8 @@ import { href, navigate } from '@/routes/route-table';
  * `/share`, l'adresse du `share_target` de la PWA (`lib/share-incoming/share-target.ts`).
  * Le service worker a reçu le `POST`, rangé le contenu et redirigé ici ; la page
  * ouvre la feuille d'envoi sur ce contenu (`enterSharedContent`) et s'efface
- * vers l'accueil. Elle ne montre rien d'autre : l'écran, c'est la feuille.
+ * vers l'accueil. Le temps de lire, un cercle ; l'écran, c'est la feuille. Un
+ * partage que le worker n'a pas pu ranger se dit (#26812).
  *
  * PUBLIQUE pour la garde de session, exprès : c'est elle qui sait mettre le
  * partage en attente derrière la connexion. Privée, la garde enverrait à
@@ -27,12 +32,18 @@ export default function ShareIncomingScreen({ deps }: { readonly deps?: Pick<Sha
       sessionStatus,
       source: apiDeps.source,
       take: takeWebShare,
-      open: openSendSheet,
+      open: openIncomingShare,
       navigate: (path, replace) => navigate(path, replace),
       home: href('list'),
+      hasFailed: `${window.location.pathname}${window.location.search}` === SHARE_FAILED_PATH,
+      sayFailed: () => void sayShareNotReceived().catch(() => undefined),
       ...deps,
     });
   }, [sessionStatus, deps]);
 
-  return <div className="h-dvh pt-safe" aria-busy="true" />;
+  return (
+    <div className="grid h-dvh place-items-center pt-safe" aria-busy="true">
+      <MeeshyProgressRing progress={null} label={translate(currentInterfaceLanguage(), 'media.buffering')} />
+    </div>
+  );
 }

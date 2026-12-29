@@ -111,6 +111,22 @@ class PostDetailCacheFirstTest {
     }
 
     @Test
+    fun `a post just read and unchanged since reopens from that read, without another one (#26655)`() = runTest {
+        every { repository.isFreshlyRead("p1") } returns true
+        every { repository.lastRead("p1") } returns ApiPost(id = "p1", content = "Lu à l'instant")
+
+        val vm = opened(known = ApiPost(id = "p1", content = "Carte"))
+
+        assertThat(vm.state.value.post?.content).isEqualTo("Lu à l'instant")
+        assertThat(vm.state.value.isLoading).isFalse()
+        assertThat(vm.state.value.showSkeleton).isFalse()
+        coVerify(exactly = 0) { repository.getPost("p1") }
+
+        vm.refresh()
+        coVerify(exactly = 1) { repository.getPost("p1") }
+    }
+
+    @Test
     fun `an empty cache offline still says the connection is the cause`() = runTest {
         coEvery { repository.getPost("p1") } returns offline
 

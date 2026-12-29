@@ -11,6 +11,7 @@ import { LanguageSheet } from '@/components/language-sheet';
 import { ProfileDecorSheet } from '@/components/profile-decor-sheet';
 import { ProfileTabPanel, ProfileTabs, useProfileTab } from '@/components/profile-tabs';
 import { apiDeps } from '@/lib/api/deps';
+import { staleWhileLive } from '@/lib/api/return-rereads';
 import { appProfileActionDeps } from '@/lib/api/profile-action-deps';
 import {
   myProfileQueryOptions,
@@ -176,7 +177,7 @@ export default function ProfileScreen() {
   const profile = profileQuery.data;
   /* MON HUMEUR (#10530) — lue dans le corpus que le rail a déjà demandé (même
      clé, même fraîcheur que `useStatusMoods`) : rien n'est demandé à part. */
-  const moodsQuery = useQuery({ ...statusMoodsQueryOptions(apiDeps), staleTime: 60_000, enabled }, appQueryClient);
+  const moodsQuery = useQuery({ ...statusMoodsQueryOptions(apiDeps), staleTime: staleWhileLive(appQueryClient, 60_000), enabled }, appQueryClient);
   const myId = profile?.id ?? sessionUser?.id;
   const mood = useMemo(() => (myId === undefined ? undefined : moodsByAuthor(moodsQuery.data ?? []).get(myId)), [moodsQuery.data, myId]);
   const [tab, selectTab, tabBase] = useProfileTab({ offered: MY_PROFILE_TABS, fallback: 'details' });

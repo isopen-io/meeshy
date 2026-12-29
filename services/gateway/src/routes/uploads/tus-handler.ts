@@ -41,6 +41,7 @@ import {
 import { admittedUploadMimeType, audioOnlyContainerMimeType, mayBeAudioOnlyContainer } from '../../services/attachments/uploadMimeType';
 import { canonicalMediaMimeType } from '@meeshy/shared/utils/media-mime-type';
 import { stripStoredMediaMetadata } from '../../services/attachments/media-metadata-strip';
+import { ImageStructureLimitError } from '../../services/attachments/metadata-strip/structure-limits';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { mediaDescriptionFields } from '../../services/attachments/mediaDescriptionInput';
 import { lensAttributionFields } from '../../services/packs/lensAttribution';
@@ -66,6 +67,14 @@ const logger = enhancedLogger.child({ module: 'TusHandler' });
 
 const UPLOAD_PATH = process.env.UPLOAD_PATH || '/app/uploads';
 const TUS_TEMP_PATH = path.join(UPLOAD_PATH, '.tus-resumable');
+
+/** Une image que le serveur ne sait pas lire est refusée (415) et sa copie posée est retirée ; toute autre erreur remonte. */
+async function refuseUnreadableImage(error: unknown, destPath: string, userId: string): Promise<never> {
+  if (!(error instanceof UnconvertibleImageError) && !(error instanceof ImageStructureLimitError)) throw error;
+  await fs.unlink(destPath).catch((err) => logger.debug('[TUS] Unreadable image cleanup failed', { destPath, err }));
+  logger.warn(`[TUS] Upload REFUSED — ${error.message} (userId=${userId})`);
+  throw { status_code: 415, body: 'Image format not supported by the server\n' };
+}
 
 /**
  * Repli DÉFENSIF, jamais la source de vérité (#4277, critère 2). Sert
@@ -577,7 +586,9 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
       // AVANT toute persistance : `destPath` est servi tel quel par
       // `GET /attachments/:id`. Décidé par le TYPE, pas par la catégorie : un
       // HEIC n'est pas une `image` du catalogue et porte pourtant un EXIF.
-      const fileSize = (await stripStoredMediaMetadata({ filePath: destPath, mimeType })) ?? (upload.size || 0);
+      const strippedSize = await stripStoredMediaMetadata({ filePath: destPath, mimeType })
+        .catch((error: unknown) => refuseUnreadableImage(error, destPath, userId));
+      const fileSize = strippedSize ?? (upload.size || 0);
       const relPath = path.join(year, month, userId, storedName);
 
       let metadata: Record<string, any> = {};
@@ -634,12 +645,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
           { uploadBasePath: UPLOAD_PATH, metadataManager, runFfmpeg },
           { ...stored, attachmentType, clientThumbHash: upload.metadata?.thumbhash ?? null },
           { defer: deferred },
-        ).catch(async (error: unknown) => {
-          if (!(error instanceof UnconvertibleImageError)) throw error;
-          await fs.unlink(destPath).catch((err) => logger.debug('[TUS] Unconvertible image cleanup failed', { destPath, err }));
-          logger.warn(`[TUS] Upload REFUSED — ${error.message} (userId=${userId})`);
-          throw { status_code: 415, body: 'Image format not supported by the server\n' };
-        });
+        ).catch((error: unknown) => refuseUnreadableImage(error, destPath, userId));
         return { rendered: renditions, loudnessLufs: audio?.loudnessLufs ?? null };
       };
       let loudnessLufs: number | null = null;

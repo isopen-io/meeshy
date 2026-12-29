@@ -111,4 +111,22 @@ class PersonSettingsReaderTest {
         assertThat(h.levelReads).isEqualTo(0)
         assertThat(h.unitReads).isEmpty()
     }
+
+    @Test
+    fun `les interrupteurs et les sections d'une fiche Sang ne font qu'une requete, une ecriture la refait`() = runTest {
+        val h = Harness(this)
+        h.served = NetworkResult.Success(
+            GroupedPersonSettingsWire("u2", "BLOOD", JsonObject(mapOf("battery" to shared())), talkieBlocked = true),
+        )
+
+        val switches = List(4) { async { h.reader.base("u2") } }
+        val battery = async { h.battery() }
+        assertThat(switches.awaitAll().map { it?.talkieBlocked }.toSet()).containsExactly(true)
+        assertThat(battery.await()?.value?.shared).isTrue()
+        assertThat(h.asked).containsExactly(setOf(PersonSettingsDomain.BATTERY))
+
+        h.reader.writing("u2") { }
+        h.reader.base("u2")
+        assertThat(h.asked).containsExactly(setOf(PersonSettingsDomain.BATTERY), emptySet<PersonSettingsDomain>()).inOrder()
+    }
 }

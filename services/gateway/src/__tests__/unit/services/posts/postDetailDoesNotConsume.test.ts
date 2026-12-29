@@ -62,9 +62,11 @@ describe('PostService.getPostById — une lecture ne dépense rien', () => {
       post: {
         findFirst: jest.fn<any>().mockResolvedValue(EXPIRED_STORY),
         count: jest.fn<any>().mockResolvedValue(0),
+        findMany: jest.fn<any>().mockResolvedValue([]),
       },
       postReaction: { findMany: jest.fn<any>().mockResolvedValue([]) },
-      postBookmark: { findFirst: jest.fn<any>().mockResolvedValue(null) },
+      postBookmark: { findFirst: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
+      postView: { findMany: jest.fn<any>().mockResolvedValue([]) },
       friendRequest: { findMany: jest.fn<any>().mockResolvedValue([]) },
       communityMember: { findMany: jest.fn<any>().mockResolvedValue([]) },
       postMention: {

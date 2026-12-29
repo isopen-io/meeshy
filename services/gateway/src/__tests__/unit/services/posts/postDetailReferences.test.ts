@@ -54,9 +54,11 @@ function makePrisma(post: unknown) {
     post: {
       findFirst: jest.fn<any>().mockResolvedValue(post),
       count: jest.fn<any>().mockResolvedValue(0),
+      findMany: jest.fn<any>().mockResolvedValue([]),
     },
     postReaction: { findMany: jest.fn<any>().mockResolvedValue([]) },
-    postBookmark: { findFirst: jest.fn<any>().mockResolvedValue(null) },
+    postBookmark: { findFirst: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
+    postView: { findMany: jest.fn<any>().mockResolvedValue([]) },
     friendRequest: { findMany: jest.fn<any>().mockResolvedValue([]) },
     communityMember: { findMany: jest.fn<any>().mockResolvedValue([]) },
   } as any;
@@ -141,9 +143,10 @@ function makeReferencedPrisma(params: {
     .mockResolvedValueOnce(params.visible)
     .mockResolvedValueOnce(params.unfiltered);
   return {
-    post: { findFirst, count: jest.fn<any>().mockResolvedValue(0) },
+    post: { findFirst, count: jest.fn<any>().mockResolvedValue(0), findMany: jest.fn<any>().mockResolvedValue([]) },
     postReaction: { findMany: jest.fn<any>().mockResolvedValue([]) },
-    postBookmark: { findFirst: jest.fn<any>().mockResolvedValue(null) },
+    postBookmark: { findFirst: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
+    postView: { findMany: jest.fn<any>().mockResolvedValue([]) },
     friendRequest: { findMany: jest.fn<any>().mockResolvedValue([]) },
     communityMember: { findMany: jest.fn<any>().mockResolvedValue([]) },
     postMention: { findUnique: jest.fn<any>().mockResolvedValue(params.reference) },

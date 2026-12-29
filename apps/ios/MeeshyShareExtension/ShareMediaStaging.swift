@@ -45,15 +45,17 @@ nonisolated enum ShareMediaStagingError: Error, Equatable, Sendable {
     case refusedSource
     /// La copie sortirait du dossier du partage.
     case destinationOutsideShare
+    /// La pièce a été retirée, ou la feuille fermée, pendant sa copie.
+    case abandoned
 }
 
 /// Le budget d'octets CUMULÉ des copies d'un partage (D10 : `ShareLimits.maxTotalBytes`,
 /// 5 Go depuis le 2026-10-25, #12974 ; #11429).
 ///
-/// Les copies partent en parallèle, AVANT l'écran : un contrôle fichier par
-/// fichier laissait une app hôte remplir le disque jusqu'à la marge de
-/// 128 Mio. Chaque copie réserve ses octets ici, de façon atomique ; ce qui
-/// dépasse n'est pas copié, et l'écran le dit.
+/// Plusieurs copies courent ensemble : un contrôle fichier par fichier laissait
+/// une app hôte remplir le disque jusqu'à la marge de 128 Mio. Chaque copie
+/// réserve ses octets ici, de façon atomique ; ce qui dépasse n'est pas copié,
+/// et l'écran le dit.
 nonisolated final class ShareByteBudget: Sendable {
     let limit: Int
     private let reserved = OSAllocatedUnfairLock(initialState: 0)
@@ -290,7 +292,8 @@ nonisolated enum ShareMediaStaging {
         mime: String,
         freeBytes: Int,
         budget: ShareByteBudget = ShareByteBudget(limit: .max),
-        suggestedName: String? = nil
+        suggestedName: String? = nil,
+        trace: ShareCopyTrace? = nil
     ) throws -> ShareStagedMedia {
         let values = try? source.resourceValues(
             forKeys: [.fileSizeKey, .ubiquitousItemDownloadingStatusKey])
@@ -327,6 +330,8 @@ nonisolated enum ShareMediaStaging {
         let written: Int
         do {
             written = try streamCopy(from: source, to: destination, bufferSize: copyBufferSize) { total in
+                if trace?.isAbandoned == true { throw ShareMediaStagingError.abandoned }
+                trace?.copied(Double(total) / Double(max(bytes, total)))
                 guard total > reserved else { return }
                 guard budget.reserve(total - reserved) else {
                     throw ShareMediaStagingError.byteBudgetExceeded(total: budget.reservedBytes - reserved + total, limit: budget.limit)
@@ -339,7 +344,9 @@ nonisolated enum ShareMediaStaging {
             throw (error as? ShareMediaStagingError) ?? .copyFailed(error.localizedDescription)
         }
         budget.release(reserved - written)
-        let kept = try withoutLocation(destination, mime: mime, copied: written, budget: budget)
+        let kept = try locationRemoval.sync {
+            try withoutLocation(destination, mime: mime, copied: written, budget: budget)
+        }
 
         // Le nom de la copie du système d'abord (`IMG_0111.jpeg`) : le système
         // compose parfois `suggestedName` depuis la description LOCALISÉE du
@@ -348,6 +355,10 @@ nonisolated enum ShareMediaStaging {
             candidates: [source.lastPathComponent, suggestedName], fallbackExt: ext)
         return ShareStagedMedia(relPath: relPath, ext: ext, mime: mime, bytes: kept, originalName: originalName)
     }
+
+    /// Réécrire une photo sans son lieu tient ses octets en mémoire : une seule à
+    /// la fois, quel que soit le nombre de copies en cours (#26812).
+    private static let locationRemoval = DispatchQueue(label: "me.meeshy.share.location-removal", qos: .userInitiated)
 
     /// **Le lieu d'une photo partagée ne quitte pas l'appareil** (#11847,
     /// défaut validé de #11247) : il est retiré de la COPIE, sans décoder ni

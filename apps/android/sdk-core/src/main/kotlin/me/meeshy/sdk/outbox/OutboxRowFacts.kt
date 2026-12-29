@@ -50,7 +50,6 @@ public object OutboxRowFacts {
         OutboxKind.SETTINGS_ACTION -> other("updateSettings")
         OutboxKind.HIDE_FOR_ME, OutboxKind.MODERATION_DELETE -> OutboxPillFacts(OutboxUiKind.DELETE)
         OutboxKind.RESTORE_FOR_ME, OutboxKind.REMOVE_ATTACHMENT -> other("updateConversation")
-        OutboxKind.MARK_RECEIVED -> other("markAsRead")
         OutboxKind.REPOST_STORY -> other("repostPost")
         OutboxKind.MARK_STORY_VIEWED -> other("markStoryViewed")
         OutboxKind.DELETE_COMMENT -> other("deleteComment")

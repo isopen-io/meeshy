@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -31,6 +32,7 @@ import dagger.hilt.components.SingletonComponent
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.launch
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.integrations.KlipyProviding
@@ -126,33 +128,14 @@ internal fun rememberStoryStickerCapabilities(
     val packs by packStore.packs.collectAsStateWithLifecycle()
     val catalogue by packStore.catalogue.collectAsStateWithLifecycle()
     val packState by packStore.state.collectAsStateWithLifecycle()
-    val items by library.items.collectAsStateWithLifecycle()
-    val liftServed by produceState(false, kit) { value = kit.images.isLiftServed() }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     var packsAsked by remember(packStore) { mutableStateOf(false) }
     LaunchedEffect(packStore) {
-        launch {
-            packStore.refresh()
-            packsAsked = true
-        }
-        launch { packStore.loadCatalogue() }
-    }
-    val lift = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        uri?.let { scope.launch { context.sayLift(kit.images.liftIntoLibrary(it)) } }
+        packStore.refresh()
+        packsAsked = true
     }
     val openedAt = remember { Instant.now() }
-    val canPaste by produceState(kit.images.clipboardHoldsImage(), kit) {
-        val stop = kit.images.watchClipboard { value = kit.images.clipboardHoldsImage() }
-        awaitDispose(stop)
-    }
-    val onPaste: (() -> Unit)? = if (!canPaste) null else ({
-        scope.launch { if (kit.images.pasteIntoLibrary() == null) context.sayLift(StickerLiftOutcome.Unreadable) }
-    })
-    val onLift: (() -> Unit)? = if (!liftServed) null else ({
-        lift.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-    })
-    val shelf = StickerLibraryShelf(items = items.map { StickerLibraryThumb(it.id, it.file) }, onPaste = onPaste, onLift = onLift)
+    val shelf = rememberStickerLibraryShelf(kit, library)
     return StickerCapabilities(
         emojiCategories = StickerCategory.values().map { StickerEmojiCategory(it.name, it.label(), StickerCatalog.inCategory(it)) },
         emojiSearch = { query -> StickerCatalog.search(query) },
@@ -163,6 +146,7 @@ internal fun rememberStoryStickerCapabilities(
         posesPacks = true,
         construction = StickerConstruction(library = shelf, openedAt = openedAt, instants = true),
         shop = {
+            StickerShopReading(packStore::loadCatalogue)
             StickerPackShopPage(catalogue, packState, onToggle = { slug ->
                 scope.launch { packStore.setInstalled(slug, !packStore.state.value.isInstalled(slug)) }
             }, imageModel = imageModel)
@@ -170,6 +154,52 @@ internal fun rememberStoryStickerCapabilities(
         entryContent = { entry, modifier -> StickerEntryArt(entry, library, modifier) },
         gif = gif,
     )
+}
+
+/** Mes stickers : une photo détourée ou une image collée y a sa vignette et son anneau dès le choix (#26812). */
+@Composable
+private fun rememberStickerLibraryShelf(kit: StoryStickerKit, library: StickerLibraryStore): StickerLibraryShelf {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val items by library.items.collectAsStateWithLifecycle()
+    val liftServed by produceState(false, kit) { value = kit.images.isLiftServed() }
+    val canPaste by produceState(kit.images.clipboardHoldsImage(), kit) {
+        val stop = kit.images.watchClipboard { value = kit.images.clipboardHoldsImage() }
+        awaitDispose(stop)
+    }
+    val arriving = remember(kit) { mutableStateListOf<StickerLibraryThumb>() }
+    fun keep(uri: Uri, work: suspend (Uri) -> StickerLiftOutcome?) {
+        val thumb = StickerLibraryThumb(UUID.randomUUID().toString(), uri)
+        arriving += thumb
+        scope.launch {
+            try {
+                work(uri)?.let(context::sayLift)
+            } finally {
+                arriving -= thumb
+            }
+        }
+    }
+    val lift = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        uri?.let { keep(it, kit.images::liftIntoLibrary) }
+    }
+    val onPaste: () -> Unit = {
+        val image = kit.images.clipboardImage()
+        if (image == null) context.sayLift(StickerLiftOutcome.Unreadable)
+        else keep(image) { uri -> StickerLiftOutcome.Unreadable.takeIf { kit.images.pasteIntoLibrary(uri) == null } }
+    }
+    val onLift: () -> Unit = { lift.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    return StickerLibraryShelf(
+        items = items.map { StickerLibraryThumb(it.id, it.file) },
+        onPaste = onPaste.takeIf { canPaste },
+        onLift = onLift.takeIf { liftServed },
+        arriving = arriving.toList(),
+    )
+}
+
+/** La Boutique se lit quand son onglet se montre, jamais à l'ouverture du panneau : l'étagère n'en a pas besoin (#26655). */
+@Composable
+internal fun StickerShopReading(load: suspend () -> Unit) {
+    LaunchedEffect(Unit) { load() }
 }
 
 /** Le dessin d'une entrée non-emoji des Favoris et des Récents : un film de Mee, un gabarit, une vignette de Mes stickers. */

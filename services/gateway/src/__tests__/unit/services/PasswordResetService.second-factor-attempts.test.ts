@@ -230,8 +230,8 @@ describe('chaque refus de POST /auth/reset-password nomme sa raison (#10866)', (
     expect(await submit(harness, { code: goodCode() })).toMatchObject({ success: false, code: 'RESET_TOKEN_INVALID' });
   });
 
-  it('un compte verrouillé est refusé ACCOUNT_LOCKED', async () => {
-    const harness = makeHarness({ account: makeAccount({ lockedUntil: new Date(Date.now() + 60_000) }) });
+  it('un compte verrouillé pour abus de réinitialisation est refusé ACCOUNT_LOCKED', async () => {
+    const harness = makeHarness({ account: makeAccount({ lockedUntil: new Date(Date.now() + 60_000), lockedReason: 'PASSWORD_RESET_ABUSE' }) });
     expect(await submit(harness, { code: goodCode() })).toMatchObject({ success: false, code: 'ACCOUNT_LOCKED' });
   });
 });

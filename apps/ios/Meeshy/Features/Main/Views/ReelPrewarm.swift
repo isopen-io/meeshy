@@ -193,7 +193,7 @@ enum ReelPrewarm {
 /// La clé est celle que la page lit, et nulle autre :
 /// - réel vidéo : `ReelPoster(url: media.thumbnailUrl ?? media.url)` — seule la
 ///   vignette se précharge (l'adresse vidéo n'est pas une image) ;
-/// - réel image : `ReelImageCell` (`fullUrl: media.url ?? media.thumbnailUrl`).
+/// - réel image : `ReelImageCell` (`FeedImageSource.of(media)`, l'image de la carte, #26656).
 ///
 /// Le décodage passe par `DiskCacheStore.image(for:maxPixelSize:)` — le même
 /// décodeur que tout le dépôt (`CGImageSourceCreateThumbnailAtIndex`, décodage
@@ -209,7 +209,7 @@ nonisolated enum ReelPosterPrefetch {
         let raw: String?
         switch media.type {
         case .video: raw = media.thumbnailUrl
-        case .image: raw = media.url ?? media.thumbnailUrl
+        case .image: raw = FeedImageSource.of(media).url
         default: raw = nil
         }
         guard let raw, !raw.isEmpty else { return nil }

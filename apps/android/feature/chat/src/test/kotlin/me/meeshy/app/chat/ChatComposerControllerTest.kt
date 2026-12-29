@@ -153,7 +153,7 @@ class ChatComposerControllerTest {
     }
 
     @Test
-    fun `the answer sends in the chosen language, once, and the pill comes back`() = runTest {
+    fun `the answer sends in the chosen language, once, and the conversation keeps it`() = runTest {
         val r = rig(identifier = LanguageIdentifying { LanguageIdentification("en", 0.99) })
         r.controller.onDraftChange("Hello there my dear friend")
         r.controller.send()
@@ -164,7 +164,7 @@ class ChatComposerControllerTest {
 
         coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "Hello there my dear friend", "en", me, null, origin = any()) }
         assertThat(r.state.languageQuestion).isNull()
-        assertThat(r.state.composerLanguageCode).isEqualTo("fr")
+        assertThat(r.state.composerLanguageCode).isEqualTo("en")
     }
 
     @Test
@@ -503,6 +503,21 @@ class ChatComposerControllerTest {
     }
 
     @Test
+    fun `an unchanged suggested reply leaves declared suggested, a rewritten one typed`() = runTest {
+        val r = rig()
+        r.holder.suggested("Avec plaisir")
+        r.controller.send()
+        advanceUntilIdle()
+        r.holder.suggested("Volontiers")
+        r.controller.onDraftChange("Volontiers, merci")
+        r.controller.send()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "Avec plaisir", any(), me, null, origin = ContentOrigin.SUGGESTED) }
+        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "Volontiers, merci", any(), me, null, origin = ContentOrigin.TYPED) }
+    }
+
+    @Test
     fun `a restored draft declares no origin`() = runTest {
         val r = rig(drafts = mapOf("c1" to ConversationDraft(conversationId = "c1", text = "unsent")))
         r.controller.restoreStoredDraft()
@@ -599,6 +614,7 @@ class ChatComposerControllerTest {
                 sender: MeeshyUser,
                 replyToId: String?,
                 effects: MessageEffects,
+                origin: ContentOrigin?,
             ): String {
                 carried += effects
                 return "cid_1"
@@ -618,6 +634,45 @@ class ChatComposerControllerTest {
         advanceUntilIdle()
 
         assertThat(carried).containsExactly(viewOnce)
+    }
+
+    /** D8, #22890 — une réponse suggérée inchangée part `suggested` vers le scellement, qui la range DANS le contenu chiffré. */
+    @Test
+    fun `an end to end send hands the declared origin to the sealing, suggested included`() = runTest {
+        val origins = mutableListOf<ContentOrigin?>()
+        val endToEnd = object : EndToEndThreadAccess by EndToEndThreadAccess.None {
+            override suspend fun sendText(
+                conversationId: String,
+                peerUserId: String,
+                text: String,
+                language: String?,
+                sender: MeeshyUser,
+                replyToId: String?,
+                effects: MessageEffects,
+                origin: ContentOrigin?,
+            ): String {
+                origins += origin
+                return "cid_${origins.size}"
+            }
+        }
+        val e2ee = ChatUiState(
+            conversationId = "c1",
+            encryptionMode = "e2ee",
+            endToEndAvailable = true,
+            directPeerUserId = "64f0c0ffee0000000000bbbb",
+        )
+        val r = rig(initial = e2ee, endToEnd = endToEnd)
+
+        r.holder.suggested("Avec plaisir")
+        r.controller.send()
+        advanceUntilIdle()
+        r.holder.suggested("Volontiers")
+        r.controller.onDraftChange("Volontiers, merci")
+        r.controller.send()
+        advanceUntilIdle()
+
+        assertThat(origins).containsExactly(ContentOrigin.SUGGESTED, ContentOrigin.TYPED).inOrder()
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
     }
 
     @Test

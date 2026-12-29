@@ -107,8 +107,8 @@ class FocalScrollPerspectiveTest {
         val head = FocalScrollPerspective.focusCardInsets(isFirstInGroup = true)
         val follow = FocalScrollPerspective.focusCardInsets(isFirstInGroup = false)
         val margin = FocalScrollPerspective.FOCUS_CARD_INNER_MARGIN
-        assertThat(head.top).isEqualTo(FocalMetrics.Row.PADDING_VERTICAL + FocalMetrics.Row.GROUP_TOP_PADDING - margin)
-        assertThat(head.bottom).isEqualTo(FocalMetrics.Row.PADDING_VERTICAL - margin)
+        assertThat(head.top).isEqualTo(FocalRowRhythm.focal.paddingVertical + FocalRowRhythm.focal.groupTopPadding - margin)
+        assertThat(head.bottom).isEqualTo(FocalRowRhythm.focal.paddingVertical - margin)
         assertThat(follow.bottom).isEqualTo(follow.top)
         assertThat(head.left).isEqualTo(FocalScrollPerspective.FOCUS_CARD_HORIZONTAL_INSET)
         assertThat(follow.top).isAtLeast(0.0)

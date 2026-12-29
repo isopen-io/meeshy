@@ -40,6 +40,11 @@ public data class CoordinatorSnapshot(
     val context: ActiveAudioContext? = null,
 )
 
+/** Ce qui suit la fin d'un vocal, choisi parmi ce que la file avait prévu ; vide : la lecture s'arrête (iOS `AudioTrackEndDeciding`). */
+public fun interface AudioTrackEndRule {
+    public fun upcoming(queue: List<QueuedAudio>): List<QueuedAudio>
+}
+
 /**
  * **Le coordinateur unique de lecture** (iOS `ConversationAudioCoordinator`) : possède la file des
  * vocaux d'une conversation et UN moteur. Enchaîne les pistes (suivant/précédent, auto-avance),
@@ -70,6 +75,12 @@ public class ConversationAudioCoordinator(
      * ne disparaisse pas d'un coup ; [dismissGrace] (la croix) le ferme tout de suite.
      */
     public val graceContext: StateFlow<ActiveAudioContext?> = mutableGrace.asStateFlow()
+
+    /**
+     * La règle de fin de piste, posée par le plein écran audio tant qu'il est ouvert (#26782). `null` : la file enchaîne d'elle-même.
+     * Elle ne touche ni la file ni [next] : un « suivant » demandé (bouton, carte système, casque) avance toujours.
+     */
+    public var trackEndRule: AudioTrackEndRule? = null
 
     init {
         engine.setConsumedLanguageProvider(::playedTrackLanguage)
@@ -274,8 +285,9 @@ public class ConversationAudioCoordinator(
         val snapshot = mutableSnapshot.value
         val finished = snapshot.queue.current?.takeIf { it.attachmentId == event.attachmentId } ?: return
         mutableFinished.tryEmit(AttachmentFinishedEvent(finished.attachmentId, finished.conversationId, event.completed))
-        if (snapshot.queue.hasNext) {
-            switchTo(snapshot.queue.advanced(), PlaybackCommandOrigin.Automatic)
+        val queue = trackEndRule?.let { rule -> snapshot.queue.withUpcoming(rule.upcoming(snapshot.queue.upcoming)) } ?: snapshot.queue
+        if (queue.hasNext) {
+            switchTo(queue.advanced(), PlaybackCommandOrigin.Automatic)
             // Une garde d'appel qui refuse l'enchaînement laisse la file au vocal terminé : on la vide.
             if (mutableSnapshot.value.queue.current?.attachmentId == finished.attachmentId) exhaust(snapshot.context)
         } else {

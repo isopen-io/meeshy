@@ -27,11 +27,13 @@ nonisolated enum ConversationListEmptyBranch: Equatable {
     case searchNoResults
     case syncError
     case createFirstConversation
+    /// Archives ou chats protégés ouverts, et rien dedans (#26776).
+    case emptyShelf(ConversationShelf)
 }
 
 // MARK: - Conversation List Empty State
 
-/// Le rendu des quatre branches « rien à lister » de `ConversationListView`
+/// Le rendu des branches « rien à lister » de `ConversationListView`
 /// (squelette, recherche sans résultat, échec de synchronisation, première
 /// conversation) : il ne reçoit que la branche déjà RÉSOLUE par
 /// `ConversationListView.emptyBranch` et les deux actions qu'elle déclenche.
@@ -96,16 +98,9 @@ struct ConversationListEmptyState: View {
         // drapeau ; drapeau OFF ⇒ le rendu historique
         // EXACT, bit à bit identique (mêmes arguments,
         // aucun `compact:`).
+        case .emptyShelf(let shelf):
+            ConversationShelfEmptyState(shelf: shelf)
         case .searchNoResults:
-            // `Group` : un modificateur ne s'attache pas à un
-            // `if/else` dans un ViewBuilder (« instance member
-            // 'padding' cannot be used on type 'View' »). Le
-            // mux de drapeau posé ici a rendu ces deux lignes
-            // orphelines. `Group` est transparent au rendu —
-            // il rétablit la cible du modificateur sans
-            // dupliquer les métriques dans chaque branche, ce
-            // qui est précisément ce que ce restylage promet
-            // (« même `.padding(.top, 60)` »).
             ConversationSearchNoResultsState(onSearchEverywhere: onSearchEverywhere)
         case .syncError:
             // Cold-start sync failed AND cache is empty: offer a

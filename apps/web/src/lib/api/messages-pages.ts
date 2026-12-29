@@ -28,6 +28,12 @@ export type MessagesPage = {
   readonly messages: readonly Message[];
   readonly hasOlder: boolean;
   readonly nextCursor: string | null;
+  /**
+   * Les langues dans lesquelles la page a été demandée (`?languages=`, #26651),
+   * telles qu'envoyées. Absent : lue sans filtre, elle porte toutes les
+   * traductions (`coversThreadLanguages`, `thread-languages.ts`).
+   */
+  readonly languages?: string;
 };
 
 /** Le curseur EST un id de MESSAGE (jamais un horodatage — la description du

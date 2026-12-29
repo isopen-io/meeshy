@@ -150,7 +150,7 @@ class MessageRowOfferTest {
     }
 
     @Test
-    fun the_row_offers_exactly_what_the_long_press_menu_offers() {
+    fun the_row_answers_as_the_menu_does_and_forwards_only_what_meeshy_may_carry() {
         val cases = listOf(
             bubble(),
             bubble(isViewOnce = true),
@@ -161,17 +161,17 @@ class MessageRowOfferTest {
         )
         listOf(true, false).forEach { canWrite ->
             cases.forEach { candidate ->
-                val menu = MessageActionMenu.actions(
-                    candidate.actionContext(
-                        canWrite = canWrite,
-                        canEdit = true,
-                        canDeleteForEveryone = true,
-                        pinAction = PinAction.Pin,
-                    ),
+                val context = candidate.actionContext(
+                    canWrite = canWrite,
+                    canEdit = true,
+                    canDeleteForEveryone = true,
+                    pinAction = PinAction.Pin,
                 )
+                val menu = MessageActionMenu.actions(context)
                 val row = offer(candidate, canWrite)
                 assertThat(row.canReply).isEqualTo(MessageAction.Reply in menu)
-                assertThat(row.canForward).isEqualTo(MessageAction.Forward in menu)
+                // Le glisser ne s'arme pas pour un message qui ne peut que sortir de Meeshy (iOS `sendsInMeeshy`, #25206).
+                assertThat(row.canForward).isEqualTo(MessageAction.Forward in menu && context.offersForward)
             }
         }
     }

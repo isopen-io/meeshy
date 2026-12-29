@@ -100,6 +100,7 @@ function makePrisma() {
     },
     conversation: {
       findMany: jest.fn<any>().mockResolvedValue([]),
+      groupBy: jest.fn<any>().mockResolvedValue([]),
       findFirst: jest.fn<any>().mockResolvedValue(null),
       count: jest.fn<any>().mockResolvedValue(0),
       update: jest.fn<any>().mockResolvedValue({}),

@@ -24,8 +24,11 @@ internal class ChatAudioFullscreenTranscripts(
     override fun offersTranscription(source: AudioFullscreenSource): Boolean =
         !isEndToEnd && transcription.offersTranscription(source)
 
-    override fun translation(source: AudioFullscreenSource): TranslationAction =
-        thread().firstOrNull { it.messageId == source.carrierId }?.translation ?: TranslationAction.None
+    override fun translation(source: AudioFullscreenSource): TranslationAction = bubbleOf(source)?.translation ?: TranslationAction.None
+
+    override fun listens(source: AudioFullscreenSource): Boolean = bubbleOf(source)?.listensToTranslation == true
+
+    private fun bubbleOf(source: AudioFullscreenSource): BubbleContent? = thread().firstOrNull { it.messageId == source.carrierId }
 
     override fun showLanguage(source: AudioFullscreenSource, language: String?) = onShowLanguage(source.carrierId, language)
 

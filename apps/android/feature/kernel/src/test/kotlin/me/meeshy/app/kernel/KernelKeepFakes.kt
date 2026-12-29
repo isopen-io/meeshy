@@ -9,6 +9,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
+import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
@@ -57,6 +58,9 @@ internal class RecordingAnnouncer : KernelKeepAnnouncing {
     class Doubt(val kept: Int, val total: Int, val doubtful: List<String>, val forget: () -> Unit, val retry: () -> Unit)
 
     val kept = CopyOnWriteArrayList<List<KernelIncoming>>()
+
+    /** Pour chaque lot de [kept] : est-il parti sans code ? */
+    val keptWithoutCode = CopyOnWriteArrayList<Boolean>()
     val doubts = CopyOnWriteArrayList<Doubt>()
     val unconfirmed = AtomicInteger(0)
     val stops = CopyOnWriteArrayList<Stop>()
@@ -70,7 +74,8 @@ internal class RecordingAnnouncer : KernelKeepAnnouncing {
         adds.incrementAndGet()
     }
 
-    override fun kept(items: List<KernelIncoming>) {
+    override fun kept(items: List<KernelIncoming>, withoutCode: Boolean) {
+        keptWithoutCode += withoutCode
         kept += items
     }
 
@@ -141,6 +146,11 @@ internal class RecordingKeptAnnouncer : KernelKeptAnnouncing {
         said += "unread:$reason"
     }
 
+    override fun pollUnavailable(forget: () -> Unit, retry: () -> Unit) {
+        unreads += Again(null, forget, retry)
+        said += "pollUnavailable"
+    }
+
     override fun tooLarge() {
         said += "tooLarge"
     }
@@ -170,9 +180,11 @@ internal object PlainLabels : KernelKeepLabels {
     override fun stamp(epochMs: Long): String = "2026-12-18 09.41.07"
 }
 
-/** Les médias qu'un hôte montre, par adresse : ses octets, ou le refus qu'une lecture rendrait. */
-internal class MapFetcher(private val bodies: Map<String, KernelKeepFetch>) : KernelKeepFetching {
+/** Les médias qu'un hôte montre, par adresse : ses octets, ou le refus qu'une lecture rendrait ; [shown], ceux que l'appareil a déjà. */
+internal class MapFetcher(private val bodies: Map<String, KernelKeepFetch>, private val shown: Map<String, ByteArray> = emptyMap()) : KernelKeepFetching {
     val reads = AtomicInteger(0)
+
+    override suspend fun onDevice(request: KernelKeepRequest): KernelPlainSource? = shown[request.url]?.let(KernelPlainSource::of)
 
     override suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch {
         reads.incrementAndGet()
@@ -252,12 +264,19 @@ internal class KeepGateway(
     }
 }
 
-internal fun keepRequest(url: String, name: String? = null, mimeType: String? = null, permission: (suspend () -> Boolean)? = null) =
-    KernelKeepRequest(url = url, source = KernelKeepSource.CONVERSATION, name = name, mimeType = mimeType, isStillPermitted = permission)
+/** Un média du téléphone, sauf si le témoin le dit venu d'un message. */
+internal fun keepRequest(
+    url: String, name: String? = null, mimeType: String? = null, permission: (suspend () -> Boolean)? = null,
+    source: KernelKeepSource = KernelKeepSource.GALLERY,
+) =
+    KernelKeepRequest(url = url, source = source, name = name, mimeType = mimeType, isStillPermitted = permission)
 
-internal fun keptMedia(name: String, mimeType: String = "image/jpeg", size: Int = 32, permission: (suspend () -> Boolean)? = null): KernelIncoming =
+internal fun keptMedia(
+    name: String, mimeType: String = "image/jpeg", size: Int = 32, permission: (suspend () -> Boolean)? = null,
+    source: KernelKeepSource = KernelKeepSource.GALLERY,
+): KernelIncoming =
     KernelKeepIncoming.of(
-        ByteArray(size) { it.toByte() }, keepRequest("https://cdn.meeshy.me/$name", name, mimeType, permission), "stamp", { "Photo" },
+        ByteArray(size) { it.toByte() }, keepRequest("https://cdn.meeshy.me/$name", name, mimeType, permission, source), "stamp", { "Photo" },
     )
 
 /** Une permission qui ne se relit pas la première fois, faute de réseau, puis qui est toujours là. */

@@ -21,6 +21,8 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'delete'] as
 export type CodeEntryProps = {
   readonly kind: KernelCodeKind;
   readonly busy?: boolean;
+  /** L'heure de réessayer n'est pas venue : aucun code ne part, et la raison se lit au-dessus. */
+  readonly closed?: boolean;
   /** Change à chaque refus : la saisie se vide et les points le montrent. */
   readonly refusals?: number;
   readonly minimum?: number;
@@ -70,7 +72,7 @@ function useBeat(onSubmit: (code: string) => void, clear: () => void) {
 const isTypedOn = (pad: HTMLElement | null, target: EventTarget | null): boolean =>
   (target instanceof Node && pad?.contains(target) === true) || (target === document.body && !modalLayersOpen());
 
-function PinPad({ busy = false, refusals = 0, label, describedBy, onSubmit }: CodeEntryProps) {
+function PinPad({ busy = false, closed = false, refusals = 0, label, describedBy, onSubmit }: CodeEntryProps) {
   const text = useKernelText();
   const [code, setCode] = useState('');
   const { held, send } = useBeat(onSubmit, () => setCode(''));
@@ -78,7 +80,7 @@ function PinPad({ busy = false, refusals = 0, label, describedBy, onSubmit }: Co
   const filled = waiting ? PIN_LENGTH : code.length;
 
   const tap = (key: string): void => {
-    if (waiting) return;
+    if (waiting || closed) return;
     if (key === 'delete') return setCode(code.slice(0, -1));
     const typed = `${code}${key}`;
     setCode(typed);
@@ -100,7 +102,7 @@ function PinPad({ busy = false, refusals = 0, label, describedBy, onSubmit }: Co
 
   return (
     <div ref={pad} tabIndex={-1} role="group" aria-label={label} aria-describedby={describedBy} className="kernel-pad outline-none focus-visible:shadow-none grid justify-items-center gap-6">
-      <div key={refusals} className={`flex h-6 items-center gap-4 ${refusals > 0 ? 'kernel-refused' : ''} ${waiting ? 'kernel-wave' : ''}`} data-kernel-dots={filled} aria-hidden="true">
+      <div key={refusals} className={`kernel-dots flex h-6 items-center ${refusals > 0 ? 'kernel-refused' : ''} ${waiting ? 'kernel-wave' : ''}`} data-kernel-dots={filled} aria-hidden="true">
         {Array.from({ length: PIN_LENGTH }, (_, index) => (
           <span key={index} className="kernel-dot" style={{ '--dot': index } as CSSProperties} data-filled={index < filled ? '' : undefined} />
         ))}
@@ -113,7 +115,7 @@ function PinPad({ busy = false, refusals = 0, label, describedBy, onSubmit }: Co
           key === '' ? (
             <span key="blank" />
           ) : (
-            <button key={key} type="button" data-kernel-key={key} aria-disabled={waiting} aria-label={key === 'delete' ? text.say('kernel.pin.delete') : `${text.say('kernel.pin.digit')} ${key}`} onClick={() => tap(key)} className={`kernel-key btn-press grid place-items-center rounded-full font-medium tabular-nums ${FOCUS}`} style={key === 'delete' ? INK : { ...CARD, ...INK }}>
+            <button key={key} type="button" data-kernel-key={key} aria-disabled={waiting || closed} aria-label={key === 'delete' ? text.say('kernel.pin.delete') : `${text.say('kernel.pin.digit')} ${key}`} onClick={() => tap(key)} className={`kernel-key btn-press grid place-items-center rounded-full font-medium tabular-nums ${FOCUS}`} style={key === 'delete' ? INK : { ...CARD, ...INK }}>
               {key === 'delete' ? <GlyphSvg glyph={KERNEL_GLYPHS.backspace} size={26} /> : key}
             </button>
           ),
@@ -125,7 +127,7 @@ function PinPad({ busy = false, refusals = 0, label, describedBy, onSubmit }: Co
 
 const FIELD = { minHeight: 52, ...INK, ...CARD, border: '1px solid color-mix(in srgb, var(--color-ios-ink-3) 60%, transparent)', outlineColor: 'var(--color-ios-brand)' } as const;
 
-function CodeField({ busy = false, refusals = 0, minimum = PIN_LENGTH, label, describedBy, submitLabel, onSubmit }: CodeEntryProps) {
+function CodeField({ busy = false, closed = false, refusals = 0, minimum = PIN_LENGTH, label, describedBy, submitLabel, onSubmit }: CodeEntryProps) {
   const text = useKernelText();
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
@@ -136,7 +138,7 @@ function CodeField({ busy = false, refusals = 0, minimum = PIN_LENGTH, label, de
   const tooShort = [...code].length < minimum;
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    if (busy || tooShort) return;
+    if (busy || closed || tooShort) return;
     setCode('');
     impact('light');
     onSubmit(code);
@@ -147,7 +149,7 @@ function CodeField({ busy = false, refusals = 0, minimum = PIN_LENGTH, label, de
         {label}
       </label>
       <PasswordInput id={id} autoComplete="one-time-code" value={code} onValue={setCode} placeholder={text.say('kernel.pin.placeholder')} describedBy={describedBy} className="w-full rounded-field px-4 text-body focus-visible:outline-2" style={FIELD} />
-      <ActionButton type="submit" busy={busy} disabled={busy || tooShort}>
+      <ActionButton type="submit" busy={busy} disabled={busy || closed || tooShort}>
         {submitLabel ?? text.say('kernel.pin.submit')}
       </ActionButton>
     </form>

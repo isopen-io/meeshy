@@ -155,7 +155,7 @@ export function CallRails({ call, rails, open, language, panels, kit, Rail, view
   return (
     <div
       ref={setFrame}
-      className="pointer-events-none absolute inset-x-0 top-14 bottom-[6.5rem] z-30 flex justify-between min-[35rem]:bottom-0"
+      className="pointer-events-none absolute inset-x-0 top-14 bottom-[7rem] z-30 flex justify-between min-[35rem]:bottom-0"
       style={{ paddingInlineStart: EDGE, paddingInlineEnd: inset === 0 ? EDGE : `calc(${EDGE} + ${inset}px)`, ...(foot === null ? {} : { bottom: `${foot}px` }) }}
       {...(open ? { id: kit.actionsId } : {})}
       data-call-rails={shown ? 'shown' : 'away'}

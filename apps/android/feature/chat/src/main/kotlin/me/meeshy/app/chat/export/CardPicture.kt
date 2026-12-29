@@ -17,8 +17,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.meeshy.sdk.model.SizedImage
 import me.meeshy.sdk.model.imagine.CardBox
 import me.meeshy.sdk.model.imagine.CardPixels
+import me.meeshy.sdk.model.sharpestFirst
+import me.meeshy.ui.component.media.sized
 
 /** La peinture d'une tuile de média : l'image sous son cadrage, ou l'attente ; le triangle d'une vidéo ; « +n » des visuels cachés. */
 internal object CardPicturePainter {
@@ -76,13 +79,10 @@ internal object CardPicturePainter {
  */
 internal object CardPictureLoader {
 
-    /** Un bitmap matériel ne se dessine pas sur un canevas logiciel : il se copie. */
     suspend fun inMemory(context: Context, media: List<CardMedia>): Map<String, Bitmap> = withContext(Dispatchers.Default) {
-        val memory = context.imageLoader.memoryCache ?: return@withContext emptyMap()
         media.mapNotNull { item ->
-            val held = stillOf(item)?.let { memory[MemoryCache.Key(it)] }?.bitmap ?: return@mapNotNull null
-            val drawable = if (held.config == Bitmap.Config.HARDWARE) held.copy(Bitmap.Config.ARGB_8888, false) else held
-            drawable?.let { item.id to it }
+            val still = stillOf(item) ?: return@mapNotNull null
+            held(context, listOf(still.url, still.original))?.let { item.id to it }
         }.toMap()
     }
 
@@ -93,14 +93,27 @@ internal object CardPictureLoader {
         media.forEach { item -> launch { picture(context, item)?.let { onPicture(item.id, it) } } }
     }
 
-    private fun stillOf(item: CardMedia): String? = if (item.kind == CardMediaKind.IMAGE) item.url else item.posterUrl
-
-    private suspend fun picture(context: Context, item: CardMedia): Bitmap? {
-        return stillOf(item)?.let { fetch(context, it) } ?: if (item.kind == CardMediaKind.VIDEO) firstFrame(context, item.url) else null
+    private fun stillOf(item: CardMedia): SizedImage? = when (item.kind) {
+        CardMediaKind.IMAGE -> item.sized ?: SizedImage(item.url)
+        CardMediaKind.VIDEO -> item.posterUrl?.let { SizedImage(it) }
     }
 
-    private suspend fun fetch(context: Context, url: String): Bitmap? = runCatching {
-        val request = ImageRequest.Builder(context).data(url).size(MAX_SIDE).allowHardware(false).build()
+    /** Une photo qui n'arrive pas se peint par la plus nette de ses formes que le fil tient en mémoire. */
+    private suspend fun picture(context: Context, item: CardMedia): Bitmap? {
+        val still = stillOf(item)
+        return still?.let { fetch(context, it) ?: held(context, it.variants.sharpestFirst()) }
+            ?: if (item.kind == CardMediaKind.VIDEO) firstFrame(context, item.url) else null
+    }
+
+    /** La première de [addresses] que la mémoire tient. Un bitmap matériel ne se dessine pas sur un canevas logiciel : il se copie. */
+    private fun held(context: Context, addresses: List<String>): Bitmap? {
+        val memory = context.imageLoader.memoryCache ?: return null
+        val bitmap = addresses.firstNotNullOfOrNull { memory[MemoryCache.Key(it)]?.bitmap } ?: return null
+        return if (bitmap.config == Bitmap.Config.HARDWARE) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
+    }
+
+    private suspend fun fetch(context: Context, image: SizedImage): Bitmap? = runCatching {
+        val request = ImageRequest.Builder(context).sized(image).size(CardMedia.MAX_SIDE_PX).allowHardware(false).build()
         (context.imageLoader.execute(request) as? SuccessResult)?.drawable?.toBitmap()
     }.getOrNull()
 
@@ -116,14 +129,12 @@ internal object CardPictureLoader {
         }
     }
 
-    /** Une image de film plus grande que la carte ne peint rien de plus : elle se réduit à [MAX_SIDE]. */
+    /** Une image de film plus grande que la carte ne peint rien de plus : elle se réduit à [CardMedia.MAX_SIDE_PX]. */
     private fun bounded(frame: Bitmap): Bitmap {
         val side = maxOf(frame.width, frame.height)
-        if (side <= MAX_SIDE) return frame
-        val ratio = MAX_SIDE.toFloat() / side
+        if (side <= CardMedia.MAX_SIDE_PX) return frame
+        val ratio = CardMedia.MAX_SIDE_PX.toFloat() / side
         return Bitmap.createScaledBitmap(frame, (frame.width * ratio).toInt().coerceAtLeast(1), (frame.height * ratio).toInt().coerceAtLeast(1), true)
             .also { if (it !== frame) frame.recycle() }
     }
-
-    private const val MAX_SIDE = 1080
 }

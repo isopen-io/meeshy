@@ -257,7 +257,7 @@ private fun KernelTile(
     val selected = entry.id in selection
     val selecting = selection.isActive
     val duration = entry.manifest.durationMs?.takeIf { entry.row.category == KernelCategory.VIDEO }
-    val label = entry.manifest.name
+    val label = shownName(entry.manifest)
     Box(
         modifier = Modifier
             .alpha(if (selecting && !selected) UNPICKED_ALPHA else 1f)
@@ -366,7 +366,7 @@ private fun KernelEntryRow(
         Icon(categoryIcon(entry.row.category), contentDescription = null, tint = MeeshyPalette.Indigo500)
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = entry.manifest.name,
+                text = shownName(entry.manifest),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MeeshyTheme.tokens.textPrimary,
                 maxLines = 1,

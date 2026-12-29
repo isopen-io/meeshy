@@ -60,6 +60,7 @@ const cached: AppPreferences = {
   showSenderName: true,
   groupNotifications: true,
   saveMediaToGallery: false,
+  suggestedRepliesEnabled: true,
 };
 
 const deferred = () => {

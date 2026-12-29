@@ -125,6 +125,10 @@ class FakeDatabase {
     this.stores.set(name, new Map());
   }
 
+  deleteObjectStore(name: string): void {
+    this.stores.delete(name);
+  }
+
   transaction(name: string): FakeTransaction {
     if (!this.stores.has(name)) throw new Error(`aucun magasin « ${name} »`);
     return new FakeTransaction(this.stores, this.aborts());

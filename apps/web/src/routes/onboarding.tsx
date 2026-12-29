@@ -18,13 +18,12 @@ import {
   type OnboardingState,
   type OnboardingStepId,
 } from '@/lib/api/onboarding';
-import { sincePageOpened } from '@/lib/api/page-age';
 import { MY_PROFILE_QUERY_KEY, type MyProfile, type ProfileImageKind } from '@/lib/api/profile';
 import { appProfileActionDeps } from '@/lib/api/profile-action-deps';
 import { performProfileEdit } from '@/lib/api/profile-actions';
 import { retrySendAction, sendAction } from '@/lib/api/query';
 import { appQueryClient } from '@/lib/api/query-client';
-import { ambientEngagementQueryOptions, fetchEngagementProgress, loadEngagementProgress } from '@/lib/api/engagement';
+import { fetchEngagementProgress, loadEngagementProgress } from '@/lib/api/engagement';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
 import { translate } from '@/lib/i18n-catalog';
@@ -33,6 +32,7 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { useOnline } from '@/lib/net/online';
 import { declareAge, finishJourney, recordStep, type OnboardingActionDeps } from '@/lib/onboarding/actions';
 import { observeCredit } from '@/lib/onboarding/credit';
+import { readEntryScore } from '@/lib/onboarding/entry-score';
 import { resendOwnVerification } from '@/lib/onboarding/resend-verification';
 import { createGreetingSender } from '@/lib/onboarding/greeting-send';
 import { appNotificationsOffer } from '@/lib/onboarding/notifications-offer';
@@ -194,14 +194,7 @@ export const defaultOnboardingScreenDeps: OnboardingScreenDeps = {
   },
   /* À l'ENTRÉE, le score est celui que la barre du joueur vient de lire : même requête, même cache (#26652). Après un
      geste, le crédit s'écrit derrière l'accusé : seule une lecture neuve le voit bouger. */
-  readEntryScore: async () => {
-    if (apiDeps.source === 'fixtures') return null;
-    try {
-      return (await appQueryClient.fetchQuery({ ...ambientEngagementQueryOptions(apiDeps), staleTime: sincePageOpened(), retry: false })).level.value;
-    } catch {
-      return null;
-    }
-  },
+  readEntryScore: () => readEntryScore({ client: appQueryClient, deps: apiDeps }),
   readScore: async () => {
     if (apiDeps.source === 'fixtures') return null;
     const result = await fetchEngagementProgress(apiDeps.transport);

@@ -9,12 +9,15 @@ import {
   CANVAS_CAPS_HEADERS,
   flattenFeedPages,
   nextFeedCursor,
+  requestPublications,
   type FeedPage,
   type FeedPageParam,
   type FeedPagination,
   type FeedPost,
+  type IdentityRefDeps,
 } from './feed-pages';
-import type { ApiResult, HttpTransport } from './http';
+import { rereadsWholeSparingly } from './head-reread';
+import type { ApiResult } from './http';
 
 /**
  * **LE PORT DES PUBLICATIONS ENREGISTRÉES** (#7286) —
@@ -51,7 +54,7 @@ import type { ApiResult, HttpTransport } from './http';
  * changement de forme.
  */
 
-export type BookmarkedPostsDeps = { readonly source: DataSource; readonly transport: HttpTransport };
+export type BookmarkedPostsDeps = IdentityRefDeps & { readonly source: DataSource };
 
 /** La limite par défaut de la route (`LimiteSchema`, `feed.ts:171`) : 1..50, 20 par défaut. */
 export const BOOKMARKS_PAGE_SIZE = 20;
@@ -83,7 +86,7 @@ export async function loadBookmarkedPostsPage(
   }
   const query = new URLSearchParams({ scope: 'bookmarks', limit: String(BOOKMARKS_PAGE_SIZE) });
   if (params.cursor !== undefined) query.set('cursor', params.cursor);
-  const result = await params.transport.request<readonly FeedPost[]>({
+  const result = await requestPublications<FeedPost>(params, {
     method: 'GET',
     path: `${socialEndpoints.posts}?${query.toString()}`,
     headers: CANVAS_CAPS_HEADERS,
@@ -95,10 +98,11 @@ export async function loadBookmarkedPostsPage(
 
 /** Spreadable dans `useInfiniteQuery`, SANS `select` — même motif que
  * `feedInfiniteOptions`. */
-export function bookmarkedPostsInfiniteOptions(deps: BookmarkedPostsDeps) {
+export function bookmarkedPostsInfiniteOptions(deps: BookmarkedPostsDeps, now?: () => number) {
   return {
     queryKey: BOOKMARKS_QUERY_KEY,
     structuralSharing: holdViewerPoints,
+    ...rereadsWholeSparingly<FeedPage>(now),
     queryFn: async ({ pageParam, signal }: { readonly pageParam?: FeedPageParam; readonly signal?: AbortSignal }) =>
       unwrap(
         await loadBookmarkedPostsPage({

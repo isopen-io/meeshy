@@ -17,10 +17,14 @@ class MessageWindowInterceptor(
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val url = request.url
-        if (request.method != "GET" || url.pathSegments.lastOrNull() != "messages") return chain.proceed(request)
+        if (request.method != "GET" || url.pathSegments.lastOrNull() !in windowRoutes) return chain.proceed(request)
         val additions = MessageWindowQuery.additions(request.method, url.pathSegments, url.queryParameterNames, readerLanguages())
         if (additions.isEmpty()) return chain.proceed(request)
         val asked = url.newBuilder().apply { additions.forEach { (name, value) -> addQueryParameter(name, value) } }.build()
         return chain.proceed(request.newBuilder().url(asked).build())
+    }
+
+    private companion object {
+        val windowRoutes = setOf("messages", "sync")
     }
 }

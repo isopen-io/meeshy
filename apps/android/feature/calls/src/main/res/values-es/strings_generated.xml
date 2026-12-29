@@ -88,6 +88,7 @@
     <string name="call_decline_custom_label">Tu mensaje</string>
     <string name="call_decline_custom_placeholder">Escribe un mensaje…</string>
     <string name="call_decline_custom_send">Enviar y rechazar</string>
+    <string name="call_decline_e2ee_unkept">Mensaje cifrado no guardado: abre la conversación para reescribirlo.</string>
     <string name="call_decline_open">Mensaje</string>
     <string name="call_decline_open_hint">Ofrece respuestas rápidas que rechazan la llamada</string>
     <string name="call_decline_open_label">Rechazar con un mensaje</string>
@@ -314,11 +315,13 @@
     <string name="call_signal_fair">Señal regular</string>
     <string name="call_signal_lost">Señal muy débil</string>
     <string name="call_signal_poor">Señal débil</string>
+    <string name="call_stage_muted">Micrófono silenciado</string>
     <string name="call_stage_peer_muted">Contacto silenciado</string>
     <string name="call_stage_peer_network">Red débil (contacto)</string>
     <string name="call_stage_remote_live">Vídeo en directo</string>
     <string name="call_stage_remote_off">Cámara desactivada</string>
     <string name="call_stage_signaling">Servidor desconectado</string>
+    <string name="call_stage_speaker">Altavoz</string>
     <string name="call_stage_tile_large">Miniatura grande</string>
     <string name="call_stage_tile_medium">Miniatura mediana</string>
     <string name="call_stage_tile_small">Miniatura pequeña</string>

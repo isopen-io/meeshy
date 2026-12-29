@@ -52,6 +52,7 @@ const de = {
   'callControls.banner.stow': 'Anruf ablegen',
   'callControls.banner.handleHint': 'Nach unten ziehen, um im Vollbild anzunehmen, nach oben, um den Anruf abzulegen',
   'callControls.banner.filter': 'Filter',
+  'callControls.banner.fullScreen': 'Vollbild',
   'callControls.error.invite': '{name} konnte nicht eingeladen werden',
   'callControls.error.mute': '{name} konnte nicht stummgeschaltet werden',
   'callControls.error.remove': '{name} konnte nicht entfernt werden',
@@ -125,6 +126,10 @@ const de = {
   'callControls.layers.genre.face': 'Gesicht',
   'callControls.layers.genre.landscape': 'Landschaft',
   'callControls.layers.genre.voice': 'Stimme',
+  'callControls.more.short': 'Mehr',
+  'callControls.mic.short': 'Mikrofon',
+  'callControls.output.short': 'Ausgabe',
+  'callControls.hangup.short': 'Auflegen',
 } satisfies CallControlsCatalog;
 
 export default de;

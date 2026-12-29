@@ -3,32 +3,18 @@ import { useStore } from 'zustand/react';
 
 import { apiDeps } from '@/lib/api/deps';
 import { sessionStore } from '@/lib/api/session';
-import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { kernelOffer, type KernelKeepRequest } from '@/lib/kernel/kernel-offer';
 import { pollComposeSourceStore } from '@/lib/polls/poll-compose-source';
 import type { PendingAttachment, PendingMark } from '@/lib/send/attachments';
 import { composerInsertStore } from '@/lib/view/composer-insert';
 
 import type { ComposerAttachmentPanelProps } from './composer-attachment-panel';
-
-const LazyKernelPage = lazy(async () => {
-  const [{ default: Page }, { kernelSession }, { useKernelAccount }] = await Promise.all([import('./composer-kernel-page'), import('@/lib/kernel/kernel'), import('./kernel/use-kernel-account')]);
-  return {
-    default: function AccountKernelPage(props: Omit<Parameters<typeof Page>[0], 'session' | 'names' | 'sendPasswordLink'>) {
-      const { names, sendPasswordLink } = useKernelAccount();
-      return <Page {...props} session={kernelSession} names={names} sendPasswordLink={sendPasswordLink} />;
-    },
-  };
-});
+import type { OwnMessage } from './composer-own-scenes';
 
 /** Le panneau, son texte et ses lectures n'arrivent qu'au premier toucher : le fil n'en paie rien. */
 const LazyOwnMedia = lazy(async () => {
-  const language = currentInterfaceLanguage();
-  const [{ default: Panel }, { kernelTextOf, loadKernelCatalog }, { fetchPiece }, { appQueryClient }, { keepInKernel }] = await Promise.all([import('./composer-own-media-panel'), import('@/lib/i18n-kernel'), import('@/lib/media/save-piece'), import('@/lib/api/query-client'), import('@/lib/kernel/kernel-offer')]);
-  await loadKernelCatalog(language);
-  const deps = { client: appQueryClient, transport: apiDeps.transport, fetchPiece, kernel: { ...kernelOffer, keep: (asked: KernelKeepRequest) => keepInKernel(asked).catch(() => undefined), Page: LazyKernelPage } };
-  const text = kernelTextOf(language);
-  return { default: (props: Omit<Parameters<typeof Panel>[0], 'deps' | 'text'>) => <Panel {...props} deps={deps} text={text} /> };
+  const panel = await import('./composer-own-media-account');
+  await panel.prepareOwnMedia();
+  return panel;
 });
 
 export type OwnMediaParams = {
@@ -37,12 +23,15 @@ export type OwnMediaParams = {
   /** Ce lecteur peut envoyer un fichier de son appareil. */
   readonly canBrowse: boolean;
   readonly pending: readonly PendingAttachment[];
+  readonly message: OwnMessage;
   readonly onJoin: (files: readonly File[], markOf: (file: File) => PendingMark) => void;
   readonly onLeave: (localId: string) => void;
+  /** Replie le panneau d'ajout. */
+  readonly onClose: () => void;
 };
 
 /** CE QUE J'AI DÉJÀ DANS MEESHY (#21489) : une tuile du panneau d'ajout, et ce qu'elle ouvre à sa place. Un compte seulement. */
-export function useOwnMedia({ isOpen, canBrowse, pending, onJoin, onLeave }: OwnMediaParams): { readonly tile: ComposerAttachmentPanelProps['ownMedia']; readonly panel: ReactNode; readonly zone: ReactNode } {
+export function useOwnMedia({ isOpen, canBrowse, pending, message, onJoin, onLeave, onClose }: OwnMediaParams): { readonly tile: ComposerAttachmentPanelProps['ownMedia']; readonly panel: ReactNode; readonly zone: ReactNode } {
   const isRegistered = useStore(sessionStore, ({ session }) => session.status === 'authenticated');
   const [isShown, setIsShown] = useState(false);
   const [zone, setZone] = useState<HTMLElement | null>(null);
@@ -68,7 +57,7 @@ export function useOwnMedia({ isOpen, canBrowse, pending, onJoin, onLeave }: Own
     zone: isShown && isOpen ? <div ref={setZone} data-composer-staging /> : null,
     panel: isShown ? (
       <Suspense fallback={null}>
-        <LazyOwnMedia links={conversationId === null ? null : { conversationId, deps: apiDeps, onLink: composerInsertStore.request }} canBrowse={canBrowse} attached={pending.map(({ sourceKey, localId }) => sourceKey ?? localId)} onJoin={onJoin} onLeave={leave} zone={zone} onBack={back} />
+        <LazyOwnMedia links={conversationId === null ? null : { conversationId, deps: apiDeps, onLink: composerInsertStore.request }} message={message} canBrowse={canBrowse} attached={pending.map(({ sourceKey, localId }) => sourceKey ?? localId)} onJoin={onJoin} onLeave={leave} onClose={onClose} zone={zone} onBack={back} />
       </Suspense>
     ) : null,
   };

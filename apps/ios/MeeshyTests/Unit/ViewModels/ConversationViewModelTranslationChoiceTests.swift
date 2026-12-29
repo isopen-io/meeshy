@@ -2,6 +2,7 @@ import XCTest
 import GRDB
 @testable import Meeshy
 import MeeshySDK
+import MeeshyUI
 
 /// Ce que « Voir en français » fait d'un message, et d'un groupe (#26314).
 @MainActor
@@ -95,6 +96,54 @@ final class ConversationViewModelTranslationChoiceTests: XCTestCase {
 
         XCTAssertNil(sut.preferredTranslation(for: "m1"))
         XCTAssertEqual(asked(sut), [])
+    }
+
+    // MARK: - Ce que VoiceOver entend du geste (#26430)
+
+    @MainActor
+    private final class SpokenLines {
+        nonisolated deinit {}
+        var lines: [String] = []
+    }
+
+    private func listen(to sut: ConversationViewModel) -> SpokenLines {
+        let voice = SpokenLines()
+        sut.translationVisit.speech = TranslationSpeech(locale: { Locale(identifier: "fr") }, say: { voice.lines.append($0) })
+        sut.isMessageOnScreen = { _ in true }
+        return voice
+    }
+
+    func test_aSuite_saysItsResultOnce_whateverTheNumberOfMessages() throws {
+        let sut = try makeSUT([message("m1"), message("m2"), message("m3")])
+        sut.messageTranslations = ["m1": [french("m1")], "m2": [french("m2")], "m3": [french("m3")]]
+        let voice = listen(to: sut)
+
+        sut.showLanguage("fr", inGroup: ["m3", "m2", "m1"])
+        XCTAssertEqual(voice.lines, [TranslationOutcome.shown(in: "fr", locale: Locale(identifier: "fr"))])
+
+        sut.showLanguage(nil, inGroup: ["m3", "m2", "m1"])
+        XCTAssertEqual(voice.lines.count, 2)
+        XCTAssertEqual(voice.lines.last, MeeshyTranslationMarkWords.toggleValue(mode: .original, locale: Locale(identifier: "fr")))
+    }
+
+    func test_aRequest_isSaidWhenItRuns_andWhenItFails() throws {
+        let sut = try makeSUT([message("m1")])
+        let voice = listen(to: sut)
+        sut.showLanguage("fr", for: "m1")
+        XCTAssertEqual(voice.lines, [])
+
+        sut.adoptTranslations(underWay: ["m1": TranslationUnderWay(requests: [entry("m1", to: "fr", .running)])])
+        sut.adoptTranslations(underWay: ["m1": TranslationUnderWay(requests: [entry("m1", to: "fr", .failed, failure: .timeout)])])
+
+        XCTAssertEqual(voice.lines, [MeeshyTranslationMarkWords.pending(locale: Locale(identifier: "fr")),
+                                     MeeshyTranslationMarkWords.retry(locale: Locale(identifier: "fr"))])
+    }
+
+    func test_anotherMessage_isNotSaid() throws {
+        let sut = try makeSUT([message("m1"), message("m2")])
+        let voice = listen(to: sut)
+        sut.adoptTranslations(underWay: ["m2": TranslationUnderWay(requests: [entry("m2", to: "fr", .running)])])
+        XCTAssertEqual(voice.lines, [])
     }
 
     func test_showLanguage_protectedMessage_asksNothing() throws {
@@ -210,6 +259,36 @@ final class ConversationViewModelTranslationChoiceTests: XCTestCase {
         sut.display(language: "fr", contentId: "m1")
 
         XCTAssertEqual(sut.preferredTranslation(for: "m1")?.translatedContent, "Bonjour")
+    }
+
+    // MARK: - Un vocal dont le lecteur offre la langue (#26779)
+
+    /// Il ne porte pas la marque de la suite, elle passe au texte ; il suit pourtant son geste.
+    func test_aVoiceTheReaderOffers_bearsNoMark_butStillFollowsItsSuite() throws {
+        let sut = try makeSUT([])
+        let language = sut.translationDesk.interfaceLanguage
+        let foreign = foreignLanguage(for: sut)
+        let voice = Message(id: "v1", conversationId: conversationId, senderId: "p-1", content: "", originalLanguage: foreign,
+                            attachments: [MessageAttachment(id: "a1", fileName: "voix.m4a", mimeType: "audio/mp4", fileSize: 1)])
+        sut.messages = [message("m1", content: "Guten Tag", language: foreign), voice]
+        sut.messageTranslations["m1"] = [translation("m1", from: foreign, to: language)]
+        let heard = MessageTranslatedAudio(id: "t1", attachmentId: "a1", targetLanguage: language, url: "https://cdn.meeshy.me/v.m4a", transcription: "Salut",
+                                           durationMs: 1_000, format: "m4a", cloned: false, quality: 1, ttsModel: "tts")
+        sut.messageTranslatedAudios["v1"] = [heard]
+
+        XCTAssertEqual(sut.translationAction(for: voice), .translate(language: language, state: .ready))
+        XCTAssertEqual(VoiceTranslationMark.shown(for: voice, in: sut), TranslationAction.none)
+        XCTAssertEqual(VoiceTranslationMark.shown(for: sut.messages[0], in: sut), .translate(language: language, state: .ready), "un texte garde la sienne")
+
+        sut.showLanguage(language, inGroup: ["m1", "v1"])
+
+        XCTAssertEqual(sut.bubbleLanguageSelections["v1"]?.activeDisplayLangCode, language)
+        XCTAssertEqual(sut.translationAction(for: voice), .showOriginal)
+        XCTAssertEqual(VoiceTranslationMark.shown(for: voice, in: sut), TranslationAction.none, "le drapeau de l'original est au lecteur")
+
+        sut.messageTranslatedAudios["v1"] = []
+        sut.showLanguage(nil, for: "v1")
+        XCTAssertEqual(VoiceTranslationMark.shown(for: voice, in: sut), .translate(language: language, state: .request), "sans piste, la marque reste")
     }
 
     // MARK: - Ce qui arrive à la demande (#26426)

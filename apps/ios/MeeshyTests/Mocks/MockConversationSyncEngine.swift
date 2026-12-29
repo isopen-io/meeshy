@@ -67,6 +67,12 @@ final class MockConversationSyncEngine: ConversationSyncEngineProviding, @unchec
         lastEnsureMessagesForce = force
     }
 
+    private(set) var ensuredHolding: [String] = []
+
+    func ensureMessages(for conversationId: String, holding messageId: String?) async {
+        ensuredHolding.append("\(conversationId)>\(messageId ?? "-")")
+    }
+
     func fetchOlderMessages(for conversationId: String, before messageId: String) async {
         fetchOlderMessagesCallCount += 1
     }
@@ -162,6 +168,7 @@ final class MockConversationSyncEngine: ConversationSyncEngineProviding, @unchec
         syncSinceLastCheckpointCallCount = 0
         ensureMessagesCallCount = 0
         lastEnsureMessagesForce = nil
+        ensuredHolding = []
         fetchOlderMessagesCallCount = 0
         cleanupRetentionCallCount = 0
         startSocketRelayCallCount = 0

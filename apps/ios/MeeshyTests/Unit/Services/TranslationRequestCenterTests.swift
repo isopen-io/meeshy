@@ -50,6 +50,46 @@ final class TranslationRequestCenterTests: XCTestCase {
         XCTAssertEqual(service.asked, [.init(target: target, language: "fr")])
     }
 
+    /// #26658 — une suite de messages traduite d'un geste part en un envoi ; un refus ne touche que son message.
+    func test_ask_severalAtOnce_leaveTogether_andARefusalConcernsItsOwnContent() async throws {
+        let service = MockTranslationRequestsService()
+        service.refused = ["m3"]
+        let sut = TranslationRequestCenter.isolated(service: service)
+        let targets = (1...5).map { TranslationRequest.Target(kind: .message, id: "m\($0)") }
+
+        for target in targets { sut.ask(target, language: "fr", place: .message(conversationId: "c1", messageId: target.id)) }
+        try await eventually("les cinq sont répondues") { sut.ledger.unsent.isEmpty }
+
+        XCTAssertEqual(service.envelopes, [5])
+        XCTAssertEqual(service.asked.map(\.target), targets)
+        XCTAssertEqual(sut.ledger.entries[TranslationRequestLedger.key(targets[2], language: "fr")]?.request.failure, .contentGone)
+        XCTAssertEqual(sut.ledger.entries[TranslationRequestLedger.key(targets[0], language: "fr")]?.request.state, .pending)
+    }
+
+    func test_ask_moreThanAnEnvelopeHolds_leavesInSeveral() async throws {
+        let service = MockTranslationRequestsService()
+        let sut = TranslationRequestCenter.isolated(service: service)
+
+        for index in 0..<23 { sut.ask(.init(kind: .message, id: "m\(index)"), language: "fr", place: place) }
+        try await eventually("tout part") { sut.ledger.unsent.isEmpty }
+
+        XCTAssertEqual(service.envelopes.sorted(), [3, 20])
+    }
+
+    func test_sync_sendsWhatWaitsTogether() async throws {
+        let service = MockTranslationRequestsService()
+        service.answer = .failure(URLError(.notConnectedToInternet))
+        let sut = TranslationRequestCenter.isolated(service: service)
+        for id in ["m1", "m2"] { sut.ask(.init(kind: .message, id: id), language: "fr", place: place) }
+        try await eventually("l'envoi est tenté") { service.envelopes == [2] }
+
+        service.answer = .success(.pending)
+        await sut.sync()
+
+        XCTAssertEqual(service.envelopes, [2, 2])
+        XCTAssertEqual(sut.ledger.unsent, [])
+    }
+
     func test_ask_signedOut_keepsAndSendsNothing() {
         let sut = TranslationRequestCenter.isolated(account: { nil })
         sut.ask(target, language: "fr", place: place)
@@ -111,7 +151,8 @@ final class TranslationRequestCenterTests: XCTestCase {
         let service = MockTranslationRequestsService()
         service.answer = .failure(MeeshyError.server(statusCode: 429, message: ""))
         let announcer = RecordingTranslationAnnouncer()
-        let sut = TranslationRequestCenter.isolated(service: service, announcer: announcer, sleep: { delay in
+        let servedAt = TranslationRequest.fixture(target, state: .pending).updatedAt
+        let sut = TranslationRequestCenter.isolated(service: service, now: { servedAt }, announcer: announcer, sleep: { delay in
             service.answer = .success(.pending)
             return delay == .seconds(60)
         })
@@ -260,6 +301,33 @@ final class TranslationRequestCenterTests: XCTestCase {
         sut.receive(.fixture(.init(kind: .message, id: "m2"), state: .pending))
 
         XCTAssertNil(sut.ledger.entries[key])
+    }
+
+    /// Un changement de compte pendant un envoi arrête la suite : elle ne part pas sous le jeton de l'autre.
+    func test_sync_accountChangesBetweenTwoEnvelopes_sendsNothingMore() async throws {
+        let service = MockTranslationRequestsService()
+        service.answer = .failure(URLError(.notConnectedToInternet))
+        let sut = TranslationRequestCenter.isolated(service: service, account: { service.envelopes.count >= 3 ? "b" : "a" })
+        for index in 0..<23 { sut.ask(.init(kind: .message, id: "m\(index)"), language: "fr", place: place) }
+        try await eventually("les deux envois sont tentés") { service.envelopes.count == 2 }
+
+        await sut.sync()
+
+        XCTAssertEqual(service.envelopes.count, 3)
+        XCTAssertEqual(service.listings, 0)
+    }
+
+    /// Un geste fait juste avant le changement de compte ne part pas sous le jeton de l'autre.
+    func test_ask_accountChangesBeforeTheDeparture_sendsNothing() async {
+        let service = MockTranslationRequestsService()
+        let session = Session()
+        let sut = TranslationRequestCenter.isolated(service: service, account: { session.account })
+
+        sut.ask(target, language: "fr", place: place)
+        session.account = "b"
+        for _ in 0..<50 { await Task.yield() }
+
+        XCTAssertEqual(service.asked, [])
     }
 
     func test_resetForLogout_leavesNothingOnTheDevice() {

@@ -7,7 +7,6 @@ import { isGroup } from '@/lib/view/conversation';
 import { chromeSuggestedReplyEngine } from './chrome-engine';
 import { createSuggestedRepliesCoordinator, type SuggestedRepliesRow } from './coordinator';
 import { unavailableSuggestedReplyEngine, type SuggestedReplyEngine } from './engine';
-import { SUGGESTED_REPLIES_ENABLED } from './setting';
 import { forgetShownProtected, shownProtectedAt, shownProtectedSnapshot, subscribeShownProtected } from './shown-protected';
 import { suggestedReplyItemsOf, suggestedReplyWitnessOf } from './thread-items';
 
@@ -25,6 +24,8 @@ export type SuggestedRepliesSource = {
   readonly chosenOf?: ((messageId: string) => string | undefined) | undefined;
   readonly anchorShown: boolean;
   readonly encryptionMode: string | null;
+  /** Le réglage du compte (#22911, D4 #22886) — lu HORS de ce dossier (#26795), jamais ici. */
+  readonly enabled: boolean;
 };
 
 const FLAMES: ReadonlySet<string> = new Set(['timed-flame', 'after-read-flame']);
@@ -50,7 +51,7 @@ export function useSuggestedReplies({
   readonly composerEmpty: boolean;
   readonly deadlineOf?: DeadlineOf | undefined;
 }): SuggestedRepliesRow | null {
-  const { conversation, messages, viewer, readerLanguage, displayLanguages, chosenOf, anchorShown, encryptionMode } = source;
+  const { conversation, messages, viewer, readerLanguage, displayLanguages, chosenOf, anchorShown, encryptionMode, enabled } = source;
   const conversationId = conversation?.id ?? '';
   const [coordinator] = useState(() => createSuggestedRepliesCoordinator({ engine: localEngine() }));
   useEffect(() => () => coordinator.dispose(), [coordinator]);
@@ -99,14 +100,14 @@ export function useSuggestedReplies({
       witness: suggestedReplyWitnessOf({ shown: shownProtectedAt(now), displayed: displayedIds ?? new Set() }),
       now,
       readerLanguage: readerLanguage ?? null,
-      enabled: SUGGESTED_REPLIES_ENABLED,
+      enabled,
       composerEmpty,
       anchorDisplayed: anchorShown,
       readOnly: false,
       isGroup: conversation !== undefined && isGroup(conversation),
       ...(conversation === undefined ? {} : { activeMembers: conversation.memberCount }),
     });
-  }, [coordinator, conversationId, encryptionMode, items, shown, displayedIds, readerLanguage, composerEmpty, anchorShown, conversation]);
+  }, [coordinator, conversationId, encryptionMode, items, shown, displayedIds, readerLanguage, enabled, composerEmpty, anchorShown, conversation]);
 
   return useSyncExternalStore(coordinator.subscribe, coordinator.row, coordinator.row);
 }

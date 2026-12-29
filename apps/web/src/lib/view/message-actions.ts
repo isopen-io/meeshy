@@ -16,6 +16,7 @@ import { protectionOf } from '@/lib/reading-mode/protection';
 import { transcriptionOffered } from './audio-on-demand';
 
 import { menuRegimeKnown, messageActionsOf, webEdits, webSendsHere, type ActionMessage, type ActionScope } from './message-action-scope';
+import { MEDIA_ACTIONS } from './media-actions';
 import { placeOf, type SharedPlace } from './message-body';
 
 export { menuConversationOf, menuViewerOf, type ActionScope, type MenuViewer } from './message-action-scope';
@@ -118,14 +119,14 @@ const INTERFACE_LABELS = {
   select: 'message.menu.select',
   translate: 'message.menu.translate',
   copy: 'message.menu.copy',
-  forward: 'message.menu.forward',
-  reply: 'message.menu.reply',
-  export: 'message.menu.export',
+  /* Répondre, Transférer, Imager, Enregistrer et « Ajouter au Kernel » : les mots de tout média (`media-actions.ts`, #25205). */
+  forward: MEDIA_ACTIONS.forward.labelKey,
+  reply: MEDIA_ACTIONS.reply.labelKey,
+  export: MEDIA_ACTIONS.imager.labelKey,
   exportQuick: 'message.menu.exportQuick',
   exportDiscussion: 'message.menu.exportDiscussion',
   more: 'message.menu.more',
-  /* « ENREGISTRER » (#10599) — le mot de la visionneuse : même geste, même mot. */
-  save: 'media.viewer.save',
+  save: MEDIA_ACTIONS.save.labelKey,
   /* « RETIRER » (#11150) — le mot de la feuille du motif. */
   remove: 'moderation.remove.action',
   /* La carte de contact (#11210) — le mot de la carte elle-même. */
@@ -148,7 +149,7 @@ const PIECES_LABELS = {
   unpin: 'message.unpin.action',
   delete: 'message.delete.action',
   discard: 'message.menu.discard',
-  keep: 'message.menu.keep',
+  keep: MEDIA_ACTIONS.keep.labelKey,
   e2eeNotice: 'message.menu.e2eeAbsent',
 } as const satisfies Readonly<Partial<Record<MessageActionId, PlainMessagePiecesKey>>>;
 
@@ -166,7 +167,7 @@ export type MessageMenuItem = { readonly glyph: MessageMenuGlyph; readonly group
 
 const GLYPHS: Readonly<Record<MessageActionId, MessageMenuGlyph>> = {
   retry: 'arrowClockwise',
-  reply: 'arrowUUpLeft',
+  reply: MEDIA_ACTIONS.reply.glyph,
   openLink: 'arrowSquareOut',
   copyLink: 'copy',
   openInMaps: 'mapPin',
@@ -175,15 +176,15 @@ const GLYPHS: Readonly<Record<MessageActionId, MessageMenuGlyph>> = {
   viewResults: 'chartBar',
   edit: 'pencilSimple',
   copy: 'copy',
-  forward: 'arrowBendUpRight',
+  forward: MEDIA_ACTIONS.forward.glyph,
   translate: 'globe',
-  save: 'downloadSimple',
-  keep: 'lockSimple',
+  save: MEDIA_ACTIONS.save.glyph,
+  keep: MEDIA_ACTIONS.keep.glyph,
   transcribe: 'chatText',
   select: 'checkCircle',
   pin: 'pushPin',
   unpin: 'pushPin',
-  export: 'imageSquare',
+  export: MEDIA_ACTIONS.imager.glyph,
   exportQuick: 'lightning',
   exportDiscussion: 'imageSquare',
   addSticker: 'downloadSimple',
@@ -234,8 +235,10 @@ export type MessageMenuContext = {
   readonly canEdit?: boolean;
   /** LE MESSAGE PORTE EXACTEMENT UNE PIÈCE ENREGISTRABLE (#10599). */
   readonly canSave?: boolean;
-  /** LA PASSERELLE SERT LE KERNEL À CE LECTEUR (#22603) : ce qui s'enregistre s'y garde aussi. */
+  /** LA PASSERELLE SERT LE KERNEL À CE LECTEUR (#22603), sans savoir garder un message : la pièce qui s'enregistre s'y garde aussi. */
   readonly canKeep?: boolean;
+  /** LE MESSAGE SE GARDE ENTIER DANS LE KERNEL (#26055) — la passerelle le sert, et le portillon l'admet. */
+  readonly keepsWhole?: boolean;
   /** LE MESSAGE EST UN STICKER (#10630). */
   readonly sticker?: { readonly inLibrary: boolean; readonly hasPicture: boolean };
   /** Ce message répond à un sticker, et rien n'est protégé de part et d'autre : on peut en construire un sticker (#22985). */
@@ -259,7 +262,7 @@ export type MessageMenuContext = {
   readonly regimeKnown?: boolean;
   /** LE MESSAGE A UN CLAIR SUR CET APPAREIL — le web ne déchiffre pas le bout en bout (`offeredMessagesOf`). */
   readonly deviceClear?: boolean;
-  /** Un moteur a le droit de traduire ce message pour ce lecteur (#26314, `useThreadTranslation`). */
+  /** Un moteur a le droit de traduire ce message pour ce lecteur (#26314, `useThreadTranslation`), ou le fil n'en tient que ses langues (#26651, `mayHaveOtherLanguages`). */
   readonly canTranslate?: boolean;
   /** UN VOCAL QUE LE SERVEUR PEUT TRANSCRIRE (#11370, `transcribablePieceOf`) — pas encore transcrit, ni local, ni voilé. */
   readonly transcribable?: boolean;
@@ -417,24 +420,29 @@ function policyCandidates(ctx: MessageMenuContext): readonly MessageMenuItem[] {
   const order = ctx.actions === undefined ? EXIT_ONLY : [...ctx.actions.groups.primary, ...ctx.actions.groups.more];
   return order.flatMap((id): readonly MessageMenuItem[] => {
     const servable = SERVABLE[id];
-    if (servable === undefined || !servable.offered(ctx)) return [];
-    const keeps = id === 'save' && ctx.canKeep === true && labels(ctx);
-    return [entry(servable.id, 'primary'), ...(keeps ? [entry('keep', 'primary')] : [])];
+    return servable === undefined || !servable.offered(ctx) ? [] : [entry(servable.id, 'primary')];
   });
 }
+
+const holds = (items: readonly MessageMenuItem[], id: MessageMenuItem['id']): boolean => items.some((item) => item.id === id);
+
+/** « Ajouter au Kernel » : le message entier, ou la pièce qui s'enregistre devant une passerelle qui ne sait garder qu'elle. */
+const keeps = (ctx: MessageMenuContext, items: readonly MessageMenuItem[]): boolean => labels(ctx) && (ctx.keepsWhole === true || (ctx.canKeep === true && holds(items, 'save')));
 
 type MenuId = MessageMenuItem['id'];
 
 const SELECT_AFTER: readonly MenuId[] = ['edit', 'viewResults', 'saveContact', 'copyAddress', 'openInMaps', 'copyLink', 'openLink', 'reply', 'retry'];
-const EXPORT_AFTER: readonly MenuId[] = ['copy', 'translate', 'select'];
-const STICKER_AFTER: readonly MenuId[] = ['keep', 'save', 'transcribe', 'translate', 'forward', 'export', 'exportQuick'];
+/** « Imager » suit « Transférer », comme partout où un média s'offre (`media-actions.ts`). */
+const EXPORT_AFTER: readonly MenuId[] = ['forward', 'copy', 'translate', 'select'];
+/** « Ajouter au Kernel », et les stickers derrière lui. */
+const KEEP_AFTER: readonly MenuId[] = ['save', 'transcribe', 'translate', 'exportQuick', 'export', 'forward'];
 const OVERFLOW_ORDER: readonly MenuId[] = ['exportQuick', 'export', 'copy', 'translate', 'edit'];
 
 type Insertion = { readonly after: readonly MenuId[]; readonly otherwise: 'start' | 'end'; readonly added: readonly MessageMenuItem[] };
 
 function insertAfter(items: readonly MessageMenuItem[], { after, otherwise, added }: Insertion): readonly MessageMenuItem[] {
   if (added.length === 0) return items;
-  const anchor = after.find((id) => items.some((item) => item.id === id));
+  const anchor = after.find((id) => holds(items, id));
   const fallback = otherwise === 'start' ? 0 : items.length;
   const at = anchor === undefined ? fallback : items.findIndex((item) => item.id === anchor) + 1;
   return [...items.slice(0, at), ...added, ...items.slice(at)];
@@ -445,15 +453,17 @@ function primaryCandidates(ctx: MessageMenuContext): readonly MessageMenuItem[] 
   const exports = imageableOf(ctx) ? [entry('export', 'primary'), ...(ctx.hasDefaultExportFormat === true ? [entry('exportQuick', 'primary')] : [])] : [];
   const withSelect = insertAfter(policyCandidates(ctx), { after: SELECT_AFTER, otherwise: 'start', added: [entry('select', 'primary')] });
   const withExport = insertAfter(withSelect, { after: EXPORT_AFTER, otherwise: 'end', added: exports });
-  const withSticker = insertAfter(withExport, { after: STICKER_AFTER, otherwise: 'end', added: sticker ? [entry('addSticker', 'primary')] : [] });
   const builds = ctx.buildsSticker === true && exportsOut(ctx);
-  return insertAfter(withSticker, { after: ['addSticker', ...STICKER_AFTER], otherwise: 'end', added: builds ? [entry('buildSticker', 'primary')] : [] });
+  const added = ([['keep', keeps(ctx, withExport)], ['addSticker', sticker], ['buildSticker', builds]] as const).flatMap(([id, isOffered]) => (isOffered ? [entry(id, 'primary')] : []));
+  return insertAfter(withExport, { after: KEEP_AFTER, otherwise: 'end', added });
 }
 
+/** Garder un message entier cède sa place avant tout geste quotidien, comme sur iOS (#26055) : « Plus… » le garde à portée. */
 function capped(candidates: readonly MessageMenuItem[]): readonly MessageMenuItem[] {
   const excess = candidates.length - MAX_PRIMARY_MENU_ACTIONS;
   if (excess <= 0) return candidates;
-  const dropped = new Set(OVERFLOW_ORDER.filter((id) => candidates.some((item) => item.id === id)).slice(0, excess));
+  const order: readonly MenuId[] = holds(candidates, 'save') ? OVERFLOW_ORDER : ['keep', ...OVERFLOW_ORDER];
+  const dropped = new Set(order.filter((id) => holds(candidates, id)).slice(0, excess));
   return candidates.filter((item) => !dropped.has(item.id)).slice(0, MAX_PRIMARY_MENU_ACTIONS);
 }
 

@@ -1,5 +1,6 @@
 package me.meeshy.sdk.net
 
+import me.meeshy.sdk.model.net.EndpointAuthKind
 import okhttp3.Request
 
 /**
@@ -41,7 +42,20 @@ public sealed class RequestCredential(
     }
 }
 
-/** Posé par l'intercepteur d'authentification : le jeton ci-dessous est celui de l'ENVOI. */
-internal class SentCredential(val credential: RequestCredential?, val generation: Long, val pinned: Boolean)
+/**
+ * Posé par l'intercepteur d'authentification : le jeton ci-dessous est celui de l'ENVOI. [isCanceled] dit si l'appel vit
+ * encore à qui n'a que sa requête en main : l'`Authenticator` d'OkHttp ne reçoit pas l'appel.
+ */
+internal class SentCredential(
+    val credential: RequestCredential?,
+    val generation: Long,
+    val pinned: Boolean,
+    val isCanceled: () -> Boolean = { false },
+)
+
+/** Vrai quand la requête prendra l'identité de la session en cours : elle n'en porte aucune et sa route en attend une. */
+internal fun Request.takesSessionIdentity(): Boolean =
+    header(RequestCredential.AUTHORIZATION) == null && header(RequestCredential.SESSION_TOKEN) == null &&
+        routePolicy().authKind == EndpointAuthKind.BEARER
 
 internal fun Request.sentCredential(): SentCredential? = tag(SentCredential::class.java)

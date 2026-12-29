@@ -3,6 +3,7 @@ package me.meeshy.app.navigation
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -14,6 +15,8 @@ import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import me.meeshy.app.navigation.graph.CommunityRoutes
 import me.meeshy.app.navigation.graph.LinksRoutes
+import me.meeshy.sdk.chat.ChatRouterBus
+import me.meeshy.sdk.model.navigation.ConversationArrival
 import me.meeshy.sdk.model.navigation.NavigationHubRule
 import me.meeshy.sdk.model.navigation.NavigationHubRule.Decision
 import javax.inject.Inject
@@ -25,6 +28,7 @@ val LocalAppNavigator = staticCompositionLocalOf<AppNavigator?> { null }
 class AppNavigatorViewModel @Inject constructor(
     val surfaces: PresentedSurfaceRegistry,
     val requests: NavigationRequests,
+    val chats: ChatRouterBus,
 ) : ViewModel()
 
 /**
@@ -35,17 +39,22 @@ class AppNavigatorViewModel @Inject constructor(
  *  - une conversation s'ouvre d'abord en libérant l'écran : les surfaces de sa fenêtre se referment, celles qui
  *    retiennent un travail (composeur, partie de jeu) restent et l'ouverture attend leur départ
  *    ([PresentedSurfaceRegistry]) ;
+ *  - une conversation déjà ouverte ne s'empile pas une seconde fois : on y revient, et elle rejoint le message
+ *    ([ConversationArrival]) ;
  *  - aucun retour n'est possible à la racine.
  */
 class AppNavigator internal constructor(
     private val controller: NavHostController,
     private val tracker: RouteTracker,
-    private val surfaces: PresentedSurfaceRegistry,
+    val surfaces: PresentedSurfaceRegistry,
     val requests: NavigationRequests,
+    private val chats: ChatRouterBus,
     private val rule: NavigationHubRule = HUB_RULE,
 ) {
     /** La route résolue de l'écran courant, pour ceux qui doivent savoir où l'on est. */
     val currentRoute: String? get() = tracker.current.value
+
+    private var rejoined = false
 
     fun navigate(route: String) {
         when (val decision = rule.decide(tracker.resolvedStack, route)) {
@@ -59,10 +68,50 @@ class AppNavigator internal constructor(
         }
     }
 
-    /** Ouvre une conversation, [highlightMessageId] étant le message où atterrir (porté par la route). */
-    fun openConversation(conversationId: String, highlightMessageId: String? = null) {
-        surfaces.clearForConversation { navigate(Routes.chat(conversationId, highlightMessageId)) }
+    /**
+     * Suit une adresse arrivée d'ailleurs que de l'écran visible (notification touchée, partage, pastille d'envoi) : une
+     * conversation par [openConversation], qui rejoint celle déjà ouverte (#26637), le reste par [navigateSingleTop].
+     */
+    fun follow(route: String) {
+        val chat = ChatRouteArgs.target(route)
+        if (chat == null) controller.navigateSingleTop(route) else openConversation(chat.conversationId, chat.messageId)
     }
+
+    /**
+     * Ouvre une conversation, [highlightMessageId] étant le message où atterrir : demandé à l'écran si elle est déjà
+     * ouverte, porté sinon par la route que [place] pose (elle s'empile, ou remplace la pile pour un lien).
+     */
+    fun openConversation(conversationId: String, highlightMessageId: String? = null, place: (route: String) -> Unit = ::navigate) {
+        surfaces.clearForConversation {
+            if (!rejoin(conversationId, highlightMessageId)) place(Routes.chat(conversationId, highlightMessageId))
+        }
+    }
+
+    /**
+     * Rejoint la conversation si elle est ouverte, `false` sinon. La pile lue est la VRAIE : le suivi perd ce qui est
+     * dessous quand l'activité est recréée.
+     */
+    private fun rejoin(conversationId: String, highlightMessageId: String?): Boolean {
+        val chat = Routes.chat(conversationId)
+        val opened = controller.currentBackStack.value.map { it.filledRoute() }
+        when (val arrival = ConversationArrival.decide(opened, chat, highlightMessageId)) {
+            ConversationArrival.Open -> return false
+            ConversationArrival.Stay -> Unit
+            is ConversationArrival.LandOn -> chats.requestHighlight(arrival.messageId, conversationId)
+            is ConversationArrival.ReturnTo -> {
+                rejoined = true
+                if (!controller.popBackStack(chat, inclusive = false)) {
+                    rejoined = false
+                    return false
+                }
+                arrival.messageId?.let { chats.requestHighlight(it, conversationId) }
+            }
+        }
+        return true
+    }
+
+    /** Vrai une fois après un retour à une conversation : aucune feuille ne revient la couvrir ([SheetReturnEffect]). */
+    internal fun takeRejoined(): Boolean = rejoined.also { rejoined = false }
 
     /** [navigate] depuis le bouton de l'écran [entry] : ignoré si [entry] n'est plus au sommet (double toucher). */
     fun navigateFrom(entry: NavBackStackEntry, route: String) {
@@ -115,7 +164,22 @@ fun rememberAppNavigator(
         onDispose { navController.removeOnDestinationChangedListener(listener) }
     }
     return remember(navController, tracker, viewModel) {
-        AppNavigator(navController, tracker, viewModel.surfaces, viewModel.requests)
+        AppNavigator(navController, tracker, viewModel.surfaces, viewModel.requests, viewModel.chats)
+    }
+}
+
+/**
+ * L'adresse reçue par la racine (notification touchée, appel, partage) : suivie UNE fois ([onConsumed]), dès qu'une
+ * session est ouverte ; sans elle, l'adresse attend. Les liens d'e-mail à jeton n'attendent pas : ce sont eux qui
+ * ouvrent une session ou choisissent un mot de passe ([LaunchRouter.opensWithoutSession]).
+ */
+@Composable
+internal fun LaunchRouteEffect(launchRoute: String?, isAuthenticated: Boolean, navigator: AppNavigator, onConsumed: () -> Unit) {
+    LaunchedEffect(launchRoute, isAuthenticated) {
+        if (launchRoute != null && (isAuthenticated || LaunchRouter.opensWithoutSession(launchRoute))) {
+            navigator.follow(launchRoute)
+            onConsumed()
+        }
     }
 }
 

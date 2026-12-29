@@ -41,7 +41,7 @@ class ConversationMediaCacheSource @Inject constructor(
         val carriers = when (val result = store.load(key)) {
             is CacheResult.Fresh -> result.value
             is CacheResult.Stale -> result.value
-            is CacheResult.Syncing, CacheResult.Empty -> return null
+            is CacheResult.Syncing, CacheResult.Empty, is CacheResult.Failed -> return null
         }
         val complete = cursors.load(key)?.hasMore == false
         return MediaHubIndexEntry(ConversationMediaRules.admitted(carriers, clock.nowMillis()), complete)

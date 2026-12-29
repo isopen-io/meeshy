@@ -216,6 +216,7 @@ private fun sectionTitle(id: SettingsHubSectionId): Int = when (id) {
     SettingsHubSectionId.NOTIFICATIONS -> R.string.settings_section_notifications
     SettingsHubSectionId.AGENT -> R.string.agent_title
     SettingsHubSectionId.APPEARANCE -> R.string.settings_section_appearance
+    SettingsHubSectionId.MESSAGES -> R.string.settings_section_messages
     SettingsHubSectionId.VOICE -> R.string.settings_section_voice
     SettingsHubSectionId.TRANSCRIPTION -> R.string.settings_section_transcription
     SettingsHubSectionId.MEDIA -> R.string.settings_section_media
@@ -255,6 +256,7 @@ private fun SettingsHubSectionHost(
         SettingsHubSectionId.NOTIFICATIONS -> SettingsNotificationsSection(rows, onOpenNotificationSettings)
         SettingsHubSectionId.AGENT -> SettingsAgentSection(rows, onOpenAgent)
         SettingsHubSectionId.APPEARANCE -> SettingsAppearanceSection(rows, state, viewModel, onOpenShop = onOpenPacks)
+        SettingsHubSectionId.MESSAGES -> SettingsMessagesSection(rows)
         SettingsHubSectionId.VOICE -> SettingsVoiceSection(rows, onOpenVoiceProfile)
         SettingsHubSectionId.TRANSCRIPTION -> TranscriptionSection()
         SettingsHubSectionId.MEDIA -> SettingsMediaSection(rows, onOpenAutoDownload)

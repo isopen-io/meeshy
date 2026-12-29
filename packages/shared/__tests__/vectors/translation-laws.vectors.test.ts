@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { TranslationRequest, TranslationStage } from '../../types/translation-request.js';
 import { TRANSLATION_FAILURE_CODES, TranslationRequestSchema } from '../../types/translation-request.js';
+import { rememberComposeLanguage, resolveComposeLanguage, type ComposeLanguageInput } from '../../utils/compose-language-memory.js';
 import { composeLanguageQuestion } from '../../utils/compose-language-question.js';
 import {
   resolveTranslationDisplay,
@@ -33,6 +34,10 @@ runVectors('translation-engine', (input: TranslationEngineInput) => resolveTrans
 runVectors('translation-request-state', (stages: readonly TranslationStage[]) => translationRequestState(stages));
 runVectors('translation-announcement', (input: Parameters<typeof translationAnnouncement>[0]) => translationAnnouncement(input));
 runVectors('compose-language-question', (input: Parameters<typeof composeLanguageQuestion>[0]) => composeLanguageQuestion(input));
+runVectors('compose-language-memory', (input: ComposeLanguageInput & { readonly text: string }) => {
+  const resolved = resolveComposeLanguage(input);
+  return { ...resolved, remembered: rememberComposeLanguage({ text: input.text, sent: resolved.language, remembered: input.remembered }) };
+});
 runVectors('translation-sheet', (input: TranslationSheetInput) => resolveTranslationSheet(input));
 
 const request = (overrides: Partial<TranslationRequest> = {}): TranslationRequest => ({

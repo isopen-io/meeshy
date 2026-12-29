@@ -5,6 +5,9 @@ import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { mountAdminAt } from '@/test-support/admin-router';
 
 import { ROUTES } from './route-table';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/admin/reports');
 
 /**
  * **LES QUATRE ADRESSES DES SIGNALEMENTS MÈNENT À LEURS ÉCRANS** (#8876, #6726)

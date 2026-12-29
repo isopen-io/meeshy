@@ -10,6 +10,9 @@ import MeeshyUI
 /// observe la liste, et une liste vide ne rend rien, ni hauteur ni marge.
 ///
 /// Toucher une puce INSÈRE la réponse dans le composer (`onInsert`) ; rien ne part sans le geste d'envoi.
+///
+/// `isEnabled` dit si l'écran peut suggérer (ni aperçu, ni invité) ; le réglage de la personne, lui, est suivi par
+/// le fil, pour que le couper ou le rallumer vaille conversation ouverte (#22911).
 struct ConversationSuggestedRepliesLayer: ViewModifier {
     let viewModel: ConversationViewModel
     let composerText: ConversationComposerTextModel
@@ -31,7 +34,7 @@ struct ConversationSuggestedRepliesLayer: ViewModifier {
     }
 
     private func attach() {
-        guard isEnabled, SuggestedRepliesSetting.isEnabled else { return }
+        guard isEnabled else { return }
         feed.attach(to: viewModel, composer: composerText, anchorDisplayed: anchorDisplayed)
     }
 }

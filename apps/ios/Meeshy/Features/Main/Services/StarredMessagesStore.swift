@@ -161,10 +161,17 @@ final class StarredMessagesStore: ObservableObject {
         if snapshots.count != before { persist() }
     }
 
-    func clearAll() {
+    /// Les favoris qu'on peut montrer : le texte d'un chat à code ne se lit pas d'ici, comme il ne se trouve pas par la
+    /// recherche. Ils restent gardés, et reparaissent quand la protection s'en va (#26776).
+    func shown(hiding contentLocks: Set<String>) -> [StarredMessageSnapshot] {
+        contentLocks.isEmpty ? snapshots : snapshots.filter { !contentLocks.contains($0.conversationId) }
+    }
+
+    /// « Tout retirer » ne touche que ce qui se voit : ceux de `conversationIds` restent.
+    func clearAll(keeping conversationIds: Set<String> = []) {
         guard !snapshots.isEmpty else { return }
-        snapshots.removeAll()
-        defaults.removeObject(forKey: storageKey)
+        snapshots.removeAll { !conversationIds.contains($0.conversationId) }
+        if snapshots.isEmpty { defaults.removeObject(forKey: storageKey) } else { persist() }
     }
 
     // MARK: - Persistence
@@ -218,7 +225,7 @@ extension StarredMessagesStore {
         case let .edited(messageId, content, _, _, _):
             await MainActor.run { (store ?? .shared).updatePreview(messageId: messageId, contentPreview: content) }
         case .callNoticeUpdated, .reactionAdded, .reactionRemoved, .consumed, .viewOnceOpened, .citedPostWithdrawn,
-             .attachmentRemoved, .senderRepainted, .attachmentEnriched, .translationsReceived:
+             .attachmentRemoved, .senderRepainted, .attachmentEnriched, .translationsReceived, .receiptsCounted:
             return
         }
     }

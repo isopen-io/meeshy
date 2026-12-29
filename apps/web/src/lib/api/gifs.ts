@@ -6,7 +6,7 @@ import type { ConversationsDeps } from './conversations';
 import type { ApiResult } from './http';
 
 /**
- * **LE PORT DE LA RECHERCHE DE GIF** (#22997) — `gifs.trending` et
+ * **LE RELAIS DE LA RECHERCHE DE GIF** (#22997), repli de `gif-source.ts` depuis #26642 — `gifs.trending` et
  * `gifs.search` (`services/gateway/src/routes/gifs.ts`), le relais KLIPY de la
  * passerelle (#22996). La clé du fournisseur ne vient jamais jusqu'ici ; la
  * forme servie est indépendante du fournisseur.
@@ -17,6 +17,8 @@ import type { ApiResult } from './http';
  */
 
 export const GIFS_UNAVAILABLE = 'GIFS_UNAVAILABLE';
+/** Le fournisseur n'a pas répondu ; la passerelle, elle, est là. */
+export const GIFS_UPSTREAM = 'GIFS_UPSTREAM';
 
 const mediaSchema = z.object({ url: z.string(), width: z.number(), height: z.number() });
 const itemSchema = z.object({ id: z.string(), title: z.string(), preview: mediaSchema, full: mediaSchema });
@@ -24,7 +26,13 @@ const pageSchema = z.object({ items: z.array(z.unknown()), page: z.number(), has
 
 export type GifMedia = z.infer<typeof mediaSchema>;
 export type GifItem = z.infer<typeof itemSchema>;
-export type GifPage = { readonly items: readonly GifItem[]; readonly page: number; readonly hasNext: boolean };
+export type GifPage = {
+  readonly items: readonly GifItem[];
+  readonly page: number;
+  readonly hasNext: boolean;
+  /** Servie par KLIPY lui-même (`klipy.ts`) : ses GIF partent par référence. Absent : le relais, dont le GIF part en fichier. */
+  readonly direct?: boolean;
+};
 
 export const gifsQueryKey = (query: string) => ['gifs', query.trim().toLowerCase()] as const;
 

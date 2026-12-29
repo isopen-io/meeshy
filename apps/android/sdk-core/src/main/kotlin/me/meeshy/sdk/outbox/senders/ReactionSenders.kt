@@ -23,6 +23,8 @@ import me.meeshy.sdk.outbox.withPayload
 import me.meeshy.sdk.reaction.OwnReactionWithdrawal
 import me.meeshy.sdk.reaction.OwnReactionWithdrawals
 import me.meeshy.sdk.reaction.ReactionRowStore
+import me.meeshy.sdk.socket.MessageGesture
+import me.meeshy.sdk.socket.MessageGestureSending
 import javax.inject.Inject
 
 /**
@@ -36,13 +38,16 @@ public class AddReactionHandler @Inject constructor(
     private val ledger: EndToEndRegimeLedger = EndToEndRegimeLedger.None,
     private val withdrawals: OwnReactionWithdrawals,
     private val rows: ReactionRowStore? = null,
+    private val socket: MessageGestureSending = MessageGestureSending.None,
 ) : OutboxKindHandler {
 
     override suspend fun send(row: OutboxEntity): SendResult =
         json.withPayload<ReactionPayload>(row) { body ->
-            apiCall {
-                reactionApi.add(AddReactionRequest(messageId = row.targetId, emoji = body.emoji))
-            }.toSendResult(body.conversationId, ledger)
+            socket.deliver(MessageGesture.React(row.targetId, body.emoji), body.conversationId, ledger) {
+                apiCall {
+                    reactionApi.add(AddReactionRequest(messageId = row.targetId, emoji = body.emoji))
+                }.toSendResult(body.conversationId, ledger)
+            }
         }
 
     override suspend fun onExhausted(row: OutboxEntity) {
@@ -58,11 +63,14 @@ public class RemoveReactionHandler @Inject constructor(
     private val ledger: EndToEndRegimeLedger = EndToEndRegimeLedger.None,
     private val withdrawals: OwnReactionWithdrawals,
     private val rows: ReactionRowStore? = null,
+    private val socket: MessageGestureSending = MessageGestureSending.None,
 ) : OutboxKindHandler {
 
     override suspend fun send(row: OutboxEntity): SendResult =
         json.withPayload<ReactionPayload>(row) { body ->
-            apiCall { reactionApi.remove(row.targetId, body.emoji) }.toSendResult(body.conversationId, ledger)
+            socket.deliver(MessageGesture.Unreact(row.targetId, body.emoji), body.conversationId, ledger) {
+                apiCall { reactionApi.remove(row.targetId, body.emoji) }.toSendResult(body.conversationId, ledger)
+            }
         }
 
     override suspend fun onExhausted(row: OutboxEntity) {

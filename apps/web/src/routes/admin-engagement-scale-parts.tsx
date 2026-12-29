@@ -27,6 +27,7 @@ import {
   type ScaleDraft,
 } from '@/lib/admin/engagement-scale-form';
 import type { AdminDeps } from '@/lib/api/admin';
+import { unwrap } from '@/lib/api/client';
 import {
   ADMIN_ENGAGEMENT_SCALE_QUERY_KEY,
   loadEngagementScale,
@@ -352,11 +353,7 @@ function UpdatedBy({ language, document, updatedAt }: { readonly language: Admin
 export function AdminEngagementScalePanel({ language, deps }: { readonly language: AdminLanguage; readonly deps: AdminDeps }) {
   const query = useQuery({
     queryKey: ADMIN_ENGAGEMENT_SCALE_QUERY_KEY,
-    queryFn: async ({ signal }) => {
-      const result = await loadEngagementScale({ ...deps, signal });
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadEngagementScale({ ...deps, signal })),
     retry: false,
   });
 

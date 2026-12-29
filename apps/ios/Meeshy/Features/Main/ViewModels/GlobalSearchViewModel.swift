@@ -255,6 +255,8 @@ final class GlobalSearchViewModel: ObservableObject {
     private let socialSocket: SocialSocketProviding
     private let socialEvents: SocialEventsV2Reporting
     private let communities: GlobalSearchCommunitySource
+    /// Le code des chats protégés (#26798), tapé ici par erreur : il ne cherche rien et ne se retient pas.
+    private let isProtectedCode: @MainActor (String) -> Bool
 
     // MARK: - Private
 
@@ -305,7 +307,8 @@ final class GlobalSearchViewModel: ObservableObject {
         messageSocket: MessageSocketProviding = MessageSocketManager.shared,
         socialSocket: SocialSocketProviding = SocialSocketManager.shared,
         socialEvents: SocialEventsV2Reporting? = nil,
-        communities: GlobalSearchCommunitySource = .live
+        communities: GlobalSearchCommunitySource = .live,
+        isProtectedCode: @escaping @MainActor (String) -> Bool = ProtectedChatsCode.isInUse
     ) {
         self.api = api
         self.userService = userService
@@ -319,6 +322,7 @@ final class GlobalSearchViewModel: ObservableObject {
         self.socialSocket = socialSocket
         self.socialEvents = socialEvents ?? SocialEventsV2Reporter.shared
         self.communities = communities
+        self.isProtectedCode = isProtectedCode
         loadRecentSearches()
         setupDebounce()
         setupSocketInvalidation()
@@ -362,7 +366,7 @@ final class GlobalSearchViewModel: ObservableObject {
             .sink { [weak self] query in
                 guard let self else { return }
                 let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-                if trimmed.count >= 2 {
+                if trimmed.count >= 2, !self.isProtectedCode(trimmed) {
                     // Cancel the previous in-flight search before launching
                     // a new one. Without this each keystroke spawned a
                     // detached Task that ran to completion (zombie network
@@ -390,6 +394,7 @@ final class GlobalSearchViewModel: ObservableObject {
     // MARK: - Search
 
     func performSearch(query: String) async {
+        guard !isProtectedCode(query) else { return clearResults() }
         hasSearched = true
         lastQuery = query
 
@@ -663,7 +668,7 @@ final class GlobalSearchViewModel: ObservableObject {
 
     func addToRecentSearches(_ query: String) {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty, !isProtectedCode(trimmed) else { return }
 
         recentSearches.removeAll { $0.lowercased() == trimmed.lowercased() }
         recentSearches.insert(trimmed, at: 0)
@@ -686,7 +691,9 @@ final class GlobalSearchViewModel: ObservableObject {
     }
 
     private func loadRecentSearches() {
-        recentSearches = UserDefaults.standard.stringArray(forKey: recentSearchesKey) ?? []
+        let kept = UserDefaults.standard.stringArray(forKey: recentSearchesKey) ?? []
+        recentSearches = kept.filter { !isProtectedCode($0) }
+        if recentSearches.count < kept.count { saveRecentSearches() }
     }
 
     private func saveRecentSearches() {

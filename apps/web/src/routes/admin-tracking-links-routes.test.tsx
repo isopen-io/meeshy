@@ -8,6 +8,9 @@ import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { mountAdminAt } from '@/test-support/admin-router';
 
 import { ROUTES } from './route-table';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/admin/tracking-links');
 
 /**
  * **LES QUATRE ADRESSES DES LIENS DE SUIVI MÈNENT À LEURS ÉCRANS** (#8876, #6729) —

@@ -11,12 +11,13 @@ class SettingsHubCatalogTest {
         SettingsHubCatalog.sections().first { it.id == section }.rows.map { it.id }
 
     @Test
-    fun `the life stratum follows iOS SettingsLayout - account notifications agent appearance voice transcription media`() {
+    fun `the life stratum - account notifications agent appearance messages voice transcription media`() {
         assertThat(ids(SettingsHubStratum.LIFE)).containsExactly(
             SettingsHubSectionId.ACCOUNT,
             SettingsHubSectionId.NOTIFICATIONS,
             SettingsHubSectionId.AGENT,
             SettingsHubSectionId.APPEARANCE,
+            SettingsHubSectionId.MESSAGES,
             SettingsHubSectionId.VOICE,
             SettingsHubSectionId.TRANSCRIPTION,
             SettingsHubSectionId.MEDIA,
@@ -76,6 +77,12 @@ class SettingsHubCatalogTest {
             SettingsHubRowId.AUTO_TRANSLATION,
             SettingsHubRowId.PACKS,
         ).inOrder()
+    }
+
+    @Test
+    fun `messages is the suggested replies switch, in the life of Meeshy and never under the fold`() {
+        assertThat(rows(SettingsHubSectionId.MESSAGES)).containsExactly(SettingsHubRowId.SUGGESTED_REPLIES)
+        assertThat(SettingsHubCatalog.annexUnfolded(current = false, reaching = SettingsHubSectionId.MESSAGES)).isFalse()
     }
 
     @Test

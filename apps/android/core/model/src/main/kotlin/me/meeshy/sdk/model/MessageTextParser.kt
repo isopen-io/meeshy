@@ -203,7 +203,8 @@ object MessageTextParser {
     private val strikethroughRegex = Regex("""~~(.+?)~~""")
     private val underlineRegex = Regex("""__(.+?)__""")
     private val italicRegex = Regex("""(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)""")
-    private val meeshyLinkRegex = Regex("""(?<![a-zA-Z0-9])m\+([a-zA-Z0-9]+)""")
+    /** Un courriel à étiquette (`m+nom@exemple.fr`) commence pareil : il reste un courriel. */
+    private val meeshyLinkRegex = Regex("""(?<![a-zA-Z0-9])m\+([a-zA-Z0-9]++)(?![\p{L}\p{N}_.+-]*@[A-Za-z0-9_-]+\.[A-Za-z0-9_-])""")
     private val mentionRegex = Regex("""(?<![a-zA-Z0-9])@([a-zA-Z0-9_-]{1,30})""")
     private val codeRegex = Regex("""`([^`\n]+)`""")
     private val boldItalicRegex = Regex("""\*\*\*(?![\s*])([^*]+?)(?<![\s*])\*\*\*""")

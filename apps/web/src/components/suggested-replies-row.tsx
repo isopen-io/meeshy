@@ -36,7 +36,7 @@ export function SuggestedRepliesRowView({ row }: { readonly row: SuggestedReplie
   );
   const insert = (id: string): void => {
     const reply = row?.replies[Number(id)];
-    if (reply !== undefined) composerInsertStore.request(reply.text);
+    if (reply !== undefined) composerInsertStore.requestSuggestion(reply.text);
   };
   return (
     <div

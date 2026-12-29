@@ -1,20 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { rememberComposeLanguage, resolveComposeLanguage, type ComposeLanguageSource } from '@meeshy/shared/utils/compose-language-memory';
 import { composeLanguageQuestion } from '@meeshy/shared/utils/compose-language-question';
 
 import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { COMPOSE_FALLBACK_LANGUAGE, COMPOSE_MIN_LETTERS, letterCount, normalizedSupportedCode, type DetectedLanguage } from '@/lib/send/compose-language';
+import { COMPOSE_MIN_LETTERS, letterCount, type DetectedLanguage } from '@/lib/send/compose-language';
+import type { ComposeLanguageMemoryPort } from '@/lib/send/compose-language-memory';
 import { defaultLanguageDetector, type LanguageDetector } from '@/lib/send/language-detector';
 
 /**
- * LA LANGUE D'UN CONTENU QU'ON ÉCRIT (#26317) — celle de l'INTERFACE de son auteur, ou celle qu'il a choisie.
+ * LA LANGUE D'UN CONTENU QU'ON ÉCRIT (#26317, #26727) — par la loi partagée `resolveComposeLanguage` : le choix fait à
+ * la main → la langue du brouillon repris → la dernière langue écrite dans la conversation → la langue de l'interface.
  * Une détection ne la déplace jamais : elle prépare la question posée à l'envoi (« Ce message semble être en
- * anglais. »), par la loi partagée `composeLanguageQuestion`.
+ * anglais. »), par `composeLanguageQuestion`.
  *
- * Trois rangs : le choix fait à la main (il tient tant que la saisie reste ouverte) → la langue du brouillon repris →
- * la langue de l'interface.
+ * Dans une conversation (`memory` fourni), le texte parti lui apprend sa langue : le message suivant s'écrit dedans et
+ * ne la redemande pas. Ailleurs, le choix fait à la main tient tant que la saisie reste ouverte.
  */
-export type ComposeLanguageSource = 'chosen' | 'restored' | 'interface';
+export type { ComposeLanguageSource };
 
 /** L'intervalle entre deux lectures d'un texte qui s'écrit. */
 export const COMPOSE_DETECT_DEBOUNCE_MS = 300;
@@ -31,8 +34,8 @@ export type ComposeLanguage = {
   readonly question: (text: string) => string | null;
   /** La question a reçu une réponse : elle ne se repose pas pour ce brouillon. */
   readonly noteAnswered: () => void;
-  /** Le contenu est parti : la question peut se reposer, la langue choisie reste. */
-  readonly noteSent: () => void;
+  /** Le contenu est parti : la question peut se reposer. `sent` dit le texte et sa langue à la conversation qui la retient. */
+  readonly noteSent: (sent?: { readonly text: string; readonly language: string }) => void;
 };
 
 export function useComposeLanguage(
@@ -41,17 +44,24 @@ export function useComposeLanguage(
     readonly detector?: LanguageDetector | undefined;
     /** La langue d'un brouillon repris, lue une seule fois. */
     readonly initialLanguage?: string | undefined;
+    /** La mémoire de la conversation ; absente hors d'une conversation. */
+    readonly memory?: ComposeLanguageMemoryPort | undefined;
   } = {},
 ): ComposeLanguage {
   const detectorRef = useRef<LanguageDetector | null>(null);
   if (detectorRef.current === null) detectorRef.current = params.detector ?? defaultLanguageDetector();
 
-  const [restored] = useState(() => normalizedSupportedCode(params.initialLanguage));
-  const [chosen, setChosen] = useState<string | undefined>(undefined);
+  const memory = useRef(params.memory);
+  memory.current = params.memory;
+  const [restored, setRestored] = useState<string | null>(() => params.initialLanguage ?? null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [remembered, setRemembered] = useState<string | null>(() => params.memory?.read() ?? null);
+  const held = useRef(remembered);
+  held.current = remembered;
   const isDeclaredByHand = useRef(false);
   const wasAnswered = useRef(false);
 
-  const language = chosen ?? restored ?? normalizedSupportedCode(currentInterfaceLanguage()) ?? COMPOSE_FALLBACK_LANGUAGE;
+  const { language, source } = resolveComposeLanguage({ chosen, draft: restored, remembered, interfaceLanguage: currentInterfaceLanguage() });
   const declared = useRef(language);
   declared.current = language;
 
@@ -113,7 +123,7 @@ export function useComposeLanguage(
 
   const choose = useCallback((code: string) => {
     isDeclaredByHand.current = true;
-    setChosen(normalizedSupportedCode(code));
+    setChosen(code);
   }, []);
 
   const question = useCallback(
@@ -132,11 +142,21 @@ export function useComposeLanguage(
     wasAnswered.current = true;
   }, []);
 
-  const noteSent = useCallback(() => {
-    isDeclaredByHand.current = false;
-    wasAnswered.current = false;
-    forget();
-  }, [forget]);
+  const noteSent = useCallback(
+    (sent?: { readonly text: string; readonly language: string }) => {
+      isDeclaredByHand.current = false;
+      wasAnswered.current = false;
+      forget();
+      if (sent === undefined || memory.current === undefined) return;
+      const next = rememberComposeLanguage({ text: sent.text, sent: sent.language, remembered: held.current });
+      if (next === null || next === held.current) return;
+      memory.current.write(next);
+      setRemembered(next);
+      setChosen(null);
+      setRestored(null);
+    },
+    [forget],
+  );
 
-  return { language, source: chosen !== undefined ? 'chosen' : restored !== undefined ? 'restored' : 'interface', setText, choose, question, noteAnswered, noteSent };
+  return { language, source, setText, choose, question, noteAnswered, noteSent };
 }

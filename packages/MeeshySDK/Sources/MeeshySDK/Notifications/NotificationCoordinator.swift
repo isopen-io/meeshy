@@ -358,7 +358,7 @@ public final class NotificationCoordinator: ObservableObject {
 
     /// Apply the `notification:counts` event from the gateway — mirrors the API bell count.
     public func applyInAppNotificationCounts(total: Int, unread: Int) {
-        counter.pushed(at: Date())
+        counter.pushed(max(unread, 0), at: Date())
         inAppNotificationUnread = max(unread, 0)
     }
 
@@ -367,12 +367,18 @@ public final class NotificationCoordinator: ObservableObject {
 
     /// Le compteur lu par une requête. Un `notification:counts` arrivé pendant l'aller-retour est plus frais, et gagne.
     public func applyServedUnreadCount(_ count: Int, read reading: NotificationCounterReading) {
-        guard counter.admits(reading, at: Date()) else { return }
+        guard counter.admits(max(count, 0), read: reading, at: Date()) else { return }
         inAppNotificationUnread = max(count, 0)
     }
 
     /// Le socket tient le compteur : le redemander ne dirait rien de plus.
     var holdsLiveCount: Bool { counter.isLive(at: Date()) }
+
+    /// La cloche gardée, lue à `readAt` avec `unread` lignes non lues, porte-t-elle tous les non-lus du compte ?
+    func bellHoldsEveryUnread(_ unread: Int, readAt: Date) -> Bool { counter.isFullyHeld(unread: unread, readAt: readAt) }
+
+    /// La cloche gardée, lue à `readAt`, suit-elle la passerelle depuis que la connexion est ouverte ?
+    func bellIsCurrent(readAt: Date) -> Bool { counter.isCurrent(readAt: readAt) }
 
     func wasCountServed(since instant: Date) -> Bool { counter.wasServed(since: instant) }
 
@@ -416,8 +422,9 @@ public final class NotificationCoordinator: ObservableObject {
 
         socket.$isConnected
             .receive(on: DispatchQueue.main)
-            .filter { !$0 }
-            .sink { [weak self] _ in self?.counter.connectionLost() }
+            .sink { [weak self] isConnected in
+                if isConnected { self?.counter.connectionOpened() } else { self?.counter.connectionLost() }
+            }
             .store(in: &cancellables)
 
         socket.readStatusUpdated

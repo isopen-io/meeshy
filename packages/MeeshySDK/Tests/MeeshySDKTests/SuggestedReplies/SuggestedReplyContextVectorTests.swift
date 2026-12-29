@@ -22,12 +22,14 @@ struct SuggestedReplyContextVectorTests {
         }
 
         let entries: [Entry]
+        let styleExamples: [String]
         let protectedIds: [String]
         let expiresAt: Int64?
 
         var context: SuggestedReplyContext {
             SuggestedReplyContext(
                 entries: entries.map { SuggestedReplyContextEntry(speaker: $0.speaker, text: $0.text, language: $0.language) },
+                styleExamples: styleExamples,
                 protectedIds: protectedIds,
                 expiresAt: expiresAt
             )
@@ -41,7 +43,8 @@ struct SuggestedReplyContextVectorTests {
     @Test("le fichier est lu, et couvre le témoin, les marqueurs et les plafonds")
     func fileIsReadAndCoversTheWitness() throws {
         let cases = try SuggestedReplyVectorFiles.load("context", as: Input.self, expecting: Expected.self)
-        #expect(cases.count >= 19)
+        #expect(cases.count >= 23)
+        #expect(cases.contains { !$0.expected.styleExamples.isEmpty })
         #expect(cases.contains { !$0.expected.protectedIds.isEmpty })
         #expect(cases.contains { $0.expected.expiresAt != nil })
         #expect(cases.contains { $0.input.items.contains { $0.kind == "voice" } })

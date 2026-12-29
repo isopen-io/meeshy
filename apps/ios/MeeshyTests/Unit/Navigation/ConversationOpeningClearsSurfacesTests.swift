@@ -431,6 +431,8 @@ final class ConversationOpeningClearsSurfacesTests: XCTestCase {
         let sheet = ".closesForConversationOpening(.sheet"
         XCTAssertEqual(try occurrences(of: sheet, in: "Features/Main/Views/FeedCommentsSheet.swift"), 1)
         XCTAssertEqual(try occurrences(of: sheet, in: "Features/Main/Components/ConversationInfoSheet.swift"), 1)
+        XCTAssertEqual(try occurrences(of: sheet, in: "Features/Main/Views/ConversationListView+Presentations.swift"), 7,
+                       "réglages, invitation, affiliation, lien, code, signalement, widgets : muette, une feuille cache le code demandé")
         // 3a7502ceda : la feuille « nouvelle conversation » est montée par
         // `NewConversationSheetHost` (commande de scène), qui la déclare une fois ;
         // chaque racine monte ce porteur.

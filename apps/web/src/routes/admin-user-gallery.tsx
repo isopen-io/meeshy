@@ -5,6 +5,7 @@ import { AdminGlyph } from '@/components/admin/admin-glyph';
 import { AdminFicheSection } from '@/components/admin/fiche';
 import { Glyph } from '@/components/glyph';
 import type { AdminDeps } from '@/lib/api/admin';
+import { unwrap } from '@/lib/api/client';
 import { adminUserMediaQueryKey, loadAdminUserMedia } from '@/lib/api/admin-user-media';
 import type { AdminUserDetail } from '@/lib/api/admin-user-detail';
 import { apiDeps } from '@/lib/api/deps';
@@ -46,11 +47,7 @@ export function AdminUserGallery({
   const [index, setIndex] = useState(0);
   const medias = useQuery({
     queryKey: adminUserMediaQueryKey(membre.id, 0),
-    queryFn: async ({ signal }) => {
-      const resultat = await loadAdminUserMedia({ ...deps, userId: membre.id, offset: 0, signal });
-      if (!resultat.ok) throw new Error(resultat.error);
-      return resultat.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadAdminUserMedia({ ...deps, userId: membre.id, offset: 0, signal })),
     retry: false,
   });
 

@@ -300,7 +300,8 @@ struct GalleryImagePage: View, Equatable {
                         thumbnailUrl: mount.isResident ? nil : thumbnailURL,
                         fullUrl: mount.fullURL,
                         autoLoad: true,
-                        onFullImageFailure: { loadPhase.fail(attempt: attempt) }
+                        onFullImageFailure: { loadPhase.fail(attempt: attempt) },
+                        thumbnailStage: .elected
                     ) {
                         ProgressView().tint(.white)
                     }

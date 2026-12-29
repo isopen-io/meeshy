@@ -10,6 +10,7 @@ import me.meeshy.core.e2ee.wire.E2eeErrorCode
 import me.meeshy.core.e2ee.wire.E2eeJson
 import me.meeshy.core.e2ee.wire.E2eeRemoteException
 import me.meeshy.core.e2ee.wire.LibsignalSendRequest
+import me.meeshy.sdk.model.ContentOrigin
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -210,5 +211,27 @@ class E2eeMessageExchangeTest {
         )
         assertThat(wire["encryptedContent"].toString()).isEqualTo("\"libsignal-v1\"")
         assertThat(wire["encryptionMetadata"].toString()).isEqualTo("""{"protocol":"libsignal-v1","senderDeviceId":1}""")
+    }
+
+    /** D8, #22890 — la provenance d'une réponse suggérée voyage DANS le chiffré : Bob la lit, la passerelle ne la voit jamais. */
+    @Test
+    fun aSuggestedReply_opensOnBobWithItsOrigin_andNothingOnTheWireSaysSo() = runTest {
+        val server = FakeE2eeServer()
+        val a = E2eeTestDevice(server, alice).enroll()
+        val b = E2eeTestDevice(server, bob).enroll()
+        val suggested = E2eeContent.compose(
+            "Avec plaisir", "fr", replyTo = null, conversationId = conversation, clientMessageId = "cid_1",
+            sentAtMillis = 1_790_000_000_000L, origin = ContentOrigin.SUGGESTED,
+        )
+
+        send(a, bob, suggested)
+
+        val opened = b.opener.catchUp().single() as E2eeOpenOutcome.Opened
+        assertThat(opened.content.origin).isEqualTo("suggested")
+        val wire = E2eeJson.parseToJsonElement(server.wireLog.last()) as kotlinx.serialization.json.JsonObject
+        assertThat(wire.keys).containsExactly(
+            "clientMessageId", "isEncrypted", "encryptionMode", "encryptionProtocol", "encryptedContent", "encryptionMetadata", "envelopes",
+        )
+        assertThat(server.wireLog.joinToString("\n")).doesNotContain("suggested")
     }
 }

@@ -86,6 +86,44 @@ final class ResilientDatabaseQueueTests: XCTestCase {
         XCTAssertEqual(pending, 0)
     }
 
+    /// Une base qui ne répond plus (fichier supprimé, connexion fermée) pendant qu'une lecture attend encore : la
+    /// lecture échoue, elle n'arrête pas l'app, et la suivante non plus.
+    func test_outboxes_whoseDatabaseStopsAnswering_readNothing_withoutTrapping() async throws {
+        let engagementBase = try DatabaseQueue(path: persistentPath())
+        let engagement = EngagementOutbox(storage: .persistent(engagementBase))
+        let socialBase = try DatabaseQueue(path: persistentPath())
+        let social = SocialEventsV2Outbox(storage: .persistent(socialBase))
+        try engagementBase.close()
+        try socialBase.close()
+
+        let dispatched = DispatchCounter()
+        for _ in 1...2 {
+            await engagement.flush { _ in
+                dispatched.increment()
+                return .completed
+            }
+            let pending = await social.pendingCount(owner: "u1")
+            let ids = await social.pendingEventIds(owner: "u1")
+            XCTAssertEqual(pending, 0)
+            XCTAssertEqual(ids, [])
+        }
+        XCTAssertEqual(dispatched.count, 0)
+    }
+
+    func test_readOrThrow_refusesAWrite_andLeavesTheQueueWritable() async throws {
+        let queue = try DatabaseQueue()
+        try await queue.write { try $0.execute(sql: "CREATE TABLE probe (id INTEGER)") }
+        do {
+            try await queue.readOrThrow { try $0.execute(sql: "INSERT INTO probe VALUES (1)") }
+            XCTFail("a read must not write")
+        } catch let error as DatabaseError {
+            XCTAssertEqual(error.resultCode, .SQLITE_READONLY)
+        }
+        try await queue.write { try $0.execute(sql: "INSERT INTO probe VALUES (2)") }
+        let rows = try await queue.readOrThrow { try Int.fetchAll($0, sql: "SELECT id FROM probe") }
+        XCTAssertEqual(rows, [2])
+    }
+
     func test_conversationStateOutbox_onUnavailableStorage_enqueueKeepsInMemoryState_withoutTrapping() async {
         let outbox = ConversationStateOutbox(storage: Self.unavailable)
         let task = await outbox.enqueue(.setPinned(true), for: "conv-1")
@@ -114,6 +152,7 @@ final class ResilientDatabaseQueueTests: XCTestCase {
         for name in names {
             let source = try String(contentsOf: storeDirectory.appendingPathComponent("\(name).swift"), encoding: .utf8)
             XCTAssertFalse(source.contains("fatalError("), "\(name).swift must not trap")
+            XCTAssertFalse(source.contains("await db.read {"), "\(name).swift must read through readOrThrow")
         }
     }
 }

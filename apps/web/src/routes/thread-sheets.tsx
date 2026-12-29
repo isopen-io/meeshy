@@ -19,7 +19,7 @@ import { offerStudioSeed } from '@/lib/stories/studio-seed';
 import { loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { closeReactorsSheet, reactorsSheetStore } from '@/lib/view/reactors-sheet-store';
 import { copyableOf, imageableOf, messageDetailExposureOf } from '@/lib/view/message-actions';
-import { deliveryOf as deliveryStatusOf, isMineOf } from '@/lib/view/message';
+import { deliveryOf as deliveryStatusOf, isMineOf, unheldTranslationLanguagesOf } from '@/lib/view/message';
 import type { MessageTranslationHost } from '@/lib/view/message-translation';
 import { protectionOf } from '@/lib/reading-mode/protection';
 import { translationSheetOpener } from '@/lib/translation/sheet-opener';
@@ -86,6 +86,7 @@ export type ThreadSheetsMenu = Pick<
   | 'servedOf'
   | 'starOf'
   | 'editOf'
+  | 'keepOf'
   | 'deleteOf'
   | 'deleteRequest'
   | 'onDismissDelete'
@@ -153,6 +154,16 @@ export function ThreadMessageSheets({
   useEffect(() => {
     if (menuOpen) preloadImager();
   }, [menuOpen]);
+  /* La carte exportée propose toute langue où le message existe : celles que le fil n'a pas téléchargées se lisent ici (#26684). */
+  const exportId = messageMenu.exportFor?.messageId;
+  const exported = exportId === undefined ? undefined : messages.find(({ id }) => id === exportId);
+  const missingLanguages = exported === undefined ? '' : unheldTranslationLanguagesOf(exported).join(',');
+  useEffect(() => {
+    if (exportId === undefined || missingLanguages === '') return;
+    void import('@/lib/view/message-translation-request')
+      .then(({ readKnownTranslations }) => readKnownTranslations({ messageId: exportId, languages: missingLanguages.split(','), conversationId }))
+      .catch(() => undefined);
+  }, [exportId, missingLanguages, conversationId]);
   const reactorsMessage = reactorsFor === null ? undefined : messages.find((m) => m.id === reactorsFor);
   return (
     <>
@@ -266,6 +277,7 @@ export function ThreadMessageSheets({
               act={{
                 onEdit: messageMenu.editOf(detailFor),
                 onCopy: copyableOf(menuContext) ? () => messageMenu.onMenuAction(detailFor, 'copy') : null,
+                onKeep: messageMenu.keepOf(detailFor),
                 onDelete: messageMenu.deleteOf(detailFor),
                 pin: messageMenu.pinOf(detailFor),
                 onReport: messageMenu.reportOf(detailFor),

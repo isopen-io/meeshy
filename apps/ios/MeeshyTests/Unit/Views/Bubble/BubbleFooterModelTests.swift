@@ -23,6 +23,20 @@ final class BubbleFooterModelTests: XCTestCase {
         )
     }
 
+    // MARK: - Le drapeau du retour à l'original (#26779)
+
+    func test_originalLanguage_reachesTheMark_andInvalidatesTheFooter() {
+        func model(_ originalLanguage: String?) -> BubbleFooterModel {
+            BubbleFooterModel.make(
+                timeString: "09:41", deliveryStatus: .sent, isMe: false, isOnline: true, sender: nil,
+                translation: .showOriginal, originalLanguage: originalLanguage
+            )
+        }
+        XCTAssertEqual(model("es").originalLanguage, "es")
+        XCTAssertNotEqual(model("es"), model("en"))
+        XCTAssertNil(makeModel().originalLanguage)
+    }
+
     // MARK: - Timestamp toujours visible
 
     // MARK: - SenderIdentity.handle — « @ » seul n'est pas une identité

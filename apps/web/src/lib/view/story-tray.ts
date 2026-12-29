@@ -134,12 +134,14 @@ export function moodsByAuthor(moods: readonly StatusMoodPost[]): ReadonlyMap<str
 /** Le POST de l'humeur courante de chaque auteur — la même élection que
  * {@link moodsByAuthor}, dont il est la source : c'est lui que l'écran affiche,
  * donc lui qui reçoit l'impression `status` (#10401). */
-export function currentMoodPosts(moods: readonly StatusMoodPost[]): ReadonlyMap<string, StatusMoodPost> {
+export function currentMoodPosts(moods: readonly StatusMoodPost[], now: number = Date.now()): ReadonlyMap<string, StatusMoodPost> {
   const byAuthor = new Map<string, StatusMoodPost>();
   for (const post of moods) {
     const authorId = post.author?.id ?? post.authorId;
     if (authorId === undefined || byAuthor.has(authorId)) continue;
     if (post.moodEmoji === null || post.moodEmoji === undefined || post.moodEmoji === '') continue;
+    /* UNE HUMEUR ÉCHUE NE S'ANNONCE PAS (#26647) : elle se juge ici, sans relecture. */
+    if (post.expiresAt != null && instantOf(post.expiresAt) <= now) continue;
     byAuthor.set(authorId, post);
   }
   return byAuthor;

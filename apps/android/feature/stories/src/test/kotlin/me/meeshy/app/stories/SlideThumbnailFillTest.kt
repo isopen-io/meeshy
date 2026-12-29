@@ -7,6 +7,7 @@ import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.MediaUploadSource
 import me.meeshy.sdk.model.StoryBackgroundValue
 import me.meeshy.sdk.model.UploadedMedia
+import me.meeshy.ui.component.media.ComposerVideoFrame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner

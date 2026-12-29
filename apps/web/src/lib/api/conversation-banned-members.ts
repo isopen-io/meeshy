@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import * as z from 'zod/mini';
 import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
 
+import { unwrap } from './client';
 import { managementFailureOf, type MemberActionOutcome } from './conversation-member-actions';
 import { conversationMembersQueryKey } from './conversation-members';
 import type { ConversationsDeps } from './conversations';
@@ -135,11 +136,8 @@ export async function loadBannedMembers(
 export function bannedMembersQueryOptions(deps: ConversationsDeps, conversationId: string) {
   return {
     queryKey: bannedMembersQueryKey(conversationId),
-    queryFn: async ({ signal }: { readonly signal?: AbortSignal }): Promise<readonly BannedMember[]> => {
-      const result = await loadBannedMembers({ ...deps, conversationId, ...(signal === undefined ? {} : { signal }) });
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async ({ signal }: { readonly signal?: AbortSignal }): Promise<readonly BannedMember[]> =>
+      unwrap(await loadBannedMembers({ ...deps, conversationId, ...(signal === undefined ? {} : { signal }) })),
     staleTime: BANNED_MEMBERS_STALE_TIME,
   };
 }

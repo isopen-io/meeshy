@@ -1498,8 +1498,7 @@ describe('PostService', () => {
       prisma.post.findFirst.mockResolvedValue(post);
       prisma.friendRequest.findMany.mockResolvedValue([]);
       prisma.postReaction.findMany.mockResolvedValue([]);
-      prisma.postBookmark.findFirst.mockResolvedValue({ postId: 'post-1' });
-      prisma.post.count.mockResolvedValue(0);
+      prisma.postBookmark.findMany.mockResolvedValue([{ postId: 'post-1' }]);
 
       const result = await service.getPostById('post-1', '0a0a0a0a0a0a0a0a0a0a0a01');
 
@@ -1512,8 +1511,7 @@ describe('PostService', () => {
       prisma.post.findFirst.mockResolvedValue(post);
       prisma.friendRequest.findMany.mockResolvedValue([]);
       prisma.postReaction.findMany.mockResolvedValue([]);
-      prisma.postBookmark.findFirst.mockResolvedValue(null);
-      prisma.post.count.mockResolvedValue(0);
+      prisma.postBookmark.findMany.mockResolvedValue([]);
 
       const result = await service.getPostById('post-1', '0a0a0a0a0a0a0a0a0a0a0a01');
 
@@ -1525,8 +1523,8 @@ describe('PostService', () => {
       prisma.post.findFirst.mockResolvedValue(post);
       prisma.friendRequest.findMany.mockResolvedValue([]);
       prisma.postReaction.findMany.mockResolvedValue([]);
-      prisma.postBookmark.findFirst.mockResolvedValue(null);
-      prisma.post.count.mockResolvedValue(1);
+      prisma.postBookmark.findMany.mockResolvedValue([]);
+      prisma.post.findMany.mockResolvedValue([{ repostOfId: 'post-1' }]);
 
       const result = await service.getPostById('post-1', '0a0a0a0a0a0a0a0a0a0a0a01');
 
@@ -1542,8 +1540,9 @@ describe('PostService', () => {
 
       expect((result as any).isBookmarkedByMe).toBe(false);
       expect((result as any).isRepostedByMe).toBe(false);
-      expect(prisma.postBookmark.findFirst).not.toHaveBeenCalled();
-      expect(prisma.post.count).not.toHaveBeenCalled();
+      expect(prisma.postBookmark.findMany).not.toHaveBeenCalled();
+      expect(prisma.post.findMany).not.toHaveBeenCalled();
+      expect(prisma.postView.findMany).not.toHaveBeenCalled();
     });
 
     // Repost simple → racine (chantier reposts cohérents & watermark, tâche
@@ -1557,13 +1556,12 @@ describe('PostService', () => {
       prisma.post.findFirst.mockResolvedValue(repost);
       prisma.friendRequest.findMany.mockResolvedValue([]);
       prisma.postReaction.findMany.mockResolvedValue([{ postId: 'root-1', emoji: '❤️' }]);
-      prisma.postBookmark.findFirst.mockResolvedValue(null);
-      prisma.post.count.mockResolvedValue(0);
+      prisma.postBookmark.findMany.mockResolvedValue([]);
 
       const result = await service.getPostById('repost-1', '0a0a0a0a0a0a0a0a0a0a0a01');
 
       expect(prisma.postReaction.findMany).toHaveBeenCalledWith({
-        where: { userId: '0a0a0a0a0a0a0a0a0a0a0a01', postId: 'root-1' },
+        where: { userId: '0a0a0a0a0a0a0a0a0a0a0a01', postId: { in: ['root-1'] } },
         select: { postId: true, emoji: true },
       });
       expect((result as any).currentUserReactions).toEqual(['❤️']);
@@ -1575,13 +1573,12 @@ describe('PostService', () => {
       prisma.post.findFirst.mockResolvedValue(repost);
       prisma.friendRequest.findMany.mockResolvedValue([]);
       prisma.postReaction.findMany.mockResolvedValue([]);
-      prisma.postBookmark.findFirst.mockResolvedValue(null);
-      prisma.post.count.mockResolvedValue(0);
+      prisma.postBookmark.findMany.mockResolvedValue([]);
 
       await service.getPostById('repost-2', '0a0a0a0a0a0a0a0a0a0a0a01');
 
       expect(prisma.postReaction.findMany).toHaveBeenCalledWith({
-        where: { userId: '0a0a0a0a0a0a0a0a0a0a0a01', postId: 'root-1' },
+        where: { userId: '0a0a0a0a0a0a0a0a0a0a0a01', postId: { in: ['root-1'] } },
         select: { postId: true, emoji: true },
       });
     });
@@ -1591,13 +1588,12 @@ describe('PostService', () => {
       prisma.post.findFirst.mockResolvedValue(quote);
       prisma.friendRequest.findMany.mockResolvedValue([]);
       prisma.postReaction.findMany.mockResolvedValue([]);
-      prisma.postBookmark.findFirst.mockResolvedValue(null);
-      prisma.post.count.mockResolvedValue(0);
+      prisma.postBookmark.findMany.mockResolvedValue([]);
 
       await service.getPostById('quote-1', '0a0a0a0a0a0a0a0a0a0a0a01');
 
       expect(prisma.postReaction.findMany).toHaveBeenCalledWith({
-        where: { userId: '0a0a0a0a0a0a0a0a0a0a0a01', postId: 'quote-1' },
+        where: { userId: '0a0a0a0a0a0a0a0a0a0a0a01', postId: { in: ['quote-1'] } },
         select: { postId: true, emoji: true },
       });
     });
@@ -1618,13 +1614,12 @@ describe('PostService', () => {
       prisma.post.findFirst.mockResolvedValue(repost);
       prisma.friendRequest.findMany.mockResolvedValue([]);
       prisma.postReaction.findMany.mockResolvedValue([{ postId: 'repost-story-1', emoji: '❤️' }]);
-      prisma.postBookmark.findFirst.mockResolvedValue(null);
-      prisma.post.count.mockResolvedValue(0);
+      prisma.postBookmark.findMany.mockResolvedValue([]);
 
       const result = await service.getPostById('repost-story-1', '0a0a0a0a0a0a0a0a0a0a0a01');
 
       expect(prisma.postReaction.findMany).toHaveBeenCalledWith({
-        where: { userId: '0a0a0a0a0a0a0a0a0a0a0a01', postId: 'repost-story-1' },
+        where: { userId: '0a0a0a0a0a0a0a0a0a0a0a01', postId: { in: ['repost-story-1'] } },
         select: { postId: true, emoji: true },
       });
       expect((result as any).currentUserReactions).toEqual(['❤️']);
@@ -1642,13 +1637,12 @@ describe('PostService', () => {
       prisma.post.findFirst.mockResolvedValue(repost);
       prisma.friendRequest.findMany.mockResolvedValue([]);
       prisma.postReaction.findMany.mockResolvedValue([]);
-      prisma.postBookmark.findFirst.mockResolvedValue(null);
-      prisma.post.count.mockResolvedValue(0);
+      prisma.postBookmark.findMany.mockResolvedValue([]);
 
       await service.getPostById('repost-status-1', '0a0a0a0a0a0a0a0a0a0a0a01');
 
       expect(prisma.postReaction.findMany).toHaveBeenCalledWith({
-        where: { userId: '0a0a0a0a0a0a0a0a0a0a0a01', postId: 'repost-status-1' },
+        where: { userId: '0a0a0a0a0a0a0a0a0a0a0a01', postId: { in: ['repost-status-1'] } },
         select: { postId: true, emoji: true },
       });
     });
@@ -2424,7 +2418,7 @@ describe('PostCommentService', () => {
         { collection: 'PostComment', id: 'comment-1', emoji: '❤️', by: 1, stamped: false },
         { collection: 'PostComment', id: 'comment-1', emoji: '❤️', by: 0, stamped: true },
       ]);
-      expect(result).toEqual(reread);
+      expect(result).toEqual({ ...reread, isNewReaction: true });
     });
   });
 

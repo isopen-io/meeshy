@@ -40,11 +40,13 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import me.meeshy.sdk.model.BlurRevealLifecycle
+import me.meeshy.sdk.model.ImageRequestSizing
 import me.meeshy.sdk.model.media.formatMediaDuration
 import me.meeshy.sdk.model.piece.PieceBadge
 import me.meeshy.sdk.model.reading.focal.AttachmentReactionOffer
@@ -58,6 +60,7 @@ import me.meeshy.sdk.model.reading.focal.FocalMediaProtection
 import me.meeshy.sdk.model.reading.focal.FocalMediaProtectionState
 import me.meeshy.sdk.model.reading.focal.FocalMediaSlot
 import me.meeshy.sdk.model.reading.focal.FocalProtectedMedia
+import me.meeshy.sdk.model.reading.focal.MediaGridLayout
 import me.meeshy.ui.R
 import me.meeshy.ui.component.bubble.BubbleCallbacks
 import me.meeshy.ui.component.bubble.BubbleContent
@@ -74,6 +77,7 @@ import me.meeshy.ui.component.bubble.bubbleImageContentDescription
 import me.meeshy.ui.component.bubble.bubbleVideoRatio
 import me.meeshy.ui.component.bubble.opensOnTap
 import me.meeshy.ui.component.bubble.rememberVideoAutoDownloadBadge
+import me.meeshy.ui.component.bubble.tileAt
 import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
@@ -111,34 +115,42 @@ internal fun focalSoloImageSize(visuals: List<FocalVisual>): Pair<Int?, Int?>? =
     (visuals.singleOrNull() as? FocalVisual.Photo)?.image?.let { it.width to it.height }
 
 private val CellSpacing = FocalMediaGridLayout.GRID_SPACING.dp
-private const val GROUP_HEIGHT = 240f
 
-/** Les cotes de chaque case (dp) pour [count] visuels dans [maxWidth] : la table de la loi, hauteurs de groupe réparties. */
-internal fun focalCellSizes(
-    count: Int,
-    maxWidth: Float,
-    soloVideoRatio: Float?,
-    soloImageSize: Pair<Int?, Int?>? = null,
-): List<FocalMediaSlot> {
-    val slots = if (count == 1 && soloVideoRatio != null) {
-        listOf(FocalMediaGridLayout.soloVideoSlot(soloVideoRatio, maxWidth))
-    } else if (count == 1 && soloImageSize != null) {
-        listOf(FocalMediaGridLayout.soloImageSlot(soloImageSize.first, soloImageSize.second, maxWidth))
-    } else {
-        FocalMediaGridLayout.slots(count, maxWidth)
-    }
-    val half = (GROUP_HEIGHT - FocalMediaGridLayout.GRID_SPACING) / 2
-    return when {
-        count == 3 -> slots.mapIndexed { i, s -> if (i == 0) s else s.copy(height = half) }
-        count >= 4 -> slots.map { it.copy(height = half) }
-        else -> slots
+/**
+ * Le rapport (largeur ÷ hauteur) de chaque case, dans l'ordre : celui que le média dit, `null` quand il se tait — la loi
+ * de grille retient alors 4/3. Une vidéo ne dit que sa métadonnée : le rapport d'affichage que son lecteur apprend en
+ * la résolvant ne bougerait pas une grille déjà posée.
+ */
+internal fun focalCellRatios(visuals: List<FocalVisual>): List<Double?> = visuals.map { visual ->
+    when (visual) {
+        is FocalVisual.Photo -> MediaGridLayout.ratioOf(visual.image.width, visual.image.height)
+        is FocalVisual.Clip -> visual.video.metadataRatio
     }
 }
 
 /**
- * La grille visuelle de la rangée plate (iOS `FocalMediaGridLayout`) : 1 média 300 × 240 (une vidéo suit son format), 2
- * médias côte à côte, 3 médias 60/40, 4+ en 2 × 2 avec « +N » sur la quatrième case. Largeur 300 au plus, réduite par
- * la colonne ; espacement 2, rayon 16.
+ * Les cotes de chaque case (dp) pour des pièces de rapports [ratios] dans [maxWidth] (#25144) : une pièce seule garde ses
+ * lois de solo (une vidéo suit son format, une photo ses dimensions, sinon 300 × 240) ; de deux à quatre, la loi de grille
+ * aux rapports de ses pièces — ni hauteur fixe, ni case carrée. UNE case par pièce dessinée, toujours : une colonne sans
+ * largeur (parent écrasé le temps d'une transition) laisse des cases de taille nulle, jamais une liste trop courte.
+ */
+internal fun focalCellSizes(
+    ratios: List<Double?>,
+    maxWidth: Float,
+    soloVideoRatio: Float?,
+    soloImageSize: Pair<Int?, Int?>? = null,
+): List<FocalMediaSlot> = when {
+    ratios.size != 1 -> FocalMediaGridLayout.slots(ratios, maxWidth)
+        .ifEmpty { List(minOf(ratios.size, MediaGridLayout.MAX_CELLS)) { FocalMediaSlot(width = 0f, height = 0f) } }
+    soloVideoRatio != null -> listOf(FocalMediaGridLayout.soloVideoSlot(soloVideoRatio, maxWidth))
+    else -> listOf(FocalMediaGridLayout.soloImageSlot(soloImageSize?.first, soloImageSize?.second, maxWidth))
+}
+
+/**
+ * La grille visuelle de la rangée plate (iOS `FocalMediaGridLayout`) : un média seul suit son format (une vidéo) ou ses
+ * dimensions (une photo), de deux à quatre la grille suit les RAPPORTS de ses pièces (#25144) — deux paysages côte à
+ * côte sans rognage, un héros et deux cases empilées, deux rangées — avec « +N » sur la quatrième case au-delà. Largeur
+ * 300 au plus, réduite par la colonne ; espacement 2, rayon 16.
  */
 @Composable
 internal fun FocalMediaGrid(
@@ -151,7 +163,7 @@ internal fun FocalMediaGrid(
     BoxWithConstraints(modifier) {
         val width = minOf(FocalMediaGridLayout.GRID_MAX_WIDTH, maxWidth.value.takeIf { it.isFinite() } ?: FocalMediaGridLayout.GRID_MAX_WIDTH)
         val solo = (visuals.singleOrNull() as? FocalVisual.Clip)?.let { bubbleVideoRatio(it.video).toFloat() }
-        val sizes = focalCellSizes(visuals.size, width, solo, focalSoloImageSize(visuals))
+        val sizes = focalCellSizes(focalCellRatios(visuals), width, solo, focalSoloImageSize(visuals))
         val isSolo = visuals.size == 1
         val cell: @Composable (Int) -> Unit = { i ->
             FocalGridCell(visuals[i], sizes[i], isSolo, callbacks, accent)
@@ -263,9 +275,10 @@ private fun FocalGridCell(
             },
     ) {
         when (layer) {
-            FocalCellMediaLayer.Clear -> FocalCellMedia(visual, Modifier.fillMaxSize(), isSolo)
+            FocalCellMediaLayer.Clear -> FocalCellMedia(visual, slot.width, Modifier.fillMaxSize(), isSolo)
             is FocalCellMediaLayer.Blurred -> FocalCellMedia(
                 visual,
+                slot.width,
                 isSolo = isSolo,
                 modifier = Modifier
                     .fillMaxSize()
@@ -327,17 +340,20 @@ private fun describe(visual: FocalVisual, protection: FocalMediaProtectionState)
 }
 
 @Composable
-private fun FocalCellMedia(visual: FocalVisual, modifier: Modifier, isSolo: Boolean = false) {
+private fun FocalCellMedia(visual: FocalVisual, widthDp: Float, modifier: Modifier, isSolo: Boolean = false) {
     when (visual) {
-        is FocalVisual.Photo -> BubblePolicyImage(
-            url = visual.image.thumbnailUrl ?: visual.image.url,
-            fallbackUrl = visual.image.thumbnailUrl,
-            sizeBytes = if (visual.image.thumbnailUrl != null) null else visual.image.sizeBytes,
-            contentDescription = "",
-            modifier = modifier,
-            thumbHash = visual.image.thumbHash,
-            contentScale = if (isSolo) ContentScale.Fit else ContentScale.Crop,
-        )
+        is FocalVisual.Photo -> {
+            val widthPx = ImageRequestSizing.widthPx(widthDp, LocalDensity.current.density)
+            BubblePolicyImage(
+                image = remember(visual.image, widthPx) { visual.image.tileAt(widthPx) },
+                fallbackUrl = visual.image.thumbnailUrl,
+                sizeBytes = if (visual.image.thumbnailUrl != null) null else visual.image.sizeBytes,
+                contentDescription = "",
+                modifier = modifier,
+                thumbHash = visual.image.thumbHash,
+                contentScale = if (isSolo) ContentScale.Fit else ContentScale.Crop,
+            )
+        }
         is FocalVisual.Clip -> Box(modifier) { VideoPoster(visual.video) }
     }
 }

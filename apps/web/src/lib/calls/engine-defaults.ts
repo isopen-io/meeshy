@@ -229,11 +229,12 @@ export function lazyPreview(ctx: EnginePreviewDeps, load: () => Promise<PreviewM
 /**
  * La négociation (`call-negotiation.ts` : codec matériel, réglage des descriptions envoyées)
  * est un chunk à part (`budgets.json` › `call_negotiation`, #26280), chargé dès que le moteur
- * se construit. Une description prête avant lui l'ATTEND : elle ne part jamais non réglée tant
- * que le chunk arrive. S'il ne charge pas, elle part telle quelle (l'appel prime) et la suivante
- * retente. Un candidat ICE n'attend que la description qui le précède : le pair reçoit toujours
- * l'offre avant ses candidats. Un renvoi repart à l'identique, réglé ou non : le pair reconnaît
- * une offre à son SDP. La sonde des codecs, elle, ne s'attend jamais (ordre statique sinon).
+ * se construit. Une description prête avant lui l'ATTEND, `NEGOTIATION_PATIENCE_MS` au plus
+ * (#26713) : passé ce délai, ou s'il ne charge pas, elle part telle quelle (l'appel prime) et la
+ * suivante profite du chunk arrivé, ou retente après un échec. Un candidat ICE n'attend que la
+ * description qui le précède : le pair reçoit toujours l'offre avant ses candidats. Un renvoi
+ * repart à l'identique et sans attendre, réglé ou non : le pair reconnaît une offre à son SDP.
+ * La sonde des codecs, elle, ne s'attend jamais (ordre statique sinon).
  */
 type NegotiationModule = { readonly shapeSentSdp: typeof shapeSentSdp; readonly videoCodecProbe: typeof videoCodecProbe };
 
@@ -242,7 +243,10 @@ export type Negotiation = {
   readonly videoCodecEfficiency: () => ReadonlySet<VideoCodecFamily> | null;
 };
 
-export function lazyNegotiation(load: () => Promise<NegotiationModule> = () => import('./call-negotiation')): Negotiation {
+/** Ce qu'une description accorde au chunk en route avant de partir telle quelle : un réseau lent ne retient pas la mise en relation. */
+const NEGOTIATION_PATIENCE_MS = 1000;
+
+export function lazyNegotiation(load: () => Promise<NegotiationModule> = () => import('./call-negotiation'), patienceMs = NEGOTIATION_PATIENCE_MS): Negotiation {
   let ready: NegotiationModule | null = null;
   let loading: Promise<void> | null = null;
   const sent = new WeakMap<OutgoingSignal, OutgoingSignal>();
@@ -255,6 +259,15 @@ export function lazyNegotiation(load: () => Promise<NegotiationModule> = () => i
       () => void (loading = null),
     ));
   void ensure();
+  const readyOrOutOfPatience = (): Promise<void> =>
+    new Promise((resolve) => {
+      const timer = setTimeout(resolve, patienceMs);
+      const done = (): void => {
+        clearTimeout(timer);
+        resolve();
+      };
+      void ensure().then(done, done);
+    });
   return {
     videoCodecEfficiency: () => ready?.videoCodecProbe.current() ?? null,
     shaped: (send) => {
@@ -273,8 +286,8 @@ export function lazyNegotiation(load: () => Promise<NegotiationModule> = () => i
           void waiting.then((): unknown => send(signal));
           return;
         }
-        if (ready !== null) return deliver(signal);
-        const handed = ensure().then(() => ({ outcome: deliver(signal) }));
+        if (ready !== null || sent.has(signal)) return deliver(signal);
+        const handed = readyOrOutOfPatience().then(() => ({ outcome: deliver(signal) }));
         const settled = handed.then(
           () => undefined,
           () => undefined,

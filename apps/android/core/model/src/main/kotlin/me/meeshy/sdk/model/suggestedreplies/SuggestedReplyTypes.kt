@@ -156,6 +156,8 @@ public data class SuggestedReplyContext(
     val entries: List<SuggestedReplyContextEntry>,
     val protectedIds: List<String>,
     val expiresAt: Long?,
+    /** Deux à cinq de mes réponses courtes, du SEUL fil courant (D11, #26783), du plus récent au plus ancien. */
+    val styleExamples: List<String> = emptyList(),
 )
 
 public data class SuggestedRepliesPlanInput(

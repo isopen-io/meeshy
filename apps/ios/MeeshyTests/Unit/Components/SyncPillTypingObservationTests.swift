@@ -73,6 +73,32 @@ final class SyncPillTypingObservationTests: XCTestCase {
         )
     }
 
+    /// À code ou dans le Kernel, une conversation ne s'annonce jamais dans l'app : qui y écrit non plus (#26802).
+    func test_source_neverNamesWhoTypesInAProtectedConversation() {
+        let upstream = CurrentValueSubject<[String: String], Never>(["protected": "alice"])
+        let source = TypingEntriesSource(publisher: upstream.eraseToAnyPublisher(), hides: { $0 == "protected" })
+        XCTAssertEqual(source.typingUsers, [:], "déjà en cours au montage")
+
+        upstream.send(["protected": "alice", "conv2": "bob"])
+
+        XCTAssertEqual(source.typingUsers, ["conv2": "bob"])
+    }
+
+    /// Le code posé pendant que quelqu'un y écrit : son nom part aussitôt, sans attendre la frappe suivante.
+    func test_source_aConversationProtectedMidTyping_goesQuietAtOnce() {
+        let upstream = CurrentValueSubject<[String: String], Never>(["conv1": "alice", "conv2": "bob"])
+        let changed = PassthroughSubject<Void, Never>()
+        var hidden: Set<String> = []
+        let source = TypingEntriesSource(publisher: upstream.eraseToAnyPublisher(), hides: { hidden.contains($0) },
+                                         hidingChanged: changed.eraseToAnyPublisher())
+        XCTAssertEqual(source.typingUsers, ["conv1": "alice", "conv2": "bob"])
+
+        hidden = ["conv1"]
+        changed.send()
+
+        XCTAssertEqual(source.typingUsers, ["conv2": "bob"])
+    }
+
     // MARK: - Le câblage, gardé par forme de source
 
     private func source(_ relativePath: String) throws -> String {
@@ -96,6 +122,14 @@ final class SyncPillTypingObservationTests: XCTestCase {
         XCTAssertTrue(
             code.contains("typingUsers: typingSource.typingUsers"),
             "les entrées de frappe se composent depuis la source OBSERVÉE — lire `conversationListViewModel.typingUsers` directement rétablirait le défaut #4049 à l'identique."
+        )
+        XCTAssertTrue(
+            code.contains("hides: { ConversationLockManager.shared.mayBeLocked($0) }"),
+            "la pastille consulte le verrou : sans lui, elle nommerait qui écrit dans une conversation protégée (#26802)."
+        )
+        XCTAssertTrue(
+            code.contains("hidingChanged: NotificationCenter.default.publisher(for: .conversationContentLocksDidChange)"),
+            "un code posé pendant qu'on écrit doit taire la mention aussitôt (#26802)."
         )
         XCTAssertFalse(
             code.contains("conversationListViewModel.typingUsers"),

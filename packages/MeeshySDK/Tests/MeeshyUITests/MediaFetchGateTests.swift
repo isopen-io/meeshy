@@ -94,4 +94,50 @@ final class MediaFetchGateTests: XCTestCase {
         XCTAssertFalse(skip)
         XCTAssertEqual(asked, 0)
     }
+
+    // MARK: - La vignette ne double pas un fond déjà là (#26656)
+
+    private func asksForThumbnail(backdrop: Bool, fullImageIsComing: Bool = true,
+                                  stage: ThumbnailStage = .whenUncovered, onDevice: Bool = false) -> Bool {
+        MediaFetchGate.asksForThumbnail(
+            hasBackdrop: backdrop, fullImageIsComing: fullImageIsComing, stage: stage, isOnDevice: onDevice
+        )
+    }
+
+    func test_asksForThumbnail_aThumbHashCoversTheWait_neverAsks() {
+        XCTAssertFalse(asksForThumbnail(backdrop: true))
+    }
+
+    func test_asksForThumbnail_nothingCoversTheWait_asks() {
+        XCTAssertTrue(asksForThumbnail(backdrop: false))
+    }
+
+    /// Sans plein format, ou quand il n'est pas arrivé, la vignette EST l'image : un flou n'en tient pas lieu.
+    func test_asksForThumbnail_noFullImageIsComing_asks() {
+        XCTAssertTrue(asksForThumbnail(backdrop: true, fullImageIsComing: false))
+    }
+
+    /// Déjà sur l'appareil, elle s'affiche tout de suite et ne coûte aucune requête.
+    func test_asksForThumbnail_alreadyOnDevice_asks() {
+        XCTAssertTrue(asksForThumbnail(backdrop: true, onDevice: true))
+    }
+
+    /// L'hôte qui sait son plein format lourd garde l'étage qu'il a élu.
+    func test_asksForThumbnail_electedByTheHost_asks() {
+        XCTAssertTrue(asksForThumbnail(backdrop: true, stage: .elected))
+    }
+
+    /// Le disque ne se consulte que s'il peut changer la réponse (#25254).
+    func test_asksForThumbnail_asksTheDiskOnlyWhenItCanChangeTheAnswer() {
+        var asked = 0
+        let disk: () -> Bool = { asked += 1; return false }
+
+        _ = MediaFetchGate.asksForThumbnail(hasBackdrop: false, fullImageIsComing: true, stage: .whenUncovered, isOnDevice: disk())
+        _ = MediaFetchGate.asksForThumbnail(hasBackdrop: true, fullImageIsComing: false, stage: .whenUncovered, isOnDevice: disk())
+        _ = MediaFetchGate.asksForThumbnail(hasBackdrop: true, fullImageIsComing: true, stage: .elected, isOnDevice: disk())
+        XCTAssertEqual(asked, 0)
+
+        _ = MediaFetchGate.asksForThumbnail(hasBackdrop: true, fullImageIsComing: true, stage: .whenUncovered, isOnDevice: disk())
+        XCTAssertEqual(asked, 1)
+    }
 }

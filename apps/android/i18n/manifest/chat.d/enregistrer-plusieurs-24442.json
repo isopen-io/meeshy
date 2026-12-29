@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        { "androidName": "meeshy_space_saved_partly", "status": "android-only" }
+      ]
+    }
+  }
+}

@@ -29,7 +29,7 @@ final class BubbleGridImageDisplayScaleSourceGuardTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent(relativePath)
-        return try String(contentsOf: url, encoding: .utf8)
+        return try AppSourceGuard.slimmedText(at: url)
     }
 
     func test_bubbleGridImageView_readsDisplayScaleFromTheEnvironment() throws {

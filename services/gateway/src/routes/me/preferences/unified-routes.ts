@@ -70,8 +70,7 @@ import {
 import {
   PREFERENCE_REGISTRY,
   applyCategoryWriteEffects,
-  keepUnnamedKeys,
-  resetDocumentFor,
+  keptKeysOf,
   isPreferenceCategory,
   parseSubmittedKeys,
   resolveComplete,
@@ -79,12 +78,13 @@ import {
   type PreferenceCategory,
   type PreferenceDocument,
 } from './preference-registry';
-import { mergeCategoriesAtomically } from './preference-atomic-merge';
+import { mergeCategoriesAtomically, replaceCategoriesAtomically, resetCategoriesAtomically, type PreferenceRow } from './preference-atomic-merge';
+import { includedReads, PREFERENCE_INCLUDES } from './included-reads';
 import { parseSelection, projectSelection } from './preference-selection';
 import { createPreferenceRateLimitConfig } from './preference-rate-limit';
 import { logError } from '../../../utils/logger.js';
 
-type PreferenceQuery = { readonly categories?: string; readonly fields?: string; readonly mode?: string };
+type PreferenceQuery = { readonly categories?: string; readonly fields?: string; readonly mode?: string; readonly include?: string };
 
 /**
  * Le corps d'une catégorie, par catégorie : `{ "application": { "theme": … } }`.
@@ -134,12 +134,6 @@ function parseMode(value: string | undefined): WriteMode | null {
 type CategoryWrite = {
   readonly category: PreferenceCategory;
   /**
-   * Ce qui sera ÉCRIT dans la colonne JSON. Absent quand la fusion se fait DANS
-   * la base (`mergeCategoriesAtomically`) : la colonne y est calculée là où
-   * elle vit, jamais ici, d'une lecture que le geste voisin a déjà périmée.
-   */
-  readonly stored?: PreferenceDocument;
-  /**
    * Ce que le CORPS NOMME — et c'est lui, depuis #4578, que la garde de
    * consentement lit. Voir le commentaire du site de validation plus bas.
    */
@@ -148,6 +142,7 @@ type CategoryWrite = {
 
 export async function unifiedPreferenceRoutes(fastify: FastifyInstance): Promise<void> {
   const consentService = new ConsentValidationService(fastify.prisma);
+  const included = includedReads(fastify, consentService);
 
   // ═══════════════════════════════════════════════════════════════════════════
   // GET /me/preferences — huit routes en une
@@ -162,14 +157,27 @@ export async function unifiedPreferenceRoutes(fastify: FastifyInstance): Promise
           'Lire les préférences — toutes, ou celles que `categories`/`fields` nomment',
         tags: ['preferences'],
         summary: 'Get preferences',
-        querystring: querystringDoc,
+        querystring: {
+          ...querystringDoc,
+          properties: {
+            ...querystringDoc.properties,
+            include: {
+              type: 'string',
+              maxLength: 512,
+              description: `Liste CSV de lectures jointes sous \`data.included\` : ${PREFERENCE_INCLUDES.join(', ')} ; un nom inconnu est ignoré`,
+            },
+          },
+        },
         response: {
           200: {
             description: 'Préférences servies, complétées par les défauts',
             type: 'object',
             properties: {
               success: { type: 'boolean', example: true },
-              data: categoriesResponseSchema,
+              data: {
+                ...categoriesResponseSchema,
+                properties: { ...categoriesResponseSchema.properties, included: included.schema },
+              },
             },
           },
           400: {
@@ -206,12 +214,14 @@ export async function unifiedPreferenceRoutes(fastify: FastifyInstance): Promise
       }
 
       try {
-        const complete = await resolveCompleteCategories(
-          fastify.prisma,
-          userId,
-          parsed.selection.categories
-        );
-        const payload = projectSelection(complete, parsed.selection);
+        const [complete, joined] = await Promise.all([
+          resolveCompleteCategories(fastify.prisma, userId, parsed.selection.categories),
+          included.read(request, request.query.include, userId),
+        ]);
+        const payload = {
+          ...projectSelection(complete, parsed.selection),
+          ...(joined === undefined ? {} : { included: joined }),
+        };
 
         // L'ETag hache CE QUI EST SERVI, donc il varie avec `categories` et
         // `fields` sans qu'on ait à les mêler à la clé : deux écrans qui lisent
@@ -325,26 +335,9 @@ export async function unifiedPreferenceRoutes(fastify: FastifyInstance): Promise
       const categories = named.filter(isPreferenceCategory);
 
       try {
-        // `merge` sur une catégorie SANS rangement propre : la fusion se fait
-        // dans la base (`preference-atomic-merge`), donc rien à lire ici. Lire,
-        // fusionner et réécrire la colonne entière perdait la bascule voisine
-        // dès que deux gestes se recouvraient (#18910). `privacy` (rangement
-        // hérité) et `replace` gardent la lecture-puis-écriture.
-        const mergedInDatabase = (category: PreferenceCategory): boolean =>
-          mode === 'merge' && !PREFERENCE_REGISTRY[category].storage;
-        const base =
-          mode === 'merge'
-            ? await resolveCompleteCategories(fastify.prisma, userId, categories.filter((c) => !mergedInDatabase(c)))
-            : {};
-
-        const writes: CategoryWrite[] = await Promise.all(categories.map(async (category) => {
-          const submitted = parseSubmittedKeys(category, body[category]);
-          if (mergedInDatabase(category)) return { category, submitted };
-          const stored =
-            mode === 'merge'
-              ? { ...(base[category] ?? {}), ...submitted }
-              : await keepUnnamedKeys(fastify.prisma, userId, category, submitted, submitted);
-          return { category, stored, submitted };
+        const writes: readonly CategoryWrite[] = categories.map((category) => ({
+          category,
+          submitted: parseSubmittedKeys(category, body[category]),
         }));
 
         // #4578 — la garde lit `submitted`, pas `effective`.
@@ -380,11 +373,14 @@ export async function unifiedPreferenceRoutes(fastify: FastifyInstance): Promise
           });
         }
 
-        const columnWrites = writes.filter((w) => w.stored !== undefined);
-        const databaseMerges = writes
-          .filter((w) => w.stored === undefined)
-          .map(({ category, submitted }) => ({ category, defaults: PREFERENCE_REGISTRY[category].defaults, submitted }));
-        const columns = Object.fromEntries(columnWrites.map((w) => [w.category, w.stored]));
+        // Tout s'écrit DANS la base (`preference-atomic-merge`) : lire, fusionner et
+        // réécrire la colonne entière perdait la bascule voisine dès que deux gestes
+        // se recouvraient (#18910). Un rangement hérité (`privacy`) est lu ici, et ne
+        // comble que les clés absentes : la valeur vivante gagne sur cette lecture.
+        const inherited =
+          mode === 'merge'
+            ? await resolveCompleteCategories(fastify.prisma, userId, categories.filter((c) => PREFERENCE_REGISTRY[c].storage))
+            : {};
         const select = {
           id: true,
           ...Object.fromEntries(writes.map((w) => [w.category, true])),
@@ -400,24 +396,30 @@ export async function unifiedPreferenceRoutes(fastify: FastifyInstance): Promise
           // qu'à lire le journal.
           kind: `updateSettings:${categories.join('+')}`,
           replayCost: 'converges',
-          op: async () => {
-            if (columnWrites.length > 0 || databaseMerges.length === 0) {
-              const row = await fastify.prisma.userPreferences.upsert({
-                where: { userId },
-                create: { userId, ...columns },
-                update: { ...columns },
-                select,
-              });
-              if (databaseMerges.length === 0) return row as typeof row & { id: string };
-            }
-            return mergeCategoriesAtomically(fastify.prisma, userId, databaseMerges, select);
-          },
+          op: () =>
+            mode === 'merge'
+              ? mergeCategoriesAtomically(
+                  fastify.prisma,
+                  userId,
+                  writes.map(({ category, submitted }) => ({
+                    category,
+                    defaults: inherited[category] ?? PREFERENCE_REGISTRY[category].defaults,
+                    submitted,
+                  })),
+                  select
+                )
+              : replaceCategoriesAtomically(
+                  fastify.prisma,
+                  userId,
+                  writes.map(({ category, submitted }) => ({ category, document: submitted, kept: keptKeysOf(category, submitted) })),
+                  select
+                ),
           onDuplicate: async () => {
             const row = await fastify.prisma.userPreferences.findUnique({
               where: { userId },
               select,
             });
-            return row as (typeof row & { id: string }) | null;
+            return row as unknown as PreferenceRow | null;
           },
         });
 
@@ -521,16 +523,13 @@ export async function unifiedPreferenceRoutes(fastify: FastifyInstance): Promise
       const categories = parsed.selection.categories;
 
       try {
-        // `updateMany` et non `update` : rien ne crée la ligne `UserPreferences`
-        // à l'inscription — ses seuls créateurs sont les `upsert` d'écriture.
-        // `update` y lève `P2025`, rendu en 500, exactement pour l'utilisateur
-        // qui n'a jamais rien écrit, donc qui EST déjà aux valeurs par défaut.
-        await fastify.prisma.userPreferences.updateMany({
-          where: { userId },
-          data: Object.fromEntries(
-            await Promise.all(categories.map(async (category) => [category, await resetDocumentFor(fastify.prisma, userId, category)] as const))
-          ),
-        });
+        // Sans ligne (rien ne la crée à l'inscription), l'utilisateur EST déjà aux
+        // valeurs par défaut : rien ne lève, rien n'est créé.
+        await resetCategoriesAtomically(
+          fastify.prisma,
+          userId,
+          categories.map((category) => ({ category, kept: keptKeysOf(category) }))
+        );
 
         await applyCategoryWriteEffects(fastify, userId, categories);
 

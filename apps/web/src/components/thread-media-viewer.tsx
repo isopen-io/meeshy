@@ -1,5 +1,4 @@
 import { useContext, useMemo } from 'react';
-import { useStore } from 'zustand/react';
 
 import { maskedAttachment } from '@meeshy/shared/utils/attachment-protection';
 
@@ -14,11 +13,13 @@ import { transcriptionOffered } from '@/lib/view/audio-on-demand';
 import { attachmentSendRequest, mediaPageOffers, type MediaViewerCapabilities } from '@/lib/view/viewer-page-offers';
 import { conversationEncrypted } from '@/lib/send/share-entry';
 import { isMineOf } from '@/lib/view/message';
-import { translationChoiceStore } from '@/lib/translation/choices';
+import { useStandingLanguageOf } from '@/lib/translation/standing-language';
 import { mediaOffersWithin, messageActionsOf } from '@/lib/view/message-action-scope';
 import { ThreadMediaContext } from '@/lib/view/thread-media-context';
 import { threadMediaEntriesOf } from '@/lib/view/thread-media-list';
+import { readMessage } from '@/lib/view/message-translation';
 import { useMediaHubIndex } from '@/lib/view/use-media-hub-index';
+import { startsAlone } from '@/lib/view/voice-starts-alone';
 
 import { carrierOfMessage } from './media-hub-viewer-host';
 import MediaViewer from './media-viewer';
@@ -36,7 +37,7 @@ import { ViewerMessageTranslation } from './viewer-message-translation';
  * l'approche du DÉBUT (les plus anciens), l'hôte demande la page d'index
  * suivante — la visionneuse suit sa page par identité.
  *
- * Les cinq actions (Enregistrer, Réagir, Répondre, Partager, Créer avec ce média) sont
+ * Les cinq actions (Enregistrer, Réagir, Répondre, Partager, Post it) sont
  * décidées page par page par `mediaPageOffers`, sur la pièce ORIGINALE, puis
  * bornées par les verdicts du message pour CE lecteur (`mediaOffersWithin`,
  * #11372) : Réagir, Répondre et Partager s'y lisent comme au menu du message.
@@ -82,7 +83,7 @@ export default function ThreadMediaViewer({
   readonly onReplyToMedia: (messageId: string, attachmentId: string) => void;
 }) {
   const thread = useContext(ThreadMediaContext);
-  const chosenByMessage = useStore(translationChoiceStore, (state) => state.byContent);
+  const chosenOn = useStandingLanguageOf();
   const index = useMediaHubIndex({ deps: deps ?? apiDeps, conversationId: opened.conversationId, kind, term: null });
   const indexMessages = index.query.data;
   const entries = useMemo(
@@ -126,8 +127,8 @@ export default function ThreadMediaViewer({
         languages={languages}
         fallbackLanguage={fallbackLanguage}
         displayLanguageAt={(at) => {
-          const id = entries[at]?.message.id;
-          return id === undefined ? undefined : (chosenByMessage.get(id) ?? (id === opened.id ? displayLanguage : undefined));
+          const message = entries[at]?.message;
+          return message === undefined ? undefined : (chosenOn(readMessage(message)) ?? (message.id === opened.id ? displayLanguage : undefined));
         }}
         audioTranslationAt={(at) => {
           const message = entries[at]?.message;
@@ -142,6 +143,10 @@ export default function ThreadMediaViewer({
         isMineAt={(at) => {
           const message = entries[at]?.message;
           return message !== undefined && isMineOf(message, viewerId);
+        }}
+        startsAloneAt={(at) => {
+          const entry = entries[at];
+          return entry !== undefined && startsAlone(entry);
         }}
         onNearStart={() => {
           if (hasNextPage && !isFetchingNextPage) void fetchNextPage();

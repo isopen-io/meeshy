@@ -45,6 +45,7 @@ import {
   LICENCES_PANEL,
   LogoutButton,
   MediaSection,
+  MessagesSection,
   NotificationsEntrySection,
   PACKS_PANEL,
   SECURITY_PANEL,
@@ -209,7 +210,7 @@ function SettingsHome() {
    */
   const droits = useQuery(adminIdentityQueryOptions(apiDeps));
   const peutAdministrer = canEnterAdmin(droits.data?.permissions ?? null);
-  const { online, sessionUser, enabled, view, edit, notice, setNotice } = useSettingsPreferences(language);
+  const { online, sessionUser, enabled, view, edit, toggle, notice, setNotice } = useSettingsPreferences(language);
 
   const [theme, setTheme] = useState<ThemePreference>(currentThemePreference);
   const [interfaceChoice, setInterfaceChoice] = useState<InterfaceLanguage | null>(interfaceLanguageChoice);
@@ -278,6 +279,20 @@ function SettingsHome() {
                   autoTranslation={
                     view.kind === 'ready' ? <AutoTranslationRow language={language} display={view.preferences.translationDisplay} disabled={!online} onEdit={edit} /> : null
                   }
+                />
+              ),
+              messages: (
+                <MessagesSection
+                  language={language}
+                  {...(view.kind === 'ready'
+                    ? {
+                        suggestedReplies: {
+                          enabled: view.preferences.suggestedRepliesEnabled,
+                          disabled: !online,
+                          onToggle: (value: boolean) => toggle('suggestedRepliesEnabled', value),
+                        },
+                      }
+                    : {})}
                 />
               ),
               voice: sessionUser !== null && apiDeps.source !== 'fixtures' ? <VoiceEntrySection language={language} /> : null,

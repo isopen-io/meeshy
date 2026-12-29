@@ -42,7 +42,24 @@ public enum SharedPlaceLiveState: Equatable, Sendable {
     case ended
 }
 
+/// Pourquoi un lieu servi sans la fiche de son message n'est pas dit fixe (#26614).
+public enum SharedPlaceHint: String, Codable, Hashable, Sendable {
+    /// La passerelle le dit en direct, sans en donner la fenêtre.
+    case live
+    /// La charge ne dit rien : `message:new` d'une passerelle d'avant `locationKind`.
+    case unread
+}
+
 public extension SharedPlace {
+    /// Un lieu que rien ne donne pour la carte d'un partage en direct, même finie.
+    var isFixed: Bool { live == nil && hint == nil }
+
+    /// Le même lieu, marqué de ce que la charge n'a pas dit de lui.
+    func withHint(_ hint: SharedPlaceHint?) -> SharedPlace {
+        SharedPlace(latitude: latitude, longitude: longitude, name: name, address: address, category: category, id: id,
+                    live: live, hint: hint)
+    }
+
     /// Le même lieu, porteur de la fenêtre d'un partage en direct.
     func withLive(_ live: SharedPlaceLive?) -> SharedPlace {
         SharedPlace(latitude: latitude, longitude: longitude, name: name, address: address, category: category, id: id,

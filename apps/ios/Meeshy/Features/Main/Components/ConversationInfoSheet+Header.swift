@@ -116,8 +116,8 @@ extension ConversationInfoSheet {
 
             Spacer()
         }
-        // Les insets dégagent Fermer (à gauche) et Réglages (à droite), posés par-dessus.
-        .padding(.leading, 56)
+        // L'inset de droite dégage Réglages, posé par-dessus ; la feuille n'a pas de croix (#26775).
+        .padding(.leading, MeeshySpacing.lg)
         .padding(.trailing, canManageMembers && !isDirect ? 56 : MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.sm)
         .frame(height: ProfileHeaderMetrics.collapsedBar)

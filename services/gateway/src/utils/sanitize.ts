@@ -14,6 +14,33 @@ import DOMPurify from 'isomorphic-dompurify';
 import { NotificationTypeEnum } from '@meeshy/shared';
 import { unescapeSerializedText } from './serialized-text';
 
+/**
+ * Au-delà de ce nombre de balises ouvrantes, ce n'est plus un texte mais du
+ * balisage. DOMPurify recopie les enfants de chaque balise retirée : son coût
+ * est le carré de l'imbrication, dans le processus qui sert tout le monde.
+ */
+const MAX_TAG_OPENINGS = 50;
+
+function hasHeavyMarkup(text: string): boolean {
+  const opening = /<[a-z/!?]/gi;
+  for (let found = 0; opening.test(text); ) {
+    found += 1;
+    if (found > MAX_TAG_OPENINGS) return true;
+  }
+  return false;
+}
+
+/**
+ * Retire d'abord, en temps linéaire, les balises d'un texte qui en est rempli.
+ * DOMPurify passe toujours derrière : la garantie ne change pas. Un `<` qui
+ * n'ouvre pas de balise (« a < b », « <3 ») n'est ni compté ni retiré.
+ */
+function lightened(text: string): string {
+  if (!hasHeavyMarkup(text)) return text;
+  const withoutTags = text.replace(/<[a-z/!?][^<>]*>/gi, '');
+  return hasHeavyMarkup(withoutTags) ? withoutTags.replace(/<(?=[<a-z/!?])/gi, '') : withoutTags;
+}
+
 export class SecuritySanitizer {
   /**
    * Single source of truth for the dangerous object keys `sanitizeJSON` drops.
@@ -51,7 +78,7 @@ export class SecuritySanitizer {
     if (!input) return '';
 
     // Strip ALL HTML tags and attributes using DOMPurify
-    const sanitized = DOMPurify.sanitize(input, {
+    const sanitized = DOMPurify.sanitize(lightened(input), {
       ALLOWED_TAGS: [],        // No HTML allowed
       ALLOWED_ATTR: [],        // No attributes allowed
       KEEP_CONTENT: true,      // Keep text content

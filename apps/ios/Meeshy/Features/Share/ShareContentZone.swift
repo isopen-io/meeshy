@@ -133,6 +133,7 @@ struct ShareContentZone: View {
             if !incoming.media.isEmpty {
                 ShareIncomingStrip(
                     media: incoming.media,
+                    loads: model.incomingLoads,
                     fittingCount: incoming.media.count - plan.limits.trimCount,
                     accentColor: accentColor,
                     isDark: isDark,
@@ -146,8 +147,25 @@ struct ShareContentZone: View {
                 } else {
                     card(icon: "text.alignleft", title: text, subtitle: nil)
                 }
+            } else if incoming.awaitsText, incoming.media.isEmpty {
+                awaitedText
             }
         }
+    }
+
+    /// Le texte ou le lien arrive : la carte est là, l'anneau dit qu'on l'attend.
+    private var awaitedText: some View {
+        HStack(spacing: MeeshySpacing.md) {
+            MeeshyProgressRing(progress: nil, label: nil, tint: .solid(Color(hex: accentColor)), sweeps: true)
+            Text(ShareSheetCopy.copying(nil))
+                .font(MeeshyFont.relative(MeeshyFont.subheadSize))
+                .foregroundStyle(theme.textMuted)
+            Spacer(minLength: 0)
+        }
+        .padding(MeeshySpacing.sm)
+        .background(RoundedRectangle(cornerRadius: MeeshyRadius.sm).fill(MeeshyColors.surfaceFill(isDark: isDark)))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 
     private static func symbol(for shortfall: ShareShortfall) -> String {
@@ -276,7 +294,8 @@ struct ShareContentZone: View {
         let thumbUrl = attachment.thumbnailUrl?.isEmpty == false ? attachment.thumbnailUrl : nil
         let fullUrl = attachment.type == .image && !attachment.fileUrl.isEmpty ? attachment.fileUrl : nil
         if thumbUrl != nil || fullUrl != nil || attachment.thumbHash != nil {
-            ProgressiveCachedImage(thumbHash: attachment.thumbHash, thumbnailUrl: thumbUrl, fullUrl: fullUrl ?? thumbUrl) {
+            // Une tuile de 64 points montre la miniature servie, et elle seule : l'original n'y ajoutait rien (#26656).
+            ProgressiveCachedImage(thumbHash: attachment.thumbHash, thumbnailUrl: nil, fullUrl: thumbUrl ?? fullUrl) {
                 Color(hex: accentColor).opacity(MeeshyOpacity.medium)
             }
             .aspectRatio(contentMode: .fill)

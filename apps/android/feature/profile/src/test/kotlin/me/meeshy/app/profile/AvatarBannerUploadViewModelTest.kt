@@ -4,13 +4,11 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.every
 import io.mockk.mockk
-import io.mockk.slot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -22,10 +20,13 @@ import me.meeshy.sdk.model.ImageUploadTarget
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.UploadedMedia
 import me.meeshy.sdk.net.ApiError
+import me.meeshy.sdk.net.InMemoryTokenStore
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.SessionTransitionFlags
+import me.meeshy.sdk.net.api.AuthApi
 import me.meeshy.sdk.session.AccountFence
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.session.SignedInIdentityStore
 import me.meeshy.sdk.user.UserRepository
 import org.junit.After
 import org.junit.Before
@@ -63,18 +64,34 @@ class AvatarBannerUploadViewModelTest {
 
     private fun failure() = NetworkResult.Failure(ApiError(message = "boom", code = "NETWORK"))
 
+    /** La vraie session, réseau excepté ; [adopts] garde chaque identité que l'envoi y a publiée, dans l'ordre. */
     private class SessionFixture(initial: MeeshyUser?) {
-        val flow = MutableStateFlow(initial)
         val adopts = mutableListOf<MeeshyUser>()
-        val repository: SessionRepository = mockk(relaxed = true)
+        private var recording = false
+        private val identities = object : SignedInIdentityStore {
+            override suspend fun recall(userId: String): MeeshyUser? = null
+
+            override fun remember(user: MeeshyUser) {
+                if (recording) adopts += user
+            }
+        }
+        val repository = SessionRepository(
+            authApi = mockk<AuthApi>(),
+            tokenStore = InMemoryTokenStore(),
+            transition = SessionTransitionFlags(),
+            identities = identities,
+        )
+        val flow: StateFlow<MeeshyUser?> = repository.currentUser
 
         init {
-            every { repository.currentUser } returns flow
-            val slot = slot<MeeshyUser>()
-            every { repository.adopt(capture(slot)) } answers {
-                adopts += slot.captured
-                flow.value = slot.captured
-            }
+            switchTo(initial)
+        }
+
+        /** Le compte change hors de l'envoi : connexion, bascule ou déconnexion. */
+        fun switchTo(user: MeeshyUser?) {
+            recording = false
+            if (user == null) repository.clear() else repository.adopt(user)
+            recording = true
         }
     }
 
@@ -328,7 +345,7 @@ class AvatarBannerUploadViewModelTest {
 
         vm.onImagePicked(ImageUploadTarget.AVATAR, item())
         advanceUntilIdle()
-        session.flow.value = null
+        session.switchTo(null)
         uploadDone.complete(NetworkResult.Success(listOf(uploaded("https://cdn/a.jpg"))))
         advanceUntilIdle()
 
@@ -348,7 +365,7 @@ class AvatarBannerUploadViewModelTest {
 
         vm.onImagePicked(ImageUploadTarget.AVATAR, item())
         advanceUntilIdle()
-        session.flow.value = user(id = "user-b", avatar = "b-avatar")
+        session.switchTo(user(id = "user-b", avatar = "b-avatar"))
         confirmDone.complete(failure())
         advanceUntilIdle()
 
@@ -368,7 +385,7 @@ class AvatarBannerUploadViewModelTest {
 
         vm.onImagePicked(ImageUploadTarget.AVATAR, item())
         advanceUntilIdle()
-        session.flow.value = null
+        session.switchTo(null)
         confirmDone.complete(NetworkResult.Success(user(id = "user-a", avatar = "https://cdn/a.jpg")))
         advanceUntilIdle()
 

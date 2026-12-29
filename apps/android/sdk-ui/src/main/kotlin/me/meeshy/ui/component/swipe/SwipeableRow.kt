@@ -103,7 +103,7 @@ public fun SwipeableRow(
         if (allowsFullSwipe) SwipeRowLaw.armedEdge(position, leadingWidth, trailingWidth, rowWidth[0]) else null
 
     fun visualOffset(): Float =
-        SwipeRowLaw.effectiveOffset(openOffset, position - openOffset, leadingWidth, trailingWidth, allowsFullSwipe)
+        SwipeRowLaw.effectiveOffset(openOffset, position - openOffset, leadingWidth, trailingWidth)
 
     fun settleTo(target: Float) {
         settle[0]?.cancel()

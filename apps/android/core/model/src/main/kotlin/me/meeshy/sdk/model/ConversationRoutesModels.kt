@@ -7,7 +7,13 @@ import kotlinx.serialization.Serializable
  * [messageIds] absent = la fenêtre entière côté serveur (le corps vide des clients déjà distribués).
  */
 @Serializable
-data class ReceiptWriteRequest(val type: String, val messageIds: List<String>? = null) {
+data class ReceiptWriteRequest(
+    val type: String,
+    val messageIds: List<String>? = null,
+    val language: String? = null,
+    val messageLanguages: Map<String, String>? = null,
+    val caughtUpToMessageId: String? = null,
+) {
     companion object {
         const val READ: String = "read"
         const val RECEIVED: String = "received"

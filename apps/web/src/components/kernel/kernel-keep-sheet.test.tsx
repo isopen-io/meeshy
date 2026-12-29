@@ -3,20 +3,19 @@ import { act } from 'react';
 
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import { kernelLink, type KernelIncoming } from '@/lib/kernel/kernel-incoming';
+import type { KernelKeepRequest } from '@/lib/kernel/kernel-offer';
 import { createKernelKeepRun, type KernelKeepEnd, type KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import type { KernelLinkTarget } from '@/lib/kernel/kernel-kept';
-import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { KernelRefused } from '@/lib/kernel/kernel-refusal';
-import { createKernelSession, type KernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelFolder } from '@/lib/kernel/kernel-wire';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
-import { CODE, FOLDER_CODE, kernelBench, secretFile, settle } from '@/test-support/kernel-bench';
+import { CODE, FOLDER_CODE, secretFile, settle } from '@/test-support/kernel-bench';
+import { keepSheetBench, type KeepRead } from '@/test-support/kernel-keep-sheet-bench';
 
-import { keepEndPill } from './kernel-keep-door';
+import { itemOf, keepEndPill } from './kernel-keep-door';
 import { KernelLeftoverNotice } from './kernel-leftover-notice';
 import { KernelTextProvider } from './kernel-parts';
-import { KernelKeepSheet } from './kernel-keep-sheet';
 
 const mounter = createActMounter();
 beforeAll(async () => {
@@ -27,70 +26,7 @@ beforeAll(async () => {
 afterEach(() => mounter.unmountAll());
 afterAll(() => releaseHappyDomIfRegistered());
 
-type Read = (signal: AbortSignal) => Promise<KernelIncoming | KernelProblem>;
-
-async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kernelBench>>, session: Pick<KernelSession, 'leftover'>) => Promise<unknown> = async ({ another }) => {
-  const maker = another();
-  await maker.create(CODE, 'alphanumeric');
-  await maker.leave();
-}, initially = 'u:lea', more: readonly KernelKeepItem[] = [], language: 'fr' | 'ar' = 'fr', keptBefore: readonly KernelFolder[] = [], only?: KernelKeepItem) {
-  const bench = await kernelBench();
-  let who = initially;
-  let heard = (): void => undefined;
-  const session = createKernelSession({
-    createVault: () => bench.vault,
-    identity: () => who,
-    watchIdentity: (listener) => {
-      heard = listener;
-      return () => undefined;
-    },
-    watchState: () => () => undefined,
-    document,
-    window,
-  });
-  await prepare(bench, session);
-  const seen = { closed: 0, opened: 0, ends: [] as KernelKeepEnd[] };
-  const items = only === undefined ? [{ id: 'm1', name: 'plage.jpg', category: 'IMAGE' as const, read }, ...more] : [only];
-  const host = await mounter.mount(
-    <KernelKeepSheet
-      session={session}
-      owner="u:lea"
-      items={items}
-      onEnd={(end) => void seen.ends.push(end)}
-      keptBefore={keptBefore}
-      text={kernelTextOf(language)}
-      names={['lea']}
-      sendPasswordLink={async () => true}
-      onClose={() => {
-        seen.closed += 1;
-      }}
-      onOpenKernel={() => {
-        seen.opened += 1;
-      }}
-    />,
-  );
-  const until = async (fact: string, holds: () => boolean): Promise<void> => {
-    for (let turn = 0; turn < 400 && !holds(); turn += 1) await act(() => settle(5));
-    if (!holds()) throw new Error(`jamais vu : ${fact} — ${host.textContent}`);
-  };
-  const shows = (selector: string): Promise<void> => until(selector, () => host.querySelector(selector) !== null);
-  const says = (words: string): Promise<void> => until(words, () => host.textContent?.includes(words) === true);
-  const press = async (selector: string): Promise<void> => {
-    await shows(selector);
-    await act(async () => host.querySelector<HTMLElement>(selector)?.click());
-  };
-  const typeCode = async (code: string): Promise<void> => {
-    await shows('[data-kernel-code-form] input');
-    mounter.type(host, '[data-kernel-code-form] input', code);
-    await act(async () => host.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-  };
-  const become = (next: string): Promise<void> =>
-    act(async () => {
-      who = next;
-      heard();
-    });
-  return { bench, host, session, seen, until, shows, says, press, typeCode, become };
-}
+const sheet = keepSheetBench(mounter);
 
 const photo = (): KernelIncoming => secretFile({ name: 'plage.jpg', mimeType: 'image/jpeg', text: 'sable' });
 const listingsOf = (paths: readonly string[]): number => paths.filter((path) => path.startsWith('GET /items?')).length;
@@ -193,7 +129,7 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     expect(signal?.aborted).toBe(true);
   });
 
-  const second = (read: Read = async () => secretFile({ name: 'mer.mp4', mimeType: 'video/mp4', text: 'vague' })): readonly KernelKeepItem[] => [{ id: 'm2', name: 'mer.mp4', category: 'IMAGE' as const, read }];
+  const second = (read: KeepRead = async () => secretFile({ name: 'mer.mp4', mimeType: 'video/mp4', text: 'vague' })): readonly KernelKeepItem[] => [{ id: 'm2', name: 'mer.mp4', category: 'IMAGE' as const, read }];
 
   test('un lot ne se dit qu’une fois (#24422)', async () => {
     const s = await sheet(async () => photo(), undefined, 'u:lea', second());
@@ -205,7 +141,16 @@ describe('« Ajouter au Kernel » (#22603)', () => {
   const lines = (host: HTMLElement): readonly HTMLElement[] => [...host.querySelectorAll<HTMLElement>('[data-kernel-keep-line]')];
   const isBefore = (first: Element | null, then: Element | null | undefined): boolean => first !== null && then instanceof Element && (first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
   /** Ce que le lecteur d'écran dit de la feuille en l'ouvrant, avant le code. */
-  const announced = (host: HTMLElement): string | undefined => host.ownerDocument.getElementById(host.querySelector('dialog')?.getAttribute('aria-describedby') ?? '')?.textContent?.trim();
+  const announced = (host: HTMLElement): string =>
+    (host.querySelector('dialog')?.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .flatMap((id) => host.ownerDocument.getElementById(id) ?? [])
+      .map((said) => {
+        const heard = said.cloneNode(true) as HTMLElement;
+        heard.querySelectorAll('[aria-hidden]').forEach((mute) => mute.remove());
+        return heard.textContent?.trim();
+      })
+      .join(' ');
 
   const reel: KernelLinkTarget = { kind: 'post', id: 'p1', type: 'REEL' };
   const linkSheet = (target: KernelLinkTarget, title: string, prepare?: Parameters<typeof sheet>[1]) =>
@@ -472,17 +417,41 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     expect(s.host.textContent).not.toContain('1 média');
   });
 
+  test('la pièce d’un message, gardée sans lui, le dit avant le code ; un autre média n’en dit rien (#26551)', async () => {
+    const media = { id: 'm1', fileUrl: '/files/m1', originalName: 'plage.jpg', mimeType: 'image/jpeg' };
+    const said = async (asked: KernelKeepRequest): Promise<string> => {
+      const s = await sheet(async () => photo(), undefined, 'u:lea', [], 'fr', [], { ...itemOf(asked, kernelTextOf('fr')), read: async () => photo() });
+      await s.shows('[data-kernel-code-form]');
+      const words = `${lines(s.host)[0]?.textContent} ${announced(s.host)}`;
+      await mounter.unmountAll();
+      return words;
+    };
+    const piece = await said({ media, pieceOnly: true });
+    expect(piece.split('Seulement la pièce, pas le message.')).toHaveLength(3);
+    expect(piece).toContain('Se range dans Images.');
+    expect(await said({ media })).not.toContain('Seulement la pièce');
+  });
+
   test('plusieurs médias : leur nombre, puis une ligne chacun, qui part quand il est gardé (#26100)', async () => {
     const late = heldBack();
     const s = await sheet(async () => photo(), undefined, 'u:lea', [...late.items, { id: 'm3', name: 'soir.mp3', category: 'AUDIO', read: async () => photo() }]);
     await s.says('3 médias');
-    expect(announced(s.host)).toBe('3 médias');
+    expect(announced(s.host)).toBe('3 médias plage.jpgSe range dans Images. mer.mp4Se range dans Images. soir.mp3Se range dans Audio.');
     expect(lines(s.host).map((line) => line.querySelector('[data-kernel-keep-name]')?.textContent)).toEqual(['plage.jpg', 'mer.mp4', 'soir.mp3']);
     expect(isBefore(s.host.querySelector('[data-kernel-code-form]'), lines(s.host)[0])).toBe(true);
     await s.typeCode(CODE);
     await s.says('1 sur 3 déjà gardés');
     expect(lines(s.host).map((line) => line.dataset.kernelKeepLine)).toEqual(['m2', 'm3']);
     expect(s.host.textContent).not.toContain('3 médias');
+  });
+
+  test('un grand lot s’annonce par son nombre et ses premiers médias, pas par vingt noms (#26100)', async () => {
+    const s = await sheet(async () => photo(), undefined, 'u:lea', Array.from({ length: 19 }, (_, at): KernelKeepItem => ({ id: `n${at}`, name: `photo-${at}.jpg`, category: 'IMAGE', read: async () => photo() })));
+    await s.says('20 médias');
+    expect(announced(s.host)).toContain('20 médias plage.jpg');
+    expect(announced(s.host)).toContain('photo-3.jpg');
+    expect(announced(s.host)).not.toContain('photo-4.jpg');
+    expect(lines(s.host)).toHaveLength(20);
   });
 
   test('un média du lot échoue : ce qui est gardé le reste, l’échec se dit et se reprend', async () => {

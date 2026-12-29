@@ -113,6 +113,19 @@ class StoryViewReporterOfflineTest {
     }
 
     @Test
+    fun `une story vue ici seulement se grise sans rien envoyer ni mettre en file`() = runTest {
+        val id = "5f1d7f3a9b1e8a0012345678"
+        val batches = TestScope(StandardTestDispatcher())
+
+        reporter(batches).seenHereOnly(id)
+        batches.advanceUntilIdle()
+
+        assertThat(ledger.viewed()).containsExactly(id, 42L)
+        assertThat(sent).isEmpty()
+        assertThat(db.outboxDao().pendingTargets(listOf(OutboxKind.MARK_STORY_VIEWED.name))).isEmpty()
+    }
+
+    @Test
     fun `un identifiant local reste vu en local sans jamais partir`() = runTest {
         reporter(this).report("pending_abc")
 

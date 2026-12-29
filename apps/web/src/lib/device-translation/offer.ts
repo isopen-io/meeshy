@@ -17,7 +17,7 @@ const offeredMessageOf = (m: Message, conversationEncryptionMode: string | null)
     conversationId: m.conversationId,
     content: m.content,
     originalLanguage: m.originalLanguage,
-    translatedLanguages: (m.translations ?? []).map((t) => t.targetLanguage),
+    translatedLanguages: [...(m.translations ?? []).map((t) => t.targetLanguage), ...(m.availableLanguages ?? [])],
     encrypted: m.isEncrypted === true && !serverReads,
     shareable: serverReads,
     sourceVersion: sharedTranslationSourceVersion(m.editedAt),

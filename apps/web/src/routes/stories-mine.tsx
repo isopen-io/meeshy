@@ -334,7 +334,6 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
   const language = currentInterfaceLanguage();
   const session = useStore(sessionStore, (s) => s.session);
   const viewer = useMemo(() => resolveViewer({ source: apiDeps.source, session }), [session]);
-  const tray = useStoryTray();
   const online = useOnline();
   const viewsHost = useCommentsSheetHost(undefined);
   const commentsHost = useCommentsSheetHost(undefined);
@@ -344,7 +343,12 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [focusTitleTick, setFocusTitleTick] = useState(0);
 
+  /* UNE SEULE LECTURE (#26655) — le corpus complet porte tout ce que l'écran montre. Le plateau déjà en cache se peint en
+     attendant s'il est plus récent (une story tout juste publiée), sans se relire. */
   const feed = useStoryFeed();
+  const tray = useStoryTray({ enabled: false });
+  const feedLeads = feed.isFetchedAfterMount || feed.dataUpdatedAt >= tray.dataUpdatedAt;
+  const stories: readonly StoryTrayPost[] | undefined = feedLeads ? (feed.data ?? tray.data) : (tray.data ?? feed.data);
   const saveOf = useCallback(
     (postId: string) =>
       storySaveOffer({ story: feed.data?.find((post) => post.id === postId), online, announce, language }),
@@ -360,8 +364,8 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
   );
 
   const mine = useMemo(
-    () => myActiveStories({ stories: tray.data ?? [], viewerId: viewer.id ?? undefined, now: Date.now() }),
-    [tray.data, viewer.id],
+    () => myActiveStories({ stories: stories ?? [], viewerId: viewer.id ?? undefined, now: Date.now() }),
+    [stories, viewer.id],
   );
 
   /* LE FOCUS NE TOMBE PAS SUR `<body>` : le bouton qui avait ouvert la
@@ -388,7 +392,7 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
     });
   }, [pendingDeleteId, online, remove, announce, language]);
 
-  const chargement = tray.data === undefined && !tray.isError;
+  const chargement = stories === undefined && !feed.isError;
   const openViewCount = mine.find((story) => story.id === viewsHost.postId)?.viewCount ?? null;
 
   return (
@@ -409,8 +413,8 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
       <div className="scrollbar-none flex-1 overflow-y-auto px-4 pb-safe">
         {chargement ? (
           <StoriesLoading language={language} />
-        ) : tray.isError && tray.data === undefined ? (
-          <StoriesLoadError language={language} onRetry={() => void tray.refetch()} retrying={tray.isFetching} />
+        ) : feed.isError && stories === undefined ? (
+          <StoriesLoadError language={language} onRetry={() => void feed.refetch()} retrying={feed.isFetching} />
         ) : mine.length === 0 ? (
           <MyStoriesEmpty language={language} />
         ) : (

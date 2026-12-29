@@ -45,6 +45,16 @@ struct LockedConversationOpening: Identifiable {
     var id: String { conversation.id }
 }
 
+/// Ce que l'appelant avait armé sur le routeur pour une conversation qu'un code retient (#26802) : réponse à une story,
+/// sélecteur de fichiers, porte du composeur, message visé. Mis de côté tant que le code se demande, il part avec elle, ou
+/// s'oublie avec elle : rien ne s'applique à la prochaine conversation ouverte.
+struct WithheldConversationIntent {
+    var reply: ReplyContext?
+    var filePicker: ProfileFilePickerRequest?
+    var composerDoor: ConversationComposerDoorRequest?
+    var highlight: (messageId: String, conversationId: String?)?
+}
+
 /// Une porte du composeur qu'une conversation ouvre en arrivant : la caméra, le plateau des pièces
 /// jointes, ou le clavier. Les boutons d'une ligne d'ami la demandent (caméra au toucher, plateau à l'appui long).
 nonisolated enum ConversationComposerDoor: String, Equatable, Sendable {

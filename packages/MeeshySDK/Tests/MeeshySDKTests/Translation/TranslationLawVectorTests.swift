@@ -57,6 +57,98 @@ struct TranslationLawVectorTests {
         }
     }
 
+    @Test func displayGate() throws {
+        try Self.replay("translation-display-gate", atLeast: 25) { raw in
+            let input = try #require(raw as? JSON)
+            let kind = try #require(TranslationDisplay.ContentKind(rawValue: input["kind"] as? String ?? ""))
+            let ranks = ReaderPrism.displayed(
+                readerLanguages: input["readerLanguages"] as? [String] ?? [], kind: kind, settings: Self.settings(input),
+                interfaceLanguage: input["interfaceLanguage"] as? String
+            )
+            return PrismRank.admissible(ranks, from: input["originalLanguage"] as? String)
+        }
+    }
+
+    @Test func offer() throws {
+        try Self.replay("translation-offer", atLeast: 27) { raw in
+            let input = try #require(raw as? JSON)
+            let content = try #require(input["content"] as? JSON)
+            let settings = try #require(input["settings"] as? JSON)
+            let kind = try #require(TranslationDisplay.ContentKind(rawValue: content["kind"] as? String ?? ""))
+            let original = content["originalLanguage"] as? String
+            let languages = content["languages"] as? [String] ?? []
+            let chosen = input["chosen"] as? String
+            let offer = TranslationOffer(
+                settings: Self.settings(settings), interfaceLanguage: settings["interfaceLanguage"] as? String ?? "",
+                readerLanguages: settings["readerLanguages"] as? [String] ?? [], canRequest: input["canRequest"] as? Bool ?? false,
+                requests: try (input["requests"] as? [JSON] ?? []).map(Self.entry), isOnline: input["isOnline"] as? Bool ?? true
+            )
+            return [
+                "standing": Self.orNull(offer.standingChoice(chosen, originalLanguage: original, languages: languages)),
+                "action": Self.json(offer.action(kind: kind, originalLanguage: original, languages: languages, chosen: chosen)),
+            ] as JSON
+        }
+    }
+
+    @Test func requestLedger() throws {
+        try Self.replay("translation-request-ledger", atLeast: 37) { raw in
+            let input = try #require(raw as? JSON)
+            var ledger = TranslationRequestLedger(entries: try (input["entries"] as? [JSON] ?? []).map(Self.storedEntry))
+            if let event = input["event"] as? JSON { try Self.apply(event, to: &ledger) }
+            let content = try #require(input["content"] as? JSON)
+            let id = try #require(content["id"] as? String)
+            let editedAt = ActionPolicyVectorFixtures.date(content["editedAt"] as? String)
+            let kept = ledger.entries.values.sorted { $0.key < $1.key }
+            return [
+                "entries": kept.map { Self.entryJSON($0) },
+                "toSend": ledger.unsent.map(\.key).sorted(),
+                "toAnnounce": ledger.toAnnounce.map(\.key).sorted(),
+                "forContent": kept.filter { $0.contentId == id && $0.speaksOfText(editedAt: editedAt) }.map(\.key),
+            ] as JSON
+        }
+    }
+
+    @Test func translatableContent() throws {
+        try Self.replay("translatable-content", atLeast: 20) { raw in
+            let input = try #require(raw as? JSON)
+            let flags = try #require(input["effectFlags"] as? Int)
+            let asked = try #require(input["asked"] as? String)
+            let content = TranslatableContent(
+                target: .init(kind: .post, id: "p1"), place: .post(postId: "p1", commentId: nil), kind: .post, text: "texte",
+                originalLanguage: input["originalLanguage"] as? String, translations: input["translations"] as? [String: String] ?? [:],
+                isProtected: MessageEffectFlags(rawValue: UInt32(flags)).hasLifecycleEffect
+            )
+            let offer = TranslationOffer(
+                settings: .init(), interfaceLanguage: "fr", readerLanguages: [],
+                requests: try (input["requests"] as? [JSON] ?? []).map(Self.entry)
+            )
+            let displayed = content.displayedLanguage(
+                chosen: input["chosen"] as? String, offer: offer, automatic: input["automatic"] as? [String] ?? []
+            )
+            return [
+                "languages": content.translations.keys.sorted(), "displayed": Self.orNull(displayed), "missing": content.isMissing(asked),
+            ] as JSON
+        }
+    }
+
+    @Test func suite() throws {
+        try Self.replay("translation-suite", atLeast: 30) { raw in
+            let input = try #require(raw as? JSON)
+            let members = try (input["members"] as? [JSON] ?? []).map(Self.suiteMember)
+            guard let mark = TranslationSuite.mark(of: members.map(\.member)) else {
+                return ["mark": NSNull(), "follow": [String]()] as JSON
+            }
+            var asked: String?
+            if case .translate(let language, _, _, _) = mark.action { asked = language }
+            let reached = mark.about == mark.bearer ? members : members.filter { $0.member.id == mark.about }
+            let follow = reached
+                .filter { TranslationSuite.follows($0.member.action, isChosen: $0.isChosen, tapped: asked) }
+                .map(\.member.id)
+            let shown: JSON = ["bearer": mark.bearer, "about": mark.about, "action": Self.json(mark.action)]
+            return ["mark": shown, "follow": follow] as JSON
+        }
+    }
+
     @Test func engine() throws {
         try Self.replay("translation-engine", atLeast: 15) { raw in
             let input = try #require(raw as? JSON)
@@ -103,6 +195,20 @@ struct TranslationLawVectorTests {
                 text: input["text"] as? String ?? "", declared: input["declared"] as? String ?? "",
                 isDeclaredByHand: input["isDeclaredByHand"] as? Bool ?? false, wasAnswered: input["wasAnswered"] as? Bool ?? false, detected: detected
             )
+        }
+    }
+
+    @Test func composeMemory() throws {
+        try Self.replay("compose-language-memory", atLeast: 17) { raw in
+            let input = try #require(raw as? JSON)
+            let resolved = ComposeLanguageMemory.resolve(
+                chosen: input["chosen"] as? String, draft: input["draft"] as? String,
+                remembered: input["remembered"] as? String, interfaceLanguage: input["interfaceLanguage"] as? String
+            )
+            let remembered = ComposeLanguageMemory.remember(
+                text: input["text"] as? String ?? "", sent: resolved.language, remembered: input["remembered"] as? String
+            )
+            return ["language": resolved.language, "source": resolved.source.rawValue, "remembered": Self.orNull(remembered)] as JSON
         }
     }
 
@@ -176,12 +282,114 @@ struct TranslationLawVectorTests {
         return TranslationRequestLedger.Entry(request: request, place: nil, isAnnounced: false, isUnsent: isUnsent)
     }
 
+    private static func suiteMember(_ raw: JSON) throws -> (member: TranslationSuite.Member, isChosen: Bool) {
+        let id = try #require(raw["id"] as? String)
+        let isChosen = try #require(raw["isChosen"] as? Bool)
+        return (TranslationSuite.Member(id: id, action: try action(raw["action"])), isChosen)
+    }
+
+    private static func action(_ raw: Any?) throws -> TranslationAction {
+        let read = try #require(raw as? JSON)
+        switch read["action"] as? String {
+        case "none":
+            return TranslationAction.none
+        case "show-original":
+            return TranslationAction.showOriginal
+        default:
+            let language = try #require(read["language"] as? String)
+            let state = try #require(TranslationAction.State(rawValue: read["state"] as? String ?? ""))
+            let stage = (read["stage"] as? String).flatMap(TranslationRequest.Stage.Kind.init(rawValue:))
+            return TranslationAction.translate(language: language, state: state, stage: stage, progress: (read["progress"] as? NSNumber)?.doubleValue)
+        }
+    }
+
+    private static func target(_ raw: Any?) throws -> TranslationRequest.Target {
+        let target = try #require(raw as? JSON)
+        let kind = try #require(TranslationRequest.Target.Kind(rawValue: target["kind"] as? String ?? ""))
+        return TranslationRequest.Target(kind: kind, id: try #require(target["id"] as? String), part: target["part"] as? String)
+    }
+
+    private static func date(_ raw: Any?) throws -> Date {
+        try #require(ActionPolicyVectorFixtures.date(raw as? String))
+    }
+
+    private static func request(_ raw: Any?) throws -> TranslationRequest {
+        let read = try #require(raw as? JSON)
+        return TranslationRequest(
+            target: try target(read["target"]), sourceLanguage: read["sourceLanguage"] as? String,
+            targetLanguage: try #require(read["targetLanguage"] as? String), contentVersion: try #require(read["contentVersion"] as? String),
+            engine: try #require(TranslationEngine(rawValue: read["engine"] as? String ?? "")),
+            stages: (read["stages"] as? [JSON] ?? []).compactMap(stage),
+            state: try #require(TranslationRequest.State(rawValue: read["state"] as? String ?? "")), failure: failure(read["failure"]),
+            requestedAt: try date(read["requestedAt"]), updatedAt: try date(read["updatedAt"])
+        )
+    }
+
+    private static func place(_ raw: Any?) throws -> TranslationRequestLedger.Place? {
+        guard let place = raw as? JSON else { return nil }
+        switch place["kind"] as? String {
+        case "message":
+            return .message(conversationId: try #require(place["conversationId"] as? String), messageId: try #require(place["messageId"] as? String))
+        case "post":
+            return .post(postId: try #require(place["postId"] as? String), commentId: place["commentId"] as? String)
+        default:
+            return .story(storyId: try #require(place["storyId"] as? String), commentId: place["commentId"] as? String)
+        }
+    }
+
+    private static func storedEntry(_ raw: JSON) throws -> TranslationRequestLedger.Entry {
+        let isAnnounced = try #require(raw["isAnnounced"] as? Bool)
+        let isUnsent = try #require(raw["isUnsent"] as? Bool)
+        return TranslationRequestLedger.Entry(
+            request: try request(raw["request"]), place: try place(raw["place"]), isAnnounced: isAnnounced, isUnsent: isUnsent
+        )
+    }
+
+    private static func apply(_ event: JSON, to ledger: inout TranslationRequestLedger) throws {
+        let key = event["key"] as? String ?? ""
+        switch event["kind"] as? String {
+        case "begin":
+            let mayReachServer = try #require(event["mayReachServer"] as? Bool)
+            ledger.begin(
+                try target(event["target"]), language: try #require(event["language"] as? String), place: try place(event["place"]),
+                engine: try #require(TranslationEngine(rawValue: event["engine"] as? String ?? "")),
+                mayReachServer: mayReachServer, now: try date(event["now"])
+            )
+        case "receive":
+            ledger.receive(try request(event["request"]))
+        case "settle":
+            ledger.settle(key, failure: failure(event["failure"]), now: try date(event["now"]))
+        case "refuse":
+            ledger.settle(key, failure: TranslationRequest.Failure(serverCode: event["code"] as? String), now: try date(event["now"]))
+        case "announce":
+            ledger.markAnnounced(key)
+        default:
+            ledger.expire(now: try date(event["now"]))
+        }
+    }
+
     private static func engine(_ raw: JSON) -> TranslationEngineDecision {
         switch raw["use"] as? String {
         case "available": .available
         case "device": .device(asksDownload: raw["asksDownload"] as? Bool ?? false, keepsResult: raw["keepsResult"] as? Bool ?? false)
         case "none": .none(.init(rawValue: raw["reason"] as? String ?? "") ?? .deleted)
         default: .meeshy
+        }
+    }
+
+    private static func settings(_ raw: JSON) -> TranslationDisplayStore.Settings {
+        TranslationDisplayStore.Settings(
+            account: setting(raw["accountDisplay"]), conversation: setting(raw["conversationDisplay"]), rules: rules(raw["defaultRules"])
+        )
+    }
+
+    private static func rules(_ raw: Any?) -> [TranslationDisplay.DefaultRule] {
+        (raw as? [JSON] ?? []).map { rule in
+            TranslationDisplay.DefaultRule(
+                source: rule["source"] as? String ?? "", target: rule["target"] as? String ?? "",
+                kind: TranslationDisplay.ContentKind(rawValue: rule["kind"] as? String ?? ""),
+                engine: TranslationEngine(rawValue: rule["engine"] as? String ?? "")
+            )
         }
     }
 
@@ -193,13 +401,7 @@ struct TranslationLawVectorTests {
             choice: choice,
             conversationDisplay: setting(input["conversationDisplay"]),
             accountDisplay: setting(input["accountDisplay"]),
-            defaultRules: (input["defaultRules"] as? [JSON] ?? []).map { rule in
-                .init(
-                    source: rule["source"] as? String ?? "", target: rule["target"] as? String ?? "",
-                    kind: TranslationDisplay.ContentKind(rawValue: rule["kind"] as? String ?? ""),
-                    engine: TranslationEngine(rawValue: rule["engine"] as? String ?? "")
-                )
-            },
+            defaultRules: rules(input["defaultRules"]),
             kind: TranslationDisplay.ContentKind(rawValue: input["kind"] as? String ?? "") ?? .message,
             originalLanguage: input["originalLanguage"] as? String,
             contentVersion: input["contentVersion"] as? String,
@@ -230,6 +432,51 @@ struct TranslationLawVectorTests {
             if let progress { fields["progress"] = progress }
             return fields
         }
+    }
+
+    private static func entryJSON(_ entry: TranslationRequestLedger.Entry) -> JSON {
+        let request = entry.request
+        let stages: [JSON] = request.stages.map { stageJSON($0) }
+        var target: JSON = ["kind": request.target.kind.rawValue, "id": request.target.id]
+        if let part = request.target.part { target["part"] = part }
+        let fields: JSON = [
+            "target": target, "sourceLanguage": orNull(request.sourceLanguage), "targetLanguage": request.targetLanguage,
+            "contentVersion": request.contentVersion, "engine": request.engine.rawValue, "stages": stages,
+            "state": request.state.rawValue, "failure": orNull(request.failure?.rawValue),
+            "requestedAt": instantText(request.requestedAt), "updatedAt": instantText(request.updatedAt),
+        ]
+        let place: Any = entry.place.map { placeJSON($0) as Any } ?? NSNull()
+        return ["request": fields, "place": place, "isAnnounced": entry.isAnnounced, "isUnsent": entry.isUnsent]
+    }
+
+    private static func stageJSON(_ stage: TranslationRequest.Stage) -> JSON {
+        var fields: JSON = ["kind": stage.kind.rawValue, "state": stage.state.rawValue]
+        if let progress = stage.progress { fields["progress"] = progress }
+        if let failure = stage.failure { fields["failure"] = failure.rawValue }
+        return fields
+    }
+
+    private static func placeJSON(_ place: TranslationRequestLedger.Place) -> JSON {
+        switch place {
+        case .message(let conversationId, let messageId):
+            return ["kind": "message", "conversationId": conversationId, "messageId": messageId]
+        case .post(let postId, let commentId):
+            var fields: JSON = ["kind": "post", "postId": postId]
+            if let commentId { fields["commentId"] = commentId }
+            return fields
+        case .story(let storyId, let commentId):
+            var fields: JSON = ["kind": "story", "storyId": storyId]
+            if let commentId { fields["commentId"] = commentId }
+            return fields
+        case .mood(let statusId):
+            return ["kind": "mood", "statusId": statusId]
+        }
+    }
+
+    /// Les instants des vecteurs tombent sur la seconde ; le fil les écrit avec trois décimales.
+    private static func instantText(_ date: Date) -> String {
+        let whole = Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded())
+        return String(ISO8601DateFormatter().string(from: whole).dropLast()) + ".000Z"
     }
 
     private static func json(_ row: TranslationSheetLaw.Row) -> JSON {

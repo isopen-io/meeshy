@@ -218,6 +218,16 @@ du message cité (`replyTo`). Sa lecture est TOLÉRANTE : une valeur qui n'est p
 (`story-target-of-another-type`). La cible scellée l'emporte sur le `storyReplyToId` que le serveur annonce ; ce champ en
 clair continue de partir tant que des lecteurs livrés ne connaissent que lui (#9223).
 
+## L'origine scellée (`origin`, D8 #22890)
+
+L'origine du texte, déclarée par l'auteur (`typed`, `pasted`, `suggested`…), voyage dans le contenu sous `origin` (cas
+`suggested-reply`). C'est le SEUL endroit où une conversation chiffrée de bout en bout porte une origine : l'envoi libsignal
+n'en écrit AUCUNE dans le champ `origin` en clair du message — retirer `suggested` seul ferait de son absence, à côté de
+`typed` et `pasted`, le signe d'une suggestion. La passerelle ne garde jamais `suggested` si un client l'y écrit
+(`originInClear`, `packages/shared/types/content-origin.ts`).
+Sa lecture est TOLÉRANTE : une valeur que l'auteur ne peut pas déclarer (`forwarded`, une valeur inconnue) ou qui n'est pas une
+chaîne tombe, le texte reste lisible (`origin-unknown`, `origin-of-another-type`). L'encodeur refuse d'écrire une telle valeur.
+
 ## Le sticker scellé (`sticker.vectors.json`, #23431)
 
 Un contenu peut porter un sticker par référence : `sticker` (genres `pack`, `emoji`, `provider`) et, pour un pack seulement,

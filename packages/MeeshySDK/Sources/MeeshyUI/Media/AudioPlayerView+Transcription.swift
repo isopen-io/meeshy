@@ -5,8 +5,8 @@ import MeeshySDK
 //
 // Extrait de AudioPlayerView.swift (budget de taille, #4950 / D-AUDIO-03) :
 // le bloc de transcription (shimmer, texte karaoké, bouton Transcrire — le
-// seul, #21889) et ses helpers purs. Tous les `@State` qu'il lit
-// ou mute (`isTranscribing`, `isTranscriptionExpanded`)
+// seul, #21889), son pied (drapeaux et dépliant, #26780) et ses helpers purs. Tous les `@State` qu'il lit
+// ou mute (`isTranscribing`, `unfoldedTranscriptId`)
 // restent déclarés dans le struct principal
 // (une extension ne peut pas porter de propriété stockée) et sont devenus
 // `internal` là-bas pour rester lisibles/mutables ici — même règle pour
@@ -70,15 +70,20 @@ extension AudioPlayerView {
         return built
     }
 
-    private var fullTranscriptionText: String {
-        displaySegments.map(\.text).joined(separator: " ")
-    }
-
-    /// Seuil de la tenue CARTE — celui du chevron qui déplie en ligne. Sans
-    /// rapport avec `transcriptionWordLimit`, qui est la coupe de la rangée
-    /// plate : deux surfaces, deux places disponibles, deux réponses.
-    private var isLongTranscription: Bool {
-        fullTranscriptionText.count > 255
+    /// Le texte — ou son attente, ou « Transcrire » —, puis son pied (#26780) : les drapeaux des langues du vocal, là que
+    /// le texte soit affiché, replié ou masqué, et le dépliant d'une transcription longue.
+    @ViewBuilder
+    var transcriptSection: some View {
+        let displaySegments = self.displaySegments
+        let folded: VoiceTranscriptLaw.Folded? = chromePlan.foldsTranscription
+            ? VoiceTranscriptLaw.fold(displaySegments.map(\.text))
+            : nil
+        if chromePlan.rendersFlatTranscription {
+            flatTranscriptionBlock(displaySegments, folded: folded)
+        } else {
+            transcriptionBlock(displaySegments, folded: folded)
+        }
+        transcriptFoot(unfolds: folded?.isLong == true && showsTranscript(displaySegments))
     }
 
     /// Bloc de transcription : trois états mutuellement exclusifs (transition
@@ -101,7 +106,10 @@ extension AudioPlayerView {
     /// exige les deux conditions).
     /// **Ne rend jamais le `bottomSlot`** — il est ancré par `mainPlayer`.
     @ViewBuilder
-    var transcriptionBlock: some View {
+    private func transcriptionBlock(
+        _ displaySegments: [TranscriptionDisplaySegment],
+        folded: VoiceTranscriptLaw.Folded?
+    ) -> some View {
         if (isTranscribing || reserveTranscriptionHeight) && displaySegments.isEmpty {
             transcriptionShimmer
                 .padding(.bottom, MeeshySpacing.xsPlus)
@@ -127,21 +135,11 @@ extension AudioPlayerView {
             }
             .transition(.opacity)
         } else if !displaySegments.isEmpty {
-            VStack(spacing: 0) {
-                let segments = isLongTranscription && !isTranscriptionExpanded
-                    ? truncatedSegments
-                    : displaySegments
-
-                inlineFlowTranscription(segments: segments)
-                    .padding(.horizontal, MeeshySpacing.md)
-                    .padding(.vertical, MeeshySpacing.sm)
-
-                if isLongTranscription {
-                    expandToggleButton
-                }
-            }
-            .padding(.bottom, MeeshySpacing.xsPlus)
-            .transition(.opacity)
+            inlineFlowTranscription(segments: readableSegments(displaySegments, folded: folded), of: displaySegments)
+                .padding(.horizontal, MeeshySpacing.md)
+                .padding(.vertical, MeeshySpacing.sm)
+                .padding(.bottom, MeeshySpacing.xsPlus)
+                .transition(.opacity)
         } else if let onRequest = onRequestTranscription {
             // No transcription yet AND none in flight: the "Transcribe"
             // affordance, which disappears for good once a transcription
@@ -174,7 +172,10 @@ extension AudioPlayerView {
     /// aucun site d'appel de cette tenue (posts, reels, commentaires) ne le
     /// passe aujourd'hui.
     @ViewBuilder
-    var flatTranscriptionBlock: some View {
+    private func flatTranscriptionBlock(
+        _ displaySegments: [TranscriptionDisplaySegment],
+        folded: VoiceTranscriptLaw.Folded?
+    ) -> some View {
         if isTranscribing && displaySegments.isEmpty {
             transcriptionShimmer
                 .padding(.top, MeeshySpacing.xxs)
@@ -182,9 +183,9 @@ extension AudioPlayerView {
         } else if !displaySegments.isEmpty {
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 if chromePlan.flatTranscriptionFollowsPlayback {
-                    inlineFlowTranscription(segments: renderedSegments)
+                    inlineFlowTranscription(segments: readableSegments(displaySegments, folded: folded), of: displaySegments)
                 } else {
-                    Text(Self.flatTranscriptionQuote(fullTranscriptionText))
+                    Text(Self.flatTranscriptionQuote(displaySegments.map(\.text).joined(separator: " ")))
                         .font(MeeshyFont.relative(MeeshyFont.smallSize))
                         .italic()
                         .foregroundColor(isDark ? .white.opacity(0.55) : .black.opacity(0.5))
@@ -244,44 +245,78 @@ extension AudioPlayerView {
             .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
     }
 
-    // MARK: - Chevron de la tenue CARTE — déplie la transcription EN LIGNE
+    // MARK: - Pied de la transcription (#26780)
 
-    /// La bulle a la place de s'étendre : son chevron reste.
-    /// La rangée plate, elle, coupe court : la suite se lit en plein écran,
-    /// ouvert par la pastille de pourcentage de lecture.
-    @ViewBuilder
-    private var expandToggleButton: some View {
-        Button {
-            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                isTranscriptionExpanded.toggle()
-            }
-        } label: {
-            Image(systemName: isTranscriptionExpanded ? "chevron.up" : "chevron.down")
-                .font(.system(size: MeeshyIconSize.xxs, weight: .bold))
-                .foregroundColor(isDark ? .white.opacity(0.35) : .black.opacity(0.25))
-                .frame(maxWidth: .infinity)
-                .frame(height: 20)
-        }
-        .accessibilityLabel(isTranscriptionExpanded ? String(localized: "audio.transcript.hide.a11y", bundle: .module) : String(localized: "audio.transcript.show.a11y", bundle: .module))
+    /// Le texte est à l'écran : ni son attente, ni le bouton « Transcrire ».
+    private func showsTranscript(_ displaySegments: [TranscriptionDisplaySegment]) -> Bool {
+        guard !displaySegments.isEmpty else { return false }
+        return chromePlan.rendersFlatTranscription || !AudioTranscriptionReveal.shouldShowRevealCTA(
+            hasSegments: true,
+            autoReveal: autoRevealTranscription,
+            manuallyRevealed: hasManuallyRevealedTranscription
+        )
     }
 
-    /// Coupe de la carte : 255 caractères, ellipse sur le segment coupé.
-    private var truncatedSegments: [TranscriptionDisplaySegment] {
-        var charCount = 0
-        var result: [TranscriptionDisplaySegment] = []
-        for segment in displaySegments {
-            charCount += segment.text.count
-            if charCount > 255 {
-                let overflow = charCount - 255
-                let trimmed = String(segment.text.dropLast(overflow))
-                if !trimmed.isEmpty {
-                    result.append(segment.replacingText(trimmed + "..."))
-                }
-                break
-            }
-            result.append(segment)
+    @ViewBuilder
+    private func transcriptFoot(unfolds: Bool) -> some View {
+        let languages = Self.offeredLanguages(origin: languageChoice?.origin, translatedAudios: translatedAudios)
+        if unfolds || !languages.isEmpty {
+            AudioTranscriptFoot(
+                languages: languages,
+                activeLanguage: Self.heardLanguage(
+                    selected: selectedAudioLanguage, origin: languageChoice?.origin, translatedAudios: translatedAudios
+                ),
+                unfolding: unfolds
+                    ? AudioTranscriptFoot.Unfolding(isExpanded: isTranscriptUnfolded, toggle: { toggleTranscript() })
+                    : nil,
+                accent: accent,
+                isDark: isDark,
+                onSelect: { languageChoice?.select($0) }
+            )
+            .padding(.horizontal, chromePlan.showsCardBackground ? MeeshySpacing.md : 0)
+            .padding(.bottom, MeeshySpacing.xs)
         }
-        return result
+    }
+
+    /// Changer de langue ne le change pas : seul le bouton du pied le bascule.
+    private var isTranscriptUnfolded: Bool { unfoldedTranscriptId == attachment.id }
+
+    /// La hauteur suit par la même animation que `body` : la cellule du fil se remesure d'un seul mouvement.
+    private func toggleTranscript() {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+            unfoldedTranscriptId = isTranscriptUnfolded ? nil : attachment.id
+        }
+    }
+
+    /// Les langues qu'on peut entendre : une piste sans fichier n'en est pas une.
+    nonisolated static func offeredLanguages(origin: String?, translatedAudios: [MessageTranslatedAudio]) -> [String] {
+        VoiceTranscriptLaw.languages(
+            origin: origin,
+            tracks: translatedAudios.filter { !$0.url.isEmpty }.map { $0.targetLanguage }
+        )
+    }
+
+    /// La langue écoutée : celle de la piste choisie, sinon la langue parlée, que le lecteur joue faute de piste.
+    nonisolated static func heardLanguage(
+        selected: String, origin: String?, translatedAudios: [MessageTranslatedAudio]
+    ) -> String? {
+        translatedAudios.first { $0.targetLanguage.lowercased() == selected.lowercased() }?.targetLanguage ?? origin
+    }
+
+    private func readableSegments(
+        _ displaySegments: [TranscriptionDisplaySegment], folded: VoiceTranscriptLaw.Folded?
+    ) -> [TranscriptionDisplaySegment] {
+        guard let folded, folded.isLong, !isTranscriptUnfolded else { return displaySegments }
+        return Self.excerpt(of: displaySegments, showing: folded.shown)
+    }
+
+    /// Le segment coupé garde ses bornes : le karaoké le surligne et le toucher s'y place comme s'il était entier.
+    nonisolated static func excerpt(
+        of segments: [TranscriptionDisplaySegment], showing shown: [String]
+    ) -> [TranscriptionDisplaySegment] {
+        zip(segments, shown).map { segment, text in
+            segment.text == text ? segment : segment.replacingText(text)
+        }
     }
 
     // MARK: - Bouton de transcription — en bas à droite, en gras, sans icône (#21749)
@@ -307,53 +342,6 @@ extension AudioPlayerView {
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.horizontal, horizontalPadding)
         }
-    }
-
-    // MARK: - Coupe de la transcription (loi pure, partagée carte / rangée plate)
-
-    /// Nombre de mots portés par une liste de segments.
-    nonisolated static func wordCount(_ segments: [TranscriptionDisplaySegment]) -> Int {
-        segments.reduce(0) { $0 + $1.text.split(whereSeparator: \.isWhitespace).count }
-    }
-
-    /// La transcription dépasse-t-elle la coupe ? `wordLimit <= 0` = pas de
-    /// coupe du tout (garde : une limite nulle ne doit jamais vider le bloc).
-    nonisolated static func exceedsWordLimit(_ segments: [TranscriptionDisplaySegment], wordLimit: Int) -> Bool {
-        wordLimit > 0 && wordCount(segments) > wordLimit
-    }
-
-    /// Les `wordLimit` premiers mots, ellipse posée sur le dernier segment
-    /// gardé. Les TIMINGS du segment coupé sont conservés tels quels : le
-    /// karaoké s'appuie dessus pour surligner et pour le seek au toucher —
-    /// les recalculer au prorata inventerait une donnée que la
-    /// transcription n'a pas.
-    nonisolated static func limitedSegments(_ segments: [TranscriptionDisplaySegment], wordLimit: Int) -> [TranscriptionDisplaySegment] {
-        guard exceedsWordLimit(segments, wordLimit: wordLimit) else { return segments }
-        var remaining = wordLimit
-        var kept: [TranscriptionDisplaySegment] = []
-        for segment in segments {
-            guard remaining > 0 else { break }
-            let words = segment.text.split(whereSeparator: \.isWhitespace)
-            if words.count <= remaining {
-                remaining -= words.count
-                kept.append(segment)
-            } else {
-                kept.append(segment.replacingText(words.prefix(remaining).joined(separator: " ")))
-                remaining = 0
-            }
-        }
-        guard let last = kept.popLast() else { return kept }
-        kept.append(last.replacingText(last.text + "\u{2026}"))
-        return kept
-    }
-
-    /// Segments effectivement rendus : coupés quand la tenue pose une limite
-    /// ET qu'une destination plein écran existe pour lire la suite. Sans
-    /// cette destination, la coupe ne serait pas une invitation mais une
-    /// perte — la transcription reste entière.
-    private var renderedSegments: [TranscriptionDisplaySegment] {
-        guard let limit = chromePlan.transcriptionWordLimit, onFullscreen != nil else { return displaySegments }
-        return Self.limitedSegments(displaySegments, wordLimit: limit)
     }
 
     /// Index du segment de transcription en cours de lecture (karaoké), résolu
@@ -390,8 +378,13 @@ extension AudioPlayerView {
         return min(max(idx, 0), segments.count - 1)
     }
 
+    /// `segments` : ce qui se lit, entier ou replié. `all` : la transcription entière, seule à dire quel mot se joue —
+    /// repliée, elle ne doit pas rallumer son dernier mot pendant que la suite se dit.
     @ViewBuilder
-    private func inlineFlowTranscription(segments: [TranscriptionDisplaySegment]) -> some View {
+    private func inlineFlowTranscription(
+        segments: [TranscriptionDisplaySegment],
+        of all: [TranscriptionDisplaySegment]
+    ) -> some View {
         // Cas fallback synthesized : `resolveDisplaySegments` renvoie un
         // unique segment qui porte tout le texte quand la transcription n'a
         // pas de découpe par segment (audio sans segments structurés).
@@ -406,9 +399,10 @@ extension AudioPlayerView {
             // Activité résolue par le helper partagé : timing réel si disponible,
             // sinon proportionnel (un segment unique non-timé reste actif toute la
             // lecture au lieu de ne jamais s'allumer faute de `endTime`).
-            let isActive = activeTranscriptionIndex(in: segments) == 0
+            let activeIdx = activeTranscriptionIndex(in: all)
+            let isActive = activeIdx == 0
             let hasRealTiming = single.endTime > single.startTime
-            let isPast = !isActive && (hasRealTiming
+            let isPast = activeIdx.map { $0 > 0 } ?? (hasRealTiming
                 ? player.currentTime >= single.endTime
                 : (!player.isPlaying && player.progress >= 0.999))
             Button {
@@ -436,7 +430,7 @@ extension AudioPlayerView {
             // (transcription sans découpe temporelle → karaoké quand même synchronisé).
             // Gate sur `isPlaying` conservé (BUG D : sur une page carousel idle,
             // `currentTime == 0` + segment 0 à `startTime == 0` faussait l'allumage).
-            let activeIdx = activeTranscriptionIndex(in: segments)
+            let activeIdx = activeTranscriptionIndex(in: all)
             FlowLayout(spacing: 0) {
                 ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
                     let isActive = index == activeIdx

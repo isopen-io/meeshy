@@ -43,6 +43,7 @@ import { FOUNDING_MEMBER_PERMISSIONS } from '../../../../services/participantRig
 const MOI = '507f1f77bcf86cd799439011';
 const AUTRE = '507f1f77bcf86cd799439022';
 const CONV_ID = '507f1f77bcf86cd799439033';
+const AGENT = '507f1f77bcf86cd799439044';
 
 /**
  * Les comptes rendent ce que le `select` DEMANDE, rien de plus : un double qui
@@ -52,6 +53,7 @@ const CONV_ID = '507f1f77bcf86cd799439033';
 const COMPTES: Record<string, Record<string, unknown>> = {
   [MOI]: { id: MOI, displayName: 'Moi', username: 'moi', systemLanguage: 'de', regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null },
   [AUTRE]: { id: AUTRE, displayName: 'Alice', username: 'alice', systemLanguage: '', regionalLanguage: 'es', customDestinationLanguage: null, deviceLocale: null },
+  [AGENT]: { id: AGENT, displayName: 'Meeshy', username: 'meeshy_ia', role: 'AGENT', systemLanguage: 'fr', regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null },
 };
 
 const projeter = (ligne: Record<string, unknown>, select?: Record<string, unknown>) =>
@@ -169,5 +171,28 @@ describe('#9711 — les fondateurs d’une conversation ouverte par lien portent
     const [createur] = await brancheLegacy();
 
     expect(createur.language).toBe('de');
+  });
+});
+
+describe('le compte de l’assistant ne se nomme pas membre d’une conversation ouverte par lien', () => {
+  it('rend 404 et ne crée ni conversation ni lien, comme `POST /conversations`', async () => {
+    const prisma = prismaDouble();
+    const reply = replyDouble();
+
+    const minted = await mintConversationShareLink({
+      prisma: prisma as never,
+      reply,
+      log: { error: jest.fn<any>() },
+      notificationService: undefined,
+      socketIOHandler: undefined,
+      userId: MOI,
+      userRole: 'USER',
+      input: { name: 'Lien', newConversation: { title: 'Neuve', memberIds: [AUTRE, AGENT] } } as never,
+    });
+
+    expect(minted).toBeNull();
+    expect(reply.status).toHaveBeenCalledWith(404);
+    expect(prisma.conversation.create).not.toHaveBeenCalled();
+    expect(prisma.conversationShareLink.create).not.toHaveBeenCalled();
   });
 });

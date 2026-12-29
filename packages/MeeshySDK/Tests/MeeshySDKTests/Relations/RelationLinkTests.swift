@@ -42,6 +42,16 @@ struct RelationLinkTests {
         #expect(link.progress == RelationProgress(activeWeeks: 0, needed: nil, missing: []))
     }
 
+    /// #26653 — une montée annoncée se range sans relire : jamais plus bas que le lien connu, et sans l'éligibilité
+    /// qui valait pour l'ancien niveau.
+    @Test func aRaise_neverLowersTheLink_andForgetsTheFormerEligibility() {
+        let link = RelationLink(userId: "u1", effectiveLevel: .friend, grantedByMe: .close, eligibleFor: .close)
+        let raised = link.raised(to: .close)
+        #expect(raised.effectiveLevel == .close)
+        #expect(raised.eligibleFor == nil)
+        #expect(raised.raised(to: .friend).effectiveLevel == .close)
+    }
+
     @Test func roundTripsThroughTheCacheEncoding() throws {
         let link = RelationLink(
             userId: "u2", effectiveLevel: .close, grantedByMe: .blood, since: nil,

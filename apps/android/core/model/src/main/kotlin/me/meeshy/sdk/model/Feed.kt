@@ -52,6 +52,8 @@ data class FeedMedia(
      */
     val captionTranslations: Map<String, String>? = null,
     val transcription: MessageTranscription? = null,
+    /** Variantes plus étroites de l'image, servies à côté de l'original ; vide : l'original seul. */
+    val imageVariants: List<MeeshyImageVariant> = emptyList(),
 )
 
 /**

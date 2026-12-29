@@ -12,7 +12,7 @@ import { announceRowEvent } from '@/lib/view/row-action-notice';
 import { cachedCardSeed } from './card-caches';
 import { ApiError, currentOwnerCredential } from './client';
 import { performCommentGesture, type CommentGestureRequest, type CommentGestureResult } from './comment-gestures';
-import { repliesInfiniteOptions } from './comment-replies';
+import { onlyPreviewed, repliesInfiniteOptions } from './comment-replies';
 import { appRowGestures } from './app-row-gestures';
 import { performRowAction } from './conversation-actions';
 import { conversationQuery, conversationsQuery, refreshConversations } from './conversations';
@@ -27,7 +27,8 @@ import type { FeedAuthor } from './feed-pages';
 import { recordPostShare } from './feed-share';
 import { commentsInfiniteOptions, flattenCommentPages, performComment, type CommentInfiniteData, type CommentResult, type CommentStickerSend, type PostComment } from './publication-comments';
 import type { PostMediaUploadResult } from './post-media-upload';
-import { postQueryOptions } from './publication-detail';
+import { postQueryOptions, reopenedPostStaleTime } from './publication-detail';
+import { commentsSeedOf, commentsStaleTime } from './publication-freshness';
 import { performRepost, type RepostIntent, type RepostResult } from './publication-repost';
 import type { PostToggleKind } from '@/lib/feed/interactions';
 import { paginationStateOf } from '@/lib/lens/pagination';
@@ -38,8 +39,7 @@ import { useAnchoredThread } from './use-anchored-thread';
 import { appQueryClient } from './query-client';
 import { performReaction, type PerformReactionResult } from './reactions';
 import { reportComment, reportPost, type ReportOutcome, type ReportReason } from './reports';
-import { STORIES_QUERY_PREFIX } from './stories';
-import { rereadWhole } from './whole-reads';
+import { STORIES_QUERY_PREFIX, STORY_TRAY_QUERY_KEY } from './stories';
 
 export {
   commentSettingAction,
@@ -89,12 +89,14 @@ export function useConversationsSnapshot(): readonly Conversation[] | undefined 
  * réduits à ce que la v3.1 sert réellement (Q9/Q10, § 1.8 de la
  * spécification). Un échec des conversations PROPAGE (c'est
  * `usePullToRefresh` qui le traduit en `completing failed`) ; l'invalidation
- * des stories ne rejette jamais (`invalidateQueries` ne lève pas).
+ * des stories ne rejette jamais (`invalidateQueries` ne lève pas). Le plateau ne
+ * demande que ce qui a changé, entier toutes les cinq minutes (`stories-delta.ts`,
+ * #26655), comme sur iOS et Android ; les humeurs n'ont pas de delta et se relisent.
  */
 export function refreshListAction(): Promise<void> {
   return Promise.all([
     refreshConversations(appQueryClient, apiDeps),
-    rereadWhole(appQueryClient, { queryKey: STORIES_QUERY_PREFIX }),
+    appQueryClient.invalidateQueries({ queryKey: STORIES_QUERY_PREFIX }),
   ]).then(() => undefined);
 }
 
@@ -110,11 +112,16 @@ export function useFeed() {
 /**
  * `refreshFeedAction` (#5893) — RÉFÉRENCE DE MODULE STABLE (motif
  * `refreshListAction`) : le tirer-pour-rafraîchir du fil. Page 1 seule,
- * curseur remis à zéro — jamais l'invalidation du préfixe `STORIES_QUERY_PREFIX`,
- * un corpus DISTINCT que le fil ne montre pas.
+ * curseur remis à zéro. Les stories n'en sont pas : c'est `pullFeedAction`, le
+ * geste de l'écran, qui relit aussi le plateau posé en tête du fil.
  */
 export function refreshFeedAction(): Promise<void> {
   return refreshFeed(appQueryClient, apiDeps);
+}
+
+/** Tirer le fil relit aussi le plateau de stories qu'il montre, par différence, comme sur iOS et Android (#26655). */
+export function pullFeedAction(): Promise<void> {
+  return Promise.all([refreshFeedAction(), appQueryClient.invalidateQueries({ queryKey: STORY_TRAY_QUERY_KEY })]).then(() => undefined);
 }
 
 /**
@@ -166,19 +173,20 @@ export function recordShareAction(postId: string): Promise<boolean> {
  * `usePost` (#6278) — le détail d'une publication, CACHE D'ABORD : ouvert
  * depuis N'IMPORTE QUEL écran qui montrait la carte — le Flux, un hashtag, un
  * profil, les enregistrées, un fil de Réels (#7384) —, il se peint AVEC la
- * carte déjà reçue (`cachedCardSeed`, datée de la caisse qui l'a fournie, que
- * `staleTime: 0` revalide en fond) — jamais un squelette sur une publication
+ * carte déjà reçue (`cachedCardSeed`, datée de la caisse qui l'a fournie), que
+ * sa route relit en fond — sauf quand elle vient de la lire (`reopenedPostStaleTime`,
+ * #26655) ; `always` relit quoi qu'il arrive, pour l'écran qui MODIFIE — jamais un squelette sur une publication
  * que l'écran précédent affichait. La relecture REMPLACE la carte sans la
  * retirer : une carte de liste qui ne porterait pas tous les champs est
  * complétée, jamais effacée. Ouvert par un lien direct, aucune caisse ne la
  * porte et le squelette est juste. `retry: false` : un 404 est un VERDICT
  * (D-6), pas une panne à réessayer.
  */
-export function usePost(postId: string) {
+export function usePost(postId: string, options: { readonly always?: boolean } = {}) {
   return useQuery({
     ...postQueryOptions({ ...apiDeps, postId }),
     ...cachedCardSeed(appQueryClient, postId),
-    staleTime: 0,
+    staleTime: options.always === true ? 0 : reopenedPostStaleTime(appQueryClient),
     retry: false,
   });
 }
@@ -423,17 +431,23 @@ export function reactAction(conversationId: string, messageId: string, emoji: st
  *
  * `enabled` : une story qui n'a pas encore ouvert son panneau ne charge pas
  * son fil. Le compteur du rail vient du corpus, jamais d'une requête.
+ *
+ * Les commentaires de la carte peignent le fil en attendant sa lecture ; rouvert, il ne se relit pas tant que la salle de
+ * la publication est tenue depuis (`publication-freshness.ts`, #26655).
  */
 export function useComments(postId: string, options?: { readonly enabled?: boolean }) {
   return useInfiniteQuery({
     ...commentsInfiniteOptions({ ...apiDeps, postId }),
+    ...commentsSeedOf(appQueryClient, postId),
+    staleTime: commentsStaleTime(appQueryClient, postId),
     ...(options?.enabled === undefined ? {} : { enabled: options.enabled }),
   });
 }
 
 /**
  * `useCommentReplies` (#8583) — les réponses d'UNE racine, chargées quand son
- * fil est DÉPLIÉ seulement : un fil replié ne coûte aucune requête.
+ * fil est DÉPLIÉ seulement : un fil replié ne coûte aucune requête, il montre
+ * les premières, arrivées avec la page (#26655).
  */
 export function useCommentReplies(postId: string, parentId: string, options: { readonly enabled: boolean }) {
   return useInfiniteQuery({ ...repliesInfiniteOptions({ ...apiDeps, postId, parentId }), enabled: options.enabled });
@@ -441,16 +455,18 @@ export function useCommentReplies(postId: string, parentId: string, options: { r
 
 /**
  * LES RÉPONSES D'UNE RACINE, POUR LES JOINDRE À SA CARTE (#8734) — la caisse
- * du fil déplié si elle existe (`ensureInfiniteQueryData`), sinon la première
- * page lue et gardée pour le dépliage suivant. Une lecture ratée rend `[]` :
- * la carte part sans elles, elle n'attend pas.
+ * du fil lu si elle existe, sinon la première page lue et gardée pour le
+ * dépliage suivant ; un simple aperçu ne vaut pas le fil. Une lecture ratée
+ * rend ce qui est déjà là : la carte n'attend pas.
  */
 export async function loadCommentRepliesAction(postId: string, parentId: string): Promise<readonly PostComment[]> {
+  const options = repliesInfiniteOptions({ ...apiDeps, postId, parentId });
+  const held = appQueryClient.getQueryData<CommentInfiniteData>(options.queryKey);
+  if (held !== undefined && !onlyPreviewed(held)) return flattenCommentPages(held);
   try {
-    const data = await appQueryClient.ensureInfiniteQueryData(repliesInfiniteOptions({ ...apiDeps, postId, parentId }));
-    return flattenCommentPages(data as CommentInfiniteData);
+    return flattenCommentPages(await appQueryClient.fetchInfiniteQuery(options));
   } catch {
-    return [];
+    return flattenCommentPages(held);
   }
 }
 

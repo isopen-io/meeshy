@@ -7,8 +7,9 @@ import type { ApiResult } from '@/lib/api/http';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { watchRecoils } from '@/test-support/recoil-watch';
 
-import { GifPanel } from './composer-gif-panel';
+import { GifPanel, type PickedGif } from './composer-gif-panel';
 
 /**
  * LES GIF, PUCE DE LA FEUILLE DES STICKERS (#22997, #23058) : tendances à
@@ -97,18 +98,46 @@ describe('les GIF du (+)', () => {
   });
 
   test('un GIF choisi est rendu à l’hôte comme un fichier', async () => {
-    const picked: File[] = [];
+    const picked: PickedGif[] = [];
     const file = new File([new Uint8Array([0x47, 0x49, 0x46])], 'gif-chat.gif', { type: 'image/gif' });
     await mountSheet({ load: async () => page(['chat']), fileOf: async () => file, onPick: (f) => picked.push(f) });
     await until(() => $('[data-gif-item="chat"]') !== null);
     await click('[data-gif-item="chat"]');
     await until(() => picked.length === 1);
 
-    expect(picked[0]).toBe(file);
+    expect(picked[0]).toEqual({ kind: 'file', file });
+  });
+
+  test('servi par KLIPY, un GIF choisi part par sa référence, sans téléchargement, et l’envoi se signale (#26642)', async () => {
+    const picked: PickedGif[] = [];
+    const shares: string[][] = [];
+    let downloads = 0;
+    await mountSheet({
+      load: async () => ({ ok: true, data: { items: [gif('chat')], page: 1, hasNext: false, direct: true } }),
+      fileOf: async () => {
+        downloads += 1;
+        return null;
+      },
+      onPick: (f) => picked.push(f),
+      reportShare: (slug, query) => shares.push([slug, query]),
+    });
+    await until(() => $('[data-gif-item="chat"]') !== null);
+    await click('[data-gif-item="chat"]');
+
+    expect(picked).toEqual([
+      { kind: 'reference', reference: { kind: 'provider', provider: 'klipy', media: 'gif', slug: 'chat', title: 'GIF chat', width: 480, height: 360 } },
+    ]);
+    expect(shares).toEqual([['chat', '']]);
+    expect(downloads).toBe(0);
+  });
+
+  test('le champ porte l’invite que KLIPY impose, dans toutes les langues', async () => {
+    await mountSheet({ load: async () => page(['chat']) });
+    expect($('[data-gif-search]')?.getAttribute('placeholder')).toBe('Search KLIPY');
   });
 
   test('un GIF qui ne se télécharge pas le dit, et rien ne part', async () => {
-    const picked: File[] = [];
+    const picked: PickedGif[] = [];
     await mountSheet({ load: async () => page(['chat']), fileOf: async () => null, onPick: (f) => picked.push(f) });
     await until(() => $('[data-gif-item="chat"]') !== null);
     await click('[data-gif-item="chat"]');
@@ -139,6 +168,35 @@ describe('les GIF du (+)', () => {
     await until(() => $('[data-gif-item="chat"]') !== null);
 
     expect(calls).toBe(3);
+  });
+
+  /** Les attentes entre deux essais, en secondes, face à une passerelle qui rend toujours ce refus. */
+  const recoilsFacing = async (refusal: ApiResult<GifPage>): Promise<readonly number[]> => {
+    const { recoils, restore } = watchRecoils();
+    try {
+      await mountSheet({ load: async () => refusal });
+      await until(() => $('[data-gif-failed]') !== null);
+      expect($('[data-gif-failed]')).not.toBeNull();
+      return recoils.map((ms) => ms / 1000);
+    } finally {
+      restore();
+    }
+  };
+
+  test('la passerelle se vide : la recherche l’attend 5, 10 puis 20 secondes avant de dire l’échec (#26657)', async () => {
+    const recoils = await recoilsFacing({ ok: false, status: 503, error: 'Service momentanément indisponible', code: 'SERVICE_SHUTTING_DOWN', retryAfter: 5 });
+    expect(recoils).toHaveLength(3);
+    [5, 10, 20].forEach((seconds, index) => expect(recoils[index]).toBeGreaterThanOrEqual(seconds));
+  });
+
+  test('un 429 : l’attente demandée se respecte, jamais raccourcie (#26657)', async () => {
+    const recoils = await recoilsFacing({ ok: false, status: 429, error: 'Trop de requêtes. Veuillez patienter.', retryAfter: 40 });
+    expect(recoils).toHaveLength(3);
+    recoils.forEach((seconds) => expect(seconds).toBeGreaterThanOrEqual(40));
+  });
+
+  test('un fournisseur en panne n’est pas une passerelle absente : une seule relance, à une seconde', async () => {
+    expect(await recoilsFacing({ ok: false, status: 502, error: 'GIF provider unavailable', code: 'GIFS_UPSTREAM' })).toEqual([1]);
   });
 
   test('« Voir plus » charge la page suivante', async () => {

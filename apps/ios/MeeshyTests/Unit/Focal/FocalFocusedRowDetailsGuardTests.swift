@@ -32,15 +32,11 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
     /// ne doit ni rougir ni verdir parce que du code a changé de fichier.
     private func normalizedRowUnit() throws -> String {
         try normalized("Meeshy/Features/Focal/Row/FocalRow.swift") + " "
-            + normalized("Meeshy/Features/Focal/Row/FocalRow+Reactions.swift") + " "
             + normalized("Meeshy/Features/Focal/Row/FocalFocusChrome.swift")
     }
 
     private func normalized(_ relativePath: String) throws -> String {
-        let raw = try String(
-            contentsOf: Self.iosRoot.appendingPathComponent(relativePath),
-            encoding: .utf8
-        )
+        let raw = try AppSourceGuard.slimmedText(at: Self.iosRoot.appendingPathComponent(relativePath))
         return AppSourceGuard.stripComments(raw)
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
@@ -313,8 +309,8 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
         XCTAssertTrue(body.contains("FocalIdentityHeader("), "et l'en-tête complet dedans")
         XCTAssertEqual(
             FocalMetrics.FocusStrip.contentLift(isFirstInGroup: false),
-            FocalMetrics.FocusStrip.identityChipHeight + FocalMetrics.Row.paddingVertical,
-            "une suite descend sous la pastille ENTIÈRE"
+            FocalMetrics.FocusStrip.identityChipHeight + FocalMetrics.Rhythm.focal.paddingVertical,
+            "une suite descend sous la pastille ENTIÈRE (la scène d'élection lit le rythme de Focal)"
         )
         XCTAssertEqual(FocalMetrics.FocusStrip.contentLift(isFirstInGroup: true), 0, "une tête la loge sur son en-tête réservé")
         XCTAssertEqual(FocalMetrics.FocusStrip.identityChipHeight, FocalMetrics.Focus.avatarSize, "la pastille a la hauteur de l'en-tête réservé")
@@ -449,14 +445,18 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
     }
 
     /// « Moins d'espace entre les messages d'un groupe » — et la respiration
-    /// passe à la FRONTIÈRE des groupes, qui doit rester lisible.
+    /// passe à la FRONTIÈRE des groupes, qui doit rester lisible. Vrai des DEUX
+    /// lectures : Script resserre davantage, Focal aère, aucune ne fond ses
+    /// groupes (#25144).
     func test_groupSpacing_isTighterInside_thanBetweenGroups() {
-        XCTAssertLessThanOrEqual(FocalMetrics.Row.paddingVertical, 3)
-        XCTAssertGreaterThan(
-            FocalMetrics.Row.groupTopPadding,
-            FocalMetrics.Row.paddingVertical,
-            "un groupe se distingue du suivant par plus d'air qu'il n'en met en lui-même"
-        )
+        for rhythm in [FocalMetrics.Rhythm.script, FocalMetrics.Rhythm.focal] {
+            XCTAssertLessThanOrEqual(rhythm.paddingVertical, 3)
+            XCTAssertGreaterThan(
+                rhythm.groupTopPadding,
+                rhythm.paddingVertical,
+                "un groupe se distingue du suivant par plus d'air qu'il n'en met en lui-même"
+            )
+        }
     }
 
     /// **DEUX COLONNES** (directive porteur 2026-09-04, #5135) : « mettre la

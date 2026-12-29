@@ -411,6 +411,13 @@ describe('DELETE /conversations/:id/delete-for-me — creator with no admin, old
       })
     );
   });
+
+  it('hands the rank over: the departing creator leaves a plain member row', async () => {
+    expect(prisma.participant.update).toHaveBeenCalledWith({
+      where: { id: PARTICIPANT_ID },
+      data: { deletedForMe: expect.any(Date), isActive: false, role: 'member' },
+    });
+  });
 });
 
 describe('DELETE /conversations/:id/delete-for-me — creator with no other members', () => {

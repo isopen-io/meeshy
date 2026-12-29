@@ -40,7 +40,7 @@ export const entryK53 = kitCatalogEntry({ key: 'K53', name: 'MeeshyStepper', sta
 const LEVELS = ['Public', 'Communauté', 'Connaissance', 'Ami', 'Proche', 'Sang'].map((title) => ({ title, glyph: DOT }));
 const WORDS_WAVE = { play: 'Lire', pause: 'Mettre en pause', replay: 'Rejouer', buffering: 'Chargement', unavailable: 'Indisponible', position: 'Position', positionText: (elapsed: number, total: number) => `${elapsed} s sur ${total}` };
 const WORDS_LOCKED = { locked: 'verrouillé', unlocked: 'déverrouillé', pending: 'en cours' };
-const WORDS_MARK = { translated: 'Traduit', original: 'Original', showOriginal: 'Voir l’original', showTranslation: 'Voir la traduction' };
+const WORDS_MARK = { translated: 'Traduit', original: 'Original', showOriginal: 'Voir l’original', showTranslation: 'Voir la traduction', saidTranslation: 'Traduit', saidOriginal: 'Original affiché' };
 const SAMPLES = Array.from({ length: 96 }, (_, index) => 0.25 + 0.7 * Math.abs(Math.sin(index / 5)));
 const STOPS = [{ id: 'city', title: 'Ville', markSize: 14 }, { id: 'quarter', title: 'Quartier', markSize: 28 }, { id: 'exact', title: 'Exact', markSize: 44 }];
 const MILESTONES = [
@@ -213,6 +213,9 @@ const contentK51 = (state: MeeshyKitCatalogState): ReactNode => {
         <MeeshyTranslationMark isShowingOriginal status="waiting" words={said('En attente du réseau')} onToggle={noop} />
         <MeeshyTranslationMark isShowingOriginal status="failed" words={said('Réessayer')} onToggle={noop} />
         <MeeshyTranslationMark isShowingOriginal status="unavailable" words={said('Indisponible en français')} onToggle={noop} />
+        <MeeshyTranslationMark isShowingOriginal flag="🇫🇷" words={said('Voir en français')} onToggle={noop} />
+        <MeeshyTranslationMark isShowingOriginal flag="🇫🇷" status="pending" words={said('Traduction en cours…')} onToggle={noop} />
+        <MeeshyTranslationMark isShowingOriginal flag="🇫🇷" status="failed" words={said('Réessayer')} onToggle={noop} />
       </>,
     );
   }

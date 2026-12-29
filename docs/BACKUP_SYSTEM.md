@@ -82,6 +82,10 @@ cd scripts/deployment
 
 ## 🔄 Restauration de Backups
 
+### Avant toute restauration de la base
+
+Éteindre l'effacement des fichiers du Kernel sans ligne sur l'environnement restauré : `KERNEL_ORPHAN_ERASE_ENABLED=false` dans son `.env`, puis recréer la passerelle. Les éléments ajoutés depuis la sauvegarde n'ont plus de ligne dans la base restaurée, et la passerelle effacerait leurs fichiers dès leur septième jour. Ne la rallumer qu'après avoir relu au journal le compte d'un tour complet.
+
 ### Lister les Backups Disponibles
 
 ```bash

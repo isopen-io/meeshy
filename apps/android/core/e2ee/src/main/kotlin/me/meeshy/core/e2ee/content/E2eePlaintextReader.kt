@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import me.meeshy.sdk.model.ContentOrigin
 
 /** Ce que l'enveloppe servie dit d'elle-même, et que le clair doit confirmer (`E2EEEnvelopeOrigin`, contrat #18940). */
 public data class E2eeEnvelopeOrigin(val conversationId: String, val senderUserId: String, val senderDeviceId: Int)
@@ -162,6 +163,7 @@ public object E2eePlaintextReader {
                     conversationId = reader.optionalString("conversationId"),
                     language = reader.optionalString("language"),
                     location = location,
+                    origin = ContentOrigin.fromDeclaredWire(reader.tolerantString("origin"))?.declaredWire,
                     replyTo = reader.optionalString("replyTo"),
                     sentAt = reader.int64("sentAt"),
                     storyReplyTo = reader.tolerantString("storyReplyTo"),

@@ -43,6 +43,17 @@ class CallRecordsRepositoryTest {
         assertThat((result as NetworkResult.Failure).error.code).isEqualTo("NETWORK")
     }
 
+    /** Sans la raison, la passerelle lirait une fin d'appel ordinaire et la refuserait à qui n'a pas rejoint. */
+    @Test
+    fun `declining says rejected, and a refusal of the gateway is a failure`() = runTest {
+        coEvery { api.end("call-1", "rejected") } returns ApiResponse(success = true, data = session)
+        val refusal = """{"success":false,"error":"NOT_A_PARTICIPANT"}""".toResponseBody(null)
+        coEvery { api.end("call-2", "rejected") } throws HttpException(Response.error<Any>(403, refusal))
+
+        assertThat(repository.decline("call-1")).isEqualTo(NetworkResult.Success(session))
+        assertThat((repository.decline("call-2") as NetworkResult.Failure).error.httpStatus).isEqualTo(403)
+    }
+
     @Test
     fun `transcript asks for the requested page`() = runTest {
         val page = CallTranscriptPage(callId = "call-1", conversationId = "conv-1", total = 120, hasMore = true)

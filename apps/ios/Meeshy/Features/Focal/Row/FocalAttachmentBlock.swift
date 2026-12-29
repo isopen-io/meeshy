@@ -19,32 +19,24 @@ nonisolated struct FocalMediaSlot: Equatable {
     }
 }
 
-/// Géométrie 1/2/3/4+ de la grille média — fonction PURE, extraite d'un
-/// `switch` de `body` pour rester testable sans SwiftUI (contrat Focal
-/// §WS-3, « Types purs à extraire »).
+/// Géométrie de la grille média du Fil — fonction PURE, testable sans SwiftUI
+/// (contrat Focal §WS-3, « Types purs à extraire »).
 ///
-/// **Parité voulue avec `BubbleStandardLayout+Media.swift`** (lu, jamais
-/// modifié — §1.3) : `gridMaxWidth`/`gridSpacing` sont les MÊMES littéraux
-/// (`300`/`2`, `BubbleStandardLayout.swift:169-170`), donc `halfW`/`leftW`/
-/// `rightW` sont arithmétiquement identiques. `FocalMediaGridLayoutTests`
-/// vérifie l'égalité pour `n ∈ {1,2,3,4,7}` (critère §WS-3).
-///
-/// **Hauteur des sous-cellules du cas 3 (droite) et du cas 4+ (les 4
-/// cellules)** : le code réel NE POSE aucun `.frame(height:)` littéral sur
-/// ces cellules — SwiftUI répartit la hauteur du groupe (`240`) entre les
-/// enfants d'un `HStack`/`VStack` à l'exécution (pas une constante Swift
-/// qu'un miroir pur peut relire). Plutôt que d'inventer une valeur dérivée
-/// (`≈119`, jamais écrite en dur dans la source réelle), ce miroir attribue
-/// la hauteur du GROUPE (`240`) à chaque sous-cellule : c'est la hauteur du
-/// cadre dans lequel la cellule est posée, la seule valeur qui soit un
-/// littéral réel de `BubbleStandardLayout+Media.swift`. Documenté comme
-/// choix de modélisation, pas comme fait mesuré.
+/// **Les cases suivent les rapports de leurs pièces** (#25144, décision du
+/// porteur) : `slots(ratios:maxWidth:)` traduit la loi PARTAGÉE
+/// `MediaGridLayout` — la même que lit la bulle (`BubbleStandardLayout+Media`),
+/// rejouée sur les vecteurs communs aux trois plateformes. Il n'existe plus de
+/// hauteur fixe (180, 240) : deux paysages se posent côte à côte sans rognage,
+/// un héros portrait prend sa hauteur, une rangée de quatre pièces reste
+/// bornée. Une pièce SEULE n'est pas une grille : `soloImageSlot` et
+/// `soloVideoSlot` ont leurs propres lois.
 nonisolated enum FocalMediaGridLayout {
 
-    /// Miroir de `BubbleStandardLayout.gridMaxWidth` (`:169`).
+    /// La largeur nominale de la grille, la MÊME que celle de la bulle
+    /// (`BubbleStandardLayout.gridMaxWidth`).
     static let gridMaxWidth: CGFloat = 300
-    /// Miroir de `BubbleStandardLayout.gridSpacing` (`:170`).
-    static let gridSpacing: CGFloat = 2
+    /// L'interstice de la loi partagée (`MediaGridLayout.defaultSpacing`).
+    static let gridSpacing: CGFloat = MediaGridLayout.defaultSpacing
 
     /// Plafond de hauteur d'une vidéo solo, en multiple de la largeur — la
     /// MÊME loi que la bulle (`MeeshyMessageAttachment.videoHeight(forWidth:
@@ -87,43 +79,24 @@ nonisolated enum FocalMediaGridLayout {
         return FocalMediaSlot(width: size.width, height: size.height)
     }
 
-    static func slots(for count: Int, maxWidth: CGFloat = gridMaxWidth) -> [FocalMediaSlot] {
-        guard count > 0 else { return [] }
-        let halfW = (maxWidth - gridSpacing) / 2
-
-        switch count {
-        case 1:
-            // Miroir du cas image `n=1` (`BubbleStandardLayout+Media.swift`
-            // case 1, branche non-vidéo : `.frame(width: gridMaxWidth, height: 240)`).
-            // Le cas vidéo solo (hauteur intrinsèque, sans cap) est une
-            // décision de RENDU, pas de géométrie de slot — hors périmètre
-            // de cette fonction pure (le contrat §WS-3 ne teste que la
-            // table de slots, pas le rendu vidéo n=1).
-            return [FocalMediaSlot(width: maxWidth, height: 240)]
-
-        case 2:
-            return [
-                FocalMediaSlot(width: halfW, height: 180),
-                FocalMediaSlot(width: halfW, height: 180)
-            ]
-
-        case 3:
-            let leftW = (maxWidth - gridSpacing) * 0.6
-            let rightW = (maxWidth - gridSpacing) * 0.4
-            return [
-                FocalMediaSlot(width: leftW, height: 240),
-                FocalMediaSlot(width: rightW, height: 240),
-                FocalMediaSlot(width: rightW, height: 240)
-            ]
-
-        default:
-            let overflow = max(0, count - 4)
-            return [
-                FocalMediaSlot(width: halfW, height: 240),
-                FocalMediaSlot(width: halfW, height: 240),
-                FocalMediaSlot(width: halfW, height: 240),
-                FocalMediaSlot(width: halfW, height: 240, overflowCount: overflow)
-            ]
+    /// Les cases d'une grille de 2 pièces ou plus, dans l'ordre des pièces ;
+    /// `[]` pour une pièce seule ou aucune. `ratios` porte UN rapport par pièce
+    /// jointe (`MediaGridLayout.ratios(of:)`, `nil` = taille inconnue), TOUTES les
+    /// pièces : au-delà de la quatrième elles ne se dessinent pas, et leur nombre
+    /// fait le « +N » de la dernière case visible.
+    ///
+    /// **Jamais moins de cases que de pièces visibles** : une colonne sans place
+    /// (largeur nulle, rangée trop étroite à la première mesure) donne des cases
+    /// de taille nulle, pas une table vide — la rangée indexe cette table par
+    /// pièce, et ne doit jamais en sortir.
+    static func slots(ratios: [CGFloat?], maxWidth: CGFloat = gridMaxWidth) -> [FocalMediaSlot] {
+        guard ratios.count >= 2 else { return [] }
+        let visible = min(ratios.count, MediaGridLayout.maxCells)
+        let hidden = MediaGridLayout.hiddenCount(pieces: ratios.count)
+        let cells = MediaGridLayout.make(width: maxWidth, ratios: ratios, spacing: gridSpacing)?.cells
+            ?? Array(repeating: MediaGridCell.zero, count: visible)
+        return cells.enumerated().map { index, cell in
+            FocalMediaSlot(width: cell.width, height: cell.height, overflowCount: index == visible - 1 ? hidden : 0)
         }
     }
 }
@@ -269,6 +242,7 @@ struct FocalGridCell: View {
     /// L'image affichée est arrivée — relayé au badge (#10370, #18678).
     @State private var displayedImageLanded = false
     @Environment(\.focalMessageRevealed) private var messageRevealed
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
@@ -389,16 +363,21 @@ struct FocalGridCell: View {
         return ""
     }
 
+    /// L'image de la case : la forme servie qui couvre SA largeur, comme la tuile de bulle, jamais l'original (#26656).
+    private var imageSource: FeedImageSource {
+        FeedImageSource.of(attachment, targetWidthPx: Int((slot.width * displayScale).rounded()))
+    }
+
     /// L'URL que la case charge, relue par le badge (#18678).
     private var displayedImageURL: String? {
-        attachment.fileUrl.isEmpty ? nil : attachment.fileUrl
+        guard attachment.type != .image else { return imageSource.url }
+        return attachment.fileUrl.isEmpty ? nil : attachment.fileUrl
     }
 
     @ViewBuilder
     private var mediaLayer: some View {
         switch attachment.type {
         case .image:
-            let thumbUrl = attachment.thumbnailUrl?.isEmpty == false ? attachment.thumbnailUrl : nil
             AnimatedAttachmentImage(mimeType: animationMimeType, fileUrl: attachment.fileUrl,
                                     pointSize: max(slot.width, slot.height),
                                     inGrid: !isSolo || slot.overflowCount > 0,
@@ -406,8 +385,7 @@ struct FocalGridCell: View {
                 OriginalLandingReload(fileUrl: attachment.fileUrl) { originalLanded in
                     ProgressiveCachedImage(
                         thumbHash: attachment.thumbHash,
-                        thumbnailUrl: thumbUrl,
-                        fullUrl: displayedImageURL,
+                        source: imageSource,
                         targetSize: CGSize(width: slot.width, height: slot.height),
                         onFullImageLoaded: { displayedImageLanded = true },
                         reloadToken: originalLanded,
@@ -527,7 +505,8 @@ struct FocalGridCell: View {
 // MARK: - FocalAttachmentBlock (WS-3)
 
 /// Bloc média NU de la rangée plate — à la colonne du nom (`Row.contentIndent`)
-/// — grille 1/2/3/4+ via `FocalMediaGridLayout`,
+/// — grille 1/2/3/4+ via `FocalMediaGridLayout`, dont les cases suivent les
+/// rapports de leurs pièces (`MediaGridLayout`, #25144),
 /// radius `16` (`FocalMetrics.Media.radius`). Aucune bulle, aucun fond.
 ///
 /// Vue PURE : entrées primitives uniquement, aucun `@State`, `Equatable`
@@ -548,6 +527,7 @@ struct FocalAttachmentBlock: View, Equatable {
         lhs.items.map(\.id) == rhs.items.map(\.id)
             && lhs.items.map(\.thumbnailUrl) == rhs.items.map(\.thumbnailUrl)
             && lhs.items.map(\.fileUrl) == rhs.items.map(\.fileUrl)
+            && sameDeclaredSizes(lhs.items, rhs.items)
             // F-083bis : le flou/voir-une-fois affecte le rendu — mêmes
             // champs que `BubbleContent.Attachments.attachmentsHaveSameState`
             // (`isBlurred`/`viewOnceCount`), lu jamais modifié.
@@ -563,20 +543,31 @@ struct FocalAttachmentBlock: View, Equatable {
             && lhs.maxWidth == rhs.maxWidth
     }
 
-    private var slots: [FocalMediaSlot] { FocalMediaGridLayout.slots(for: items.count, maxWidth: maxWidth) }
+    /// #25144 : la grille suit le rapport de chaque pièce, donc sa taille
+    /// déclarée — une taille qui arrive après coup repose la grille.
+    private static func sameDeclaredSizes(_ lhs: [MessageAttachment], _ rhs: [MessageAttachment]) -> Bool {
+        lhs.map(\.width) == rhs.map(\.width) && lhs.map(\.height) == rhs.map(\.height)
+    }
+
+    private var slots: [FocalMediaSlot] {
+        FocalMediaGridLayout.slots(ratios: MediaGridLayout.ratios(of: items), maxWidth: maxWidth)
+    }
 
     var body: some View {
-        let visibleItems = Array(items.prefix(slots.count))
-        gridBody(visibleItems: visibleItems)
+        let visibleItems = Array(items.prefix(MediaGridLayout.maxCells))
+        gridBody(visibleItems: visibleItems, slots: slots)
             .padding(.leading, FocalMetrics.Row.contentIndent)
     }
 
-    /// Dispatch par arité — reprend la structure HStack/VStack réelle
-    /// (`BubbleStandardLayout+Media.swift`, lue jamais modifiée) pour que la
-    /// DISPOSITION (pas seulement les tailles) reste fidèle : 1 = solo ;
+    /// Dispatch par arité — reprend la structure HStack/VStack de la bulle
+    /// (`BubbleStandardLayout+Media.swift`) pour que la DISPOSITION (pas
+    /// seulement les tailles) reste fidèle : 1 = solo (ses propres lois) ;
     /// 2 = HStack ; 3 = HStack(gauche, VStack(droite×2)) ; 4+ = VStack(HStack×2).
+    /// Chaque case porte la taille que la loi de la grille lui donne
+    /// (`slots`) : l'interstice entre elles est celui de la loi, donc la grille
+    /// remplit exactement sa largeur.
     @ViewBuilder
-    private func gridBody(visibleItems: [MessageAttachment]) -> some View {
+    private func gridBody(visibleItems: [MessageAttachment], slots: [FocalMediaSlot]) -> some View {
         switch visibleItems.count {
         case 1:
             if visibleItems[0].type == .video {

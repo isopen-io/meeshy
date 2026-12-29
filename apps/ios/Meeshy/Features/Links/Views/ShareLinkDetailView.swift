@@ -106,9 +106,8 @@ struct ShareLinkDetailView: View {
 
     // MARK: - Le billet héros (K30)
 
-    private var groupName: String {
-        link.conversation?.title ?? link.conversationTitle ?? link.displayName
-    }
+    private var group: ShareLinkConversationSummary? { link.namedConversation(keptInKernel: ConversationListScope.keptInKernel()) }
+    private var groupName: String { group?.title ?? link.displayName }
 
     private var heroTicket: some View {
         MeeshyTicket(
@@ -138,7 +137,7 @@ struct ShareLinkDetailView: View {
                 MeeshyPersonRow(title: ShareLinkDetailCopy.leadsTo(groupName), size: .inline, showsDivider: false,
                                 onPress: open) {
                     MeeshyAvatar(name: groupName, context: .custom(26), kind: .entity,
-                                 avatarURL: link.conversation?.avatar, isDark: isDark)
+                                 avatarURL: group?.avatar, isDark: isDark)
                 } trailing: {
                     if open != nil {
                         Image(systemName: "chevron.forward")

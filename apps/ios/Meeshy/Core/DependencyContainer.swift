@@ -94,6 +94,11 @@ final class DependencyContainer {
 
         Self.guardAnnouncedRemovals(router: router)
 
+        // #26650 — un fil servi non lu que la lecture de cet appareil ramène à zéro : le rouvrir redit la lecture.
+        ConversationSyncEngine.shared.servedUnreadObserver = { conversationIds in
+            await MainActor.run { for id in conversationIds { ConfirmedReadReceipts.shared.forget(id) } }
+        }
+
         // Le message précédent qui reprend la ligne de liste après une suppression relit ici ses traductions, sans
         // réseau : le modèle de message du cache n'en porte pas.
         ConversationSyncEngine.shared.messageTranslationsReader = { [router] messageId in
@@ -138,6 +143,10 @@ final class DependencyContainer {
         ConversationSyncEngine.shared.threadSweepStore = ThreadSweepStore(persistence: { [router] in
             router.session(ownedBy: ConversationSyncEngine.currentSyncOwner)?.messagePersistence
         })
+        ServedThreadWindows.shared.welcome {
+            UIApplication.shared.applicationState != .background
+                && ConversationLockManager.shared.contentLockedConversationIds.isEmpty
+        }
     }
 
     /// La base qui revient au compte ACTIF — utilisateur + environnement.
@@ -394,6 +403,9 @@ final class DependencyContainer {
                 try await MessageEnrichmentWriter.apply(enrichment, into: persistence)
             case let .translationsReceived(translations):
                 try await MessageEnrichmentWriter.save(translations, into: persistence)
+            case let .receiptsCounted(conversationId, summary, authorId):
+                await persistence.bufferReadStatusSummary(
+                    conversationId: conversationId, summary: summary, currentUserId: authorId)
             case .starred, .unstarred:
                 break
             }
@@ -553,7 +565,9 @@ final class DependencyContainer {
     /// L'état « par compte » tenu en mémoire hors des bases, rendu vierge à la
     /// déconnexion : la présence vue, les contours de story, les amis du `@`,
     /// les relations des fiches contact, la citation du brouillon de
-    /// commentaire, les rappels de série, les protections armées.
+    /// commentaire, les rappels de série, les protections armées — et la langue
+    /// que chaque conversation retenait (#26727), pour tout compte qui ne garde
+    /// pas de session sur l'appareil.
     private static func resetInMemoryAccountState() {
         PresenceManager.shared.resetForLogout()
         StoryViewerParticipationStore.shared.resetForLogout()
@@ -562,6 +576,7 @@ final class DependencyContainer {
         CommentQuotationStore.shared.clearAll()
         StreakReminderScheduler.shared.annulerTout()
         ConversationProtectionPreferenceStore.shared.purgeAll()
+        ComposeLanguageMemoryStore.shared.forget(unless: { AuthManager.shared.hasPreservedSession(for: $0) })
         ArrivalCelebrationController.shared.resetForLogout()
         TranslationRequestCenter.shared.resetForLogout()
         UnifiedMapDensityStoreHolder.forget()

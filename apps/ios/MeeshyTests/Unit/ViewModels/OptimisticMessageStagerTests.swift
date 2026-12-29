@@ -241,7 +241,9 @@ final class OptimisticMessageStagerTests: XCTestCase {
         let json = try XCTUnwrap(persistence.records.first?.locationJson, "sans lieu en colonne, la carte attend l'écho")
         let decoded = try JSONDecoder().decode(SharedPlace.self, from: Data(json.utf8))
         XCTAssertEqual(decoded.latitude, 48.85, accuracy: 0.0001)
-        XCTAssertEqual(persistence.records.first?.toMessage(currentUserId: "p-me").location?.name, "Paris")
+        let shown = try XCTUnwrap(persistence.records.first?.toMessage(currentUserId: "p-me").location)
+        XCTAssertEqual(shown.name, "Paris")
+        XCTAssertTrue(shown.isFixed, "un lieu choisi ici est connu, sans attendre une lecture")
     }
 
     func test_stageMedia_withoutLocation_leavesTheLocationColumnEmpty() async {

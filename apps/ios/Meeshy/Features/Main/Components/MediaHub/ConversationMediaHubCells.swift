@@ -6,9 +6,9 @@ import MeeshyUI
 // MARK: - Les cellules de l'écran « Médias, liens et documents » (#8103)
 //
 // Feuilles de liste : entrées PRIMITIVES, `Equatable`, aucun singleton observé.
-// Une cellule ne télécharge rien d'elle-même — la vignette (thumbHash, puis
-// miniature serveur) suffit en liste ; le plein format ne se sert que s'il est
-// DÉJÀ sur disque (`autoLoad: false`). Les octets partent à l'ouverture.
+// Une photo se montre dans la forme servie qui couvre la tuile, une vidéo dans
+// sa miniature (`FeedImageSource`, #26656) : l'original n'est demandé qu'à
+// l'ouverture, ou quand rien de plus léger n'est servi.
 
 /// Une tuile de la grille des médias.
 struct MediaHubVisualTile: View, Equatable {
@@ -25,18 +25,21 @@ struct MediaHubVisualTile: View, Equatable {
         }
     }
 
+    /// Le côté pour lequel l'image d'une tuile est élue et décodée.
+    private static let imageSide: CGFloat = 180
+
     private func tile(_ attachment: MessageAttachment) -> some View {
-        let thumbnail = Self.thumbnailURL(of: attachment)
-        let full = attachment.type == .image && !attachment.fileUrl.isEmpty ? attachment.fileUrl : nil
+        let source = FeedImageSource
+            .of(attachment, targetWidthPx: FeedImageSource.widthPx(points: Self.imageSide))
+            .coveredFromDevice(attachment)
         let placeholderColor = Color(hex: attachment.thumbnailColor)
         return Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 ProgressiveCachedImage(
                     thumbHash: attachment.thumbHash,
-                    thumbnailUrl: thumbnail,
-                    fullUrl: full,
-                    targetSize: CGSize(width: 180, height: 180)
+                    source: source,
+                    targetSize: CGSize(width: Self.imageSide, height: Self.imageSide)
                 ) {
                     placeholderColor.opacity(MeeshyOpacity.medium)
                 }
@@ -64,13 +67,6 @@ struct MediaHubVisualTile: View, Equatable {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityText)
             .accessibilityAddTraits(.isButton)
-    }
-
-    /// La plus petite image qu'on puisse montrer sans télécharger le média :
-    /// la miniature serveur, sinon la plus petite variante d'une image.
-    static func thumbnailURL(of attachment: MessageAttachment) -> String? {
-        if let thumbnail = attachment.thumbnailUrl, !thumbnail.isEmpty { return thumbnail }
-        return attachment.imageVariants?.min(by: { $0.width < $1.width })?.url
     }
 
     static func durationLabel(milliseconds: Int) -> String {

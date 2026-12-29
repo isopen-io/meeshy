@@ -1741,7 +1741,12 @@ final class MockConversationService: ConversationServiceProviding, @unchecked Se
 
     func search(query: String) async throws -> [APIConversation] { [] }
 
-    func getById(_ conversationId: String) async throws -> APIConversation { throw MeeshyError.network(.timeout) }
+    private(set) var getByIdRequests: [String] = []
+    var getByIdResult: Result<APIConversation, Error> = .failure(MeeshyError.network(.timeout))
+    func getById(_ conversationId: String) async throws -> APIConversation {
+        getByIdRequests.append(conversationId)
+        return try getByIdResult.get()
+    }
     func create(type: String, title: String?, participantIds: [String]) async throws -> CreateConversationResponse { fatalError("Not used in tests") }
     func delete(conversationId: String) async throws {}
     func obsolete(conversationId: String) async throws -> ConversationObsoleteResult { throw MeeshyError.network(.timeout) }
@@ -1994,7 +1999,7 @@ final class LastMessageSurvivorTests: XCTestCase {
             conv("c", active: false),           // remove
             conv("d")                           // new
         ]
-        let (merged, removedIds) = ConversationSyncEngine.mergeDeltaConversations(existing: existing, deltas: deltas)
+        let (merged, removedIds) = ConversationDeltaRules.mergeDeltaConversations(existing: existing, deltas: deltas)
         XCTAssertEqual(Set(merged.map(\.id)), ["a", "b", "d"])
         XCTAssertEqual(merged.first(where: { $0.id == "b" })?.identifier, "b-updated")
         XCTAssertEqual(removedIds, ["c"])
@@ -2003,14 +2008,14 @@ final class LastMessageSurvivorTests: XCTestCase {
     func test_mergeDeltaConversations_inactiveNotInExisting_stillReportedForInvalidation() {
         // The original loop invalidated the message cache for EVERY inactive
         // delta, present or not — preserve that.
-        let (merged, removedIds) = ConversationSyncEngine.mergeDeltaConversations(
+        let (merged, removedIds) = ConversationDeltaRules.mergeDeltaConversations(
             existing: [conv("a")], deltas: [conv("z", active: false)])
         XCTAssertEqual(Set(merged.map(\.id)), ["a"])
         XCTAssertEqual(removedIds, ["z"])
     }
 
     func test_mergeDeltaConversations_emptyDeltas_returnsExistingUntouched() {
-        let (merged, removedIds) = ConversationSyncEngine.mergeDeltaConversations(
+        let (merged, removedIds) = ConversationDeltaRules.mergeDeltaConversations(
             existing: [conv("a"), conv("b")], deltas: [])
         XCTAssertEqual(Set(merged.map(\.id)), ["a", "b"])
         XCTAssertTrue(removedIds.isEmpty)
@@ -2027,7 +2032,7 @@ final class LastMessageSurvivorTests: XCTestCase {
     // toucher `Conversation.updatedAt`.
 
     func test_mergeDeltaConversations_tombstoneRemovesConversationAbsentFromThePage() {
-        let (merged, removedIds) = ConversationSyncEngine.mergeDeltaConversations(
+        let (merged, removedIds) = ConversationDeltaRules.mergeDeltaConversations(
             existing: [conv("a"), conv("b")], deltas: [], tombstoneIds: ["b"])
         XCTAssertEqual(Set(merged.map(\.id)), ["a"])
         XCTAssertEqual(removedIds, ["b"],
@@ -2038,7 +2043,7 @@ final class LastMessageSurvivorTests: XCTestCase {
         // Les deux flux du même lot peuvent se contredire : la page a servi la
         // ligne (encore visible au moment de la lecture) et le stream des
         // sorties la déclare partie. La SORTIE est le fait le plus spécifique.
-        let (merged, removedIds) = ConversationSyncEngine.mergeDeltaConversations(
+        let (merged, removedIds) = ConversationDeltaRules.mergeDeltaConversations(
             existing: [conv("a")],
             deltas: [conv("a", identifier: "a-updated")],
             tombstoneIds: ["a"])
@@ -2050,7 +2055,7 @@ final class LastMessageSurvivorTests: XCTestCase {
     func test_mergeDeltaConversations_tombstoneAlreadyRemovedByAnInactiveDelta_reportedOnce() {
         // `removedIds` pilote une invalidation de cache par id : le même retrait
         // annoncé par les deux canaux ne doit pas la déclencher deux fois.
-        let (merged, removedIds) = ConversationSyncEngine.mergeDeltaConversations(
+        let (merged, removedIds) = ConversationDeltaRules.mergeDeltaConversations(
             existing: [conv("a"), conv("b")],
             deltas: [conv("b", active: false)],
             tombstoneIds: ["b"])
@@ -2062,14 +2067,14 @@ final class LastMessageSurvivorTests: XCTestCase {
         // Même règle que pour un delta inactif inconnu : la liste et le cache
         // des messages sont deux magasins DISTINCTS, et une conversation absente
         // de l'une peut très bien laisser un fil dans l'autre.
-        let (merged, removedIds) = ConversationSyncEngine.mergeDeltaConversations(
+        let (merged, removedIds) = ConversationDeltaRules.mergeDeltaConversations(
             existing: [conv("a")], deltas: [], tombstoneIds: ["z"])
         XCTAssertEqual(Set(merged.map(\.id)), ["a"])
         XCTAssertEqual(removedIds, ["z"])
     }
 
     func test_mergeDeltaConversations_noTombstones_leavesThePageUntouched() {
-        let (merged, removedIds) = ConversationSyncEngine.mergeDeltaConversations(
+        let (merged, removedIds) = ConversationDeltaRules.mergeDeltaConversations(
             existing: [conv("a")], deltas: [conv("b")], tombstoneIds: [])
         XCTAssertEqual(Set(merged.map(\.id)), ["a", "b"])
         XCTAssertTrue(removedIds.isEmpty)

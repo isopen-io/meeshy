@@ -86,6 +86,19 @@ class KernelKeepMediaFetcherTest {
         assertThat(offline.reads.get()).isEqualTo(0)
     }
 
+    /** #26550 : un portrait que l'app n'a jamais montré ne part pas le chercher. */
+    @Test
+    fun `what is asked of the device alone never reaches the network`() = runBlocking {
+        val shown = KernelKeepMediaFetcher(noDevice, cacheOf(ByteArrayInputStream(photo), photo.size.toLong()), offline)
+        val broken = CachedMediaSource { _, _ -> throw IOException("cache illisible") }
+
+        assertThat(shown.onDevice(keepRequest(url))?.let { it.read(0, it.size.toInt()) }).isEqualTo(photo)
+        assertThat(KernelKeepMediaFetcher(noDevice, { _, _ -> null }, offline).onDevice(keepRequest(url))).isNull()
+        assertThat(KernelKeepMediaFetcher(noDevice, broken, offline).onDevice(keepRequest(url))).isNull()
+        assertThat(shown.onDevice(keepRequest("file:///data/data/me.meeshy.app/secret"))).isNull()
+        assertThat(offline.reads.get()).isEqualTo(0)
+    }
+
     @Test
     fun `a path of the device is never read`() = runBlocking {
         val fetcher = KernelKeepMediaFetcher(noDevice, { _, _ -> throw AssertionError("cache lu") }, offline)

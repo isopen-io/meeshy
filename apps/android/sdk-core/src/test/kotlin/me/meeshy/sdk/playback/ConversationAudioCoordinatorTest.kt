@@ -127,6 +127,53 @@ class ConversationAudioCoordinatorTest {
         assertThat(coordinator.snapshot.value.queue.current?.attachmentId).isEqualTo("b")
     }
 
+    @Test fun `une regle de fin de piste sans suite arrete la lecture au lieu d enchainer`() = runTest {
+        val engine = FakeEngine()
+        val coordinator = started(engine, "b")
+        coordinator.trackEndRule = AudioTrackEndRule { emptyList() }
+
+        engine.mutableEvents.tryEmit(AudioEngineEvent.Finished("a", completed = true))
+        runCurrent()
+
+        assertThat(engine.played).containsExactly("a")
+        assertThat(coordinator.snapshot.value.queue.current).isNull()
+        assertThat(coordinator.snapshot.value.context).isNull()
+    }
+
+    @Test fun `une regle de fin de piste choisit ce qui suit dans la file`() = runTest {
+        val engine = FakeEngine()
+        val coordinator = started(engine, "b", "c", "d")
+        coordinator.trackEndRule = AudioTrackEndRule { upcoming -> upcoming.filterNot { it.attachmentId == "b" } }
+
+        engine.mutableEvents.tryEmit(AudioEngineEvent.Finished("a", completed = true))
+        runCurrent()
+
+        assertThat(engine.played).containsExactly("a", "c").inOrder()
+        assertThat(coordinator.snapshot.value.queue.upcoming.map { it.attachmentId }).containsExactly("d")
+    }
+
+    @Test fun `la regle de fin de piste ne touche pas au bouton suivant`() = runTest {
+        val engine = FakeEngine()
+        val coordinator = started(engine, "b")
+        coordinator.trackEndRule = AudioTrackEndRule { emptyList() }
+
+        coordinator.next()
+
+        assertThat(engine.played).containsExactly("a", "b").inOrder()
+    }
+
+    @Test fun `une regle retiree rend l enchainement du fil`() = runTest {
+        val engine = FakeEngine()
+        val coordinator = started(engine, "b")
+        coordinator.trackEndRule = AudioTrackEndRule { emptyList() }
+        coordinator.trackEndRule = null
+
+        engine.mutableEvents.tryEmit(AudioEngineEvent.Finished("a", completed = true))
+        runCurrent()
+
+        assertThat(engine.played).containsExactly("a", "b").inOrder()
+    }
+
     @Test fun `la fin du dernier vocal vide la file`() = runTest {
         val engine = FakeEngine()
         val coordinator = started(engine)

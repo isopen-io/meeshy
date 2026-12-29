@@ -22,6 +22,8 @@ data class ApiAuthor(
     /** Présence embarquée par le fil de stories (visibilité décidée par la passerelle) ; absente = aucun point. */
     val isOnline: Boolean? = null,
     val lastActiveAt: String? = null,
+    /** L'empreinte de son identité (#23242), seule servie avec l'identifiant quand il est réduit ([identityRef]). */
+    val identityVersion: String? = null,
 ) {
     /** Le contour d'avatar équipé, ou `null`. */
     val avatarRing: PostServedRing? get() = profileDecor?.avatarRing

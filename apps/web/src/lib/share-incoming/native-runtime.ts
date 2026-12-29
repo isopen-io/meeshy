@@ -13,7 +13,8 @@ export type NativeInboxDeps = {
   readonly coque: CoqueNative | undefined;
   readonly source: 'fixtures' | 'gateway';
   readonly sessionStore: SessionStoreLike;
-  readonly read: (coque: CoqueNative | undefined) => Promise<IncomingShare | null>;
+  /** Se résout quand tout est lu ; `onAnnounced` remet le partage dès que ses fichiers sont nommés (#26812). */
+  readonly read: (coque: CoqueNative | undefined, onAnnounced: (share: IncomingShare) => void) => Promise<IncomingShare | null>;
   readonly listen: (coque: CoqueNative | undefined, onShare: () => void) => boolean;
   readonly open: (request: SendSheetRequest) => void;
 };
@@ -31,7 +32,7 @@ export type NativeInboxDeps = {
  * première session connectée — jamais deux fois pour le même partage.
  *
  * Les lectures sont chaînées : un réveil pendant une lecture en cours attend son
- * tour au lieu de la doubler.
+ * tour au lieu de la doubler — et au lieu d'effacer des fichiers pas encore lus.
  */
 export function startNativeShareInbox(deps: NativeInboxDeps): (() => void) | null {
   let waiting: SendSheetRequest | null = null;
@@ -46,13 +47,21 @@ export function startNativeShareInbox(deps: NativeInboxDeps): (() => void) | nul
     deps.open(request);
   };
 
+  const receive = (share: IncomingShare): void => {
+    const request = requestOfIncomingShare(share);
+    if (request !== null) waiting = request;
+    deliver();
+  };
+
   const pull = (): void => {
     chain = chain
-      .then(() => deps.read(deps.coque))
-      .then((share) => {
-        const request = share === null ? null : requestOfIncomingShare(share);
-        if (request !== null) waiting = request;
-        deliver();
+      .then(async () => {
+        let isAnnounced = false;
+        const share = await deps.read(deps.coque, (announced) => {
+          isAnnounced = true;
+          receive(announced);
+        });
+        if (share !== null && !isAnnounced) receive(share);
       })
       .catch(() => undefined);
   };

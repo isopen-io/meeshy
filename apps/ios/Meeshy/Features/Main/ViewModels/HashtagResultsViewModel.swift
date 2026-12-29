@@ -47,11 +47,7 @@ final class HashtagResultsViewModel: ObservableObject {
         self.reposter = reposter ?? ListedPostReposter(publisher: RepostPublisher(postService: service))
         self.bookmarker = bookmarker ?? PostBookmarkWriter()
         self.sharer = ListedPostSharer(service: service)
-        if let impressions {
-            self.impressions = impressions
-        } else {
-            self.impressions = ImpressionBatcher(source: "search", surface: .hashtag, postService: service)
-        }
+        self.impressions = impressions ?? ImpressionBatcher(source: "search", surface: .hashtag)
     }
 
     /// #10483 — un résultat qui apparaît à l'écran est une impression, à

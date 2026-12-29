@@ -14,7 +14,8 @@ import { FEED_QUERY_KEY } from './feed';
 import { FEED_NEW_COUNT_KEY } from './feed-new-count';
 import { STATUS_MOODS_QUERY_KEY, STORY_TRAY_QUERY_KEY } from './stories';
 import type { ConversationsPage } from './conversations-pages';
-import { FRIENDS_QUERY_PREFIX } from './friends-keys';
+import { friendRequestsQueryKey } from './friend-requests';
+import { RELATION_LINKS_QUERY_KEY } from './friends-keys';
 import { TWO_FACTOR_QUERY_KEY } from './account-security';
 import { attachmentStatusDetailsQueryKey } from './attachments';
 import { conversationMembersQueryKey } from './conversation-members';
@@ -285,6 +286,9 @@ function observe(
 const settle = async (queryClient: QueryClient): Promise<void> => {
   for (let i = 0; i < 20 && queryClient.isFetching() > 0; i += 1) await new Promise((r) => setTimeout(r, 0));
 };
+
+/** Une copie RESTAURÉE du disque, écrite par un lancement d'avant celui de cette page. */
+const PREVIOUS_LAUNCH = Date.now() - 24 * 60 * 60_000;
 
 const never = (): Promise<unknown> => new Promise(() => undefined);
 
@@ -619,7 +623,8 @@ describe('#18573 — la première authentification rattrape les familles PERSONN
   const PERSONAL_FAMILIES = [
     ['la cloche — les listes', [...NOTIFICATION_LISTS_KEY, 'all'] as const],
     ['la cloche — les comptes', NOTIFICATION_COUNTS_QUERY_KEY],
-    ['les demandes d’amitié', FRIENDS_QUERY_PREFIX],
+    ['les demandes d’amitié', friendRequestsQueryKey('received')],
+    ['mes cercles (#26647)', RELATION_LINKS_QUERY_KEY],
     ['les messages favoris', STARRED_MESSAGES_QUERY_ROOT],
     ['le profil du lecteur — ses langues, son nom, sa photo (#18914)', MY_PROFILE_QUERY_KEY],
   ] as const;
@@ -627,7 +632,7 @@ describe('#18573 — la première authentification rattrape les familles PERSONN
   for (const [nom, queryKey] of PERSONAL_FAMILIES) {
     test(`${nom} : déjà servie et au repos ⇒ relue`, () => {
       const { socket, queryClient } = connect();
-      queryClient.setQueryData(queryKey, { quoi: 'servi avant que le socket existe' });
+      queryClient.setQueryData(queryKey, { quoi: 'servi avant que le socket existe' }, { updatedAt: PREVIOUS_LAUNCH });
 
       socket.fire(SERVER_EVENTS.AUTHENTICATED, { success: true });
 
@@ -709,7 +714,7 @@ describe('#20438 — les familles écrites par un écouteur socket se rattrapent
   for (const [nom, queryKey] of MISSED_FAMILIES) {
     test(`${nom} : servie et au repos ⇒ relue dès la PREMIÈRE authentification`, () => {
       const { socket, queryClient, destroy } = connect();
-      queryClient.setQueryData(queryKey, { quoi: 'servi avant que le socket existe' });
+      queryClient.setQueryData(queryKey, { quoi: 'servi avant que le socket existe' }, { updatedAt: PREVIOUS_LAUNCH });
 
       socket.fire(SERVER_EVENTS.AUTHENTICATED, { success: true });
 
@@ -980,6 +985,7 @@ describe('#20438 — toute famille écrite par un écouteur socket est rattrapé
     ['hors-disque/relations/activity', 'steps-live.ts — `GET /relations/activity` à chaque socket accrochée ; clé HORS DISQUE (#16984), les pas du jour étant une donnée de santé par inférence (#18750)'],
     ['hors-disque/relations/sos', 'sos-live.ts — `GET /relations/sos` à chaque socket accrochée ; clé HORS DISQUE (#16984), l’état porte la position que la personne en SOS a donnée (#14148)'],
     ['hors-disque/me/sos', 'sos-own-live.ts — `GET /me/sos` à chaque socket accrochée ; clé HORS DISQUE (#16984), les accusés nomment mes proches (#14148, #21115)'],
+    ['friends', 'racine périmée entière par `friend-request:*`, rattrapée par BRANCHE (`FRIENDS_CATCH_UP_ROOTS`, #26647) : `socket-friends-catch-up.test.ts` exige que chaque clé qu’elle porte soit relue ou garde sa fenêtre avec sa raison'],
     ['admin/ops/metrics', 'use-host-metrics.ts — SONDÉE (`refetchInterval`), jamais servie par un cache qu’une coupure périme'],
   ]);
 
@@ -991,6 +997,7 @@ describe('#20438 — toute famille écrite par un écouteur socket est rattrapé
   const UNRESOLVED_WRITES: ReadonlyMap<string, string> = new Map([
     ['lib/api/community-live.ts queryKey', 'la clé vient d’une LECTURE du cache (`getQueriesData(…).forEach`) : elle ne nomme aucune famille neuve — celle qu’elle touche est nommée par la lecture, résolue par ailleurs sous `communities`'],
     ['lib/api/community-member-live.ts queryKey', 'la clé vient d’une LECTURE du cache (`getQueriesData(LIST_KEY)`) : la famille qu’elle touche est celle de la lecture, résolue par ailleurs sous `communities/list`'],
+    ['lib/api/own-relation-gestures-live.ts queryKey', 'paramètre de `patchHeld`, et clés de fiche LUES du cache (`profileKeysFor`) : les liens, les bloqués et les demandes acceptées vivent sous `friends`, la fiche sous `PUBLIC_PROFILE_QUERY_PREFIX`, toutes déclarées et sondées'],
     ['lib/packs/installation-sync.ts keys.catalogue', 'membre de l’objet rendu par `packQueryKeys(domain)` : ses quatre racines sont déclarées et sondées (`PACK_CATCH_UP_ROOTS`)'],
     ['lib/packs/installation-sync.ts keys.installed', 'membre du même objet : l’étagère du domaine vit sous `PACKS_QUERY_ROOT` ou `STICKER_PACKS_QUERY_ROOT`, tous deux déclarés et sondés'],
     ['lib/packs/installation-sync.ts keys.detail(slug)', 'membre du même objet : la fiche vit sous `PACK_DETAIL_QUERY_ROOT` ou `STICKER_PACK_DETAIL_QUERY_ROOT`, tous deux déclarés et sondés'],
@@ -1164,7 +1171,7 @@ describe('#20438 — toute famille écrite par un écouteur socket est rattrapé
 
     test(`${family} (${file}) : la (ré)authentification la périme`, () => {
       const first = connect();
-      first.queryClient.setQueryData(probe, { quoi: 'servi avant que le socket existe' });
+      first.queryClient.setQueryData(probe, { quoi: 'servi avant que le socket existe' }, { updatedAt: PREVIOUS_LAUNCH });
       first.socket.fire(SERVER_EVENTS.AUTHENTICATED, { success: true });
       expect(isInvalidated(first.queryClient, probe)).toBe(true);
       first.destroy();

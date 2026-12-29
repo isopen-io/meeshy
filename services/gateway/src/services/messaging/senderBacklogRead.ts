@@ -2,7 +2,8 @@ import {
   broadcastReadStatus,
   type ReadStatusBroadcastDeps,
 } from '../../socketio/broadcastReadStatus';
-import { RECEIPTS_MAX_WRITE_MESSAGE_IDS } from '../../routes/conversations/receipts-contracts';
+import { writingReceipt } from '../../socketio/owedReceipts';
+import { RECEIPTS_MAX_WRITE_MESSAGE_IDS } from './receiptLimits';
 
 /**
  * Les collaborateurs de la diffusion, résolus au moment d'émettre — `io` et le
@@ -39,7 +40,7 @@ export async function announceSenderBacklogRead(params: {
   if (!params.depsProvider || params.frozenCount <= 0) return;
   const deps = params.depsProvider();
 
-  const frozen = await deps.prisma.messageStatusEntry.findMany({
+  const frozen = await writingReceipt(params, params.frozenSince, () => deps.prisma.messageStatusEntry.findMany({
     where: {
       participantId: params.participantId,
       conversationId: params.conversationId,
@@ -47,7 +48,7 @@ export async function announceSenderBacklogRead(params: {
     },
     select: { messageId: true },
     take: RECEIPTS_MAX_WRITE_MESSAGE_IDS,
-  });
+  }));
   if (frozen.length === 0) return;
 
   await broadcastReadStatus(deps, {
@@ -57,5 +58,6 @@ export async function announceSenderBacklogRead(params: {
     isAnonymous: params.senderUserId === null,
     type: 'read',
     messageIds: frozen.map((entry) => entry.messageId),
+    written: { since: params.frozenSince },
   });
 }

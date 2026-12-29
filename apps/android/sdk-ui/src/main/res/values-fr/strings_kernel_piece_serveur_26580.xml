@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bubble_failed_kernel_server_unavailable">Le serveur ne répond pas. Réessaie dans un instant.</string>
+</resources>

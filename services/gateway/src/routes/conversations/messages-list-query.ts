@@ -42,6 +42,7 @@ import {
 } from '@meeshy/shared/utils/participant-helpers';
 import { applyPresenceVisibilityAsOffline, type PresenceVisibility, type PresenceMissingEntryPolicy } from '@meeshy/shared/utils/presence-visibility';
 import { transformTranslationsToArray } from '../../utils/translation-transformer';
+import { availableTextLanguages, availableTrackLanguages } from '../../utils/available-languages';
 import { normalizeLanguageForDedup, makeLanguageFilter } from '@meeshy/shared/utils/language-normalize';
 import { quotesCaptureNotice, servedQuotedMessage } from '../../services/messaging/servedQuotedMessage';
 import { attachmentReplyToFromMetadata } from '../../services/messaging/attachmentReplySnapshot';
@@ -177,6 +178,8 @@ export function cleanAttachmentsForApi(
         };
       }
       cleaned.translations = servedAttachmentTranslations(cleanedTranslations);
+      // C17 (#26684) — sous le filtre seulement, et sur la carte que `servedSideContent` a laissée passer.
+      if (matchesLanguage) cleaned.availableLanguages = availableTrackLanguages(translations, transcription?.language);
     } else {
       logger.debug(`🧹 [CLEAN] Attachment ${attIndex} - AUCUNE traduction trouvée`);
     }
@@ -658,6 +661,10 @@ export function mapMessageRowForList(message: RawMessageRow, ctx: MessageRowMapp
             message.translations,
             hasLanguageFilter ? { languages: languageFilter } : undefined
           );
+        }
+        // C17 (#26684) — posé même vide : son ABSENCE dit au client « ancienne passerelle ».
+        if (includeTranslations && hasLanguageFilter) {
+          mappedMessage.availableLanguages = availableTextLanguages(message.translations, message.originalLanguage);
         }
         if (includeReplies && message.replyTo) {
           const replySender = message.replyTo.sender;

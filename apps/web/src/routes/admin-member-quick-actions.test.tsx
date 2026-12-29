@@ -14,6 +14,9 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { AdminMemberContactSection } from './admin-member-contact';
 import { AdminMemberQuickActions } from './admin-member-quick-actions';
 import { AdminMemberQuickEdit } from './admin-member-quick-edit';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/me/permissions');
 
 /**
  * **LES ACTIONS EN UN CLIC** (#8289, demande porteur) — « Activer le compte »,

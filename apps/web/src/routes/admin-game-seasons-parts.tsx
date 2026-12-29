@@ -8,6 +8,7 @@ import { AdminResponsiveRows, type AdminColumn } from '@/components/admin/respon
 import { AdminErrorState, AdminSkeleton } from '@/components/admin/states';
 import { INK2 } from '@/components/admin/tone';
 import type { AdminDeps } from '@/lib/api/admin';
+import { unwrap } from '@/lib/api/client';
 import { adminSeasonsQueryKey, loadAdminSeasons, type AdminSeasonList, type AdminSeasonRow } from '@/lib/api/admin-game-seasons';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { SeasonEditor } from '@/routes/admin-game-seasons-editor';
@@ -130,11 +131,7 @@ export function AdminGameSeasonsPanel({
   const [selected, setSelected] = useState<number | null>(null);
   const query = useQuery({
     queryKey: [...adminSeasonsQueryKey(), from],
-    queryFn: async ({ signal }) => {
-      const result = await loadAdminSeasons({ ...deps, from, count: WINDOW, signal });
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await loadAdminSeasons({ ...deps, from, count: WINDOW, signal })),
     retry: false,
   });
 

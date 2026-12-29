@@ -176,4 +176,47 @@ final class OfflineQueueUnsentRowTests: XCTestCase {
                 + "aveugle au kind avalerait le repartage suivant."
         )
     }
+
+    // MARK: - Une mutation qu'un autre envoi porte déjà (#26654)
+
+    private func enqueueStoryView(_ storyId: String, firstAttemptAt: Date) async throws -> String {
+        try await OfflineQueue.shared.enqueue(
+            .markStoryViewed,
+            payload: MarkStoryViewedPayload(clientMutationId: ClientMutationId.generate(), storyId: storyId, entry: .listing(.storyRail)),
+            conversationId: storyId,
+            firstAttemptAt: firstAttemptAt
+        )
+    }
+
+    private func rows() throws -> [OutboxRecord] {
+        try pool.read { try OutboxRecord.fetchAll($0) }
+    }
+
+    func test_aDeferredRow_isWrittenAtOnce_andNotDueBeforeItsTime() async throws {
+        let firstAttempt = Date().addingTimeInterval(8)
+
+        let rowId = try await enqueueStoryView("story-1", firstAttemptAt: firstAttempt)
+
+        let row = try XCTUnwrap(rows().first)
+        XCTAssertEqual(row.id, rowId)
+        XCTAssertEqual(row.status, .pending)
+        XCTAssertEqual(row.nextAttemptAt.timeIntervalSince(firstAttempt), 0, accuracy: 0.01)
+    }
+
+    func test_withdraw_removesTheRowNobodyTook() async throws {
+        let rowId = try await enqueueStoryView("story-1", firstAttemptAt: Date().addingTimeInterval(8))
+
+        await OfflineQueue.shared.withdraw(outboxId: rowId)
+
+        XCTAssertTrue(try rows().isEmpty)
+    }
+
+    func test_withdraw_leavesTheRowTheFlusherHolds() async throws {
+        let rowId = try await enqueueStoryView("story-1", firstAttemptAt: Date())
+        try basculer(.inflight, ancre: "story-1")
+
+        await OfflineQueue.shared.withdraw(outboxId: rowId)
+
+        XCTAssertEqual(try rows().map(\.id), [rowId])
+    }
 }

@@ -12,7 +12,10 @@ import me.meeshy.core.database.entity.OutboxEntity
 import kotlinx.coroutines.flow.first
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
+import me.meeshy.sdk.friend.canonicalOrLegacy
+import me.meeshy.sdk.model.ReceiptWriteRequest
 import me.meeshy.sdk.net.api.ConversationApi
+import me.meeshy.sdk.net.api.ConversationChatRestApi
 import me.meeshy.sdk.net.api.ConversationPreferencesUpdate
 import me.meeshy.sdk.net.api.MarkReadBody
 import me.meeshy.sdk.outbox.ReadReceiptPayload
@@ -28,9 +31,14 @@ import me.meeshy.sdk.outbox.toSendResult
 import me.meeshy.sdk.outbox.withPayload
 import javax.inject.Inject
 
-/** `READ_RECEIPT`: marks the row's conversation as read. */
+/**
+ * `READ_RECEIPT`: marks the row's conversation as read, par la collection unique des accusés
+ * `POST /conversations/:id/receipts`, comme la remise (`DeliveryReceiptSender`). Une passerelle qui ne la sert pas encore est
+ * servie par l'adresse historique `mark-as-read`, et par elle seule : tout autre refus se rend tel quel.
+ */
 public class ReadReceiptHandler @Inject constructor(
     private val conversationApi: ConversationApi,
+    private val receipts: ConversationChatRestApi,
     private val json: Json,
     private val regime: EndToEndRegimeLedger = EndToEndRegimeLedger.None,
 ) : OutboxKindHandler {
@@ -46,9 +54,24 @@ public class ReadReceiptHandler @Inject constructor(
                 messageLanguages = it.messageLanguages?.takeIf(Map<String, String>::isNotEmpty),
                 caughtUpToMessageId = it.caughtUpToMessageId,
             )
-        } ?: return apiCall { conversationApi.markRead(row.targetId) }.toSendResult()
-        return apiCall { conversationApi.markReadDeclaring(row.targetId, body) }.toSendResult()
+        }
+        return canonicalOrLegacy(
+            canonical = { apiCall { receipts.writeReceipt(row.targetId, body.asReceipt()) }.map { } },
+            legacy = {
+                apiCall {
+                    if (body == null) conversationApi.markRead(row.targetId) else conversationApi.markReadDeclaring(row.targetId, body)
+                }
+            },
+        ).toSendResult()
     }
+
+    private fun MarkReadBody?.asReceipt(): ReceiptWriteRequest = ReceiptWriteRequest(
+        type = ReceiptWriteRequest.READ,
+        messageIds = this?.messageIds,
+        language = this?.language,
+        messageLanguages = this?.messageLanguages,
+        caughtUpToMessageId = this?.caughtUpToMessageId,
+    )
 }
 
 /** `MARK_UNREAD`: marks the row's conversation as unread. */

@@ -73,6 +73,8 @@ nonisolated struct ConversationListPrefetchRequest: Sendable {
     var isContentLocked: @MainActor @Sendable (String) -> Bool = { _ in false }
     /// Les langues du lecteur (`?languages=`, #26651) ; `nil` les demande toutes.
     var languages: [String]? = nil
+    /// Les fenêtres que `/sync` a déjà apportées avec la liste.
+    var servedWindows = ServedThreadWindows.shared
 }
 
 // MARK: - La base locale vue par le préchargement
@@ -193,6 +195,7 @@ final class ConversationListMessagePrefetcher {
     private var prefetchedMarks: [String: String] = [:]
     /// Les passes réussies des lancements précédents.
     private let ledger: ConversationPrefetchLedger
+    private let windowLanguages: HeldWindowLanguages
     private var armedForNextReload = false
     /// #11387 — le jeu des conversations verrouillées par PIN, relu à chaque
     /// passe et avant chaque requête.
@@ -204,6 +207,7 @@ final class ConversationListMessagePrefetcher {
         messageService: any MessageServiceProviding = MessageService.shared,
         store: any ConversationListPrefetchStoreProviding = ConversationListPrefetchStore(),
         ledger: ConversationPrefetchLedger = ConversationPrefetchLedger(defaults: nil),
+        windowLanguages: HeldWindowLanguages = HeldWindowLanguages(defaults: nil),
         contentLocks: @escaping @MainActor @Sendable () -> Set<String> = {
             ConversationLockManager.shared.contentLockedConversationIds
         }
@@ -211,6 +215,7 @@ final class ConversationListMessagePrefetcher {
         self.messageService = messageService
         self.store = store
         self.ledger = ledger
+        self.windowLanguages = windowLanguages
         self.contentLocks = contentLocks
     }
 
@@ -231,7 +236,8 @@ final class ConversationListMessagePrefetcher {
             owner: request.owner,
             stillOwner: request.stillOwner,
             isContentLocked: { ConversationLockManager.hidesContent(of: $0, lockedConversationIds: contentLocks()) },
-            languages: request.languages
+            languages: request.languages,
+            servedWindows: request.servedWindows
         )
     }
 
@@ -310,6 +316,7 @@ final class ConversationListMessagePrefetcher {
             prefetchedMarks[Self.ledgerKey(ownerId: request.owner.userId, conversationId: conversationId)] = mark.latest
         }
         ledger.record(completed, of: request.owner.userId, among: Set(request.candidates.map(\.conversationId)))
+        windowLanguages.note(request.languages, of: Set(completed.keys), ownerId: request.owner.userId)
         inFlight = nil
         guard let next = pending else { return }
         pending = nil
@@ -376,25 +383,35 @@ final class ConversationListMessagePrefetcher {
               )
         else { return nil }
         do {
-            let response = try await messageService.list(
-                conversationId: candidate.conversationId,
-                offset: 0,
-                limit: pageLimit,
-                includeReplies: true,
-                includeTranslations: true,
-                languages: request.languages
-            )
-            guard response.success,
+            guard let page = try await window(of: candidate, request: request, messageService: messageService),
                   await request.stillOwner(),
                   !(await request.isContentLocked(candidate.conversationId)) else { return nil }
-            let persisted = await store.persist(response.data, conversationId: candidate.conversationId, owner: request.owner)
+            let persisted = await store.persist(page, conversationId: candidate.conversationId, owner: request.owner)
             guard persisted else { return nil }
             return ConversationPrefetchMark(
-                latest: candidate.latestMark(in: request.languages), emptyThread: response.data.isEmpty
+                latest: candidate.latestMark(in: request.languages), emptyThread: page.isEmpty
             )
         } catch {
             Logger.messages.warning("[ConversationList] prefetch failed for \(candidate.conversationId, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return nil
         }
+    }
+
+    /// La fenêtre jointe à la liste quand elle porte le dernier message annoncé, celle du fil sinon.
+    @concurrent
+    nonisolated private static func window(
+        of candidate: ConversationPrefetchCandidate, request: ConversationListPrefetchRequest,
+        messageService: any MessageServiceProviding
+    ) async throws -> [APIMessage]? {
+        let served = request.servedWindows.take(
+            conversationId: candidate.conversationId, ownerId: request.owner.userId, languages: request.languages,
+            latestMessageId: candidate.lastMessageId, latestMessageAt: candidate.lastMessageAt
+        )
+        if let served { return served }
+        let response = try await messageService.list(
+            conversationId: candidate.conversationId, offset: 0, limit: pageLimit,
+            includeReplies: true, includeTranslations: true, languages: request.languages
+        )
+        return response.success ? response.data : nil
     }
 }

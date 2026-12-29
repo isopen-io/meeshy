@@ -20,6 +20,12 @@ internal class PostDetailMemo {
     @Synchronized
     fun get(postId: String): ApiPost? = posts[postId]
 
+    /** Réécrit la copie gardée de [postId] ; sans effet quand elle est absente ou que [transform] rend `null`. */
+    @Synchronized
+    fun patch(postId: String, transform: (ApiPost) -> ApiPost?) {
+        posts[postId]?.let(transform)?.let { posts[postId] = it }
+    }
+
     /** #18931 — un post supprimé ailleurs ne se rouvre plus depuis la mémoire. */
     @Synchronized
     fun forget(postId: String) {

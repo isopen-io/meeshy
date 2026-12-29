@@ -105,6 +105,7 @@ class NotificationsViewModel @Inject constructor(
                         is CacheResult.Fresh -> it.withCache(result.value, isSyncing = false)
                         is CacheResult.Stale -> it.withCache(result.value, isSyncing = true)
                         is CacheResult.Syncing -> it.withCache(result.value ?: it.notifications, isSyncing = true)
+                        is CacheResult.Failed -> it.failed(result.error.message)
                     }
                 }
             }

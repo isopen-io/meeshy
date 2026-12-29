@@ -21,10 +21,13 @@ import type { PreferenceCategory, PreferenceDocument } from './preference-regist
  *  - `$type` : une colonne qui n'est pas un objet (`null`, absente, héritée)
  *    vaut `{}` — `$mergeObjects` lèverait sur une chaîne.
  *
- * Réservé aux catégories SANS rangement propre (`storage`) : `privacy` fusionne
- * encore des lignes héritées que seul un `readStored` côté serveur sait lire.
- * Un écrivain qui les a lues (l'admin) les passe en `defaults` : elles ne
- * comblent alors que les clés absentes, la valeur VIVANTE gagne sur elles.
+ * Une catégorie à rangement propre (`privacy`, ses lignes de janvier 2026) passe
+ * en `defaults` ce que son `readStored` a lu : cette lecture ne comble que les
+ * clés absentes, la valeur VIVANTE gagne sur elle.
+ *
+ * Un REMPLACEMENT et une RÉINITIALISATION suivent la même règle pour les clés
+ * qu'ils gardent (`keptWhenUnnamed`) : leur valeur se lit dans la base, au moment
+ * d'écrire, jamais d'une lecture qu'un refus posé entre-temps a périmée.
  */
 
 export type AtomicCategoryMerge = {
@@ -35,6 +38,15 @@ export type AtomicCategoryMerge = {
   readonly submitted: PreferenceDocument;
 };
 
+/** Ce qu'un remplacement écrit, et les clés que le corps ne nomme pas mais que la colonne garde. */
+export type AtomicCategoryReplacement = {
+  readonly category: PreferenceCategory;
+  readonly document: PreferenceDocument;
+  readonly kept: readonly string[];
+};
+
+export type AtomicCategoryReset = Pick<AtomicCategoryReplacement, 'category' | 'kept'>;
+
 /** La collection Mongo de `UserPreferences` (`@@map("user_preferences")`). */
 const COLLECTION = 'user_preferences';
 
@@ -42,26 +54,55 @@ const objectOrEmpty = (field: string) => ({
   $cond: [{ $eq: [{ $type: `$${field}` }, 'object'] }, `$${field}`, {}],
 });
 
-export function atomicMergeCommand(userId: string, merges: readonly AtomicCategoryMerge[]): Record<string, unknown> {
-  const set = Object.fromEntries(
-    merges.map(({ category, defaults, submitted }) => [
-      category,
-      { $mergeObjects: [{ $literal: defaults }, objectOrEmpty(category), { $literal: submitted }] },
-    ])
-  );
-  return {
-    update: COLLECTION,
-    updates: [{ q: { userId: { $oid: userId } }, u: [{ $set: { ...set, updatedAt: '$$NOW' } }] }],
-  };
-}
+/** Les clés `kept` de la colonne, telles qu'elles valent au moment où le pipeline s'applique. */
+const livingKeys = (field: string, kept: readonly string[]) => ({
+  $arrayToObject: {
+    $filter: { input: { $objectToArray: objectOrEmpty(field) }, cond: { $in: ['$$this.k', { $literal: kept }] } },
+  },
+});
+
+type ColumnExpression = readonly [category: AtomicCategoryMerge['category'], expression: unknown];
+
+const mergeOf = ({ category, defaults, submitted }: AtomicCategoryMerge): ColumnExpression => [
+  category,
+  { $mergeObjects: [{ $literal: defaults }, objectOrEmpty(category), { $literal: submitted }] },
+];
+
+const replacementOf = ({ category, document, kept }: AtomicCategoryReplacement): ColumnExpression => [
+  category,
+  { $mergeObjects: [{ $literal: document }, livingKeys(category, kept)] },
+];
+
+/** `null` sert les défauts : une colonne réinitialisée n'est un objet que si elle garde quelque chose. */
+const resetOf = ({ category, kept }: AtomicCategoryReset): ColumnExpression => {
+  const living = livingKeys(category, kept);
+  return [category, { $cond: [{ $eq: [living, { $literal: {} }] }, null, living] }];
+};
+
+const columnsCommand = (userId: string, columns: readonly ColumnExpression[]): Record<string, unknown> => ({
+  update: COLLECTION,
+  updates: [{ q: { userId: { $oid: userId } }, u: [{ $set: { ...Object.fromEntries(columns), updatedAt: '$$NOW' } }] }],
+});
+
+export const atomicMergeCommand = (userId: string, merges: readonly AtomicCategoryMerge[]): Record<string, unknown> =>
+  columnsCommand(userId, merges.map(mergeOf));
 
 /** La ligne relue : `id` et les catégories que le `select` a demandées. */
 export type PreferenceRow = { readonly id: string } & { readonly [category: string]: unknown };
 
 type WriteOutcome = { readonly n?: number; readonly writeErrors?: readonly unknown[] };
 
+export type AtomicMergePrisma = Pick<PrismaClient, 'userPreferences' | '$runCommandRaw'>;
+
+/** Applique le pipeline et rend le nombre de lignes touchées ; une erreur d'écriture LÈVE. */
+async function writeColumns(prisma: AtomicMergePrisma, userId: string, columns: readonly ColumnExpression[]): Promise<number> {
+  const outcome = (await prisma.$runCommandRaw(columnsCommand(userId, columns) as never)) as WriteOutcome;
+  if ((outcome.writeErrors?.length ?? 0) > 0) throw new Error(`Écriture atomique des préférences refusée (userId=${userId})`);
+  return outcome.n ?? 1;
+}
+
 /**
- * Applique la fusion et rend la ligne RELUE sous le `select` de l'appelant, la
+ * Applique le pipeline et rend la ligne RELUE sous le `select` de l'appelant, la
  * même forme que l'`upsert` qu'elle remplace.
  *
  * La ligne naît ici si elle manque : `UserPreferences` n'a pas de créateur à
@@ -69,26 +110,50 @@ type WriteOutcome = { readonly n?: number; readonly writeErrors?: readonly unkno
  * mise à jour qui ne touche aucune ligne, ou qui rend une erreur d'écriture,
  * LÈVE : le client reçoit un 500 et retente, jamais un 200 sur une valeur perdue.
  */
-export type AtomicMergePrisma = Pick<PrismaClient, 'userPreferences' | '$runCommandRaw'>;
+async function writeAndReread(
+  prisma: AtomicMergePrisma,
+  userId: string,
+  columns: readonly ColumnExpression[],
+  select: Readonly<Record<string, boolean>>
+): Promise<PreferenceRow> {
+  await prisma.userPreferences.upsert({ where: { userId }, create: { userId }, update: {}, select: { id: true } });
 
-export async function mergeCategoriesAtomically(
+  if ((await writeColumns(prisma, userId, columns)) === 0) {
+    throw new Error(`Écriture atomique des préférences sans ligne (userId=${userId})`);
+  }
+
+  const row = await prisma.userPreferences.findUnique({ where: { userId }, select });
+  if (!row) throw new Error(`Préférences introuvables après écriture (userId=${userId})`);
+  // Prisma type une ligne sous un `select` dynamique par `never` : la forme
+  // est celle que `select` vient de demander, `id` compris.
+  return row as unknown as PreferenceRow;
+}
+
+export function mergeCategoriesAtomically(
   prisma: AtomicMergePrisma,
   userId: string,
   merges: readonly AtomicCategoryMerge[],
   select: Readonly<Record<string, boolean>>
 ): Promise<PreferenceRow> {
-  await prisma.userPreferences.upsert({ where: { userId }, create: { userId }, update: {}, select: { id: true } });
+  return writeAndReread(prisma, userId, merges.map(mergeOf), select);
+}
 
-  const outcome = (await prisma.$runCommandRaw(atomicMergeCommand(userId, merges) as never)) as WriteOutcome;
-  if ((outcome.writeErrors?.length ?? 0) > 0 || outcome.n === 0) {
-    throw new Error(`Fusion atomique des préférences refusée (userId=${userId})`);
-  }
+export function replaceCategoriesAtomically(
+  prisma: AtomicMergePrisma,
+  userId: string,
+  replacements: readonly AtomicCategoryReplacement[],
+  select: Readonly<Record<string, boolean>>
+): Promise<PreferenceRow> {
+  return writeAndReread(prisma, userId, replacements.map(replacementOf), select);
+}
 
-  const row = await prisma.userPreferences.findUnique({ where: { userId }, select });
-  if (!row) throw new Error(`Préférences introuvables après fusion (userId=${userId})`);
-  // Prisma type une ligne sous un `select` dynamique par `never` : la forme
-  // est celle que `select` vient de demander, `id` compris.
-  return row as unknown as PreferenceRow;
+/** Aucune ligne n'est créée : qui n'a jamais rien écrit est déjà aux valeurs par défaut. */
+export async function resetCategoriesAtomically(
+  prisma: AtomicMergePrisma,
+  userId: string,
+  resets: readonly AtomicCategoryReset[]
+): Promise<void> {
+  await writeColumns(prisma, userId, resets.map(resetOf));
 }
 
 /**

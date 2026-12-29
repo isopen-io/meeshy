@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import me.meeshy.feature.feed.R
+import me.meeshy.ui.accessibility.spokenText
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.icons.MeeshyIcons
@@ -178,7 +179,7 @@ fun RepostEmbedCell(
                 }
                 if (read.content.isNotBlank()) {
                     Text(
-                        text = read.content,
+                        text = spokenText(read.content, translation?.textLanguage),
                         style = MaterialTheme.typography.bodySmall,
                         color = MeeshyTheme.tokens.textPrimary,
                         maxLines = 4,

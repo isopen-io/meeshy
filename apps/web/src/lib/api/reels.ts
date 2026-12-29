@@ -4,8 +4,17 @@ import { holdViewerPoints } from '@/lib/feed/viewer-points';
 
 import { unwrap } from './client';
 import type { DataSource } from './config';
-import { CANVAS_CAPS_HEADERS, flattenFeedPages, nextFeedCursor, type FeedPage, type FeedPageParam, type FeedPost } from './feed-pages';
-import type { ApiResult, HttpTransport } from './http';
+import {
+  CANVAS_CAPS_HEADERS,
+  flattenFeedPages,
+  nextFeedCursor,
+  requestPublications,
+  type FeedPage,
+  type FeedPageParam,
+  type FeedPost,
+  type IdentityRefDeps,
+} from './feed-pages';
+import type { ApiResult } from './http';
 import { reelsQueryKey } from './card-list-keys';
 
 export { REELS_QUERY_ROOT, reelsQueryKey } from './card-list-keys';
@@ -35,7 +44,7 @@ export { REELS_QUERY_ROOT, reelsQueryKey } from './card-list-keys';
 /** `limit: 20` — la valeur qu'iOS demande (`ReelsViewModel.fetch`). */
 export const REELS_PAGE_SIZE = 20;
 
-export type ReelsDeps = { readonly source: DataSource; readonly transport: HttpTransport };
+export type ReelsDeps = IdentityRefDeps & { readonly source: DataSource };
 
 type RawPagination = { readonly hasMore?: unknown; readonly nextCursor?: unknown };
 
@@ -83,7 +92,7 @@ export async function loadReelsPage(
     ...(params.seed !== undefined ? { seed: params.seed } : {}),
     ...(params.cursor !== undefined ? { cursor: params.cursor } : {}),
   });
-  const result = await params.transport.request<unknown>({
+  const result = await requestPublications<unknown>(params, {
     method: 'GET',
     path: `${socialEndpoints.posts}?${query.toString()}`,
     // `X-Canvas-Caps: 3` (#6903) : sans lui, la passerelle omet la scène

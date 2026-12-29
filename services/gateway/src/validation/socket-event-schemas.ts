@@ -3,6 +3,7 @@ import { CLIENT_MESSAGE_ID_REGEX } from '@meeshy/shared/utils/client-message-id'
 import { MAX_ATTACHMENTS_PER_MESSAGE } from '@meeshy/shared/types/attachment';
 import { EMOJI_MAX_LENGTH } from '@meeshy/shared/types/reaction';
 import { utf16Bounded } from '@meeshy/shared/utils/validation-primitives';
+import { CommonSchemas } from '@meeshy/shared/utils/validation';
 import type {
   MessageSendData,
   MessageSendWithAttachmentsData,
@@ -355,6 +356,8 @@ export type SocketAttachmentReactionRemoveData = z.infer<typeof SocketAttachment
 export const SocketMessageEditSchema = z.object({
   messageId: mongoId,
   content: z.string().max(MAX_CONTENT_BYTES),
+  // La langue du texte modifié, même borne que la route REST ; absente, rien n'est affirmé.
+  originalLanguage: CommonSchemas.language.optional(),
 });
 
 export type SocketMessageEditData = z.infer<typeof SocketMessageEditSchema>;

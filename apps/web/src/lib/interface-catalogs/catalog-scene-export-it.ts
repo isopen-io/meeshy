@@ -2,7 +2,6 @@ import type { SceneExportCatalog } from '@/lib/i18n-scene-export-catalog';
 
 const it = {
   'sceneExport.menu.save': 'Salva',
-  'sceneExport.menu.imager': 'Crea immagine',
   'sceneExport.tray.preparing': 'Preparazione dell’esportazione…',
   'sceneExport.tray.progress': 'Esportazione · {percent} %',
   'sceneExport.tray.delivering': 'Salvataggio del file…',

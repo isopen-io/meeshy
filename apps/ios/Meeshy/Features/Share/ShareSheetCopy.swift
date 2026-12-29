@@ -18,7 +18,10 @@ enum ShareSheetCopy {
     static var close: String { String(localized: "common.close", defaultValue: "Fermer", bundle: .meeshyShare) }
 
     /// Le verbe et l'icône de l'app (`MessageActionVerb.keepInKernel`), que l'extension lit dans le même catalogue (#26192).
-    static var keepInKernel: String { String(localized: "kernel.keep.action", defaultValue: "Ajouter au Kernel", bundle: .meeshyShare) }
+    static var keepInKernel: String { keepInKernelLabel(in: .meeshyShare) }
+    static func keepInKernelLabel(in catalog: Bundle) -> String {
+        String(localized: "kernel.keep.action", defaultValue: "Ajouter au Kernel", bundle: catalog)
+    }
     static let keepInKernelSymbol = "lock.square.stack"
 
     // MARK: Ce qui part
@@ -42,6 +45,17 @@ enum ShareSheetCopy {
     }
     static func pieceNumber(_ index: Int) -> String {
         String(format: String(localized: "share.sheet.content.piece-number", defaultValue: "Pièce %d", bundle: .meeshyShare), index)
+    }
+    /// Une pièce qui se copie, et la part déjà faite quand elle est connue (#26812).
+    static func copying(_ fraction: Double?) -> String {
+        let loading = String(localized: "attachment.stage.loading", defaultValue: "Chargement en cours", bundle: .meeshyShare)
+        guard let fraction else { return loading }
+        return "\(loading), \(fraction.formatted(.percent.precision(.fractionLength(0)).locale(.shareCatalog())))"
+    }
+    /// Ce qui a besoin des fichiers attend qu'ils soient tous là.
+    static var preparing: String { String(localized: "share.sheet.preparing", defaultValue: "Vos fichiers se préparent…", bundle: .meeshyShare) }
+    static var sendsWhenReady: String {
+        String(localized: "share.sheet.send.when-ready", defaultValue: "Vos fichiers se préparent. L’envoi partira tout seul.", bundle: .meeshyShare)
     }
     static var moveForward: String { String(localized: "share.sheet.content.move-forward", defaultValue: "Avancer", bundle: .meeshyShare) }
     static var moveBackward: String { String(localized: "share.sheet.content.move-backward", defaultValue: "Reculer", bundle: .meeshyShare) }

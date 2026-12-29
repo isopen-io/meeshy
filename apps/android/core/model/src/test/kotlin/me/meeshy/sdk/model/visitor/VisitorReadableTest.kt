@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.visitor
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.Json
 import me.meeshy.sdk.model.ApiAuthor
 import me.meeshy.sdk.model.ApiMediaCaptionTranslationEntry
 import me.meeshy.sdk.model.ApiPost
@@ -73,5 +74,25 @@ class VisitorReadableTest {
         assertThat(readable.media[1].aspectRatio).isEqualTo(2f)
         assertThat(readable.media[2].caption).isEqualTo("Chat")
         assertThat(readable.primaryVideoId).isEqualTo("1")
+    }
+
+    private fun servedPhoto(imageVariants: String): VisitorMedia {
+        val photo = Json { ignoreUnknownKeys = true }.decodeFromString<ApiPostMedia>(
+            """{"id":"m","mimeType":"image/jpeg","fileUrl":"/full.jpg","width":4000,"height":3000,$imageVariants"order":0}""",
+        )
+        return post(media = listOf(photo)).toVisitorReadable(deviceLocale = null).media.single()
+    }
+
+    @Test
+    fun `une photo lue sans compte se charge a la largeur de sa case, et en entier quand aucune variante n est servie`() {
+        val resolve = { path: String -> "https://cdn$path" }
+        val sized = servedPhoto(
+            """"imageVariants":[{"width":640,"height":480,"url":"/640.webp","size":42000},{"width":1080,"height":810,"url":"/1080.webp","size":120000}],""",
+        )
+
+        assertThat(sized.shownAt(996, resolve).url).isEqualTo("https://cdn/1080.webp")
+        listOf("", "\"imageVariants\":null,").forEach { field ->
+            assertThat(servedPhoto(field).shownAt(996, resolve).url).isEqualTo("https://cdn/full.jpg")
+        }
     }
 }

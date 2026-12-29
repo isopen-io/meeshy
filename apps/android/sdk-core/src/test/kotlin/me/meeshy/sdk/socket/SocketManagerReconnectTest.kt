@@ -1,6 +1,7 @@
 package me.meeshy.sdk.socket
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -60,6 +61,25 @@ class SocketManagerReconnectTest {
     }
 
     @Test
+    fun `la connexion en cours commence a son admission, et une coupure en ouvre une autre`() = runTest {
+        val rig = Rig(this)
+        val socket = rig.open()
+        assertThat(rig.manager.liveSpan).isNull()
+
+        socket.fire("authenticated", JSONObject("""{"success":true}"""))
+        val first = rig.manager.liveSpan
+        assertThat(first).isNotNull()
+
+        socket.fire("disconnect", "transport close")
+        assertThat(rig.manager.liveSpan).isNull()
+        socket.fire("connect")
+        assertThat(rig.manager.liveSpan).isNull()
+        socket.fire("authenticated", JSONObject("""{"success":true}"""))
+        assertThat(rig.manager.liveSpan).isNotNull()
+        assertThat(rig.manager.liveSpan).isNotEqualTo(first)
+    }
+
+    @Test
     fun `les capacites annoncees valent pour la connexion courante seulement`() = runTest {
         val rig = Rig(this)
         val socket = rig.open()
@@ -73,6 +93,47 @@ class SocketManagerReconnectTest {
 
         socket.fire("authenticated", JSONObject("""{"success":true}"""))
         assertThat(rig.manager.serverCapabilities.value).isEmpty()
+    }
+
+    @Test
+    fun `un refus d'authentification n'annonce aucune capacite`() = runTest {
+        val rig = Rig(this)
+        val socket = rig.open()
+
+        socket.fire("authenticated", JSONObject("""{"success":false,"capabilities":["auto-delivery"]}"""))
+        assertThat(rig.manager.serverCapabilities.value).isEmpty()
+
+        socket.fire("authenticated", JSONObject("""{"success":true,"capabilities":["auto-delivery"]}"""))
+        socket.fire("authenticated", JSONObject("""{"success":false,"capabilities":["auto-delivery"]}"""))
+        assertThat(rig.manager.serverCapabilities.value).isEmpty()
+    }
+
+    @Test
+    fun `les capacites tombent avec la connexion qui les a annoncees`() = runTest {
+        val endings: List<Pair<String, (Rig, FakeRealtimeSocket) -> Unit>> = listOf(
+            "coupure du transport" to { _, socket ->
+                socket.live = false
+                socket.fire("disconnect", "transport close")
+            },
+            "coupure decidee par la passerelle" to { _, socket ->
+                socket.live = false
+                socket.fire("disconnect", "io server disconnect")
+            },
+            "arriere-plan" to { rig, _ -> rig.manager.suspendForBackground() },
+            "deconnexion" to { rig, _ -> rig.manager.disconnect() },
+        )
+
+        endings.forEach { (ending, end) ->
+            val rig = Rig(this)
+            val socket = rig.open()
+            socket.fire("authenticated", JSONObject("""{"success":true,"capabilities":["auto-delivery"]}"""))
+            assertThat(rig.manager.serverCapabilities.value).containsExactly("auto-delivery")
+
+            end(rig, socket)
+
+            assertWithMessage(ending).that(rig.manager.serverCapabilities.value).isEmpty()
+            rig.manager.disconnect()
+        }
     }
 
     @Test

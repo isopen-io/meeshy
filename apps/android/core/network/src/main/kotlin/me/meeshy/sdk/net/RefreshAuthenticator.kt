@@ -18,7 +18,7 @@ import okhttp3.Route
  *  - **Teardown** : session réellement morte (déjà rejoué, ou jeton de la poignée de main
  *    refusé) : on démonte la session du SEUL compte propriétaire de la requête.
  *  - **RefreshAndRetry** : [SessionRefresher.renewBlocking] au nom du jeton PRÉSENTÉ, en un
- *    seul vol ; jamais pour une requête épinglée, un invité, ni une requête qui n'est plus
+ *    seul vol, dont l'attente s'arrête avec l'appel ; jamais pour une requête épinglée, un invité, ni une requête qui n'est plus
  *    celle du compte actif (jamais d'action au nom d'un autre compte).
  *
  * L'endpoint est ramené à la forme de la politique en retirant [apiPathPrefix].
@@ -58,7 +58,7 @@ class RefreshAuthenticator(
         val sent = request.sentCredential()
         if (sent?.pinned == true) return null
         val presented = RequestCredential.carriedBy(request)?.bearerToken ?: return null
-        return when (val renewal = refresher.renewBlocking(presented, sent?.generation)) {
+        return when (val renewal = refresher.renewBlocking(presented, sent?.generation, sent?.isCanceled ?: { false })) {
             is Renewal.Renewed -> RequestCredential.Bearer(renewal.jwt).applyTo(request.newBuilder()).build()
             Renewal.Abandoned, Renewal.Deferred, Renewal.Failed -> null
         }

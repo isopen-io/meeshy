@@ -8,7 +8,7 @@ import { commentsQueryKey } from '../api/publication-comments';
 import { STORY_FEED_QUERY_KEY, type StoryFeedPost } from '../api/stories';
 
 import { refreshTranslatedPublication } from './refresh-publication';
-import type { TranslationEntry } from './request-store';
+import type { TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
 const FRENCH = { fr: { text: 'À demain' } };
 const served = { id: 'p-1', type: 'POST', content: 'See you tomorrow', originalLanguage: 'en', translations: FRENCH, media: [] } as unknown as FeedPost;

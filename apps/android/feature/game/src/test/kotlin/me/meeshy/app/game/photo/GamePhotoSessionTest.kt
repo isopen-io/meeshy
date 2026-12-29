@@ -1,6 +1,11 @@
 package me.meeshy.app.game.photo
 
+import android.graphics.Bitmap
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.composer.capture.CaptureZone
 import me.meeshy.sdk.model.game.PhotoStepEmblem
@@ -25,6 +30,7 @@ import org.robolectric.annotation.Config
  * scène ⇒ elle reste dans l'app ; la carte seule ne garde aucune source ; un disque plein se dit ; « Plus tard » laisse
  * le moment en attente ; une caméra refusée se nomme.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class GamePhotoSessionTest {
@@ -193,5 +199,33 @@ class GamePhotoSessionTest {
         s.chooseCard()
 
         assertThat(s.state).isEqualTo(PhotoFlowState.Failed)
+    }
+
+    @Test
+    fun `une photo de la galerie se dit en lecture des le choix puis se frappe, et aucune prise ne part entre temps`() = runTest {
+        val picked = CompletableDeferred<Bitmap?>()
+        val s = session()
+        s.chooseSelfie()
+
+        val opening = async(UnconfinedTestDispatcher(testScheduler)) { s.openGalleryPhoto { picked.await() } }
+        assertThat(s.openingGallery).isTrue()
+        s.take(CaptureZone.FRAME)
+        assertThat(s.state).isEqualTo(PhotoFlowState.Camera(PhotoCameraPhase.Live))
+
+        picked.complete(Bitmap.createBitmap(4, 8, Bitmap.Config.ARGB_8888))
+        opening.await()
+        assertThat(s.openingGallery).isFalse()
+        assertThat(s.state).isEqualTo(PhotoFlowState.Result(PhotoMode.Gallery, kept = null))
+    }
+
+    @Test
+    fun `une photo de la galerie illisible se dit et laisse la camera en place`() = runTest {
+        val s = session()
+        s.chooseSelfie()
+
+        s.openGalleryPhoto { null }
+
+        assertThat(s.galleryUnreadable).isTrue()
+        assertThat(s.state).isEqualTo(PhotoFlowState.Camera(PhotoCameraPhase.Live))
     }
 }

@@ -13,6 +13,9 @@ import { mountAdminAt, resetAdminRouter } from '@/test-support/admin-router';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import AdminScreen from './admin';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/admin/agent/stats', '/admin/analytics/kpis', '/admin/analytics/realtime', '/admin/broadcasts', '/admin/dashboard', '/admin/monitoring', '/admin/ops/host-metrics', '/admin/reports/stats');
 
 /**
  * **LE HUB MÈNE À SES PIÈCES** (#6733 / #6862, revue-correction).

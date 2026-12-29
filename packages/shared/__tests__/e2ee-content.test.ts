@@ -239,6 +239,12 @@ describe('l’ouverture rend le verdict d’iOS, et une version future ne se per
     expect(opening).toEqual({ payload: 'message', verdict: 'future-version', version: 2, json });
   });
 
+  it('l’origine ne s’écrit que si l’auteur peut la déclarer (D8, #22890)', () => {
+    const vector = content.cases.find((c) => c.name === 'suggested-reply')!;
+    expect(() => encodeE2EEContent({ ...vector.object, origin: 'forwarded' } as never)).toThrow(TypeError);
+    expect(() => encodeE2EEContent({ ...vector.object, origin: 'dictated' } as never)).toThrow(TypeError);
+  });
+
   it('la story citée ne s’écrit que si elle est une chaîne (#26120)', () => {
     const vector = content.cases.find((c) => c.name === 'story-reply')!;
     expect(() => encodeE2EEContent({ ...vector.object, storyReplyTo: { id: 3 } as unknown as string })).toThrow(TypeError);

@@ -131,9 +131,16 @@ export function fakePackDb(seed: Partial<Record<'userStickerPack' | 'userSticker
 export function fakeFileStore(initial: readonly string[]) {
   const files = new Set(initial);
   const removed: string[] = [];
+  const directoriesRemoved: string[] = [];
+  const directories = new Set<string>();
+  for (const file of initial) {
+    const parts = file.split('/');
+    for (let depth = 1; depth < parts.length; depth += 1) directories.add(parts.slice(0, depth).join('/'));
+  }
   return {
     files,
     removed,
+    directoriesRemoved,
     store: {
       exists: async (relativePath: string) => files.has(relativePath),
       list: async (directory: string) => [...files].filter((file) => file.startsWith(`${directory}/`)).sort(),
@@ -141,6 +148,17 @@ export function fakeFileStore(initial: readonly string[]) {
         if (!files.has(relativePath)) return false;
         files.delete(relativePath);
         removed.push(relativePath);
+        return true;
+      },
+      removeDirectory: async (relativeDirectory: string) => {
+        if (!directories.has(relativeDirectory)) return false;
+        for (const directory of [...directories]) {
+          if (directory === relativeDirectory || directory.startsWith(`${relativeDirectory}/`)) directories.delete(directory);
+        }
+        for (const file of [...files]) {
+          if (file.startsWith(`${relativeDirectory}/`)) files.delete(file);
+        }
+        directoriesRemoved.push(relativeDirectory);
         return true;
       },
     },

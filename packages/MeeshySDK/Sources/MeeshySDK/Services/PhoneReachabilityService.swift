@@ -21,11 +21,17 @@ public protocol PhoneReachabilityServiceProviding: Sendable {
 }
 
 public final class PhoneReachabilityService: PhoneReachabilityServiceProviding, Sendable {
-    public static let shared = PhoneReachabilityService()
+    public static let shared = PhoneReachabilityService(deviceSettings: DeviceSettingsReader.shared, personReader: PersonSettingsReader.shared)
     private let api: APIClientProviding
+    let deviceSettings: DeviceSettingsReader
+    let personReader: PersonSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(
+        api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil, personReader: PersonSettingsReader? = nil
+    ) {
         self.api = api
+        self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
+        self.personReader = personReader ?? PersonSettingsReader(api: api)
     }
 
     public func snapshot() async throws -> [PhoneReachabilityState] {
@@ -43,10 +49,7 @@ public final class PhoneReachabilityService: PhoneReachabilityServiceProviding, 
     }
 
     public func personSettings(userId: String) async throws -> PhoneReachabilityPersonSettings {
-        let response: APIResponse<PhoneReachabilityPersonSettings> = try await api.request(
-            RelationsEndpoint.byUserIdPhoneReachabilitySettings(userId: userId), method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await personReader.read(.phoneReachability, of: userId) { $0.phoneReachability }
     }
 
     public func updatePersonSettings(userId: String, isShared: Bool) async throws -> PhoneReachabilityPersonSettings {
@@ -66,10 +69,7 @@ public final class PhoneReachabilityService: PhoneReachabilityServiceProviding, 
     }
 
     public func emitterSettings() async throws -> PhoneReachabilityEmitterSettings {
-        let response: APIResponse<PhoneReachabilityEmitterSettings> = try await api.request(
-            MeEndpoint.deviceReachabilitySettings, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await deviceSettings.read(.reachability) { $0.reachability }
     }
 
     public func updateEmitterSettings(sharingEnabled: Bool) async throws -> PhoneReachabilityEmitterSettings {

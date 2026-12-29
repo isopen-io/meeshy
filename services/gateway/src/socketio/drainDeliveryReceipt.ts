@@ -8,6 +8,7 @@ import {
   type ReadStatusSummarySource,
 } from './broadcastReadStatus.js';
 import type { ParticipantRoomTarget } from './emitToConversationParticipants.js';
+import { writingReceipt } from './owedReceipts.js';
 
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 
@@ -284,9 +285,9 @@ export async function emitDrainDeliveryReceipts(
       if (!latestMessageId) return;
 
       const frozen = [...(convDelivered.get(conversationId) ?? [])];
-      await deps.readStatusService.markMessagesAsReceived(own.id, conversationId, latestMessageId, {
-        messageIds: frozen,
-      });
+      const since = new Date();
+      await writingReceipt({ conversationId, participantId: own.id }, since, () =>
+        deps.readStatusService.markMessagesAsReceived(own.id, conversationId, latestMessageId, { messageIds: frozen }));
 
       // #20978 — la DIFFUSION passe par l'unité partagée, et elle lui déclare
       // le lot EXACT que l'écriture ci-dessus vient de graver.
@@ -341,6 +342,7 @@ export async function emitDrainDeliveryReceipts(
           type: 'received',
           messageIds: frozen,
           participants: convParticipants.get(conversationId) ?? [],
+          written: { since },
         }
       );
       logger.debug('drain delivery receipt emitted', {

@@ -127,13 +127,13 @@ public actor SocialEventsV2Outbox {
     }
 
     public func pendingEventIds(owner: String) async -> [String] {
-        (try? await db.read { db in
+        (try? await db.readOrThrow { db in
             try String.fetchAll(db, sql: "SELECT event_id FROM social_events_v2 WHERE owner = ? ORDER BY occurred_at ASC", arguments: [owner])
         }) ?? []
     }
 
     public func pendingCount(owner: String) async -> Int {
-        (try? await db.read { db in
+        (try? await db.readOrThrow { db in
             try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM social_events_v2 WHERE owner = ?", arguments: [owner]) ?? 0
         }) ?? 0
     }

@@ -89,6 +89,10 @@ final class MockAPIClientForApp: APIClientProviding, @unchecked Sendable {
         requestEndpoints.append(endpoint)
         requestMethods.append(method)
         requestQueryItems.append(queryItems ?? [])
+        // Un fil de `GET /social/posts` est une page à curseur, lue par `request` : elle compte parmi les pages.
+        let isFeedPage = typedEndpoint.path == SocialEndpoint.posts.path
+        let cursor = queryItems?.first { $0.name == "cursor" }?.value
+        if isFeedPage { paginatedCursors.append(cursor) }
         // Corps déjà encodé par l'appelant (`FeedViewModel.createBorrowedSoundPost`
         // passe par ce chemin brut plutôt que par `post<T,U>`) — même point de
         // capture, même ordre : AVANT le throw, pour que le corps reste
@@ -108,6 +112,7 @@ final class MockAPIClientForApp: APIClientProviding, @unchecked Sendable {
             throw NSError(domain: "MockAPIClientForApp", code: -1, userInfo: [NSLocalizedDescriptionKey: "No stub for endpoint '\(endpoint)' returning \(T.self)"])
         }
         await requestGate?(call)
+        if isFeedPage { await paginatedGate?(cursor) }
         return result
     }
 

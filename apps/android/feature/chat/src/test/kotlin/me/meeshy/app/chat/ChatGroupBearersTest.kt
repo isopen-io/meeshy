@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.ui.component.bubble.BubbleBlurRevealSpec
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.sdk.translation.TranslationAction
+import me.meeshy.sdk.translation.TranslationSuite
 import org.junit.Test
 
 private fun bubble(
@@ -116,14 +117,56 @@ class ChatGroupBearersTest {
     }
 
     @Test
-    fun `#24663 the members of a group are the run its bearer belongs to`() {
+    fun `#24663 the gesture of a mark is followed by the run its bearer belongs to`() {
         val bubbles = listOf(
             bubble("a1", first = true), bubble("a2"), bubble("a3", last = true),
             bubble("b1", first = true, last = true),
         )
 
-        assertThat(ChatGroupBearers.members(bubbles, "a2")).containsExactly("a1", "a2", "a3").inOrder()
-        assertThat(ChatGroupBearers.members(bubbles, "b1")).containsExactly("b1")
-        assertThat(ChatGroupBearers.members(bubbles, "ghost")).isEmpty()
+        assertThat(ChatGroupBearers.followers(bubbles, "a2").map { it.id }).containsExactly("a1", "a2", "a3").inOrder()
+        assertThat(ChatGroupBearers.followers(bubbles, "b1").map { it.id }).containsExactly("b1")
+        assertThat(ChatGroupBearers.followers(bubbles, "ghost")).isEmpty()
+    }
+
+    private val failed = TranslationAction.Translate("fr", TranslationAction.State.FAILED)
+
+    @Test
+    fun `#26433 the failure of a member that does not bear the mark is told by its bearer, and only that member follows`() {
+        val elected = ChatGroupBearers.elect(listOf(bubble("a", first = true).copy(translation = failed), bubble("b", last = true)))
+
+        assertThat(elected.idsWhere { it.bearsGroupTranslation }).containsExactly("b")
+        assertThat(elected.last().suiteMark).isEqualTo(TranslationSuite.Mark(bearer = "b", about = "a", action = failed))
+        assertThat(elected.first().suiteMark).isNull()
+        assertThat(ChatGroupBearers.followers(elected, "b")).containsExactly(TranslationSuite.Member("a", failed))
+    }
+
+    @Test
+    fun `#26779 a voice whose player already offers the language leaves the mark to the text, and still follows it`() {
+        val voice = bubble("v", last = true).copy(isTranslationOfferedByReader = true)
+        val elected = ChatGroupBearers.elect(listOf(bubble("a", first = true), voice))
+
+        assertThat(elected.idsWhere { it.bearsGroupTranslation }).containsExactly("a")
+        assertThat(ChatGroupBearers.followers(elected, "a")).containsExactly(
+            TranslationSuite.Member("a", TranslationAction.Translate("fr", TranslationAction.State.READY)),
+            TranslationSuite.Member("v", TranslationAction.Translate("fr", TranslationAction.State.READY)),
+        ).inOrder()
+        assertThat(ChatGroupBearers.elect(listOf(voice.copy(isFirstInGroup = true))).idsWhere { it.bearsGroupTranslation }).isEmpty()
+    }
+
+    @Test
+    fun `#26433 the request of a veiled message is never told by its group`() {
+        val veiled = bubble("a", first = true, blur = BubbleBlurRevealSpec(isViewOnce = false)).copy(translation = failed)
+        val elected = ChatGroupBearers.elect(listOf(veiled, bubble("b", last = true)))
+
+        assertThat(elected.last().suiteMark).isNull()
+        assertThat(ChatGroupBearers.followers(elected, "b").first { it.id == "a" }.action).isEqualTo(TranslationAction.None)
+    }
+
+    @Test
+    fun `#26433 a mark leaves the bearer when nothing is left to tell`() {
+        val telling = ChatGroupBearers.elect(listOf(bubble("a", first = true).copy(translation = failed), bubble("b", last = true)))
+        val settled = ChatGroupBearers.elect(listOf(telling.first().copy(translation = TranslationAction.ShowOriginal), telling.last()))
+
+        assertThat(settled.last().suiteMark).isNull()
     }
 }

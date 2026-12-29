@@ -167,6 +167,7 @@ describe('GET /messages/:id/translations — un message server', () => {
     registerMessagesReadRoutes(app, {
       prisma: prisma as never,
       requiredAuth: createUnifiedAuthMiddleware(prisma as never, {} as never),
+      readerAuth: createUnifiedAuthMiddleware(prisma as never, {} as never),
       attachmentService: {} as never,
       translationService: {} as never,
       socketIOHandler: {} as never,

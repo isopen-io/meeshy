@@ -133,7 +133,7 @@ const UN_PASSE = new Date('2026-10-01T00:00:00.000Z');
 const NOW = new Date('2026-11-07T22:00:00.000Z');
 const NO_ANNOUNCE = (): void => undefined;
 const creations = (prisma: ReturnType<typeof prismaDouble>) =>
-  prisma.communityMember.createMany.mock.calls.flatMap((c: any) => c[0].data);
+  prisma.communityMember.createMany.mock.calls.flatMap((c: any) => c[0].data.map(({ id: _derived, ...row }: any) => row));
 
 beforeEach(() => jest.clearAllMocks());
 

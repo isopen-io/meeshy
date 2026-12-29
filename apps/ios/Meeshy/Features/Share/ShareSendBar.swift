@@ -40,6 +40,7 @@ struct ShareSendBar: View {
                 banner(ShareSheetCopy.tooHeavy(files: plan.limits.files, bytes: plan.limits.bytes), symbol: "exclamationmark.triangle", color: MeeshyColors.error)
             }
             if plan.limits.overRecipients > 0 { banner(ShareSheetCopy.tooManyRecipients, symbol: "person.3", color: MeeshyColors.error) }
+            if model.sendsWhenReady { banner(ShareSheetCopy.sendsWhenReady, symbol: "hourglass", color: accent) }
             if plan.caption != nil, !model.hasSent {
                 captionField
             }
@@ -91,9 +92,10 @@ struct ShareSendBar: View {
             size: .s50,
             width: .fill,
             tint: accent,
+            isPending: model.sendsWhenReady,
             action: onSend
         )
-        .disabled(!plan.canSend)
+        .disabled(!model.canSend(plan))
         .accessibilityLabel(ShareSheetCopy.sendAccessibility(recipientCount))
         .accessibilityIdentifier("share.sheet.send")
     }

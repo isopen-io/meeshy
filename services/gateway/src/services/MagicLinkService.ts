@@ -1,8 +1,9 @@
 /**
- * Magic Link Service - Passwordless authentication via email
+ * Magic Link Service - Passwordless authentication by a link already delivered
  *
- * Ce service VALIDE les liens et émet ceux du résumé quotidien. La demande de
- * connexion par e-mail passe par `auth/account-from-email.ts` (#8033).
+ * Mints the login link embedded in the digest email, and opens the session of
+ * whoever presents a link. ASKING for a link lives in
+ * `auth/account-from-email.ts` (#8033), with its own quotas.
  *
  * Security Features:
  * - SHA-256 hashed tokens
@@ -94,13 +95,12 @@ export class MagicLinkService {
    * an email. Used by flows that already resolved the user and already own the
    * delivery channel (e.g. the notification digest email embeds the link itself).
    *
-   * Hashed-token storage, single use. Returns the RAW token (to embed in a
-   * URL), or null on failure so the caller can gracefully fall back to an
-   * unauthenticated link.
+   * Returns the RAW token (to embed in a URL), or null on failure so the caller
+   * can gracefully fall back to an unauthenticated link.
    *
-   * It does NOT revoke the user's other unused tokens: a link from an earlier
-   * digest stays valid. The short (24h) TTL bounds accumulation; each token
-   * stays single-use.
+   * It does NOT revoke the user's other unused tokens: an earlier digest may
+   * still be waiting in the inbox. The short (24h) TTL bounds accumulation;
+   * each token stays single-use.
    */
   async issueLoginTokenForUser(
     userId: string,
@@ -235,8 +235,9 @@ export class MagicLinkService {
 
       const user = magicLinkToken.user;
 
-      // Reject deactivated/banned accounts: a 24h digest token can outlive the
-      // isActive check made at issuance, so it is verified again here.
+      // Reject deactivated/banned accounts. Tokens can outlive the check made at
+      // issuance (especially the 24h digest token), so re-verify here — the
+      // single gate covering every login link.
       if (!user.isActive) {
         logger.warn('Token for inactive user');
         await this.logSecurityEvent(magicLinkToken.userId, 'MAGIC_LINK_REUSE_ATTEMPT', 'MEDIUM', {
@@ -475,14 +476,4 @@ export class MagicLinkService {
       logger.error('Error logging security event', error as Error);
     }
   }
-}
-
-/**
- * Factory function for creating MagicLinkService
- */
-export function createMagicLinkService(
-  prisma: PrismaClient,
-  cache: CacheStore
-): MagicLinkService {
-  return new MagicLinkService(prisma, cache);
 }

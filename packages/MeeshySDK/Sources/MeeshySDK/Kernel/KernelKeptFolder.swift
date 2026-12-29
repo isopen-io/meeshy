@@ -383,15 +383,18 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
 
     // MARK: Reconnaître
 
-    /// `entry` tient-elle encore son contenu ? La passerelle a pu effacer les fichiers d'une ligne avant elle, le premier d'abord.
+    /// `entry` tient-elle encore son contenu ? La passerelle a pu effacer les fichiers d'une ligne avant elle : le premier et le
+    /// dernier se rouvrent.
     @concurrent public func stands(_ entry: KernelKeptEntry) async -> Bool {
         do {
             let row = try await service.keptItem(id: entry.id, session: session)
             guard row.id == entry.id, row.clientItemId == entry.clientItemId else { return false }
-            let sealed = try await service.downloadPart(itemId: row.id, index: 0, session: session)
-            _ = try KernelCrypto.openPart(sealed, part: 0, partCount: row.partCount,
-                                          dek: KernelCrypto.itemKey(of: row, folderKey: key, depositKey: depositKey))
-            try await stayInside()
+            let dek = try KernelCrypto.itemKey(of: row, folderKey: key, depositKey: depositKey)
+            for part in Set([0, row.partCount - 1]).sorted() {
+                let sealed = try await service.downloadPart(itemId: row.id, index: part, session: session)
+                _ = try KernelCrypto.openPart(sealed, part: part, partCount: row.partCount, dek: dek)
+                try await stayInside()
+            }
             return true
         } catch {
             return false

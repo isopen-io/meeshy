@@ -44,7 +44,10 @@ final class SyncDeltaClientTests: XCTestCase {
         )!
     }
 
-    private func corpsDeDelta() -> Data {
+    /// La disparition telle que la passerelle la sert (`syncTombstoneSchema`).
+    private static let sortieServie = #"{ "id": "c9", "conversationId": "c9", "deletedAt": "2026-09-04T07:58:00.000Z" }"#
+
+    private func corpsDeDelta(sorties: String = "[\(SyncDeltaClientTests.sortieServie)]") -> Data {
         Data("""
         {
           "success": true,
@@ -57,7 +60,9 @@ final class SyncDeltaClientTests: XCTestCase {
               "conversations": {
                 "added": [{ "id": "c1", "lastMessageAt": "2026-09-04T07:59:00.000Z" }],
                 "modified": [],
-                "deleted": ["c9"]
+                "deleted": \(sorties),
+                "truncated": false,
+                "nextCursor": null
               }
             }
           }
@@ -210,6 +215,23 @@ final class SyncDeltaClientTests: XCTestCase {
         XCTAssertTrue(url.hasPrefix("http://localhost:3000/api/v1/sync?"), "URL servie : \(url)")
     }
 
+    /// #26651 — les fenêtres se demandent avec les lignes de liste, dans les langues du lecteur, et jamais sans elles.
+    func test_url_windows_leaveWithTheListRowsOnly() async throws {
+        let transport = MockSyncDeltaTransport()
+        transport.resultat = .success((corpsDeDelta(), reponse(200)))
+        let client = SyncDeltaClient(baseURL: "https://gate.meeshy.me/api/v1", transport: transport)
+        for row in [SyncConversationRow.list, nil] {
+            _ = await client.demandeLeDelta(
+                SyncDeltaRequest(since: "s", collections: ["conversations"], conversationRow: row, windows: 30, languages: ["fr", "en"]),
+                creance: .membre(jeton: "JWT.sonde"), rangeant: LigneDeTest.self
+            )
+        }
+
+        let queries = transport.requetes.map { URLComponents(url: $0.url!, resolvingAgainstBaseURL: false)?.queryItems ?? [] }
+        XCTAssertEqual(queries.first?.suffix(3).map { "\($0.name)=\($0.value ?? "")" }, ["conversationRow=list", "windows=30", "languages=fr,en"])
+        XCTAssertEqual(queries.last?.contains { ["windows", "languages"].contains($0.name) }, false)
+    }
+
     // MARK: - Les créances et le validateur
 
     func test_creanceDuMembre_partEnBearer_etLInviteEnSessionToken() async {
@@ -296,5 +318,34 @@ final class SyncDeltaClientTests: XCTestCase {
         )
         XCTAssertEqual(delta.collections["conversations"]?.deleted, ["c9"])
         XCTAssertEqual(validateur, "\"v2\"")
+    }
+
+    // MARK: - Les disparitions (#26660)
+
+    private func sortiesLues(_ sorties: String) async -> [String]? {
+        let transport = MockSyncDeltaTransport()
+        transport.resultat = .success((corpsDeDelta(sorties: sorties), reponse(200)))
+        guard case let .delta(delta, _) = await demande(transport) else { return nil }
+        return delta.collections["conversations"]?.deleted
+    }
+
+    /// Illisible, une seule disparition rendait la page entière muette, et la
+    /// route historique relisait la liste à sa place.
+    func test_sorties_objetDeLaPasserelleOuChaineNue_rendentLeursIdentifiants() async {
+        let servies = await sortiesLues("[\(Self.sortieServie)]")
+        let chaines = await sortiesLues(#"["c9"]"#)
+        let melangees = await sortiesLues("[\"c8\", \(Self.sortieServie)]")
+
+        XCTAssertEqual(servies, ["c9"])
+        XCTAssertEqual(chaines, ["c9"])
+        XCTAssertEqual(melangees, ["c8", "c9"])
+    }
+
+    /// Une disparition sans identifiant ne se perd pas en silence : la page est
+    /// illisible, et la route historique reprend.
+    func test_sorties_sansIdentifiant_rendentLaPageMuette() async {
+        let lues = await sortiesLues(#"[{ "conversationId": "c9" }]"#)
+
+        XCTAssertNil(lues)
     }
 }

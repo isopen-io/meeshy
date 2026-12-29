@@ -19,6 +19,7 @@ struct SuggestedReplyPromptVectorTests {
     struct Input: Decodable, Sendable {
         let replyLanguage: String
         let entries: [EntryVector]
+        let styleExamples: [String]?
     }
 
     struct Expected: Decodable, Sendable {
@@ -33,7 +34,8 @@ struct SuggestedReplyPromptVectorTests {
     @Test("le fichier est lu")
     func fileIsRead() throws {
         let cases = try SuggestedReplyVectorFiles.load("prompt", as: Input.self, expecting: Expected.self)
-        #expect(cases.count >= 8)
+        #expect(cases.count >= 10)
+        #expect(cases.contains { !($0.input.styleExamples ?? []).isEmpty })
     }
 
     @Test("chaque vecteur rend les instructions et le prompt attendus")
@@ -44,6 +46,7 @@ struct SuggestedReplyPromptVectorTests {
                 entries: vector.input.entries.map {
                     SuggestedReplyContextEntry(speaker: $0.speaker, text: $0.text, language: $0.language)
                 },
+                styleExamples: vector.input.styleExamples ?? [],
                 protectedIds: [],
                 expiresAt: nil
             )

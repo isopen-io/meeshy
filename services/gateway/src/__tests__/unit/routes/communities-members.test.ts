@@ -75,6 +75,7 @@ function makePrisma(overrides: any = {}) {
       findFirst: jest.fn<any>().mockResolvedValue(null),
       create: jest.fn<any>().mockResolvedValue(mockMember),
       update: jest.fn<any>().mockResolvedValue({ ...mockMember, role: 'moderator' }),
+      updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
       ...overrides.communityMember,
     },
@@ -730,11 +731,10 @@ describe('DELETE /communities/:id/members/:memberId — success', () => {
   beforeAll(async () => {
     prisma = makePrisma({
       communityMember: {
-        findFirst: jest.fn<any>().mockResolvedValue({ id: MEMBER_ID, communityId: COMMUNITY_ID, userId: MEMBER_ID, isActive: true }),
         create: jest.fn<any>().mockResolvedValue(mockMember),
         count: jest.fn<any>().mockResolvedValue(1),
         findMany: jest.fn<any>().mockResolvedValue([mockMember]),
-        update: jest.fn<any>().mockResolvedValue({ ...mockMember, isActive: false, leftAt: new Date() }),
+        updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
         deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
       },
     });
@@ -756,8 +756,8 @@ describe('DELETE /communities/:id/members/:memberId — success', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().success).toBe(true);
     expect(prisma.communityMember.deleteMany).not.toHaveBeenCalled();
-    expect(prisma.communityMember.update).toHaveBeenCalledWith({
-      where: { id: MEMBER_ID },
+    expect(prisma.communityMember.updateMany).toHaveBeenCalledWith({
+      where: { communityId: COMMUNITY_ID, userId: MEMBER_ID, isActive: true },
       data: { isActive: false, leftAt: expect.any(Date) },
     });
   });

@@ -220,6 +220,7 @@ final class LocalizationConsistencyTests: XCTestCase {
         // pour le catalogue que les deux chemins d'OS lisent : le cliquet suit.
         "apps/ios/Meeshy/Features/Main/Views/ConversationMenuCatalog.swift",
         "apps/ios/Meeshy/Features/Auth/Views/LoginView.swift",  // 20
+        "apps/ios/Meeshy/Features/Auth/Views/LoginView+Actions.swift",
         "apps/ios/Meeshy/Features/Composer/ComposerObjectChipsCopy.swift",  // 19
         "apps/ios/Meeshy/Features/Main/Components/NearbyDiscoverabilityControl.swift",  // 17
         "apps/ios/Meeshy/Features/Settings/Components/LocationSharingSettingsSection.swift",  // 16
@@ -233,6 +234,7 @@ final class LocalizationConsistencyTests: XCTestCase {
         // #10383 — la page du plein écran audio a quitté le fichier épinglé :
         // ses clés la suivent, et le cliquet avec elles.
         "apps/ios/Meeshy/Features/Main/Views/AudioFullscreenPage.swift",
+        "apps/ios/Meeshy/Features/Main/Views/AudioFullscreenPage+Actions.swift",
         "apps/ios/Meeshy/Features/Main/Views/AudioFullscreenPage+Transcription.swift",
         "apps/ios/Meeshy/Features/Call/Views/CallBubbleView.swift",  // 14
         "apps/ios/Meeshy/Features/Focal/Lens/ReadingModeLensSheet.swift",  // 13
@@ -438,6 +440,8 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Settings/Views/SecurityEmailSection.swift",
         "apps/ios/Meeshy/Features/Settings/Views/SecurityPhoneSection.swift",
         "apps/ios/Meeshy/Features/Settings/Views/SecurityConversationLockSection.swift",
+        // #26798 — tout ce qui se règle derrière le code PIN principal a quitté la section et la feuille du code.
+        "apps/ios/Meeshy/Features/Settings/Views/ConversationProtectionSheet.swift",
         "apps/ios/Meeshy/Features/Settings/Views/SecurityTwoFactorSection.swift",
         "apps/ios/Meeshy/Features/Settings/Views/SecuritySectionChrome.swift",
         // #8843 — le flux SMS du numéro a quitté l'écran ci-dessus pour être
@@ -484,6 +488,7 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Share/ShareSheetCopy.swift",
         "apps/ios/Meeshy/Features/Share/ShareContentZone.swift",
         "apps/ios/Meeshy/Features/Navigation/Router.swift",  // 27
+        "apps/ios/Meeshy/Features/Navigation/Router+Route.swift",
         "apps/ios/Meeshy/Features/Navigation/Router+DeepLinks.swift",
         "apps/ios/Meeshy/Features/Links/Views/CreateTrackingLinkView.swift",  // 24
         "apps/ios/Meeshy/Features/Profile/Views/ProfileUserPostsList.swift",  // 10
@@ -500,6 +505,7 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Components/EditPostSheet.swift",  // 23
         "apps/ios/Meeshy/Features/Main/Components/ReportMessageSheet.swift",  // 21
         "apps/ios/Meeshy/Features/Main/Views/FeedView.swift",  // 12
+        "apps/ios/Meeshy/Features/Main/Views/FeedView+PostActions.swift",
         "apps/ios/Meeshy/Features/Main/Views/FeedComposerPlaceholder.swift",  // 9
         "apps/ios/Meeshy/Features/Contacts/DiscoverTab.swift",  // 19
         "apps/ios/Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout.swift",  // 19

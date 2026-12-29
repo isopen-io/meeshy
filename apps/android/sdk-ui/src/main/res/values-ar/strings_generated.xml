@@ -7,6 +7,7 @@
     <string name="a11y_media_download_action">تنزيل</string>
     <string name="a11y_media_download_cancel">إلغاء التنزيل</string>
     <string name="a11y_message_actions_forward">إعادة توجيه</string>
+    <string name="a11y_translation_shown_in">مترجم باللغة %1$s</string>
     <string name="agent_message_generated">أُنشئ بالذكاء الاصطناعي</string>
     <string name="audio_consent_notice_action">إعداد صوتي</string>
     <string name="audio_editor_a11y_playhead">موضع التشغيل</string>
@@ -50,6 +51,7 @@
     <string name="audio_editor_use">استخدام الصوت</string>
     <string name="audio_editor_volume_normal">عادي</string>
     <string name="audio_fullscreen_airplay">البث إلى جهاز</string>
+    <string name="audio_fullscreen_autoplay">التشغيل التلقائي</string>
     <string name="audio_fullscreen_dial">الموضع في الرسالة الصوتية</string>
     <string name="audio_fullscreen_language_choose">ترجمة الصوت</string>
     <string name="audio_fullscreen_transcription_action">نسخ نصي</string>
@@ -68,6 +70,9 @@
     <string name="audio_trim_play">تشغيل التحديد</string>
     <string name="audio_trim_stop">إيقاف</string>
     <string name="audio_trim_strip">شريط القص</string>
+    <string name="audio_voice_cloned">صوت مستنسخ، باللغة %1$s</string>
+    <string name="audio_voice_cloned_of">صوت مستنسخ لـ %1$s، باللغة %2$s</string>
+    <string name="audio_voice_synthetic">صوت اصطناعي، باللغة %1$s</string>
     <string name="auth_password_strength_excellent">ممتازة</string>
     <string name="auth_password_strength_good">جيدة</string>
     <string name="auth_password_strength_medium">متوسطة</string>
@@ -118,6 +123,8 @@
     <string name="bubble_edited">معدَّلة</string>
     <string name="bubble_ephemeral_expires_a11y">رسالة مؤقتة، تختفي خلال %1$s</string>
     <string name="bubble_failed_kernel_online_only">لا يُرسَل ملف من Kernel الخاص بك إلا مع وجود اتصال: لا ينتظر أبدًا على الجهاز. أعد المحاولة عند الاتصال.</string>
+    <string name="bubble_failed_media_refused">هذا الملف غير مقبول هنا.</string>
+    <string name="bubble_failed_media_too_large">الملف كبير جدًا</string>
     <string name="bubble_forwarded">تمت إعادة التوجيه</string>
     <string name="bubble_forwarded_from">تمت إعادة التوجيه من %1$s</string>
     <string name="bubble_forwarded_from_person">موجّهة من %1$s</string>
@@ -345,8 +352,15 @@
     <string name="kit_progress_ring_countdown_minutes">متبقٍ %1$d دقيقة</string>
     <string name="kit_progress_ring_countdown_over">انتهى</string>
     <string name="kit_translation_mark_explore">استكشاف اللغات</string>
+    <string name="kit_translation_mark_listen_in">الاستماع باللغة %1$s</string>
+    <string name="kit_translation_mark_listen_original">الاستماع إلى الأصل</string>
     <string name="kit_translation_mark_pending">جارٍ الترجمة…</string>
+    <string name="kit_translation_mark_retry">إعادة المحاولة</string>
     <string name="kit_translation_mark_see_in">عرض باللغة %1$s</string>
+    <string name="kit_translation_mark_transcribing">جارٍ تفريغ الصوت…</string>
+    <string name="kit_translation_mark_unavailable_in">غير متاح باللغة %1$s</string>
+    <string name="kit_translation_mark_voicing">جارٍ ترجمة الصوت…</string>
+    <string name="kit_translation_mark_waiting">في انتظار الشبكة</string>
     <string name="kit_translation_pill_failed">تعذّرت الترجمة إلى %1$s</string>
     <string name="kit_translation_pill_many_failed">تعذّرت %1$d ترجمات</string>
     <string name="kit_translation_pill_many_ready">%1$d ترجمات جاهزة</string>
@@ -355,6 +369,8 @@
     <string name="kit_translation_pill_reported">شكرًا، تم الإبلاغ. لا يُرسَل نصك.</string>
     <string name="kit_translation_pill_see">عرض</string>
     <string name="kit_translation_sheet_configure_voice">إعداد صوتي</string>
+    <string name="kit_translation_sheet_setting_account">الترجمة تلقائيًا إلى %1$s</string>
+    <string name="kit_translation_sheet_setting_conversation">ترجمة هذه المحادثة دائمًا</string>
     <string name="lentille_mode_menu_selected">محدد</string>
     <string name="listening_category_browsing">يتصفح</string>
     <string name="listening_category_music">يستمع إلى الموسيقى</string>
@@ -380,7 +396,6 @@
     <string name="media_caption_see_more">عرض المزيد</string>
     <string name="media_caption_see_more_hint">يعرض الشرح كاملاً</string>
     <string name="media_compose_hint">يفتح المؤلف مع وضع هذه الوسائط.</string>
-    <string name="media_compose_title">أنشئ بهذه الوسائط</string>
     <string name="media_crop_a11y_handle_bottom">الحافة السفلية</string>
     <string name="media_crop_a11y_handle_bottomLeft">الزاوية السفلية اليسرى</string>
     <string name="media_crop_a11y_handle_bottomRight">الزاوية السفلية اليمنى</string>
@@ -398,6 +413,7 @@
     <string name="media_crop_a11y_size">العرض %1$s، الارتفاع %2$s</string>
     <string name="media_download">تنزيل</string>
     <string name="media_forward_rail_hint">يرسل هذه الوسائط إلى محادثة أخرى.</string>
+    <string name="media_imager_rail_hint">يحوّل الرسالة وهذه الوسائط إلى بطاقة صورة.</string>
     <string name="media_imager_title">حوِّل إلى صورة</string>
     <string name="media_label_audio">صوت</string>
     <string name="media_label_file">ملف</string>
@@ -421,6 +437,7 @@
     <string name="media_react_title">تفاعل</string>
     <string name="media_reply_hint_inPlace">يفتح حقل الكتابة فوق هذه الوسيطة مع اقتباسها.</string>
     <string name="media_reply_title">رد</string>
+    <string name="media_save_rail_hint">يحفظ هذه الوسائط على الجهاز.</string>
     <string name="media_skipBack10s">الرجوع 10 ثوانٍ</string>
     <string name="media_skipForward10s">التقدّم 10 ثوانٍ</string>
     <string name="media_summary_file">📎 ملف</string>
@@ -435,6 +452,7 @@
     <string name="media_voice_message">رسالة صوتية</string>
     <string name="media_voice_recording">رسالة صوتية (%1$s)</string>
     <string name="message_long_read_more">اقرأ المزيد</string>
+    <string name="message_postIt_title">Post it</string>
     <string name="mini_player_a11y_now_playing">تشغيل صوت من %1$s، %2$s</string>
     <string name="mini_player_a11y_open_hint">فتح المحادثة</string>
     <string name="mini_player_close">إغلاق المشغّل</string>

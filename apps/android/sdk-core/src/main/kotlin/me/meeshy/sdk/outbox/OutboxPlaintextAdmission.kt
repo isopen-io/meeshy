@@ -12,6 +12,7 @@ import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ConversationClearance
+import me.meeshy.sdk.model.ConversationFact
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.EndToEndRegimeMemory
@@ -127,17 +128,36 @@ public fun interface ConversationModeReader {
     }
 }
 
+/**
+ * Une conversation tenue en cache ne redemande que son mode (#26658) : la ligne garde son titre, ses membres et son dernier
+ * message. Absente du cache, elle se lit en entier et y entre. Le verdict est le même dans les deux cas, refus compris.
+ */
 public class RepositoryConversationModeReader @Inject constructor(
     private val conversations: ConversationRepository,
 ) : ConversationModeReader {
-    override suspend fun read(conversationId: String): ConversationModeRead =
+    override suspend fun read(conversationId: String): ConversationModeRead {
+        val held = conversations.cachedById(conversationId) ?: return readWhole(conversationId)
+        return when (val result = conversations.fact(conversationId, ConversationFact.ENCRYPTION_MODE)) {
+            is NetworkResult.Success -> {
+                val mode = result.data.encryptionMode
+                conversations.rememberServedMode(conversationId, mode)
+                ConversationModeRead.Served(held.copy(encryptionMode = mode))
+            }
+            is NetworkResult.Failure -> result.refusal()
+        }
+    }
+
+    private suspend fun readWhole(conversationId: String): ConversationModeRead =
         when (val result = conversations.getById(conversationId)) {
             is NetworkResult.Success -> {
                 conversations.rememberServed(result.data)
                 ConversationModeRead.Served(result.data)
             }
-            is NetworkResult.Failure -> ConversationModeReader.refusalOf(result.error.httpStatus, result.error.code)
+            is NetworkResult.Failure -> result.refusal()
         }
+
+    private fun NetworkResult.Failure.refusal(): ConversationModeRead =
+        ConversationModeReader.refusalOf(error.httpStatus, error.code)
 }
 
 /**

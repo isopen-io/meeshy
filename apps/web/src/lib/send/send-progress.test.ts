@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { createSendProgressStore, transferFraction } from './send-progress';
+import { createSendProgressStore, trackPreparation, transferFraction } from './send-progress';
 
 describe('la progression d’envoi par message (#16134)', () => {
   test('deux envois en vol gardent chacun SA fraction', () => {
@@ -78,5 +78,30 @@ describe('la progression d’envoi PAR PIÈCE (#25141)', () => {
     store.getState().reportPiece('cm-b', 'p2', 1, 10);
     store.getState().clear('cm-a');
     expect(Object.keys(store.getState().pieces)).toEqual(['p2']);
+  });
+});
+
+describe('la préparation, avant le premier octet (#26812)', () => {
+  const piece = (localId: string, bytes: number) => ({ localId, file: new File([new Uint8Array(bytes)], `${localId}.jpg`, { type: 'image/jpeg' }) });
+
+  test('chaque pièce se montre dès l’envoi, sans fraction ; préparée, elle attend son tour à zéro', () => {
+    const store = createSendProgressStore();
+    const [a, b] = [piece('a', 400), piece('b', 800)];
+    const prepared = trackPreparation(store, 'cm', [a, b]);
+    expect(store.getState().pieces).toEqual({
+      a: { clientMessageId: 'cm', sent: 0, total: 400, isPreparing: true },
+      b: { clientMessageId: 'cm', sent: 0, total: 800, isPreparing: true },
+    });
+    prepared(piece('a', 100));
+    expect(store.getState().pieces['a']).toEqual({ clientMessageId: 'cm', sent: 0, total: 100 });
+    expect(store.getState().pieces['b']?.isPreparing).toBe(true);
+  });
+
+  test('une préparation qui finit après l’annulation ne ranime pas le cercle', () => {
+    const store = createSendProgressStore();
+    const prepared = trackPreparation(store, 'cm', [piece('a', 400)]);
+    store.getState().clear('cm');
+    prepared(piece('a', 100));
+    expect(store.getState().pieces).toEqual({});
   });
 });

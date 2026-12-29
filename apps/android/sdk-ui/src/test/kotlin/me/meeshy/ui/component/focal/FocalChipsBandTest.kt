@@ -2,6 +2,7 @@ package me.meeshy.ui.component.focal
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -40,7 +41,23 @@ class FocalChipsBandTest {
     @Test
     fun `sans rien a traduire la bande n offre aucun geste de langue`() {
         show(state(translation = TranslationAction.None), FocalChipsBandActions(onShowLanguage = {}))
+        listOf("See in French", "Show original").forEach { phrase ->
+            compose.onNodeWithContentDescription(phrase, useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithText(phrase, useUnmergedTree = true).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `la bande montre le drapeau de la langue, sa phrase ne s ecrit pas`() {
+        show(state(), FocalChipsBandActions(onShowLanguage = {}))
+        compose.onNodeWithContentDescription("See in French").assertIsDisplayed()
         compose.onNodeWithText("See in French", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `le retour a l original montre le drapeau de la langue du message`() {
+        show(state(translation = TranslationAction.ShowOriginal).copy(originalLanguage = "es"), FocalChipsBandActions(onShowLanguage = {}))
+        compose.onNodeWithContentDescription("Show original").assertIsDisplayed()
         compose.onNodeWithText("Show original", useUnmergedTree = true).assertDoesNotExist()
     }
 
@@ -49,7 +66,7 @@ class FocalChipsBandTest {
         var details = 0
         val shown = mutableListOf<String?>()
         show(state(), FocalChipsBandActions(onShowLanguage = { shown += it }, onTranslationDetail = { details++ }))
-        compose.onNodeWithText("See in French").performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.onNodeWithContentDescription("See in French").performSemanticsAction(SemanticsActions.OnLongClick)
         assertThat(details).isEqualTo(1)
         assertThat(shown).isEmpty()
     }
@@ -60,7 +77,7 @@ class FocalChipsBandTest {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val add = compose.onNodeWithContentDescription(context.getString(me.meeshy.ui.R.string.focal_focus_add_reaction)).fetchSemanticsNode()
         val right = add.boundsInRoot.right
-        listOf(compose.onNodeWithText("See in French"), compose.onNodeWithContentDescription("👍 2")).forEach { node ->
+        listOf(compose.onNodeWithContentDescription("See in French"), compose.onNodeWithContentDescription("👍 2")).forEach { node ->
             assertThat(node.fetchSemanticsNode().boundsInRoot.left).isAtLeast(right)
         }
     }
@@ -98,7 +115,7 @@ class FocalChipsBandTest {
             FocalChipsBandActions(onMessageInfo = { info++ }, onShowLanguage = { tapped += it }),
         )
         compose.onNodeWithContentDescription("Hier 18:30").performClick()
-        compose.onNodeWithText("See in French").performClick()
+        compose.onNodeWithContentDescription("See in French").performClick()
         assertThat(info).isEqualTo(1)
         assertThat(tapped).containsExactly("fr")
     }

@@ -478,11 +478,12 @@ export function registerFeedRoutes(
       return await sendSurfaceSuccess(fastify, request, reply, 'feed', resultat.items, {
         pagination: { limit, hasMore: resultat.hasMore, nextCursor: resultat.nextCursor },
         // `deletedStoryIds` — tombstones du delta-sync : les stories disparues
-        // (supprimées par leur auteur, ou périmées puis balayées) depuis
-        // `updatedSince`. Le merge delta côté client étant additif, c'est le
-        // SEUL canal qui lui permet de purger son cache quand il a manqué
-        // l'event socket `story:deleted` — app fermée ou hors-ligne. Toujours
-        // présent (tableau vide sur un fetch complet, qui écrase déjà tout).
+        // depuis `updatedSince` (supprimées, ou périmées puis balayées), et
+        // celles que ce lecteur a eues et qui lui sont refermées. Le merge delta
+        // côté client étant additif, c'est le SEUL canal qui lui permet de purger
+        // son cache quand il a manqué l'event socket `story:deleted` — app fermée
+        // ou hors-ligne. Toujours présent (tableau vide sur un fetch complet, qui
+        // écrase déjà tout).
         //
         // `deletedStoryIdsTruncated` — la liste ci-dessus est plafonnée et n'a
         // aucun curseur de reprise. Quand elle déborde, le client ne peut pas
@@ -869,7 +870,7 @@ export function registerFeedRoutes(
           if (!SOUND_ID_PATTERN.test(q.soundId)) {
             return sendBadRequest(reply, 'Invalid sound id', { code: 'VALIDATION_ERROR' });
           }
-          const resultat = await chargerPostsParSon(prisma, q.soundId, { cursor: q.cursor, limit: q.limit });
+          const resultat = await chargerPostsParSon(prisma, q.soundId, viewerId, { cursor: q.cursor, limit: q.limit });
           return await sendListingPage({ fastify, request, reply, scope: 'sound', items: resultat.data, pagination: resultat.pagination });
         }
         case 'nearby': {

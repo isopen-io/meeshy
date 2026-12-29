@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.dao.MessageDao
+import me.meeshy.core.database.entity.MessageEntity
 import me.meeshy.core.e2ee.E2eeWire
 import me.meeshy.core.e2ee.content.E2eeContent
 import me.meeshy.core.e2ee.render.EndToEndPlaintextOverlay
@@ -24,16 +26,19 @@ import me.meeshy.sdk.conversation.MessageEntityFactory
 import me.meeshy.sdk.e2ee.PlaintextErasureLedger
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageSender
+import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.e2ee.piece.EndToEndPieceStore
 import me.meeshy.sdk.outbox.OutboxIds
 import me.meeshy.sdk.outbox.OutboxKind
+import me.meeshy.sdk.outbox.OutboxEnqueueResult
 import me.meeshy.sdk.outbox.OutboxLanes
 import me.meeshy.sdk.outbox.OutboxMutation
 import me.meeshy.sdk.outbox.OutboxRepository
 import me.meeshy.sdk.session.SessionRepository
+import timber.log.Timber
 
 /**
  * L'envoi et la lecture d'un fil chiffré de bout en bout sur libsignal (#14591).
@@ -65,12 +70,94 @@ internal class LibsignalEndToEndThread @Inject constructor(
         sender: MeeshyUser,
         replyToId: String?,
         effects: MessageEffects,
+        origin: ContentOrigin?,
+    ): String = queue(conversationId, peerUserId, text, language, sender, replyToId, effects, sealedOnly = false, origin = origin)
+
+    override suspend fun sendSealedOnly(
+        conversationId: String,
+        peerUserId: String,
+        text: String,
+        language: String?,
+        sender: MeeshyUser,
+    ): String = queue(conversationId, peerUserId, text, language, sender, replyToId = null, MessageEffects(), sealedOnly = true)
+
+    override suspend fun keepUnsent(conversationId: String, text: String, language: String?, sender: MeeshyUser): Boolean {
+        val cid = OutboxIds.cid()
+        val now = clock.nowMillis()
+        val content = E2eeContent.compose(text, language, null, conversationId, cid, now)
+        if (!runtime.remember(sender.id, content, listOf(cid))) return false
+        return try {
+            messageDao.upsertAll(listOf(sealedBubble(conversationId, cid, language, sender, null, now, LocalSendState.FAILED)))
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Timber.w("e2ee unsent text not kept: %s", failure.javaClass.simpleName)
+            // Sans bulle, le clair ne reste pas au coffre.
+            if (!runtime.erase(sender.id, listOf(cid))) erasures.recordNamed(listOf(cid))
+            false
+        }
+    }
+
+    private suspend fun queue(
+        conversationId: String,
+        peerUserId: String,
+        text: String,
+        language: String?,
+        sender: MeeshyUser,
+        replyToId: String?,
+        effects: MessageEffects,
+        sealedOnly: Boolean,
+        origin: ContentOrigin? = null,
     ): String {
         val cid = OutboxIds.cid()
         val now = clock.nowMillis()
-        val content = E2eeContent.compose(text, language, replyToId, conversationId, cid, now)
+        val content = E2eeContent.compose(text, language, replyToId, conversationId, cid, now, origin = origin)
         check(runtime.remember(sender.id, content, listOf(cid))) { "end-to-end plaintext could not be kept on this device" }
-        val optimistic = ApiMessage(
+        database.withTransaction {
+            messageDao.upsertAll(listOf(sealedBubble(conversationId, cid, language, sender, replyToId, now, LocalSendState.SENDING)))
+        }
+        val mutation = OutboxMutation(
+            kind = OutboxKind.SEND_E2EE_MESSAGE,
+            lane = OutboxLanes.forMessage(conversationId),
+            targetId = conversationId,
+            payload = MeeshyApi.json.encodeToString(
+                EndToEndSendPayload(conversationId, peerUserId, cid, effects.takeIf { it != MessageEffects() }, sealedOnly),
+            ),
+            cmid = cid,
+        )
+        val accepted = try {
+            outboxRepository.tryEnqueue(mutation) is OutboxEnqueueResult.Accepted
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Timber.w("e2ee send not queued: %s", failure.javaClass.simpleName)
+            false
+        }
+        if (!accepted) {
+            // Audit #22297 — une ligne refusée ne laisse ni bulle « en cours » pour toujours, ni clair au coffre.
+            withdrawUnqueued(sender.id, cid)
+            error("end-to-end send could not be queued")
+        }
+        return cid
+    }
+
+    private suspend fun withdrawUnqueued(userId: String, cid: String) {
+        messageDao.deleteByIds(listOf(cid))
+        if (!runtime.erase(userId, listOf(cid))) erasures.recordNamed(listOf(cid))
+    }
+
+    /** La bulle optimiste d'un envoi scellé : Room n'en porte que le littéral. */
+    private fun sealedBubble(
+        conversationId: String,
+        cid: String,
+        language: String?,
+        sender: MeeshyUser,
+        replyToId: String?,
+        now: Long,
+        state: LocalSendState,
+    ): MessageEntity = MessageEntityFactory.local(
+        ApiMessage(
             id = cid,
             conversationId = conversationId,
             senderId = sender.id,
@@ -82,23 +169,11 @@ internal class LibsignalEndToEndThread @Inject constructor(
             clientMessageId = cid,
             isEncrypted = true,
             encryptionMode = E2eeWire.MODE,
-        )
-        database.withTransaction {
-            messageDao.upsertAll(listOf(MessageEntityFactory.local(optimistic, now, LocalSendState.SENDING, threadEncrypted = true)))
-        }
-        outboxRepository.enqueue(
-            OutboxMutation(
-                kind = OutboxKind.SEND_E2EE_MESSAGE,
-                lane = OutboxLanes.forMessage(conversationId),
-                targetId = conversationId,
-                payload = MeeshyApi.json.encodeToString(
-                    EndToEndSendPayload(conversationId, peerUserId, cid, effects.takeIf { it != MessageEffects() }),
-                ),
-                cmid = cid,
-            ),
-        )
-        return cid
-    }
+        ),
+        now,
+        state,
+        threadEncrypted = true,
+    )
 
     override fun perform(conversationId: String, peerUserId: String, gesture: EndToEndGesture): Deferred<Boolean> =
         gestures.perform(conversationId, peerUserId, gesture)
@@ -117,6 +192,7 @@ internal class LibsignalEndToEndThread @Inject constructor(
             is CacheResult.Stale -> result.copy(value = projected(userId, conversationId, result.value))
             is CacheResult.Syncing -> result.copy(value = result.value?.let { projected(userId, conversationId, it) })
             CacheResult.Empty -> result
+            is CacheResult.Failed -> result.copy(value = result.value?.let { projected(userId, conversationId, it) })
         }
     }
 

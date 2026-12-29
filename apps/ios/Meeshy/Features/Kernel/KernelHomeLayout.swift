@@ -10,6 +10,8 @@ import SwiftUI
 /// du Kernel reste à l'écran quelle que soit la largeur ou la taille du texte.
 nonisolated enum KernelHomeChip: Hashable, Sendable {
     case recents
+    /// Les chats protégés rangés ici (#26777).
+    case chats
     case images
     case videos
     case documents
@@ -27,8 +29,11 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
     /// « Conversations », « Publications » et « Communautés » ne sont là que si ce serveur sait en garder. Quand on choisit une pièce à
     /// envoyer, elles se lisent seulement. Elles suivent « Récents » : au bout de la rangée, elles resteraient hors de
     /// l'écran à l'ouverture.
-    static func scrolling(servesMessages: Bool) -> [KernelHomeChip] {
-        servesMessages ? [.recents, .messages, .publications, .communities] + scrolling.dropFirst() : scrolling
+    static func scrolling(servesMessages: Bool, showsChats: Bool = false) -> [KernelHomeChip] {
+        var chips: [KernelHomeChip] = [.recents]
+        if showsChats { chips.append(.chats) }
+        if servesMessages { chips += [.messages, .publications, .communities] }
+        return chips + scrolling.dropFirst()
     }
     /// Ce qui ne défile jamais : l'action.
     static let pinned: [KernelHomeChip] = [.settings]
@@ -41,6 +46,9 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
     /// Une puce de ce qui se garde entier ou par son lien : elle se lit à part.
     var isKept: Bool { [.messages, .publications, .communities].contains(self) }
 
+    /// Ses lignes sont des chats, pas ce que le Kernel garde : la recherche ne les lit pas.
+    var isReadApart: Bool { self == .chats }
+
     /// Le dossier qu'une puce de type montre ; Récents en montre plusieurs, Réglages aucun.
     var folder: KernelCategory? {
         switch self {
@@ -48,7 +56,7 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
         case .videos: return .video
         case .documents: return .document
         case .music: return .audio
-        case .recents, .messages, .publications, .communities, .settings: return nil
+        case .recents, .chats, .messages, .publications, .communities, .settings: return nil
         }
     }
 }

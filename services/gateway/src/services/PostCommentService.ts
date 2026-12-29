@@ -733,7 +733,8 @@ export class PostCommentService {
       // Les cercles (#13932) : réagir au commentaire de l'autre compte pour la paire.
       notePairInteraction(this.prisma, { actorId: userId, otherId: comment.authorId, nature: 'reaction' });
     }
-    return this.readLikedComment(commentId);
+    const reread = await this.readLikedComment(commentId);
+    return reread && { ...reread, isNewReaction: like !== null };
   }
 
   /** La ligne écrite par CE geste ; `null` quand le même geste l'a écrite ailleurs au même instant. */

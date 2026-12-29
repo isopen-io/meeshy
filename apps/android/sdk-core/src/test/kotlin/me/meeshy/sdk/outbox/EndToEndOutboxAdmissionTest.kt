@@ -16,6 +16,7 @@ import me.meeshy.sdk.conversation.MessageEntityFactory
 import me.meeshy.sdk.e2ee.InMemoryEndToEndRegimeLedger
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.ConversationFact
 import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.MeeshyApi
@@ -325,10 +326,14 @@ class EndToEndOutboxAdmissionTest {
         assertThat(ConversationModeReader.refusalOf(404, code = "HTTP_404")).isEqualTo(ConversationModeRead.Unreadable)
         assertThat(ConversationModeReader.refusalOf(404, code = null)).isEqualTo(ConversationModeRead.Unreadable)
         val conversations = mockk<ConversationRepository>()
-        coEvery { conversations.getById("c-proxy") } returns
-            NetworkResult.Failure(ApiError("404 page not found", code = "HTTP_404", httpStatus = 404))
+        val proxyRefusal = NetworkResult.Failure(ApiError("404 page not found", code = "HTTP_404", httpStatus = 404))
+        coEvery { conversations.cachedById("c-proxy") } returns null
+        coEvery { conversations.getById("c-proxy") } returns proxyRefusal
+        coEvery { conversations.cachedById("c-held") } returns ApiConversation(id = "c-held")
+        coEvery { conversations.fact("c-held", ConversationFact.ENCRYPTION_MODE) } returns proxyRefusal
 
         assertThat(RepositoryConversationModeReader(conversations).read("c-proxy")).isEqualTo(ConversationModeRead.Unreadable)
+        assertThat(RepositoryConversationModeReader(conversations).read("c-held")).isEqualTo(ConversationModeRead.Unreadable)
     }
 
     @Test

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 
+import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 import { RELATION_SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/relation-event-names';
 
 import { loadBatterySnapshot } from '@/lib/api/battery';
@@ -11,7 +12,7 @@ import { loadSosSnapshot } from '@/lib/api/sos';
 import { RELATION_LINKS_QUERY_KEY } from '@/lib/api/friends-keys';
 import type { SocketClient } from '@/lib/net/socket';
 
-import { createRelationStates } from './relation-states';
+import { createRelationStates, roleServedTo } from './relation-states';
 import { RELATION_STATE_KINDS, type RelationStateKind } from './state-kinds';
 
 /**
@@ -249,6 +250,80 @@ describe('un lien qui monte', () => {
   });
 });
 
+describe('une courte coupure (#26683)', () => {
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 5));
+  const cutFor20Seconds = (fire: (event: string, payload: unknown) => void) => {
+    fire('disconnect', 'transport close');
+    fire(SERVER_EVENTS.AUTHENTICATED, { success: true });
+  };
+  const attachAll = (states: ReturnType<typeof harness>['states']) => {
+    const received = new Map<RelationStateKind, unknown>();
+    const stops = RELATION_STATE_KINDS.map((kind) =>
+      states.watch(kind)(() => {
+        void states.read(kind).then((block) => received.set(kind, block.ok ? block.data : null));
+        return () => undefined;
+      }),
+    );
+    return { received, stop: () => stops.forEach((release) => release()) };
+  };
+
+  test('un SOS envoyé pendant la coupure apparaît au retour, par UNE lecture groupée', async () => {
+    let sos: unknown = { items: [] };
+    const { states, fire, paths, listeners } = harness({
+      routes: {
+        relations: ok([link('BLOOD')]),
+        'relations/states': (path) => ok({ states: Object.fromEntries(kindsOf(path).map((kind) => [kind, kind === 'sos' ? sos : { items: [] }])) }),
+      },
+    });
+    const { received, stop } = attachAll(states);
+    await settled();
+    paths.length = 0;
+
+    sos = { items: [{ userId: AWA, sosId: 's-1' }] };
+    cutFor20Seconds(fire);
+    await settled();
+
+    expect(received.get('sos')).toEqual(sos);
+    expect(paths.filter((path) => path.startsWith('relations/'))).toHaveLength(1);
+    expect(kindsOf(paths.find((path) => path.startsWith('relations/states')))).toEqual([...RELATION_STATE_KINDS].sort());
+    stop();
+    expect(listeners()).toBe(0);
+  });
+
+  test('un compte sans lien ne demande aucun état', async () => {
+    const { states, fire, paths } = harness({ routes: { relations: ok([]) } });
+    const { stop } = attachAll(states);
+    await settled();
+    cutFor20Seconds(fire);
+    await settled();
+    expect(paths.filter((path) => path.startsWith('relations/'))).toEqual([]);
+    stop();
+  });
+
+  test('un lien accepté pendant la coupure est relu avant de conclure que personne ne m’est servi', async () => {
+    let links: readonly unknown[] = [];
+    const { states, fire, paths } = harness({ routes: { relations: () => ok(links), 'relations/states': blocks } });
+    const { stop } = attachAll(states);
+    await settled();
+    links = [link('BLOOD')];
+    cutFor20Seconds(fire);
+    await settled();
+    expect(paths.filter((path) => path.startsWith('relations/states'))).toHaveLength(1);
+    stop();
+  });
+
+  test('une réauthentification SANS coupure ne relit rien : les évènements ont tout apporté', async () => {
+    const { states, fire, paths } = harness({ routes: { relations: ok([link('BLOOD')]), 'relations/states': blocks } });
+    const { stop } = attachAll(states);
+    await settled();
+    paths.length = 0;
+    fire(SERVER_EVENTS.AUTHENTICATED, { success: true });
+    await settled();
+    expect(paths).toEqual([]);
+    stop();
+  });
+});
+
 describe('les lectures hors agrégat', () => {
   test('mon SOS et mes partages de position ne se demandent que si quelqu’un peut les recevoir', async () => {
     const reach = async (level: string | null) => {
@@ -268,5 +343,27 @@ describe('les lectures hors agrégat', () => {
       watch: () => () => undefined,
     });
     expect((await loadSosSnapshot(states.deps)).ok).toBe(true);
+  });
+});
+
+describe('le rôle du compte', () => {
+  const PERMISSIONS = 'me/permissions';
+  const served = (answer: Answer) => {
+    const client = new QueryClient();
+    const { transport, paths } = gateway({ [PERMISSIONS]: answer });
+    return { role: roleServedTo(client, { source: 'gateway', transport }), paths };
+  };
+
+  test('est celui que le menu a lu : une seule lecture', async () => {
+    const { role, paths } = served(ok({ role: 'ANALYST', permissions: {} }));
+    expect([await role(), await role()]).toEqual(['ANALYST', 'ANALYST']);
+    expect(paths).toEqual([PERMISSIONS]);
+  });
+
+  test('un refus déjà reçu ne se redemande pas : le rôle reste inconnu, donc ouvert', async () => {
+    const { role, paths } = served(refused(403));
+    await role().catch(() => null);
+    expect([await role(), await role()]).toEqual([null, null]);
+    expect(paths).toEqual([PERMISSIONS]);
   });
 });

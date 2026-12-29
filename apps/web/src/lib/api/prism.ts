@@ -290,6 +290,8 @@ export type ServedTrack = {
   readonly translated: boolean;
   readonly mimeType?: string;
   readonly durationMs?: number;
+  /** La piste imite la voix de l'auteur (#26429). */
+  readonly cloned?: true;
 };
 
 /**
@@ -321,6 +323,7 @@ export function resolveAudioTrack(params: {
     translated: true,
     ...(track.mimeType !== undefined ? { mimeType: track.mimeType } : {}),
     ...(track.durationMs !== undefined ? { durationMs: track.durationMs } : {}),
+    ...(track.cloned === true ? { cloned: true as const } : {}),
   };
 }
 

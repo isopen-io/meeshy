@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import me.meeshy.sdk.model.text.HashtagLink
+import me.meeshy.ui.accessibility.ProvideSpokenLanguage
 import me.meeshy.ui.component.bubble.RichPostText
 import me.meeshy.ui.component.contentcard.PostTextContentCard
 import me.meeshy.ui.profile.LocalProfileSheetOpener
@@ -33,17 +34,19 @@ internal fun FeedPostCardBody(
     Column {
         if (post.content.isNotBlank()) {
             Spacer(Modifier.height(MeeshySpacing.md))
-            RichPostText(
-                text = post.content,
-                color = MeeshyTheme.tokens.textPrimary,
-                postId = post.id,
-                style = MaterialTheme.typography.bodyMedium,
-                trackedLinks = post.trackedLinks.takeIf { it.isNotEmpty() },
-                validUsernames = post.mentionUserIds.keys,
-                mentionDisplayNames = post.mentionDisplayNames.takeIf { it.isNotEmpty() },
-                onHashtagClick = onOpenHashtag,
-                onMentionClick = { username -> post.mentionProfile(username)?.let(profileOpener::open) },
-            )
+            ProvideSpokenLanguage(translation?.textLanguage) {
+                RichPostText(
+                    text = post.content,
+                    color = MeeshyTheme.tokens.textPrimary,
+                    postId = post.id,
+                    style = MaterialTheme.typography.bodyMedium,
+                    trackedLinks = post.trackedLinks.takeIf { it.isNotEmpty() },
+                    validUsernames = post.mentionUserIds.keys,
+                    mentionDisplayNames = post.mentionDisplayNames.takeIf { it.isNotEmpty() },
+                    onHashtagClick = onOpenHashtag,
+                    onMentionClick = { username -> post.mentionProfile(username)?.let(profileOpener::open) },
+                )
+            }
             // Le premier lien de contenu du texte, déplié en carte vivante sous le texte (#19331).
             PostTextContentCard(text = post.content, postId = post.id)
         }

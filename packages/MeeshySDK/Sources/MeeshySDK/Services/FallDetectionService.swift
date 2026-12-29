@@ -22,11 +22,17 @@ public protocol FallDetectionServiceProviding: Sendable {
 }
 
 public final class FallDetectionService: FallDetectionServiceProviding, Sendable {
-    public static let shared = FallDetectionService()
+    public static let shared = FallDetectionService(deviceSettings: DeviceSettingsReader.shared, personReader: PersonSettingsReader.shared)
     private let api: APIClientProviding
+    let deviceSettings: DeviceSettingsReader
+    let personReader: PersonSettingsReader
 
-    init(api: APIClientProviding = APIClient.shared) {
+    init(
+        api: APIClientProviding = APIClient.shared, deviceSettings: DeviceSettingsReader? = nil, personReader: PersonSettingsReader? = nil
+    ) {
         self.api = api
+        self.deviceSettings = deviceSettings ?? DeviceSettingsReader(api: api)
+        self.personReader = personReader ?? PersonSettingsReader(api: api)
     }
 
     public func report(detectedAt: Date) async -> FallReportOutcome {
@@ -48,10 +54,7 @@ public final class FallDetectionService: FallDetectionServiceProviding, Sendable
     }
 
     public func consentSettings() async throws -> FallConsentSettings {
-        let response: APIResponse<FallConsentSettings> = try await api.request(
-            MeEndpoint.healthFallSettings, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await deviceSettings.read(.fall) { $0.fall }
     }
 
     public func updateConsent(_ update: FallConsentUpdate) async -> FallConsentOutcome {
@@ -75,10 +78,7 @@ public final class FallDetectionService: FallDetectionServiceProviding, Sendable
     }
 
     public func personSettings(userId: String) async throws -> FallPersonSettings {
-        let response: APIResponse<FallPersonSettings> = try await api.request(
-            RelationsEndpoint.byUserIdFallSettings(userId: userId), method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        try await personReader.read(.fall, of: userId) { $0.fall }
     }
 
     public func updatePersonSettings(userId: String, isShared: Bool) async throws -> FallPersonSettings {

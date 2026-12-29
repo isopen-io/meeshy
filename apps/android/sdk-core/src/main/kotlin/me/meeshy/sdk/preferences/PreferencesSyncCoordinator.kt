@@ -172,6 +172,9 @@ class PreferencesSyncCoordinator(
         CACHED_CATEGORIES.forEach { refreshCategory(it) }
     }
 
+    /** Les règles de traduction jointes à la même lecture ; `false` : elle n'en répond pas, leur route s'en charge (#26646). */
+    suspend fun readTranslationRules(): Boolean = catchUp?.translationRulesRead() ?: false
+
     /**
      * Re-read [category] and fold it onto its store, or do nothing when this client keeps
      * no copy of that block or still owes the server a write for it.

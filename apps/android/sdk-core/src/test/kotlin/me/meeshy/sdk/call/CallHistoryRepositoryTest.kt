@@ -290,8 +290,10 @@ class CallHistoryRepositoryTest {
             fallbackName = "?",
         ).toList()
 
-        assertThat(emissions).hasSize(1)
-        assertThat((emissions.single() as CacheResult.Stale).value.map { it.callId }).containsExactly("a")
+        assertThat((emissions.first() as CacheResult.Stale).value.map { it.callId }).containsExactly("a")
+        val failed = emissions.last() as CacheResult.Failed
+        assertThat(failed.value?.map { it.callId }).containsExactly("a")
+        assertThat(emissions).hasSize(2)
     }
 
     @Test

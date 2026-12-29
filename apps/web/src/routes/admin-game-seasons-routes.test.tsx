@@ -4,6 +4,9 @@ import { translateAdmin } from '@/lib/i18n-admin-catalog';
 import { adminIdentityFixture } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { mountAdminAt, resetAdminRouter } from '@/test-support/admin-router';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/admin/engagement-scale', '/admin/game/seasons');
 
 /**
  * **LE CALENDRIER DES SAISONS, BLOC DE « BARÈME DE POINTS »** (#10232) — aucune route neuve (budget du module

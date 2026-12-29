@@ -166,6 +166,24 @@ describe('partialConversationBanners', () => {
     expect(runCommand).not.toHaveBeenCalled();
   });
 
+  it('groupe dix mille couples sans arrêter la passerelle, toutes les conversations d’une personne ensemble', async () => {
+    const compte = (index: number): string => index.toString(16).padStart(24, '0');
+    const pairs = Array.from({ length: 10_000 }, (_, index) => ({ userId: compte(index), conversationId: GROUP }));
+    const { ledger } = ledgerReturning([...pairs, { userId: compte(0), conversationId: DIRECT }]);
+    const revoked = [
+      ...pairs.map((pair, index) => row({ id: `64d${compte(index).slice(3)}`, userId: pair.userId })),
+      row({ id: N1, userId: compte(0), conversationId: DIRECT }),
+    ];
+
+    const debut = performance.now();
+    const partial = await partialConversationBanners(ledger, revoked);
+    const ms = performance.now() - debut;
+
+    expect(partial.size).toBe(10_000);
+    expect([...(partial.get(compte(0)) ?? [])]).toEqual([GROUP, DIRECT]);
+    expect(ms).toBeLessThan(1_000);
+  });
+
   it('rend une carte vide quand la commande lève — le client retire alors par conversation, comme avant', async () => {
     const ledger = { $runCommandRaw: jest.fn(async (): Promise<unknown> => { throw new Error('mongo down'); }) };
 

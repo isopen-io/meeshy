@@ -6,6 +6,7 @@ import { UnifiedAuthRequest } from '../../middleware/auth';
 import { validateBody, validateQuery } from '../../validation/helpers.js';
 import { DeleteAccountBodySchema, OpenAccountDeletionBodySchema, TokenQuerySchema } from '../../validation/delete-account-schemas.js';
 import { verifyPassword } from '../../utils/password-hash.js';
+import { passwordConfirmGuard } from '../../utils/password-confirm-guard';
 import { sendSuccess, sendBadRequest, sendUnauthorized, sendNotFound, sendConflict, sendInternalError } from '../../utils/response.js';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
@@ -187,7 +188,7 @@ export async function deleteAccountRoutes(fastify: FastifyInstance) {
     '/account/deletion',
     {
       preValidation: [fastify.authenticate],
-      preHandler: [validateBody(OpenAccountDeletionBodySchema)],
+      preHandler: [passwordConfirmGuard(fastify.redis ?? undefined), validateBody(OpenAccountDeletionBodySchema)],
       schema: {
         description: 'Open an account-deletion request. Requires the current password (#4183).',
         tags: ['me', 'account'],
@@ -225,6 +226,7 @@ export async function deleteAccountRoutes(fastify: FastifyInstance) {
           401: errorResponseSchema,
           404: errorResponseSchema,
           409: errorResponseSchema,
+          429: errorResponseSchema,
           500: errorResponseSchema,
         },
       },

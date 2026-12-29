@@ -6,16 +6,25 @@ struct LiveShareRecipientDirectory: ShareRecipientSourcing {
     private static let pageLimit = 50
     private static let searchLimit = 20
 
+    var keptInKernel: @MainActor () -> Set<String> = { ConversationLockManager.shared.kernelConversationIds }
+
+    /// La seule porte par laquelle une conversation devient un destinataire : un chat rangé dans le Kernel n'est nommé
+    /// nulle part ailleurs, pas même ici (#26777).
+    func recipients(_ conversations: [MeeshyConversation], communityName: String? = nil) -> [ShareRecipient] {
+        let kept = keptInKernel()
+        return conversations.filter { !kept.contains($0.id) }.map { ShareRecipient(conversation: $0, communityName: communityName) }
+    }
+
     func cachedConversations() async -> [ShareRecipient] {
         switch await CacheCoordinator.shared.conversations.load(for: "list") {
-        case .fresh(let data, _), .stale(let data, _): return data.filter(\.isActive).map { ShareRecipient(conversation: $0) }
+        case .fresh(let data, _), .stale(let data, _): return recipients(data.filter(\.isActive))
         case .expired, .empty: return []
         }
     }
 
     func freshConversations(currentUserId: String) async throws -> [ShareRecipient] {
         let page = try await ConversationService.shared.listPage(before: nil, limit: Self.pageLimit, currentUserId: currentUserId)
-        return page.items.filter(\.isActive).map { ShareRecipient(conversation: $0) }
+        return recipients(page.items.filter(\.isActive))
     }
 
     func cachedPeople(currentUserId: String) async -> [ShareRecipient] {
@@ -59,23 +68,21 @@ struct LiveShareRecipientDirectory: ShareRecipientSourcing {
 
     func writableChannels(of community: ShareCommunity, currentUserId: String) async -> [ShareRecipient] {
         guard let conversations = try? await CommunityService.shared.getConversations(communityId: community.id) else { return [] }
-        return conversations
-            .filter { $0.isMember ?? true }
-            .map { ShareRecipient(conversation: $0.toConversation(currentUserId: currentUserId), communityName: community.name) }
+        let joined = conversations.filter { $0.isMember ?? true }
+        return recipients(joined.map { $0.toConversation(currentUserId: currentUserId) }, communityName: community.name)
     }
 
     // MARK: - Recherche
 
     private func searchConversations(_ query: String, currentUserId: String) async -> [ShareRecipient] {
         guard let found = try? await ConversationService.shared.search(query: query) else { return [] }
-        return found
-            .filter {
-                ShareRecipientMerge.isReachableConversation(
-                    type: $0.type, participantUserIds: ($0.participants ?? []).compactMap(\.userId),
-                    currentUserId: currentUserId, isMember: $0.isMember
-                )
-            }
-            .map { ShareRecipient(conversation: $0.toConversation(currentUserId: currentUserId)) }
+        let reachable = found.filter {
+            ShareRecipientMerge.isReachableConversation(
+                type: $0.type, participantUserIds: ($0.participants ?? []).compactMap(\.userId),
+                currentUserId: currentUserId, isMember: $0.isMember
+            )
+        }
+        return recipients(reachable.map { $0.toConversation(currentUserId: currentUserId) })
     }
 
     private func searchDirectory(_ query: String) async -> [ShareRecipient] {

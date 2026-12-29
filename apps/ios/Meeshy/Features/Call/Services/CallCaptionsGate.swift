@@ -125,8 +125,15 @@ final class CallCaptionsGateResolver: CallCaptionsGateResolving {
         case .expired, .empty:
             break
         }
+        return await servedRegime(conversationId: conversationId, from: ConversationService.shared)
+    }
+
+    /// Le régime seul, sans la fiche ni ses participants (#26658).
+    static func servedRegime(
+        conversationId: String, from service: any ConversationServiceProviding
+    ) async -> CallCaptionsServedRegime {
         do {
-            return .served(mode: try await ConversationService.shared.getById(conversationId).encryptionMode)
+            return .served(mode: try await service.facts(.encryptionMode, of: conversationId).encryptionMode)
         } catch {
             return .unreadable
         }

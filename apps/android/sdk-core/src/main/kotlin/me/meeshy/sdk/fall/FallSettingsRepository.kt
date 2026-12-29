@@ -45,7 +45,7 @@ class FallSettingsRepository internal constructor(private val calls: FallSetting
             person = { userId ->
                 settings.read(userId, PersonSettingsDomain.FALL, FallPersonSettingsWire.serializer()) { api.personSettings(userId) }
             },
-            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
+            setPerson = { userId, body -> settings.writing(userId) { apiCall { api.setPersonSettings(userId, body) } } },
         ),
     )
 

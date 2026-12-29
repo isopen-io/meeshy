@@ -12,6 +12,8 @@ import me.meeshy.core.database.entity.OutboxEntity
 import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.media.MediaLoss
 import me.meeshy.sdk.media.MediaOnlineOnly
+import me.meeshy.sdk.media.MediaRefusal
+import me.meeshy.sdk.media.MediaServerUnavailable
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.api.CreateStoryRequest
 import me.meeshy.sdk.story.PublishMediaWriteBack
@@ -256,6 +258,30 @@ class OutboxDrainerTest {
 
         assertThat(outbox.row("send")?.lastError).isEqualTo(MediaOnlineOnly.REASON)
         assertThat(outbox.row("both")?.lastError).isEqualTo(MediaLoss.REASON)
+    }
+
+    @Test
+    fun `a dependent of a Kernel piece the server never took speaks of the server too (#26580)`() = runTest {
+        enqueueOn("kernel", OutboxLanes.MEDIA)
+        outbox.markExhausted("kernel", MediaServerUnavailable.REASON)
+        enqueueOn("send", lane, dependsOn = setOf("kernel"))
+
+        drainer { SendResult.Success }.drainLane(lane)
+
+        assertThat(outbox.row("send")?.lastError).isEqualTo(MediaServerUnavailable.REASON)
+    }
+
+    @Test
+    fun `a dependent of a refused piece says the same refusal, before anything a new try could repair (#26580)`() = runTest {
+        enqueueOn("heavy", OutboxLanes.MEDIA)
+        outbox.markExhausted("heavy", MediaRefusal.TOO_LARGE)
+        enqueueOn("cut", OutboxLanes.MEDIA)
+        outbox.markExhausted("cut", MediaOnlineOnly.REASON)
+        enqueueOn("send", lane, dependsOn = setOf("cut", "heavy"))
+
+        drainer { SendResult.Success }.drainLane(lane)
+
+        assertThat(outbox.row("send")?.lastError).isEqualTo(MediaRefusal.TOO_LARGE)
     }
 
     @Test

@@ -43,6 +43,10 @@ struct SenderIdentity: Equatable, Sendable {
 struct BubbleFooterModel: Equatable, Sendable {
     var sender: SenderIdentity?
     var translation: TranslationAction = .none
+    /// La marque dit « Écouter » (#26429).
+    var listensToTranslation = false
+    /// La langue du message : le drapeau que la marque montre pour revenir à l'original (#26779).
+    var originalLanguage: String? = nil
     var timestamp: String?
     var delivery: MeeshyMessage.DeliveryStatus?
     var isOffline: Bool
@@ -137,6 +141,8 @@ extension BubbleFooterModel {
         isOnline: Bool,
         sender: SenderIdentity?,
         translation: TranslationAction = .none,
+        listensToTranslation: Bool = false,
+        originalLanguage: String? = nil,
         sendStartedAt: Date? = nil,
         retryBandShown: Bool = false,
         edit: BubbleEditMark? = nil,
@@ -146,6 +152,8 @@ extension BubbleFooterModel {
         BubbleFooterModel(
             sender: sender,
             translation: translation,
+            listensToTranslation: listensToTranslation,
+            originalLanguage: originalLanguage,
             timestamp: timeString,
             delivery: isMe ? glyphStatus(deliveryStatus, retryBandShown: retryBandShown) : nil,
             isOffline: !isOnline,

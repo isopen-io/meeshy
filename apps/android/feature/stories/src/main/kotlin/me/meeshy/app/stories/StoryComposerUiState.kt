@@ -260,7 +260,7 @@ data class StoryComposerUiState(
     val selectedSlideBackdropIsPending: Boolean
         get() = selectedSlideBackdropMediaId?.let { id -> selectedSlidePending.any { it.cmid == id } } == true
 
-    /** L'affiche du fond : sa vignette, l'image elle-même, ou pour une vidéo sans vignette l'image de son début ([ComposerVideoFrame]). */
+    /** L'affiche du fond : sa vignette, l'image elle-même, ou pour une vidéo sans vignette l'image de son début (`ComposerVideoFrame`). */
     fun selectedSlideBackdropModel(mediaBaseUrl: String?): Any? {
         val id = selectedSlideBackdropMediaId ?: return null
         selectedSlideAttachments.firstOrNull { it.id == id }?.let { return ComposerPicture.of(it, mediaBaseUrl) }

@@ -293,9 +293,17 @@ class CallSignalManager internal constructor(
      * [mediaConnectionKept] (#19792) is set by the SOCKET-RETURN rejoin alone, when this device still holds its media
      * connection: the peer then leaves it to the ICE restart instead of rebuilding. Additive: an older gateway
      * drops the key (non-strict schema), an older peer ignores it (#9223).
+     *
+     * [takeOver] (#26715) is set by a join born of a gesture on an ongoing call (« Join » from the list or the
+     * thread): only then does the gateway move the call away from another device of this account. Never set by
+     * the ring, a pickup, a socket return or the launch resume. Additive too: an older gateway drops it.
      */
-    suspend fun emitJoinAwaitingAck(callId: String, mediaConnectionKept: Boolean = false): CallJoinResult =
-        joinAwaitingAck(callId, JOIN_ACK_TIMEOUT_MS, mediaConnectionKept = mediaConnectionKept)
+    suspend fun emitJoinAwaitingAck(
+        callId: String,
+        mediaConnectionKept: Boolean = false,
+        takeOver: Boolean = false,
+    ): CallJoinResult =
+        joinAwaitingAck(callId, JOIN_ACK_TIMEOUT_MS, mediaConnectionKept = mediaConnectionKept, takeOver = takeOver)
 
     /**
      * Le `call:join` de la SONNERIE (iOS `emitCallJoinWithAckDetailed`, 6 s) : accusé plus patient que
@@ -313,11 +321,13 @@ class CallSignalManager internal constructor(
         ackTimeoutMs: Long,
         onRing: Boolean = false,
         mediaConnectionKept: Boolean = false,
+        takeOver: Boolean = false,
     ): CallJoinResult {
         if (!awaitSocketConnected()) return CallJoinResult.Failure(SOCKET_OFFLINE)
         val payload = JSONObject().put("callId", callId).apply {
             if (onRing) put("onRing", true)
             if (mediaConnectionKept) put("mediaConnectionKept", true)
+            if (takeOver) put("takeOver", true)
         }
         val raw = withTimeoutOrNull(ackTimeoutMs) {
             suspendCancellableCoroutine { continuation ->
@@ -528,9 +538,9 @@ class CallSignalManager internal constructor(
      * blip réseau mid-ring, une reconnexion. Le serveur re-émet
      * `call:initiated` (fenêtre sonnerie < 60 s, jamais l'initiateur, jamais un
      * appel déjà quitté) ; le client dédoublonne par callId. À émettre à CHAQUE
-     * connexion, parité iOS `MessageSocketManager` / web `checkForActiveCall` —
-     * sans lui, un callee Android qui (re)connecte mid-ring laisse l'appel
-     * sonner dans le vide jusqu'au missed.
+     * authentification de la socket (avant elle, le gateway l'ignore), parité web
+     * `call-socket-bridge.ts` — sans lui, un callee Android qui (re)connecte
+     * mid-ring laisse l'appel sonner dans le vide jusqu'au missed.
      */
     fun emitCheckActive() {
         accessory(CallAccessoryRequest.StateQuery, null)

@@ -1,6 +1,10 @@
 import { PrismaClient, Ban } from '@meeshy/shared/prisma/client';
 import type { UserManagementService } from './user-management.service';
+import { AccountRemovedError } from './admin-account-removed';
 import { unsetOrNull } from '../../utils/prisma-unset';
+import { enhancedLogger } from '../../utils/logger-enhanced';
+
+const logger = enhancedLogger.child({ module: 'BanService' });
 
 export interface CreateBanParams {
   userId: string;
@@ -79,10 +83,16 @@ export class BanService {
    * Lève un ban précis. Ne réactive le compte que si AUCUN autre ban de cet
    * utilisateur n'est encore en vigueur — un compte sous deux bans ne doit
    * pas se rouvrir parce que le premier a été levé par erreur.
+   *
+   * La réactivation passe AVANT la levée : si elle échoue, le ban reste à lever
+   * et le geste se rejoue. Dans l'autre ordre, le membre resterait dehors sans
+   * plus aucun ban à lever. La seconde lecture couvre deux bans levés ensemble,
+   * où chacun voyait encore l'autre en vigueur.
    */
   async liftBan(params: LiftBanParams): Promise<Ban> {
     const ban = await this.prisma.ban.findUniqueOrThrow({ where: { id: params.banId } });
 
+    const reopened = await this.reopenUnlessHeld(ban);
     const leve = await this.prisma.ban.update({
       where: { id: params.banId },
       data: {
@@ -91,13 +101,21 @@ export class BanService {
         liftReason: params.liftReason ?? null,
       },
     });
-
-    const autresEnVigueur = await this.listActiveBans(ban.userId, { excludeBanId: params.banId });
-    if (autresEnVigueur.length === 0) {
-      await this.userManagementService.updateStatus(ban.userId, { isActive: true });
-    }
+    if (!reopened) await this.reopenUnlessHeld(ban);
 
     return leve;
+  }
+
+  /** `false` : un autre ban tient encore le compte. Un compte supprimé n'est plus tenu, et le reste. */
+  private async reopenUnlessHeld({ id, userId }: Pick<Ban, 'id' | 'userId'>): Promise<boolean> {
+    const autresEnVigueur = await this.listActiveBans(userId, { excludeBanId: id });
+    if (autresEnVigueur.length > 0) return false;
+    try {
+      await this.userManagementService.updateStatus(userId, { isActive: true });
+    } catch (error) {
+      if (!(error instanceof AccountRemovedError)) throw error;
+    }
+    return true;
   }
 
   async listBans(userId: string): Promise<Ban[]> {
@@ -119,7 +137,8 @@ export class BanService {
    * l'heure du balayage) et `liftedById: null` distingue ce lever
    * automatique d'un lever humain. Réutilise `liftBan` — même garde « aucun
    * autre ban en vigueur » avant de réactiver le compte. Consommé par
-   * `BanExpirySweepJob` (#5527).
+   * `BanExpirySweepJob` (#5527). Un ban qui échoue est journalisé, n'arrête
+   * pas les suivants, et revient au balayage d'après.
    */
   async sweepExpiredBans(now: Date = new Date()): Promise<Ban[]> {
     const expires = await this.prisma.ban.findMany({
@@ -128,13 +147,11 @@ export class BanService {
 
     const lifted: Ban[] = [];
     for (const ban of expires) {
-      const leve = await this.liftBan({
-        banId: ban.id,
-        liftedById: null,
-        liftReason: 'expired',
-        liftedAt: ban.expiresAt!,
-      });
-      lifted.push(leve);
+      try {
+        lifted.push(await this.liftBan({ banId: ban.id, liftedById: null, liftReason: 'expired', liftedAt: ban.expiresAt! }));
+      } catch (error) {
+        logger.error(`Expired ban ${ban.id} was not lifted`, error as Error);
+      }
     }
     return lifted;
   }

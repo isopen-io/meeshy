@@ -147,7 +147,11 @@ export function createKernelVault(params: { readonly service: KernelService; rea
   const ring = createKernelKeyRing();
   const echoes = createOwnEchoes();
   const grace = createCategoryGrace();
-  const deposits = params.deposits?.({ masterKey: ring.masterKey, categoryKey: ring.categoryKey, readable: ring.readable }) ?? null;
+  /** Un dossier lu avant que sa clé d'ajout ne soit prouvée se relit : ses ajouts s'ouvrent maintenant. */
+  const proved = (folder: KernelFolder): void => {
+    if ((store.getState().library.unreadable[folder]?.length ?? 0) > 0) void library.loadEntries(folder);
+  };
+  const deposits = params.deposits?.({ masterKey: ring.masterKey, categoryKey: ring.categoryKey, readable: ring.readable, proved }) ?? null;
   let isAway = false;
   let isReading = false;
   let isRetired = false;
@@ -290,6 +294,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
 
   const library = createKernelLibrary(service, {
     epoch: ring.epoch,
+    isOpen: ring.isOpen,
     now,
     session,
     categoryKey: categoryKeyOf,
@@ -382,7 +387,13 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     const { status } = store.getState();
     const learned = status === null ? null : statusAfter(status, refusal, now());
     if (learned !== null) follow(learned);
-    await refresh();
+    const read = await readStatus();
+    if (refusal.kind === 'attempt-in-progress' && refusal.until !== null && refusal.until > now()) {
+      const { until, interrupted } = refusal;
+      // La pause des ouvertures interrompues vient de l'état ; illisible, elle s'apprend du refus.
+      if (interrupted && status !== null && 'problem' in read) follow({ ...status, unlockRetryAt: until });
+      return { kind: 'waiting', until, interrupted };
+    }
     if (refusal.kind === 'locked') return { kind: 'paused', until: refusal.until ?? now() + HOUR_MS };
     if (refusal.kind === 'destroyed') return { kind: 'destroyed' };
     if (refusal.kind !== 'wrong-code') return { kind: 'failed', problem: problemOf(new KernelRefused(refusal)) };
@@ -426,9 +437,16 @@ export function createKernelVault(params: { readonly service: KernelService; rea
    * troisième ferme le Kernel. Une réponse illisible n'est ni l'un ni l'autre : elle ne se déclare jamais fausse.
    */
   const unlock: KernelVault['unlock'] = (code, category = null, { lastTryAccepted = false } = {}) =>
-    busy(() => settled(() => openWithCode(code, category, lastTryAccepted)));
+    busy(() =>
+      settled(async () => {
+        const opening = await openWithCode(code, category, lastTryAccepted);
+        // Le code était juste, et une panne a rendu sa place : rien n'est compté, l'ouverture entière se refait, une fois.
+        return opening === 'attempt-lost' ? orSilent(await openWithCode(code, category, lastTryAccepted)) : opening;
+      }),
+    );
+  const orSilent = (opening: KernelUnlockOutcome | 'attempt-lost'): KernelUnlockOutcome => (opening === 'attempt-lost' ? { kind: 'failed', problem: 'no-answer' } : opening);
 
-  const openWithCode = async (code: string, category: KernelCategory | null, lastTryAccepted: boolean): Promise<KernelUnlockOutcome> => {
+  const openWithCode = async (code: string, category: KernelCategory | null, lastTryAccepted: boolean): Promise<KernelUnlockOutcome | 'attempt-lost'> => {
     const left: KernelUnlockOutcome = { kind: 'failed', problem: 'locked' };
     if (isAway || isRetired) return left;
     const startedAt = ring.epoch();
@@ -459,6 +477,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
       return opened ? { kind: 'opened' } : left;
     } catch (error) {
       if (hasLeft()) return left;
+      if (error instanceof KernelRefused && error.refusal.kind === 'attempt-lost') return 'attempt-lost';
       return error instanceof KernelRefused ? outcomeOf(error.refusal) : { kind: 'failed', problem: problemOf(error) };
     } finally {
       if (orphan !== null) await revoke(orphan);

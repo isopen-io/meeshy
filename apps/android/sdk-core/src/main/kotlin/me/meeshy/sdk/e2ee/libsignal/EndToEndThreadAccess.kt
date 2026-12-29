@@ -5,6 +5,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.Flow
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.conversation.LocalMessage
+import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffects
 
@@ -18,6 +19,7 @@ public interface EndToEndThreadAccess {
     /**
      * Le texte part chiffré ; la bulle optimiste ne porte dans Room que le littéral `[Encrypted]`. Rend son `cid_`. [effects]
      * voyage sur la ligne d'outbox, pour qu'une redirection vers le tête-à-tête lisible garde l'effet du geste (#20182).
+     * [origin], l'origine que le composeur déclare (`suggested` compris, D8 #22890), est scellée DANS le contenu, jamais à côté.
      */
     public suspend fun sendText(
         conversationId: String,
@@ -27,7 +29,28 @@ public interface EndToEndThreadAccess {
         sender: MeeshyUser,
         replyToId: String?,
         effects: MessageEffects = MessageEffects(),
+        origin: ContentOrigin? = null,
     ): String
+
+    /**
+     * Un texte né HORS du fil (le refus d'appel par message, #22297) : mis en file scellé comme [sendText], mais un pair
+     * sans appareil chiffré ne le redirige PAS vers un fil lisible — la bulle reste en échec. Rend son `cid_` ; `null`
+     * sans E2EE.
+     */
+    public suspend fun sendSealedOnly(
+        conversationId: String,
+        peerUserId: String,
+        text: String,
+        language: String?,
+        sender: MeeshyUser,
+    ): String? = null
+
+    /**
+     * Ce qui ne se scelle pas ici (un groupe, un correspondant inconnu) se garde sur l'appareil (#22297, iOS
+     * `EndToEndOffThreadReply`) : le clair au coffre sous une bulle scellée en échec, sans file d'envoi. `false` : rien
+     * n'a été gardé, et rien ne s'est écrit.
+     */
+    public suspend fun keepUnsent(conversationId: String, text: String, language: String?, sender: MeeshyUser): Boolean = false
 
     /**
      * Le fil projeté de [conversationId] : chaque message e2ee dont le coffre tient le clair À SA PLACE se rend lisible,
@@ -58,6 +81,7 @@ public interface EndToEndThreadAccess {
                 sender: MeeshyUser,
                 replyToId: String?,
                 effects: MessageEffects,
+                origin: ContentOrigin?,
             ): String = throw IllegalStateException("end-to-end encryption unavailable")
 
             override fun overlay(

@@ -8,7 +8,6 @@ import dagger.multibindings.IntoSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.meeshy.app.startup.AppInitializer
 import me.meeshy.sdk.preferences.PreferencesSyncCoordinator
@@ -27,9 +26,7 @@ class AudioPreferencesSessionRefreshInitializer @Inject constructor(
 ) : AppInitializer {
     override fun initialize() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            preferences.hydrateOnEachAccount(
-                session.currentUser.map { user -> user?.takeUnless { it.isAnonymous == true }?.id },
-            )
+            preferences.hydrateOnEachAccount(session.registeredAccountId)
         }
     }
 }

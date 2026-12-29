@@ -52,7 +52,9 @@ public final class SocialSocketManager: ObservableObject, SocialSocketProviding,
     @Published public var connectionState: ConnectionState = .disconnected
 
     private var manager: SocketManager?
-    private var socket: SocketIOClient?
+    private(set) var socket: SocketIOClient?
+    /// Le jeton présenté à la poignée de main du socket courant (`openForSession`).
+    private(set) var handshakeToken: String?
     private let decoder = MeeshyCoders.decoder(.socket)
     private var reconnectAttempt: Int = 0
     private var backoff = SocketReconnectBackoff()
@@ -174,6 +176,7 @@ public final class SocialSocketManager: ObservableObject, SocialSocketProviding,
             url: url, headers: ["Authorization": "Bearer \(token)"], mode: opening.nextMode())
 
         socket = manager?.defaultSocket
+        handshakeToken = token
         setupEventHandlers()
         socket?.connect(withPayload: ClientInfoProvider.socketAuthPayload())
         opening.watchHandshake { [weak self] in self?.rebuildAfterUnansweredWebSocket() }

@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.previewModel
 import me.meeshy.sdk.model.UploadedMedia
+import me.meeshy.ui.component.media.ComposerVideoFrame
 import org.junit.Test
 
 /**
@@ -103,6 +104,16 @@ class IncomingMediaPlaceholderTest {
 
         assertThat(placeholder.isVideo).isFalse()
         assertThat(placeholder.preview).isEqualTo(picked)
+    }
+
+    @Test
+    fun `a chosen video shows its own first image, read where it was chosen (#14705)`() {
+        val hint = IncomingMediaHint.of("content://media/picker/0/7", "video/mp4")
+
+        val placeholder = choosing(empty, hint).incomingPlaceholder()!!
+
+        assertThat(placeholder.isVideo).isTrue()
+        assertThat(placeholder.preview).isEqualTo(ComposerVideoFrame("content://media/picker/0/7"))
     }
 
     @Test

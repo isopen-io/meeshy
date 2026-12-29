@@ -254,7 +254,9 @@ describe('le cliquet sur le dépôt', () => {
     expect(spawnSync('node', [script, '--self-test'], { cwd: webRoot, encoding: 'utf8' }).status).toBe(0);
   });
 
+  /* Le cliquet balaie chaque fichier de témoins du web : sa durée croît avec le dépôt, et elle a
+     franchi les 5 s par défaut de `bun test` (5,3 s mesurées, 5,5 s en CI). */
   test('le cliquet sur les fichiers de témoins du web est vert', () => {
     expect(spawnSync('node', [script], { cwd: webRoot, encoding: 'utf8' }).status).toBe(0);
-  });
+  }, 60_000);
 });

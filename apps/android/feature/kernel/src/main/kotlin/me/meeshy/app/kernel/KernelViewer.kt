@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.meeshy.core.kernel.chosenName
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.screen.KernelViewerKind
 import me.meeshy.core.kernel.vault.KernelEntry
@@ -95,7 +96,7 @@ internal fun KernelViewer(
     onSend: ((ByteArray?) -> Unit)? = null,
 ) {
     KernelViewer(
-        entry.id, entry.manifest.name, entry.manifest.mimeType, read = { progress -> read(entry, progress) },
+        entry.id, shownName(entry.manifest), entry.manifest.mimeType, read = { progress -> read(entry, progress) },
         onClose = onClose, addedWithoutCode = entry.isDeposit, onSend = onSend,
     )
 }
@@ -118,7 +119,7 @@ internal fun KernelViewer(
 /** La même visionneuse, pour une pièce d'un message gardé : trop lourde pour ce téléphone, elle le dit et reste intacte (#26055). */
 @Composable
 internal fun KernelViewer(id: String, piece: KernelKeptPiece, read: KernelKeptRead, onClose: () -> Unit) = ViewerPage(
-    id, piece.name ?: stringResource(keptPieceKind(piece.mimeType)), piece.mimeType, read = { progress -> read(piece, progress) },
+    id, piece.chosenName ?: stringResource(keptPieceKind(piece.mimeType)), piece.mimeType, read = { progress -> read(piece, progress) },
     onClose = onClose, addedWithoutCode = false, onSend = null,
 )
 

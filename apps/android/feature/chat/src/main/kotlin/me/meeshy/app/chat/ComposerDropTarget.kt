@@ -3,6 +3,7 @@ package me.meeshy.app.chat
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
@@ -20,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,37 +34,30 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
-import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.paste.ComposerImportFailure
 import me.meeshy.ui.theme.MeeshyRadius
 
 /**
- * La bande du composeur, cible de dépôt (tablette, ChromeOS, multi-fenêtre) : tout fichier déposé est copié dans le
- * cache puis remis à [onPickFile] ; un texte déposé part à [onText]. Pendant le survol, une bordure d'accent en
+ * La bande du composeur, cible de dépôt (tablette, ChromeOS, multi-fenêtre) : tout fichier déposé est remis à
+ * [onPickUris] avant sa copie ; un texte déposé part à [onText]. Pendant le survol, une bordure d'accent en
  * pointillé et « Déposer ici » — sans barrière modale. Désactivée (`enabled = false`) quand l'envoi est interdit.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Modifier.composerDropTarget(
     enabled: Boolean,
-    onPickFile: (file: File, fileName: String, mimeType: String?) -> Unit,
+    onPickUris: (List<Uri>) -> Unit,
     onText: (String) -> Unit,
     onHoverChange: (Boolean) -> Unit,
 ): Modifier {
     if (!enabled) return this
     val context = LocalContext.current
     val activity = context.findActivity()
-    val scope = rememberCoroutineScope()
-    val pick = rememberUpdatedState(onPickFile)
+    val pick = rememberUpdatedState(onPickUris)
     val text = rememberUpdatedState(onText)
     val hover = rememberUpdatedState(onHoverChange)
-    val resolver = remember(context) {
-        ComposerDropResolver(context.contentResolver, File(context.cacheDir, "paste"), Dispatchers.IO)
-    }
-    val target = remember(resolver) {
+    val target = remember(context) {
         object : DragAndDropTarget {
             override fun onEntered(event: DragAndDropEvent) = hover.value(true)
             override fun onExited(event: DragAndDropEvent) = hover.value(false)
@@ -75,10 +68,7 @@ internal fun Modifier.composerDropTarget(
                 val clip = drag.clipData ?: return false
                 if (clip.itemCount == 0) return false
                 activity?.let { ActivityCompat.requestDragAndDropPermissions(it, drag) }
-                scope.launch {
-                    val outcomes = (0 until clip.itemCount).map { resolver.resolve(clip.getItemAt(it)) }
-                    deliver(outcomes, context, pick.value, text.value)
-                }
+                deliver(ComposerDropResolver.resolve(clip), context, pick.value, text.value)
                 return true
             }
         }
@@ -89,17 +79,11 @@ internal fun Modifier.composerDropTarget(
     )
 }
 
-private fun deliver(
-    outcomes: List<ComposerIngest>,
-    context: Context,
-    onPickFile: (File, String, String?) -> Unit,
-    onText: (String) -> Unit,
-) {
-    outcomes.filterIsInstance<ComposerIngest.Copied>().forEach { onPickFile(it.file, it.name, it.mime) }
-    outcomes.filterIsInstance<ComposerIngest.Text>().forEach { onText(it.text) }
-    val failed = outcomes.filterIsInstance<ComposerIngest.Failed>()
-    if (failed.isEmpty()) return
-    val names = ComposerImportFailure.names(failed.map { it.name }, context.getString(R.string.composer_drop_unnamed_item))
+private fun deliver(drop: ComposerDrop, context: Context, onPickUris: (List<Uri>) -> Unit, onText: (String) -> Unit) {
+    if (drop.uris.isNotEmpty()) onPickUris(drop.uris)
+    drop.texts.forEach(onText)
+    if (drop.unreadable == 0) return
+    val names = ComposerImportFailure.names(List(drop.unreadable) { null }, context.getString(R.string.composer_drop_unnamed_item))
     Toast.makeText(context, context.getString(R.string.composer_drop_import_failed, names), Toast.LENGTH_LONG).show()
 }
 
@@ -149,12 +133,12 @@ private fun Context.findActivity(): Activity? {
 internal fun ComposerDropBand(
     enabled: Boolean,
     accentColor: Color,
-    onPickFile: (file: File, fileName: String, mimeType: String?) -> Unit,
+    onPickUris: (List<Uri>) -> Unit,
     onText: (String) -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
     var hovering by remember { mutableStateOf(false) }
-    Box(Modifier.composerDropTarget(enabled, onPickFile, onText) { hovering = it }) {
+    Box(Modifier.composerDropTarget(enabled, onPickUris, onText) { hovering = it }) {
         content()
         if (enabled && hovering) ComposerDropHint(accentColor)
     }

@@ -151,6 +151,8 @@ export type MediaViewerProps = {
    * identité, voir `pinned`).
    */
   readonly onNearStart?: () => void;
+  /** CE VOCAL PEUT-IL SE LANCER SANS GESTE ? (#26782) — l'hôte qui tient le message le dit (`startsAlone`) ; sans lui, les drapeaux de la pièce. */
+  readonly startsAloneAt?: (index: number) => boolean;
   /** LA LANGUE DE CHAQUE PAGE QUAND SA PIÈCE N'A PAS DE TRANSCRIPTION (#8333) — une pellicule de vocaux feuillette des messages d'auteurs différents ; prime sur `fallbackLanguage`. */
   readonly fallbackLanguageAt?: (index: number) => string | undefined;
   /**
@@ -238,6 +240,7 @@ export default function MediaViewer({
   onNearEnd,
   isMineAt,
   onNearStart,
+  startsAloneAt = (at) => !maskedAttachment(items[at]),
   fallbackLanguageAt,
   actionsAt,
   shareMedia,
@@ -788,7 +791,10 @@ export default function MediaViewer({
                       fallbackLanguage={fallbackLanguageAt?.(i) ?? fallbackLanguage}
                       language={language}
                       pageIndex={i}
-                      pageCount={items.length}
+                      items={items}
+                      startsAloneAt={startsAloneAt}
+                      onAdvance={goTo}
+                      author={(carrierAt?.(i) ?? carrier)?.sender?.displayName}
                       transcribable={actionsAt?.(i)?.transcribe ?? true}
                       railClearance={i === index && floatingRail !== null}
                       onToggleRef={(fn) => {

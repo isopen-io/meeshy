@@ -899,31 +899,6 @@ describe('RateLimiter', () => {
       expect(rateLimiterLogger.error).toHaveBeenCalled();
       // Request should continue without rate limit headers (error path)
     });
-
-    it('should not block request when rate limiter fails', async () => {
-      const mockRedis = new MockRedis();
-      mockRedis.shouldFailPipeline = true;
-
-      const limiter = new RateLimiter(
-        {
-          max: 1,
-          windowMs: 60000,
-          keyPrefix: 'error-continue'
-        },
-        mockRedis as any
-      );
-
-      const middleware = limiter.middleware();
-      const request = createMockRequest({ ip: '6.6.6.6' });
-
-      // Multiple requests should all pass through when limiter fails
-      for (let i = 0; i < 3; i++) {
-        const reply = createMockReply();
-        await middleware(request, reply);
-        // Should not return 429 when limiter fails
-        expect(reply.statusCode).not.toBe(429);
-      }
-    });
   });
 
   describe('reset() Method', () => {

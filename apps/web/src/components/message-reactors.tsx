@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 
+import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import type { ApiResult } from '@/lib/api/http';
 import { fetchMessageReactors, messageReactorsQueryKey, type Reactor, type ReactorGroup } from '@/lib/api/reactors';
@@ -54,11 +55,7 @@ export function MessageReactors({ messageId, reactions, fetchReactors = fetchFro
   const language = currentInterfaceLanguage();
   const query = useQuery({
     queryKey: messageReactorsQueryKey(messageId),
-    queryFn: async ({ signal }) => {
-      const result = await fetchReactors(messageId, signal);
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: async ({ signal }) => unwrap(await fetchReactors(messageId, signal)),
     enabled: hasServerMessageId(messageId) && reactions.length > 0,
     staleTime: 0,
     retry: false,

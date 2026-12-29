@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.sticker.StickerPackItemSummary
 import me.meeshy.sdk.model.sticker.StickerPackList
 import me.meeshy.sdk.model.sticker.StickerPackSummary
 import me.meeshy.sdk.net.api.StickerPackApi
@@ -17,15 +18,27 @@ class StickerPackStoreTest {
         var failList: Boolean = false,
         var shop: List<StickerPackSummary> = emptyList(),
         var aliases: JsonElement? = null,
+        var details: Map<String, StickerPackSummary> = emptyMap(),
     ) : StickerPackApi {
+        val reads = mutableListOf<String>()
+
+        override suspend fun detail(slug: String): ApiResponse<StickerPackSummary> {
+            reads += "detail/$slug"
+            return details[slug]?.let { ApiResponse(success = true, data = it) } ?: ApiResponse(success = false, error = "gone")
+        }
+
         override suspend fun aliases(): ApiResponse<JsonElement> =
             aliases?.let { ApiResponse(success = true, data = it) } ?: throw java.io.IOException("offline")
 
-        override suspend fun catalogue(): ApiResponse<StickerPackList> =
-            if (failList) throw java.io.IOException("offline") else ApiResponse(success = true, data = StickerPackList(shop))
+        override suspend fun catalogue(): ApiResponse<StickerPackList> {
+            reads += "catalogue"
+            return if (failList) throw java.io.IOException("offline") else ApiResponse(success = true, data = StickerPackList(shop))
+        }
 
-        override suspend fun installed(): ApiResponse<StickerPackList> =
-            if (failList) throw java.io.IOException("offline") else ApiResponse(success = true, data = StickerPackList(installed))
+        override suspend fun installed(): ApiResponse<StickerPackList> {
+            reads += "installed"
+            return if (failList) throw java.io.IOException("offline") else ApiResponse(success = true, data = StickerPackList(installed))
+        }
 
         override suspend fun install(slug: String): ApiResponse<StickerPackSummary> =
             if (failMutations) ApiResponse(success = false, error = "no") else {
@@ -84,6 +97,48 @@ class StickerPackStoreTest {
         store.refresh()
         assertThat(store.setInstalled("fruits", install = false)).isTrue()
         assertThat(store.packs.value!!.map { it.slug }).containsExactly("sport")
+    }
+
+    @Test
+    fun `retirer un pack ne relit aucune liste`() = runTest {
+        val api = FakeApi(installed = listOf(pack("fruits"), pack("sport")))
+        val store = StickerPackStore(api)
+        store.refresh()
+        api.reads.clear()
+
+        store.setInstalled("fruits", install = false)
+
+        assertThat(api.reads).isEmpty()
+        assertThat(store.packs.value!!.map { it.slug }).containsExactly("sport")
+    }
+
+    @Test
+    fun `installer un pack lit ses stickers seuls, jamais toute l'etagere`() = runTest {
+        val item = StickerPackItemSummary(key = "pomme", fileUrl = "/f/pomme.webp")
+        val api = FakeApi(installed = listOf(pack("sport")), details = mapOf("fruits" to StickerPackSummary(slug = "fruits", items = listOf(item))))
+        val store = StickerPackStore(api)
+        store.refresh()
+        api.reads.clear()
+
+        store.setInstalled("fruits", install = true)
+
+        assertThat(api.reads).containsExactly("detail/fruits")
+        assertThat(store.packs.value!!.map { it.slug }).containsExactly("sport", "fruits").inOrder()
+        assertThat(store.packs.value!!.last().items).containsExactly(item)
+        assertThat(store.packs.value!!.last().installed).isTrue()
+    }
+
+    @Test
+    fun `une fiche qui ne vient pas fait relire l'etagere entiere`() = runTest {
+        val api = FakeApi(installed = listOf(pack("sport")))
+        val store = StickerPackStore(api)
+        store.refresh()
+        api.reads.clear()
+
+        store.setInstalled("fruits", install = true)
+
+        assertThat(api.reads).containsExactly("detail/fruits", "installed").inOrder()
+        assertThat(store.packs.value!!.map { it.slug }).containsExactly("sport", "fruits")
     }
 
     @Test

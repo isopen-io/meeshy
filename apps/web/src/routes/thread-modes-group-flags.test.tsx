@@ -15,7 +15,7 @@ import { ThreadModes } from './thread-modes';
 
 /**
  * #24663, SUR LE CHEMIN PRODUIT — `place()` élit le dernier message
- * TRADUISIBLE d'une suite qui finit par un sticker, et l’action « Voir en français » de son pied
+ * TRADUISIBLE d'une suite qui finit par un sticker, et le drapeau « Voir en français » de son pied
  * remet au fil le choix de TOUTE la suite, dans les trois modes de lecture.
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -84,7 +84,7 @@ const messageOf = (id: string, minute: number, overrides: Partial<Message> = {})
 
 const PLACED = place(
   [messageOf('m-1', 1), messageOf('m-2', 2), messageOf('m-3', 3, { content: '', translations: [] })],
-  { locale: 'fr', now: Date.parse('2026-12-18T12:00:00.000Z'), offersTranslation: (message) => message.content !== '' },
+  { locale: 'fr', now: Date.parse('2026-12-18T12:00:00.000Z'), translationOf: (message) => (message.content !== '' ? { action: 'show-original' } : { action: 'none' }) },
 );
 
 const virtualizerOf = (count: number): Virtualizer<HTMLElement, Element> =>
@@ -122,7 +122,7 @@ for (const mode of ['bubbles', 'focal', 'script'] as const) describe(`l’action
       </WithTranslation>,
     );
     const action = host.querySelector<HTMLButtonElement>('[data-message="m-2"] [data-kit-translation-mark] button');
-    expect(action?.textContent).toBe('Voir en français');
+    expect([action?.textContent, action?.getAttribute('aria-label')]).toEqual(['🇫🇷', 'Voir en français']);
     expect(host.querySelector('[data-message="m-1"] [data-kit-translation-mark]')).toBeNull();
     act(() => action?.click());
     expect(journal).toEqual([['show', 'm-2', 'fr', ['m-1', 'm-2', 'm-3']]]);

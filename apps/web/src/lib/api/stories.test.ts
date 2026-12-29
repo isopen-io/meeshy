@@ -118,6 +118,12 @@ describe('loadStoryTray — fixtures — une story publiée dans cet onglet ENTR
     expect(result.data[0]?.isViewedByMe).toBe(true);
     expect(result.data[0]?.createdAt).toBe('2026-09-24T10:00:00.000Z');
   });
+
+  test('elle est aussi en tête du corpus complet, que « Mes stories » lit (#26655)', async () => {
+    recordFixtureStory({ id: 'fx-story-du-temoin', authorId: 'u-viewer', createdAt: '2026-09-24T10:00:00.000Z' });
+    const result = await loadStoryFeed({ source: 'fixtures', transport: createHttpTransport({ base: '', fetchImpl: fakeFetch({ status: 200 }).impl }) });
+    expect(result.ok && result.data[0]).toMatchObject({ id: 'fx-story-du-temoin', author: { id: 'u-viewer' }, createdAt: '2026-09-24T10:00:00.000Z' });
+  });
 });
 
 /**

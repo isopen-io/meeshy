@@ -1,6 +1,7 @@
 package me.meeshy.app.chat.export
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.MeeshyImageVariant
 import me.meeshy.sdk.model.imagine.CardMediaPlace
 import me.meeshy.ui.component.bubble.BubbleAudio
 import me.meeshy.ui.component.bubble.BubbleContent
@@ -40,6 +41,15 @@ class CardMediaTest {
             CardMedia("a1", CardMediaKind.IMAGE, "https://cdn.test/a1.jpg", aspect = 800.0 / 600, author = CardMediaAuthor("Awa", null)),
             CardMedia("v1", CardMediaKind.VIDEO, "https://cdn.test/v1.mp4", posterUrl = "https://cdn.test/v1.jpg", aspect = 1080.0 / 1920, author = CardMediaAuthor("Awa", null)),
         ).inOrder()
+    }
+
+    @Test
+    fun `a photo served with variants paints the one that covers the card, and without variants the original`() {
+        val variants = listOf(640, 1080, 1920).map { MeeshyImageVariant(width = it, height = it, url = "https://cdn.test/v/$it.webp", size = it) }
+        val media = CardMediaPicking.paintable(bubble(images = listOf(photo("a1", width = 4000, height = 3000).copy(variants = variants), photo("a2"))))
+
+        assertThat(media.map { it.sized?.url }).containsExactly("https://cdn.test/v/1080.webp", null).inOrder()
+        assertThat(media.map { it.url }).containsExactly("https://cdn.test/a1.jpg", "https://cdn.test/a2.jpg").inOrder()
     }
 
     @Test

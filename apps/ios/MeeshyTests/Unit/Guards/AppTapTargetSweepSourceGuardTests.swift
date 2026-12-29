@@ -26,6 +26,7 @@ final class AppTapTargetSweepSourceGuardTests: XCTestCase {
         "Features/Main/Views/FeedCommentsSheet.swift",
         "Features/Main/Views/FeedCommentsSheet+Composer.swift",
         "Features/Main/Views/FeedView.swift",
+        "Features/Main/Views/FeedView+PostActions.swift",
         "Features/Main/Views/RootViewComponents.swift",
         "Features/Main/Views/ConversationListHeaderActions.swift",
         "Features/Main/Views/MediaReplyComposerBar.swift",

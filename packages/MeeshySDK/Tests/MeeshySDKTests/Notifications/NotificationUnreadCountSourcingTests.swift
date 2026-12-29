@@ -71,7 +71,7 @@ final class NotificationUnreadCountSourcingTests: XCTestCase {
     /// Le filet : une notification qui expire sort du compteur sans que la passerelle l'annonce.
     func test_aCountPushedLongAgo_isReadAgain() async {
         let gateway = serving(2)
-        coordinator.counter.pushed(at: Date().addingTimeInterval(-NotificationCounterFreshness.liveWindow - 1))
+        coordinator.counter.pushed(3, at: Date().addingTimeInterval(-NotificationCounterFreshness.liveWindow - 1))
 
         await manager.ensureUnreadCount()
 

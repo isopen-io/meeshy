@@ -85,7 +85,8 @@ extension ConversationListView {
         loadState: LoadState,
         loadFailed: Bool,
         searchTextIsEmpty: Bool,
-        groupingAwaitsCorpus: Bool = false
+        groupingAwaitsCorpus: Bool = false,
+        emptiedShelf: ConversationShelf? = nil
     ) -> ConversationListEmptyBranch {
         if groupingAwaitsCorpus { return .skeleton }
         switch loadState {
@@ -97,7 +98,8 @@ extension ConversationListView {
             return .skeleton
         default:
             guard searchTextIsEmpty else { return .searchNoResults }
-            return loadFailed ? .syncError : .createFirstConversation
+            if loadFailed { return .syncError }
+            return emptiedShelf.map(ConversationListEmptyBranch.emptyShelf) ?? .createFirstConversation
         }
     }
 
@@ -111,7 +113,7 @@ extension ConversationListView {
     /// contradictoires sur le même écran. L'erreur est alors le seul état.
     nonisolated static func showsQuickActionsTail(emptyBranch: ConversationListEmptyBranch?) -> Bool {
         switch emptyBranch {
-        case .skeleton, .syncError: false
+        case .skeleton, .syncError, .emptyShelf: false
         case nil, .searchNoResults, .createFirstConversation: true
         }
     }
@@ -127,7 +129,8 @@ extension ConversationListView {
                 groupedIsEmpty: true,
                 lastGroupedCorpusCount: conversationViewModel.groupedCorpusCount,
                 corpusCount: conversationViewModel.conversations.count
-            )
+            ),
+            emptiedShelf: ConversationShelf.emptied(conversationViewModel.shelves.scope, filters: conversationViewModel.selectedFilters)
         )
     }
 }

@@ -68,6 +68,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
       count: jest.fn<any>().mockResolvedValue(0),
       create: jest.fn<any>().mockResolvedValue({}),
       update: jest.fn<any>().mockResolvedValue({}),
+      updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },
     user: {
@@ -114,7 +115,7 @@ describe('POST /communities/:id/leave — pose isActive:false + leftAt, ne suppr
   let prisma: ReturnType<typeof makePrisma>;
   beforeAll(async () => {
     prisma = makePrisma();
-    prisma.communityMember.findFirst.mockResolvedValue({ id: MEMBER_ID, communityId: COMM_ID, userId: USER_ID, isActive: true });
+    prisma.communityMember.updateMany.mockResolvedValue({ count: 1 });
     ({ app } = await buildMembershipApp(prisma));
   });
   afterAll(async () => { await app.close(); });
@@ -123,8 +124,8 @@ describe('POST /communities/:id/leave — pose isActive:false + leftAt, ne suppr
     const res = await app.inject({ method: 'POST', url: `/communities/${COMM_ID}/leave` });
     expect(res.statusCode).toBe(200);
     expect(prisma.communityMember.deleteMany).not.toHaveBeenCalled();
-    expect(prisma.communityMember.update).toHaveBeenCalledWith({
-      where: { id: MEMBER_ID },
+    expect(prisma.communityMember.updateMany).toHaveBeenCalledWith({
+      where: { communityId: COMM_ID, userId: USER_ID, isActive: true },
       data: expect.objectContaining({ isActive: false, leftAt: expect.any(Date) }),
     });
   });
@@ -135,9 +136,9 @@ describe('POST /communities/:id/leave — déjà parti (ligne inactive)', () => 
   let prisma: ReturnType<typeof makePrisma>;
   beforeAll(async () => {
     prisma = makePrisma();
-    // Une ligne existe mais est déjà inactive : `findFirst({ isActive: true })`
-    // ne la trouve pas — même verdict qu'aucune ligne du tout.
-    prisma.communityMember.findFirst.mockResolvedValue(null);
+    // Une ligne existe mais est déjà inactive : l'écriture ne vise que les
+    // adhésions actives et n'en trouve aucune — même verdict qu'aucune ligne du tout.
+    prisma.communityMember.updateMany.mockResolvedValue({ count: 0 });
     ({ app } = await buildMembershipApp(prisma));
   });
   afterAll(async () => { await app.close(); });
@@ -174,7 +175,7 @@ describe('POST /communities/:id/join — réactive une ligne laissée par un dé
     expect(prisma.communityMember.create).not.toHaveBeenCalled();
     expect(prisma.communityMember.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: MEMBER_ID },
+        where: { id: MEMBER_ID, isActive: false },
         data: expect.objectContaining({ isActive: true, leftAt: null, role: 'member' }),
       }),
     );
@@ -232,7 +233,7 @@ describe('POST /communities/:id/invite — réactive une ligne laissée par un d
     expect(prisma.communityMember.create).not.toHaveBeenCalled();
     expect(prisma.communityMember.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: MEMBER_ID },
+        where: { id: MEMBER_ID, isActive: false },
         data: expect.objectContaining({ isActive: true, leftAt: null, role: 'member' }),
       }),
     );
@@ -271,7 +272,7 @@ describe('POST /communities/:id/members — réactive avec le rôle demandé', (
     expect(prisma.communityMember.create).not.toHaveBeenCalled();
     expect(prisma.communityMember.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: MEMBER_ID },
+        where: { id: MEMBER_ID, isActive: false },
         data: expect.objectContaining({ isActive: true, leftAt: null, role: 'moderator' }),
       }),
     );

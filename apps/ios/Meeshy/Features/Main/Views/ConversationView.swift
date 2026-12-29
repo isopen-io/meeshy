@@ -417,22 +417,20 @@ struct ConversationView: View {
 
     private func conversationDidAppear() {
         if let context = replyContext { applyReplyContext(context, openingConversation: true) }
-        if let lang = ConversationViewRules.defaultComposeLanguage(
-            preferredContentLanguage: AuthManager.shared.currentUser?.preferredContentLanguages.first, // Défaut de COMPOSITION (#11875).
-            keyboardPrimaryLanguage: UITextInputMode.activeInputModes.first?.primaryLanguage,
-            supportedCodes: Set(LanguageOption.defaults.map(\.code))
-        ) { composerState.selectedLanguage = lang }
         // Persistance du brouillon (immédiate à chaque fin de mot / champ vidé,
         // débouncée 400 ms en milieu de mot) : elle vit sur le modèle isolé, la
         // racine ne se ré-évalue plus à la frappe. La closure capture une copie
         // de la vue mais lit les @State via leur stockage LIVE.
         composerText.onPersistNeeded = { text in persistDraft(text: text) }
-        if let restoration = draftCoordinator.restore(from: composerState, composerText: composerText) {
+        let opensBlank = composerText.text.isEmpty && composerState.editingMessageId == nil // une rédaction en cours garde sa langue
+        let restoration = draftCoordinator.restore(from: composerState, composerText: composerText)
+        if let restoration {
             composerState = restoration.composerState
             if let media = restoration.media {
                 Task { await restoreDraftThumbnails(attachments: media.attachments, files: media.files) }
             }
         }
+        if opensBlank { composerState.selectedLanguage = ConversationWritingLanguage(conversationId: viewModel.conversationId).opening(draft: restoration?.language) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { overlayState.longPressEnabled = true }
     }
 

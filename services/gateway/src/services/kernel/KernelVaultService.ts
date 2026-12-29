@@ -84,9 +84,11 @@ import {
 import { openedFolderKey } from './kernel-folder-access';
 import { requireCodeTrial, startCodeTrial, type KernelCodeProof, type KernelCodeTrial } from './kernel-code-trial';
 import { readCodeKind, readSetupKeys, servedCodeKind, type KernelCodeInput, type KernelCodeKind, type KernelSetupInput } from './kernel-setup-input';
-import { KernelServiceError, refusalOrRetry, type KernelError } from './kernel-errors';
+import { KernelServiceError, orAskAgain, refusalOrRetry, type KernelError } from './kernel-errors';
+import { attemptLost, attemptRead, releaseAttempt } from './kernel-attempt-release';
 import { attemptRecordHash, hashKernelToken, newKernelToken } from './kernel-tokens';
-import { kernelTurns } from './kernel-turns';
+import { kernelLine, kernelTurns } from './kernel-turns';
+import { unlockGrant } from './kernel-unlock-grant';
 import { hasOpaqueShape, kernelCredentialId, type KernelOpaqueServer } from './KernelOpaqueServer';
 import type { KernelDepositGrant, KernelDepositStatus } from '@meeshy/shared/types/kernel-deposit';
 import type { KernelItem } from '@meeshy/shared/prisma/client';
@@ -256,6 +258,7 @@ export class KernelVaultService {
   readonly destroyAt: number;
   private readonly now: () => Date;
   private readonly depositsEnabled: () => boolean;
+  private readonly line = kernelLine();
   private readonly turns = kernelTurns();
 
   constructor(options: KernelVaultServiceOptions) {
@@ -415,6 +418,54 @@ export class KernelVaultService {
   ): Promise<{ loginId: string; loginResponse: string; expiresAt: string }> {
     if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
     if (!hasOpaqueShape('startLoginRequest', startLoginRequest)) throw new KernelServiceError('INVALID_INPUT', { reason: 'startLoginRequest' });
+    const { vault, now, known } = await orAskAgain(this.readBeforeReserving(userId, target, sessionToken));
+    if (interruptionRetryAt(known, now)) throw this.busy(known, now);
+    const loginId = newKernelToken();
+    const expiresAt = new Date(now.getTime() + KERNEL_PENDING_ATTEMPT_MS);
+    const attempt = { vaultId: vault.id, loginId };
+    // Rien n'est parti : ce que la base manque à partir d'ici, réservation comprise, rend la place.
+    const lost = (error: unknown) => attemptLost(this.prisma, attempt, error, { expiresAt });
+    // LA réservation, en UNE écriture conditionnelle : ni pause, ni essai en place. Un essai échu ne se recouvre pas :
+    // il se constate d'abord, sinon il échapperait au compte.
+    const count = await conditionalWrite(this.prisma, (tx) => tx.kernelAttemptLedger.updateMany({
+      where: {
+        vaultId: vault.id,
+        AND: [
+          { OR: [...unset('lockedUntil').OR, { lockedUntil: { lte: now } }] },
+          unset('pendingLoginId'),
+          sameInterruptions(known),
+        ],
+      },
+      data: { pendingLoginId: loginId, pendingExpiresAt: expiresAt, pendingTarget: target, pendingServerState: null },
+    })).catch(lost);
+    if (count !== 1) throw this.busy(await orAskAgain(this.ledgerFor(vault.id)), now);
+
+    // Lu APRÈS la réservation (#26097) : un changement de code retire l'essai en place, donc ce qui se prouvera ici est
+    // toujours le code en vigueur, ou l'essai n'est plus là pour l'entendre.
+    const record = await this.recordInForce(vault, target).catch(lost);
+    if (!record) {
+      await releaseAttempt(this.prisma, attempt);
+      throw new KernelServiceError(target === 'VAULT' ? 'VAULT_DESTROYED' : 'CATEGORY_NOT_OWN_CODE');
+    }
+    let started: { loginResponse: string; serverLoginState: string };
+    try {
+      started = await this.opaque.startLogin(kernelCredentialId(vault.id, vault.epoch, target), record, startLoginRequest);
+    } catch {
+      // Aucune réponse n'est partie : rien n'a pu être vérifié, la place est rendue sans compter.
+      await releaseAttempt(this.prisma, attempt);
+      throw new KernelServiceError('INVALID_INPUT', { reason: 'opaque' });
+    }
+    // Sans cette écriture, la réponse permettrait un essai que rien ne compte : elle ne part que si la place est encore à lui.
+    const kept = await settledWrite(this.prisma, (tx) => tx.kernelAttemptLedger.updateMany({
+      where: { vaultId: vault.id, pendingLoginId: loginId, pendingExpiresAt: { gt: this.now() } },
+      data: { pendingServerState: started.serverLoginState, pendingRecordHash: attemptRecordHash(loginId, record) },
+    })).catch(lost);
+    if (kept !== 1) throw new KernelServiceError('NO_ATTEMPT', { reason: 'expired' });
+    return { loginId, loginResponse: started.loginResponse, expiresAt: expiresAt.toISOString() };
+  }
+
+  /** Tout ce qu'une ouverture lit avant de prendre sa place ; un essai échu s'y constate. */
+  private async readBeforeReserving(userId: string, target: KernelTarget, sessionToken: string | null) {
     const vault = await this.activeVault(userId);
     if (target !== 'VAULT') {
       // Une catégorie à code propre ne s'ouvre que dans un coffre déjà ouvert : sa clé exige MK.
@@ -428,46 +479,7 @@ export class KernelVaultService {
 
     const now = this.now();
     const known = await this.ledgerFor(vault.id);
-    if (interruptionRetryAt(known, now)) throw this.busy(known, now);
-    const loginId = newKernelToken();
-    const expiresAt = new Date(now.getTime() + KERNEL_PENDING_ATTEMPT_MS);
-    // LA réservation, en UNE écriture conditionnelle : ni pause, ni essai en place. Un essai échu ne se recouvre pas :
-    // il se constate d'abord, sinon il échapperait au compte.
-    const count = await conditionalWrite(this.prisma, (tx) => tx.kernelAttemptLedger.updateMany({
-      where: {
-        vaultId: vault.id,
-        AND: [
-          { OR: [...unset('lockedUntil').OR, { lockedUntil: { lte: now } }] },
-          unset('pendingLoginId'),
-          sameInterruptions(known),
-        ],
-      },
-      data: { pendingLoginId: loginId, pendingExpiresAt: expiresAt, pendingTarget: target, pendingServerState: null },
-    }));
-    if (count !== 1) throw this.busy(await this.ledgerFor(vault.id), now);
-
-    // Lu APRÈS la réservation (#26097) : un changement de code retire l'essai en place, donc ce qui se prouvera ici est
-    // toujours le code en vigueur, ou l'essai n'est plus là pour l'entendre.
-    const record = await this.recordInForce(vault, target);
-    if (!record) {
-      await this.releaseAttempt(vault.id, loginId);
-      throw new KernelServiceError(target === 'VAULT' ? 'VAULT_DESTROYED' : 'CATEGORY_NOT_OWN_CODE');
-    }
-    let started: { loginResponse: string; serverLoginState: string };
-    try {
-      started = await this.opaque.startLogin(kernelCredentialId(vault.id, vault.epoch, target), record, startLoginRequest);
-    } catch {
-      // Aucune réponse n'est partie : rien n'a pu être vérifié, la place est rendue sans compter.
-      await this.releaseAttempt(vault.id, loginId);
-      throw new KernelServiceError('INVALID_INPUT', { reason: 'opaque' });
-    }
-    // Sans cette écriture, la réponse permettrait un essai que rien ne compte : elle ne part que si la place est encore à lui.
-    const kept = await settledWrite(this.prisma, (tx) => tx.kernelAttemptLedger.updateMany({
-      where: { vaultId: vault.id, pendingLoginId: loginId, pendingExpiresAt: { gt: this.now() } },
-      data: { pendingServerState: started.serverLoginState, pendingRecordHash: attemptRecordHash(loginId, record) },
-    }));
-    if (kept !== 1) throw new KernelServiceError('NO_ATTEMPT', { reason: 'expired' });
-    return { loginId, loginResponse: started.loginResponse, expiresAt: expiresAt.toISOString() };
+    return { vault, now, known };
   }
 
   /** L'enregistrement que le code de cette porte doit prouver, tel qu'il est MAINTENANT ; `null` si elle n'en a plus. */
@@ -498,11 +510,6 @@ export class KernelVaultService {
     if (!record || proven.hash !== attemptRecordHash(proven.loginId, record)) throw new KernelServiceError('NO_ATTEMPT', { reason: 'code-changed' });
   }
 
-  /** Rend la place sans compter : rien n'a pu être deviné. */
-  private async releaseAttempt(vaultId: string, loginId: string): Promise<void> {
-    await this.prisma.kernelAttemptLedger.updateMany({ where: { vaultId, pendingLoginId: loginId }, data: NO_PENDING_ATTEMPT });
-  }
-
   async finishUnlock(
     userId: string,
     loginId: string,
@@ -513,8 +520,7 @@ export class KernelVaultService {
   ): Promise<{ ok: true; grant: KernelUnlockSuccess } | { ok: false; failure: KernelUnlockFailure }> {
     if (!loginId) throw new KernelServiceError('INVALID_INPUT', { reason: 'loginId' });
     if (!hasOpaqueShape('finishLoginRequest', finishLoginRequest)) throw new KernelServiceError('INVALID_INPUT', { reason: 'finishLoginRequest' });
-    const vault = await this.activeVault(userId);
-    const ledger = await this.ledgerFor(vault.id);
+    const { vault, ledger } = await this.vaultInAttempt(userId);
     const now = this.now();
     if (ledger.pendingLoginId !== loginId || !ledger.pendingServerState) throw new KernelServiceError('NO_ATTEMPT');
     if (!ledger.pendingExpiresAt || ledger.pendingExpiresAt <= now) {
@@ -526,8 +532,8 @@ export class KernelVaultService {
     if (!proven) return { ok: false, failure: await this.recordFailure(vault.id, userId, loginId, context) };
 
     // Le code est juste : quoi qui empêche d'ouvrir ensuite, cet essai n'est pas une interruption, et sa place se rend.
-    const release = (error: unknown): Promise<never> => this.releaseAttempt(vault.id, loginId)
-      .then(() => error, (unreleased: unknown) => unreleased).then((cause) => { throw refusalOrRetry(cause); });
+    const held = { expiresAt: ledger.pendingExpiresAt, counting: ledger };
+    const release = (error: unknown) => attemptLost(this.prisma, { vaultId: vault.id, loginId }, error, held);
     const keys = await this.prisma.kernelCategoryKey.findMany({ where: { vaultId: vault.id } }).catch(release);
     const session = target === 'VAULT' ? null : await this.requireSession(userId, sessionToken).catch(release);
     // Succès : le compteur repart de zéro et la porte s'ouvre, en UNE écriture conditionnée par CET essai. Un changement
@@ -551,39 +557,8 @@ export class KernelVaultService {
     await this.effects.recordSecurityEvent({
       userId, eventType: 'KERNEL_UNLOCKED', severity: 'LOW', status: 'SUCCESS', description: `My Kernel opened (${target})`, metadata: { target }, context,
     });
-
-    if (target === 'VAULT' || !session) {
-      return {
-        ok: true,
-        grant: {
-          ...opened!,
-          target,
-          wrappedMasterKey: vault.wrappedMasterKey,
-          categories: keys.flatMap((k) => (isKernelCategory(k.category) ? [{
-            category: k.category,
-            mode: k.mode === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED',
-            // La clé d'une catégorie à code propre ne sort qu'à l'ouverture de CETTE catégorie.
-            wrappedKey: k.mode === 'OWN_CODE' ? null : k.wrappedKey,
-          }] : [])),
-          folders: keptFolderKeys(keys, vault.epoch),
-          deposit: depositGrant(vault, keys, target),
-        },
-      };
-    }
-    const key = keys.find((k: { category: string }) => k.category === target);
-    return {
-      ok: true,
-      grant: {
-        sessionToken: sessionToken!,
-        expiresAt: session.expiresAt.toISOString(),
-        epoch: vault.epoch,
-        target,
-        wrappedMasterKey: null,
-        categories: key ? [{ category: target, mode: 'OWN_CODE', wrappedKey: key.wrappedKey }] : [],
-        folders: [],
-        deposit: depositGrant(vault, keys, target),
-      },
-    };
+    const openedHere: KernelSession = session ? { sessionToken: sessionToken!, expiresAt: session.expiresAt.toISOString(), epoch: vault.epoch } : opened!;
+    return { ok: true, grant: unlockGrant(openedHere, { vault, keys, target }) };
   }
 
   /**
@@ -591,10 +566,17 @@ export class KernelVaultService {
    * résultat) : l'échec est compté tout de suite, pour un retour immédiat.
    */
   async abortUnlock(userId: string, loginId: string, context: KernelAttemptContext | null): Promise<KernelUnlockFailure> {
-    const vault = await this.activeVault(userId);
-    const ledger = await this.ledgerFor(vault.id);
+    const { vault, ledger } = await this.vaultInAttempt(userId);
     if (ledger.pendingLoginId !== loginId) throw new KernelServiceError('NO_ATTEMPT');
     return this.recordFailure(vault.id, userId, loginId, context);
+  }
+
+  /** Le coffre et son registre, quand la réponse à une ouverture arrive. */
+  private vaultInAttempt(userId: string) {
+    return attemptRead(async () => {
+      const vault = await this.activeVault(userId);
+      return { vault, ledger: await this.ledgerFor(vault.id) };
+    });
   }
 
   /** Ce qui empêche une ouverture maintenant : la pause de l'échelle, celle des interruptions, ou un essai en place. */
@@ -657,9 +639,10 @@ export class KernelVaultService {
     context: KernelAttemptContext | null
   ): Promise<KernelUnlockFailure> {
     const now = this.now();
-    const epoch = await this.currentEpoch(userId);
-    await this.ledgerFor(vaultId);
-    const counted = await countFailedAttempt(this.prisma, { vaultId, epoch: epoch ?? 0, loginId, now, destroyAt: this.destroyAt });
+    const epoch = await attemptRead(() => this.currentEpoch(userId));
+    // Pas compté : l'essai tient encore sa place, et la même demande se refait. Sans délai maximal : compté après la
+    // réponse, l'échec n'aurait ni courriel ni ligne au journal.
+    const counted = await countFailedAttempt(this.prisma, { vaultId, epoch: epoch ?? 0, loginId, now, destroyAt: this.destroyAt }).catch((error: unknown) => { throw refusalOrRetry(error); });
     if (!counted) return this.failureView(await this.ledgerFor(vaultId), false);
     const { failures, outcome, lockedUntil } = counted;
     await this.effects.recordSecurityEvent({
@@ -928,9 +911,11 @@ export class KernelVaultService {
 
   async createItem(userId: string, sessionToken: string | null, input: SessionItemInput): Promise<KernelItem> {
     const item = readSessionItem(input);
-    const session = await this.requireCategoryAccess(userId, sessionToken, item.category);
-    await requireFolderReady(this.prisma, session, item.category);
-    return this.turns(session.vaultId, () => createSessionItem(this.prisma, session, item, (keys) => this.effects.removeBlobs(keys)));
+    return this.line(userId, async () => {
+      const session = await this.requireCategoryAccess(userId, sessionToken, item.category);
+      await requireFolderReady(this.prisma, session, item.category);
+      return this.turns(session.vaultId, () => createSessionItem(this.prisma, session, item, (keys) => this.effects.removeBlobs(keys)));
+    });
   }
 
   async itemForWrite(userId: string, sessionToken: string | null, itemId: string) {
@@ -992,8 +977,10 @@ export class KernelVaultService {
     if (ledger) return ledger;
     try {
       return await this.prisma.kernelAttemptLedger.create({ data: { vaultId, consecutiveFailures: 0 } });
-    } catch {
-      return this.prisma.kernelAttemptLedger.findUnique({ where: { vaultId } });
+    } catch (error) {
+      const written = await this.prisma.kernelAttemptLedger.findUnique({ where: { vaultId } });
+      if (!written) throw refusalOrRetry(error);
+      return written;
     }
   }
 }

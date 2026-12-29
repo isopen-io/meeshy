@@ -200,6 +200,19 @@ final class ConversationObsoleteTests: XCTestCase {
         XCTAssertEqual(actions.map(\.label), [String(localized: "swipe.pin")])
     }
 
+    // « Chats protégés » ouvert (#26777) : le bord de tête range aussi dans le Kernel, et le demande pour CE chat.
+    func test_leadingSwipeActions_inTheProtectedChats_alsoKeepInTheKernel() {
+        var kept: [String] = []
+        let sut = ConversationSwipeActions(viewModel: makeList(), currentUser: reader, offersKernel: true,
+                                           keepInKernel: { kept.append($0.id) })
+
+        let actions = sut.leadingSwipeActions(for: makeConversation(id: "c1"))
+        actions.last?.action()
+
+        XCTAssertEqual(actions.map(\.label), [String(localized: "swipe.pin"), ConversationKernelCopy.action])
+        XCTAssertEqual(kept, ["c1"])
+    }
+
     func test_trailingSwipeActions_neverDelete() {
         let sut = makeSwipeActions(list: makeList(), currentUser: reader)
 

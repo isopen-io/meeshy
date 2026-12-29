@@ -47,6 +47,16 @@ final class ConversationInfoSheetAccessibilityTests: XCTestCase {
                        "Le contenu d'onglet vit dans le défilement de la fiche : un ScrollView imbriqué le réduirait à la bande restante.")
     }
 
+    // MARK: - #26775 — la fiche se ferme d'un glissé vers le bas, sans croix
+
+    func test_sheet_closesBySwipe_withoutACross() throws {
+        let source = try sheetSource()
+        XCTAssertFalse(source.contains("\"xmark\""), "La fiche glisse vers le bas : une croix y est inutile.")
+        XCTAssertTrue(source.contains(".presentationDragIndicator(.visible)"), "La poignée dit que la fiche se glisse.")
+        XCTAssertTrue(source.contains(".dismissOnEscape { dismiss() }"),
+                      "Sans croix, le geste de sortie de VoiceOver et la touche Échap ferment la fiche.")
+    }
+
     // MARK: - Member-search clear button
 
     func test_memberSearchClearButton_hasAccessibilityLabel() throws {

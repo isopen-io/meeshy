@@ -27,6 +27,7 @@ internal fun ChatTranslationSheetHost(state: ChatUiState, actions: ChatHostActio
             transcribe = transcriptions?.takeIf { untranscribed.isNotEmpty() }?.let { requests ->
                 { untranscribed.forEach { requests.request(id, it) } }
             },
+            changeSetting = actions.changeTranslationSetting,
             report = actions.incorrectTranslationReport(id)?.let { report ->
                 {
                     report()

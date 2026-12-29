@@ -7,16 +7,15 @@ import {
   UnifiedAuthRequest
 } from '../../middleware/auth';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
+import { isValidMongoId } from '@meeshy/shared/utils/conversation-helpers';
 import { createLegacyHybridRequest } from './utils/link-helpers';
 import { getConversationMessagesWithDetails, countConversationMessages } from './utils/prisma-queries';
 import { formatLinkMessageWithDetails } from './utils/message-formatters';
-import { revealAtRestRows } from '../../services/messaging/serverAtRest';
+import { formatLinkPage } from './utils/link-page-protection';
 import { withNoticeUsernames } from '../../services/messaging/noticeUsernames';
 import { withCallSummaryParticipantNames } from '../../services/calls/callSummaryParticipantNames';
-import { gatewayKeyring } from '../../services/messaging/atRestTranslationSource';
 import { loadQuotedEphemeralReaders } from '../conversations/ephemeralReaderDeadlines';
-import { mapMessageProtectionFields } from '../conversations/messageProtectionProjection';
-import { keepAliveForReader, withInheritedExpiry } from '../../services/messaging/quoteCascade';
+import { keepAliveForReader } from '../../services/messaging/quoteCascade';
 import { PARTICIPATION_VIVANTE } from '../conversations/utils/access-control';
 import {
   HISTORY_FLOOR_PARTICIPANT_SELECT,
@@ -120,18 +119,13 @@ export async function registerMessagesRetrievalRoutes(fastify: FastifyInstance) 
         }
       };
 
-      let shareLink;
-      if (isLinkId) {
-        shareLink = await fastify.prisma.conversationShareLink.findUnique({
-          where: { linkId: identifier },
-          select: shareLinkSelect
-        });
-      } else {
-        shareLink = await fastify.prisma.conversationShareLink.findUnique({
-          where: { id: identifier },
-          select: shareLinkSelect
-        });
-      }
+      // Un identifiant mal formé ne se lit pas : la base le refuserait au lieu de ne rien trouver.
+      const shareLink = isLinkId || isValidMongoId(identifier)
+        ? await fastify.prisma.conversationShareLink.findUnique({
+            where: isLinkId ? { linkId: identifier } : { id: identifier },
+            select: shareLinkSelect
+          })
+        : null;
 
       if (!shareLink) {
         return sendNotFound(reply, 'Lien de partage non trouvé');
@@ -226,14 +220,12 @@ export async function registerMessagesRetrievalRoutes(fastify: FastifyInstance) 
       };
       // #12822 — le participant du lien lit le clair d'un message `server`/`hybrid` et de ses traductions.
       const quotable = await withoutQuotesBelowFloor(fastify.prisma, readerPage.alive, () => historyFloor);
-      const openedPage = await revealAtRestRows(quotable, gatewayKeyring(fastify.prisma));
-      const formattedMessages = openedPage.map((message) => withInheritedExpiry(
-        {
-          ...formatLinkMessageWithDetails(message, readers),
-          expiresAt: mapMessageProtectionFields(message, readerPage.deadlines.get(message.id)).expiresAt
-        },
-        readerPage.inherited
-      ));
+      const formattedMessages = await formatLinkPage(
+        fastify.prisma,
+        { ...readerPage, alive: quotable },
+        readerParticipantId,
+        (message) => formatLinkMessageWithDetails(message, readers)
+      );
 
       // #16421 — le pseudo d'un avis d'arrivée écrit avant qu'il y voyage.
       const servedMessages = await withCallSummaryParticipantNames(fastify.prisma, await withNoticeUsernames(fastify.prisma, formattedMessages), { conversationId: shareLink.conversationId });

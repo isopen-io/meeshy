@@ -1,6 +1,8 @@
 /**
  * LE CATALOGUE DE LA TRADUCTION SUR L'APPAREIL (#9898) — la rangée de Réglages
- * qui l'active et sa légende, dans les sept langues du produit. Même mécanique
+ * qui l'active et sa légende, dans les sept langues du produit — et le bloc
+ * « Messages » avec sa bascule « Réponses suggérées » (#22911), qui travaille
+ * elle aussi sur l'appareil. Même mécanique
  * que « Mes sons » (`i18n-sounds-mine-catalog.ts`) : un `import()` par langue,
  * chargé par la rangée (`routes/settings-sections.tsx`), jamais au démarrage —
  * le catalogue d'interface est à son plafond (`budgets.json` ›

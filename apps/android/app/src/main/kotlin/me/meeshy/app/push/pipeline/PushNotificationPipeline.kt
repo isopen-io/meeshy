@@ -87,7 +87,8 @@ class PushNotificationPipeline @Inject constructor(
     suspend fun renderNow(received: IncomingPush, addressee: BannerAddressee? = null): Boolean {
         // A data push with nothing to show is a silent sync : the observers handle it.
         if ((received.notificationTitle ?: received.payload.title) == null && (received.notificationBody ?: received.payload.body) == null) return false
-        val incoming = sealedIfLocked(received)
+        val isLocked = received.payload.conversationId?.let(lockStore::sealsContentOf) ?: false
+        val incoming = if (isLocked) sealed(received) else received
         val payload = incoming.payload
         if (displayGates.any { gate -> !runCatching { gate.allows(incoming) }.getOrDefault(true) }) return false
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -113,6 +114,7 @@ class PushNotificationPipeline @Inject constructor(
                 preferences = preferences,
                 focus = FocusFilterSnapshot.fromInterruptionFilter(environment.interruptionFilter()),
                 now = LocalDateTime.now(),
+                isConversationProtected = isLocked,
             ),
         )
         val passive = decision is PushDelivery.Passive
@@ -171,16 +173,12 @@ class PushNotificationPipeline @Inject constructor(
      * AVANT toute lecture — texte, avatar et média n'existent plus pour les étapes suivantes, qui ne rendent que le
      * libellé. Un verrou illisible scelle (fail-closed) : mieux vaut une bannière muette qu'un secret en clair.
      */
-    private fun sealedIfLocked(push: IncomingPush): IncomingPush {
-        val conversationId = push.payload.conversationId ?: return push
-        if (!lockStore.sealsContentOf(conversationId)) return push
-        return IncomingPush.of(
-            data = PushConversationLockSeal.seal(push.data),
-            notificationTitle = push.notificationTitle,
-            notificationBody = context.getString(R.string.push_placeholder_locked),
-            hasNotificationBlock = push.hasNotificationBlock,
-        )
-    }
+    private fun sealed(push: IncomingPush): IncomingPush = IncomingPush.of(
+        data = PushConversationLockSeal.seal(push.data),
+        notificationTitle = push.notificationTitle,
+        notificationBody = context.getString(R.string.push_placeholder_locked),
+        hasNotificationBlock = push.hasNotificationBlock,
+    )
 
     private suspend fun enrich(builder: NotificationCompat.Builder, request: EnrichmentRequest) {
         for (enricher in enrichers) {

@@ -21,7 +21,7 @@ function sourceModifiedOf(metadata: Record<string, string> | undefined): Date | 
   return Number.isFinite(millis) && millis > 0 ? new Date(millis) : null;
 }
 type GetOutput = { Body?: unknown };
-type ListOutput = { Contents?: ReadonlyArray<{ Key?: string; LastModified?: Date }>; IsTruncated?: boolean; NextContinuationToken?: string };
+type ListOutput = { Contents?: ReadonlyArray<{ Key?: string; LastModified?: Date; Size?: number }>; IsTruncated?: boolean; NextContinuationToken?: string };
 
 const isNotFound = (error: unknown): boolean => {
   const candidate = error as { name?: string; $metadata?: { httpStatusCode?: number } } | null;
@@ -92,15 +92,20 @@ export class S3ObjectStore implements MediaObjectStore {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }
 
-  /** Toutes les clés du seau, page après page — pour le balayage des effacements. */
-  async *list(): AsyncIterable<ListedObject> {
+  /** Les clés du seau, page après page, dans leur ordre — pour les balayages : toutes, ou celles d'un préfixe, après une clé donnée. */
+  async *list({ prefix, after }: { readonly prefix?: string; readonly after?: string } = {}): AsyncIterable<ListedObject> {
     let token: string | undefined;
     do {
       const output = (await this.client.send(
-        new ListObjectsV2Command({ Bucket: this.bucket, ...(token === undefined ? {} : { ContinuationToken: token }) }),
+        new ListObjectsV2Command({
+          Bucket: this.bucket,
+          ...(prefix === undefined ? {} : { Prefix: prefix }),
+          ...(after === undefined ? {} : { StartAfter: after }),
+          ...(token === undefined ? {} : { ContinuationToken: token }),
+        }),
       )) as ListOutput;
       for (const entry of output.Contents ?? []) {
-        if (typeof entry.Key === 'string') yield { key: entry.Key, lastModified: entry.LastModified ?? null };
+        if (typeof entry.Key === 'string') yield { key: entry.Key, lastModified: entry.LastModified ?? null, ...(entry.Size === undefined ? {} : { size: entry.Size }) };
       }
       token = output.IsTruncated === true ? output.NextContinuationToken : undefined;
     } while (token !== undefined);

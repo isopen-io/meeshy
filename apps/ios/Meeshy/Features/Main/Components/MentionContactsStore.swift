@@ -56,14 +56,10 @@ final class MentionContactsStore: MentionContactsProviding {
     private static let retryAfterFailure: TimeInterval = 60
     /// Une liste relue il y a moins de dix minutes ne se relit pas à chaque `@`.
     private static let memoryFreshness: TimeInterval = 600
-    private static let pageSize = 100
-    /// Même plafond que `ContactsListViewModel` : les deux écrivent la MÊME
-    /// liste sous la même clé, donc ils doivent la lire en entier de la même façon.
-    private static let fetchCap = 500
 
     init(
-        loadCache: @escaping @MainActor () async -> CacheResult<[FriendRequestUser]> = MentionContactsStore.loadFriendsCache,
-        saveCache: @escaping @MainActor ([FriendRequestUser]) async -> Void = MentionContactsStore.saveFriendsCache,
+        loadCache: @escaping @MainActor () async -> CacheResult<[FriendRequestUser]> = AcceptedFriendsReader.loadCache,
+        saveCache: @escaping @MainActor ([FriendRequestUser]) async -> Void = AcceptedFriendsReader.saveCache,
         fetchFriends: (@MainActor () async throws -> [FriendRequestUser])? = nil,
         friendService: FriendServiceProviding = FriendService.shared,
         currentUserId: @escaping () -> String? = { AuthManager.shared.currentUser?.id },
@@ -73,9 +69,8 @@ final class MentionContactsStore: MentionContactsProviding {
         self.saveCache = saveCache
         self.currentUserId = currentUserId
         self.now = now
-        self.fetchFriends = fetchFriends ?? {
-            try await Self.fetchAcceptedFriends(friendService: friendService, currentUserId: currentUserId() ?? "")
-        }
+        let reader = AcceptedFriendsReader.reader(for: friendService)
+        self.fetchFriends = fetchFriends ?? { try await reader.friends(currentUserId: currentUserId() ?? "") }
     }
 
     func loadCached() async -> [MentionCandidate] {
@@ -153,39 +148,6 @@ final class MentionContactsStore: MentionContactsProviding {
         return friends
             .filter { $0.id != me }
             .map { MentionCandidate(id: $0.id, username: $0.username, displayName: $0.name, avatarURL: $0.avatar, ring: $0.avatarRing) }
-    }
-
-    /// Même magasin et même clé que la liste de contacts et le sélecteur
-    /// d'audience : toutes les surfaces qui nomment « mes contacts » nomment
-    /// les mêmes personnes.
-    private static func loadFriendsCache() async -> CacheResult<[FriendRequestUser]> {
-        let store = await CacheCoordinator.shared.friends
-        return await store.load(for: FriendshipCache.PersistenceKeys.friendsList)
-    }
-
-    private static func saveFriendsCache(_ friends: [FriendRequestUser]) async {
-        let store = await CacheCoordinator.shared.friends
-        await bestEffort("mentionContactsStore.store.save", category: .cache) { try await store.save(friends, for: FriendshipCache.PersistenceKeys.friendsList) }
-    }
-
-    /// La même lecture que `ContactsListViewModel.fetchFriendsFromNetwork` :
-    /// `/users/friend-requests` accepté dans les deux sens, paginé au curseur.
-    private static func fetchAcceptedFriends(
-        friendService: FriendServiceProviding,
-        currentUserId: String
-    ) async throws -> [FriendRequestUser] {
-        var collected: [FriendRequest] = []
-        var cursor: String?
-        while collected.count < fetchCap {
-            let page = try await friendService.friendRequests(
-                direction: .any, status: "accepted", q: nil, cursor: cursor, limit: pageSize
-            )
-            collected.append(contentsOf: page.data)
-            let more = page.pagination?.hasMore ?? (page.data.count == pageSize)
-            cursor = page.pagination?.nextCursor
-            if !more || page.data.isEmpty || cursor == nil { break }
-        }
-        return FriendListAggregator.aggregate(received: collected, currentUserId: currentUserId)
     }
 }
 

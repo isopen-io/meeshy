@@ -3,6 +3,7 @@ import { planShare, type ShareAction, type ShareDestination, type ShareEntry, ty
 import type { PublishFormat } from '@/lib/api/share-publish';
 import { canSendPlaintext } from '@/lib/end-to-end-regime-ledger';
 
+import type { ShownPayload } from './arriving-file';
 import type { SendPayload } from './send-sheet-plan';
 
 /**
@@ -13,7 +14,7 @@ import type { SendPayload } from './send-sheet-plan';
  * plafonds (D10), la durée d'une flamme, le flou hérité (D8), l'avertissement
  * de chiffrement (D7). Ce module ne fait que deux choses :
  *
- * - traduire un `SendPayload` en `ShareEntry` (`shareEntryOf`) ;
+ * - traduire ce que la feuille montre en `ShareEntry` (`shareEntryOf`) ;
  * - dire ce que le web ne sait pas REFAIRE lui-même. Le web ne détient aucune
  *   clé : un message d'une source chiffrée qu'il ne lit pas en clair ne peut
  *   pas être recopié sur l'appareil, et la passerelle n'en recopie jamais rien.
@@ -45,7 +46,7 @@ export const conversationEncrypted = (
 
 const POST_KIND = { POST: 'post', STORY: 'story', REEL: 'reel' } as const satisfies Readonly<Record<PublishFormat, 'post' | 'story' | 'reel'>>;
 
-export function shareEntryOf(payload: SendPayload): ShareEntry {
+export function shareEntryOf(payload: ShownPayload): ShareEntry {
   switch (payload.kind) {
     case 'messages':
       return { kind: 'messages', messages: payload.exit };
@@ -79,7 +80,7 @@ const unavailable = (plan: SharePlan, withdrawn: SharePlan['withdrawn']): ShareP
 /** Une pièce d'une source chiffrée : le web n'a pas la clé de son fichier. */
 const pieceUnsendable = (payload: Extract<SendPayload, { kind: 'attachment' }>): boolean => payload.exit.encrypted === true || payload.unsendable === true;
 
-export function sharePlanOf(payload: SendPayload, destinations: readonly ShareDestination[] = []): SharePlan {
+export function sharePlanOf(payload: ShownPayload, destinations: readonly ShareDestination[] = []): SharePlan {
   const plan = planShare({ entry: shareEntryOf(payload), destinations });
   if (payload.kind === 'attachment' && plan.blocked === null && pieceUnsendable(payload)) {
     return unavailable(plan, [{ id: payload.attachmentId, reason: 'unavailable' }]);
@@ -101,7 +102,7 @@ const PUBLISH_ORDER: readonly { readonly action: ShareAction; readonly format: P
 const isVisual = (mime: string): boolean => mime.startsWith('image/') || mime.startsWith('video/');
 
 /** Ce que le web sait publier d'ici, indépendamment de la loi. */
-function executable(payload: SendPayload, plan: SharePlan): ReadonlySet<PublishFormat> {
+function executable(payload: ShownPayload, plan: SharePlan): ReadonlySet<PublishFormat> {
   const all = new Set<PublishFormat>(['STORY', 'POST', 'REEL']);
   switch (payload.kind) {
     case 'attachment':
@@ -125,7 +126,7 @@ function executable(payload: SendPayload, plan: SharePlan): ReadonlySet<PublishF
   }
 }
 
-export function publishFormatsOf(payload: SendPayload, plan: SharePlan = sharePlanOf(payload)): readonly PublishFormat[] {
+export function publishFormatsOf(payload: ShownPayload, plan: SharePlan = sharePlanOf(payload)): readonly PublishFormat[] {
   const can = executable(payload, plan);
   return PUBLISH_ORDER.filter(({ action, format }) => plan.actions.includes(action) && can.has(format)).map(({ format }) => format);
 }

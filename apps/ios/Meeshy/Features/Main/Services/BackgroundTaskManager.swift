@@ -257,11 +257,9 @@ final class BackgroundTaskManager {
                 let conversations = await CacheCoordinator.shared.conversations.load(for: "list")
                 guard let items = conversations.snapshot() else { return }
 
-                let unreadConversations = items.filter { $0.userState.unreadCount > 0 }
-                for conversation in unreadConversations.prefix(10) {
-                    guard !Task.isCancelled else { break }
-                    await BackgroundCatchUp.withoutReplay { await ConversationSyncEngine.shared.ensureMessages(for: conversation.id) }
-                }
+                let prefetch = UnreadThreadPrefetch(
+                    engine: ConversationSyncEngine.shared, holdsFreshWindow: UnreadThreadPrefetch.cacheIsFresh)
+                await BackgroundCatchUp.withoutReplay { await prefetch.run(over: items) }
             }
         }
         activePrefetchTask = prefetchTask

@@ -9,7 +9,7 @@ import { routedTransport } from '@/test-support/routed-transport';
 import { localMessage } from '@/test-support/thread-cache';
 
 import type { ApiResult, HttpRequest } from './http';
-import { messagesInfiniteOptions, messagesQueryKey } from './messages';
+import { messagesInfiniteOptions, messagesQueryKey, patchThreadMessages } from './messages';
 import type { MessagesInfiniteData, MessagesPage } from './messages-pages';
 import { createPreferencesSync } from './conversation-preferences-sync';
 import { applyMessageNew } from './realtime-apply';
@@ -161,5 +161,46 @@ describe('la revalidation d’un fil ne relit que sa page 1, recollée au prése
     expect(ids(queryClient)).toContain('m-recu');
     expect(pages(queryClient)).toHaveLength(3);
     reopened.stop();
+  });
+});
+
+/** Une page filtrée (`?languages=`) ne porte que les langues demandées : ce qu'elle tait n'est pas retiré, ce qu'elle a demandé et n'a pas reçu l'est. */
+describe('une relecture filtrée ne retire que ce qu’elle a demandé (#26651)', () => {
+  type Texts = Readonly<Record<string, string>>;
+  const said = (texts: Texts): Message['translations'] =>
+    Object.entries(texts).map(([targetLanguage, translatedContent]) => ({ id: `m-001-${targetLanguage}`, messageId: 'm-001', targetLanguage, translatedContent, translationModel: 'medium' })) as unknown as Message['translations'];
+
+  /** Le fil a été lu en français, puis « sv » y est entré autrement (la feuille, le direct). */
+  async function rereadAfter(server: { content: string; texts: Texts; ignoresLanguages?: boolean }, then: Partial<typeof server>) {
+    const { transport } = routedTransport((req: HttpRequest): ApiResult<unknown> | undefined => {
+      if (req.method !== 'GET' || !req.path.includes('/messages')) return undefined;
+      const wanted = new URL(req.path, 'https://gate.test').searchParams.get('languages')?.split(',') ?? [];
+      const texts = Object.fromEntries(Object.entries(server.texts).filter(([language]) => server.ignoresLanguages === true || wanted.includes(language)));
+      return { ok: true, data: [{ ...message(1), content: server.content, translations: said(texts) }], cursorPagination: { limit: PAGE, hasMore: false, nextCursor: null } } as ApiResult<unknown>;
+    });
+    const queryClient = liveQueryClient({ defaultOptions: { queries: { retry: false } } });
+    const observer = new InfiniteQueryObserver(queryClient, { ...messagesInfiniteOptions({ source: 'gateway', transport, threadLanguages: () => ['fr', 'pt'] }, 'c-a'), staleTime: 60_000 });
+    const stop = observer.subscribe(() => undefined);
+    await settle(queryClient);
+    patchThreadMessages(queryClient, 'c-a', (messages) => messages.map((m) => ({ ...m, translations: [...m.translations.filter(({ targetLanguage }) => targetLanguage !== 'sv'), ...said({ sv: 'Hej' })] })));
+    Object.assign(server, then);
+    await queryClient.invalidateQueries({ queryKey: messagesQueryKey('c-a') });
+    await settle(queryClient);
+    stop();
+    return (pages(queryClient)[0]?.messages[0]?.translations ?? []).map(({ targetLanguage, translatedContent }) => `${targetLanguage} : ${translatedContent}`).sort();
+  }
+
+  test('une version tenue hors des langues demandées reste ; celle qui était demandée suit la passerelle', async () => {
+    const server = () => ({ content: 'Hello', texts: { fr: 'Salut' } as Texts });
+    expect(await rereadAfter(server(), { texts: { fr: 'Bonjour' } })).toEqual(['fr : Bonjour', 'sv : Hej']);
+    expect(await rereadAfter(server(), { texts: {} })).toEqual(['sv : Hej']);
+  });
+
+  test('le message a été modifié pendant l’absence : aucune version de l’ancien texte ne reste', async () => {
+    expect(await rereadAfter({ content: 'Hello', texts: { fr: 'Bonjour' } }, { content: 'Goodbye', texts: { fr: 'Au revoir' } })).toEqual(['fr : Au revoir']);
+  });
+
+  test('une passerelle qui ignore le paramètre sert tout : sa version gagne, sans doublon (#9223)', async () => {
+    expect(await rereadAfter({ content: 'Hello', texts: {}, ignoresLanguages: true }, { texts: { fr: 'Bonjour', sv: 'Hejsan' } })).toEqual(['fr : Bonjour', 'sv : Hejsan']);
   });
 });

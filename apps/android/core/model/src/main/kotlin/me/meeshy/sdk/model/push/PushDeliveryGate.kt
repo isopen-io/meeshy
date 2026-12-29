@@ -30,13 +30,15 @@ public data class PushDeliveryContext(
     val preferences: UserNotificationPreferences,
     val focus: FocusFilterSnapshot = FocusFilterSnapshot.PERMISSIVE,
     val now: LocalDateTime,
+    val isConversationProtected: Boolean = false,
 )
 
 /**
  * The single delivery gate of the push pipeline — iOS `NSEPreferencesGate` (background) and
  * `NotificationPresentationResolver` (foreground) in one pure rule. Order, first match wins :
  *  0. an SOS always rings ; a safety alert the gateway let through skips rule 3 (#26126) ;
- *  1. the conversation OPEN on screen (foreground only) ⇒ [PushDelivery.Suppress] ;
+ *  1. the conversation OPEN on screen, or PROTECTED by a code (foreground only : absent, the
+ *     user still gets the sealed banner) ⇒ [PushDelivery.Suppress] (#26802) ;
  *  2. the live socket (foreground only : a background socket is never trusted) ⇒ Suppress ;
  *  3. push master, quiet hours, per-type toggle, Focus ([NotificationPreferencesFilter]) —
  *     a refusal suppresses in the foreground (exactly as before) and goes passive in the
@@ -59,6 +61,7 @@ public object PushDeliveryGate {
         if (context.appInForeground) {
             val conversationId = payload.conversationId
             if (conversationId != null && conversationId == context.activeConversationId) return PushDelivery.Suppress
+            if (context.isConversationProtected) return PushDelivery.Suppress
             if (context.socketConnected) return PushDelivery.Suppress
         }
         if (payload.type in SERVER_JUDGED_TYPES) return PushDelivery.Alert(playSound = context.preferences.soundEnabled)

@@ -148,9 +148,9 @@ struct ConversationComposerState {
     /// n'est plus le véhicule (Task 11/12).
     var pendingPlace: SharedPlace? = nil
     
-    // Language (source language for outgoing messages).
-    // Resolved via DefaultComposerLanguage: keyboard layout > "fr" fallback.
-    // TextAnalyzer overrides this once the user types enough characters.
+    /// La langue dans laquelle le prochain message part. Elle naît sur celle de l'interface ; à l'ouverture, la
+    /// conversation la remet à la loi (`ConversationWritingLanguage`, #26727) : brouillon repris, dernière langue
+    /// écrite ici, interface. Une détection ne la change jamais : elle pose la question à l'envoi.
     var selectedLanguage: String = DefaultComposerLanguage.resolve()
 
     // Reply & Edit

@@ -6,6 +6,8 @@ import { FEED_QUERY_KEY } from '@/lib/api/feed';
 import { friendRequestsQueryKey } from '@/lib/api/friend-requests';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { STORY_TRAY_QUERY_KEY } from '@/lib/api/stories';
+/* La lecture de la liste charge ce module à son premier appel (`list-identity-refs.ts`) : tenu ici, `flush` suffit à la voir partir. */
+import '@/lib/people/web-identity-ref-port';
 
 import { prefetchArrival } from './prefetch';
 

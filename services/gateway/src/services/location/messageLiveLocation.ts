@@ -13,7 +13,9 @@
 import {
   MESSAGE_LIVE_LOCATION_MAX_MINUTES,
   type MessageLiveLocation,
+  type MessageLocationKind,
 } from '@meeshy/shared/types/message-live-location';
+import { sharedPlaceFromMetadata } from './sharedPlace';
 
 export { MESSAGE_LIVE_LOCATION_MAX_MINUTES, type MessageLiveLocation };
 
@@ -38,4 +40,10 @@ export function admitMessageLiveLocation(input: unknown, now: Date): MessageLive
     startedAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + durationMinutes * MINUTE_MS).toISOString(),
   };
+}
+
+/** La sorte du lieu rangé dans la ligne (#26614), ou `null` sans lieu lisible. Une fiche en direct illisible reste en direct. */
+export function locationKindFromMetadata(metadata: unknown): MessageLocationKind | null {
+  if (sharedPlaceFromMetadata(metadata) === null) return null;
+  return isRecord(metadata) && metadata['liveLocation'] != null ? 'live' : 'fixed';
 }

@@ -142,6 +142,8 @@ public struct SocketNotificationEvent: Decodable, Sendable {
 public struct SocketNotificationState: Decodable, Sendable {
     public let isRead: Bool?
     public let createdAt: String?
+    /// Absent quand la notification ne périme pas. Périmée, elle quitte le compteur sans événement (#26645).
+    public let expiresAt: String?
 }
 
 public struct SocketNotificationActor: Decodable, Sendable {

@@ -5,8 +5,8 @@ import me.meeshy.core.kernel.keep.KernelKeepSource
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ConversationClearance
-import me.meeshy.sdk.model.fullscreen.MediaGalleryAction
-import me.meeshy.sdk.model.fullscreen.MediaGalleryActions
+import me.meeshy.sdk.model.piece.MediaPieceAction
+import me.meeshy.sdk.model.piece.MediaPieceActionLaw
 import org.junit.Test
 
 class ChatGalleryActionsTest {
@@ -66,11 +66,11 @@ class ChatGalleryActionsTest {
 
     @Test
     fun `une page de conversation claire offre Reagir, Repondre, Transferer et Imager`() {
-        val actions = MediaGalleryActions.rail(port(clear).offer(0), canSave = true)
+        val actions = MediaPieceActionLaw.actions(port(clear).offer(0).pieceOffers(save = true))
 
         assertThat(actions).containsExactly(
-            MediaGalleryAction.REACT, MediaGalleryAction.REPLY, MediaGalleryAction.SAVE,
-            MediaGalleryAction.FORWARD, MediaGalleryAction.IMAGER,
+            MediaPieceAction.REACT, MediaPieceAction.REPLY, MediaPieceAction.FORWARD,
+            MediaPieceAction.IMAGER, MediaPieceAction.SAVE,
         ).inOrder()
     }
 
@@ -157,8 +157,8 @@ class ChatGalleryActionsTest {
             openCard = null,
         )
 
-        assertThat(MediaGalleryActions.rail(port.offer(0), canSave = false))
-            .containsExactly(MediaGalleryAction.REACT, MediaGalleryAction.REPLY, MediaGalleryAction.FORWARD).inOrder()
+        assertThat(port.offer(0).actions)
+            .containsExactly(MediaPieceAction.REACT, MediaPieceAction.REPLY, MediaPieceAction.FORWARD).inOrder()
         port.react(0, "🔥")
         port.forward(0)
         assertThat(gestures.reactions).containsExactly(Triple("m3", "v1", "🔥"))

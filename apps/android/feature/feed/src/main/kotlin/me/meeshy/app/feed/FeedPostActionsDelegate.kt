@@ -36,16 +36,11 @@ internal class FeedPostActionsDelegate(
         }
     }
 
-    /** Épingle un de SES posts ; le rafraîchissement fait remonter `isPinned`. */
+    /** Épingle un de SES posts ; [PostRepository.pinPost] le dit sur la ligne du fil, sans relire le fil (#26655). */
     fun pin(postId: String) {
         scope.launch {
-            when (attempt { posts.pinPost(postId) }) {
-                is NetworkResult.Success -> {
-                    notify(FeedNotice.PINNED)
-                    posts.refresh()
-                }
-                else -> notify(FeedNotice.PIN_FAILED)
-            }
+            val pinned = attempt { posts.pinPost(postId) } is NetworkResult.Success
+            notify(if (pinned) FeedNotice.PINNED else FeedNotice.PIN_FAILED)
         }
     }
 

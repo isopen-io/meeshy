@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,8 +26,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntRect
 import kotlin.math.min
+import kotlin.math.roundToInt
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -37,7 +41,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.meeshy.sdk.model.ImageRequestSizing
+import me.meeshy.sdk.model.ImageVariantPicker
 import me.meeshy.sdk.model.reading.focal.FocalMediaGridLayout
+import me.meeshy.sdk.model.reading.focal.MediaGridLayout
 import me.meeshy.ui.R
 import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 import me.meeshy.ui.theme.MeeshyMotion
@@ -45,13 +52,15 @@ import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 
-private const val MAX_GRID_IMAGES = 4
+private const val MAX_GRID_IMAGES = MediaGridLayout.MAX_CELLS
 private val GRID_WIDTH = 252.dp
 
 /**
  * The image attachments of a bubble: a single image keeps its own aspect ratio (clamped), two to
- * four images tile in a 2-column grid, and a fifth+ image collapses into a "+N" overlay on the last
- * visible cell. A null [onImageClick] leaves every cell non-interactive.
+ * four images tile in a grid whose cells follow THEIR pieces' aspect ratios (#25144, [MediaGridLayout]:
+ * two landscapes side by side uncropped, a hero and two stacked cells, two rows), and a fifth+ image
+ * collapses into a "+N" overlay on the last visible cell. A null [onImageClick] leaves every cell
+ * non-interactive.
  */
 @Composable
 internal fun BubbleImageGrid(
@@ -66,6 +75,7 @@ internal fun BubbleImageGrid(
         images.size == 1 -> {
             val image = images.first()
             val slot = FocalMediaGridLayout.soloImageSlot(image.width, image.height, GRID_WIDTH.value)
+            val slotWidthPx = ImageRequestSizing.widthPx(slot.width, LocalDensity.current.density)
             Box(
                 modifier = modifier
                     .width(slot.width.dp)
@@ -79,7 +89,7 @@ internal fun BubbleImageGrid(
                     },
             ) {
                 BubblePolicyImage(
-                    url = image.url,
+                    image = remember(image, slotWidthPx) { image.soloAt(slotWidthPx) },
                     fallbackUrl = image.thumbnailUrl,
                     sizeBytes = image.sizeBytes,
                     contentDescription = bubbleImageContentDescription(image, stringResource(R.string.bubble_image_description)),
@@ -94,7 +104,8 @@ internal fun BubbleImageGrid(
         else -> {
             val visible = images.take(MAX_GRID_IMAGES)
             val hiddenCount = images.size - visible.size
-            BubbleImageTiles(modifier = modifier) {
+            val ratios = remember(visible) { visible.map { MediaGridLayout.ratioOf(it.width, it.height) } }
+            BubbleImageTiles(ratios = ratios, modifier = modifier) {
                 visible.forEachIndexed { imageIndex, image ->
                     BubbleImageCell(
                         image = image,
@@ -112,28 +123,35 @@ internal fun BubbleImageGrid(
 }
 
 /**
- * Two square columns, 252 dp wide at most: a bubble narrowed by its row (selection gutter, split
- * screen, a 360 dp phone) shrinks the cells instead of clipping the right column (#13376).
+ * The cells of the grid, 252 dp wide at most, each at the box [MediaGridLayout] draws for its piece's [ratios]: a
+ * bubble narrowed by its row (selection gutter, split screen, a 360 dp phone) shrinks the grid instead of clipping
+ * the right column (#13376). The law rounds nothing; every edge is rounded here, once, at the pixel it paints, so two
+ * neighbours keep exactly the gap between them.
  */
 @Composable
-private fun BubbleImageTiles(modifier: Modifier, content: @Composable () -> Unit) {
+private fun BubbleImageTiles(ratios: List<Double?>, modifier: Modifier, content: @Composable () -> Unit) {
     Layout(content = content, modifier = modifier) { measurables, constraints ->
-        val gap = MeeshySpacing.xs.roundToPx()
         val full = GRID_WIDTH.roundToPx()
         val width = if (constraints.hasBoundedWidth) min(full, constraints.maxWidth) else full
-        val cell = ((width - gap) / 2).coerceAtLeast(0)
-        val placeables = measurables.map { it.measure(Constraints.fixed(cell, cell)) }
-        val rows = (placeables.size + 1) / 2
-        val height = (rows * cell + (rows - 1).coerceAtLeast(0) * gap)
-        layout(width, height) {
-            placeables.forEachIndexed { index, placeable ->
-                placeable.placeRelative((index % 2) * (cell + gap), (index / 2) * (cell + gap))
-            }
+        val frame = MediaGridLayout.of(width.toDouble(), ratios, MeeshySpacing.xs.toPx().toDouble())
+        val boxes = frame?.cells.orEmpty().map { cell ->
+            IntRect(
+                left = cell.x.roundToInt(),
+                top = cell.y.roundToInt(),
+                right = (cell.x + cell.width).roundToInt(),
+                bottom = (cell.y + cell.height).roundToInt(),
+            )
+        }
+        val placed = measurables.zip(boxes).map { (measurable, box) ->
+            measurable.measure(Constraints.fixed(box.width.coerceAtLeast(0), box.height.coerceAtLeast(0))) to box
+        }
+        layout(width, frame?.height?.roundToInt() ?: 0) {
+            placed.forEach { (placeable, box) -> placeable.placeRelative(box.left, box.top) }
         }
     }
 }
 
-/** One square cell of the multi-image grid, sized by [BubbleImageTiles]; a positive [hiddenCount] overlays the "+N" badge. */
+/** One cell of the multi-image grid, sized by [BubbleImageTiles]; a positive [hiddenCount] overlays the "+N" badge. */
 @Composable
 private fun BubbleImageCell(
     image: BubbleImage,
@@ -144,6 +162,7 @@ private fun BubbleImageCell(
     onImageLongClick: ((Int) -> Unit)?,
     accent: Color,
 ) {
+    val cellWidthPx = ImageVariantPicker.displayWidthPx(BubbleAttachmentBuilder.GRID_IMAGE_CELL_WIDTH_DP, LocalDensity.current.density)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -158,7 +177,7 @@ private fun BubbleImageCell(
             },
     ) {
         BubblePolicyImage(
-            url = image.thumbnailUrl ?: image.url,
+            image = remember(image, cellWidthPx) { image.tileAt(cellWidthPx) },
             fallbackUrl = image.thumbnailUrl,
             sizeBytes = if (image.thumbnailUrl != null) null else image.sizeBytes,
             contentDescription = bubbleImageContentDescription(image, stringResource(R.string.bubble_image_description)),

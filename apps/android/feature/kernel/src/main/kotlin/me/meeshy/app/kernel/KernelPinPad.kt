@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +44,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
@@ -83,6 +85,7 @@ import me.meeshy.ui.component.auth.MeeshyPasswordField
 import me.meeshy.ui.component.auth.MeeshyPasswordRole
 import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyButtonWidth
+import me.meeshy.ui.component.kit.MeeshyFieldRecipe
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyMotion
@@ -96,6 +99,12 @@ private val PAD_INSET = MeeshySpacing.xxl
 
 /** L'accent de la surface qui accueille le pavé (iOS `composerPanelTint`) ; nul, c'est la marque. */
 val LocalKernelHostTint = staticCompositionLocalOf<Color?> { null }
+
+/**
+ * L'écran du pavé se lit avant son code (#26100) : le champ d'un code à lettres n'y prend pas le focus de lui-même, sinon un
+ * lecteur d'écran demanderait le code avant d'avoir dit pour quoi.
+ */
+internal val LocalKernelReadsFirst = staticCompositionLocalOf { false }
 
 @Composable
 private fun padAccent(): Color = LocalKernelHostTint.current ?: MeeshyPalette.Indigo500
@@ -115,6 +124,9 @@ private class PinPadState(private val scope: CoroutineScope) {
     fun shown(served: KernelCodeKind?): KernelCodeKind = chosen ?: served ?: KernelCodeKind.DIGITS
 
     val isBeating: Boolean get() = beat != null
+
+    /** Le clavier montré est celui que la personne a demandé, pas la forme servie. */
+    val hasChosen: Boolean get() = chosen != null
 
     fun type(text: String) {
         chosen = KernelCodeKind.ALPHANUMERIC
@@ -165,6 +177,7 @@ private class PinPadState(private val scope: CoroutineScope) {
  * « chiffre saisi », jamais le chiffre. Un code ne part jamais d'un pavé quitté : le battement s'annule si l'écran part
  * ou si l'app passe en arrière-plan. [kind] : la forme du code, quand la passerelle la dit (#22929) ; elle ne
  * choisit que le clavier de départ — périmée, elle ne doit pas rendre le bon code insaisissable.
+ * [closed] : rien ne se tape pour l'instant, et [warning] dit pourquoi ; ce n'est pas une vérification, aucun point n'ondule.
  * [recommendsAlphanumeric] : un code qu'on choisit, où les lettres sont dites « recommandées ». [onSubmit] reçoit le code et la forme sous laquelle il a été tapé.
  */
 @Composable
@@ -180,6 +193,7 @@ internal fun KernelPinPad(
     allowsAlphanumeric: Boolean = true,
     recommendsAlphanumeric: Boolean = false,
     kind: KernelCodeKind? = null,
+    closed: Boolean = false,
     announcer: AccessibilityAnnouncer = rememberPadAnnouncer(),
 ) {
     val scope = rememberCoroutineScope()
@@ -202,9 +216,9 @@ internal fun KernelPinPad(
         ) {
             PinHeader(title, subtitle)
             val shown = state.shown(kind)
-            PinEntryArea(state, shown, side, warning, isWorking, minimumLength, onDigit = { announcer.announce(entered) }, onSubmit = onSubmit)
+            PinEntryArea(state, shown, side, warning, isWorking, closed, minimumLength, onDigit = { announcer.announce(entered) }, onSubmit = onSubmit)
             if (allowsAlphanumeric) {
-                PinKindSwitch(shown, recommendsAlphanumeric, enabled = !state.isBeating && !isWorking) { state.switchFrom(shown) }
+                PinKindSwitch(shown, recommendsAlphanumeric, enabled = !state.isBeating && !isWorking && !closed) { state.switchFrom(shown) }
             }
         }
     }
@@ -218,21 +232,24 @@ private fun PinEntryArea(
     side: Dp,
     warning: String?,
     isWorking: Boolean,
+    closed: Boolean,
     minimumLength: Int,
     onDigit: () -> Unit,
     onSubmit: (String, KernelCodeKind) -> Unit,
 ) {
     val holding = state.isBeating || isWorking
+    val accepts = !holding && !closed
     if (shown == KernelCodeKind.ALPHANUMERIC) {
         val focus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { focus.requestFocus() }
+        val readsFirst = LocalKernelReadsFirst.current
+        LaunchedEffect(Unit) { if (state.hasChosen || !readsFirst) focus.requestFocus() }
         MeeshyPasswordField(
             value = state.entry.code,
-            onValueChange = { if (!holding) state.type(it) },
+            onValueChange = { if (accepts) state.type(it) },
             placeholder = stringResource(R.string.kernel_pin_placeholder),
             modifier = Modifier.focusRequester(focus),
             role = MeeshyPasswordRole.Secret,
-            enabled = !holding,
+            enabled = accepts,
             onImeAction = { state.submit(minimumLength, onSubmit) },
         )
         PinWarning(warning)
@@ -241,8 +258,8 @@ private fun PinEntryArea(
             onClick = { state.submit(minimumLength, onSubmit) },
             width = MeeshyButtonWidth.Fill,
             isPending = isWorking,
-            enabled = !holding,
-            disabledReason = if (state.entry.code.length < minimumLength) stringResource(R.string.kernel_pin_tooShort) else null,
+            enabled = accepts,
+            disabledReason = if (!closed && state.entry.code.length < minimumLength) stringResource(R.string.kernel_pin_tooShort) else null,
         )
         return
     }
@@ -250,7 +267,7 @@ private fun PinEntryArea(
     val haptics = rememberMeeshyHaptics()
     PinDots(filledCount = state.entry.filledCount(holding), waves = KernelPinPadLook.waves(isWorking, reduceMotion), isWorking = isWorking)
     PinWarning(warning)
-    PinKeys(side, enabled = !holding, reduceMotion = reduceMotion) { key ->
+    PinKeys(side, enabled = accepts, reduceMotion = reduceMotion, modifier = Modifier.alpha(if (closed) MeeshyFieldRecipe.DISABLED_ALPHA else 1f)) { key ->
         haptics.light()
         if (key != KernelPinEntry.DELETE) onDigit()
         state.tap(key, minimumLength, onSubmit)
@@ -272,7 +289,8 @@ internal val KernelCodeKind.title: Int
 
 @Composable
 private fun PinKindSwitch(shown: KernelCodeKind, recommended: Boolean, enabled: Boolean, onSwitch: () -> Unit) {
-    TextButton(enabled = enabled, onClick = onSwitch) {
+    // `primary` reste sous 4,5 pour 1 sur les plans du thème ; `mention` est la teinte des liens, lisible en clair et en sombre.
+    TextButton(enabled = enabled, onClick = onSwitch, colors = ButtonDefaults.textButtonColors(contentColor = MeeshyTheme.tokens.mention)) {
         Text(
             text = stringResource(
                 when {
@@ -393,9 +411,9 @@ private fun PinDots(filledCount: Int, waves: Boolean, isWorking: Boolean) {
 
 /** Un pavé téléphonique se lit 1 2 3 dans toutes les langues, l'arabe compris. */
 @Composable
-private fun PinKeys(side: Dp, enabled: Boolean, reduceMotion: Boolean, onKey: (String) -> Unit) {
+private fun PinKeys(side: Dp, enabled: Boolean, reduceMotion: Boolean, modifier: Modifier = Modifier, onKey: (String) -> Unit) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Column(verticalArrangement = Arrangement.spacedBy(KernelPinPadLook.rowGap(side.value).dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(KernelPinPadLook.rowGap(side.value).dp), horizontalAlignment = Alignment.CenterHorizontally) {
             PAD_KEYS.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(KernelPinPadLook.columnGap(side.value).dp)) {
                     row.forEach { key ->

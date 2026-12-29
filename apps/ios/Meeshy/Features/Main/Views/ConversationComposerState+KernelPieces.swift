@@ -50,6 +50,13 @@ extension ConversationComposerState {
         sourcePieceLinks[attachmentId]?.hasPrefix(SourcePieceKey.scene("").rawValue) ?? false
     }
 
+    /// Ce que l'appui long de cette pièce garderait dans le Kernel (#23117) ; `nil` : il ne l'offre pas.
+    func kernelFile(of attachment: MessageAttachment, viewerIsRegistered: Bool, kernelAvailable: Bool) -> KernelLocalFile? {
+        KernelPendingKeep.file(type: attachment.type, at: pendingMediaFiles[attachment.id], originalName: attachment.originalName,
+                               mimeType: attachment.mimeType, viewerIsRegistered: viewerIsRegistered,
+                               kernelAvailable: kernelAvailable, isFromPublication: isFromPublication(attachment.id))
+    }
+
     /// Les pièces de la zone venues du média Meeshy `key`.
     func sourcePieceAttachmentIds(for key: String) -> [String] {
         let live = Set(liveAttachmentIds)
@@ -87,6 +94,30 @@ enum KernelPieceCopy {
                defaultValue: "Une pièce de ton Kernel ne part qu'avec du réseau : elle n'attend jamais sur l'appareil. Réessaie une fois connecté.")
     }
 
+    /// Ce qui a arrêté une pièce du Kernel (#26581) : le réseau, ou un serveur muet ou en panne. `nil` : un refus, ou une
+    /// autre cause que la bulle ne détaille pas. La même loi que sur Android (`MediaServerUnavailable`).
+    static func unsentReason(_ error: any Error, isOnline: Bool) -> String? {
+        guard isOnline, (error as? URLError)?.code != .notConnectedToInternet else { return onlineOnly }
+        return isServerSilent(error) ? KernelErrorWords.message(for: KernelServiceError.serverSilent(retryAfter: nil)) : nil
+    }
+
+    private static func isServerSilent(_ error: any Error) -> Bool {
+        switch error {
+        case let error as URLError:
+            guard error.code != .cancelled, error.code != .badURL else { return false }
+            return error.uploadStatus.map { $0 >= 500 || $0 == 408 } ?? true
+        case MeeshyError.network, is TusResumeRetriableError: return true
+        case MeeshyError.server(let status, _): return status >= 500
+        default: return false
+        }
+    }
+
+    /// Ni le fil ni la file durable ne la tiennent plus : il faut la choisir de nouveau (#26581).
+    static var lost: String {
+        String(localized: "kernel.piece.lost",
+               defaultValue: "Non envoyé : média absent de cet appareil. Touchez pour le retirer, puis rechoisissez-le.")
+    }
+
     /// Au toucher d'Envoyer, hors ligne, une zone qui porte une pièce du Kernel
     /// ne bouge pas : la pièce reste, et le motif est dit.
     @MainActor
@@ -108,11 +139,20 @@ extension ConversationComposerState {
         kernelPieceIds.contains(attachmentId) ? [.atomic, .completeFileProtection] : .atomic
     }
 
-    /// Le dérivé d'une pièce du Kernel écrit par un autre (la vidéo rendue par
-    /// la scène) reçoit la même protection que sa copie.
-    func protectRetouchedFile(_ url: URL, of attachmentId: String) {
-        guard kernelPieceIds.contains(attachmentId) else { return }
-        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
+    /// Où s'écrit la retouche d'une pièce : celle du Kernel reste dans le dossier de ses copies.
+    func retouchFolder(for attachmentId: String) -> URL {
+        guard kernelPieceIds.contains(attachmentId) else { return FileManager.default.temporaryDirectory }
+        return (try? KernelExitFile.home()) ?? KernelExitFile.folder
+    }
+
+    /// Le dérivé d'une pièce du Kernel écrit par un autre (la vidéo rendue par la scène, le son recoupé) reçoit la même
+    /// protection que sa copie, et la rejoint.
+    func adoptRetouchedFile(_ url: URL, of attachmentId: String) -> URL {
+        guard kernelPieceIds.contains(attachmentId) else { return url }
+        let files = FileManager.default
+        try? files.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
+        let adopted = retouchFolder(for: attachmentId).appendingPathComponent(url.lastPathComponent)
+        return (try? files.moveItem(at: url, to: adopted)) != nil ? adopted : url
     }
 }
 

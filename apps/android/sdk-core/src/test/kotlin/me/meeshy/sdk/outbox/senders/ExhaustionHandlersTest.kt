@@ -20,6 +20,7 @@ import me.meeshy.sdk.net.api.ConversationApi
 import me.meeshy.sdk.net.api.MessageApi
 import me.meeshy.sdk.net.api.PostApi
 import me.meeshy.sdk.net.api.ReactionApi
+import me.meeshy.sdk.network.InMemoryNetworkMonitor
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxKindHandler
 import me.meeshy.sdk.outbox.OutboxLanes
@@ -51,7 +52,7 @@ class ExhaustionHandlersTest {
 
     @Test
     fun `an exhausted media upload drops its stored bytes`() = runTest {
-        val handler = UploadMediaHandler(mediaBlobStore, mockk<MediaRepository>(), mockk<TusUploadRepository>(), senderJson, me.meeshy.sdk.media.MediaUploadProgressLedger())
+        val handler = UploadMediaHandler(mediaBlobStore, mockk<MediaRepository>(), mockk<TusUploadRepository>(), senderJson, me.meeshy.sdk.media.MediaUploadProgressLedger(), network = InMemoryNetworkMonitor())
 
         handler.onExhausted(outboxRow(OutboxKind.UPLOAD_MEDIA, cmid = "cmid-7"))
 
@@ -169,7 +170,7 @@ class ExhaustionHandlersTest {
         val postApi = mockk<PostApi>()
         val outboxRepository = mockk<OutboxRepository>()
         val untouchable: Map<OutboxKind, OutboxKindHandler> = mapOf(
-            OutboxKind.READ_RECEIPT to ReadReceiptHandler(conversationApi, senderJson),
+            OutboxKind.READ_RECEIPT to ReadReceiptHandler(conversationApi, mockk(), senderJson),
             OutboxKind.MARK_UNREAD to MarkUnreadHandler(conversationApi),
             OutboxKind.UPDATE_CONVERSATION_PREFS to UpdateConversationPrefsHandler(conversationApi, senderJson, io.mockk.mockk(relaxed = true), io.mockk.mockk(relaxed = true), me.meeshy.sdk.outbox.UserStateRollbackEvents()),
             OutboxKind.PUBLISH_STORY to PublishStoryHandler(postApi, outboxRepository, senderJson, mockk(relaxed = true), mockk(relaxed = true)),

@@ -550,6 +550,14 @@ export function useReadingSession(params: {
 }
 
 /**
+ * **SORTIR DU LECTEUR ENVOIE CE QUI ATTEND** (#26654) — les vues d'une suite de stories voyagent ensemble ; la fermeture
+ * n'attend pas la fenêtre, et le plateau se relit avec elles. Un tour plus tard : la dernière séance se clôt au même démontage.
+ */
+export function useFlushReadingOnLeave(): void {
+  useEffect(() => () => void setTimeout(() => readingTelemetry.flushNow(), 0), []);
+}
+
+/**
  * **LE TAP SUR UN CONTENU D'UN LISTING** (#10483) — l'engagement d'ouverture
  * et son listing d'origine. Il ne compte AUCUNE vue : c'est l'écran ouvert
  * qui la compte, avec sa provenance.

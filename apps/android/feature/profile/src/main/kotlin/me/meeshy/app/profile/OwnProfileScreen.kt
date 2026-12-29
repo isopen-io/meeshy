@@ -98,6 +98,7 @@ fun OwnProfileScreen(
     onOpenDecor: (() -> Unit)? = null,
     onOpenStarred: (() -> Unit)? = null,
     onOpenSaved: (() -> Unit)? = null,
+    onOpenMeeshySpace: (() -> Unit)? = null,
     onMoodTap: (() -> Unit)? = null,
     viewModel: OwnProfileViewModel = hiltViewModel(),
     uploadViewModel: AvatarBannerUploadViewModel = hiltViewModel(),
@@ -115,7 +116,7 @@ fun OwnProfileScreen(
     var fullscreen by remember { mutableStateOf<ProfileFullscreenImage?>(null) }
     val mediaBaseUrl = LocalMediaBaseUrl.current
     val imageEditor = rememberEntityImageRetouch(uploadViewModel::onImagePicked)
-    val pickImage = rememberEntityImagePicker(imageEditor::offer)
+    val pickImage = rememberEntityImagePicker(imageEditor)
     val capsule = rememberOwnProfileErrorCapsule(
         errorMessage = state.errorMessage,
     )
@@ -156,6 +157,7 @@ fun OwnProfileScreen(
                     onOpenDecor = onOpenDecor,
                     onOpenStarred = onOpenStarred,
                     onOpenSaved = onOpenSaved,
+                    onOpenMeeshySpace = onOpenMeeshySpace,
                     onOpenFriendRequests = onOpenFriendRequests,
                     onViewPosts = onViewPosts,
                 ),
@@ -292,10 +294,11 @@ internal fun OwnProfileBody(
             val canOpenProgression = destinations.onOpenProgression != null
             val canOpenDecor = destinations.onOpenDecor != null
             val canOpenSavedContent = destinations.onOpenStarred != null || destinations.onOpenSaved != null
+            val canOpenMeeshySpace = destinations.onOpenMeeshySpace != null
             val presentation = remember(
                 user, state.isEditing, state.systemLanguage, state.regionalLanguage, state.customDestinationLanguage,
                 state.stats, state.pendingFriendRequests, canOpenStats, canOpenProgression, canOpenDecor,
-                canOpenSavedContent,
+                canOpenSavedContent, canOpenMeeshySpace,
             ) {
                 OwnProfileSectionsPresenter.present(
                     OwnProfileSectionsInput(
@@ -310,6 +313,7 @@ internal fun OwnProfileBody(
                         canOpenProgression = canOpenProgression,
                         canOpenDecor = canOpenDecor,
                         canOpenSavedContent = canOpenSavedContent,
+                        canOpenMeeshySpace = canOpenMeeshySpace,
                     ),
                 )
             }

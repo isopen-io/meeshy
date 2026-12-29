@@ -98,9 +98,11 @@ nonisolated enum ConversationFilterComposition {
 
     /// Une conversation de la liste passe-t-elle la sélection, l'étiquette et
     /// la recherche ? La règle des deux familles appliquée à une ligne.
+    /// « Chats protégés » (`scope`) montre aussi ses archivées, qui n'ont pas d'autre place (#26776).
     static func admits(
-        _ c: Conversation, filters: Set<MeeshyConversationFilter>, tag: String?, searchText: String
+        _ c: Conversation, filters: Set<MeeshyConversationFilter>, tag: String?, searchText: String, scope: ConversationListScope = ConversationListScope()
     ) -> Bool {
+        guard scope.admits(c.id) else { return false }
         // Étiquette active (carte de focus) : seules celles qui la portent.
         if let tag, !c.tags.contains(where: { $0.name == tag }) { return false }
         // Soft delete (`.deleteForUser` / `.leave` set `deletedForUserAt`):
@@ -112,10 +114,10 @@ nonisolated enum ConversationFilterComposition {
         // ce gate, une archivée reparaîtrait dans « Non lus » parce qu'elle
         // porte encore des messages non lus.
         let wantsArchived = includesArchived(filters)
-        guard wantsArchived == c.userState.isArchived else { return false }
+        guard wantsArchived == c.userState.isArchived || (scope.showsProtected && !wantsArchived) else { return false }
         // Une archivée n'a pas à être encore ACTIVE pour se montrer : c'est
         // le seul corpus où l'inactivité est attendue.
-        guard wantsArchived || c.isActive else { return false }
+        guard wantsArchived || scope.showsProtected || c.isActive else { return false }
 
         // TYPES : un OU. Vide ⇒ aucun type n'est exigé.
         let types = selectedTypes(filters)

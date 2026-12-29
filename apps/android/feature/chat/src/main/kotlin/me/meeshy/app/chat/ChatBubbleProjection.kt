@@ -39,6 +39,7 @@ internal fun <T> CacheResult<List<T>>.windowOrNull(): List<T>? = when (this) {
     is CacheResult.Stale -> value
     is CacheResult.Syncing -> value
     CacheResult.Empty -> emptyList()
+    is CacheResult.Failed -> value
 }
 
 internal fun ChatUiState.applyResult(
@@ -114,6 +115,12 @@ internal fun ChatUiState.applyProjection(
             ownReactions = ownReactions,
             isSyncing = false,
             showSkeleton = errorMessage == null,
+        )
+        is CacheResult.Failed -> copy(
+            messages = bubbles ?: messages,
+            ownReactions = ownReactions,
+            isSyncing = false,
+            showSkeleton = false,
         )
     }
     // Standing invariant, not just an open()-time guard (see openPinnedSheet's doc

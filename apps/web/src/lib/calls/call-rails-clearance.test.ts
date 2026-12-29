@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { NO_RAIL_CLEARANCE, RAIL_MIN_BAND, RAIL_TILE_GAP, railLength, railsClearance, railsFoot } from './call-rails-clearance';
+import { NO_RAIL_CLEARANCE, RAIL_MIN_BAND, RAIL_TILE_GAP, RAIL_WIDTH, railLength, railsClearance, railsFoot } from './call-rails-clearance';
 import { RAIL_YIELD, SCREEN_SELF_TILE, SELF_TILE_MARGIN, selfTileBox, selfTileFootprint, selfTileRailShift, selfTileSize, type SelfTileCorner, type TileFootprint } from './call-self-tile';
 
 /**
@@ -28,17 +28,44 @@ const overlaps = (a: { readonly top: number; readonly bottom: number }, b: { rea
 /** Où le rail se pose, centré dans sa bande et borné par elle, dans les mesures de l'écran. */
 const railSpan = (viewport: { readonly width: number; readonly height: number }, clearance: { readonly top: number; readonly bottom: number }, length: number) => {
   const areaTop = 56 + clearance.top;
-  const areaBottom = viewport.height - (viewport.width >= 560 ? 0 : 104) - clearance.bottom;
+  const areaBottom = viewport.height - (viewport.width >= 560 ? 0 : 112) - clearance.bottom;
   const shown = Math.min(length, areaBottom - areaTop);
   const top = areaTop + (areaBottom - areaTop - shown) / 2;
   return { top, bottom: top + shown };
 };
 
 describe('railLength', () => {
-  test('des boutons de 44, 8 entre eux, 8 de verre autour', () => {
-    expect(railLength(7)).toBe(372);
-    expect(railLength(2)).toBe(112);
+  test('des cellules de 64 (disque de 44 et sa légende), 8 entre elles, 8 de verre autour', () => {
+    expect(railLength(7)).toBe(512);
+    expect(railLength(2)).toBe(152);
     expect(railLength(0)).toBe(0);
+  });
+});
+
+describe('les rails légendés tiennent sur un petit écran (#24247)', () => {
+  test('à 320 de large, les deux rails et leurs marges laissent le centre libre', () => {
+    expect(2 * (12 + RAIL_WIDTH)).toBeLessThan(320);
+  });
+
+  test('en paysage court, la pilule légendée tient entre les deux rails et ne les fait pas monter', () => {
+    const stage = { left: 0, right: 568, bottom: 320 };
+    expect(railsFoot({ pill: { left: 164, right: 404, top: 216 }, stage, viewport: landscapeRoomy })).toBe(0);
+  });
+
+  test('debout à 320, un rail posé à côté de ma vignette ne passe jamais sur l’autre rail', () => {
+    for (const { viewport, scales } of [
+      { viewport: { width: 320, height: 568 }, scales: [1, 2, 3] as const },
+      { viewport: { width: 320, height: 480 }, scales: [1, 2] as const },
+    ]) {
+      for (const scale of scales) {
+        for (const corner of ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const) {
+          const mine = tile(corner, viewport, scale);
+          const side = corner.endsWith('right') ? 'trailing' : 'leading';
+          const { inline } = railsClearance({ tile: mine, viewport, rtl: false, lengths })[side];
+          expect({ viewport, scale, corner, crosses: 2 * (12 + RAIL_WIDTH) + inline > viewport.width }).toEqual({ viewport, scale, corner, crosses: false });
+        }
+      }
+    }
   });
 });
 
@@ -54,7 +81,7 @@ describe('railsClearance', () => {
     expect(clearance.trailing).toEqual({ top: mine.y + mine.height - 56 + RAIL_TILE_GAP, bottom: 0, inline: 0 });
     const span = railSpan(phone, clearance.trailing, lengths.trailing);
     expect(span.top).toBeGreaterThanOrEqual(mine.y + mine.height + RAIL_TILE_GAP);
-    expect(span.bottom - span.top).toBe(lengths.trailing);
+    expect(span.bottom - span.top).toBeGreaterThanOrEqual(RAIL_MIN_BAND);
   });
 
   test('sans le décalage, le rail « l’appel » recouvrait bien le bas de ma vignette (le défaut corrigé)', () => {
@@ -144,8 +171,8 @@ describe('railsClearance', () => {
 describe('L2.8 — en paysage, ma vignette cède le coin au rail, et y revient', () => {
   const wide = { width: 844, height: 390 };
 
-  test('le pas de côté : le rail (44 de bouton, 8 de verre de chaque côté) posé à 12 du bord, plus l’écart de 8, moins la marge de ma vignette', () => {
-    expect(SELF_TILE_MARGIN + RAIL_YIELD).toBe(12 + railLength(1) + RAIL_TILE_GAP);
+  test('le pas de côté : le rail (64 de cellule, 8 de verre de chaque côté) posé à 12 du bord, plus l’écart de 8, moins la marge de ma vignette', () => {
+    expect(SELF_TILE_MARGIN + RAIL_YIELD).toBe(12 + RAIL_WIDTH + RAIL_TILE_GAP);
   });
 
   test('(…) ouvert en paysage : un coin droit glisse vers la gauche, un coin gauche vers la droite ; rangés, aucun pas', () => {
@@ -168,7 +195,7 @@ describe('L2.8 — en paysage, ma vignette cède le coin au rail, et y revient',
           const mine = selfTileFootprint({ layout: 'video-duo', cameraOn: true, swapped: false, framed: false, immersive: false, corner, scale, viewport, topInset: 0, railsOpen: true });
           const rested = tile(corner, viewport, scale);
           expect(mine?.x).toBe(rested.x + selfTileRailShift({ corner, viewport, railsOpen: true }));
-          const railInner = 12 + railLength(1);
+          const railInner = 12 + RAIL_WIDTH;
           const clear = corner.endsWith('right') ? viewport.width - ((mine?.x ?? 0) + (mine?.width ?? 0)) >= railInner + RAIL_TILE_GAP : (mine?.x ?? 0) >= railInner + RAIL_TILE_GAP;
           for (const rtl of [false, true]) expect({ viewport, scale, corner, rtl, clear, none: railsClearance({ tile: mine, viewport, rtl, lengths }) }).toEqual({ viewport, scale, corner, rtl, clear: true, none: { leading: NO_RAIL_CLEARANCE, trailing: NO_RAIL_CLEARANCE } });
         }
@@ -260,13 +287,13 @@ describe('selfTileFootprint', () => {
 describe('railsFoot — le pied des rails suit la pilule qui porte les sous-titres', () => {
   const stage = { left: 0, right: 390, bottom: 844 };
 
-  test('sans mesure, le pied d’origine : 104 debout, le pied de l’écran dès 35 rem', () => {
-    expect(railsFoot({ pill: null, stage, viewport: phone })).toBe(104);
+  test('sans mesure, le pied d’origine : 112 debout, le pied de l’écran dès 35 rem', () => {
+    expect(railsFoot({ pill: null, stage, viewport: phone })).toBe(112);
     expect(railsFoot({ pill: null, stage: { left: 0, right: 900, bottom: 500 }, viewport: { width: 900, height: 500 } })).toBe(0);
   });
 
   test('la pilule au repos garde le pied d’origine', () => {
-    expect(railsFoot({ pill: { left: 40, right: 350, top: 750 }, stage, viewport: phone })).toBe(104);
+    expect(railsFoot({ pill: { left: 40, right: 350, top: 750 }, stage, viewport: phone })).toBe(112);
   });
 
   test('la pilule qui porte les sous-titres les repousse au-dessus d’elle', () => {

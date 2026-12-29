@@ -8,7 +8,6 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -33,7 +32,6 @@ import me.meeshy.sdk.model.UserPreferencesReorderedSocketData
 import me.meeshy.sdk.model.ConversationReorderItem
 import me.meeshy.sdk.socket.MessageSocketManager
 import me.meeshy.sdk.socket.PreferencesSocketManager
-import me.meeshy.sdk.socket.SocketConnectionState
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -51,7 +49,6 @@ class ConversationListRealtimeBinderPatchTest {
         val joined = MutableSharedFlow<ParticipantJoinedEvent>(extraBufferCapacity = 64)
         val unbanned = MutableSharedFlow<ParticipantUnbannedEvent>(extraBufferCapacity = 64)
         val reordered = MutableSharedFlow<UserPreferencesReorderedSocketData>(extraBufferCapacity = 64)
-        val connection = MutableStateFlow(SocketConnectionState.DISCONNECTED)
     }
 
     private class Rig(val repo: ConversationRepository, val patcher: ConversationLivePatcher)
@@ -92,7 +89,6 @@ class ConversationListRealtimeBinderPatchTest {
         starredStore = stars,
         currentUserId = { me },
         patcher = rig.patcher,
-        connectionState = frames.connection,
     ).also { it.start() }
 
     private fun star(conversationId: String) =
@@ -267,26 +263,6 @@ class ConversationListRealtimeBinderPatchTest {
         runCurrent()
 
         coVerify(exactly = 1) { rig.patcher.applyUpdated(update) }
-    }
-
-    @Test
-    fun `the first connection costs no reread, a reconnection catches up once`() = runTest(StandardTestDispatcher()) {
-        val frames = Frames()
-        val rig = rig()
-        binder(frames, rig)
-        runCurrent()
-
-        frames.connection.value = SocketConnectionState.CONNECTED
-        runCurrent()
-        coVerify(exactly = 0) { rig.repo.catchUp() }
-
-        frames.connection.value = SocketConnectionState.CONNECTING
-        runCurrent()
-        frames.connection.value = SocketConnectionState.CONNECTED
-        runCurrent()
-        // #18927 — a catch-up, never a refresh that would join a sweep built before the events missed.
-        coVerify(exactly = 1) { rig.repo.catchUp() }
-        coVerify(exactly = 0) { rig.repo.refresh() }
     }
 
     /**

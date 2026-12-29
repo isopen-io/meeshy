@@ -1302,10 +1302,10 @@ emit({
 });
 
 emit({
-  ids: ['arrow-clockwise', 'share-network', 'copy', 'circle-dashed', 'article', 'film-strip', 'video-camera', 'users-three', 'download-simple'],
+  ids: ['arrow-clockwise', 'share-network', 'copy', 'circle-dashed', 'article', 'film-strip', 'video-camera', 'users-three', 'download-simple', 'lock-simple'],
   output: join(HERE, '../src/components/glyphs-send-sheet.ts'),
   constant: 'SEND_SHEET_GLYPHS',
-  role: "LE JEU DE LA FEUILLE D'ENVOI (#8884) : reessayer, partager hors Meeshy, enregistrer (#21307), copier le lien, les trois pastilles Publier (story, post, reel), la video et le groupe de l'apercu — charge avec la feuille a la demande, jamais dans le socle.",
+  role: "LE JEU DE LA FEUILLE D'ENVOI (#8884) : reessayer, partager hors Meeshy, enregistrer (#21307), ajouter au Kernel (#26192), copier le lien, les trois pastilles Publier (story, post, reel), la video et le groupe de l'apercu — charge avec la feuille a la demande, jamais dans le socle.",
 });
 
 /**
@@ -1493,7 +1493,7 @@ emit({
   role: "LE JEU de la recherche generale (#21983) : le type d'un post trouve, charge avec la recherche, jamais dans le socle.",
 });
 
-const KERNEL = ['trash', 'gear', 'video-camera', 'music-note', 'file-text', 'backspace', 'info', 'check-circle', 'circle', 'caret-right', 'hourglass', 'chat-circle'];
+const KERNEL = ['trash', 'gear', 'video-camera', 'music-note', 'file-text', 'backspace', 'info', 'check-circle', 'circle', 'caret-right', 'hourglass', 'chat-circle', 'x-circle', 'pause-circle', 'envelope-simple'];
 
 emit({
   ids: KERNEL,

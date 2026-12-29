@@ -27,6 +27,35 @@ internal object ChatTranslationSheet {
         )
     }
 
+    /**
+     * Qui traduirait la suite de cette conversation (#26427) : Meeshy quand le serveur la lit, sinon l'appareil s'il sait.
+     * Le message touché est peut-être déjà traduit : la réponse de l'appareil se lit alors sur un voisin qui ne l'est pas.
+     */
+    fun conversationEngine(
+        message: ApiMessage,
+        loaded: List<ApiMessage>,
+        access: ChatTranslationAccess,
+        interfaceLanguage: String,
+        isOnline: Boolean,
+    ): TranslationEngineDecision {
+        val serverReads = access.serverReads(message)
+        val deviceTranslates = !serverReads &&
+            (listOf(message) + loaded.takeLast(NEIGHBOURS)).any { access.deviceTranslates(it, interfaceLanguage) }
+        return TranslationEngineDecision.resolve(
+            TranslationEngineDecision.Input(
+                available = false,
+                automatic = true,
+                encryptionMode = if (serverReads) null else "e2ee",
+                isProtected = false,
+                isDeleted = false,
+                device = if (deviceTranslates) TranslationEngineDecision.DeviceCapability.READY else TranslationEngineDecision.DeviceCapability.UNSUPPORTED,
+                isOnline = isOnline,
+            ),
+        )
+    }
+
+    private const val NEIGHBOURS = 50
+
     fun transcript(message: ApiMessage, serverReads: Boolean): TranslationSheetLaw.Transcript {
         val voices = message.attachments.filter { it.isAudio }
         return when {

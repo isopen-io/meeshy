@@ -1,6 +1,6 @@
 {
   "rules": {
-    "anyview": 69,
+    "anyview": 68,
     "app-grdb-import": 0,
     "async-after": 36,
     "autocapitalization": 0,
@@ -10,8 +10,8 @@
     "disable-autocorrection": 0,
     "dispatch-main-async": 74,
     "environment-router": 2,
-    "fixed-font": 227,
-    "foreground-color": 424,
+    "fixed-font": 226,
+    "foreground-color": 423,
     "idiom": 0,
     "kit-glass-call": 68,
     "kit-glass-material-disc": 9,
@@ -23,7 +23,7 @@
     "motion-raw-animation": 112,
     "motion-raw-animation-root": 4,
     "motion-reduced-raw-with-animation": 14,
-    "narrative-comment": 1041,
+    "narrative-comment": 1039,
     "nonisolated-unsafe": 56,
     "nse-full-sdk-import": 2,
     "nslock": 14,
@@ -41,7 +41,7 @@
     "uiscreen-main": 1,
     "unchecked-sendable": 112,
     "unchecked-sendable-total": 205,
-    "viewmodel-shared": 520
+    "viewmodel-shared": 516
   },
   "version": 1
 }

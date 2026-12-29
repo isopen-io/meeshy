@@ -50,11 +50,25 @@ nonisolated struct MessageListBottomReserve: Equatable {
     }
 }
 
+/// L'instant (ms) où l'app est passée en arrière-plan ; `nil` tant qu'elle est sous les yeux.
+@MainActor
+enum ReaderAbsence {
+    private(set) static var since: Int?
+
+    static func setAway(_ away: Bool, at now: Int = MessageListViewController.nowMs()) {
+        since = away ? (since ?? now) : nil
+    }
+}
+
 /// **Un message caché n'est pas lu** (#26168) : UIKit « affiche » derrière le clavier, le panneau ou la barre des rangées
 /// que personne ne voit. Couverte tout entière, une rangée sort du suivi de lecture ; découverte, elle y revient.
+///
+/// **Ni un message arrivé app fermée** (#26647) : le socket vit encore quelques secondes en arrière-plan, et la liste y
+/// monte ce qu'il livre. Une rangée parue après le départ (`absentSince`) sort du suivi ; elle y revient au retour.
 @MainActor
 struct MessageListHiddenRows {
     let list: UICollectionView
+    var absentSince: Int? = ReaderAbsence.since
 
     func shows(_ indexPath: IndexPath) -> Bool {
         guard let row = list.layoutAttributesForItem(at: indexPath)?.frame else { return true }
@@ -64,6 +78,10 @@ struct MessageListHiddenRows {
     func sync(_ seen: inout SeenMessageAccumulator, at now: Int, serverId: (IndexPath) -> String?) {
         for indexPath in list.indexPathsForVisibleItems {
             guard let id = serverId(indexPath) else { continue }
+            if let absentSince {
+                seen.covered(id, ifAppearedAfter: absentSince)
+                continue
+            }
             if shows(indexPath) { seen.uncovered(id, at: now) } else { seen.covered(id) }
         }
     }

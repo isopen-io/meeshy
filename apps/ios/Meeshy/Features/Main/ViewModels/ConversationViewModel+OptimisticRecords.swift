@@ -153,11 +153,9 @@ enum OptimisticRecordColumns {
             .flatMap { String(data: $0, encoding: .utf8) }
     }
 
-    /// Colonne `locationJson` : les transports, eux, portent le `SharedPlace`
+    /// Colonne `locationJson` : un lieu choisi ici est connu. Les transports, eux, portent le `SharedPlace`
     /// tel quel.
     static func locationJson(_ location: SharedPlace?, id: String) -> String? {
-        location
-            .flatMap { JSONEncoder().encodeOrLog($0, field: "locationJson", id: id) }
-            .flatMap { String(data: $0, encoding: .utf8) }
+        MessageRecord.encodePlace(location, id: id)
     }
 }

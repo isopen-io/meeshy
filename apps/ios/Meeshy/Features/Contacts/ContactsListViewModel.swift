@@ -17,10 +17,7 @@ final class ContactsListViewModel: ObservableObject {
     private var reconcileTask: Task<Void, Never>?
     private var profileRepaintSubscription: AnyCancellable?
     private let cacheKey = FriendshipCache.PersistenceKeys.friendsList
-    /// Borne de sécurité : au-delà, on cesse de paginer plutôt que de suivre
-    /// indéfiniment un `hasMore` qui ne retomberait jamais. Même sémantique
-    /// et même valeur que `ForwardPickerViewModel.friendsFetchCap`.
-    private static let friendsFetchCap = 500
+    private let friendsReader: AcceptedFriendsReader
 
     /// Mes amis, ou ceux qui répondent à la recherche quand elle compte deux caractères ou plus.
     /// La présence se lit sur chaque ligne ; elle ne filtre plus la liste.
@@ -35,6 +32,7 @@ final class ContactsListViewModel: ObservableObject {
         profileUpdates: AnyPublisher<UserUpdatedEvent, Never> = MessageSocketManager.shared.userUpdated.eraseToAnyPublisher()
     ) {
         self.friendService = friendService
+        self.friendsReader = .reader(for: friendService)
         self.currentUserId = currentUserId
         self.friendshipCache = friendshipCache
         observeFriendshipCache()
@@ -160,29 +158,7 @@ final class ContactsListViewModel: ObservableObject {
 
     private func fetchFriendsFromNetwork() async {
         do {
-            // `/friend-requests/received` filtre `pending` en dur côté serveur :
-            // une relation acceptée où je suis le RECEVEUR n'y apparaît jamais.
-            // `allFriendRequests` couvre les deux sens via `/users/friend-requests`,
-            // donc on pagine jusqu'à épuisement au lieu de fusionner deux endpoints.
-            var collected: [FriendRequest] = []
-            var cursor: String?
-            let pageSize = 100
-            while collected.count < Self.friendsFetchCap {
-                let page = try await friendService.friendRequests(
-                    direction: .any, status: "accepted", q: nil, cursor: cursor, limit: pageSize
-                )
-                collected.append(contentsOf: page.data)
-                let more = page.pagination?.hasMore ?? (page.data.count == pageSize)
-                cursor = page.pagination?.nextCursor
-                // Sans curseur, redemander la même page tournerait en rond
-                // jusqu'au plafond en collectant des doublons.
-                if !more || page.data.isEmpty || cursor == nil { break }
-            }
-
-            friends = FriendListAggregator.aggregate(
-                received: collected,
-                currentUserId: currentUserId
-            )
+            friends = try await friendsReader.friends(currentUserId: currentUserId)
 
             loadState = .loaded
             lastObservedFriendIds = Set(friends.map(\.id))

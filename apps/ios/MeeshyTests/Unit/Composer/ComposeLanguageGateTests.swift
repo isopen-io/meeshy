@@ -7,9 +7,9 @@ final class ComposeLanguageGateTests: XCTestCase {
     private let english = "How are you doing today my friend?"
 
     private func holds(_ gate: inout ComposeLanguageGate, text: String? = nil, declared: String = "fr",
-                       byHand: Bool = false, confidence: Double = 0.98) -> Bool {
+                       byHand: Bool = false, confidence: Double = 0.98, detected: String = "en") -> Bool {
         gate.holds(text: text ?? english, declared: declared, isDeclaredByHand: byHand, wording: .message,
-                   detect: { _ in (language: "en", confidence: confidence) })
+                   detect: { _ in (language: detected, confidence: confidence) })
     }
 
     // MARK: - La langue d'un contenu
@@ -81,6 +81,34 @@ final class ComposeLanguageGateTests: XCTestCase {
         gate.answer(declared: "fr")
         XCTAssertEqual(gate.finish(), "fr")
         XCTAssertTrue(holds(&gate))
+    }
+
+    /// Hors d'une conversation, rien ne change (#26727) : la barre d'un commentaire revient à la langue d'avant.
+    func test_finish_returningToDeclared_isWhatABarDoesByDefault() {
+        var gate = ComposeLanguageGate()
+        _ = holds(&gate)
+        gate.answer(declared: "fr")
+        XCTAssertEqual(gate.finish(.returnsToDeclared), "fr")
+    }
+
+    /// Dans une conversation (#26727), la langue confirmée RESTE : il n'y a rien à rendre.
+    func test_finish_keepingTheSentLanguage_givesNothingBack() {
+        var gate = ComposeLanguageGate()
+        _ = holds(&gate)
+        gate.answer(declared: "fr")
+        XCTAssertNil(gate.finish(.keepsSent))
+    }
+
+    /// La langue gardée ne se redemande pas ; une TROISIÈME langue reconnue se demande encore, elle ne s'applique
+    /// jamais en silence.
+    func test_finish_keepingTheSentLanguage_asksAgainOnlyForAThirdLanguage() {
+        var gate = ComposeLanguageGate()
+        _ = holds(&gate)
+        gate.answer(declared: "fr")
+        _ = gate.finish(.keepsSent)
+        XCTAssertFalse(holds(&gate, declared: "en"))
+        XCTAssertTrue(holds(&gate, declared: "en", detected: "es"))
+        XCTAssertEqual(gate.question, ComposeLanguagePrompt(detected: "es", declared: "en", wording: .message))
     }
 
     // MARK: - Les mots

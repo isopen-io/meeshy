@@ -3,11 +3,12 @@ import { kernelContentDigest, kernelPartDigest } from '@meeshy/shared/types/kern
 
 import { withKey } from './kernel-code-door';
 import type { KernelDepositRing } from './kernel-deposit-ring';
+import { DEPOSIT_BATCH } from './kernel-deposit-service';
 import { cipherSize, KernelCryptoError, MAX_PLAIN_SIZE, openManifestText, openPart, partCount, readPart, sealManifest, sealPlainPart, unwrapItemKey, wrapItemKey } from './kernel-crypto';
 import { wipe, type Bytes } from './bytes';
 import { contentDigestOf, isHeld, type KernelIncoming } from './kernel-incoming';
-import { KernelLeftDuringOperation, KernelTooLarge, type KernelProblem } from './kernel-laws';
-import { identified, type KernelIdentified, type KernelLookup } from './kernel-lookup';
+import { KernelLeftDuringOperation, KernelMessageRefused, KernelTooLarge, type KernelProblem } from './kernel-laws';
+import { identified, type KernelEdge, type KernelIdentified, type KernelLookup } from './kernel-lookup';
 import { decodeManifest, type KernelManifest } from './kernel-manifest';
 import type { KernelService } from './kernel-service';
 import type { KernelFolder, KernelItemRow } from './kernel-wire';
@@ -33,6 +34,7 @@ export type KernelAddOutcome = { readonly kept: true; /** Le même objet y étai
 /** Ce que la bibliothèque demande au coffre : ses clés, sa session, et la loi de l'époque. */
 export type KernelLibraryHost = {
   epoch(): number;
+  isOpen(): boolean;
   now(): number;
   session(): string;
   categoryKey(category: KernelFolder): Bytes;
@@ -163,9 +165,16 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     }
   };
 
+  /** Les copies de messages refusés après coup, sans code, partent avant que le dossier ne se lise (#26565) : elles ne se montrent pas. */
+  const withdrawDue = async (startedAt: number, session: string): Promise<void> => {
+    const hasWithdrawn = await host.deposits?.withdraw((itemId) => service.deleteItem(itemId, session));
+    if (hasWithdrawn === true && host.epoch() === startedAt) await host.refresh();
+  };
+
   /** Une recherche voit toutes les lignes ; l'affichage, lui, garde son plafond. `false` : tout n'a pas été lu. */
   const readPages = async (category: KernelFolder, startedAt: number, search?: Searching): Promise<boolean> => {
     const session = host.session();
+    if (category === KERNEL_KEPT_FOLDER) await withdrawDue(startedAt, session);
     const removedBefore = removed.length;
     const gone = (): readonly string[] => removed.slice(removedBefore);
     let collected: readonly KernelEntry[] = [];
@@ -235,20 +244,39 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     return kernelContentDigest(digests);
   };
 
-  /** `upTo` : seulement ses premières parts. */
-  const readContent = async (entry: KernelEntry, startedAt: number, progress: KernelProgress, signal?: AbortSignal, upTo = Infinity): Promise<Blob> => {
+  /**
+   * Le portillon se relit juste avant la validation, et quand on apprend que l'élément était déjà gardé (#26055) : le
+   * message a pu être supprimé pendant l'envoi. Refusé, il se retire ; seul un élément DÉJÀ gardé qu'on n'a pas pu retirer
+   * laisse un nouvel essai.
+   */
+  const ensureKeepable = async ({ message, provenance }: KernelIncoming, item: { readonly id: string; readonly kept: boolean }, session: string): Promise<void> => {
+    const reason = message?.recheck() ?? null;
+    if (reason === null) return;
+    try {
+      await service.deleteItem(item.id, session);
+      provenance.settles();
+    } catch (error) {
+      if (item.kept) throw error;
+    }
+    throw new KernelMessageRefused(reason);
+  };
+
+  /** `edge` : seulement cette part. */
+  const readContent = async (entry: KernelEntry, startedAt: number, progress: KernelProgress, signal?: AbortSignal, edge?: KernelEdge): Promise<Blob> => {
     const session = host.session();
     const { plainSize, mimeType } = entry.manifest;
-    const total = Math.min(partCount(plainSize), upTo);
+    const count = partCount(plainSize);
+    const from = edge === 'last' ? count - 1 : 0;
+    const total = edge === undefined ? count : 1;
     const parts: Bytes[] = [];
     let done = 0;
     const dek = await withKey(host.categoryKey(entry.category), (key) => itemKeyOf(entry.row, key));
     try {
-      await pooled(total, READING_WIDTH, async (index) => {
+      await pooled(total, READING_WIDTH, async (at) => {
         stillInside(startedAt);
-        const sealed = await service.downloadPart(entry.id, index, session, signal);
+        const sealed = await service.downloadPart(entry.id, from + at, session, signal);
         stillInside(startedAt);
-        parts[index] = await openPart(sealed, index, plainSize, dek);
+        parts[at] = await openPart(sealed, from + at, plainSize, dek);
         done += 1;
         progress(done / total);
       });
@@ -259,9 +287,9 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     }
   };
 
-  /** L'empreinte du contenu d'une ligne, relu, ou de ses `upTo` premières parts ; `null` s'il ne se lit pas. */
-  const digestIn = async (entry: KernelEntry, { startedAt, signal, check }: Adding, upTo?: number): Promise<string | null> => {
-    const digest = await readContent(entry, startedAt, () => undefined, signal, upTo).then((content) => contentDigestOf(content, check)).catch(() => null);
+  /** L'empreinte du contenu d'une ligne, relu, ou d'une seule de ses parts ; `null` s'il ne se lit pas. */
+  const digestIn = async (entry: KernelEntry, { startedAt, signal, check }: Adding, edge?: KernelEdge): Promise<string | null> => {
+    const digest = await readContent(entry, startedAt, () => undefined, signal, edge).then((content) => contentDigestOf(content, check)).catch(() => null);
     check();
     return digest;
   };
@@ -282,14 +310,18 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
 
   /** Est-il déjà là ? Il se cherche à chaque essai, tant que sa validation n'a pas pu partir. */
   const seek = async (incoming: KernelIncoming, adding: Adding, lot: symbol | undefined): Promise<Sought> => {
-    const { source, category, provenance } = incoming;
+    const { source, category, provenance, message } = incoming;
     const { startedAt, signal, check } = adding;
     if (source.size > MAX_PLAIN_SIZE) throw new KernelTooLarge();
+    // Commencé, il a laissé une ligne à retirer : `ensureKeepable` s'en charge, ou `leaveBegun` s'il est déjà là.
+    const refusal = provenance.current().kind === 'none' ? (message?.recheck() ?? null) : null;
+    if (refusal !== null) throw new KernelMessageRefused(refusal);
     if (category === KERNEL_KEPT_FOLDER) await host.ensureKept();
     check();
     const { manifest, contentDigest, lookup } = await identified(incoming, host.now(), check);
-    const search = provenance.mayBeKept() ? null : lookup((entry, upTo) => digestIn(entry, adding, upTo));
+    const search = provenance.mayBeKept() ? null : lookup((entry, edge) => digestIn(entry, adding, edge));
     if (search === null) return { manifest, contentDigest, isListed: false, twin: null };
+    provenance.seeks();
     const wasRead = host.state().entries[category] !== undefined;
     const known = readingOf(lot, category);
     const isKnown = known !== null && (await isCurrent(category, known));
@@ -299,6 +331,12 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     if (signal?.aborted === true && !wasRead && inside(startedAt, category)) void loadEntries(category);
     check();
     return { manifest, contentDigest, isListed, twin: isListed ? await search.find() : null };
+  };
+
+  /** Coupé, il s'est gardé ailleurs depuis : la ligne qu'il avait commencée ne sert plus. Elle s'en va, ou la passerelle la purge. */
+  const leaveBegun = async ({ provenance }: KernelIncoming): Promise<void> => {
+    const begun = provenance.begunItemId();
+    if (begun !== null) await service.deleteItem(begun, host.session()).then(provenance.restarts, () => undefined);
   };
 
   /** Range l'élément. Rend sa ligne, à montrer ; `null` si le dossier est à relire. */
@@ -314,9 +352,14 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     const promised = provenance.startsWithCode(contentDigest);
     const sealed = { clientItemId, category, encryptedManifest, wrappedDek, partCount: partCount(source.size) };
     const created = await service.createItem({ ...sealed, cipherSize: cipherSize(source.size) }, session);
-    // Déjà validée par un essai dont la réponse s'est perdue : elle ne tient que ce qu'il a scellé.
-    if (created.kept && (contentDigest === null || contentDigest !== promised)) throw new Error('kernel: the file changed since it was kept');
-    if (!created.kept) {
+    if (created.kept) {
+      await ensureKeepable(incoming, created, session);
+      // Déjà validée par un essai dont la réponse s'est perdue : elle ne tient que ce qu'il a scellé.
+      if (contentDigest === null || contentDigest !== promised) throw new Error('kernel: the file changed since it was kept');
+    } else {
+      // La passerelle vient de dire où en est l'élément : le doute d'un essai précédent est levé.
+      provenance.settles();
+      provenance.begins(created.id);
       const digest = await sendParts({ source, dek, itemId: created.id, session, check, progress });
       check();
       if (promised !== null && digest !== promised) {
@@ -325,7 +368,8 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         provenance.restarts();
         throw new Error('kernel: the file changed while it was read');
       }
-      provenance.validates(digest);
+      await ensureKeepable(incoming, created, session);
+      provenance.validates({ itemId: created.id, sealed: digest });
       await service.commitItem(created.id, session);
     }
     return isListed ? { ...sealed, id: created.id, createdAt: host.now(), isDeposit: false, depositSeal: null, depositKeyId: null, unreadable: false } : null;
@@ -351,11 +395,48 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
   const removableDeposits = (category: KernelFolder): readonly KernelItemRow[] =>
     (host.state().unreadable[category] ?? []).filter((row) => row.wrappedDek !== '' || row.unreadable || host.deposits?.canJudge(category) === true);
 
+  /** Ce que les clés tenues À CET INSTANT n'ouvrent toujours pas : une clé a pu se prouver depuis la liste. */
+  const stillUnreadable = async (rows: readonly KernelItemRow[], category: KernelFolder, startedAt: number): Promise<readonly KernelItemRow[]> => {
+    const opened = await withKey(host.categoryKey(category), (key) => Promise.all(rows.map((row) => openRow(row, key))));
+    stillInside(startedAt);
+    return rows.filter((_, at) => opened[at] === null);
+  };
+
+  /** Chaque ligne est rejugée juste avant de partir. `false` : l'une d'elles s'ouvre maintenant, elle reste. */
+  const withdrawUnreadable = async (category: KernelFolder, startedAt: number, deposits: KernelDepositRing): Promise<boolean> => {
+    const session = host.session();
+    const rows = removableDeposits(category);
+    const withdraw = async (some: readonly KernelItemRow[], erase: (gone: readonly KernelItemRow[]) => Promise<void>): Promise<boolean> => {
+      const gone = await stillUnreadable(some, category, startedAt);
+      if (gone.length === 0) return false;
+      await erase(gone);
+      stillInside(startedAt);
+      removed = [...removed, ...gone.map(({ id }) => id)];
+      setUnreadable(category, host.state().unreadable[category] ?? [], removed);
+      return gone.length === some.length;
+    };
+    let isWhole = true;
+    for (const row of rows.filter(({ wrappedDek }) => wrappedDek !== '')) isWhole = (await withdraw([row], () => service.deleteItem(row.id, session))) && isWhole;
+    const sealed = rows.filter(({ wrappedDek }) => wrappedDek === '');
+    for (let at = 0; at < sealed.length; at += DEPOSIT_BATCH) isWhole = (await withdraw(sealed.slice(at, at + DEPOSIT_BATCH), (gone) => deposits.discard(gone, session))) && isWhole;
+    return isWhole;
+  };
+
+  /** Un autre appareil a gardé quelque chose depuis l'ouverture, quand rien ne l'avait encore été : la clé du dossier se demande avant de le dire vide. */
+  const adoptKept = async (): Promise<void> => {
+    if (host.isReadable(KERNEL_KEPT_FOLDER) || !host.isOpen() || (host.servedCount(KERNEL_KEPT_FOLDER) ?? 0) === 0) return;
+    const startedAt = host.epoch();
+    setFailed(KERNEL_KEPT_FOLDER, null);
+    const problem = await host.ensureKept().then(() => null, host.handle);
+    if (problem !== null && host.epoch() === startedAt) setFailed(KERNEL_KEPT_FOLDER, problem);
+  };
+
   return {
     loadEntries: async (category: KernelFolder): Promise<void> => void (await loadEntries(category)),
 
     /** Tout ce que le code ouvre se lit : les dossiers jamais lus, ou dont le compte servi a changé. */
     async loadReadable(): Promise<void> {
+      await adoptKept();
       const { entries, listing, failed, unreadable } = host.state();
       const stale = KERNEL_FOLDERS.filter((category) => {
         if (!host.isReadable(category) || listing.includes(category)) return false;
@@ -372,8 +453,8 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
      * et le reprendre ne crée pas de second élément. `signal` l'arrête avant sa validation, comme quitter le Kernel.
      * `lot` : les éléments gardés d'un même geste, qui se partagent la lecture de leur dossier.
      */
-    add: (incoming: KernelIncoming, progress: KernelProgress = () => undefined, signal?: AbortSignal, lot?: symbol): Promise<KernelAddOutcome> =>
-      host.working(async () => {
+    async add(incoming: KernelIncoming, progress: KernelProgress = () => undefined, signal?: AbortSignal, lot?: symbol): Promise<KernelAddOutcome> {
+      const outcome = await host.working(async (): Promise<KernelAddOutcome> => {
         const startedAt = host.epoch();
         const check = (): void => {
           stillInside(startedAt);
@@ -384,9 +465,15 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         if (!isHeld(incoming)) return { kept: false, problem: 'generic' };
         const sought = await seek(incoming, adding, lot).catch(failed);
         if (typeof sought === 'string') return { kept: false, problem: sought };
+        const { twin } = sought;
+        const isFound = (): boolean => twin !== null && !doomed.includes(twin);
+        const left = isFound() ? await leaveBegun(incoming).catch(failed) : null;
+        if (typeof left === 'string') return { kept: false, problem: left };
         // Quitté depuis la lecture, le Kernel a pu perdre ce qu'on y a trouvé.
         if (host.epoch() !== startedAt) return { kept: false, problem: 'locked' };
-        if (sought.twin !== null && !doomed.includes(sought.twin)) {
+        if (isFound()) {
+          const refusal = incoming.message?.recheck() ?? null;
+          if (refusal !== null) return { kept: false, problem: `kept:${refusal}` };
           incoming.release();
           return { kept: true, already: true };
         }
@@ -400,7 +487,11 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         incoming.release();
         if (host.epoch() === startedAt) await Promise.all([row === null ? loadEntries(category) : show(row, startedAt, lot), host.refresh()]);
         return { kept: true };
-      }),
+      });
+      // Seulement une fois la réponse rendue : verrouillé pendant que la liste se relit, l'élément est gardé quand même.
+      if (outcome.kept) incoming.provenance.settles();
+      return outcome;
+    },
 
     /** Le contenu en clair, EN MÉMOIRE. Quitter le Kernel pendant la lecture la rend vaine et l'efface. */
     async content(entry: KernelEntry, progress: KernelProgress = () => undefined, signal?: AbortSignal): Promise<KernelContent> {
@@ -433,25 +524,19 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     /** Ceux qu'on peut retirer : ceux dont cet appareil, ou un autre, a pu juger. */
     removableDeposits,
 
-    /** Retire d'un geste les ajouts illisibles d'un dossier. Il se relit d'abord : une conversion a pu les changer de forme. */
+    /** Retire d'un geste les ajouts illisibles d'un dossier. */
     removeUnreadable: (category: KernelFolder): Promise<KernelProblem | null> =>
       host.working(async () => {
         const startedAt = host.epoch();
         const { deposits } = host;
         if (deposits === null) return null;
         try {
-          await loadEntries(category);
+          // Sans cette relecture, rien ne s'efface : une conversion a pu changer ces lignes de forme.
+          const isRead = await loadEntries(category);
           stillInside(startedAt);
-          const session = host.session();
-          const rows = removableDeposits(category);
-          for (const row of rows.filter(({ wrappedDek }) => wrappedDek !== '')) {
-            await service.deleteItem(row.id, session);
-            stillInside(startedAt);
-          }
-          await deposits.discard(rows.filter(({ wrappedDek }) => wrappedDek === ''), session);
-          stillInside(startedAt);
-          removed = [...removed, ...rows.map(({ id }) => id)];
-          setUnreadable(category, host.state().unreadable[category] ?? [], removed);
+          if (!isRead) return host.state().failed[category] ?? 'generic';
+          const isWhole = await withdrawUnreadable(category, startedAt, deposits);
+          if (!isWhole) await loadEntries(category);
           await host.refresh();
           return null;
         } catch (error) {

@@ -812,7 +812,7 @@ final class PieceDownloadRoutingGuardTests: XCTestCase {
     }
 
     func test_manualSave_downloadsAnAbsentMediaThroughTheCenter() throws {
-        let coordinator = try source("Meeshy/Features/Main/Services/MediaSaveCoordinator.swift")
+        let coordinator = try source("Meeshy/Features/Main/Services/AttachmentMediaSaveResolver.swift")
         for kind in ["image", "video", "audio"] {
             XCTAssertTrue(coordinator.contains("through: .\(kind))"), "l'enregistrement d'un \(kind) absent doit passer par le registre")
         }

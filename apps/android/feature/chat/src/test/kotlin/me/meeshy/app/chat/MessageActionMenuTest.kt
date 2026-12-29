@@ -6,6 +6,7 @@ import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ContentExitLaw
 import me.meeshy.sdk.model.ConversationClearance
 import me.meeshy.sdk.model.MessageExitOffer
+import me.meeshy.sdk.model.MessageMenuEntries
 import me.meeshy.sdk.model.PinAction
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.BubbleContentBuilder
@@ -33,6 +34,7 @@ class MessageActionMenuTest {
         isReadByServer: Boolean = false,
         isNotice: Boolean = false,
         isQuotableNotice: Boolean = false,
+        entries: Set<MessageMenuEntries.Entry> = emptySet(),
     ) = MessageActionContext(
         isDeleted = isDeleted,
         isPending = isPending,
@@ -52,6 +54,7 @@ class MessageActionMenuTest {
         isReadByServer = isReadByServer,
         isNotice = isNotice,
         isQuotableNotice = isQuotableNotice,
+        entries = entries,
     )
 
     private fun offer(law: ContentExitLaw, blur: Boolean = false) =
@@ -83,7 +86,6 @@ class MessageActionMenuTest {
             MessageAction.Forward,
             MessageAction.Copy,
             MessageAction.OpenFile,
-            MessageAction.ShareFile,
             MessageAction.ExportCard,
         )
         assertThat(actions).contains(MessageAction.Reply)
@@ -95,7 +97,7 @@ class MessageActionMenuTest {
             ctx(hasOpenableFile = true, exitOffer = offer(ContentExitLaw.timedFlame(60))),
         )
         assertThat(actions).contains(MessageAction.Forward)
-        assertThat(actions).containsNoneOf(MessageAction.Copy, MessageAction.OpenFile, MessageAction.ShareFile)
+        assertThat(actions).containsNoneOf(MessageAction.Copy, MessageAction.OpenFile)
     }
 
     @Test
@@ -257,10 +259,10 @@ class MessageActionMenuTest {
     }
 
     @Test
-    fun a_failed_send_offers_only_copy_and_pin() {
+    fun a_failed_send_offers_copy_pin_and_its_own_removal() {
         assertThat(
             MessageActionMenu.actions(ctx(isFailed = true, isOutgoing = true, canDeleteForEveryone = true)),
-        ).containsExactly(MessageAction.Copy, MessageAction.Pin).inOrder()
+        ).containsExactly(MessageAction.Copy, MessageAction.Pin, MessageAction.DeleteForMe).inOrder()
     }
 
     @Test
@@ -311,13 +313,12 @@ class MessageActionMenuTest {
     // MARK: - file attachment branch
 
     @Test
-    fun a_message_with_an_openable_file_offers_open_and_share_right_after_copy() {
+    fun a_message_with_an_openable_file_offers_open_right_after_copy_and_shares_it_from_the_send_sheet() {
         assertThat(MessageActionMenu.actions(ctx(hasOpenableFile = true))).containsExactly(
             MessageAction.Reply,
             MessageAction.Forward,
             MessageAction.Copy,
             MessageAction.OpenFile,
-            MessageAction.ShareFile,
             MessageAction.Pin,
             MessageAction.Star,
             MessageAction.DeleteForMe,
@@ -326,22 +327,43 @@ class MessageActionMenuTest {
     }
 
     @Test
-    fun a_message_without_an_openable_file_offers_neither_open_nor_share() {
+    fun a_message_without_an_openable_file_does_not_offer_to_open_one() {
         val actions = MessageActionMenu.actions(ctx(hasOpenableFile = false))
-        assertThat(actions).containsNoneOf(MessageAction.OpenFile, MessageAction.ShareFile)
+        assertThat(actions).doesNotContain(MessageAction.OpenFile)
     }
 
     @Test
-    fun a_pending_send_with_a_file_still_offers_open_and_share() {
+    fun a_pending_send_with_a_file_still_offers_open_and_the_sheet_that_shares_it() {
         // Opening/sharing a file doesn't depend on this message's own send state —
-        // unlike reply/forward/star/delete, which require `isActionable`.
-        val actions = MessageActionMenu.actions(ctx(isPending = true, hasOpenableFile = true))
-        assertThat(actions).containsExactly(
+        // unlike reply/star/delete, which require `isActionable`.
+        val pending = ctx(isPending = true, hasOpenableFile = true, entries = setOf(MessageMenuEntries.Entry.SHARE))
+        assertThat(pending.offersForward).isFalse()
+        assertThat(MessageActionMenu.actions(pending)).containsExactly(
+            MessageAction.Forward,
             MessageAction.Copy,
             MessageAction.OpenFile,
-            MessageAction.ShareFile,
             MessageAction.Pin,
         ).inOrder()
+    }
+
+    // MARK: - send sheet (#25206)
+
+    @Test
+    fun a_message_that_may_only_leave_meeshy_still_opens_the_send_sheet() {
+        val share = setOf(MessageMenuEntries.Entry.SHARE)
+        val encrypted = MessageExitOffer(ContentExitLaw.Ordinary, holdsBlur = false, isEncrypted = true)
+        listOf(ctx(isFailed = true, entries = share), ctx(exitOffer = encrypted, entries = share)).forEach { candidate ->
+            assertThat(candidate.offersForward).isFalse()
+            assertThat(candidate.offersSendSheet).isTrue()
+            assertThat(MessageActionMenu.actions(candidate)).contains(MessageAction.Forward)
+        }
+    }
+
+    @Test
+    fun a_message_that_may_neither_be_sent_nor_shared_has_no_send_sheet() {
+        val share = setOf(MessageMenuEntries.Entry.SHARE)
+        assertThat(MessageActionMenu.actions(ctx(isFailed = true))).doesNotContain(MessageAction.Forward)
+        assertThat(MessageActionMenu.actions(ctx(isDeleted = true, entries = share))).doesNotContain(MessageAction.Forward)
     }
 
     // MARK: - detail / selection entries

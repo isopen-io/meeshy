@@ -170,6 +170,7 @@ internal fun ChatMessageRow(
                 actions.onShowGroupLanguage(messageId, language)
             },
             onTranslate = { actions.onTranslate(messageId) },
+            onTranslateGroup = { actions.onTranslate(bubble.suiteMark?.about ?: messageId) },
             onShowReadStatus = { actions.onLongPress(messageId) },
             onRetry = { actions.onRetry(messageId) },
             onCallBack = { actions.onCallBack(bubble) }.takeIf { bubble.callSummary != null },

@@ -13,6 +13,7 @@ const IOS_ORDER = [
   'notifications',
   'agent',
   'appearance',
+  'messages',
   'voice',
   'transcription',
   'media',
@@ -27,7 +28,7 @@ const IOS_ORDER = [
 describe('la loi des Réglages', () => {
   test('les blocs suivent l’ordre d’iOS ; seuls manquent ceux sans destination web', () => {
     const ids = SETTINGS_BLOCKS.map((block) => block.id);
-    expect(ids).toEqual(['account', 'notifications', 'agent', 'appearance', 'voice', 'media', 'interfaceFeatures', 'dataStorage', 'about', 'session', 'deleteAccount']);
+    expect(ids).toEqual(['account', 'notifications', 'agent', 'appearance', 'messages', 'voice', 'media', 'interfaceFeatures', 'dataStorage', 'about', 'session', 'deleteAccount']);
     const positions = ids.map((id) => IOS_ORDER.indexOf(id));
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
@@ -58,6 +59,12 @@ describe('le pli des annexes', () => {
     expect(annexUnfoldedFor(false, null)).toBe(false);
     expect(annexUnfoldedFor(false, 'deviceTranslation')).toBe(true);
     expect(annexUnfoldedFor(false, 'pushEnabled')).toBe(false);
+  });
+
+  test('« Réponses suggérées » vit dans la vie de Meeshy, bloc Messages : on la trouve sans déplier le pli (#22911)', () => {
+    expect(settingsBlocksIn('life').map((block) => block.id)).toContain('messages');
+    expect(ANNEX_SETTINGS).not.toContain('suggestedRepliesEnabled');
+    expect(annexUnfoldedFor(false, 'suggestedRepliesEnabled')).toBe(false);
   });
 
   test('il ne se replie jamais de lui-même', () => {

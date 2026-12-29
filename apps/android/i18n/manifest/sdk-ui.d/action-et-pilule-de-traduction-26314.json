@@ -60,6 +60,36 @@
         },
         {
           "catalog": "ui",
+          "iosKey": "kit.translation_mark.transcribing",
+          "androidName": "kit_translation_mark_transcribing",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_mark.voicing",
+          "androidName": "kit_translation_mark_voicing",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_mark.waiting",
+          "androidName": "kit_translation_mark_waiting",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_mark.retry",
+          "androidName": "kit_translation_mark_retry",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_mark.unavailable_in",
+          "androidName": "kit_translation_mark_unavailable_in",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
           "iosKey": "kit.translation_mark.explore",
           "androidName": "kit_translation_mark_explore",
           "status": "adopted"
@@ -68,6 +98,18 @@
           "catalog": "ui",
           "iosKey": "kit.translation_sheet.configure_voice",
           "androidName": "kit_translation_sheet_configure_voice",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_sheet.setting_conversation",
+          "androidName": "kit_translation_sheet_setting_conversation",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_sheet.setting_account",
+          "androidName": "kit_translation_sheet_setting_account",
           "status": "adopted"
         }
       ]

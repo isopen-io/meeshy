@@ -30,10 +30,23 @@ public enum class ClientCapability(public val wire: String) {
      * qui sait compléter la page, et qui la relit sans elle quand une identité ne se résout pas (#23296).
      */
     IDENTITY_REF("identity-ref"),
+
+    /**
+     * #26651 — les trois autres surfaces, une capacité CHACUNE (#23294) : l'auteur d'un message, celui d'une publication (et de
+     * ce qu'elle republie, et de ses commentaires en aperçu), celui d'un commentaire. Comme [IDENTITY_REF], jamais dans
+     * [ClientCapabilities.declared] : elles ne partent que sur une lecture étiquetée [SurfaceIdentityRefOptIn], dont
+     * l'appelant complète chaque personne avant de rendre la page.
+     */
+    IDENTITY_REF_MESSAGES("identity-ref-messages"),
+    IDENTITY_REF_FEED("identity-ref-feed"),
+    IDENTITY_REF_COMMENTS("identity-ref-comments"),
 }
 
 /** Le marqueur (étiquette OkHttp / `@Tag` Retrofit) d'une requête dont l'appelant résout les personnes réduites. */
 public object IdentityRefOptIn
+
+/** Le même marqueur pour une page de messages, du fil ou de commentaires : il dit QUELLE surface l'appelant complète. */
+public data class SurfaceIdentityRefOptIn(public val capability: ClientCapability)
 
 /**
  * Ce que ce binaire sait LIRE, déclaré à chaque requête (`X-Meeshy-Capabilities`) —

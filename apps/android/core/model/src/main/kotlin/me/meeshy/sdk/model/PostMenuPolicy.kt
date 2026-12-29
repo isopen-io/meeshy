@@ -1,7 +1,14 @@
 package me.meeshy.sdk.model
 
-/** Une entrée du menu « ⋯ » d'une carte de publication (iOS `FeedPostCard+Header`, menu de l'en-tête). */
-enum class PostMenuEntry {
+import me.meeshy.sdk.model.piece.MediaPieceAction
+import me.meeshy.sdk.model.piece.MediaPieceActionLaw
+import me.meeshy.sdk.model.piece.MediaPieceOffers
+
+/**
+ * Une entrée du menu « ⋯ » d'une carte de publication (iOS `FeedPostCard+Header`, menu de l'en-tête). [media] : le geste
+ * de média que l'entrée est, donc son rang, son mot et son icône (#25206) ; `null` pour ce que seule la carte porte.
+ */
+enum class PostMenuEntry(val media: MediaPieceAction? = null) {
     Open,
     Share,
     CopyLink,
@@ -10,9 +17,9 @@ enum class PostMenuEntry {
     Quote,
     Bookmark,
     Unbookmark,
-    SaveMedia,
-    KeepInKernel,
-    Imager,
+    SaveMedia(MediaPieceAction.SAVE),
+    KeepInKernel(MediaPieceAction.KEEP_IN_KERNEL),
+    Imager(MediaPieceAction.IMAGER),
     ViewViewers,
     Pin,
     Edit,
@@ -89,6 +96,11 @@ object PostMenuPolicy {
         add(PostMenuEntry.CancelSend)
     }
 
+    /** Ce que la carte fait du média : l'ordre est celui de la table des médias, le même que le ⋯ d'un plein écran. */
+    private fun mediaEntries(ctx: PostMenuContext): List<PostMenuEntry> = MediaPieceActionLaw.overflow(
+        MediaPieceOffers(save = ctx.hasSaveableMedia, keepInKernel = ctx.canKeepInKernel, imager = ctx.imageable),
+    ).mapNotNull { action -> PostMenuEntry.entries.firstOrNull { it.media == action } }
+
     private fun onlineEntries(ctx: PostMenuContext): List<PostMenuEntry> = buildList {
         val ephemeral = ctx.postType.orEmpty().uppercase() in ephemeralTypes
         if (ctx.canOpen) add(PostMenuEntry.Open)
@@ -98,9 +110,7 @@ object PostMenuPolicy {
         add(PostMenuEntry.Repost)
         add(PostMenuEntry.Quote)
         add(if (ctx.isBookmarked) PostMenuEntry.Unbookmark else PostMenuEntry.Bookmark)
-        if (ctx.hasSaveableMedia) add(PostMenuEntry.SaveMedia)
-        if (ctx.canKeepInKernel) add(PostMenuEntry.KeepInKernel)
-        if (ctx.imageable) add(PostMenuEntry.Imager)
+        addAll(mediaEntries(ctx))
         if (PublicationViewersAccess.isAdministrator(ctx.viewerRole)) add(PostMenuEntry.ViewViewers)
         if (ctx.isAuthor && !ephemeral) add(PostMenuEntry.Pin)
         if (ctx.isAuthor && ctx.editable && !ephemeral) add(PostMenuEntry.Edit)

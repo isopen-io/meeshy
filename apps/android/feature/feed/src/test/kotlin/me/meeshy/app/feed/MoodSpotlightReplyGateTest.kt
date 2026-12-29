@@ -21,13 +21,12 @@ import me.meeshy.sdk.model.ApiAuthor
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.MeeshyUser
-import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.outbox.OutOfThreadAdmission
 import me.meeshy.sdk.outbox.OutOfThreadSendGate
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.session.SessionRepository
-import me.meeshy.sdk.user.UserRepository
+import me.meeshy.sdk.user.PublicIdentityReading
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -57,8 +56,7 @@ class MoodSpotlightReplyGateTest {
         val posts = mockk<PostRepository>(relaxed = true)
         every { posts.cachedPost("mood-1") } returns mood
         coEvery { posts.getPost("mood-1") } returns NetworkResult.Success(mood)
-        val users = mockk<UserRepository>(relaxed = true)
-        coEvery { users.getProfile(any()) } returns NetworkResult.Failure(ApiError("offline"))
+        val authors = PublicIdentityReading { null }
         val conversations = mockk<ConversationRepository>(relaxed = true)
         coEvery { conversations.directConversationWith("lea", any()) } returns
             DirectConversationResolution.Found(ApiConversation(id = "d-lea", type = "direct", encryptionMode = "server"), fromCache = true)
@@ -68,7 +66,7 @@ class MoodSpotlightReplyGateTest {
         every { session.currentUserId } returns "me"
         val gated = mutableListOf<String>()
         val vm = MoodSpotlightViewModel(
-            posts, users, conversations, messages, session, mockk<WorkManager>(relaxed = true),
+            posts, authors, conversations, messages, session, mockk<WorkManager>(relaxed = true),
             OutOfThreadSendGate { id -> gated += id; admission },
             { 0L },
             SavedStateHandle(mapOf(MoodSpotlightViewModel.STATUS_ID_ARG to "mood-1")),

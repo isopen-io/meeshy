@@ -48,6 +48,7 @@ final class FocalAudioFlatTests: XCTestCase {
         XCTAssertTrue(plan.showsTranscribeCTA)
         XCTAssertTrue(plan.rendersFlatTranscription)
         XCTAssertNil(plan.flatTranscriptionLineLimit, "l'élue déroule la transcription entière")
+        XCTAssertTrue(plan.foldsTranscription, "longue, elle se replie et se déplie sur place, comme dans la bulle (#26780)")
         XCTAssertTrue(
             plan.flatTranscriptionFollowsPlayback,
             "user 2026-08-18 : la transcription de la tenue plate complète SUIT la lecture — " +

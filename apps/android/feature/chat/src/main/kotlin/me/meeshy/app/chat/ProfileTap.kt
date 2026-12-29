@@ -24,6 +24,7 @@ internal fun rememberProfileTap(
 ): (ProfileSheetUser) -> Unit {
     val opener = LocalProfileSheetOpener.current
     var participation by remember(conversationId) { mutableStateOf<ProfileTapRoute.Participation?>(null) }
+    CoversThread(participation != null) { participation = null }
     participation?.let { route ->
         ParticipantProfileSheet(
             conversationId = conversationId,

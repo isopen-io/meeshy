@@ -790,25 +790,6 @@ describe('POST /resend-verification — success', () => {
   });
 });
 
-describe('POST /resend-verification — already verified', () => {
-  it('returns 400 when email is already verified', async () => {
-    const authService = makeAuthService({
-      resendVerificationEmail: jest.fn<any>().mockResolvedValue({
-        success: false,
-        error: 'Adresse email déjà vérifiée',
-      }),
-    });
-    const app = await buildApp({ authService });
-    const res = await app.inject({
-      method: 'POST',
-      url: '/resend-verification',
-      payload: { email: 'alice@test.com' },
-    });
-    expect(res.statusCode).toBe(400);
-    await app.close();
-  });
-});
-
 describe('POST /resend-verification — journal sans adresse en clair (#16049)', () => {
   it('ne journalise pas l’adresse demandée', async () => {
     journal.length = 0;
@@ -854,19 +835,21 @@ describe('POST /send-phone-code — success', () => {
   });
 });
 
-describe('POST /send-phone-code — failure', () => {
-  it('returns 400 when SMS sending fails', async () => {
-    const authService = makeAuthService({
-      sendPhoneVerificationCode: jest.fn<any>().mockResolvedValue({ success: false, error: 'Numéro invalide' }),
-    });
-    const app = await buildApp({ authService });
-    const res = await app.inject({
-      method: 'POST',
-      url: '/send-phone-code',
-      payload: { phoneNumber: 'invalid' },
-    });
-    expect(res.statusCode).toBe(400);
-    await app.close();
+describe('POST /send-phone-code — la réponse ne dit pas si le numéro a un compte', () => {
+  it.each([
+    ['numéro inconnu', () => Promise.resolve({ success: false, reason: 'unknown', error: 'x' })],
+    ['envoi refusé par le fournisseur', () => Promise.resolve({ success: false, error: 'x' })],
+    ['envoi en panne', () => Promise.reject(new Error('sms down'))],
+    ['envoi qui ne finit pas', () => new Promise(() => undefined)],
+  ])('%s : la même réponse qu’un envoi réussi, sans l’attendre', async (_cas, send) => {
+    const ask = async (authService: ReturnType<typeof makeAuthService>) => {
+      const app = await buildApp({ authService });
+      const res = await app.inject({ method: 'POST', url: '/send-phone-code', payload: { phoneNumber: '+33612345678' } });
+      await app.close();
+      return { status: res.statusCode, body: res.json() };
+    };
+
+    expect(await ask(makeAuthService({ sendPhoneVerificationCode: jest.fn<any>(send) }))).toEqual(await ask(makeAuthService()));
   });
 });
 

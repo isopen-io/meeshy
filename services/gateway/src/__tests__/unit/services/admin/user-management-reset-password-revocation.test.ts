@@ -58,6 +58,25 @@ describe('UserManagementService.resetPassword — révocation des sessions activ
     warn.mockRestore();
   });
 
+  it('ferme les sessions en base après le mot de passe et avant les connexions', async () => {
+    const order: string[] = [];
+    const update = jest.fn(async () => { order.push('written'); return makeUser(); });
+    const endSessions = jest.fn(async (userId: string) => { order.push(`ended:${userId}`); });
+    const revokeSessions = jest.fn(async (userId: string) => { order.push(`cut:${userId}`); });
+    const svc = new UserManagementService(makePrisma({ update }), { endSessions, revokeSessions });
+
+    await svc.resetPassword('user-id', { newPassword: 'newpass' });
+
+    expect(order).toEqual(['written', 'ended:user-id', 'cut:user-id']);
+  });
+
+  it('une fermeture de sessions qui échoue se dit : l’administrateur rejoue le geste', async () => {
+    const endSessions = jest.fn(async (_userId: string) => { throw new Error('base indisponible'); });
+    const svc = new UserManagementService(makePrisma({ update: jest.fn().mockResolvedValue(makeUser()) }), { endSessions });
+
+    await expect(svc.resetPassword('user-id', { newPassword: 'newpass' })).rejects.toThrow('base indisponible');
+  });
+
   it('sans révocateur injecté, réinitialiser écrit et rend l\'utilisateur', async () => {
     const written = makeUser();
     const update = jest.fn().mockResolvedValue(written);

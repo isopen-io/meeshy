@@ -26,6 +26,8 @@ import {
 import { KERNEL_FOLDERS, type KernelFolder } from '@meeshy/shared/types/kernel-kept';
 import type { KernelItem, KernelVault, Prisma } from '@meeshy/shared/prisma/client';
 import type { KernelDepositBudget } from '../../utils/kernel-deposit-budget';
+import { enhancedLogger } from '../../utils/logger-enhanced';
+import { loggablePrismaError } from '../../utils/prisma-error-log';
 import type { MediaObjectStore } from '../storage/objects/MediaObjectStore';
 import { kernelOrigin, type KernelAttemptContext, type KernelSideEffects, type KernelVaultService } from './KernelVaultService';
 import {
@@ -44,11 +46,13 @@ import { KernelServiceError, kernelRetryLater } from './kernel-errors';
 import { kernelPartKeys } from './kernel-erase';
 import { partsMatchCipherSize } from './kernel-kept-store';
 import { depositQuota, kernelSizeBucket } from './kernel-quota';
-import { admitItem, awaitingHash, isAbandonedWait, isAwaitingRoom, requireRoom, withdrawItem, type KernelRoom } from './kernel-room';
+import { admitItem, awaitingHash, isAbandonedWait, isAwaitingRoom, requireRoom, withdrawItem, type KernelRoom, type Replaced } from './kernel-room';
 import { erasePendingItem } from './kernel-sweep';
 import { hashKernelToken, isKernelToken, newKernelToken } from './kernel-tokens';
-import { kernelTurns } from './kernel-turns';
+import { kernelLine, kernelTurns } from './kernel-turns';
 import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
+
+const logger = enhancedLogger.child({ module: 'KernelDeposits' });
 
 /** 0x05 : le type X25519 d'une clé publique sérialisée par libsignal. */
 const X25519 = 0x05;
@@ -80,6 +84,7 @@ type Placed = {
   readonly token: string;
   readonly rooms: () => readonly KernelRoom[];
   readonly withdraw: () => Promise<unknown>;
+  readonly replaced?: Replaced;
 };
 
 const invalid = (reason: string) => new KernelServiceError('INVALID_INPUT', { reason });
@@ -93,6 +98,7 @@ const requireNoCode = (vault: KernelVault): void => {
 export class KernelDepositService {
   private readonly prisma: KernelPrisma;
   private readonly now: () => Date;
+  private readonly line = kernelLine();
   private readonly turns = kernelTurns();
 
   constructor(private readonly options: Options) {
@@ -160,6 +166,14 @@ export class KernelDepositService {
   // ── C. Commencer un dépôt ──────────────────────────────────────────────────
 
   async create(userId: string, body: KernelDepositCreateBody): Promise<KernelDepositCreateReply> {
+    return this.line(userId, async () => {
+      const asking = await this.openTo(userId, body);
+      return this.turns(asking.vault.vaultId, () => untilSettled(() => this.placeDeposit(asking)));
+    });
+  }
+
+  /** Ce que le coffre et le corps permettent, avant de demander une place. */
+  private async openTo(userId: string, body: KernelDepositCreateBody): Promise<Asking> {
     const vault = await this.options.vaults.activeVault(userId);
     requireNoCode(vault);
     await this.requireNotPaused(vault.id);
@@ -175,8 +189,7 @@ export class KernelDepositService {
       const wait = await this.options.budget.spendToken(userId);
       if (wait) throw overBudget(wait);
     };
-    const asking: Asking = { userId, vault: scopeOf(vault), body, spendToken, known: new Set() };
-    return this.turns(vault.id, () => untilSettled(() => this.placeDeposit(asking)));
+    return { userId, vault: scopeOf(vault), body, spendToken, known: new Set() };
   }
 
   /** Une ligne de la table de la route C, sur ce que la base porte maintenant ; `null` : la ligne a changé, on relit. */
@@ -211,24 +224,30 @@ export class KernelDepositService {
       depositPartSizes: Array.from({ length: body.partCount }, () => 0),
       depositTokenHash: hashKernelToken(token),
       depositExpiresAt: this.leaseEnd(),
-    }, {
-      // Repris entre la lecture et l'effacement, il a de nouveau un écrivain vivant.
-      replacing: existing && { item: existing, sameLease: true },
-      removeFiles: this.removeFiles,
+    }, existing);
+    return item && this.admit(asking, {
+      item, token, rooms: () => this.depositRooms(vault), withdraw: () => withdrawItem(this.prisma, item, this.removeFiles),
+      // Repris entre la lecture et l'admission, il a de nouveau un écrivain vivant.
+      replaced: existing ? { item: existing, sameLease: true, removeFiles: this.removeFiles } : undefined,
     });
-    return item && this.admit(asking, { item, token, rooms: () => this.depositRooms(vault), withdraw: () => withdrawItem(this.prisma, item, this.removeFiles) });
   }
 
-  /** Le jeton ne part qu'une fois la place confirmée, et le coffre relu : encore ouvert à un ajout sans code, à cette époque. */
-  private async admit({ userId, vault, known }: Asking, { item, token, rooms, withdraw }: Placed): Promise<KernelDepositCreateReply | null> {
-    known.add(item.depositTokenHash);
+  /** Le coffre tel qu'il est au moment d'accepter, la file passée : ouvert à un ajout sans code, sans pause, à cette époque. */
+  private async requireStillOpen({ userId, vault }: Asking): Promise<void> {
+    const current = await this.options.vaults.activeVault(userId);
+    requireNoCode(current);
+    await this.requireNotPaused(current.id);
+    if (current.epoch !== vault.epoch) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
+  }
+
+  /** Le jeton ne part qu'une fois la place confirmée, et le coffre relu. */
+  private async admit(asking: Asking, { item, token, rooms, withdraw, replaced }: Placed): Promise<KernelDepositCreateReply | null> {
+    asking.known.add(item.depositTokenHash);
     const openRooms = async () => {
-      const current = await this.options.vaults.activeVault(userId);
-      requireNoCode(current);
-      if (current.epoch !== vault.epoch) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
+      await this.requireStillOpen(asking);
       return rooms();
     };
-    const admitted = await admitItem(this.prisma, item, { tokenHash: hashKernelToken(token), rooms: openRooms, withdraw });
+    const admitted = await admitItem(this.prisma, item, { tokenHash: hashKernelToken(token), rooms: openRooms, withdraw, replaced });
     return admitted && this.started(admitted, token);
   }
 
@@ -243,7 +262,8 @@ export class KernelDepositService {
     const live = this.isLive(item);
     const settled = live && !waiting;
     const rooms = () => (waiting ? this.depositRooms(vault) : this.inboxRooms(vault));
-    if (!settled) await requireRoom(this.prisma, rooms(), item.cipherSize, item.id);
+    if (settled) await this.requireStillOpen(asking);
+    else await requireRoom(this.prisma, rooms(), item.cipherSize, item.id);
     await asking.spendToken();
     const token = newKernelToken();
     const tokenHash = hashKernelToken(token);
@@ -351,7 +371,8 @@ export class KernelDepositService {
     await this.options.store.write(key, { body: bytes, size: bytes.length, contentType: 'application/octet-stream' });
     // En retard sous un `_id` vivant, c'est la même part sous la même clé : elle reste, même validée. Un `_id` disparu ne revient jamais.
     if (await this.prisma.kernelItem.findFirst({ where: { id: item.id, vaultId: item.vaultId }, select: { id: true } })) return;
-    await this.removeFiles([key]);
+    // Resté là, ce fichier se lit au journal ; l'appareil, lui, reçoit toujours son refus.
+    await this.removeFiles([key]).catch((error: unknown) => logger.error('kernel part of a refused deposit not removed', loggablePrismaError(error), { key }));
     throw tokenInvalid();
   }
 

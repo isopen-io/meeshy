@@ -1,7 +1,8 @@
+import type { StoreApi } from 'zustand/vanilla';
+
 import { forwardMessages } from '@/lib/api/forward';
 import { apiDeps, postMediaUploadDeps } from '@/lib/api/deps';
 import { createDirectConversation, createGroupConversation, type ConversationsDeps } from '@/lib/api/conversations';
-import { uploadAttachments, uploadShortfall } from '@/lib/api/attachments';
 import { newClientMessageId } from '@/lib/api/client-message-id';
 import { endToEndRegimeLedger, isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
 import { browserImagePreparer, type ImagePreparer } from '@/lib/media/prepare-image-upload';
@@ -12,8 +13,12 @@ import type { PostMediaUploadDeps } from '@/lib/api/post-media-upload';
 import { createTextPost, publishFromAttachment, repostWithCaption } from '@/lib/api/share-publish';
 import type { TusCheckpointStore } from '@/lib/api/tus-checkpoint';
 
-import type { SendSheetPorts } from './send-sheet-run';
-import { DIRECT_UPLOAD_LIMITS, uploadBatchesOf, type UploadBatch, type UploadBatchLimits } from './upload-batches';
+import { createMountedPieces, type MountedPieces } from './mounted-pieces';
+import { sendProgressStore, trackPreparation, type SendProgressState } from './send-progress';
+import type { ReadyMedia, SendSheetPorts } from './send-sheet-run';
+import { sharedPieceId } from './shared-piece-id';
+import { DIRECT_UPLOAD_LIMITS, type UploadBatchLimits } from './upload-batches';
+import { uploadPending } from './upload-pending';
 
 /**
  * LES VRAIS PORTS DU MOTEUR D'ENVOI (#8884) — le branchement de
@@ -37,6 +42,8 @@ export type SendSheetPortsParams = {
   readonly uploadLimits?: UploadBatchLimits;
   /** Les checkpoints de la reprise — IndexedDB par défaut, `null` pour les témoins. */
   readonly resumableCheckpoints?: TusCheckpointStore | null;
+  /** Où la feuille lit le cercle de chaque fichier (#26812) — le magasin des envois par défaut. */
+  readonly progress?: StoreApi<SendProgressState>;
 };
 
 /**
@@ -57,50 +64,64 @@ type UploadRoutes = {
   readonly prepare: ImagePreparer;
   readonly limits: UploadBatchLimits;
   readonly checkpoints?: TusCheckpointStore | null;
+  /** Les fichiers que la passerelle a déjà gardés, d'un essai à l'autre. */
+  readonly mounted: MountedPieces;
+  readonly progress: StoreApi<SendProgressState>;
 };
+
+let shares = 0;
+
+/** Ouvre la progression d'UN téléversement de la feuille, et l'efface à sa fin, réussie ou non. */
+async function tracked<T>(progress: StoreApi<SendProgressState>, work: (shareId: string) => Promise<T>): Promise<T> {
+  shares += 1;
+  const shareId = `share-${shares}`;
+  try {
+    return await work(shareId);
+  } finally {
+    progress.getState().clear(shareId);
+  }
+}
 
 type Uploaded = ApiResult<{ readonly attachmentIds: readonly string[] }>;
 
 /**
- * `POST attachments.upload` ne rend pas d'erreur par fichier : un fichier
- * refusé (MIME) disparaît de la réponse SOUS `success: true`. Moins de pièces
- * que de fichiers est un ÉCHEC d'envoi (`UPLOAD_PARTIAL`), jamais un message
- * amputé (même réconciliation que `perform-send.ts`).
+ * UN PARTAGE PART EN LOTS (#12974) — jusqu'à 100 fichiers et 5 Go
+ * (`SHARE_LIMITS`), qu'aucune requête unique de la passerelle n'accepte : le
+ * même téléversement que celui d'un message (`upload-pending.ts`), dont chaque
+ * tuile de la feuille montre la progression (#26812). Le premier refus arrête tout : un message ne part
+ * jamais amputé. Les fichiers déjà gardés se retiennent, pour « Réessayer »
+ * comme pour la destination suivante : seul le reste remonte (#26656).
  */
-async function uploadBatch(routes: UploadRoutes, files: readonly File[], batch: UploadBatch): Promise<Uploaded> {
-  if (batch.kind === 'resumable') {
-    const file = files[batch.index];
-    if (file === undefined) return { ok: false, status: 0, error: 'Fichier introuvable' };
-    const { uploadMessageAttachment } = await import('@/lib/api/post-media-upload');
-    const sent = await uploadMessageAttachment({ ...routes.media, file, ...(routes.checkpoints === undefined ? {} : { checkpoints: routes.checkpoints }) });
-    return sent.ok ? { ok: true, data: { attachmentIds: [sent.data.attachmentId] } } : sent;
-  }
-  const pending = batch.indexes.flatMap((index) => (files[index] === undefined ? [] : [{ file: files[index] }]));
-  const result = await uploadAttachments({ ...routes.deps, pending });
-  const failure = uploadShortfall(pending.map((piece) => piece.file), result);
-  if (failure !== null) return failure;
-  if (!result.ok) return result;
-  return { ok: true, data: { attachmentIds: result.data.attachments.map((attachment) => attachment.id) } };
+function uploadFiles(routes: UploadRoutes, files: readonly File[]): Promise<Uploaded> {
+  return tracked(routes.progress, async (shareId) => {
+    const pieces = files.map((file) => ({ file, localId: sharedPieceId(file) }));
+    const pending = await routes.prepare.prepareUploads(pieces, trackPreparation(routes.progress, shareId, pieces));
+    const transfer = {
+      media: routes.media,
+      limits: routes.limits,
+      mounted: routes.mounted,
+      progress: routes.progress,
+      ...(routes.checkpoints === undefined ? {} : { checkpoints: routes.checkpoints }),
+    };
+    const uploaded = await uploadPending({ deps: { ...routes.deps, transfer }, pending, clientMessageId: shareId });
+    return uploaded.ok ? { ok: true, data: { attachmentIds: uploaded.ids } } : uploaded.failure;
+  });
 }
 
-/**
- * UN PARTAGE PART EN LOTS (#12974) — jusqu'à 100 fichiers et 5 Go
- * (`SHARE_LIMITS`), qu'aucune requête unique de la passerelle n'accepte : des
- * requêtes directes de 30 fichiers et 50 Mo au plus, et la reprise (TUS) pour
- * chaque fichier plus lourd (`uploadBatchesOf`). Les lots partent l'un après
- * l'autre, et le premier refus arrête tout : un message ne part jamais amputé.
- */
-async function uploadFiles(routes: UploadRoutes, files: readonly File[]): Promise<Uploaded> {
-  const pending = await routes.prepare.prepareUploads(files.map((file) => ({ file })));
-  const prepared = pending.map((piece) => piece.file);
-  const batches = uploadBatchesOf(prepared.map((file) => file.size), routes.limits);
-  const ids: string[] = [];
-  for (const batch of batches) {
-    const sent = await uploadBatch(routes, prepared, batch);
-    if (!sent.ok) return sent;
-    ids.push(...sent.data.attachmentIds);
-  }
-  return { ok: true, data: { attachmentIds: ids } };
+/** Le média d'une publication : la même tuile, le même cercle, par la reprise. */
+function uploadMedia(routes: Pick<UploadRoutes, 'media' | 'prepare' | 'progress'>, file: File): Promise<ApiResult<ReadyMedia>> {
+  return tracked(routes.progress, async (shareId) => {
+    const localId = sharedPieceId(file);
+    const onPrepared = trackPreparation(routes.progress, shareId, [{ file, localId }]);
+    const [{ uploadPostMedia }, prepared] = await Promise.all([import('@/lib/api/post-media-upload'), routes.prepare.prepare(file)]);
+    onPrepared({ file: prepared, localId });
+    return uploadPostMedia({
+      ...routes.media,
+      file: prepared,
+      uploadContext: 'story',
+      onProgress: (fraction) => routes.progress.getState().reportPiece(shareId, localId, fraction * prepared.size, prepared.size),
+    });
+  });
 }
 
 async function downloadFile(
@@ -122,6 +143,8 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
   const mediaDeps = params.media ?? postMediaUploadDeps;
   const fetchImpl = params.fetchImpl ?? fetch;
   const prepare = params.prepare ?? browserImagePreparer;
+  const progress = params.progress ?? sendProgressStore;
+  const mounted = createMountedPieces();
 
   return {
     online: params.online ?? browserOnline,
@@ -140,15 +163,13 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
         deps,
         media: mediaDeps,
         prepare,
+        mounted,
+        progress,
         limits: params.uploadLimits ?? DIRECT_UPLOAD_LIMITS,
         ...(params.resumableCheckpoints === undefined ? {} : { checkpoints: params.resumableCheckpoints }),
       }, files),
     fetchFile: (media) => downloadFile(fetchImpl, media),
-    uploadMedia: async (file) => {
-      const { uploadPostMedia } = await import('@/lib/api/post-media-upload');
-      const result = await uploadPostMedia({ ...mediaDeps, file: await prepare.prepare(file), uploadContext: 'story' });
-      return result.ok ? { ok: true, data: result.data } : result;
-    },
+    uploadMedia: (file) => uploadMedia({ media: mediaDeps, prepare, progress }, file),
     publishMedia: async ({ format, media, caption }) => {
       const [{ buildStoryCanvasEffects, studioMediaKindOf }, { publishStory }, { storyMediaCaptionPayload }] = await Promise.all([
         import('@/lib/stories/story-document'),

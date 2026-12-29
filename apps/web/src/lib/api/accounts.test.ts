@@ -302,13 +302,19 @@ describe('les données locales d’un compte déconnecté', () => {
       'meeshy.composer-wand.u_b2.c1': '[]',
       'meeshy.translation-offer.u_a1': '[]',
       'meeshy.translation-offer.u_b2': '[]',
+      'meeshy.compose-language.u_a1': '[["c1","en"]]',
+      'meeshy.compose-language.u_b2': '[["c1","de"]]',
+      'meeshy.audio-autoplay.u_a1': '1',
+      'meeshy.audio-autoplay.u_b2': '1',
       'meeshy.scheme': 'dark',
     });
 
     purgeAccountLocalData({ storage, userId: 'a1', keys: [...storage.raw.keys()] });
 
     expect([...storage.raw.keys()].sort()).toEqual([
+      'meeshy.audio-autoplay.u_b2',
       'meeshy.call-journal.u_b2',
+      'meeshy.compose-language.u_b2',
       'meeshy.composer-wand.u_b2.c1',
       'meeshy.draft.story.b2',
       'meeshy.draft.u_b2.c1',

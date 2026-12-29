@@ -65,14 +65,25 @@ nonisolated enum ConversationWindowCatchUp: CaseIterable, Sendable {
     /// (`ConversationListViewModel.loadCategories` → `revalidateCategories`),
     /// mais il le fait AVANT l'entrée dans les rooms : ce que la fenêtre entre
     /// cette lecture et l'abonnement a emporté n'était rattrapé par personne.
-    /// Le coût est une relecture de catégories par connexion — le même prix que
-    /// les familles de #20336 paient, et pour la même raison.
+    ///
+    /// Une lecture, donc jouée quand elle est DUE et non à chaque connexion :
+    /// `ConversationCatchUpCoverage` (#26646).
     case categories
 
     /// Les préférences par conversation changées ailleurs pendant la fenêtre
     /// (#18916), relues depuis un filigrane serveur persisté par compte
     /// (#19307).
     case servedPreferences
+
+    /// Ce geste LIT-il le serveur ? Une lecture attend d'être due
+    /// (`ConversationCatchUpCoverage`) ; l'écriture restée en file part à chaque
+    /// connexion, le réseau étant confirmé.
+    var isRead: Bool {
+        switch self {
+        case .outbox: return false
+        case .categories, .servedPreferences: return true
+        }
+    }
 
     /// Ce geste exige-t-il que le store porte déjà ses conversations ?
     ///
@@ -94,13 +105,13 @@ nonisolated enum ConversationWindowCatchUp: CaseIterable, Sendable {
         }
     }
 
-    /// Ce qu'une connexion de socket rattrape AUSSITÔT — la fenêtre vient de se
+    /// Ce qu'une connexion de socket donne à rattraper — la fenêtre vient de se
     /// fermer, et le réseau est CONFIRMÉ (c'est ce qui rend `flushOutbox(force:)`
     /// légitime ici : sa documentation réserve le contournement du backoff aux
     /// sites « where network availability is confirmed »).
     ///
     /// `hydrated` dit si le store porte déjà ses conversations : à une
-    /// RECONNEXION il les porte toujours, donc les trois gestes partent ; à la
+    /// RECONNEXION il les porte toujours, donc les trois gestes sont jugés ; à la
     /// PREMIÈRE connexion il peut ne rien porter encore, et le geste qui
     /// l'exige est différé à `onFirstHydration(socketConnected:)`.
     static func onConnect(storeHydrated hydrated: Bool) -> [ConversationWindowCatchUp] {

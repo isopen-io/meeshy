@@ -46,7 +46,7 @@ import me.meeshy.ui.theme.MeeshyTheme
 /**
  * Renders [download]'s current state as a compact banner at the bottom of the
  * conversation — the visible half of "tap → download with progress → open" for a
- * FILE attachment ([MessageAction.OpenFile]/[MessageAction.ShareFile]). `null` = no
+ * FILE attachment ([MessageAction.OpenFile], « Partager » of the send sheet). `null` = no
  * download in flight, renders nothing.
  *
  * On [FileAttachmentDownloadState.Completed] an "Ouvrir" hands the file to the in-app viewers
@@ -67,7 +67,7 @@ internal fun FileAttachmentDownloadOverlay(
     LaunchedEffect(download?.state, download?.attachmentId) {
         val present = download?.state as? FileAttachmentDownloadState.AlreadyPresent
         if (present != null) {
-            AlreadyInPhonePrompt.show(AlreadyInPhoneRequest(present.existingUri, present.mimeType, present.saveCopy))
+            AlreadyInPhonePrompt.show(AlreadyInPhoneRequest(present.existingUri, present.mimeType, saveCopy = present.saveCopy))
             onDismiss()
             return@LaunchedEffect
         }
@@ -78,7 +78,7 @@ internal fun FileAttachmentDownloadOverlay(
             // « Ouvrir » reste dans Meeshy : fiche de contact, code, PDF ou document (parité des visionneuses iOS).
             onOpenInApp(FileViewerRequest(download.fileName, completed.mimeType, completed.localUri, attachmentId = download.attachmentId))
         } else {
-            val intent = FileAttachmentIntentResolver.shareIntent(completed.localUri.toUri(), completed.mimeType, download.fileName)
+            val intent = FileAttachmentIntentResolver.shareIntent(completed.localUri.toUri(), completed.mimeType, download.fileName, download.caption)
             if (runCatching { context.startActivity(intent) }.isFailure) {
                 Toast.makeText(context, openFailedMessage, Toast.LENGTH_SHORT).show()
             }
@@ -87,6 +87,20 @@ internal fun FileAttachmentDownloadOverlay(
     }
 
     FileAttachmentDownloadBanner(download = download, onDismiss = onDismiss, onRetry = onRetry)
+}
+
+/**
+ * L'avancement ou l'échec d'une pièce partagée depuis son plein écran (« Envoyer », puis « Partager » : #25206), dit DANS ce
+ * plein écran, qui recouvre le fil et son bandeau. Seules les pièces montrées ([pieceIds]) y parlent ; la remise au partage du
+ * système reste à l'overlay du fil.
+ */
+@Composable
+internal fun PieceShareBanner(host: ChatHostContext, pieceIds: List<String>) {
+    FileAttachmentDownloadBanner(
+        download = host.state.fileDownload?.takeIf { it.attachmentId in pieceIds },
+        onDismiss = host.actions.dismissFileDownload,
+        onRetry = { host.actions.retryFileDownload() },
+    )
 }
 
 /**
@@ -195,12 +209,13 @@ private fun fileAttachmentDownloadLabel(download: FileAttachmentDownloadUiState)
 
 /**
  * Le bandeau du bas ne double plus la rangée : l'avancement d'un fichier du fil vit sur sa rangée (#13492). Il garde
- * les échecs (que la rangée ne retente pas toujours) et l'avancement d'un « Enregistrer », dont la tuile n'a pas de badge.
+ * les échecs (que la rangée ne retente pas toujours) et l'avancement de ce qui n'a pas de rangée : un « Enregistrer », une
+ * photo, une vidéo ou un vocal qu'on partage.
  */
 internal object FileDownloadBanner {
     fun shows(download: FileAttachmentDownloadUiState): Boolean = when (download.state) {
         is FileAttachmentDownloadState.Completed, is FileAttachmentDownloadState.AlreadyPresent -> false
-        is FileAttachmentDownloadState.InProgress -> download.saveOnly
+        is FileAttachmentDownloadState.InProgress -> download.saveOnly || download.withoutRow
         is FileAttachmentDownloadState.Failed -> true
     }
 }

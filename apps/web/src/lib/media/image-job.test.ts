@@ -185,4 +185,40 @@ describe('l’hôte du worker', () => {
     await host.receive({ id: 3, job: upload() });
     expect(replies).toEqual([{ id: 3, blob: null }]);
   });
+
+  test('dix photos choisies d’un coup : jamais deux décodées en même temps, et chacune a sa réponse', async () => {
+    const { env } = fakeEnv();
+    const replies: ImageJobReply[] = [];
+    let open = 0;
+    let peak = 0;
+    const measured: ImageJobEnv = {
+      ...env,
+      decode: async (blob) => {
+        open += 1;
+        peak = Math.max(peak, open);
+        const photo = await env.decode(blob);
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        return { ...photo, close: () => ((open -= 1), photo.close()) };
+      },
+    };
+    const host = createImageJobHost({ env: measured, post: (reply) => void replies.push(reply) });
+    await Promise.all(Array.from({ length: 10 }, (_, index) => host.receive({ id: index + 1, job: upload() })));
+    expect(peak).toBe(1);
+    expect(open).toBe(0);
+    expect(replies.map((reply) => reply.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+
+  test('une réponse qui ne part pas n’arrête pas les photos suivantes', async () => {
+    const { env } = fakeEnv();
+    const replies: number[] = [];
+    const host = createImageJobHost({
+      env,
+      post: (reply) => {
+        if (reply.id === 1) throw new Error('page partie');
+        replies.push(reply.id);
+      },
+    });
+    await Promise.allSettled([host.receive({ id: 1, job: upload() }), host.receive({ id: 2, job: upload() })]);
+    expect(replies).toEqual([2]);
+  });
 });

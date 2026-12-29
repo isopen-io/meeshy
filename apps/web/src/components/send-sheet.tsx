@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 
 import { SHARE_LIMITS } from '@meeshy/shared/utils/share-limits';
 
@@ -6,16 +6,20 @@ import type { ShareDestination } from '@/lib/api/social-events-v2-types';
 import { translate } from '@/lib/i18n-catalog';
 import { translateSendSheet, type SendSheetCatalogKey } from '@/lib/i18n-send-sheet-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { isArriving, readyPayloadOf, type ShownPayload } from '@/lib/send/arriving-file';
 import { forwardDurationOptions } from '@/lib/send/forward-duration';
 import type { SendQueue } from '@/lib/send/send-queue';
 import { sendQueue } from '@/lib/send/send-queue-instance';
 import { MAX_SEND_CAPTION, planSend, publishOffered, targetKeyOf, type PublishFormat, type SendGrouping, type SendPayload, type SendTarget } from '@/lib/send/send-sheet-plan';
 import { failedKeysOf, pendingKeysOf, queuedKeysOf, type SendRun, type SendRunState, type SendSheetPorts } from '@/lib/send/send-sheet-run';
-import type { SendSheetRequest } from '@/lib/send/send-sheet-store';
+import { browserFileDeliveryHost, type FileDeliveryHost } from '@/lib/media/file-delivery-host';
+import type { SendSheetRequest, SheetKeep } from '@/lib/send/send-sheet-store';
 import { shareDestinationOf } from '@/lib/send/share-destination';
 import { sharePlanOf } from '@/lib/send/share-entry';
+import { sourceExits, type ShareOutOutcome } from '@/lib/send/source-exits';
 import { studioSeedOfShare } from '@/lib/share-incoming/compose-from-share';
 import { offerStudioSeedOf } from '@/lib/stories/studio-seed';
+import { briefList } from '@/lib/view/brief-list';
 import { portailDuNavigateur } from '@/lib/view/invitation';
 import { href, navigate } from '@/routes/route-table';
 
@@ -28,15 +32,15 @@ import {
   previewOf,
   recipientRows,
   statusViewOf,
-  titleKeyOf,
   withdrawnLineOf,
   withheldLineOf,
   type MessageRef,
   type RecipientRow,
 } from './send-sheet-model';
 import { ForwardDurationRow, PreviewCard, PUBLISH_ORDER, SectionTitle, StatusLine, type StatusEntry } from './send-sheet-parts';
-import { ActionsZone, CreateGroupSwitch, GroupingToggle, OverLimitBanner, PieceStrip, ReasonLine, RecipientsZone, SelectedRow, type ActionButton } from './send-sheet-zones';
+import { ActionsZone, CreateGroupSwitch, GroupingToggle, LostLine, OverLimitBanner, PieceStrip, ReasonLine, RecipientsZone, SelectedRow, type ActionButton } from './send-sheet-zones';
 import { BUTTON } from './ui-chrome';
+import { useShownPayload } from './use-shown-payload';
 import { enterKeyIntent } from '@/lib/view/ime-enter';
 
 /**
@@ -62,6 +66,8 @@ const NOTICE_MS = 2500;
 export type SendSheetPlatform = {
   readonly share?: (data: ShareData) => Promise<void>;
   readonly copy?: (text: string) => Promise<void>;
+  /** La feuille du système avec un FICHIER (#25346). */
+  readonly files?: Pick<FileDeliveryHost, 'canShareFiles' | 'shareFiles'>;
 };
 
 /** Le portail des invitations (#9023) : `navigator.share`, sinon le pont `MeeshyShare` de la coque Android ; la copie avec son repli. */
@@ -70,6 +76,7 @@ function browserPlatform(): SendSheetPlatform {
   return {
     ...(share === undefined ? {} : { share: (data: ShareData) => share({ title: data.title ?? '', text: data.text ?? '', url: data.url ?? '' }) }),
     ...(copier === undefined ? {} : { copy: copier }),
+    files: browserFileDeliveryHost(),
   };
 }
 
@@ -95,6 +102,20 @@ function useRunState(run: SendRun | null): SendRunState | null {
   return useSyncExternalStore(run?.subscribe ?? subscribeNothing, run?.getState ?? nothing, run?.getState ?? nothing);
 }
 
+/** « Ajouter au Kernel » tel que l'entrée l'offre, ou dès qu'elle le sait. */
+function useKeep({ keep, askKeep }: SendSheetRequest): SheetKeep | undefined {
+  const [known, setKnown] = useState<SheetKeep>();
+  useEffect(() => {
+    if (askKeep === undefined) return undefined;
+    let isShown = true;
+    void askKeep().then((answer) => (isShown ? setKnown(answer) : undefined), () => undefined);
+    return () => {
+      isShown = false;
+    };
+  }, [askKeep]);
+  return keep ?? known;
+}
+
 type SizeUnit = { readonly unit: 'gigabyte' | 'megabyte' | 'kilobyte'; readonly bytes: number; readonly fractionDigits: number };
 
 const KILOBYTES: SizeUnit = { unit: 'kilobyte', bytes: 1024, fractionDigits: 0 };
@@ -113,7 +134,7 @@ export const sizeIn = (language: InterfaceLanguage, bytes: number): string => {
 };
 
 /** Les textes que la sélection donne à copier (« Copier le texte ») — ceux que la loi a laissé lire. */
-const copyableTextOf = (payload: SendPayload, kept: readonly string[]): string => {
+const copyableTextOf = (payload: ShownPayload, kept: readonly string[]): string => {
   if (payload.kind === 'text') return [payload.text, payload.url ?? ''].filter((part) => part !== '').join('\n');
   if (payload.kind !== 'messages') return '';
   const keep = new Set(kept);
@@ -126,9 +147,16 @@ const urlOf = (request: SendSheetRequest): string | undefined => {
   return request.moreOptions?.url ?? (payload.kind === 'text' ? payload.url : undefined);
 };
 
+/** Ce qui partirait maintenant : `null` tant qu'un fichier arrive. Tout perdu, le texte écrit part seul. */
+const leavingOf = (payload: ShownPayload, caption: string): { readonly payload: SendPayload; readonly caption: string } | null => {
+  if (payload.kind === 'files' && payload.files.length === 0) return caption.trim() === '' ? null : { payload: { kind: 'text', text: caption.trim() }, caption: '' };
+  const ready = readyPayloadOf(payload);
+  return ready === null ? null : { payload: ready, caption };
+};
+
 const move = <T,>(list: readonly T[], index: number, by: -1 | 1): readonly T[] => {
   const target = index + by;
-  if (target < 0 || target >= list.length) return list;
+  if (index < 0 || target < 0 || target >= list.length) return list;
   const next = [...list];
   const [item] = next.splice(index, 1);
   if (item !== undefined) next.splice(target, 0, item);
@@ -164,7 +192,7 @@ export function SendSheet({
   const searchRef = useRef<HTMLInputElement>(null);
   const host = useMemo(() => platform ?? browserPlatform(), [platform]);
 
-  const [payload, setPayload] = useState<SendPayload>(request.payload);
+  const { payload, lost, editFiles } = useShownPayload(request);
   const [query, setQuery] = useState('');
   const [caption, setCaption] = useState(request.caption ?? '');
   const [selected, setSelected] = useState<readonly RecipientRow[]>([]);
@@ -175,8 +203,14 @@ export function SendSheet({
   const [labels, setLabels] = useState<Readonly<Record<string, string>>>({});
   const [planError, setPlanError] = useState<MessageRef | null>(null);
   const [notice, setNotice] = useState('');
+  const [sharingOut, setSharingOut] = useState(false);
+  const keep = useKeep(request);
+  const arrivingId = useId();
   const counted = useRef(false);
   const launched = useRef(false);
+
+  const leaving = leavingOf(payload, caption);
+  const arrivingCount = payload.kind === 'files' ? payload.files.filter(isArriving).length : 0;
 
   const destinations = useMemo(
     (): readonly { readonly id: string; readonly encrypted?: boolean }[] => [
@@ -250,9 +284,9 @@ export function SendSheet({
   };
 
   const send = (): void => {
-    if (launched.current) return;
+    if (launched.current || leaving === null) return;
     const targets = targetsOf();
-    const planned = planSend({ payload, targets, caption, viewerId, grouping, ...(duration === null ? {} : { forwardDuration: duration }) });
+    const planned = planSend({ ...leaving, targets, viewerId, grouping, ...(duration === null ? {} : { forwardDuration: duration }) });
     if (!planned.ok) {
       setPlanError(planErrorMessageOf(planned.error));
       return;
@@ -300,20 +334,36 @@ export function SendSheet({
       () => undefined,
     );
   };
-  const shareOut = (): void => {
-    if (request.shareOut !== undefined) {
-      request.shareOut();
-      frame.current?.dismiss();
-      return;
-    }
-    if (host.share !== undefined) {
-      void host.share(url === undefined ? {} : { url }).then(() => reportShared('native_sheet'), () => undefined);
-      return;
-    }
-    if (url !== undefined) copy(url, 'sendSheet.linkCopied', 'copy_link');
+  const systemShare = (data: ShareData): void => void host.share?.(data).then(() => reportShared('native_sheet'), () => undefined);
+  /* CE QUI PART D'UN MESSAGE (#25346) : le texte affiché, ou le fichier et sa légende. */
+  const exits = useMemo(() => (request.source === undefined ? null : sourceExits(request.source, { share: host.share, files: host.files ?? {} })), [request, host]);
+  const text = copyableTextOf(payload, plan.kept);
+  const leave = async (sharing: () => Promise<ShareOutOutcome>): Promise<void> => {
+    setSharingOut(true);
+    const outcome = await sharing().catch(() => 'failed' as const);
+    setSharingOut(false);
+    if (outcome === 'again') setNotice(say('sendSheet.shareAgain'));
+    if (outcome === 'offline') setNotice(translate(language, 'media.viewer.offline'));
+    if (outcome === 'failed') setNotice(say('sendSheet.failure.download'));
   };
+  const shareOut = ((): (() => void) | null => {
+    const composed = request.shareOut;
+    if (composed !== undefined) {
+      return () => {
+        composed();
+        frame.current?.dismiss();
+      };
+    }
+    if (exits !== null) {
+      const sharing = exits.shareOut;
+      return sharing === null ? null : () => void leave(sharing);
+    }
+    if (url !== undefined) return () => (host.share === undefined ? copy(url, 'sendSheet.linkCopied', 'copy_link') : systemShare({ url }));
+    if (request.moreOptions !== undefined) return () => systemShare({});
+    return text === '' || host.share === undefined ? null : () => systemShare({ text });
+  })();
 
-  const saving = request.save;
+  const saving = request.save ?? exits?.save ?? undefined;
   const saveMedia =
     saving === undefined
       ? undefined
@@ -325,7 +375,8 @@ export function SendSheet({
         };
 
   /* « MODIFIER DANS LE STUDIO » (#9286, D2) — l'action immédiate : la feuille se ferme, la légende suit. */
-  const composeSeed = plan.actions.includes('studio') && request.intent === 'share' ? studioSeedOfShare(payload, caption) : null;
+  const offersStudio = plan.actions.includes('studio') && request.intent === 'share';
+  const composeSeed = offersStudio && leaving !== null ? studioSeedOfShare(leaving.payload, leaving.caption) : null;
   const compose = (): void => {
     if (composeSeed === null) return;
     offerStudioSeedOf(composeSeed);
@@ -337,12 +388,25 @@ export function SendSheet({
     const list: ActionButton[] = [];
     /* « PARTAGER » EN TÊTE (#21307, directive porteur du 2026-12-02) : le seul
        chemin hors Meeshy, plein et bien visible ; à côté, l'enregistrement et la copie. */
-    if (plan.actions.includes('share-out') && (url !== undefined || request.moreOptions !== undefined || request.shareOut !== undefined)) list.push({ id: 'share-out', label: say('sendSheet.moreOptions'), glyph: 'share', onPress: shareOut, prominent: true });
+    if (plan.actions.includes('share-out') && shareOut !== null) list.push({ id: 'share-out', label: say('sendSheet.moreOptions'), glyph: 'share', onPress: shareOut, busy: sharingOut, prominent: true });
+    /* « AJOUTER AU KERNEL » (#26192) : la feuille se ferme, puis celle du Kernel s'ouvre — la place et le geste de l'iPhone. */
+    if (keep !== undefined && plan.flame === null && !plan.blurInherited && (leaving !== null || arrivingCount > 0)) {
+      list.push({
+        id: 'keep',
+        label: keep.label,
+        glyph: 'keep',
+        busy: arrivingCount > 0,
+        onPress: () => {
+          if (leaving === null) return;
+          onClose();
+          keep.run(leaving.payload);
+        },
+      });
+    }
     if (saveMedia !== undefined && plan.actions.includes('save')) list.push({ id: 'save', label: say('sendSheet.action.save'), glyph: 'save', onPress: saveMedia });
-    if (composeSeed !== null) list.push({ id: 'studio', label: say('sendSheet.compose'), glyph: 'studio', onPress: compose });
-    const text = copyableTextOf(payload, plan.kept);
-    if (plan.actions.includes('copy-text') && text !== '' && host.copy !== undefined) list.push({ id: 'copy-text', label: say('sendSheet.action.copyText'), glyph: 'copy', onPress: () => copy(text, 'sendSheet.textCopied', null) });
+    if (composeSeed !== null || (offersStudio && arrivingCount > 0)) list.push({ id: 'studio', label: say('sendSheet.compose'), glyph: 'studio', onPress: compose, busy: composeSeed === null });
     if (plan.actions.includes('copy-link') && url !== undefined && host.copy !== undefined) list.push({ id: 'copy-link', label: say('sendSheet.copyLink'), glyph: 'copy', onPress: () => copy(url, 'sendSheet.linkCopied', 'copy_link') });
+    if (plan.actions.includes('copy-text') && text !== '' && host.copy !== undefined) list.push({ id: 'copy-text', label: say('sendSheet.action.copyText'), glyph: 'copy', onPress: () => copy(text, 'sendSheet.textCopied', null) });
     return list;
   })();
 
@@ -359,13 +423,9 @@ export function SendSheet({
         ? say('sendSheet.encryption.warning', { name: selected.find((row) => row.key === warn[0])?.label ?? '' })
         : say('sendSheet.encryption.warningMany', { count: String(warn.length) });
 
-  const editFiles = (next: readonly File[]): void => {
+  const editPieces: typeof editFiles = (edit) => {
     setPlanError(null);
-    if (next.length === 0) {
-      frame.current?.dismiss();
-      return;
-    }
-    setPayload({ kind: 'files', files: next });
+    editFiles(edit);
   };
 
   const onCaptionKey = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
@@ -375,11 +435,9 @@ export function SendSheet({
     if (enter === 'submit') send();
   };
 
-  const forward = plan.title === 'forward';
   const primaryLabel = ((): string => {
     if (plan.limits.trimCount > 0) return say('sendSheet.limit.removeToSend', { count: String(plan.limits.trimCount) });
-    if (count === 0) return say(forward ? 'sendSheet.title.forward' : 'sendSheet.send');
-    return say(forward ? 'sendSheet.forwardCount' : 'sendSheet.sendCount', { count: String(count) });
+    return count === 0 ? say('sendSheet.send') : say('sendSheet.sendCount', { count: String(count) });
   })();
 
   const statusEntries = useMemo((): readonly StatusEntry[] => {
@@ -434,6 +492,11 @@ export function SendSheet({
           />
         </label>
       )}
+      {arrivingCount === 0 ? null : (
+        <div id={arrivingId} data-send-arriving={arrivingCount}>
+          <ReasonLine>{say('sendSheet.arriving', { count: String(arrivingCount) })}</ReasonLine>
+        </div>
+      )}
       <div className="flex items-center gap-2">
         {plan.grouping === null ? null : (
           <GroupingToggle
@@ -448,7 +511,8 @@ export function SendSheet({
         <button
           type="button"
           data-send-sheet-send=""
-          disabled={count === 0 || plan.limits.trimCount > 0 || plan.blocked !== null}
+          disabled={count === 0 || leaving === null || plan.limits.trimCount > 0 || plan.blocked !== null}
+          aria-describedby={arrivingCount > 0 ? arrivingId : undefined}
           aria-label={count === 0 ? primaryLabel : say('sendSheet.sendTo', { count: String(count) })}
           onClick={send}
           className={`${BUTTON.primary} flex-1`}
@@ -479,7 +543,7 @@ export function SendSheet({
 
   if (blocked !== null && !started) {
     return (
-      <SendSheetFrame handleRef={frame} title={say(titleKeyOf(plan))} cancelLabel={say('sendSheet.cancel')} onClose={onClose}
+      <SendSheetFrame handleRef={frame} title={say('sendSheet.title.send')} cancelLabel={say('sendSheet.cancel')} onClose={onClose}
         footer={<button type="button" onClick={() => frame.current?.dismiss()} className={`${BUTTON.primary} w-full`}>{say('sendSheet.blocked.ok')}</button>}>
         <div data-send-blocked="" className="px-6 py-8 text-center">
           <p className="text-title font-semibold" style={{ color: 'var(--color-ios-ink)' }}>{say('sendSheet.blocked.title')}</p>
@@ -495,7 +559,7 @@ export function SendSheet({
   return (
     <SendSheetFrame
       handleRef={frame}
-      title={say(titleKeyOf(plan))}
+      title={say('sendSheet.title.send')}
       cancelLabel={say('sendSheet.cancel')}
       onClose={onClose}
       initialFocus={searchRef}
@@ -503,13 +567,13 @@ export function SendSheet({
     >
       <section data-send-zone="what-leaves" aria-label={say('sendSheet.section.whatLeaves')}>
         <SectionTitle>{files === null ? say('sendSheet.section.whatLeaves') : `${say('sendSheet.section.whatLeaves')} · ${files.length}`}</SectionTitle>
-        {files === null ? (
+        {payload.kind !== 'files' ? (
           <div className="px-4">
             <PreviewCard payload={payload} view={preview} label={previewLabel} />
           </div>
         ) : (
           <PieceStrip
-            files={files}
+            files={payload.files}
             sizeLabel={(bytes) => sizeIn(language, bytes)}
             overflowFrom={overflowFrom}
             disabled={started}
@@ -519,15 +583,24 @@ export function SendSheet({
               earlier: say('sendSheet.piece.earlier'),
               later: say('sendSheet.piece.later'),
             }}
-            onRemove={(index) => editFiles(files.filter((_, at) => at !== index))}
-            onMove={(index, by) => editFiles(move(files, index, by))}
+            onRemove={(index) => {
+              const gone = payload.files[index];
+              if (gone === undefined) return;
+              if (payload.files.length === 1) frame.current?.dismiss();
+              else editPieces((held) => held.filter((file) => file !== gone));
+            }}
+            onMove={(index, by) => {
+              const moved = payload.files[index];
+              if (moved !== undefined) editPieces((held) => move(held, held.indexOf(moved), by));
+            }}
           />
         )}
+        {lost.length === 0 ? null : <LostLine text={say('sendSheet.lost', { names: briefList(lost) })} />}
         {files !== null && plan.limits.trimCount > 0 && !started ? (
           <OverLimitBanner
             text={say('sendSheet.limit.banner', { files: String(files.length), size: sizeIn(language, plan.limits.bytes), maxFiles: String(SHARE_LIMITS.maxFiles), maxSize: sizeIn(language, SHARE_LIMITS.maxTotalBytes) })}
             trimLabel={say('sendSheet.limit.trim', { count: String(plan.limits.trimCount) })}
-            onTrim={() => editFiles(files.slice(0, overflowFrom))}
+            onTrim={() => editPieces((held) => held.slice(0, overflowFrom))}
           />
         ) : null}
         {withdrawn === null ? null : (

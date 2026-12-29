@@ -166,6 +166,8 @@ restore_data() {
     local dry_run="$2"
     
     log_warning "Cette opération va restaurer les données depuis la dernière sauvegarde"
+    log_warning "Avant de continuer : KERNEL_ORPHAN_ERASE_ENABLED=false dans le .env, et la passerelle recréée."
+    log_warning "Sinon les fichiers du Kernel ajoutés depuis cette sauvegarde seraient effacés après sept jours."
     
     if [ "$dry_run" = true ]; then
         log_info "Mode simulation - aucune restauration ne sera effectuée"

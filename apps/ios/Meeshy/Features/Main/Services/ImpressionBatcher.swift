@@ -1,10 +1,6 @@
 import Foundation
 import Combine
 import MeeshySDK
-import os
-#if canImport(UIKit)
-import UIKit
-#endif
 
 /// Groupe les impressions d'une surface et garantit qu'aucune n'est perdue.
 ///
@@ -17,10 +13,26 @@ import UIKit
 ///
 /// Trois filets, du plus fréquent au plus rare :
 /// 1. `flushNow()` à la sortie d'écran (appelé par la vue),
-/// 2. flush automatique sur `willResignActive` / `didEnterBackground`,
+/// 2. l'app qui quitte le premier plan : la file d'audience fait partir toutes
+///    les surfaces dans un seul lot (`AudienceEventsQueue`),
 /// 3. persistance des occurrences en attente à chaque `record`, rejouées au
 ///    lancement suivant — le seul filet qui couvre une app tuée dans la
-///    fenêtre de groupement.
+///    fenêtre de groupement ou pendant l'envoi : le lot EN VOL reste écrit
+///    jusqu'à son verdict, et rejoue sous les mêmes identifiants.
+///
+/// ## Aucune impression n'a sa requête (#26654)
+///
+/// Cette file GARDE les impressions ; elle ne les envoie pas. Le lot du compte
+/// les prend quand il part (`AudienceLotCompanion`), avec les vues et les
+/// durées : balayer un réel coûte une requête, son impression comprise. Quand
+/// rien d'autre ne part, une fenêtre fixe déclenche ce lot. Elle s'ouvre à la
+/// première impression et ne se réarme pas : réarmée à chaque carte, elle
+/// n'envoyait rien tant que le défilement durait. Un lot qui a tout pris la
+/// ferme : l'impression suivante a droit à une fenêtre entière.
+///
+/// Une carte encore à l'écran garde son impression jusqu'à sa sortie : la
+/// passerelle n'écrit sa mesure de visibilité qu'une fois, et un lot parti une
+/// seconde après son apparition la figerait à « pas vue ».
 ///
 /// L'`OfflineQueue` n'est délibérément PAS utilisée : elle rejoue avec un
 /// `clientMutationId` que le gateway déduplique, ce qui écraserait justement
@@ -33,14 +45,12 @@ import UIKit
 /// (durée de vie alignée sur la vue). Aucune propriété `@Published` : le
 /// comptage de portée ne doit jamais provoquer de re-render.
 @MainActor
-final class ImpressionBatcher: ObservableObject {
+final class ImpressionBatcher: ObservableObject, AudienceLotCompanion {
     // iOS 26.1 : deinit synthétisée ISOLÉE (SE-0466, isolation MainActor par
     // défaut) → double-free `pointer being freed was not allocated` (abrt)
     // au démontage hors d'une tâche (test XCTest synchrone, vue démontée).
     // Garde : MainActorDeinitSourceGuardTests / MeeshyUIDeinitSourceGuardTests.
     nonisolated deinit {}
-
-    private static let logger = MeeshyLog.logger(.impressions)
 
     /// outbox-11 — préfixe partagé des clés de persistance (une par surface).
     static let storageKeyPrefix = "meeshy.impressions.pending."
@@ -51,8 +61,8 @@ final class ImpressionBatcher: ObservableObject {
     /// présente, la file a sa propre clé : deux surfaces d'une même source ne
     /// s'écrasent plus.
     private let surface: ReachSurface?
-    private let postService: PostServiceProviding
-    private let flushDelay: TimeInterval
+    private let audience: any AudienceEventsRecording
+    private let window: Duration
     private let defaults: UserDefaults
     /// Le compte sous lequel une impression est VUE. La file appartient à ce
     /// compte, sur le disque comme en mémoire : une impression du compte A ne
@@ -65,6 +75,8 @@ final class ImpressionBatcher: ObservableObject {
     private let viewability: ListingViewabilityTracking
 
     private var pending: [PendingImpression] = []
+    /// Confiées à un lot parti, encore écrites sur le disque.
+    private var outgoing: [PendingImpression] = []
     private var pendingAccount: String?
     /// Plafond de la file : une longue panne (hors ligne, 5xx, 429, session
     /// expirée) la faisait grossir sans fin, et chaque carte apparue réencodait
@@ -72,18 +84,13 @@ final class ImpressionBatcher: ObservableObject {
     /// plus anciennes impressions sont abandonnées (même règle que
     /// `ContentOpenReporter.pendingCap`).
     static let pendingCap = 500
-    private var flushTask: Task<Void, Never>?
-    /// Combine plutôt que des tokens `NotificationCenter` : ceux-ci exigeraient
-    /// un `deinit` qui touche l'état isolé, ce que Swift 6 refuse (et qu'un
-    /// `deinit` isolé ferait payer d'un double-free sur iOS < 26). Les
-    /// souscriptions se résilient seules à la libération.
-    private var cancellables = Set<AnyCancellable>()
+    private var windowTask: Task<Void, Never>?
 
     init(
         source: String,
         surface: ReachSurface? = nil,
-        postService: PostServiceProviding = PostService.shared,
-        flushDelay: TimeInterval = 3,
+        audience: (any AudienceEventsRecording)? = nil,
+        window: Duration = .seconds(10),
         defaults: UserDefaults = .standard,
         accountId: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id },
         clock: @escaping @MainActor () -> Date = { Date() },
@@ -92,8 +99,8 @@ final class ImpressionBatcher: ObservableObject {
     ) {
         self.source = source
         self.surface = surface
-        self.postService = postService
-        self.flushDelay = flushDelay
+        self.audience = audience ?? AudienceEventsQueue.shared
+        self.window = window
         self.defaults = defaults
         self.accountId = accountId
         self.clock = clock
@@ -105,11 +112,11 @@ final class ImpressionBatcher: ObservableObject {
             from: defaults,
             key: Self.storageKey(source: source, surface: surface, accountId: account)
         )
-        subscribeToAppLifecycle()
+        self.audience.carry(self)
         // Rejeu de ce qu'une session tuée a laissé en attente. Sans ce
         // déclenchement, le lot ne repartait qu'à la faveur d'une NOUVELLE
         // apparition — donc jamais si la surface n'affiche plus rien.
-        if !pending.isEmpty { scheduleFlush() }
+        if !pending.isEmpty { openWindow() }
     }
 
     /// Le post `postId` vient d'apparaître à l'écran.
@@ -139,12 +146,14 @@ final class ImpressionBatcher: ObservableObject {
     }
 
     /// La carte quitte l'écran : sa mesure se clôt (`visibility/measured`,
-    /// reliée par `impressionEventId`), et l'impression encore en file la garde.
+    /// reliée par `impressionEventId`), et l'impression encore en file la garde
+    /// — elle peut partir.
     func noteGone(_ eventId: String) {
         guard let measured = viewability.end(eventId) else { return }
         guard let index = pending.firstIndex(where: { $0.stamp.eventId == eventId }) else { return }
         pending[index] = pending[index].measured(measured)
         persist()
+        openWindow()
     }
 
     private func enqueue(_ postId: String, listing: SocialListing?) -> String? {
@@ -155,60 +164,111 @@ final class ImpressionBatcher: ObservableObject {
         let impression = PendingImpression(postId: postId, stamp: .minted(at: clock()), listing: listing)
         pending = Array((pending + [impression]).suffix(Self.pendingCap))
         persist()
-        scheduleFlush()
+        openWindow()
         return impression.stamp.eventId
     }
 
-    /// Envoie immédiatement ce qui est en attente. À appeler quand la surface
-    /// disparaît — sans quoi le lot en cours de groupement est perdu.
+    /// Envoie immédiatement ce qui est en attente, cartes encore à l'écran
+    /// comprises. À appeler quand la surface disparaît — sans quoi le lot en
+    /// cours de groupement est perdu.
     func flushNow() async {
-        flushTask?.cancel()
-        flushTask = nil
-        await flush()
+        closeWindow()
+        releaseOnScreen()
+        guard !pending.isEmpty else { return }
+        await audience.flushNow()
+    }
+
+    // MARK: - Le lot du compte (#26654)
+
+    var hasReadyEvents: Bool { pending.contains { isReady($0) } }
+
+    func board(atMost room: Int) -> AudienceCargo {
+        adoptCurrentAccount()
+        let boarding = Array(pending.filter { isReady($0) }.prefix(max(0, room)))
+        let owner = pendingAccount
+        if !boarding.isEmpty {
+            // Retirées AVANT l'envoi pour qu'aucune ne parte dans deux lots ;
+            // réinsérées en tête si le lot n'arrive pas.
+            let boarded = Set(boarding.map(\.stamp.eventId))
+            pending.removeAll { boarded.contains($0.stamp.eventId) }
+            outgoing += boarding
+            if !hasReadyEvents { closeWindow() }
+        }
+        return AudienceCargo(
+            events: boarding.map { stampedEvent($0) },
+            takeBack: { self.keepForRetry(boarding, owner: owner) },
+            settle: { self.forget(boarding, owner: owner) }
+        )
+    }
+
+    /// Chaque carte encore à l'écran prend la mesure faite jusque-là : elle
+    /// partira avec, et sa sortie d'écran émettra la mesure finale.
+    func releaseOnScreen() {
+        adoptCurrentAccount()
+        let released = pending.map { impression in
+            guard impression.visibility == nil,
+                  let measured = viewability.visibility(of: impression.stamp.eventId) else { return impression }
+            return impression.measured(measured)
+        }
+        guard released != pending else { return }
+        pending = released
+        persist()
     }
 
     // MARK: - Interne
 
-    private func scheduleFlush() {
-        flushTask?.cancel()
-        flushTask = Task { [weak self] in
+    /// Ouvre la fenêtre d'envoi si aucune n'est ouverte. À son terme, toutes les
+    /// cartes sont peut-être encore à l'écran : elle se ferme alors sans rien
+    /// demander, et la première qui sort en ouvre une autre.
+    private func openWindow() {
+        guard windowTask == nil else { return }
+        windowTask = Task { [weak self] in
             guard let self else { return }
-            guard await cancellableSleep(for: .seconds(self.flushDelay)), !Task.isCancelled else { return }
-            await self.flush()
+            guard await cancellableSleep(for: self.window), !Task.isCancelled else { return }
+            self.windowTask = nil
+            guard self.hasReadyEvents else { return }
+            await self.audience.flushNow()
         }
     }
 
-    private func flush() async {
-        adoptCurrentAccount()
-        let batch = pending
-        guard !batch.isEmpty else { return }
-        // Vidé AVANT l'appel pour qu'une apparition concurrente ne reparte pas
-        // dans le lot suivant en double ; réinséré en tête si l'envoi échoue.
-        pending.removeAll()
-        persist()
-        let owner = pendingAccount
-        do {
-            try await send(batch)
-        } catch let unsent as UnsentImpressions {
-            keepForRetry(unsent.impressions, owner: owner)
-            Self.logger.debug("impression flush partially failed (rest kept for retry): \(unsent.cause.localizedDescription, privacy: .public)")
-        } catch {
-            keepForRetry(batch, owner: owner)
-            Self.logger.debug("impression flush failed (kept for retry): \(error.localizedDescription, privacy: .public)")
-        }
+    private func closeWindow() {
+        windowTask?.cancel()
+        windowTask = nil
+    }
+
+    /// Prête : sa carte a été mesurée, ou n'est pas (ou plus) suivie.
+    private func isReady(_ impression: PendingImpression) -> Bool {
+        impression.visibility != nil || viewability.visibility(of: impression.stamp.eventId) == nil
+    }
+
+    private func stampedEvent(_ impression: PendingImpression) -> StampedSocialEvent {
+        StampedSocialEvent(event: .impression(
+            postId: impression.postId, source: source, surface: surface,
+            listing: impression.listing, visibility: impression.visibility
+        ), stamp: impression.stamp)
     }
 
     /// Un échec revient dans la file de SON compte — si le compte a changé
     /// pendant l'envoi, sur le disque de celui-ci, pas dans la file courante.
     private func keepForRetry(_ impressions: [PendingImpression], owner: String?) {
         guard owner == pendingAccount else {
-            let key = Self.storageKey(source: source, surface: surface, accountId: owner)
-            Self.store(Array((impressions + Self.restore(from: defaults, key: key)).suffix(Self.pendingCap)),
-                       in: defaults, key: key)
-            return
+            return rewriteQueue(of: owner) { impressions + $0.without(impressions) }
         }
+        outgoing = outgoing.without(impressions)
         pending = Array((impressions + pending).suffix(Self.pendingCap))
         persist()
+    }
+
+    /// Le lot a son verdict : ce qu'il portait quitte le disque de SON compte.
+    /// Rien d'autre n'y est réécrit : une surface rouverte y tient déjà les siennes.
+    private func forget(_ impressions: [PendingImpression], owner: String?) {
+        outgoing = outgoing.without(impressions)
+        rewriteQueue(of: owner) { $0.without(impressions) }
+    }
+
+    private func rewriteQueue(of owner: String?, _ change: ([PendingImpression]) -> [PendingImpression]) {
+        let key = Self.storageKey(source: source, surface: surface, accountId: owner)
+        Self.store(Array(change(Self.restore(from: defaults, key: key)).suffix(Self.pendingCap)), in: defaults, key: key)
     }
 
     /// La clé d'une surface prolonge celle de sa source : une file sans
@@ -229,6 +289,7 @@ final class ImpressionBatcher: ObservableObject {
         let account = accountId()
         guard account != pendingAccount else { return }
         pendingAccount = account
+        outgoing = []
         pending = Self.restore(from: defaults, key: currentStorageKey)
     }
 
@@ -236,53 +297,8 @@ final class ImpressionBatcher: ObservableObject {
         Self.storageKey(source: source, surface: surface, accountId: pendingAccount)
     }
 
-    /// Le plafond d'un lot de `POST /social/events`.
-    static let socialEventsCap = 200
-
-    private func send(_ batch: [PendingImpression]) async throws {
-        for start in stride(from: 0, to: batch.count, by: Self.socialEventsCap) {
-            let chunk = batch[start..<min(start + Self.socialEventsCap, batch.count)]
-            do {
-                _ = try await postService.recordSocialEvents(
-                    chunk.map { StampedSocialEvent(event: .impression(
-                        postId: $0.postId, source: source, surface: surface,
-                        listing: $0.listing,
-                        visibility: $0.visibility ?? viewability.visibility(of: $0.stamp.eventId)
-                    ), stamp: $0.stamp) },
-                    credential: .account
-                )
-            } catch let error where Self.isPermanentRejection(error) {
-                Self.logger.error("impression chunk rejected (dropped \(chunk.count, privacy: .public)): \(error.localizedDescription, privacy: .public)")
-            } catch {
-                throw UnsentImpressions(impressions: Array(batch[start...]), cause: error)
-            }
-        }
-    }
-
-    /// Un refus que le rejeu ne changera jamais : un 4xx hors 408/429 (le
-    /// paquet lui-même est invalide), ou une réponse 2xx illisible (le serveur
-    /// a déjà compté — rejouer compterait deux fois). Le réseau, les 5xx, les
-    /// 429 et l'expiration de session restent rejouables (#10398).
-    nonisolated static func isPermanentRejection(_ error: Error) -> Bool {
-        guard let apiError = error as? APIError else { return false }
-        switch apiError {
-        case .serverError(let code, _):
-            return (400..<500).contains(code) && code != 408 && code != 429
-        case .decodingError:
-            return true
-        default:
-            return false
-        }
-    }
-
-    /// Les paquets déjà acceptés ne repartent pas : seul le reste revient en file.
-    nonisolated private struct UnsentImpressions: Error {
-        let impressions: [PendingImpression]
-        let cause: Error
-    }
-
     private func persist() {
-        Self.store(pending, in: defaults, key: currentStorageKey)
+        Self.store(Array((outgoing + pending).suffix(Self.pendingCap)), in: defaults, key: currentStorageKey)
     }
 
     // MARK: - Format persisté (#10500)
@@ -323,20 +339,12 @@ final class ImpressionBatcher: ObservableObject {
             .filter { $0.hasPrefix(storageKeyPrefix) }
             .forEach { defaults.removeObject(forKey: $0) }
     }
+}
 
-    private func subscribeToAppLifecycle() {
-        #if canImport(UIKit)
-        // `willResignActive` couvre les hand-offs brefs (centre de contrôle,
-        // appel entrant), `didEnterBackground` le passage en arrière-plan
-        // complet — le second ne suit pas toujours le premier.
-        for name in [UIApplication.willResignActiveNotification,
-                     UIApplication.didEnterBackgroundNotification] {
-            NotificationCenter.default.publisher(for: name)
-                .map { _ in () }
-                .relay(through: OrderedEventLane()) { [weak self] _ in await self?.flushNow() }
-                .store(in: &cancellables)
-        }
-        #endif
+nonisolated private extension [PendingImpression] {
+    func without(_ others: [PendingImpression]) -> [PendingImpression] {
+        let ids = Set(others.map(\.stamp.eventId))
+        return filter { !ids.contains($0.stamp.eventId) }
     }
 }
 

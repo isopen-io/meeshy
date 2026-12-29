@@ -35,7 +35,8 @@ public struct SwipeAction: Identifiable {
 // • Re-swipe dans la direction inverse pour fermer
 // • Trois actions au plus par côté ; une seule ligne ouverte à la fois, qui revient
 //   en place au toucher ailleurs, au défilement et quand elle quitte l'écran (#10579)
-// • `allowsFullSwipe` : forcer au-delà des boutons étire l'action du bord ; au seuil
+// • Passé les boutons, la ligne résiste de plus en plus et ne cède que quelques points (#26778)
+// • `allowsFullSwipe` : forcer au-delà des boutons arme l'action du bord ; au seuil
 //   elle prend toute la place, et le lâcher la déclenche (#26085)
 //
 public struct SwipeableRow<Content: View>: View {
@@ -59,7 +60,6 @@ public struct SwipeableRow<Content: View>: View {
 
     // Layout
     private let actionWidth: CGFloat = 76
-    private let rubberFactor: CGFloat = 0.18
     /// Fraction de la zone d'action à dépasser pour déclencher l'ouverture/fermeture
     private let snapThreshold: CGFloat = 0.35
     private let snapVelocity: CGFloat = 450
@@ -93,23 +93,12 @@ public struct SwipeableRow<Content: View>: View {
 
     private var armedEdge: SwipeRowEdge? { edgeArmed(at: openOffset + dragOffset) }
 
-    /// Offset visuel : au-delà de la zone d'action, l'élastique freine — sauf si le
-    /// balayage complet est permis, où la ligne suit encore le doigt.
+    /// Offset visuel : la ligne suit le doigt jusqu'au dernier bouton, puis résiste (#26778). Le
+    /// balayage complet s'arme à la distance du DOIGT, jamais à celle de la ligne freinée.
     private var effectiveOffset: CGFloat {
-        let raw = openOffset + dragOffset
-        if raw > 0 {
-            guard !leadingActions.isEmpty else { return dragOffset * rubberFactor }
-            if raw > totalLeadingWidth, !allowsFullSwipe {
-                return totalLeadingWidth + (raw - totalLeadingWidth) * rubberFactor
-            }
-        } else if raw < 0 {
-            guard !trailingActions.isEmpty else { return dragOffset * rubberFactor }
-            let abs = -raw
-            if abs > totalTrailingWidth, !allowsFullSwipe {
-                return -(totalTrailingWidth + (abs - totalTrailingWidth) * rubberFactor)
-            }
-        }
-        return raw
+        SwipeRowRules.resistedOffset(
+            position: openOffset + dragOffset, leadingZone: totalLeadingWidth, trailingZone: totalTrailingWidth
+        )
     }
 
     private var leadingReveal: CGFloat { max(0, effectiveOffset) }

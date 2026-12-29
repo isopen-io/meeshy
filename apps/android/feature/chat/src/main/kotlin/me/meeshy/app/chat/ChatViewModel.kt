@@ -39,6 +39,7 @@ import me.meeshy.sdk.chat.StarredMessagesStore
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.OpenConversationRegistry
 import me.meeshy.sdk.conversation.LocalMessage
+import me.meeshy.sdk.conversation.LocalSendState
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.lang.LanguageIdentifying
 import me.meeshy.sdk.media.MediaUploadQueue
@@ -115,6 +116,7 @@ class ChatViewModel @Inject constructor(
     contributedControllers: Set<@JvmSuppressWildcards ChatController> = emptySet(),
     recentEmojiStore: RecentEmojiStore = InMemoryRecentEmojiStore(),
     languageIdentifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
+    languageMemoryStore: me.meeshy.sdk.chat.ComposeLanguageMemoryStore = me.meeshy.sdk.chat.InMemoryComposeLanguageMemoryStore(),
     private val blockCache: BlockCache = BlockCache(),
     ownReactionWithdrawals: OwnReactionWithdrawals,
     outOfThreadSendGate: OutOfThreadSendGate,
@@ -233,6 +235,7 @@ class ChatViewModel @Inject constructor(
         composerText = composerTextHolder,
         recentEmojis = recentEmojiStore,
         languageIdentifier = languageIdentifier,
+        languageMemoryStore = languageMemoryStore,
         mentionContacts = mentionContacts,
         endToEnd = endToEnd,
         clearance = { regimeLedger.clearance(conversationId, _state.value.encryptionMode) },
@@ -338,6 +341,7 @@ class ChatViewModel @Inject constructor(
         activeCall.start()
 
         viewModelScope.launch { composer.restoreStoredDraft() }
+        viewModelScope.launch { composer.restoreRememberedLanguage() }
 
         reactions.start()
 
@@ -818,8 +822,8 @@ class ChatViewModel @Inject constructor(
     /** « Enregistrer » une pièce seule (#13494). */
     fun onPieceSave(messageId: String, attachmentId: String) = fileDownload.save(messageId, attachmentId)
 
-    fun onFileAttachmentShare(messageId: String, attachmentId: String? = null) =
-        fileDownload.share(messageId, attachmentId)
+    fun onFileAttachmentShare(messageId: String, attachmentId: String? = null, caption: String? = null) =
+        fileDownload.share(messageId, attachmentId, caption)
 
     /** « Ouvrir » une pièce du hub média : le circuit du fil, pour un porteur que le fil n'a pas chargé. */
     fun onHubFileOpen(messageId: String, attachment: ApiMessageAttachment) =
@@ -844,7 +848,7 @@ class ChatViewModel @Inject constructor(
                 conversationIsEndToEnd = snapshot.isEndToEnd,
                 capabilities = PieceCapabilities.of(
                     message, sessionRepository.currentUser.value?.id, snapshot.viewerMayWrite, snapshot.isEndToEnd,
-                ),
+                ).copy(leaving = snapshot.piecesThatLeave(messageId)),
             ) { resolveMediaUrl(it, config.apiBaseUrl) }
         }
 
@@ -1024,12 +1028,17 @@ class ChatViewModel @Inject constructor(
      * "Delete for me" — hides the message locally only (WhatsApp-style), never
      * reaching the server. The durable [locallyHiddenStore] emits the new hidden
      * set, which the message stream re-filters, so the bubble disappears at once.
-     * Its end-to-end plaintext leaves the vault for good (#14655).
+     * Its end-to-end plaintext leaves the vault for good (#14655). A failed send, which the server never had, is not hidden: it
+     * leaves for good, with the pieces still waiting for it (#26580).
      */
     fun deleteForMe(messageId: String) {
         _state.update { it.copy(actionMessageId = null) }
-        locallyHiddenStore.hide(messageId)
-        viewModelScope.launch { endToEnd.forgetHiddenForMe(listOf(messageId)) }
+        val isFailedSend = latestMessages.value.any { it.message.id == messageId && it.sendState == LocalSendState.FAILED }
+        if (!isFailedSend) locallyHiddenStore.hide(messageId)
+        viewModelScope.launch {
+            if (isFailedSend) messageRepository.withdrawFailedSend(messageId)
+            endToEnd.forgetHiddenForMe(listOf(messageId))
+        }
     }
 
     /** « Pour tous » sur toute une sélection (#13294) : une suppression optimiste par message. */

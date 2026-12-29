@@ -6,9 +6,11 @@ import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import type { KernelText } from '@/lib/i18n-kernel';
 import { deviceFile } from '@/lib/kernel/device-file';
 import type { KernelAddingEnd } from '@/lib/kernel/kernel-adding';
+import { kernelChatsDoor, type KernelChatsDoor, type KernelChatsPlace } from '@/lib/kernel/kernel-chats-door';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelLinkTarget } from '@/lib/kernel/kernel-kept';
 import { kernelLinkReader, type KernelLinkReader } from '@/lib/kernel/kernel-link-reader';
+import { freeKernelName } from '@/lib/kernel/kernel-names';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
 import { canGoBack } from '@/lib/kernel/kernel-setup-flow';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
@@ -31,8 +33,11 @@ export type KernelScreenProps = {
   readonly onLeave: () => void;
   /** Ouvre ce qu'un lien gardé désigne : l'écran part, le Kernel se referme avec lui. */
   readonly onOpenLink: (link: KernelLinkTarget) => void;
+  /** Ouvre la conversation d'un message gardé, le Kernel déjà refermé (#26055). */
+  readonly onOpenConversation: (place: KernelChatsPlace) => void;
   readonly linkReader?: KernelLinkReader;
-  readonly readFile?: (file: File) => Promise<KernelIncoming>;
+  readonly chats?: KernelChatsDoor;
+  readonly readFile?: (file: File, text: KernelText) => Promise<KernelIncoming>;
 };
 
 /** Ce que l'en-tête laisse au code. */
@@ -52,7 +57,7 @@ function AccountKernel(props: KernelScreenProps) {
   return <KernelTextProvider value={props.text}>{vault === null ? null : <KernelRoom {...props} vault={vault} />}</KernelTextProvider>;
 }
 
-function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLink, linkReader = kernelLinkReader, readFile = deviceFile, vault }: KernelScreenProps & { readonly vault: KernelVault }) {
+function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLink, onOpenConversation, linkReader = kernelLinkReader, chats = kernelChatsDoor, readFile = deviceFile, vault }: KernelScreenProps & { readonly vault: KernelVault }) {
   const threshold = useKernelThreshold(vault);
   const { phase, setup, dispatch, aside, setAside, isCreating, isOpen } = threshold;
   const waiting = useStore(session.adding.store, (list) => list.length);
@@ -82,6 +87,7 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
   const add = async (files: readonly File[]): Promise<void> => {
     const owner = session.account();
     const lot = Symbol('lot');
+    let taken: readonly string[] = [];
     const given = new Map<File, KernelIncoming>();
     const give = (file: File, incoming: KernelIncoming): void => {
       session.adding.add([incoming], owner, lot);
@@ -93,17 +99,19 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
     /** Quitté depuis, le Kernel a pu perdre ce qu'on y a trouvé : on ne le dit plus, et il retourne dans la file, écran quitté ou non. */
     const giveBack = (): void => {
       if (vault.store.getState().phase.kind === 'open') return;
-      ended('already').forEach(([file]) => {
+      ended('already').forEach(([file, { name }]) => {
         given.delete(file);
-        givingBack = givingBack.then(async () => give(file, await readFile(file)));
+        givingBack = givingBack.then(async () => give(file, { ...(await readFile(file, text)), name }));
       });
     };
     const stopWatching = vault.store.subscribe(giveBack);
     try {
       for (const file of files) {
-        const incoming = await readFile(file);
-        const { category } = incoming;
-        if (!isHere.current) return incoming.release();
+        const read = await readFile(file, text);
+        const { category } = read;
+        if (!isHere.current) return read.release();
+        const incoming = { ...read, name: freeKernelName(read.name, taken) };
+        taken = [...taken, incoming.name];
         give(file, incoming);
         setLanding({ tab: category === 'DOCUMENT' || category === 'AUDIO' ? category : 'RECENTS' });
       }
@@ -121,6 +129,10 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
     showFeedbackPill({ id: `kernel-add:${crypto.randomUUID()}`, kind: 'success', message: keptPhrase(text, kept, already) });
   };
 
+  const openConversation = (place: KernelChatsPlace): void => {
+    void vault.leave();
+    onOpenConversation(place);
+  };
   const back = (): void => {
     if (isCreating && canGoBack(setup)) return dispatch({ type: 'back' });
     if (settingsPage !== null && settingsPage.kind !== 'home') return setSettingsPage({ kind: 'home' });
@@ -159,7 +171,7 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
             settingsPage === null ? (
               <>
                 {isViewing ? null : <KernelUnreadableDeposits vault={vault} onProblem={setNotice} />}
-                <KernelHome vault={vault} session={session} landing={landing} linkReader={linkReader} onOpenLink={onOpenLink} onAdd={() => picker.current?.click()} onProblem={setNotice} onViewing={setIsViewing} />
+                <KernelHome vault={vault} session={session} landing={landing} linkReader={linkReader} chats={chats} onOpenLink={onOpenLink} onOpenConversation={openConversation} onAdd={() => picker.current?.click()} onProblem={setNotice} onViewing={setIsViewing} />
               </>
             ) : (
               <KernelSettings vault={vault} names={names} page={settingsPage} onPage={setSettingsPage} sendPasswordLink={sendPasswordLink} />

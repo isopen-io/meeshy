@@ -7,6 +7,8 @@ import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.model.send.AttachmentRightRefusal
 import me.meeshy.sdk.media.MediaLoss
 import me.meeshy.sdk.media.MediaOnlineOnly
+import me.meeshy.sdk.media.MediaRefusal
+import me.meeshy.sdk.media.MediaServerUnavailable
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.translation.TranslationOffer
 import me.meeshy.ui.component.bubble.BubbleContent
@@ -109,6 +111,9 @@ internal class BubbleMemoCache {
             isMediaLost = isFailed && MediaLoss.isReason(local.lastError),
             isAttachmentRightRefused = isFailed && AttachmentRightRefusal.isReason(local.lastError),
             isOnlineOnly = isFailed && MediaOnlineOnly.isReason(local.lastError),
+            isServerUnavailable = isFailed && MediaServerUnavailable.isReason(local.lastError),
+            isMediaRefused = isFailed && local.lastError == MediaRefusal.REASON,
+            isMediaTooLarge = isFailed && local.lastError == MediaRefusal.TOO_LARGE,
             isEndToEndDeviceLimit = isFailed && EndToEndDeviceLimit.isReason(local.lastError),
         )
         entries = entries + (messageId to (signature to built))

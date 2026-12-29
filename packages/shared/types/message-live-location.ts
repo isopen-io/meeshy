@@ -16,6 +16,12 @@
  */
 export const MESSAGE_LIVE_LOCATION_MAX_MINUTES = 480;
 
+/**
+ * La sorte du lieu qu'un message porte, dite par `message:new` à côté de `location` (#26614) : il ne sert pas
+ * `metadata`, donc pas la fiche ci-dessous. Absente : aucun lieu, ou une passerelle qui ne la dit pas encore.
+ */
+export type MessageLocationKind = 'fixed' | 'live';
+
 export type MessageLiveLocation = {
   /** Durée du partage, en minutes entières, 1…480. */
   readonly durationMinutes: number;

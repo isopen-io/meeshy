@@ -24,6 +24,9 @@ enum class PreferenceCategory {
     @SerialName("application") APPLICATION,
 }
 
+/** The wire segment of [PreferenceCategory] in `me/preferences/{category}` routes. */
+val PreferenceCategory.routeSegment: String get() = name.lowercase()
+
 @Serializable
 enum class EncryptionPreference {
     @SerialName("disabled") DISABLED,
@@ -237,6 +240,8 @@ data class MessagePreferences(
     val autoTranslateIncoming: Boolean = false,
     val autoTranslateLanguages: List<String> = emptyList(),
     val maxCharacterLimit: Int = 5000,
+    /** Les réponses suggérées au-dessus du compositeur (D4 #22886, #22911) : activées par défaut, absentes ⇒ activées. */
+    val suggestedRepliesEnabled: Boolean = true,
     val extras: Map<String, JsonElement> = emptyMap(),
 )
 
@@ -385,16 +390,4 @@ data class ApplicationPreferences(
     val voiceCloningConsentAt: String? = null,
     val voiceCloningEnabledAt: String? = null,
     val extras: Map<String, JsonElement> = emptyMap(),
-)
-
-/** Aggregate user preferences wrapper — port of UserPreferences (PreferenceModels.swift). */
-@Serializable
-data class UserPreferences(
-    val privacy: PrivacyPreferences = PrivacyPreferences(),
-    val audio: AudioPreferences = AudioPreferences(),
-    val message: MessagePreferences = MessagePreferences(),
-    val notification: UserNotificationPreferences = UserNotificationPreferences(),
-    val video: VideoPreferences = VideoPreferences(),
-    val document: DocumentPreferences = DocumentPreferences(),
-    val application: ApplicationPreferences = ApplicationPreferences(),
 )

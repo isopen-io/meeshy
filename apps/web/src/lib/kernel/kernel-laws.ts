@@ -1,6 +1,7 @@
 import { kernelAttemptsBeforeNextConsequence } from '@meeshy/shared/utils/kernel-attempt-policy';
 
 import { encodeBase64Url } from './bytes';
+import type { KernelKeptRefusal } from './kernel-kept-gate';
 import { KernelRefused, type KernelRefusal } from './kernel-refusal';
 import type { KernelCategory, KernelStatus } from './kernel-wire';
 
@@ -12,9 +13,14 @@ export type KernelLockInfo = {
   readonly nextFailureDestroys: boolean;
 };
 
+/** Le portillon a refusé ce message (#26055). Le même geste, tout de suite, serait refusé pareil. */
+export type KernelKeptProblem = `kept:${KernelKeptRefusal}` | 'message-too-large';
+
 /** Ce qu'un échec dit à la personne ; l'écran le traduit. */
 export type KernelProblem =
   | 'unavailable'
+  /** La passerelle est là, mais n'a pas pu répondre. */
+  | 'no-answer'
   | 'offline'
   | 'locked'
   | 'password'
@@ -29,7 +35,11 @@ export type KernelProblem =
   | 'full'
   | 'too-large'
   | 'position-refused'
-  | 'generic';
+  | 'generic'
+  | KernelKeptProblem;
+
+/** Réessayer ne changerait rien : l'élément s'abandonne. */
+export const isFinalProblem = (problem: string): problem is KernelKeptProblem => problem.startsWith('kept:') || problem === 'message-too-large';
 
 export type KernelPhase =
   | { readonly kind: 'loading' }
@@ -48,6 +58,8 @@ export type KernelUnlockOutcome =
   | { readonly kind: 'opened' }
   | { readonly kind: 'wrong'; readonly info: KernelLockInfo }
   | { readonly kind: 'paused'; readonly until: number }
+  /** Une autre ouverture tient la place, ou trop ont été interrompues : rien n'est compté, et le code se retape à cette heure. */
+  | { readonly kind: 'waiting'; readonly until: number; readonly interrupted: boolean }
   | { readonly kind: 'destroyed' }
   /** Rien n'est parti : un échec de plus détruit le coffre, et la personne ne l'a pas encore accepté. */
   | { readonly kind: 'last-try' }
@@ -77,6 +89,16 @@ export class KernelLeftDuringOperation extends Error {
 export class KernelTooLarge extends Error {
   constructor() {
     super('kernel item too large');
+  }
+}
+
+/** Pourquoi un message ne se gardera pas : quitter le Kernel oublie son brouillon, là où un média se reprend. `unconfirmed` : sa validation était partie. */
+export type KernelKeepLoss = 'not-kept' | 'unconfirmed' | KernelKeptProblem;
+
+/** Le message n'a plus le droit d'être gardé : son dépôt est retiré, rien n'en reste. */
+export class KernelMessageRefused extends Error {
+  constructor(readonly reason: KernelKeptRefusal) {
+    super('kernel message refused');
   }
 }
 
@@ -116,6 +138,7 @@ export function problemOf(error: unknown): KernelProblem {
   if (error instanceof KernelCategoryClosed) return 'category-closed';
   if (error instanceof KernelCodeNotProven) return 'code-not-proven';
   if (error instanceof KernelTooLarge) return 'too-large';
+  if (error instanceof KernelMessageRefused) return `kept:${error.reason}`;
   if (!(error instanceof KernelRefused)) return 'generic';
   const { refusal } = error;
   switch (refusal.kind) {
@@ -125,7 +148,10 @@ export function problemOf(error: unknown): KernelProblem {
       return 'locked';
     case 'attempt-in-progress':
       return refusal.interrupted ? 'interrupted' : 'opening-in-progress';
+    case 'attempt-lost':
+      return 'no-answer';
     case 'unavailable':
+      return refusal.retryAfterMs === undefined ? 'unavailable' : 'no-answer';
     case 'password':
     case 'password-not-set':
     case 'too-many-attempts':

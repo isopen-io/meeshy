@@ -18,18 +18,21 @@ import type { PendingAttachment } from '@/lib/send/attachments';
 import { withReactionAggregate, withReactionTotal } from '@/lib/view/comment-reactions';
 
 import { updateCardPost, writeCardCache } from './card-caches';
-import { appendReply, commentRepliesQueryKey, dropReply, settleReply } from './comment-replies';
+import { appendReply, commentRepliesQueryKey, dropReply, onlyPreviewed, settleReply } from './comment-replies';
+import { REPLIES_PER_ROOT, adoptServedReplies, splitServedReplies, type ServedReplies } from './comment-reply-previews';
 import { writeCommentsDisabled } from './comment-settings';
+import { unwrap } from './client';
 import { newClientMessageId } from './client-message-id';
 import type { DataSource } from './config';
-import type { FeedAuthor, FeedMedia } from './feed-pages';
-import type { ApiFailure, ApiResult, Credential, HttpTransport } from './http';
+import { requestComments, type FeedAuthor, type FeedMedia, type IdentityRefDeps } from './feed-pages';
+import type { ApiFailure, ApiResult, Credential } from './http';
 import type { OwnerCredential } from './owner-session';
 import type { PostMediaUploadResult } from './post-media-upload';
 import { dailyGestureLimitOf, type DailyGestureLimit } from './daily-gesture-limit';
 import { rereadsItsHead } from './head-reread';
 import { outcomeOf } from './outcome';
 import { postQueryKey } from './publication-detail';
+import { readsUnderItsRoom } from './publication-freshness';
 import { STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from './stories';
 import { mergedTranslations, nonEmpty, translationDeliveryOf } from './translation-delivery';
 
@@ -41,7 +44,7 @@ import { mergedTranslations, nonEmpty, translationDeliveryOf } from './translati
  *
  * Routes RÉELLES, lues avant d'être appelées :
  *
- *  - `GET posts.byPostIdComments?limit=&cursor=`
+ *  - `GET posts.byPostIdComments?limit=&replies=2&cursor=` (aperçus : `comment-reply-previews.ts`)
  *    (`services/gateway/src/routes/posts/comments.ts:66`, `requiredAuth`).
  *    Sert les commentaires de PREMIER NIVEAU seuls (`parentId: null`,
  *    `PostCommentService.ts:402-447`), `createdAt desc, id desc`, curseur
@@ -123,6 +126,8 @@ export type PostComment = {
 export type CommentPage = {
   readonly comments: readonly PostComment[];
   readonly pagination: { readonly limit: number; readonly hasMore: boolean; readonly nextCursor: string | null };
+  /** LOCAL, première page d'un fil de réponses arrivé avec la page de commentaires (#26655) : `head`, l'aperçu seul ; `read`, le fil lu depuis. */
+  readonly preview?: 'head' | 'read';
 };
 
 export type CommentPageParam = string | undefined;
@@ -135,35 +140,32 @@ export const COMMENTS_PAGE_SIZE = 20;
  * fil, et le fil ne relance jamais le Flux entier. */
 export const commentsQueryKey = (postId: string) => [...postQueryKey(postId), 'comments'] as const;
 
-export type CommentDeps = { readonly source: DataSource; readonly transport: HttpTransport };
+export type CommentDeps = IdentityRefDeps & { readonly source: DataSource };
 
 type RawCommentPagination = { readonly limit?: number; readonly hasMore?: boolean; readonly nextCursor?: string | null };
 
 export async function loadCommentsPage(
   params: CommentDeps & { readonly postId: string; readonly cursor?: CommentPageParam; readonly signal?: AbortSignal },
-): Promise<ApiResult<CommentPage>> {
+): Promise<ApiResult<{ readonly page: CommentPage; readonly replies: readonly ServedReplies[] }>> {
   if (__FIXTURES__ && params.source === 'fixtures') {
     const { pageOfComments } = await import('./fixtures-comments');
-    return { ok: true, data: pageOfComments(params.postId, params.cursor) };
+    return { ok: true, data: { page: pageOfComments(params.postId, params.cursor), replies: [] } };
   }
   const query = new URLSearchParams({
     limit: String(COMMENTS_PAGE_SIZE),
+    replies: String(REPLIES_PER_ROOT),
     ...(params.cursor !== undefined ? { cursor: params.cursor } : {}),
   });
-  const result = await params.transport.request<readonly PostComment[]>({
+  const result = await requestComments<PostComment>(params, {
     method: 'GET',
     path: `${postsEndpoints.byPostIdComments(params.postId)}?${query.toString()}`,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   });
   if (!result.ok) return result;
   const raw = result.pagination as unknown as RawCommentPagination | undefined;
-  return {
-    ok: true,
-    data: {
-      comments: result.data,
-      pagination: { limit: COMMENTS_PAGE_SIZE, hasMore: raw?.hasMore ?? false, nextCursor: raw?.nextCursor ?? null },
-    },
-  };
+  const { comments, replies } = splitServedReplies(result.data);
+  const pagination = { limit: COMMENTS_PAGE_SIZE, hasMore: raw?.hasMore ?? false, nextCursor: raw?.nextCursor ?? null };
+  return { ok: true, data: { page: { comments, pagination }, replies } };
 }
 
 /** LA PAGE SUIVANTE EXIGE LES DEUX — `hasMore` ET un curseur. La passerelle
@@ -605,7 +607,8 @@ async function performReply(params: {
   };
 
   const key = commentRepliesQueryKey(postId, parentId);
-  const seeded = deps.queryClient.getQueryData<CommentInfiniteData>(key) === undefined;
+  const held = deps.queryClient.getQueryData<CommentInfiniteData>(key);
+  const seeded = held === undefined || onlyPreviewed(held);
   deps.queryClient.setQueryData<CommentInfiniteData>(key, (data) => appendReply(data, optimistic));
   shiftReplyCount(deps.queryClient, postId, parentId, 1);
   shiftCommentCount(deps.queryClient, postId, 1);
@@ -687,26 +690,32 @@ export function sendComment(
  * (même motif que `feedInfiniteOptions`) : un appelant qui veut les pages
  * brutes (l'insertion optimiste) les a, celui qui veut la liste aplatie
  * compose `flattenCommentPages`. */
-export function commentsInfiniteOptions(deps: CommentDeps & { readonly postId: string }) {
-  const readPage = async ({ pageParam, signal }: { readonly pageParam?: CommentPageParam; readonly signal?: AbortSignal | undefined }) => {
-    const result = await loadCommentsPage({
-      source: deps.source,
-      transport: deps.transport,
-      postId: deps.postId,
-      ...(pageParam != null ? { cursor: pageParam } : {}),
-      ...(signal !== undefined ? { signal } : {}),
-    });
-    if (!result.ok) throw new Error(result.error);
-    return result.data;
+export function commentsInfiniteOptions(deps: CommentDeps & { readonly postId: string }, now?: () => number) {
+  type Reading = { readonly pageParam?: CommentPageParam; readonly signal?: AbortSignal | undefined; readonly client?: QueryClient | undefined };
+  const readPage = async ({ pageParam, signal, client }: Reading) => {
+    const startedAt = Date.now();
+    const { page, replies } = unwrap(
+      await loadCommentsPage({
+        ...deps,
+        ...(pageParam != null ? { cursor: pageParam } : {}),
+        ...(signal !== undefined ? { signal } : {}),
+      }),
+    );
+    if (client !== undefined) adoptServedReplies(client, { postId: deps.postId, replies, startedAt });
+    return page;
   };
   return {
     queryKey: commentsQueryKey(deps.postId),
     queryFn: readPage,
-    persister: rereadsItsHead<CommentPage, PostComment>({
-      readHead: (signal) => readPage({ signal }),
-      rowsOf: ({ comments }) => comments,
-      withRows: (page, comments) => ({ ...page, comments }),
-    }),
+    persister: readsUnderItsRoom(
+      deps.postId,
+      rereadsItsHead<CommentPage, PostComment>({
+        readHead: (signal, client) => readPage({ signal, client }),
+        rowsOf: ({ comments }) => comments,
+        withRows: (page, comments) => ({ ...page, comments }),
+        now,
+      }),
+    ),
     initialPageParam: undefined as CommentPageParam,
     getNextPageParam: nextCommentCursor,
   };

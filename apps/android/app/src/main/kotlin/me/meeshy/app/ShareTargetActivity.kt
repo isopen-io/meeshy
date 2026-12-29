@@ -11,20 +11,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import me.meeshy.app.chat.IncomingShareSheetHost
+import me.meeshy.app.chat.ArrivingShareSheetHost
 import me.meeshy.app.composer.inbound.ComposerSeedLaunch
 import me.meeshy.app.composer.inbound.InboundShareIntake
 import me.meeshy.app.kernel.KernelKeepCoordinator
 import me.meeshy.app.kernel.KernelKeepPreparingIndicator
 import me.meeshy.app.kernel.KernelSharedFile
 import me.meeshy.app.push.MeeshyFcmService
-import me.meeshy.app.share.ShareIntakeReader
 import me.meeshy.app.share.ShareIntakeUiState
 import me.meeshy.app.share.ShareIntakeViewModel
 import me.meeshy.app.share.ShareSignInSheet
@@ -34,6 +35,7 @@ import me.meeshy.app.share.shortfallMessages
 import me.meeshy.app.share.tooLargeMessages
 import me.meeshy.feature.kernel.R as KernelR
 import me.meeshy.sdk.media.MediaUploadItem
+import me.meeshy.sdk.model.share.ShareShortfall
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.theme.MeeshyTheme
@@ -46,7 +48,7 @@ import me.meeshy.ui.theme.MeeshyTheme
  *
  * Unlike iOS's extension, this runs in the SAME process as the rest of Meeshy — no separate
  * App Group session read, no dedicated offline relay: la feuille de partage unique
- * ([me.meeshy.app.chat.IncomingShareSheetHost], #13476) reuses the app's own session and the existing outbox for durability on a failed send, and a
+ * ([me.meeshy.app.chat.ArrivingShareSheetHost], #13476) reuses the app's own session and the existing outbox for durability on a failed send, and a
  * shared image/video enqueues through the same [me.meeshy.sdk.media.MediaUploadQueue] the chat
  * composer's own attachment picker uses.
  */
@@ -84,6 +86,7 @@ class ShareTargetActivity : ComponentActivity() {
     @Composable
     private fun ShareIntakeContent(state: ShareIntakeUiState) {
         when (state) {
+            // Le temps de lire l'intent : la feuille se montre dès les adresses reçues, avant toute copie (#26812).
             ShareIntakeUiState.Preparing -> Unit
             ShareIntakeUiState.Empty -> LaunchedEffect(Unit) { finish() }
             is ShareIntakeUiState.Ready -> ShareIntakeReady(state)
@@ -98,7 +101,7 @@ class ShareTargetActivity : ComponentActivity() {
         }
         val notices = shortfallMessages(this, ready.shortfalls) + tooLargeMessages(this, ready.tooLarge) +
             guestRefusalMessages(this, ready.guestRefusals, ready.guestKinds)
-        if (ready.items.isEmpty() && ready.text.isNullOrBlank()) {
+        if (ready.pieces.isEmpty() && ready.text.isNullOrBlank()) {
             LaunchedEffect(Unit) {
                 notices.forEach { Toast.makeText(this@ShareTargetActivity, it, Toast.LENGTH_LONG).show() }
                 closeShare()
@@ -117,16 +120,23 @@ class ShareTargetActivity : ComponentActivity() {
             KernelKeepPreparingIndicator(preparing)
             return
         }
-        IncomingShareSheetHost(
+        if (openingStudio) {
+            KernelKeepPreparingIndicator(preparing = true)
+            return
+        }
+        // Le studio et le Kernel prennent les pièces entières : ils ne s'offrent qu'une fois toutes leurs copies prêtes.
+        val files = ready.files.takeIf { ready.guestRefusals.isEmpty() }
+        ArrivingShareSheetHost(
             text = ready.text,
-            items = ready.items,
+            pieces = ready.pieces,
             notices = notices,
             onDismiss = ::closeShare,
             onOpenConversation = ::openConversation,
-            onEditInStudio = { openInStudio(ShareIntakeReader(inboundIntake::admitsSource).read(intent).admitted, intent?.type) }.takeIf { canEditInStudio(ready.items) && ready.guestRefusals.isEmpty() },
+            onKept = intake::keepOnly,
+            onEditInStudio = ::openInStudio.takeIf { files != null && canEditInStudio(files) },
             onSendAttempted = intake::onSendAttempted,
-            onKeepInKernel = { text: String?, items: List<MediaUploadItem> -> keepInKernel(text, items, ready.pieces) }
-                .takeIf { kernelOffered && ready.guestRefusals.isEmpty() },
+            onKeepInKernel = { text: String?, items: List<MediaUploadItem> -> keepInKernel(text, items, ready.identities) }
+                .takeIf { kernelOffered && files != null },
         )
     }
 
@@ -164,19 +174,26 @@ class ShareTargetActivity : ComponentActivity() {
     }
 
     /**
-     * « Modifier dans le studio » : la pièce est copiée dans le cache privé (jugée sur ses octets), puis l'hôte du
-     * composeur s'ouvre dessus. Un geste explicite de l'auteur ; rien n'est publié ici, et une pièce refusée ferme le partage.
+     * « Modifier dans le studio » : les pièces encore montrées sont copiées dans le cache privé (jugées sur leurs octets), un
+     * cercle le dit, puis l'hôte du composeur s'ouvre dessus. Un geste explicite de l'auteur ; rien n'est publié ici. Une pièce
+     * refusée le dit et rend la feuille telle qu'elle était.
      */
-    private fun openInStudio(uris: List<Uri>, mimeType: String?) {
-        if (uris.isEmpty() || openingStudio) return
+    private fun openInStudio(sources: List<Uri>) {
+        if (sources.isEmpty() || openingStudio) return
         openingStudio = true
         lifecycleScope.launch {
-            val token = inboundIntake.stash(uris, mimeType)
-            if (token != null) startActivity(ComposerSeedLaunch.intent(this@ShareTargetActivity, token))
-            finish()
+            val token = inboundIntake.stash(sources, intent?.type)
+            if (token != null) {
+                startActivity(ComposerSeedLaunch.intent(this@ShareTargetActivity, token))
+                finish()
+                return@launch
+            }
+            openingStudio = false
+            shortfallMessages(this@ShareTargetActivity, listOf(ShareShortfall.Unprepared))
+                .forEach { Toast.makeText(this@ShareTargetActivity, it, Toast.LENGTH_LONG).show() }
         }
     }
 
     /** Un second toucher pendant la copie ne lance pas une seconde copie. */
-    private var openingStudio = false
+    private var openingStudio by mutableStateOf(false)
 }
