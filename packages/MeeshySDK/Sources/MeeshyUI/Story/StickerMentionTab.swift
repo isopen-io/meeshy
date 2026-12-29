@@ -71,6 +71,7 @@ struct StickerMentionField: View {
     @Binding var chosen: UserSearchResult?
     @StateObject private var model = MentionSuggestionsModel()
     @Environment(\.mentionContactsProvider) private var contactsProvider
+    @Environment(\.meeshyPresenceResolver) private var presenceResolver
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -125,12 +126,17 @@ struct StickerMentionField: View {
     private func personButton(_ person: UserSearchResult) -> some View {
         let isChosen = person.id == chosen?.id
         return Button {
-            HapticFeedback.light()
             chosen = isChosen ? nil : person
         } label: {
             VStack(spacing: 4) {
-                MeeshyAvatar(name: person.displayName ?? person.username, context: .userListItem, avatarURL: person.avatar)
-                    .avatarCutout(isChosen ? MeeshyColors.brandPrimary : .clear, width: Self.chosenRing)
+                MeeshyLivePresence {
+                    MeeshyAvatar(name: person.displayName ?? person.username,
+                                 context: .userListItem,
+                                 avatarURL: person.avatar,
+                                 presenceState: presenceResolver?(person.id) ?? person.servedPresence,
+                                 ring: person.avatarRing)
+                }
+                .avatarCutout(isChosen ? MeeshyColors.brandPrimary : .clear, width: Self.chosenRing)
                 Text("@\(person.username)")
                     .font(MeeshyFont.relative(11, weight: isChosen ? .semibold : .regular))
                     .foregroundStyle(isChosen ? Color.primary : Color.secondary)

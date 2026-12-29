@@ -186,7 +186,6 @@ extension StoryCanvasUIView {
         var updated = slide
         guard inlineEditingTextId != id, updated.effects.applyNextStyle(id: id) else { return false }
         slide = updated
-        HapticFeedback.light()
         onItemModified?(slide)
         return true
     }
