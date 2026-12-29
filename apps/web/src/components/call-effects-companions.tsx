@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react';
 
 import { companionCapacity, companionCorner, companionLayout, companionRestingLeft, companionTileSize, otherCorner, type CompanionCorner, type CompanionTile } from '@/lib/calls/call-effects-companions';
-import { usePeerSpeaking } from '@/lib/calls/peer-audio-level';
 import { translateCallStudio } from '@/lib/i18n-call-studio-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
@@ -112,15 +111,16 @@ function useSpeakers(): readonly [ReadonlySet<string>, Hear] {
 
 /**
  * La voix d'UN compagnon, au niveau reçu (#8776) — chacun est écouté, même hors cadre : c'est ainsi que
- * l'orateur caché prend la dernière place. Ne rend rien.
+ * l'orateur caché prend la dernière place. Ne rend rien. La mesure se charge d'ici, et non par `usePeerSpeaking` : ce crochet
+ * vit dans `call_overlay`, dont ce chunk n'importe rien.
  */
 function CompanionVoice({ id, stream, hear }: { readonly id: string; readonly stream: MediaStream | null; readonly hear: Hear }): null {
-  const speaking = usePeerSpeaking(stream);
   useEffect(() => {
-    if (!speaking) return undefined;
-    hear(id, true);
-    return () => hear(id, false);
-  }, [hear, id, speaking]);
+    if (stream === null) return undefined;
+    const meter = new AbortController();
+    import('@/lib/calls/peer-audio-meter').then((module) => module.meterPeer(stream, (speaking) => hear(id, speaking), meter.signal), () => undefined);
+    return () => meter.abort();
+  }, [hear, id, stream]);
   return null;
 }
 
