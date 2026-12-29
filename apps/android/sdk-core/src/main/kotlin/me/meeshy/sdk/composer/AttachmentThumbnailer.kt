@@ -95,13 +95,22 @@ class AttachmentThumbnailer @Inject constructor(
             val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
             val side = minOf(MAX_EDGE_PX, listOfNotNull(width, height).filter { it > 0 }.maxOrNull() ?: MAX_EDGE_PX)
             val reduced = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) null else retriever.getScaledFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, side, side)
-            val frame = reduced ?: retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            val frame = reduced ?: retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let(::withinEdge)
             val base = frame?.let { saved(it, outputDir, id) } ?: AttachmentThumbnail()
             val learned = base.copy(width = width, height = height, durationMs = duration)
             return learned.takeUnless { it == AttachmentThumbnail() }
         } finally {
             runCatching { retriever.release() }
         }
+    }
+
+    /** L'image entière ramenée à la taille d'une vignette : la lecture réduite manque avant Android 8.1, et peut échouer après. */
+    private fun withinEdge(bitmap: Bitmap): Bitmap {
+        val longest = maxOf(bitmap.width, bitmap.height)
+        if (longest <= MAX_EDGE_PX) return bitmap
+        val width = (bitmap.width * MAX_EDGE_PX / longest).coerceAtLeast(1)
+        val height = (bitmap.height * MAX_EDGE_PX / longest).coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(bitmap, width, height, true)
     }
 
     private fun audioInfo(file: File): AttachmentThumbnail? {
