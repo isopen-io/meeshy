@@ -18,6 +18,7 @@ import {
   READER_BACKDROP_BLUR,
   READER_BACKDROP_OPACITY,
   READER_BACKDROP_SCALE,
+  readerCardBoxStyle,
   type ReaderCardFraming,
 } from '@/lib/stories/framing';
 import { imageOnlyPresentation, sceneOccupants, type Footprint, type ImageOnlyVerdict, type Rect } from '@/lib/stories/image-only';
@@ -272,16 +273,8 @@ export function StorySceneLayer({
   const placeholderSrc = thumbHashPlaceholder(backdropHash);
 
   const boxStyle: CSSProperties = {
-    position: 'absolute',
-    left: framing.canvas.x,
-    top: framing.canvas.y,
-    width: canvas.width,
-    height: canvas.height,
-    transform: `translateY(${framing.offsetY}px) scale(${framing.scale})`,
-    transformOrigin: 'center',
-    transition: 'transform 180ms ease, border-radius 180ms ease',
-    borderRadius: imageRect === null ? radius : 0,
-    overflow: imageRect === null ? 'hidden' : 'visible',
+    ...readerCardBoxStyle(framing),
+    ...(imageRect === null ? {} : { borderRadius: 0, overflow: 'visible' }),
   };
 
   const placeholderStyle: CSSProperties = {
