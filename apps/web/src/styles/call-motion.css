@@ -62,49 +62,6 @@
   }
 }
 
-/* LA FEUILLE MONTE DU BAS ET Y REDESCEND (G3.5, #17406) — le voile en fondu, la
-   feuille par sa seule transformation ; elle repart pendant `data-leaving`, touchable
-   jusqu'au bout (loi 17.11). */
-[data-call-sheet-panel] {
-  animation: call-sheet-in 240ms var(--motion-rise) backwards;
-}
-
-[data-call-sheet-scrim] {
-  animation: call-sheet-fade-in 240ms ease-out backwards;
-}
-
-[data-call-sheet][data-leaving] [data-call-sheet-panel] {
-  animation: call-sheet-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
-}
-
-[data-call-sheet][data-leaving] [data-call-sheet-scrim] {
-  animation: call-sheet-fade-out 180ms ease-in both;
-}
-
-@keyframes call-sheet-in {
-  from {
-    transform: translateY(100%);
-  }
-}
-
-@keyframes call-sheet-out {
-  to {
-    transform: translateY(100%);
-  }
-}
-
-@keyframes call-sheet-fade-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes call-sheet-fade-out {
-  to {
-    opacity: 0;
-  }
-}
-
 /* SOUS « RÉDUIRE LES ANIMATIONS », UN FONDU COURT, JAMAIS UN INSTANT (loi 17.10) — la règle générale
    (`app.css`, règle 32) ramène toute animation CSS à `--reduced-fade` ; ce qui ne garde ici qu'un fondu
    y pose le fondu court du moteur (`STOW_REDUCED_MS`), opacité seule (les images clés ci-dessous). */
@@ -112,24 +69,8 @@
   [data-call-pill-text],
   [data-call-pip],
   [data-call-deck-content='rows'],
-  [data-call-signal],
-  [data-call-sheet-panel],
-  [data-call-sheet-scrim] {
+  [data-call-signal] {
     --reduced-fade: 160ms;
-  }
-
-  @keyframes call-sheet-in {
-    from {
-      opacity: 0;
-      transform: none;
-    }
-  }
-
-  @keyframes call-sheet-out {
-    to {
-      opacity: 0;
-      transform: none;
-    }
   }
 
   @keyframes call-pill-text-in {

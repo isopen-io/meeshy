@@ -18,7 +18,8 @@ import { callOutputStore } from '@/lib/calls/call-output';
 import type { ShellAudioRoute, ShellAudioRoutes } from '@/lib/calls/shell-audio-route';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { useBackDismiss } from '@/lib/view/use-back-dismiss';
+
+import { CallSheet, useCallSheetExit, useCallSheetFocus } from './call-sheet';
 
 /**
  * **LES PÉRIPHÉRIQUES D'UN APPEL** (#8046, D5 · D6) — la feuille ouverte
@@ -156,24 +157,9 @@ export function CallDevicesSheet({ onClose }: { readonly onClose: () => void }) 
   const [preferences, setPreferences] = useState(() => readDevicePreferences(browserPreferenceStorage()));
   const [failed, setFailed] = useState(false);
   const sinkId = useStore(callOutputStore, (state) => state.sinkId);
-  useBackDismiss(onClose, { held: true });
-  const panel = useRef<HTMLDivElement | null>(null);
+  const { leaving, close } = useCallSheetExit(onClose);
+  const panel = useCallSheetFocus('[aria-checked="true"], [data-call-devices-close]');
   const sinks = typeof HTMLMediaElement !== 'undefined' && sinkSelectionSupported(HTMLMediaElement);
-
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    panel.current?.querySelector<HTMLElement>('[aria-checked="true"], button')?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      opener?.focus?.();
-    };
-  }, [onClose]);
 
   const pick = (role: CallDeviceRole) => (deviceId: string | null) =>
     void loadCallEngine()
@@ -201,56 +187,54 @@ export function CallDevicesSheet({ onClose }: { readonly onClose: () => void }) 
   const nothing = groups.camera.length === 0 && groups.microphone.length === 0 && groups.speaker.length === 0 && shellRoutes === null;
 
   return (
-    <div className="fixed inset-0 z-[220] flex items-end justify-center sm:items-center" data-call-devices="">
-      <button type="button" aria-label={translate(language, 'call.close')} tabIndex={-1} onClick={onClose} className="absolute inset-0" style={{ background: 'var(--color-scrim)' }} />
-      <div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="call-devices-title"
-        className="relative flex max-h-[85vh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-card p-4 pb-safe sm:rounded-card"
-        style={{ background: 'var(--ios-indigo-950)', color: 'var(--color-on-media)' }}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="call-devices-title" className="text-body font-semibold">
-            {translate(language, 'call.devices.title')}
-          </h2>
-          <button type="button" onClick={onClose} className="min-h-11 rounded-full px-3 text-body font-semibold" data-call-devices-close="">
-            {translate(language, 'call.close')}
-          </button>
-        </div>
-        {failed ? (
-          <p role="alert" className="rounded-card px-3 py-2 text-body" style={{ background: 'color-mix(in srgb, var(--ios-error-strong) 20%, transparent)' }}>
-            {translate(language, 'call.devices.failed')}
-          </p>
-        ) : null}
-        {nothing ? (
-          <p className="text-body" style={{ color: INK_2 }}>
-            {translate(language, 'call.devices.none')}
-          </p>
-        ) : null}
-        {groups.camera.length > 0 ? (
-          <DeviceGroup role="camera" title={translate(language, 'call.devices.camera')} devices={groups.camera} selected={preferredDevice(groups.camera, preferences.camera)} onPick={pick('camera')} language={language} />
-        ) : null}
-        {groups.microphone.length > 0 ? (
-          <DeviceGroup role="microphone" title={translate(language, 'call.devices.microphone')} devices={groups.microphone} selected={preferredDevice(groups.microphone, preferences.microphone)} onPick={pick('microphone')} language={language} />
-        ) : null}
-        {shellRoutes !== null && shellRoutes.routes.length > 0 ? (
-          <section className="flex flex-col gap-1" data-call-devices-group="route">
-            <h3 id="call-devices-route" className="px-1 text-mini font-semibold uppercase" style={{ color: INK_2 }}>
-              {translate(language, 'call.audioRoute.menu')}
-            </h3>
-            <div role="radiogroup" aria-labelledby="call-devices-route" className="flex flex-col gap-0.5">
-              {shellRoutes.routes.map((route) => (
-                <Choice key={route} id={`route:${route}`} label={translate(language, ROUTE_KEY[route])} checked={shellRoutes.route === route} onPick={() => chooseRoute(route)} />
-              ))}
-            </div>
-          </section>
-        ) : null}
-        {shellRoutes === null && sinks && groups.speaker.length > 0 ? (
-          <DeviceGroup role="speaker" title={translate(language, 'call.audioRoute.menu')} devices={groups.speaker} selected={preferredDevice(groups.speaker, sinkId)} onPick={pick('speaker')} language={language} />
-        ) : null}
+    <CallSheet
+      leaving={leaving}
+      close={close}
+      scrimLabel={translate(language, 'call.close')}
+      ariaLabelledBy="call-devices-title"
+      panelRef={panel}
+      panelClassName="gap-4 overflow-y-auto p-4"
+      rootData={{ 'data-call-devices': '' }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="call-devices-title" className="text-body font-semibold">
+          {translate(language, 'call.devices.title')}
+        </h2>
+        <button type="button" onClick={close} className="min-h-11 rounded-full px-3 text-body font-semibold" data-call-devices-close="">
+          {translate(language, 'call.close')}
+        </button>
       </div>
-    </div>
+      {failed ? (
+        <p role="alert" className="rounded-card px-3 py-2 text-body" style={{ background: 'color-mix(in srgb, var(--ios-error-strong) 20%, transparent)' }}>
+          {translate(language, 'call.devices.failed')}
+        </p>
+      ) : null}
+      {nothing ? (
+        <p className="text-body" style={{ color: INK_2 }}>
+          {translate(language, 'call.devices.none')}
+        </p>
+      ) : null}
+      {groups.camera.length > 0 ? (
+        <DeviceGroup role="camera" title={translate(language, 'call.devices.camera')} devices={groups.camera} selected={preferredDevice(groups.camera, preferences.camera)} onPick={pick('camera')} language={language} />
+      ) : null}
+      {groups.microphone.length > 0 ? (
+        <DeviceGroup role="microphone" title={translate(language, 'call.devices.microphone')} devices={groups.microphone} selected={preferredDevice(groups.microphone, preferences.microphone)} onPick={pick('microphone')} language={language} />
+      ) : null}
+      {shellRoutes !== null && shellRoutes.routes.length > 0 ? (
+        <section className="flex flex-col gap-1" data-call-devices-group="route">
+          <h3 id="call-devices-route" className="px-1 text-mini font-semibold uppercase" style={{ color: INK_2 }}>
+            {translate(language, 'call.audioRoute.menu')}
+          </h3>
+          <div role="radiogroup" aria-labelledby="call-devices-route" className="flex flex-col gap-0.5">
+            {shellRoutes.routes.map((route) => (
+              <Choice key={route} id={`route:${route}`} label={translate(language, ROUTE_KEY[route])} checked={shellRoutes.route === route} onPick={() => chooseRoute(route)} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {shellRoutes === null && sinks && groups.speaker.length > 0 ? (
+        <DeviceGroup role="speaker" title={translate(language, 'call.audioRoute.menu')} devices={groups.speaker} selected={preferredDevice(groups.speaker, sinkId)} onPick={pick('speaker')} language={language} />
+      ) : null}
+    </CallSheet>
   );
 }

@@ -51,7 +51,6 @@ import { useCallModeration } from '@/lib/calls/use-call-moderation';
 import { translateCallControls } from '@/lib/i18n-call-controls-catalog';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
-import { useLayerPresence } from '@/lib/view/layer-presence';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { blurCapable, browserColorSupport, cameraSourceOf, effectsOffered, effectsUsedOf, videoEffectsStore } from '@/lib/calls/video-effects';
 import { useMediaSystemBars } from '@/lib/use-media-system-bars';
@@ -439,7 +438,6 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const moderation = useCallModeration(call);
   const liveFrame = useLiveFrameState();
   const phase = call.phase.kind;
-  const declineLayer = useLayerPresence(declineOpen && phase === 'incoming' ? true : null);
   const joined = phase === 'connected' || phase === 'reconnecting';
   const statusKey = callStatusKey(call);
   const hintKey = callStatusHintKey(call);
@@ -538,7 +536,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
     if (selector !== null) root.current?.querySelector<HTMLElement>(selector)?.focus();
   });
 
-  useEscapeFolds({ live, panelOpen: chrome.panel !== null, column, send });
+  useEscapeFolds({ live: live && motion?.leaving !== true, panelOpen: pillPanel !== null, column, send });
 
   const hidden = visibility !== 'shown' || immersive;
   /* LES SOUS-TITRES VIVENT DANS LA PILULE (#17343, `call-pill-text.ts`) : au repos
@@ -883,9 +881,9 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
           )}
         </HeldSwap>
         {chrome.panel !== null && !panelInThePill(chrome.panel) ? <OptionalChunk>{panelOf(chrome.panel)}</OptionalChunk> : null}
-        {declineLayer.value === null ? null : (
+        {!declineOpen ? null : (
           <OptionalChunk>
-            <CallDeclineSheet call={call} language={language} onClose={() => setDeclineOpen(false)} leaving={declineLayer.leaving} />
+            <CallDeclineSheet call={call} language={language} onClose={() => setDeclineOpen(false)} />
           </OptionalChunk>
         )}
       </div>
