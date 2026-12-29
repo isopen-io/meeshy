@@ -1,3 +1,4 @@
+import { holdAccount } from '@/lib/api/account-hold';
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
@@ -23,7 +24,7 @@ export const outboxDurability: OutboxDurability = createOutboxDurability({
   records: idbDeviceRecords(),
   activeViewer,
   threads: appQueryClient,
-  deps: () => ({ ...apiDeps, queryClient: appQueryClient, outbox: outboxStore, online: isOnline(), transfer: sendTransfer }),
+  deps: () => ({ ...apiDeps, queryClient: appQueryClient, outbox: outboxStore, online: isOnline(), transfer: sendTransfer, owner: holdAccount() }),
 });
 
 let started = false;

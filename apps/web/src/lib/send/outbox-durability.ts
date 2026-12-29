@@ -3,6 +3,7 @@ import type { StoreApi } from 'zustand/vanilla';
 
 import { attachmentDefaults } from '@/lib/api/fixtures-base';
 import type { ApiFailure } from '@/lib/api/http';
+import { whileHeld } from '@/lib/api/identity-bound';
 import type { MessagesInfiniteData } from '@/lib/api/messages-pages';
 import type { Attachment, Message } from '@/lib/api/types';
 import { E2EE_PLAINTEXT_WITHHELD, mayPersistConversationContent } from '@/lib/end-to-end-regime-ledger';
@@ -255,7 +256,7 @@ export function createOutboxDurability(params: {
   const { outbox, records, activeViewer, threads, mayPersist = mayPersistConversationContent } = params;
   let restoredFor: string | null = null;
   let writing: Promise<void> = Promise.resolve();
-  let replaying: Promise<void> | null = null;
+  let replaying: { readonly owner: SendDeps['owner']; readonly done: Promise<void> } | null = null;
   let following: (() => void) | null = null;
 
   const write = (work: () => Promise<void>): void => {
@@ -269,21 +270,28 @@ export function createOutboxDurability(params: {
     write(() => records.save(outboxRecordKey(viewer), rows));
   });
 
-  const replay = async (): Promise<void> => {
+  /* La réponse d'un compte parti ne se règle jamais : son rejeu finit avec lui, et la suite lui reste (#8682). */
+  const replay = async (owner: SendDeps['owner']): Promise<void> => {
     const queued = queuedSendsInOrder(outbox.getState());
     for (const { conversationId, entry } of queued) {
-      const deps = params.deps();
-      if (!deps.online) return;
-      await retrySend({ conversationId, clientMessageId: entry.message.clientMessageId, deps });
+      const deps = { ...params.deps(), ...(owner === undefined ? {} : { owner }) };
+      if (!deps.online || owner?.held() === false) return;
+      if (!(await whileHeld(retrySend({ conversationId, clientMessageId: entry.message.clientMessageId, deps }), owner))) return;
       if (stillCutOff(outbox, conversationId, entry.message.clientMessageId)) return;
     }
   };
 
   const flush = (): Promise<void> => {
-    replaying ??= replay().finally(() => {
-      replaying = null;
-    });
-    return replaying;
+    if (replaying !== null && replaying.owner?.held() !== false) return replaying.done;
+    const { owner } = params.deps();
+    const started = {
+      owner,
+      done: replay(owner).finally(() => {
+        if (replaying === started) replaying = null;
+      }),
+    };
+    replaying = started;
+    return started.done;
   };
 
   const start = async (): Promise<void> => {
