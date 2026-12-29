@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.guest.GuestAttachmentAllowance
 import me.meeshy.sdk.model.guest.GuestAttachmentKind
@@ -76,16 +80,21 @@ internal fun GuestAttachmentSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val kinds = allowance.kinds ?: GuestAttachmentKind.entries
     var refusal by remember { mutableStateOf<GuestAttachmentScreening.Refusal?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        val candidates = uris.map { GuestAttachmentScreening.Candidate(displayName(context, it), byteCount(context, it)) }
-        val screening = GuestAttachmentScreening.of(candidates, allowance)
-        val accepted = screening.acceptedIndices.map(uris::get)
-        if (accepted.isNotEmpty()) onAccepted(accepted)
-        refusal = screening.refusals.firstOrNull()
-        if (refusal == null) onDismiss()
+        scope.launch {
+            val candidates = withContext(Dispatchers.IO) {
+                uris.map { GuestAttachmentScreening.Candidate(displayName(context, it), byteCount(context, it)) }
+            }
+            val screening = GuestAttachmentScreening.of(candidates, allowance)
+            val accepted = screening.acceptedIndices.map(uris::get)
+            if (accepted.isNotEmpty()) onAccepted(accepted)
+            refusal = screening.refusals.firstOrNull()
+            if (refusal == null) onDismiss()
+        }
     }
     val tokens = MeeshyTheme.tokens
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = tokens.backgroundPrimary) {

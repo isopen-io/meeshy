@@ -76,105 +76,71 @@ struct AudioPlayerDisplaySegmentsTests {
     }
 }
 
-// MARK: - Coupe de la transcription à « une trentaine de mots »
+// MARK: - Ce qui se lit d'une transcription repliée (#26780)
 
-/// Directive 2026-08-24 : « rendre la transcription d'un audio limitée à
-/// quelques trentaine de mots et avoir un bouton voir plus qui affiche cela
-/// en plein écran ».
-///
-/// La coupe est une LOI PURE sur les segments — pas un `lineLimit` de peau :
-/// le karaoké surligne des segments, il fallait donc couper la LISTE, pas
-/// la hauteur du bloc. Elle remplace l'ancienne coupe à 255 caractères, qui
-/// dépliait EN LIGNE (chevron) au lieu d'ouvrir le plein écran.
-@Suite("AudioPlayerView.limitedSegments")
-struct AudioPlayerTranscriptionWordLimitTests {
+/// La coupe elle-même est une loi partagée par les trois apps (`VoiceTranscriptLaw.fold`, éprouvée par ses vecteurs).
+/// Ici, ce que le lecteur en fait : le karaoké surligne des SEGMENTS, donc un texte coupé garde son rang et ses bornes.
+@Suite("AudioPlayerView.excerpt")
+struct AudioPlayerTranscriptExcerptTests {
 
     private func seg(_ text: String, from: Double = 0, to: Double = 1) -> TranscriptionDisplaySegment {
-        TranscriptionDisplaySegment(text: text, startTime: from, endTime: to, speakerId: nil, speakerColor: "08D9D6")
+        TranscriptionDisplaySegment(text: text, startTime: from, endTime: to, speakerId: "s1", speakerColor: "08D9D6")
     }
 
-    private func words(_ segments: [TranscriptionDisplaySegment]) -> [String] {
-        segments.flatMap { $0.text.split(whereSeparator: \.isWhitespace).map(String.init) }
+    private func folded(_ segments: [TranscriptionDisplaySegment]) -> [TranscriptionDisplaySegment] {
+        AudioPlayerView.excerpt(of: segments, showing: VoiceTranscriptLaw.fold(segments.map(\.text)).shown)
     }
 
-    @Test("sous la limite : la transcription passe INTACTE, sans ellipse")
-    func test_underTheLimit_isUntouched() {
+    @Test("courte : la transcription passe intacte")
+    func test_aShortTranscriptIsUntouched() {
         let segments = [seg("bonjour tout"), seg("le monde")]
-        let result = AudioPlayerView.limitedSegments(segments, wordLimit: 30)
-        #expect(result.map(\.text) == ["bonjour tout", "le monde"])
-        #expect(AudioPlayerView.exceedsWordLimit(segments, wordLimit: 30) == false)
+        #expect(folded(segments).map(\.text) == ["bonjour tout", "le monde"])
     }
 
-    @Test("au-dessus : exactement `wordLimit` mots, ellipse sur le dernier gardé")
-    func test_overTheLimit_keepsExactlyTheLimit_andEllipsizes() {
-        let segments = (1...40).map { seg("mot\($0)") }
-        #expect(AudioPlayerView.exceedsWordLimit(segments, wordLimit: 30))
-        let result = AudioPlayerView.limitedSegments(segments, wordLimit: 30)
-        #expect(words(result).count == 30)
-        #expect(result.last?.text.hasSuffix("…") == true)
-        #expect(words(result).first == "mot1")
+    @Test("longue : un segment par mot, l'ellipse sur le dernier gardé, et ce qui se lit est bien un début")
+    func test_aLongTranscriptKeepsItsBeginning() {
+        let segments = (1...100).map { seg("mot\($0)", from: Double($0), to: Double($0) + 1) }
+        let shown = folded(segments)
+        #expect(shown.count < segments.count)
+        #expect(shown.last?.text.hasSuffix("…") == true)
+        #expect(shown.dropLast().map(\.text) == segments.prefix(shown.count - 1).map(\.text))
     }
 
-    @Test("la coupe tombe AU MILIEU d'un segment : ce segment est coupé, ses voisins d'après disparaissent")
-    func test_theCutFallsInsideASegment() {
-        let segments = [seg("un deux trois"), seg("quatre cinq six"), seg("sept huit")]
-        let result = AudioPlayerView.limitedSegments(segments, wordLimit: 4)
-        #expect(result.count == 2)
-        #expect(result[0].text == "un deux trois")
-        #expect(result[1].text == "quatre…")
-    }
-
-    @Test("la coupe tombe PILE sur une frontière : aucun segment vide, l'ellipse se pose sur le dernier gardé")
-    func test_theCutFallsOnASegmentBoundary() {
-        let segments = [seg("un deux trois"), seg("quatre cinq six")]
-        let result = AudioPlayerView.limitedSegments(segments, wordLimit: 3)
-        #expect(result.count == 1)
-        #expect(result[0].text == "un deux trois…")
-    }
-
-    @Test("les timings du segment coupé sont CONSERVÉS — le karaoké garde son ancre de seek")
-    func test_theCutSegmentKeepsItsTimings() {
-        let segments = [seg("un deux trois quatre", from: 1.5, to: 4.25)]
-        let result = AudioPlayerView.limitedSegments(segments, wordLimit: 2)
-        #expect(result.first?.startTime == 1.5)
-        #expect(result.first?.endTime == 4.25)
-    }
-
-    @Test("une limite nulle ou négative ne coupe RIEN — jamais un bloc vide par accident")
-    func test_aNonPositiveLimitNeverTruncates() {
-        let segments = [seg("un deux"), seg("trois")]
-        #expect(AudioPlayerView.limitedSegments(segments, wordLimit: 0).map(\.text) == ["un deux", "trois"])
-        #expect(AudioPlayerView.limitedSegments(segments, wordLimit: -3).map(\.text) == ["un deux", "trois"])
-        #expect(AudioPlayerView.exceedsWordLimit(segments, wordLimit: 0) == false)
+    @Test("le segment coupé garde son rang, ses bornes et son locuteur : le karaoké et le toucher s'y ancrent")
+    func test_theCutSegmentKeepsItsAnchors() {
+        let long = Array(repeating: "mot", count: 100).joined(separator: " ")
+        let shown = folded([seg("un début", from: 0, to: 1.5), seg(long, from: 1.5, to: 42.25)])
+        #expect(shown.count == 2)
+        #expect(shown[1].text.hasSuffix("…"))
+        #expect(shown[1].text.count < long.count)
+        #expect(shown[1].startTime == 1.5)
+        #expect(shown[1].endTime == 42.25)
+        #expect(shown[1].speakerId == "s1")
     }
 }
 
-/// La coupe à trente mots vit dans le PLAN de tenue, et elle ne concerne
-/// QUE la rangée plate.
-///
-/// Arbitrage user 2026-08-24 : « la transcription en mode bulle est déjà ok
-/// comme ça ». La bulle a sa carte pour s'étendre — son chevron déplie en
-/// ligne à 255 caractères et reste. La rangée plate n'a pas cette place :
-/// elle coupe court et renvoie au plein écran. Deux surfaces, deux places
-/// disponibles, deux réponses — ce n'est pas la même question posée deux
-/// fois.
-@Suite("AudioPlayerChromePlan.transcriptionWordLimit")
-struct AudioPlayerChromeWordLimitTests {
+/// Le repli vit dans le PLAN de tenue (#26780) : la bulle et la rangée plate déplient sur place, au même endroit. La
+/// rangée plate coupait à trente mots et renvoyait au plein écran sans le dire.
+@Suite("AudioPlayerChromePlan.foldsTranscription")
+struct AudioPlayerChromeFoldTests {
 
-    @Test("seule la rangée plate élue coupe à la trentaine de mots")
-    func test_onlyTheFocusedFlatRow_carriesTheWordLimit() {
-        #expect(AudioPlayerChromePlan.plan(for: .flatFocused).transcriptionWordLimit == AudioPlayerChromePlan.standardTranscriptionWordLimit)
-        #expect(AudioPlayerChromePlan.standardTranscriptionWordLimit == 30)
+    @Test("la carte et la rangée plate complète se replient et se déplient")
+    func test_cardAndFocusedFlatRow_fold() {
+        #expect(AudioPlayerChromePlan.plan(for: .card).foldsTranscription)
+        #expect(AudioPlayerChromePlan.plan(for: .card).unframed().foldsTranscription)
+        #expect(AudioPlayerChromePlan.plan(for: .flatFocused).foldsTranscription)
+        #expect(AudioPlayerChromePlan.plan(for: .flatFocused).flatTranscriptionLineLimit == nil)
     }
 
-    @Test("la tenue CARTE ne coupe pas en mots — elle garde son dépliage en ligne")
-    func test_card_keepsItsInlineExpansion() {
-        #expect(AudioPlayerChromePlan.plan(for: .card).transcriptionWordLimit == nil)
-    }
-
-    @Test("la tenue minimale garde sa citation à 2 lignes — elle n'a pas de karaoké à couper")
-    func test_flatMinimal_hasNoWordLimit() {
-        #expect(AudioPlayerChromePlan.plan(for: .flatMinimal).transcriptionWordLimit == nil)
+    @Test("la tenue minimale garde sa citation à 2 lignes : rien à déplier")
+    func test_flatMinimal_keepsItsQuote() {
+        #expect(!AudioPlayerChromePlan.plan(for: .flatMinimal).foldsTranscription)
         #expect(AudioPlayerChromePlan.plan(for: .flatMinimal).flatTranscriptionLineLimit == 2)
+    }
+
+    @Test("une note d'avancement ne montre pas de texte, donc rien à déplier")
+    func test_progressOnly_neverFolds() {
+        #expect(!AudioPlayerChromePlan.plan(for: .card).progressOnly().foldsTranscription)
+        #expect(!AudioPlayerChromePlan.plan(for: .flatFocused).progressOnly().foldsTranscription)
     }
 }

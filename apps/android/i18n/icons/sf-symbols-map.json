@@ -789,6 +789,12 @@
    "reason": "Icons.Filled.Folder; variante .fill rendue en Filled"
   },
   {
+   "symbol": "forward.end.fill",
+   "status": "mapped",
+   "role": "SkipNext",
+   "reason": "Icons.Filled.SkipNext; variante .fill rendue en Filled"
+  },
+  {
    "symbol": "forward.fill",
    "status": "mapped",
    "role": "FastForward",
@@ -3038,6 +3044,10 @@
    "directional": true
   },
   "SignalCellular": {
+   "origin": "material",
+   "directional": false
+  },
+  "SkipNext": {
    "origin": "material",
    "directional": false
   },

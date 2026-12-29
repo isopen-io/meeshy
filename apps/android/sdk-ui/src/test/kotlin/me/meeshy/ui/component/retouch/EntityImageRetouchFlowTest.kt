@@ -5,7 +5,12 @@ import android.graphics.BitmapFactory
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.media.MediaIntake
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.MediaUploadSource
@@ -18,6 +23,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /** Le trajet « choisir → retoucher → envoyer » d'un avatar ou d'une bannière (#17257). */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -105,5 +111,48 @@ class EntityImageRetouchFlowTest {
         val cropped = EntityImageCrop.cropped(picture(90, 60), EntityImageFormat.AVATAR)
         assertThat(cropped.width).isEqualTo(60)
         assertThat(cropped.height).isEqualTo(60)
+    }
+
+    @Test
+    fun `la fenetre s'ouvre au choix, avant la copie, puis la photo attend sa retouche`() = runTest {
+        val copy = CompletableDeferred<MediaUploadItem?>()
+        val flow = EntityImageRetouchFlow(context) { _, _ -> }
+        val original = source()
+
+        val opened = async(UnconfinedTestDispatcher(testScheduler)) { flow.open(ImageUploadTarget.AVATAR) { copy.await() } }
+        assertThat(flow.opening).isTrue()
+        assertThat(flow.pending).isNull()
+
+        copy.complete(original)
+        assertThat(opened.await()).isTrue()
+        assertThat(flow.opening).isFalse()
+        assertThat(flow.pending?.item).isSameInstanceAs(original)
+    }
+
+    @Test
+    fun `une photo qui ne se copie pas referme la fenetre et le dit`() = runTest {
+        val flow = EntityImageRetouchFlow(context) { _, _ -> }
+
+        assertThat(flow.open(ImageUploadTarget.BANNER) { null }).isFalse()
+
+        assertThat(flow.opening).isFalse()
+        assertThat(flow.pending).isNull()
+    }
+
+    @Test
+    fun `renoncer pendant la copie ferme la fenetre, et la copie arrivee s'efface sans rien ouvrir`() = runTest {
+        val copy = CompletableDeferred<MediaUploadItem?>()
+        val flow = EntityImageRetouchFlow(context) { _, _ -> }
+        val original = source()
+        val file = (original.source as MediaUploadSource.OnDisk).file
+        val opened = async(UnconfinedTestDispatcher(testScheduler)) { flow.open(ImageUploadTarget.AVATAR) { copy.await() } }
+
+        flow.cancel()
+        assertThat(flow.opening).isFalse()
+        copy.complete(original)
+        opened.await()
+
+        assertThat(flow.pending).isNull()
+        assertThat(file.exists()).isFalse()
     }
 }

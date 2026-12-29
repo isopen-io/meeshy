@@ -87,4 +87,13 @@ class ComposerVoiceBandLawTest {
         assertThat(ComposerVoiceBandLaw.photoDoor(recording = true)).isEqualTo(ComposerVoiceBandLaw.PhotoDoor.LIBRARY)
         assertThat(ComposerVoiceBandLaw.photoDoor(recording = false)).isEqualTo(ComposerVoiceBandLaw.PhotoDoor.CAMERA)
     }
+
+    @Test
+    fun `#26781 l'anneau du temps qui reste longe le carre, et se fait plus grand autour du point rouge`() {
+        val button = ComposerVoiceBandLaw.ringDiameterDp(ComposerVoiceBandLaw.Mark.STOP)
+        val dot = ComposerVoiceBandLaw.ringDiameterDp(ComposerVoiceBandLaw.Mark.DOT)
+        assertThat(button).isGreaterThan(ComposerVoiceBandLaw.STOP_DIAMETER_DP)
+        assertThat(dot).isGreaterThan(button)
+        assertThat(dot).isAtMost(ComposerVoiceBandLaw.HEIGHT_DP)
+    }
 }

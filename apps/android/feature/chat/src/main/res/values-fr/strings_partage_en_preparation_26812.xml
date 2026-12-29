@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_sheet_preparing">Préparation avant l’envoi : %1$d sur %2$d</string>
+    <string name="share_content_preparing">en préparation</string>
+</resources>

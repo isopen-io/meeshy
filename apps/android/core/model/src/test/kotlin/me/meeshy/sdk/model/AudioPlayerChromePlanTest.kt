@@ -31,7 +31,7 @@ class AudioPlayerChromePlanTest {
         assertThat(plan.rendersFlatTranscription).isFalse()
         assertThat(plan.flatTranscriptionLineLimit).isNull()
         assertThat(plan.flatTranscriptionFollowsPlayback).isFalse()
-        assertThat(plan.transcriptionWordLimit).isNull()
+        assertThat(plan.foldsTranscription).isTrue()
     }
 
     // --- .flatMinimal: the bare strip (play + waveform + duration + truncated quote) --------
@@ -53,7 +53,8 @@ class AudioPlayerChromePlanTest {
         // a karaoke cut to 2 lines would have nothing to highlight past the cut.
         assertThat(plan.flatTranscriptionLineLimit).isEqualTo(2)
         assertThat(plan.flatTranscriptionFollowsPlayback).isFalse()
-        assertThat(plan.transcriptionWordLimit).isNull()
+        // Already bounded in lines: nothing to unfold.
+        assertThat(plan.foldsTranscription).isFalse()
     }
 
     // --- .flatFocused: the enriched bare strip (focal row) ---------------------------------
@@ -71,11 +72,10 @@ class AudioPlayerChromePlanTest {
     fun flatFocusedRendersAFullKaraokeFollowingTranscription() {
         val plan = AudioPlayerChromePlan.plan(AudioPlayerChrome.FlatFocused)
         assertThat(plan.rendersFlatTranscription).isTrue()
-        // Full transcription (no line cap) that FOLLOWS playback (karaoke), word-capped
-        // at the standard ~thirty words with a see-more to fullscreen.
+        // Full transcription (no line cap) that FOLLOWS playback (karaoke), folded in place when it is long (#26780).
         assertThat(plan.flatTranscriptionLineLimit).isNull()
         assertThat(plan.flatTranscriptionFollowsPlayback).isTrue()
-        assertThat(plan.transcriptionWordLimit).isEqualTo(AudioPlayerChromePlan.STANDARD_TRANSCRIPTION_WORD_LIMIT)
+        assertThat(plan.foldsTranscription).isTrue()
     }
 
     // --- Cross-case invariants -------------------------------------------------------------
@@ -105,23 +105,6 @@ class AudioPlayerChromePlanTest {
     fun everyChromeCaseResolvesToADistinctPlan() {
         val plans = AudioPlayerChrome.entries.map { AudioPlayerChromePlan.plan(it) }
         assertThat(plans.toSet()).hasSize(AudioPlayerChrome.entries.size)
-    }
-
-    @Test
-    fun theStandardWordLimitIsThirty() {
-        assertThat(AudioPlayerChromePlan.STANDARD_TRANSCRIPTION_WORD_LIMIT).isEqualTo(30)
-    }
-
-    @Test
-    fun aWordLimitIsOnlyEverSetOnThePostureThatFollowsPlayback() {
-        // The ~thirty-word cut is a cut on the karaoke SEGMENTS, so it only makes sense
-        // where the transcription follows playback. No follow ⇒ no word limit.
-        AudioPlayerChrome.entries.forEach { chrome ->
-            val plan = AudioPlayerChromePlan.plan(chrome)
-            if (plan.transcriptionWordLimit != null) {
-                assertThat(plan.flatTranscriptionFollowsPlayback).isTrue()
-            }
-        }
     }
 }
 

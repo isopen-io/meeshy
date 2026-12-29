@@ -474,6 +474,17 @@
   }
 }
 
+/** Un bouton de 32 px de haut et d'au moins 40 px de large (le pied d'un vocal, #26780) : 44 × 44 au toucher, sans déborder sur un voisin à 4 px. */
+@utility tap-target-32 {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset-block: -6px;
+    inset-inline: -2px;
+  }
+}
+
 @utility tap-target-34 {
   position: relative;
   &::after {

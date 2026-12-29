@@ -440,6 +440,8 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Settings/Views/SecurityEmailSection.swift",
         "apps/ios/Meeshy/Features/Settings/Views/SecurityPhoneSection.swift",
         "apps/ios/Meeshy/Features/Settings/Views/SecurityConversationLockSection.swift",
+        // #26798 — tout ce qui se règle derrière le code PIN principal a quitté la section et la feuille du code.
+        "apps/ios/Meeshy/Features/Settings/Views/ConversationProtectionSheet.swift",
         "apps/ios/Meeshy/Features/Settings/Views/SecurityTwoFactorSection.swift",
         "apps/ios/Meeshy/Features/Settings/Views/SecuritySectionChrome.swift",
         // #8843 — le flux SMS du numéro a quitté l'écran ci-dessus pour être

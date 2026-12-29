@@ -55,4 +55,22 @@ describe('createUnfoldStore', () => {
     expect(store.releasesTopHold('m-1')).toBe(true);
     expect(store.releasesTopHold('m-1')).toBe(false);
   });
+
+  test('replier ce qui se replie (la transcription d’un vocal, #26780) prévient, et une seule fois', () => {
+    const store = createUnfoldStore();
+    const seen: boolean[] = [];
+    store.unfold('voice:a-1');
+    store.subscribe(() => seen.push(store.isUnfolded('voice:a-1')));
+    store.fold('voice:a-1');
+    store.fold('voice:a-1');
+    expect(seen).toEqual([false]);
+  });
+
+  test('ce qui se déplie DANS une rangée tient le haut de cette rangée, et n’en déplie pas le texte', () => {
+    const store = createUnfoldStore();
+    store.unfold('voice:a-1', 'm-1');
+    expect(store.isUnfolded('m-1')).toBe(false);
+    expect(store.releasesTopHold('m-1')).toBe(true);
+    expect(store.releasesTopHold('voice:a-1')).toBe(false);
+  });
 });

@@ -14,7 +14,7 @@ public enum class AudioPlayerChrome {
     /** Bare strip: play + waveform + duration, a truncated italic "…" flat transcription — nothing else. */
     FlatMinimal,
 
-    /** Enriched bare strip: + speed, progress percentage, translation glyphs/flags, full transcription. */
+    /** Enriched bare strip: + speed, progress percentage, full transcription, folded when it is long. */
     FlatFocused,
 }
 
@@ -38,18 +38,14 @@ public data class AudioPlayerChromePlan(
      * its truncated quote (a karaoke cut to 2 lines would have nothing to highlight past the cut).
      */
     val flatTranscriptionFollowsPlayback: Boolean = false,
-    /**
-     * Karaoke-block cut, in WORDS — `null` = no cut (minimal posture, which has no karaoke but a
-     * static quote already bounded in lines). It is a cut on the SEGMENTS, never a line limit:
-     * the karaoke highlights segments, so bounding the block height would let the highlight run
-     * off-screen. The card posture (bubble mode) keeps its inline 255-char unfold instead.
-     */
-    val transcriptionWordLimit: Int? = null,
 ) {
-    public companion object {
-        /** The ~thirty words — a cut on the flat row alone, sending the rest to fullscreen. */
-        public const val STANDARD_TRANSCRIPTION_WORD_LIMIT: Int = 30
+    /**
+     * Une transcription longue se replie et se déplie sur place (#26780), en carte comme en rangée plate. La citation de la
+     * tenue minimale, bornée en lignes, n'a rien à déplier.
+     */
+    val foldsTranscription: Boolean get() = !rendersFlatTranscription || flatTranscriptionFollowsPlayback
 
+    public companion object {
         /** Resolves the pure plan for a render [chrome] posture — faithful port of iOS `plan(for:)`. */
         public fun plan(chrome: AudioPlayerChrome): AudioPlayerChromePlan = when (chrome) {
             AudioPlayerChrome.Card -> AudioPlayerChromePlan(
@@ -78,7 +74,6 @@ public data class AudioPlayerChromePlan(
                 rendersFlatTranscription = true,
                 flatTranscriptionLineLimit = null,
                 flatTranscriptionFollowsPlayback = true,
-                transcriptionWordLimit = STANDARD_TRANSCRIPTION_WORD_LIMIT,
             )
         }
     }

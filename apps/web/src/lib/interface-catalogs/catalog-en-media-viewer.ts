@@ -23,6 +23,7 @@ const enMediaViewer = {
   'media.audio.skip_back': 'Back 10 seconds',
   'media.audio.skip_forward': 'Forward 10 seconds',
   'media.audio.transcript_empty': 'No transcription',
+  'media.audio.transcript_full': 'Full transcript',
   'media.audio.languages': 'Listen in another language',
   'media.audio.transcribe': 'Transcribe',
   'media.audio.transcribing': 'Transcribing…',

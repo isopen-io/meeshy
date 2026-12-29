@@ -1,7 +1,7 @@
 package me.meeshy.app.feed
 
 import android.content.Context
-import androidx.compose.foundation.Image
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -14,19 +14,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -42,15 +40,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.feature.feed.R
 import me.meeshy.sdk.media.MediaUploadItem
+import me.meeshy.sdk.media.MediaUploadSource
+import me.meeshy.sdk.media.previewModel
 import me.meeshy.sdk.model.CommentPieceKind
 import me.meeshy.ui.component.bubble.BubbleFile
 import me.meeshy.ui.component.comments.CommentAttachmentsTray
 import me.meeshy.ui.component.comments.CommentTrayLabels
 import me.meeshy.ui.component.comments.CommentTrayTile
 import me.meeshy.ui.component.bubble.BubbleFileRow
-import me.meeshy.ui.component.composer.PieceRemoveBadge
-import me.meeshy.ui.component.composer.PieceRemoveBadgeGeometry
-import me.meeshy.ui.component.retouch.RetouchSourceDecoder
+import me.meeshy.ui.component.media.ComposerVideoFrame
+import me.meeshy.ui.component.media.rememberComposerPicture
 import me.meeshy.ui.component.retouch.RetouchVideoProbe
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -61,9 +60,6 @@ import me.meeshy.ui.theme.MeeshyTheme
 private val PieceShape = RoundedCornerShape(MeeshyRadius.md)
 private val PieceSize = 56.dp
 private val MediaSize = 120.dp
-
-/** Assez pour une vignette de 56 dp nette, l'orientation EXIF cuite : une prise de l'objectif n'y arrive pas couchée. */
-private const val PIECE_THUMBNAIL_LONG_SIDE = 256
 
 /**
  * Les médias d'un commentaire, sous son texte : une vignette par pièce, une vidéo marquée comme telle. Toucher une pièce
@@ -142,20 +138,24 @@ internal fun CommentAttachmentBar(tray: CommentAttachmentTray, onEdit: (CommentP
     }
 }
 
+/** Une pièce que son fournisseur n'a pas encore décrite ne montre que son anneau : ni trombone ni nom qu'il faudrait reprendre. */
 @Composable
 private fun PieceThumbnail(piece: CommentPendingPiece) {
-    if (piece.isFile) {
-        PieceFileThumbnail(piece)
-        return
-    }
-    if (piece.isVideo || piece.isAudio) {
-        Icon(if (piece.isAudio) MeeshyIcons.Mic else MeeshyIcons.Video, contentDescription = null, tint = MeeshyPalette.Indigo500)
-        return
-    }
-    val bitmap = remember(piece.item) {
-        runCatching { RetouchSourceDecoder.decode(piece.item.bytes, longSide = PIECE_THUMBNAIL_LONG_SIDE) }.getOrNull()
-    }
-    bitmap?.let { Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+    if (piece.isArriving && piece.item.mimeType.isBlank()) return
+    if (piece.isFile) return PieceFileThumbnail(piece)
+    if (piece.isAudio) return Icon(MeeshyIcons.Mic, contentDescription = null, tint = MeeshyPalette.Indigo500)
+    if (piece.isVideo) return PieceVideoThumbnail(piece)
+    AsyncImage(model = piece.origin ?: piece.item.previewModel, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+}
+
+/** La première image d'une vidéo, lue à l'adresse choisie puis dans sa copie (#26812) ; le symbole tant qu'elle ne se lit pas. */
+@Composable
+private fun PieceVideoThumbnail(piece: CommentPendingPiece) {
+    val address = piece.origin ?: (piece.item.source as? MediaUploadSource.OnDisk)?.let { Uri.fromFile(it.file).toString() }
+    val frame = rememberComposerPicture(address?.let { ComposerVideoFrame(it) })
+    if (frame == null) return Icon(MeeshyIcons.Video, contentDescription = null, tint = MeeshyPalette.Indigo500)
+    AsyncImage(model = frame, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    if (piece.uploaded != null) Icon(MeeshyIcons.PlayCircleFilled, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
 }
 
 /** Un fichier du bandeau (#14386) : le trombone et le nom, qui se lit sous le pouce. */
@@ -198,7 +198,7 @@ internal fun rememberCommentPieceRetouch(onReplace: (String, MediaUploadItem, Co
         )
     }
     return { piece ->
-        if (!piece.isFile) scope.launch {
+        if (!piece.isFile && !piece.isArriving) scope.launch {
             if (piece.isVideo) {
                 commentVideoPending(context, piece.item)?.let { video = piece.id to it }
             } else {

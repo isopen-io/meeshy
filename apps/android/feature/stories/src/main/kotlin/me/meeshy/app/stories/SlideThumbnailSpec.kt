@@ -12,6 +12,7 @@ import me.meeshy.sdk.model.scene.SceneLookRecipe
 import me.meeshy.sdk.model.scene.StoryColorMatrix
 import me.meeshy.sdk.model.scene.StoryFilterMatrix
 import me.meeshy.sdk.model.scene.StoryTextDirection
+import me.meeshy.ui.component.media.ComposerVideoFrame
 
 /**
  * Everything that decides what a slide's tile looks like, as a VALUE: two equal specs paint the same bitmap, so equality is

@@ -23,6 +23,7 @@ const frMediaViewer = {
   'media.audio.skip_back': 'Reculer de 10 secondes',
   'media.audio.skip_forward': 'Avancer de 10 secondes',
   'media.audio.transcript_empty': 'Aucune transcription',
+  'media.audio.transcript_full': 'Transcription complète',
   'media.audio.languages': 'Écouter dans une autre langue',
   'media.audio.transcribe': 'Transcrire',
   'media.audio.transcribing': 'Transcription en cours…',

@@ -78,23 +78,140 @@ class StoryComposerMediaPickViewModelTest {
     fun `while the chosen files are prepared their placeholder stands on the scene and a second pick is refused`() = runTest {
         val vm = viewModel()
 
-        vm.onMediaChosen(count = 1) { CompletableDeferred<List<MediaUploadItem>>().await() }
+        vm.onMediaChosen(chosen { CompletableDeferred<MediaUploadItem>().await() })
         vm.onMediaPicked(listOf(onDisk("b.jpg").first))
 
         assertThat(vm.state.value.incomingPlaceholder()).isNotNull()
         assertThat(vm.state.value.pendingUploads).isEmpty()
         assertThat(vm.state.value.canPublish).isFalse()
+        assertThat(vm.state.value.errorMessage).isEqualTo(StoryComposerUploadReducer.INTAKE_BUSY)
+    }
+
+    /** Un choix de plusieurs fichiers dont chaque copie se finit quand le test le dit. */
+    private class Series(count: Int) {
+        val copies = List(count) { CompletableDeferred<MediaUploadItem?>() }
+        var started = 0
+        val choices = copies.mapIndexed { index, copy ->
+            StoryMediaChoice(IncomingMediaHint("content://$index", isVideo = false)) {
+                started++
+                copy.await()
+            }
+        }
+    }
+
+    private fun StoryComposerViewModel.posed(): List<String> = state.value.pendingUploads.map { it.item.fileName }
+
+    private fun neverUploads() {
+        coEvery { media.upload(any(), any()) } coAnswers { CompletableDeferred<Unit>().await(); NetworkResult.Success(emptyList()) }
+    }
+
+    @Test
+    fun `each media of a series lands as soon as its own copy is done, the others still show theirs coming (#26812)`() = runTest {
+        neverUploads()
+        val vm = viewModel()
+        val series = Series(3)
+        vm.onMediaChosen(series.choices)
+
+        series.copies[0].complete(onDisk("a.jpg").first)
+
+        assertThat(vm.posed()).containsExactly("a.jpg")
+        val waiting = vm.state.value.incomingPlaceholder()!!
+        assertThat(waiting.preview).isEqualTo("content://1")
+        assertThat(waiting.more).isEqualTo(1)
+        assertThat(vm.state.value.intakeBlocks).isTrue()
+    }
+
+    @Test
+    fun `a media copied before the one chosen ahead of it waits, so the slides keep the order of the pick`() = runTest {
+        neverUploads()
+        val vm = viewModel()
+        val series = Series(2)
+        vm.onMediaChosen(series.choices)
+
+        series.copies[1].complete(onDisk("b.jpg").first)
+        assertThat(vm.posed()).isEmpty()
+        series.copies[0].complete(onDisk("a.jpg").first)
+
+        assertThat(vm.posed()).containsExactly("a.jpg", "b.jpg").inOrder()
+        assertThat(vm.state.value.deck.slides.map { it.mediaIds.size }).containsExactly(1, 1)
+        assertThat(vm.state.value.isPreparingMedia).isFalse()
+        assertThat(vm.state.value.errorMessage).isNull()
+    }
+
+    @Test
+    fun `a media that cannot be copied is said, and the others of the pick are still laid (#26812)`() = runTest {
+        neverUploads()
+        val vm = viewModel()
+        val series = Series(3)
+        vm.onMediaChosen(series.choices)
+
+        series.copies[0].complete(null)
+        series.copies[1].complete(onDisk("b.jpg").first)
+        series.copies[2].complete(onDisk("c.jpg").first)
+
+        assertThat(vm.posed()).containsExactly("b.jpg", "c.jpg").inOrder()
+        assertThat(vm.state.value.selectedSlideBackdropMediaId).isNotNull()
+        assertThat(vm.state.value.deck.slides).hasSize(2)
+        assertThat(vm.state.value.errorMessage).isEqualTo(StoryComposerUploadReducer.SOME_MEDIA_LOST)
+        assertThat(vm.state.value.intakeBlocks).isFalse()
+    }
+
+    @Test
+    fun `a pick of which nothing can be copied says the media could not be added`() = runTest {
+        val vm = viewModel()
+
+        vm.onMediaChosen(chosen { throw IllegalStateException("gone") })
+
+        assertThat(vm.state.value.errorMessage).isEqualTo(StoryComposerViewModel.MEDIA_FAILED)
+        assertThat(vm.state.value.isPreparingMedia).isFalse()
+        assertThat(vm.state.value.canRetryMedia).isFalse()
+    }
+
+    @Test
+    fun `a large pick is copied three files at a time`() = runTest {
+        neverUploads()
+        val vm = viewModel()
+        val series = Series(5)
+
+        vm.onMediaChosen(series.choices)
+        assertThat(series.started).isEqualTo(3)
+        series.copies[0].complete(onDisk("a.jpg").first)
+
+        assertThat(series.started).isEqualTo(4)
+    }
+
+    @Test
+    fun `the placeholder stands before the provider has said what the file is, then shows what it is`() = runTest {
+        val vm = viewModel()
+        val type = CompletableDeferred<IncomingMediaHint>()
+
+        vm.onMediaChosen(listOf(StoryMediaChoice(describe = { type.await() }) { CompletableDeferred<MediaUploadItem>().await() }))
+        assertThat(vm.state.value.incomingPlaceholder()).isNotNull()
+        type.complete(IncomingMediaHint.of("content://v", "video/mp4"))
+
+        assertThat(vm.state.value.incomingPlaceholder()!!.isVideo).isTrue()
+    }
+
+    @Test
+    fun `a refused choice gives back what it held`() = runTest {
+        val vm = viewModel()
+        var discarded = 0
+        vm.onMediaChosen(chosen { CompletableDeferred<MediaUploadItem>().await() })
+
+        vm.onMediaChosen(listOf(StoryMediaChoice(discard = { discarded++ }) { null }))
+
+        assertThat(discarded).isEqualTo(1)
     }
 
     @Test
     fun `the cross cancels the preparation and frees everything in the same frame, the chosen bytes released`() = runTest {
         val vm = viewModel()
-        val copied = CompletableDeferred<List<MediaUploadItem>>()
-        vm.onMediaChosen(count = 1) { copied.await() }
+        val copied = CompletableDeferred<MediaUploadItem>()
+        vm.onMediaChosen(chosen { copied.await() })
 
         vm.onCancelMediaPick()
         val (item, file) = onDisk("a.jpg")
-        copied.complete(listOf(item))
+        copied.complete(item)
 
         val state = vm.state.value
         assertThat(state.isPreparingMedia).isFalse()

@@ -16,14 +16,14 @@ type BatchOutcome =
   | Extract<UploadOutcome, { readonly ok: true }>
   | { readonly ok: false; readonly failure: ApiFailure; readonly kept?: readonly (string | undefined)[] };
 
-/** Ce que le téléversement lit de ses dépendances. Un partage (`send-sheet-ports.ts`) n'a pas de bulle : pas de `progress`. */
+/** Ce que le téléversement lit de ses dépendances ; sans `progress`, il ne publie rien. */
 export type UploadDeps = ConversationsDeps & {
   readonly transfer?: Omit<SendTransfer, 'progress'> & Partial<Pick<SendTransfer, 'progress'>>;
 };
 
 type Publish = (index: number, sentBytes: number) => void;
 
-const aborted: ApiFailure = { ok: false, status: 0, error: 'Téléversement annulé', code: 'ABORTED' };
+export const UPLOAD_ABORTED: ApiFailure = { ok: false, status: 0, error: 'Téléversement annulé', code: 'ABORTED' };
 
 /**
  * LE TÉLÉVERSEMENT D'UN ENVOI (#16134, #25141) ET D'UN PARTAGE (#12974) — sans
@@ -42,12 +42,12 @@ const aborted: ApiFailure = { ok: false, status: 0, error: 'Téléversement annu
 export async function uploadPending(params: {
   readonly deps: UploadDeps;
   readonly pending: readonly PendingUpload[];
-  /** Le message dont la bulle montre la progression ; un partage n'en a pas. */
+  /** Le message dont la bulle montre la progression, ou le partage dont la feuille la montre. */
   readonly clientMessageId?: string;
   readonly signal?: AbortSignal;
 }): Promise<UploadOutcome> {
   const { deps, pending, clientMessageId, signal } = params;
-  if (signal?.aborted === true) return { ok: false, failure: aborted };
+  if (signal?.aborted === true) return { ok: false, failure: UPLOAD_ABORTED };
   const transfer = deps.transfer;
   if (transfer === undefined) return directBatch({ deps, pending, signal });
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { SessionState } from '@/lib/api/session';
+import { arrivingFile } from '@/lib/send/arriving-file';
 import type { SendSheetRequest } from '@/lib/send/send-sheet-store';
 
 import type { IncomingShare } from './incoming-share';
@@ -110,6 +111,41 @@ describe('startNativeShareInbox', () => {
     startNativeShareInbox(deps);
     await settle();
     expect(opened).toEqual([]);
+  });
+
+  test('la feuille s’ouvre à l’ANNONCE, une seule fois : la fin de la lecture ne la rouvre pas (#26812)', async () => {
+    const { deps, opened } = harness('authenticated', []);
+    const { entry, settle: land } = arrivingFile({ name: 'a.jpg', type: 'image/jpeg', size: 4 });
+    const file = new File(['aaaa'], 'a.jpg', { type: 'image/jpeg' });
+    const share: IncomingShare = { files: [entry], text: '', title: '', url: '' };
+    let finish: (share: IncomingShare) => void = () => undefined;
+    startNativeShareInbox({
+      ...deps,
+      read: (_coque, onAnnounced) => {
+        onAnnounced(share);
+        return new Promise((resolve) => (finish = resolve));
+      },
+    });
+    await settle();
+    expect(opened).toEqual([{ intent: 'share', payload: { kind: 'files', files: [entry] } }]);
+    land(file);
+    finish({ ...share, files: [file] });
+    await settle();
+    expect(opened).toHaveLength(1);
+  });
+
+  test('un second partage attend que les fichiers du premier soient lus', async () => {
+    const { deps, wake } = harness('authenticated', []);
+    let reads = 0;
+    let finish: (share: null) => void = () => undefined;
+    startNativeShareInbox({ ...deps, read: () => ((reads += 1), new Promise((resolve) => (finish = resolve))) });
+    await settle();
+    wake();
+    await settle();
+    expect(reads).toBe(1);
+    finish(null);
+    await settle();
+    expect(reads).toBe(2);
   });
 
   test('hors coque (aucun pont) : null, rien n’est lu', async () => {

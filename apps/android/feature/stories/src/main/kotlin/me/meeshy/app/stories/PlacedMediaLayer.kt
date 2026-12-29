@@ -50,6 +50,7 @@ import me.meeshy.sdk.model.scene.ForegroundMediaFrame
 import me.meeshy.sdk.model.scene.SceneLookRecipe
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.imageedit.sceneLook
+import me.meeshy.ui.component.media.rememberComposerPicture
 import me.meeshy.ui.component.retouch.LocalComposerLookAuthor
 import me.meeshy.ui.component.retouch.storyMediaLook
 import me.meeshy.ui.icons.MeeshyIcons

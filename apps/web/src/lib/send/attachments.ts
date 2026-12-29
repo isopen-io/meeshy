@@ -15,6 +15,7 @@ import type { Attachment } from '@/lib/api/types';
 
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { translate } from '@/lib/i18n-catalog';
+import { briefList } from '@/lib/view/brief-list';
 
 import { geometryOf } from '@/lib/media/pending-geometry';
 
@@ -174,6 +175,31 @@ export function mayAttach(rights: ParticipantPermissions | undefined, mimeType: 
 
 const MEBIBYTE = 1024 * 1024;
 
+type AcceptParams = {
+  readonly current: readonly PendingAttachment[];
+  readonly files: readonly File[];
+  readonly rights?: ParticipantPermissions;
+  /** L'INVITÉ D'UN LIEN RESTREINT PAR FAMILLE (#10003) — ses familles priment
+   * sur ses droits instantanés (#10029), et le refus nomme ce qui passe. */
+  readonly guest?: { readonly kinds: readonly GuestAttachmentKind[]; readonly language: InterfaceLanguage };
+  readonly origin?: DeclarableOrigin;
+  readonly markOf?: (file: File) => PendingMark;
+  /** La langue d'interface dans laquelle le refus se DIT (#22103) — `fr`, celle du HTML statique, à défaut. */
+  readonly language?: InterfaceLanguage;
+};
+
+/** La cause qui écarte CE fichier, `undefined` s'il entre. */
+function refusalOf(file: File, params: AcceptParams): string | undefined {
+  const { guest, language = 'fr' } = params;
+  if (guest !== undefined) {
+    const verdict = guestAttachmentVerdict(file, guest.kinds);
+    if (!verdict.ok) return guestRefusalText(guest.language, { name: file.name, reason: verdict.reason, kinds: guest.kinds });
+  }
+  if (guest === undefined && !mayAttach(params.rights, file.type)) return translate(language, 'composer.refused.right', { name: file.name });
+  if (file.size <= SMALL_FILE_THRESHOLD) return undefined;
+  return translate(language, 'composer.refused.tooLarge', { name: file.name, max: String(SMALL_FILE_THRESHOLD / MEBIBYTE) });
+}
+
 /**
  * CE QUE LE COMPOSEUR ACCEPTE, ET CE QU'IL REFUSE EN LE DISANT
  * (revue-correction #5668) — un refus SILENCIEUX est le pire des deux mondes :
@@ -192,64 +218,42 @@ const MEBIBYTE = 1024 * 1024;
  *    pas avoir deux fois la même image ». Il s'écarte AVANT le compte : sans
  *    cela, reprendre deux fois la même photo rendrait « pas plus de 199 pièces
  *    jointes », un refus qui parle d'autre chose.
+ *
+ * Un refus n'écarte que SON fichier (#26812) : dix photos et une vidéo trop
+ * lourde donnent dix photos, et la vidéo est nommée.
  */
-export function acceptPendingFiles(params: {
-  readonly current: readonly PendingAttachment[];
-  readonly files: readonly File[];
-  readonly rights?: ParticipantPermissions;
-  /** L'INVITÉ D'UN LIEN RESTREINT PAR FAMILLE (#10003) — ses familles priment
-   * sur ses droits instantanés (#10029), et le refus nomme ce qui passe. */
-  readonly guest?: { readonly kinds: readonly GuestAttachmentKind[]; readonly language: InterfaceLanguage };
-  readonly origin?: DeclarableOrigin;
-  readonly markOf?: (file: File) => PendingMark;
-  /** La langue d'interface dans laquelle le refus se DIT (#22103) — `fr`, celle du HTML statique, à défaut. */
-  readonly language?: InterfaceLanguage;
-}): { readonly list: readonly PendingAttachment[]; readonly refusal?: string } {
-  const guest = params.guest;
+export function acceptPendingFiles(params: AcceptParams): { readonly list: readonly PendingAttachment[]; readonly refusal?: string } {
   const language = params.language ?? 'fr';
-  if (guest !== undefined) {
-    const screened = params.files.map((file) => ({ file, verdict: guestAttachmentVerdict(file, guest.kinds) }));
-    const refused = screened.find((entry) => !entry.verdict.ok);
-    if (refused !== undefined && !refused.verdict.ok) {
-      return { list: params.current, refusal: guestRefusalText(guest.language, { name: refused.file.name, reason: refused.verdict.reason, kinds: guest.kinds }) };
-    }
-  }
-  const denied = guest === undefined ? params.files.find((file) => !mayAttach(params.rights, file.type)) : undefined;
-  if (denied !== undefined) {
-    return { list: params.current, refusal: translate(language, 'composer.refused.right', { name: denied.name }) };
-  }
-  const tooLarge = params.files.find((file) => file.size > SMALL_FILE_THRESHOLD);
-  if (tooLarge !== undefined) {
-    return {
-      list: params.current,
-      refusal: translate(language, 'composer.refused.tooLarge', { name: tooLarge.name, max: String(SMALL_FILE_THRESHOLD / MEBIBYTE) }),
-    };
-  }
+  const judged = params.files.map((file) => ({ file, refusal: refusalOf(file, params) }));
+  const refusals = judged.flatMap(({ refusal }) => (refusal === undefined ? [] : [refusal]));
 
-  const tri = params.files.reduce<{
-    readonly retenus: readonly File[];
-    readonly vues: ReadonlySet<string>;
-    readonly doublon?: string;
-  }>(
-    (acc, file) => {
-      const signature = fileSignature(file);
-      if (acc.vues.has(signature)) return { ...acc, doublon: acc.doublon ?? file.name };
-      return { ...acc, retenus: [...acc.retenus, file], vues: new Set([...acc.vues, signature]) };
-    },
-    { retenus: [], vues: new Set(params.current.map((piece) => fileSignature(piece.file))) },
-  );
+  const tri = judged
+    .filter(({ refusal }) => refusal === undefined)
+    .reduce<{
+      readonly retenus: readonly File[];
+      readonly vues: ReadonlySet<string>;
+      readonly doublon?: string;
+    }>(
+      (acc, { file }) => {
+        const signature = fileSignature(file);
+        if (acc.vues.has(signature)) return { ...acc, doublon: acc.doublon ?? file.name };
+        return { ...acc, retenus: [...acc.retenus, file], vues: new Set([...acc.vues, signature]) };
+      },
+      { retenus: [], vues: new Set(params.current.map((piece) => fileSignature(piece.file))) },
+    );
 
   const list = tri.retenus.reduce(
     (acc, file) => addPendingAttachment(acc, pendingAttachmentOf(file, { ...provenanceOf(params), ...params.markOf?.(file) })),
     params.current,
   );
-  if (list.length < params.current.length + tri.retenus.length) {
-    return { list, refusal: translate(language, 'composer.refused.count', { max: String(MAX_ATTACHMENTS_PER_MESSAGE) }) };
-  }
-  if (tri.doublon !== undefined) {
-    return { list, refusal: translate(language, 'composer.refused.duplicate', { name: tri.doublon }) };
-  }
-  return { list };
+  const overflow = list.length < params.current.length + tri.retenus.length;
+  const surplus = overflow
+    ? [translate(language, 'composer.refused.count', { max: String(MAX_ATTACHMENTS_PER_MESSAGE) })]
+    : tri.doublon === undefined
+      ? []
+      : [translate(language, 'composer.refused.duplicate', { name: tri.doublon })];
+  const said = [...(refusals.length === 0 ? [] : [briefList(refusals, ' · ')]), ...surplus];
+  return said.length === 0 ? { list } : { list, refusal: said.join(' · ') };
 }
 
 /**

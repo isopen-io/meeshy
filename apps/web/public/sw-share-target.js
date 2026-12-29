@@ -13,9 +13,9 @@
  *
  * ## BORNES
  *
- * Un partage vient d'un tiers : vingt fichiers et 500 Mio au plus — les
- * plafonds COMMUNS du partage (D10, `packages/shared/utils/share-limits.ts`) —,
- * le reste est écarté (et non tronqué). Tout fichier non vide est rangé (D9 :
+ * Un partage vient d'un tiers : cent fichiers et 5 Gio au plus — les plafonds
+ * COMMUNS du partage (D10, `packages/shared/utils/share-limits.ts`) —, le reste
+ * est écarté (et non tronqué), et ses noms partent avec le partage pour être dits. Tout fichier non vide est rangé (D9 :
  * image, vidéo, son, document), et les textes sont bornés à 20 000 caractères, comme dans la coque Android
  * (`ShareIntentRules.MAX_TEXT_CHARS`). Les
  * fichiers ne restent que le temps d'être lus : la page les purge à la lecture,
@@ -23,9 +23,10 @@
  *
  * ## UN ÉCHEC DE STOCKAGE N'EMPÊCHE PAS LE RETOUR
  *
- * Quota épuisé, IndexedDB refusée (navigation privée) : la redirection part
- * quand même, la page ne trouve rien et retourne à l'accueil. Une réponse
- * d'erreur sur un POST de partage est une page blanche dans l'app qui partage.
+ * Quota épuisé, IndexedDB refusée (navigation privée), corps illisible : la
+ * redirection part quand même, vers `/share?failed=1`, et la page dit que le
+ * partage n'a pas été reçu (#26812). Une réponse d'erreur sur un POST de
+ * partage est une page blanche dans l'app qui partage.
  *
  * ## LE JUMEAU
  *
@@ -35,6 +36,7 @@
  * module TypeScript sur le MÊME double d'IndexedDB.
  */
 const SHARE_PATH = '/share';
+const SHARE_FAILED_PATH = '/share?failed=1';
 const SHARE_DB_NAME = 'meeshy-share';
 const SHARE_DB_VERSION = 1;
 const SHARE_STORE_NAME = 'incoming';
@@ -51,25 +53,28 @@ const textOf = (form, name) => {
 const isShareable = (file) => typeof file.size === 'number' && file.size > 0;
 
 const filesOf = (form) => {
+  const shared = [];
+  for (const [, value] of form.entries()) if (typeof value !== 'string') shared.push(value);
   const kept = [];
   let total = 0;
-  for (const [, value] of form.entries()) {
-    if (typeof value === 'string' || !isShareable(value)) continue;
+  for (const value of shared) {
+    if (!isShareable(value)) continue;
     if (kept.length >= SHARE_MAX_FILES || total + value.size > SHARE_MAX_TOTAL_BYTES) break;
     total += value.size;
     kept.push(value);
   }
-  return kept;
+  const lost = shared.filter((value) => !kept.includes(value) && value.name !== '').map((value) => value.name);
+  return { files: kept, lost };
 };
 
 const store = (record) =>
-  new Promise((resolve) => {
+  new Promise((resolve, reject) => {
     try {
       const open = indexedDB.open(SHARE_DB_NAME, SHARE_DB_VERSION);
       open.onupgradeneeded = () => {
         if (!open.result.objectStoreNames.contains(SHARE_STORE_NAME)) open.result.createObjectStore(SHARE_STORE_NAME);
       };
-      open.onerror = () => resolve();
+      open.onerror = () => reject(open.error);
       open.onsuccess = () => {
         const db = open.result;
         try {
@@ -81,16 +86,16 @@ const store = (record) =>
           };
           tx.onerror = () => {
             db.close();
-            resolve();
+            reject(tx.error);
           };
           tx.onabort = tx.onerror;
-        } catch {
+        } catch (error) {
           db.close();
-          resolve();
+          reject(error);
         }
       };
-    } catch {
-      resolve();
+    } catch (error) {
+      reject(error);
     }
   });
 
@@ -99,15 +104,15 @@ const receive = async (request) => {
     const form = await request.formData();
     await store({
       receivedAt: Date.now(),
-      files: filesOf(form),
+      ...filesOf(form),
       text: textOf(form, 'text'),
       title: textOf(form, 'title'),
       url: textOf(form, 'url'),
     });
+    return Response.redirect(self.location.origin + SHARE_PATH, 303);
   } catch {
-    /* rien de lisible : la page n'y trouvera rien */
+    return Response.redirect(self.location.origin + SHARE_FAILED_PATH, 303);
   }
-  return Response.redirect(self.location.origin + SHARE_PATH, 303);
 };
 
 self.addEventListener('fetch', (event) => {

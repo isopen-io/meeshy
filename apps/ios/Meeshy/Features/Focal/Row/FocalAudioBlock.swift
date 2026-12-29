@@ -147,6 +147,8 @@ struct FocalAudioBlock: View, Equatable {
     var activeAudioLanguage: String? = nil
     var voiceConsentMissing: Bool = false
     var onPlayAudio: ((String) -> Void)? = nil
+    /// Un drapeau touché au pied d'un vocal : la langue vaut pour ce message (#26780).
+    var onChooseAudioLanguage: ((String) -> Void)? = nil
     var onShowTranslationDetail: ((String) -> Void)? = nil
     var onReplyTap: ((String) -> Void)? = nil
     var onStoryReplyTap: ((String) -> Void)? = nil
@@ -279,7 +281,7 @@ struct FocalAudioBlock: View, Equatable {
                 onScrollToMessage: onScrollToMessage,
                 onShareFile: nil,
                 onShowTranslationDetail: onShowTranslationDetail,
-                onPlayAudio: onPlayAudio,
+                onPlayAudio: onPlayAudio, onChooseAudioLanguage: onChooseAudioLanguage,
                 conversationName: conversationName,
                 audioQueueTailProvider: audioQueueTailProvider,
                 parentIsMe: content.isMe,
@@ -320,7 +322,7 @@ struct FocalAudioBlock: View, Equatable {
                     onStoryReplyTap: onStoryReplyTap,
                     onQuotedAuthorTap: onQuotedAuthorTap,
                     onQuotedMediaTap: onQuotedMediaTap,
-                    onPlayAudio: onPlayAudio,
+                    onPlayAudio: onPlayAudio, onChooseAudioLanguage: onChooseAudioLanguage,
                     conversationName: conversationName,
                     audioQueueTailProvider: audioQueueTailProvider,
                     embedsCaptionInWidget: mode == .hostsCaption,

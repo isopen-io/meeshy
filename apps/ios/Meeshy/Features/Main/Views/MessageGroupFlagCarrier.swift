@@ -48,14 +48,15 @@ enum MessageGroupFlagCarrier {
 
     private static func messageId(of record: MessageRecord) -> String { record.serverId ?? record.localId }
 
-    /// Ce que ce membre propose au lecteur, demandes comprises ; `.none` pour un message supprimé, protégé ou lisible.
+    /// Ce que la marque de ce membre propose au lecteur, demandes comprises ; `.none` pour un message supprimé, protégé ou
+    /// lisible, et pour un vocal dont le lecteur offre déjà la langue.
     private static func action(
         of record: MessageRecord, store: MessageStore, viewModel: ConversationViewModel?, currentUserId: String
     ) -> TranslationAction {
         guard record.deletedAt == nil, let viewModel,
               var message = store.domainMessage(for: record.localId, currentUserId: currentUserId) else { return .none }
         ThreadVisitState.applyDeviceClear(to: &message, from: viewModel)
-        return viewModel.translationAction(for: message)
+        return VoiceTranslationMark.shown(for: message, in: viewModel)
     }
 
     /// #25457 — ce que la QUEUE d'un groupe porte et qui la quitte quand un message du même groupe arrive :

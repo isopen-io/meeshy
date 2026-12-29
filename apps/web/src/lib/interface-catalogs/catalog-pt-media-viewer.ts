@@ -23,6 +23,7 @@ const ptMediaViewer = {
   'media.audio.skip_back': 'Voltar 10 segundos',
   'media.audio.skip_forward': 'Avançar 10 segundos',
   'media.audio.transcript_empty': 'Sem transcrição',
+  'media.audio.transcript_full': 'Transcrição completa',
   'media.audio.languages': 'Ouvir em outro idioma',
   'media.audio.transcribe': 'Transcrever',
   'media.audio.transcribing': 'Transcrevendo…',

@@ -207,6 +207,15 @@ public final class NotificationToastManager: ObservableObject {
     /// le titre serveur (`event.conversationGroupName`).
     public var conversationPresentationProvider: (@MainActor (_ conversationId: String) -> ConversationPresentation?)?
 
+    /// La conversation est PROTÉGÉE sur cet appareil (code, coffre) : ce qui la
+    /// concerne, direct ou groupe, ne se montre jamais en bannière dans l'app et
+    /// ne vibre pas (#26802). La notification est gardée et comptée comme toute
+    /// autre : la cloche la montre, et la toucher mène à la conversation.
+    ///
+    /// Injectée par la cible app, seule à connaître ses verrous. `nil` : rien
+    /// n'est protégé.
+    public var conversationIsProtected: (@MainActor (_ conversationId: String) -> Bool)?
+
     /// Pièces de présentation d'une conversation, résolues par l'app et
     /// consommées par le toast. `name` = `customName ?? title` (renommage
     /// local), `favoriteEmoji` = classification favorite. Local-First : l'app

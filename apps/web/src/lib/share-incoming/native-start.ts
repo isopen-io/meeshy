@@ -16,7 +16,7 @@ export const startNativeShareInboxInShell = (): (() => void) | null =>
     coque: coqueCourante(),
     source: apiDeps.source,
     sessionStore,
-    read: (coque) => readNativeShare({ coque }),
+    read: (coque, onAnnounced) => readNativeShare({ coque, onAnnounced }),
     listen: listenNativeShares,
     open: openIncomingShare,
   });

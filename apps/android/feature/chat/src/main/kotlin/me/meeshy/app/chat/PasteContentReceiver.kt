@@ -1,84 +1,44 @@
 package me.meeshy.app.chat
 
-import android.content.ContentResolver
 import android.net.Uri
 import android.view.View
-import android.webkit.MimeTypeMap
 import androidx.core.view.ContentInfoCompat
 import androidx.core.view.OnReceiveContentListener
 import androidx.core.view.ViewCompat
-import java.io.File
-import java.util.UUID
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import me.meeshy.sdk.model.paste.PastedContentRouter
 import me.meeshy.sdk.model.paste.PastedKind
 
 /**
  * Le récepteur de contenu riche du composeur (GIF et autocollants de clavier, image ou fichier collés) : miroir de
- * `ComposerPasteInterceptor` (iOS). Tout ce qui porte une adresse devient une PIÈCE via [onPickFile] — jamais un chemin
- * dans le champ ; le texte brut n'est pas pris (il revient au champ, qui décide d'insérer ou de plier en `.txt`).
- * Un média plus gros que [maxBytes] est refusé avec [onRejected], sans plantage.
+ * `ComposerPasteInterceptor` (iOS). Tout ce qui porte une adresse devient une PIÈCE via [onPickUris], AVANT toute copie
+ * (#26812) — jamais un chemin dans le champ : le plateau montre sa tuile, la copie, et refuse en le nommant un média trop
+ * lourd ou illisible. Le texte brut n'est pas pris (il revient au champ, qui décide d'insérer ou de plier en `.txt`).
  */
 internal class PasteContentReceiver(
-    private val contentResolver: ContentResolver,
-    private val workDir: File,
-    private val scope: CoroutineScope,
-    private val ioDispatcher: CoroutineDispatcher,
-    private val onPickFile: (file: File, fileName: String, mimeType: String?) -> Unit,
-    private val onRejected: () -> Unit,
+    private val onPickUris: (uris: List<Uri>, mimeType: String?) -> Unit,
     private val onPastedText: () -> Unit = {},
-    private val maxBytes: Long = MAX_BYTES,
 ) : OnReceiveContentListener {
+
+    /** Le clavier retire l'accès à ses adresses quand le contenu qui les porte est ramassé : les derniers restent tenus, le temps de leur copie. */
+    private val held = ArrayDeque<ContentInfoCompat>()
 
     override fun onReceiveContent(view: View, payload: ContentInfoCompat): ContentInfoCompat? {
         val clip = payload.clip
         val mimes = (0 until clip.description.mimeTypeCount).map { clip.description.getMimeType(it) }
         if (PastedContentRouter.classify(mimes) == PastedKind.Text) return payload.also { onPastedText() }
         val parts = payload.partition { it.uri != null }
-        val rest = parts.second
-        val items = parts.first?.clip ?: return rest
-        for (i in 0 until items.itemCount) {
-            val uri = items.getItemAt(i).uri ?: continue
-            val mime = contentResolver.getType(uri) ?: items.description.getMimeType(0)
-            scope.launch { ingest(uri, mime) }
+        val received = parts.first ?: return parts.second
+        val uris = (0 until received.clip.itemCount).mapNotNull { received.clip.getItemAt(it).uri }
+        if (uris.isNotEmpty()) {
+            if (held.size >= MAX_HELD) held.removeFirst()
+            held.addLast(payload)
+            onPickUris(uris, mimes.firstOrNull())
         }
-        return rest
+        return parts.second
     }
-
-    private suspend fun ingest(uri: Uri, mime: String?) {
-        val file = withContext(ioDispatcher) { copy(uri, mime) }
-        if (file == null) onRejected() else onPickFile(file, file.name, mime)
-    }
-
-    private fun copy(uri: Uri, mime: String?): File? = runCatching {
-        workDir.mkdirs()
-        val ext = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
-        val target = File(workDir, "paste-${UUID.randomUUID()}" + (ext?.let { ".$it" } ?: ""))
-        var total = 0L
-        contentResolver.openInputStream(uri)?.use { input ->
-            target.outputStream().use { out ->
-                val buffer = ByteArray(BUFFER)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    total += n
-                    if (total > maxBytes) {
-                        target.delete()
-                        return@runCatching null
-                    }
-                    out.write(buffer, 0, n)
-                }
-            }
-        } ?: return@runCatching null
-        target
-    }.getOrNull()
 
     internal companion object {
-        const val MAX_BYTES: Long = 100L * 1024 * 1024
-        private const val BUFFER = 16 * 1024
+        private const val MAX_HELD = 10
         val MIME_TYPES: Array<String> = arrayOf("image/*", "video/*", "audio/*", "application/*", "text/uri-list")
 
         fun install(view: View, receiver: PasteContentReceiver) =

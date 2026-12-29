@@ -17,6 +17,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.conversation.ConversationRepository
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiConversationPreferences
 import me.meeshy.sdk.model.ApiNotification
@@ -94,6 +96,7 @@ class NotificationBannerViewModelTest {
     private fun viewModel(
         preferences: UserNotificationPreferences = UserNotificationPreferences(),
         store: ActiveConversationStore = ActiveConversationStore(),
+        locks: ConversationLockStore = InMemoryConversationLockStore(),
     ) = NotificationBannerViewModel(
         messageSocketManager = socket,
         preferencesStore = InMemoryNotificationPreferencesStore(preferences),
@@ -101,6 +104,7 @@ class NotificationBannerViewModelTest {
         clock = clock,
         activeConversationStore = store,
         consumption = consumption,
+        locks = locks,
     )
 
     @Test
@@ -127,6 +131,32 @@ class NotificationBannerViewModelTest {
         runCurrent()
 
         assertThat(vm.banner.value?.notificationId).isEqualTo("n1")
+    }
+
+    @Test
+    fun aConversationProtectedByACodeNeverRaisesABannerWhileTheOthersDo() = runTest(dispatcher.scheduler) {
+        val vm = viewModel(locks = InMemoryConversationLockStore().apply { setLock("c1", "1234") })
+        runCurrent()
+
+        received.emit(notification(id = "n1", conversationId = "c1"))
+        runCurrent()
+        assertThat(vm.banner.value).isNull()
+
+        received.emit(notification(id = "n2", conversationId = "c2"))
+        runCurrent()
+        assertThat(vm.banner.value?.notificationId).isEqualTo("n2")
+    }
+
+    @Test
+    fun aLockThatCannotBeReadKeepsTheBannerSilent() = runTest(dispatcher.scheduler) {
+        val unreadable = mockk<ConversationLockStore> { every { isLockedOrUnknown(any()) } throws IllegalStateException("keystore") }
+        val vm = viewModel(locks = unreadable)
+        runCurrent()
+
+        received.emit(notification(id = "n1", conversationId = "c1"))
+        runCurrent()
+
+        assertThat(vm.banner.value).isNull()
     }
 
     @Test

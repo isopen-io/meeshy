@@ -4,6 +4,7 @@ import { loadKernelCatalog, kernelTextOf } from '@/lib/i18n-kernel';
 import { itemsOf } from '@/components/kernel/kernel-keep-door';
 import { kernelOffer, type KernelSharedRequest } from '@/lib/kernel/kernel-offer';
 import { sharedTextName } from '@/lib/kernel/shared-text';
+import { readyPayloadOf } from '@/lib/send/arriving-file';
 import { sendSheetStore } from '@/lib/send/send-sheet-store';
 
 import { requestOfIncomingShare, type IncomingShare } from './incoming-share';
@@ -47,7 +48,7 @@ describe('« Ajouter au Kernel » sur un partage reçu', () => {
   test('un lien part avec le texte partagé', async () => {
     const asked = serve(true);
     const { exit, payload } = await openedFor({ text: 'À lire', url: 'https://exemple.org/a' });
-    exit?.run(payload);
+    exit?.run(readyPayloadOf(payload)!);
     expect(asked).toEqual([{ files: [], text: 'À lire\nhttps://exemple.org/a' }]);
   });
 

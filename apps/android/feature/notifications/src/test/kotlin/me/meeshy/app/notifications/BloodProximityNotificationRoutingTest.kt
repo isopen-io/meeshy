@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.conversation.ConversationRepository
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ApiNotification
 import me.meeshy.sdk.model.NotificationActor
 import me.meeshy.sdk.model.NotificationMetadata
@@ -72,6 +73,7 @@ class BloodProximityNotificationRoutingTest {
         clock = clock,
         activeConversationStore = ActiveConversationStore(),
         consumption = mockk<NotificationConsumptionService>(relaxed = true),
+        locks = InMemoryConversationLockStore(),
     )
 
     @Test

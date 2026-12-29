@@ -17,7 +17,7 @@ extension ShareSheetView {
         let tools = toolActions(plan)
         let reason = withheldLine(plan)
         // Après un envoi, l'extension doit encore relayer ses cibles chiffrées : remettre le partage au Kernel les perdrait.
-        let kernelKeep = model.hasSent ? nil : actions.kernelKeep
+        let kernelKeep = model.hasSent || model.hasNothingToSend ? nil : actions.kernelKeep
         if !publications.isEmpty || studio || !tools.isEmpty || kernelKeep != nil || reason != nil {
             VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
                 if !publications.isEmpty || studio {
@@ -87,7 +87,9 @@ extension ShareSheetView {
             MeeshyChip(id: SharePublishChip.target(target), title: ShareSheetCopy.publication(target),
                        systemImage: Self.symbol(for: target), tint: accent, isEnabled: !model.hasSent)
         } + (studio ? [MeeshyChip(id: SharePublishChip.studio, title: ShareSheetCopy.studio,
-                                  systemImage: FullscreenChromeSymbol.compose, kind: .action, tint: accent)] : [])
+                                  systemImage: FullscreenChromeSymbol.compose, kind: .action, tint: accent,
+                                  isEnabled: !model.isPreparing,
+                                  hint: model.isPreparing ? ShareSheetCopy.preparing : nil)] : [])
         return MeeshyChipRow(
             chips,
             selection: Set(model.publications.map(SharePublishChip.target)),
@@ -167,6 +169,7 @@ extension ShareSheetView {
         case .save:
             Button { close(); actions.onSave?() } label: { toolLabel(ShareSheetCopy.save, "square.and.arrow.down") }
                 .buttonStyle(.plain)
+                .modifier(ShareAwaitsPieces(isPreparing: model.isPreparing))
         case .imager:
             Button { close(); actions.onImageDiscussion?() } label: { toolLabel(ShareSheetHostBridge.imagerLabel, ShareSheetHostBridge.imagerSymbol) }
                 .buttonStyle(.plain)
@@ -178,6 +181,7 @@ extension ShareSheetView {
     private func kernelChip(_ keep: ShareKernelKeep) -> some View {
         Button { close(); keep.perform(model.subject) } label: { toolLabel(keep.title, keep.symbol) }
             .buttonStyle(.plain)
+            .modifier(ShareAwaitsPieces(isPreparing: model.isPreparing))
             .accessibilityIdentifier("share-sheet-keep-in-kernel")
     }
 
@@ -243,6 +247,19 @@ extension ShareSheetView {
         case .incoming(let incoming): return incoming.media.isEmpty ? incoming.text : nil
         case .piece: return nil
         }
+    }
+}
+
+/// Un geste qui emporte les fichiers attend qu'ils soient copiés (#26812) : la
+/// puce garde sa place, s'atténue, et dit pourquoi.
+private struct ShareAwaitsPieces: ViewModifier {
+    let isPreparing: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .disabled(isPreparing)
+            .opacity(isPreparing ? MeeshyOpacity.strong : 1)
+            .accessibilityHint(isPreparing ? ShareSheetCopy.preparing : "")
     }
 }
 

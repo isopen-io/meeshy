@@ -39,10 +39,18 @@ final class ShareSheetViewModel: ObservableObject {
     @Published private(set) var deliveries: [String: ShareDeliveryState] = [:]
     @Published private(set) var loadState: LoadState = .idle
     @Published private(set) var hasSent = false
+    /// « Envoyer » touché pendant que les pièces se copient (#26812) : l'envoi
+    /// part seul dès qu'elles sont prêtes.
+    @Published private(set) var sendsWhenReady = false
     @Published var caption = ""
     @Published var grouping: ShareGrouping = .together
     @Published var chosenDurationSeconds: Int?
     @Published var createsGroup = false
+
+    /// La part copiée et l'aperçu de chaque pièce qui arrive (#26812).
+    let incomingLoads = ShareIncomingLoads()
+    /// L'hôte cesse de copier les pièces que l'utilisateur a retirées.
+    var onIncomingRemoved: (([String]) -> Void)?
 
     /// La première destination servie — le toast « Envoyé à X · Ouvrir » (D5).
     private(set) var firstServed: (recipient: ShareRecipient, conversationId: String)?
@@ -108,9 +116,10 @@ final class ShareSheetViewModel: ObservableObject {
 
     /// « Modifier dans le studio » a de la matière : la pièce désignée, ce
     /// qu'une autre app a remis (l'extension relaie la fiche au studio), ou une
-    /// story, que le studio recrée à l'identique (#12644).
+    /// story, que le studio recrée à l'identique (#12644). Une copie échouée le
+    /// retire : composer une pièce qui manque ouvrirait un studio vide.
     var studioHasMatter: Bool {
-        if case .incoming = subject { return true }
+        if case .incoming(let incoming) = subject { return incoming.shortfalls.isEmpty && !incoming.isEmpty }
         return publishableAttachment != nil || republishableStory != nil
     }
 
@@ -321,19 +330,66 @@ final class ShareSheetViewModel: ObservableObject {
 
     // MARK: - Ce qui part, venu d'une autre app (V1, V9)
 
+    /// Des pièces se copient encore : on choisit déjà à qui, et ce qui a besoin
+    /// des fichiers attend (#26812).
+    var isPreparing: Bool {
+        guard case .incoming(let incoming) = subject else { return false }
+        return incoming.isPreparing
+    }
+
+    /// Tout ce que l'autre app avait remis a été perdu : rien à envoyer.
+    var hasNothingToSend: Bool {
+        guard case .incoming(let incoming) = subject else { return false }
+        return incoming.isEmpty
+    }
+
+    func canSend(_ plan: SharePlan) -> Bool { plan.canSend && !hasNothingToSend }
+
+    /// Une pièce avance, arrive, ou se perd. Son avancée ne touche que sa tuile ;
+    /// son arrivée change ce qui part.
+    func receive(_ update: ShareIncomingUpdate) {
+        incomingLoads.note(update)
+        switch update {
+        case .progress, .preview:
+            return
+        case .ready, .lost, .text:
+            guard case .incoming(var incoming) = subject else { return }
+            incoming.apply(update)
+            subject = .incoming(incoming)
+            // Une pièce manque : l'envoi armé rend la main. La feuille se ferme
+            // après un envoi, et personne ne lirait ce qui n'est pas parti.
+            if case .lost = update { sendsWhenReady = false }
+            sendIfAwaited()
+        }
+    }
+
+    private func sendIfAwaited() {
+        guard sendsWhenReady, !isPreparing else { return }
+        sendsWhenReady = false
+        Task { await send() }
+    }
+
+    private func dropIncoming(_ ids: [String]) {
+        guard !ids.isEmpty, case .incoming(var incoming) = subject else { return }
+        incoming.media.removeAll { ids.contains($0.id) }
+        subject = .incoming(incoming)
+        incomingLoads.forget(ids)
+        onIncomingRemoved?(ids)
+        sendIfAwaited()
+    }
+
     /// La croix d'une pièce la retire ; la dernière reste.
     func removeIncoming(_ id: String) {
-        guard case .incoming(var incoming) = subject, incoming.media.count > 1 else { return }
-        incoming.media.removeAll { $0.id == id }
-        subject = .incoming(incoming)
+        guard case .incoming(let incoming) = subject, incoming.media.count > 1,
+              incoming.media.contains(where: { $0.id == id }) else { return }
+        dropIncoming([id])
     }
 
     /// « Retirer les N derniers » (V9) : ôte ce qui dépasse les plafonds communs.
     func trimOverflow() {
         let trim = plan.limits.trimCount
-        guard trim > 0, case .incoming(var incoming) = subject else { return }
-        incoming.media.removeLast(min(trim, max(incoming.media.count - 1, 0)))
-        subject = .incoming(incoming)
+        guard trim > 0, case .incoming(let incoming) = subject else { return }
+        dropIncoming(incoming.media.suffix(min(trim, max(incoming.media.count - 1, 0))).map(\.id))
     }
 
     /// Réordonner sans glisser — les actions d'accessibilité « Avancer » et
@@ -367,7 +423,11 @@ final class ShareSheetViewModel: ObservableObject {
 
     func send() async {
         let plan = plan
-        guard plan.canSend, !hasSent else { return }
+        guard canSend(plan), !hasSent else { return }
+        guard !isPreparing else {
+            sendsWhenReady = true
+            return
+        }
         hasSent = true
         // Chaque ligne passe « en cours » AVANT toute attente : sans quoi
         // `isFinished` serait vrai pendant la frappe du lien, et la feuille se

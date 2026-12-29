@@ -1,3 +1,5 @@
+import { normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
+import { getLanguageFlag, isSupportedLanguage } from '@meeshy/shared/utils/languages';
 import type { TranslationAction } from '@meeshy/shared/utils/translation-display';
 import type { ShownTranslationAction } from '@meeshy/shared/utils/translation-suite';
 
@@ -62,6 +64,17 @@ export const translationMarkOf = (language: InterfaceLanguage, action: ShownTran
   status: action.action === 'translate' ? STATUSES[action.state] : undefined,
   progress: action.action === 'translate' ? action.progress : undefined,
 });
+
+/**
+ * Ce que la marque montre dans une conversation (#26779) : le drapeau de la langue que le toucher donne, celle qu'il
+ * propose ou celle d'origine. Une langue sans drapeau se montre par son code court. Absent : la langue est inconnue, la
+ * marque garde sa phrase.
+ */
+export const translationMarkFlag = (action: ShownTranslationAction, originalLanguage: string): string | undefined => {
+  const code = normalizeLanguageForDedup(action.action === 'translate' ? action.language : originalLanguage).trim();
+  if (code === '') return undefined;
+  return isSupportedLanguage(code) ? getLanguageFlag(code) : code.toUpperCase();
+};
 
 /** `language` nul : l'original. */
 export type TranslationMarkTap = { readonly does: 'show'; readonly language: string | null } | { readonly does: 'explore' } | { readonly does: 'nothing' };

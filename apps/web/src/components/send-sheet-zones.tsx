@@ -1,12 +1,17 @@
-import { useEffect, useId, useMemo, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 
+import { firstFrameSrc } from '@/lib/media/local-media';
+import { isArriving, type ShownFile } from '@/lib/send/arriving-file';
 import type { PublishFormat } from '@/lib/send/send-sheet-plan';
+import { sharedPieceId } from '@/lib/send/shared-piece-id';
 import { layerMotion, LAYER_MOTION_MS } from '@/lib/view/dialog-exit';
 
 import { Glyph, GlyphSvg } from './glyph';
 import { SEND_SHEET_GLYPHS } from './glyphs-send-sheet';
+import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 import type { CommunityRow, RecipientRow } from './send-sheet-model';
 import { PUBLISH_GLYPH, RecentTile, RecipientLine, SectionTitle, SelectedChip } from './send-sheet-parts';
+import { PieceTransfer } from './transfer-badge';
 import { BUTTON, GLYPH_SIZE } from './ui-chrome';
 
 /**
@@ -41,17 +46,33 @@ export type PieceLabels = {
   readonly later: string;
 };
 
-/** Les vignettes locales des fichiers, rendues au démontage. */
-function useObjectUrls(files: readonly File[]): readonly (string | undefined)[] {
-  const [urls, setUrls] = useState<readonly (string | undefined)[]>([]);
-  useEffect(() => {
-    if (typeof URL.createObjectURL !== 'function') return;
-    const made = files.map((file) => (file.type.startsWith('image/') || file.type.startsWith('video/') ? URL.createObjectURL(file) : undefined));
-    setUrls(made);
-    return () => made.forEach((url) => (url === undefined ? undefined : URL.revokeObjectURL(url)));
+const hasPicture = (file: ShownFile): file is File => !isArriving(file) && (file.type.startsWith('image/') || file.type.startsWith('video/'));
+
+/** L'adresse locale de chaque image et vidéo : elle suit son fichier, et ne se rend qu'à son départ ou au démontage. */
+function useObjectUrls(files: readonly ShownFile[]): ReadonlyMap<ShownFile, string> {
+  const held = useRef<ReadonlyMap<File, string>>(new Map());
+  const urls = useMemo(() => {
+    if (typeof URL.createObjectURL !== 'function') return held.current;
+    const next = new Map(files.filter(hasPicture).map((file) => [file, held.current.get(file) ?? URL.createObjectURL(file)]));
+    held.current.forEach((url, file) => {
+      if (!next.has(file)) URL.revokeObjectURL(url);
+    });
+    held.current = next;
+    return next;
   }, [files]);
+  useEffect(() => () => held.current.forEach((url) => URL.revokeObjectURL(url)), []);
   return urls;
 }
+
+/** Ce qu'une pièce traverse : ses octets arrivent, puis se compressent, puis partent (#26812). */
+const PieceProgressMark = ({ file }: { readonly file: ShownFile }) =>
+  isArriving(file) ? (
+    <span className="absolute bottom-1.5 end-1.5">
+      <MeeshyProgressRing progress={null} label={null} diameter={32} scrim />
+    </span>
+  ) : (
+    <PieceTransfer attachmentId={sharedPieceId(file)} placement="corner" isCancellable={false} />
+  );
 
 /**
  * LES PIÈCES, DANS L'ORDRE D'ENVOI — la croix retire, « Avancer » / « Reculer »
@@ -67,7 +88,7 @@ export function PieceStrip({
   onRemove,
   onMove,
 }: {
-  readonly files: readonly File[];
+  readonly files: readonly ShownFile[];
   /** Le poids d'une pièce, dans la langue du lecteur. */
   readonly sizeLabel: (bytes: number) => string;
   /** Index de la première pièce qui dépasse les plafonds ; `files.length` si tout tient. */
@@ -83,20 +104,21 @@ export function PieceStrip({
       {files.map((file, index) => {
         const name = labels.name(index + 1, files.length);
         const over = index >= overflowFrom;
-        const url = urls[index];
+        const url = urls.get(file);
         return (
-          <li key={`${file.name}-${file.size}-${index}`} className="relative shrink-0" data-send-piece={index} data-over={over ? '' : undefined} aria-label={`${name} — ${file.name}`}>
+          <li key={`${file.name}-${file.size}-${index}`} className="relative shrink-0" data-send-piece={index} data-over={over ? '' : undefined} aria-label={`${name} — ${file.name}`} aria-busy={isArriving(file) ? true : undefined}>
             <span
               className="grid size-16 place-items-center overflow-hidden rounded-tile"
               style={{ backgroundColor: 'var(--color-ios-fill)', color: 'var(--color-ios-ink-3)', outline: over ? '2px solid var(--color-error)' : undefined }}
             >
               {url !== undefined && file.type.startsWith('image/') ? <img src={url} alt="" className="size-full object-cover" /> : null}
-              {url !== undefined && file.type.startsWith('video/') ? <video src={url} muted playsInline preload="metadata" className="size-full object-cover" aria-hidden="true" /> : null}
+              {url !== undefined && file.type.startsWith('video/') ? <video src={firstFrameSrc(url)} muted playsInline preload="metadata" className="size-full object-cover" aria-hidden="true" /> : null}
               {url === undefined ? <Glyph name={file.type.startsWith('audio/') ? 'microphone' : 'file'} size={GLYPH_SIZE.lg} /> : null}
             </span>
             <span className="absolute bottom-0.5 start-1 rounded-chip px-1 text-chip font-semibold" style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)' }} aria-hidden="true">
               {over ? sizeLabel(file.size) : index + 1}
             </span>
+            <PieceProgressMark file={file} />
             <button
               type="button"
               disabled={disabled}
@@ -123,6 +145,16 @@ export function PieceStrip({
         );
       })}
     </ol>
+  );
+}
+
+/** Les fichiers partagés qui ne sont pas arrivés (#26812) — les autres partent quand même. */
+export function LostLine({ text }: { readonly text: string }) {
+  return (
+    <p role="alert" data-send-lost="" className="flex items-start gap-1.5 px-4 pt-2 text-caption" style={{ color: 'var(--color-ios-ink)' }}>
+      <Glyph name="warningCircle" size={GLYPH_SIZE.sm} style={{ color: 'var(--color-error)' }} />
+      <span className="min-w-0 break-words">{text}</span>
+    </p>
   );
 }
 

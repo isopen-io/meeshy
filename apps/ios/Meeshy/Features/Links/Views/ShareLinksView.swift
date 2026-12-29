@@ -106,7 +106,7 @@ struct ShareLinksView: View {
 
     /// Ce qui fait reconnaître un lien sous son billet : sa conversation, puis sa date de création (règle 7 de l'épure).
     private func footnote(for link: MyShareLink) -> String {
-        [link.conversationTitle, createdOnLabel(link)].compactMap { $0 }.joined(separator: " · ")
+        [link.namedConversation(keptInKernel: ConversationListScope.keptInKernel())?.title, createdOnLabel(link)].compactMap { $0 }.joined(separator: " · ")
     }
 }
 

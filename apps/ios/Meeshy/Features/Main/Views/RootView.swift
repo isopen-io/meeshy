@@ -502,7 +502,7 @@ struct RootView: View {
             router.popToRoot()
             if deepLink == .unreadConversations {
                 conversationViewModel.selectedFilters = ConversationListEntry.unreadFilters
-            } else if let id = ConversationListEntry.recentConversationId(in: conversationViewModel.conversations) {
+            } else if let id = ConversationListEntry.recentConversationId(in: conversationViewModel.conversations, scope: conversationViewModel.shelves.scope) {
                 navigateToConversationById(id)
             }
 

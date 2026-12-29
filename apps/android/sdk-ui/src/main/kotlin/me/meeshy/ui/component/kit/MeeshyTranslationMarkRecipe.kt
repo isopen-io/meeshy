@@ -27,7 +27,7 @@ public sealed interface MeeshyTranslationMarkStatus {
 }
 
 /** Le signe devant le verbe ; [Ring] est l'anneau du kit (K09). */
-public enum class MeeshyTranslationMarkGlyph { Translate, Ring, Offline, Retry }
+public enum class MeeshyTranslationMarkGlyph { Translate, Ring, Offline, Retry, Blocked }
 
 /** L'encre d'un signe ou d'un verbe : la teinte de l'hôte, l'encre atténuée, l'encre entière du texte, celle d'un échec. */
 public enum class MeeshyTranslationMarkInk { Accent, Muted, Full, Failure }
@@ -45,6 +45,8 @@ public data class MeeshyTranslationMarkValues(
     val showsSeparator: Boolean,
     val wrapsToggle: Boolean,
     val glyph: MeeshyTranslationMarkGlyph,
+    /** Le petit signe posé contre un drapeau, où aucun verbe ne l'explique ; `null` : le drapeau suffit. */
+    val flagSign: MeeshyTranslationMarkGlyph?,
     val glyphInk: MeeshyTranslationMarkInk,
     val toggleInk: MeeshyTranslationMarkInk,
     /** Ce que l'anneau montre : la part mesurée ; `null`, il tourne. Sous mouvement réduit, sans mesure, un arc fixe. */
@@ -66,6 +68,10 @@ public object MeeshyTranslationMarkRecipe {
     public const val NARROW_WIDTH_DP: Float = 320f
     public const val PRESSED_SCALE: Float = 0.94f
     public const val PRESSED_INK_OPACITY: Float = 0.62f
+
+    /** Le drapeau qui tient lieu de verbe (#26779) et le petit signe posé contre lui. */
+    public const val FLAG_SIZE_SP: Float = 16f
+    public const val FLAG_SIGN_SIZE_DP: Float = 12f
     private const val CROSSFADE_MILLIS: Int = 200
 
     @Suppress("LongParameterList")
@@ -94,6 +100,7 @@ public object MeeshyTranslationMarkRecipe {
             showsSeparator = showsToggle && !isAction && !wraps,
             wrapsToggle = wraps,
             glyph = look.glyph,
+            flagSign = flagSignOf(status),
             glyphInk = look.glyphInk,
             toggleInk = look.toggleInk,
             ringFraction = ringFraction(status, reduceMotion),
@@ -126,6 +133,15 @@ public object MeeshyTranslationMarkRecipe {
             Look(MeeshyTranslationMarkGlyph.Retry, MeeshyTranslationMarkInk.Failure, MeeshyTranslationMarkInk.Failure, acceptsTap = true)
         MeeshyTranslationMarkStatus.Unavailable ->
             Look(MeeshyTranslationMarkGlyph.Translate, MeeshyTranslationMarkInk.Muted, MeeshyTranslationMarkInk.Full, acceptsTap = true)
+    }
+
+    /** Sans verbe, une langue indisponible ne peut pas garder le glyphe du repos : elle a son signe. */
+    private fun flagSignOf(status: MeeshyTranslationMarkStatus): MeeshyTranslationMarkGlyph? = when (status) {
+        MeeshyTranslationMarkStatus.Ready -> null
+        is MeeshyTranslationMarkStatus.Pending -> MeeshyTranslationMarkGlyph.Ring
+        MeeshyTranslationMarkStatus.Waiting -> MeeshyTranslationMarkGlyph.Offline
+        MeeshyTranslationMarkStatus.Failed -> MeeshyTranslationMarkGlyph.Retry
+        MeeshyTranslationMarkStatus.Unavailable -> MeeshyTranslationMarkGlyph.Blocked
     }
 
     private fun ringFraction(status: MeeshyTranslationMarkStatus, reduceMotion: Boolean): Float? = when {

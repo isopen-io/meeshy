@@ -88,7 +88,7 @@ class AttachmentIngestor @Inject constructor(
                 input.use { source -> target.outputStream().use { copy(source, it, info.sizeBytes, onProgress) } }
                 true
             }.getOrDefault(false)
-            if (!copied) {
+            if (!copied || target.length() == 0L) {
                 target.delete()
                 return@withContext null
             }

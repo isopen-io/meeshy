@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
+import android.os.Build
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -92,7 +93,9 @@ class AttachmentThumbnailer @Inject constructor(
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
             val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
             val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
-            val frame = retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            val side = minOf(MAX_EDGE_PX, listOfNotNull(width, height).filter { it > 0 }.maxOrNull() ?: MAX_EDGE_PX)
+            val reduced = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) null else retriever.getScaledFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, side, side)
+            val frame = reduced ?: retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
             val base = frame?.let { saved(it, outputDir, id) } ?: AttachmentThumbnail()
             val learned = base.copy(width = width, height = height, durationMs = duration)
             return learned.takeUnless { it == AttachmentThumbnail() }

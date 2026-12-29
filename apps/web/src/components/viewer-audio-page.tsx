@@ -21,6 +21,8 @@ import { keyboardSeekTargetIn, seekFractionIn } from '@/lib/view/seek-track';
 import { waveformOf } from '@/lib/view/message';
 import { KARAOKE_TONE_MS, karaokeSegments, karaokeTone, rovingSegmentIndex, segmentSeekTarget, type KaraokeTone } from '@/lib/view/transcript-karaoke';
 import { useKaraokeIndex } from '@/lib/view/use-karaoke';
+import { hasAnotherAudio } from '@/lib/view/audio-autoplay';
+import { useAdvanceWhenEnded } from '@/lib/view/use-audio-autoplay';
 import { useAudioOnDemand } from '@/lib/view/use-audio-on-demand';
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { takeVideoHandoff } from '@/lib/view/video-handoff';
@@ -31,6 +33,7 @@ import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing } from '.
 import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
 import { VoiceKindHeading, VoiceOriginLine } from './voice-bubble-parts';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
+import { ViewerAudioAutoplay } from './viewer-audio-autoplay';
 import { OnDemandNotice, TranscribeAction, ViewerAudioChip } from './viewer-audio-tools';
 
 /**
@@ -58,7 +61,12 @@ export type ViewerAudioPageProps = {
   readonly fallbackLanguage: string;
   readonly language: InterfaceLanguage;
   readonly pageIndex: number;
-  readonly pageCount: number;
+  /** La pellicule ENTIÈRE : la fin d'un vocal y cherche le suivant (#26782). */
+  readonly items: readonly Attachment[];
+  /** Ce vocal peut-il se lancer sans geste ? Un éphémère ou une vue unique, jamais (#26782). */
+  readonly startsAloneAt: (index: number) => boolean;
+  /** Passer à une autre page, demandé par la fin du vocal. */
+  readonly onAdvance?: (index: number) => void;
   readonly onToggleRef: (toggle: (() => void) | null) => void;
   /**
    * LA LECTURE SURVIT À LA FERMETURE (#9256) — la page ACTIVE remet de quoi
@@ -110,7 +118,9 @@ export default function ViewerAudioPage({
   fallbackLanguage,
   language,
   pageIndex,
-  pageCount,
+  items,
+  startsAloneAt,
+  onAdvance,
   onToggleRef,
   onCarryRef,
   onPlayingChange,
@@ -158,11 +168,16 @@ export default function ViewerAudioPage({
   const toggleRef = useRef(toggle);
   toggleRef.current = toggle;
   const playOnSwitchRef = useRef(false);
+  /* LA PAGE TOUCHÉE JOUE TOUJOURS ; atteinte d'un balayage, un vocal qui ne se
+     lance jamais seul attend « Lire » (#26782). */
+  const touchedRef = useRef(isActive);
 
   useEffect(() => {
+    const starts = touchedRef.current || startsAloneAt(pageIndex);
+    touchedRef.current = false;
     if (isActive) {
       onToggleRef(() => toggleRef.current());
-      if (statusRef.current !== 'playing') toggleRef.current();
+      if (starts && statusRef.current !== 'playing') toggleRef.current();
     } else {
       if (statusRef.current === 'playing') toggleRef.current();
       onToggleRef(null);
@@ -190,6 +205,7 @@ export default function ViewerAudioPage({
     },
     [bind],
   );
+  useAdvanceWhenEnded({ element: audioElement, isActive, items, index: pageIndex, startsAloneAt, onAdvance });
   const trackSrc = track.url === '' ? '' : attachmentSrc(track.url);
   useRememberSeenAttachment({ element: audioElement, attachmentId: attachment.id, src: trackSrc, active: isActive });
   const presentation = audioPresentationOf(attachment);
@@ -308,11 +324,12 @@ export default function ViewerAudioPage({
       />
 
       <div className="flex w-full flex-1 flex-col justify-center gap-5" style={{ maxWidth: COLUMN_MAX_PX }}>
-        {pageCount > 1 ? (
-          <div className="flex items-center justify-center gap-2 text-mini tabular-nums opacity-70">
-            <span data-viewer-audio-counter className="rounded-full bg-scrim px-3 py-1 font-semibold">
-              {pageIndex + 1} / {pageCount}
+        {items.length > 1 ? (
+          <div className="flex flex-wrap items-center justify-center gap-x-4">
+            <span data-viewer-audio-counter className="rounded-full bg-scrim px-3 py-1 text-mini font-semibold tabular-nums opacity-70">
+              {pageIndex + 1} / {items.length}
             </span>
+            {hasAnotherAudio(items, pageIndex) ? <ViewerAudioAutoplay language={language} /> : null}
           </div>
         ) : null}
 

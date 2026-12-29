@@ -1,7 +1,7 @@
 import { createContext, useCallback } from 'react';
 import { useStore } from 'zustand/react';
 
-import { normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
+import { isSameLanguage, normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
 import { isServerTranslatableLanguage } from '@meeshy/shared/utils/server-translatable-language';
 import type { TranslatableContentKind, TranslationAction } from '@meeshy/shared/utils/translation-display';
 import { contentTranslationAction, type TranslationOfferInput, type TranslationOfferSettings } from '@meeshy/shared/utils/translation-offer';
@@ -69,7 +69,20 @@ export const messageTranslationAction = ({
     content: { kind: message.content.trim() === '' ? 'voice' : 'message', originalLanguage: message.originalLanguage, languages: translatedLanguagesOf(message) },
   });
 
-export const readMessage = (message: Message): ReadContent => ({ id: message.id, originalLanguage: message.originalLanguage, languages: translatedLanguagesOf(message), editedAt: message.editedAt });
+/** Les langues que ses vocaux parlent : la transcription les entend, et elles peuvent ne pas être celle du message (#26780). */
+export const spokenLanguagesOf = (message: Message): readonly string[] =>
+  (message.attachments ?? []).filter((piece) => kindOf(piece) === 'audio').flatMap(({ transcription }) => (transcription?.language ? [transcription.language] : []));
+
+/** Une version de ce message est déjà là dans cette langue : écrite, traduite, ou parlée par l'un de ses vocaux. */
+export const holdsVersionIn = (message: Message, language: string): boolean =>
+  [message.originalLanguage, ...translatedLanguagesOf(message), ...spokenLanguagesOf(message)].some((known) => isSameLanguage(known, language));
+
+export const readMessage = (message: Message): ReadContent => ({
+  id: message.id,
+  originalLanguage: message.originalLanguage,
+  languages: [...translatedLanguagesOf(message), ...spokenLanguagesOf(message)],
+  editedAt: message.editedAt,
+});
 
 /** La langue choisie sur un message du fil, tant qu'elle vaut encore : son texte, ses pièces, sa copie et son plein écran la lisent ici. */
 export function useDisplayLanguageOf(messageOf: (id: string) => Message | undefined): (id: string) => string | undefined {

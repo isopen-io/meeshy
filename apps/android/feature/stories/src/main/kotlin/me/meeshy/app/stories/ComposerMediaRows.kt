@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.UploadedMedia
+import me.meeshy.ui.component.media.rememberComposerPicture
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

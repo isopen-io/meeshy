@@ -54,7 +54,7 @@ extension FocalRow {
             // traduisible (#24663) ; elle vaut pour tout le groupe. La magnification (`focusStrip`) vise UN message.
             if let translation = content.translation, translation.action != .none, !content.requiresVeil, input.carriesGroupLanguageFlags {
                 TranslationActionMark(
-                    action: translation.markAction, listens: translation.listens, tint: Color(hex: input.accentHex),
+                    action: translation.markAction, listens: translation.listens, face: translation.markFace, tint: Color(hex: input.accentHex),
                     onToggle: { actions.onSetActiveDisplayLanguageForGroup?(content.messageId, $0) },
                     onExplore: actions.onShowTranslationDetail.map { open in { open(translation.aboutId ?? content.messageId) } }
                 )

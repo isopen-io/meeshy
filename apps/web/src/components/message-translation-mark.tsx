@@ -14,8 +14,8 @@ import { translationChoiceStore } from '@/lib/translation/choices';
 import { translationRequestStore } from '@/lib/translation/request-store';
 import { servedMessageLanguage } from '@/lib/view/message';
 import { MessageTranslationContext, messageTranslationAction, type MessageTranslationHost } from '@/lib/view/message-translation';
-import { translationMarkOf, translationMarkTap } from '@/lib/view/translation-mark-words';
-import { listensToVersion } from '@/lib/view/voice-version';
+import { translationMarkFlag, translationMarkOf, translationMarkTap } from '@/lib/view/translation-mark-words';
+import { isOfferedByVoiceFlags, listensToVersion } from '@/lib/view/voice-version';
 
 import { MeeshyTranslationMark } from './kit/meeshy-translation-mark';
 
@@ -44,15 +44,20 @@ function useMessageRequests(message: Message): readonly TranslationEntry[] {
   });
 }
 
-/** L'action de traduction d'une rangée, ou `null` : rien à offrir, ou contenu protégé. `about` : le membre de la suite dont sa marque parle à sa place. */
+/**
+ * L'action de traduction d'une rangée, ou `null` : rien à offrir, contenu protégé, ou un vocal dont le lecteur offre déjà
+ * la langue par ses drapeaux. `about` : le membre de la suite dont sa marque parle à sa place. `isFullscreen` : le plein
+ * écran d'un vocal n'a pas ces drapeaux.
+ */
 export function useMessageTranslation(params: {
   readonly message: Message;
   readonly chosen: string | undefined;
   readonly languages: readonly string[];
   readonly isProtected: boolean;
   readonly about?: Message | undefined;
+  readonly isFullscreen?: boolean;
 }): MessageTranslation | null {
-  const { about, languages, isProtected } = params;
+  const { about, languages, isProtected, isFullscreen = false } = params;
   const message = about ?? params.message;
   const chosen = about === undefined ? params.chosen : translationChoiceStore.getState().byContent.get(about.id);
   const host = useContext(MessageTranslationContext);
@@ -66,17 +71,20 @@ export function useMessageTranslation(params: {
       return { host, about, chosen, action, listens: listensToVersion({ message, action, chosen, languages }) };
     }
     const action = messageTranslationAction({ message, settings: host, chosen, requests, canRequest: host.canRequest(message), isOnline: host.isOnline });
-    return action.action === 'none' ? null : { host, about, chosen, action, listens: listensToVersion({ message, action, chosen, languages }) };
-  }, [host, about, message, chosen, languages, isProtected, requests]);
+    if (action.action === 'none' || (!isFullscreen && isOfferedByVoiceFlags({ message, action, chosen, languages }))) return null;
+    return { host, about, chosen, action, listens: listensToVersion({ message, action, chosen, languages }) };
+  }, [host, about, message, chosen, languages, isProtected, isFullscreen, requests]);
 }
 
 /**
- * « VOIR EN FRANÇAIS » / « VOIR L'ORIGINAL » (#26314) — la marque du kit (K51)
- * sous un message, qui dit aussi ce qu'il advient d'une demande (#26426). Un
+ * LE DRAPEAU SOUS UN MESSAGE (#26314, #26779) — la marque du kit (K51), qui
+ * montre la langue que le toucher donne et ce qu'il advient d'une demande
+ * (#26426) ; son nom reste la phrase, « Voir en français ». Un
  * toucher montre l'autre version, relance un échec ou ouvre la feuille d'une
  * langue indisponible ; un appui long ouvre la feuille. `members` : la suite
  * de messages dont cette rangée porte l'action. Une marque qui parle d'un autre
- * membre n'agit que sur lui (#26433).
+ * membre n'agit que sur lui (#26433). `onMedia` : au plein écran d'un vocal,
+ * hors du fil, elle garde sa phrase.
  */
 export function MessageTranslationMark({
   translation,
@@ -104,6 +112,7 @@ export function MessageTranslationMark({
               if (tap.does === 'show') host.show(subject, tap.language ?? subject.originalLanguage, about === undefined ? members : undefined);
             },
             onExplore: () => host.explore(subject.id),
+            ...(onMedia ? {} : { flag: translationMarkFlag(action, subject.originalLanguage) }),
           })}
     />
   );

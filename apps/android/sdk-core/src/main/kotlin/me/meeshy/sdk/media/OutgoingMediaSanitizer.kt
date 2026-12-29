@@ -234,8 +234,13 @@ public class OutgoingMediaSanitizer internal constructor(
 
     /** Le ré-encodage de dernier recours : pixels debout, aucune métadonnée. `null` si l'image ne se décode pas. */
     private fun asJpeg(item: MediaUploadItem): MediaUploadItem? = runCatching {
-        val decoded = BitmapFactory.decodeByteArray(item.bytes, 0, item.bytes.size) ?: return null
-        val oriented = decoded.oriented(orientationOf(item.bytes))
+        val bytes = item.bytes
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        options.inSampleSize = reencodeSampleSize(options.outWidth, options.outHeight)
+        options.inJustDecodeBounds = false
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+        val oriented = decoded.oriented(orientationOf(bytes))
         val output = ByteArrayOutputStream()
         oriented.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
         MediaUploadItem(output.toByteArray(), item.fileName.withJpegExtension(), JPEG_MIME)
@@ -299,3 +304,12 @@ public class OutgoingMediaSanitizer internal constructor(
         const val SCRATCH_TTL_MS: Long = 24L * 60L * 60_000L
     }
 }
+
+/** Au-delà de 25 Mpx (100 Mo décodés, le double une fois redressés), une photo à ré-encoder se lit réduite : 12 et 24 Mpx gardent tous leurs pixels. */
+internal fun reencodeSampleSize(width: Int, height: Int): Int {
+    var sample = 1
+    while ((width / sample).toLong() * (height / sample) > MAX_REENCODED_PIXELS) sample *= 2
+    return sample
+}
+
+private const val MAX_REENCODED_PIXELS = 25_000_000L

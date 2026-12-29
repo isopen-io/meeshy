@@ -501,6 +501,7 @@ const fr = {
   'media.video.position': 'Position de lecture',
   'media.audio.position': 'Position de lecture',
   'media.audio.speed': 'Vitesse de lecture',
+  'media.audio.autoplay': 'Lecture automatique',
   'media.video.position.value': '{elapsed} sur {total}',
   'media.video.duration': 'Durée',
   'media.video.remaining': 'Temps restant',

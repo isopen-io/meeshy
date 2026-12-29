@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.media.UploadedAttachmentIds
 import me.meeshy.sdk.playback.ConversationAudioCoordinator
+import me.meeshy.sdk.playback.InMemoryAudioFullscreenAutoplayStore
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -41,7 +42,7 @@ class ChatVoiceAckTest {
         val engine = FakeVoiceEngine()
         val uploads = UploadedAttachmentIds()
         val coordinator = ConversationAudioCoordinator(engine, UnconfinedTestDispatcher())
-        val viewModel = ChatAudioViewModel(coordinator, mockk(relaxed = true), uploads, mockk(relaxed = true), UnconfinedTestDispatcher(), ChatRestingPositions { null })
+        val viewModel = ChatAudioViewModel(coordinator, mockk(relaxed = true), uploads, mockk(relaxed = true), UnconfinedTestDispatcher(), ChatRestingPositions { null }, InMemoryAudioFullscreenAutoplayStore())
     }
 
     /** Le vocal en attente joue depuis son fichier, à 5 s ; puis son envoi est accusé sous `att_server`. */

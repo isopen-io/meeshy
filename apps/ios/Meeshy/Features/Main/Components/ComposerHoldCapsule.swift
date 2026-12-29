@@ -126,9 +126,8 @@ struct ComposerHoldCapsule: View {
         VStack(spacing: 0) {
             ZStack {
                 ComposerVoiceSpectrum(levels: levels, reduceMotion: reduceMotion)
-                ComposerVoiceCounter(duration: duration, limit: limit, textColor: textColor) { ComposerRecordingDot() }
+                ComposerVoiceCounter(duration: duration, limit: limit, textColor: textColor, mark: .dot) { ComposerRecordingDot() }
             }
-            .overlay(alignment: .bottom) { ComposerVoiceProgress(duration: duration, limit: limit, textColor: textColor) }
             .frame(height: ComposerVoiceBandLaw.height)
             .padding(.horizontal, MeeshySpacing.md)
             HStack(spacing: MeeshySpacing.sm) {

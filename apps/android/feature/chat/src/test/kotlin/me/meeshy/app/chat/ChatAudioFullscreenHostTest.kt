@@ -15,7 +15,10 @@ import me.meeshy.sdk.media.TypedMediaCache
 import me.meeshy.sdk.media.UploadedAttachmentIds
 import me.meeshy.sdk.model.media.MediaPresentation
 import me.meeshy.sdk.model.playback.MediaResumeMerge.StampedPosition
+import me.meeshy.sdk.playback.AudioEngineEvent
 import me.meeshy.sdk.playback.ConversationAudioCoordinator
+import me.meeshy.sdk.playback.InMemoryAudioFullscreenAutoplayStore
+import me.meeshy.ui.component.audio.AudioFullscreenPlayer
 import me.meeshy.ui.component.bubble.BubbleCallbacks
 import org.junit.After
 import org.junit.Before
@@ -48,6 +51,7 @@ class ChatAudioFullscreenHostTest {
     private class Rig(resting: Map<String, StampedPosition> = emptyMap()) {
         val engine = FakeVoiceEngine()
         val coordinator = ConversationAudioCoordinator(engine, UnconfinedTestDispatcher())
+        val autoplay = InMemoryAudioFullscreenAutoplayStore()
         private val root = Files.createTempDirectory("chat-audio-fullscreen").toFile()
         val viewModel = ChatAudioViewModel(
             coordinator,
@@ -56,6 +60,7 @@ class ChatAudioFullscreenHostTest {
             TypedMediaCache(MediaCacheDirs(root, root)),
             UnconfinedTestDispatcher(),
             ChatRestingPositions { id -> resting[id] },
+            autoplay,
         )
     }
 
@@ -144,6 +149,56 @@ class ChatAudioFullscreenHostTest {
         assertThat(player.restingPositionMs("c")).isNull()
         assertThat(player.restingPositionMs("q")).isEqualTo(15_000L)
         assertThat(player.restingPositionMs("z")).isNull()
+    }
+
+    /** Le plein écran ouvert sur le premier vocal, qui vient de finir. */
+    private fun Rig.finishFirstVoice(isAutoplayOn: Boolean): AudioFullscreenPlayer {
+        viewModel.bind(thread)
+        val pages = ChatAudioFullscreenSources.of("a", thread.messages, "conv", "Famille")!!
+        val player = viewModel.fullscreenPlayer()
+        player.setAutoplay(isAutoplayOn)
+        player.decideTrackEnd(held = true)
+        player.start(pages[0], pages.drop(1).map { it.queuedAudio() })
+        engine.mutableEvents.tryEmit(AudioEngineEvent.Finished("a", completed = true))
+        return player
+    }
+
+    @Test
+    fun `lecture automatique desactivee, la fin d un vocal arrete la lecture et Lire le relance`() {
+        val rig = Rig()
+
+        val player = rig.finishFirstVoice(isAutoplayOn = false)
+
+        assertThat(rig.engine.played).containsExactly("a")
+        assertThat(player.activeAttachmentId.value).isNull()
+        assertThat(player.needsRestart("a")).isTrue()
+    }
+
+    @Test
+    fun `lecture automatique activee, le vocal suivant joue et le choix est retenu`() {
+        val rig = Rig()
+
+        val player = rig.finishFirstVoice(isAutoplayOn = true)
+
+        assertThat(rig.engine.played).containsExactly("a", "b").inOrder()
+        assertThat(player.activeAttachmentId.value).isEqualTo("b")
+        assertThat(player.needsRestart("b")).isFalse()
+        assertThat(rig.autoplay.isOn.value).isTrue()
+    }
+
+    @Test
+    fun `le plein ecran ferme, le fil enchaine comme avant, meme lecture automatique desactivee`() {
+        val rig = Rig()
+        rig.viewModel.bind(thread)
+        val pages = ChatAudioFullscreenSources.of("a", thread.messages, "conv", "Famille")!!
+        val player = rig.viewModel.fullscreenPlayer()
+        player.decideTrackEnd(held = true)
+        player.start(pages[0], pages.drop(1).map { it.queuedAudio() })
+        player.decideTrackEnd(held = false)
+
+        rig.engine.mutableEvents.tryEmit(AudioEngineEvent.Finished("a", completed = true))
+
+        assertThat(rig.engine.played).containsExactly("a", "b").inOrder()
     }
 
     @Test

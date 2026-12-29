@@ -37,7 +37,7 @@ public object MediaIntake {
         durationProbe: (File, String) -> Long? = MediaDurationProbe::probe,
     ): MediaUploadItem? {
         val directory = directory(cacheDir)
-        if (!directory.isDirectory && !directory.mkdirs()) return null
+        if (!directory.mkdirs() && !directory.isDirectory) return null
         sweep(cacheDir, now())
         val target = freshFile(directory)
         val kept = try {
@@ -70,7 +70,7 @@ public object MediaIntake {
     public fun adopt(file: File, cacheDir: File, fileName: String, mimeType: String): MediaUploadItem? {
         if (!file.isFile || file.length() == 0L) return null
         val directory = directory(cacheDir)
-        if (!directory.isDirectory && !directory.mkdirs()) return null
+        if (!directory.mkdirs() && !directory.isDirectory) return null
         val target = freshFile(directory)
         if (file.renameTo(target)) return MediaUploadItem.onDisk(target, fileName, mimeType, probedDuration(MediaDurationProbe::probe, target, mimeType))
         val copied = file.inputStream().use { copy(it, cacheDir, fileName, mimeType) }

@@ -54,6 +54,7 @@ import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.readMediaUploadItem
 import me.meeshy.sdk.model.composer.sound.ComposerAudioRole
 import me.meeshy.sdk.model.composer.sound.ComposerSoundRoles
+import me.meeshy.ui.component.kit.MeeshyProgressRing
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -73,7 +74,7 @@ internal fun StorySoundSheet(
 ) {
     val sheet by viewModel.state.collectAsStateWithLifecycle()
     val recorder = rememberStorySoundRecorder(onTake = viewModel::onTake)
-    val importFile = rememberStorySoundImport(onTake = viewModel::onTake, onFailed = viewModel::onImportFailed)
+    val importFile = rememberStorySoundImport(viewModel::onImport)
     Column(Modifier.fillMaxWidth()) {
         StorySoundSheetHeader(
             onDone = {
@@ -89,6 +90,7 @@ internal fun StorySoundSheet(
             val take = sheet.take
             when {
                 recorder.isRecording -> StorySoundRecordingCard(recorder)
+                sheet.importing -> StorySoundImportingRow()
                 take != null -> StorySoundTakeCard(
                     sheet = sheet,
                     take = take,
@@ -206,6 +208,19 @@ private fun StorySoundRecordingCard(recorder: StorySoundRecorder) {
     }
 }
 
+/** Le fichier choisi se copie : son anneau tient la place des sources jusqu'à ce que le son paraisse (#26812). */
+@Composable
+internal fun StorySoundImportingRow() {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        MeeshyProgressRing(progress = null, label = null, diameter = 32.dp)
+        Text(
+            stringResource(me.meeshy.ui.R.string.media_preparing),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(start = MeeshySpacing.sm),
+        )
+    }
+}
+
 private fun clockOf(seconds: Double): String {
     val whole = seconds.toInt().coerceAtLeast(0)
     return "%d:%02d".format(whole / 60, whole % 60)
@@ -267,22 +282,13 @@ private fun Context.hasMic(): Boolean =
 
 /** « Fichiers » : un son choisi par le sélecteur du système, copié dans le cache privé avant d'être préparé. */
 @Composable
-private fun rememberStorySoundImport(onTake: (MediaUploadItem, Float?) -> Unit, onFailed: () -> Unit): () -> Unit {
+private fun rememberStorySoundImport(onImport: suspend (read: suspend () -> MediaUploadItem?) -> Unit): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val take by rememberUpdatedState(onTake)
-    val failed by rememberUpdatedState(onFailed)
+    val receive by rememberUpdatedState(onImport)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        scope.launch {
-            val item = withContext(Dispatchers.IO) { context.readMediaUploadItem(uri) }
-            if (item == null || !item.mimeType.startsWith("audio/")) {
-                item?.let(me.meeshy.sdk.media.MediaIntake::release)
-                failed()
-            } else {
-                take(item, item.durationMs?.let { it / 1000f })
-            }
-        }
+        scope.launch { receive { withContext(Dispatchers.IO) { context.readMediaUploadItem(uri) } } }
     }
     return { picker.launch(arrayOf("audio/*")) }
 }

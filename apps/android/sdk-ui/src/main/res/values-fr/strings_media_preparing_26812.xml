@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_preparing">Préparation du média…</string>
+    <string name="media_unreadable">Ce média ne s\'ouvre pas. Choisissez-en un autre.</string>
+</resources>

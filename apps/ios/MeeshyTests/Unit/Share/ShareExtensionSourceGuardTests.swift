@@ -180,8 +180,8 @@ final class ShareExtensionSourceGuardTests: XCTestCase {
     /// fils. Un emballage `@unchecked Sendable` ne ferait que taire le
     /// compilateur.
     func test_providers_neverCrossToAConcurrentTask() throws {
-        let files = try swiftSources().filter { ["ShareViewController.swift", "ShareItemLoader.swift"].contains($0.name) }
-        XCTAssertEqual(files.count, 2)
+        let files = try swiftSources().filter { ["ShareViewController.swift", "ShareItemLoader.swift", "ShareIntake.swift", "ShareItemPreview.swift"].contains($0.name) }
+        XCTAssertEqual(files.count, 4)
         for file in files {
             for needle in ["withTaskGroup", "@concurrent", "@unchecked Sendable"] {
                 XCTAssertFalse(strippingComments(file.code).contains(needle), "\(file.name) contient « \(needle) »")

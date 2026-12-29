@@ -294,6 +294,43 @@ final class ShareMediaStagingTests: XCTestCase {
         XCTAssertEqual(budget.reservedBytes, 3 * size)
     }
 
+    // MARK: - La copie se suit, et s'arrête (#26812)
+
+    func test_stage_reportsWhatIsCopied_upToTheWholeFile() throws {
+        let dir = try makeDirectory()
+        let mediaRoot = try makeDirectory()
+        let source = try makeFile(bytes: 5 * ShareMediaStaging.copyBufferSize, ext: "mov", in: dir)
+        let reported = FractionBox()
+
+        _ = try ShareMediaStaging.stage(
+            source: source, into: mediaRoot, shareId: "cid_abc", index: 0, mime: "video/quicktime", freeBytes: .max,
+            trace: ShareCopyTrace(onProgress: reported.append)
+        )
+
+        XCTAssertEqual(reported.values.count, 5, "une part par tranche : \(reported.values)")
+        XCTAssertEqual(reported.values, reported.values.sorted())
+        XCTAssertEqual(reported.values.last, 1)
+    }
+
+    /// La pièce est retirée pendant sa copie : il n'en reste ni octet, ni
+    /// réservation.
+    func test_stage_anAbandonedCopy_leavesNothing() throws {
+        let dir = try makeDirectory()
+        let mediaRoot = try makeDirectory()
+        let source = try makeFile(bytes: 5 * ShareMediaStaging.copyBufferSize, ext: "mov", in: dir)
+        let budget = ShareByteBudget(limit: .max)
+        let trace = ShareCopyTrace(onProgress: { _ in })
+        trace.abandon()
+
+        XCTAssertThrowsError(try ShareMediaStaging.stage(
+            source: source, into: mediaRoot, shareId: "cid_abc", index: 0, mime: "video/quicktime", freeBytes: .max,
+            budget: budget, trace: trace
+        )) { XCTAssertEqual($0 as? ShareMediaStagingError, .abandoned) }
+
+        XCTAssertEqual(budget.reservedBytes, 0)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: mediaRoot.appendingPathComponent("cid_abc").path), [])
+    }
+
     func test_stage_aFailedCopy_givesItsReservationBack() throws {
         let unreadable = try makeDirectory()
         let mediaRoot = try makeDirectory()
@@ -492,6 +529,12 @@ private final class OutcomeBox: Sendable {
     private let results = OSAllocatedUnfairLock(initialState: [Result<ShareStagedMedia, ShareMediaStagingError>]())
     var values: [Result<ShareStagedMedia, ShareMediaStagingError>] { results.withLock { $0 } }
     func append(_ result: Result<ShareStagedMedia, ShareMediaStagingError>) { results.withLock { $0.append(result) } }
+}
+
+private final class FractionBox: Sendable {
+    private let fractions = OSAllocatedUnfairLock(initialState: [Double]())
+    var values: [Double] { fractions.withLock { $0 } }
+    @Sendable func append(_ fraction: Double) { fractions.withLock { $0.append(fraction) } }
 }
 
 /// La vignette d'une VIDÉO copiée (#11528) : une image tirée du fichier,

@@ -24,14 +24,18 @@ import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 import { displayPrism } from './display-prism';
 import { browserIdle } from './screen-preload';
 import { deviceTranslationWanted, hasDeviceTranslationSupport, loadDeviceTranslationSupport } from './device-translation-request';
-import { messageCarriesVoice, messageTranslationAction, readMessage, rememberedActions, translatedKindOf, useRequestedStates, type MessageTranslationHost } from './message-translation';
-import { knownTranslationLanguagesOf, servedMessageLanguage, translatedLanguagesOf } from './message';
+import { holdsVersionIn, messageCarriesVoice, messageTranslationAction, readMessage, rememberedActions, translatedKindOf, useRequestedStates, type MessageTranslationHost } from './message-translation';
+import { knownTranslationLanguagesOf, servedMessageLanguage } from './message';
 import { useConversationTranslationOffer } from './use-conversation-translation-offer';
 import { useConversationTranslationDisplay } from './use-conversation-display-languages';
 import { useTranslationSettings } from './use-display-languages';
+import { isOfferedByVoiceFlags } from './voice-version';
 
 /** Demander une traduction ne sert qu'au geste : chargé hors du fil, au repos, pour que le premier geste réponde aussitôt. */
 const loadRequest = () => import('./message-translation-request');
+
+/** Le même objet à chaque fois : une suite garde sa marque tant que ses actions sont les mêmes (`withSuiteMarks`). */
+const NOTHING_TO_MARK: TranslationAction = { action: 'none' };
 
 const chosenOf = (messageId: string): string | undefined => translationChoiceStore.getState().byContent.get(messageId);
 
@@ -116,14 +120,13 @@ export function useThreadTranslation(params: {
         member.id === message.id ||
         (protectionOf(member, Date.now()) === 'standard' && followsTranslationSuiteTap({ action: actionOf(member), isChosen: chosenOf(member.id) !== undefined }, asked));
       const run = members === undefined ? [message] : messages.filter((member) => members.includes(member.id) && follows(member));
-      const isTranslated = (member: Message): boolean => translatedLanguagesOf(member).some((known) => isSameLanguage(known, language));
       const isKnown = (member: Message): boolean => knownTranslationLanguagesOf(member).some((known) => isSameLanguage(known, language));
       if (asked !== null && run.some((member) => isKnown(member) || canRequest(member))) noteTranslated(message.id);
       /* Les fenêtres du fil demanderont désormais cette langue : une relecture ne retire pas la version choisie (#26651). */
       if (asked !== null && run.some(serverReads)) askThreadLanguage(conversationId, asked);
       run.forEach((member) => {
         const to = asked ?? member.originalLanguage;
-        const isHeld = isSameLanguage(member.originalLanguage, to) || isTranslated(member);
+        const isHeld = holdsVersionIn(member, to);
         const isThere = isHeld || isKnown(member);
         if (serverReads(member) && isOpenToTranslation(member)) {
           const from = servedMessageLanguage({ message: member, chosen: standingLanguageOf(readMessage(member)), languages: displayPrism(settings) });
@@ -152,7 +155,16 @@ export function useThreadTranslation(params: {
     () => ({ ...settings, canRequest, isOnline, show, explore: openTranslationSheet, hasAccount }),
     [settings, canRequest, isOnline, show, hasAccount],
   );
-  /* Une nouvelle identité à chaque choix et à chaque demande qui change d'état : le fil élit alors ses porteurs à nouveau. */
-  const translationOf = useCallback((message: Message) => actionOf(message), [actionOf, chosen, requested]);
+  const displayed = useMemo(() => displayPrism(settings), [settings]);
+  /* Une nouvelle identité à chaque choix et à chaque demande qui change d'état : le fil élit alors ses porteurs à nouveau.
+     Un vocal dont le lecteur offre déjà la langue ne porte pas la marque de sa suite : elle passe au texte qui en a besoin. */
+  const translationOf = useCallback(
+    (message: Message): TranslationAction => {
+      const action = actionOf(message);
+      const isOffered = isOfferedByVoiceFlags({ message, action, chosen: chosenOf(message.id), languages: displayed });
+      return isOffered ? NOTHING_TO_MARK : action;
+    },
+    [actionOf, displayed, chosen, requested],
+  );
   return { host, translationOf, conversationOffer };
 }

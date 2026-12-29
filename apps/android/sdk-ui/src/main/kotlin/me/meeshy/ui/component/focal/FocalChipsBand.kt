@@ -45,6 +45,7 @@ import me.meeshy.ui.component.bubble.FlatRowMetrics
 import me.meeshy.ui.component.bubble.ReactionEntry
 import me.meeshy.ui.component.bubble.reactionComet
 import me.meeshy.ui.component.kit.TranslationActionMark
+import me.meeshy.ui.component.kit.TranslationMarkFace
 import me.meeshy.ui.component.kit.translationTakesOwnLine
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
@@ -63,6 +64,8 @@ internal data class FocalChipsBandState(
     val messageId: String = "",
     /** Ce que le geste de traduction donne s'écoute (#26429). */
     val listensToTranslation: Boolean = false,
+    /** La langue du message : le drapeau du retour à l'original (#26779). */
+    val originalLanguage: String? = null,
 )
 
 @Immutable
@@ -160,6 +163,7 @@ internal fun FocalChipsBand(
                 tint = accent,
                 onExplore = actions.onTranslationDetail?.let { go -> { haptics.medium(); go() } },
                 listens = state.listensToTranslation,
+                face = TranslationMarkFace.Flag(state.originalLanguage),
             )
         }
     }

@@ -61,6 +61,8 @@ import me.meeshy.ui.component.composer.SlideRailGeometry
 import me.meeshy.sdk.model.composer.SlideThumbEditAffordance
 import me.meeshy.ui.component.composer.SlideRailTile
 import me.meeshy.ui.component.composer.rememberConfirmedSlideDeletion
+import me.meeshy.ui.component.media.ComposerVideoFrame
+import me.meeshy.ui.component.media.composerVideoFrameBitmap
 import me.meeshy.ui.component.retouch.LocalComposerLookAuthor
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons

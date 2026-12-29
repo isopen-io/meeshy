@@ -83,11 +83,13 @@ internal class StoryStickerImages(
         return { manager.removePrimaryClipChangedListener(listener) }
     }
 
-    /** Colle l'image du presse-papiers dans Mes stickers ; `null` si elle n'est pas lisible. */
-    suspend fun pasteIntoLibrary(): StickerLibraryItem? {
-        val uri = runCatching { clipboard()?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri }.getOrNull() ?: return null
+    /** L'adresse de l'image du presse-papiers, ou `null` ; une lecture à la fois, Android la dit à l'utilisateur. */
+    fun clipboardImage(): Uri? = runCatching { clipboard()?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri }.getOrNull()
+
+    /** Garde l'image collée dans Mes stickers ; `null` si elle n'est pas lisible. */
+    suspend fun pasteIntoLibrary(uri: Uri): StickerLibraryItem? {
         val image = bitmap(uri) ?: return null
-        return library.save(png(image))
+        return library.save(withContext(Dispatchers.Default) { png(image) })
     }
 
     suspend fun isLiftServed(): Boolean = lifter.isAvailable()
@@ -96,7 +98,7 @@ internal class StoryStickerImages(
     suspend fun liftIntoLibrary(model: Any): StickerLiftOutcome {
         val image = bitmap(model) ?: return StickerLiftOutcome.Unreadable
         val subject = lifter.lift(image) ?: return StickerLiftOutcome.NoSubject
-        val saved = library.save(png(subject)) ?: return StickerLiftOutcome.Unreadable
+        val saved = library.save(withContext(Dispatchers.Default) { png(subject) }) ?: return StickerLiftOutcome.Unreadable
         return StickerLiftOutcome.Saved(saved)
     }
 

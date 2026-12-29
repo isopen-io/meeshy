@@ -37,10 +37,12 @@ struct ConversationListCreationSheets: ViewModifier {
                         NotificationCenter.default.post(name: .meeshyNavigateToConversation, object: id)
                     }
                 )
+                .closesForConversationOpening(.sheet)
                 .presentationDragIndicator(.visible)
             }
             .sheet(item: $sheetTargets.inviteSheet) { conversation in
                 InviteFriendsSheet(conversation: conversation)
+                    .closesForConversationOpening(.sheet)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }
@@ -61,11 +63,13 @@ struct ConversationListCreationSheets: ViewModifier {
             }
             .sheet(isPresented: $showCreateAffiliate) {
                 AffiliateCreateView { _ in }
+                    .closesForConversationOpening(.sheet)
                     .presentationDetents([.medium])
                     .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $showCreateTrackingLink) {
                 CreateTrackingLinkView { _ in }
+                    .closesForConversationOpening(.sheet)
             }
     }
 }
@@ -95,14 +99,9 @@ struct ConversationListModalPresentations: ViewModifier {
                     mode: lockSheetMode,
                     conversationId: conversation.id,
                     conversationName: conversation.name,
-                    onSuccess: {
-                        guard case .openConversation = lockSheetMode else { return }
-                        if sheetTargets.infoAfterUnlock { return admitInfo(of: conversation) }
-                        if sheetTargets.searchAfterUnlock { routerCommands.armSearch() }
-                        sheetTargets.searchAfterUnlock = false
-                        onSelect(conversation)
-                    }
+                    onSuccess: { lockSheetSucceeded(for: conversation) }
                 )
+                .closesForConversationOpening(.sheet)
                 .environmentObject(theme)
             }
             .alert(String(localized: "conversation.list.master_pin_required.title", bundle: .main), isPresented: $showNoMasterPinAlert) {
@@ -155,6 +154,7 @@ struct ConversationListModalPresentations: ViewModifier {
                 ) { type, reason in
                     report(conversation, type: type, reason: reason)
                 }
+                .closesForConversationOpening(.sheet)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
@@ -162,10 +162,23 @@ struct ConversationListModalPresentations: ViewModifier {
                 WidgetPreviewView(onNewConversation: onNewConversation)
                     .environmentObject(conversationViewModel)
                     .modifier(MeeshyRouterInjection(router: router))
+                    .closesForConversationOpening(.sheet)
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
             }
             .modifier(GlobalSearchCoverHost(isPresented: $showGlobalSearch, conversationViewModel: conversationViewModel, router: router)) }
+    }
+
+    /// Protégé, le chat vient de quitter la liste : on dit où (#26776). Ouvert, il mène là où on allait.
+    private func lockSheetSucceeded(for conversation: Conversation) {
+        if case .lockConversation = lockSheetMode {
+            FeedbackToastManager.shared.showSuccess(ConversationShelfCopy.protectedNow(conversation.displayName, byCode: ConversationLockManager.shared.asksProtectedCode))
+        }
+        guard case .openConversation = lockSheetMode else { return }
+        if sheetTargets.infoAfterUnlock { return admitInfo(of: conversation) }
+        if sheetTargets.searchAfterUnlock { routerCommands.armSearch() }
+        sheetTargets.searchAfterUnlock = false
+        onSelect(conversation)
     }
 
     /// Le PIN accordé vaut UNE ouverture (#11386) : les détails la consomment,

@@ -76,6 +76,30 @@ final class NotificationPresentationResolverTests: XCTestCase {
         XCTAssertEqual(options, [.banner, .list, .sound, .badge])
     }
 
+    // MARK: - Conversation protégée : jamais annoncée app ouverte (#26802)
+
+    /// À code ou rangée dans le Kernel, directe ou de groupe : la connexion temps réel coupée ne rouvre pas la bannière.
+    func test_protectedConversation_directOrGroup_neverBanners_evenWithoutTheSocket() {
+        for conversationType in ["direct", "group"] {
+            for socketConnected in [true, false] {
+                let options = NotificationPresentationResolver.options(
+                    socketConnected: socketConnected, prefs: makePrefs(), rawType: "new_message",
+                    conversationType: conversationType, conversationId: "conv-protected", isConversationProtected: true
+                )
+                XCTAssertEqual(options, [.badge], "\(conversationType) socketConnected=\(socketConnected)")
+            }
+        }
+    }
+
+    /// Là où CallKit n'existe pas, cette bannière EST la sonnerie : la taire ferait manquer l'appel.
+    func test_protectedConversation_aRingingCall_stillRings() {
+        let options = NotificationPresentationResolver.options(
+            socketConnected: false, prefs: makePrefs(), rawType: "call",
+            conversationType: "direct", conversationId: "conv-protected", isConversationProtected: true
+        )
+        XCTAssertEqual(options, [.banner, .list, .sound, .badge])
+    }
+
     // MARK: - Socket down : bannière gatée par les préférences
 
     func test_socketDown_allowedType_returnsFullBanner() {

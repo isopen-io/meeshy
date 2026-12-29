@@ -36,6 +36,9 @@ final class Router: ObservableObject {
     /// Le verrou PIN des conversations, interrogé à la porte (#11386).
     private let locks: ConversationLockGating
 
+    /// Ouvre le Kernel, derrière son code, pour le chat rangé qu'on demande : ouvert, il remet la demande (#26777, #26802).
+    private let opensInKernel: @MainActor (KernelChatRequest) -> Void
+
     /// L'ouverture retenue par le verrou, que la racine présente avec la
     /// feuille du PIN (`ConversationLockGateLayer`). `nil` : aucune.
     @Published private(set) var pendingLockedOpening: LockedConversationOpening?
@@ -48,10 +51,12 @@ final class Router: ObservableObject {
     init(refusesProfiles: Bool = false,
          surfaces: PresentedSurfaceRegistryProviding = PresentedSurfaceRegistry.shared,
          locks: ConversationLockGating = ConversationLockManager.shared,
+         opensInKernel: @escaping @MainActor (KernelChatRequest) -> Void = { KernelOpenPresenter.shared.open(on: .chats, for: $0) },
          surfaceHandoff: Duration = .milliseconds(400)) {
         self.refusesProfiles = refusesProfiles
         self.surfaces = surfaces
         self.locks = locks
+        self.opensInKernel = opensInKernel
         self.surfaceHandoff = surfaceHandoff
     }
 
@@ -168,15 +173,9 @@ final class Router: ObservableObject {
             place(route)
             return
         }
-        clearPresentedSurfaces { [weak self] beneathClosingSurface in
+        clearPresentedSurfaces(for: conversation.id) { [weak self] beneathClosingSurface in
             self?.admitConversation(conversation) { [weak self] in
-                guard beneathClosingSurface else {
-                    self?.place(route)
-                    return
-                }
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { self?.place(route) }
+                Self.pose(beneathClosingSurface: beneathClosingSurface) { self?.place(route) }
             }
         }
     }
@@ -472,8 +471,12 @@ final class Router: ObservableObject {
     /// SANS animation et c'est la fermeture qui la révèle — une seule
     /// transition à l'écran, jamais deux qui se croisent.
     ///
+    /// La feuille du code d'une AUTRE conversation part aussi : restée devant, elle cacherait ce qu'on vient de demander, et
+    /// son code ouvrirait encore la première (#26802). Celle de `conversationId` reste, sa demande la remplace sur place.
+    ///
     /// L'appel, lui, vit dans sa propre fenêtre et ne se déclare pas : il reste.
-    func clearPresentedSurfaces(thenOpen open: @escaping @MainActor (_ beneathClosingSurface: Bool) -> Void) {
+    func clearPresentedSurfaces(for conversationId: String? = nil,
+                                thenOpen open: @escaping @MainActor (_ beneathClosingSurface: Bool) -> Void) {
         surfaces.clearForConversation(in: surfaceScope) { [weak self] closedSurfaces in
             guard let self else { return }
             let closesProfile = deepLinkProfileUser != nil || participantProfileTarget != nil
@@ -484,14 +487,16 @@ final class Router: ObservableObject {
             let closesMap = presentedPersonMap != nil || presentedUnifiedMap != nil
             if presentedPersonMap != nil { presentedPersonMap = nil }
             if presentedUnifiedMap != nil { presentedUnifiedMap = nil }
-            let closes = closedSurfaces || closesProfile || closesPost || closesMap
+            let closesCode = pendingLockedOpening.map { $0.conversation.id != conversationId } ?? false
+            if closesCode { pendingLockedOpening = nil }
+            let closes = closedSurfaces || closesProfile || closesPost || closesMap || closesCode
             if closes { noteSurfacesLeaving() }
             open(closes)
         }
     }
 
     func navigateToConversation(_ conversation: Conversation, highlightMessageId: String? = nil) {
-        clearPresentedSurfaces { [weak self] beneathClosingSurface in
+        clearPresentedSurfaces(for: conversation.id) { [weak self] beneathClosingSurface in
             self?.admitConversation(conversation) { [weak self] in
                 self?.showConversation(conversation, highlightMessageId: highlightMessageId,
                                        beneathClosingSurface: beneathClosingSurface)
@@ -511,15 +516,67 @@ final class Router: ObservableObject {
     /// Une conversation déjà dans la pile, ou déjà à l'écran (`alreadyShowing`,
     /// la colonne de détail de l'iPad), a déjà passé la porte : un saut vers
     /// elle ne redemande rien. Sinon le verrou répond ; retenue, l'ouverture
-    /// attend le PIN dans `pendingLockedOpening`.
+    /// attend son code (`withhold`).
     func admitConversation(_ conversation: Conversation,
                            alreadyShowing: Bool = false,
                            then open: @escaping @MainActor () -> Void) {
         guard alreadyShowing || isStacked(conversation.id) || locks.admitsOpening(conversation.id) else {
-            pendingLockedOpening = LockedConversationOpening(conversation: conversation, open: open)
-            return
+            return withhold(conversation, then: open)
         }
         open()
+    }
+
+    /// Le code se demande une fois l'écran libéré : posé sur une surface qui part, il partirait avec elle, et la
+    /// notification touchée ne mènerait nulle part (#26802).
+    private func withhold(_ conversation: Conversation, then open: @escaping @MainActor () -> Void) {
+        let intent = setIntentAside(for: conversation.id)
+        presentationAwaitingSurfaces = { [weak self] in self?.askCode(for: conversation, resuming: intent, then: open) }
+        runPresentationAwaitingSurfaces()
+    }
+
+    /// Protégée : la feuille de son code. Rangée dans le Kernel : le code du Kernel, qui remet la demande une fois ouvert.
+    /// Elle repasse alors par la porte — le Kernel l'a admise ; ou il n'existe plus, et elle redemande son propre code.
+    /// La fenêtre a changé de racine entre-temps : la nouvelle ouvre le chat, l'admission du Kernel ne reste pas en l'air.
+    private func askCode(for conversation: Conversation, resuming intent: WithheldConversationIntent,
+                         then open: @escaping @MainActor () -> Void) {
+        guard locks.opensThroughKernel(conversation.id) else {
+            pendingLockedOpening = LockedConversationOpening(conversation: conversation) { [weak self] in
+                self?.resume(intent)
+                open()
+            }
+            return
+        }
+        opensInKernel(KernelChatRequest(conversationId: conversation.id) { [weak self] in
+            guard let self else { return NotificationCenter.default.post(name: .meeshyNavigateToConversation, object: conversation.id) }
+            clearPresentedSurfaces(for: conversation.id) { [weak self] beneathKernel in
+                self?.resume(intent)
+                self?.admitConversation(conversation) { Self.pose(beneathClosingSurface: beneathKernel, open) }
+            }
+        })
+    }
+
+    private func setIntentAside(for conversationId: String) -> WithheldConversationIntent {
+        var intent = WithheldConversationIntent(reply: pendingReplyContext, filePicker: pendingFilePicker)
+        pendingReplyContext = nil
+        pendingFilePicker = nil
+        intent.composerDoor = consumePendingComposerDoor(for: conversationId)
+            .map { ConversationComposerDoorRequest(conversationId: conversationId, door: $0) }
+        if landsOnMessage(in: conversationId), let messageId = pendingHighlightMessageId {
+            intent.highlight = (messageId, pendingHighlightConversationId)
+            pendingHighlightMessageId = nil
+            pendingHighlightConversationId = nil
+        }
+        return intent
+    }
+
+    private func resume(_ intent: WithheldConversationIntent) {
+        if let reply = intent.reply { pendingReplyContext = reply }
+        if let filePicker = intent.filePicker { pendingFilePicker = filePicker }
+        if let composerDoor = intent.composerDoor { pendingComposerDoor = composerDoor }
+        if let highlight = intent.highlight {
+            pendingHighlightMessageId = highlight.messageId
+            pendingHighlightConversationId = highlight.conversationId
+        }
     }
 
     /// Le PIN est donné : l'ouverture retenue reprend — à condition que le
@@ -532,17 +589,10 @@ final class Router: ObservableObject {
     }
 
     /// PIN abandonné : l'ouverture part, et avec elle ce que l'appelant avait
-    /// déjà armé pour elle — réponse à une story, cible d'un saut — pour que
-    /// rien ne s'applique à la prochaine conversation ouverte.
+    /// armé pour elle (`WithheldConversationIntent`).
     func abandonLockedOpening() {
-        guard let opening = pendingLockedOpening else { return }
+        guard pendingLockedOpening != nil else { return }
         pendingLockedOpening = nil
-        pendingReplyContext = nil
-        pendingFilePicker = nil
-        _ = consumePendingComposerDoor(for: opening.conversation.id)
-        guard landsOnMessage(in: opening.conversation.id) else { return }
-        pendingHighlightMessageId = nil
-        pendingHighlightConversationId = nil
     }
 
     func isStacked(_ conversationId: String) -> Bool {
@@ -576,13 +626,15 @@ final class Router: ObservableObject {
         // mutations rapprochees → "NavigationRequestObserver tried to update
         // multiple times per frame". `NavigationStack(path:)` recoit
         // desormais une transition atomique.
-        guard beneathClosingSurface else {
-            path = [.conversation(conversation)]
-            return
-        }
+        Self.pose(beneathClosingSurface: beneathClosingSurface) { path = [.conversation(conversation)] }
+    }
+
+    /// Sous une surface qui part, la cible se pose sans animation : c'est la fermeture qui la révèle.
+    private static func pose(beneathClosingSurface: Bool, _ open: @MainActor () -> Void) {
+        guard beneathClosingSurface else { return open() }
         var transaction = Transaction()
         transaction.disablesAnimations = true
-        withTransaction(transaction) { path = [.conversation(conversation)] }
+        withTransaction(transaction) { open() }
     }
 
     /// Replaces the whole nav stack with a single route. On iPhone this is ONE

@@ -255,25 +255,13 @@ struct ConversationInfoSheet: View {
                     .accessibilityHidden(progress <= 0.5)
             }
         }
-        .overlay(alignment: .topLeading) { closeButton }
         .overlay(alignment: .topTrailing) { settingsButton }
+        .dismissOnEscape { dismiss() }
     }
 
     private static let scrollSpace = "conversationInfoScroll"
 
-    // MARK: - Floating controls (Liquid Glass, like the profile sheet)
-
-    private var closeButton: some View {
-        MeeshyGlassButton(
-            systemImage: "xmark",
-            label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
-            size: .s36,
-            tone: .theme
-        ) {
-            dismiss()
-        }
-        .padding(floatingControlInsets(leading: true))
-    }
+    // MARK: - Floating control (Liquid Glass) — la feuille se ferme en glissant, sans croix (#26775)
 
     @ViewBuilder
     private var settingsButton: some View {
@@ -284,14 +272,10 @@ struct ConversationInfoSheet: View {
             }
             .buttonStyle(.plain)
             .meeshyTapTarget()
-            .padding(floatingControlInsets(leading: false))
+            .padding(.top, MeeshySpacing.mdPlus)
+            .padding(.trailing, MeeshySpacing.lg)
             .accessibilityLabel(String(localized: "conversation.info.settings-a11y", defaultValue: "Réglages de la conversation", bundle: .main))
         }
-    }
-
-    private func floatingControlInsets(leading: Bool) -> EdgeInsets {
-        let side = MeeshySpacing.lg
-        return EdgeInsets(top: MeeshySpacing.mdPlus, leading: leading ? side : 0, bottom: 0, trailing: leading ? 0 : side)
     }
 
     // MARK: - Collapsible header

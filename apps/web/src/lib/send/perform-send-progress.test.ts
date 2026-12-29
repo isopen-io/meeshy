@@ -1,11 +1,14 @@
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, test } from 'bun:test';
 
+import type { PendingUpload } from '@/lib/api/attachments';
 import { createHttpTransport } from '@/lib/api/http';
+import type { ImagePreparer } from '@/lib/media/prepare-image-upload';
 
 import { pendingAttachmentOf } from './attachments';
 import { createOutboxStore, entriesOf } from './outbox-store';
 import { performSend, type ResumableUploader, type SendDeps } from './perform-send';
+import { abortSend } from './send-cancel';
 import { createSendProgressStore } from './send-progress';
 
 const media = { source: 'gateway', base: '', credential: () => null } as const;
@@ -65,5 +68,62 @@ describe('performSend — la progression TUS alimente la bulle de CE message (#1
     };
     await performSend({ conversationId: 'c-a', draft: draftOf('x.pdf'), viewerId: 'u', deps: depsOf(outbox, { progress, media, limits: { maxFiles: 30, maxBytes: 2 }, resumable }) });
     expect(progress.getState().fractions).toEqual({});
+  });
+});
+
+describe('performSend — la compression se voit, sans attendre le réseau (#26812)', () => {
+  const heldPreparer = () => {
+    const releases: Array<() => void> = [];
+    const prepare: ImagePreparer = {
+      prepare: async (piece) => piece,
+      transcode: async () => null,
+      prepareUploads: async (pending, onPrepared) => {
+        const [first] = pending;
+        if (first !== undefined) onPrepared?.(first);
+        await new Promise<void>((release) => releases.push(release));
+        pending.slice(1).forEach((piece: PendingUpload) => onPrepared?.(piece));
+        return pending;
+      },
+    };
+    return { prepare, release: () => releases.forEach((free) => free()) };
+  };
+  const photosDraft = { content: '', originalLanguage: 'fr', attachments: [pendingAttachmentOf(file('a.pdf', 10)), pendingAttachmentOf(file('b.pdf', 20))] };
+  const tick = () => new Promise((r) => setTimeout(r, 10));
+
+  test('chaque pièce porte son cercle avant la première requête ; la première prête passe à zéro', async () => {
+    const progress = createSendProgressStore();
+    const outbox = createOutboxStore();
+    const { prepare, release } = heldPreparer();
+    let requests = 0;
+    const resumable: ResumableUploader = async (p) => {
+      requests += 1;
+      return { ok: true, data: { attachmentId: `att-${p.file.name}` } };
+    };
+    const deps = { ...depsOf(outbox, { progress, media, limits: { maxFiles: 30, maxBytes: 2 }, resumable }), prepare };
+    const sending = performSend({ conversationId: 'c-a', draft: photosDraft, viewerId: 'u', deps });
+    await tick();
+    const [a, b] = photosDraft.attachments.map((piece) => progress.getState().pieces[piece.localId]);
+    expect(requests).toBe(0);
+    expect(a).toMatchObject({ sent: 0, total: 10 });
+    expect(a?.isPreparing).toBeUndefined();
+    expect(b).toMatchObject({ sent: 0, total: 20, isPreparing: true });
+    expect(progress.getState().fractions).toEqual({});
+    release();
+    await sending;
+    expect(progress.getState().pieces).toEqual({});
+  });
+
+  test('annuler pendant la compression rend la main aussitôt, sans attendre la dernière photo', async () => {
+    const progress = createSendProgressStore();
+    const outbox = createOutboxStore();
+    const { prepare } = heldPreparer();
+    const deps = { ...depsOf(outbox, { progress, media, limits: { maxFiles: 30, maxBytes: 2 } }), prepare };
+    const sending = performSend({ conversationId: 'c-a', draft: photosDraft, viewerId: 'u', deps });
+    await tick();
+    const id = entriesOf(outbox.getState(), 'c-a')[0]?.message.clientMessageId ?? '';
+    expect(abortSend(id)).toBe(true);
+    await sending;
+    expect(entriesOf(outbox.getState(), 'c-a')[0]).toMatchObject({ delivery: 'failed', lastError: { code: 'SEND_CANCELLED' } });
+    expect(progress.getState().pieces).toEqual({});
   });
 });

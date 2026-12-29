@@ -103,7 +103,7 @@ fun CommunitySettingsScreen(
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
     var confirmPrivate by rememberSaveable { mutableStateOf(false) }
     val editor = rememberEntityImageRetouch { target, item -> viewModel.upload(target, item) }
-    val pick = rememberEntityImagePicker(editor::offer)
+    val pick = rememberEntityImagePicker(editor)
 
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->

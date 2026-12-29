@@ -23,6 +23,11 @@
     z-index: 1;
   }
 
+  /* La zone du drapeau (#26779) déborde sur sa voisine : une réaction se touche partout où elle se voit. */
+  :is([data-row-bottom-line], .focus-strip) .tap-target-chip {
+    z-index: 1;
+  }
+
   .translation-on-brand {
     --color-ios-ink-2: currentColor;
     --color-ios-ink-3: currentColor;

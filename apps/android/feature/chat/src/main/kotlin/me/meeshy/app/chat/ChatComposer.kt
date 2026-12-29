@@ -1,7 +1,5 @@
 package me.meeshy.app.chat
 
-import me.meeshy.sdk.media.MediaUploadSource
-import me.meeshy.sdk.media.MediaIntake
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -108,8 +106,8 @@ internal fun ChatComposer(
     onCancelReply: () -> Unit,
     onRemoveClipboard: () -> Unit,
     onPickFile: (file: File, fileName: String, mimeType: String?) -> Unit,
-    /** #21177 — un fichier COLLÉ dans le champ ; `null` = [onPickFile]. */
-    onPickPastedFile: ((file: File, fileName: String, mimeType: String?) -> Unit)? = null,
+    /** #21177 — des médias COLLÉS dans le champ, et le type annoncé par le presse-papiers ; `null` = [onPickUris]. */
+    onPickPastedUris: ((uris: List<Uri>, mimeType: String?) -> Unit)? = null,
     /** #21177 — un texte collé dans le champ, pour que le brouillon se déclare `pasted`. */
     onTextPasted: () -> Unit = {},
     hasPendingAttachments: Boolean = false,
@@ -185,16 +183,8 @@ internal fun ChatComposer(
     val haptics = rememberMeeshyHaptics()
     val focusManager = rememberComposerFocusManager()
     val focusRequester = remember { FocusRequester() }
-    val receivePicked: (List<Uri>) -> Unit = receive@{ uris ->
-        if (uris.isEmpty()) return@receive
-        if (onPickUris != null) return@receive onPickUris(uris)
-        ioScope.launch {
-            uris.forEach { uri ->
-                val picked = withContext(Dispatchers.IO) { readPickedAttachment(context, uri) } ?: return@forEach
-                onPickFile(picked.file, picked.fileName, picked.mimeType)
-            }
-        }
-    }
+    val capture = rememberComposerCapture(ioScope, onStageCapturedUris, onPickFile)
+    val receivePicked: (List<Uri>) -> Unit = { uris -> if (uris.isNotEmpty()) onPickUris?.invoke(uris) ?: capture.join(uris) }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents(), receivePicked)
     // La photothèque est le sélecteur de photos du système (#14286), comme la grille des médias récents — jamais
     // celui des fichiers, qui ouvrait documentsui.
@@ -203,7 +193,7 @@ internal fun ChatComposer(
         receivePicked,
     )
     val openPhotos: () -> Unit = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
-    PasteContentReceiverEffect(onPickPastedFile ?: onPickFile, onTextPasted)
+    PasteContentReceiverEffect(onPickPastedUris ?: { uris, _ -> receivePicked(uris) }, onTextPasted)
     val voice = rememberComposerVoice(onStageVoiceFile, onPickFile, conversationTitle = conversationTitle)
     val hold = rememberComposerHold(voice.isRecording)
     val reportVoiceAutoStarted by rememberUpdatedState(onVoiceAutoStarted)
@@ -364,65 +354,7 @@ internal fun ChatComposer(
     LaunchedEffect(externalAttachments?.nonce) {
         externalAttachments?.takeIf { it.uris.isNotEmpty() }?.let { onPickUris?.invoke(it.uris) }
     }
-    var retouch by remember { mutableStateOf<ChatRetouchPending?>(null) }
-    suspend fun deliverCapture(file: ChatRetouchedFile) {
-        val stage = onStageCapturedUris ?: return onPickFile(withContext(Dispatchers.IO) { context.writeRetouchedCaptureFile(file) }, file.fileName, file.mimeType)
-        val uri = context.writeRetouchedCapture(file)
-        stage(listOf(uri))
-        withContext(Dispatchers.IO) { runCatching { context.contentResolver.delete(uri, null, null) } }
-    }
-    var videoRetouch by remember { mutableStateOf<ChatVideoRetouchPending?>(null) }
-    suspend fun deliverVideo(pending: ChatVideoRetouchPending, file: File) {
-        val stage = onStageCapturedUris
-        if (stage != null) {
-            stage(listOf(context.captureUri(file)))
-        } else {
-            withContext(Dispatchers.IO) { MediaIntake.adopt(file, context.cacheDir, file.name, ChatRetouchDelivery.VIDEO_MIME) }?.let { item ->
-                (item.source as? MediaUploadSource.OnDisk)?.let { onPickFile(it.file, file.name, ChatRetouchDelivery.VIDEO_MIME) }
-            }
-        }
-        withContext(Dispatchers.IO) { pending.discard() }
-    }
-    val handleCapture: suspend (Uri, Boolean) -> Unit = { uri, isVideo ->
-        val stage = onStageCapturedUris
-        val picked = if (isVideo) null else withContext(Dispatchers.IO) { readPickedAttachment(context, uri) }
-        val pending = picked?.let { withContext(Dispatchers.Default) { ChatRetouchPending.of(it.bytes, it.fileName, it.mimeType) } }
-        val video = if (isVideo) ChatVideoRetouchPending.of(context, uri, System.currentTimeMillis()) else null
-        if (video != null || pending != null || stage != null) picked?.file?.delete()
-        when {
-            video != null -> videoRetouch = video
-            pending != null -> retouch = pending
-            stage != null -> stage(listOf(uri))
-            else -> (picked ?: withContext(Dispatchers.IO) { readPickedAttachment(context, uri) })?.let { file ->
-                onPickFile(file.file, file.fileName, file.mimeType)
-            }
-        }
-    }
-    retouch?.let { pending ->
-        ChatCaptureRetouchHost(
-            pending = pending,
-            person = selfAuthor,
-            onDeliver = { file ->
-                ioScope.launch { deliverCapture(file) }
-                retouch = null
-            },
-            onDismiss = { retouch = null },
-        )
-    }
-    videoRetouch?.let { pending ->
-        ChatVideoRetouchHost(
-            pending = pending,
-            person = selfAuthor,
-            onDeliver = { file ->
-                ioScope.launch { deliverVideo(pending, file) }
-                videoRetouch = null
-            },
-            onDismiss = {
-                pending.discard()
-                videoRetouch = null
-            },
-        )
-    }
+    ComposerCaptureHost(capture, selfAuthor)
     // Le texte ne retire pas le micro : c'est la loi de la ligne qui le fait partir, au palier long (B1, B2). Le retirer
     // au premier caractère déplaçait la baguette et changeait la hauteur de la barre sur un téléphone étroit (#24556).
     val showMic = !isEditing && clipboardContent == null && !hasPendingAttachments && affordances.canSendAudios &&
@@ -585,7 +517,7 @@ internal fun ChatComposer(
     ComposerDropBand(
         enabled = canSend && !affordances.isReadOnly,
         accentColor = accentColor,
-        onPickFile = onPickFile,
+        onPickUris = receivePicked,
         onText = ::insertEmoji,
     ) {
     ComposerShellLayout(
@@ -645,16 +577,7 @@ internal fun ChatComposer(
                         onEnterSelection = { ioScope.launch { panelSize.growToLarge(panelSpring) } },
                         onEdit = { picked ->
                             dock.closePanels()
-                            ioScope.launch {
-                                val now = System.currentTimeMillis()
-                                val opened = when {
-                                    picked.mimeType?.startsWith("video") == true ->
-                                        ChatVideoRetouchPending.of(context, picked.file, now)?.also { videoRetouch = it }
-                                    else -> withContext(Dispatchers.Default) { ChatRetouchPending.of(picked.bytes, picked.fileName, picked.mimeType) }
-                                        ?.also { retouch = it }
-                                }
-                                if (opened == null) onPickFile(picked.file, picked.fileName, picked.mimeType) else picked.file.delete()
-                            }
+                            capture.edit(picked)
                         },
                     )
                 }
@@ -766,7 +689,7 @@ internal fun ChatComposer(
                         canSendImages = affordances.canSendImages,
                         canSendVideos = affordances.canSendVideos,
                         captureScope = ioScope,
-                        onCaptured = handleCapture,
+                        onCaptured = capture::receive,
                         onDismiss = { cameraChooserOpen = false },
                     )
                 }
@@ -963,16 +886,7 @@ internal fun ChatComposer(
         GuestAttachmentSheet(
             conversationTitle = conversationTitle,
             allowance = guestAllowance,
-            onAccepted = { uris ->
-                if (onPickUris != null) {
-                    onPickUris(uris)
-                } else {
-                    ioScope.launch {
-                        val picked = withContext(Dispatchers.IO) { readPickedAttachment(context, uris.first()) } ?: return@launch
-                        onPickFile(picked.file, picked.fileName, picked.mimeType)
-                    }
-                }
-            },
+            onAccepted = receivePicked,
             onDismiss = { guestSheetOpen = false },
         )
     }

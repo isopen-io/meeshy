@@ -8,7 +8,9 @@ import MeeshyUI
 // Directive porteur du 2026-10-12 : « Le swipe left et right doivent faire
 // défiler dans les attachements audio ordonnés par temps de réception ;
 // lorsqu'un audio finit il passe au suivant lorsqu'on est en plein écran, dans
-// l'ordre de réception simplement. »
+// l'ordre de réception simplement. » Depuis #26782, passer au suivant à la fin
+// est un choix : l'interrupteur « Lecture automatique », désactivé par défaut
+// (`AudioFullscreenAutoplay`).
 //
 // Tout ce qui DÉCIDE vit ici, sans vue : l'ordre des pages, la page qui suit,
 // la file que le lecteur partagé doit jouer, le moment où le chrome s'efface et
@@ -48,8 +50,8 @@ nonisolated enum AudioFullscreenSequence {
 
     /// **Ce que le lecteur partagé doit jouer APRÈS `id`, tant que le plein
     /// écran est ouvert** : toute la suite, dans l'ordre de réception, écoutés
-    /// compris. C'est ce qui fait que la fin d'un vocal enchaîne sur la page
-    /// voisine, et non sur le prochain vocal NON ÉCOUTÉ de la conversation.
+    /// compris. C'est ce qui fait que l'enchaînement va à la page voisine, et
+    /// non au prochain vocal NON ÉCOUTÉ de la conversation.
     static func upcoming(after id: String, in ids: [String]) -> [String] {
         guard let index = ids.firstIndex(of: id) else { return [] }
         return Array(ids[(index + 1)...])

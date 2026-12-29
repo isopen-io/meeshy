@@ -32,6 +32,9 @@ import Combine
 /// de l'application, et le flux invité (aucune liste de conversations) se dit
 /// `nil` sans cas particulier — les entrées de frappe disparaissent, le reste
 /// de la pastille fonctionne à l'identique.
+///
+/// `hides` : une conversation protégée (code, Kernel) ne s'annonce jamais dans
+/// l'app (#26802) — qui y écrit non plus. La bannière lui remet le verrou.
 @MainActor
 final class TypingEntriesSource: ObservableObject {
     // iOS 26.1 : deinit synthétisée ISOLÉE (SE-0466, isolation MainActor par
@@ -45,7 +48,10 @@ final class TypingEntriesSource: ObservableObject {
 
     private var cancellable: AnyCancellable?
 
-    init(publisher: AnyPublisher<[String: String], Never>?) {
+    /// `hides` se repose à chaque `hidingChanged` : une conversation qu'on protège pendant qu'on y écrit se tait aussitôt.
+    init(publisher: AnyPublisher<[String: String], Never>?,
+         hides: @escaping @MainActor (_ conversationId: String) -> Bool = { _ in false },
+         hidingChanged: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher()) {
         guard let publisher else { return }
         // `receive(on:)` volontairement ABSENT : l'amont est déjà `@MainActor`
         // (`ConversationListViewModel`), et un saut de file retarderait d'un
@@ -53,8 +59,8 @@ final class TypingEntriesSource: ObservableObject {
         // d'être instantanée. Un `CurrentValueSubject` livre de plus sa valeur
         // courante à la souscription — c'est ce qui affiche la frappe DÉJÀ en
         // cours au moment où la bannière se monte.
-        cancellable = publisher.sink { [weak self] users in
-            self?.typingUsers = users
+        cancellable = publisher.combineLatest(hidingChanged.prepend(())).sink { [weak self] users, _ in
+            self?.typingUsers = users.filter { !hides($0.key) }
         }
     }
 }

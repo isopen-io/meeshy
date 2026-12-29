@@ -45,6 +45,7 @@ import me.meeshy.sdk.model.playback.BubbleVoiceLive
 import me.meeshy.sdk.model.playback.BubbleVoiceProjection
 import me.meeshy.sdk.model.playback.VoiceTap
 import me.meeshy.sdk.model.waveform.WaveformBarsLayout
+import me.meeshy.sdk.playback.AudioFullscreenAutoplayStore
 import me.meeshy.sdk.playback.ConversationAudioCoordinator
 import me.meeshy.sdk.waveform.WaveformRepository
 import me.meeshy.ui.component.audio.AudioFullscreenPlayer
@@ -130,6 +131,7 @@ internal class ChatAudioViewModel @Inject constructor(
     private val wholeFiles: TypedMediaCache,
     @IoDispatcher private val io: CoroutineDispatcher,
     private val restingPositions: ChatRestingPositions,
+    private val fullscreenAutoplay: AudioFullscreenAutoplayStore,
 ) : ViewModel(), ChatVoicePlayback {
 
     private var thread: ChatVoiceThread? = null
@@ -150,6 +152,7 @@ internal class ChatAudioViewModel @Inject constructor(
             accentHex = { thread?.accentHex },
             samplesOf = { source -> samples(BubbleAudio(attachmentId = source.attachmentId, url = source.url)) },
             restingOf = { id -> AudioFullscreenResting.storedPositionMs(restingPositions.position(id), declaredDurationOf(id)) },
+            autoplayChoice = fullscreenAutoplay,
             scope = viewModelScope,
         )
     }

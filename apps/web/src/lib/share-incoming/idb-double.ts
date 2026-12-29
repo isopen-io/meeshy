@@ -23,14 +23,22 @@ class Transaction {
   onabort: Handler = null;
   private pending = 0;
 
-  constructor(private readonly rows: Map<string, unknown>) {}
+  constructor(
+    private readonly rows: Map<string, unknown>,
+    private readonly refusesWrites: () => boolean,
+  ) {}
 
   objectStore(): { put(value: unknown, key: string): Request; get(key: string): Request; delete(key: string): Request } {
     return {
-      put: (value, key) => this.run(() => (this.rows.set(key, value), key)),
+      put: (value, key) => (this.refusesWrites() ? this.abort() : this.run(() => (this.rows.set(key, value), key))),
       get: (key) => this.run(() => this.rows.get(key)),
       delete: (key) => this.run(() => (this.rows.delete(key), undefined)),
     };
+  }
+
+  private abort(): Request {
+    queueMicrotask(() => this.onabort?.({ target: this }));
+    return new Request();
   }
 
   private run(operation: () => unknown): Request {
@@ -50,6 +58,8 @@ class Database {
   readonly stores = new Map<string, Map<string, unknown>>();
   readonly objectStoreNames = { contains: (name: string): boolean => this.stores.has(name) };
 
+  constructor(private readonly refusesWrites: () => boolean) {}
+
   createObjectStore(name: string): void {
     this.stores.set(name, new Map());
   }
@@ -57,7 +67,7 @@ class Database {
   transaction(name: string): Transaction {
     const rows = this.stores.get(name);
     if (rows === undefined) throw new Error(`magasin absent : ${name}`);
-    return new Transaction(rows);
+    return new Transaction(rows, this.refusesWrites);
   }
 
   close(): void {}
@@ -71,12 +81,16 @@ export type FakeIndexedDb = {
   readonly factory: IDBFactory;
   readonly rowsOf: (database: string, store: string) => ReadonlyMap<string, unknown>;
   readonly failOpen: () => void;
+  /** Chaque écriture abandonne sa transaction, comme un quota épuisé. */
+  readonly failWrites: () => void;
   readonly put: (database: string, store: string, key: string, value: unknown) => void;
 };
 
 export function fakeIndexedDb(): FakeIndexedDb {
   const databases = new Map<string, Database>();
   let failing = false;
+  let refusing = false;
+  const refusesWrites = (): boolean => refusing;
   const factory = {
     open(name: string) {
       const request = new OpenRequest();
@@ -87,7 +101,7 @@ export function fakeIndexedDb(): FakeIndexedDb {
           return;
         }
         const known = databases.get(name);
-        const database = known ?? new Database();
+        const database = known ?? new Database(refusesWrites);
         databases.set(name, database);
         request.result = database;
         if (known === undefined) request.onupgradeneeded?.({ target: request });
@@ -110,8 +124,11 @@ export function fakeIndexedDb(): FakeIndexedDb {
     failOpen: () => {
       failing = true;
     },
+    failWrites: () => {
+      refusing = true;
+    },
     put: (database, store, key, value) => {
-      const known = databases.get(database) ?? new Database();
+      const known = databases.get(database) ?? new Database(refusesWrites);
       databases.set(database, known);
       if (!known.objectStoreNames.contains(store)) known.createObjectStore(store);
       known.stores.get(store)?.set(key, value);

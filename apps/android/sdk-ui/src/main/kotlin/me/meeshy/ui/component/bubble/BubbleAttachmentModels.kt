@@ -192,7 +192,7 @@ public data class BubbleAudio(
     /** La consommation SERVIE du lecteur : où il s'était arrêté, et s'il l'a écouté jusqu'au bout. */
     val lastPlayPositionMs: Int? = null,
     val listenedComplete: Boolean = false,
-    /** La langue de la transcription d'origine, puis celles des pistes traduites : les drapeaux du pied d'une pile. */
+    /** La langue de la transcription d'origine, puis celles des pistes traduites : les drapeaux du vocal. */
     val originalLanguage: String? = null,
     val translatedLanguages: List<String> = emptyList(),
     /** Ce que l'audio est (#21179) : vocal, fichier, copie de talkie ou message après un appel manqué. */

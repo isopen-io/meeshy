@@ -79,6 +79,44 @@ final class VoiceOriginCaptionTests: XCTestCase {
         XCTAssertFalse(listens(.translate(language: "fr", state: .request), message(mimeType: "image/jpeg"), voices: []))
     }
 
+    // MARK: - La marque cède aux drapeaux du lecteur (#26779)
+
+    private func marked(_ action: TranslationAction, _ message: Message, served: String = "es", voices: [MessageTranslatedAudio]) -> TranslationAction {
+        VoiceTranslationMark.shown(action, of: message, served: served, voices: voices)
+    }
+
+    func test_theReadersFlags_replaceTheMark_whenTheyOfferItsLanguage() {
+        XCTAssertEqual(marked(.translate(language: "fr", state: .ready), message(), voices: [voice()]), TranslationAction.none)
+        XCTAssertEqual(marked(.showOriginal, message(), served: "fr", voices: [voice()]), TranslationAction.none)
+    }
+
+    func test_aLanguageWithoutAVoice_keepsTheMark() {
+        for state in [TranslationAction.State.ready, .request, .pending, .waiting, .failed, .unavailable] {
+            let action: TranslationAction = .translate(language: "fr", state: state)
+            XCTAssertEqual(marked(action, message(), voices: [voice(in: "en")]), action)
+            XCTAssertEqual(marked(action, message(), voices: [voice(url: "")]), action)
+        }
+        XCTAssertEqual(marked(.showOriginal, message(), served: "fr", voices: [voice(in: "en")]), .showOriginal)
+    }
+
+    func test_aText_andATalkieNote_keepTheirMark() {
+        let see: TranslationAction = .translate(language: "fr", state: .ready)
+        XCTAssertEqual(marked(see, message("Escucha"), voices: [voice()]), see)
+        let talkie = Message(id: "m1", conversationId: "c1", senderId: "p-1", content: "", originalLanguage: "es",
+                             attachments: [MessageAttachment(id: "a1", fileName: "voix.m4a", mimeType: "audio/mp4", fileSize: 1, audioKind: .talkie)])
+        XCTAssertEqual(marked(see, talkie, voices: [voice()]), see, "son lecteur ne montre pas de drapeaux")
+    }
+
+    func test_theBubbleOfAVoice_carriesNoMark_onlyWhenItsReaderOffersTheLanguage() {
+        let offer = TranslationOffer(settings: .init(), interfaceLanguage: "fr", readerLanguages: ["fr"], canRequest: true)
+        func action(_ voices: [MessageTranslatedAudio]) -> TranslationAction? {
+            BubbleContent(message: message(), translations: [], preferredTranslation: nil, translatedAudios: voices,
+                          translationOffer: offer, currentUserId: "me").translation?.action
+        }
+        XCTAssertEqual(action([voice()]), TranslationAction.none)
+        XCTAssertEqual(action([]), .translate(language: "fr", state: .request))
+    }
+
     func test_theMark_andItsNamedAction_sayListen() throws {
         let see: TranslationAction = .translate(language: "fr", state: .ready)
         let listen = MeeshyTranslationMarkWords.listen(in: "fr", locale: french)

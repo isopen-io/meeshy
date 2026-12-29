@@ -37,6 +37,12 @@ nonisolated struct ExtensionShareDirectory: ShareRecipientSourcing {
     /// Le verdict que l'app a déposé pour ce compte (#26192) : sans cliché, sans session ou sous un autre compte, non.
     var offersKernel: Bool { snapshot?.offersKernel == true }
 
+    /// Le serveur sert encore un chat rangé dans le Kernel de cet appareil : ni la première page ni la recherche ne le nomment.
+    private func nameable(_ conversations: [APIConversation]) -> [APIConversation] {
+        let kept = Set(snapshot?.keptInKernel ?? [])
+        return conversations.filter { !kept.contains($0.id) }
+    }
+
     func cachedConversations() async -> [ShareRecipient] {
         guard session != nil else { return [] }
         if let snapshot, !snapshot.conversations.isEmpty { return snapshot.conversations }
@@ -73,7 +79,7 @@ nonisolated struct ExtensionShareDirectory: ShareRecipientSourcing {
         let conversations: [APIConversation] = try await get(
             ConversationsEndpoint.root.path, query: [URLQueryItem(name: "limit", value: "\(Self.pageLimit)")], session: session
         )
-        return conversations
+        return nameable(conversations)
             .map { $0.toConversation(currentUserId: currentUserId) }
             .filter(\.isActive)
             .map { ShareRecipient(conversation: $0) }
@@ -90,7 +96,7 @@ nonisolated struct ExtensionShareDirectory: ShareRecipientSourcing {
             session: session
         )
         let (foundConversations, foundUsers) = await (conversations, users)
-        let reachable = (foundConversations ?? [])
+        let reachable = nameable(foundConversations ?? [])
             .filter {
                 ShareRecipientMerge.isReachableConversation(
                     type: $0.type, participantUserIds: ($0.participants ?? []).compactMap(\.userId),

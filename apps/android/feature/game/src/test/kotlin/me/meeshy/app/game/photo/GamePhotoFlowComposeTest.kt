@@ -167,4 +167,18 @@ class GamePhotoFlowComposeTest {
         compose.onNodeWithText(context.getString(R.string.game_photo_camera_denied)).assertExists()
         compose.onNodeWithContentDescription(context.getString(R.string.game_photo_card_only)).assertHasClickAction()
     }
+
+    @Test
+    fun `une photo choisie illisible se dit sous le cadre`() {
+        val session = fakeSession(moment)
+        compose.setContent { Still { GamePhotoFlow(session, onClose = {}, onSelfie = {}, onGallery = {}, onShare = {}) } }
+
+        kotlinx.coroutines.runBlocking {
+            session.chooseSelfie()
+            session.openGalleryPhoto { null }
+        }
+
+        compose.onNodeWithTag(PHOTO_GALLERY_FAILURE_TAG).assertExists()
+        compose.onNodeWithTag(PHOTO_GALLERY_OPENING_TAG).assertDoesNotExist()
+    }
 }

@@ -187,6 +187,7 @@ class SyncPillViewModel @Inject constructor(
     private fun observeTyping() {
         viewModelScope.launch {
             typing.started.collect { event ->
+                if (typing.isProtected(event.conversationId)) return@collect
                 val before = typers.value
                 val after = SyncPillTypers.started(before, event, typing.selfId)
                 if (after === before) return@collect
@@ -199,6 +200,13 @@ class SyncPillViewModel @Inject constructor(
         }
         viewModelScope.launch {
             typing.sent.collect { (conversationId, userId) -> endTyping(conversationId, userId) }
+        }
+        viewModelScope.launch {
+            typing.protectedConversationIds.collect { ids ->
+                typers.value.filterKeys { it in ids }.forEach { (conversationId, users) ->
+                    users.keys.forEach { endTyping(conversationId, it) }
+                }
+            }
         }
     }
 

@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
+import { arrivingFile } from '@/lib/send/arriving-file';
+
 import { payloadOfIncomingShare, requestOfIncomingShare, type IncomingShare } from './incoming-share';
 
 /**
@@ -107,5 +109,25 @@ describe('requestOfIncomingShare — la demande faite à la feuille', () => {
 
   test('un partage vide ne demande rien', () => {
     expect(requestOfIncomingShare(share())).toBeNull();
+  });
+
+  test('un fichier vide écarté se nomme, avec ceux que l’entrée a perdus (#26812)', () => {
+    const photo = file('a.jpg', 'image/jpeg');
+    const empty = new File([], 'vide.txt', { type: 'text/plain' });
+    expect(requestOfIncomingShare(share({ files: [photo, empty], lost: ['film.mov'] }))).toEqual({
+      intent: 'share',
+      payload: { kind: 'files', files: [photo] },
+      lost: ['film.mov', 'vide.txt'],
+    });
+    expect(requestOfIncomingShare(share({ text: 'Salut', lost: ['film.mov'] }))).toEqual({ intent: 'share', payload: { kind: 'text', text: 'Salut' }, lost: ['film.mov'] });
+  });
+
+  test('tout perdu et rien d’autre : la feuille s’ouvre pour le dire', () => {
+    expect(requestOfIncomingShare(share({ lost: ['film.mov'] }))).toEqual({ intent: 'share', payload: { kind: 'files', files: [] }, lost: ['film.mov'] });
+  });
+
+  test('un fichier annoncé garde sa place, même quand la coque ne connaît pas son poids', () => {
+    const { entry } = arrivingFile({ name: 'a.jpg', type: 'image/jpeg', size: 0 });
+    expect(requestOfIncomingShare(share({ files: [entry] }))).toEqual({ intent: 'share', payload: { kind: 'files', files: [entry] } });
   });
 });

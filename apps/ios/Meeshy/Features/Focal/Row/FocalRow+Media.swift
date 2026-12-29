@@ -99,6 +99,7 @@ extension FocalRow {
                 activeAudioLanguage: input.activeDisplayLangCode,
                 voiceConsentMissing: input.voiceConsentMissing,
                 onPlayAudio: actions.onPlayAudio,
+                onChooseAudioLanguage: actions.onSetActiveDisplayLanguage.map { [id = content.messageId] choose in { choose(id, $0) } },
                 onShowTranslationDetail: actions.onShowTranslationDetail,
                 onReplyTap: actions.onReplyTap,
                 onStoryReplyTap: actions.onStoryReplyTap,

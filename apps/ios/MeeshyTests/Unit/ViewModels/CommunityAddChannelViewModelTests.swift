@@ -16,16 +16,18 @@ final class CommunityAddChannelViewModelTests: XCTestCase {
     private func makeSUT(
         _ items: [APIConversation],
         community: MockCommunityService = MockCommunityService(),
+        conversations: MockConversationService = MockConversationService(),
+        keptInKernel: Set<String> = [],
         onAdded: @escaping () -> Void = {}
     ) -> CommunityAddChannelViewModel {
-        let conversations = MockConversationService()
         conversations.listResult = .success(CommunityStubs.page(items))
         return CommunityAddChannelViewModel(
             communityId: "c1",
             onAdded: onAdded,
             communityService: community,
             conversationService: conversations,
-            currentUserId: { "u1" }
+            currentUserId: { "u1" },
+            keptInKernel: { keptInKernel }
         )
     }
 
@@ -36,6 +38,30 @@ final class CommunityAddChannelViewModelTests: XCTestCase {
 
         XCTAssertEqual(sut.conversations.map(\.id), ["b"])
         XCTAssertFalse(sut.isLoading)
+    }
+
+    /// #26777 — ce qui est rangé dans le Kernel n'est nommé par aucun choix, première page ou suivante.
+    func test_load_neverOffersAKernelChat() async {
+        let sut = makeSUT([conversation(id: "a", communityId: nil), conversation(id: "k", communityId: nil)], keptInKernel: ["k"])
+
+        await sut.load()
+        XCTAssertEqual(sut.conversations.map(\.id), ["a"])
+        XCTAssertNil(sut.titles["k"])
+
+        await sut.loadMore()
+        XCTAssertEqual(sut.conversations.map(\.id), ["a"])
+        XCTAssertNil(sut.titles["k"])
+    }
+
+    /// La page suivante part de ce que le serveur a rendu, pas de ce qu'on en montre : sinon elle en resservait une partie.
+    func test_loadMore_startsAfterTheServedPage_notAfterTheShownOne() async {
+        let service = MockConversationService()
+        let sut = makeSUT([conversation(id: "a", communityId: "c1"), conversation(id: "b", communityId: nil)], conversations: service)
+        await sut.load()
+
+        await sut.loadMore()
+
+        XCTAssertEqual(service.lastListOffset, 2)
     }
 
     func test_tap_conversationDUneAutreCommunaute_demandeConfirmation() async {

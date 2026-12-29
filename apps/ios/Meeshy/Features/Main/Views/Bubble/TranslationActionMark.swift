@@ -60,13 +60,22 @@ struct TranslationMarkReading: Equatable {
     }
 }
 
-/// **L'action de traduction d'un contenu** (#26314) : la marque du kit (K51), dite par son verbe. Un toucher montre la
+/// **L'action de traduction d'un contenu** (#26314) : la marque du kit (K51), dite par son verbe ou, dans une
+/// conversation, montrée par le drapeau de la langue que le toucher donne (#26779). Un toucher montre la
 /// langue proposée, rend l'original, relance un échec ou ouvre la feuille d'une langue indisponible ; l'appui long ouvre
 /// la feuille dans tous les états, au seuil du fil (#26431).
 struct TranslationActionMark: View {
+    /// Ce que la marque montre. Ce qu'elle dit ne change pas : la phrase entière, dans les deux cas.
+    enum Face: Equatable {
+        case verb
+        /// `originalLanguage` : la langue du message, celle que le retour à l'original donne.
+        case flag(originalLanguage: String?)
+    }
+
     let action: TranslationAction
     /// Ce que le geste donne s'écoute (#26429).
     var listens: Bool = false
+    var face: Face = .verb
     var tint: Color? = nil
     /// L'encre des états sur une couleur ou un média ; `nil` : celle du texte, et celle d'un échec (#26426).
     var statusInk: Color? = nil
@@ -84,6 +93,22 @@ struct TranslationActionMark: View {
     /// l'instant où la marque réclame la pression ; la feuille s'ouvre donc avec elle, avant le menu du message.
     static var exploreHoldDuration: TimeInterval { MessagePressClaim.pieceMinimumDuration }
 
+    /// Le drapeau de la langue que le toucher donne, son code court si elle n'en a pas ; `nil` : elle est inconnue, la
+    /// marque montre son verbe.
+    static func flag(for action: TranslationAction, face: Face) -> String? {
+        guard case .flag(let originalLanguage) = face, let given = language(givenBy: action, originalLanguage: originalLanguage) else { return nil }
+        let code = given.trimmingCharacters(in: .whitespacesAndNewlines)
+        return code.isEmpty ? nil : LanguageFlagChip.flag(for: MeeshyUser.normalizeLanguageForDedup(code))
+    }
+
+    private static func language(givenBy action: TranslationAction, originalLanguage: String?) -> String? {
+        switch action {
+        case .none: nil
+        case .showOriginal: originalLanguage
+        case .translate(let language, _, _, _): language
+        }
+    }
+
     /// L'appui long de la rangée ouvre le menu du message : la marque réclame la pression avant lui (#10800).
     var body: some View {
         mark.modifier(MessageAvatarPressClaim(hasMenu: onExplore != nil, claimant: .translation))
@@ -95,7 +120,8 @@ struct TranslationActionMark: View {
             MeeshyTranslationMark(
                 sourceLanguageName: nil, isShowingOriginal: reading.isShowingOriginal, onToggle: { act(on: reading.tap) },
                 density: .action, status: reading.status, statusInk: statusInk, tint: tint,
-                onExplore: onExplore, exploreHoldDuration: Self.exploreHoldDuration, verb: reading.verb
+                onExplore: onExplore, exploreHoldDuration: Self.exploreHoldDuration, verb: reading.verb,
+                flag: Self.flag(for: action, face: face)
             )
             // Un toucher sans effet ne se présente pas comme un bouton (#26430) ; tenir reste une action nommée.
             .accessibilityRemoveTraits(reading.tap == .nothing ? .isButton : [])
@@ -110,4 +136,9 @@ struct TranslationActionMark: View {
         case .nothing: break
         }
     }
+}
+
+extension BubbleContent.Translation {
+    /// Dans le fil, la marque montre un drapeau (#26779).
+    var markFace: TranslationActionMark.Face { .flag(originalLanguage: originalLangCode) }
 }

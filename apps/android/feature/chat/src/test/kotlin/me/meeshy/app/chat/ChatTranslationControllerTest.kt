@@ -341,6 +341,21 @@ class ChatTranslationControllerTest {
         assertThat(heard).containsExactly(TranslationNews.Status(pending), TranslationNews.Shown("fr")).inOrder()
     }
 
+    @Test
+    fun `#26780 the flag of the message's own language is heard as the original`() = runTest {
+        val r = rig(loaded = listOf(hello()))
+        r.controller.start()
+        val heard = mutableListOf<TranslationNews>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { r.controller.news.collect { heard += it } }
+
+        r.controller.show("m1", "es")
+        r.controller.show("m1", "en")
+        advanceUntilIdle()
+
+        assertThat(heard).containsExactly(TranslationNews.OriginalShown)
+        assertThat(r.choices()).containsExactly("m1", "en")
+    }
+
     private fun Rig.entry(at: String = "2027-01-15T08:00:00Z") = TranslationRequestLedger().begin(
         messageTarget(), "fr", TranslationPlace.Message("c1", "m1"), TranslationEngine.MEESHY, mayReachServer = true,
         nowMillis = Instant.parse(at).toEpochMilli(),

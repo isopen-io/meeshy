@@ -24,3 +24,11 @@ async function keepOf(request: SendSheetRequest): Promise<SheetKeep | undefined>
 
 /** La feuille « Envoyer » sur ce qu'une autre app a partagé. Elle s'ouvre aussitôt ; le Kernel s'y ajoute quand on le sait servi (#26192). */
 export const openIncomingShare = (request: SendSheetRequest): void => openSendSheet({ ...request, askKeep: () => keepOf(request) });
+
+/** Un partage que Meeshy n'a pas pu recevoir (#26812) : la feuille n'a rien à ouvrir, la pilule le dit. */
+export async function sayShareNotReceived(): Promise<void> {
+  const language = currentInterfaceLanguage();
+  const { loadSendSheetCatalog, translateSendSheet } = await import('@/lib/i18n-send-sheet-catalog');
+  await loadSendSheetCatalog(language);
+  showFeedbackPill({ id: `share-not-received:${crypto.randomUUID()}`, kind: 'error', message: translateSendSheet(language, 'sendSheet.receiveFailed') });
+}

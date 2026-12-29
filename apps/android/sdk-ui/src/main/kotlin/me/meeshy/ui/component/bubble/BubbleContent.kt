@@ -46,6 +46,8 @@ public data class BubbleContent(
     val originalText: String?,
     /** « Voir en français », « Voir l'original », ou rien (#26314) : le seul geste de traduction d'un message. */
     val translation: TranslationAction = TranslationAction.None,
+    /** Un drapeau du lecteur de ce vocal fait déjà ce geste (#26779) : la marque ne le répète pas ([markedTranslation]). */
+    val isTranslationOfferedByReader: Boolean = false,
     /** Ce que ce geste donne s'écoute (#26429) : la voix traduite d'un vocal existe, ou se demande. */
     val listensToTranslation: Boolean = false,
     /** La langue dans laquelle ce message a été écrit ou parlé. */
@@ -267,7 +269,14 @@ public data class BubbleContent(
 /** Ce message système d'arrivée porte l'invite « dis-lui salut » (#16338) : arrivées groupées, ou un compte arrivé seul. */
 public val BubbleContent.greetsArrivals: Boolean get() = isArrivalsNotice || joinNotice?.greetHandle != null
 
-/** Ce message a un geste de traduction à montrer. */
+/**
+ * Ce que la marque du message montre : son geste, sauf quand le lecteur du vocal l'offre déjà par ses drapeaux (#26779). Le
+ * message garde ce geste dans [BubbleContent.translation] : il suit sa suite, et le plein écran le montre.
+ */
+public val BubbleContent.markedTranslation: TranslationAction
+    get() = if (isTranslationOfferedByReader) TranslationAction.None else translation
+
+/** Ce message a un geste de traduction. */
 public val BubbleContent.offersTranslation: Boolean get() = blurReveal == null && translation != TranslationAction.None
 
 /**

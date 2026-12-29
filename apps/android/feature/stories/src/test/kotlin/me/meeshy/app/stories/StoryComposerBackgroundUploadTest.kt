@@ -167,9 +167,9 @@ class StoryComposerBackgroundUploadTest {
     @Test
     fun `while the chosen files are copied the placeholder holds the screen, and the cross gives everything back`() = runTest {
         val vm = viewModel()
-        val copied = CompletableDeferred<List<MediaUploadItem>>()
+        val copied = CompletableDeferred<MediaUploadItem>()
 
-        vm.onMediaChosen(count = 1) { copied.await() }
+        vm.onMediaChosen(chosen { copied.await() })
 
         assertThat(vm.state.value.incomingPlaceholder()).isNotNull()
         assertThat(vm.state.value.intakeBlocks).isTrue()
@@ -177,7 +177,7 @@ class StoryComposerBackgroundUploadTest {
 
         vm.onCancelMediaPick()
         val (item, file) = onDisk("late.jpg")
-        copied.complete(listOf(item))
+        copied.complete(item)
 
         assertThat(vm.state.value.intakeBlocks).isFalse()
         assertThat(vm.state.value.pendingUploads).isEmpty()
@@ -190,7 +190,7 @@ class StoryComposerBackgroundUploadTest {
         coEvery { media.upload(any(), any()) } coAnswers { CompletableDeferred<Unit>().await(); NetworkResult.Success(emptyList()) }
         val (item, _) = onDisk("a.jpg")
 
-        vm.onMediaChosen(count = 1) { listOf(item) }
+        vm.onMediaChosen(chosen { item })
 
         assertThat(vm.state.value.intakeBlocks).isFalse()
         assertThat(vm.state.value.pendingUploads.map { it.item }).containsExactly(item)

@@ -171,7 +171,7 @@ extension BubbleStandardLayout {
                 onStoryReplyTap: onStoryReplyTap,
                 onQuotedAuthorTap: onQuotedAuthorTap,
                 onQuotedMediaTap: onQuotedMediaTap,
-                onPlayAudio: onPlayAudio,
+                onPlayAudio: onPlayAudio, onChooseAudioLanguage: onChooseAudioLanguage,
                 conversationName: conversationName,
                 audioQueueTailProvider: audioQueueTailProvider,
                 embedsCaptionInWidget: embedsCaption,

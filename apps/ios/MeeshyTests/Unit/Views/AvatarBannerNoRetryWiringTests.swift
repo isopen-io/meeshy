@@ -63,11 +63,9 @@ final class AvatarBannerNoRetryWiringTests: XCTestCase {
         XCTAssertTrue(hero.contains(".contentShape("),
                       "The banner's hit area must be bounded to its own frame.")
 
-        // #17907 — Fermer et Réglages flottent en surimpression du défilement, comme sur la fiche profil :
-        // aucun débordement du contenu ne peut les recouvrir.
+        // #17907 — Réglages flotte en surimpression du défilement : aucun débordement du contenu ne peut le recouvrir.
+        // La fiche n'a plus de croix, elle se ferme en glissant (#26775, `test_sheet_closesBySwipe_withoutACross`).
         let sheet = try appSource("Meeshy/Features/Main/Components/ConversationInfoSheet.swift")
-        XCTAssertTrue(sheet.contains(".overlay(alignment: .topLeading) { closeButton }"),
-                      "Close must float above the scrolling content, so no overflow can cover it.")
         XCTAssertTrue(sheet.contains(".overlay(alignment: .topTrailing) { settingsButton }"),
                       "Settings must float above the scrolling content, so no overflow can cover it.")
     }

@@ -9,4 +9,6 @@
     <string name="story_composer_incoming_failed">The media couldn\'t be added.</string>
     <string name="story_composer_incoming_retry">Retry</string>
     <string name="story_composer_incoming_waiting">Waiting</string>
+    <string name="story_composer_incoming_busy">Another media was still being added. Choose this one again.</string>
+    <string name="story_composer_incoming_some_lost">Some media couldn\'t be added.</string>
 </resources>

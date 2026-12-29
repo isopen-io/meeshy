@@ -15,6 +15,7 @@ final class ComposerVoiceBandTests: XCTestCase {
     private static let oneLinePath = "Meeshy/Features/Main/Components/UniversalComposerBar+OneLine.swift"
     private static let hostPath = "Meeshy/Features/Main/Views/ConversationView+Composer.swift"
     private static let capsulePath = "Meeshy/Features/Main/Components/ComposerHoldCapsule.swift"
+    private static let ringPath = "Meeshy/Features/Main/Components/ComposerCountdownRing.swift"
     private static let layoutPath = "Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift"
 
     // MARK: - Loi de l'onde
@@ -255,11 +256,53 @@ final class ComposerVoiceBandTests: XCTestCase {
         XCTAssertTrue(band.contains("ComposerRecordingTimer("), "le compteur est au centre")
     }
 
-    func test_counter_hasOneBlinkingDot_andTheGaugeSpansTheBand() throws {
+    func test_counter_hasOneBlinkingDot() throws {
         let band = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.bandPath))
-        XCTAssertTrue(band.contains("showsDot: false, showsGauge: false"), "le compteur ne porte plus un second point ni sa petite jauge")
+        XCTAssertTrue(band.contains("showsDot: false"), "le compteur ne porte pas un second point")
         XCTAssertTrue(band.contains(".repeatForever(autoreverses: true), value: dimmed)"), "le grand point rouge est celui qui clignote")
-        XCTAssertTrue(band.contains("ComposerVoiceProgress("), "la jauge du plafond court d'un bord à l'autre de la pastille")
+    }
+
+    // MARK: - L'anneau du temps qui reste (#26781)
+
+    func test_ring_readsTheSameLawAsTheCountdown() throws {
+        XCTAssertEqual(try XCTUnwrap(ComposerCountdownRingLaw.progress(elapsed: 37.5, limit: 75)), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(ComposerCountdownRingLaw.progress(elapsed: 0, limit: 75)), 0)
+        XCTAssertEqual(try XCTUnwrap(ComposerCountdownRingLaw.progress(elapsed: 90, limit: 75)), 1, "au plafond, l'anneau est plein")
+    }
+
+    func test_ring_withoutACeiling_doesNotExist() {
+        XCTAssertNil(ComposerCountdownRingLaw.progress(elapsed: 30, limit: nil), "la voix d'un commentaire n'a pas de plafond")
+        XCTAssertNil(ComposerCountdownRingLaw.progress(elapsed: 30, limit: 0))
+    }
+
+    func test_ring_warnsOnTheLastTenSeconds() {
+        XCTAssertFalse(ComposerCountdownRingLaw.warns(elapsed: 64.9, limit: 75))
+        XCTAssertTrue(ComposerCountdownRingLaw.warns(elapsed: 65, limit: 75))
+        XCTAssertFalse(ComposerCountdownRingLaw.warns(elapsed: 7_200, limit: nil))
+    }
+
+    func test_ring_handsFree_hugsTheButton_andHeld_isALargerCircleAroundTheDot() {
+        let button = ComposerCountdownRingLaw.diameter(.stop)
+        let dot = ComposerCountdownRingLaw.diameter(.dot)
+        XCTAssertGreaterThan(button - 2 * MeeshyProgressRingRecipe.strokeWidth(diameter: button), ComposerVoiceBandLaw.stopDiameter,
+                             "le trait passe autour du ■, jamais dessus")
+        XCTAssertGreaterThan(dot, button, "maintenu, le cercle est plus grand")
+        XCTAssertLessThanOrEqual(dot, Double(ComposerVoiceBandLaw.height), "il tient dans la bande")
+    }
+
+    func test_ring_isTheKitOne_mountedOnceForBothMarks_andNoStraightBarIsLeft() throws {
+        let ring = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.ringPath))
+        XCTAssertTrue(ring.contains("MeeshyProgressRing("), "l'anneau est celui du kit (K09) : mouvement réduit et contraste y sont tenus")
+        XCTAssertTrue(ring.contains("label: nil"), "le compteur dit déjà le temps qui reste : l'anneau se tait")
+        XCTAssertTrue(ring.contains("MeeshyColors.warning"), "la fin proche garde sa couleur")
+        let band = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.bandPath))
+        XCTAssertEqual(band.components(separatedBy: "ComposerCountdownRing(").count - 1, 1, "un seul montage, dans le compteur")
+        let recording = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift"))
+        let capsule = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.capsulePath))
+        for (name, source) in [("bande", band), ("plaque", capsule), ("minuteur", recording)] {
+            XCTAssertFalse(source.contains("CaptureCountdown.fraction("), "\(name) : plus aucune barre droite du temps qui reste")
+        }
+        XCTAssertTrue(recording.contains("spokenValue"), "le lecteur d'écran entend toujours « encore N secondes »")
     }
 
     func test_bar_sendsTheTakeWithItsText_andRefusesUnderTheMinimum() throws {

@@ -63,6 +63,19 @@ class AttachmentIngestorTest {
     }
 
     @Test
+    fun `an empty file and a folder are refused without leaving a file behind`() = runTest {
+        val ingestor = ingestor()
+        val empty = source("empty.txt", ByteArray(0))
+        val folder = Uri.fromFile(File(context.cacheDir, "Folder").apply { mkdirs() })
+
+        assertThat(ingestor.ingest(empty, "id5", ingestor.describe(empty))).isNull()
+        assertThat(ingestor.ingest(folder, "id6", ingestor.describe(folder))).isNull()
+
+        val leftovers = File(context.cacheDir, "composer-pending").listFiles().orEmpty().filter { it.name.startsWith("id5_") || it.name.startsWith("id6_") }
+        assertThat(leftovers).isEmpty()
+    }
+
+    @Test
     fun `ingestBytes writes the bytes and refuses empty content`() = runTest {
         val ingestor = ingestor()
 

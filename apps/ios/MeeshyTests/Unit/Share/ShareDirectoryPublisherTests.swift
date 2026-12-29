@@ -9,7 +9,10 @@ import XCTest
 @MainActor
 final class ShareDirectoryPublisherTests: XCTestCase {
 
-    private func makeSUT(owner: String?, people: [ShareRecipient] = [], offersKernel: Bool = false) throws -> (WidgetDataManager, UserDefaults) {
+    private func makeSUT(owner: String?, people: [ShareRecipient] = [], offersKernel: Bool = false,
+                         kernelChats: @escaping @MainActor () -> Set<String> = { [] },
+                         center: NotificationCenter = NotificationCenter(),
+                         whilePeopleLoad: @escaping @MainActor () -> Void = {}) throws -> (WidgetDataManager, UserDefaults) {
         let suite = "group.test.meeshy.sharedirectory.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
@@ -17,8 +20,13 @@ final class ShareDirectoryPublisherTests: XCTestCase {
             suiteName: suite,
             stagingDirectories: [],
             shareDirectoryOwner: { owner },
-            shareDirectoryPeople: { _ in people },
-            shareOffersKernel: { offersKernel }
+            shareDirectoryPeople: { _ in
+                whilePeopleLoad()
+                return people
+            },
+            shareOffersKernel: { offersKernel },
+            kernelChats: kernelChats,
+            contentLockChanges: center
         )
         return (sut, defaults)
     }
@@ -55,6 +63,42 @@ final class ShareDirectoryPublisherTests: XCTestCase {
             let snapshot = ShareDirectorySnapshot.decoded(from: defaults.data(forKey: ShareDirectorySnapshot.defaultsKey))
             XCTAssertEqual(snapshot?.offersKernel, offered)
         }
+    }
+
+    /// Rangé dans le Kernel pendant que les personnes se lisent (#26791) : le cliché écrit après ne le nomme plus, et dit à
+    /// l'extension de ne pas le reprendre du serveur.
+    func test_aChatMovedToTheKernelMeanwhile_leavesTheSnapshot() async throws {
+        final class Kernel { var ids: Set<String> = [] }
+        let kernel = Kernel()
+        let (sut, defaults) = try makeSUT(owner: "me", kernelChats: { kernel.ids }, whilePeopleLoad: { kernel.ids = ["g1"] })
+
+        await sut.publishShareDirectory([conversation("g1", type: .group), conversation("g2", type: .group)])
+
+        let snapshot = try XCTUnwrap(ShareDirectorySnapshot.decoded(from: defaults.data(forKey: ShareDirectorySnapshot.defaultsKey)))
+        XCTAssertEqual(snapshot.conversations.map(\.id), ["conv:g2"])
+        XCTAssertEqual(snapshot.keptInKernel, ["g1"])
+    }
+
+    /// Jugé absent puis de nouveau servi, le Kernel reprend ses chats : le cliché déjà écrit se refait sans eux.
+    func test_aKernelServedAgain_takesItsChatsOutOfTheSnapshot() async throws {
+        final class Kernel { var ids: Set<String> = [] }
+        let kernel = Kernel(), center = NotificationCenter()
+        let (sut, defaults) = try makeSUT(owner: "me", kernelChats: { kernel.ids }, center: center)
+        func published() -> [String]? {
+            ShareDirectorySnapshot.decoded(from: defaults.data(forKey: ShareDirectorySnapshot.defaultsKey))?.conversations.map(\.id)
+        }
+        func waitFor(_ expected: [String]) async throws {
+            let deadline = Date().addingTimeInterval(10)
+            while published() != expected, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertEqual(published(), expected)
+        }
+        sut.publishConversations([conversation("g1", type: .group), conversation("g2", type: .group)])
+        try await waitFor(["conv:g1", "conv:g2"])
+
+        kernel.ids = ["g1"]
+        center.post(name: GatewayCapabilityMemory.didChange, object: nil)
+
+        try await waitFor(["conv:g2"])
     }
 
     /// L'extension redit le verbe et l'icône de l'app : les deux ne divergent pas. Elle suit la langue que l'app a publiée, le

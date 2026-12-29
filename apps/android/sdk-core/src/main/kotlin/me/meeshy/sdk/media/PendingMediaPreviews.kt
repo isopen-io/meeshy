@@ -10,7 +10,6 @@ import dagger.multibindings.IntoSet
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
-import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -19,8 +18,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.composer.AttachmentThumbnailing
 import me.meeshy.sdk.model.ApiMessageAttachment
@@ -68,8 +70,9 @@ public interface PendingMediaPreviewing {
     public suspend fun keepPlayable(cmid: String, item: MediaUploadItem, effects: MessageEffects): String? = null
 
     /**
-     * Prépare, en arrière-plan, la copie nette et assainie d'une PHOTO en attente ; rien pour une pièce protégée, qui n'est
-     * pas une image, ou trop lourde pour être tenue en mémoire le temps de la copie.
+     * Prépare, en arrière-plan et une photo à la fois, la copie nette et assainie d'une PHOTO en attente ; rend la main
+     * aussitôt (#26812). À demander une fois la pièce SCELLÉE : c'est la copie scellée qui est relue, [item] ne servant que
+     * sans elle. Rien pour une pièce protégée, qui n'est pas une image, ou trop lourde.
      */
     public suspend fun keepSharp(cmid: String, item: MediaUploadItem, effects: MessageEffects): Unit = Unit
 
@@ -100,14 +103,16 @@ public class PendingMediaPreviews internal constructor(
     private val thumbnailer: AttachmentThumbnailing,
     private val io: CoroutineDispatcher,
     private val sanitizer: SanitizedImageEncoding = SanitizedImageEncoder,
+    private val sealed: suspend (cmid: String) -> MediaUploadItem? = { null },
 ) : PendingMediaPreviewing, PerAccountCache {
 
     private val sharpening = CoroutineScope(SupervisorJob() + io)
     private val sharpJobs = ConcurrentHashMap<String, Job>()
+    private val oneAtATime = Semaphore(1)
 
     @Inject
-    public constructor(@ApplicationContext context: Context, thumbnailer: AttachmentThumbnailing) :
-        this(File(context.cacheDir, DIRECTORY), thumbnailer, Dispatchers.IO)
+    public constructor(@ApplicationContext context: Context, thumbnailer: AttachmentThumbnailing, blobs: MediaBlobStore) :
+        this(File(context.cacheDir, DIRECTORY), thumbnailer, Dispatchers.IO, sealed = { cmid -> blobs.get(cmid) })
 
     override suspend fun keep(cmid: String, thumbnailPath: String?, effects: MessageEffects): String? {
         if (isMasked(effects) || thumbnailPath == null) return null
@@ -153,19 +158,21 @@ public class PendingMediaPreviews internal constructor(
         sharpen(cmid, item, effects)?.join()
     }
 
-    private suspend fun sharpen(cmid: String, item: MediaUploadItem, effects: MessageEffects): Job? {
+    private fun sharpen(cmid: String, item: MediaUploadItem, effects: MessageEffects): Job? {
         if (isMasked(effects) || item.memoryOnly || !isSafeName(cmid) || PendingAttachmentType.forMime(item.mimeType) != PendingAttachmentType.IMAGE) return null
-        if (item.sizeBytes !in 1L..MAX_SHARP_SOURCE_BYTES) return null
-        val octets = withContext(io) { runCatching { item.source.open().use { it.readBytes() } }.getOrNull() } ?: return null
-        val job = sharpening.launch(start = CoroutineStart.LAZY) {
-            val target = sharpFile(cmid)
-            val written = runCatching { sanitizer.encode({ ByteArrayInputStream(octets) }, target) }.getOrDefault(false)
-            if (written && !isActive) target.delete()
-        }
+        val job = sharpening.launch(start = CoroutineStart.LAZY) { oneAtATime.withPermit { writeSharp(cmid, item) } }
         sharpJobs.put(cmid, job)?.cancel()
         job.invokeOnCompletion { sharpJobs.remove(cmid, job) }
         job.start()
         return job
+    }
+
+    private suspend fun writeSharp(cmid: String, item: MediaUploadItem) {
+        val held = sealed(cmid) ?: item
+        if (held.memoryOnly || held.sizeBytes !in 1L..MAX_SHARP_SOURCE_BYTES) return
+        val target = sharpFile(cmid)
+        val written = runCatching { sanitizer.encode({ held.source.open() }, target) }.getOrDefault(false)
+        if (written && !currentCoroutineContext().isActive) target.delete()
     }
 
     override fun sharpUrlFor(attachmentId: String): String? {
@@ -210,7 +217,7 @@ public class PendingMediaPreviews internal constructor(
         const val PLAYABLE_SUFFIX = ".voice"
         const val SHARP_SUFFIX = ".sharp.jpg"
 
-        /** Au-delà, la photo n'est pas tenue en mémoire le temps de sa copie : l'aperçu sert la visionneuse. */
+        /** Au-delà, la photo n'a pas de copie nette : l'aperçu sert la visionneuse. */
         const val MAX_SHARP_SOURCE_BYTES: Long = 40L * 1024 * 1024
         val SAFE_NAME = Regex("[A-Za-z0-9_-]{1,96}")
         const val DEFAULT_AUDIO_EXTENSION = "m4a"
