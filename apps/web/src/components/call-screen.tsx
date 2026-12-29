@@ -240,7 +240,7 @@ const PREFETCH: readonly (() => Promise<unknown>)[] = [
   loadPeople,
   loadJournal,
   loadCaptions,
-  () => import('./call-devices-sheet'),
+  () => loadRelay().then((relay) => relay.loadDevicesSheet()),
   () => import('./call-quality-detail'),
   () => import('./call-waiting-banner'),
   loadFloatingPill,
