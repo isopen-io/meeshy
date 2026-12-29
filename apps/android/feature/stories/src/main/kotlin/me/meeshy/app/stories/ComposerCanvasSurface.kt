@@ -131,6 +131,8 @@ internal fun StoryCanvasSurface(
     viewportScale: Float = 1f,
     onViewportScale: ((Float) -> Unit)? = null,
     rootPose: () -> me.meeshy.sdk.model.scene.SceneRootPose = { me.meeshy.sdk.model.scene.SceneRootPose.NEUTRAL },
+    /** Ce que fait le double toucher d'un objet ; `null` : rien, ses deux touchers restent deux touchers (#26804, #26805). */
+    doubleTapOf: (SceneObjectRef) -> (() -> Unit)? = { null },
 ) {
     val canvasLabel = formatLabel(ComposerFormatLabel.CANVAS)
     val backgroundTap by rememberUpdatedState(onBackgroundTap)
@@ -294,6 +296,7 @@ internal fun StoryCanvasSurface(
                     onDragEnd = { objectGesturing = false; onElementDragEnd() },
                     onTransform = { zoom, rotationDeg -> objectGesturing = true; onElementTransform(element.id, zoom, rotationDeg) },
                     onTextChange = onElementTextChange,
+                    onDoubleTap = doubleTapOf(ref),
                 )
             
             }
@@ -331,6 +334,7 @@ internal fun StoryCanvasSurface(
                                 },
                                 onDragEnd = { objectGesturing = false; onStickerDragEnd() },
                                 onTransform = { zoom, rotationDeg -> objectGesturing = true; onStickerTransform(sticker.id, zoom, rotationDeg) },
+                                onDoubleTap = doubleTapOf(ref),
                             )
                         }
                         ComposerObjectKind.PLACE, ComposerObjectKind.AUDIO -> pins(ref, canvasWidthPx, canvasHeightPx)

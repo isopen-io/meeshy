@@ -31,4 +31,10 @@ class StickerSheetChoiceCustomTest {
     fun `un cadre a mots n'entre pas dans les recents, ses mots ne se rejouent pas`() {
         assertThat(StickerSheetChoice.Template("text.neon", slots = mapOf("text" to "Hey")).usageEntry).isNull()
     }
+
+    @Test
+    fun `un lien n'entre pas dans les recents, son adresse ne se rejoue pas`() {
+        assertThat(StickerSheetChoice.Template("link.card", slots = mapOf("linkUrl" to "https://meeshy.me")).usageEntry).isNull()
+        assertThat(StickerSheetChoice.Template("link.note", slots = mapOf("linkUrl" to "https://meeshy.me")).usageEntry).isNull()
+    }
 }

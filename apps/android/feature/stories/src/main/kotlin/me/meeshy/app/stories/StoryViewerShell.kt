@@ -181,6 +181,7 @@ internal fun StoryViewerShell(
                     fullscreen = cardMotion.fullscreen.enabled,
                     viewModel = viewModel,
                     captionExpanded = chrome.captionExpanded,
+                    writing = isComposingFocus,
                 )
                 }
                 StoryReadingScrims(chromeVisible = chromeShown)

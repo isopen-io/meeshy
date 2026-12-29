@@ -56,6 +56,9 @@ internal fun stickerChipTitle(chip: StickerFlatChip): String = stringResource(
         StickerFlatChip.INSTANT -> R.string.sticker_flat_chip_instant
         StickerFlatChip.DUO -> R.string.sticker_flat_chip_duo
         StickerFlatChip.GIF -> R.string.sticker_flat_chip_gif
+        StickerFlatChip.LINK -> R.string.sticker_flat_chip_link
+        StickerFlatChip.MENTION -> R.string.sticker_flat_chip_mention
+        StickerFlatChip.PUBLICATION -> R.string.content_card_kind_post
         StickerFlatChip.SMILEYS -> R.string.sticker_sheet_tab_smileys
     },
 )

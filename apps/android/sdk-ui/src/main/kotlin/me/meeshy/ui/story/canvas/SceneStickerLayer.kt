@@ -18,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -37,7 +36,6 @@ import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.sticker.StickerTemplateArtwork
 
 internal const val SCENE_STICKER_TAG: String = "scene-sticker"
-private const val TEMPLATE_BODY_FRACTION = 0.16f
 
 /**
  * Un sticker (emoji, image/GIF intégrés ou gabarit), à la pose servie du plan : rotation, échelle (keyframes comprises),
@@ -67,16 +65,16 @@ internal fun SceneStickerLayer(node: SceneNode, events: SceneCanvasEvents, modif
                     scaleY = drawn.layerFloat * moving.scale.toFloat()
                     translationX = (moving.offsetX * size.width).toFloat() * drawn.layerFloat
                     translationY = (moving.offsetY * size.height).toFloat() * drawn.layerFloat
-                    alpha = moving.opacity.toFloat().coerceIn(0f, 1f)
+                    // Un seul calque, sans `Modifier.alpha`, qui rogne : un lien et une carte débordent du carré du sticker.
+                    alpha = moving.opacity.toFloat().coerceIn(0f, 1f) * pose.opacity.toFloat().coerceIn(0f, 1f)
                 }
-                .alpha(pose.opacity.toFloat().coerceIn(0f, 1f))
                 .testTag(SCENE_STICKER_TAG),
             contentAlignment = Alignment.Center,
         ) {
             val rasterPx = SceneStickerFrame.rasterSide(sidePx * drawn.layer)
             when {
                 sticker.templateId.isNotBlank() && StickerTemplateArtwork.knows(sticker.templateId) ->
-                    StickerTemplateArtwork(sticker.templateId, sticker.slots, body = side * TEMPLATE_BODY_FRACTION)
+                    SceneTemplateArtwork(sticker.templateId, sticker.slots, side)
                 sticker.templateId.isNotBlank() -> StickerEmojiGlyph(templateFallbackEmoji(sticker), rasterPx)
                 else -> ImageOverEmoji(node, sticker, events, rasterPx)
             }

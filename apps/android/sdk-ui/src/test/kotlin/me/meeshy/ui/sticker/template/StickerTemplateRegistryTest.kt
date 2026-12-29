@@ -3,6 +3,7 @@ package me.meeshy.ui.sticker.template
 import androidx.test.core.app.ApplicationProvider
 import android.content.Context
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.scene.SceneLinkStyle
 import me.meeshy.sdk.model.sticker.StickerTemplateCatalog
 import me.meeshy.sdk.model.sticker.StickerTemplateFamily
 import org.junit.Test
@@ -31,9 +32,9 @@ class StickerTemplateRegistryTest {
     }
 
     @Test
-    fun `les dix cadres a mots se dessinent, les familles squelettes pas encore`() {
+    fun `les dix cadres a mots et les six formes de lien se dessinent, les familles squelettes pas encore`() {
         assertThat(StickerTemplateRegistry.drawableTemplateIds).containsExactlyElementsIn(
-            StickerTemplateCatalog.templates(StickerTemplateFamily.TEXT).map { it.id },
+            (StickerTemplateCatalog.templates(StickerTemplateFamily.TEXT) + StickerTemplateCatalog.templates(StickerTemplateFamily.LINK)).map { it.id },
         )
         assertThat(StickerTemplateRegistry.knows("weather.sunny")).isFalse()
     }
@@ -102,5 +103,27 @@ class StickerTemplateRegistryTest {
         StickerTemplateCatalog.templates(StickerTemplateFamily.TEXT).forEach {
             StickerTemplateGoldenSupport.assertDrawsIdentically(it.id, words, metrics, 2f)
         }
+    }
+
+    @Test
+    fun `chaque forme de lien se dessine a la taille annoncee, et s'allonge avec ce qu'elle lit`() {
+        val short = mapOf("linkUrl" to "https://a.fr", "linkHost" to "a.fr")
+        val long = mapOf("linkUrl" to "https://un-tres-long-nom-de-domaine.example.org/page", "linkHost" to "un-tres-long-nom-de-domaine.example.org")
+        SceneLinkStyle.ordered.forEach { id ->
+            val narrow = StickerTemplateRegistry.measuredSize(id, short, metrics)!!
+            val wide = StickerTemplateRegistry.measuredSize(id, long, metrics)!!
+            assertThat(wide.width).isGreaterThan(narrow.width)
+            assertThat(wide.height).isEqualTo(narrow.height)
+            assertThat(StickerTemplateRegistry.image(id, short, metrics, 2f)).isNotNull()
+        }
+    }
+
+    @Test
+    fun `le titre se lit sur la carte, la carte sombre et la note, jamais sur la pastille ni le bouton`() {
+        val bare = mapOf("linkUrl" to "https://a.fr", "linkHost" to "a.fr")
+        val titled = bare + ("linkTitle" to "Un titre bien plus long que son hôte")
+        fun grows(id: String) = StickerTemplateRegistry.measuredSize(id, titled, metrics) != StickerTemplateRegistry.measuredSize(id, bare, metrics)
+
+        assertThat(SceneLinkStyle.ordered.filter(::grows)).containsExactly(SceneLinkStyle.CARD, SceneLinkStyle.DARK, SceneLinkStyle.NOTE)
     }
 }

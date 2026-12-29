@@ -8,9 +8,11 @@ import me.meeshy.sdk.model.StoryEffects
 import me.meeshy.sdk.model.StoryFilter
 import me.meeshy.sdk.model.StoryMediaObject
 import me.meeshy.sdk.model.StorySticker
+import me.meeshy.sdk.model.StoryTextEffect
 import me.meeshy.sdk.model.StoryTextObject
 import me.meeshy.sdk.model.UploadedMedia
 import me.meeshy.sdk.model.composer.scene.SceneFrame
+import me.meeshy.sdk.model.scene.SceneLink
 import me.meeshy.sdk.model.scene.StoryCanvasTransform
 import me.meeshy.sdk.model.scene.StoryElementTiming
 import me.meeshy.sdk.model.scene.StoryFilterMatrix
@@ -147,8 +149,8 @@ internal data class StoryEditOpening(
     }
 }
 
-/** Un sticker que le composeur sait éditer : un emoji nu (une image posée ou un modèle ne s'y réduit pas). */
-internal val StorySticker.editable: Boolean get() = !hasImage && templateId.isBlank()
+/** Un sticker que le composeur sait éditer : un emoji nu, ou un lien posé avec ses emplacements (#26804) ; une image et un autre modèle ne s'y réduisent pas. */
+internal val StorySticker.editable: Boolean get() = !hasImage && (templateId.isBlank() || SceneLink.isLinkTemplate(templateId))
 
 internal fun StorySticker.toElement(): StoryStickerElement = StoryStickerElement(
     id = id,
@@ -158,6 +160,9 @@ internal fun StorySticker.toElement(): StoryStickerElement = StoryStickerElement
     scale = scale.toFloat(),
     rotationDeg = rotation.toFloat(),
     timing = StoryElementTiming(startSeconds = startTime?.toFloat() ?: 0f, durationSeconds = duration?.toFloat() ?: 0f),
+    templateId = templateId,
+    slots = slots,
+    animation = animation,
     zIndex = zIndex,
 ).normalised()
 
@@ -194,5 +199,6 @@ internal fun StoryTextObject.toElement(): StoryTextElement {
         zIndex = zIndex,
         // L'échelle d'une image clé est un facteur de celle de l'élément (#14316) : elle ne se rééchelonne pas.
         keyframes = keyframes.orEmpty(),
+        effect = StoryTextEffect.fromWire(textEffect).takeIf { it != StoryTextStyle.fromWire(textStyle).presetEffect() },
     ).normalised()
 }

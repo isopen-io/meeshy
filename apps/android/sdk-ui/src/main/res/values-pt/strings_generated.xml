@@ -218,6 +218,16 @@
     <string name="contacts_phonebook_write">Enviar mensagem</string>
     <string name="contacts_skeleton_loading">Carregando</string>
     <string name="contacts_tab_prefix">Aba</string>
+    <plurals name="content_card_a11y_comments">
+        <item quantity="one">%1$d comentário</item>
+        <item quantity="many">%1$d comentários</item>
+        <item quantity="other">%1$d comentários</item>
+    </plurals>
+    <plurals name="content_card_a11y_likes">
+        <item quantity="one">%1$d curtida</item>
+        <item quantity="many">%1$d curtidas</item>
+        <item quantity="other">%1$d curtidas</item>
+    </plurals>
     <string name="content_card_a11y_open">Abre o conteúdo</string>
     <string name="content_card_a11y_post_by">Publicação de %1$s</string>
     <string name="content_card_a11y_reel_by">Reel de %1$s</string>
@@ -567,6 +577,8 @@
     <string name="retouch_tool_sound">Som</string>
     <string name="retouch_tool_text">Texto</string>
     <string name="retouch_tool_trim">Cortar</string>
+    <string name="scene_open_link">Abrir link</string>
+    <string name="scene_open_profile">Abrir o perfil</string>
     <string name="skeleton_feed_post_loading">Carregando uma publicação</string>
     <string name="skeleton_profile_loading">Carregando o perfil</string>
     <string name="skeleton_stories_loading">Carregando os stories</string>
@@ -576,6 +588,8 @@
     <string name="sticker_flat_chip_duo">Dupla</string>
     <string name="sticker_flat_chip_gif">GIF</string>
     <string name="sticker_flat_chip_instant">Instante</string>
+    <string name="sticker_flat_chip_link">Link</string>
+    <string name="sticker_flat_chip_mention">Menção</string>
     <string name="sticker_flat_chip_normal">Normais</string>
     <string name="sticker_flat_chips_label">Tipos de figurinhas</string>
     <string name="sticker_flat_filter_all">Todas as categorias</string>
@@ -593,6 +607,11 @@
     <string name="sticker_instant_field_heure">Hora</string>
     <string name="sticker_instant_field_lieu">Local</string>
     <string name="sticker_instant_field_meteo">Clima</string>
+    <string name="sticker_link_field_a11y">Endereço do link</string>
+    <string name="sticker_link_placeholder">Cole ou digite um endereço…</string>
+    <string name="sticker_link_refused">Apenas endereços web (https) podem ser colocados na cena</string>
+    <string name="sticker_link_specimen_host">seu-link.com</string>
+    <string name="sticker_link_specimen_title">O título da página</string>
     <string name="sticker_ref_media_unavailable">GIF indisponível</string>
     <string name="sticker_sheet_close">Fechar</string>
     <string name="sticker_sheet_instants_hint">O que você escreve aparece no sticker</string>
@@ -624,6 +643,13 @@
     <string name="sticker_sheet_tab_shop">Loja</string>
     <string name="sticker_sheet_tab_smileys">Smileys</string>
     <string name="sticker_sheet_unpin">Remover dos favoritos</string>
+    <string name="sticker_template_link_button">Botão de link</string>
+    <string name="sticker_template_link_card">Cartão de link</string>
+    <string name="sticker_template_link_dark">Link em fundo escuro</string>
+    <string name="sticker_template_link_note">Link em um bilhete</string>
+    <string name="sticker_template_link_outline">Link com contorno</string>
+    <string name="sticker_template_link_pill">Pílula de link</string>
+    <string name="sticker_text_is_link">É um link: escolha a forma</string>
     <string name="story_sticker_a11y">Adesivo %1$s</string>
     <string name="story_sticker_title">Figurinhas</string>
     <string name="story_voiceRecorder_fromFiles">Arquivos</string>

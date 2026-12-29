@@ -138,6 +138,9 @@ internal fun StoryComposerScene(
                 live = LocalComposerLive.current?.comparing(comparison.mediaId),
                 canvasFormat = state.deck.selectedSlide.canvasFormat,
                 pins = { ref, width, height -> ScenePin(state, viewModel, ref, width, height) },
+                doubleTapOf = remember(state.deck.selectedSlide, viewModel, haptics) {
+                    { ref -> viewModel.styleChange(state.deck.selectedSlide, ref)?.let { change -> { haptics.light(); change() } } }
+                },
             )
             ComposerSceneAccessibility(state, viewModel)
             if (state.repositionedCount > 0) {

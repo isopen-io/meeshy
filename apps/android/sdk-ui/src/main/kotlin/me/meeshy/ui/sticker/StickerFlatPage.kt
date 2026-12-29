@@ -76,14 +76,20 @@ internal fun StickerFlatPage(view: StickerFlatView, chip: StickerFlatChip, onOpe
             }
         }
         StickerFlatChip.NORMAL -> StickerFlatGrid(view, onOpenShop) { normalContent(view, category) { category = it } }
-        StickerFlatChip.INSTANT -> StickerFlatGrid(view, onOpenShop) {
-            view.capabilities.construction?.let { instantContent(it, view.input, locale) }
+        StickerFlatChip.INSTANT -> {
+            val typedLink = view.capabilities.scene?.linkSlotsOf(view.input.message)
+            StickerFlatGrid(view, onOpenShop) {
+                view.capabilities.construction?.let { instantContent(it, view.input, locale, typedLink, posesLinks = view.capabilities.scene != null) }
+            }
         }
         StickerFlatChip.DUO -> StickerFlatGrid(view, onOpenShop) {
             val duos = view.shelf.items.filter { it.kind == StickerKind.DUO }
             items(duos.size, key = { duos[it].key }) { StickerShelfCell(duos[it], view.capabilities.packImage) }
         }
         StickerFlatChip.GIF -> view.capabilities.gif?.let { StickerGifPage(it, query, view.accent) }
+        StickerFlatChip.LINK -> view.capabilities.scene?.let { StickerLinkPage(view, it) }
+        StickerFlatChip.MENTION -> view.capabilities.scene?.mention?.invoke()
+        StickerFlatChip.PUBLICATION -> view.capabilities.scene?.let { StickerPublicationPage(view, it) }
     }
 }
 

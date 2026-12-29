@@ -130,7 +130,7 @@ internal object StoryEditMerge {
         { a: StoryTextElement, b: StoryTextElement -> a.x != b.x || a.y != b.y } to { o: StoryTextObject, w: StoryTextObject -> o.copy(x = w.x, y = w.y) },
         { a: StoryTextElement, b: StoryTextElement -> a.scale != b.scale || a.size != b.size } to { o: StoryTextObject, w: StoryTextObject -> o.copy(scale = w.scale, fontSize = w.fontSize) },
         { a: StoryTextElement, b: StoryTextElement -> a.rotationDeg != b.rotationDeg } to { o: StoryTextObject, w: StoryTextObject -> o.copy(rotation = w.rotation) },
-        { a: StoryTextElement, b: StoryTextElement -> a.style != b.style } to { o: StoryTextObject, w: StoryTextObject -> o.copy(textStyle = w.textStyle, textEffect = w.textEffect) },
+        { a: StoryTextElement, b: StoryTextElement -> a.style != b.style || a.effect != b.effect } to { o: StoryTextObject, w: StoryTextObject -> o.copy(textStyle = w.textStyle, textEffect = w.textEffect) },
         { a: StoryTextElement, b: StoryTextElement -> a.color != b.color } to { o: StoryTextObject, w: StoryTextObject -> o.copy(textColor = w.textColor) },
         { a: StoryTextElement, b: StoryTextElement -> a.align != b.align } to { o: StoryTextObject, w: StoryTextObject -> o.copy(textAlign = w.textAlign) },
         { a: StoryTextElement, b: StoryTextElement -> a.background != b.background } to { o: StoryTextObject, w: StoryTextObject -> o.copy(textBg = w.textBg, backgroundStyle = w.backgroundStyle) },
@@ -151,7 +151,10 @@ internal object StoryEditMerge {
             when {
                 original == null -> wire
                 sticker == openedById[sticker.id] -> original
-                else -> original.copy(x = wire.x, y = wire.y, scale = wire.scale, rotation = wire.rotation, startTime = wire.startTime, duration = wire.duration)
+                else -> original.copy(
+                    emoji = wire.emoji, templateId = wire.templateId, slots = wire.slots, animation = wire.animation,
+                    x = wire.x, y = wire.y, scale = wire.scale, rotation = wire.rotation, startTime = wire.startTime, duration = wire.duration,
+                )
             }
         }.toMutableList()
         opening.foreignStickers.forEach { (index, sticker) -> editable.add(index.coerceAtMost(editable.size), sticker) }

@@ -45,4 +45,12 @@ class StoryComposerDraftSnapshotCodecTest {
         assertThat(a.sameContentAs(b)).isFalse()
         assertThat(b.isWorthRestoring).isFalse()
     }
+
+    @Test
+    fun `the effect of a text survives, and an old blob reads as the one its style carries`() {
+        val neon = StoryDraftTextElementSnapshot(id = "m", text = "@lea", effect = "neonPink")
+        val serializer = StoryDraftTextElementSnapshot.serializer()
+        assertThat(json.decodeFromString(serializer, json.encodeToString(serializer, neon))).isEqualTo(neon)
+        assertThat(json.decodeFromString(serializer, """{"id":"m","text":"@lea"}""").effect).isNull()
+    }
 }

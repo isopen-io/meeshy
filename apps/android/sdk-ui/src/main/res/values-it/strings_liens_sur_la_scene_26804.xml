@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scene_open_publication">Apri il post</string>
+    <string name="sticker_publication_placeholder">Incolla l\'indirizzo di un post di Meeshy…</string>
+    <string name="sticker_publication_refused">Questo indirizzo non apre nessun post di Meeshy</string>
+</resources>

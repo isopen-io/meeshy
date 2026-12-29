@@ -43,6 +43,7 @@ import me.meeshy.app.feed.rememberSocialTranslation
 import me.meeshy.ui.component.video.ReelVideoSurface
 import me.meeshy.ui.component.video.rememberVideoPictureInPicture
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.story.sceneReading
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.hexColor
@@ -179,6 +180,7 @@ internal fun ReelPage(
                     onBackgroundPlayer = { handle -> player = handle },
                     modifier = Modifier.fillMaxSize(),
                     floor = SceneFloor.BLACK,
+                    reading = sceneReading(isOnScreen = isElected && isEngaged),
                 )
             } else ReelMedia(
                 reel = reel,

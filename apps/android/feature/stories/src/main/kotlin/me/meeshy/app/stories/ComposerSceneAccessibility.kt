@@ -7,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.StoryMediaObject
 import me.meeshy.sdk.model.composer.ComposerFormatLabel
+import me.meeshy.sdk.model.composer.ComposerObjectKind
 import me.meeshy.sdk.model.scene.MeeshySceneObject
 import me.meeshy.sdk.model.scene.SceneAccessibilityPlan
 import me.meeshy.sdk.model.scene.SceneAccessibilityPlan.Label
@@ -55,7 +56,8 @@ internal fun ComposerSceneAccessibility(
         )
     }
     val nodes = plan.entries.map { entry ->
-        val label = entryLabel(entry.label)
+        val link = state.deck.selectedSlide.stickers.firstOrNull { entry.kind == MeeshySceneObject.Kind.STICKER && it.id == entry.id && it.isPosedLink }
+        val label = link?.let { composerStickerLabel(it) } ?: entryLabel(entry.label)
         val actions = StoryElementMenu.executable(entry.kind, entry.actions)
             .filterNot { it == SceneObjectMenuPlan.Action.DUPLICATE && !state.canDuplicateKind(entry.kind) }
             .map { action ->
@@ -63,7 +65,7 @@ internal fun ComposerSceneAccessibility(
                     performAccessibilityAction(viewModel, entry.kind, entry.id, action)
                 }
             }
-        SceneA11yNode(entry.id, label, actions)
+        SceneA11yNode(entry.id, label, listOfNotNull(styleAction(state, viewModel, entry.kind, entry.id)) + actions)
     }
     val summary = plan.summary?.let { s ->
         val count = if (s.count == 1) {
@@ -75,6 +77,23 @@ internal fun ComposerSceneAccessibility(
         stringResource(ComposerFormatLabel.COMPOSITION_SUMMARY.res(state.variant.noun), count, spoken.joinToString(", "))
     }
     SceneAccessibilityLayer(summary = summary, nodes = nodes, modifier = modifier)
+}
+
+/** Le double toucher de l'œil a sa jumelle à l'oreille (#26804, #26805) ; `null` : l'objet n'a qu'une forme. */
+@Composable
+private fun styleAction(
+    state: StoryComposerUiState,
+    viewModel: StoryComposerViewModel,
+    kind: MeeshySceneObject.Kind,
+    id: String,
+): SceneA11yAction? {
+    val ref = when (kind) {
+        MeeshySceneObject.Kind.TEXT -> SceneObjectRef(ComposerObjectKind.TEXT, id)
+        MeeshySceneObject.Kind.STICKER -> SceneObjectRef(ComposerObjectKind.STICKER, id)
+        else -> return null
+    }
+    val change = viewModel.styleChange(state.deck.selectedSlide, ref) ?: return null
+    return SceneA11yAction(stringResource(R.string.story_object_next_style), change)
 }
 
 private fun StoryComposerUiState.canDuplicateKind(kind: MeeshySceneObject.Kind): Boolean = when (kind) {

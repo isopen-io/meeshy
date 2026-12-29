@@ -20,6 +20,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.ui.motion.elasticPress
+import me.meeshy.ui.story.sceneReading
 import me.meeshy.ui.theme.MeeshyRadius
 
 /**
@@ -60,6 +61,7 @@ fun RepostSceneCard(
             rewindWhenIdle = false,
             resting = !live,
             modifier = Modifier.fillMaxSize(),
+            reading = sceneReading(opens = false),
         )
     }
 }

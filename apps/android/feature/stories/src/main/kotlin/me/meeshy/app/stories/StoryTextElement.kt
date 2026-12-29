@@ -162,7 +162,12 @@ data class StoryTextElement(
     val zIndex: Int = 0,
     /** Ses images clés (#14271, iOS `StoryTextObject.keyframes`) : temps relatif à son départ, pose figée à cet instant. */
     val keyframes: List<StoryKeyframe> = emptyList(),
+    /** L'effet que ce texte porte à la place de celui de son style (#26805) ; `null` : celui du style ([presetEffect]). */
+    val effect: StoryTextEffect? = null,
 ) {
+    /** L'effet PEINT et publié : ce que l'auteur voit est ce qui part. */
+    val shownEffect: StoryTextEffect get() = effect ?: style.presetEffect()
+
     /** True once the element carries content worth publishing (non-blank text). */
     val isPublishable: Boolean get() = text.isNotBlank()
 
@@ -249,7 +254,7 @@ data class StoryTextElement(
         framePaddingScale = frame.paddingScale.takeIf { it != StoryTextFrame.DEFAULT_PADDING }?.toDouble(),
         frameBorderWidth = frame.borderWidth.takeIf { it > 0f }?.toDouble(),
         frameBorderColor = frame.borderColor?.takeIf { frame.borderWidth > 0f },
-        textEffect = style.presetEffect().wireOrNull,
+        textEffect = shownEffect.wireOrNull,
         fadeIn = fade.inSeconds.takeIf { it > StoryTextFade.NONE_SECONDS }?.toDouble(),
         fadeOut = fade.outSeconds.takeIf { it > StoryTextFade.NONE_SECONDS }?.toDouble(),
         startTime = timing.startSeconds.takeIf { it > StoryElementTiming.NONE_SECONDS }?.toDouble(),
