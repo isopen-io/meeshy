@@ -7,7 +7,7 @@ import { relistConversations } from './conversations';
 import { MY_PROFILE_QUERY_KEY } from './me-keys';
 import { ownReadAt } from './own-reads';
 import type { MyProfile } from './profile';
-import type { SessionProfileFields, SessionStoreApi, SessionUser } from './session';
+import { sessionIdentityKey, type SessionProfileFields, type SessionStoreApi, type SessionUser } from './session';
 
 /**
  * **LA SESSION SUIT LE PROFIL SERVI** (#18914, WEB-01).
@@ -200,14 +200,28 @@ function releaseWithheld(queryClient: QueryClient): void {
 
 /** Une édition de profil commence : rend sa fin. Tant qu'il en reste une en
  * vol, aucune donnée servie ne touche la session ; la plus récente est retenue
- * jusqu'à la fin de la dernière édition. */
-export function holdProfileEdit(queryClient: QueryClient): () => void {
+ * jusqu'à la fin de la dernière édition. Le compte de `session` parti,
+ * l'édition finit avec lui : la réponse qu'elle attend ne se règle jamais
+ * (#8674), et elle ne tient pas le profil du compte suivant (#6325). */
+export function holdProfileEdit(queryClient: QueryClient, session?: SessionStoreApi): () => void {
   editsInFlight.set(queryClient, (editsInFlight.get(queryClient) ?? 0) + 1);
-  return () => {
+  let ended = false;
+  let unfollow: () => void = () => undefined;
+  const end = (): void => {
+    if (ended) return;
+    ended = true;
+    unfollow();
     const left = Math.max(0, (editsInFlight.get(queryClient) ?? 0) - 1);
     editsInFlight.set(queryClient, left);
     if (left === 0) releaseWithheld(queryClient);
   };
+  if (session !== undefined) {
+    const owner = sessionIdentityKey(session.getState().session);
+    unfollow = session.subscribe((state) => {
+      if (sessionIdentityKey(state.session) !== owner) end();
+    });
+  }
+  return end;
 }
 
 const takeOrWithhold = (queryClient: QueryClient, served: Served): void => {

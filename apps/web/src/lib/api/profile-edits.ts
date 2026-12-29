@@ -71,7 +71,7 @@ async function sendEdit(deps: ProfileEditDeps, edit: ProfileEdit): Promise<boole
 
 export async function replayProfileEdits(deps: ProfileEditDeps): Promise<void> {
   if (deps.edits.size() === 0) return;
-  const release = holdProfileEdit(deps.queryClient);
+  const release = holdProfileEdit(deps.queryClient, deps.session);
   try {
     await deps.edits.flush((edit) => sendEdit(deps, edit).catch(() => false));
   } finally {

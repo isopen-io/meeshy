@@ -172,7 +172,7 @@ export async function performProfileEdit(params: {
   if (!validated.ok) return { status: 'invalid', field: validated.field };
   if (!deps.isOnline()) return deps.edits == null ? { status: 'offline' } : queueProfileEdit(deps, deps.edits, validated.patch);
 
-  const release = holdProfileEdit(deps.queryClient);
+  const release = holdProfileEdit(deps.queryClient, deps.session);
   try {
     return await editProfile(deps, validated.patch);
   } finally {
@@ -260,7 +260,7 @@ type ImageUpdateParams = {
 /** Tenue comme une édition de profil (`holdProfileEdit`) : une relecture de
  * `GET /me` servie pendant le téléversement ou le `PATCH` ne touche pas la session. */
 export async function performImageUpdate(params: ImageUpdateParams): Promise<ImageUpdateOutcome> {
-  const release = holdProfileEdit(params.deps.queryClient);
+  const release = holdProfileEdit(params.deps.queryClient, params.deps.session);
   try {
     return await updateImage(params);
   } finally {
