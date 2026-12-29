@@ -901,7 +901,7 @@ describe('MediaViewer — le pied porte le carrier, absent sans lui (#6169)', ()
  * (`composeSceneGalleryLot`, `lib/feed/gallery-lot.ts`).
  */
 describe('MediaViewer — la nature « scène » (#6902)', () => {
-  async function mountScenes(params: { readonly startIndex: number; readonly onClose?: () => void }): Promise<HTMLElement> {
+  async function mountScenes(params: { readonly startIndex: number; readonly onClose?: () => void; readonly protect?: Partial<Attachment> }): Promise<HTMLElement> {
     const model = resolveFeedCardModel(POST_SCENES_MIXED, { preferredLanguages: ['fr', 'en'], now: new Date('2026-09-17T12:00:00.000Z') });
     const lot = composeSceneGalleryLot(model);
     if (lot === undefined) throw new Error('lot attendu');
@@ -913,7 +913,7 @@ describe('MediaViewer — la nature « scène » (#6902)', () => {
     await act(async () => {
       root.render(
         <MediaViewer
-          items={lot.items}
+          items={params.protect === undefined ? lot.items : lot.items.map((item) => ({ ...item, ...params.protect }))}
           scenes={lot.scenes}
           startIndex={params.startIndex}
           onClose={params.onClose ?? (() => {})}
@@ -933,6 +933,18 @@ describe('MediaViewer — la nature « scène » (#6902)', () => {
     expect(dialog.getAttribute('data-viewer-index')).toBe('1');
     expect(currentPage(body).querySelector('[data-scene-viewer-page]')).not.toBeNull();
   });
+
+  for (const [name, protect] of [
+    ['floutée', { isBlurred: true }],
+    ['à vue unique', { isViewOnce: true }],
+  ] as const)
+    test(`une page scène ${name} montre son substitut, jamais la scène ni sa légende : la protection passe avant la nature`, async () => {
+      const body = await mountScenes({ startIndex: 0, protect });
+      const page = currentPage(body);
+      expect(page.querySelectorAll('[data-scene-viewer-page]')).toHaveLength(0);
+      expect(page.querySelectorAll('[data-protected-attachment]')).toHaveLength(1);
+      expect(body.querySelectorAll('[data-viewer-caption-text]')).toHaveLength(0);
+    });
 
   test('une page SCÈNE porte une pièce SYNTHÉTIQUE et n’a ni <img>/<video> réel, ni marque « protégée »', async () => {
     const body = await mountScenes({ startIndex: 0 });

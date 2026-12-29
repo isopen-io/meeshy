@@ -317,7 +317,8 @@ export default function MediaViewer({
     conversationId: page?.conversationId ?? null,
     messageId: page?.messageId ?? null,
   });
-  const currentSceneEntry = current === undefined ? undefined : scenes?.get(current.id);
+  /* LA PROTECTION PASSE AVANT LA NATURE : une page scène masquée est une page masquée, sa légende comprise. */
+  const currentSceneEntry = current === undefined || maskedAttachment(current) ? undefined : scenes?.get(current.id);
   const insets = safeAreaInsets();
   // La hauteur du couloir HAUT — le haut du plateau dans le repère du
   // viewport, que `fullStageBox` retranche pour recentrer une page scène
@@ -741,7 +742,7 @@ export default function MediaViewer({
             const distance = i - index;
             if (!rendersFullPixels(distance)) return null;
             const isMasked = maskedAttachment(attachment);
-            const sceneEntry = scenes?.get(attachment.id);
+            const sceneEntry = isMasked ? undefined : scenes?.get(attachment.id);
             return (
               <div
                 key={attachment.id === '' ? String(i) : attachment.id}
