@@ -170,6 +170,23 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
       h2Visible && h2 !== '' && !/^[a-z]+(\.[a-zA-Z-]+)+$/.test(h2),
       `le Résumé porte un titre visible, non vide, qui n’est pas une clé (lu : ${JSON.stringify(h2)})`,
     );
+    /* --- 14.3 bis : LA PREMIÈRE LIGNE SE LIT À L'OUVERTURE (#6358) — l'en-tête flotte au-dessus du défileur,
+       et le Résumé s'ouvre EN HAUT : sans réserve, son titre naissait sous la bande. */
+    const firstLine = await page.evaluate(() => {
+      const title = document.querySelector('[data-summary] header h2');
+      const band = document.querySelector('.thread-header').getBoundingClientRect();
+      const box = title.getBoundingClientRect();
+      return {
+        scrollTop: document.querySelector('main#contenu').scrollTop,
+        bandBottom: band.bottom,
+        top: box.top,
+        readable: title.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)),
+      };
+    });
+    expect(
+      firstLine.readable && firstLine.top >= firstLine.bandBottom,
+      `la première ligne du Résumé est entièrement sous l'en-tête à l'ouverture (${JSON.stringify(firstLine)})`,
+    );
     const summaryText = (await page.locator('[data-summary]').first().textContent()) ?? '';
     expect(/messages? ·/.test(summaryText), 'la ligne de comptes « N messages · P personnes » est rendue');
     expect(summaryText.includes('Sur les') && summaryText.includes('derniers messages'), 'la ligne partielle « Sur les N derniers messages » est rendue (la fenêtre de rattrapage est déclarée PARTIELLE)');

@@ -73,12 +73,19 @@ export type ThreadEdges = {
    * `components/composer.tsx` porte `pb-safe` sur sa racine.
    */
   readonly bottomEdgeHeight: number;
+  /**
+   * Hauteur MESURÉE de l'en-tête, pour la seule lecture qui s'ouvre EN HAUT :
+   * le Résumé (#6358). Sa première ligne naîtrait sous la bande. Les autres
+   * s'ouvrent en bas et laissent leur contenu passer dessous : absente ou 0.
+   * Elle comprend déjà l'encoche (`pt-safe` de `thread-header.tsx`).
+   */
+  readonly topEdgeHeight?: number;
   readonly safeAreaTop: number;
   readonly safeAreaBottom: number;
 };
 
 export type ThreadInsets = {
-  /** Marge intérieure HAUTE du défileur — l'encoche, jamais la bande. */
+  /** Marge intérieure HAUTE du défileur — l'encoche, et la bande en Résumé seulement. */
   readonly top: number;
   /** Marge intérieure BASSE du défileur — le bord bas plus la respiration. */
   readonly bottom: number;
@@ -98,8 +105,8 @@ export type ThreadInsets = {
  */
 const sane = (value: number): number => (Number.isFinite(value) && value > 0 ? value : 0);
 
-export function threadInsets({ bottomEdgeHeight, safeAreaTop, safeAreaBottom }: ThreadEdges): ThreadInsets {
-  const top = sane(safeAreaTop);
+export function threadInsets({ bottomEdgeHeight, topEdgeHeight = 0, safeAreaTop, safeAreaBottom }: ThreadEdges): ThreadInsets {
+  const notch = sane(safeAreaTop);
   /* LE PLANCHER, et c'est le cas du Résumé Vivant : aucun composeur n'est
      monté (`thread.tsx`, « LE COMPOSEUR NE SE MONTE JAMAIS EN RÉSUMÉ »), la
      mesure vaut 0, et sans ce `max` la dernière rangée passait sous
@@ -108,7 +115,7 @@ export function threadInsets({ bottomEdgeHeight, safeAreaTop, safeAreaBottom }: 
      deux fois. */
   const edge = Math.max(sane(bottomEdgeHeight), sane(safeAreaBottom));
   return {
-    top,
+    top: Math.max(sane(topEdgeHeight), notch),
     bottom: edge + LIST_BOTTOM_BREATH,
     scrollButtonBottom: edge + SCROLL_BUTTON_GAP,
     noticeBottom: edge + SCROLL_BUTTON_GAP,
@@ -118,6 +125,6 @@ export function threadInsets({ bottomEdgeHeight, safeAreaTop, safeAreaBottom }: 
        bande — c'était `DAY_PILL_MARGIN`, une constante qui n'existait que pour
        décrire une divergence. L'enveloppe couvrant maintenant l'écran entier,
        la soustraction n'a plus d'objet : la divergence disparaît avec sa cause. */
-    dayPillTop: top + DAY_PILL_TOP,
+    dayPillTop: notch + DAY_PILL_TOP,
   };
 }

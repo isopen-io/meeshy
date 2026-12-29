@@ -35,8 +35,15 @@ import { threadInsets, type ThreadEdges, type ThreadInsets } from './thread-inse
  * recalculait le style de toutes les rangées. `thread-scene.css` les remet à
  * leur valeur initiale sur les petits-enfants ; seuls le défileur, le bouton
  * « revenir en bas » et la pastille d'avis les lisent.
+ *
+ * **EN RÉSUMÉ, L'EN-TÊTE EST RÉSERVÉ AUSSI (#6358).** `reserveHeader` mesure la
+ * bande, dépliage compris, par le même chemin sans rendu ; ailleurs, le contenu
+ * continue de passer dessous.
  */
-export function useThreadInsets(host: { readonly current: HTMLElement | null }): {
+export function useThreadInsets(
+  host: { readonly current: HTMLElement | null },
+  { reserveHeader }: { readonly reserveHeader: boolean },
+): {
   /** À poser en `ref` sur l'élément qui occupe le bord bas (composeur, barre de sélection). */
   readonly bottomEdgeRef: (node: HTMLElement | null) => void;
 } {
@@ -48,6 +55,7 @@ export function useThreadInsets(host: { readonly current: HTMLElement | null }):
   });
   const written = useRef<{ node: HTMLElement | null; vars: string }>({ node: null, vars: '' });
   const observed = useRef<{ node: HTMLElement; observer: ResizeObserver } | null>(null);
+  const header = useRef<{ node: HTMLElement; observer: ResizeObserver } | null>(null);
 
   const apply = useCallback(() => {
     const node = host.current;
@@ -87,7 +95,24 @@ export function useThreadInsets(host: { readonly current: HTMLElement | null }):
   /* Après CHAQUE rendu, et avant la peinture : l'hôte a pu se monter après le
      bord bas, ou être remplacé (squelette → fil). `apply` n'écrit que si
      quelque chose a changé. */
-  useLayoutEffect(apply);
+  useLayoutEffect(() => {
+    const node = reserveHeader ? (host.current?.querySelector<HTMLElement>('.thread-header') ?? null) : null;
+    if (header.current?.node !== node) {
+      header.current?.observer.disconnect();
+      const measure = () => setEdges({ topEdgeHeight: node?.offsetHeight ?? 0 });
+      header.current = node === null ? null : { node, observer: new ResizeObserver(measure) };
+      if (node !== null) header.current?.observer.observe(node);
+      measure();
+    }
+    apply();
+  });
+  useEffect(
+    () => () => {
+      header.current?.observer.disconnect();
+      header.current = null;
+    },
+    [],
+  );
 
   const bottomEdgeRef = useCallback(
     (node: HTMLElement | null) => {

@@ -404,7 +404,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     conversationId,
   });
   /* Les réserves du défileur s'écrivent sur CET hôte, sans rendu (#22414). */
-  const { bottomEdgeRef } = useThreadInsets(chrome.host);
+  const { bottomEdgeRef } = useThreadInsets(chrome.host, { reserveHeader: reading.readingDecision.mode === 'summary' });
   /* « EST DANS LA CONVERSATION » (#8892) — le fil ouvert s'annonce aux pairs ;
      en aperçu, il ÉPIE et rien n'y est marqué lu avant une réponse (#26258). */
   const peeking = useThreadPresence({ conversationId, preview: preview !== undefined });
