@@ -57,6 +57,25 @@ final class ComposerSceneIntakeTests: XCTestCase {
         XCTAssertEqual(entree(total: 2).advanced(done: 9).ringFraction, 1)
     }
 
+    func test_anneau_unMediaICloud_ditLaPartRecue_sansReculer() throws {
+        let vide = entree()
+        let ajout = vide.receiving(0.4, for: vide.id, rang: 0)
+        XCTAssertEqual(try XCTUnwrap(ajout.ringFraction), 0.4, accuracy: 0.0001)
+        XCTAssertEqual(ajout.receiving(0.2, for: ajout.id, rang: 0), ajout,
+                       "une part dite dans le désordre ne fait pas reculer l'anneau")
+        XCTAssertEqual(ajout.receiving(0.9, for: UUID(), rang: 0), ajout, "la part d'un ajout annulé ne touche pas le suivant")
+        let echec = ajout.failing()
+        XCTAssertEqual(echec.receiving(0.9, for: echec.id, rang: 0), echec, "un échec ne se remet pas à charger")
+    }
+
+    func test_anneau_uneSerie_ajouteLaPartDuMediaEnCours_etRepartAuSuivant() throws {
+        let serie = entree(total: 4)
+        let second = serie.receiving(0.9, for: serie.id, rang: 0).advanced(done: 1)
+        XCTAssertEqual(try XCTUnwrap(second.ringFraction), 0.25, accuracy: 0.0001)
+        XCTAssertEqual(second.receiving(0.95, for: serie.id, rang: 0), second, "le premier média est déjà posé")
+        XCTAssertEqual(try XCTUnwrap(second.receiving(0.5, for: serie.id, rang: 1).ringFraction), 0.375, accuracy: 0.0001)
+    }
+
     func test_avancer_gardeLIdentiteDeLAjout() {
         let ajout = entree(.sticker, total: 2)
         let suite = ajout.advanced(done: 1)
