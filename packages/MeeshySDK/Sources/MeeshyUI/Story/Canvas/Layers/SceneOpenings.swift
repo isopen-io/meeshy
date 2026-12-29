@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import QuartzCore
 import MeeshySDK
 
 // MARK: - Ce qu'une scène LUE laisse ouvrir (#25072, #25084, #26805, #26806)
