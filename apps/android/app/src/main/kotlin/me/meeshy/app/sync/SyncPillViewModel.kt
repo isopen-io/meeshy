@@ -201,6 +201,13 @@ class SyncPillViewModel @Inject constructor(
         viewModelScope.launch {
             typing.sent.collect { (conversationId, userId) -> endTyping(conversationId, userId) }
         }
+        viewModelScope.launch {
+            typing.protectedConversationIds.collect { ids ->
+                typers.value.filterKeys { it in ids }.forEach { (conversationId, users) ->
+                    users.keys.forEach { endTyping(conversationId, it) }
+                }
+            }
+        }
     }
 
     /**

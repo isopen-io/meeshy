@@ -25,7 +25,7 @@ extension iPadRootView {
         // (#10539) — le site unique, partagé avec l'iPhone. Puis la porte du
         // verrou PIN (#11386) : la colonne de détail ne reçoit une conversation
         // verrouillée qu'après le PIN, quel que soit le chemin qui l'ouvre.
-        router.clearPresentedSurfaces { _ in
+        router.clearPresentedSurfaces(for: conversation.id) { _ in
             router.admitConversation(conversation, alreadyShowing: activeConversation?.id == conversation.id) {
                 placeConversation(conversation)
             }

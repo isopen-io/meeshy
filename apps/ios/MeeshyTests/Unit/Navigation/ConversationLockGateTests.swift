@@ -106,6 +106,47 @@ final class ConversationLockGateTests: XCTestCase {
         XCTAssertEqual(router.pendingLockedOpening?.conversation.id, lockedId)
     }
 
+    /// Une autre conversation demandée pendant qu'un code se demande : la feuille de ce code part. Restée devant, elle cachait
+    /// le fil demandé, et son code ouvrait encore la première.
+    func test_navigateToConversation_whileAnotherCodeIsAsked_thatSheetLeaves() {
+        let (router, gate) = makeRouter(locked: [lockedId])
+        router.navigateToConversation(makeConversation(id: lockedId))
+
+        router.navigateToConversation(makeConversation(id: openId))
+
+        XCTAssertEqual(openedConversationId(router), openId)
+        XCTAssertNil(router.pendingLockedOpening)
+        gate.grant(lockedId)
+        router.resumeLockedOpening()
+        XCTAssertEqual(openedConversationId(router), openId)
+    }
+
+    /// Un post, un lien, une carte : le code abandonné ne reste pas devant non plus, et ce qui s'ouvre attend son départ.
+    func test_clearPresentedSurfaces_closesTheCodeBeingAsked() {
+        let (router, _) = makeRouter(locked: [lockedId])
+        router.navigateToConversation(makeConversation(id: lockedId))
+        var beneath: Bool?
+
+        router.clearPresentedSurfaces { beneath = $0 }
+
+        XCTAssertEqual(beneath, true)
+        XCTAssertNil(router.pendingLockedOpening)
+    }
+
+    /// La même conversation touchée deux fois : sa feuille reste, et c'est le message de la seconde demande qui s'ouvre.
+    func test_navigateToConversation_theSameLockedConversationTwice_keepsItsSheet() {
+        let (router, gate) = makeRouter(locked: [lockedId])
+        router.navigateToConversation(makeConversation(id: lockedId), highlightMessageId: "m1")
+
+        router.navigateToConversation(makeConversation(id: lockedId), highlightMessageId: "m2")
+
+        XCTAssertEqual(router.pendingLockedOpening?.conversation.id, lockedId)
+        gate.grant(lockedId)
+        router.resumeLockedOpening()
+        XCTAssertEqual(openedConversationId(router), lockedId)
+        XCTAssertEqual(router.pendingHighlightMessageId, "m2")
+    }
+
     private func wait(until done: () -> Bool) async throws {
         for _ in 0..<100 where !done() { try await Task.sleep(for: .milliseconds(20)) }
     }

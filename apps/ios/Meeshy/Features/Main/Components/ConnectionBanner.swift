@@ -174,7 +174,8 @@ struct ConnectionBanner: View {
         _typingSource = StateObject(
             wrappedValue: TypingEntriesSource(
                 publisher: conversationListViewModel?.$typingUsers.eraseToAnyPublisher(),
-                hides: { ConversationLockManager.shared.mayBeLocked($0) }
+                hides: { ConversationLockManager.shared.mayBeLocked($0) },
+                hidingChanged: NotificationCenter.default.publisher(for: .conversationContentLocksDidChange).map { _ in }.eraseToAnyPublisher()
             )
         )
     }

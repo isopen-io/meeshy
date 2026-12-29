@@ -1,4 +1,5 @@
 import MeeshySDK
+import SwiftUI
 import XCTest
 @testable import Meeshy
 
@@ -6,7 +7,7 @@ import XCTest
 /// du 2026-12-29). Le routeur demande le Kernel pour ce chat ; le Kernel ouvert — son code, s'il est fermé — remet aussitôt
 /// l'ouverture demandée, avec tout ce qu'elle portait. Refermé sans être ouvert, il n'ouvre rien et rien ne reste armé.
 @MainActor
-final class KernelConversationRequestTests: XCTestCase {
+final class KernelChatRequestTests: XCTestCase {
 
     private let chat = "0000000000000000000000d1"
     private let other = "0000000000000000000000d2"
@@ -30,7 +31,7 @@ final class KernelConversationRequestTests: XCTestCase {
     /// Ce que le routeur a demandé au Kernel. La feuille est seule à tenir la demande : ici, c'est ce témoin.
     @MainActor private final class Kernel {
         nonisolated deinit {}
-        var requests: [KernelConversationRequest] = []
+        var requests: [KernelChatRequest] = []
         private(set) var steps: [String] = []
         let locks: ConversationLockManager
 
@@ -188,6 +189,43 @@ final class KernelConversationRequestTests: XCTestCase {
         XCTAssertEqual(kernel.requests.map(\.conversationId), [chat])
     }
 
+    /// Le code d'une autre conversation est demandé quand la notification du chat rangé est touchée : cette feuille part, et
+    /// son code n'ouvre plus rien. Restée là, elle se retrouvait devant le fil.
+    func test_overAnotherChatsCode_thatSheetLeaves_beforeTheKernelIsAsked() async throws {
+        let (router, kernel) = makeSUT()
+        kernel.locks.setLock(conversationId: other, pin: "4321")
+        router.navigateToConversation(conversation(other))
+        XCTAssertEqual(router.pendingLockedOpening?.conversation.id, other)
+
+        router.navigateToConversation(conversation(chat))
+
+        XCTAssertNil(router.pendingLockedOpening)
+        XCTAssertTrue(kernel.requests.isEmpty, "le Kernel se présente sur la feuille qui part")
+        for _ in 0..<100 where kernel.requests.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        kernel.unlock()
+        XCTAssertEqual(openedId(router), chat)
+        XCTAssertNil(router.pendingLockedOpening)
+    }
+
+    /// La fenêtre a changé de racine pendant que le code se tapait : la nouvelle reçoit le chat, et l'admission du Kernel sert
+    /// à elle au lieu de rester valable pour l'ouverture suivante.
+    func test_theRootWasReplacedMeanwhile_theChatIsHandedToTheNewOne() async {
+        let kernel = Kernel(makeLocks())
+        weak var replaced: Router?
+        do {
+            let router = Router(surfaces: PresentedSurfaceRegistry(), locks: kernel.locks, opensInKernel: { kernel.requests.append($0) })
+            router.navigateToConversation(conversation(chat))
+            replaced = router
+        }
+        XCTAssertNil(replaced)
+        let expected = chat
+        let relayed = expectation(forNotification: .meeshyNavigateToConversation, object: nil) { $0.object as? String == expected }
+
+        kernel.unlock()
+
+        await fulfillment(of: [relayed], timeout: 2)
+    }
+
     // MARK: - Le Kernel ouvert pour lui-même
 
     /// Sans demande, le Kernel ouvert montre son accueil : il ne se referme pas tout seul.
@@ -201,9 +239,9 @@ final class KernelConversationRequestTests: XCTestCase {
 
     /// La demande atteint la feuille : sans elle, le Kernel s'ouvrirait sur ses chats et la notification s'arrêterait là.
     func test_thePresenter_handsTheRequestToItsSheet() {
-        var received: [KernelConversationRequest?] = []
+        var received: [KernelChatRequest?] = []
         let presenter = KernelOpenPresenter(presentsSheet: { received.append($0) })
-        let request = KernelConversationRequest(conversationId: chat) {}
+        let request = KernelChatRequest(conversationId: chat) {}
 
         presenter.open(on: .chats, for: request)
         presenter.open(on: .chats)
@@ -213,12 +251,88 @@ final class KernelConversationRequestTests: XCTestCase {
         XCTAssertNil(received.last.flatMap { $0 })
     }
 
-    /// La racine du Kernel sert la demande dès qu'elle est ouverte, et quand le Kernel n'existe plus.
-    func test_sources_theKernelRootServesTheRequest() throws {
-        let root = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Kernel/KernelRootView.swift"))
-        XCTAssertTrue(root.contains("adaptiveOnChange(of: model.isOpen, initial: true) { _, isOpen in if isOpen { openAskedChat() } }"))
-        XCTAssertTrue(root.contains("ConversationLockManager.shared.releaseKernelConversations()\n                openAskedChat()"))
+    /// Ce que la feuille UIKit reçoit, sans la monter : la demande doit être dans son environnement.
+    func test_sources_thePresenterPutsTheRequestInTheSheet() throws {
         let presenter = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Kernel/KernelSettingsEntry.swift"))
-        XCTAssertTrue(presenter.contains(".environment(\\.kernelConversationRequest, request)"))
+        XCTAssertTrue(presenter.contains(".environment(\\.kernelChatRequest, request)"))
+    }
+
+    // MARK: - L'écran du Kernel
+
+    func test_theKernelScreen_open_handsOverTheChat_andCloses() async throws {
+        let exportKey = Data(repeating: 1, count: 64)
+        let grant = try KernelVaultModelTests.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey())
+        let model = KernelVaultModel(service: MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3), grant: grant),
+                                     opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()), backgroundTasks: RecordingBackgroundTasks())
+        await model.refresh()
+        let outcome = await model.unlock(code: "code-du-kernel-1")
+        XCTAssertEqual(outcome, .opened)
+
+        let shown = try await show(model)
+
+        XCTAssertEqual(shown.openings, 1)
+        XCTAssertEqual(shown.departures, 1, "le Kernel ne reste pas devant le fil")
+    }
+
+    /// Fermé, il attend son code : rien ne s'ouvre avant.
+    func test_theKernelScreen_locked_keepsTheChat() async throws {
+        let model = await makeModel(status: try KernelVaultModelTests.status(failures: 0, before: 3))
+
+        let shown = try await show(model, patience: 15)
+
+        XCTAssertEqual(shown.openings, 0)
+        XCTAssertEqual(shown.departures, 0)
+    }
+
+    /// Jamais créé, ou absent de ce serveur : le Kernel ne s'ouvrira pas, le chat part redemander son propre code.
+    func test_theKernelScreen_withoutAKernel_handsOverTheChat() async throws {
+        let neverCreated = await makeModel(status: try KernelKeptVaultTests.bareStatus("NONE", keeps: false))
+        let notServed = await makeModel(status: try KernelVaultModelTests.status(failures: 0, before: 3), failing: KernelServiceError.unavailable)
+        XCTAssertEqual(notServed.phase, .unavailable)
+
+        for model in [neverCreated, notServed] {
+            let shown = try await show(model)
+            XCTAssertEqual(shown.openings, 1, "\(model.phase)")
+        }
+    }
+
+    /// Une panne passagère laisse le chat dans le Kernel : il ne part pas, et l'écran offre de réessayer.
+    func test_handsOver_aPassingFailure_keepsTheChat() {
+        XCTAssertFalse(KernelChatOpening.handsOver(phase: .unavailable, keepsChat: true))
+        XCTAssertTrue(KernelChatOpening.handsOver(phase: .unavailable, keepsChat: false))
+        XCTAssertTrue(KernelChatOpening.handsOver(phase: .open, keepsChat: true))
+        for phase in [KernelPhase.loading, .intro, .destroyed(at: nil, cause: .request), .failed("panne")] {
+            XCTAssertFalse(KernelChatOpening.handsOver(phase: phase, keepsChat: true), "\(phase)")
+        }
+    }
+
+    func test_theKernelScreen_unavailable_offersToTryAgain() async throws {
+        let model = await makeModel(status: try KernelVaultModelTests.status(failures: 0, before: 3), failing: KernelServiceError.unavailable)
+        let screen = RenderedScreen(KernelRootView(model: model, onLeave: {}).environment(\.scenePhase, .active))
+        defer { screen.dismount() }
+        let retry = String(localized: "kernel.retry", defaultValue: "Réessayer")
+        for _ in 0..<100 where !screen.says(retry) { try await Task.sleep(for: .milliseconds(20)) }
+
+        XCTAssertTrue(screen.says(retry), "\(screen.labels)")
+    }
+
+    private func makeModel(status: KernelStatus, failing error: KernelServiceError? = nil) async -> KernelVaultModel {
+        let service = MockKernelService(status: status)
+        if let error { await service.failStatusReads(with: error) }
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
+        await model.refresh()
+        return model
+    }
+
+    /// Le vrai écran du Kernel, monté pour ce chat : combien de fois il l'a remis, combien de fois il s'est refermé.
+    private func show(_ model: KernelVaultModel, patience: Int = 100) async throws -> (openings: Int, departures: Int) {
+        var openings = 0
+        var departures = 0
+        let request = KernelChatRequest(conversationId: chat) { openings += 1 }
+        let screen = RenderedScreen(KernelRootView(model: model, onLeave: { departures += 1 })
+            .environment(\.kernelChatRequest, request).environment(\.scenePhase, .active))
+        defer { screen.dismount() }
+        for _ in 0..<patience where openings == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        return (openings, departures)
     }
 }

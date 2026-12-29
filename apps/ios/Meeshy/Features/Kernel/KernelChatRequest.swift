@@ -6,7 +6,7 @@ import SwiftUI
 ///
 /// La feuille du Kernel est seule à la tenir : refermée sans avoir ouvert le Kernel, l'ouverture est oubliée avec elle.
 @MainActor
-final class KernelConversationRequest {
+final class KernelChatRequest {
     nonisolated deinit {}
 
     let conversationId: String
@@ -27,15 +27,15 @@ final class KernelConversationRequest {
     }
 }
 
-private struct KernelConversationRequestKey: EnvironmentKey {
-    static let defaultValue: KernelConversationRequest? = nil
+private struct KernelChatRequestKey: EnvironmentKey {
+    static let defaultValue: KernelChatRequest? = nil
 }
 
 extension EnvironmentValues {
     /// Le chat pour lequel ce Kernel s'ouvre, posé par `KernelOpenPresenter`. `nil` : on l'ouvre pour lui-même.
-    var kernelConversationRequest: KernelConversationRequest? {
-        get { self[KernelConversationRequestKey.self] }
-        set { self[KernelConversationRequestKey.self] = newValue }
+    var kernelChatRequest: KernelChatRequest? {
+        get { self[KernelChatRequestKey.self] }
+        set { self[KernelChatRequestKey.self] = newValue }
     }
 }
 
@@ -59,6 +59,17 @@ struct KernelChatOpening {
         self.init(leaveKernel: { KernelLingering.shared.leave(model, stay: .stored(for: model.account())) }, closeHost: closeHost)
     }
 
+    /// Le chat demandé d'ailleurs part dès que le Kernel est ouvert. Absent de ce serveur, le Kernel ne range plus rien : le
+    /// chat part aussi, et redemande son propre code au lieu de rester introuvable. Une panne passagère, elle, le garde.
+    /// Effacé ou jamais créé, le Kernel libère d'abord ses chats (`KernelRootView`), puis remet celui-ci.
+    nonisolated static func handsOver(phase: KernelPhase, keepsChat: Bool) -> Bool {
+        switch phase {
+        case .open: true
+        case .unavailable: !keepsChat
+        case .loading, .intro, .locked, .pausedUntil, .destroyed, .failed: false
+        }
+    }
+
     func open(_ conversationId: String, then open: @MainActor () -> Void) {
         admit(conversationId)
         leaveKernel()
@@ -67,7 +78,7 @@ struct KernelChatOpening {
     }
 
     /// Le chat demandé d'ailleurs, s'il attend encore.
-    func serve(_ request: KernelConversationRequest?) {
+    func serve(_ request: KernelChatRequest?) {
         guard let request, request.isPending else { return }
         open(request.conversationId) { request.open() }
     }

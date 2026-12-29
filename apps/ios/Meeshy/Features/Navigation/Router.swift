@@ -37,7 +37,7 @@ final class Router: ObservableObject {
     private let locks: ConversationLockGating
 
     /// Ouvre le Kernel, derrière son code, pour le chat rangé qu'on demande : ouvert, il remet la demande (#26777, #26802).
-    private let opensInKernel: @MainActor (KernelConversationRequest) -> Void
+    private let opensInKernel: @MainActor (KernelChatRequest) -> Void
 
     /// L'ouverture retenue par le verrou, que la racine présente avec la
     /// feuille du PIN (`ConversationLockGateLayer`). `nil` : aucune.
@@ -51,7 +51,7 @@ final class Router: ObservableObject {
     init(refusesProfiles: Bool = false,
          surfaces: PresentedSurfaceRegistryProviding = PresentedSurfaceRegistry.shared,
          locks: ConversationLockGating = ConversationLockManager.shared,
-         opensInKernel: @escaping @MainActor (KernelConversationRequest) -> Void = { KernelOpenPresenter.shared.open(on: .chats, for: $0) },
+         opensInKernel: @escaping @MainActor (KernelChatRequest) -> Void = { KernelOpenPresenter.shared.open(on: .chats, for: $0) },
          surfaceHandoff: Duration = .milliseconds(400)) {
         self.refusesProfiles = refusesProfiles
         self.surfaces = surfaces
@@ -173,7 +173,7 @@ final class Router: ObservableObject {
             place(route)
             return
         }
-        clearPresentedSurfaces { [weak self] beneathClosingSurface in
+        clearPresentedSurfaces(for: conversation.id) { [weak self] beneathClosingSurface in
             self?.admitConversation(conversation) { [weak self] in
                 Self.pose(beneathClosingSurface: beneathClosingSurface) { self?.place(route) }
             }
@@ -471,8 +471,12 @@ final class Router: ObservableObject {
     /// SANS animation et c'est la fermeture qui la révèle — une seule
     /// transition à l'écran, jamais deux qui se croisent.
     ///
+    /// La feuille du code d'une AUTRE conversation part aussi : restée devant, elle cacherait ce qu'on vient de demander, et
+    /// son code ouvrirait encore la première (#26802). Celle de `conversationId` reste, sa demande la remplace sur place.
+    ///
     /// L'appel, lui, vit dans sa propre fenêtre et ne se déclare pas : il reste.
-    func clearPresentedSurfaces(thenOpen open: @escaping @MainActor (_ beneathClosingSurface: Bool) -> Void) {
+    func clearPresentedSurfaces(for conversationId: String? = nil,
+                                thenOpen open: @escaping @MainActor (_ beneathClosingSurface: Bool) -> Void) {
         surfaces.clearForConversation(in: surfaceScope) { [weak self] closedSurfaces in
             guard let self else { return }
             let closesProfile = deepLinkProfileUser != nil || participantProfileTarget != nil
@@ -483,14 +487,16 @@ final class Router: ObservableObject {
             let closesMap = presentedPersonMap != nil || presentedUnifiedMap != nil
             if presentedPersonMap != nil { presentedPersonMap = nil }
             if presentedUnifiedMap != nil { presentedUnifiedMap = nil }
-            let closes = closedSurfaces || closesProfile || closesPost || closesMap
+            let closesCode = pendingLockedOpening.map { $0.conversation.id != conversationId } ?? false
+            if closesCode { pendingLockedOpening = nil }
+            let closes = closedSurfaces || closesProfile || closesPost || closesMap || closesCode
             if closes { noteSurfacesLeaving() }
             open(closes)
         }
     }
 
     func navigateToConversation(_ conversation: Conversation, highlightMessageId: String? = nil) {
-        clearPresentedSurfaces { [weak self] beneathClosingSurface in
+        clearPresentedSurfaces(for: conversation.id) { [weak self] beneathClosingSurface in
             self?.admitConversation(conversation) { [weak self] in
                 self?.showConversation(conversation, highlightMessageId: highlightMessageId,
                                        beneathClosingSurface: beneathClosingSurface)
@@ -530,6 +536,7 @@ final class Router: ObservableObject {
 
     /// Protégée : la feuille de son code. Rangée dans le Kernel : le code du Kernel, qui remet la demande une fois ouvert.
     /// Elle repasse alors par la porte — le Kernel l'a admise ; ou il n'existe plus, et elle redemande son propre code.
+    /// La fenêtre a changé de racine entre-temps : la nouvelle ouvre le chat, l'admission du Kernel ne reste pas en l'air.
     private func askCode(for conversation: Conversation, resuming intent: WithheldConversationIntent,
                          then open: @escaping @MainActor () -> Void) {
         guard locks.opensThroughKernel(conversation.id) else {
@@ -539,8 +546,9 @@ final class Router: ObservableObject {
             }
             return
         }
-        opensInKernel(KernelConversationRequest(conversationId: conversation.id) { [weak self] in
-            self?.clearPresentedSurfaces { [weak self] beneathKernel in
+        opensInKernel(KernelChatRequest(conversationId: conversation.id) { [weak self] in
+            guard let self else { return NotificationCenter.default.post(name: .meeshyNavigateToConversation, object: conversation.id) }
+            clearPresentedSurfaces(for: conversation.id) { [weak self] beneathKernel in
                 self?.resume(intent)
                 self?.admitConversation(conversation) { Self.pose(beneathClosingSurface: beneathKernel, open) }
             }

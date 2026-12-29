@@ -11,6 +11,8 @@
 - **Un appel qui sonne n'est pas visé.** C'est sa sonnerie, pas une annonce.
 - **Toucher une notification ouvre le fil de messages, toujours.** À code : la feuille du code, puis le fil. Rangée dans le Kernel : le Kernel s'ouvre derrière son code, remet aussitôt le chat demandé et se referme ; on ne passe pas par la liste des chats rangés. Le message visé, la réponse à une story ou la caméra demandée arrivent avec le fil.
 - **Le code se demande une fois l'écran libéré** : posé sur une feuille qui se ferme, il partait avec elle. Une notification touchée depuis l'écran verrouillé attend la fenêtre au plus deux secondes.
+- **Une autre demande referme le code en cours** : la feuille du code d'une conversation ne reste pas devant celle qu'on vient de demander, et son code n'ouvre plus rien. La même conversation redemandée garde sa feuille.
+- **Un Kernel en panne le dit et offre de réessayer** ; un Kernel effacé, jamais créé ou absent du serveur libère le chat, qui redemande son propre code.
 - **Refermé sans code, rien ne s'ouvre et rien ne reste armé** pour la conversation suivante.
 
 ### Écarté

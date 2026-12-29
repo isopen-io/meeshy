@@ -100,10 +100,10 @@ final class KernelOpenPresenter {
     /// L'ouverture qui attend qu'un autre écran ait fini de paraître ou de se fermer.
     private var opening: Task<Void, Never>?
     private let inlineHosts = NSHashTable<AnyObject>.weakObjects()
-    private let presentsSheet: (@MainActor (KernelConversationRequest?) -> Void)?
+    private let presentsSheet: (@MainActor (KernelChatRequest?) -> Void)?
 
     /// `presentsSheet` : ce qui remplace la feuille UIKit (témoins).
-    init(presentsSheet: (@MainActor (KernelConversationRequest?) -> Void)? = nil,
+    init(presentsSheet: (@MainActor (KernelChatRequest?) -> Void)? = nil,
          interruption: PlaybackInterruption = .shared,
          top: @escaping @MainActor () -> UIViewController? = { KernelOpenPresenter.topViewController() }) {
         self.presentsSheet = presentsSheet
@@ -120,7 +120,7 @@ final class KernelOpenPresenter {
     /// rangés : eux s'ouvrent toujours en feuille (#26777).
     ///
     /// `request` : le chat rangé qu'on veut atteindre. Le Kernel ouvert y mène aussitôt (#26802).
-    func open(on chip: KernelHomeChip = .home, for request: KernelConversationRequest? = nil) {
+    func open(on chip: KernelHomeChip = .home, for request: KernelChatRequest? = nil) {
         let inline = inlineHosts.allObjects.compactMap { $0 as? any KernelInlineHost }.first { $0.isOnScreen }
         if let inline, chip != .chats { return inline.openKernel() }
         guard let presentsSheet else {
@@ -128,7 +128,7 @@ final class KernelOpenPresenter {
             return open(closedBy: exit) {
                 KernelHostedScenePhase { KernelSettingsSheet(onClose: { exit.close() }) }
                     .environment(\.kernelOpensOn, chip)
-                    .environment(\.kernelConversationRequest, request)
+                    .environment(\.kernelChatRequest, request)
             }
         }
         presentsSheet(request)

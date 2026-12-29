@@ -43,6 +43,9 @@ interface SyncPillTypingSource {
 
     /** Une conversation protégée par un code ne se signale pas app ouverte : sa frappe se tait aussi (#26802). */
     fun isProtected(conversationId: String): Boolean = false
+
+    /** Les conversations à code, à chaque changement : en protéger une où l'on écrit la tait aussitôt. */
+    val protectedConversationIds: Flow<Set<String>> get() = flowOf(emptySet())
 }
 
 @Singleton
@@ -64,6 +67,7 @@ class SocketSyncPillTypingSource @Inject constructor(
         conversations.cachedConversations().map { list -> list.associate { it.id to it.type } }.distinctUntilChanged()
 
     override fun isProtected(conversationId: String): Boolean = locks.sealsContentOf(conversationId)
+    override val protectedConversationIds: Flow<Set<String>> = locks.lockedConversationIdsFlow
 }
 
 @Singleton

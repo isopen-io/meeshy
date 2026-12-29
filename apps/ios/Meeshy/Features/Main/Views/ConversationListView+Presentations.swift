@@ -37,10 +37,12 @@ struct ConversationListCreationSheets: ViewModifier {
                         NotificationCenter.default.post(name: .meeshyNavigateToConversation, object: id)
                     }
                 )
+                .closesForConversationOpening(.sheet)
                 .presentationDragIndicator(.visible)
             }
             .sheet(item: $sheetTargets.inviteSheet) { conversation in
                 InviteFriendsSheet(conversation: conversation)
+                    .closesForConversationOpening(.sheet)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }
@@ -61,11 +63,13 @@ struct ConversationListCreationSheets: ViewModifier {
             }
             .sheet(isPresented: $showCreateAffiliate) {
                 AffiliateCreateView { _ in }
+                    .closesForConversationOpening(.sheet)
                     .presentationDetents([.medium])
                     .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $showCreateTrackingLink) {
                 CreateTrackingLinkView { _ in }
+                    .closesForConversationOpening(.sheet)
             }
     }
 }
@@ -97,6 +101,7 @@ struct ConversationListModalPresentations: ViewModifier {
                     conversationName: conversation.name,
                     onSuccess: { lockSheetSucceeded(for: conversation) }
                 )
+                .closesForConversationOpening(.sheet)
                 .environmentObject(theme)
             }
             .alert(String(localized: "conversation.list.master_pin_required.title", bundle: .main), isPresented: $showNoMasterPinAlert) {
@@ -149,6 +154,7 @@ struct ConversationListModalPresentations: ViewModifier {
                 ) { type, reason in
                     report(conversation, type: type, reason: reason)
                 }
+                .closesForConversationOpening(.sheet)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
@@ -156,6 +162,7 @@ struct ConversationListModalPresentations: ViewModifier {
                 WidgetPreviewView(onNewConversation: onNewConversation)
                     .environmentObject(conversationViewModel)
                     .modifier(MeeshyRouterInjection(router: router))
+                    .closesForConversationOpening(.sheet)
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
             }
