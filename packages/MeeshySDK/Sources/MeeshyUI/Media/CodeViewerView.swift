@@ -10,6 +10,8 @@ public struct CodeViewerView: View {
     public let context: MediaPlayerContext
     public var accentColor: String = MeeshyColors.brandPrimaryHex
     public var onDelete: (() -> Void)? = nil
+    /// La porte de l'ouverture, posée par l'hôte (voir `DocumentViewerView.openGate`). `nil` : aussitôt.
+    public var openGate: ((@escaping () -> Void) -> Void)? = nil
 
     // Leaf view rendered per-bubble — do not @ObservedObject the ThemeManager
     // singleton (Zero Unnecessary Re-render). Dark/light comes reactively
@@ -29,16 +31,17 @@ public struct CodeViewerView: View {
 
     public init(attachment: MeeshyMessageAttachment, language: CodeLanguage,
                 context: MediaPlayerContext, accentColor: String = MeeshyColors.brandPrimaryHex,
-                onDelete: (() -> Void)? = nil) {
+                onDelete: (() -> Void)? = nil, openGate: ((@escaping () -> Void) -> Void)? = nil) {
         self.attachment = attachment
         self.language = language
         self.context = context
         self.accentColor = accentColor
         self.onDelete = onDelete
+        self.openGate = openGate
     }
 
     public var body: some View {
-        Button { showFullViewer = true } label: {
+        Button(action: open) {
             if context == .composerAttachment {
                 compactCard
             } else {
@@ -57,6 +60,11 @@ public struct CodeViewerView: View {
             .contentExitGate(exitGate)
             .captureShield(isCaptureShielded)
         }
+    }
+
+    private func open() {
+        guard let openGate else { return showFullViewer = true }
+        openGate { showFullViewer = true }
     }
 
     // MARK: - Compact Card (composer)

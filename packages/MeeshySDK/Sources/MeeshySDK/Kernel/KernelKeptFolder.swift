@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// Une ligne du dossier : jamais le corps entier, qui se relit à l'ouverture. Aucune ligne n'est écartée en silence.
+/// Une ligne du dossier : jamais les fichiers ni le corps entier, qui se relisent à l'ouverture. Aucune ligne n'est écartée en silence.
 public struct KernelKeptEntry: Equatable, Identifiable, Sendable, KernelKeptPrivate {
     public enum Summary: Equatable, Sendable, KernelKeptPrivate {
         /// `excerpt` : le début du texte dans la langue du lecteur ; `nil` pour un message sans texte.
@@ -23,14 +23,18 @@ public struct KernelKeptEntry: Equatable, Identifiable, Sendable, KernelKeptPriv
     public let isDeposit: Bool
     /// Son objet, sa version et sa marque ; `nil` si rien ne les dit : illisible, plus récent, écriture douteuse.
     public let object: KernelObjectReading?
+    /// Tout ce qu'une recherche lit d'un message, dans la langue du lecteur ; `nil` : ce n'en est pas un.
+    public let searchText: String?
     let clientItemId: String
 
-    public init(id: String, createdAt: Date, summary: Summary, clientItemId: String, isDeposit: Bool = false, object: KernelObjectReading? = nil) {
+    public init(id: String, createdAt: Date, summary: Summary, clientItemId: String, isDeposit: Bool = false, object: KernelObjectReading? = nil,
+                searchText: String? = nil) {
         self.id = id
         self.createdAt = createdAt
         self.summary = summary
         self.isDeposit = isDeposit
         self.object = object
+        self.searchText = searchText
         self.clientItemId = clientItemId
     }
 }
@@ -310,8 +314,14 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         rows.map { row in
             let (reading, object) = manifest(of: row).map { KernelKept.open($0, partCount: row.partCount) } ?? (.unreadable, nil)
             return KernelKeptEntry(id: row.id, createdAt: row.createdAt, summary: Self.summary(of: reading, preferredLanguages),
-                                   clientItemId: row.clientItemId, isDeposit: row.isDeposit, object: object)
+                                   clientItemId: row.clientItemId, isDeposit: row.isDeposit, object: object,
+                                   searchText: Self.searchText(of: reading, preferredLanguages))
         }
+    }
+
+    private static func searchText(of reading: KernelKeptReading, _ preferredLanguages: [String]) -> String? {
+        guard case .message(let message, _) = reading else { return nil }
+        return message.searchText(preferredLanguages: preferredLanguages)
     }
 
     private static func summary(of reading: KernelKeptReading, _ preferredLanguages: [String]) -> KernelKeptEntry.Summary {

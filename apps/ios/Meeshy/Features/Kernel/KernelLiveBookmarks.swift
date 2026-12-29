@@ -32,6 +32,9 @@ final class KernelLiveBookmarks: ObservableObject {
     /// Une carte qui repasse à l'écran ne redemande pas une réponse aussi récente.
     static let freshness: TimeInterval = 60
     private var readAt: [String: Date] = [:]
+    /// Lus pour la recherche, sans leur image.
+    private var searched: Set<String> = []
+    private static let readsAtOnce = 4
     private let readPost: Read
     private let readCommunity: ReadCommunity
     private let readImage: ReadImage
@@ -107,6 +110,33 @@ final class KernelLiveBookmarks: ObservableObject {
         readings[postId] = nil
         readAt[postId] = nil
         await read(postId, type: type)
+    }
+
+    /// Ce que disent ces liens, pour la recherche : seulement ceux que rien n'a encore lus, quelques-uns à la fois. Une carte qui
+    /// paraît se relit avec son image. Le Kernel fermé, la suite ne se lit pas.
+    func readTexts(of entries: [KernelKeptEntry]) {
+        let waiting = entries.compactMap { entry in entry.linkedId.flatMap { id in entry.linkedType.map { (id: id, type: $0) } } }
+            .filter { readings[$0.id] == nil && searched.insert($0.id).inserted }
+        for lane in 0..<min(Self.readsAtOnce, waiting.count) {
+            let links = stride(from: lane, to: waiting.count, by: Self.readsAtOnce).map { waiting[$0] }
+            Task { [weak self] in
+                for link in links { await self?.readText(link.id, type: link.type) }
+            }
+        }
+    }
+
+    private func readText(_ id: String, type: String) async {
+        let answer = await reading(of: id, type: type)
+        searched.remove(id)
+        if readings[id] == nil { readings[id] = answer }
+    }
+
+    /// « Réessayer » de la recherche : ce qui n'a pas répondu se redemande.
+    func retryTexts(of entries: [KernelKeptEntry]) {
+        for id in entries.compactMap(\.linkedId) {
+            if case .refused(.unreachable) = readings[id] { readings[id] = nil }
+        }
+        readTexts(of: entries)
     }
 
     private func reading(of id: String, type: String) async -> Reading {

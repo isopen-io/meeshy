@@ -43,11 +43,11 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
     /// Une puce qui change ce que l'accueil montre ; « Réglages » ouvre une feuille.
     var filters: Bool { self != .settings }
 
-    /// Une puce de ce qui se garde entier ou par son lien : elle se lit à part, sans recherche.
+    /// Une puce de ce qui se garde entier ou par son lien : elle se lit à part.
     var isKept: Bool { [.messages, .publications, .communities].contains(self) }
 
-    /// Ses lignes ne sont pas des pièces : la recherche du panneau ne les lit pas.
-    var isReadApart: Bool { isKept || self == .chats }
+    /// Ses lignes sont des chats, pas ce que le Kernel garde : la recherche ne les lit pas.
+    var isReadApart: Bool { self == .chats }
 
     /// Le dossier qu'une puce de type montre ; Récents en montre plusieurs, Réglages aucun.
     var folder: KernelCategory? {

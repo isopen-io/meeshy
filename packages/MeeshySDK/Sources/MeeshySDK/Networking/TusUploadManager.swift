@@ -411,19 +411,18 @@ public actor TusUploadManager {
             guard let chunk = try fileHandle.read(upToCount: Int(readSize)),
                   !chunk.isEmpty else { break }
 
-            var patchReq = URLRequest(url: patchURL)
-            patchReq.httpMethod = "PATCH"
-            Self.applyClientHeaders(clientHeaders, to: &patchReq)
-            patchReq.setValue(credential.value, forHTTPHeaderField: credential.header)
-            patchReq.setValue("1.0.0", forHTTPHeaderField: "Tus-Resumable")
-            patchReq.setValue("application/offset+octet-stream", forHTTPHeaderField: "Content-Type")
-            patchReq.setValue("\(offset)", forHTTPHeaderField: "Upload-Offset")
-            patchReq.httpBody = chunk
-
+            let patchReq = Self.partRequest(chunk, to: patchURL, at: offset, clientHeaders: clientHeaders, credential: credential)
             let (responseData, patchResponse) = try await sendChunk(
                 patchReq, fileId: fileId, fileName: fileName, fileSize: fileSize, offset: offset)
             guard let patchHttp = patchResponse as? HTTPURLResponse else {
                 throw URLError(.badServerResponse)
+            }
+
+            if let answer = TusProxyAnswer(patchHttp, body: responseData) {
+                offset = try await offsetHeld(after: answer, sentFrom: offset, patchURL: patchURL, credential: credential)
+                fileHandle.seek(toFileOffset: UInt64(offset))
+                await store.updateOffset(checkpointKey: checkpointKey, offset: offset)
+                continue
             }
 
             switch patchHttp.statusCode {
@@ -607,6 +606,34 @@ public actor TusUploadManager {
         for (key, value) in headers {
             request.setValue(value, forHTTPHeaderField: key)
         }
+    }
+
+    private static func partRequest(
+        _ chunk: Data, to patchURL: URL, at offset: Int64, clientHeaders: [String: String], credential: MeeshyRequestCredential
+    ) -> URLRequest {
+        var request = URLRequest(url: patchURL)
+        request.httpMethod = "PATCH"
+        applyClientHeaders(clientHeaders, to: &request)
+        request.setValue(credential.value, forHTTPHeaderField: credential.header)
+        request.setValue("1.0.0", forHTTPHeaderField: "Tus-Resumable")
+        request.setValue("application/offset+octet-stream", forHTTPHeaderField: "Content-Type")
+        request.setValue("\(offset)", forHTTPHeaderField: "Upload-Offset")
+        request.httpBody = chunk
+        return request
+    }
+
+    /// Où reprendre quand le proxy a répondu. Une coupure qui a laissé passer des
+    /// octets n'est pas un échec : l'envoi repart du dernier reçu, sans compter
+    /// d'essai. Sans aucun progrès elle en compte un, ce qui borne la reprise. Le
+    /// point de reprise n'est jamais effacé ici.
+    private func offsetHeld(
+        after answer: TusProxyAnswer, sentFrom offset: Int64, patchURL: URL, credential: MeeshyRequestCredential
+    ) async throws -> Int64 {
+        guard answer == .cut else { throw MeeshyError.network(.serverUnreachable) }
+        let held = try await headOffset(patchURL: patchURL, credential: credential)
+        guard held > offset else { throw URLError(.badServerResponse) }
+        Self.logger.warning("PATCH cut by the proxy at \(offset, privacy: .public) — resuming at \(held, privacy: .public)")
+        return held
     }
 
     private func headOffset(patchURL: URL, credential: MeeshyRequestCredential) async throws -> Int64 {
