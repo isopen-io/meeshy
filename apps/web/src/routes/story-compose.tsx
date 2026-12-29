@@ -369,7 +369,7 @@ function StoryStudio({
   const writing = useStudioLanguage({ draft, latest: latestDraft, setDraft });
   const { language } = writing;
   latestDraft.current = draft;
-  const { pendingRef, startUpload, forgetUpload, retry, resendSwept } = useStudioUploads({ pages: draft.pages, page, upload: deps.upload, setDraft, paused: retouching });
+  const { owner, pendingRef, startUpload, forgetUpload, retry, resendSwept } = useStudioUploads({ pages: draft.pages, page, upload: deps.upload, setDraft, paused: retouching });
   /** L'HISTORIQUE (#8413, `studio-history.ts`) — une ref : chaque geste
    * l'écrit dans l'updater qui change le brouillon, et le rendu que ce
    * changement provoque le relit (tuiles Annuler / Rétablir). */
@@ -567,7 +567,7 @@ function StoryStudio({
    * ligne repart avec les deux.
    */
   async function publish(chosen: PublishChoice = choice, promoted: boolean = reelOffer.promoted, resent = false, gesture = !resent, spoken = language): Promise<void> {
-    if (!canPublishStudioDraft(draft) || publishing) return;
+    if (!canPublishStudioDraft(draft) || publishing || !owner.held()) return;
     if (studioPublishRefusal(draft, chosen.kind) !== null) return;
     scribe.finish();
     if (gesture) cueStudioPublish();
