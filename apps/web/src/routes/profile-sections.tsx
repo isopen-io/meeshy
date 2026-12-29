@@ -134,7 +134,6 @@ export function ProfileHeaderBar({
   language,
   editing,
   saving,
-  online,
   ready,
   onEdit,
   onCancel,
@@ -144,7 +143,6 @@ export function ProfileHeaderBar({
   readonly language: InterfaceLanguage;
   readonly editing: boolean;
   readonly saving: boolean;
-  readonly online: boolean;
   /** Le profil SERVI est en cache (#6343) — sans lui aucun brouillon ne peut naître. */
   readonly ready: boolean;
   readonly onEdit: () => void;
@@ -182,7 +180,7 @@ export function ProfileHeaderBar({
           onPress={onSave}
           isPending={saving}
           pendingLabel={translate(language, 'profile.saving')}
-          disabled={!online || saveBlocked}
+          disabled={saveBlocked}
           data={{ 'data-profile-save': '' }}
         />
       ) : (
@@ -191,7 +189,7 @@ export function ProfileHeaderBar({
           size={44}
           title={translate(language, 'profile.edit')}
           onPress={onEdit}
-          disabled={!online || !ready}
+          disabled={!ready}
           data={{ 'data-profile-edit': '' }}
         />
       )}

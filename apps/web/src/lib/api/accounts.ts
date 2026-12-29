@@ -344,6 +344,8 @@ export function purgeAccountLocalData({
     anonymousSessionsKey(userId),
     /* Ses gestes de rangée en attente (#18917) — `rowGesturesStorageKey`. */
     `meeshy.row-gestures.${scope}`,
+    /* Ses éditions de profil en attente (#6325) — `profileEditsStorageKey`. */
+    `meeshy.profile-edits.${scope}`,
     `meeshy.search.recent.${scope}`,
     /* Où l'offre de traduire a déjà paru (#26427) — `conversationOfferStorageKey`. */
     `meeshy.translation-offer.${scope}`,

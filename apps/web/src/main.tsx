@@ -273,6 +273,8 @@ void import('@/lib/view/keyboard-viewport').then(({ installKeyboardViewport }) =
 void appContentFirst.shown.then(() => import('@/lib/api/realtime'));
 /* Les traductions demandées (#26314) se retrouvent au lancement et s'annoncent une fois. */
 void appContentFirst.shown.then(() => import('@/lib/translation/live'));
+/* Une édition de profil faite hors ligne (#6325) se revoit au lancement et part au retour du réseau. */
+void appContentFirst.shown.then(() => import('@/lib/api/app-profile-edits')).then(({ startProfileEdits }) => startProfileEdits());
 
 /**
  * L'APPAREIL FINIT CE QU'UN RETRAIT RATÉ A LAISSÉ (audit #10237) — un compte

@@ -170,7 +170,7 @@ export const defaultOnboardingScreenDeps: OnboardingScreenDeps = {
       patch,
       deps: appProfileActionDeps(),
     });
-    return outcome.status === 'saved' ? 'saved' : outcome.status === 'offline' ? 'offline' : 'failed';
+    return outcome.status === 'saved' || outcome.status === 'queued' ? 'saved' : outcome.status === 'offline' ? 'offline' : 'failed';
   },
   /* Le chemin de l'écran Profil voyage avec la carte, dans son chunk. */
   uploadProfileImage: async (kind, file, onProgress) => (await import('./onboarding-profile')).uploadWithProfilePath(kind, file, onProgress),

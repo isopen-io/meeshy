@@ -19,6 +19,7 @@ import {
   type ProfilePatch,
 } from './profile';
 import { publicProfileQueryKey, type PublicProfileView } from './public-profile';
+import { applyProfilePatch, profileEditsOf, withPendingEdits, type ProfileEditField, type ProfileEditQueue } from './profile-edit-queue';
 import { holdProfileEdit, noteProfileTaken, sessionFieldsOfProfile } from './served-profile-session';
 import type { SessionProfileFields, SessionStoreApi, SessionUser } from './session';
 
@@ -41,10 +42,10 @@ import type { SessionProfileFields, SessionStoreApi, SessionUser } from './sessi
  * et la relecture apporte les autres. Relire AVANT la confirmation servirait
  * encore l'ancien Prisme.
  *
- * **Hors ligne, l'édition est refusée** (critère de fin de #6289). iOS la met
- * en file (`SettingsActionQueue`) ; le web n'a pas encore de file d'écriture —
- * un geste qui dirait « enregistré » sans jamais partir serait un contrôle qui
- * ment.
+ * **Hors ligne, l'édition s'applique et entre en file** (#6325) — comme iOS
+ * (`SettingsActionQueue`) : elle est persistée par champ (`profile-edit-queue.ts`)
+ * et part d'elle-même au retour du réseau (`profile-edits.ts`). Une photo, elle,
+ * a besoin du réseau.
  */
 
 export type ProfileActionDeps = ProfileDeps & {
@@ -53,29 +54,19 @@ export type ProfileActionDeps = ProfileDeps & {
   /** La liste des comptes de l'appareil (#8886). */
   readonly accounts: Pick<AccountVault, 'refreshUser'>;
   readonly isOnline: () => boolean;
+  /** La file des éditions hors ligne du compte (#6325) ; absente, une édition hors ligne est refusée. */
+  readonly edits?: ProfileEditQueue | null;
 };
 
 export type ProfileEditOutcome =
   | { readonly status: 'saved' }
+  /** Appliquée ici, elle partira au retour du réseau. */
+  | { readonly status: 'queued' }
   | { readonly status: 'offline' }
   | { readonly status: 'invalid'; readonly field: string }
   | { readonly status: 'refused'; readonly error: string; readonly field?: string };
 
-const clearable = (value: string | undefined, current: string | null): string | null =>
-  value === undefined ? current : value === '' ? null : value;
-
-export function applyProfilePatch(profile: MyProfile, patch: ProfilePatch): MyProfile {
-  return {
-    ...profile,
-    displayName: patch.displayName ?? profile.displayName,
-    firstName: patch.firstName ?? profile.firstName,
-    lastName: patch.lastName ?? profile.lastName,
-    bio: patch.bio ?? profile.bio,
-    systemLanguage: patch.systemLanguage ?? profile.systemLanguage,
-    regionalLanguage: clearable(patch.regionalLanguage, profile.regionalLanguage),
-    customDestinationLanguage: clearable(patch.customDestinationLanguage, profile.customDestinationLanguage),
-  };
-}
+export { applyProfilePatch };
 
 const emptyAsNull = (value: string | undefined): string | null | undefined =>
   value === undefined ? undefined : value === '' ? null : value;
@@ -139,9 +130,13 @@ function confirmOntoPublicProfile(queryClient: QueryClient, profile: MyProfile):
  * partie pendant le `PATCH`, lue avant son écriture, elle arrivait après la
  * confirmation et faisait reculer le cache, la session et la ligne du compte.
  * La date servie est notée : aucune copie plus ancienne ne la défait ensuite.
+ *
+ * Les éditions encore EN FILE (#6325) recouvrent la réponse, sauf celle qui
+ * vient de partir (`sent`) : la passerelle ne les connaît pas encore.
  */
-async function confirm(deps: ProfileActionDeps, served: MyProfile): Promise<void> {
+async function confirm(deps: ProfileActionDeps, answer: MyProfile, sent?: ProfileEditField): Promise<void> {
   await deps.queryClient.cancelQueries({ queryKey: MY_PROFILE_QUERY_KEY });
+  const served = withPendingEdits(answer, deps.edits, sent);
   const held = deps.queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY)?.profileDecor;
   const profile = served.profileDecor === undefined && held !== undefined ? { ...served, profileDecor: held } : served;
   noteProfileTaken(deps.queryClient, profile);
@@ -175,7 +170,7 @@ export async function performProfileEdit(params: {
   const { deps } = params;
   const validated = validateProfilePatch(params.patch);
   if (!validated.ok) return { status: 'invalid', field: validated.field };
-  if (!deps.isOnline()) return { status: 'offline' };
+  if (!deps.isOnline()) return deps.edits == null ? { status: 'offline' } : queueProfileEdit(deps, deps.edits, validated.patch);
 
   const release = holdProfileEdit(deps.queryClient);
   try {
@@ -185,27 +180,50 @@ export async function performProfileEdit(params: {
   }
 }
 
+/** Applique une édition à l'écran et à la session, sans rien envoyer. */
+export function applyProfileEdit(deps: Pick<ProfileActionDeps, 'queryClient' | 'session'>, patch: ProfilePatch): void {
+  deps.queryClient.setQueryData<MyProfile>(MY_PROFILE_QUERY_KEY, (profile) => (profile === undefined ? profile : applyProfilePatch(profile, patch)));
+  deps.session.getState().updateUser(sessionFieldsOfPatch(patch));
+}
+
+/** La réponse de la passerelle à un `PATCH` : partout où le porteur se voit, elle remplace la forme tapée. */
+export async function settleProfileEdit(deps: ProfileActionDeps, patch: ProfilePatch, served: MyProfile, sent?: ProfileEditField): Promise<void> {
+  await confirm(deps, served, sent);
+  repaintMyName(deps.queryClient, patch, served);
+  if (touchesPrism(patch)) relistConversations(deps.queryClient);
+}
+
+async function queueProfileEdit(deps: ProfileActionDeps, edits: ProfileEditQueue, patch: ProfilePatch): Promise<ProfileEditOutcome> {
+  await deps.queryClient.cancelQueries({ queryKey: MY_PROFILE_QUERY_KEY });
+  const shown: Partial<Record<ProfileEditField, string | null>> = deps.queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY) ?? heldUser(deps.session) ?? {};
+  profileEditsOf(patch, shown).forEach((edit) => {
+    const replaced = edits.pending().find((pending) => pending.field === edit.field);
+    edits.enqueue(edit.field, replaced === undefined ? edit : { ...edit, previous: replaced.previous });
+  });
+  applyProfileEdit(deps, patch);
+  return { status: 'queued' };
+}
+
 async function editProfile(deps: ProfileActionDeps, patch: ProfilePatch): Promise<ProfileEditOutcome> {
   await deps.queryClient.cancelQueries({ queryKey: MY_PROFILE_QUERY_KEY });
   const profileSnapshot = deps.queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY);
   const userSnapshot = heldUser(deps.session);
+  /* Ce geste remplace celui que la file tenait sur le même champ ; un refus l'y remet. */
+  const replaced = (deps.edits?.pending() ?? []).filter(({ field }) => patch[field] !== undefined);
+  replaced.forEach(({ field }) => deps.edits?.remove(field));
 
-  if (profileSnapshot !== undefined) {
-    deps.queryClient.setQueryData(MY_PROFILE_QUERY_KEY, applyProfilePatch(profileSnapshot, patch));
-  }
-  deps.session.getState().updateUser(sessionFieldsOfPatch(patch));
+  applyProfileEdit(deps, patch);
 
   const result = await patchMyProfile(deps, patch);
 
   if (!result.ok) {
+    replaced.forEach((edit) => deps.edits?.enqueue(edit.field, edit));
     if (profileSnapshot !== undefined) deps.queryClient.setQueryData(MY_PROFILE_QUERY_KEY, profileSnapshot);
     if (userSnapshot !== undefined) deps.session.getState().updateUser(sessionFieldsOfUser(userSnapshot));
     return { status: 'refused', error: result.error, ...(result.field === undefined ? {} : { field: result.field }) };
   }
 
-  await confirm(deps, result.data);
-  repaintMyName(deps.queryClient, patch, result.data);
-  if (touchesPrism(patch)) relistConversations(deps.queryClient);
+  await settleProfileEdit(deps, patch, result.data);
   return { status: 'saved' };
 }
 

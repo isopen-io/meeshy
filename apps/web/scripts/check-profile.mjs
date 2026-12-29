@@ -30,8 +30,8 @@
  *     s'y inscrit (dans sa langue, `lang=`), et « Retirer » la retire ;
  *  6. une photo de téléphone (4032 × 3024) part RECOMPRESSÉE : les octets
  *     réellement montés sont mesurés, et la photo se peint ;
- *  7. hors ligne, le profil reste lisible, le dit, et ses gestes d'écriture sont
- *     désactivés ;
+ *  7. hors ligne, le profil reste lisible, le dit, et ses textes comme ses langues
+ *     se modifient encore (#6325) ;
  *  8. aucune erreur de page.
  *
  * SECONDE PASSE (#7083) — `/u/<pseudo>`, LE PROFIL PUBLIC DE QUELQU'UN, dans
@@ -519,10 +519,10 @@ try {
       // ------------------------------------------------ 7. hors ligne
       await context.setOffline(true);
       await page.waitForSelector('[data-profile-offline]');
-      check(await page.$eval('[data-profile-edit]', (el) => el.disabled || el.getAttribute('aria-disabled') === 'true'), `${label} : hors ligne, « Modifier » est désactivé`);
+      check(await page.$eval('[data-profile-edit]', (el) => !el.disabled && el.getAttribute('aria-disabled') !== 'true'), `${label} : hors ligne, « Modifier » reste offert (#6325)`);
       check(
-        (await page.$$eval('[data-prism-rank] button', (els) => els.filter((el) => !el.disabled).length)) === 0,
-        `${label} : hors ligne, aucun rang du Prisme ne s'ouvre`,
+        (await page.$$eval('[data-prism-rank] button', (els) => els.filter((el) => el.disabled).length)) === 0,
+        `${label} : hors ligne, les rangs du Prisme s'ouvrent encore (#6325)`,
       );
       check((await textOf(page, '[data-profile-hero] p')) !== null, `${label} : hors ligne, le profil reste lisible`);
       await capture(page, `profil-hors-ligne-${scheme}-${width}x${height}`);

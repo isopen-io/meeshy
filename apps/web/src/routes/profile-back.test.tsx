@@ -78,7 +78,6 @@ const screens: readonly Screen[] = [
         language="fr"
         editing={false}
         saving={false}
-        online
         ready
         onEdit={noop}
         onCancel={noop}

@@ -33,7 +33,7 @@ import { useImagesInFlight, type ImagesInFlight } from '@/lib/profile/use-images
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore, type SessionUser } from '@/lib/api/session';
 import { statusMoodsQueryOptions } from '@/lib/api/stories';
-import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
+import { translate } from '@/lib/i18n-catalog';
 import { loadProfileDecorCatalog, translateProfileDecor } from '@/lib/i18n-profile-decor-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { appearanceNames, type AppearanceNames } from '@/lib/profile-decor/catalog';
@@ -69,6 +69,7 @@ import { MeeshySegmentedPages } from '@/components/kit/meeshy-segmented';
 import { VitrineEntry } from '@/routes/profile-vitrine-entry';
 import type { VitrinePreviewSheet as VitrinePreviewSheetType } from '@/routes/profile-vitrine-preview';
 import { preloadable } from '@/lib/view/preloadable';
+import { PROFILE_FIELD_LABELS } from '@/lib/view/profile-field-labels';
 import { ProfilePostsPanel } from '@/routes/user-profile-posts';
 
 /**
@@ -111,21 +112,12 @@ const MeDeviceSections = lazy(() => import('@/components/me-device-sections').th
 const VITRINE_PREVIEW = preloadable<ComponentProps<typeof VitrinePreviewSheetType>>(() => import('@/routes/profile-vitrine-preview').then((m) => ({ default: m.VitrinePreviewSheet })));
 const prepareVitrine = (): void => void VITRINE_PREVIEW.preload().catch(() => undefined);
 
-const FIELD_LABELS = {
-  displayName: 'profile.display_name',
-  firstName: 'profile.first_name',
-  lastName: 'profile.last_name',
-  bio: 'profile.bio',
-  systemLanguage: 'profile.language.primary',
-  regionalLanguage: 'profile.language.regional',
-  customDestinationLanguage: 'profile.language.custom',
-} as const satisfies Readonly<Record<string, InterfaceCatalogKey>>;
-
 function editNotice(language: InterfaceLanguage, outcome: ProfileEditOutcome): string {
   if (outcome.status === 'saved') return translate(language, 'profile.saved');
+  if (outcome.status === 'queued') return translate(language, 'profile.save.queued');
   if (outcome.status === 'offline') return translate(language, 'profile.save.offline');
   if (outcome.status === 'invalid') {
-    const label = Object.entries(FIELD_LABELS).find(([field]) => field === outcome.field)?.[1];
+    const label = Object.entries(PROFILE_FIELD_LABELS).find(([field]) => field === outcome.field)?.[1];
     return label === undefined ? translate(language, 'profile.save.error') : translate(language, 'profile.save.invalid', { field: translate(language, label) });
   }
   return translate(language, 'profile.save.error');
@@ -256,7 +248,7 @@ export default function ProfileScreen() {
     setSaving(true);
     const outcome = await performProfileEdit({ patch, deps: actionDeps() });
     setSaving(false);
-    if (outcome.status !== 'saved') setDraft(typed);
+    if (outcome.status !== 'saved' && outcome.status !== 'queued') setDraft(typed);
     setNotice({ text: editNotice(language, outcome) });
   };
 
@@ -302,7 +294,6 @@ export default function ProfileScreen() {
         language={language}
         editing={editing}
         saving={saving}
-        online={online}
         ready={profile !== undefined}
         onEdit={() => {
           if (profile === undefined) return;
@@ -386,7 +377,7 @@ export default function ProfileScreen() {
                         systemLanguage={prism.systemLanguage}
                         regionalLanguage={prism.regionalLanguage}
                         customDestinationLanguage={prism.customDestinationLanguage}
-                        disabled={!online}
+                        disabled={!enabled}
                         onOpen={setOpenRank}
                         onClear={(rank) => void editPrism({ [rank]: '' })}
                       />

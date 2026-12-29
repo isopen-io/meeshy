@@ -15,6 +15,7 @@ import type { DataSource } from './config';
 import type { ApiResult, HttpTransport } from './http';
 import { MY_PROFILE_QUERY_KEY } from './me-keys';
 import { readProfileDecor } from './profile-decor';
+import { boundProfileEdits, withPendingEdits } from './profile-edit-queue';
 
 /**
  * **LE PORT DU PROFIL** (#6289) — miroir `UserService` (iOS,
@@ -336,7 +337,9 @@ export function myProfileQueryOptions(deps: ProfileDeps) {
   return {
     queryKey: MY_PROFILE_QUERY_KEY,
     staleTime: MY_PROFILE_STALE_TIME,
-    queryFn: async ({ signal }: { readonly signal?: AbortSignal }) => unwrap(await loadMyProfile({ ...deps, ...withSignal(signal) })),
+    /* Une édition encore en file (#6325) recouvre ce que la passerelle sert : elle ne la connaît pas. */
+    queryFn: async ({ signal, client }: { readonly signal?: AbortSignal; readonly client?: object }) =>
+      withPendingEdits(unwrap(await loadMyProfile({ ...deps, ...withSignal(signal) })), boundProfileEdits(client)),
   };
 }
 
