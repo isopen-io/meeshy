@@ -13,9 +13,8 @@ import type { StudioLink } from './studio-text';
 /**
  * **CE QU'ON APPREND D'UN LIEN APRÈS SA POSE** (#26804, #26806) — la publication
  * d'un lien suivi, le titre d'une page. Rien ne s'écrit si l'objet ne porte plus
- * cette adresse, et la forme choisie depuis reste. Un titre qui arrive ne fait
- * jamais déborder la carte : elle se réduit, sans grandir
- * (`SceneTypedLinkPose.apply` iOS).
+ * cette adresse ; la forme et le grossissement choisis depuis restent, rapportés
+ * à la nouvelle largeur de la carte (`SceneTypedLinkPose.apply` iOS).
  *
  * Chargé au premier lien posé : un studio sans lien ne le télécharge pas.
  */
@@ -27,7 +26,7 @@ function withLearntLink(draft: StudioDraft, id: string, address: string, learnt:
     texts: current.texts.map((layer) => {
       if (layer.id !== id || layer.link === undefined) return layer;
       const link = learnt(layer.link);
-      return { ...linkedLayer(layer, link), pose: { ...layer.pose, scale: Math.min(layer.pose.scale, sceneLinkPosedScale(link.slots)) } };
+      return { ...linkedLayer(layer, link), pose: { ...layer.pose, scale: (layer.pose.scale * sceneLinkPosedScale(link.slots)) / sceneLinkPosedScale(layer.link.slots) } };
     }),
   }));
 }

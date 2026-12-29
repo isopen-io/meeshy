@@ -166,16 +166,17 @@ describe('le titre de la page arrive après la pose (#26804)', () => {
     });
   });
 
-  test('un titre long réduit la carte pour qu’elle reste dans la scène ; il voyage entier, et un lien déjà plus petit ne grandit pas', () => {
+  test('un titre long réduit la carte pour qu’elle reste dans la scène ; il voyage entier, et le grossissement de l’auteur reste', () => {
     const title = 'Dix recettes d’hiver à préparer un dimanche soir';
     const draft = posed(address);
     const id = currentStudioPage(draft).selected!;
     const [before] = currentStudioPage(draft).texts;
     const [after] = currentStudioPage(withPageTitle(draft, id, address, title)).texts;
     expect(after!.link!.slots.linkTitle).toBe(title);
+    expect(after!.pose.scale).toBeCloseTo(sceneLinkPosedScale(after!.link!.slots), 6);
     expect(after!.pose.scale).toBeLessThan(before!.pose.scale);
-    const pinched = withTextLayer(draft, id, (layer) => ({ ...layer, pose: { ...layer.pose, scale: 0.2 } }));
-    expect(currentStudioPage(withPageTitle(pinched, id, address, title)).texts[0]!.pose.scale).toBe(0.2);
+    const grown = withTextLayer(draft, id, (layer) => ({ ...layer, pose: { ...layer.pose, scale: layer.pose.scale * 1.5 } }));
+    expect(currentStudioPage(withPageTitle(grown, id, address, title)).texts[0]!.pose.scale).toBeCloseTo(after!.pose.scale * 1.5, 6);
   });
 
   test('un titre vide, ou un lien remplacé entre-temps, ne change rien', () => {

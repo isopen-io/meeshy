@@ -73,7 +73,8 @@ public struct SceneTypedLinkPose {
     }
 
     /// N'écrit que si le lien est encore là, avec la même adresse. Un titre qui
-    /// arrive ne fait jamais déborder la carte : elle se réduit, sans grandir.
+    /// arrive ne fait pas déborder la carte, et le grossissement que l'auteur
+    /// lui a donné depuis reste.
     static func apply(_ facts: SceneLinkFacts, to id: String, url: URL, on viewModel: StoryComposerViewModel) {
         guard let slide = viewModel.slides.firstIndex(where: { slide in
             (slide.effects.stickerObjects ?? []).contains { $0.id == id && SceneLink.url(of: $0) == url }
@@ -82,8 +83,8 @@ public struct SceneTypedLinkPose {
         guard var stickers = effects.stickerObjects,
               let index = stickers.firstIndex(where: { $0.id == id }) else { return }
         let slots = SceneLink.posedSlots(url: url, facts: facts)
+        stickers[index].scale *= SceneLink.posedScale(slots) / SceneLink.posedScale(stickers[index].slots)
         stickers[index].slots = slots
-        stickers[index].scale = min(stickers[index].scale, SceneLink.posedScale(slots))
         effects.stickerObjects = stickers
         viewModel.slides[slide].effects = effects
     }

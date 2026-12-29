@@ -114,6 +114,16 @@ final class SceneTypedLinkPoseTests: XCTestCase {
         XCTAssertLessThan(LinkStickerTemplates.cardSize(slots: card.slots, metrics: metrics).width, 1080)
     }
 
+    func test_apply_facts_keepTheSizeTheAuthorGave() throws {
+        let viewModel = StoryComposerViewModel()
+        try typing("example.org", in: viewModel) { $0.scale = 1.5 }
+        let link = try XCTUnwrap(viewModel.currentEffects.stickerObjects?.first)
+        let url = try XCTUnwrap(SceneLink.url(of: link))
+        SceneTypedLinkPose.apply(SceneLinkFacts(title: "Dix recettes d'hiver à préparer"), to: link.id, url: url, on: viewModel)
+        let card = try XCTUnwrap(viewModel.currentEffects.stickerObjects?.first)
+        XCTAssertEqual(card.scale, SceneLink.posedScale(card.slots) * 1.5, accuracy: 0.0001)
+    }
+
     func test_apply_facts_ignoreALinkRemovedSince() throws {
         let viewModel = StoryComposerViewModel()
         try typing("example.org", in: viewModel)

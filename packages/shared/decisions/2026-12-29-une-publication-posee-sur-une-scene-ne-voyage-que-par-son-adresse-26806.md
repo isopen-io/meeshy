@@ -14,7 +14,7 @@ Demande du porteur du 2026-12-29 : un lien posé a plusieurs formes, que le doub
 4. **Sa taille est fixe** (`SCENE_CONTENT_CARD`) : elle ne saute pas quand la publication arrive.
 5. **Montrée dans une scène lue, elle compte une impression** (surface `citation`) de la publication montrée, même dans une vignette du fil où elle n'ouvre rien. Le composeur, un aperçu, une page montée d'avance, une carte en chargement ou indisponible n'en comptent aucune.
 6. **Une image qui part reste neutre.** Une couverture, une miniature ou une vidéo exportée atteint des lecteurs dont on ne connaît pas les droits : seule une publication publique y montre son contenu.
-7. **Un lien se pose à une taille qui tient dans la scène** (`sceneLinkPosedScale`), estimée sur la longueur de son titre et de son hôte. Le titre voyage entier, le dessin en montre 28 signes. L'échelle est écrite dans le sticker : tous les lecteurs montrent la même taille, et un titre lu après la pose ne fait que la réduire.
+7. **Un lien se pose à une taille qui tient dans la scène** (`sceneLinkPosedScale`), estimée sur la longueur de son titre et de son hôte. Le titre voyage entier, le dessin en montre 28 signes. L'échelle est écrite dans le sticker : tous les lecteurs montrent la même taille, et quand un titre arrive après la pose, elle suit la nouvelle largeur en gardant le grossissement de l'auteur.
 
 ### Alternatives écartées
 
