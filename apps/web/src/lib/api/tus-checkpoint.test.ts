@@ -7,7 +7,9 @@ import {
   TUS_CHECKPOINT_MAX_AGE_MS,
   TUS_CHECKPOINT_STORE_NAME,
   claimTusLease,
+  forgetTusCheckpointsOf,
   idbTusCheckpointStore,
+  sweepTusCheckpoints,
   tusFingerprint,
   type TusCheckpoint,
 } from './tus-checkpoint';
@@ -123,5 +125,38 @@ describe('claimTusLease — une session TUS n’a qu’un envoi à la fois', () 
     const third = claimTusLease('lease-fp');
     expect(third).not.toBeNull();
     third?.();
+  });
+});
+
+describe('#8682 — rien de secret dans la clé, et chaque ligne a une fin', () => {
+  const printOf = (owner: string): string => tusFingerprint({ ...identity, file: file('photo-privée.png'), identity: owner });
+  const keys = (idb: ReturnType<typeof fakeIndexedDb>) => [...idb.rowsOf(TUS_CHECKPOINT_DB_NAME, TUS_CHECKPOINT_STORE_NAME).keys()];
+
+  test('ni le jeton d’un invité ni le nom du fichier ne se lisent dans l’empreinte', () => {
+    expect(printOf('g:jeton-secret')).toMatch(/^[0-9a-f]{64}\.[0-9a-f]{64}$/);
+  });
+
+  test('la fin d’une identité emporte ses reprises, et elles seules', async () => {
+    const idb = fakeIndexedDb();
+    const store = idbTusCheckpointStore(idb.factory);
+    await store.save(checkpointOf({ fingerprint: printOf('g:invité') }));
+    await store.save(checkpointOf({ fingerprint: printOf('u:b') }));
+
+    await forgetTusCheckpointsOf('g:invité', idb.factory);
+
+    expect(keys(idb)).toEqual([printOf('u:b')]);
+  });
+
+  test('le balayage retire les lignes périmées ou illisibles et garde les autres', async () => {
+    const idb = fakeIndexedDb();
+    const store = idbTusCheckpointStore(idb.factory);
+    const now = 10 * TUS_CHECKPOINT_MAX_AGE_MS;
+    await store.save(checkpointOf({ fingerprint: 'vieille', savedAt: now - TUS_CHECKPOINT_MAX_AGE_MS - 1 }));
+    await store.save(checkpointOf({ fingerprint: 'récente', savedAt: now - 1 }));
+    idb.put(TUS_CHECKPOINT_DB_NAME, TUS_CHECKPOINT_STORE_NAME, 'illisible', { location: 12 });
+
+    await sweepTusCheckpoints(now, idb.factory);
+
+    expect(keys(idb)).toEqual(['récente']);
   });
 });

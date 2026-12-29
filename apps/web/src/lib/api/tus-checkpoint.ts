@@ -1,3 +1,5 @@
+import { sha256Hex } from '@/lib/clear-print';
+
 /**
  * **LE CHECKPOINT D'UN ENVOI TUS** (#11311, W5) — ce qui permet à un envoi
  * coupé de reprendre là où la passerelle l'a laissé, après un rechargement de
@@ -17,7 +19,8 @@
  * comme avant ce lot. Une ligne illisible est ignorée, jamais rendue.
  */
 export const TUS_CHECKPOINT_DB_NAME = 'meeshy-tus';
-export const TUS_CHECKPOINT_DB_VERSION = 1;
+/** 2 (#8682) : les lignes de la version 1 portaient l'identité brute (le jeton d'un invité) ; elles partent à l'ouverture. */
+export const TUS_CHECKPOINT_DB_VERSION = 2;
 export const TUS_CHECKPOINT_STORE_NAME = 'checkpoints';
 
 /** Les sessions de la passerelle sont ramassées après 24 h : un checkpoint plus vieux que 22 h (2 h de marge,
@@ -40,6 +43,9 @@ export type TusCheckpointStore = {
   readonly remove: (fingerprint: string) => Promise<void>;
 };
 
+/** Le condensé d'une identité — jamais elle : celle d'un invité est son jeton de session. */
+const ownerPrint = (identity: string | null): string => sha256Hex(identity ?? '');
+
 export function tusFingerprint(params: {
   readonly file: File;
   readonly base: string;
@@ -49,8 +55,8 @@ export function tusFingerprint(params: {
   readonly identity?: string | null;
 }): string {
   const { file, base, uploadContext, thumbHash, identity } = params;
-  const owner = identity === undefined || identity === null ? [] : [identity];
-  return JSON.stringify([base, uploadContext, thumbHash ?? '', file.name, file.size, file.lastModified, file.type, ...owner]);
+  const sent = JSON.stringify([base, uploadContext, thumbHash ?? '', file.name, file.size, file.lastModified, file.type]);
+  return `${ownerPrint(identity ?? null)}.${sha256Hex(sent)}`;
 }
 
 const isCheckpoint = (value: unknown): value is TusCheckpoint => {
@@ -79,7 +85,8 @@ function transact<T>(
     try {
       const open = factory.open(TUS_CHECKPOINT_DB_NAME, TUS_CHECKPOINT_DB_VERSION);
       open.onupgradeneeded = () => {
-        if (!open.result.objectStoreNames.contains(TUS_CHECKPOINT_STORE_NAME)) open.result.createObjectStore(TUS_CHECKPOINT_STORE_NAME);
+        if (open.result.objectStoreNames.contains(TUS_CHECKPOINT_STORE_NAME)) open.result.deleteObjectStore(TUS_CHECKPOINT_STORE_NAME);
+        open.result.createObjectStore(TUS_CHECKPOINT_STORE_NAME);
       };
       open.onerror = () => resolve(fallback);
       open.onsuccess = () => {
@@ -130,6 +137,36 @@ const noTusCheckpoints: TusCheckpointStore = {
   save: async () => undefined,
   remove: async () => undefined,
 };
+
+const deviceDatabases = (): IDBFactory | undefined => (typeof indexedDB === 'undefined' ? undefined : indexedDB);
+
+/** Retire les lignes que `gone` désigne, dans UNE transaction. */
+function dropRows(factory: IDBFactory | undefined, gone: (key: string, row: unknown) => boolean): Promise<void> {
+  if (factory === undefined) return Promise.resolve();
+  return transact(
+    factory,
+    'readwrite',
+    (store) => {
+      const keys = store.getAllKeys();
+      const rows = store.getAll();
+      rows.onsuccess = () =>
+        keys.result.forEach((key, index) => {
+          if (gone(String(key), rows.result[index])) store.delete(key);
+        });
+      return rows;
+    },
+    () => undefined,
+    undefined,
+  );
+}
+
+/** Une session finie emporte ses reprises (#8682). */
+export const forgetTusCheckpointsOf = (identity: string, factory: IDBFactory | undefined = deviceDatabases()): Promise<void> =>
+  dropRows(factory, (key) => key.startsWith(`${ownerPrint(identity)}.`));
+
+/** Les lignes que la passerelle ne reprendrait plus, et les illisibles. */
+export const sweepTusCheckpoints = (now: number, factory: IDBFactory | undefined = deviceDatabases()): Promise<void> =>
+  dropRows(factory, (_key, row) => !isCheckpoint(row) || now - row.savedAt > TUS_CHECKPOINT_MAX_AGE_MS);
 
 const leased = new Set<string>();
 

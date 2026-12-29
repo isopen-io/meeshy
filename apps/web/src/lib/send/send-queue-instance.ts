@@ -1,3 +1,4 @@
+import { holdAccount } from '@/lib/api/account-hold';
 import { apiDeps } from '@/lib/api/deps';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
@@ -17,7 +18,10 @@ const activeViewer = (): string | null => resolveViewer({ source: apiDeps.source
 
 export const sendQueue: SendQueue = createSendQueue({
   storage: idbSendQueueStorage(),
-  portsFor: async (language) => (await import('./send-sheet-ports')).createSendSheetPorts({ language }),
+  portsFor: async (language) => {
+    const owner = holdAccount();
+    return (await import('./send-sheet-ports')).createSendSheetPorts({ language, owner });
+  },
   activeViewer,
 });
 

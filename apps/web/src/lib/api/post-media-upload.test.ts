@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
+import { heldAccount } from '@/test-support/account-hold';
+
 import { uploadMessageAttachment, uploadPostMedia, type PostMediaUploadParams } from './post-media-upload';
 
 const REGISTERED = { kind: 'registered', token: 'jwt-abc' } as const;
@@ -41,6 +43,7 @@ const baseParams = (overrides: Partial<PostMediaUploadParams> = {}): PostMediaUp
   source: 'gateway',
   base: 'https://gate.staging.meeshy.me',
   credential: () => REGISTERED,
+  owner: heldAccount(),
   file: file('scene.png', 'image/png', [1, 2, 3, 4]),
   uploadContext: 'story',
   ...overrides,

@@ -4,6 +4,7 @@ import type { CallRecordingKind, CallRecordingLinkResult as LinkedRecording } fr
 
 import { appQueryClient } from '@/lib/api/query-client';
 import { uploadAttachments } from '@/lib/api/attachments';
+import { holdAccount, type AccountHold } from '@/lib/api/account-hold';
 import { apiDeps, postMediaUploadDeps } from '@/lib/api/deps';
 import { speechRecorderOptionsOf } from '@/lib/media/recording-codec';
 import { quickReplyAllowed } from '@/lib/send/served-regime';
@@ -199,15 +200,17 @@ export const createRecordingUpload =
   (file, durationMs) =>
     (file.size > SMALL_FILE_THRESHOLD ? paths.resumable : paths.direct)(file, durationMs);
 
-const uploadRecording = createRecordingUpload({
+/** L'enregistrement est au compte qui l'a LANCÉ (#8682) : il s'arrête à la fin de l'appel, parfois sous un autre. */
+const uploadRecordingOf = (owner: AccountHold): RecordingUpload => createRecordingUpload({
   direct: async (file, durationMs) => {
-    const result = await uploadAttachments({ ...apiDeps, pending: [{ file, durationMs }] });
+    if (!owner.held()) return null;
+    const result = await uploadAttachments({ ...apiDeps, pending: [{ file, durationMs }], signal: owner.signal });
     return result.ok ? (result.data.attachments[0]?.id ?? null) : null;
   },
   // Sans point de reprise : le fichier ne vit qu'en mémoire, rien ne pourrait le relire.
   resumable: async (file, durationMs) => {
     const { uploadMessageAttachment } = await import('@/lib/api/post-media-upload');
-    const result = await uploadMessageAttachment({ ...postMediaUploadDeps, file, durationMs, checkpoints: null });
+    const result = await uploadMessageAttachment({ ...postMediaUploadDeps, owner, file, durationMs, checkpoints: null });
     return result.ok ? result.data.attachmentId : null;
   },
 });
@@ -222,15 +225,15 @@ async function linkRecording(target: CallRecorderTarget, attachmentId: string): 
   return result.code === 'CALL_BUBBLE_MISSING' ? 'bubble-missing' : 'failed';
 }
 
-export const startBrowserCallRecorder: CallRecorderStart = createCallRecorder({
+export const startBrowserCallRecorder: CallRecorderStart = (target) => createCallRecorder({
   calls: callStore,
   createMixer: createBrowserMixer,
   createCompositor: createBrowserCompositor,
   combine: (audio, video) => new MediaStream([...audio.getAudioTracks(), video]),
   createCapture: createBrowserCapture,
-  upload: uploadRecording,
+  upload: uploadRecordingOf(holdAccount()),
   link: linkRecording,
   serverMayRecord: (conversationId) => quickReplyAllowed(conversationId, appQueryClient),
   now: () => Date.now(),
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-});
+})(target);

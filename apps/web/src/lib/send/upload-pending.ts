@@ -1,5 +1,7 @@
 import { uploadAttachments, uploadedByRank, uploadShortfall, type PendingUpload } from '@/lib/api/attachments';
+import type { AccountHold } from '@/lib/api/account-hold';
 import type { ConversationsDeps } from '@/lib/api/conversations';
+import { anySignal } from '@/lib/api/abort';
 import type { ApiFailure } from '@/lib/api/http';
 
 import { isMemoryOnly } from './attachments';
@@ -45,9 +47,12 @@ export async function uploadPending(params: {
   /** Le message dont la bulle montre la progression, ou le partage dont la feuille la montre. */
   readonly clientMessageId?: string;
   readonly signal?: AbortSignal;
+  /** Le compte du geste : il part, le téléversement s'arrête (#8682). */
+  readonly owner: AccountHold;
 }): Promise<UploadOutcome> {
-  const { deps, pending, clientMessageId, signal } = params;
-  if (signal?.aborted === true) return { ok: false, failure: UPLOAD_ABORTED };
+  const { deps, pending, clientMessageId, owner } = params;
+  const signal = params.signal === undefined ? owner.signal : anySignal([params.signal, owner.signal]);
+  if (!owner.held() || signal.aborted) return { ok: false, failure: UPLOAD_ABORTED };
   const transfer = deps.transfer;
   if (transfer === undefined) return directBatch({ deps, pending, signal });
 
@@ -70,7 +75,7 @@ export async function uploadPending(params: {
       const { uploadMessageAttachment } = await import('@/lib/api/post-media-upload');
       /* Une pièce du Kernel ne laisse rien sur l'appareil : son nom et sa taille seraient dans le point de reprise (#24421). */
       const checkpoints = isMemoryOnly(piece) ? null : transfer.checkpoints;
-      return uploadMessageAttachment({ ...transfer.media, ...piece, ...(checkpoints === undefined ? {} : { checkpoints }) });
+      return uploadMessageAttachment({ ...transfer.media, ...piece, owner, ...(checkpoints === undefined ? {} : { checkpoints }) });
     });
 
   const idByIndex: Array<string | undefined> = pending.map((piece) => (piece.localId === undefined ? undefined : transfer.mounted?.recall(piece.localId)));
@@ -83,6 +88,7 @@ export async function uploadPending(params: {
   );
 
   for (const batch of batches) {
+    if (!owner.held()) return { ok: false, failure: UPLOAD_ABORTED };
     const done = await sendBatch({ deps, pending, batch, resumable, publish, signal });
     const indexes = batch.kind === 'resumable' ? [batch.index] : batch.indexes;
     const landed = done.ok ? done.ids : (done.kept ?? []);

@@ -1,3 +1,4 @@
+import { heldAccount } from '@/test-support/account-hold';
 import { QueryClient } from '@tanstack/react-query';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
@@ -123,9 +124,9 @@ describe('chaque pièce déclare son origine (#21177)', () => {
       });
     }) as typeof fetch;
     const base = { source: 'gateway', base: 'https://gate.example', credential: () => ({ kind: 'registered', token: 't' }) as const, fetchImpl, checkpoints: null } as const;
-    await uploadMessageAttachment({ ...base, file: file('film.mp4', 'video/mp4'), origin: 'captured' });
-    await uploadMessageAttachment({ ...base, file: file('doc.pdf', 'application/pdf'), origin: 'pasted' });
-    await uploadMessageAttachment({ ...base, file: file('vieux.pdf', 'application/pdf') });
+    await uploadMessageAttachment({ owner: heldAccount(), ...base, file: file('film.mp4', 'video/mp4'), origin: 'captured' });
+    await uploadMessageAttachment({ owner: heldAccount(), ...base, file: file('doc.pdf', 'application/pdf'), origin: 'pasted' });
+    await uploadMessageAttachment({ owner: heldAccount(), ...base, file: file('vieux.pdf', 'application/pdf') });
     expect(created[0]).toEqual({ filename: 'film.mp4', filetype: 'video/mp4', origin: 'captured', capturedinapp: 'true' });
     expect(created[1]).toEqual({ filename: 'doc.pdf', filetype: 'application/pdf', origin: 'pasted' });
     expect(created[2]).toEqual({ filename: 'vieux.pdf', filetype: 'application/pdf' });
@@ -150,7 +151,7 @@ describe('chaque pièce déclare son origine (#21177)', () => {
         },
       },
     };
-    await uploadPending({ deps, pending: [{ file: file('film.mp4', 'video/mp4'), origin: 'imported' }], clientMessageId: 'c1' });
+    await uploadPending({ owner: heldAccount(), deps, pending: [{ file: file('film.mp4', 'video/mp4'), origin: 'imported' }], clientMessageId: 'c1' });
     expect(seen).toEqual(['imported']);
   });
 });

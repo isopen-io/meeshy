@@ -32,6 +32,8 @@ export function startOutboxDurability(target: Pick<Window, 'addEventListener'> |
   if (started) return;
   started = true;
   void outboxDurability.start();
+  /* Les points de reprise périmés ne restent pas sur l'appareil (#8682). */
+  void import('@/lib/api/tus-checkpoint').then(({ sweepTusCheckpoints }) => sweepTusCheckpoints(Date.now())).catch(() => undefined);
   target?.addEventListener('online', () => void outboxDurability.flush());
   let last = activeViewer();
   sessionStore.subscribe(() => {

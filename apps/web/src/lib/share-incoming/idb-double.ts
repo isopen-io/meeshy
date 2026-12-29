@@ -5,7 +5,7 @@
  * (qui écrit) et `web-inbox.ts` (qui lit puis efface) sont des jumeaux : un seul
  * double servi aux deux est le témoin qui rougirait si leurs littéraux
  * (base, magasin, clé) divergeaient. Sous-ensemble strict : `open`,
- * `onupgradeneeded`, une transaction, `put` / `get` / `delete`, `oncomplete`, `deleteDatabase`.
+ * `onupgradeneeded`, une transaction, `put` / `get` / `delete` / `getAll` / `getAllKeys`, `oncomplete`, `deleteDatabase`, la montée de version.
  * `put` du double pose une ligne telle qu'une version ANTÉRIEURE l'aurait écrite.
  */
 type Handler = ((event: { readonly target: unknown }) => void) | null;
@@ -28,11 +28,13 @@ class Transaction {
     private readonly refusesWrites: () => boolean,
   ) {}
 
-  objectStore(): { put(value: unknown, key: string): Request; get(key: string): Request; delete(key: string): Request } {
+  objectStore(): { put(value: unknown, key: string): Request; get(key: string): Request; delete(key: string): Request; getAll(): Request; getAllKeys(): Request } {
     return {
       put: (value, key) => (this.refusesWrites() ? this.abort() : this.run(() => (this.rows.set(key, value), key))),
       get: (key) => this.run(() => this.rows.get(key)),
       delete: (key) => this.run(() => (this.rows.delete(key), undefined)),
+      getAll: () => this.run(() => [...this.rows.values()]),
+      getAllKeys: () => this.run(() => [...this.rows.keys()]),
     };
   }
 
@@ -58,7 +60,14 @@ class Database {
   readonly stores = new Map<string, Map<string, unknown>>();
   readonly objectStoreNames = { contains: (name: string): boolean => this.stores.has(name) };
 
+  /** Une base posée par `put` est à la version 1 : une version supérieure la migre, comme le navigateur. */
+  version = 1;
+
   constructor(private readonly refusesWrites: () => boolean) {}
+
+  deleteObjectStore(name: string): void {
+    this.stores.delete(name);
+  }
 
   createObjectStore(name: string): void {
     this.stores.set(name, new Map());
@@ -92,7 +101,7 @@ export function fakeIndexedDb(): FakeIndexedDb {
   let refusing = false;
   const refusesWrites = (): boolean => refusing;
   const factory = {
-    open(name: string) {
+    open(name: string, version = 1) {
       const request = new OpenRequest();
       queueMicrotask(() => {
         if (failing) {
@@ -104,7 +113,9 @@ export function fakeIndexedDb(): FakeIndexedDb {
         const database = known ?? new Database(refusesWrites);
         databases.set(name, database);
         request.result = database;
-        if (known === undefined) request.onupgradeneeded?.({ target: request });
+        const upgrades = known === undefined || version > known.version;
+        database.version = Math.max(version, known?.version ?? 0);
+        if (upgrades) request.onupgradeneeded?.({ target: request });
         request.onsuccess?.({ target: request });
       });
       return request;

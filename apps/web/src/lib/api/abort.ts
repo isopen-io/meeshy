@@ -19,7 +19,13 @@ type AbortStatics = {
 };
 
 export function anySignal(signals: readonly AbortSignal[], native: AbortStatics = AbortSignal): AbortSignal {
-  if (typeof native.any === 'function') return native.any([...signals]);
+  if (typeof native.any === 'function') {
+    try {
+      return native.any([...signals]);
+    } catch {
+      /* Un signal né dans une autre fenêtre (iframe, page de témoin démontée) est refusé par la version native : le repli l'écoute. */
+    }
+  }
   const controller = new AbortController();
   const settled = signals.find((signal) => signal.aborted);
   if (settled !== undefined) {

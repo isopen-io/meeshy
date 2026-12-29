@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { holdAccount } from '@/lib/api/account-hold';
 import type { ApiFailure } from '@/lib/api/http';
 import type { PostMediaUploadDeps } from '@/lib/api/post-media-upload';
 import { prepareImageForUpload, transcodeRefusedImage } from '@/lib/media/prepare-image-upload';
@@ -38,6 +39,8 @@ export function useStudioUploads({
   readonly setDraft: (change: (current: StudioDraft) => StudioDraft) => void;
   readonly paused: boolean;
 }) {
+  /** Le studio appartient au compte qui l'a ouvert (#8682) : un autre, arrivé entre-temps, ne monte ni ne publie son brouillon. */
+  const [owner] = useState(holdAccount);
   const pendingRef = useRef<Record<string, PendingUpload | null>>({});
   const abortRef = useRef<Record<string, AbortController | null>>({});
   /** Le fichier dont la montée est EN COURS, par emplacement — la reprise
@@ -76,6 +79,7 @@ export function useStudioUploads({
           (body) =>
             uploadPostMedia({
               ...upload,
+              owner,
               file: body,
               uploadContext: 'story',
               signal: controller.signal,
@@ -142,5 +146,5 @@ export function useStudioUploads({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pages]);
 
-  return { pendingRef, startUpload, forgetUpload, retry, resendSwept };
+  return { owner, pendingRef, startUpload, forgetUpload, retry, resendSwept };
 }
