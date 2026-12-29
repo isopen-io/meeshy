@@ -18,7 +18,7 @@ import { ReelCaption } from './reel-caption';
 import { carrierMediaIdentity } from '@/lib/canvas/carrier';
 import { watchMediaStall } from '@/lib/media/media-stall';
 import { sceneWaitingImage } from '@/lib/canvas/scene-placeholder';
-import { sceneHasAudibleBackgroundVideo, sceneHasControllableSound } from '@/lib/canvas/background-sound';
+import { sceneHasAudibleBackgroundVideo, sceneHasControllableSound, sceneLibrarySound } from '@/lib/canvas/background-sound';
 import { documentAnnouncesSound } from '@/lib/canvas/document';
 import type { ProtectedMediaDeps, ProtectedMediaUnavailableReason } from '@/lib/api/protected-media';
 import type { FeedCardMedia, FeedCardModel, FeedCardScene } from '@/lib/feed/card-model';
@@ -481,7 +481,7 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
   const sceneSound =
     stage.kind === 'scene' &&
     (soundUnavailable === null
-      ? sceneHasControllableSound({ document: stage.scene.document, sceneIndex: 0, carrier: stage.scene.carrier })
+      ? sceneHasControllableSound({ document: stage.scene.document, sceneIndex: 0, carrier: stage.scene.carrier }) || sceneLibrarySound({ document: stage.scene.document, sceneIndex: 0 }) !== null
       : sceneHasAudibleBackgroundVideo({ document: stage.scene.document, sceneIndex: 0 }));
   const playable = stage.kind === 'video' || stage.kind === 'audio' || sceneSound;
   /* LA NOTE DU CRÉDIT EST LE MUET (#9698) dès que la scène annonce un son de

@@ -119,6 +119,12 @@ export function libraryBackgroundSound(document: CanvasDocument): LibraryBackgro
   return { soundId, volume: clampVolume(finiteNumber(sound.volume)), ...(bounds !== undefined ? { bounds } : {}) };
 }
 
+/** Le son de bibliothèque que joue CETTE scène : un objet audio posé en fond par l'auteur prime sur le son du document. */
+export function sceneLibrarySound(params: { readonly document: CanvasDocument; readonly sceneIndex: number }): LibraryBackgroundSound | null {
+  const scene = params.document.scenes[params.sceneIndex];
+  return scene !== undefined && backgroundAudioOf(scene.objects) === undefined ? libraryBackgroundSound(params.document) : null;
+}
+
 /**
  * `sceneHasControllableSound` (#6899) — le lecteur a-t-il un son à COUPER ?
  * Une piste de fond ÉLUE, ou un fond VIDÉO non déclaré muet (le seul média

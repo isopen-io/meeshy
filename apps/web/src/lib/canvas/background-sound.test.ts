@@ -4,7 +4,7 @@ import { attachmentSrc } from '@/lib/api/media-url';
 import type { SceneCarrier } from '@/lib/canvas/carrier';
 import { parseCanvasDocument, type CanvasDocument } from '@/lib/canvas/document';
 
-import { electBackgroundTrack, libraryBackgroundSound, sceneHasControllableSound } from './background-sound';
+import { electBackgroundTrack, libraryBackgroundSound, sceneHasControllableSound, sceneLibrarySound } from './background-sound';
 
 /**
  * `electBackgroundTrack` (T7, #6899) — LE SON DE FOND D'UNE SCÈNE, miroir de
@@ -251,5 +251,20 @@ describe('libraryBackgroundSound — le son de BIBLIOTHÈQUE déclaré au docume
     expect(libraryBackgroundSound(original)).toBeNull();
     expect(libraryBackgroundSound(none)).toBeNull();
     expect(libraryBackgroundSound(noSource)).toBeNull();
+  });
+});
+
+describe('sceneLibrarySound — le son de bibliothèque que joue CETTE scène', () => {
+  const library = { source: { t: 'library', soundId: 'lib-1' }, volume: 0.5 };
+
+  test('celui du document, tant que la scène n’a pas posé le sien en fond', () => {
+    expect(sceneLibrarySound({ document: documentWith({ id: 's1', objects: [] }, library), sceneIndex: 0 })?.soundId).toBe('lib-1');
+  });
+
+  test('un objet audio posé en fond prime ; une scène absente ne joue rien', () => {
+    const audio = { id: 'a', kind: 'audio', anchor: { t: 'free', x: 0.5, y: 0.5 }, plane: 'content', z: 0, transform: { scale: 1, rotation: 0, opacity: 1 }, payload: { isBackground: true, mediaURL: 'blob:x' } };
+    const document = documentWith({ id: 's1', objects: [audio] }, library);
+    expect(sceneLibrarySound({ document, sceneIndex: 0 })).toBeNull();
+    expect(sceneLibrarySound({ document, sceneIndex: 4 })).toBeNull();
   });
 });

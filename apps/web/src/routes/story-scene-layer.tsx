@@ -6,8 +6,8 @@ import { apiDeps } from '@/lib/api/deps';
 import type { MySoundsDeps } from '@/lib/api/my-sounds';
 import type { ProtectedMediaDeps, ProtectedMediaUnavailableReason } from '@/lib/api/protected-media';
 import { objectMediaIdentity, objectMediaSrc } from '@/lib/canvas/carrier';
-import { electBackgroundTrack, libraryBackgroundSound, sceneHasAudibleBackgroundVideo, sceneHasControllableSound } from '@/lib/canvas/background-sound';
-import { backgroundAudioOf, type CanvasDocument } from '@/lib/canvas/document';
+import { electBackgroundTrack, sceneHasAudibleBackgroundVideo, sceneHasControllableSound, sceneLibrarySound } from '@/lib/canvas/background-sound';
+import type { CanvasDocument } from '@/lib/canvas/document';
 import { useLibraryTrack } from '@/lib/canvas/use-library-sound';
 import { backgroundMedia, declaredAspect } from '@/lib/feed/scene-framing';
 import { isVideoObject } from '@/lib/feed/scene-motion';
@@ -232,11 +232,7 @@ export function StorySceneLayer({
    */
   const audibleVideo = useMemo(() => sceneHasAudibleBackgroundVideo({ document, sceneIndex }), [document, sceneIndex]);
   const backdropHash = scene === undefined ? undefined : readerBackdropHash(scene, story);
-  // Un objet audio posé en fond par l'auteur prime sur le son du document.
-  const librarySound = useMemo(
-    () => (scene !== undefined && backgroundAudioOf(scene.objects) === undefined ? libraryBackgroundSound(document) : null),
-    [document, scene],
-  );
+  const librarySound = useMemo(() => sceneLibrarySound({ document, sceneIndex }), [document, sceneIndex]);
   const library = useLibraryTrack(librarySound, soundDeps);
   const track = electBackgroundTrack({ document, sceneIndex, carrier }) ?? library.track;
   const unavailable = soundUnavailable ?? library.reason;

@@ -505,17 +505,19 @@ describe('ReelPage — un réel COMPOSÉ, la scène apparaît une fois son chunk
       : {}),
   });
 
-  async function railSonApresRefus(audibleVideo: boolean): Promise<Element | null> {
+  const railSonApresRefus = (audibleVideo: boolean): Promise<Element | null> => railSon(reelPisteProtegee(audibleVideo), 'active');
+
+  async function railSon(post: FeedPost, mode: 'active' | 'warm'): Promise<Element | null> {
     const container = window.document.createElement('div');
     window.document.body.appendChild(container);
     const root = createRoot(container);
     await act(async () => {
       root.render(
         <ReelPage
-          model={modelOf(reelPisteProtegee(audibleVideo))}
+          model={modelOf(post)}
           index={0}
           count={1}
-          mode="active"
+          mode={mode}
           soundOn={false}
           language="fr"
           preferredLanguages={['fr']}
@@ -537,6 +539,17 @@ describe('ReelPage — un réel COMPOSÉ, la scène apparaît une fois son chunk
     container.remove();
     return rail;
   }
+
+  test('un son de BIBLIOTHÈQUE se coupe : le réel composé porte son bouton', async () => {
+    const effects = JSON.parse(JSON.stringify(REEL_SCENE_LOOP.storyEffects)) as Record<string, unknown>;
+    const post: FeedPost = {
+      ...REEL_SCENE_LOOP,
+      id: 'reel-scene-bibliotheque',
+      media: (REEL_SCENE_LOOP.media ?? []).filter((media) => media.mimeType?.startsWith('audio/') !== true),
+      storyEffects: { ...effects, sound: { source: { t: 'library', soundId: 'lib-1' }, volume: 1 } } as FeedPost['storyEffects'],
+    };
+    expect((await railSon(post, 'warm')) === null).toBe(false);
+  });
 
   test('une piste PROTÉGÉE refusée, fond vidéo MUET ⇒ aucun rail son (jamais un contrôle inerte, loi 4)', async () => {
     expect(await railSonApresRefus(false)).toBeNull();
