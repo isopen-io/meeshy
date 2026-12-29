@@ -23,6 +23,7 @@ import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
 import { servedRingOf } from '@/lib/profile-decor/served-ring';
 import { railGroupsWithoutSelf, type StoryRailSelfEntry } from '@/lib/view/story-rail-self';
 import { storyAuthorLabel, storyAuthorPresenceKey, type StoryTrayGroup } from '@/lib/view/story-tray';
+import { peekMood } from '@/lib/view/mood-peek';
 import { openLinkProps, useImpressionRef, useMergedRefs } from '@/lib/view/reading-telemetry';
 import { Link } from '@/routes/route-table';
 
@@ -146,6 +147,7 @@ function StoryTile({
   const label = storyAuthorLabel(group, language);
   const photo = participantAvatarOf(group.author);
   const combien = group.stories.length;
+  const moodOnly = combien === 0;
   const anneau = railRingBox(size);
   const cellule = railCellWidth(size, showsLabel);
   const humeur = railMoodBadge(size);
@@ -154,7 +156,7 @@ function StoryTile({
   /* LA TUILE À L'ÉCRAN EST VUE (#10483) — la story d'entrée ET l'humeur
      qu'elle porte, chacune une impression par apparition (50 % pendant une
      seconde), jamais à la réception du corpus. Ma tuile ne compte rien. */
-  const storyRef = useImpressionRef(group.isMine ? undefined : group.entryStoryId, 'story', 'story_rail');
+  const storyRef = useImpressionRef(group.isMine || moodOnly ? undefined : group.entryStoryId, 'story', 'story_rail');
   const moodRef = useImpressionRef(group.isMine || !group.moodEmoji ? undefined : group.moodPostId, 'status', 'story_rail');
   const impressionRef = useMergedRefs(storyRef, moodRef);
   const authorAriaLabel =
@@ -297,6 +299,16 @@ function StoryTile({
         <Link to="storiesMine" aria-label={translate(language, 'storiesMine.manage')} {...linkProps}>
           {body}
         </Link>
+      ) : moodOnly ? (
+        /* Sans story, la pastille ouvre ce qu'elle montre : l'humeur (#6182). */
+        <button
+          type="button"
+          onClick={() => peekMood({ authorId: group.authorId, emoji: group.moodEmoji ?? '', name: label })}
+          aria-label={label}
+          {...linkProps}
+        >
+          {body}
+        </button>
       ) : (
         <Link to="story" params={{ post: group.entryStoryId }} {...openLinkProps(group.entryStoryId, 'story_rail')} aria-label={authorAriaLabel} {...linkProps}>
           {body}

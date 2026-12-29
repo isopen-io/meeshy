@@ -570,4 +570,12 @@ export const STATUS_MOODS: readonly StatusMoodPost[] = [
     moodEmoji: '🎉',
     author: { id: 'u-ines', username: 'ines', firstName: 'Inès', lastName: 'Baraka' },
   },
+  /** LE STATUT SEUL (#6182) — aucune story : la pastille n'a que son humeur. */
+  {
+    id: 'st-humeur-nour',
+    authorId: 'u-nour',
+    createdAt: hoursAgo(9),
+    moodEmoji: '🌙',
+    author: { id: 'u-nour', username: 'nour', firstName: 'Nour', lastName: 'Haddad' },
+  },
 ];

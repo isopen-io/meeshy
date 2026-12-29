@@ -8,6 +8,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { FLOATING_BUTTON, FLOATING_SIDE } from '@/lib/view/floating-corridor';
 import { StoryRail } from './story-rail';
 import { RAIL_TILE_COMPACT, RAIL_TILE_GRANDE } from './rail-tile';
+import { closeMoodPeek, currentMoodPeek, registerMoodPeekHost } from '@/lib/view/mood-peek';
 import type { StoryTrayGroup } from '@/lib/view/story-tray';
 
 /**
@@ -447,6 +448,66 @@ describe('StoryRail — la tuile d’un auteur répond à l’appui', () => {
         root!.unmount();
       });
       root = undefined;
+    }
+  });
+});
+
+/**
+ * **UN STATUT SEUL (#6182)** — la pastille créée par `withMoods` pour un
+ * auteur sans story : anneau éteint, badge d’humeur, et un geste qui ouvre
+ * la feuille d’humeur, jamais un lien `/story/` vide.
+ */
+describe('StoryRail — la pastille d’un statut seul', () => {
+  const statusOnly = (authorId: string, displayName: string, emoji = '🎉'): StoryTrayGroup => ({
+    authorId,
+    author: { id: authorId, displayName } as StoryTrayGroup['author'],
+    stories: [],
+    latestAt: 0,
+    hasUnseen: false,
+    isMine: false,
+    entryStoryId: '',
+    moodEmoji: emoji,
+    moodPostId: `m-${authorId}`,
+  });
+
+  test('dans les deux géographies : badge, anneau éteint, bouton sans href /story/, nom seul annoncé', () => {
+    for (const variant of ['grande', 'pinned'] as const) {
+      const el = mount({ variant, groups: [statusOnly('u-nour', 'Nour Haddad')] });
+      const tile = el.querySelector('[data-story-author="u-nour"]') as HTMLElement | null;
+      expect(tile?.tagName).toBe('BUTTON');
+      expect(tile?.getAttribute('href')).toBeNull();
+      expect(el.querySelector('a[data-story-author="u-nour"]')).toBeNull();
+      expect(tile?.getAttribute('aria-label')).toBe('Nour Haddad');
+      expect(el.querySelector('[data-mood="🎉"]')?.textContent).toBe('🎉');
+      expect(el.querySelector('[data-anneau]')?.hasAttribute('data-accented')).toBe(false);
+      act(() => {
+        root!.unmount();
+      });
+      root = undefined;
+    }
+  });
+
+  test('dans les deux géographies, le toucher ouvre la feuille d’humeur de l’auteur', () => {
+    for (const variant of ['grande', 'pinned'] as const) {
+      const release = registerMoodPeekHost();
+      try {
+        const el = mount({ variant, groups: [statusOnly('u-nour', 'Nour Haddad')] });
+        const tile = el.querySelector<HTMLButtonElement>('button[data-story-author="u-nour"]');
+        expect(tile).not.toBeNull();
+        act(() => {
+          tile?.click();
+        });
+        expect(currentMoodPeek()).toEqual({ authorId: 'u-nour', emoji: '🎉', name: 'Nour Haddad' });
+      } finally {
+        closeMoodPeek();
+        release();
+        if (root !== undefined) {
+          act(() => {
+            root!.unmount();
+          });
+          root = undefined;
+        }
+      }
     }
   });
 });

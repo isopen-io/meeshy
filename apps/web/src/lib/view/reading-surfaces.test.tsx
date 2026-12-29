@@ -136,6 +136,23 @@ describe('les tuiles de stories comptent leur impression (W4)', () => {
     expect(impressions()).toContainEqual({ type: 'impression', postId: 'st-ines', source: 'story', surface: 'story_rail' });
   });
 
+  test('une pastille de STATUT SEUL compte l’impression `status` seule, jamais `story`', async () => {
+    const moods: readonly StatusMoodPost[] = [
+      {
+        id: 'm-nour',
+        authorId: 'u-nour',
+        moodEmoji: '🌙',
+        createdAt: '2026-10-13T11:00:00.000Z',
+        author: { id: 'u-nour', displayName: 'Nour' },
+      },
+    ];
+    const groups = withMoods([], moods, 'u-moi');
+    mount(<StoryRail variant="grande" groups={groups} loading={false} language="fr" />);
+    show();
+    await dwell();
+    expect(impressions()).toEqual([{ type: 'impression', postId: 'm-nour', source: 'status', surface: 'story_rail' }]);
+  });
+
   test('une ligne de la liste « toutes les stories » ⇒ impression `story` depuis `story_rail`', async () => {
     mount(<ul><StoryRowItem language="fr" group={group('amina')} /></ul>);
     show();

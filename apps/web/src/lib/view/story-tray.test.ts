@@ -188,10 +188,11 @@ describe('storyAuthorLabel', () => {
 });
 
 describe('withMoods', () => {
-  const mood = (id: string, authorId: string, moodEmoji: string | null): StatusMoodPost => ({
+  const mood = (id: string, authorId: string, moodEmoji: string | null, createdAt?: string): StatusMoodPost => ({
     id,
     authorId,
     moodEmoji,
+    ...(createdAt === undefined ? {} : { createdAt }),
     author: { id: authorId, username: authorId },
   });
 
@@ -237,6 +238,143 @@ describe('withMoods', () => {
       viewedIds: new Set(),
     });
     expect(withMoods(groupes, [])).toBe(groupes);
+  });
+
+  test('un STATUT SEUL crée une pastille sans story, anneau éteint, badge et post d’humeur', () => {
+    const [g] = withMoods([], [mood('m-nour', 'u-nour', '🌙', '2026-09-11T10:00:00Z')], 'moi');
+    expect(g?.authorId).toBe('u-nour');
+    expect(g?.stories).toEqual([]);
+    expect(g?.entryStoryId).toBe('');
+    expect(g?.hasUnseen).toBe(false);
+    expect(g?.isMine).toBe(false);
+    expect(g?.moodEmoji).toBe('🌙');
+    expect(g?.moodPostId).toBe('m-nour');
+    expect(g?.latestAt).toBe(new Date('2026-09-11T10:00:00Z').getTime());
+    expect(g?.author?.id).toBe('u-nour');
+  });
+
+  test('un statut seul se range dans le rang « vu », par le createdAt de son humeur', () => {
+    const groupes = groupStoriesByAuthor(
+      [
+        story('vu', 'ancien', '2026-09-11T09:00:00Z', undefined, true),
+        story('neuf', 'ami', '2026-09-11T08:00:00Z', undefined, false),
+      ],
+      { viewerId: 'moi', viewedIds: new Set() },
+    );
+    const result = withMoods(groupes, [mood('m-nour', 'u-nour', '🌙', '2026-09-11T10:00:00Z')], 'moi');
+    expect(result.map((g) => g.authorId)).toEqual(['ami', 'u-nour', 'ancien']);
+  });
+
+  test('plusieurs statuts seuls se trient entre eux par createdAt décroissant', () => {
+    const result = withMoods(
+      [],
+      [
+        mood('m-ancien', 'u-ancien', '😴', '2026-09-11T09:00:00Z'),
+        mood('m-recent', 'u-recent', '🎉', '2026-09-11T11:00:00Z'),
+      ],
+      'moi',
+    );
+    expect(result.map((g) => g.authorId)).toEqual(['u-recent', 'u-ancien']);
+    expect(result[0]?.latestAt).toBe(new Date('2026-09-11T11:00:00Z').getTime());
+  });
+
+  test('le lecteur lui-même ne reçoit pas de pastille de statut seul', () => {
+    const result = withMoods(
+      [],
+      [
+        mood('m-moi', 'moi', '🎉', '2026-09-11T12:00:00Z'),
+        mood('m-nour', 'u-nour', '🌙', '2026-09-11T10:00:00Z'),
+      ],
+      'moi',
+    );
+    expect(result.map((g) => g.authorId)).toEqual(['u-nour']);
+  });
+
+  test('un auteur déjà groupé ne reçoit jamais de doublon, et un statut seul s’ajoute à côté', () => {
+    const groupes = groupStoriesByAuthor([story('s1', 'a', '2026-09-11T10:00:00Z')], {
+      viewerId: 'moi',
+      viewedIds: new Set(),
+    });
+    const result = withMoods(
+      groupes,
+      [
+        mood('m-a', 'a', '🎉', '2026-09-11T12:00:00Z'),
+        mood('m-nour', 'u-nour', '🌙', '2026-09-11T11:00:00Z'),
+      ],
+      'moi',
+    );
+    expect(result).toHaveLength(2);
+    expect(result.filter((g) => g.authorId === 'a')).toHaveLength(1);
+    const [a] = result.filter((g) => g.authorId === 'a');
+    expect(a?.stories.map((s) => s.id)).toEqual(['s1']);
+    expect(a?.moodEmoji).toBe('🎉');
+    expect(a?.moodPostId).toBe('m-a');
+    expect(a?.latestAt).toBe(new Date('2026-09-11T10:00:00Z').getTime());
+  });
+
+  test('une humeur vide ou nulle ne crée pas de pastille, quand une humeur active en crée une', () => {
+    const result = withMoods(
+      [],
+      [
+        mood('m-vide', 'u-vide', '', '2026-09-11T12:00:00Z'),
+        mood('m-nulle', 'u-nulle', null, '2026-09-11T11:00:00Z'),
+        mood('m-nour', 'u-nour', '🌙', '2026-09-11T10:00:00Z'),
+      ],
+      'moi',
+    );
+    expect(result.map((g) => g.authorId)).toEqual(['u-nour']);
+  });
+
+  test('une humeur sans auteur illisible ne crée pas de pastille, quand une humeur lisible en crée une', () => {
+    const orpheline = { id: 'm-orphelin', moodEmoji: '🎉', createdAt: '2026-09-11T12:00:00Z' } as StatusMoodPost;
+    const result = withMoods([], [orpheline, mood('m-nour', 'u-nour', '🌙', '2026-09-11T10:00:00Z')], 'moi');
+    expect(result.map((g) => g.authorId)).toEqual(['u-nour']);
+  });
+
+  test('sans createdAt, la pastille existe quand même, en fin de rang « vu » (latestAt 0)', () => {
+    const [g] = withMoods([], [mood('m-nour', 'u-nour', '🌙')], 'moi');
+    expect(g?.authorId).toBe('u-nour');
+    expect(g?.stories).toEqual([]);
+    expect(g?.hasUnseen).toBe(false);
+    expect(g?.moodEmoji).toBe('🌙');
+    expect(g?.moodPostId).toBe('m-nour');
+    expect(g?.latestAt).toBe(0);
+  });
+
+  test('l’auteur se lit sur author.id seul, sans authorId', () => {
+    const [g] = withMoods(
+      [],
+      [{ id: 'm-nour', moodEmoji: '🌙', createdAt: '2026-09-11T10:00:00Z', author: { id: 'u-nour', username: 'nour' } }],
+      'moi',
+    );
+    expect(g?.authorId).toBe('u-nour');
+    expect(g?.author?.id).toBe('u-nour');
+    expect(g?.latestAt).toBe(new Date('2026-09-11T10:00:00Z').getTime());
+  });
+
+  test('l’auteur se lit sur authorId seul, sans objet auteur', () => {
+    const [g] = withMoods(
+      [],
+      [{ id: 'm-nour', authorId: 'u-nour', moodEmoji: '🌙', createdAt: '2026-09-11T10:00:00Z' }],
+      'moi',
+    );
+    expect(g?.authorId).toBe('u-nour');
+    expect(g?.author).toBeUndefined();
+    expect(g?.moodPostId).toBe('m-nour');
+  });
+
+  test('seule la PREMIÈRE humeur d’un statut seul compte — il est déjà trié du plus récent', () => {
+    const [g] = withMoods(
+      [],
+      [
+        mood('m-recente', 'u-nour', '🎉', '2026-09-11T11:00:00Z'),
+        mood('m-ancienne', 'u-nour', '😴', '2026-09-11T09:00:00Z'),
+      ],
+      'moi',
+    );
+    expect(g?.moodEmoji).toBe('🎉');
+    expect(g?.moodPostId).toBe('m-recente');
+    expect(g?.latestAt).toBe(new Date('2026-09-11T11:00:00Z').getTime());
   });
 });
 
