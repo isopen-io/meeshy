@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import android.content.Context
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,10 +58,42 @@ fun AppShareSheetHost(
 }
 
 /**
- * Le partage entrant (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`, #13476) : [items] sont les fichiers déjà copiés
- * dans le cache privé, [text] le texte ou le lien joint, [notices] ce que le partage a laissé derrière lui (#13585).
- * Même feuille, mêmes destinataires, plusieurs en un envoi. [announce] dit « Envoyé à X » quand l'hôte n'a pas la
- * pile de toasts de l'application (l'activité de partage se ferme).
+ * Le partage entrant (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`, #13476), montré dès l'intent lu (#26812) : [pieces] ont leur
+ * tuile tout de suite, leur copie les rejoint ensuite, et les destinataires se choisissent pendant ce temps. [text] est le
+ * texte ou le lien joint, [notices] ce que le partage a laissé derrière lui (#13585). L'activité de partage se ferme sur
+ * l'envoi : « Envoyé à X » se dit donc hors de la pile de toasts de l'application.
+ */
+@Composable
+fun ArrivingShareSheetHost(
+    text: String?,
+    pieces: List<IncomingSharePiece>,
+    notices: List<String>,
+    onDismiss: () -> Unit,
+    onOpenConversation: (conversationId: String) -> Unit,
+    /** Les clés des pièces que la feuille montre encore : la copie d'une pièce retirée n'a plus lieu d'être. */
+    onKept: (keys: Set<String>) -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color = MeeshyPalette.Indigo500,
+    /** « Modifier dans le studio » les pièces encore montrées, par leur adresse d'origine ; absent, rien n'est offert. */
+    onEditInStudio: ((sources: List<Uri>) -> Unit)? = null,
+    /** Un envoi a été tenté depuis la feuille : l'hôte ne doit plus effacer les copies qu'il a préparées (Annuler n'a plus de sens). */
+    onSendAttempted: () -> Unit = {},
+    /** « Ajouter au Kernel » le texte et les fichiers encore montrés (#26192) ; absent, rien n'est offert. */
+    onKeepInKernel: ((text: String?, items: List<MediaUploadItem>) -> Unit)? = null,
+) {
+    val viewModel: ShareSheetViewModel = hiltViewModel()
+    val kept by rememberUpdatedState(onKept)
+    LaunchedEffect(text, pieces, notices) { viewModel.bindArriving(text, pieces, notices) }
+    LaunchedEffect(viewModel) { viewModel.keptIncoming.collect { keys -> kept(keys) } }
+    val edit: (() -> Unit)? = onEditInStudio?.let { open -> { open(viewModel.remainingSources()) } }
+    ShareSheetSurface(viewModel, onDismiss, onOpenConversation, accentColor, modifier, edit, ::toast, onSendAttempted, onKeepInKernel)
+}
+
+private fun toast(context: Context, message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+
+/**
+ * Des fichiers déjà copiés dans le cache privé, à envoyer : même feuille, mêmes destinataires, plusieurs en un envoi.
+ * [announce] dit « Envoyé à X » quand l'hôte n'a pas la pile de toasts de l'application.
  */
 @Composable
 fun IncomingShareSheetHost(
@@ -70,20 +103,14 @@ fun IncomingShareSheetHost(
     onOpenConversation: (conversationId: String) -> Unit,
     modifier: Modifier = Modifier,
     accentColor: Color = MeeshyPalette.Indigo500,
-    onEditInStudio: (() -> Unit)? = null,
-    notices: List<String> = emptyList(),
-    announce: ((Context, String) -> Unit)? = { context, message -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show() },
+    announce: ((Context, String) -> Unit)? = ::toast,
     /** À qui reviennent [items] : à la feuille, ou à un hôte qui les garde après elle et les lui prête. */
     copies: ShareCopies = ShareCopies.Owned,
-    /** Un envoi a été tenté depuis la feuille : l'hôte ne doit plus effacer les copies qu'il a préparées (Annuler n'a plus de sens). */
-    onSendAttempted: () -> Unit = {},
-    /** « Ajouter au Kernel » le texte et les fichiers encore montrés (#26192) ; absent, rien n'est offert. */
-    onKeepInKernel: ((text: String?, items: List<MediaUploadItem>) -> Unit)? = null,
 ) {
     val viewModel: ShareSheetViewModel = hiltViewModel()
-    LaunchedEffect(text, items, notices) { viewModel.bindIncoming(text, items, notices, copies) }
+    LaunchedEffect(text, items) { viewModel.bindIncoming(text, items, owner = copies) }
     DisposableEffect(viewModel, copies) { onDispose { viewModel.closeIncoming(copies) } }
-    ShareSheetSurface(viewModel, onDismiss, onOpenConversation, accentColor, modifier, onEditInStudio, announce, onSendAttempted, onKeepInKernel)
+    ShareSheetSurface(viewModel, onDismiss, onOpenConversation, accentColor, modifier, announce = announce)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -141,7 +168,7 @@ private fun ShareSheetSurface(
             },
         )
     }
-    val loader = remember(viewModel) { thumbnailLoaderOf(viewModel) }
+    val loader = remember(viewModel, context) { thumbnailLoaderOf(viewModel, context) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -152,6 +179,8 @@ private fun ShareSheetSurface(
     }
 }
 
-private fun thumbnailLoaderOf(viewModel: ShareSheetViewModel): ShareThumbnailLoader = { media: ShareMedia, maxPixels: Int ->
-    viewModel.thumbnailFile(media)?.let { file -> ShareThumbnailDecoder.load(file, SharePieceKind.of(media.mimeType), maxPixels) }
+/** La vignette vient de la copie, sinon de l'adresse d'origine : elle n'attend pas que la copie finisse. */
+private fun thumbnailLoaderOf(viewModel: ShareSheetViewModel, context: Context): ShareThumbnailLoader = { media: ShareMedia, maxPixels: Int ->
+    val address = viewModel.thumbnailFile(media)?.let(Uri::fromFile) ?: viewModel.thumbnailSource(media)
+    address?.let { ShareThumbnailDecoder.load(context, it, SharePieceKind.of(media.mimeType), maxPixels) }
 }

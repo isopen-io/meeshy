@@ -120,6 +120,7 @@ private fun bannerStyle(banner: ShareSendBarState.Banner): Pair<ImageVector, Col
     is ShareSendBarState.Banner.EncryptionExit -> MeeshyIcons.LockOpen to MeeshyPalette.Warning
     is ShareSendBarState.Banner.TooHeavy -> MeeshyIcons.Warning to MeeshyPalette.Error
     ShareSendBarState.Banner.TooManyRecipients -> MeeshyIcons.Groups to MeeshyPalette.Error
+    is ShareSendBarState.Banner.Preparing -> MeeshyIcons.Hourglass to MeeshyPalette.Info
 }
 
 @Composable
@@ -134,6 +135,7 @@ private fun bannerText(banner: ShareSendBarState.Banner): String = when (banner)
         ByteSizeFormatter.format(ShareLimits.MAX_TOTAL_BYTES),
     )
     ShareSendBarState.Banner.TooManyRecipients -> stringResource(R.string.share_limits_recipients)
+    is ShareSendBarState.Banner.Preparing -> stringResource(R.string.share_sheet_preparing, banner.ready, banner.total)
 }
 
 /** La légende (iOS `TextField(axis: .vertical)`, 1…4 lignes, « Envoyer » au clavier). */

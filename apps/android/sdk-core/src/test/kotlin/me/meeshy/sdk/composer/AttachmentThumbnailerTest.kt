@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -14,6 +15,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowMediaMetadataRetriever
+import org.robolectric.shadows.util.DataSource
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -71,6 +74,34 @@ class AttachmentThumbnailerTest {
 
         assertThat(thumbnailer().thumbnail(file, PendingAttachmentType.VIDEO, tempDir(), "t3")).isNull()
         assertThat(thumbnailer().thumbnail(file, PendingAttachmentType.AUDIO, tempDir(), "t4")).isNull()
+    }
+
+    @Test
+    fun `the poster of a large video is read reduced and keeps the dimensions of the video`() = runTest {
+        val file = File.createTempFile("clip", ".mp4")
+        ShadowMediaMetadataRetriever.addMetadata(file.path, MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH, "3840")
+        ShadowMediaMetadataRetriever.addMetadata(file.path, MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT, "2160")
+        ShadowMediaMetadataRetriever.addScaledFrame(DataSource.toDataSource(file.path), 0L, 512, 512, Bitmap.createBitmap(512, 288, Bitmap.Config.ARGB_8888))
+
+        val result = thumbnailer().thumbnail(file, PendingAttachmentType.VIDEO, tempDir(), "t7")
+
+        val poster = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(result!!.thumbnailPath, poster)
+        assertThat(poster.outWidth).isEqualTo(512)
+        assertThat(result.width).isEqualTo(3840)
+        assertThat(result.height).isEqualTo(2160)
+    }
+
+    @Test
+    fun `a video whose reduced frame cannot be read still gets the poster of its whole frame`() = runTest {
+        val file = File.createTempFile("clip", ".mp4")
+        ShadowMediaMetadataRetriever.addFrame(file.path, 0L, Bitmap.createBitmap(1024, 512, Bitmap.Config.ARGB_8888))
+
+        val result = thumbnailer().thumbnail(file, PendingAttachmentType.VIDEO, tempDir(), "t8")
+
+        val poster = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(result!!.thumbnailPath, poster)
+        assertThat(poster.outWidth to poster.outHeight).isEqualTo(512 to 256)
     }
 
     @Test

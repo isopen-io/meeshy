@@ -19,6 +19,7 @@ import me.meeshy.sdk.model.share.ShareMedia
 import me.meeshy.sdk.model.share.ShareLimits
 import me.meeshy.sdk.model.share.ShareRecipient
 import me.meeshy.sdk.model.share.SharePlanner
+import me.meeshy.sdk.model.share.SharePreparation
 import me.meeshy.sdk.model.share.ShareSendBarState
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.theme.MeeshyPalette
@@ -46,9 +47,15 @@ class ShareCaptionFieldTest {
     private fun media(n: Int) = (1..n).map { ShareMedia(id = "m$it", mimeType = "application/pdf", bytes = 1L) }
     private val recipient = ShareRecipient.conversation("1", "Léa", ShareRecipient.Detail.Direct, null, null, null)
 
-    private fun state(files: Int = 2, online: Boolean = true, hasSent: Boolean = false, destinations: Int = 1): ShareSendBarState {
+    private fun state(
+        files: Int = 2,
+        online: Boolean = true,
+        hasSent: Boolean = false,
+        destinations: Int = 1,
+        preparation: SharePreparation = SharePreparation.NONE,
+    ): ShareSendBarState {
         val plan = SharePlanner.plan(ShareEntry.Media(media(files)), (1..destinations).map { ShareDestination("conv:$it") })
-        return ShareSendBarState.of(plan, listOf(recipient), hasSent, online)
+        return ShareSendBarState.of(plan, listOf(recipient), hasSent, online, preparation)
     }
 
     private fun show(
@@ -97,6 +104,15 @@ class ShareCaptionFieldTest {
         show(state(), onSend = { sends++ })
         compose.onNodeWithTag(ShareSendBarState.SEND_TEST_ID).assertIsEnabled().performClick()
         assertThat(sends).isEqualTo(1)
+    }
+
+    @Test
+    fun `while a file is still being copied the button waits and the bar says how many are ready`() {
+        var sends = 0
+        show(state(preparation = SharePreparation(ready = 1, total = 2)), onSend = { sends++ })
+        compose.onNodeWithTag(ShareSendBarState.SEND_TEST_ID).assertIsNotEnabled().performClick()
+        assertThat(sends).isEqualTo(0)
+        compose.onNodeWithText("Getting ready before sending: 1 of 2").assertIsDisplayed()
     }
 
     @Test

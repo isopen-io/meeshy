@@ -13,59 +13,37 @@ import java.io.File
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import me.meeshy.app.chat.IncomingSharePiece
 import me.meeshy.app.composer.inbound.InboundShareIntake
 import me.meeshy.sdk.auth.AuthRepository
 import me.meeshy.sdk.media.MediaIntake
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.model.ClientIdFormat
 import me.meeshy.sdk.model.guest.GuestAttachmentAllowance
-import me.meeshy.sdk.model.guest.GuestAttachmentKind
-import me.meeshy.sdk.model.guest.GuestAttachmentScreening
 import me.meeshy.sdk.session.AnonymousSessionStore
-import me.meeshy.sdk.model.share.ShareIntake
 import me.meeshy.sdk.model.share.ShareLimits
-import me.meeshy.sdk.model.share.ShareShortfall
 import me.meeshy.sdk.model.share.ShareStagingBudget
 import me.meeshy.sdk.model.share.ShareStagingError
 import me.meeshy.sdk.model.share.ShareStagingPolicy
 
 /**
- * Ce que l'activité de partage montre : la préparation (les copies courent, jamais un envoi avec une pièce encore en
- * copie), puis la feuille avec les fichiers copiés, le texte joint et ce que le partage a laissé derrière lui.
- */
-sealed interface ShareIntakeUiState {
-    data object Preparing : ShareIntakeUiState
-
-    data class Ready(
-        val text: String?,
-        val items: List<MediaUploadItem>,
-        val shortfalls: List<ShareShortfall>,
-        val signedIn: Boolean,
-        /** Les pièces trop lourdes pour partir ([ShareStagingPolicy.MAX_FILE_BYTES]), par leur nom assaini. */
-        val tooLarge: List<String> = emptyList(),
-        /** Les pièces qu'un invité restreint ne peut joindre (#13531), nommées, et les familles que son lien ouvre. */
-        val guestRefusals: List<GuestAttachmentScreening.Refusal> = emptyList(),
-        val guestKinds: List<GuestAttachmentKind> = emptyList(),
-        /** Ce qui identifie une pièce de l'appareil, pour que le Kernel ne la garde pas deux fois (#25158). */
-        val pieces: Map<MediaUploadItem, String> = emptyMap(),
-    ) : ShareIntakeUiState
-
-    /** Rien d'envoyable, rien à dire : l'activité se ferme. */
-    data object Empty : ShareIntakeUiState
-}
-
-/**
  * **Le sujet « fichiers entrants » de l'activité de partage** (iOS : `ShareViewController.viewDidLoad` + `ShareItemLoader`).
- * L'intent est lu ([ShareIntakeReader]), chaque flux admis est copié EN FLUX dans le cache d'entrée des médias
- * ([ShareMediaStaging], [MediaIntake.directory]), puis les copies sont remises à la feuille de partage unique.
+ * L'intent est lu ([ShareIntakeReader]) et la feuille se montre aussitôt, une tuile par flux admis (#26812). Chaque flux
+ * est copié EN FLUX dans le cache d'entrée des médias ([ShareMediaStaging], [MediaIntake.directory]), [PARALLEL_COPIES] à
+ * la fois, et sa copie rejoint sa tuile dès qu'elle est prête. Une pièce en échec s'en va et le dit, les autres continuent.
  *
  * La copie part avant tout geste : elle est donc bornée (une pièce, toutes les copies vivantes —
  * [ShareStagingPolicy]) et ne survit pas au partage. **Sans session, rien n'est copié** : Android n'a pas de reprise
@@ -95,6 +73,9 @@ class ShareIntakeViewModel @Inject constructor(
     /** La garde du Kernel tient le partage (#26192). Le processus mort l'oublie avec elle : la feuille se remontre. */
     var keptInKernel by mutableStateOf(false)
 
+    /** La part copiée de chaque pièce, par rang. */
+    private var copied: List<MutableStateFlow<Float?>> = emptyList()
+
     /** Idempotent : une rotation ou un nouvel appel de `onCreate` ne relance pas la copie. */
     fun prepare(intent: Intent?) {
         if (shareId != null) return
@@ -102,8 +83,21 @@ class ShareIntakeViewModel @Inject constructor(
         val signedIn = auth.isAuthenticated
         if (signedIn) ShareStagingRegistry.open(id)
         viewModelScope.launch {
-            _state.value = withContext(Dispatchers.IO) { if (signedIn) stage(intent, id) else signedOut(intent) }
+            val batch = withContext(Dispatchers.IO) { ShareIntakeReader(inboundIntake::admitsSource).read(intent) }
+            _state.value = received(batch, signedIn)
+            if (!signedIn || batch.isEmpty) return@launch
+            withContext(Dispatchers.IO) {
+                launch { typePieces(batch) }
+                copyAll(batch, id)
+            }
         }
+    }
+
+    /** La feuille ne montre plus que [keys] : la copie d'une pièce retirée s'arrête, et une copie déjà faite s'efface. */
+    fun keepOnly(keys: Set<String>) {
+        val before = _state.getAndUpdate { state -> (state as? ShareIntakeUiState.Ready)?.keeping(keys) ?: state }
+        if (sendAttempted) return
+        (before as? ShareIntakeUiState.Ready)?.pieces.orEmpty().filterNot { it.key in keys }.mapNotNull { it.file }.forEach(MediaIntake::release)
     }
 
     /** Un envoi a été tenté depuis la feuille : c'est elle qui libère les copies, une fois le dernier envoi mis en file. */
@@ -123,50 +117,80 @@ class ShareIntakeViewModel @Inject constructor(
         sweeper.discard(id)
     }
 
-    /** Sans session : le texte seul est lu, pour savoir s'il y a quelque chose à partager ; aucun flux n'est ouvert. */
-    private fun signedOut(intent: Intent?): ShareIntakeUiState {
-        val batch = ShareIntakeReader(inboundIntake::admitsSource).read(intent)
+    /** Une tuile par flux admis, dès l'intent lu. Sans session, seul le texte compte : aucun flux n'est ouvert. */
+    private fun received(batch: ShareIntakeBatch, signedIn: Boolean): ShareIntakeUiState {
         if (batch.isEmpty) return ShareIntakeUiState.Empty
-        return ShareIntakeUiState.Ready(batch.text, emptyList(), emptyList(), signedIn = false)
+        if (!signedIn) return ShareIntakeUiState.Ready(batch.text, signedIn = false)
+        copied = batch.admitted.map { MutableStateFlow<Float?>(null) }
+        return ShareIntakeUiState.Ready(
+            text = batch.text,
+            signedIn = true,
+            pieces = batch.admitted.mapIndexed { rank, uri -> IncomingSharePiece(rank, uri, batch.declaredMime.orEmpty(), copied[rank]) },
+            dropped = dropped(batch.refused, batch.overflow),
+        )
     }
 
-    private suspend fun stage(intent: Intent?, id: String): ShareIntakeUiState = ShareStagingRegistry.copying.withLock {
-        val batch = ShareIntakeReader(inboundIntake::admitsSource).read(intent)
-        if (batch.isEmpty) return@withLock ShareIntakeUiState.Empty
+    /** Un partage mêlé annonce un type générique : le vrai type de chaque pièce donne sa vignette sans attendre sa copie. */
+    private fun typePieces(batch: ShareIntakeBatch) {
+        val mimes = batch.admitted.mapIndexed { rank, uri -> rank to ShareMediaStaging.mimeOf(context.contentResolver, uri, batch.declaredMime) }.toMap()
+        change { it.typed(mimes) }
+    }
+
+    private suspend fun copyAll(batch: ShareIntakeBatch, id: String) = ShareStagingRegistry.copying.withLock {
         sweeper.sweep()
-        val coroutine = currentCoroutineContext()
         val room = (ShareStagingPolicy.MAX_STAGED_BYTES - sweeper.bytesHeldByOthers(id)).coerceAtLeast(0L)
+        val round = CopyRound(id, batch, ShareStagingBudget(maxBytes = room), guestAllowance())
+        val slots = Semaphore(PARALLEL_COPIES)
+        try {
+            coroutineScope {
+                batch.admitted.indices.forEach { rank -> launch { slots.withPermit { copyPiece(rank, round) } } }
+            }
+        } catch (closed: CancellationException) {
+            if (!sendAttempted) sweeper.discard(id)
+            throw closed
+        }
+    }
+
+    private class CopyRound(
+        val shareId: String,
+        val batch: ShareIntakeBatch,
+        val budget: ShareStagingBudget,
+        val allowance: GuestAttachmentAllowance?,
+    )
+
+    private suspend fun copyPiece(rank: Int, round: CopyRound) {
+        val coroutine = currentCoroutineContext()
         val staging = ShareMediaStaging(
             resolver = context.contentResolver,
             directory = directory,
-            budget = ShareStagingBudget(maxBytes = room),
-            ensureActive = { coroutine.ensureActive() },
+            budget = round.budget,
+            ensureActive = {
+                coroutine.ensureActive()
+                if (!isShown(rank)) throw CancellationException("pièce retirée")
+            },
         )
-        val results = try {
-            batch.admitted.mapIndexed { index, uri -> staging.stage(uri, id, index, batch.declaredMime) }
-        } catch (closed: CancellationException) {
-            sweeper.discard(id)
-            throw closed
+        val result = staging.stage(round.batch.admitted[rank], round.shareId, rank, round.batch.declaredMime) { part -> copied[rank].value = part }
+        val media = result.outcome.getOrNull()
+        if (media == null) {
+            result.error?.let { error -> change { it.failed(rank, error) } }
+            return
         }
-        val (media, failures) = ShareIntake.staging(results)
-        val (tooLarge, copyFailures) = failures.partition { it is ShareStagingError.TooLarge }
-        val files = media.map { File(directory, it.relPath.substringAfterLast('/')) to MediaUploadItem.onDisk(File(directory, it.relPath.substringAfterLast('/')), it.uploadFileName, it.mime) }
-        val allowance = guestAllowance()
-        val screened = GuestShareScreening.screen(files.map { it.second }, allowance)
-        files.filterNot { (_, item) -> item in screened.items }.forEach { (file, _) -> file.delete() }
-        val items = screened.items
-        val shortfalls = ShareIntake.shortfalls(copyFailures + dropped(batch.refused, batch.overflow))
-        ShareIntakeUiState.Ready(
-            text = batch.text,
-            items = items,
-            shortfalls = shortfalls,
-            signedIn = true,
-            tooLarge = tooLarge.filterIsInstance<ShareStagingError.TooLarge>().map { it.fileName },
-            guestRefusals = screened.refusals,
-            guestKinds = allowance?.kinds.orEmpty(),
-            pieces = SharedMediaPiece.of(files.map { it.second }, results, batch.admitted),
-        )
+        val file = File(directory, media.relPath.substringAfterLast('/'))
+        val item = MediaUploadItem.onDisk(file, media.uploadFileName, media.mime)
+        val refusal = GuestShareScreening.screen(listOf(item), round.allowance).refusals.firstOrNull()
+        if (refusal != null) {
+            file.delete()
+            change { it.refused(rank, refusal, round.allowance?.kinds.orEmpty()) }
+            return
+        }
+        change { it.landed(rank, item, SharedMediaPiece.of(listOf(item), listOf(result), round.batch.admitted)) }
+        if (!isShown(rank)) file.delete()
     }
+
+    private fun isShown(rank: Int): Boolean = (_state.value as? ShareIntakeUiState.Ready)?.shows(rank) == true
+
+    private fun change(transform: (ShareIntakeUiState.Ready) -> ShareIntakeUiState.Ready) =
+        _state.update { state -> (state as? ShareIntakeUiState.Ready)?.let(transform) ?: state }
 
     /** Une session d'invité sans compte joint selon SON lien ; un contexte illisible ferme toutes les familles (fail-closed). */
     private suspend fun guestAllowance(): GuestAttachmentAllowance? {
@@ -178,4 +202,8 @@ class ShareIntakeViewModel @Inject constructor(
     private fun dropped(refused: Int, overflow: Int): List<ShareStagingError> =
         List(refused) { ShareStagingError.RefusedSource } +
             List(overflow) { ShareStagingError.FileCountExceeded(ShareLimits.MAX_FILES + it + 1, ShareLimits.MAX_FILES) }
+
+    private companion object {
+        const val PARALLEL_COPIES = 3
+    }
 }

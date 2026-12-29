@@ -167,6 +167,7 @@ private fun ColumnScope.ShareSheetZones(
             plan = plan,
             accentColor = accentColor,
             thumbnailLoader = thumbnailLoader,
+            preparing = state.preparing,
             actions = ShareContentZoneActions(
                 onRemoveMessage = commands.onRemoveMessage,
                 onWidenToWholeMessage = commands.onWidenToWholeMessage,
