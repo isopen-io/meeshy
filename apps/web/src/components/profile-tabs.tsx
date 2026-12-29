@@ -5,6 +5,7 @@ import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { PROFILE_TAB_PARAM, resolveProfileTab, steppedTab, type ProfileTabId } from '@/lib/profile/tabs';
 import { navigate, useOptionalRoute } from '@/lib/router';
+import { LAYER_MOTION_CURVE, LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 
 /**
  * **LA BARRE D'ONGLETS DU PROFIL** (#6330) — `pinnedTabBar`
@@ -115,8 +116,8 @@ export function ProfileTabs<T extends ProfileTabId>({
       <span aria-hidden="true" className="pointer-events-none absolute inset-x-4 bottom-0 h-0.5 rtl:-scale-x-100">
         <span
           data-profile-tab-indicator
-          className="block h-full px-2 transition-transform duration-200 motion-reduce:transition-none"
-          style={{ width: `${100 / tabs.length}%`, transform: `translateX(${Math.max(0, tabs.indexOf(active)) * 100}%)` }}
+          className="block h-full px-2 transition-transform motion-reduce:transition-none"
+          style={{ width: `${100 / tabs.length}%`, transform: `translateX(${Math.max(0, tabs.indexOf(active)) * 100}%)`, transitionDuration: `${LAYER_MOTION_MS}ms`, transitionTimingFunction: LAYER_MOTION_CURVE }}
         >
           <span className="block h-full rounded-chip" style={{ backgroundColor: accent }} />
         </span>
