@@ -1,9 +1,11 @@
 import { Component, Suspense, type ErrorInfo, type ReactNode } from 'react';
 
+import { ChunkLoadError } from '@/lib/view/retryable-chunk';
+
 /**
  * UN CHROME CHARGÉ À LA DEMANDE QUI NE VIENT PAS NE PEINT RIEN — et ne fige rien.
  *
- * `lazy()` garde le rejet de son `import()` et le LÈVE à chaque rendu. Hors ligne, c'est le cas nominal d'un chunk
+ * `lazy()` garde le rejet de son `import()` et le LÈVE à chaque rendu ; `chunkView` (`lib/view/retryable-chunk.ts`) le lève aussi, puis l'oublie. Hors ligne, c'est le cas nominal d'un chunk
  * cherché tard (armé au repos, au premier besoin) : sans frontière, l'erreur remonte jusqu'à la racine. Preact y
  * abandonne toute sa file de rendu — les composants qui y attendaient restent marqués « à repeindre » et ne se
  * repeignent plus jamais (le fil ne montre ni la bulle « Non envoyé » ni le champ vidé, mesuré sur
@@ -11,23 +13,45 @@ import { Component, Suspense, type ErrorInfo, type ReactNode } from 'react';
  *
  * Réservé au chrome OPTIONNEL de la coquille (`fallback={null}` déjà) : son absence se tait, comme son attente.
  */
-type State = { readonly failed: boolean };
+type State = { readonly error: unknown };
 
-type BoundaryProps = { readonly children: ReactNode; readonly failed: ReactNode };
+type Failed = ReactNode | ((failure: { readonly error: unknown; readonly retry: () => void }) => ReactNode);
 
-class ChunkFailureBoundary extends Component<BoundaryProps, State> {
-  override state: State = { failed: false };
+type BoundaryProps = { readonly children: ReactNode; readonly failed: Failed };
 
-  static getDerivedStateFromError(): State {
-    return { failed: true };
+/**
+ * LA FRONTIÈRE D'UN CHUNK, celle du chrome optionnel comme celle d'un écran (`lib/router.tsx`). L'échec d'un
+ * `retryableChunk` s'oublie une fois affiché : le retour du réseau, un « Réessayer » ou la prochaine montée le
+ * rechargent (#12914). Une panne du composant lui-même n'est pas relancée par le réseau, qui n'y peut rien.
+ */
+export class ChunkFailureBoundary extends Component<BoundaryProps, State> {
+  override state: State = { error: null };
+
+  static getDerivedStateFromError(error: unknown): State {
+    return { error: error ?? new Error('unknown') };
   }
 
   override componentDidCatch(error: unknown, info: ErrorInfo): void {
     console.error('[optional-chunk]', error, info.componentStack ?? '');
+    if (!(error instanceof ChunkLoadError)) return;
+    error.forget();
+    window.addEventListener('online', this.retry);
   }
 
+  override componentWillUnmount(): void {
+    window.removeEventListener('online', this.retry);
+  }
+
+  readonly retry = (): void => {
+    window.removeEventListener('online', this.retry);
+    this.setState({ error: null });
+  };
+
   override render(): ReactNode {
-    return this.state.failed ? this.props.failed : this.props.children;
+    const { error } = this.state;
+    if (error === null) return this.props.children;
+    const { failed } = this.props;
+    return typeof failed === 'function' ? failed({ error, retry: this.retry }) : failed;
   }
 }
 

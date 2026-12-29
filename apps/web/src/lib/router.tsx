@@ -14,7 +14,9 @@ import {
   type ReactNode,
 } from 'react';
 
+import { ChunkFailureBoundary } from '@/components/optional-chunk';
 import { onLayerEntry } from '@/lib/view/layer-entry';
+import { retryableChunk } from '@/lib/view/retryable-chunk';
 import { createScrollPositionMemory } from '@/lib/view/scroll-position-memory';
 
 /**
@@ -310,6 +312,8 @@ export type RouterOptions = {
    * à l'autre — c'est ce qu'un `<Screen key>` seul ne peut pas faire.
    */
   readonly frame?: ComponentType<FrameProps>;
+  /** Ce qui prend la place d'un écran dont le chunk ne vient pas, ou qui lève (#12915). */
+  readonly screenFailure?: ComponentType<ScreenFailureProps>;
 };
 
 export type FrameProps = {
@@ -318,66 +322,37 @@ export type FrameProps = {
   readonly screenOf: (key: string) => ComponentType | undefined;
 };
 
+/** Ce qu'un écran qui n'a pas pu se rendre montre à sa place : la panne, et de quoi réessayer. */
+export type ScreenFailureProps = { readonly error: unknown; readonly retry: () => void };
+
 /**
- * UN ÉCRAN, UNE PROMESSE (#10636) — le registre que partagent le rendu, le
- * préchargement à l'intention et le préchargement de fond.
- *
- * `lazy` gardait sa propre promesse : précharger relançait un `import()` à
- * côté de la sienne, et même un module déjà en mémoire faisait SUSPENDRE
- * l'écran le temps d'un `then` — l'attente paraissait, une image, sur un écran
- * déjà là. Ici, un module chargé se rend dans le rendu même de la navigation.
- *
- * Un préchargement raté s'oublie : l'ouverture suivante réessaie. Un
- * chargement raté PENDANT le rendu remonte, une fois, à la limite d'erreur —
- * le comportement de `lazy`, sans boucle de réessais.
+ * UN ÉCRAN, UNE PROMESSE, UNE FRONTIÈRE (#10636, #12915) — le registre que
+ * partagent le rendu, le préchargement à l'intention et le préchargement de
+ * fond (`lib/view/retryable-chunk.ts`). Sans frontière, un chunk injoignable
+ * faisait abandonner à Preact toute sa file de rendu : l'application entière
+ * se figeait. Elle entoure CHAQUE écran, y compris celui que le cadre monte à
+ * côté (`screenOf`) : un volet en panne n'emporte pas l'autre.
  */
-type ScreenModule = { readonly default: ComponentType };
-
-function screenRegistryEntry(load: () => Promise<ScreenModule>) {
-  let pending: Promise<ScreenModule> | null = null;
-  let loaded: ComponentType | null = null;
-  let renderFailure: { readonly error: unknown } | null = null;
-
-  const ensure = (fromRender = false): Promise<ScreenModule> => {
-    if (pending !== null) return pending;
-    const request = load().then(
-      (module) => {
-        loaded = module.default;
-        return module;
-      },
-      (error: unknown) => {
-        pending = null;
-        if (fromRender) renderFailure = { error };
-        throw error;
-      },
-    );
-    pending = request;
-    return request;
-  };
-
+function screenRegistryEntry(request: () => Promise<{ readonly default: ComponentType }>, Failure: ComponentType<ScreenFailureProps> | undefined) {
+  const { View, load } = retryableChunk(request);
   function Screen() {
-    if (loaded !== null) {
-      const Loaded = loaded;
-      return <Loaded />;
-    }
-    if (renderFailure !== null) {
-      const { error } = renderFailure;
-      renderFailure = null;
-      throw error;
-    }
-    throw ensure(true);
+    return (
+      <ChunkFailureBoundary failed={Failure === undefined ? null : (failure) => <Failure {...failure} />}>
+        <View />
+      </ChunkFailureBoundary>
+    );
   }
-
-  return { load: (): Promise<ScreenModule> => ensure(), Screen: Screen as ComponentType };
+  return { load, Screen: Screen as ComponentType };
 }
 
 export function createRouter<T extends RouteTable>(table: T, notFound: ComponentType, options: RouterOptions = {}) {
-  const { screenPrerequisite, frame: Frame } = options;
+  const { screenPrerequisite, frame: Frame, screenFailure } = options;
   const entries = Object.entries(table).map(([key, route]) => {
     const registry = screenRegistryEntry(
       screenPrerequisite === undefined
         ? route.screen
         : () => Promise.all([route.screen(), screenPrerequisite()]).then(([screen]) => screen),
+      screenFailure,
     );
     return {
       key,

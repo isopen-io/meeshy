@@ -1,6 +1,7 @@
 import { lazy, useSyncExternalStore, type ReactNode } from 'react';
 import { useStore } from 'zustand/react';
 
+import { ScreenFailure } from '@/components/screen-failure';
 import { sessionStore } from '@/lib/api/session';
 import type { AdminScreenName } from '@/routes/admin-screens';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -803,4 +804,5 @@ export const { Router, Link, href, navigate, preload } = createRouter({ ...ROUTE
   /* SUR GRAND ÉCRAN, LA LISTE ET LE FIL CÔTE À CÔTE (#10073, D-185) — sous
      1024 px, le cadre rend l'écran routé tel quel. */
   frame: DeferredSplitFrame,
+  screenFailure: ScreenFailure,
 });

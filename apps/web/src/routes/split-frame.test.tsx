@@ -1,8 +1,9 @@
-import { act, useEffect } from 'react';
+import { act, useEffect, useState, type ComponentType } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { LensRow, type LensRowProps } from '@/components/lens-row';
+import { loadScreenFailure, ScreenFailure } from '@/components/screen-failure';
 import type { ConversationFlags } from '@/lib/api/preferences';
 import type { Conversation } from '@/lib/api/types';
 import { createRouter, navigate, useParams } from '@/lib/router';
@@ -266,5 +267,110 @@ describe('la rangée de la conversation ouverte est marquée', () => {
     act(() => navigate('/c/c2'));
     expect(current()).toEqual(['c2']);
     expect(container.querySelector('[data-row="c1"] .lens-row')?.hasAttribute('data-active')).toBe(false);
+  });
+});
+
+/**
+ * UN VOLET EN PANNE N’EMPORTE PAS L’AUTRE (#12915) — le fil qui ne vient pas
+ * rend son état dans le seul volet droit, la liste garde son défilement et
+ * son état ; la liste qui ne vient pas, idem en miroir. Le cadre monté est le
+ * vrai `DeferredSplitFrame`, à 1024 px.
+ */
+describe('un volet en panne isole l’autre (#12915)', () => {
+  function StatefulList() {
+    const [count, setCount] = useState(0);
+    return (
+      <div data-list>
+        <span data-list-count>{count}</span>
+        <button type="button" data-list-increment onClick={() => setCount((previous) => previous + 1)}>
+          Liste
+        </button>
+      </div>
+    );
+  }
+
+  function StatefulThread() {
+    const [count, setCount] = useState(0);
+    return (
+      <div data-thread>
+        <span data-thread-count>{count}</span>
+        <button type="button" data-thread-increment onClick={() => setCount((previous) => previous + 1)}>
+          Fil
+        </button>
+      </div>
+    );
+  }
+
+  async function mountFrame(table: {
+    readonly list: { readonly pattern: string; readonly screen: () => Promise<{ default: ComponentType }> };
+    readonly thread: { readonly pattern: string; readonly screen: () => Promise<{ default: ComponentType }> };
+  }): Promise<HTMLDivElement> {
+    await loadScreenFailure();
+    const { Router } = createRouter(table, NotFound, { frame: DeferredSplitFrame, screenFailure: ScreenFailure });
+    const silenced = console.error;
+    console.error = () => undefined;
+    try {
+      navigate('/c/abc', true);
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      act(() => root?.render(<Router wrap={(screen) => screen} skeleton={<div data-route-pending />} />));
+      await settle();
+      await settle();
+    } finally {
+      console.error = silenced;
+    }
+    if (container === null) throw new Error('cadre non monté');
+    return container;
+  }
+
+  test('le fil en panne laisse la liste se repeindre', async () => {
+    let threadAttempts = 0;
+    const el = await mountFrame({
+      list: { pattern: '/chats', screen: () => Promise.resolve({ default: StatefulList }) },
+      thread: {
+        pattern: '/c/$conversation',
+        screen: () => {
+          threadAttempts += 1;
+          if (threadAttempts === 1) return Promise.reject(new Error('fil injoignable'));
+          return Promise.resolve({ default: StatefulThread });
+        },
+      },
+    });
+
+    expect(el.querySelector('[data-split-frame]')).not.toBeNull();
+    expect(el.querySelector('[data-split-detail] [data-kit-state-block]')).not.toBeNull();
+    expect(el.querySelector('[data-split-list] [data-list]')).not.toBeNull();
+
+    const increment = el.querySelector('[data-list-increment]');
+    if (!(increment instanceof HTMLElement)) throw new Error('liste absente');
+    act(() => increment.click());
+    expect(el.querySelector('[data-list-count]')?.textContent).toBe('1');
+    expect(el.querySelector('[data-split-detail] [data-kit-state-block]')).not.toBeNull();
+  });
+
+  test('la liste en panne laisse le fil se repeindre', async () => {
+    let listAttempts = 0;
+    const el = await mountFrame({
+      list: {
+        pattern: '/chats',
+        screen: () => {
+          listAttempts += 1;
+          if (listAttempts === 1) return Promise.reject(new Error('liste injoignable'));
+          return Promise.resolve({ default: StatefulList });
+        },
+      },
+      thread: { pattern: '/c/$conversation', screen: () => Promise.resolve({ default: StatefulThread }) },
+    });
+
+    expect(el.querySelector('[data-split-frame]')).not.toBeNull();
+    expect(el.querySelector('[data-split-list] [data-kit-state-block]')).not.toBeNull();
+    expect(el.querySelector('[data-split-detail] [data-thread]')).not.toBeNull();
+
+    const increment = el.querySelector('[data-thread-increment]');
+    if (!(increment instanceof HTMLElement)) throw new Error('fil absent');
+    act(() => increment.click());
+    expect(el.querySelector('[data-thread-count]')?.textContent).toBe('1');
+    expect(el.querySelector('[data-split-list] [data-kit-state-block]')).not.toBeNull();
   });
 });
