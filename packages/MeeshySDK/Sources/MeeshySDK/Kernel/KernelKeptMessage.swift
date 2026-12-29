@@ -43,10 +43,20 @@ extension KernelKeptMessage {
     /// Le texte entier, les fichiers par leur nom, leur légende et leur transcription, le lieu, le sondage et le sticker, tels que
     /// le lecteur les lit.
     func searchText(preferredLanguages: [String]) -> String {
-        let captions = pieces.flatMap { [$0.caption, $0.transcript, $0.alt] }.map { $0?.served(preferredLanguages: preferredLanguages) }
-        let texts = [text?.served(preferredLanguages: preferredLanguages)] + pieces.flatMap { [$0.name, $0.title] } + captions
-            + [place?.name, place?.address, poll?.question] + (poll?.options.map(\.text) ?? []) + [sticker?.emoji, sticker?.alt]
-        return texts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+        let names: [String?] = pieces.flatMap { piece -> [String?] in [piece.name, piece.title] }
+        let spoken: [KernelKeptCaption?] = pieces.flatMap { piece -> [KernelKeptCaption?] in [piece.caption, piece.transcript, piece.alt] }
+        let captions: [String?] = spoken.map { caption -> String? in caption?.served(preferredLanguages: preferredLanguages) }
+        let options: [String?] = (poll?.options ?? []).map { option -> String? in option.text }
+        let groups: [[String?]] = [
+            [text?.served(preferredLanguages: preferredLanguages)],
+            names,
+            captions,
+            [place?.name, place?.address, poll?.question],
+            options,
+            [sticker?.emoji, sticker?.alt],
+        ]
+        let texts: [String] = groups.joined().compactMap { $0 }
+        return texts.filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }
 
