@@ -246,7 +246,7 @@ describe('le compte change pendant la recompression : l’image d’Ada ne part 
       recompress: async (file) => file,
     });
 
-    expect(outcome).toEqual({ status: 'applied', outcome: { ok: true } });
+    expect(outcome).toEqual({ status: 'applied', url: '/api/v1/attachments/file/2026/12/u-ada/photo.jpg', outcome: { ok: true } });
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual(['POST /api/v1/attachments/upload', 'PATCH /api/v1/conversations/c-1']);
   });
 });
