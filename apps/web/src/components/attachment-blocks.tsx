@@ -38,6 +38,7 @@ import { useAudioOnDemand } from '@/lib/view/use-audio-on-demand';
 import { useVoiceNowPlaying } from '@/lib/view/use-voice-now-playing';
 import { useVoiceVersions } from '@/lib/view/use-voice-versions';
 import { translate } from '@/lib/i18n-catalog';
+import { loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { fileWeightLabel } from '@/lib/view/file-weight';
 import { startsAlone } from '@/lib/view/voice-starts-alone';
@@ -521,7 +522,7 @@ function FileAttachmentRow({
         className="file-card flex items-center gap-2.5"
         style={{ minHeight: 44 }}
         onClick={() => {
-          if (!opensInPlace) announce(translate(lang, 'message-detail.attachment.new-tab', { name }));
+          if (!opensInPlace) void loadMessagePiecesCatalog(lang).then(() => announce(translateMessagePieces(lang, 'message.piece.opensTab', { name })), () => undefined);
           const report = attachmentOpenReport({ isMine });
           if (report === null) return;
           void reportAttachmentStatus({ ...(deps ?? apiDeps), attachmentId: attachment.id, report });

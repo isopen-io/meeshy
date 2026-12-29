@@ -171,7 +171,7 @@ export function DataSection({ language }: { readonly language: InterfaceLanguage
         <RowIcon tint="var(--color-warning)">
           <IconOf icon={{ set: 'ecran', name: 'export' }} size={15} />
         </RowIcon>
-        <RowText label={translate(language, 'settings.export_data')} />
+        <RowText label={translate(language, 'dataExport.title')} />
         <Chevron />
       </Link>
     </GroupedSection>

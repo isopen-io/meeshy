@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import {
-  EPHEMERAL_BURN_FULL_MS,
-  ephemeralBurnDurationMs,
-} from '@meeshy/shared/utils/ephemeral-burn-duration';
-import type { EphemeralDeadline } from '@meeshy/shared/utils/ephemeral-deadline';
+import { ephemeralBurnDurationMs } from '@meeshy/shared/utils/ephemeral-burn-duration';
 
 import { prefersReducedMotion } from './reduced-motion';
+
+export { DESTRUCTION_MS, destructionPhaseOf, type DestructionPhase } from './living-messages';
 
 /**
  * **LA DESTRUCTION SE VOIT** (#7468, travail 2) — précision du porteur,
@@ -16,16 +14,9 @@ import { prefersReducedMotion } from './reduced-motion';
  * Le lot #7454 coupait net : `deadlineReached` ⇒ la peau ne rendait plus rien.
  * Correct, et muet — le lecteur voyait un trou, jamais une disparition. Ce
  * module insère une PHASE entre les deux, et le fait de trois côtés :
- * la loi pure ci-dessous, l'annonce que le socket peut faire depuis hors de
+ * la loi pure (`living-messages.ts`), l'annonce que le socket peut faire depuis hors de
  * l'arbre React, et le crochet qui tient la minuterie de retrait.
  */
-
-/**
- * La fenêtre de la LOI (#17938, #18556) — `EPHEMERAL_BURN_FULL_MS`, partagée
- * avec iOS et Android. La phase pure la lit telle quelle : c'est la borne
- * haute, celle d'une combustion complète.
- */
-export const DESTRUCTION_MS = EPHEMERAL_BURN_FULL_MS;
 
 /**
  * Ce que dure VRAIMENT la combustion à l'écran : la combustion pleine, ou le
@@ -34,45 +25,6 @@ export const DESTRUCTION_MS = EPHEMERAL_BURN_FULL_MS;
  */
 export function destructionWindowMs(reduceMotion: boolean = prefersReducedMotion()): number {
   return ephemeralBurnDurationMs(reduceMotion);
-}
-
-export type DestructionPhase = 'visible' | 'destroying' | 'gone';
-
-/**
- * LA PHASE D'UNE RANGÉE ÉPHÉMÈRE — pure, et **sans état**, ce qui n'est pas un
- * détail de style : c'est ce qui ferme la course.
- *
- * Entre l'instant de l'échéance et le tic suivant de l'horloge partagée,
- * l'écran peut se rendre pour une raison étrangère — une frappe, un
- * défilement qui bouge le virtualiseur. Si la phase se lisait d'un ensemble
- * alimenté par le seul rappel du chrome, ce rendu-là couperait la rangée net,
- * sans effet, exactement le défaut qu'on corrige. En comparant l'échéance à
- * MAINTENANT, la fenêtre répond « en destruction » quel que soit celui qui
- * demande, et sans que personne ait eu à l'annoncer.
- *
- * L'ordre des trois causes porte chacune sa raison :
- * 1. `expired` — le retrait a DÉJÀ eu lieu, il n'y a plus de sujet ;
- * 2. `destroying` — une annonce (`message:expired`) peut précéder l'échéance
- *    que le client a calculée : horloges qui dérivent, destruction anticipée
- *    côté serveur. L'annonce gagne sur l'arithmétique, sinon la rangée
- *    partirait sans effet par le chemin qui deviendra le plus fréquent ;
- * 3. la fenêtre — et passée la fenêtre, `gone` : **on n'assiste pas à une
- *    destruction passée.** Un fil rouvert des heures plus tard ne rejoue pas
- *    la combustion de chaque éphémère échu ; ce serait raconter un fait auquel
- *    le lecteur n'était pas.
- */
-export function destructionPhaseOf(input: {
-  readonly deadline: EphemeralDeadline;
-  readonly now: number;
-  readonly destroying: boolean;
-  readonly expired: boolean;
-}): DestructionPhase {
-  if (input.expired) return 'gone';
-  if (input.destroying) return 'destroying';
-  if (input.deadline.state !== 'scheduled') return 'visible';
-  const since = input.now - input.deadline.expiresAtMs;
-  if (since < 0) return 'visible';
-  return since < DESTRUCTION_MS ? 'destroying' : 'gone';
 }
 
 /**

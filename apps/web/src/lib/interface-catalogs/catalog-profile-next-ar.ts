@@ -19,6 +19,7 @@ const arProfileNext = {
   'profileReach.leave.title': 'أنت تغادر Meeshy',
   'profileReach.leave.body': 'لا تدير Meeshy موقع {host}. سيُفتح في متصفحك.',
   'profileReach.leave.continue': 'متابعة',
+  'profile.edit.undone': '«{field}»: رُفض التعديل وعادت القيمة السابقة.',
 } satisfies ProfileNextCatalog;
 
 export default arProfileNext;

@@ -13,6 +13,8 @@ import { layerMotion } from '@/lib/view/dialog-exit';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { STUDIO_PLATE } from '@/routes/story-compose-chrome';
 
+export { StudioManipulationLimits } from '@/routes/story-compose-limits';
+
 /** Le cadre redescend de ce dont il est monté (`studioPlaqueRise`). */
 const FRAME_SINK = { '--layer-shift': '0 24px', '--layer-scale': '1' } as CSSProperties;
 

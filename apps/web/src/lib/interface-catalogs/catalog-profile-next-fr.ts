@@ -17,6 +17,7 @@ const frProfileNext = {
   'profileReach.leave.title': 'Tu quittes Meeshy',
   'profileReach.leave.body': '{host} n’est pas géré par Meeshy. Il s’ouvre dans ton navigateur.',
   'profileReach.leave.continue': 'Continuer',
+  'profile.edit.undone': '« {field} » : modification refusée, l’ancienne valeur est revenue.',
 } as const;
 
 export default frProfileNext;

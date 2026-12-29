@@ -9,6 +9,7 @@ const ar = {
   'message.piece.next': 'الوسائط التالية',
   'message.piece.deleted': 'تم حذف الوسائط',
   'message.piece.deleteFailed': 'تعذّر حذف الوسائط',
+  'message.piece.opensTab': 'يُفتح {name} في علامة تبويب جديدة',
   'message.piece.preview': 'وسائط الرسالة',
   'message.sticker.add': 'إضافة إلى ملصقاتي',
   'message.sticker.inLibrary': 'ضمن ملصقاتي',

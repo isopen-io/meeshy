@@ -9,6 +9,7 @@ const en = {
   'message.piece.next': 'Next media',
   'message.piece.deleted': 'Media deleted',
   'message.piece.deleteFailed': 'The media could not be deleted',
+  'message.piece.opensTab': '{name} opens in a new tab',
   'message.piece.preview': 'Message media',
   'message.sticker.add': 'Add to my stickers',
   'message.sticker.inLibrary': 'In my stickers',

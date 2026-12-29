@@ -19,6 +19,7 @@ const esProfileNext = {
   'profileReach.leave.title': 'Sales de Meeshy',
   'profileReach.leave.body': '{host} no pertenece a Meeshy. Se abre en tu navegador.',
   'profileReach.leave.continue': 'Seguir',
+  'profile.edit.undone': '«{field}»: cambio rechazado, vuelve el valor anterior.',
 } satisfies ProfileNextCatalog;
 
 export default esProfileNext;

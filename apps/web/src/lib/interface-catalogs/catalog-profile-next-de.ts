@@ -19,6 +19,7 @@ const deProfileNext = {
   'profileReach.leave.title': 'Du verlässt Meeshy',
   'profileReach.leave.body': '{host} wird nicht von Meeshy betrieben. Die Seite öffnet sich in deinem Browser.',
   'profileReach.leave.continue': 'Weiter',
+  'profile.edit.undone': '„{field}“: Änderung abgelehnt, der vorherige Wert ist zurück.',
 } satisfies ProfileNextCatalog;
 
 export default deProfileNext;

@@ -34,7 +34,7 @@ export function MessageExcerpt({
     return (
       <span {...{ [marker]: 'protected' }} className="flex items-center gap-1.5 text-body italic" style={{ color: 'var(--color-ios-ink-2)' }}>
         <Glyph name="lock" size={14} />
-        {translate(language, 'starred.messages.protected')}
+        {translate(language, 'announce.messageProtected')}
       </span>
     );
   }

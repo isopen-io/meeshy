@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { isSmallLaw, SMALL_LAWS } from './small-laws';
+import { isSharedSmallLaw, isSmallLaw, SHARED_SMALL_LAWS, SMALL_LAWS } from './small-laws';
 
 const lib = new URL('../src/lib', import.meta.url).pathname;
 const sourceOf = (law: string): string => join(lib, `${law}.ts`);
@@ -29,5 +29,14 @@ describe('les lois minuscules partagent un seul morceau (#26091)', () => {
     expect(isSmallLaw(`/depot/apps/web/src/lib/${law}.ts`)).toBe(true);
     expect(isSmallLaw(`/depot/apps/web/src/lib/autre/${law}.ts`)).toBe(false);
     expect(isSmallLaw('/depot/node_modules/preact/dist/preact.module.js')).toBe(false);
+  });
+
+  test('celles du paquet partagé existent, n’importent rien, et se reconnaissent au chemin entier', () => {
+    const shared = new URL('../../../packages/shared/dist/', import.meta.url).pathname;
+    const read = (law: string): string => readFileSync(join(shared, `${law}.js`), 'utf8');
+    expect(SHARED_SMALL_LAWS.length).toBeGreaterThan(20);
+    expect(SHARED_SMALL_LAWS.filter((law) => /^\s*(?:import\b|export\b[^;=(]*\bfrom\b)/m.test(read(law)))).toEqual([]);
+    expect(isSharedSmallLaw('/depot/packages/shared/dist/types/post.js')).toBe(true);
+    expect(isSharedSmallLaw('/depot/packages/shared/dist/types/autre-post.js')).toBe(false);
   });
 });

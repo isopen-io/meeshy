@@ -19,6 +19,7 @@ const enProfileNext = {
   'profileReach.leave.title': 'You’re leaving Meeshy',
   'profileReach.leave.body': '{host} is not run by Meeshy. It opens in your browser.',
   'profileReach.leave.continue': 'Continue',
+  'profile.edit.undone': '“{field}”: change refused, the previous value is back.',
 } satisfies ProfileNextCatalog;
 
 export default enProfileNext;

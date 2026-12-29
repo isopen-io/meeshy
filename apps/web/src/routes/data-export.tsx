@@ -70,7 +70,7 @@ type DataExportPageProps = {
 export function DataExportPage(props: DataExportPageProps) {
   if (!props.signedIn) return <SignedOutPage language={props.language} />;
   return (
-    <SettingsLinkFrame language={props.language} title={translate(props.language, 'settings.export_data')}>
+    <SettingsLinkFrame language={props.language} title={translate(props.language, 'dataExport.title')}>
       <DataExportStates {...props} />
     </SettingsLinkFrame>
   );

@@ -19,6 +19,7 @@ const ptProfileNext = {
   'profileReach.leave.title': 'Você está saindo do Meeshy',
   'profileReach.leave.body': '{host} não é gerido pelo Meeshy. Abre no seu navegador.',
   'profileReach.leave.continue': 'Prosseguir',
+  'profile.edit.undone': '“{field}”: alteração recusada, o valor anterior voltou.',
 } satisfies ProfileNextCatalog;
 
 export default ptProfileNext;

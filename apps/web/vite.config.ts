@@ -19,7 +19,7 @@ import { withRuntimeConfigPrefetch } from './src/lib/api/runtime-config.js';
 import { adminReach } from './vite/admin-reach.js';
 import { buildOutcome } from './vite/build-outcome.js';
 import { assetFileNames, CHUNK_FILE_NAMES, chunkManifest } from './vite/chunk-manifest.js';
-import { isSmallLaw } from './vite/small-laws.js';
+import { isSharedSmallLaw, isSmallLaw } from './vite/small-laws.js';
 import { dropServiceWorkerScripts, meeshyPwa } from './vite/pwa.js';
 
 /**
@@ -906,6 +906,10 @@ export default defineConfig({
            * rougir la garde (mesuré en CI : 89,03 Ko).
            */
           if (isSmallLaw(id)) return 'small-laws';
+          if (isSharedSmallLaw(id)) return 'shared-small-laws';
+          /* CE QUE L'ENTRÉE LIT EN PETITS MORCEAUX (#12914, #12915) : des feuilles sans dépendance (ou React et zustand seuls) que
+             la première peinture charge toujours. À part, chacune payait son en-tête, sa requête et son propre dictionnaire gzip. */
+          if (/\/src\/(lib\/(view\/(retryable-chunk|scroll-position-memory|layer-entry)|calls\/(call-back-prompt|call-network-journal-keys)|media\/recent-media-cache-name|api\/(jwt-expiry|account-deleted|config|runtime-config|production-origin)|storage|storage-quota|native-shell)|components\/optional-chunk)\.tsx?$|\/(types\/message-effect-flags|lib\/inline-interface-language-bootstrap)\.js$/.test(id)) return 'core';
           /**
            * LA FRAPPE ET LA FILE D'ENVOI (#26657) — l'entrée n'en lit plus que des booléens (`view/pill-armed.ts`), que les
            * deux magasins tiennent. Eux sont lus par le temps réel, la liste et le fil : un seul morceau pour les deux, donc

@@ -873,7 +873,7 @@ describe('Attachments — ouvrir un document REÇU rapporte, jamais le sien (#73
     expect(link?.getAttribute('target')).toBe('_blank');
   });
 
-  test('cliquer un document REÇU (isMine=false) rapporte "viewed" sur le port serveur', () => {
+  test('cliquer un document REÇU (isMine=false) rapporte "viewed" sur le port serveur', async () => {
     const { calls, deps } = scriptedGateway({ 'POST /api/v1/attachments/att-doc-1/status': { ok: true, data: {} } });
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -885,7 +885,7 @@ describe('Attachments — ouvrir un document REÇU rapporte, jamais le sien (#73
     });
 
     const link = container.querySelector('[data-attachment-file="att-doc-1"]') as HTMLAnchorElement;
-    act(() => {
+    await act(async () => {
       link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     });
 
@@ -894,7 +894,7 @@ describe('Attachments — ouvrir un document REÇU rapporte, jamais le sien (#73
     expect(calls()[0]?.body).toEqual({ action: 'viewed', playPositionMs: 0, durationMs: 0, complete: true });
   });
 
-  test('cliquer SON PROPRE document (isMine=true) n’émet AUCUN rapport', () => {
+  test('cliquer SON PROPRE document (isMine=true) n’émet AUCUN rapport', async () => {
     const { calls, deps } = scriptedGateway({ 'POST /api/v1/attachments/att-doc-1/status': { ok: true, data: {} } });
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -906,14 +906,14 @@ describe('Attachments — ouvrir un document REÇU rapporte, jamais le sien (#73
     });
 
     const link = container.querySelector('[data-attachment-file="att-doc-1"]') as HTMLAnchorElement;
-    act(() => {
+    await act(async () => {
       link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     });
 
     expect(calls()).toHaveLength(0);
   });
 
-  test('cliquer un document REÇU annonce le nouvel onglet dans une région aria-live="polite", rapport inchangé (#7483)', () => {
+  test('cliquer un document REÇU annonce le nouvel onglet dans une région aria-live="polite", rapport inchangé (#7483)', async () => {
     const { calls, deps } = scriptedGateway({ 'POST /api/v1/attachments/att-doc-1/status': { ok: true, data: {} } });
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -925,7 +925,7 @@ describe('Attachments — ouvrir un document REÇU rapporte, jamais le sien (#73
     });
 
     const link = container.querySelector('[data-attachment-file="att-doc-1"]') as HTMLAnchorElement;
-    act(() => {
+    await act(async () => {
       link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     });
 
@@ -954,7 +954,7 @@ describe('Attachments — ouvrir un document REÇU rapporte, jamais le sien (#73
     expect(region?.textContent).toBe('');
   });
 
-  test('dans la coque, un document blob: cliqué n’annonce pas de nouvel onglet (#7483)', () => {
+  test('dans la coque, un document blob: cliqué n’annonce pas de nouvel onglet (#7483)', async () => {
     const globalHost = globalThis as { Capacitor?: unknown };
     globalHost.Capacitor = { getPlatform: () => 'android' };
     try {
@@ -968,7 +968,7 @@ describe('Attachments — ouvrir un document REÇU rapporte, jamais le sien (#73
       });
 
       const link = container.querySelector('[data-attachment-file="att-doc-1"]') as HTMLAnchorElement;
-      act(() => {
+      await act(async () => {
         link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       });
 
@@ -980,7 +980,7 @@ describe('Attachments — ouvrir un document REÇU rapporte, jamais le sien (#73
     }
   });
 
-  test('cliquer SON PROPRE document (isMine=true) annonce quand même le nouvel onglet, sans rapport (#7483)', () => {
+  test('cliquer SON PROPRE document (isMine=true) annonce quand même le nouvel onglet, sans rapport (#7483)', async () => {
     const { calls, deps } = scriptedGateway({ 'POST /api/v1/attachments/att-doc-1/status': { ok: true, data: {} } });
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -992,7 +992,7 @@ describe('Attachments — ouvrir un document REÇU rapporte, jamais le sien (#73
     });
 
     const link = container.querySelector('[data-attachment-file="att-doc-1"]') as HTMLAnchorElement;
-    act(() => {
+    await act(async () => {
       link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     });
 
@@ -1016,7 +1016,7 @@ describe('Attachments — ouvrir un document REÇU rapporte, jamais le sien (#73
       });
 
       const link = container.querySelector('[data-attachment-file="att-doc-1"]') as HTMLAnchorElement;
-      act(() => {
+      await act(async () => {
         link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       });
 

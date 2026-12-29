@@ -14,10 +14,23 @@ import { callStore } from '@/lib/calls/call-store';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { maybeDrivingStore } from '@/lib/motion/maybe-driving-store';
-import { LAYER_MOTION_MS, useLayerPresence } from '@/lib/view/dialog-exit';
 
 /** Une couche dont la raison vient de disparaître reste montée au-delà de son fondu : elle finit de repartir, puis on la démonte (#18314). */
-const LAYER_HOLD_MS = LAYER_MOTION_MS * 2;
+export const LAYER_HOLD_MS = 400;
+
+/** Sans `useLayerPresence`, qui amène sa feuille de style et la sortie des modales dans la première peinture : la couche joue son départ elle-même, l'hôte ne fait que l'attendre. */
+function useHeld(wanted: boolean): boolean {
+  const [held, setHeld] = useState(wanted);
+  useEffect(() => {
+    if (wanted) {
+      setHeld(true);
+      return undefined;
+    }
+    const timer = setTimeout(() => setHeld(false), LAYER_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [wanted]);
+  return wanted || held;
+}
 
 /**
  * **LA COUCHE D'APPEL** (#6382) — montée par la coquille sur TOUTES les
@@ -198,9 +211,9 @@ export function CallResumeSlot() {
 export function CallLayer({ stage = callStage, engineFailure = callEngineFailure }: { readonly stage?: RetryableView; readonly engineFailure?: RetryableView }) {
   const active = useStore(callStore, (state) => state.call !== null || state.waiting !== null || state.notice !== null);
   const hasCall = useStore(callStore, (state) => state.call !== null);
-  const rating = useLayerPresence(useStore(callStore, (state) => state.feedback !== null && state.call === null) ? true : null, LAYER_HOLD_MS).value !== null;
+  const rating = useHeld(useStore(callStore, (state) => state.feedback !== null && state.call === null));
   const recording = useStore(callRecordingStore, (state) => state.view.kind !== 'idle' || state.notice !== null);
-  const callingBack = useLayerPresence(useStore(callBackPromptStore, (state) => state.request !== null) ? true : null, LAYER_HOLD_MS).value !== null;
+  const callingBack = useHeld(useStore(callBackPromptStore, (state) => state.request !== null));
   const maybeDriving = useStore(maybeDrivingStore, (state) => state.held !== null);
   const engineFailed = useStore(callEngineFailureStore, (state) => state.retry !== null);
   const staged = active || recording || rating || hasCall;

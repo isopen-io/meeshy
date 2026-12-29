@@ -9,6 +9,7 @@ const es = {
   'message.piece.next': 'Archivo siguiente',
   'message.piece.deleted': 'Archivo eliminado',
   'message.piece.deleteFailed': 'No se pudo eliminar el archivo',
+  'message.piece.opensTab': '{name} se abre en una pestaña nueva',
   'message.piece.preview': 'Archivos del mensaje',
   'message.sticker.add': 'Añadir a mis stickers',
   'message.sticker.inLibrary': 'En mis stickers',

@@ -9,6 +9,7 @@ const de = {
   'message.piece.next': 'Nächstes Medium',
   'message.piece.deleted': 'Medium gelöscht',
   'message.piece.deleteFailed': 'Das Medium konnte nicht gelöscht werden',
+  'message.piece.opensTab': '{name} wird in einem neuen Tab geöffnet',
   'message.piece.preview': 'Medien der Nachricht',
   'message.sticker.add': 'Zu meinen Stickern hinzufügen',
   'message.sticker.inLibrary': 'In meinen Stickern',
