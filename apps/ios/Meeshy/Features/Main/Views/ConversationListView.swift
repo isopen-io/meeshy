@@ -681,7 +681,7 @@ struct ConversationListView: View {
         .environmentObject(sceneActivity)
         .sheet(isPresented: $showShareLinkSheet) {
             ShareLinkPickerSheet(
-                conversations: conversationViewModel.conversations.filter { canCreateShareLink(for: $0) },
+                conversations: conversationViewModel.shelves.scope.nameable(conversationViewModel.conversations).filter { canCreateShareLink(for: $0) },
                 onSelect: { conversation in
                     showShareLinkSheet = false
                     sheetTargets.inviteSheet = conversation

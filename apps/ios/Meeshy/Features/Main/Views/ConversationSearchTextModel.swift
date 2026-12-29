@@ -41,7 +41,7 @@ final class ConversationSearchTextModel: ObservableObject {
     private let isCode: @MainActor (String) -> Bool
     private var cancellables = Set<AnyCancellable>()
 
-    init(isCode: @escaping @MainActor (String) -> Bool = { ConversationLockManager.shared.isProtectedCode($0) },
+    init(isCode: @escaping @MainActor (String) -> Bool = ProtectedChatsCode.isInUse,
          pause: DispatchQueue.SchedulerTimeType.Stride = .milliseconds(250)) {
         self.isCode = isCode
         // Un temps de pause : un mot plus long que le code ne le tape pas en passant.

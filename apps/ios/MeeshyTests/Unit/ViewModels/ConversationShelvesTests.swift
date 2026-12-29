@@ -205,6 +205,36 @@ final class ConversationShelvesTests: XCTestCase {
         XCTAssertTrue(sut.reveal.shows(.archives))
     }
 
+    /// Posé depuis les Réglages : l'entrée que deux tirages avaient montrée se retire aussitôt, celle que le code a montrée non.
+    func test_settingACodeFromElsewhere_hidesThePulledEntry_neverTheTypedOne() async throws {
+        let (sut, locks, _, center) = makeModel(protected: ["a"])
+        for _ in 0..<3 { _ = sut.notePull() }
+
+        locks.asksCode = true
+        center.post(name: .conversationContentLocksDidChange, object: nil)
+        try await eventually { !sut.reveal.shows(.protected) }
+        XCTAssertEqual(shown(sut.reveal), [.archives, .kernel])
+
+        locks.codeTyped.send()
+        locks.protected = ["a", "b"]
+        center.post(name: .conversationContentLocksDidChange, object: nil)
+        try await eventually { !sut.scope.admits("b") }
+        XCTAssertTrue(sut.reveal.shows(.protected))
+    }
+
+    /// Le Kernel cesse d'être servi : ses chats redeviennent des chats protégés, sans attendre un autre verrou.
+    func test_aKernelNoLongerServed_givesItsChatsBackToTheProtectedOnes() async throws {
+        let (sut, locks, _, center) = makeModel(inKernel: ["a"])
+        sut.showProtected(true)
+        XCTAssertFalse(sut.scope.admits("a"))
+
+        (locks.protected, locks.inKernel) = (["a"], [])
+        center.post(name: GatewayCapabilityMemory.didChange, object: nil)
+        try await eventually { sut.scope.admits("a") }
+
+        XCTAssertTrue(sut.scope.admits("a"))
+    }
+
     func test_leavingTheApp_forgetsTheTypedCode() async throws {
         let (sut, locks, _, center) = makeModel(protected: ["a"], asksCode: true)
         locks.codeTyped.send()
@@ -327,6 +357,14 @@ final class ConversationShelvesTests: XCTestCase {
 
     /// Les entrées sont entre les filtres et la première conversation (World), et la liste n'observe pas leur état : elle
     /// se redessinerait pendant un tirage, ce qui annulerait l'actualisation en cours (#23313).
+    /// Les deux feuilles qui proposent un groupe passent par la portée de la liste : un chat du Kernel n'y paraît pas.
+    func test_thePickers_neverNameAKernelChat() throws {
+        for (path, offered) in ["Main/Views/ConversationListView.swift": "nameable(conversationViewModel.conversations).filter { canCreateShareLink(for: $0) }",
+                                "Links/Views/CreateTrackingLinkView.swift": "conversations: (conversationList.map { $0.shelves.scope.nameable($0.conversations) }"] {
+            XCTAssertTrue(AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/" + path)).contains(offered), path)
+        }
+    }
+
     func test_theList_mountsTheEntriesAboveItsFirstRow_andNeverObservesThem() throws {
         let list = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView.swift"))
         let chips = try XCTUnwrap(list.range(of: "ConversationListFilterChipRow("))

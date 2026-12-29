@@ -427,7 +427,8 @@ final class WidgetDataManager: NotificationWidgetSink {
             savedAt: Date(),
             conversations: conversations.filter(\.isActive).map { ShareRecipient(conversation: $0) },
             people: people,
-            offersKernel: shareOffersKernel()
+            offersKernel: shareOffersKernel(),
+            keptInKernel: kernelChatsProvider()
         )
         guard let defaults = sharedDefaults, let data = snapshot.encoded() else { return }
         writingToSharedContainer { defaults.set(data, forKey: ShareDirectorySnapshot.defaultsKey) }

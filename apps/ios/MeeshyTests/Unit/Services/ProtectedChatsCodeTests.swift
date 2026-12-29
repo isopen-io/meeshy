@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Meeshy
 
@@ -6,10 +7,11 @@ import XCTest
 final class ProtectedChatsCodeTests: XCTestCase {
 
     private func makeSUT(vault: InMemoryConversationLockVault = InMemoryConversationLockVault(),
-                         isProtectedDataAvailable: @escaping @MainActor () -> Bool = { true }) -> ConversationLockManager {
+                         isProtectedDataAvailable: @escaping @MainActor () -> Bool = { true },
+                         center: NotificationCenter = NotificationCenter()) -> ConversationLockManager {
         ConversationLockManager(vault: vault, defaults: UserDefaults(suiteName: "protected-code-\(UUID().uuidString)")!,
                                 biometrics: StubBiometricUnlocker(), iterations: 1_000,
-                                isProtectedDataAvailable: isProtectedDataAvailable, notificationCenter: NotificationCenter())
+                                isProtectedDataAvailable: isProtectedDataAvailable, notificationCenter: center)
     }
 
     // MARK: - Les deux saisies
@@ -124,6 +126,47 @@ final class ProtectedChatsCodeTests: XCTestCase {
 
         XCTAssertFalse(sut.asksProtectedCode)
         XCTAssertTrue(vault.items.isEmpty)
+    }
+
+    /// La liste laissée ouverte ne suffit pas : un code posé ne se change ni ne s'éteint sans le code PIN principal. Le poser
+    /// la première fois n'en demande pas.
+    func test_changingTheCode_takesTheMasterPin_onceOneIsSet() {
+        let sut = makeSUT()
+        sut.setMasterPin("123456")
+        XCTAssertFalse(sut.guardsProtectedCode)
+
+        sut.setProtectedCode("nuage")
+        XCTAssertTrue(sut.guardsProtectedCode)
+
+        sut.removeProtectedCode()
+        XCTAssertFalse(sut.guardsProtectedCode)
+    }
+
+    func test_theGear_showsTheEditorOnlyPastTheMasterPin_andClosesWithTheApp() throws {
+        let code = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ProtectedChatsCodeSheet.swift"))
+        XCTAssertTrue(code.contains("State(initialValue: !lockManager.guardsProtectedCode)"))
+        let gate = try XCTUnwrap(code.range(of: "if isAuthorized {"))
+        XCTAssertTrue(code[gate.upperBound...].contains("mode: .openProtections"))
+        XCTAssertTrue(code.contains("if phase == .background { dismiss() }"))
+    }
+
+    /// Posé depuis les Réglages, il doit atteindre la liste restée derrière.
+    func test_setProtectedCode_isAnnounced() {
+        let center = NotificationCenter(), sut = makeSUT(center: center)
+        var announced = 0
+        let watch = center.publisher(for: .conversationContentLocksDidChange).sink { _ in announced += 1 }
+        defer { watch.cancel() }
+
+        sut.setProtectedCode("nuage")
+
+        XCTAssertEqual(announced, 1)
+    }
+
+    /// Le clavier n'apprend pas le code ; et il ne s'en tait pas SEULEMENT quand il y en a un, ce qui le dirait.
+    func test_theSearchField_neverCorrects_whetherOrNotACodeExists() throws {
+        let bar = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+BottomBar.swift"))
+        XCTAssertTrue(bar.contains(".autocorrectionDisabled()"))
+        XCTAssertFalse(bar.contains("asksProtectedCode"))
     }
 
     /// Il cache l'entrée, il n'ouvre aucun chat : chacun garde son code, demandé hors du Kernel.

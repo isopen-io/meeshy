@@ -28,16 +28,19 @@ nonisolated struct ShareDirectorySnapshot: Codable, Equatable, Sendable {
     let people: [ShareRecipient]
     /// L'app offre-t-elle « Ajouter au Kernel » à ce compte (#26192) ? Absent d'un cliché plus ancien : non.
     var offersKernel: Bool? = nil
+    /// Les chats rangés dans le Kernel de cet appareil (#26791) : le serveur les sert encore, l'extension ne les nomme pas.
+    var keptInKernel: [String]? = nil
 
     static func make(ownerUserId: String, savedAt: Date, conversations: [ShareRecipient], people: [ShareRecipient],
-                     offersKernel: Bool = false) -> ShareDirectorySnapshot {
+                     offersKernel: Bool = false, keptInKernel: Set<String> = []) -> ShareDirectorySnapshot {
         ShareDirectorySnapshot(
             v: currentVersion,
             ownerUserId: ownerUserId,
             savedAt: savedAt,
-            conversations: Array(conversations.prefix(maxConversations)),
+            conversations: Array(conversations.filter { !keptInKernel.contains($0.conversationId ?? "") }.prefix(maxConversations)),
             people: Array(people.prefix(maxPeople)),
-            offersKernel: offersKernel
+            offersKernel: offersKernel,
+            keptInKernel: keptInKernel.sorted()
         )
     }
 

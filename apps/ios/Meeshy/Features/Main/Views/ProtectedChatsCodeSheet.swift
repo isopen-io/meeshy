@@ -13,10 +13,29 @@ struct ProtectedChatsSettingsButton: View {
     }
 }
 
+/// Poser un code se fait d'ici ; en changer ou le retirer passe d'abord par le code PIN principal. Quitter l'app referme.
 struct ProtectedChatsCodeSheet: View {
+    @State private var isAuthorized: Bool
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
 
+    init(lockManager: ConversationLockManager = .shared) {
+        _isAuthorized = State(initialValue: !lockManager.guardsProtectedCode)
+    }
+
     var body: some View {
+        Group {
+            if isAuthorized {
+                editor
+            } else {
+                ConversationLockSheet(mode: .openProtections, conversationId: nil, conversationName: "",
+                                      onSuccess: {}, onMasterPin: { _ in isAuthorized = true })
+            }
+        }
+        .adaptiveOnChange(of: scenePhase) { _, phase in if phase == .background { dismiss() } }
+    }
+
+    private var editor: some View {
         NavigationStack {
             ScrollView {
                 ProtectedChatsAccessEditor(saysWhereToRecover: true, onDone: { dismiss() })

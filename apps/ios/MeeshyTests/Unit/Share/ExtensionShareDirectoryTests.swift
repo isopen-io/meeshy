@@ -120,4 +120,26 @@ final class ExtensionShareDirectoryTests: XCTestCase {
             XCTFail("sans session, rien n'est revalidé")
         } catch {}
     }
+
+    /// Un chat rangé dans le Kernel (#26791) : le serveur le sert encore, la feuille du système ne le nomme ni dans sa liste,
+    /// ni dans sa recherche, ni dans ce que l'app a déposé.
+    func test_aChatKeptInTheKernel_isNamedNowhere() async throws {
+        let kept = "6a0000000000000000000001", other = "6a0000000000000000000002"
+        let defaults = defaults()
+        store(.make(ownerUserId: "me", savedAt: Date(), conversations: [recipient(kept), recipient(other)], people: [], keptInKernel: [kept]), in: defaults)
+        let rows = [kept, other].map { #"{"id":"\#($0)","type":"group","title":"Projet \#($0.suffix(1))","isActive":true,"memberCount":4,"createdAt":"2026-10-19T10:00:00.000Z"}"# }
+        let body = #"{"success":true,"data":[\#(rows.joined(separator: ","))]}"#
+        let directory = sut(defaults, session: session) { request in
+            guard request.url?.path.contains("conversations") == true else { throw URLError(.badServerResponse) }
+            return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+
+        let cached = await directory.cachedConversations()
+        let fresh = try await directory.freshConversations(currentUserId: "me")
+        let found = await directory.search("projet", currentUserId: "me")
+
+        XCTAssertEqual(cached.map(\.id), ["conv:\(other)"])
+        XCTAssertEqual(fresh.map(\.id), ["conv:\(other)"])
+        XCTAssertEqual(found.conversations.map(\.id), ["conv:\(other)"])
+    }
 }

@@ -6,6 +6,17 @@ import MeeshyUI
 final class LiveProfileLoading: ProfileLoading {
     nonisolated deinit {}
 
+    /// Un chat rangé dans le Kernel n'est nommé par aucune fiche, même en commun (#26777).
+    private let keptInKernel: @MainActor () -> Set<String>
+
+    init(keptInKernel: @escaping @MainActor () -> Set<String> = { ConversationLockManager.shared.kernelConversationIds }) {
+        self.keptInKernel = keptInKernel
+    }
+
+    private func nameable(_ conversations: [MeeshyConversation]) -> [MeeshyConversation] {
+        ConversationListScope(inKernel: keptInKernel()).nameable(conversations)
+    }
+
     /// Lire n'est pas revalider (#18937) : remettre l'horloge à zéro ici gardait un profil revisité
     /// toutes les quatre minutes `.fresh` pour toujours. La rétention se prolonge dans `storeProfile`,
     /// à chaque revalidation réussie.
@@ -51,12 +62,17 @@ final class LiveProfileLoading: ProfileLoading {
         for conversation in mapped {
             await CacheCoordinator.shared.conversations.touch(for: conversation.id)
         }
-        return mapped
+        return nameable(mapped)
     }
 
     /// Nos conversations en commun gardées à la dernière ouverture (#24850) : la fiche les peint avant le réseau.
     func cachedSharedConversations(with userId: String) async -> CacheResult<[MeeshyConversation]> {
-        await CacheCoordinator.shared.profileSharedConversations.load(for: userId)
+        switch await CacheCoordinator.shared.profileSharedConversations.load(for: userId) {
+        case .fresh(let kept, let age): .fresh(nameable(kept), age: age)
+        case .stale(let kept, let age): .stale(nameable(kept), age: age)
+        case .expired: .expired
+        case .empty: .empty
+        }
     }
 
     func storeSharedConversations(_ conversations: [MeeshyConversation], with userId: String) async {

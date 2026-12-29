@@ -176,8 +176,6 @@ nonisolated enum ConversationSearchEverywhereLaw {
 /// l'observe.
 struct ConversationSearchFieldHost: View {
     @ObservedObject var searchTextModel: ConversationSearchTextModel
-    /// Un code posé (#26798) : le clavier ne l'apprend pas, donc ne le propose à personne.
-    @State private var asksCode = false
     var isSearching: FocusState<Bool>.Binding
     @Binding var isEmpty: Bool
 
@@ -193,11 +191,8 @@ struct ConversationSearchFieldHost: View {
             text: $searchTextModel.text
         )
             .focused(isSearching)
-            .autocorrectionDisabled(asksCode)
-            .task { asksCode = ConversationLockManager.shared.asksProtectedCode }
-            .onReceive(ConversationLockManager.shared.objectWillChange.receive(on: DispatchQueue.main)) {
-                asksCode = ConversationLockManager.shared.asksProtectedCode
-            }
+            // Le clavier n'apprend pas le code des chats protégés (#26798). Toujours, pour ne pas dire qu'il y en a un.
+            .autocorrectionDisabled()
             .foregroundColor(theme.textPrimary)
             .font(MeeshyFont.relative(MeeshyFont.bodySize))
             .accessibilityLabel(String(localized: "conversation.list.search_conversations", defaultValue: "Rechercher des conversations", bundle: .main))

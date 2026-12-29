@@ -498,6 +498,9 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     /// Un code est posé : lui seul, tapé dans la recherche, montre « Chats protégés ».
     var asksProtectedCode: Bool { protectedCode != nil }
 
+    /// Le changer ou le retirer demande le code PIN principal : la liste laissée ouverte ne suffit pas.
+    var guardsProtectedCode: Bool { asksProtectedCode && hasMasterPin() }
+
     func isProtectedCode(_ text: String) -> Bool {
         guard ProtectedChatsCode.isLongEnough(text), let protectedCode else { return false }
         return ProtectedChatsCode.matches(text, protectedCode)
@@ -509,6 +512,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         guard let credential = ProtectedChatsCode.credential(for: code), write(credential.encoded, for: protectedCodeKey) else { return false }
         objectWillChange.send()
         knownProtectedCode = .some(credential)
+        announceContentLocks()
         return true
     }
 

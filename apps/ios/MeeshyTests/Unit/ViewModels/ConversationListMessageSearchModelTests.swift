@@ -45,12 +45,13 @@ final class ConversationListMessageSearchModelTests: XCTestCase {
         text: PassthroughSubject<String, Never> = PassthroughSubject(),
         debounce: DispatchQueue.SchedulerTimeType.Stride = .milliseconds(300),
         contentLocks: @escaping () -> Set<String> = { [] },
+        holdsServer: @escaping () -> Bool = { false },
         locksChanged: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher()
     ) -> (sut: ConversationListMessageSearchModel, search: MockConversationMessageSearch) {
         let search = MockConversationMessageSearch()
         let sut = ConversationListMessageSearchModel(
             text: text.eraseToAnyPublisher(), search: search, reader: { nil }, debounce: debounce,
-            contentLocks: contentLocks, locksChanged: locksChanged
+            contentLocks: contentLocks, holdsServer: holdsServer, locksChanged: locksChanged
         )
         return (sut, search)
     }
@@ -99,6 +100,41 @@ final class ConversationListMessageSearchModelTests: XCTestCase {
 
         XCTAssertEqual(search.remoteCallCount, 2)
         XCTAssertEqual(sut.results.map(\.id), ["m2"])
+    }
+
+    /// Un code ouvre les chats protégés depuis ce champ (#26798) : ses premières lettres, ou une faute de frappe, ne partent
+    /// pas au serveur. L'appareil répond quand même.
+    func test_whenACodeIsSet_theServerIsAskedOnlyOnTheGesture() async {
+        let (sut, search) = makeSUT(holdsServer: { true })
+        search.localResult = [makeResult(id: "local", at: 10)]
+        search.remoteResult = GlobalSearchLeg(items: [makeResult(id: "m2", at: 20)], failure: nil, nextCursor: "c1")
+        search.remotePages["c1"] = .served([makeResult(id: "m1", at: 5)])
+
+        await sut.run(query: "soleil4")
+        XCTAssertEqual(search.remoteCallCount, 0)
+        XCTAssertEqual(sut.results.map(\.id), ["local"])
+        XCTAssertTrue(sut.offersFurther)
+        XCTAssertFalse(sut.walksByItself, "le défilement seul ne l'interroge pas")
+        XCTAssertFalse(sut.isSearching)
+
+        await sut.searchFurther()
+        XCTAssertEqual(sut.results.map(\.id), ["m2", "local"])
+        XCTAssertFalse(sut.offersFurther)
+
+        await sut.loadMore()
+        XCTAssertEqual(search.remoteCursors, [nil, "c1"])
+    }
+
+    /// Rien trouvé sur l'appareil : la section reste, « Aucun résultat » serait faux tant que le serveur n'a pas répondu.
+    func test_whenACodeIsSet_andNothingIsFoundHere_theGestureStaysReachable() async {
+        let (sut, search) = makeSUT(holdsServer: { true })
+
+        await sut.run(query: "soleil4")
+        XCTAssertTrue(sut.showsSection)
+
+        await sut.searchFurther()
+        XCTAssertEqual(search.remoteCallCount, 1)
+        XCTAssertFalse(sut.showsSection)
     }
 
     func test_loadMore_followsTheCursor_untilTheServerHasNoMore() async {

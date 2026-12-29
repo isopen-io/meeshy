@@ -24,6 +24,9 @@ nonisolated enum ProtectedChatsCode {
     static func matches(_ text: String, _ credential: ConversationPinCredential) -> Bool {
         isLongEnough(text) && credential.matches(normalized(text))
     }
+
+    /// Ce texte est le code posé sur cet appareil : aucun champ ne le cherche ni ne le retient.
+    @MainActor static func isInUse(_ text: String) -> Bool { ConversationLockManager.shared.isProtectedCode(text) }
 }
 
 /// Le code choisi, tapé deux fois.

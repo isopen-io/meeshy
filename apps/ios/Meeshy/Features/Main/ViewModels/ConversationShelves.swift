@@ -62,6 +62,11 @@ nonisolated struct ConversationPullReveal: Equatable, Sendable {
     /// Refermés, ils redemandent leur code. Les autres entrées restent.
     mutating func hideProtected() {
         byCode = false
+        forgetProtectedPull()
+    }
+
+    /// Un code vient d'être posé : ce que les tirages avaient montré se retire, pas ce que le code a montré.
+    mutating func forgetProtectedPull() {
         guard let rank = offered.firstIndex(of: .protected) else { return }
         offered.remove(at: rank)
         if pulls > rank { pulls -= 1 }
@@ -126,7 +131,8 @@ final class ConversationShelfModel: ObservableObject {
         self.asksCode = asksCode
         self.now = now
         scope = ConversationListScope(protected: protectedIds(), inKernel: kernelIds())
-        center.publisher(for: .conversationContentLocksDidChange)
+        // Un Kernel qui cesse d'être servi rend ses chats aux protégés.
+        center.publisher(for: .conversationContentLocksDidChange).merge(with: center.publisher(for: GatewayCapabilityMemory.didChange))
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.readLocks() }
             .store(in: &cancellables)
@@ -180,5 +186,9 @@ final class ConversationShelfModel: ObservableObject {
     private func readLocks() {
         let next = ConversationListScope(protected: protectedIds(), inKernel: kernelIds(), showsProtected: scope.showsProtected)
         if next != scope { scope = next }
+        guard asksCode(), !scope.showsProtected else { return }
+        var hidden = reveal
+        hidden.forgetProtectedPull()
+        if hidden != reveal { reveal = hidden }
     }
 }
