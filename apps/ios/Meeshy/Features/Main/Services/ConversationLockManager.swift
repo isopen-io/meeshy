@@ -139,6 +139,9 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     private let biometricStateKey = "meeshy_lock_biometric_state"
     private let lockedIdsDefaultsKey = "meeshy.lockedConversationIds"
     private let kernelIdsKey = "meeshy_kernel_conversations"
+    private let protectedCodeKey = "meeshy_protected_chats_code"
+    /// Premier niveau vide : pas encore lu.
+    private var knownProtectedCode: ConversationPinCredential??
     /// Une app ou un serveur sans Kernel n'y tient aucun chat : ils restent protégés par leur code.
     private let hasKernel: @MainActor () -> Bool
     private var knownKernelIds: Set<String>?
@@ -292,10 +295,12 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
 
     /// Supprime le master PIN sans condition : la déconnexion, et
     /// `removeMasterPin` une fois qu'aucun verrou n'en dépend. La biométrie,
-    /// autorisée par lui, part avec lui.
+    /// autorisée par lui, part avec lui, et le code de recherche, que lui seul
+    /// sait retirer une fois oublié.
     func forceRemoveMasterPin() {
         erase(masterPinKey)
         noteMasterPin(false)
+        removeProtectedCode()
         disableBiometricUnlock()
     }
 
@@ -486,6 +491,40 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         knownKernelIds = ids
         announceContentLocks()
         return true
+    }
+
+    // MARK: - Le code qui montre les chats protégés (#26798)
+
+    /// Un code est posé : lui seul, tapé dans la recherche, montre « Chats protégés ».
+    var asksProtectedCode: Bool { protectedCode != nil }
+
+    func isProtectedCode(_ text: String) -> Bool {
+        guard ProtectedChatsCode.isLongEnough(text), let protectedCode else { return false }
+        return ProtectedChatsCode.matches(text, protectedCode)
+    }
+
+    /// `false` : rien n'est écrit, un code déjà posé reste le seul valable.
+    @discardableResult
+    func setProtectedCode(_ code: String) -> Bool {
+        guard let credential = ProtectedChatsCode.credential(for: code), write(credential.encoded, for: protectedCodeKey) else { return false }
+        objectWillChange.send()
+        knownProtectedCode = .some(credential)
+        return true
+    }
+
+    func removeProtectedCode() {
+        erase(protectedCodeKey)
+        objectWillChange.send()
+        knownProtectedCode = .some(nil)
+    }
+
+    /// Lu au premier besoin, puis à chaque frappe de la recherche. Le trousseau scellé répond « rien » sans le savoir : cette
+    /// lecture-là ne se retient pas.
+    private var protectedCode: ConversationPinCredential? {
+        if let knownProtectedCode { return knownProtectedCode }
+        let stored = read(protectedCodeKey).flatMap(ConversationPinCredential.decode)
+        if stored != nil || isProtectedDataAvailable() { knownProtectedCode = .some(stored) }
+        return stored
     }
 
     // MARK: - La porte (#11386)

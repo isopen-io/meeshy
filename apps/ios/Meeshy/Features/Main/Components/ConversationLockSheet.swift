@@ -12,6 +12,7 @@ struct ConversationLockSheet: View {
         case openConversation         // Tap: entrer 4ch → onSuccess()
         case unlockAll                // Settings: vérifier master 6ch → removeLocksOutsideKernel
         case enableBiometricUnlock    // Settings: vérifier master 6ch → enableBiometricUnlock
+        case removeProtectedCode      // Settings: vérifier master 6ch → removeProtectedCode (#26798)
     }
 
     let mode: Mode
@@ -36,7 +37,7 @@ struct ConversationLockSheet: View {
 
     private var pinLength: Int {
         switch mode {
-        case .setupMasterPin, .removeMasterPin, .unlockAll, .changeMasterPin, .enableBiometricUnlock:
+        case .setupMasterPin, .removeMasterPin, .unlockAll, .changeMasterPin, .enableBiometricUnlock, .removeProtectedCode:
             return 6
         case .lockConversation:
             return step == 0 ? 6 : 4
@@ -225,7 +226,7 @@ struct ConversationLockSheet: View {
             return step == 2 ? "lock.shield.fill" : "lock.fill"
         case .changeMasterPin:
             return step == 0 ? "lock.fill" : (step == 2 ? "lock.shield.fill" : "lock.rotation")
-        case .removeMasterPin, .unlockConversation, .unlockAll:
+        case .removeMasterPin, .unlockConversation, .unlockAll, .removeProtectedCode:
             return "lock.open.fill"
         case .openConversation:
             return "lock.fill"
@@ -258,6 +259,8 @@ struct ConversationLockSheet: View {
             return String(localized: "conversation.lock.title.unlockAll", defaultValue: "Déverrouiller tout", bundle: .main)
         case .enableBiometricUnlock:
             return String(localized: "conversation.lock.title.enableBiometric", defaultValue: "Déverrouillage biométrique", bundle: .main)
+        case .removeProtectedCode:
+            return SecurityLockWords.removeSearchCode
         }
     }
 
@@ -283,9 +286,7 @@ struct ConversationLockSheet: View {
             return String(format: String(localized: "conversation.lock.subtitle.enterCodeToUnlock", defaultValue: "Saisissez le code de %@ pour le déverrouiller", bundle: .main), conversationName)
         case .openConversation:
             return String(format: String(localized: "conversation.lock.subtitle.enterCodeToOpen", defaultValue: "Saisissez le code pour accéder à %@", bundle: .main), conversationName)
-        case .unlockAll:
-            return String(localized: "conversation.lock.subtitle.enterMasterPin", defaultValue: "Saisissez votre code PIN principal", bundle: .main)
-        case .enableBiometricUnlock:
+        case .unlockAll, .enableBiometricUnlock, .removeProtectedCode:
             return String(localized: "conversation.lock.subtitle.enterMasterPin", defaultValue: "Saisissez votre code PIN principal", bundle: .main)
         }
     }
@@ -364,9 +365,7 @@ struct ConversationLockSheet: View {
             } else {
                 guard pin == confirmPin else { return shakeAndReset(errPinMismatch) }
                 guard lockManager.setMasterPin(pin) else { return shakeAndReset(errCodeNotSaved) }
-                HapticFeedback.success()
-                onSuccess()
-                dismiss()
+                succeed()
             }
 
         case .changeMasterPin:
@@ -378,17 +377,13 @@ struct ConversationLockSheet: View {
             } else {
                 guard pin == confirmPin else { return shakeAndReset(errPinMismatch) }
                 guard lockManager.setMasterPin(pin) else { return shakeAndReset(errCodeNotSaved) }
-                HapticFeedback.success()
-                onSuccess()
-                dismiss()
+                succeed()
             }
 
         case .removeMasterPin:
             if let message = masterPinRefusal() { return shakeAndReset(message) }
             guard lockManager.removeMasterPin() else { return shakeAndReset(errMasterPinStillNeeded) }
-            HapticFeedback.success()
-            onSuccess()
-            dismiss()
+            succeed()
 
         case .lockConversation:
             if step == 0 {
@@ -400,40 +395,41 @@ struct ConversationLockSheet: View {
                 guard pin == confirmPin else { return shakeAndReset(errCodeMismatch) }
                 guard let id = conversationId else { return }
                 guard lockManager.setLock(conversationId: id, pin: pin) else { return shakeAndReset(errCodeNotSaved) }
-                HapticFeedback.success()
-                onSuccess()
-                dismiss()
+                succeed()
             }
 
         case .unlockConversation:
             guard let id = conversationId else { return }
             if let message = conversationPinRefusal(id) { return shakeAndReset(message) }
             lockManager.removeLock(conversationId: id)
-            HapticFeedback.success()
-            onSuccess()
-            dismiss()
+            succeed()
 
         case .openConversation:
             guard let id = conversationId else { return }
             if let message = conversationPinRefusal(id) { return shakeAndReset(message) }
-            HapticFeedback.success()
-            onSuccess()
-            dismiss()
+            succeed()
 
         case .unlockAll:
             if let message = masterPinRefusal() { return shakeAndReset(message) }
             lockManager.removeLocksOutsideKernel()
-            HapticFeedback.success()
-            onSuccess()
-            dismiss()
+            succeed()
 
         case .enableBiometricUnlock:
             let outcome = lockManager.enableBiometricUnlock(authorizedBy: pin)
             guard outcome == .granted else { return shakeAndReset(refusal(outcome, incorrect: errMasterPinIncorrect)) }
-            HapticFeedback.success()
-            onSuccess()
-            dismiss()
+            succeed()
+
+        case .removeProtectedCode:
+            if let message = masterPinRefusal() { return shakeAndReset(message) }
+            lockManager.removeProtectedCode()
+            succeed()
         }
+    }
+
+    private func succeed() {
+        HapticFeedback.success()
+        onSuccess()
+        dismiss()
     }
 
     // MARK: - Biometric unlock (#11388)
@@ -454,9 +450,7 @@ struct ConversationLockSheet: View {
             conversationName
         )
         guard await lockManager.unlockWithBiometrics(conversationId: id, reason: reason) else { return }
-        HapticFeedback.success()
-        onSuccess()
-        dismiss()
+        succeed()
     }
 
     private func shakeAndReset(_ message: String) {

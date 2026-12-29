@@ -120,7 +120,7 @@ class ConversationListViewModel: ObservableObject {
     /// sous-vue feuille de l'aperçu observe : la liste le tient sans s'y abonner.
     let previewLoader: ConversationListPreviewLoader
     /// Archives, chats protégés, Kernel (#26776) : tenu ici, observé par leurs seules entrées.
-    let shelves = ConversationShelfModel()
+    private(set) lazy var shelves = ConversationShelfModel(codeTyped: searchTextModel.codeTyped.eraseToAnyPublisher())
     var previewMessages: [String: [Message]] { previewLoader.messages }
     /// Écriture du cache disque de la liste : voir `ConversationListPersister`.
     private let persister = ConversationListPersister()

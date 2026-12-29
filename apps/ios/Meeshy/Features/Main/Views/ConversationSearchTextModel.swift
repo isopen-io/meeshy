@@ -35,11 +35,35 @@ final class ConversationSearchTextModel: ObservableObject {
 
     @Published var text: String = ""
 
+    /// Le code des chats protégés vient d'être tapé (#26798). Le champ est déjà vidé : ce code ne cherche rien et ne reste
+    /// pas à l'écran.
+    let codeTyped = PassthroughSubject<Void, Never>()
+    private let isCode: @MainActor (String) -> Bool
+    private var cancellables = Set<AnyCancellable>()
+
+    init(isCode: @escaping @MainActor (String) -> Bool = { ConversationLockManager.shared.isProtectedCode($0) },
+         pause: DispatchQueue.SchedulerTimeType.Stride = .milliseconds(250)) {
+        self.isCode = isCode
+        // Un temps de pause : un mot plus long que le code ne le tape pas en passant.
+        $text
+            .debounce(for: pause, scheduler: DispatchQueue.main)
+            .sink { [weak self] typed in
+                guard let self, isCode(typed) else { return }
+                text = ""
+                codeTyped.send()
+            }
+            .store(in: &cancellables)
+    }
+
+    /// Ce qui peut sortir de ce champ, vers les messages du serveur ou « Chercher partout » : jamais le code.
+    var searched: String { isCode(text) ? "" : text }
+    var searchedText: AnyPublisher<String, Never> { $text.map { [isCode] in isCode($0) ? "" : $0 }.eraseToAnyPublisher() }
+
     /// Les MESSAGES que ce texte trouve (#14619) — né au premier usage et
     /// porté ici, hors de l'arbre de la racine : la section Messages et l'état
     /// « aucun résultat » en sont les seuls observateurs.
     private(set) lazy var messageSearch = ConversationListMessageSearchModel(
-        text: $text.eraseToAnyPublisher(),
+        text: searchedText,
         search: ConversationMessageSearchService(
             api: APIClient.shared,
             searchService: MessageSearchService(reader: DependencyContainer.shared.database.pool)

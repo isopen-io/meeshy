@@ -287,6 +287,7 @@ final class SettingsKitPassTests: XCTestCase {
         XCTAssertFalse(SecurityConversationLockSection.offersMore(lockedCount: 0, offersRemoval: false))
         XCTAssertTrue(SecurityConversationLockSection.offersMore(lockedCount: 2, offersRemoval: false))
         XCTAssertTrue(SecurityConversationLockSection.offersMore(lockedCount: 0, offersRemoval: true))
+        XCTAssertTrue(SecurityConversationLockSection.offersMore(lockedCount: 0, offersRemoval: false, offersSearchCodeRemoval: true))
     }
 
     func test_conversationLock_countIsAPluralOfTheCatalog_writtenOnce() throws {

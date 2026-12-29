@@ -14,6 +14,8 @@ struct ConversationListHeaderOverlay: View {
     /// l'offset dans un @State et ré-exécutait tout son body (~99 rows
     /// reconstruites + diff Equatable) à ~120 Hz pendant le scroll.
     @ObservedObject var scrollRelay: ScrollOffsetRelay
+    /// « Chats protégés » ouverts : l'en-tête dit leur nom et ne garde que leur roue dentée (#26798).
+    @ObservedObject var shelfModel: ConversationShelfModel
     let iPadFeedAction: (() -> Void)?
     let iPadNotificationCount: Int
     let onNotificationsTap: (() -> Void)?
@@ -30,10 +32,12 @@ struct ConversationListHeaderOverlay: View {
     @Environment(\.routerCommands) private var routerCommands
 
     private var theme: ThemeManager { ThemeManager.shared }
+    private var showsProtected: Bool { shelfModel.scope.showsProtected }
+    private var title: String { showsProtected ? ConversationShelfCopy.protected : "Chats" }
 
     var body: some View {
         CollapsibleHeader(
-            title: "Chats",
+            title: title,
             scrollOffset: scrollRelay.offset,
             showBackButton: false,
             titleColor: theme.textPrimary,
@@ -63,7 +67,7 @@ struct ConversationListHeaderOverlay: View {
                 }
             },
             titleView: {
-                Text(verbatim: "Chats")
+                Text(verbatim: title)
                     .font(MeeshyFont.relative(MeeshyFont.displaySize, weight: .bold, design: .rounded))
                     .foregroundStyle(
                         LinearGradient(colors: [MeeshyColors.indigo500, MeeshyColors.indigo700], startPoint: .leading, endPoint: .trailing)
@@ -78,10 +82,14 @@ struct ConversationListHeaderOverlay: View {
                 // Volet gauche iPad étroit (Split View, petite fenêtre Stage
                 // Manager, colonne à 30 %) : la rangée d'actions débordait de la
                 // colonne. Elle se resserre avant de déborder.
-                ViewThatFits(in: .horizontal) {
-                    headerActions(spacing: MeeshySpacing.md, onFriendsMap: openFriendsMap)
-                    headerActions(spacing: MeeshySpacing.xs, onFriendsMap: openFriendsMap)
-                    headerActions(spacing: MeeshySpacing.xs, onFriendsMap: openFriendsMap, secondaryChrome: .plain)
+                if showsProtected {
+                    ProtectedChatsSettingsButton()
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        headerActions(spacing: MeeshySpacing.md, onFriendsMap: openFriendsMap)
+                        headerActions(spacing: MeeshySpacing.xs, onFriendsMap: openFriendsMap)
+                        headerActions(spacing: MeeshySpacing.xs, onFriendsMap: openFriendsMap, secondaryChrome: .plain)
+                    }
                 }
                 // Les actions de cet en-tête ne s'effacent JAMAIS au
                 // défilement (#24573, directive porteur) : la

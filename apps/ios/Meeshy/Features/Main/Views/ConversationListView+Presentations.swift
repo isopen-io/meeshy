@@ -165,7 +165,7 @@ struct ConversationListModalPresentations: ViewModifier {
     /// Protégé, le chat vient de quitter la liste : on dit où (#26776). Ouvert, il mène là où on allait.
     private func lockSheetSucceeded(for conversation: Conversation) {
         if case .lockConversation = lockSheetMode {
-            FeedbackToastManager.shared.showSuccess(ConversationShelfCopy.protectedNow(conversation.displayName))
+            FeedbackToastManager.shared.showSuccess(ConversationShelfCopy.protectedNow(conversation.displayName, byCode: ConversationLockManager.shared.asksProtectedCode))
         }
         guard case .openConversation = lockSheetMode else { return }
         if sheetTargets.infoAfterUnlock { return admitInfo(of: conversation) }

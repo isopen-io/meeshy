@@ -648,7 +648,7 @@ struct ConversationListView: View {
         // que le grand rail passe sous le header : c'est le rail qui se réduit.
         .overlay(alignment: .top) {
             ConversationListHeaderOverlay(
-                scrollRelay: scrollOffsetRelay,
+                scrollRelay: scrollOffsetRelay, shelfModel: conversationViewModel.shelves,
                 iPadFeedAction: iPadFeedAction,
                 iPadNotificationCount: iPadNotificationCount,
                 onNotificationsTap: onNotificationsTap,

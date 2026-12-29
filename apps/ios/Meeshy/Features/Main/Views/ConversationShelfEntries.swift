@@ -111,8 +111,12 @@ enum ConversationShelfCopy {
     static var kernelCode: String { String(localized: "conversation.shelf.kernel.code", defaultValue: "S'ouvrent avec le code du Kernel", bundle: .main) }
     static var back: String { String(localized: "conversation.shelf.back", defaultValue: "Toucher pour revenir à tous les chats", bundle: .main) }
     /// Dit au moment où le chat quitte la liste : sans ce mot, il aurait l'air perdu.
-    static func protectedNow(_ name: String) -> String {
-        String(format: String(localized: "conversation.shelf.protected.done",
-                              defaultValue: "%@ est dans Chats protégés : tire la liste deux fois.", bundle: .main), name)
+    static func protectedNow(_ name: String, byCode: Bool) -> String {
+        let format = byCode
+            ? String(localized: "conversation.shelf.protected.done.code",
+                     defaultValue: "%@ est dans Chats protégés : tape ton code dans la recherche.", bundle: .main)
+            : String(localized: "conversation.shelf.protected.done",
+                     defaultValue: "%@ est dans Chats protégés : tire la liste deux fois.", bundle: .main)
+        return String(format: format, name)
     }
 }

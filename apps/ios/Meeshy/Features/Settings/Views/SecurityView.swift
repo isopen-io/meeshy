@@ -36,6 +36,7 @@ struct SecurityView: View {
     @State private var showPinChangeSheet = false
     @State private var showPinRemoveSheet = false
     @State private var showUnlockAllSheet = false
+    @State private var showSearchCodeRemoval = false
 
     // Phone change — le flux est partagé avec la proposition faite avant la
     // recherche de contacts (#8843).
@@ -76,6 +77,10 @@ struct SecurityView: View {
         // Unlock all conversations
         .sheet(isPresented: $showUnlockAllSheet) {
             masterPinSheet(.unlockAll)
+        }
+        // Le code de recherche oublié (#26798)
+        .sheet(isPresented: $showSearchCodeRemoval) {
+            masterPinSheet(.removeProtectedCode)
         }
         .sheet(isPresented: $showTwoFactorSetupSheet) {
             TwoFactorSetupView(
@@ -148,7 +153,8 @@ struct SecurityView: View {
                 onSetup: { showPinSetupSheet = true },
                 onChange: { showPinChangeSheet = true },
                 onUnlockAll: { showUnlockAllSheet = true },
-                onRemove: { showPinRemoveSheet = true }
+                onRemove: { showPinRemoveSheet = true },
+                onRemoveSearchCode: { showSearchCodeRemoval = true }
             )
             .id(SettingsFocus.masterPin.rawValue)
             .modifier(SettingsFocusHighlight(isActive: landing == .masterPin))

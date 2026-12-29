@@ -1,3 +1,4 @@
+import Combine
 import MeeshySDK
 import UIKit
 import XCTest
@@ -8,6 +9,7 @@ import XCTest
 @MainActor
 final class ConversationShelvesTests: XCTestCase {
 
+    private static let all: [ConversationShelf] = [.archives, .protected, .kernel]
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
     private final class Clock {
@@ -18,15 +20,18 @@ final class ConversationShelvesTests: XCTestCase {
     private final class Locks {
         var protected: Set<String> = []
         var inKernel: Set<String> = []
+        var asksCode = false
+        let codeTyped = PassthroughSubject<Void, Never>()
     }
 
-    private func makeModel(protected: Set<String> = [], inKernel: Set<String> = [], offersKernel: Bool = true)
+    private func makeModel(protected: Set<String> = [], inKernel: Set<String> = [], offersKernel: Bool = true, asksCode: Bool = false)
         -> (sut: ConversationShelfModel, locks: Locks, clock: Clock, center: NotificationCenter) {
         let locks = Locks(), clock = Clock(start), center = NotificationCenter()
         locks.protected = protected
         locks.inKernel = inKernel
+        locks.asksCode = asksCode
         let sut = ConversationShelfModel(protectedIds: { locks.protected }, kernelIds: { locks.inKernel }, offersKernel: { offersKernel },
-                                         now: { clock.now }, center: center)
+                                         asksCode: { locks.asksCode }, codeTyped: locks.codeTyped.eraseToAnyPublisher(), now: { clock.now }, center: center)
         return (sut, locks, clock, center)
     }
 
@@ -45,7 +50,7 @@ final class ConversationShelvesTests: XCTestCase {
     func test_pulled_threeInARow_revealOneMoreEachTime_andOnlyTheFirstRefreshes() {
         var sut = ConversationPullReveal()
 
-        let refreshes = (0..<3).map { sut.pulled(at: start.addingTimeInterval(Double($0) * 5), depth: 3) }
+        let refreshes = (0..<3).map { sut.pulled(at: start.addingTimeInterval(Double($0) * 5), offered: Self.all) }
 
         XCTAssertEqual(refreshes, [true, false, false])
         XCTAssertEqual(shown(sut), [.archives, .protected, .kernel])
@@ -53,8 +58,8 @@ final class ConversationShelvesTests: XCTestCase {
 
     func test_pulled_secondInARow_stopsAtTheProtectedChats() {
         var sut = ConversationPullReveal()
-        _ = sut.pulled(at: start, depth: 3)
-        _ = sut.pulled(at: start, depth: 3)
+        _ = sut.pulled(at: start, offered: Self.all)
+        _ = sut.pulled(at: start, offered: Self.all)
 
         XCTAssertEqual(shown(sut), [.archives, .protected])
     }
@@ -62,36 +67,36 @@ final class ConversationShelvesTests: XCTestCase {
     /// Tout est montré : tirer encore sert de nouveau à actualiser.
     func test_pulled_pastTheLastEntry_refreshes_andKeepsEverythingShown() {
         var sut = ConversationPullReveal()
-        for _ in 0..<2 { _ = sut.pulled(at: start, depth: 2) }
+        for _ in 0..<2 { _ = sut.pulled(at: start, offered: [.archives, .protected]) }
 
-        XCTAssertTrue(sut.pulled(at: start, depth: 2))
+        XCTAssertTrue(sut.pulled(at: start, offered: [.archives, .protected]))
         XCTAssertEqual(shown(sut), [.archives, .protected])
     }
 
     func test_pulled_tooLateAfterTheLastOne_startsOver() {
         var sut = ConversationPullReveal()
-        for _ in 0..<2 { _ = sut.pulled(at: start, depth: 3) }
+        for _ in 0..<2 { _ = sut.pulled(at: start, offered: Self.all) }
 
-        XCTAssertTrue(sut.pulled(at: start.addingTimeInterval(ConversationPullReveal.patience + 1), depth: 3))
+        XCTAssertTrue(sut.pulled(at: start.addingTimeInterval(ConversationPullReveal.patience + 1), offered: Self.all))
         XCTAssertEqual(shown(sut), [.archives])
     }
 
     func test_pulled_afterReadingFurtherDown_startsOver() {
         var sut = ConversationPullReveal()
-        for _ in 0..<2 { _ = sut.pulled(at: start, depth: 3) }
+        for _ in 0..<2 { _ = sut.pulled(at: start, offered: Self.all) }
         sut.scrolled(to: ConversationPullReveal.departure - 1)
 
-        XCTAssertTrue(sut.pulled(at: start, depth: 3))
+        XCTAssertTrue(sut.pulled(at: start, offered: Self.all))
         XCTAssertEqual(shown(sut), [.archives])
     }
 
     /// Le rebond d'un tirage bouge la liste de quelques points : la suite tient.
     func test_scrolled_theBounceOfAPull_keepsTheSequence() {
         var sut = ConversationPullReveal()
-        _ = sut.pulled(at: start, depth: 3)
+        _ = sut.pulled(at: start, offered: Self.all)
         [80, 0, -20, 0].forEach { sut.scrolled(to: $0) }
 
-        XCTAssertFalse(sut.pulled(at: start, depth: 3))
+        XCTAssertFalse(sut.pulled(at: start, offered: Self.all))
         XCTAssertEqual(shown(sut), [.archives, .protected])
     }
 
@@ -146,6 +151,75 @@ final class ConversationShelvesTests: XCTestCase {
 
         XCTAssertFalse(sut.scope.showsProtected)
         XCTAssertEqual(shown(sut.reveal), [])
+    }
+
+    // MARK: - Le code tapé dans la recherche (#26798)
+
+    /// Un code posé : aucun tirage ne trahit plus qu'il y a des chats protégés. Le Kernel, lui, garde son propre code.
+    func test_notePull_whenACodeIsAsked_neverShowsTheProtectedChats() {
+        let (sut, _, _, _) = makeModel(protected: ["a"], asksCode: true)
+
+        let refreshes = (0..<3).map { _ in sut.notePull() }
+
+        XCTAssertEqual(refreshes, [true, false, true])
+        XCTAssertEqual(shown(sut.reveal), [.archives, .kernel])
+    }
+
+    func test_codeTyped_showsTheEntry_andPullsNoLongerRemoveIt() {
+        let (sut, locks, clock, _) = makeModel(protected: ["a"], asksCode: true)
+        XCTAssertEqual(shown(sut.reveal), [])
+
+        locks.codeTyped.send()
+        XCTAssertEqual(shown(sut.reveal), [.protected])
+        XCTAssertFalse(sut.scope.showsProtected, "le code rend l'entrée, il n'ouvre pas la liste à la place de la personne")
+
+        clock.now = start.addingTimeInterval(600)
+        _ = sut.notePull()
+        XCTAssertEqual(shown(sut.reveal), [.archives, .protected])
+    }
+
+    func test_closingTheProtectedChats_asksTheirCodeAgain() {
+        let (sut, locks, _, _) = makeModel(protected: ["a"], asksCode: true)
+        for _ in 0..<2 { _ = sut.notePull() }
+        locks.codeTyped.send()
+        sut.showProtected(true)
+        XCTAssertEqual(shown(sut.reveal), [.archives, .protected, .kernel])
+
+        sut.showProtected(false)
+
+        XCTAssertEqual(shown(sut.reveal), [.archives, .kernel])
+    }
+
+    /// Le code se pose depuis la liste ouverte par deux tirages : en la refermant, l'entrée disparaît, sans attendre.
+    func test_settingACodeFromTheOpenList_hidesTheEntryOnceClosed() {
+        let (sut, locks, _, _) = makeModel(protected: ["a"])
+        for _ in 0..<2 { _ = sut.notePull() }
+        sut.showProtected(true)
+
+        locks.asksCode = true
+        _ = sut.notePull()
+        XCTAssertTrue(sut.reveal.shows(.protected), "l'entrée par laquelle on en sort reste à l'écran")
+        sut.showProtected(false)
+
+        XCTAssertFalse(sut.reveal.shows(.protected))
+        XCTAssertTrue(sut.reveal.shows(.archives))
+    }
+
+    func test_leavingTheApp_forgetsTheTypedCode() async throws {
+        let (sut, locks, _, center) = makeModel(protected: ["a"], asksCode: true)
+        locks.codeTyped.send()
+
+        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        try await eventually { !sut.reveal.shows(.protected) }
+
+        XCTAssertEqual(shown(sut.reveal), [])
+    }
+
+    func test_protectedNow_saysHowToFindTheChatAgain() {
+        let byPulls = ConversationShelfCopy.protectedNow("Léa", byCode: false), byCode = ConversationShelfCopy.protectedNow("Léa", byCode: true)
+
+        XCTAssertTrue(byPulls.contains("Léa") && byCode.contains("Léa"))
+        XCTAssertNotEqual(byPulls, byCode)
     }
 
     // MARK: - Ce que la liste montre
@@ -263,5 +337,18 @@ final class ConversationShelvesTests: XCTestCase {
         XCTAssertTrue(chips.lowerBound < entries.lowerBound && entries.lowerBound < rows.lowerBound)
         XCTAssertTrue(list.contains("guard conversationViewModel.shelves.notePull() else { return }"))
         XCTAssertFalse(list.contains("var shelves"), "la liste ne tient pas l'état des entrées : le view model le tient, elles l'observent")
+    }
+
+    /// La roue dentée n'existe que dans « Chats protégés », seule action de leur en-tête ; l'action « Kernel » aussi (#26798).
+    func test_theProtectedList_aloneOffersItsSettings_andTheKernelAction() throws {
+        let header = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+HeaderOverlay.swift"))
+        let condition = try XCTUnwrap(header.range(of: "if showsProtected {"))
+        let gear = try XCTUnwrap(header.range(of: "ProtectedChatsSettingsButton()"))
+        let usual = try XCTUnwrap(header.range(of: "ViewThatFits(in: .horizontal)"))
+        XCTAssertTrue(condition.lowerBound < gear.lowerBound && gear.lowerBound < usual.lowerBound)
+        XCTAssertTrue(header.contains("showsProtected: Bool { shelfModel.scope.showsProtected }"))
+
+        let rows = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+RowBuilder.swift"))
+        XCTAssertTrue(rows.contains("offersKernel: conversationViewModel.shelves.scope.showsProtected && ConversationKernelMove.isOffered"))
     }
 }

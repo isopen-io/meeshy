@@ -12,4 +12,9 @@ enum SecurityLockWords {
         let format = String(localized: "settings.security.locks.count", defaultValue: "%lld verrous", bundle: .main)
         return String.localizedStringWithFormat(format, count)
     }
+
+    /// Le code tapé dans la recherche, oublié : le code PIN principal le retire (#26798).
+    static var removeSearchCode: String {
+        String(localized: "settings.security.protectedCode.remove", defaultValue: "Retirer le code des chats protégés", bundle: .main)
+    }
 }
