@@ -106,7 +106,12 @@ struct KernelRootView: View {
 
 /// L'instant où le Kernel n'a rien à montrer : son état se lit, ou le chat demandé arrive.
 private struct KernelHandOffView: View {
-    var body: some View { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+    var body: some View {
+        ProgressView()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(KernelHomeCopy.loading)
+    }
 }
 
 struct KernelUnavailableView: View {

@@ -143,7 +143,7 @@ struct KernelChatRowView: View {
     var body: some View {
         if let conversation = row.conversation {
             MeeshyPersonRow(title: conversation.displayName, subtitle: KernelKeptRowView.shortDay(conversation.lastMessageAt), onPress: onOpen) {
-                avatar(of: conversation)
+                LivePresence { avatar(of: conversation) }
             } trailing: {
                 if conversation.userState.unreadCount > 0 { MeeshyBadge(.count(conversation.userState.unreadCount), kind: .accent) }
             }

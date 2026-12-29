@@ -53,8 +53,8 @@ final class ConversationInfoSheetAccessibilityTests: XCTestCase {
         let source = try sheetSource()
         XCTAssertFalse(source.contains("\"xmark\""), "La fiche glisse vers le bas : une croix y est inutile.")
         XCTAssertTrue(source.contains(".presentationDragIndicator(.visible)"), "La poignée dit que la fiche se glisse.")
-        XCTAssertTrue(source.contains(".accessibilityAction(.escape) { dismiss() }"),
-                      "Sans croix, VoiceOver ferme la fiche par son geste de sortie.")
+        XCTAssertTrue(source.contains(".dismissOnEscape { dismiss() }"),
+                      "Sans croix, le geste de sortie de VoiceOver et la touche Échap ferment la fiche.")
     }
 
     // MARK: - Member-search clear button

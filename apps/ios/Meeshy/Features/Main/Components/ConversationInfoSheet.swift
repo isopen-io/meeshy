@@ -256,7 +256,7 @@ struct ConversationInfoSheet: View {
             }
         }
         .overlay(alignment: .topTrailing) { settingsButton }
-        .accessibilityAction(.escape) { dismiss() }
+        .dismissOnEscape { dismiss() }
     }
 
     private static let scrollSpace = "conversationInfoScroll"

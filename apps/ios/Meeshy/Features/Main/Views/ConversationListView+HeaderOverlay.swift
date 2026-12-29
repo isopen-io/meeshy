@@ -79,17 +79,10 @@ struct ConversationListHeaderOverlay: View {
                     .accessibilityAddTraits(.isHeader)
             },
             trailing: {
-                // Volet gauche iPad étroit (Split View, petite fenêtre Stage
-                // Manager, colonne à 30 %) : la rangée d'actions débordait de la
-                // colonne. Elle se resserre avant de déborder.
                 if showsProtected {
                     ProtectedChatsSettingsButton()
                 } else {
-                    ViewThatFits(in: .horizontal) {
-                        headerActions(spacing: MeeshySpacing.md, onFriendsMap: openFriendsMap)
-                        headerActions(spacing: MeeshySpacing.xs, onFriendsMap: openFriendsMap)
-                        headerActions(spacing: MeeshySpacing.xs, onFriendsMap: openFriendsMap, secondaryChrome: .plain)
-                    }
+                    fittingActions
                 }
                 // Les actions de cet en-tête ne s'effacent JAMAIS au
                 // défilement (#24573, directive porteur) : la
@@ -104,6 +97,18 @@ struct ConversationListHeaderOverlay: View {
                 return { build(offset) }
             }
         )
+    }
+
+    /// Volet gauche iPad étroit (Split View, petite fenêtre Stage Manager,
+    /// colonne à 30 %) : la rangée d'actions débordait de la colonne. Elle se
+    /// resserre avant de déborder. Un membre à elle seule : la feuille de la
+    /// roue dentée ne se construit pas à côté des candidats d'un `ViewThatFits`.
+    private var fittingActions: some View {
+        ViewThatFits(in: .horizontal) {
+            headerActions(spacing: MeeshySpacing.md, onFriendsMap: openFriendsMap)
+            headerActions(spacing: MeeshySpacing.xs, onFriendsMap: openFriendsMap)
+            headerActions(spacing: MeeshySpacing.xs, onFriendsMap: openFriendsMap, secondaryChrome: .plain)
+        }
     }
 
     private func openFriendsMap() {

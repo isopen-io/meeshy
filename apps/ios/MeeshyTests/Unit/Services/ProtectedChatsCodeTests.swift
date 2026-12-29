@@ -9,9 +9,12 @@ final class ProtectedChatsCodeTests: XCTestCase {
     private func makeSUT(vault: InMemoryConversationLockVault = InMemoryConversationLockVault(),
                          isProtectedDataAvailable: @escaping @MainActor () -> Bool = { true },
                          center: NotificationCenter = NotificationCenter()) -> ConversationLockManager {
-        ConversationLockManager(vault: vault, defaults: UserDefaults(suiteName: "protected-code-\(UUID().uuidString)")!,
-                                biometrics: StubBiometricUnlocker(), iterations: 1_000,
-                                isProtectedDataAvailable: isProtectedDataAvailable, notificationCenter: center)
+        let defaults = UserDefaults(suiteName: "protected-code-\(UUID().uuidString)")!
+        // La liste des verrous est lue, et vide : inconnue, elle interdit de retirer le code PIN principal.
+        defaults.set([String](), forKey: "meeshy.lockedConversationIds")
+        return ConversationLockManager(vault: vault, defaults: defaults,
+                                       biometrics: StubBiometricUnlocker(), iterations: 1_000,
+                                       isProtectedDataAvailable: isProtectedDataAvailable, notificationCenter: center)
     }
 
     // MARK: - Les deux saisies

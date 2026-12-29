@@ -48,7 +48,6 @@ struct ConversationShelfEntries: View {
     }
 
     private func open(_ shelf: ConversationShelf) {
-        HapticFeedback.light()
         guard shelf != .kernel else { return KernelOpenPresenter.shared.open(on: .chats) }
         let opens = !isOpen(shelf)
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
