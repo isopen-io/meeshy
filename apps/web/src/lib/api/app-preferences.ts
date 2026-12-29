@@ -5,6 +5,7 @@ import { unwrap } from './client';
 import type { DataSource } from './config';
 import type { ApiResult, HttpTransport } from './http';
 import { APP_PREFERENCES_QUERY_KEY } from './me-keys';
+import { preferenceWritesSettled } from './preference-writes';
 
 /**
  * **LE PORT DES RÉGLAGES D'USAGE** (#5563) — `GET`/`PATCH me.preferences`,
@@ -441,7 +442,9 @@ export function appPreferencesQueryOptions(deps: AppPreferencesDeps) {
   return {
     queryKey: APP_PREFERENCES_QUERY_KEY,
     staleTime: APP_PREFERENCES_STALE_TIME,
-    queryFn: async ({ signal }: { readonly signal?: AbortSignal }) =>
-      unwrap(await loadAppPreferences({ ...deps, ...withSignal(signal) })),
+    queryFn: async ({ signal, client }: { readonly signal?: AbortSignal; readonly client?: object }) => {
+      await preferenceWritesSettled(client, APP_PREFERENCES_QUERY_KEY);
+      return unwrap(await loadAppPreferences({ ...deps, ...withSignal(signal) }));
+    },
   };
 }
