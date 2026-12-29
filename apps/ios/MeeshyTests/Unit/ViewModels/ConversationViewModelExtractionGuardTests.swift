@@ -75,6 +75,10 @@ final class ConversationViewModelExtractionGuardTests: XCTestCase {
             "func toggleReaction(", "func deleteMessage(", "func editMessage(",
             "func togglePin(",
         ]),
+        ("ConversationViewModel+MarkAsRead.swift", [
+            "func markAsRead(messageIds:", "func markCaughtUpFromSummaryOrRiver()",
+            "func caughtUpMessageId(", "func markAsReceived()",
+        ]),
         ("ConversationViewModel+Search.swift", [
             "func searchMessages(",
         ]),
@@ -258,6 +262,8 @@ final class ConversationViewModelExtractionGuardTests: XCTestCase {
     /// `ConversationViewModel+AudioQueue.swift` avec l'îlot dynamique (#9783) ;
     /// `FocalMatrixWiringGuardTests` a élargi son corpus à ce fichier dans le même
     /// lot : ces deux ancres s'y lisent désormais, là où la garde tierce les cherche.
+    /// Le rattrapage de lecture a suivi le même chemin (#26799) :
+    /// `ConversationCatchUpLawTests` lit l'unité entière, extensions comprises.
     func test_host_keepsWhatThreeOtherSourceGuardsPinToIt() throws {
         let audioQueue = "ConversationViewModel+AudioQueue.swift"
         let anchors: [(file: String, anchor: String, guardName: String)] = [
@@ -265,7 +271,7 @@ final class ConversationViewModelExtractionGuardTests: XCTestCase {
             (audioQueue, "fileUrl: served.url", "FocalMatrixWiringGuardTests"),
             (Self.host, "audioCoordinator.syncActiveTrack(", "FocalMatrixWiringGuardTests"),
             (audioQueue, "trackUrlResolver:", "FocalMatrixWiringGuardTests"),
-            (Self.host, "ConversationCatchUpLaw.caughtUpId(", "ConversationCatchUpLawTests"),
+            ("ConversationViewModel+MarkAsRead.swift", "ConversationCatchUpLaw.caughtUpId(", "ConversationCatchUpLawTests"),
         ]
         for entry in anchors {
             XCTAssertTrue(
