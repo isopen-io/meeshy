@@ -6905,3 +6905,21 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 **Ce que ce lot ne couvre pas.** `GET /me/media-library` ne dit ni l'audience d'une publication ni sa fin de vie : la carte d'une publication réservée à quelques personnes s'ouvre pour elles seules, et la fin d'une story se déduit de son âge. Le bouton « Ajouter le lien au message » n'existe pas sur l'iPhone. Les deux attendent une issue à part : servir l'audience et la fin de vie en champs optionnels, puis dire à l'auteur qui pourra ouvrir la carte.
 
 **Gardes.** `components/composer-own-scenes.test.tsx`, `components/composer-own-media-panel.test.tsx`, `lib/view/date-rail.test.ts` (vecteurs `K56-MeeshyAddPanel`), `lib/view/meeshy-space.test.ts`, `lib/api/media-library.test.ts`.
+
+## D-289 — Un lien, une mention et une publication se posent sur une scène, et chaque hôte dit s'ils s'ouvrent et s'ils comptent (2026-12-29, #26804, #26805, #26806, #25082)
+
+**Pourquoi.** Le web peignait un lien posé depuis l'iPhone comme un 🔗 muet, et son studio n'en posait aucun. La loi (six formes de lien, six variantes de mention, taille de la carte) vit dans `@meeshy/shared` (`utils/scene-sticker-style`, `utils/scene-content-card`, `utils/scene-link`) ; le web la consomme et ne la recopie pas.
+
+**Ce qui est décidé.**
+- **Deux questions, une réponse par hôte** (`SceneReach`, `components/scene-opening.tsx`). `open` : un lecteur, les objets s'ouvrent et une publication posée compte son impression. `shown` : une tuile du fil, qui compte sans ouvrir. `none`, le défaut : composeur, aperçu, page voisine montée d'avance ; rien d'activable, rien de compté. Un hôte qui ne dit rien ne peut donc ni ouvrir ni compter par oubli.
+- **La scène ne porte que l'adresse d'une publication.** Chaque lecteur la lit avec SES droits, par la fiche que le fil et la conversation lisent déjà (`contentPostQueryOptions`). Refusée, retirée ou expirée : « Ce contenu n'est plus disponible », sans auteur, sans image, sans compteur, sans lien et sans impression. La carte garde la même taille dans tous ses états.
+- **Une impression, zéro vue** : `shared_link` / `citation`. Voir la carte n'est pas lire la publication. Ses vues se montrent à tous sur une scène ; la règle qui les cache ne vaut que pour une carte partagée dans une conversation.
+- **Les objets posés sont des calques du studio, pas une seconde famille** : un lien est un `StudioTextLayer` qui porte `link`, une mention un texte qui porte `mention` (`referenceUserId` dans le document publié). Déplacer, tourner, ranger, animer, annuler et le brouillon les servent sans code neuf. À la ré-édition, un sticker de lien se recharge ; les autres stickers restent `unsupported`.
+- **Un texte devient un lien à la FIN de sa saisie**, en un seul pas : Annuler rend le texte, et ne le reconvertit pas. Un lien suivi `/l/<jeton>` se complète quand sa cible est connue, et un lien ordinaire quand la passerelle a lu le titre de sa page, hors de l'historique.
+- **Un lien se pose à une taille qui tient dans la scène** (`sceneLinkPosedScale`, `@meeshy/shared/utils/scene-link-pose`, la même sur les trois clients) : l'échelle voyage dans le sticker, le titre voyage entier et le dessin n'en montre que 28 signes. Quand le titre arrive après la pose, la carte se règle sur sa nouvelle largeur et le grossissement de l'auteur reste.
+- **La cible d'un objet se compte après son échelle** (`SceneOpeningTarget`) : un lien réduit de moitié garde 44 px sous le doigt. Là où un `<button>` couvre la scène, les liens sont dans un calque frère au-dessus, jamais dans le bouton.
+- **Une mention dont l'auteur a changé les mots ouvre encore le profil**, par l'identifiant : `/u/<pseudo>` si le texte le dit, sinon `/u/<userId>`.
+
+**Ce que ce lot ne couvre pas.** L'export d'une scène en image ou en vidéo (`lib/export/scene/scene-export-paint.ts`) peint encore 🔗 à la place des formes et de la carte : les formes viendront avec leur propre lot.
+
+**Gardes.** `components/scene-links.test.tsx`, `components/scene-links-hosts.test.tsx`, `lib/canvas/link-face.test.ts`, `lib/canvas/scene-mention.test.ts`, `lib/feed/scene-content-face.test.ts`, `lib/stories/studio-pieces.test.ts`, `routes/story-compose-pieces.test.tsx`, `lib/i18n-scene-object-catalog.test.ts` ; budget `interface_catalogs_scene_object`.

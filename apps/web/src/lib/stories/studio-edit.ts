@@ -1,8 +1,10 @@
 import type { PostVisibility } from '@meeshy/shared/types/post';
+import type { PostReferenceInput } from '@meeshy/shared/types/post-reference';
 import { clampMediaCrop, type MediaCropRect } from '@meeshy/shared/utils/media-crop';
 
 import type { FeedMedia, FeedPost } from '@/lib/api/feed-pages';
 import { parseCanvasDocument, type CanvasObject, type CanvasScene } from '@/lib/canvas/document';
+import { sceneMentionOf } from '@/lib/canvas/scene-mention';
 import { MOSAIC_LAYOUT_MODES, type MosaicLayoutMode } from '@/lib/feed/mosaic-layout';
 
 import { isRememberableAudience } from './publication-audience';
@@ -11,6 +13,8 @@ import type { StudioMediaKind } from './story-document';
 import { studioDraftFromSnapshot, withPage, type StudioDraft } from './studio';
 import type { StudioDraftSnapshot, StudioPageSnapshot, StudioTextLayerSnapshot } from './studio-draft-store';
 import type { StudioMediaTrim, StudioPage, StudioVisualAsset } from './studio-page';
+import { studioLinkAddress, studioLinkFrom } from './studio-piece-fields';
+import { pinnedMentionsOf } from './studio-publish';
 
 /**
  * **MODIFIER UNE PUBLICATION ROUVRE LE STUDIO** (#9317) — la loi PURE qui relit
@@ -21,7 +25,7 @@ import type { StudioMediaTrim, StudioPage, StudioVisualAsset } from './studio-pa
  * l'audience et le format sont repris.
  *
  * **CE QUE LE STUDIO NE SAIT PAS PORTER N'EST JAMAIS DÉTRUIT** : un objet
- * qu'aucune porte du studio ne pose (autocollant, dessin, lieu, mention), un
+ * qu'aucune porte du studio ne pose (autocollant, dessin, lieu), un
  * second calque, un média dont l'identité est introuvable, une piste de
  * bibliothèque au niveau du document, une image clé — tout cela REFUSE
  * l'hydratation (`unsupported`), et l'hôte rend la feuille de texte. Hydraté
@@ -45,7 +49,14 @@ export type StudioEditOrigin = {
   readonly visibility: PostVisibility | null;
   /** Le réglage des commentaires tel que servi (#16541) — l'enregistrement ne le renvoie que changé. */
   readonly commentsDisabled?: boolean;
+  /** Les personnes DÉCLARÉES telles que servies, et celles dont la scène portait
+   * le badge (#26805) — absentes quand la fiche ne les dit pas : un
+   * enregistrement ne touche alors à aucune. */
+  readonly mentions?: StudioEditMentions;
 };
+
+export type StudioEditMentions = { readonly declared: readonly DeclaredMention[]; readonly badges: readonly string[] };
+type DeclaredMention = { readonly userId: string; readonly display: PostReferenceInput['display'] };
 
 export type StudioEditRefusal = 'kind' | 'repost' | 'not-author' | 'text-only' | 'object';
 
@@ -159,6 +170,25 @@ function frameRefOf(object: CanvasObject) {
   return { frame: { fitMode: transform.videoFitMode, backdrop: transform.backdrop } };
 }
 
+const LINK_STICKER_KEYS: readonly string[] = ['emoji', 'templateId', 'slots', 'baseSize'];
+const LINK_STICKER_SIZE = 140;
+
+/** Un lien animé, fondu ou d'une autre taille ne se rouvre pas : le studio
+ * n'écrit rien de cela, l'enregistrer l'effacerait. */
+const carriesOnlyLink = (payload: Readonly<Record<string, unknown>>): boolean =>
+  Object.keys(payload).every((key) => LINK_STICKER_KEYS.includes(key)) && (payload.baseSize ?? LINK_STICKER_SIZE) === LINK_STICKER_SIZE;
+
+/** Ce qu'un texte porte de plus qu'une phrase (#26805) : sa taille, son cadre,
+ * la personne qu'il mentionne. */
+function pieceFieldsOf(payload: Readonly<Record<string, unknown>>) {
+  const mention = sceneMentionOf(payload);
+  return {
+    fontSize: payload.fontSize,
+    ...(payload.frameShape !== undefined ? { frame: { shape: payload.frameShape, borderWidth: payload.frameBorderWidth, borderColor: payload.frameBorderColor } } : {}),
+    ...(mention !== null ? { mention } : {}),
+  };
+}
+
 /** UN objet du document, rangé dans la porte du studio qui le pose — `null`
  * pour tout ce qu'aucune porte ne sait porter. */
 function pieceOf(object: CanvasObject, index: MediaIndex, sceneHasSound: boolean): Piece | null {
@@ -181,8 +211,14 @@ function pieceOf(object: CanvasObject, index: MediaIndex, sceneHasSound: boolean
         background,
         pose,
         ...timingOf(object),
+        ...pieceFieldsOf(payload),
       },
     };
+  }
+  if (object.kind === 'sticker') {
+    const link = carriesOnlyLink(payload) ? studioLinkFrom(payload) : null;
+    const pose = poseOf(object);
+    return link === null || pose === null ? null : { role: 'text', layer: { id: object.id, text: studioLinkAddress(link), pose, link, ...timingOf(object) } };
   }
   if (object.kind === 'audio') {
     const address = addressOf(payload, index);
@@ -284,6 +320,16 @@ function hydratedPages(post: FeedPost, media: readonly FeedMedia[]): readonly Hy
   return pages.some((page) => page === null) ? 'object' : pages.filter((page): page is HydratedPage => page !== null);
 }
 
+const DECLARED_DISPLAYS: readonly unknown[] = ['PINNED', 'NOTE', 'SILENT'] satisfies readonly PostReferenceInput['display'][];
+
+/** `null` : la fiche ne dit pas QUI est déclaré, ou pas comment. */
+function declaredMentionsOf(mentions: unknown): readonly DeclaredMention[] | null {
+  if (!Array.isArray(mentions)) return null;
+  const rows = mentions.filter(isRecord);
+  if (rows.some((row) => typeof row.userId !== 'string' || typeof row.display !== 'string')) return null;
+  return rows.filter((row) => DECLARED_DISPLAYS.includes(row.display)).map((row) => ({ userId: row.userId as string, display: row.display as DeclaredMention['display'] }));
+}
+
 const TEXT_ID = /^text-(\d+)$/;
 
 /** Des identifiants de texte UNIQUES dans le brouillon (`translationSetPath`
@@ -338,6 +384,7 @@ export function studioEditHydration(params: {
       })),
     relu,
   );
+  const declared = declaredMentionsOf(post.mentions);
   const layout = isRecord(post.storyEffects) && isLayout(post.storyEffects.layout) ? post.storyEffects.layout : null;
   return {
     kind: 'studio',
@@ -355,6 +402,7 @@ export function studioEditHydration(params: {
       originalLanguage: stringOf(post.originalLanguage) ?? null,
       visibility: post.visibility ?? null,
       ...(post.commentsDisabled === true ? { commentsDisabled: true } : {}),
+      ...(declared !== null ? { mentions: { declared, badges: pinnedMentionsOf(draft.pages).map((mention) => mention.userId) } } : {}),
     },
   };
 }

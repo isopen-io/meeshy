@@ -23,15 +23,23 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import me.meeshy.sdk.model.composer.SceneObjectMenu
+import me.meeshy.sdk.model.scene.SceneContentCard
+import me.meeshy.sdk.model.scene.SceneContentFace
+import me.meeshy.sdk.model.scene.SceneLinkFace
+import me.meeshy.sdk.model.scene.SceneStickerBody
+import me.meeshy.ui.component.contentcard.sceneContentLabel
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.SubcomposeAsyncImage
 import me.meeshy.ui.sticker.StickerTemplateArtwork
 import me.meeshy.ui.sticker.stickerTemplateName
+import me.meeshy.ui.story.canvas.SceneTemplateArtwork
+import me.meeshy.ui.story.canvas.rememberSceneContentFace
 
 /**
  * One on-canvas sticker — emoji, template or image ([ComposerStickerArt]): placed at its normalised ([StoryStickerElement.x],
@@ -57,9 +65,12 @@ internal fun StickerLayer(
     onDrag: (Float, Float) -> Unit,
     onDragEnd: () -> Unit,
     onTransform: (Float, Float) -> Unit,
+    onDoubleTap: (() -> Unit)? = null,
 ) {
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
-    val label = stickerTemplateName(sticker.templateId) ?: sticker.emoji
+    val publication = remember(sticker.templateId, sticker.slots) { SceneContentCard.of(sticker.templateId, sticker.slots) }
+    val face = publication?.let { rememberSceneContentFace(it) }
+    val label = if (publication != null && face != null) sceneContentLabel(publication, face) else composerStickerLabel(sticker)
     val haptics = rememberMeeshyHaptics()
     val currentTap by rememberUpdatedState(onTap)
     val currentLongPress by rememberUpdatedState(onLongPress)
@@ -68,8 +79,11 @@ internal fun StickerLayer(
     val currentTransform by rememberUpdatedState(onTransform)
     val currentScale by rememberUpdatedState(sticker.scale)
     val currentRotation by rememberUpdatedState(sticker.rotationDeg)
+    val currentDoubleTap by rememberUpdatedState(onDoubleTap)
+    // Un long lien, mesuré avant son échelle, dépasse la scène : sa zone de toucher ne se coupe pas à la largeur du canevas.
+    val room = if (SceneStickerBody.overflows(sticker.templateId)) Modifier.wrapContentSize(Alignment.TopStart, unbounded = true) else Modifier
     Box(
-        modifier = Modifier
+        modifier = room
             .offset {
                 IntOffset(
                     x = (sticker.x * canvasWidthPx - sizePx.width / 2f).roundToInt(),
@@ -95,6 +109,7 @@ internal fun StickerLayer(
                     currentTransform(zoom, rotation)
                 },
                 onEnd = { currentDragEnd() },
+                doubleTap = { currentDoubleTap?.let { SceneDoubleTap(onDoubleTap = it) } },
             )
             .semantics {
                 contentDescription = label
@@ -105,21 +120,34 @@ internal fun StickerLayer(
             .padding(4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        ComposerStickerArt(sticker, sidePx = StickerArtMetrics.sidePx(canvasWidthPx))
+        ComposerStickerArt(sticker, face, sidePx = StickerArtMetrics.sidePx(canvasWidthPx))
         if (sticker.isAwaitingImage) IncomingStickerRing(Modifier.align(Alignment.BottomEnd))
         SceneObjectMenuPopup(menu = menu, onAction = onMenuAction, onDismiss = onMenuDismiss)
     }
 }
 
+/** Ce qu'un sticker se nomme : un lien dit où il mène, un gabarit son nom, un emoji lui-même. */
+@Composable
+internal fun composerStickerLabel(sticker: StoryStickerElement): String {
+    val name = stickerTemplateName(sticker.templateId) ?: return sticker.emoji
+    val host = if (sticker.isPosedLink) SceneLinkFace.of(sticker.slots).host else ""
+    return if (host.isEmpty()) name else "$name, $host"
+}
+
 /**
  * Ce que le canevas dessine d'un sticker (#13847) : son gabarit s'il est au catalogue, son image (l'aperçu local pendant
  * l'envoi, puis l'adresse servie) avec l'emoji en attendant, sinon l'emoji — dans le carré de [sidePx] que le lecteur
- * lui donnera ([StickerArtMetrics]), son échelle portée par le calque.
+ * lui donnera ([StickerArtMetrics]), son échelle portée par le calque. Un lien et la carte d'une publication ([face],
+ * #26804, #26806) débordent de ce carré : la zone qu'on touche et qu'on glisse est alors ce qui se voit.
  */
 @Composable
-private fun ComposerStickerArt(sticker: StoryStickerElement, sidePx: Float) {
+private fun ComposerStickerArt(sticker: StoryStickerElement, face: SceneContentFace?, sidePx: Float) {
     val density = LocalDensity.current
     val side = with(density) { sidePx.toDp() }
+    if (SceneStickerBody.overflows(sticker.templateId)) {
+        SceneTemplateArtwork(sticker.templateId, sticker.slots, side, Modifier.testTag(COMPOSER_STICKER_TAG), face)
+        return
+    }
     val glyph: @Composable () -> Unit = {
         Text(text = sticker.emoji, fontSize = with(density) { (sidePx * StickerArtMetrics.GLYPH_FRACTION).toSp() }, maxLines = 1)
     }

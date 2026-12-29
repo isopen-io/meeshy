@@ -37,6 +37,8 @@ enum ConversationStickerPayload {
             // Une référence n'a pas d'image à rendre : la porte l'envoie avant ce rendu (`sendStickerChoice`,
             // `StickerSendRoute.dispatch(_:route:composer:viewModel:refused:)`, #23147).
             return nil
+        // Une mention se pose sur une scène ; la conversation nomme dans son texte (#26805).
+        case .mention: return nil
         }
     }
 

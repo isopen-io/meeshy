@@ -100,7 +100,7 @@ internal fun StoryReferenceSheet(open: StoryComposerSheet, state: StoryComposerU
  * son mode, qu'on change d'un toucher ou qu'on retire ; Annuler ne touche à rien, OK reste grisé tant que rien n'a changé.
  */
 @Composable
-private fun StoryMentionSheet(
+internal fun StoryMentionSheet(
     referenced: List<PostMentionInput>,
     onCancel: () -> Unit,
     onDone: (List<PostMentionInput>, List<AudienceCandidate>, PostReferenceDisplay) -> Unit,

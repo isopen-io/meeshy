@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scene_open_publication">فتح المنشور</string>
+    <string name="sticker_publication_placeholder">ألصق عنوان منشور على Meeshy…</string>
+    <string name="sticker_publication_refused">هذا العنوان لا يفتح أي منشور على Meeshy</string>
+</resources>

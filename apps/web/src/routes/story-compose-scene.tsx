@@ -164,6 +164,9 @@ export function StudioScene({
   readonly objects: {
     readonly items: readonly StudioStageObject[];
     readonly nameOf: (id: string) => string;
+    /** Le DOUBLE TOUCHER — un lien et une mention y changent de forme
+     * (#26804, #26805) ; « Modifier », lui, ouvre toujours. */
+    readonly onDoubleTap: (id: string) => void;
   } & Omit<ComponentProps<typeof StudioStageGestures>, 'stageRef' | 'objects' | 'locked' | 'capture'>;
   /** LA CAPTURE RAPIDE (#8654) — `null` dès que la scène porte quelque chose. */
   readonly capture?: StudioSceneCapture | null;
@@ -253,7 +256,7 @@ export function StudioScene({
               objects={objects.items}
               locked={locked}
               onSelect={objects.onSelect}
-              onEdit={objects.onEdit}
+              onEdit={objects.onDoubleTap}
               onCommit={objects.onCommit}
               onMenu={objects.onMenu}
               onWrite={objects.onWrite}

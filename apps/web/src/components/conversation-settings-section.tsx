@@ -375,7 +375,7 @@ export function Choices<V extends string | number>({
           return (
             <label
               key={String(option.value)}
-              className="relative grid cursor-pointer place-items-center rounded-chip px-3 text-caption font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2"
+              className="relative grid cursor-pointer place-items-center rounded-chip px-3 text-caption font-semibold has-focus-visible:outline-2 has-focus-visible:outline-offset-2"
               style={{
                 minHeight: 44,
                 color: selected ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)',

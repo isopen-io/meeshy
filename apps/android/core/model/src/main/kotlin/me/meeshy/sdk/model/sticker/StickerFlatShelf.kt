@@ -9,6 +9,7 @@ val BUILTIN_STICKER_PACK_SLUGS: List<String> = listOf("mee", "meo", "mee-et-meo"
  * Les puces de la vue Stickers à plat (#23116, `StickerFlatChip` d'iOS) : les raccourcis de l'auteur, puis les types de
  * sticker. Une puce sans contenu n'existe pas. [SMILEYS] ne se sert que hors du panneau d'ajout, qui a son onglet Emoji.
  * [GIF] : KLIPY (#22993), seulement chez un hôte qui sait envoyer une référence et quand sa clé est servie.
+ * [LINK], [MENTION], [PUBLICATION] (#26804, #26805, #26806) : ce qui s'ouvre au toucher, donc seulement sur une SCÈNE.
  */
 enum class StickerFlatChip(val kind: StickerKind? = null) {
     FAVORITES,
@@ -17,6 +18,9 @@ enum class StickerFlatChip(val kind: StickerKind? = null) {
     INSTANT(StickerKind.INSTANT),
     DUO(StickerKind.DUO),
     GIF,
+    LINK,
+    MENTION,
+    PUBLICATION,
     SMILEYS;
 
     companion object {
@@ -26,6 +30,7 @@ enum class StickerFlatChip(val kind: StickerKind? = null) {
             kinds: Set<StickerKind>,
             smileys: Boolean,
             gif: Boolean = false,
+            scene: Boolean = false,
         ): List<StickerFlatChip> =
             entries.filter { chip ->
                 when (chip) {
@@ -33,6 +38,7 @@ enum class StickerFlatChip(val kind: StickerKind? = null) {
                     RECENTS -> recents
                     SMILEYS -> smileys
                     GIF -> gif
+                    LINK, MENTION, PUBLICATION -> scene
                     NORMAL, INSTANT, DUO -> chip.kind in kinds
                 }
             }

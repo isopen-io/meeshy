@@ -289,6 +289,7 @@ export function StorySceneLayer({
           document={document}
           sceneIndex={sceneIndex}
           mode="reader"
+          reach="open"
           playing={live}
           muted={muted}
           carrier={carrier}

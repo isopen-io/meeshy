@@ -82,6 +82,8 @@ data class StoryDraftTextElementSnapshot(
     val zIndex: Int = 0,
     /** Ses images clés (#14271) ; un blob d'avant se lit « aucune ». */
     val keyframes: List<StoryKeyframe> = emptyList(),
+    /** L'effet choisi, par son nom de fil (#26805) ; `null`, et un blob d'avant : celui que porte le style. */
+    val effect: String? = null,
 ) {
     /** True once the element carries publishable content — non-blank [text]. */
     val isPublishable: Boolean get() = text.isNotBlank()

@@ -94,9 +94,12 @@ public struct StickerPickerView: View {
     @Environment(\.stickerPaletteClock) var clock
     @Environment(\.stickerWeather) var stickerWeather
     @Environment(\.stickerSceneLinkPreview) var sceneLinkPreview
-    /// L'adresse que l'auteur tape ou colle, et le titre de sa page (#25072).
+    /// L'adresse que l'auteur tape ou colle, et ce qu'elle annonce (#25072).
     @State var typedLink: String = ""
-    @State var linkTitle: String?
+    @State var linkFacts: SceneLinkFacts = .none
+    /// La personne à mentionner, cherchée puis choisie (#26805).
+    @Environment(\.stickerSceneMentionPick) var sceneMentionPick
+    @State var mentionDraft = StickerMentionTab.Draft()
 
     @State var libraryItems: [StoryStickerLibraryItem] = []
     /// La photo choisie pour un DÉTOURAGE (#3955) — remise à `nil` dès que
@@ -137,7 +140,8 @@ public struct StickerPickerView: View {
     var offeredTabs: [StickerPaletteTab] {
         StickerPaletteTab.offered(hasLibrary: stickerLibrary != nil,
                                   hasNearbyPlaces: nearbyPlaces != nil,
-                                  hasSceneLinks: sceneLinkPreview != nil)
+                                  hasSceneLinks: sceneLinkPreview != nil,
+                                  hasSceneMentions: sceneMentionPick != nil)
     }
 
     /// **La feuille est PLATE, et elle a l'anatomie de la fiche de création

@@ -54,8 +54,8 @@ import { Link } from '@/routes/route-table';
  *
  * La porte « Ajouter » du studio monte CE composant, sans copie : seul le
  * contenant change (une carte de verre sur la scène), et ce qu'on y choisit se
- * pose sur la scène. Il n'y sert que Photos, Caméra et Fichier : chaque autre
- * rappel est absent, donc sa tuile aussi.
+ * pose sur la scène. Il n'y sert que Photos, Caméra, Fichier et ce qui n'existe
+ * que sur une scène (`scene`) : chaque autre rappel est absent, sa tuile aussi.
  *
  * ## AUCUN LIBELLÉ EN DUR
  *
@@ -195,6 +195,14 @@ export type ComposerContactSource = {
   readonly onPickFile: (files: FileList | null) => void;
 };
 
+export type ComposerSceneSource = {
+  readonly id: string;
+  readonly label: string;
+  readonly action: string;
+  readonly glyph: ReactNode;
+  readonly onRequest: () => void;
+};
+
 const CONTACT_FILE_TYPES = '.vcf,.vcard,text/vcard,text/x-vcard';
 
 export type ComposerAttachmentPanelProps = {
@@ -221,6 +229,9 @@ export type ComposerAttachmentPanelProps = {
   /** CE QUE J'AI DÉJÀ DANS MEESHY (#21489) — ABSENT ⇒ PAS DE TUILE : un invité n'a ni Scènes ni Kernel. Présent, il porte
    * « Parcourir les fichiers » et la tuile « Fichier » s'efface (#23089). */
   readonly ownMedia?: { readonly onRequest: () => void };
+  /** CE QUI SE POSE SUR UNE SCÈNE (#26804, #26805, #26806) — ABSENT ⇒ PAS DE
+   * TUILE : seul le studio sait poser un lien, une mention, une publication. */
+  readonly scene?: readonly ComposerSceneSource[];
   /** `navigator.geolocation` existe DANS CE NAVIGATEUR — reçu, jamais lu ici :
    * l'hôte le mesure une fois (`locationSupported`) et le sert, motif de
    * `canRecord`. */
@@ -258,6 +269,7 @@ export function ComposerAttachmentPanel({
   contact,
   poll,
   ownMedia,
+  scene = [],
   canLocate,
   rights,
   guest,
@@ -408,6 +420,12 @@ export function ComposerAttachmentPanel({
             <GlyphSvg glyph={COMPOSER_GLYPHS.chartBar} size={26} />
           </GestureSource>
         ) : null}
+
+        {scene.map((source) => (
+          <GestureSource key={source.id} id={`scene-${source.id}`} label={source.label} action={source.action} color="var(--accent)" onTrigger={source.onRequest}>
+            {source.glyph}
+          </GestureSource>
+        ))}
 
         {canLocate && guest === undefined && onRequestLocation !== undefined ? (
           <GestureSource

@@ -38,6 +38,7 @@ export function StudioTextInput({
   geometry,
   onText,
   onPublish,
+  onLeave,
   locked = false,
   editing = false,
 }: {
@@ -49,6 +50,10 @@ export function StudioTextInput({
   readonly geometry: StudioWritingStyle | null;
   readonly onText: (value: string) => void;
   readonly onPublish: () => void;
+  /** LA SAISIE QUITTÉE hors édition (au clavier) — jamais parce que la fenêtre
+   * passe derrière une autre : le champ y garde son focus. En édition, c'est
+   * sa fermeture qui clôt la saisie. */
+  readonly onLeave: () => void;
   /** VERROUILLÉE pendant l'envoi (#7707, revue-correction) — le plan publié
    * lit le texte tel qu'il était au premier clic sur Publier ; une frappe
    * après coup partirait dans l'ancienne version, ou serait perdue quand la
@@ -91,7 +96,10 @@ export function StudioTextInput({
           mention.syncCaret(event.currentTarget);
         }}
         onFocus={mention.onFocus}
-        onBlur={mention.onBlur}
+        onBlur={(event) => {
+          mention.onBlur();
+          if (!editing && document.activeElement !== event.currentTarget) onLeave();
+        }}
         onClick={(event) => mention.syncCaret(event.currentTarget)}
         onKeyUp={(event) => mention.syncCaret(event.currentTarget)}
         {...mention.aria}

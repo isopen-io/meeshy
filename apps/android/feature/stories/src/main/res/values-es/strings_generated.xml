@@ -443,6 +443,7 @@
     <string name="story_notification_expired_back">Volver a las notificaciones</string>
     <string name="story_notification_expired_cta_create">Crear una historia</string>
     <string name="story_notification_expired_title">Historia caducada</string>
+    <string name="story_object_next_style">Cambiar de estilo</string>
     <string name="story_reader_buffering">Cargando la story</string>
     <string name="story_reader_loading">Cargando historia…</string>
     <string name="story_repost_error_forbidden">Esta historia no se puede volver a compartir</string>
@@ -502,6 +503,7 @@
     <string name="story_sound_library_use">Usar</string>
     <string name="story_sound_sheet_browse">Explorar…</string>
     <string name="story_sticker_make">Crear un sticker</string>
+    <string name="story_text_became_link">El texto ahora es un enlace</string>
     <string name="story_timeline_transport_zoomReset">Restablecer el zoom</string>
     <string name="story_tool_audio">Sonido</string>
     <string name="story_tool_drawing">Dibujo</string>

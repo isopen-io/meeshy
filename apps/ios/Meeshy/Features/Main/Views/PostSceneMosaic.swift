@@ -415,8 +415,7 @@ struct PostSceneMosaic: View {
                 // fenêtre la COUVRAIT — scène agrandie jusqu'à la hauteur de la
                 // boîte, et rognée sur les côtés.
                 SceneFocusFrame(focus: SceneFraming.cardFocus(scene: scene)) {
-                    scenePlayer(sceneIndex: tuile.sceneIndex, joue: joue && bouge)
-                        .preferredContentLanguages(preferredContentLanguages)
+                    openableScene(tuile.sceneIndex, joue: joue && bouge, opens: true)
                 }
                 .aspectRatio(SceneCarouselLayout.pageAspect(scene: scene) ?? Self.boxAspect(document: document),
                              contentMode: .fit)
@@ -441,8 +440,7 @@ struct PostSceneMosaic: View {
                 // > Il n'y a d'ailleurs aucun vide à gagner dans une tuile : le
                 // > cadrage sert à RACCOURCIR une carte, et une tuile impose
                 // > déjà son propre rapport.
-                scenePlayer(sceneIndex: tuile.sceneIndex, joue: joue && bouge)
-                    .preferredContentLanguages(preferredContentLanguages)
+                openableScene(tuile.sceneIndex, joue: joue && bouge, opens: false)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -483,6 +481,15 @@ struct PostSceneMosaic: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(libelle(tuile, bouge: bouge))
         .accessibilityAddTraits(.isButton).accessibilityAction { onTapScene?(tuile.sceneIndex) }
+    }
+
+    /// La scène et ce qu'elle laisse ouvrir (#25084). Une tuile (`opens: false`)
+    /// s'ouvre d'un toucher : ses liens attendent le plein écran.
+    private func openableScene(_ sceneIndex: Int, joue: Bool, opens: Bool) -> some View {
+        scenePlayer(sceneIndex: sceneIndex, joue: joue)
+            .preferredContentLanguages(preferredContentLanguages)
+            .modifier(SceneOpeningsMount(document, scene: sceneIndex, accentColor: accentColor,
+                                         isOnScreen: !opens || sceneIndex == page, opens: opens))
     }
 
     /// **Le player d'une tuile — nommé pour être LU** (#5593).

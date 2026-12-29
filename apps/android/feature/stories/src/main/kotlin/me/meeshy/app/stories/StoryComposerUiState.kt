@@ -85,6 +85,8 @@ data class StoryComposerUiState(
     val selectedTextElementId: String? = null,
     /** Le texte touché sur la scène, SÉLECTIONNÉ sans être écrit (#13836) : son cadre et sa barre d'actions, pas de clavier. */
     val framedTextElementId: String? = null,
+    /** L'écriture en cours et les mots qu'elle a trouvés (#26804) : une adresse n'est convertie que si elle vient d'être écrite. */
+    val typingEntry: StoryTypingEntry? = null,
     val elementMenuId: String? = null,
     val stickerMenuId: String? = null,
     val playheadSeconds: Float = 0f,

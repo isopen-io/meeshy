@@ -68,6 +68,6 @@ public fun StickerTemplateRenderer(
     val measured = remember(templateId, filled, metrics) { StickerTemplateRegistry.measuredSize(templateId, filled, metrics) }
     val boxed = measured?.let { described.size(it.width.dp, it.height.dp) } ?: described
     Box(boxed, contentAlignment = Alignment.Center) {
-        image?.let { Image(bitmap = it, contentDescription = null) }
+        image?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.matchParentSize()) }
     }
 }

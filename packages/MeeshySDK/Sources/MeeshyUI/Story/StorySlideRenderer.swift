@@ -503,7 +503,8 @@ public enum StorySlideRenderer {
                     layer.configure(with: sticker,
                                     geometry: CanvasGeometry(renderSize: size),
                                     mode: .play,
-                                    renderScale: renderScale)
+                                    renderScale: renderScale,
+                                    imageCache: ComposerImageCacheReader(images: [:], version: 0))
                     let boîte = layer.bounds.size
                     if boîte.width > 0, boîte.height > 0 {
                         ctx.saveGState()

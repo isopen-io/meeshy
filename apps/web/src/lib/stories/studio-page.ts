@@ -7,7 +7,7 @@ import type { SceneTransition } from '@/lib/canvas/scene-transition';
 
 import { MEDIA_CAPTION_MAX } from './media-caption';
 import type { StoryFrame, StudioMediaKind, StudioPlane } from './story-document';
-import { STUDIO_TEXT_UNIT_SIDE, studioMediaUnitSide } from './studio-object-side';
+import { studioLayerUnitSide, studioMediaUnitSide } from './studio-object-side';
 import { committedPose, type StudioPose } from './studio-pose';
 import { newTextLayer, type StudioTextLayer, type StudioTiming } from './studio-text';
 
@@ -165,10 +165,13 @@ export function pageMediaCount(page: StudioPage): number {
 export const selectedTextLayerOf = (page: StudioPage): StudioTextLayer | null =>
   page.texts.find((layer) => layer.id === page.selected) ?? null;
 
+/** Les objets TEXTE de la page — un lien posé (#26804) compte avec les stickers. */
+export const pageTextCount = (page: StudioPage): number => page.texts.filter((layer) => layer.link === undefined).length;
+
 /** `textId` est calculé par l'appelant contre TOUTES les pages (même raison
  * que `emptyStudioPage`). */
 export function pageWithAddedText(page: StudioPage, textId: string, language: string): StudioPage {
-  if (page.texts.length >= STORY_LIMITS.maxTextsPerScene) return page;
+  if (pageTextCount(page) >= STORY_LIMITS.maxTextsPerScene) return page;
   const layer = newTextLayer({ id: textId, language });
   return { ...page, texts: [...page.texts, layer], selected: layer.id };
 }
@@ -178,15 +181,20 @@ export function pageWithSelected(page: StudioPage, id: string | null): StudioPag
 }
 
 /** RETIRER un objet texte. Le dernier ne se retire pas en laissant la page
- * sans cible de frappe : il se VIDE, et la sélection reste sur lui. */
+ * sans cible de frappe : il se VIDE, et la sélection reste sur lui. Un lien ou
+ * une mention (#26804, #26805) cède sa place à un texte neuf : ni son adresse
+ * ni sa pastille ne restent sous la prochaine frappe. */
 export function pageWithoutText(page: StudioPage, id: string): StudioPage {
   if (page.texts.length <= 1) {
-    const cleared = page.texts.map((layer) => (layer.id === id ? { ...layer, text: '' } : layer));
+    const cleared = page.texts.map((layer) => (layer.id === id ? clearedLayer(layer) : layer));
     return { ...page, texts: cleared };
   }
   const texts = page.texts.filter((layer) => layer.id !== id);
   return { ...page, texts, selected: page.selected === id ? (texts[texts.length - 1]?.id ?? null) : page.selected };
 }
+
+const clearedLayer = (layer: StudioTextLayer): StudioTextLayer =>
+  layer.link === undefined && layer.mention === undefined ? { ...layer, text: '' } : newTextLayer({ id: layer.id, language: layer.language });
 
 /** LE site unique de mutation d'un objet texte d'UNE page — donc celui où
  * sa pose est COMMISE (`committedPose`) : la loi de taille partagée (#22967),
@@ -197,7 +205,7 @@ export function pageWithTextLayer(page: StudioPage, id: string, change: (layer: 
 }
 
 const withCommittedTextPose = (before: StudioTextLayer, after: StudioTextLayer): StudioTextLayer =>
-  after.pose === before.pose ? after : { ...after, pose: committedPose({ current: before.pose, requested: after.pose, unitSide: STUDIO_TEXT_UNIT_SIDE }) };
+  after.pose === before.pose ? after : { ...after, pose: committedPose({ current: before.pose, requested: after.pose, unitSide: studioLayerUnitSide(after) }) };
 
 export function pageWithText(page: StudioPage, id: string, text: string): StudioPage {
   return pageWithTextLayer(page, id, (layer) => ({ ...layer, text: clampStoryText(text) }));

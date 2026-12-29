@@ -97,11 +97,12 @@ describe('StoryComposeScreen — ce qu’on ajoute se pose, rien ne s’écrase 
     expect(el.querySelector('[data-place-refusal]')?.getAttribute('data-place-refusal')).toBe('door');
   });
 
-  test('le panneau ne sert que ce qui a un effet sur une scène : Photos, Caméra, Fichier', () => {
+  test('le panneau ne sert que ce qui a un effet sur une scène : Photos, Caméra, Fichier, un lien, une mention, une publication', async () => {
     const el = mount(harness({}).deps, 'POST');
     addPanelInput(el, 'photo');
-    const sources = [...el.querySelectorAll('[data-story-studio-add] [data-composer-source]')].map((node) => node.getAttribute('data-composer-source'));
-    expect(sources).toEqual(['photo', 'camera', 'file']);
+    const sources = () => [...el.querySelectorAll('[data-story-studio-add] [data-composer-source]')].map((node) => node.getAttribute('data-composer-source'));
+    await flush(() => sources().length > 3);
+    expect(sources()).toEqual(['photo', 'camera', 'file', 'scene-link', 'scene-mention', 'scene-publication']);
   });
 
   test('Échap referme le panneau sans rien poser', async () => {

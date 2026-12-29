@@ -1,3 +1,6 @@
+import { SCENE_MENTION_VARIANTS, type SceneLinkStyle } from '@meeshy/shared/utils/scene-sticker-style';
+
+import { handleOf, type SceneMention } from '@/lib/canvas/scene-mention';
 import { SERVED_TEXT_STYLES, type ServedTextStyle } from '@/lib/canvas/text-appearance';
 import { TEXT_EFFECTS, type StoryTextEffect } from '@/lib/canvas/text-effect';
 
@@ -37,7 +40,22 @@ export type StudioTextLayer = {
   /** LA FENÊTRE D'APPARITION (#8415, mode Animé) — en secondes, dans la
    * durée de la scène. Absente : l'objet est là toute la scène. */
   readonly timing?: StudioTiming;
+  /** LA TAILLE de police d'un texte qui n'est pas né à celle du studio — une
+   * mention, un texte relu d'une publication iOS. Absente ⇒ `STUDIO_TEXT_FONT_SIZE`. */
+  readonly fontSize?: number;
+  /** LE CADRE de la pastille (forme, liseré) — ce qu'une variante de mention fixe. */
+  readonly frame?: StudioTextFrame;
+  /** LA PERSONNE MENTIONNÉE (#26805) — lue par `mentionOfLayer`, jamais en direct. */
+  readonly mention?: StudioMention;
+  /** LE LIEN POSÉ (#26804) — l'objet part alors en STICKER ; `text` garde son
+   * adresse, pour que tout ce qui demande « cet objet est-il vide ? » réponde juste. */
+  readonly link?: StudioLink;
 };
+
+export type StudioTextFrame = { readonly shape: string; readonly borderWidth?: number; readonly borderColor?: string };
+/** `username` manque quand la mention a été retouchée ailleurs : le document ne porte alors que l'identité. */
+export type StudioMention = SceneMention;
+export type StudioLink = { readonly templateId: SceneLinkStyle; readonly slots: Readonly<Record<string, string>> };
 
 /** Une fenêtre `[start, end[` en secondes — la forme que `CanvasV3` porte
  * sur `ObjectV3.timing` et que le lecteur relit (`visibilityWindow`). */
@@ -72,6 +90,13 @@ export const STUDIO_TEXT_BACKGROUNDS = ['000000', 'FFFFFF', '6366F1', 'F472B6', 
  * Une liste OFFERTE et une liste ACCEPTÉE doivent avoir un seul site.
  */
 export const STUDIO_TEXT_BACKGROUND_VALUES = [...STUDIO_TEXT_BACKGROUNDS, ...STUDIO_TEXT_COLORS] as const;
+
+const mentionValues = (field: 'textColor' | 'backgroundHex'): readonly string[] => SCENE_MENTION_VARIANTS.flatMap(({ look }) => look[field] ?? []);
+
+/** Ce qu'un brouillon ou une publication RELUS peuvent porter : la palette, et
+ * les couleurs que les variantes de mention fixent (#26805). */
+export const STUDIO_TEXT_COLOR_VALUES: readonly string[] = [...STUDIO_TEXT_COLORS, ...mentionValues('textColor')];
+export const STUDIO_TEXT_BACKDROP_VALUES: readonly string[] = [...STUDIO_TEXT_BACKGROUND_VALUES, ...mentionValues('backgroundHex')];
 
 export const STUDIO_TEXT_ALIGNS = ['left', 'center', 'right'] as const;
 
@@ -118,6 +143,18 @@ export function newTextLayer(params: { readonly language: string; readonly id: s
   };
 }
 
+/** La personne que ce texte mentionne — l'identité tient quand l'auteur change les
+ * mots, comme sur iOS ; `null` dès qu'il écrit le pseudo d'un AUTRE : un badge ne
+ * nomme jamais quelqu'un d'autre que celui qu'il ouvre. */
+export function mentionOfLayer(layer: StudioTextLayer): StudioMention | null {
+  if (layer.mention === undefined || layer.text.trim() === '') return null;
+  const handle = handleOf(layer.text);
+  return handle === null || handle === layer.mention.username ? layer.mention : null;
+}
+
+/** Un texte que l'auteur a ÉCRIT — un lien posé n'en est pas un. */
+export const isWrittenLayer = (layer: StudioTextLayer): boolean => layer.link === undefined && layer.text.trim() !== '';
+
 /**
  * LE `payload` DE L'OBJET V3 — les clés de `CanvasV3Migration.textPayload`
  * (`CanvasV3Migration.swift:735-775`), et **rien qui vaille le défaut** :
@@ -129,10 +166,21 @@ export function textLayerPayload(layer: StudioTextLayer): Record<string, unknown
     text: layer.text,
     textStyle: layer.style,
     textColor: layer.color,
-    fontSize: STUDIO_TEXT_FONT_SIZE,
+    fontSize: layer.fontSize ?? STUDIO_TEXT_FONT_SIZE,
     fontFamily: 'system',
     textAlign: layer.align,
     ...(layer.effect !== 'none' ? { textEffect: layer.effect } : {}),
     ...(layer.background !== null ? { backgroundStyle: { type: 'solid', hex: layer.background } } : {}),
+    ...framePayload(layer.frame),
+    ...(mentionOfLayer(layer) !== null ? { referenceUserId: layer.mention?.userId } : {}),
   };
 }
+
+const framePayload = (frame: StudioTextFrame | undefined): Record<string, unknown> =>
+  frame === undefined
+    ? {}
+    : {
+        frameShape: frame.shape,
+        ...(frame.borderWidth !== undefined ? { frameBorderWidth: frame.borderWidth } : {}),
+        ...(frame.borderColor !== undefined ? { frameBorderColor: frame.borderColor } : {}),
+      };

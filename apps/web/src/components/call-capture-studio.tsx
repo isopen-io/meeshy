@@ -205,7 +205,7 @@ export function RecordingStop({ language, elapsedMs, onStop }: { readonly langua
           type="button"
           aria-label={`${t(language, 'callStudio.record.stop')} — ${t(language, 'callStudio.record.clock', { time: clock })}`}
           onClick={onStop}
-          className="pointer-events-auto grid size-[72px] place-items-center rounded-full border-4 border-on-media call-button-press"
+          className="pointer-events-auto grid size-18 place-items-center rounded-full border-4 border-on-media call-button-press"
           style={{ background: 'var(--color-scrim-soft)', boxShadow: 'var(--shadow-lg)' }}
           data-call-record-stop=""
         >

@@ -94,6 +94,9 @@ public final class StoryComposerViewModel: StoryComposerProviding, ObservableObj
 
     @Published var selectedElementId: String?
 
+    /// Un texte tapé qui est une adresse devient un lien posé (#26804).
+    public var typedLinkPose = SceneTypedLinkPose()
+
     // MARK: - Timeline history (E4 — undo/redo survit au teardown du moteur)
 
     /// Historique undo/redo PAR SLIDE : le `CommandStack` vit avec le moteur

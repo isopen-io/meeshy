@@ -124,7 +124,7 @@ private fun SceneBlock(card: ContentCard, index: Int) {
  * premier média du contenu s'il en a un, sinon le sol seul — jamais un trou.
  */
 @Composable
-private fun ScenePicture(card: ContentCard, index: Int, modifier: Modifier) {
+internal fun ScenePicture(card: ContentCard, index: Int, modifier: Modifier) {
     val scene = card.scene
     val item = scene?.items?.getOrNull(index)
     val painter = LocalContentCardScenePainter.current

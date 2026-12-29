@@ -147,8 +147,9 @@ internal object StoryComposerTextReducer {
         change: (StoryTextElement) -> StoryTextElement,
     ): StoryComposerUiState = state.copy(deck = state.deck.updateTextElement(id, change))
 
+    /** Un style choisi à la main reprend l'effet qu'il porte : celui d'une variante de mention ne le suit pas (#26805). */
     fun styled(state: StoryComposerUiState, id: String, style: StoryTextStyle): StoryComposerUiState =
-        edit(state, id) { it.copy(style = style) }
+        edit(state, id) { it.copy(style = style, effect = null) }
 
     fun colored(state: StoryComposerUiState, id: String, color: String): StoryComposerUiState =
         edit(state, id) { it.copy(color = color) }

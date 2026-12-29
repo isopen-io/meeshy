@@ -61,4 +61,12 @@ class StickerChoiceRouteTest {
             .isEqualTo(StickerChoiceRoute.InstantImage("instant-bonjour", slots))
         assertThat(route(StickerSheetChoice.Instant("instant-inconnu"))).isNull()
     }
+
+    @Test
+    fun `un lien sans adresse sure ne se pose pas`() {
+        val safe = mapOf("linkUrl" to "https://exemple.fr", "linkHost" to "exemple.fr")
+        assertThat(route(StickerSheetChoice.Template("link.pill", safe))).isEqualTo(StickerChoiceRoute.Template("link.pill", safe))
+        assertThat(route(StickerSheetChoice.Template("link.pill"))).isNull()
+        assertThat(route(StickerSheetChoice.Template("link.card", mapOf("linkUrl" to "javascript:alert(1)")))).isNull()
+    }
 }

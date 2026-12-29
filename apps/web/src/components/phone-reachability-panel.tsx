@@ -194,7 +194,7 @@ function ConsentOffer({ language, name, onAnswer }: { readonly language: Interfa
         {translatePhoneReachability(language, 'phone.consent.body', { name })}
       </span>
       <label className="flex cursor-pointer items-center gap-3" style={{ minHeight: 44 }}>
-        <input type="checkbox" data-phone-reachability-consent-checkbox="" checked={checked} onChange={(event) => setChecked(event.currentTarget.checked)} className="size-5 shrink-0 accent-[var(--color-ios-brand)]" />
+        <input type="checkbox" data-phone-reachability-consent-checkbox="" checked={checked} onChange={(event) => setChecked(event.currentTarget.checked)} className="size-5 shrink-0 accent-(--color-ios-brand)" />
         <span className="text-body" style={{ color: SECTION_INK }}>
           {translatePhoneReachability(language, 'phone.share.title', { name })}
         </span>

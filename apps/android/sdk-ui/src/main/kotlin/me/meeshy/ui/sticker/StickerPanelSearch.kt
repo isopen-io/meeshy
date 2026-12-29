@@ -52,7 +52,7 @@ internal class StickerPanelIndex(private val view: StickerFlatView) {
         StickerFlatChip.FAVORITES -> kept(view.searchedFavorites, query, emojis)
         StickerFlatChip.RECENTS -> kept(view.searchedRecents, query, emojis)
         StickerFlatChip.SMILEYS -> glyphs(emojis)
-        StickerFlatChip.GIF -> emptyList()
+        StickerFlatChip.GIF, StickerFlatChip.LINK, StickerFlatChip.MENTION, StickerFlatChip.PUBLICATION -> emptyList()
         StickerFlatChip.NORMAL, StickerFlatChip.INSTANT, StickerFlatChip.DUO -> answering(view.shelf.shown(chip), query, emojis)
     }
 

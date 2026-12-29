@@ -23,6 +23,25 @@ internal fun StoryComposerViewModel.onObjectController(ref: SceneObjectRef, acti
     }
 }
 
+/**
+ * Exécute l'[action] choisie sur l'objet dont le menu est ouvert, puis ferme le menu. Une action
+ * que la loi n'offre pas (ou un menu périmé) ne touche à rien : loi 4, un geste sans effet n'existe pas.
+ */
+internal fun StoryComposerViewModel.onSceneMenuAction(action: Action) {
+    val menu = state.value.sceneContextMenu
+    if (menu != null && action in menu.actions) {
+        val id = menu.ref.id
+        val text = menu.ref.kind == ComposerObjectKind.TEXT
+        when (action) {
+            Action.EDIT -> onSelectTextElement(id)
+            Action.DUPLICATE -> if (text) onDuplicateTextElement(id) else onDuplicateSticker(id)
+            Action.DELETE -> if (text) onRemoveTextElement(id) else onRemoveSticker(id)
+            Action.TRIM, Action.LEAVE_SCENE, Action.SET_AS_BACKGROUND, Action.REPLACE_BACKGROUND -> Unit
+        }
+    }
+    onDismissElementMenu()
+}
+
 /** A text touched on the scene is framed; touched again, written (#13836). */
 internal fun StoryComposerViewModel.onTapTextElement(id: String) = onSceneReduce { StoryComposerTextReducer.tapped(it, id) }
 

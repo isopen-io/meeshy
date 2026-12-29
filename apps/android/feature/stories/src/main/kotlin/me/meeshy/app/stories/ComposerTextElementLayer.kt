@@ -72,6 +72,7 @@ internal fun TextElementLayer(
     recentered: Boolean = false,
     editZone: InlineEditZone? = null,
     onInlineEditYield: () -> Unit = {},
+    onDoubleTap: (() -> Unit)? = null,
 ) {
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
     val haptics = rememberMeeshyHaptics()
@@ -84,6 +85,9 @@ internal fun TextElementLayer(
     val currentRotation by rememberUpdatedState(element.rotationDeg)
     val currentRecentered by rememberUpdatedState(recentered)
     val currentYield by rememberUpdatedState(onInlineEditYield)
+    // Un texte qu'on écrit garde ses deux touchers : ils placent le curseur.
+    val currentDoubleTap by rememberUpdatedState(onDoubleTap.takeUnless { recentered })
+    val currentSelected by rememberUpdatedState(selected)
     val density = LocalDensity.current
     Box(
         modifier = Modifier
@@ -129,6 +133,7 @@ internal fun TextElementLayer(
                     currentTransform(zoom, rotation)
                 },
                 onEnd = { currentDragEnd() },
+                doubleTap = { currentDoubleTap?.let { SceneDoubleTap(tapWaits = currentSelected, onDoubleTap = it) } },
             )
             .semantics {
                 onClick { currentTap(); true }
@@ -165,7 +170,7 @@ internal fun TextElementLayer(
         // composer carries the glow until it gets its own effect control; it is also
         // what `toTextObject` publishes, so what the author sees is what leaves.
         val baseStyle = LocalTextStyle.current.copy(
-            shadow = element.style.presetEffect().composeShadow(canvasFontSizePx, textColor),
+            shadow = element.shownEffect.composeShadow(canvasFontSizePx, textColor),
             textDirection = textDirection,
         )
         FramedTextBox(

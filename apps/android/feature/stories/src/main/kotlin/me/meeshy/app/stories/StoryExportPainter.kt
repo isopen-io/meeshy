@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.sdk.media.scene.SceneExportLog
+import me.meeshy.ui.story.canvas.LocalSceneEngraved
 import me.meeshy.ui.theme.hexColor
 
 /**
@@ -118,7 +120,8 @@ private const val STILL_LAYER_NAME = "scene.jpg"
 
 /**
  * Ce que la vidéo montre d'une slide : son fond quand aucune vidéo ne le porte, ses objets à l'instant de [progress], et la
- * légende (`slide.text`) telle que le lecteur l'ouvre.
+ * légende (`slide.text`) telle que le lecteur l'ouvre. Ce qui sort se partage : la carte d'une publication y reste neutre
+ * quand la publication n'est pas publique ([LocalSceneEngraved]).
  */
 @Composable
 internal fun StoryExportScene(
@@ -128,7 +131,7 @@ internal fun StoryExportScene(
     slideDurationMs: Int,
     onImageResolved: (String) -> Unit,
     modifier: Modifier = Modifier,
-) {
+) = CompositionLocalProvider(LocalSceneEngraved provides true) {
     Box(modifier) {
         if (withBackground) {
             Box(Modifier.fillMaxSize().background(hexColor(slide.accentHex)))

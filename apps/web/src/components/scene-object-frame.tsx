@@ -32,6 +32,8 @@ export type SceneObjectFrameProps = {
   readonly clock: SceneClockHandle | null;
   readonly children: ReactNode;
   readonly className?: string;
+  /** Un sticker que ce lecteur REDESSINE (lien, publication, lieu) : la loupe ne le grossit pas (#25082). */
+  readonly drawn?: boolean;
   /**
    * `'anchored'` (défaut) — position à l'ancre de l'objet, transform
    * (rotation/échelle) et fondu. `'fullBleed'` — le dessin (`.drawing`) :
@@ -43,7 +45,7 @@ export type SceneObjectFrameProps = {
   readonly layout?: 'anchored' | 'fullBleed';
 };
 
-export function SceneObjectFrame({ object, kind, clock, children, className, layout = 'anchored' }: SceneObjectFrameProps) {
+export function SceneObjectFrame({ object, kind, clock, children, className, drawn = false, layout = 'anchored' }: SceneObjectFrameProps) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const timed = hasTimeWindow(object);
   const ghost = useContext(SceneGhostContext);
@@ -82,6 +84,7 @@ export function SceneObjectFrame({ object, kind, clock, children, className, lay
       ref={ref}
       data-scene-object={kind}
       data-scene-object-id={object.id}
+      {...(drawn ? { 'data-scene-object-drawn': '' } : {})}
       className={`pointer-events-none ${positionClass} ${className ?? ''}`.trim()}
     >
       <span data-scene-object-body="" className={layout === 'fullBleed' ? 'block size-full' : 'block'}>

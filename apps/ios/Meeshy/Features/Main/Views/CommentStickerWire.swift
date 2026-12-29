@@ -68,6 +68,7 @@ extension CommentStickerPiece {
         case .packItem(let pack, let item): return pack.messageSticker(for: item)
         case .catalogue(let pick): return pick.messageSticker
         case .reference(let pick): return .byReference(pick.reference)
+        case .mention: return nil
         }
     }
 }

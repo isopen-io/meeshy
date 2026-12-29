@@ -215,9 +215,9 @@ extension PostDetailView {
                 // le son de fond se dit par l'en-tête au-dessus, jamais ici.
                 .overlay {
                     SceneSoundChipLayer(audios: renderedItem.storyEffects.map { SceneAudioStageRule.overlaidAudios(in: $0) } ?? [],
-                                        isInteractive: true,
-                                        isHostMuted: isCanvasMuted)
+                                        isInteractive: true, isHostMuted: isCanvasMuted)
                 }
+                .modifier(SceneOpeningsMount(effects: renderedItem.storyEffects, accentColor: accentColor))
                 .frame(maxWidth: taille?.width ?? PostDetailSceneFraming.maxWidth)
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
         )

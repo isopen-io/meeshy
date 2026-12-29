@@ -1,10 +1,12 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'bun:test';
 import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
 import * as uploadsEndpoints from '@meeshy/shared/api/endpoints/uploads';
 
 import { createHttpTransport } from '@/lib/api/http';
+import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { PublicationKind } from '@/lib/stories/publication-kind';
@@ -109,7 +111,7 @@ export function mount(deps: StoryStudioDeps, initialKind?: PublicationKind): HTM
   const root = createRoot(container);
   mounted.push({ root, container });
   act(() => {
-    root.render(initialKind === undefined ? <StoryComposeScreen deps={deps} /> : <StoryComposeScreen deps={deps} initialKind={initialKind} />);
+    root.render(<QueryClientProvider client={appQueryClient}>{initialKind === undefined ? <StoryComposeScreen deps={deps} /> : <StoryComposeScreen deps={deps} initialKind={initialKind} />}</QueryClientProvider>);
   });
   return container;
 }
@@ -122,7 +124,11 @@ export function mountEdit(deps: StoryStudioDeps, edit: StudioEdit): HTMLDivEleme
   const root = createRoot(container);
   mounted.push({ root, container });
   act(() => {
-    root.render(<StoryComposeScreen deps={deps} initialKind={edit.origin.kind} edit={edit} />);
+    root.render(
+      <QueryClientProvider client={appQueryClient}>
+        <StoryComposeScreen deps={deps} initialKind={edit.origin.kind} edit={edit} />
+      </QueryClientProvider>,
+    );
   });
   return container;
 }

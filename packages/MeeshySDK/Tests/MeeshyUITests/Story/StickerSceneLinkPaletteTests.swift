@@ -32,6 +32,18 @@ final class StickerSceneLinkPaletteTests: XCTestCase {
         XCTAssertTrue(StickerTemplatesPack.isFrozenDecoration(.love), "le contraste : une décoration figée cède au pack")
     }
 
+    // MARK: - La mention, à côté du lien (#26805)
+
+    func test_theMentionTab_isOfferedOnlyWhereTheHostCanPinSomeone() {
+        XCTAssertFalse(StickerPaletteTab.offered(hasLibrary: true, hasNearbyPlaces: true, hasSceneLinks: true)
+            .contains(.mention), "une conversation n'épingle personne sur un sticker")
+        let scène = StickerPaletteTab.offered(hasLibrary: true, hasNearbyPlaces: true, hasSceneLinks: true,
+                                              hasSceneMentions: true)
+        XCTAssertTrue(scène.contains(.mention))
+        XCTAssertTrue(StickerFlatChip.families(of: .normal, offered: scène).contains(.mention))
+        XCTAssertEqual(StickerFlatChip.unreachable(among: scène), [])
+    }
+
     func test_theLinkTab_hasATitle() {
         XCTAssertFalse(StickerPickerView.tabTitle(.link).isEmpty)
     }
@@ -48,12 +60,12 @@ final class StickerSceneLinkPaletteTests: XCTestCase {
         XCTAssertFalse(phrase.contains("token"), phrase)
     }
 
-    // MARK: - Les deux gabarits de lien et la carte de lieu se dessinent
+    // MARK: - Les six formes de lien et la carte de lieu se dessinent
 
     func test_theNewTemplates_drawSomething() {
         let géométrie = CanvasGeometry(renderSize: CGSize(width: 402, height: 715))
         let lien = [SceneLink.urlSlot: "https://meeshy.me", SceneLink.titleSlot: "Meeshy", SceneLink.hostSlot: "meeshy.me"]
-        for id in [StickerTemplateCatalog.ID.linkCard, StickerTemplateCatalog.ID.linkPill] {
+        for id in SceneLinkStyle.ordered {
             let taille = StickerTemplateRenderer.measuredSize(
                 templateID: id, slots: lien,
                 metrics: .sticker(geometry: géométrie, baseSize: 140, scale: 1))

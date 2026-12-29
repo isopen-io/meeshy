@@ -8,10 +8,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import me.meeshy.sdk.model.StoryAudioMuteState
+import me.meeshy.ui.story.sceneReading
 
 /**
  * Propriétaire : lot story-viewer-decomposition-and-nav-graph. Les couches de la scène elle-même : fond, objets
  * posés, textes, stickers, dessin, sons. Un lot qui ajoute une couche à la scène la monte ICI, jamais dans l'hôte.
+ * [opens] : ses liens, ses mentions et ses publications s'ouvrent ; faux pendant qu'on écrit ou qu'on lit les commentaires.
  */
 @Composable
 internal fun StoryViewerCanvas(
@@ -23,6 +25,7 @@ internal fun StoryViewerCanvas(
     lap: Int,
     viewModel: StoryViewerViewModel,
     onVideoFirstFrame: () -> Unit = {},
+    opens: Boolean = true,
 ) {
     var trackMute by remember(slide.id) { mutableStateOf(StoryAudioMuteState()) }
     StorySceneBackground(
@@ -48,6 +51,7 @@ internal fun StoryViewerCanvas(
         onAudioFocusLostForGood = viewModel.interruption::onFocusLostForGood,
         mutedTracks = trackMute.mutedTrackIds,
         onToggleTrack = { id -> trackMute = trackMute.toggleTrack(id) },
+        reading = sceneReading(opens = opens),
     )
     StorySceneAudio(
         slide = slide,
