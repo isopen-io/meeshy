@@ -21,7 +21,7 @@ import type { ContentPage } from './type';
  */
 export const PAGE_PRIVACY: ContentPage = {
   title: 'Politique de confidentialité',
-  mention: 'Dernière mise à jour : 25 décembre 2026',
+  mention: 'Dernière mise à jour : 29 décembre 2026',
   description: 'Chez Meeshy, nous prenons votre vie privée au sérieux. Cette politique explique comment nous collectons, utilisons et protégeons vos informations personnelles conformément au RGPD.',
   mee: { sticker: 'mee-rougit', caption: 'Mee se cache les yeux : vos conversations ne regardent que vous.' },
   sections: [
@@ -111,6 +111,15 @@ export const PAGE_PRIVACY: ContentPage = {
                 "La ville d'où vous publiez, par défaut, ramenée à une zone d'environ 10 km : jamais votre position précise",
                 'Le lieu ou l’adresse que vous choisissez de donner à une publication',
                 'Désactivable à tout moment : « Joindre ma ville à mes publications », dans vos réglages de confidentialité',
+              ],
+            },
+            {
+              title: 'Activité physique et santé, seulement avec votre accord',
+              items: [
+                'Vos pas et votre distance du jour, arrondis et gardés pour la journée seulement, montrés à vos Sangs : vous pouvez exclure chacun d’eux',
+                'Votre mode de déplacement (à pied, à vélo, en voiture, en transport, immobile), montré aux seuls Sangs que vous choisissez ; seul le dernier état est gardé, six heures au plus',
+                '« Je ne me sens pas bien » et, sur iPhone, une chute détectée : l’heure de l’alerte, montrée à vos Sangs, sans historique',
+                'Rien de tout cela n’est partagé sans votre accord, que vous pouvez retirer à tout moment',
               ],
             },
             {
