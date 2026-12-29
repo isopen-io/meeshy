@@ -27,6 +27,8 @@ import { withMutationLog, withMutationOutcome } from '../../utils/withMutationLo
 import { MutationInFlight } from '../../services/MutationLogService';
 import { validatePagination } from '../../utils/pagination';
 import { withMentions } from '../../services/posts/postReferences';
+import { servedWireReader } from '../../services/posts/separatedReader';
+import { hasSeparableCompanions } from '../../services/posts/separatedCompanions';
 import { withAudienceListFor } from '../../services/posts/audienceList';
 import { servePublishedPost, hoistLocation } from './publication';
 import { WIRE_BROADCAST, wireReaderFromRequest } from '../../services/posts/storyEffectsV3';
@@ -769,7 +771,9 @@ export function registerInteractionRoutes(
       // (F3 : une seule charge pour une audience hétérogène).
       const payload = withMentions(
         withAudienceListFor(republished, authContext.registeredUser.id),
-        wireReaderFromRequest(request as UnifiedAuthRequest),
+        hasSeparableCompanions(republished)
+          ? await servedWireReader(prisma, request as UnifiedAuthRequest)
+          : wireReaderFromRequest(request as UnifiedAuthRequest),
       );
       const broadcastPayload = withMentions(republished, WIRE_BROADCAST);
 
