@@ -18,7 +18,7 @@ const AT = new Date('2026-12-24T09:00:00.000Z');
 const SPANISH = 'https://cdn.meeshy.me/es.m4a';
 const FRENCH = 'https://cdn.meeshy.me/fr.m4a';
 
-const voice = (track: { readonly cloned?: boolean } = {}): Attachment =>
+const voice = (track: { readonly cloned?: boolean } | null = {}): Attachment =>
   ({
     ...attachmentDefaults,
     id: 'a-1',
@@ -31,7 +31,7 @@ const voice = (track: { readonly cloned?: boolean } = {}): Attachment =>
     uploadedBy: 'u-lucia',
     duration: 12_000,
     transcription: { type: 'audio', text: 'Quedamos a las siete', language: 'es' },
-    translations: { fr: { type: 'audio', transcription: 'On se voit à sept heures', url: FRENCH, createdAt: AT, ...track } },
+    translations: track === null ? {} : { fr: { type: 'audio', transcription: 'On se voit à sept heures', url: FRENCH, createdAt: AT, ...track } },
   }) as unknown as Attachment;
 
 const messageOf = (attachment: Attachment): Message =>
@@ -90,14 +90,24 @@ const bubble = (attachment: Attachment, displayLanguage?: string) =>
   );
 
 const origin = (host: ParentNode): string | null => host.querySelector('[data-voice-origin]')?.textContent ?? null;
+const heardFlag = (host: ParentNode): string | null => host.querySelector('[data-voice-language][aria-pressed="true"]')?.getAttribute('data-voice-language') ?? null;
 const mark = (host: ParentNode): string => host.querySelector('[data-kit-translation-mark] button')?.getAttribute('aria-label') ?? '';
 const say = (host: ParentNode, event: 'play' | 'pause') => act(() => void host.querySelector('audio')?.dispatchEvent(new Event(event)));
 
 describe('sous un vocal, dans le fil', () => {
-  test('la marque dit « Écouter en français », puis « Écouter l’original »', async () => {
-    expect(mark(await bubble(voice()))).toBe('Écouter en français');
-    await mounter.unmountAll();
-    expect(mark(await bubble(voice(), 'fr'))).toBe('Écouter l’original');
+  test('la voix française n’existe pas encore : la marque la demande, « Écouter en français »', async () => {
+    const host = await bubble(voice(null));
+    expect(mark(host)).toBe('Écouter en français');
+    expect(heardFlag(host)).toBeNull();
+  });
+
+  test('elle existe : les drapeaux du lecteur portent l’aller et le retour, la marque s’efface (#26779)', async () => {
+    for (const [chosen, heard] of [[undefined, 'es'], ['fr', 'fr']] as const) {
+      const host = await bubble(voice(), chosen);
+      expect(mark(host)).toBe('');
+      expect(heardFlag(host)).toBe(heard);
+      await mounter.unmountAll();
+    }
   });
 
   test('la voix clonée se nomme tant qu’elle joue, et plus à la pause', async () => {
