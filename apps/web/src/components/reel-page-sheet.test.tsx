@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { REEL_STUDIO } from '@/lib/api/fixtures-reels';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { silencePlayback } from '@/lib/export/imager-door';
+import { LAYER_MOTION_MS } from '@/lib/view/dialog-exit';
 import type { SceneYield } from '@/lib/view/scene-yields';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -136,6 +137,11 @@ describe('ReelPage — sous la feuille, en pause sous son affiche floutée (#113
       root.render(page('full'));
     });
     expect(calls).toEqual(['pause', 'play']);
+    /* Il fond (#18333) : encore là le temps de la sortie, puis démonté. */
+    expect(veilOf(container)?.hasAttribute('data-leaving')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 60));
+    });
     expect(veilOf(container)).toBeNull();
   });
 });
@@ -161,6 +167,8 @@ describe('ReelVeil — le flou vit sur une image FIXE (#11307)', () => {
     expect(html).toContain('data-reel-veil="poster"');
     expect(html).toContain('https://cdn.example/poster.jpg');
     expect(html).toMatch(/filter:\s*blur\(/);
+    expect(html).toContain('data-layer-motion');
+    expect(html).not.toContain('data-leaving');
   });
 
   test('sans affiche, il assombrit l’image ARRÊTÉE dessous, sans aucun filtre', () => {

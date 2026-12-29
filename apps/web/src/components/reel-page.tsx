@@ -39,6 +39,7 @@ import { contentTapOf } from '@/lib/telemetry/content-taps';
 import { useReelPlayback } from '@/lib/view/use-reel-playback';
 import { reelUnderSheet, type SceneYield } from '@/lib/view/scene-yields';
 import { ReelVeil } from './reel-veil';
+import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 
 /** Chargé À LA DEMANDE (#6903, motif D-54) : un réel de MÉDIAS (vidéo, audio,
  * images) ne paie jamais le moteur de scène. */
@@ -160,6 +161,7 @@ function ReelPlayable({
     [bind],
   );
   useEffect(() => (element === null ? undefined : watchMediaStall(element, setStalled)), [element]);
+  const playDisc = useLayerPresence(active && !held && status === 'paused' ? true : null);
   const bar = useRef<HTMLSpanElement | null>(null);
   useFrameProgress({ media: element, playing: status === 'playing', bar });
   usePlaybackTelemetry({ element, active, target: { kind: 'reel', id: postId }, mediaId: media.id, surface: 'reels' });
@@ -203,8 +205,8 @@ function ReelPlayable({
         {/* Le disque ▶ ne se pose que sur le réel VISIBLE : un voisin en pause
             ne l'a pas été par le lecteur, et il glisserait dans le champ à
             chaque balayage. */}
-        {active && !held && status === 'paused' ? (
-          <span aria-hidden="true" {...VIEWER_GLASS.attributes} className={`${VIEWER_GLASS.className} grid size-18 place-items-center rounded-full`}>
+        {active && playDisc.value !== null ? (
+          <span data-reel-play-disc aria-hidden="true" {...VIEWER_GLASS.attributes} {...layerMotion(playDisc.leaving)} className={`${VIEWER_GLASS.className} grid size-18 place-items-center rounded-full`}>
             <Glyph name="fillPlay" size={34} className="text-on-media" />
           </span>
         ) : null}
@@ -495,6 +497,7 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
   /* « IMAGER » TIENT LE RÉEL (#25965) — en pause et NET tant que l'atelier le recouvre ; il reprend à la fermeture. */
   const interrupted = useInterrupted();
   const underSheet = reelUnderSheet({ yieldTo: props.sceneYield ?? 'full', active: mode === 'active' });
+  const veil = useLayerPresence(underSheet.veiled ? true : null);
   /* LES TAPS D'IDENTITÉ (#10502) — le même écouteur que la carte du fil. */
   const postId = model.id;
   const onTapCapture = useCallback(
@@ -530,7 +533,7 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
         held={underSheet.held || (interrupted && mode === 'active')}
         {...(props.mediaDeps !== undefined ? { mediaDeps: props.mediaDeps } : {})}
       />
-      {underSheet.veiled ? <ReelVeil src={stagePosterOf(stage)} /> : null}
+      {veil.value === null ? null : <ReelVeil src={stagePosterOf(stage)} leaving={veil.leaving} />}
       {/* LE CHROME CÈDE À LA FEUILLE (#8601, `lib/view/chrome-yields.ts`) — voile,
           identité, légende et rail s'effacent ENSEMBLE, inertes, quand on
           commente ; le média reste. C'est `ViewerBottomBar` qui cède (`hidden`),
