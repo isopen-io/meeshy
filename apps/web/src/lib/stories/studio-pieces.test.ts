@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { CanvasV3Schema, type CanvasV3 } from '@meeshy/shared/types/canvas-v3';
 import { SCENE_LINK_STYLES, SCENE_MENTION_VARIANTS } from '@meeshy/shared/utils/scene-sticker-style';
+import { sceneLinkPosedScale } from '@meeshy/shared/utils/scene-link-pose';
 import { STORY_LIMITS } from '@meeshy/shared/utils/story-limits';
 
 import type { FeedPost } from '@/lib/api/feed-pages';
@@ -23,7 +24,8 @@ import {
 } from './studio';
 import { studioEditHydration } from './studio-edit';
 import { studioEditSavePlan } from './studio-edit-plan';
-import { pieceFormOf, pieceRestyles, studioLinkOf, studioLinkOfTarget, trackedTokenOf, withLinkReplaced, withPosedLink, withPosedMention, withResolvedLink, withRestyledPiece, withTypedLink } from './studio-pieces';
+import { withPageTitle, withResolvedLink } from './studio-link-facts';
+import { pieceFormOf, pieceRestyles, studioLinkOf, studioLinkOfTarget, trackedTokenOf, withLinkReplaced, withPosedLink, withPosedMention, withRestyledPiece, withTypedLink } from './studio-pieces';
 import { settlePages, studioPublishPlan } from './studio-publish';
 
 /**
@@ -56,7 +58,7 @@ describe('un lien posé', () => {
       kind: 'sticker',
       plane: 'fg',
       anchor: { t: 'free', x: 0.5, y: 0.5 },
-      transform: { scale: 1, rotation: 0 },
+      transform: { scale: sceneLinkPosedScale({ linkHost: 'exemple.fr' }), rotation: 0 },
       payload: { emoji: '🔗', templateId: 'link.card', slots: { linkUrl: 'https://exemple.fr/page', linkHost: 'exemple.fr' } },
     });
     expect(CanvasV3Schema.safeParse(documentOf(posed())).success).toBe(true);
@@ -152,13 +154,46 @@ describe('une publication Meeshy posée (#26806)', () => {
   });
 });
 
+describe('le titre de la page arrive après la pose (#26804)', () => {
+  const address = 'https://exemple.fr/page';
+
+  test('il se range dans l’emplacement que tous les lecteurs lisent, sans toucher à la forme choisie', () => {
+    const draft = withRestyledPiece(posed(address), currentStudioPage(posed(address)).selected!);
+    const id = currentStudioPage(draft).selected!;
+    expect(currentStudioPage(withPageTitle(draft, id, address, '  Dix recettes d’hiver ')).texts[0]!.link).toEqual({
+      templateId: 'link.pill',
+      slots: { linkUrl: address, linkHost: 'exemple.fr', linkTitle: 'Dix recettes d’hiver' },
+    });
+  });
+
+  test('un titre long réduit la carte pour qu’elle reste dans la scène ; il voyage entier, et un lien déjà plus petit ne grandit pas', () => {
+    const title = 'Dix recettes d’hiver à préparer un dimanche soir';
+    const draft = posed(address);
+    const id = currentStudioPage(draft).selected!;
+    const [before] = currentStudioPage(draft).texts;
+    const [after] = currentStudioPage(withPageTitle(draft, id, address, title)).texts;
+    expect(after!.link!.slots.linkTitle).toBe(title);
+    expect(after!.pose.scale).toBeLessThan(before!.pose.scale);
+    const pinched = withTextLayer(draft, id, (layer) => ({ ...layer, pose: { ...layer.pose, scale: 0.2 } }));
+    expect(currentStudioPage(withPageTitle(pinched, id, address, title)).texts[0]!.pose.scale).toBe(0.2);
+  });
+
+  test('un titre vide, ou un lien remplacé entre-temps, ne change rien', () => {
+    const draft = posed(address);
+    const id = currentStudioPage(draft).selected!;
+    expect(withPageTitle(draft, id, address, '   ')).toBe(draft);
+    const replaced = withLinkReplaced(draft, id, link('https://autre.fr'));
+    expect(withPageTitle(replaced, id, address, 'Dix recettes d’hiver')).toBe(replaced);
+  });
+});
+
 describe('un texte tapé qui est une adresse devient un lien (#26804)', () => {
   test('même objet, même place, même échelle, même rotation, même rang', () => {
     const pose = { x: 0.25, y: 0.8, scale: 1.3, rotation: -8 };
     const draft = withText(withAddedText(withTextLayer(written('exemple.fr/page'), 'text-1', (layer) => ({ ...layer, pose })), 'fr'), 'text-2', 'Au-dessus');
     const converted = withTypedLink(draft, 'text-1');
     const [first, second] = objectsOf(converted);
-    expect(first).toMatchObject({ id: 'text-1', kind: 'sticker', anchor: { x: 0.25, y: 0.8 }, transform: { scale: 1.3, rotation: -8 }, payload: { slots: { linkUrl: 'https://exemple.fr/page' } } });
+    expect(first).toMatchObject({ id: 'text-1', kind: 'sticker', anchor: { x: 0.25, y: 0.8 }, transform: { scale: 1.3 * sceneLinkPosedScale({ linkHost: 'exemple.fr' }), rotation: -8 }, payload: { slots: { linkUrl: 'https://exemple.fr/page' } } });
     expect(second).toMatchObject({ id: 'text-2', kind: 'text' });
     expect(first!.z).toBe(objectsOf(draft)[0]!.z);
   });

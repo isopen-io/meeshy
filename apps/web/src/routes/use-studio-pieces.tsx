@@ -1,26 +1,21 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode, type RefObject } from 'react';
 
-import { contentLinkTarget } from '@meeshy/shared/utils/content-link';
-
 import type { ComposerSceneSource } from '@/components/composer-attachment-panel';
-import { loadContentLinkTarget, type ContentCardDeps } from '@/lib/api/content-card';
+import type { ContentCardDeps } from '@/lib/api/content-card';
 import { translate } from '@/lib/i18n-catalog';
 import { loadSceneObjectCatalog, sceneObjectWords, type SceneObjectCatalog } from '@/lib/i18n-scene-object-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { currentStudioPage, studioTextRefusal, withPlacedWhileAnimated, type StudioDraft } from '@/lib/stories/studio';
 import type { StudioPage } from '@/lib/stories/studio-page';
-import { studioLinkAddress } from '@/lib/stories/studio-piece-fields';
+import type { PublicationLookup } from '@/lib/stories/studio-link-facts';
 import {
   pieceFormOf,
   pieceRestyles,
   studioLinkHost,
-  studioLinkOfTarget,
   studioLinkRefused,
-  trackedTokenOf,
   withLinkReplaced,
   withPosedLink,
   withPosedMention,
-  withResolvedLink,
   withRestyledPiece,
   withTypedLink,
   type StudioPerson,
@@ -35,8 +30,8 @@ const StudioPiecePanel = lazy(() => import('@/routes/story-compose-piece-panel')
 
 type OpenPanel = { readonly kind: 'link'; readonly id?: string } | { readonly kind: 'mention' } | { readonly kind: 'publication' };
 
-/** Ce que rend la recherche de la publication derrière une adresse. */
-export type PublicationLookup = { readonly kind: 'found'; readonly link: StudioLink } | { readonly kind: 'none' } | { readonly kind: 'unreachable' };
+/** Ce que la passerelle sait d'un lien ne se télécharge qu'au premier lien : un studio sans lien s'en passe. */
+const linkFacts = () => import('@/lib/stories/studio-link-facts');
 
 /** Les mots de ces objets, chargés à l'ouverture du studio — aucune porte avant eux. */
 function useWords(lang: InterfaceLanguage, enabled: boolean): SceneObjectCatalog | null {
@@ -118,14 +113,14 @@ export function useStudioPieces({
     return layer?.link === undefined ? (layer?.text.trim() ?? '') : studioLinkHost(layer.link);
   };
 
-  /** Le lien suivi posé se complète quand sa cible est connue : un FAIT, pas un geste — l'historique n'en garde rien. */
+  /** Un lien posé se complète quand sa cible est connue : un FAIT, pas un geste — l'historique n'en garde rien. */
   const complete = (id: string, link: StudioLink) => {
-    const token = trackedTokenOf(link);
-    if (token === null) return;
-    void loadContentLinkTarget({ ...api, token }).then((result) => {
-      const target = result.ok ? result.data : null;
-      if (target !== null) setDraft((current) => withResolvedLink(current, id, studioLinkAddress(link), target));
-    });
+    void linkFacts()
+      .then(({ learntAbout }) => learntAbout(api, id, link))
+      .then(
+        (learnt) => learnt !== null && setDraft(learnt),
+        () => undefined,
+      );
   };
 
   const pose = (change: (current: StudioDraft) => StudioDraft): string | null => {
@@ -150,14 +145,11 @@ export function useStudioPieces({
     complete(replaced, link);
   };
 
-  const lookUp = async (link: StudioLink): Promise<PublicationLookup> => {
-    const target = contentLinkTarget(studioLinkAddress(link));
-    if (target === null) return { kind: 'none' };
-    if (target.kind === 'content') return { kind: 'found', link };
-    const result = await loadContentLinkTarget({ ...api, token: target.token });
-    if (!result.ok) return { kind: 'unreachable' };
-    return result.data === null ? { kind: 'none' } : { kind: 'found', link: studioLinkOfTarget(link, result.data) };
-  };
+  const lookUp = (link: StudioLink): Promise<PublicationLookup> =>
+    linkFacts().then(
+      ({ publicationOf }) => publicationOf(api, link),
+      () => ({ kind: 'unreachable' }),
+    );
 
   const say = (draft: StudioDraft, id: string) => {
     const layer = currentStudioPage(draft).texts.find((candidate) => candidate.id === id);

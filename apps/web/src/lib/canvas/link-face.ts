@@ -1,5 +1,6 @@
 import { isSafeSceneLinkUrl, SCENE_LINK_URL_SLOT } from '@meeshy/shared/utils/scene-link';
 import { SCENE_LINK_HOST_SLOT } from '@meeshy/shared/utils/scene-content-card';
+import { sceneLinkShownTitle } from '@meeshy/shared/utils/scene-link-pose';
 import { SCENE_LINK_STYLES, sceneLinkDisplayHost, type SceneLinkStyle } from '@meeshy/shared/utils/scene-sticker-style';
 
 /**
@@ -16,11 +17,7 @@ export type SceneLinkFace = { readonly form: SceneLinkStyle; readonly host: stri
 
 export type SceneStickerPayload = Readonly<Record<string, unknown>>;
 
-/** `SceneLink.titleSlot` (iOS) — la loi partagée ne nomme pas encore cet emplacement. */
-export const SCENE_LINK_TITLE_SLOT = 'linkTitle';
-
 const LINK_FAMILY = 'link.';
-const TITLE_LIMIT = 48;
 const PLACE_CARD_TEMPLATE = 'location.card';
 
 const textOf = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
@@ -47,14 +44,9 @@ export function linkFaceOf(payload: SceneStickerPayload): SceneLinkFace | null {
   const address = sceneLinkAddress(payload);
   const host = address === null ? textOf(slots[SCENE_LINK_HOST_SLOT]) : sceneLinkDisplayHost(address);
   if (host === '') return null;
-  const title = boundedTitle(textOf(slots[SCENE_LINK_TITLE_SLOT]));
-  return { form, host, ...(title === '' || title === host ? {} : { title }) };
+  const title = sceneLinkShownTitle({ ...slots, [SCENE_LINK_HOST_SLOT]: host });
+  return { form, host, ...(title === null ? {} : { title }) };
 }
-
-const boundedTitle = (title: string): string => {
-  const signs = [...title];
-  return signs.length <= TITLE_LIMIT ? title : `${signs.slice(0, TITLE_LIMIT - 1).join('')}…`;
-};
 
 /** La carte d'un lieu posé en sticker (`location.card`, miroir `StickerTemplates+LocationCard.swift`). */
 export type ScenePlaceCard = { readonly name: string; readonly detail?: string };

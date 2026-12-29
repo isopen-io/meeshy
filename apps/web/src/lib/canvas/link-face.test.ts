@@ -17,10 +17,10 @@ describe('linkFaceOf — la forme, le titre et l’hôte d’un lien posé', () 
     expect(SCENE_LINK_STYLES.map((form) => linkFaceOf(link(form)))).toEqual(SCENE_LINK_STYLES.map((form) => ({ form, host: 'exemple.fr' })));
   });
 
-  test('le titre de la page se lit quand il existe, coupé à 48 signes', () => {
+  test('le titre de la page se lit quand il existe, coupé à la borne partagée', () => {
     expect(linkFaceOf(link('link.card', { linkTitle: ' La page ' }))?.title).toBe('La page');
     const long = linkFaceOf(link('link.card', { linkTitle: 'x'.repeat(60) }))?.title;
-    expect(long).toBe(`${'x'.repeat(47)}…`);
+    expect(long).toBe(`${'x'.repeat(27)}…`);
   });
 
   test('un titre qui répète l’hôte ne se lit pas deux fois', () => {

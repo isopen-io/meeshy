@@ -1,6 +1,7 @@
 import { contentLinkTarget, type ContentPathTarget } from '@meeshy/shared/utils/content-link';
 import { SCENE_LINK_HOST_SLOT, sceneContentSlots } from '@meeshy/shared/utils/scene-content-card';
 import { isSafeSceneLinkUrl, SCENE_LINK_URL_SLOT } from '@meeshy/shared/utils/scene-link';
+import { sceneLinkPosedScale } from '@meeshy/shared/utils/scene-link-pose';
 import {
   nextSceneLinkStyle,
   nextSceneMentionVariant,
@@ -62,7 +63,7 @@ export function trackedTokenOf(link: StudioLink): string | null {
 
 export const studioLinkHost = (link: StudioLink): string => sceneLinkDisplayHost(studioLinkAddress(link));
 
-const linkedLayer = (layer: StudioTextLayer, link: StudioLink): StudioTextLayer => ({ ...layer, text: studioLinkAddress(link), link });
+export const linkedLayer = (layer: StudioTextLayer, link: StudioLink): StudioTextLayer => ({ ...layer, text: studioLinkAddress(link), link });
 
 const linkCount = (page: StudioPage): number => page.texts.length - pageTextCount(page);
 
@@ -76,21 +77,11 @@ const nextLayerId = (draft: StudioDraft): string => nextTextLayerId(draft.pages.
 
 export function withPosedLink(draft: StudioDraft, link: StudioLink, language: string): StudioDraft {
   if (studioLinkRefused(draft)) return draft;
-  return withPosedLayer(draft, linkedLayer(newTextLayer({ id: nextLayerId(draft), language }), link));
+  const layer = newTextLayer({ id: nextLayerId(draft), language });
+  return withPosedLayer(draft, { ...linkedLayer(layer, link), pose: { ...layer.pose, scale: sceneLinkPosedScale(link.slots) } });
 }
 
 export const withLinkReplaced = (draft: StudioDraft, id: string, link: StudioLink): StudioDraft => withTextLayer(draft, id, (layer) => linkedLayer(layer, link));
-
-/** La publication d'un lien suivi, connue APRÈS la pose — tant que l'objet porte
- * encore cette adresse, et dans la forme choisie depuis. */
-export function withResolvedLink(draft: StudioDraft, id: string, address: string, target: ContentPathTarget): StudioDraft {
-  const page = draft.pages.find((candidate) => candidate.texts.some((layer) => layer.id === id && layer.link !== undefined && studioLinkAddress(layer.link) === address));
-  if (page === undefined) return draft;
-  return withPage(draft, page.id, (current) => ({
-    ...current,
-    texts: current.texts.map((layer) => (layer.id === id && layer.link !== undefined ? linkedLayer(layer, studioLinkOfTarget(layer.link, target)) : layer)),
-  }));
-}
 
 const layerOf = (draft: StudioDraft, id: string): StudioTextLayer | undefined => currentStudioPage(draft).texts.find((layer) => layer.id === id);
 
@@ -104,7 +95,7 @@ export function withTypedLink(draft: StudioDraft, id: string): StudioDraft {
   if (link === null) return draft;
   return withTextLayer(draft, id, (text) => ({
     ...linkedLayer(newTextLayer({ id: text.id, language: text.language }), link),
-    pose: text.pose,
+    pose: { ...text.pose, scale: text.pose.scale * sceneLinkPosedScale(link.slots) },
     ...(text.timing !== undefined ? { timing: text.timing } : {}),
   }));
 }

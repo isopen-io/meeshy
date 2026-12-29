@@ -11,6 +11,7 @@ import SceneLinkSticker from '@/components/scene-link-sticker';
 import { translate } from '@/lib/i18n-catalog';
 import type { SceneObjectCatalog } from '@/lib/i18n-scene-object-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import type { PublicationLookup } from '@/lib/stories/studio-link-facts';
 import { studioLinkAddress } from '@/lib/stories/studio-piece-fields';
 import { studioLinkOf, type StudioPerson } from '@/lib/stories/studio-pieces';
 import type { StudioLink } from '@/lib/stories/studio-text';
@@ -19,7 +20,6 @@ import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { mentionOptionId } from '@/lib/view/use-mention-field';
 import { useMentionSuggestions } from '@/lib/view/use-mention-suggestions';
 import { STUDIO_PLATE } from '@/routes/story-compose-chrome';
-import type { PublicationLookup } from '@/routes/use-studio-pieces';
 
 /**
  * **LE PANNEAU QUI POSE UN LIEN, UNE MENTION, UNE PUBLICATION** (#26804,

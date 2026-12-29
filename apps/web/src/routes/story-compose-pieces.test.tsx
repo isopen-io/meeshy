@@ -304,6 +304,43 @@ describe('poser une publication', () => {
   });
 });
 
+describe('le titre de la page visée', () => {
+  const served = (answer: unknown) => {
+    const asked: string[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      asked.push(String(input));
+      return new Response(JSON.stringify({ success: true, data: answer }), { status: 200 });
+    }) as typeof fetch;
+    return { asked, deps: { api: { source: 'gateway' as const, transport: createHttpTransport({ base: '', fetchImpl }) } } };
+  };
+  const page = { title: 'Dix recettes d’hiver', description: null, siteName: null, image: null };
+
+  test('un lien posé le montre dès que la passerelle l’a lu ; « Annuler » retire le lien, pas seulement son titre', async () => {
+    const { asked, deps } = served(page);
+    const { host, drafts } = studio({ deps });
+    await open(host, 'link');
+    write(field(host), 'exemple.fr/page');
+    click(formChoice(host, 'link.card'));
+    await flush(() => layers(drafts)[0]?.link?.slots.linkTitle !== undefined);
+    expect(asked.some((url) => url.includes(encodeURIComponent('https://exemple.fr/page')))).toBe(true);
+    expect(layers(drafts)[0]?.link?.slots).toEqual({ linkUrl: 'https://exemple.fr/page', linkHost: 'exemple.fr', linkTitle: 'Dix recettes d’hiver' });
+    click(option(host, 'undo'));
+    await flush();
+    expect(layers(drafts).every((layer) => layer.link === undefined)).toBe(true);
+  });
+
+  test('l’adresse directe d’une publication Meeshy ne le demande pas : sa carte se lit chez chaque lecteur', async () => {
+    const { asked, deps } = served(page);
+    const { host, drafts } = studio({ deps });
+    await open(host, 'link');
+    write(field(host), `https://meeshy.me/post/${POST_ID}`);
+    click(formChoice(host, 'link.card'));
+    await flush();
+    expect(layers(drafts)[0]?.link?.slots.linkTitle).toBeUndefined();
+    expect(asked.filter((url) => url.includes('link-preview'))).toEqual([]);
+  });
+});
+
 describe('sur la scène du composeur, rien ne s’ouvre', () => {
   test('ni le lien, ni la mention, ni la publication ne portent de porte à toucher', async () => {
     const drafts = createStudioDraftStore(null);
