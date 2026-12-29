@@ -604,7 +604,7 @@ class ChatComposerTrayTest {
         r.composer.send()
         advanceUntilIdle()
 
-        assertThat(r.events).containsExactly("bubble", "seal:upload-0", "seal:upload-1").inOrder()
+        assertThat(r.events.filterNot { it.startsWith("sharp:") }).containsExactly("bubble", "seal:upload-0", "seal:upload-1").inOrder()
     }
 
     @Test
@@ -639,7 +639,7 @@ class ChatComposerTrayTest {
         r.composer.send()
         advanceUntilIdle()
 
-        assertThat(events).containsExactly("bubble", "seal:upload-0").inOrder()
+        assertThat(events).containsExactly("bubble", "seal:upload-0", "sharp:upload-0").inOrder()
     }
 
     @Test
