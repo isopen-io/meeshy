@@ -15,8 +15,10 @@ import {
   studioLinkRefused,
   withLinkReplaced,
   withPosedLink,
+  withPosedMention,
   withRestyledPiece,
   withTypedLink,
+  type StudioPerson,
 } from '@/lib/stories/studio-pieces';
 import { mentionOfLayer, type StudioLink } from '@/lib/stories/studio-text';
 import type { StudioTrack } from '@/lib/stories/studio-timeline';
@@ -215,13 +217,12 @@ export function useStudioPieces({
         <StudioPiecePanel
           key={panel.kind === 'link' ? (panel.id ?? 'link') : panel.kind}
           lang={lang}
-          language={language}
           words={words}
           kind={panel.kind}
           {...(edited !== undefined ? { edited } : {})}
           onLink={onLink}
           onLookUp={lookUp}
-          onPose={(change) => void pose(change)}
+          onPerson={(person: StudioPerson) => void pose((current) => withPosedMention(current, person, 'brand', language))}
           onClose={() => setPanel(null)}
         />
       </Suspense>

@@ -885,10 +885,7 @@ export default defineConfig({
              contenu, donc trois morceaux à part et autant de noms dans la table de préchargement de l'entrée. Un nom pour
              la famille : 89,02 → 88,99 Ko à la première peinture. `imager-door.ts` n'en est PAS : un groupe nommé entraîne
              ses dépendances, et le coordinateur des lecteurs y entrerait (mesuré : 92,55 Ko). */
-          if (/\/components\/glyphs-content-card\.ts$|\/lib\/export\/imager-kind\.ts$/.test(id)) return 'card-glyphs';
-          /* Ceux de la feuille d'export ont leur nom : lus en exportant seulement, ils étaient gardés hors ligne chez tout lecteur
-             par la carte d'une publication (1,6 Ko au précache). */
-          if (/\/components\/glyphs-export-card\.ts$/.test(id)) return 'export-glyphs';
+          if (/\/components\/glyphs-(content|export)-card\.tsx?$|\/lib\/export\/imager-kind\.ts$/.test(id)) return 'card-glyphs';
           /* LES RÈGLES D'UN OBJET DE SCÈNE QUI S'OUVRE (#26804) — lien, mention, carte : quatre morceaux, donc quatre noms dans
              la table de préchargement de l'entrée. `opening-law` dit si une scène s'ouvre : le fil le lit, hors ligne aussi,
              sans rien du dessin. `scene-law` porte ce dessin, pour la scène et l'atelier. `content-link` et son `object-id` ont

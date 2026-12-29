@@ -25,8 +25,7 @@ import {
 import { studioEditHydration } from './studio-edit';
 import { studioEditSavePlan } from './studio-edit-plan';
 import { withPageTitle, withResolvedLink } from './studio-link-facts';
-import { withPosedMention } from './studio-mention-pose';
-import { pieceFormOf, pieceRestyles, studioLinkOf, studioLinkOfTarget, trackedTokenOf, withLinkReplaced, withPosedLink, withRestyledPiece, withTypedLink } from './studio-pieces';
+import { pieceFormOf, pieceRestyles, studioLinkOf, studioLinkOfTarget, trackedTokenOf, withLinkReplaced, withPosedLink, withPosedMention, withRestyledPiece, withTypedLink } from './studio-pieces';
 import { settlePages, studioPublishPlan } from './studio-publish';
 
 /**
