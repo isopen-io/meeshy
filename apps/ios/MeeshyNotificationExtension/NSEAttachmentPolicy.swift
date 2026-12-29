@@ -153,9 +153,23 @@ nonisolated enum NSEAttachmentPolicy {
             .merging([AnyHashable("notificationLocKey"): lockedConversationLocKey]) { _, sealed in sealed }
     }
 
+    /// Le titre d'une bannière scellée (#26800), un libellé du catalogue de l'extension.
+    static let protectedConversationTitleLocKey = "notification.protected_conversation"
+
+    /// Un appel qui SONNE garde son titre, qui nomme l'appelant : c'est une sonnerie, pas une annonce (#26802).
+    private static let ringingCallTypes: Set<String> = ["call", "incoming_call", "incoming_call_alert"]
+
+    /// **Une bannière scellée ne dit ni qui écrit, ni dans quel groupe** (#26800). Le titre est neutre et le sous-titre,
+    /// où la passerelle écrit le nom du groupe, part. Un appel qui sonne garde son titre, jamais son sous-titre.
+    static func leaveUnnamed(_ content: UNMutableNotificationContent, neutralTitle: String) {
+        content.subtitle = ""
+        guard !ringingCallTypes.contains(content.userInfo["type"] as? String ?? "") else { return }
+        content.title = neutralTitle
+    }
+
     /// Ce qui survit au scellé : router le toucher (conversation, message,
-    /// post, commentaire, communauté, appel), dater, compter, nommer l'expéditeur, et
-    /// déclarer la protection. Rien qui décrive le contenu.
+    /// post, commentaire, communauté, appel), dater, compter, reconnaître l'expéditeur, et
+    /// déclarer la protection. Rien qui décrive le contenu, ni le titre du groupe, ni son image (#26800).
     ///
     /// Un appel entrant se scelle comme le reste : ses clés sont ADMISES une
     /// à une plutôt que son type exempté, pour qu'une clé de contenu ajoutée
@@ -164,11 +178,11 @@ nonisolated enum NSEAttachmentPolicy {
     /// l'appelant : ni l'un ni l'autre ne décrit le contenu de la conversation.
     /// `isGroup` dit l'appel de groupe, comme `isVideo` dit la vidéo (#19262).
     static let sealedConversationKeys: Set<String> = [
-        "type", "notificationId", "conversationId", "conversationTitle", "conversationType", "messageId",
+        "type", "notificationId", "conversationId", "conversationType", "messageId",
         "postId", "postType", "commentId", "parentCommentId", "friendRequestId", "route",
         "communityId",
         "contentId", "contentType",
-        "senderId", "senderUsername", "senderDisplayName", "senderAvatar", "imageURL",
+        "senderId", "senderUsername", "senderDisplayName", "senderAvatar",
         "unreadCount", "badge", "createdAt", "ephemeralDuration", "effectFlags", "replacesActorSubject",
         "callType", "isVideo", "isGroup", "callBackLabel", "callId", "callerUserId", "callerName", "callerAvatar",
         "iceServers",

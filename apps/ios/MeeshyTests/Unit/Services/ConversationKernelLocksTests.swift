@@ -14,11 +14,13 @@ final class ConversationKernelLocksTests: XCTestCase {
     }
 
     private func makeSUT(vault: InMemoryConversationLockVault = InMemoryConversationLockVault(), defaults: UserDefaults? = nil,
-                         capability: Capability? = nil, purge: @escaping @MainActor (String) -> Void = { _ in }) -> ConversationLockManager {
+                         capability: Capability? = nil, purge: @escaping @MainActor (String) -> Void = { _ in },
+                         isProtectedDataAvailable: Bool = true) -> ConversationLockManager {
         let capability = capability ?? Capability()
         return ConversationLockManager(vault: vault, defaults: defaults ?? UserDefaults(suiteName: "kernel-locks-\(UUID().uuidString)")!,
                                        biometrics: StubBiometricUnlocker(), iterations: 1_000, purgeDeliveredBanners: purge,
-                                       isProtectedDataAvailable: { true }, hasKernel: { capability.hasKernel }, notificationCenter: NotificationCenter())
+                                       isProtectedDataAvailable: { isProtectedDataAvailable }, hasKernel: { capability.hasKernel },
+                                       notificationCenter: NotificationCenter())
     }
 
     private func protect(_ ids: String..., in sut: ConversationLockManager) {
@@ -149,6 +151,47 @@ final class ConversationKernelLocksTests: XCTestCase {
 
         capability.hasKernel = true
         XCTAssertEqual(sut.kernelConversationIds, [chat])
+    }
+
+    // MARK: - Ce qu'un autre écran a le droit de nommer (#26800)
+
+    func test_mayBeInKernel_isTrueForAKeptChat_andOnlyForIt() {
+        let sut = makeSUT()
+        protect(chat, other, in: sut)
+        sut.moveToKernel(chat)
+
+        XCTAssertTrue(sut.mayBeInKernel(chat))
+        XCTAssertFalse(sut.mayBeInKernel(other), "un simple chat à code garde son nom")
+        XCTAssertFalse(sut.mayBeInKernel("0000000000000000000000e3"), "un chat ordinaire aussi")
+    }
+
+    /// Un appel peut sonner avant que le trousseau ne s'ouvre : lequel des chats à code est rangé ne se sait pas encore.
+    func test_mayBeInKernel_whileTheVaultIsSealed_silencesEveryProtectedChat() {
+        let vault = InMemoryConversationLockVault(), defaults = UserDefaults(suiteName: "kernel-locks-\(UUID().uuidString)")!
+        let first = makeSUT(vault: vault, defaults: defaults)
+        protect(chat, other, in: first)
+        first.moveToKernel(chat)
+
+        vault.sealed = true
+        let sealed = makeSUT(vault: vault, defaults: defaults, isProtectedDataAvailable: false)
+        XCTAssertTrue(sealed.mayBeInKernel(chat))
+        XCTAssertTrue(sealed.mayBeInKernel(other))
+
+        vault.sealed = false
+        let reopened = makeSUT(vault: vault, defaults: defaults)
+        XCTAssertTrue(reopened.mayBeInKernel(chat))
+        XCTAssertFalse(reopened.mayBeInKernel(other))
+    }
+
+    func test_mayBeInKernel_withoutAKernel_isAlwaysFalse() {
+        let capability = Capability()
+        let sut = makeSUT(capability: capability)
+        protect(chat, in: sut)
+        sut.moveToKernel(chat)
+
+        capability.hasKernel = false
+
+        XCTAssertFalse(sut.mayBeInKernel(chat), "sans Kernel, le chat se retrouve avec les protégés, sous son nom")
     }
 
     func test_loggingOut_leavesNoTraceOfTheKeptChats() {

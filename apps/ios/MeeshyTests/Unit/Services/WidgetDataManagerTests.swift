@@ -711,6 +711,26 @@ final class WidgetDataManagerTests: XCTestCase {
         XCTAssertEqual(snapshots["conv-1"]?.isLocked, true)
     }
 
+    /// #26800 — le groupe d'apps se lit sans code : une conversation protégée n'y laisse ni son nom, ni ce qui la ferait
+    /// reconnaître. L'extension n'a besoin que du verrou.
+    func test_publishConversationSnapshots_lockedConversation_leavesNoNameInTheAppGroup() throws {
+        let locked = LockedIds()
+        var family = MeeshyConversation(id: "conv-1", identifier: "conv-1", type: .group, title: "Famille", sectionId: "cat-1", reaction: "🏡")
+        family.userState.customName = "Les miens"
+        let (sut, defaults) = try makeLockSUT(locked: locked)
+
+        sut.publishConversationSnapshots([family], categoryNamesById: ["cat-1": "Proches"])
+        let open = try XCTUnwrap(defaults.data(forKey: "conversation_snapshots").map { String(decoding: $0, as: UTF8.self) })
+        locked.ids = ["conv-1"]
+        sut.publishConversationSnapshots([family], categoryNamesById: ["cat-1": "Proches"])
+        let sealed = try XCTUnwrap(defaults.data(forKey: "conversation_snapshots").map { String(decoding: $0, as: UTF8.self) })
+
+        ["Famille", "Les miens", "Proches", "🏡", "accentColor"].forEach {
+            XCTAssertTrue(open.contains($0), $0)
+            XCTAssertFalse(sealed.contains($0), $0)
+        }
+    }
+
     /// Verrouiller ne touche pas la liste : sans republication, le widget et
     /// l'extension garderaient le clair jusqu'au prochain message.
     func test_republishForContentLocks_rewritesWhatWasPublished() throws {

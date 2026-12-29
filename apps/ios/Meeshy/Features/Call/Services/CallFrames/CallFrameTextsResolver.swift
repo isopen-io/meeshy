@@ -11,15 +11,32 @@ protocol CallConversationCacheProviding: AnyObject {
 final class CallConversationCache: CallConversationCacheProviding {
     static let shared = CallConversationCache()
 
+    private let list: @MainActor () async -> [MeeshyConversation]
+    private let kernel: any KernelConversationProbing
+
     nonisolated deinit {}
 
-    /// La liste en cache, fraîche ou périmée : une conversation périmée garde son nom et son accent.
+    init(
+        list: @escaping @MainActor () async -> [MeeshyConversation] = { await CallConversationCache.cachedList() },
+        kernel: any KernelConversationProbing = ConversationLockManager.shared
+    ) {
+        self.list = list
+        self.kernel = kernel
+    }
+
+    /// Un groupe rangé dans le Kernel sort d'ici sans son nom ni sa couleur : l'en-tête, la bannière réduite et les
+    /// montages les lisent tous ici (#26800). Un direct reste entier : c'est la personne à qui l'on parle.
     func cachedConversation(id: String) async -> MeeshyConversation? {
+        guard let conversation = await list().first(where: { $0.id == id }) else { return nil }
+        guard CallFrameTextsRule.isGroup(conversation.type), kernel.mayBeInKernel(id) else { return conversation }
+        return MeeshyConversation(id: id, identifier: id, type: conversation.type, title: ProtectedConversationName.neutral)
+    }
+
+    /// La liste en cache, fraîche ou périmée : une conversation périmée garde son nom et son accent.
+    static func cachedList() async -> [MeeshyConversation] {
         switch await CacheCoordinator.shared.conversations.load(for: "list") {
-        case .fresh(let list, _), .stale(let list, _):
-            return list.first { $0.id == id }
-        case .expired, .empty:
-            return nil
+        case .fresh(let list, _), .stale(let list, _): return list
+        case .expired, .empty: return []
         }
     }
 }

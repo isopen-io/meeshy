@@ -2,6 +2,19 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
+/// Relit les noms de l'appel quand il change de conversation, et quand une conversation entre dans le Kernel ou en sort :
+/// la surface ouverte ne garde pas le nom d'un groupe qui vient d'être rangé (#26800).
+struct CallNamesRefresh: ViewModifier {
+    let conversationId: String?
+    let refresh: @MainActor () async -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: conversationId) { await refresh() }
+            .onReceive(NotificationCenter.default.conversationNamesDidChange) { _ in Task { await refresh() } }
+    }
+}
+
 /// P18.5 · P18.10 — « nom · durée » de l'appel réduit, sur la bulle (étiquette de
 /// verre) comme dans la bannière pendant mon partage (icône d'écran, texte nu) ;
 /// hors partage, la bannière compose la même étiquette (P18.3) avec les mêmes noms.
@@ -19,7 +32,7 @@ struct CallReducedCaption: View {
 
     var body: some View {
         CallDurationClock { content }
-            .task(id: callManager.conversationId) { await refreshNames() }
+            .modifier(CallNamesRefresh(conversationId: callManager.conversationId) { await refreshNames() })
     }
 
     private var text: String {

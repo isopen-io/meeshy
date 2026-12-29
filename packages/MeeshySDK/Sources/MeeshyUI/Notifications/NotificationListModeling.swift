@@ -21,6 +21,8 @@ public protocol NotificationListModeling: ObservableObject {
     func markRead(_ notification: APINotification) async
     func markAllRead() async
     func deleteNotification(_ notification: APINotification) async
+    /// Le titre neutre d'une ligne dont l'hôte protège la conversation (#26800) ; `nil` : la ligne se montre entière.
+    func protectedTitle(for notification: APINotification) -> String?
 }
 
 public extension NotificationListModeling {
@@ -29,4 +31,6 @@ public extension NotificationListModeling {
     func refresh() async {
         await loadInitial()
     }
+
+    func protectedTitle(for notification: APINotification) -> String? { nil }
 }
