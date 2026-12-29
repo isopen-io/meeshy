@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 import MeeshySDK
 import MeeshyUI
@@ -90,7 +91,7 @@ final class SceneContentCardProviderTests: XCTestCase {
     }
 
     func test_refresh_anUnreadablePublication_saysItIsUnavailable() async {
-        let faces = await shown(by: makeBench(served: .unavailable))
+        let faces = await shown(by: makeBench(served: .unavailable(nil)))
         XCTAssertEqual(faces.map(\.state), [.unavailable])
         XCTAssertNil(faces.first?.author)
     }
