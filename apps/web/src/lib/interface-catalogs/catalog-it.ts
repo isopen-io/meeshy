@@ -950,6 +950,7 @@ const it = {
   'message-detail.attachment.listen.empty': 'Non ancora ascoltato',
   'message-detail.attachment.watch.empty': 'Non ancora guardato',
   'message-detail.attachment.open': 'Apri {name}',
+  'message-detail.attachment.new-tab': '{name} si apre in una nuova scheda',
   'message-detail.attachment.opened.empty': 'Non ancora aperto',
   'message-detail.loading': 'Caricamento…',
   'message-detail.load-error': 'Impossibile caricare queste informazioni',

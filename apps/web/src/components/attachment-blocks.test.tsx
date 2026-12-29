@@ -912,6 +912,123 @@ describe('Attachments — ouvrir un document REÇU rapporte, jamais le sien (#73
 
     expect(calls()).toHaveLength(0);
   });
+
+  test('cliquer un document REÇU annonce le nouvel onglet dans une région aria-live="polite", rapport inchangé (#7483)', () => {
+    const { calls, deps } = scriptedGateway({ 'POST /api/v1/attachments/att-doc-1/status': { ok: true, data: {} } });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(
+        <Attachments attachments={[document_]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" isMine={false} deps={deps} />,
+      );
+    });
+
+    const link = container.querySelector('[data-attachment-file="att-doc-1"]') as HTMLAnchorElement;
+    act(() => {
+      link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+
+    const region = container.querySelector('[data-attachment-open-announce]') as HTMLElement | null;
+    expect(region).not.toBeNull();
+    expect(region?.getAttribute('role')).toBe('status');
+    expect(region?.getAttribute('aria-live')).toBe('polite');
+    expect(region?.className).toContain('sr-only');
+    expect(region?.textContent).toContain('contrat.pdf');
+    expect(region?.textContent).toMatch(/onglet/i);
+    expect(calls()).toHaveLength(1);
+  });
+
+  test('au montage, la région d’annonce du document est vide — aucune annonce spontanée (#7483)', () => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(<Attachments attachments={[document_]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" />);
+    });
+
+    const region = container.querySelector('[data-attachment-open-announce]') as HTMLElement | null;
+    expect(region).not.toBeNull();
+    expect(region?.getAttribute('role')).toBe('status');
+    expect(region?.getAttribute('aria-live')).toBe('polite');
+    expect(region?.textContent).toBe('');
+  });
+
+  test('dans la coque, un document blob: cliqué n’annonce pas de nouvel onglet (#7483)', () => {
+    const globalHost = globalThis as { Capacitor?: unknown };
+    globalHost.Capacitor = { getPlatform: () => 'android' };
+    try {
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      act(() => {
+        root.render(
+          <Attachments attachments={[{ ...document_, fileUrl: 'blob:https://localhost/9f1c' }]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" />,
+        );
+      });
+
+      const link = container.querySelector('[data-attachment-file="att-doc-1"]') as HTMLAnchorElement;
+      act(() => {
+        link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      });
+
+      const region = container.querySelector('[data-attachment-open-announce]') as HTMLElement | null;
+      expect(region).not.toBeNull();
+      expect(region?.textContent).toBe('');
+    } finally {
+      delete globalHost.Capacitor;
+    }
+  });
+
+  test('cliquer SON PROPRE document (isMine=true) annonce quand même le nouvel onglet, sans rapport (#7483)', () => {
+    const { calls, deps } = scriptedGateway({ 'POST /api/v1/attachments/att-doc-1/status': { ok: true, data: {} } });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(
+        <Attachments attachments={[document_]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" isMine={true} deps={deps} />,
+      );
+    });
+
+    const link = container.querySelector('[data-attachment-file="att-doc-1"]') as HTMLAnchorElement;
+    act(() => {
+      link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+
+    const region = container.querySelector('[data-attachment-open-announce]') as HTMLElement | null;
+    expect(region).not.toBeNull();
+    expect(region?.textContent).toContain('contrat.pdf');
+    expect(region?.textContent).toMatch(/onglet/i);
+    expect(calls()).toHaveLength(0);
+  });
+
+  test('interface en anglais : l’annonce du nouvel onglet est en anglais (#7483)', async () => {
+    await loadInterfaceCatalog('en');
+    const previous = document.documentElement.lang;
+    document.documentElement.lang = 'en';
+    try {
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      act(() => {
+        root.render(<Attachments attachments={[document_]} languages={['en']} fallbackLanguage="en" mediaFrame="box" />);
+      });
+
+      const link = container.querySelector('[data-attachment-file="att-doc-1"]') as HTMLAnchorElement;
+      act(() => {
+        link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      });
+
+      const region = container.querySelector('[data-attachment-open-announce]') as HTMLElement | null;
+      expect(region).not.toBeNull();
+      expect(region?.textContent).toContain('contrat.pdf');
+      expect(region?.textContent).toMatch(/new tab/i);
+      expect(region?.textContent).not.toMatch(/onglet/i);
+    } finally {
+      document.documentElement.lang = previous;
+    }
+  });
 });
 
 /** Un fichier son nu : ni transcription ni piste traduite, pour isoler la porte. */

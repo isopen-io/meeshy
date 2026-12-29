@@ -24,6 +24,7 @@ import { partitionAttachments, type MediaGridFrame } from '@/lib/view/media-grid
 import { waveformOf } from '@/lib/view/message';
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { handOffVideoPosition } from '@/lib/view/video-handoff';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useCarriedPlayback } from '@/lib/view/audio-carry';
 import { useAudioFullscreenRequest } from '@/lib/view/audio-fullscreen-request';
 import { keyboardSeekTargetIn, seekFractionIn } from '@/lib/view/seek-track';
@@ -507,29 +508,37 @@ function FileAttachmentRow({
   const name = attachment.originalName;
   const opensInPlace = inShell() && attachment.fileUrl.startsWith('blob:');
   const badge = fileBadgeOf({ originalName: name, mimeType: attachment.mimeType });
+  const { text: announced, announce } = useLiveAnnouncer();
 
   return (
-    <a
-      {...(opensInPlace ? {} : { href: attachmentSrc(attachment.fileUrl), target: '_blank', rel: 'noopener noreferrer' })}
-      aria-label={translate(lang, 'message-detail.attachment.open', { name })}
-      data-attachment-file={attachment.id}
-      /* LE FICHIER EN CARTE, SON FORMAT EN BADGE (#10004) — « TXT » pour le
-         texte que World Wide accepte de ses invités (#10001). */
-      className="file-card flex items-center gap-2.5"
-      style={{ minHeight: 44 }}
-      onClick={() => {
-        const report = attachmentOpenReport({ isMine });
-        if (report === null) return;
-        void reportAttachmentStatus({ ...(deps ?? apiDeps), attachmentId: attachment.id, report });
-      }}
-    >
-      <span aria-hidden data-file-badge={badge} className="file-card-badge">
-        {badge}
+    <>
+      <a
+        {...(opensInPlace ? {} : { href: attachmentSrc(attachment.fileUrl), target: '_blank', rel: 'noopener noreferrer' })}
+        aria-label={translate(lang, 'message-detail.attachment.open', { name })}
+        data-attachment-file={attachment.id}
+        /* LE FICHIER EN CARTE, SON FORMAT EN BADGE (#10004) — « TXT » pour le
+           texte que World Wide accepte de ses invités (#10001). */
+        className="file-card flex items-center gap-2.5"
+        style={{ minHeight: 44 }}
+        onClick={() => {
+          if (!opensInPlace) announce(translate(lang, 'message-detail.attachment.new-tab', { name }));
+          const report = attachmentOpenReport({ isMine });
+          if (report === null) return;
+          void reportAttachmentStatus({ ...(deps ?? apiDeps), attachmentId: attachment.id, report });
+        }}
+      >
+        <span aria-hidden data-file-badge={badge} className="file-card-badge">
+          {badge}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-title font-semibold">{name}</span>
+        <PieceTransfer attachmentId={attachment.id} placement="inline" />
+        {attachment.fileSize > 0 ? <span className="text-time opacity-70">{fileWeightLabel(attachment.fileSize, currentInterfaceLanguage())}</span> : null}
+      </a>
+      {/* LE CHANGEMENT D'ONGLET SE DIT (#7483) : la région existe avant la phrase, sans quoi elle ne s'annonce pas. */}
+      <span role="status" aria-live="polite" className="sr-only" data-attachment-open-announce="">
+        {announced}
       </span>
-      <span className="min-w-0 flex-1 truncate text-title font-semibold">{name}</span>
-      <PieceTransfer attachmentId={attachment.id} placement="inline" />
-      {attachment.fileSize > 0 ? <span className="text-time opacity-70">{fileWeightLabel(attachment.fileSize, currentInterfaceLanguage())}</span> : null}
-    </a>
+    </>
   );
 }
 

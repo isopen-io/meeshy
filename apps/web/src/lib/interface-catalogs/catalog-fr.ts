@@ -987,6 +987,7 @@ const fr = {
   'message-detail.attachment.listen.empty': 'Pas encore écouté',
   'message-detail.attachment.watch.empty': 'Pas encore regardé',
   'message-detail.attachment.open': 'Ouvrir {name}',
+  'message-detail.attachment.new-tab': '{name} s’ouvre dans un nouvel onglet',
   'message-detail.attachment.opened.empty': 'Pas encore ouvert',
   'message-detail.loading': 'Chargement…',
   'message-detail.load-error': 'Impossible de charger ces informations',
