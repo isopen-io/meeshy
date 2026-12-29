@@ -435,3 +435,19 @@ export const ciblesAuRepos = async (page, selecteur, { plancher = TAP_FLOOR } = 
 /** Ce qu'un gate met dans son message : la hauteur rendue, et la cause si défaut. */
 export const resumeCibles = (cibles) =>
   JSON.stringify(cibles.map((c) => (c.ok ? Math.round(c.rendue) : `${c.nom || '?'} : ${Math.round(c.rendue)} — ${c.raison}`)));
+
+/**
+ * LES PUCES D'UNE RANGÉE SOUS LE PLANCHER (#18606) — hauteur ET largeur, au même
+ * plancher et à la même tolérance que `classerCible`. Pur : le relevé vient du
+ * gate, une fois la rangée stable.
+ */
+export const pucesSousPlancher = (chips, plancher = TAP_FLOOR) =>
+  chips.filter((chip) => Math.min(chip.width, chip.height) < plancher - TOLERANCE_SOUS_PIXEL);
+
+/** Le message du gate : quelle puce, à quelle hauteur × largeur — 43,4 px (le seuil) ne se lit pas comme 0 px (pas encore peinte). */
+export const resumePucesSousPlancher = (chips, plancher = TAP_FLOOR) => {
+  if (chips.length === 0) return 'rangée instable';
+  const courtes = pucesSousPlancher(chips, plancher);
+  if (courtes.length === 0) return `${chips.length} puces à ${plancher} px au moins`;
+  return courtes.map(({ id, label, width, height }) => `${id} (${label}) : ${Number(height.toFixed(2))} × ${Number(width.toFixed(2))} px`).join(', ');
+};
