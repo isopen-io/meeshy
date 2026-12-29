@@ -19,6 +19,7 @@ import {
   sceneContentSlots,
   type SceneContentSticker,
 } from '../utils/scene-content-card';
+import { sceneLinkPosedScale, sceneLinkShownTitle } from '../utils/scene-link-pose';
 import type { ContentKind } from '../utils/content-link';
 
 type Labelled = { readonly _label: string };
@@ -36,6 +37,8 @@ type Vectors = {
   readonly mentionVariants: readonly { readonly id: string; readonly look: SceneMentionLook }[];
   readonly mentionCycle: readonly (Labelled & { readonly look: SceneMentionLook; readonly variant: string | null; readonly next: string })[];
   readonly contentCard: Readonly<Record<string, number>>;
+  readonly linkTitles: readonly (Labelled & { readonly slots: Readonly<Record<string, string>>; readonly expected: string | null })[];
+  readonly linkPosedScale: readonly (Labelled & { readonly slots: Readonly<Record<string, string>>; readonly expected: number })[];
 };
 
 const VECTORS = JSON.parse(
@@ -119,5 +122,20 @@ describe('les variantes d’une mention posée sur une scène (#26805)', () => {
   it.each(labelled(VECTORS.mentionCycle))('%s', (_label, row) => {
     expect(sceneMentionVariantOf(row.look)?.id ?? null).toBe(row.variant);
     expect(nextSceneMentionVariant(row.look).id).toBe(row.next);
+  });
+});
+
+describe('un lien se pose à une taille qui tient dans la scène (#26804)', () => {
+  it.each(labelled(VECTORS.linkTitles))('titre montré : %s', (_label, { slots, expected }) => {
+    expect(sceneLinkShownTitle(slots)).toBe(expected);
+  });
+
+  it.each(labelled(VECTORS.linkPosedScale))('échelle de pose : %s', (_label, { slots, expected }) => {
+    expect(sceneLinkPosedScale(slots)).toBeCloseTo(expected, 6);
+  });
+
+  it('une valeur qui n’est pas une chaîne se lit comme absente', () => {
+    expect(sceneLinkShownTitle({ linkTitle: 12 })).toBeNull();
+    expect(sceneLinkPosedScale({ linkHost: null })).toBe(1);
   });
 });

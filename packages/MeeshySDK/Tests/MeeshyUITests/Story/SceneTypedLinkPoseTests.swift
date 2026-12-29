@@ -36,7 +36,7 @@ final class SceneTypedLinkPoseTests: XCTestCase {
         XCTAssertEqual(SceneLink.url(of: link)?.absoluteString, "https://example.org/recette")
         XCTAssertEqual(link.templateId, SceneLinkStyle.ordered[0])
         XCTAssertEqual([link.x, link.y, link.rotation], [text.x, text.y, text.rotation])
-        XCTAssertEqual(link.scale, StickerTemplateCatalog.template(id: link.templateId)!.posedScale * 1.5, accuracy: 0.0001)
+        XCTAssertEqual(link.scale, SceneLink.posedScale(link.slots) * 1.5, accuracy: 0.0001)
         XCTAssertEqual(viewModel.selectedElementId, link.id)
         XCTAssertEqual(viewModel.textEditingMode, .inactive)
     }
@@ -94,6 +94,24 @@ final class SceneTypedLinkPoseTests: XCTestCase {
         let card = try XCTUnwrap(viewModel.currentEffects.stickerObjects?.first)
         XCTAssertEqual(card.id, link.id)
         XCTAssertEqual(SceneContentRef(sticker: card), publication)
+    }
+
+    /// Le titre arrive après la pose : la carte se réduit pour rester dans la
+    /// scène, et le titre entier reste dans le sticker.
+    func test_apply_facts_aLongTitle_keepsTheCardInTheScene() throws {
+        let viewModel = StoryComposerViewModel()
+        try typing("example.org", in: viewModel)
+        let link = try XCTUnwrap(viewModel.currentEffects.stickerObjects?.first)
+        let url = try XCTUnwrap(SceneLink.url(of: link))
+        let title = "Dix recettes d'hiver à préparer un dimanche soir"
+        SceneTypedLinkPose.apply(SceneLinkFacts(title: title), to: link.id, url: url, on: viewModel)
+        let card = try XCTUnwrap(viewModel.currentEffects.stickerObjects?.first)
+        XCTAssertEqual(card.slots[SceneLink.titleSlot], title)
+        XCTAssertLessThan(card.scale, link.scale)
+        let metrics = StickerTemplateMetrics.sticker(
+            geometry: CanvasGeometry(renderSize: CGSize(width: 1080, height: 1920)),
+            baseSize: card.baseSize, scale: card.scale)
+        XCTAssertLessThan(LinkStickerTemplates.cardSize(slots: card.slots, metrics: metrics).width, 1080)
     }
 
     func test_apply_facts_ignoreALinkRemovedSince() throws {

@@ -50,10 +50,12 @@ public struct SceneTypedLinkPose {
     /// La première forme de lien, là où était le texte, pour le même temps.
     private static func sticker(for link: SceneTypedLink, replacing text: StoryTextObject) -> StorySticker? {
         guard let template = StickerTemplateCatalog.template(id: SceneLinkStyle.ordered[0]) else { return nil }
+        let slots = SceneLink.posedSlots(url: link.url)
         return StorySticker(emoji: template.fallbackEmoji, templateId: template.id,
-                            slots: SceneLink.posedSlots(url: link.url), animation: template.animation,
+                            slots: slots, animation: template.animation,
                             sourceLanguage: text.sourceLanguage,
-                            x: text.x, y: text.y, scale: template.posedScale * text.scale,
+                            x: text.x, y: text.y,
+                            scale: template.posedScale * SceneLink.posedScale(slots) * text.scale,
                             rotation: text.rotation, zIndex: text.zIndex,
                             startTime: text.startTime, duration: text.duration,
                             fadeIn: text.fadeIn, fadeOut: text.fadeOut)
@@ -70,7 +72,8 @@ public struct SceneTypedLinkPose {
         }
     }
 
-    /// N'écrit que si le lien est encore là, avec la même adresse.
+    /// N'écrit que si le lien est encore là, avec la même adresse. Un titre qui
+    /// arrive ne fait jamais déborder la carte : elle se réduit, sans grandir.
     static func apply(_ facts: SceneLinkFacts, to id: String, url: URL, on viewModel: StoryComposerViewModel) {
         guard let slide = viewModel.slides.firstIndex(where: { slide in
             (slide.effects.stickerObjects ?? []).contains { $0.id == id && SceneLink.url(of: $0) == url }
@@ -78,7 +81,9 @@ public struct SceneTypedLinkPose {
         var effects = viewModel.slides[slide].effects
         guard var stickers = effects.stickerObjects,
               let index = stickers.firstIndex(where: { $0.id == id }) else { return }
-        stickers[index].slots = SceneLink.posedSlots(url: url, facts: facts)
+        let slots = SceneLink.posedSlots(url: url, facts: facts)
+        stickers[index].slots = slots
+        stickers[index].scale = min(stickers[index].scale, SceneLink.posedScale(slots))
         effects.stickerObjects = stickers
         viewModel.slides[slide].effects = effects
     }

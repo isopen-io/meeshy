@@ -23,18 +23,14 @@ enum LinkStickerTemplates: StickerTemplateFamilyDrawing {
             draw: { s, m, échelle in Self.pillImage(slots: s, metrics: m, screenScale: échelle) }),
     ] + LinkStickerStyles.drawers
 
-    static let titleLimit = 48
-
     static func host(_ slots: [String: String]) -> String {
         slots[SceneLink.hostSlot] ?? ""
     }
 
-    /// Le titre de la page, borné : un titre de cent caractères ferait une carte
-    /// plus large que la scène.
+    /// Le titre de la page tel qu'il se montre (`SceneLink.shownTitle`), vide
+    /// quand elle n'en a pas.
     static func title(_ slots: [String: String]) -> String {
-        let titre = slots[SceneLink.titleSlot] ?? ""
-        guard titre.count > titleLimit else { return titre }
-        return String(titre.prefix(titleLimit - 1)) + "\u{2026}"
+        SceneLink.shownTitle(slots) ?? ""
     }
 
     // MARK: - link.card

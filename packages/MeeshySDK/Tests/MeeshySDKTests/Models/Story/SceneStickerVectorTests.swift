@@ -17,6 +17,22 @@ struct SceneStickerVectorTests {
         let mentionVariants: [Variant]
         let mentionCycle: [Cycle]
         let contentCard: [String: Double]
+        let linkTitles: [LinkTitle]
+        let linkPosedScale: [LinkScale]
+    }
+
+    private struct LinkTitle: Decodable {
+        let label: String
+        let slots: [String: String]
+        let expected: String?
+        enum CodingKeys: String, CodingKey { case label = "_label", slots, expected }
+    }
+
+    private struct LinkScale: Decodable {
+        let label: String
+        let slots: [String: String]
+        let expected: Double
+        enum CodingKeys: String, CodingKey { case label = "_label", slots, expected }
     }
 
     private struct Step: Decodable {
@@ -130,6 +146,17 @@ struct SceneStickerVectorTests {
         for vector in vectors.mentionCycle {
             #expect(SceneMentionVariant.of(vector.look.model)?.id == vector.variant, "cas « \(vector.label) »")
             #expect(SceneMentionVariant.next(after: vector.look.model).id == vector.next, "cas « \(vector.label) »")
+        }
+    }
+
+    @Test func aPosedLink_fitsTheScene_andShowsAShortTitle() throws {
+        let vectors = try Self.vectors()
+        #expect(vectors.linkTitles.count >= 5 && vectors.linkPosedScale.count >= 6)
+        for vector in vectors.linkTitles {
+            #expect(SceneLink.shownTitle(vector.slots) == vector.expected, "cas « \(vector.label) »")
+        }
+        for vector in vectors.linkPosedScale {
+            #expect(abs(SceneLink.posedScale(vector.slots) - vector.expected) < 0.000001, "cas « \(vector.label) »")
         }
     }
 

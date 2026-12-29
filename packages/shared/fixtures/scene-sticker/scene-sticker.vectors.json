@@ -710,5 +710,105 @@
     "rowGap": 16,
     "countFontSize": 26,
     "countLineHeight": 34
-  }
+  },
+  "linkTitles": [
+    {
+      "_label": "sans-titre",
+      "slots": {
+        "linkUrl": "https://exemple.fr/page",
+        "linkHost": "exemple.fr"
+      },
+      "expected": null
+    },
+    {
+      "_label": "titre-court",
+      "slots": {
+        "linkUrl": "https://exemple.fr/page",
+        "linkHost": "exemple.fr",
+        "linkTitle": "  Dix recettes d’hiver "
+      },
+      "expected": "Dix recettes d’hiver"
+    },
+    {
+      "_label": "titre-a-la-borne",
+      "slots": {
+        "linkUrl": "https://exemple.fr/page",
+        "linkHost": "exemple.fr",
+        "linkTitle": "Dix recettes d’hiver à préps"
+      },
+      "expected": "Dix recettes d’hiver à préps"
+    },
+    {
+      "_label": "titre-coupe",
+      "slots": {
+        "linkUrl": "https://exemple.fr/page",
+        "linkHost": "exemple.fr",
+        "linkTitle": "Dix recettes d’hiver à préparer un dimanche soir"
+      },
+      "expected": "Dix recettes d’hiver à prép…"
+    },
+    {
+      "_label": "titre-egal-a-l-hote",
+      "slots": {
+        "linkUrl": "https://exemple.fr/page",
+        "linkHost": "exemple.fr",
+        "linkTitle": "exemple.fr"
+      },
+      "expected": null
+    }
+  ],
+  "linkPosedScale": [
+    {
+      "_label": "hote-court",
+      "slots": {
+        "linkUrl": "https://meeshy.me",
+        "linkHost": "meeshy.me"
+      },
+      "expected": 1.0
+    },
+    {
+      "_label": "hote-moyen",
+      "slots": {
+        "linkUrl": "https://exemple-de-site.fr",
+        "linkHost": "exemple-de-site.fr"
+      },
+      "expected": 0.6409937888198758
+    },
+    {
+      "_label": "titre-court",
+      "slots": {
+        "linkUrl": "https://exemple.fr/page",
+        "linkHost": "exemple.fr",
+        "linkTitle": "Accueil"
+      },
+      "expected": 1.0
+    },
+    {
+      "_label": "titre-coupe",
+      "slots": {
+        "linkUrl": "https://exemple.fr/page",
+        "linkHost": "exemple.fr",
+        "linkTitle": "Dix recettes d’hiver à préparer un dimanche soir"
+      },
+      "expected": 0.4559646539027982
+    },
+    {
+      "_label": "hote-long-sous-un-titre-court",
+      "slots": {
+        "linkUrl": "https://tres-long-sous-domaine.administration-exemple.fr",
+        "linkHost": "tres-long-sous-domaine.administration-exemple.fr",
+        "linkTitle": "Accueil"
+      },
+      "expected": 0.408766833905466
+    },
+    {
+      "_label": "publication",
+      "slots": {
+        "linkUrl": "https://meeshy.me/post/65f0a1b2c3d4e5f6a7b8c9d0",
+        "linkHost": "meeshy.me",
+        "linkContent": "POST"
+      },
+      "expected": 1
+    }
+  ]
 }
