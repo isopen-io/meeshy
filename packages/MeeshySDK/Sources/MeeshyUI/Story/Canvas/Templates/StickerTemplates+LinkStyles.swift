@@ -33,19 +33,22 @@ struct LinkStickerFace {
     ///   bouton et le contour lisent où l'on va.
     init(slots: [String: String], metrics: StickerTemplateMetrics, showsTitle: Bool, glyph: Glyph) {
         let host = LinkStickerTemplates.host(slots)
-        let title = LinkStickerTemplates.title(slots)
+        let pageTitle = LinkStickerTemplates.title(slots)
+        let title = showsTitle && !pageTitle.isEmpty && pageTitle != host ? pageTitle : nil
+        let titleFont = StickerTemplateDrawing.font(size: metrics.fontSize * 0.7, weight: .bold)
+        let hostFont = StickerTemplateDrawing.font(size: metrics.fontSize * (title == nil ? 0.7 : 0.48),
+                                                   weight: title == nil ? .bold : .medium)
+        let hostSize = StickerTemplateDrawing.measure(host, font: hostFont)
+        let titleWidth = title.map { StickerTemplateDrawing.measure($0, font: titleFont).width } ?? 0
+        let titleHeight = title == nil ? 0 : titleFont.lineHeight + metrics.gap * 0.2
         self.host = host
-        self.title = showsTitle && !title.isEmpty && title != host ? title : nil
+        self.title = title
         self.glyph = glyph
-        titleFont = StickerTemplateDrawing.font(size: metrics.fontSize * 0.7, weight: .bold)
-        hostFont = StickerTemplateDrawing.font(size: metrics.fontSize * (self.title == nil ? 0.7 : 0.48),
-                                               weight: self.title == nil ? .bold : .medium)
-        glyphSide = metrics.fontSize * (self.title == nil ? 0.66 : 0.9)
+        self.titleFont = titleFont
+        self.hostFont = hostFont
+        glyphSide = metrics.fontSize * (title == nil ? 0.66 : 0.9)
         padding = CGSize(width: metrics.horizontalPadding * 1.1, height: metrics.verticalPadding * 1.1)
         gap = metrics.gap
-        let hostSize = StickerTemplateDrawing.measure(host, font: hostFont)
-        let titleWidth = self.title.map { StickerTemplateDrawing.measure($0, font: titleFont).width } ?? 0
-        let titleHeight = self.title == nil ? 0 : titleFont.lineHeight + metrics.gap * 0.2
         textSize = CGSize(width: max(titleWidth, hostSize.width), height: titleHeight + hostFont.lineHeight)
     }
 
