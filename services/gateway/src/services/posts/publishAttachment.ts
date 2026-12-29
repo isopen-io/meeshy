@@ -50,6 +50,8 @@ export type PublishableAttachment = {
   readonly thumbHash: string | null;
   /** La lens qui a produit le média (#11327) : le crédit « Lens par X » suit la copie. */
   readonly lensSlug: string | null;
+  /** La nature du son (#21810) : un talkie publié garde son spectre. */
+  readonly audioKind?: string | null;
 };
 
 export type PublishRefusal =
@@ -152,6 +154,8 @@ export const postMediaFieldsFromAttachment = (input: {
     duration: attachment.duration,
     codec: attachment.codec,
     ...(attachment.lensSlug === null ? {} : { lensSlug: attachment.lensSlug }),
+    // Une messagerie suit un appel que la publication ne nomme pas : un vocal ordinaire.
+    ...(attachment.audioKind ? { audioKind: attachment.audioKind === 'voicemail' ? 'voice' : attachment.audioKind } : {}),
   };
 };
 

@@ -128,6 +128,8 @@ export const mediaSelect = Prisma.validator<Prisma.PostMediaSelect>()({
   processingState: true,
   // #11327 — la lens qui a produit le média de story/post : « Lens par X » à la lecture.
   lensSlug: true,
+  // #21810 — la forme d'un son (onde, spectre, capsule), comme en conversation.
+  audioKind: true,
   duration: true,
   order: true,
   caption: true,

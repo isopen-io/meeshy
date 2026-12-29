@@ -216,6 +216,32 @@ describe('postMediaFieldsFromAttachment — la copie porte son propre emplacemen
     expect(fields).not.toHaveProperty('lensSlug');
   });
 
+  it('#21810 — la nature d’un talkie publié depuis une conversation suit la copie', () => {
+    const talkie = makeAttachment({ mimeType: 'audio/mpeg', audioKind: 'talkie' });
+    const fields = postMediaFieldsFromAttachment({ attachment: talkie, duplicated, uploaderId: 'user-2' });
+
+    expect(fields).toMatchObject({ audioKind: 'talkie' });
+  });
+
+  it('#21810 — la nature d’un fichier son publié depuis une conversation suit la copie', () => {
+    const file = makeAttachment({ mimeType: 'audio/mpeg', audioKind: 'file' });
+    const fields = postMediaFieldsFromAttachment({ attachment: file, duplicated, uploaderId: 'user-2' });
+
+    expect(fields).toMatchObject({ audioKind: 'file' });
+  });
+
+  it('#21810 — une messagerie publiée est un vocal ordinaire : la publication ne nomme aucun appel', () => {
+    const fields = postMediaFieldsFromAttachment({ attachment: makeAttachment({ mimeType: 'audio/mpeg', audioKind: 'voicemail' }), duplicated, uploaderId: 'user-2' });
+
+    expect(fields).toMatchObject({ audioKind: 'voice' });
+  });
+
+  it('#21810 — sans nature, aucune colonne de nature n’est posée', () => {
+    const fields = postMediaFieldsFromAttachment({ attachment: makeAttachment(), duplicated, uploaderId: 'user-2' });
+
+    expect(fields).not.toHaveProperty('audioKind');
+  });
+
   it("naît sans post : c'est la création du post qui l'y rattache", () => {
     const fields = postMediaFieldsFromAttachment({
       attachment: makeAttachment(),

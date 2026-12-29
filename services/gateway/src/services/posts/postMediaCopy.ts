@@ -43,6 +43,7 @@ export const POST_MEDIA_COPY_SELECT = {
   codec: true,
   videoCodec: true,
   lensSlug: true,
+  audioKind: true,
 } as const;
 
 export type PostMediaCopySource = {
@@ -65,6 +66,7 @@ export type PostMediaCopySource = {
   codec: string | null;
   videoCodec?: string | null;
   lensSlug: string | null;
+  audioKind?: string | null;
 };
 
 /**
@@ -159,6 +161,7 @@ async function copyOne(
       codec: source.codec ?? undefined,
       videoCodec: source.videoCodec ?? undefined,
       ...(source.lensSlug ? { lensSlug: source.lensSlug } : {}),
+      ...(source.audioKind ? { audioKind: source.audioKind } : {}),
       ...(postId ? { postId } : {}),
       uploaderId: authorId,
     },

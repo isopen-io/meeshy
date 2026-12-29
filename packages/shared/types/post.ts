@@ -135,6 +135,8 @@ export interface PostMedia {
   readonly width?: number | null;
   readonly height?: number | null;
   readonly duration?: number | null;
+  /** Nature d'un audio (#21810) : `voice` | `file` | `talkie` ; absente ⇒ une onde. */
+  readonly audioKind?: string | null;
   readonly order: number;
   readonly caption?: string | null;
   readonly alt?: string | null;

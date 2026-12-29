@@ -5472,6 +5472,11 @@ model PostMedia {
   /// nomme une lens publiée installée par l'uploadeur, servi en clair.
   lensSlug     String?
 
+  /// #21810 — nature d'un audio : voice | file | talkie, jumelle de
+  /// `MessageAttachment.audioKind` (jamais `voicemail` : une publication ne
+  /// suit aucun appel). OPTIONNEL : absente d'une ligne héritée ⇒ une onde.
+  audioKind    String?
+
   /// Nombre de fois que CE média précis a été téléchargé : +1 par média
   /// effectivement enregistré. Voir la note sur `Post.downloadCount` — la somme
   /// des `downloadCount` des médias d'un poste ne vaut PAS celui du poste.
