@@ -536,7 +536,7 @@ export const FocalRow = memo(function FocalRow({
            DEUX côtés à la fois : soit le libellé porte le texte (et ce masque
            reste juste), soit le DOM le rend pour cet état — jamais les deux,
            jamais aucun. */
-        <MessageEmbeddedLinkText original={message.content} served={rendered.text} trackingLinks={message.trackingLinks} enabled={links !== 'plain'}>
+        <MessageEmbeddedLinkText messageId={message.id} original={message.content} served={rendered.text} trackingLinks={message.trackingLinks} enabled={links !== 'plain'}>
           {(text) => (
             <LongMessageText
               messageId={threadRowKeyOf(message)}

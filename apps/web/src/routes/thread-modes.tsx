@@ -16,6 +16,8 @@ import { UnreadSeparator } from '@/components/unread-separator';
 import { CaptureShieldHold } from '@/lib/capture/use-capture-shield';
 import type { RevealPhase } from '@/lib/reading-mode/protection';
 import { RevealPhaseChannel } from '@/lib/reading-mode/reveal-phase-channel';
+import { withoutEmbeddedLink } from '@/lib/links/embedded-link';
+import { EmbeddedLinkChannel, useEmbeddedLinks } from '@/lib/links/embedded-link-channel';
 import type { ListPaginationState } from '@/lib/lens/pagination';
 import type { Conversation, Message } from '@/lib/api/types';
 import type { TypingEntry } from '@/lib/api/typing-store';
@@ -450,6 +452,8 @@ export function ThreadModes({
    * Reste donc trois changements par révélation (`revealed` → `fogging` →
    * l'effacement ou `consumed`), mesurés à ≈ 1,1 ms pour 20 rangées visibles.
    */
+  /* L'adresse que la carte remplace quitte aussi le libellé (#21307). */
+  const [embeddedLinks, publishEmbeddedLink] = useEmbeddedLinks();
   const [revealPhases, setRevealPhases] = useState<ReadonlyMap<string, RevealPhase>>(() => new Map());
   /* LES MESSAGES LONGS DÉPLIÉS vivent avec CE fil (#16464) : une autre
      conversation, ou la même rouverte, repart repliée. Le fil tient ici le
@@ -548,6 +552,7 @@ export function ThreadModes({
   return (
     <UnfoldStoreContext.Provider value={unfolds}>
     <HighlightedPieceContext.Provider value={highlightedPieceId}>
+      <EmbeddedLinkChannel value={publishEmbeddedLink}>
       <RevealPhaseChannel publish={publishRevealPhase}>
         {placed.length === 0 ? (
           /*
@@ -711,10 +716,11 @@ export function ThreadModes({
               phase: revealPhases.get(p.message.id) ?? { phase: 'hidden' },
             } as const;
             const rowLanguage = saysContent(rowSpoken) ? rowServed.language : '';
+            const rowEmbedded = embeddedLinks.get(p.message.id);
             const rowLabel = composeMessageLabel({
               ...rowSpoken,
               isMine: rowIsMine,
-              servedText: rowServed.text,
+              servedText: rowEmbedded === undefined ? rowServed.text : withoutEmbeddedLink(rowServed.text, { target: rowEmbedded, trackingLinks: p.message.trackingLinks }),
               delivery: checkStatusOf(p.message, rowDelivery),
               language: interfaceLanguage,
             });
@@ -985,6 +991,7 @@ export function ThreadModes({
           {...(typistAvatarOf === undefined ? {} : { avatarOf: typistAvatarOf })}
         />
       </RevealPhaseChannel>
+      </EmbeddedLinkChannel>
     </HighlightedPieceContext.Provider>
     </UnfoldStoreContext.Provider>
   );
